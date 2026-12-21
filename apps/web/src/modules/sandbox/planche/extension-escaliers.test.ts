@@ -186,6 +186,18 @@ async function chargerRegles(p: ReturnType<typeof planche>, regles: unknown = RE
 }
 
 describe("extension « Escaliers » — paquet", () => {
+  it("garde la provenance des valeurs d'exemple avec les valeurs (carte fermée puis rouverte : relue, jamais une saisie)", async () => {
+    const p = planche(modeleVide());
+    const e1 = await p.action("etat", { onglet: "generer", valeurs: { ...VALEURS, materiau: "beton", exposition: "interieur" }, exemples: ["materiau", "exposition", "inconnu"] }) as Etat & { exemples?: string[] };
+    expect(e1.exemples).toEqual(["materiau", "exposition"]);
+    // Réouverture : le nouveau document n'envoie ni valeurs ni provenance à sa première demande ; le Worker rend les deux.
+    const e2 = await p.action("etat", { onglet: "generer" }) as Etat & { exemples?: string[] };
+    expect(e2.exemples).toEqual(["materiau", "exposition"]);
+    // Une matière retouchée sort de la provenance.
+    const e3 = await p.action("etat", { onglet: "generer", valeurs: { ...VALEURS, materiau: "bois", exposition: "interieur" }, exemples: ["exposition"] }) as Etat & { exemples?: string[] };
+    expect(e3.exemples).toEqual(["exposition"]);
+  });
+
   it("expose les trois champs de pose des nouvelles formes, sans les ajouter au droit ni au tracé", async () => {
     const p = planche(modeleVide());
     const champsPose = ["implantationX", "implantationY", "implantationAngle"];

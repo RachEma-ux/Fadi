@@ -709,10 +709,14 @@ function escaliersV2Ecrits(m: Modele): Id[] {
   return Object.values(m.annotations?.escaliersV2 ?? {}).map((x) => x.occurrence).filter((id) => m.racine.occurrences[id] && !m.racine.occurrences[id]!.ifc);
 }
 
-function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersSansVolees: number; escaliersDecomposables: number } {
-  const lies = new Set(Object.values(m.annotations?.escaliersV2 ?? {}).filter((x) => x.liaison).map((x) => x.occurrence));
+function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersSansVolees: number; escaliersDecomposables: number; voleesDeclarees: number } {
+  // Volées déclarées par escalier (liaison native) : la notice compte des volées, pas des escaliers (un L en déclare 2).
+  const volees = new Map(Object.values(m.annotations?.escaliersV2 ?? {}).filter((x) => x.liaison)
+    .map((x) => [x.occurrence, x.liaison!.declaration.volees.length] as const));
   const sans = escaliersV2Ecrits(m).filter((id) => ecrits.has(id));
-  return { escaliersSansVolees: sans.length, escaliersDecomposables: sans.filter((id) => lies.has(id)).length };
+  const lies = sans.filter((id) => volees.has(id));
+  return { escaliersSansVolees: sans.length, escaliersDecomposables: lies.length,
+    voleesDeclarees: lies.reduce((s, id) => s + volees.get(id)!, 0) };
 }
 
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
@@ -1435,6 +1439,8 @@ export function classesAExporter(m: Modele): {
   /** Parmi eux, ceux dont les volées et paliers sont déclarés (liaison native) : seuls ceux-là ont une décomposition dans
    * l'export dédié ; les autres (formes radiales notamment) y restent non évalués. */
   readonly escaliersDecomposables: number;
+  /** Nombre de volées déclarées par ces escaliers (somme des volées de leurs liaisons natives). */
+  readonly voleesDeclarees: number;
 } {
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};

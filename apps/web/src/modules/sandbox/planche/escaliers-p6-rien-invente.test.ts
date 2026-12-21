@@ -20,8 +20,8 @@ function formulaire() {
     el: (id: string) => (id === "formulaire" ? { elements: Object.values(champs) } : champs[id.replace(/^champ-/, "")] ?? null),
     lireValeurs: () => Object.fromEntries(Object.values(champs).map((c) => [c.name, c.value])),
   };
-  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {};`, contexte);
-  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean> }) };
+  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {}; this.relireProvenance = relireProvenance;`, contexte);
+  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean>; relireProvenance(e: unknown): void }) };
 }
 
 describe("Escaliers P6 — témoins", () => {
@@ -41,6 +41,26 @@ describe("Escaliers P6 — témoins", () => {
     expect(panneau).toContain("var donnees = valeursPose();");
     expect(panneau).toContain('fadi.action("poser-etude-native", { type: typeCourant, conception: valeursPose() })');
     expect(panneau.match(/delete exemplesNonTouches\[c\.id\];/g)).toHaveLength(2);
+  });
+
+  it("1 bis. réouverture de la carte (Worker gardé) : la provenance relue, béton et intérieur ne partent pas à la pose", () => {
+    // Nouveau document : les champs reviennent du Worker remplis (aucun exemple appliqué ici), avec la provenance gardée.
+    const f = formulaire();
+    Object.assign(f.champs["hauteur"]!, { value: "5.50" });
+    Object.assign(f.champs["materiau"]!, { value: "beton" });
+    Object.assign(f.champs["exposition"]!, { value: "interieur" });
+    f.champs["implantationAngle"]!.value = "0";
+    f.relireProvenance({ onglet: "generer", exemples: ["materiau", "exposition", "inconnu"] });
+    expect(f.valeursPose()).toMatchObject({ materiau: "", exposition: "", implantationAngle: "0", hauteur: "5.50" });
+    expect(f.touches).toEqual({ materiau: true, exposition: true });
+    // Relue une fois par document : un état plus ancien ne remet pas la marque d'un champ retouché depuis.
+    delete f.touches["materiau"];
+    f.champs["materiau"]!.value = "bois";
+    f.relireProvenance({ onglet: "generer", exemples: ["materiau", "exposition"] });
+    expect(f.valeursPose()).toMatchObject({ materiau: "bois", exposition: "" });
+    // Le panneau confie la provenance au Worker à chaque appel et la relit à l'affichage d'un état.
+    expect(panneau).toContain("d.exemples = Object.keys(exemplesNonTouches);");
+    expect(panneau).toContain("relireProvenance(e);");
   });
 
   it("2. la notice IFC dit ce qui existe : IfcStair unique pour le droit, JSON seul pour la carte V2", () => {

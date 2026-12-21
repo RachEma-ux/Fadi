@@ -64,7 +64,8 @@ describe("LOD-1 · Trémies confirmées", () => {
     const { m, occurrence, a, b } = fixture();
     const ancien = rectangle(0,-.5,4,1,1.6);
     const autre = dalle(m,a).tremies[0]!;
-    const initial = ok(modifierDalle(m,a,{ tremies: [autre,ancien] })).modele;
+    const initial = modifierAnnotations(ok(modifierDalle(m,a,{ tremies: [autre,ancien] })).modele,
+      an => { an.dalles[a] = { ...an.dalles[a]!, escaliersTremies: [null,occurrence] }; }).modele;
     const contour = rectangle(-.1,-.6,4.4,1.2,1.6);
     const choix = { dalle: a, action: "reediter", rang: 1, ancien: [...ancien].reverse(), trace: "declare", contour } as const;
     const essai = (c: CibleTremie) => previsualiserTremiesEscalier(initial,{ occurrence, cibles: [c] });
@@ -101,6 +102,20 @@ describe("LOD-1 · Trémies confirmées", () => {
     const choix = { dalle: a, action: "reediter", rang: 1, ancien, trace: "declare", contour: rectangle(-.1,-.6,4.4,1.2,1.6) } as const;
     expect(previsualiserTremiesEscalier(lier("autre-escalier"),{ occurrence, cibles: [choix] })).toMatchObject({ ok: false, motif: "ouverture liée à un autre escalier" });
     expect(previsualiserTremiesEscalier(lier(occurrence),{ occurrence, cibles: [choix] }).ok).toBe(true);
+  });
+
+  it("la réédition refuse un ancien trou sans escalier lié : il n'est ni repris ni attribué (LOD-1)", () => {
+    const { m, occurrence, a } = fixture();
+    const ancien = rectangle(0,-.5,4,1,1.6);
+    const autre = dalle(m,a).tremies[0]!;
+    const perce = ok(modifierDalle(m,a,{ tremies: [autre,ancien] })).modele;
+    const choix = { dalle: a, action: "reediter", rang: 1, ancien, trace: "declare", contour: rectangle(-.1,-.6,4.4,1.2,1.6) } as const;
+    const avant = empreintePlanche(perce);
+    expect(previsualiserTremiesEscalier(perce,{ occurrence, cibles: [choix] })).toMatchObject({ ok: false, motif: "ouverture sans escalier lié" });
+    const lienNul = modifierAnnotations(perce,an => { an.dalles[a] = { ...an.dalles[a]!, escaliersTremies: [null,null] }; }).modele;
+    expect(previsualiserTremiesEscalier(lienNul,{ occurrence, cibles: [choix] })).toMatchObject({ ok: false, motif: "ouverture sans escalier lié" });
+    expect(empreintePlanche(perce)).toBe(avant);
+    expect(dalle(perce,a).escaliersTremies?.[1] ?? null).toBeNull();
   });
 
   it("refuse les données absentes, doublons, verrous et échecs tardifs sans résultat partiel", () => {

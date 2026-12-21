@@ -193,6 +193,7 @@
   // et l'orientation restent « non renseignées » à la pose tant que l'utilisateur n'y a pas touché.
   var DECLARATIONS_EXEMPLE = ["materiau", "usage", "fonction", "exposition", "implantationAngle"];
   var exemplesNonTouches = {};
+  var provenanceRelue = false;
   var appliquerExemple = function () {
     Object.entries(exempleSimulation).forEach(function ([id, valeur]) {
       var champ = el("champ-" + id);
@@ -207,6 +208,13 @@
     var v = lireValeurs();
     DECLARATIONS_EXEMPLE.forEach(function (id) { if (exemplesNonTouches[id] && Object.hasOwn(v, id)) v[id] = ""; });
     return v;
+  };
+  // Réouverture de la carte : le Worker a gardé les valeurs ; la marque « exemple non retouché » est relue avec elles,
+  // une fois par document, pour qu'aucune valeur d'exemple ne parte à la pose comme une saisie.
+  var relireProvenance = function (e) {
+    if (provenanceRelue || !e || !Array.isArray(e.exemples)) return;
+    provenanceRelue = true;
+    e.exemples.forEach(function (id) { if (DECLARATIONS_EXEMPLE.indexOf(id) >= 0) exemplesNonTouches[id] = true; });
   };
   var exempleInitialise = false;
   var regulateurs = null;
@@ -527,6 +535,8 @@
     d.langue = fadi.langue;
     d.onglet = onglet;
     d.valeurs = lireValeurs();
+    // Provenance gardée par le Worker : une réouverture de la carte relit quelles déclarations viennent encore de l'exemple.
+    d.exemples = Object.keys(exemplesNonTouches);
     var id = ++requete;
     return fadi.action(nom, d).then(function (e) { if (id === requete && e && e.onglet === onglet) montrer(e); }, function (e) { if (id === requete) erreur(e); });
   };
@@ -912,6 +922,7 @@
     }
     etatDiffere = null;
     dernier = e;
+    relireProvenance(e);
     if (e.onglet && e.onglet !== onglet) {
       changerOngletEtude(e.onglet);
       onglet = e.onglet;

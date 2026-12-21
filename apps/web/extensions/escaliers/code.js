@@ -991,6 +991,7 @@ async function etat() {
   if (page >= pages) page = pages - 1;
   return {
     onglet: onglet,
+    exemples: exemplesNonTouches.slice(),
     note: x.note[onglet],
     formulaire: e.formulaire || [],
     resultats: e.resultats || [],
@@ -1015,10 +1016,16 @@ async function rafraichir(actualisation) {
   await planche.panneau.envoyer(PANNEAU, contenu);
 }
 
+// Déclarations encore à leur valeur d'exemple (matière, exposition…) : la provenance suit les valeurs gardées ici, pour
+// qu'une carte fermée puis rouverte ne transmette jamais une valeur d'exemple comme une saisie à la pose.
+var exemplesNonTouches = [];
 var retenirValeurs = function (d) {
   var v = d && d.valeurs;
   if (!v || typeof v !== "object") return;
   Object.keys(valeurs).forEach(function (k) { if (typeof v[k] === "string") valeurs[k] = v[k].slice(0, 120); });
+  if (Array.isArray(d.exemples)) {
+    exemplesNonTouches = d.exemples.filter(function (k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(valeurs, k); }).slice(0, 40);
+  }
 };
 
 var action = function (nom, fn) {

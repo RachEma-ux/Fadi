@@ -155,9 +155,10 @@ function preparer(m: Modele, demande: DemandeTremies, plans?: Plans):
         rang = cible.rang;
         if (!Number.isSafeInteger(rang) || !ts[rang] || !memeContour(ts[rang]!,cible.ancien))
           return refus("ouverture sélectionnée absente ou périmée");
-        // Une ouverture liée à un autre escalier n'est jamais réaffectée par la réédition de celui-ci.
+        // Seule une ouverture déjà liée à cet escalier se réédite (LOD-1) : une ouverture liée à un autre escalier n'est
+        // jamais réaffectée, et un ancien trou sans lien n'est jamais repris ni attribué (percer une trémie liée).
         const lie = d.escaliersTremies?.[rang];
-        if (lie && lie !== occurrence) return refus("ouverture liée à un autre escalier");
+        if (lie !== occurrence) return refus(lie ? "ouverture liée à un autre escalier" : "ouverture sans escalier lié");
       } else if (cible.action !== "percer") return refus("action absente");
       const empreinte = lu.genre === "droit" ? empreinteEscalier(lu.objet,z) :
         plans ? empreinteForme(lu.objet.parametres,racine.transformation,plans,z) : null;
