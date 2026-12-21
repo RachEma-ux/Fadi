@@ -1,7 +1,7 @@
 /** Qualification d'un aller-retour, sans correction de l'IFC ni du modèle. */
 import { porteIdentiteIfc } from "./ifc-toiture-importee.js";
 import type { Modele } from "./geometrie-libre.js";
-import { enumDe, listeDe, type ArgStep, lireStep, nombreDe, refDe, refsDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
+import { dependDeDefinitionRepetee, enumDe, listeDe, type FichierStep, lireStep, nombreDe, refDe, refsDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
 import { exporterIfcStructure, lireIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
 import { creerLecteurQualificationIfc, PAS_COORDONNEE_IFC, type ObjetIfcQualificationRelu } from "./lecture-qualification-ifc.js";
 
@@ -52,44 +52,24 @@ export function mesurerDessus({ positions, triangles }: Pick<ObjetIfcQualificati
   return { surface, projection, pente: Math.atan2(Math.hypot(normale[0]!, normale[1]!), normale[2]!)*180/Math.PI };
 }
 
-// Adaptateur provisoire en attendant le lecteur commun. Retirer toutes les
-// définitions concurrentes avant indexation, y compris pour la lecture métier.
-function isolerDefinitions(texte: string) {
-  const brut = texte.replace(/'(?:[^']|'')*'|\/\*[\s\S]*?\*\//g, t => t.startsWith("'") ? t : " ");
-  const vus = new Set<number>(), definitionsRepetees = new Set<number>();
-  const touches = new Set<number>(), identites = new Set<string>();
-  for (const [, numero] of brut.matchAll(/'(?:[^']|'')*'|#(\d+)\s*=/g)) {
-    if (!numero) continue;
-    const id = Number(numero);
-    if (vus.has(id)) definitionsRepetees.add(id);
-    vus.add(id);
-  }
-  const contenu = !definitionsRepetees.size ? brut : brut.replace(/'(?:[^']|'')*'|#(\d+)\s*=(?:[^;']|'(?:[^']|'')*')*;/g,
-    (ligne, numero) => {
-      if (!numero || !definitionsRepetees.has(Number(numero))) return ligne;
-      // Seule la portée du refus est conservée, jamais la valeur d'une définition.
-      const e = lireStep("ISO-10303-21;DATA;" + ligne + "ENDSEC;").entites.get(Number(numero))!;
-      const id = texteDe(e.args[0]);
-      if (id && porteIdentiteIfc(e.type)) identites.add(id);
-      if (e.type === "IFCRELAGGREGATES" || e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
-        const agregat = e.type === "IFCRELAGGREGATES";
-        const parent = refDe(e.args[4]);
-        if (agregat && parent !== null) touches.add(parent);
-        for (const enfant of refsDe(e.args[agregat ? 5 : 4])) touches.add(enfant);
-      }
-      return "";
-    });
-  return { contenu, definitionsRepetees, touches, identites };
+// Compatibilité avec le compteur global de lireToitures antérieur à LECTEUR-R-2.
+// Seul le lecteur commun décide des exclusions. Présenter à ce consommateur
+// les définitions conservées, sans changer les références ni les littéraux.
+function entreeToitures(texte: string, fichier: FichierStep) {
+  const exclus = fichier.definitionsRepetees;
+  if (!exclus && !texte.includes("/*")) return texte;
+  const sansCommentaires = texte.replace(/'(?:[^']|'')*'|"[^"]*"|\/\*[\s\S]*?\*\//g,
+    t => t.startsWith("/*") ? " " : t);
+  if (!exclus) return sansCommentaires;
+  return sansCommentaires.replace(/'(?:[^']|'')*'|"[^"]*"|#(\d+)\s*=(?:[^;'"]|'(?:[^']|'')*'|"[^"]*")*;/g,
+    (ligne, numero) => numero && exclus.has(Number(numero)) ? "" : ligne);
 }
 
 function indexer(texte: string) {
-  let fichier, controle;
-  try {
-    controle = isolerDefinitions(texte);
-    fichier = lireStep(controle.contenu);
-  } catch { return null; }
-  const { contenu, definitionsRepetees, touches, identites } = controle;
-  const { entites, schema } = fichier;
+  let fichier: FichierStep;
+  try { fichier = lireStep(texte); } catch { return null; }
+  const { entites, schema, definitionsRepetees, ambiguites } = fichier;
+  const groupesTouches = new Set<number>();
   const relations = new Map<number, EntiteIfcStep[]>();
   const membres = new Map<number, (number | null)[]>();
   const produits = new Map<string, EntiteIfcStep[]>();
@@ -102,7 +82,12 @@ function indexer(texte: string) {
     const table = agregat ? parents : niveaux;
     const parent = refDe(e.args[agregat ? 4 : 5]);
     const enfants = listeDe(e.args[agregat ? 5 : 4]).map(refDe);
-    if (agregat && parent !== null) membres.set(parent, [...(membres.get(parent) ?? []), ...enfants]);
+    if (agregat && parent !== null) {
+      // Un membre sans GUID résoluble invalide le groupe dès la lecture du SET brut.
+      if (entites.get(parent)?.type === "IFCROOF"
+        && enfants.some(ref => ref !== null && definitionsRepetees?.has(ref))) groupesTouches.add(parent);
+      membres.set(parent, [...(membres.get(parent) ?? []), ...enfants]);
+    }
     for (const enfant of enfants) {
       if (enfant === null) continue;
       if (agregat) relations.set(enfant, [...(relations.get(enfant) ?? []), e]);
@@ -135,21 +120,25 @@ function indexer(texte: string) {
     return id && unique(id) === ligne ? id : null;
   }
   function dependDuDoublon(ids: string[]) {
-    if (!definitionsRepetees.size) return false;
+    if (!definitionsRepetees) return false;
     const visites = new Set<number>();
-    function atteint(id: number): boolean {
-      if (definitionsRepetees.has(id) || touches.has(id)) return true;
-      if (visites.has(id)) return false;
-      visites.add(id);
-      return entites.get(id)?.args.some(visiter) ?? false;
+    // Remonter uniquement les liens inverses. Descendre le SET d'un ancêtre
+    // ferait dépendre le toit des autres étages et des bâtiments voisins.
+    const pile: number[] = [];
+    for (const id of ids) {
+      if (ambiguites?.globalIds.has(id)) return true;
+      for (const produit of produits.get(id) ?? []) pile.push(produit.id);
     }
-    function visiter(arg: ArgStep): boolean {
-      const ref = refDe(arg);
-      if (ref !== null) return atteint(ref);
-      if (arg && typeof arg === "object" && "valeur" in arg) return visiter(arg.valeur);
-      return listeDe(arg).some(visiter);
+    while (pile.length) {
+      const ref = pile.pop()!;
+      if (visites.has(ref)) continue;
+      visites.add(ref);
+      if (groupesTouches.has(ref) || ambiguites?.agregations.has(ref) || ambiguites?.contenances.has(ref)
+        || dependDeDefinitionRepetee(fichier, { ref })) return true;
+      for (const parent of parents.get(ref) ?? []) pile.push(parent);
+      for (const niveau of niveaux.get(ref) ?? []) pile.push(niveau);
     }
-    return ids.some(id => identites.has(id) || produits.get(id)?.some(e => atteint(e.id)));
+    return false;
   }
   function membresConformes(toit: string, attendus: Set<string>) {
     const parent = unique(toit);
@@ -160,13 +149,14 @@ function indexer(texte: string) {
     for (const ref of bruts) {
       if (ref === null) return false;
       // Le refus ciblé prime sur la résolution du GUID d'un numéro répété.
-      if (definitionsRepetees.has(ref)) continue;
+      if (definitionsRepetees?.has(ref)) continue;
       const id = texteDe(entites.get(ref)?.args[0]);
       if (!id || !restants.delete(id)) return false;
     }
     return true;
   }
-  return { contenu, dependDuDoublon, schema, unique, corps, relation, membresConformes, parent: (e?: EntiteIfcStep) => lien(e, parents),
+  return { fichier, dependDuDoublon, schema, unique, corps, relation, membresConformes,
+    parent: (e?: EntiteIfcStep) => lien(e, parents),
     niveau: (e?: EntiteIfcStep) => lien(e, niveaux), ambigu: (id: string) => (produits.get(id)?.length ?? 0) > 1 };
 }
 
@@ -203,7 +193,7 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
     toitsVus.add(toit);
     for (const id of attendus) pansVus.add(id);
   }
-  const pertesSource = initial ? lireIfcStructure(initial.contenu).pertesToitures ?? [] : [];
+  const pertesSource = initial ? lireIfcStructure(entreeToitures(entree, initial.fichier)).pertesToitures ?? [] : [];
   const { contenu, pertesToitures = [] } = exporterIfcStructure(modele, fixe);
   const { schema } = fixe;
 

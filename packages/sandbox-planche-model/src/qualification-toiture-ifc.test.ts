@@ -188,6 +188,48 @@ describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
     return preuve.relire(m, preuve.contenu).toitures[0]!.pans.map(p => p.surface);
   }
 
+  function verifierRefus(entree: string) {
+    const importe = importerIfcStructure(modeleVide(), lireIfcStructure(entree),
+      { niveaux: true, georef: false, trame: false }, "atelier.ifc").modele;
+    for (const m of [modele, importe]) {
+      const preuve = capturerToituresIfc(m, options, entree, [attente]);
+      const r = preuve.relire(m, preuve.contenu);
+      expect(r.toitures[0]!.pans.map(p => p.surface)).toEqual([null, null]);
+      expect(r.motifs.some(p => p.etape === "source" && p.toit === toit
+        && p.motif === "definition-step-dupliquee")).toBe(true);
+    }
+  }
+
+  it("refuse tout le groupe si le membre brut #88 est répété avec un GUID étranger", () => {
+    const faux = "#88=IFCSLAB('" + guidIfc("faux") + "',$,'C',$,$,#18,#44,$,.ROOF.);";
+    const entree = deuxPans.replace("(#22,#21)", "(#22,#88)").replace("#30=", () => faux + "\n#30=");
+    expect(() => capturerToituresIfc(modele, options, entree, [attente]))
+      .toThrow("membres-attendus-non-bijectifs");
+    verifierRefus(entree.replace(faux, () => faux + "\n" + faux));
+  });
+
+  // Même hiérarchie que le témoin Atelier, deux étages dans le SET du bâtiment.
+  const atelier = deuxPans.replace("#13=IFCLOCALPLACEMENT($,#12);", () => [
+    "#9=IFCLOCALPLACEMENT($,#6);",
+    "#10=IFCBUILDING('" + guidIfc("bat") + "',$,'B',$,$,#9,$,$,.ELEMENT.,$,$,$);",
+    "#13=IFCLOCALPLACEMENT(#9,#12);",
+    "#15=IFCBUILDINGSTOREY('" + guidIfc("rez") + "',$,'Rez',$,$,#9,$,$,.ELEMENT.,0.);",
+    "#16=IFCRELAGGREGATES('" + guidIfc("racine") + "',$,$,$,#8,(#10));",
+    "#17=IFCRELAGGREGATES('" + guidIfc("etages") + "',$,$,$,#10,(#14,#15));",
+  ].join("\n"));
+
+  it.each([8, 10, 16, 17])("refuse la chaîne Atelier passant par #%i répété", id => {
+    const ligne = atelier.split("\n").find(l => l.startsWith("#" + id + "="))!;
+    verifierRefus(atelier.replace(ligne, () => ligne + "\n" + ligne));
+  });
+
+  it("préserve le toit si seul l'étage frère est répété ou le séparateur commenté", () => {
+    const ligne = atelier.split("\n").find(l => l.startsWith("#15="))!;
+    expect(surfaces(modele, atelier)).toEqual([8, 8]);
+    expect(surfaces(modele, atelier.replace(ligne, () => ligne + "\n" + ligne))).toEqual([8, 8]);
+    expect(surfaces(modele, atelier.replace("#16=", "#16/* note */="))).toEqual([8, 8]);
+  });
+
   it("conserve les deux mesures seulement avec la relation source", () => {
     expect(surfaces(modele)).toEqual([8, 8]);
     expect(surfaces(modele, deuxPans.replace(relation, () => guidIfc("autre")))).toEqual([null, null]);
