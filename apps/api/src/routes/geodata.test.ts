@@ -241,6 +241,26 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect((await auteur.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
       .toEqual([{ etat: "indisponible", motif: "zone_divergente" }]);
 
+    // Double envoi concurrent de la même requête : un seul résultat, jamais d'erreur 500 (revue L15, P2-1).
+    const seconde = await auteur.client.post("/studio05/api/studies").send({
+      creationId: "1b7a5c3d-8e9f-4a0b-9c1d-5e6f7a8b9c0d",
+      configuration: {
+        schema: "studio05-brouillon/1",
+        cadre: { nom: "Concurrence", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+        revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+        couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+      },
+    }).expect(201);
+    const routeSeconde = "/studio05/api/studies/" + seconde.body.id + "/versions/1/resultats";
+    // La zone a été renommée plus haut : sa révision courante est la suivante.
+    const concurrent = { ...corps, requeteId: "2c8b6d4e-9fa0-4b1c-8d2e-6f7a8b9c0d1e", zone: { id: zone.body.id, revision: zone.body.revision + 1 } };
+    const envois = await Promise.all([auteur.client.post(routeSeconde).send(concurrent), auteur.client.post(routeSeconde).send(concurrent)]);
+    expect(envois.map(r => r.status).sort()).toEqual([200, 201]);
+    expect(envois[0]!.body.resultat).toEqual(envois[1]!.body.resultat);
+    const { rows: [compte05] } = await pool.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM studio05_resultats WHERE etude_id = $1", [seconde.body.id]);
+    expect(compte05?.n).toBe(1);
+
     await expect(pool.query("UPDATE studio05_resultats SET zone_revision = zone_revision + 1")).rejects.toThrow(/studio05_resultat_immuable/);
     await expect(pool.query("DELETE FROM studio05_representations")).rejects.toThrow(/studio05_representation_immuable/);
   });

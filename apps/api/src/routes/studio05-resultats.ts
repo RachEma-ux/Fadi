@@ -35,6 +35,8 @@ const demandeEnregistrement = z.strictObject({
   mode: texteAffichage.optional(),
 });
 
+const SERIALISATION_IMPOSSIBLE = "40001";
+
 /** Limites déclarées par la définition L05, recopiées sans ajout. */
 const LIMITES_RATIO = [
   definitionRatioSpatial.usage, definitionRatioSpatial.exclusions,
@@ -81,7 +83,7 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
   const utilisateur = req.user!.id;
   const empreinte = empreinteEntrees(entreesCanoniques({ zone, couche }));
 
-  const sortie = await transaction<Enregistrement>(async ex => {
+  const enregistrer = () => transaction<Enregistrement>(async ex => {
     await ex.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     if (!await etudeDuCompte(ex, id, utilisateur, revision.data)) return { statut: 404 };
 
@@ -131,6 +133,15 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
       [representation.representation.id, resultat.resultat.id, JSON.stringify(representation)]);
     return { statut: 201, ligne: { resultat, representation } };
   });
+  // Deux envois concurrents (double clic, nouvel essai) : en REPEATABLE READ, le second INSERT lève 40001 sur la
+  // ligne en conflit. Un seul nouvel essai suffit : il voit la ligne et rend le même résultat (revue L15, P2-1).
+  let sortie: Enregistrement;
+  try {
+    sortie = await enregistrer();
+  } catch (e) {
+    if ((e as { code?: unknown })?.code !== SERIALISATION_IMPOSSIBLE) throw e;
+    sortie = await enregistrer();
+  }
 
   if (sortie.statut === 404) return introuvable(res);
   if ("ligne" in sortie) {
@@ -175,8 +186,9 @@ interface LigneRelue {
   resultat: ResultatEtude; representations: RepresentationEtude[];
 }
 
-const TOLERANCE_POURCENTAGE = 1e-8;
-const TOLERANCE_M2 = 1e-6;
+/** Tolérance de la définition L05 : relative au dénominateur, comme qualifierRatio (revue L15, P3-1). */
+const toleranceM2 = (denominateur: number) =>
+  Math.max(definitionRatioSpatial.toleranceM2, denominateur * Number.EPSILON * 16);
 
 async function relireUn(
   ex: Executeur, utilisateur: string, espace: string | null, ligne: LigneRelue | undefined,
@@ -212,9 +224,10 @@ async function relireUn(
     if (calcul.statut !== 200) return { etat: "indisponible", motif: "indisponible" };
     const refaite = calcul.valeur.resultat;
     if (!enregistree || refaite.etat !== "mesure"
-      || Math.abs(refaite.pourcentage - enregistree.pourcentage) > TOLERANCE_POURCENTAGE
-      || Math.abs(refaite.denominateurM2 - enregistree.denominateurM2) > TOLERANCE_M2
-      || Math.abs(refaite.numerateurM2 - enregistree.numerateurM2) > TOLERANCE_M2) {
+      || Math.abs(refaite.denominateurM2 - enregistree.denominateurM2) > toleranceM2(enregistree.denominateurM2)
+      || Math.abs(refaite.numerateurM2 - enregistree.numerateurM2) > toleranceM2(enregistree.denominateurM2)
+      || Math.abs(refaite.pourcentage - enregistree.pourcentage)
+        > 100 * toleranceM2(enregistree.denominateurM2) / enregistree.denominateurM2) {
       return { etat: "indisponible", motif: "preuve_alteree" };
     }
   }
