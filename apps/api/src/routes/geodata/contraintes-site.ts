@@ -29,12 +29,18 @@ const LIRE_ESPACE_DE_LA_ZONE = `
 const LIRE_CONSTATS = `
   SELECT z.revision, v.id AS version, v.source_id AS source, v.licence, v.attribution,
     COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.code) FROM (
-      SELECT o.code, (SELECT jsonb_object_agg(k.key, k.value) FROM jsonb_each(o.proprietes) k
+      SELECT o.code, validite.motif, CASE WHEN validite.motif IS NULL THEN (
+        SELECT jsonb_object_agg(k.key, k.value) FROM jsonb_each(o.proprietes) k
         WHERE c.proprietes_exposees ? k.key AND k.key IN (
           'studio05_nature', 'document', 'repere_document', 'constat', 'juridiction',
           'debut_validite', 'fin_validite', 'scenario_source', 'non_compensable'
-        )) AS p
+        )
+      ) END AS p
       FROM geodata_objets o
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN o.proprietes->>'fin_validite' IS NOT NULL
+          AND NOT (c.proprietes_exposees ? 'fin_validite') THEN 'fin_validite_masquee' END AS motif
+      ) validite
       WHERE o.couche_id = c.id AND o.proprietes->>'studio05_nature' = ANY($6::text[])
         AND c.proprietes_exposees ? 'studio05_nature' AND z.revision = $3
         AND ST_Dimension(o.geom) = 2
@@ -54,7 +60,7 @@ interface Lecture {
   source: string;
   licence: string;
   attribution: string;
-  objets: { code: string; p: Record<string, unknown> }[];
+  objets: { code: string; p: Record<string, unknown> | null; motif: "fin_validite_masquee" | null }[];
 }
 
 export async function lireContraintesDansInstantane(ex: Executeur, utilisateur: string, demande: Demande): Promise<Lecture | null> {
@@ -103,13 +109,16 @@ contraintesSiteRouter.get("/contraintes-site", async (req, res) => {
   if (lecture.revision !== demande.revision) return erreur(res, 409, "revision_modifiee", "La révision du périmètre a changé.");
   if (lecture.objets.length > LIMITE_OBJETS) return erreur(res, 422, "portee_trop_large", "Réduisez le périmètre pour examiner toutes les références.");
 
-  const constats = lecture.objets.flatMap(({ code, p }) => {
+  const constats = lecture.objets.flatMap(({ code, p, motif }) => {
+    if (motif === "fin_validite_masquee" || p === null) return [];
     const constat = lireConstat(p, demande.famille, demande.date);
     return constat ? [{ code, ...constat }] : [];
   });
+  const finsMasquees = lecture.objets.filter(({ motif }) => motif === "fin_validite_masquee").length;
   res.json({
     zone: demande.zone, revision: lecture.revision, couche: demande.couche, version: lecture.version,
     source: lecture.source, licence: lecture.licence, attribution: lecture.attribution,
     date: demande.date, constats, ecartes: lecture.objets.length - constats.length,
+    ...(finsMasquees > 0 ? { motifsEcartes: { fin_validite_masquee: finsMasquees } } : {}),
   });
 });

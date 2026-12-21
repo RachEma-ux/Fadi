@@ -191,6 +191,32 @@ it("rend le résultat vide quand aucune clause n’est applicable à la date", a
   expect(reponse.body).toMatchObject({ constats: [], ecartes: 1, date: "2024-03-02" });
 });
 
+it.each(["projection partielle", "projection écartée"] as const)(
+  "écarte une fin masquée (%s) et conserve les constats réellement sans fin",
+  async (projection) => {
+    const { fin_validite, ...clauseSansFin } = clause;
+    lectures = [{
+      ...ligneLecture,
+      objets: [
+        { code: "01", p: projection === "projection partielle" ? clauseSansFin : null, motif: "fin_validite_masquee" },
+        { code: "02", p: clauseSansFin, motif: null },
+        { code: "03", p: { ...clauseSansFin, fin_validite: null }, motif: null },
+        { code: "04", p: clause, motif: null },
+      ],
+    }];
+    const reponse = await route({ ...selection, date: "2024-03-02" }).expect(200);
+    expect(reponse.body).toMatchObject({
+      ecartes: 2,
+      motifsEcartes: { fin_validite_masquee: 1 },
+      constats: [
+        { code: "02", fin: null, nonCompensable: true },
+        { code: "03", fin: null, nonCompensable: true },
+      ],
+    });
+    expect(reponse.text).not.toContain(fin_validite);
+  },
+);
+
 it("annule la transaction et libère sa connexion si le SQL échoue", async () => {
   echecLecture = true;
   await route().expect(500, { error: "erreur-test" });
