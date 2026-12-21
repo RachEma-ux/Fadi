@@ -77,6 +77,8 @@ function indexer(texte: string) {
   for (const e of entites.values()) {
     const id = texteDe(e.args[0]);
     if (id && porteIdentiteIfc(e.type)) produits.set(id, [...(produits.get(id) ?? []), e]);
+    // Une seconde relation exclue peut ne citer aucun pan attendu. Seul son toit perd la preuve.
+    if (e.type === "IFCROOF" && ambiguites?.parentsAgregations.has(e.id)) groupesTouches.add(e.id);
     const agregat = e.type === "IFCRELAGGREGATES";
     if (!agregat && e.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
     const table = agregat ? parents : niveaux;

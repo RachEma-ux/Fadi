@@ -230,6 +230,39 @@ describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
     expect(surfaces(modele, atelier.replace("#16=", "#16/* note */="))).toEqual([8, 8]);
   });
 
+  it.each([23, 98])("refuse le seul toit parent d'une seconde agrégation exclue vers #%i", membre => {
+    const voisin = guidIfc("voisin"), a = guidIfc("voisin-a"), b = guidIfc("voisin-b");
+    const attentes = [attente, { ...attente, toit: voisin,
+      pans: attente.pans.map((p, i) => ({ ...p, globalId: i === 0 ? a : b })) }];
+    // Deux toits dans la même contenance. #30 et ses deux pans restent intacts.
+    const source = atelier.replace("(#20),#14", "(#20,#50),#14").replace("#40=", () => [
+      "#23=IFCSLAB('" + guidIfc("sol") + "',$,'Sol',$,$,#18,#44,$,.FLOOR.);",
+      "#98=IFCSLAB('" + guidIfc("tiers") + "',$,'C',$,$,#18,#44,$,.ROOF.);",
+      "#50=IFCROOF('" + voisin + "',$,'B',$,$,#18,$,$,.FLAT_ROOF.);",
+      "#51=IFCSLAB('" + a + "',$,'V',$,$,#18,#44,$,.ROOF.);",
+      "#52=IFCSLAB('" + b + "',$,'V',$,$,#18,#49,$,.ROOF.);",
+      "#53=IFCRELAGGREGATES('" + guidIfc("lien-voisin") + "',$,$,$,#50,(#51,#52));",
+      "#40=",
+    ].join("\n"));
+    const ligne = "#88=IFCRELAGGREGATES('" + guidIfc("autre") + "',$,$,$,#20,(#" + membre + "));";
+    const simple = source.replace("#40=", () => ligne + "\n#40=");
+    const double = simple.replace(ligne, () => ligne + "\n" + ligne);
+    const importer = (texte: string) => importerIfcStructure(modeleVide(), lireIfcStructure(texte),
+      { niveaux: true, georef: false, trame: false }, "atelier.ifc").modele;
+    const intact = importer(source);
+    const initial = capturerToituresIfc(intact, options, source, attentes);
+    expect(initial.relire(intact, initial.contenu).toitures.map(t => t.pans.map(p => p.surface)))
+      .toEqual([[8, 8], [8, 8]]);
+    expect(() => capturerToituresIfc(intact, options, simple, attentes)).toThrow("membres-attendus-non-bijectifs");
+    for (const m of [intact, importer(double)]) {
+      const preuve = capturerToituresIfc(m, options, double, attentes);
+      const r = preuve.relire(m, preuve.contenu);
+      expect(r.toitures.map(t => t.pans.map(p => p.surface))).toEqual([[null, null], [8, 8]]);
+      expect(r.motifs.filter(p => p.etape === "source" && p.motif === "definition-step-dupliquee")
+        .map(p => p.toit)).toEqual([toit]);
+    }
+  });
+
   it("conserve les deux mesures seulement avec la relation source", () => {
     expect(surfaces(modele)).toEqual([8, 8]);
     expect(surfaces(modele, deuxPans.replace(relation, () => guidIfc("autre")))).toEqual([null, null]);
