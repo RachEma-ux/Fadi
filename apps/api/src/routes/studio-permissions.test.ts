@@ -29,6 +29,20 @@ vi.mock("../lib/atelier-exact.js", () => ({ TYPE_CREER_EXACT: "solideExact.creer
 vi.mock("../lib/atelier-events.js", () => ({ EVENEMENT_COMMANDE_VALIDEE: "atelier.commande.validee", enregistrerEvenement: vi.fn() }));
 vi.mock("../lib/atelier-modele.js", () => ({ chargerModele: vi.fn(), creerModeleVide: vi.fn(), persisterDifferentiel: vi.fn() }));
 vi.mock("../lib/atelier-refexterne.js", () => ({ controlerRattachements: vi.fn() }));
+// Site de l'étude : l'étude studio05 et le contrôle de ses sources au registre GeoData relèvent du SQL brut (non simulé).
+vi.mock("../lib/studio05-reference.js", async () => {
+  const { assemblerLectureSite, constituerReferenceSite } = await import("@parcours/geodata-model");
+  const date = new Date("2026-12-21T10:00:00Z");
+  const referenceSite = constituerReferenceSite(assemblerLectureSite({
+    entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: -7.6, lat: 33.5 } },
+    maintenant: date, unites: null, fiche: null, prix: null, terrain: null, services: null,
+  }), [], date);
+  const etude = { id: "41", nom: "P.118", revision: 3, referenceSite };
+  return {
+    couplesDeReference: vi.fn(() => []), verifierSources: vi.fn(async () => true),
+    etudesStudio05Reprenables: vi.fn(async () => [etude]), etudeStudio05Reprenable: vi.fn(async () => etude),
+  };
+});
 
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -119,6 +133,12 @@ const observation = async () => ({ obs: await creer(`${V}/observations`, { body:
 const DELEGATION = { delegateId: "editeur", scopeType: "projet", startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), reason: "Absence du propriétaire (essai)" };
 const delegation = async () => ({ dl: await creer(`${S}/delegations`, DELEGATION) });
 const feuille = async () => ({ f: await creer(`${V}/sheets`, { number: "A-01", title: "Plan", format: "A3", orientation: "paysage", scale: "ajuster" }) });
+/** Site de l'étude repris par le propriétaire (révision 1), pour le retrait. */
+const siteRepris = async () => {
+  const res = await comme("proprietaire")(request(app).put(`${S}/studies/s/site`)).send({ etudeAnalyseId: "41", revisionAnalyse: 3, expectedRevision: 0 });
+  if (res.status !== 200) throw new Error(`préparation site : ${res.status} ${JSON.stringify(res.body).slice(0, 300)}`);
+  return {};
+};
 const dossier = async () => { const { f } = await feuille(); return { f, d: await creer(`${S}/studies/s/dossiers`, { title: "Dossier", sheetIds: [f] }) }; };
 /** Modèle externe (lot F3, TR-EX-066) : fixture IFC écrite à la main, reçue par le propriétaire. */
 const IFC_RECETTE = readFileSync(new URL("../../../../packages/atelier-model/src/studio/import-ifc/fixtures/recette-ifc2x3.ifc", import.meta.url), "utf8");
@@ -210,6 +230,9 @@ export const ROUTES: Route[] = [
   { route: "GET /studies/:studyId/steps", besoin: "lecture", url: () => `${S}/studies/s/steps` },
   { route: "PUT /studies/:studyId/steps", besoin: "modification", url: () => `${S}/studies/s/steps`, body: { steps: [] } },
   { route: "GET /steps/:stepNumber/studies", besoin: "lecture", url: () => `${S}/steps/1/studies` },
+  { route: "GET /studies/:studyId/site", besoin: "lecture", url: () => `${S}/studies/s/site` },
+  { route: "PUT /studies/:studyId/site", besoin: "modification", url: () => `${S}/studies/s/site`, body: { etudeAnalyseId: "41", revisionAnalyse: 3, expectedRevision: 0 } },
+  { route: "DELETE /studies/:studyId/site", besoin: "modification", preparer: siteRepris, url: () => `${S}/studies/s/site`, body: { expectedRevision: 1 } },
   { route: "GET /preferences/outils", besoin: "lecture", url: () => `${S}/preferences/outils`, note: "préférences du compte : aucune écriture du projet" },
   { route: "PUT /preferences/outils", besoin: "lecture", url: () => `${S}/preferences/outils`, body: { profil: "standard", favoris: ["studio.dessin.ligne"], personnel: [] }, note: "préférences du compte (INV-009) : lecture du projet suffit" },
   { route: "GET /preferences/outils/export", besoin: "lecture", url: () => `${S}/preferences/outils/export`, note: "profil du compte (EX-034) : 404 tant qu'aucun profil n'est enregistré" },

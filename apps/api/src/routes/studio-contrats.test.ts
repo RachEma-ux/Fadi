@@ -19,6 +19,20 @@ vi.mock("../lib/atelier-exact.js", () => ({ TYPE_CREER_EXACT: "solideExact.creer
 vi.mock("../lib/atelier-events.js", () => ({ EVENEMENT_COMMANDE_VALIDEE: "atelier.commande.validee", enregistrerEvenement: vi.fn() }));
 vi.mock("../lib/atelier-modele.js", () => ({ chargerModele: vi.fn(), creerModeleVide: vi.fn(), persisterDifferentiel: vi.fn() }));
 vi.mock("../lib/atelier-refexterne.js", () => ({ controlerRattachements: vi.fn() }));
+// Site de l'étude : l'étude studio05 et le contrôle de ses sources au registre GeoData relèvent du SQL brut (non simulé).
+vi.mock("../lib/studio05-reference.js", async () => {
+  const { assemblerLectureSite, constituerReferenceSite } = await import("@parcours/geodata-model");
+  const date = new Date("2026-12-21T10:00:00Z");
+  const referenceSite = constituerReferenceSite(assemblerLectureSite({
+    entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: -7.6, lat: 33.5 } },
+    maintenant: date, unites: null, fiche: null, prix: null, terrain: null, services: null,
+  }), [], date);
+  const etude = { id: "41", nom: "P.118", revision: 3, referenceSite };
+  return {
+    couplesDeReference: vi.fn(() => []), verifierSources: vi.fn(async () => true),
+    etudesStudio05Reprenables: vi.fn(async () => [etude]), etudeStudio05Reprenable: vi.fn(async () => etude),
+  };
+});
 
 import { readFileSync } from "node:fs";
 import express from "express";
@@ -199,6 +213,9 @@ export const CAS: Cas[] = [
   { libelle: "studio-api-etapes-lire/1 — GET /studies/:studyId/steps : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_ETAPES_LIRE, route: "GET /studies/:studyId/steps", url: () => `${S}/studies/s/steps`, preparer: async () => { await exiger("put", `${S}/studies/s/steps`, { steps: [1] }); return {}; } },
   { libelle: "studio-api-etapes-remplacer/1 — PUT /studies/:studyId/steps : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_ETAPES_REMPLACER, route: "PUT /studies/:studyId/steps", url: () => `${S}/studies/s/steps`, corps: fixe({ steps: [1, 3] }) },
   { libelle: "studio-api-etape-etudes/1 — GET /steps/:stepNumber/studies : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_ETAPE_ETUDES, route: "GET /steps/:stepNumber/studies", url: () => `${S}/steps/1/studies`, preparer: async () => { await exiger("put", `${S}/studies/s/steps`, { steps: [1] }); return {}; } },
+  { libelle: "studio-api-site-lire/1 — GET /studies/:studyId/site : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_SITE_LIRE, route: "GET /studies/:studyId/site", url: () => `${S}/studies/s/site`, preparer: async () => { await exiger("put", `${S}/studies/s/site`, { etudeAnalyseId: "41", revisionAnalyse: 3, expectedRevision: 0 }); return {}; } },
+  { libelle: "studio-api-site-reprendre/1 — PUT /studies/:studyId/site : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_SITE_REPRENDRE, route: "PUT /studies/:studyId/site", url: () => `${S}/studies/s/site`, corps: fixe({ etudeAnalyseId: "41", revisionAnalyse: 3, expectedRevision: 0 }) },
+  { libelle: "studio-api-site-retirer/1 — DELETE /studies/:studyId/site : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_SITE_RETIRER, route: "DELETE /studies/:studyId/site", url: () => `${S}/studies/s/site`, corps: fixe({ expectedRevision: 1 }), preparer: async () => { await exiger("put", `${S}/studies/s/site`, { etudeAnalyseId: "41", revisionAnalyse: 3, expectedRevision: 0 }); return {}; } },
   // Préférences.
   { libelle: "studio-api-preferences-lire/1 — GET /preferences/outils : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_PREFERENCES_LIRE, route: "GET /preferences/outils", url: () => `${S}/preferences/outils` },
   { libelle: "studio-api-preferences-ecrire/1 — PUT /preferences/outils : réponse conforme, en-tête X-Studio-Contrat", contrat: C.CONTRAT_PREFERENCES_ECRIRE, route: "PUT /preferences/outils", url: () => `${S}/preferences/outils`, corps: fixe({ profil: "standard", favoris: ["studio.dessin.ligne"], personnel: [] }) },

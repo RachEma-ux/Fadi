@@ -10,9 +10,8 @@ import {
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
-import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
-import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
+import { couplesReferenceSite, verifierSources } from "../lib/studio05-reference.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { projetEtude } from "./analyse-sites-projet.js";
@@ -96,26 +95,6 @@ async function contenuAvecContexte(
 }
 
 /**
- * Couples (version, empreinte) lus par la référence de site reprise dans la configuration :
- * lectures du registre et, en /2, sources des périmètres. `null` si la structure est invalide.
- */
-function couplesReferenceSite(configuration: ConfigurationStudio05): RevisionEtude[] | null {
-  const brut = (configuration as ConfigurationStudio05 & { referenceSite?: unknown }).referenceSite;
-  if (brut === undefined) return [];
-  try {
-    const reference = lireReferenceSiteCompatible(brut);
-    const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
-    const couples = lecture.lectures.map(lue => ({ id: lue.versionId, revision: lue.empreinteVersion }));
-    if (reference.format === FORMAT_REFERENCE_SITE_ETUDE) {
-      couples.push(...reference.perimetres.map(perimetre => RevisionEtudeSchema.parse(perimetre.source)));
-    }
-    return couples;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Chaque déclaration et chaque couple de la référence de site doivent figurer dans les sources
  * de la révision avec la même empreinte : `verifierSources` les contrôle alors tous (stockage,
  * consultation, export).
@@ -126,45 +105,6 @@ function declarationsResolues(contenu: ContenuRevision): boolean {
   return site !== null
     && contenu.configuration.references.every(ref => empreintes.get(ref.id) === ref.empreinte)
     && site.every(couple => empreintes.get(couple.id) === couple.revision);
-}
-
-/**
- * Les identifiants sont ceux des versions du registre GeoData et leur révision est
- * l'empreinte reçue. La lecture reprend l'autorité du registre sans écrire de source.
- */
-async function verifierSources(
-  ex: Executeur,
-  utilisateur: string,
-  references: readonly RevisionEtude[],
-  usage: Usage,
-): Promise<boolean> {
-  if (references.length === 0) return true;
-  const versions = await requete<{ id: string; empreinte: string; droits: unknown }>(`
-    SELECT v.id, v.empreinte, v.droits
-      FROM geodata_versions v
-     WHERE v.id = ANY($1::text[]) AND v.etat = 'publiee'
-       AND (
-         (v.espace_id IS NULL AND v.droits->>'consultation' = 'autorise'
-           AND ($3::boolean OR v.qualification = 'qualifiee'))
-         OR EXISTS (
-           SELECT 1 FROM geodata_espaces e
-            WHERE e.id = v.espace_id AND e.type = 'personnel' AND e.proprietaire_id = $2
-         )
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM geodata_sources s
-           JOIN geodata_prix_sources p ON p.fiche_geodata = s.cle
-          WHERE s.id = v.source_id AND s.espace_id IS NULL
-            AND p.statut NOT IN ('active', 'autorisee')
-       )
-     ORDER BY v.id
-     FOR SHARE OF v`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
-  const parId = new Map(versions.map(version => [version.id, version]));
-  return references.every(ref => {
-    const version = parId.get(ref.id);
-    return version !== undefined && version.empreinte === ref.revision
-      && verifierUsage(lireDroits(version.droits), usage).ok;
-  });
 }
 
 async function ecrireRevision(

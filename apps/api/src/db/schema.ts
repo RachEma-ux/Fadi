@@ -1313,6 +1313,24 @@ export const studioStudySteps = pgTable("studio_study_steps", {
   index("studio_study_steps_step_idx").on(t.stepNumber),
 ]);
 
+/**
+ * Référence de site GeoData reprise par une étude Studio (migration 0112) : copie figée de la référence d'une étude
+ * studio05 rattachée au même projet, avec son empreinte et son origine (étude studio05, révision). Une seule par étude,
+ * remplacée à la révision attendue (`lib/studio-etude-site.ts`).
+ */
+export const studioEtudesSites = pgTable("studio_etudes_sites", {
+  studyId: text("study_id").primaryKey().references(() => studioStudies.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull().default(1),
+  reference: jsonb("reference").$type<unknown>().notNull(),
+  empreinte: text("empreinte").notNull(),
+  origineEtudeId: bigint("origine_etude_id", { mode: "bigint" }).notNull(),
+  origineRevision: integer("origine_revision").notNull(),
+  reprisePar: text("reprise_par").references(() => users.id, { onDelete: "set null" }),
+  repriseLe: timestamp("reprise_le", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("studio_etudes_sites_reprise_par_idx").on(t.reprisePar),
+]);
+
 /** Statuts d'une publication Studio : travail → soumis → approuve | refuse → diffuse ; retire (jamais supprimée). */
 export type StudioPublicationStatus = "travail" | "soumis" | "approuve" | "refuse" | "diffuse" | "retire";
 export type StudioPublicationAction = "creer" | "soumettre" | "approuver" | "refuser" | "diffuser" | "retirer" | "actualiser" | "remplacer";

@@ -278,6 +278,29 @@ export const CONTRAT_ETAPE_ETUDES = contratRoute({
   reponse: z.strictObject({ studies: z.array(z.looseObject({ id: ident, name: z.string() })) }),
 });
 
+const siteEtude = z.strictObject({
+  revision: z.number().int().min(0),
+  site: z.strictObject({
+    reference: z.looseObject({ format: z.string() }), empreinte: z.string().regex(/^[0-9a-f]{64}$/),
+    origine: z.strictObject({ etudeId: z.string(), revision: z.number().int().min(1) }), reprisLe: instant, reprisPar: z.string().nullable(), reprisParNom: z.string().nullable(),
+  }).nullable(),
+  canWrite: z.boolean(),
+  choices: z.array(z.strictObject({ id: z.string(), nom: z.string().nullable(), revision: z.number().int().min(1) })),
+});
+export const CONTRAT_SITE_LIRE = contratRoute({
+  id: "studio-api-site-lire/1", routes: ["GET /studies/:studyId/site"], objet: "Site de l'étude : référence de site GeoData reprise, et études d'analyse dont la reprendre.",
+  entree: "Aucune.", statuts: [200], corps: "json", reponse: siteEtude,
+});
+export const CONTRAT_SITE_REPRENDRE = contratRoute({
+  id: "studio-api-site-reprendre/1", routes: ["PUT /studies/:studyId/site"], objet: "Reprise (ou remplacement) de la référence de site d'une étude d'analyse rattachée au projet.",
+  entree: "Corps : `{ etudeAnalyseId, revisionAnalyse, expectedRevision }` (schéma `studioEtudeSiteRepriseSchema`) ; 409 `site_revision_conflict` / `analysis_study_conflict`, 404 `analysis_study_not_found`, 422 `invalid_reference` / `source_reference_unavailable`.",
+  statuts: [200], corps: "json", reponse: siteEtude,
+});
+export const CONTRAT_SITE_RETIRER = contratRoute({
+  id: "studio-api-site-retirer/1", routes: ["DELETE /studies/:studyId/site"], objet: "Retrait de la référence de site reprise.",
+  entree: "Corps : `{ expectedRevision }` (schéma `studioEtudeSiteRetraitSchema`) ; 409 `site_revision_conflict`.", statuts: [200], corps: "json", reponse: siteEtude,
+});
+
 // --- Préférences (routes/studio-preferences.ts) -----------------------------------------------------------------------
 
 export const CONTRAT_PREFERENCES_LIRE = contratRoute({
