@@ -4,9 +4,9 @@ import { MESSAGES_FLUX } from "./messages";
 
 describe("flux (relecture ECO-L07)", () => {
   it("accorde l'horizon d'une période au singulier par son propre gabarit", () => {
-    expect(cadreFlux("annee", 1, "20.12.2026", "fr")).toBe("Pas : année · Horizon : 1 période · Période 0 : 20.12.2026 (date de référence)");
-    expect(cadreFlux("annee", 1, null, "en")).toBe("Step: year · Horizon: 1 period · Period 0: reference date not declared");
-    expect(cadreFlux("mois", 2, null, "fr")).toBe("Pas : mois · Horizon : 2 périodes · Période 0 : date de référence non déclarée");
+    expect(cadreFlux("annee", 1, "20.12.2026", "fr")).toBe("Pas : année ; Horizon : 1 période ; Période 0 : 20.12.2026 (date de référence)");
+    expect(cadreFlux("annee", 1, null, "en")).toBe("Step: year; Horizon: 1 period; Period 0: reference date not declared");
+    expect(cadreFlux("mois", 2, null, "fr")).toBe("Pas : mois ; Horizon : 2 périodes ; Période 0 : date de référence non déclarée");
   });
 
   it("donne un motif dédié quand il y a moins de deux périodes", () => {

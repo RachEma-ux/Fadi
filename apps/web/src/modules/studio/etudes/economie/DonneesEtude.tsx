@@ -146,7 +146,7 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
                     <li key={d.cle} data-studio-donnee-retenue={d.etat}>
                       <div>
                         <strong translate="no">{d.titre ?? d.cle}</strong>
-                        <small translate="no">{[d.fournisseur, d.version, d.periode].filter((v) => v !== null).join(" · ")}</small>
+                        <small translate="no">{[d.fournisseur, d.version, d.periode].filter((v) => v !== null).join(", ")}</small>
                         {note && <small>{note}</small>}
                       </div>
                       <button type="button" disabled={occupe || source === null || deja}

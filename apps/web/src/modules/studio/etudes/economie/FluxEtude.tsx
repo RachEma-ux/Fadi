@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { fluxScenario, type EtudeEconomique, type ScenarioEconomique } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { cadreFlux, indicateursFlux, motifsFlux, saisieDeTaux, tauxDeSaisie, type SaisieTaux } from "./flux";
-import { LIBELLES_FLUX_STUDIO06, MESSAGES_FLUX as M } from "./messages";
+import { LIBELLES_FLUX_STUDIO06, MESSAGES_FLUX as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
 
@@ -44,9 +44,11 @@ export function FluxEtude({ document, scenario, changer, date }: {
   };
   const etat = ind.van !== null || ind.tri !== null ? "evalue" : saisie.taux || saisie.justification || scenario.postes.some((p) => p.echeancier) ? "saisi" : "vide";
   const L = LIBELLES_FLUX_STUDIO06[LANGUE];
+  const TC = TEXTES_CHIFFRES_STUDIO06[LANGUE];
   return (
     <section className="studio-economie-bloc" data-studio-flux data-etat={etat}>
-      <h2>{M.titre.replace("{0}", scenario.nom)}</h2>
+      {/* Revue D #881 : le nom saisi n'est jamais traduit ; titre bilingue posé hors traduction. */}
+      <h2 translate="no">{TC.titreFlux.replace("{0}", scenario.nom)}</h2>
       {!f.ok ? (
         <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-flux-motif>{f.motif === "aucun-poste" ? M.aucunPoste : M.sansCadre}</p>
       ) : (
@@ -64,7 +66,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
           </div>
           {lecture.etat === "incomplet" && <p className="studio-economie-message" data-ton="erreur" role="alert">{lecture.motif}</p>}
           {motifs.map((m) => <p key={m} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-flux-motif>{m}</p>)}
-          <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.titre.replace("{0}", scenario.nom)}>
+          <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={TC.titreFlux.replace("{0}", scenario.nom)}>
             <table className="studio-economie-table">
               <thead>
                 <tr>

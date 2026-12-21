@@ -496,7 +496,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
           appliquer={(p) => { changer((s) => avecPoste(s, p)); setEdition(null); }} annuler={() => setEdition(null)} />
       )}
       <section className="studio-economie-bloc" data-studio-estimation-resultat>
-        <h2>{M.resultat.replace("{0}", scenario.nom)}</h2>
+        <h2 translate="no">{CHIFFRES.titreResultat.replace("{0}", scenario.nom)}</h2>
         {devise === null && <p className="studio-economie-message" data-ton="erreur" role="alert">{M.deviseAbsente}</p>}
         {nonEvalues.length > 0 && (
           <p className="studio-economie-message" data-ton="erreur" role="status" data-studio-total-partiel>
