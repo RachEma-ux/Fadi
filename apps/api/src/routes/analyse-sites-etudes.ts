@@ -55,7 +55,7 @@ interface RevisionStockee {
   sources: RevisionEtude[];
 }
 
-interface ContenuRevision {
+export interface ContenuRevision {
   configuration: ConfigurationStudio05;
   sources: readonly RevisionEtude[];
 }
@@ -65,7 +65,7 @@ function configurationSansContexte(configuration: ConfigurationStudio05): Config
   return { ...reste, schema: "studio05-brouillon/1" };
 }
 
-function selectionDeConfiguration(configuration: ConfigurationStudio05): SelectionContexteStudio05 | null {
+export function selectionDeConfiguration(configuration: ConfigurationStudio05): SelectionContexteStudio05 | null {
   if (configuration.schema === "studio05-brouillon/1") return null;
   return selectionDuContexteStudio05(SiteContextSchema.parse(configuration.contexteSite));
 }
@@ -118,7 +118,7 @@ function couplesReferenceSite(configuration: ConfigurationStudio05): RevisionEtu
  * de la révision avec la même empreinte : `verifierSources` les contrôle alors tous (stockage,
  * consultation, export).
  */
-function declarationsResolues(contenu: ContenuRevision): boolean {
+export function declarationsResolues(contenu: ContenuRevision): boolean {
   const empreintes = new Map(contenu.sources.map(source => [source.id, source.revision]));
   const site = couplesReferenceSite(contenu.configuration);
   return site !== null
@@ -130,7 +130,7 @@ function declarationsResolues(contenu: ContenuRevision): boolean {
  * Les identifiants sont ceux des versions du registre GeoData et leur révision est
  * l'empreinte reçue. La lecture reprend l'autorité du registre sans écrire de source.
  */
-async function verifierSources(
+export async function verifierSources(
   ex: Executeur,
   utilisateur: string,
   references: readonly RevisionEtude[],
