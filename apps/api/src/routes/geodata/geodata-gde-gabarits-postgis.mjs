@@ -2,10 +2,11 @@
 // Base jetable migrée avec D3. Jamais de connexion implicite.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
 import { fromFile } from "geotiff";
-import { readFile, writeFile, mkdtemp, rename, rm, truncate, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdtemp, rename, rm, truncate, utimes, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
@@ -17,7 +18,7 @@ const racine=await mkdtemp(join(tmpdir(),"gde-t07-"));
 process.env.GEODATA_TERRAIN_DIR=racine;
 const { pool } = await import("../../db/client.ts");
 const { terrainRouter }=await import("./terrain.ts");
-const { diagrammesRouter, verifierCogDiagramme } = await import("./diagrammes.ts");
+const { diagrammesRouter, transactionDiagramme } = await import("./diagrammes.ts");
 const a=randomUUID(), b=randomUUID(), zoneId=randomUUID(), espace=randomUUID();
 const serveur=express().use(express.json()).use((req,res,next)=>{
   req.user={ id:req.get("X-Temoin")==="b"?b:a }; next();
@@ -160,20 +161,37 @@ try {
   const db=await pool.connect();
   try {
     await db.query("INSERT INTO geodata_roles (user_id,role) VALUES ($1,'responsable-publication')",[a]);
-    const {versionId:terrain}=await importerTerrain(db,stockage,declaration.declaration,{deposePar:null,quotaOctets:1e10});
-    await traiterVersion(db,stockage,terrain);
-    const points=Array.from({length:10},(_,i)=>({id:String(i),classe:"test",incertitude:null,
-      x:x+(i+1.5)*pas,y:y-4*pas,z:500+(i+1)/2}));
-    const q=await controlerQualite(db,stockage,terrain,{points,methode:"Plan incliné synthétique T03",
-      cibles:{rmsez:0.1,p95:0.2,classe:null},par:a});
-    assert.equal(q.etat,"conforme");
-    await deciderRevue(db,terrain,"accepte",ETIQUETTE_TEST,a);
-    await publierVersion(db,terrain,a,ETIQUETTE_TEST);
+    async function publierTemoin(fiche,base){
+      const {versionId:terrain}=await importerTerrain(db,stockage,fiche,{deposePar:null,quotaOctets:1e10});
+      await traiterVersion(db,stockage,terrain);
+      const points=Array.from({length:10},(_,i)=>({id:String(i),classe:"test",incertitude:null,
+        x:x+(i+1.5)*pas,y:y-4*pas,z:base+(i+1)/2}));
+      const q=await controlerQualite(db,stockage,terrain,{points,methode:"Plan incliné synthétique T03",
+        cibles:{rmsez:0.1,p95:0.2,classe:null},par:a});
+      assert.equal(q.etat,"conforme");
+      await deciderRevue(db,terrain,"accepte",ETIQUETTE_TEST,a);
+      await publierVersion(db,terrain,a,ETIQUETTE_TEST);
+      return terrain;
+    }
+    const terrain=await publierTemoin(declaration.declaration,500);
+    const autreCle="t03-"+randomUUID(), autreNom=autreCle+".tif";
+    ecrireFixture(stockage.cheminDepot(autreNom),{largeur:80,hauteur:80,origine:[x,y],pas,valeur:c=>600+c/2});
+    const autreFiche=validerDeclarationTerrain(ficheSynthetique({cle:autreCle,fichier:{nom:autreNom,format:"GeoTIFF"}}));
+    assert.ok(autreFiche.ok);
+    const autreTerrain=await publierTemoin(autreFiche.declaration,600);
+    const calculs=[];
+    // Le client de préparation reste réservé. Aucun autre client ne doit
+    // être retenu par le routeur au moment où le calcul débute.
+    channel("geodata.diagramme.calcul-cog").subscribe(({versionId})=>{
+      calculs.push([versionId,pool.totalCount-pool.idleCount]);
+    });
     await db.query(`INSERT INTO geodata_zones(id,espace_id,nature,nom,provenance,geom)
       VALUES ($1,$2,'zone','T03 terrain','dessin',ST_Transform(ST_MakeEnvelope($3,$4,$5,$6,2056),4326))`,
       [zoneT,espace,x+4,y-16,x+16,y-4]);
     const chemin="/terrains?zoneId="+zoneT+"&revisionZone=1";
     const jeux=await appel(chemin);
+    assert.ok(jeux.jeux?.some(t=>t.versionId===autreTerrain),JSON.stringify(jeux));
+    assert.deepEqual(calculs,[]);
     const j=jeux.jeux?.find(t=>t.versionId===terrain);
     assert.ok(j,JSON.stringify(jeux));
     assert.equal(j.etiquette,ETIQUETTE_TEST);
@@ -202,13 +220,25 @@ try {
     assert.equal(double.status,200);
     const cleCog=(await sourcePubliee(db,terrain)).altitude;
     const cog=stockage.chemin(cleCog);
+    assert.deepEqual(calculs,[[terrain,1]]);
     const original=await readFile(cog);
+    const date=new Date(Math.floor(Date.now()/1000)*1000-10000);
+    await utimes(cog,date,date);
+    assert.deepEqual((await appel(ref+"/2")).feuille,topo);
+    assert.deepEqual(calculs,[[terrain,1],[terrain,1]]);
+    const avant=await stat(cog,{bigint:true});
     const degrade=Buffer.from(original);
     degrade[degrade.length-1]^=1;
     await writeFile(cog,degrade);
+    await utimes(cog,date,date);
+    const apres=await stat(cog,{bigint:true});
+    assert.equal(apres.size,avant.size);
+    assert.equal(apres.mtimeNs,avant.mtimeNs);
+    assert.notEqual(apres.ctimeNs,avant.ctimeNs);
     assert.equal((await appel(ref+"/2")).motif,"empreinte");
     assert.equal((await appel("/"+double.id+"/publier",{attendue:1})).motif,"empreinte");
     assert.ok(!(await appel(chemin)).jeux.some(t=>t.versionId===terrain));
+    assert.deepEqual(calculs,[[terrain,1],[terrain,1],[terrain,1]]);
     await writeFile(cog,original);
     await rename(cog,cog+".absent");
     assert.ok(!(await appel(chemin)).jeux.some(t=>t.versionId===terrain));
@@ -232,9 +262,24 @@ try {
     assert.ok(utile<=taille,String(utile));
     await truncate(cog,taille);
     const {empreinte}=await empreinteFichier(cog);
-    const verifier=hash=>verifierCogDiagramme(stockage,cleCog,String(taille),hash);
+    const {controlerCog}=await import("./cog-diagramme.ts");
+    // Simuler une référence modifiée entre la lecture hors verrou et la reprise.
+    // La seconde transaction ne doit pas accepter une autre version, même
+    // si elle désigne le même COG avec le même SHA-256.
+    const refCog={id:terrain,cle_stockage:cleCog,taille:String(taille),empreinte};
+    const changement=await transactionDiagramme({espaceId:espace,auteur:a},(_,p)=>
+      controlerCog(stockage,p.cog ? {...refCog,id:autreTerrain} : refCog,false,p.cog));
+    assert.equal(changement,"empreinte");
+    await utimes(cog,date,date);
+    const autreHash=await transactionDiagramme({espaceId:espace,auteur:a},(_,p)=>
+      controlerCog(stockage,p.cog ? {...refCog,empreinte:"0".repeat(64)} : refCog,false,p.cog));
+    assert.equal(autreHash,"empreinte");
+    const verifier=hash=>transactionDiagramme({espaceId:espace,auteur:a},(_,p)=>
+      controlerCog(stockage,{id:terrain,cle_stockage:cleCog,taille:String(taille),empreinte:hash},false,p.cog))
+      .catch(e=>{if(e.motif==="empreinte")return e.motif;throw e;});
     assert.equal(await verifier(empreinte),true);
     assert.equal(await verifier(null),"empreinte");
+    assert.equal(await verifier("0".repeat(64)),"empreinte");
     const complet=await fromFile(cog);
     try {
       const raster=await complet.getImage();
