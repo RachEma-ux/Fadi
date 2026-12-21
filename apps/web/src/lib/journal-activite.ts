@@ -158,6 +158,8 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "person.contact_erased": "Contact sans compte effacé",
   "project.closed": "Projet clos",
   "project.reopened": "Projet rouvert",
+  // Studio 05, publication et remise (ASP-L14).
+  "studio05.study.attached": "Étude de site rattachée au projet",
   // Revue externe (phase 4).
   "review.package.created": "Paquet de revue préparé",
   "review.package.updated": "Paquet de revue modifié",

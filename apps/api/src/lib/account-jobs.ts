@@ -25,6 +25,7 @@ import { configRetention, retentionActive, runRetentionTechnique } from "./reten
 import { surveillanceStudio, type SurveillanceStudio } from "./studio-surveillance.js";
 import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS } from "./security/deletion.js";
 import type { Tx } from "./admin-eligibility.js";
+import { purgerEtudesStudio05 } from "./studio05-purge.js";
 
 /** Auteur de l'anonymisation pour le journal : la tâche des 30 jours (système) ou « Anonymiser maintenant » (UM-27). */
 export type AnonymisedBy = { actorId: null; action: "account.anonymized"; ip?: null } | { actorId: string; action: "admin.user.anonymized_now"; ip: string | null };
@@ -46,6 +47,8 @@ export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedB
   if (shared.length) return false;
   const oldEmail = user.email;
   const deletedProjects = await tx.delete(projects).where(eq(projects.ownerId, userId)).returning({ id: projects.id });
+  // ASP-L14a : études de site rattachées aux projets supprimés, effacées avec eux (migration 0116).
+  await purgerEtudesStudio05(tx, deletedProjects.map((p) => p.id));
   // Partages du compte retirés (participations terminées) — lot OP-PONT, `project_members` n'est plus qu'une vue.
   await revokeSharesOfUser(tx, userId);
   // Fiche de personne liée au compte (Issue #262) : fonction et coordonnées professionnelles effacées avec le compte.
