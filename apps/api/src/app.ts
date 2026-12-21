@@ -158,7 +158,9 @@ export function createApp() {
   // GeoData (9ᵉ module, ADR-GEODATA-02) : API sous `/geodata/api` ; la page `/geodata` reste celle du client. Les tuiles
   // ont leur propre limite (une carte en demande des dizaines par déplacement).
   const tuilesLimiter = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env["GEODATA_TILE_RATE_LIMIT"] ?? 3000), standardHeaders: true, legacyHeaders: false });
-  app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : apiLimiter)(req, res, next), geodataRouter);
+  // T11-3 : relais des tuiles de fond (fournisseurs administrés), borné à part (`GEODATA_RELAIS_RATE_LIMIT`).
+  const relaisLimiter = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env["GEODATA_RELAIS_RATE_LIMIT"] ?? 1200), standardHeaders: true, legacyHeaders: false });
+  app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : req.path.startsWith("/fonds-relais/") ? relaisLimiter : apiLimiter)(req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
   app.use("/studio05/api/studies", apiLimiter, studio05Router);

@@ -26,6 +26,7 @@ import { exportsDiagrammeRouter } from "./exports-diagramme.js";
 import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
+import { fondsRelaisRouter } from "./fonds-relais.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
@@ -58,6 +59,8 @@ geodataRouter.get("/espace", async (req, res) => {
   });
 });
 
+// Relais de tuiles des fournisseurs administrés (T11-3) : aucune clé au navigateur.
+geodataRouter.use(fondsRelaisRouter);
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
