@@ -31,7 +31,7 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   regroupement) à l'intégration ; producteur serveur de l'enveloppe hors lot. [Fiche](G25-CONTRAT-SITE.md)
 - **V02a (21 décembre 2026)** : la chaîne P.118 est démontrée telle qu'elle existe sur main, et chaque segment absent
   est déclaré, sans simulation (fiche [`V02-CHAINE-P118.md`](V02-CHAINE-P118.md)). Prochaines actions : jouer la
-  recette en CI ; ouvrir le lot du segment 2 (rattacher l'étude d'Analyse de sites au projet) ; V02 complète après la
+  recette en CI ; fusionner V02-S2 puis ouvrir la reprise de la référence par l'étude Studio du projet ; V02 complète après la
   fusion de voie-d (S04, P01).
 
 - **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT

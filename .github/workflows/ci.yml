@@ -808,8 +808,8 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
-      # V02a : chaîne GeoData → Studio → Parcours sur le P.118 telle qu'elle existe sur main (segments 1 et 3 prouvés,
-      # 2 et 4 déclarés non disponibles). Compte créé et exemple importé : base jetable seulement, hors préproduction (E2E_HORS).
+      # V02a : chaîne GeoData → Studio → Parcours sur le P.118 (segments 1, 2 avec V02-S2 et 3 prouvés, 4 déclaré non
+      # disponible). Compte créé et exemple importé : base jetable seulement, hors préproduction (E2E_HORS).
       - name: Recette V02a — chaîne GeoData → Studio → Parcours sur le P.118, base jetable uniquement (apps/web/e2e/v02-chaine-p118.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

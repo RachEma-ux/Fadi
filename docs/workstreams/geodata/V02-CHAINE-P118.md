@@ -6,6 +6,8 @@ Le plan le fait dépendre de S04 (mise en œuvre de K5) et de P01 (Portfolio). N
 `main`, et déclarer chaque segment absent comme **non disponible**, sans le simuler. V02 complète viendra en complément
 après la fusion des lots manquants.
 
+Cette version suppose V02-S2 (rattachement d'une étude d'Analyse de sites à un projet), sur laquelle elle est empilée.
+
 Recette : [`apps/web/e2e/v02-chaine-p118.mjs`](../../../apps/web/e2e/v02-chaine-p118.mjs). Elle tourne en CI dans la
 tranche `complements`, sur une base jetable uniquement (`FADI_RECETTE_JETABLE=oui`, compte créé, exemple importé). Elle
 est donc hors préproduction (`E2E_HORS` de `deploy/preprod/fadi-preprod` et référence de `deploy/preprod/tests/run.sh`).
@@ -16,14 +18,14 @@ Le rapport `rapport-v02a.json`, la référence de site et les captures sont écr
 | # | Segment | Preuve dans la recette | Statut sur `main` |
 |---|---|---|---|
 | 1 | GeoData → Studio « Analyse de sites » | Référence du site constituée dans GeoData au point du P.118 (moyenne des bornes WGS84 de `p118-parcel.json`), importée dans Analyse de sites (« Reprendre la référence de site »), enregistrée dans l'étude (201), puis relue par l'API `/studio05/api/studies/:id` : même document, même empreinte SHA-256. | **Prouvé par la recette** (à confirmer par la CI, voir « Vérification ») |
-| 2 | Analyse de sites → étude Studio du projet P.118 | Constat : l'étude d'Analyse de sites est rattachée au compte (`studio05_etudes.utilisateur_id`). Aucun champ ni aucune route ne la lie à un projet, et elle n'apparaît pas parmi les études Studio du projet. | **Non disponible sur `main`.** Non porté par un lot connu, à ouvrir. K1 (branche `o50lcv-g2b-g25`, `0e0c29f8`) est le contrat GeoData → Atelier/Planche et ne rattache pas l'étude au projet. La branche `o50lcv-voie-d` (`1d2cc277`) n'ajoute qu'un retour vers l'Analyse économique. |
+| 2 | Analyse de sites → projet P.118 (V02-S2) | L'étude d'Analyse de sites est rattachée à la copie de travail du P.118 par l'API de V02-S2 (`/studio05/api/studies/:id/project`) : le projet figure parmi les choix, le rattachement se fait à la révision attendue (200, nouvelle révision), puis la relecture montre l'étude liée au P.118, qui porte toujours la référence de GeoData à la même empreinte. | **Prouvé par la recette, avec V02-S2** (branche `claude/project-thread-jhk8tw-v02s2`, `57a7a8ce`, à fusionner ; à confirmer par la CI). **Reste non disponible :** la référence n'est pas reprise par l'étude Studio du projet, celle que le Parcours connaît. |
 | 3 | Étude Studio du P.118 ↔ étape du Parcours | Copie de travail du P.118 (provenance conservée) et étude exemple Studio installée. Une étape du site, choisie d'après son titre, est liée depuis la page de l'étude puis enregistrée côté serveur. L'étape affiche « Études Studio liées », et le lien rouvre l'étude. | **Prouvé par la recette** (à confirmer par la CI) |
 | 4 | Conclusions validées Studio → Parcours (S04 / K5) et Portfolio (P01) | Rien n'est revendiqué. Le rapport porte `revendique: false`. | **Non disponible sur `main`**, attendus avec la branche `o50lcv-voie-d` (`1d2cc277`, migration 0069). S04 et P01 ont aussi existé sur une branche de Dot (`studio-d2`, 7 décembre) non fusionnée, à vérifier par le fil Regrouper. |
 
 ## Ce que la chaîne ne fait pas aujourd'hui
 
-- La référence GeoData s'arrête à l'étude d'Analyse de sites. Elle n'atteint pas l'étude Studio du projet, qui est
-  celle que le Parcours connaît (segment 2).
+- Avec V02-S2, l'étude d'Analyse de sites est rattachée au projet P.118. Sa référence GeoData n'est pourtant pas reprise
+  par l'étude Studio du projet, qui est celle que le Parcours connaît (reste du segment 2).
 - Les liens étude ↔ étape sont des liens de lecture. Aucune donnée d'étape n'est écrite, et aucune conclusion n'est
   transmise (segment 4).
 - Au point du P.118, sur une base jetable, GeoData ne trouve aucune version publiée. Chaque rubrique est évaluée ou
@@ -41,6 +43,6 @@ Le rapport `rapport-v02a.json`, la référence de site et les captures sont écr
 ## Suite
 
 1. CI verte sur la PR, captures relues.
-2. Ouvrir le lot du segment 2 : rattacher une étude d'Analyse de sites à un projet, ou reprendre sa référence de site
+2. Fusionner V02-S2, puis ouvrir le lot du reste du segment 2 : reprendre la référence de site de l'étude rattachée
    dans l'étude Studio du projet.
 3. V02 complète, après la fusion de `o50lcv-voie-d` : étendre la recette au segment 4 (S04, P01).

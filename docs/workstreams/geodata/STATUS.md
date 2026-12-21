@@ -32,8 +32,8 @@ Mis à jour : 2026-12-21 (UTC).
 - **V02a, chaîne GeoData → Studio → Parcours sur le P.118 (21 décembre 2026)** — **Implémenté (recette et fiche)** :
   recette `v02-chaine-p118.mjs` (tranche complements, base jetable, hors préproduction) et fiche
   [`V02-CHAINE-P118.md`](V02-CHAINE-P118.md). Segments 1 (GeoData → Analyse de sites, même empreinte) et 3 (étude
-  Studio du P.118 ↔ étape du Parcours) couverts par la recette. Segment 2 (Analyse de sites → étude du projet) non
-  disponible sur main, non porté par un lot connu. Segment 4 (S04/K5, P01) non disponible sur main, attendu avec
+  Studio du P.118 ↔ étape du Parcours) couverts par la recette. Segment 2 (Analyse de sites → projet P.118) couvert
+  avec V02-S2 ; la reprise de la référence par l'étude Studio du projet reste à ouvrir. Segment 4 (S04/K5, P01) non disponible sur main, attendu avec
   voie-d. **Vérifié** : syntaxe, `deploy/preprod/tests/run.sh` 348/348. **Non vérifié** : scénario non exécuté
   localement, à jouer par la CI.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * V02a · Chaîne GeoData → Studio → Parcours sur le P.118, telle qu'elle existe sur main. Aucun segment absent n'est simulé.
+ * V02a · Chaîne GeoData → Studio → Parcours sur le P.118, avec V02-S2 (rattachement d'une étude d'Analyse de sites à un
+ * projet). Aucun segment absent n'est simulé.
  *
  * Base jetable uniquement (compte créé, exemple P.118 importé) : API locale et FADI_RECETTE_JETABLE=oui exigés. La
  * recette est donc hors préproduction (E2E_HORS de deploy/preprod/fadi-preprod et référence de tests/run.sh).
@@ -8,9 +9,10 @@
  *   Segment 1 · GeoData → Studio « Analyse de sites » : la référence du site est constituée dans GeoData au point du P.118
  *     (moyenne des bornes WGS84 de p118-parcel.json), importée dans Analyse de sites (« Reprendre la référence de site »),
  *     enregistrée dans l'étude, puis relue par l'API : même format, même entrée, même empreinte. PROUVÉ.
- *   Segment 2 · Analyse de sites → étude Studio du projet P.118 : l'étude d'Analyse de sites appartient au compte, pas au
- *     projet (API /studio05/api/studies). La recette constate qu'aucun champ ne la rattache à un projet et qu'elle n'apparaît
- *     pas parmi les études Studio du projet. NON DISPONIBLE SUR MAIN, non porté par un lot connu.
+ *   Segment 2 · Analyse de sites → projet P.118 (V02-S2) : l'étude d'Analyse de sites est rattachée à la copie de travail
+ *     du P.118 par l'API de V02-S2 (/studio05/api/studies/:id/project : le projet figure parmi les choix, rattachement à la
+ *     révision attendue, relecture). Après la nouvelle révision, l'étude porte toujours la référence de GeoData, à la même
+ *     empreinte. PROUVÉ (rattachement). Reste hors de main : la référence n'est pas reprise par l'étude Studio du projet.
  *   Segment 3 · Étude Studio du P.118 ↔ étape du Parcours : l'étude exemple de la copie de travail du P.118 est liée à une
  *     étape depuis la page de l'étude ; l'étape affiche « Études Studio liées » et son lien rouvre l'étude. PROUVÉ.
  *   Segment 4 · Conclusions validées Studio → Parcours (S04 / K5) et Portfolio (P01) : NON DISPONIBLE SUR MAIN, attendus
@@ -65,7 +67,9 @@ try {
   await inscrireDansLaPage(page, `v02-chaine-p118-${Date.now()}@example.test`, "v02-chaine-recette-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   const api = async (method, path, data) => {
-    const r = await page.request[method](`${BASE}${path}`, data === undefined ? { timeout: 120_000 } : { data, timeout: 120_000 });
+    // En-tête Origin : les écritures de Studio 05 le contrôlent, comme dans studio05-rattachement.mjs.
+    const options = { timeout: 120_000, headers: { origin: BASE }, ...(data === undefined ? {} : { data }) };
+    const r = await page.request[method](`${BASE}${path}`, options);
     return { status: r.status(), body: await r.json().catch(() => null) };
   };
 
@@ -130,13 +134,23 @@ try {
     point, format: reference.format, empreinte: reference.empreinte, lectures: reference.lectures.length, exclusions: reference.exclusions.length, etudeAnalyseSites: etudeSite,
   });
 
-  // ── Segment 2 · Analyse de sites → étude du projet : constat d'absence ────────────────────────────────────────
-  const champsEtude = Object.keys(relue.body ?? {});
-  const etudesProjet = (await api("get", `/projects/${pid}/studio/studies`)).body?.studies ?? [];
-  const sansRattachement = champsEtude.length > 0 && !champsEtude.some((c) => /proj/i.test(c)) && !etudesProjet.some((s) => s.id === etudeSite);
-  check("constat : l'étude d'Analyse de sites n'a aucun rattachement au projet P.118 (segment 2 non disponible sur main)", sansRattachement, `champs : ${champsEtude.join(", ")}`);
-  segment(2, "Studio Analyse de sites → étude Studio du projet P.118", "non-disponible-sur-main", {
-    constat: "étude rattachée au compte (studio05), aucun champ ni route vers un projet", lot: "non porté par un lot connu, à ouvrir",
+  // ── Segment 2 · Analyse de sites → projet P.118 (V02-S2) ───────────────────────────────────────────────────
+  const cheminLien = `/studio05/api/studies/${encodeURIComponent(etudeSite)}/project`;
+  const avant = await api("get", cheminLien);
+  check("V02-S2 : l'étude n'est rattachée à aucun projet, la copie de travail du P.118 figure parmi les choix", avant.status === 200
+    && avant.body?.project === null && (avant.body?.choices ?? []).some((p) => p.id === pid), `${avant.status} ${JSON.stringify(avant.body).slice(0, 200)}`);
+  const rattache = await api("put", cheminLien, { projectId: pid, expectedRevision: avant.body?.revision });
+  check("V02-S2 : rattachement à la révision attendue (200, nouvelle révision, projet P.118)", rattache.status === 200 && rattache.body?.project?.id === pid
+    && rattache.body?.revision === avant.body?.revision + 1, `${rattache.status} ${JSON.stringify(rattache.body).slice(0, 200)}`);
+  const apres = await api("get", cheminLien);
+  const relueApres = await api("get", `/studio05/api/studies/${encodeURIComponent(etudeSite)}`);
+  const referenceConservee = JSON.stringify(relueApres.body?.configuration?.referenceSite) === JSON.stringify(reference);
+  const segment2 = check("V02-S2 : relu, l'étude est liée au P.118 et porte toujours la référence de GeoData (même empreinte)", apres.body?.project?.id === pid
+    && relueApres.status === 200 && relueApres.body?.revision === rattache.body?.revision && referenceConservee,
+  `${apres.body?.project?.id} r${relueApres.body?.revision} ${relueApres.body?.configuration?.referenceSite?.empreinte}`);
+  segment(2, "Studio Analyse de sites → projet P.118 (V02-S2)", segment2 ? "prouve" : "echec", {
+    projet: pid, revision: rattache.body?.revision, empreinte: reference.empreinte,
+    reste: "la référence n'est pas reprise par l'étude Studio du projet (non disponible)",
   });
 
   // ── Segment 3 · Étude Studio du P.118 ↔ étape du Parcours ──────────────────────────────────────────────────────
@@ -178,4 +192,4 @@ if (echecs) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("V02a · chaîne P.118 : segments 1 et 3 prouvés, segments 2 et 4 déclarés non disponibles sur main.");
+console.log("V02a · chaîne P.118 : segments 1, 2 (V02-S2) et 3 prouvés, segment 4 déclaré non disponible sur main.");
