@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { diagrammeZone } from "./diagramme-zone.js";
 import {
-  MENTION_FOND, POINTS_MAX_EXPORT, aciProche, calqueDxf, composerPlanDiagramme, couperTexte, dxfDiagramme, encoderExportDiagramme,
+  MENTION_FOND, POINTS_MAX_EXPORT, aciProche, calqueDxf, nomsCalquesDxf, composerPlanDiagramme, couperTexte, dxfDiagramme, encoderExportDiagramme,
   lireFormatExportDiagramme, pdfDiagramme, projectionDiagramme, svgDiagramme, type CalqueExport, type DemandePlanDiagramme, type PlanDiagramme,
 } from "./export-diagramme.js";
 
@@ -167,5 +167,25 @@ describe("GDE-L05 · encodeurs", () => {
     const p = plan();
     const x = paires.filter(([c]) => c === 10).map(([, v]) => Number(v));
     expect(Math.max(...x)).toBeLessThanOrEqual((220 * p.barreMetres) / 50 + 1e-6);
+  });
+
+  it("GDE-L05-R3 : noms de calques DXF uniques après troncature, textes sur une ligne", () => {
+    const long = "x".repeat(40);
+    expect(nomsCalquesDxf([`CALQUE_${long}a`, `CALQUE_${long}b`, `CALQUE_${long}c`, "cadre", "court"]))
+      .toEqual([`CALQUE_${"X".repeat(24)}`, `CALQUE_${"X".repeat(22)}_2`, `CALQUE_${"X".repeat(22)}_3`, "CADRE_2", "COURT"]);
+    for (const n of nomsCalquesDxf(Array.from({ length: 12 }, () => long))) expect(n.length).toBeLessThanOrEqual(31);
+    // Dans le fichier : deux calques dont les identifiants ne diffèrent qu'au-delà de 31 caractères restent distincts.
+    const p = plan();
+    const groupes = p.groupes.map((g, i) => (g.coucheId ? { ...g, coucheId: `${"c".repeat(30)}${i}` } : g));
+    const cartouche = [...p.cartouche, { ...p.cartouche[0]!, texte: "ligne 1\nligne 2\r\nligne 3" }];
+    const dxf = dxfDiagramme({ ...p, groupes, cartouche });
+    const l = dxf.trimEnd().split("\n");
+    const paires: [number, string][] = [];
+    for (let i = 0; i < l.length; i += 2) paires.push([Number(l[i]), l[i + 1]!]);
+    expect(paires.length * 2).toBe(l.length);
+    const calques = paires.flatMap(([c, v], i) => (c === 0 && v === "LAYER" ? [paires[i + 1]![1]] : []));
+    expect(new Set(calques).size).toBe(calques.length);
+    expect(calques.filter((c) => c.startsWith("CALQUE_")).length).toBe(groupes.filter((g) => g.coucheId).length);
+    expect(dxf).toContain("ligne 1 ligne 2 ligne 3");
   });
 });
