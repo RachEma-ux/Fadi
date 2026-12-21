@@ -6,7 +6,7 @@
 import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur } from "@parcours/geodata-model";
-import { api, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
+import { api, ErreurGeoData, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
 import type { legendesEffectives } from "../etat/legende-effective";
 import type { Color } from "./colorgram/Colorgram";
 import { IconeTabler } from "./IconeTabler";
@@ -447,6 +447,7 @@ type RenduTableSource = {
   entete: ReactNode;
   rendreIndicateur(indicateur: IndicateurRecu): ReactNode;
   rendreValeur(valeur: ValeurRecue | undefined): ReactNode;
+  onTable404?: (zone: string | null) => void;
 };
 
 type PropsTableAttributs = {
@@ -460,6 +461,7 @@ type PropsTableAttributs = {
 
 export function TableAttributs(p: PropsTableAttributs) {
   const { couche, renduSource, onSelection, onFermer } = p;
+  const onTable404 = renduSource?.onTable404;
   const zoneId = p.zone?.id ?? null;
   const [pagination, setPagination] = useState({ page: 1, zoneId });
   const page = renduSource && pagination.zoneId !== zoneId ? 1 : pagination.page;
@@ -483,9 +485,13 @@ export function TableAttributs(p: PropsTableAttributs) {
     setEchec(null);
     api.table(requete.coucheId, requete.parametres)
       .then((donnees) => vivant && setLecture({ requete, donnees }))
-      .catch((e: Error) => vivant && setEchec({ requete, message: e.message }));
+      .catch((e: Error) => {
+        // Dans Source, le constat concerne la requête lancée, même si le Tableau a été démonté depuis.
+        if (e instanceof ErreurGeoData && e.statut === 404) onTable404?.(requete.parametres.zone);
+        if (vivant) setEchec({ requete, message: e.message });
+      });
     return () => { vivant = false; };
-  }, [requete]);
+  }, [requete, onTable404]);
   useEffect(() => setPagination({ page: 1, zoneId }), [zoneId]);
 
   // Dans Source, la table n'affiche que la réponse à la lecture courante, dès le premier rendu de la transition.
