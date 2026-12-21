@@ -3686,7 +3686,7 @@ async function etatRetouches(sep) {
     { id: "pinceauDelta", libelle: yp.delta, valeur: valeurs.pinceauDelta }
   );
   var a = pinceau.apercu;
-  var resultatPinceau = { libelle: yp.titre, valeur: pinceau.motif || (!a ? yp.consigne : yp.synthese(a.touches.size, (a.delta > 0 ? "+" : "") + fixe(a.delta, 2, sep) + " m")) };
+  var resultatPinceau = { libelle: yp.titre, valeur: pinceau.motif || (!a ? yp.consigne : yp.synthese(a.touches.size, (a.delta > 0 ? "+" : "") + fixe(a.delta, decimalesExactes(a.delta), sep) + " m")) };
   e.inactifs["pinceau-appliquer"] = !pinceau.actif || !a ? yp.consigne : null;
   e.inactifs["pinceau-annuler"] = !a && !pinceau.geste ? yp.aucun : null;
   var motif = t.dans ? y.groupeOuvert : !t.finis.length ? (t.naturels.length ? y.sansFini : x.sansTerrain) : null;
@@ -3732,6 +3732,12 @@ var messagesPinceau = {
     synthese: function (n, v) { return n + (n === 1 ? " vertex · " : " vertices · ") + v; },
   },
 };
+/** Revue F2 (#866) : la variation affichée est celle appliquée (jusqu'au micromètre), jamais arrondie à zéro. */
+function decimalesExactes(v) {
+  var n = 2;
+  while (n < 6 && Number(v.toFixed(n)) !== v) n++;
+  return n;
+}
 var textePinceau = function () { return messagesPinceau[langue] || messagesPinceau.fr; };
 function motifPinceau(motif) {
   var y = textePinceau(), r = tx().retouches;
@@ -3739,7 +3745,7 @@ function motifPinceau(motif) {
 }
 function reglerPinceau() {
   var rayon = lireNombre(valeurs.pinceauRayon), delta = lireNombre(valeurs.pinceauDelta);
-  return isFinite(rayon) && rayon > 0 && rayon <= 1e6 && isFinite(delta) && delta !== 0 && Math.abs(delta) <= 1e6
+  return isFinite(rayon) && rayon > 0 && rayon <= 1e6 && isFinite(delta) && Math.abs(delta) >= 1e-6 && Math.abs(delta) <= 1e6
     ? { rayon: rayon, delta: delta } : null;
 }
 /** Grille bornée, locale au geste : une recherche ne parcourt pas toutes les faces du relevé. */

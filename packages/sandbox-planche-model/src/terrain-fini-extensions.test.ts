@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ajouterSegment, contexte, creerGroupeDepuisFaces, definirDonneesOccurrence, modeleVide, verrouillerOccurrences, type Id, type Modele } from "./geometrie-libre.js";
+import { ajouterSegment, contexte, creerGroupeDepuisFaces, definirDonneesOccurrence, modeleVide, modifierAnnotations, verrouillerOccurrences, type Id, type Modele } from "./geometrie-libre.js";
 import { creerServicesExtension, type AccesPlanche } from "./services-extensions.js";
+import { classerSelection, modifierBalise } from "./balises-l4.js";
 import { v3 } from "./vecteur.js";
 
 const NOMS = ["modele.lire", "modele.modifier", "donnees", "outil"] as const;
@@ -79,6 +80,17 @@ describe("F09.5 : le service réservé au pinceau Site", () => {
     expect(service(m).servir(LIRE, { id: source })).toEqual({ ok: true, resultat: { motif: "absent" } });
     expect(service(verrouillerOccurrences(m, [id], true).modele).servir(LIRE, { id })).toEqual({ ok: true, resultat: { motif: "verrouille" } });
     expect(service(m, "site", id).servir(LIRE, { id })).toEqual({ ok: true, resultat: { motif: "contexte" } });
+    // Revue F2 (#866) : un terrain fini classé dans une balise verrouillée n'est ni lu ni relevé.
+    const b = modifierAnnotations(m, (a, nid) => { const k = nid("b"); a.balises[k] = { id: k, nom: "Géomètre", couleur: "#2f7bd6", visible: true }; return k; });
+    const classe = classerSelection(b.modele, [id], b.extra).modele;
+    const pv = service(classe), luv = lire(pv, id);
+    pv.etat.m = modifierBalise(classe, b.extra, { verrouillee: true }).modele;
+    const verrouillee = pv.etat.m;
+    expect(pv.servir(LIRE, { id })).toEqual({ ok: true, resultat: { motif: "verrouille" } });
+    expect(pv.servir(RELEVER, { id, version: luv.version, altitudes: [[luv.sommets[0]!.id, 4]] })).toEqual({ ok: true, resultat: { motif: "perime" } });
+    const pv2 = service(verrouillee);
+    expect(pv2.servir(LIRE, { id })).toEqual({ ok: true, resultat: { motif: "verrouille" } });
+    expect(pv2.etat.pas).toHaveLength(0);
     const poly = creerGroupeDepuisFaces(m, [[[v3(0, 0, 0), v3(3, 0, 0), v3(3, 3, 0), v3(0, 3, 0)]]], { nom: "Plan fini" });
     const mp = definirDonneesOccurrence(poly.modele, poly.occurrence, { site: { "terrain-fini": { source } } }).modele;
     const p = service(mp), lu = lire(p, poly.occurrence);

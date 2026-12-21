@@ -1295,6 +1295,22 @@ describe("extension « Site et terrain » — retouches du terrain (famille F09,
     expect(sommets(p, "Terrain fini").get("20,10")).toEqual([20, 10, 12]);
   });
 
+  it("pinceau : la variation affichée est celle appliquée, jamais arrondie à zéro (revue F2 #866)", async () => {
+    const p = await tracer();
+    await regler(p, "3", "+0,004");
+    await gestePinceau(p, "activation");
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "relachement", [10, 10, 0]);
+    const e = (await p.action("etat", { onglet: "retouches", valeurs: { pinceauRayon: "3", pinceauDelta: "+0,004" } })) as EtatR;
+    expect(e.resultats.map((r) => r.valeur).join(" | ")).toMatch(/\+0,004 m/);
+    const avant = p.etat.modele;
+    await regler(p, "3", "+0,0000001");
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "relachement", [10, 10, 0]);
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
+  });
+
   it("pinceau : même avec des extrémités valides, le geste ne traverse pas un trou entre deux événements", async () => {
     const p = await tracer(false);
     const s = occ(p, "Terrain naturel")[0]!.id;

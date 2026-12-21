@@ -20,7 +20,9 @@ export function lireTerrainFiniPinceau(m: Modele, id: Id, dans: Id | undefined):
   if (dans) return { motif: "contexte" };
   const o = m.racine.occurrences[id];
   if (!o) return { motif: "absent" };
-  if (o.verrouille) return { motif: "verrouille" };
+  const baliseVerrouillee = (b: Id | undefined): boolean => !!b && m.annotations?.balises?.[b]?.verrouillee === true;
+  // Un objet verrouillé, ou classé dans une balise verrouillée, n'est ni lu ni relevé (lecture et application).
+  if (o.verrouille || baliseVerrouillee(o.balise)) return { motif: "verrouille" };
   if (o.masquee || (o.balise && m.annotations?.balises?.[o.balise]?.visible === false)) return { motif: "invisible" };
   const marque = o.donnees?.site?.["terrain-fini"];
   const source = typeof marque === "object" && marque !== null && "source" in marque ? marque.source : null;
@@ -32,6 +34,7 @@ export function lireTerrainFiniPinceau(m: Modele, id: Id, dans: Id | undefined):
     || Object.values(m.definitions).some((x) => Object.values(x.contenu.occurrences).some((k) => k.definition === d.id))) return { motif: "indisponible" };
   const c = d.contenu;
   const faces = Object.values(c.faces);
+  if (faces.some((f) => baliseVerrouillee(f.balise))) return { motif: "verrouille" };
   const sommets = Object.values(c.sommets);
   if (faces.length > MAX_FACES || sommets.length > MAX_SOMMETS) return { motif: "trop" };
   if (!faces.length || Object.keys(c.occurrences).length || Object.keys(c.courbes).length || !inverserMatrice(o.transformation)
