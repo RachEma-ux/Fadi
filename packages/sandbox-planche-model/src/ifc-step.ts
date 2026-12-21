@@ -24,6 +24,14 @@ export interface FichierStep {
   /** Schéma déclaré (« IFC2X3 », « IFC4 », « IFC4X3_ADD2 »…), en capitales ; `null` = absent. */
   readonly schema: string | null;
   readonly entites: ReadonlyMap<number, EntiteIfcStep>;
+  /** Numéros absents de la carte parce que définis plusieurs fois, même à contenu égal. */
+  readonly definitionsRepetees?: ReadonlySet<number>;
+  /** Seules les clés nécessaires au refus des recherches inverses sont conservées. */
+  readonly ambiguites?: {
+    readonly globalIds: ReadonlySet<string>;
+    readonly agregations: ReadonlySet<number>;
+    readonly contenances: ReadonlySet<number>;
+  };
 }
 
 export class ErreurStep extends Error {}
@@ -60,12 +68,36 @@ export function decoderChaineIfcStep(s: string): string {
   return r;
 }
 
+export function apresSeparateursStep(texte: string, i: number): number {
+  while (i < texte.length) {
+    if (/\s/.test(texte[i]!)) {
+      i++;
+    } else if (texte.startsWith("/*", i)) {
+      const fin = texte.indexOf("*/", i + 2);
+      i = fin < 0 ? texte.length : fin + 2;
+    } else break;
+  }
+  return i;
+}
+
+/** Position après une chaîne ou un binaire. Une apostrophe doublée reste dans la chaîne. */
+function apresLitteralStep(texte: string, debut: number): number {
+  const delimiteur = texte[debut]!;
+  let i = debut + 1;
+  for (;;) {
+    const fin = texte.indexOf(delimiteur, i);
+    if (fin < 0) throw new ErreurStep(delimiteur === "'" ? "chaîne STEP non fermée" : "binaire STEP non fermé");
+    if (delimiteur !== "'" || texte[fin + 1] !== "'") return fin + 1;
+    i = fin + 2;
+  }
+}
+
 /** Lecture d'une liste d'arguments à partir de `debut` (juste après la parenthèse ouvrante). */
 function lireArguments(t: string, debut: number): { args: ArgStep[]; fin: number } {
   const args: ArgStep[] = [];
   let i = debut;
   const espaces = () => {
-    while (i < t.length && /\s/.test(t[i]!)) i++;
+    i = apresSeparateursStep(t, i);
   };
   const valeur = (): ArgStep => {
     espaces();
@@ -84,26 +116,11 @@ function lireArguments(t: string, debut: number): { args: ArgStep[]; fin: number
       i += m[0].length;
       return { ref: Number(m[1]) };
     }
-    if (c === "'") {
-      let j = i + 1;
-      for (;;) {
-        const k = t.indexOf("'", j);
-        if (k < 0) throw new ErreurStep("chaîne STEP non fermée");
-        if (t[k + 1] === "'") {
-          j = k + 2;
-          continue;
-        }
-        const brut = t.slice(i + 1, k);
-        i = k + 1;
-        return { texte: decoderChaineIfcStep(brut) };
-      }
-    }
-    if (c === "\"") {
-      const k = t.indexOf("\"", i + 1);
-      if (k < 0) throw new ErreurStep("binaire STEP non fermé");
-      const brut = t.slice(i + 1, k);
-      i = k + 1;
-      return { texte: brut };
+    if (c === "'" || c === "\"") {
+      const fin = apresLitteralStep(t, i);
+      const brut = t.slice(i + 1, fin - 1);
+      i = fin;
+      return { texte: c === "'" ? decoderChaineIfcStep(brut) : brut };
     }
     if (c === ".") {
       const k = t.indexOf(".", i + 1);
@@ -147,36 +164,109 @@ function lireArguments(t: string, debut: number): { args: ArgStep[]; fin: number
   }
 }
 
+function lireSchemaStep(texte: string, debut: number): string | null {
+  if (texte[debut] !== "(") return null;
+  const liste = apresSeparateursStep(texte, debut + 1);
+  if (texte[liste] !== "(") return null;
+  const nom = apresSeparateursStep(texte, liste + 1);
+  if (texte[nom] !== "'") return null;
+  return texte.slice(nom + 1, apresLitteralStep(texte, nom) - 1).trim().toUpperCase();
+}
+
+function lireEnteteStep(texte: string): { schema: string | null; donnees: number } {
+  const mots = /[A-Za-z_][A-Za-z0-9_]*/y;
+  let schema: string | null = null;
+  let profondeur = 0;
+  let i = 0;
+  while (i < texte.length) {
+    i = apresSeparateursStep(texte, i);
+    const c = texte[i];
+    if (c === "'" || c === "\"") {
+      i = apresLitteralStep(texte, i);
+      continue;
+    }
+    if (c === "(") profondeur++;
+    if (c === ")") profondeur--;
+    mots.lastIndex = i;
+    const mot = mots.exec(texte);
+    if (!mot) {
+      i++;
+      continue;
+    }
+    i = mots.lastIndex;
+    if (profondeur !== 0) continue;
+    const nom = mot[0].toUpperCase();
+    const suivant = apresSeparateursStep(texte, i);
+    if (nom === "DATA" && texte[suivant] === ";") return { schema, donnees: suivant + 1 };
+    if (nom === "FILE_SCHEMA" && schema === null) schema = lireSchemaStep(texte, suivant);
+  }
+  throw new ErreurStep("section DATA absente");
+}
+
 /** Lecture du fichier : en-tête et entités. Les commentaires `/* … *\/` hors chaînes sont ignorés. */
 export function lireStep(texte: string): FichierStep {
   if (!/ISO-10303-21\s*;/.test(texte.slice(0, 2000))) throw new ErreurStep("ce fichier n'est pas un fichier STEP (ISO-10303-21)");
-  const schema = /FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(texte)?.[1]?.trim().toUpperCase() ?? null;
-  const debut = texte.search(/\bDATA\s*;/);
-  if (debut < 0) throw new ErreurStep("section DATA absente");
+  const { schema, donnees } = lireEnteteStep(texte);
   const entites = new Map<number, EntiteIfcStep>();
-  let i = texte.indexOf(";", debut) + 1;
-  const n = texte.length;
-  while (i < n) {
-    // Avance jusqu'à la prochaine entité (« #n = TYPE( »), en sautant les commentaires.
-    while (i < n && texte[i] !== "#") {
-      if (texte.startsWith("/*", i)) {
-        const k = texte.indexOf("*/", i + 2);
-        i = k < 0 ? n : k + 2;
-        continue;
-      }
-      if (texte.startsWith("ENDSEC", i)) return { schema, entites };
-      i++;
+  const references = /#(\d+)/y;
+  const types = /[A-Za-z0-9_]+/y;
+  const finSection = /\bENDSEC\b/iy;
+  const definitionsRepetees = new Set<number>();
+  const globalIds = new Set<string>(), agregations = new Set<number>(), contenances = new Set<number>();
+  function exclure(e: EntiteIfcStep) {
+    const guid = candidatGlobalIdStep(e);
+    if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) globalIds.add(guid);
+    if (e.type === "IFCRELAGGREGATES") {
+      for (const enfant of refsDe(e.args[5])) agregations.add(enfant);
     }
-    if (i >= n) break;
-    const tete = /^#(\d+)\s*=\s*([A-Za-z0-9_]+)\s*\(/.exec(texte.slice(i, i + 200));
-    if (!tete) throw new ErreurStep(`entité STEP illisible près de « ${texte.slice(i, i + 30)} »`);
-    const r = lireArguments(texte, i + tete[0].length);
-    entites.set(Number(tete[1]), { id: Number(tete[1]), type: tete[2]!.toUpperCase(), args: r.args });
-    i = texte.indexOf(";", r.fin);
-    if (i < 0) break;
-    i++;
+    if (e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
+      for (const enfant of refsDe(e.args[4])) contenances.add(enfant);
+    }
   }
-  return { schema, entites };
+  let i = donnees;
+  while (i < texte.length) {
+    i = apresSeparateursStep(texte, i);
+    finSection.lastIndex = i;
+    if (finSection.test(texte) && texte[apresSeparateursStep(texte, finSection.lastIndex)] === ";") break;
+    if (texte[i] === "'" || texte[i] === "\"") {
+      i = apresLitteralStep(texte, i);
+      continue;
+    }
+    if (texte[i] !== "#") {
+      i++;
+      continue;
+    }
+    references.lastIndex = i;
+    const reference = references.exec(texte);
+    const egal = apresSeparateursStep(texte, references.lastIndex);
+    types.lastIndex = apresSeparateursStep(texte, egal + 1);
+    const type = types.exec(texte);
+    const argumentsDebut = apresSeparateursStep(texte, types.lastIndex);
+    if (!reference || texte[egal] !== "=" || !type || texte[argumentsDebut] !== "(") {
+      throw new ErreurStep(`entité STEP illisible près de « ${texte.slice(i, i + 30)} »`);
+    }
+    const r = lireArguments(texte, argumentsDebut + 1);
+    const id = Number(reference[1]);
+    const entite = { id, type: type[0].toUpperCase(), args: r.args };
+    const precedente = entites.get(id);
+    if (precedente || definitionsRepetees.has(id)) {
+      if (precedente) {
+        exclure(precedente);
+        entites.delete(id);
+        definitionsRepetees.add(id);
+      }
+      exclure(entite);
+    } else {
+      entites.set(id, entite);
+    }
+    const fin = apresSeparateursStep(texte, r.fin);
+    if (fin === texte.length) break;
+    if (texte[fin] !== ";") throw new ErreurStep("fin d’entité STEP illisible");
+    i = fin + 1;
+  }
+  return definitionsRepetees.size
+    ? { schema, entites, definitionsRepetees, ambiguites: { globalIds, agregations, contenances } }
+    : { schema, entites };
 }
 
 // Accès typés aux arguments.
@@ -189,3 +279,29 @@ export const refsDe = (a: ArgStep | undefined): number[] => listeDe(a).flatMap((
   const r = refDe(x);
   return r === null ? [] : [r];
 });
+
+/** Le nom d’une propriété simple n’identifie jamais une occurrence IFC. */
+export function candidatGlobalIdStep(e: EntiteIfcStep): string | null {
+  return e.type === "IFCPROPERTYSINGLEVALUE" ? null : texteDe(e.args[0]);
+}
+
+/** Suit uniquement les références de la preuve demandée, même dans une liste ou un cycle. */
+export function dependDeDefinitionRepetee(fichier: FichierStep, ...racines: (ArgStep | undefined)[]): boolean {
+  const numeros = fichier.definitionsRepetees;
+  if (!numeros) return false;
+  const visites = new Set<number>();
+  const pile = racines;
+  while (pile.length) {
+    const arg = pile.pop();
+    if (!arg || typeof arg !== "object") continue;
+    if ("ref" in arg) {
+      if (numeros.has(arg.ref)) return true;
+      if (visites.has(arg.ref)) continue;
+      visites.add(arg.ref);
+      const cible = fichier.entites.get(arg.ref);
+      if (cible) for (const valeur of cible.args) pile.push(valeur);
+    } else if ("valeur" in arg) pile.push(arg.valeur);
+    else if (Array.isArray(arg)) for (const valeur of arg) pile.push(valeur);
+  }
+  return false;
+}

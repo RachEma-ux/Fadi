@@ -37,6 +37,9 @@ import { toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
+import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
+
+export type { OptionsQualificationPoteaux, PoteauIfcQualifie, SectionPoteauPlancheAttestee } from "./qualification-poteaux-ifc.js";
 
 export type SchemaIfc = "IFC2X3" | "IFC4" | "IFC4X3_ADD2";
 export const SCHEMAS_IFC: readonly SchemaIfc[] = ["IFC2X3", "IFC4", "IFC4X3_ADD2"];
@@ -606,6 +609,8 @@ export interface OptionsExportIfcStructure {
   readonly maintenant: Date;
   /** Niveau de référence (altitude du ±0,00) ; `null` = non déclaré (géoréférencement impossible). */
   readonly reference: number | null;
+  /** Preuves déjà qualifiées par l'appelant pour la version exportée. */
+  readonly qualificationPoteaux?: OptionsQualificationPoteaux;
 }
 
 export interface ExportIfcStructure {
@@ -635,6 +640,8 @@ export interface ExportIfcStructure {
   readonly classifications: number;
   /** (F17, lot 7) Limites des espaces écrites (IfcRelSpaceBoundary), seulement si la Planche a des zones thermiques. */
   readonly limitesEspaces?: number;
+  /** Relevé indépendant des IfcColumn écrits, sans ajout de données au STEP. */
+  readonly poteauxQualifies?: readonly PoteauIfcQualifie[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -987,6 +994,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   const typeDeMur = typesDesMurs(m);
   const mursParType = new Map<Id, number[]>();
   const produits = new Map<Id, number>();
+  const poteaux: PoteauIfcAQualifier[] = [];
   for (const mesh of maillages) {
     const occ = mesh.id === "racine" ? undefined : m.racine.occurrences[mesh.id];
     const cl = classeDe(mesh.id);
@@ -1033,6 +1041,9 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     const st = occ?.niveau !== undefined ? etage.get(occ.niveau) : undefined;
     const s = st ?? batiment;
     contenus.set(s, [...(contenus.get(s) ?? []), produit]);
+    if (occ && classe === "IfcColumn") {
+      poteaux.push({ occurrenceId: occ.id, globalId: gid, maillage: mesh });
+    }
   }
   // Baies (F16, lot 0) : IfcDoor (porte, porte-fenêtre) ou IfcWindow, repère, hauteur et largeur, sans géométrie propre
   // (le trou reste dans le mur), placées au coin bas du trou dans l'axe du mur, rangées dans l'étage du mur.
@@ -1167,7 +1178,15 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   }
 
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
-  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications, ...(limitesEspaces ? { limitesEspaces } : {}) };
+  const poteauxQualifies = poteaux.length
+    ? qualifierPoteauxIfc(m, contenu, poteaux, o.qualificationPoteaux, lireIfcStructure)
+    : undefined;
+  return {
+    contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length,
+    triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
+    generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
+    ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
+  };
 }
 
 /** `.ifczip` : l'IFC dans une archive compressée (« deflate-raw » des navigateurs, décision « 3 A » du 28.11.2026). */
