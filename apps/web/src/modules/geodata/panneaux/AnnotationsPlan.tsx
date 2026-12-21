@@ -1,16 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import { canonique, deplacerRepere, statutsReperes, type AnnotationPlan, type PreuveRepere } from "@parcours/geodata-model";
-import { appeler } from "../client";
+import { appeler, ErreurGeoData } from "../client";
 import { basculerVisibilite } from "../composition-ops";
 import type { DiagrammeLu } from "../etat/diagramme";
-import type { Etat } from "../etat/revisions-diagramme";
+import type { Etat, Historique } from "../etat/revisions-diagramme";
 import { IconeTabler } from "./IconeTabler";
 
 type Option = { coucheId:string; versionId:string; preuve:PreuveRepere };
 type Catalogue = { options:Option[]; ancre:[number,number] };
 type Point = [number,number];
 
-export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,verrou:boolean,modifier:(e:Etat)=>void){
+// Un retrait de preuve n'est pas une édition annulable. Ne jamais réinstaller
+// la mesure révoquée lors d'un retour arrière ou d'une copie du brouillon.
+export function revaliderAnnotations(h:Historique,carte:Etat["carte"],options:Option[]):Historique{
+  if(h.present.carte!==carte)return h;
+  const valides=new Set(options.map(o=>canonique([o.coucheId,o.versionId,o.preuve])));
+  const verifier=(a:AnnotationPlan)=>{
+    const {versionId,preuve}=a.repere;
+    if(!preuve||valides.has(canonique([a.coucheId,versionId,preuve])))return a;
+    if(!carte.couches.some(k=>k.coucheId===a.coucheId&&k.versionId===versionId))return a;
+    return {...a,repere:{...a.repere,preuve:null}};
+  };
+  const nettoyer=(e:Etat):Etat=>{
+    const annotations=e.annotations?.map(verifier);
+    const d=e.definition;
+    const notes=d?.presentation.annotations.map(a=>"repere" in a?verifier(a):a);
+    if(!annotations?.some((a,i)=>a!==e.annotations![i]) &&
+      !notes?.some((a,i)=>a!==d!.presentation.annotations[i]))return e;
+    return {...e,...(annotations?{annotations}:{}),
+      ...(d&&notes?{definition:{...d,presentation:{...d.presentation,annotations:notes}}}:{})};
+  };
+  return {present:nettoyer(h.present),passe:h.passe.map(nettoyer),futur:h.futur.map(nettoyer)};
+}
+
+export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,verrou:boolean,modifier:(e:Etat)=>void,
+  actualiser:(f:(h:Historique)=>Historique)=>void){
   const [lecture,recevoir]=useState<{lu:DiagrammeLu;catalogue:Catalogue|null}>();
   const [id,choisir]=useState<string>();
   const selection=useRef<SVGGElement>(null);
@@ -18,10 +42,20 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
   useEffect(()=>{
     if(!actif||!lu)return;
     let courant=true;
-    const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision});
+    const references=annotations.flatMap(({coucheId,repere:{preuve}})=>preuve && preuve.statut!=="illustratif"
+      ? [{coucheId,indicateurId:preuve.indicateurId,code:preuve.code}] : []);
+    const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision,references});
+    const appliquer=(catalogue:Catalogue|null)=>{
+      if(!courant)return;
+      recevoir({lu,catalogue});
+      actualiser(h=>revaliderAnnotations(h,carte,catalogue?.options??[]));
+    };
     void appeler<Catalogue>("/diagrammes/reperes",{method:"POST",body})
-      .then(catalogue=>{if(courant)recevoir({lu,catalogue});})
-      .catch(()=>{if(courant)recevoir({lu,catalogue:null});});
+      .then(appliquer,erreur=>{
+        if(!courant)return;
+        if(erreur instanceof ErreurGeoData && [403,404,409,410,422].includes(erreur.statut))appliquer(null);
+        else recevoir({lu,catalogue:null}); // Une panne réseau ne confirme pas un retrait.
+      });
     return ()=>{courant=false;};
   },[lu,actif,carte]);
   const catalogue=lu && lecture?.lu===lu?lecture.catalogue:undefined;
@@ -64,7 +98,7 @@ type Outils = ReturnType<typeof useAnnotations>;
 
 function Statut({p}:{p:PreuveRepere|null}){
   return p?<><span>{statutsReperes[p.statut]}</span>{p.statut!=="illustratif" && <span translate="no"> / {p.valeur} {p.unite}</span>}</>
-    :<><span>Indisponible</span> / <span>Non évaluée</span></>;
+    :<><span>Sans preuve</span> / <span>Non évaluée</span></>;
 }
 
 export function LegendeAnnotations({outils:o}:{outils:Outils}){
@@ -163,7 +197,7 @@ export function ReperesSVG({outils:o,lu}:{outils:Outils;lu:DiagrammeLu}){
           onLostPointerCapture={()=>placer(undefined)}>
           <circle r="10" fill="transparent"/>
           <path d="M0 -10L8 8L0 4L-8 8Z" transform={`rotate(${r.angle}) scale(${r.taille/32})`}
-            fill={r.couleur} stroke="white" strokeWidth="1"/>
+            fill={r.couleur} stroke="var(--gd-fond)" strokeWidth="1"/>
         </g>
       </g>;
     })}

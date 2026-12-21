@@ -22,6 +22,7 @@ try{
     const page=await browser.newPage({viewport:{width,height:844}});
     page.setDefaultTimeout(20000);
     const erreurs=[],mesures=[],versions=[];
+    let catalogue="complet";
     page.on("pageerror",e=>erreurs.push(e.message));
     const t=(a,b)=>lang==="fr"?a:b;
     await page.route(origine+"t03",r=>r.fulfill({contentType:"text/html",body:
@@ -36,7 +37,10 @@ try{
         qualification:{etat:"qualifiee"},empreinte:"a".repeat(64),crsSource:"CRS84",
         droits:{consultation:"autorise",tuiles:"autorise",stockage:"autorise"}}});
       if(path.startsWith("tuiles/"))return r.fulfill({status:204});
-      if(path==="diagrammes/reperes")return ok({ancre,options});
+      if(path==="diagrammes/reperes"){
+        if(catalogue==="refus")return r.fulfill({status:404,json:{error:"not_found"}});
+        return ok({ancre,options:catalogue==="vide"?[]:options});
+      }
       if(path==="diagrammes"&&r.request().method()==="GET")return ok({revisions:versions});
       if(path==="diagrammes"){
         const input=r.request().postDataJSON();
@@ -106,6 +110,30 @@ try{
     await btn("Confirmer le rechargement","Confirm reload").click();
     await marque.waitFor();
     assert.match(await marque.locator(".gd-repere-texte").innerText(),/0 m/);
+    for(const etat of ["vide","refus"]){
+      catalogue="complet";
+      await btn("Calques","Layers").click();
+      await btn("Annotations","Annotations").click();
+      await choix.selectOption("2");
+      await preuve.getByText(t("Mesuré","Measured"),{exact:true}).waitFor();
+      assert.match(await preuve.innerText(),/0 m/);
+      await btn("Calques","Layers").click();
+      catalogue=etat;
+      await btn("Annotations","Annotations").click();
+      await preuve.getByText(t("Non évaluée","Not evaluated"),{exact:true}).waitFor();
+      assert.equal(await choix.inputValue(),"-1");
+      for(const surface of [preuve,d.locator(".gd-reperes"),marque.locator(".gd-repere-texte")]){
+        const texte=await surface.innerText();
+        assert.ok(texte.includes(t("Non évaluée","Not evaluated")),texte);
+        assert.ok(texte.includes(t("Sans preuve","No evidence")),texte);
+        assert.doesNotMatch(texte,/Mesuré|Measured|0 m/);
+      }
+      const avant=versions.length;
+      await sauver.click();
+      await d.getByText(t("Brouillon enregistré","Draft saved"),{exact:true}).waitFor();
+      assert.equal(versions.length,avant+1);
+      assert.equal(versions.at(-1).annotations[0].repere.preuve,null);
+    }
     assert.ok(await d.evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert.deepEqual(mesures,[]);assert.deepEqual(erreurs,[]);
     await page.close();console.log("T08",lang,width,"OK");
