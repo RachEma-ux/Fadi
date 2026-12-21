@@ -151,6 +151,8 @@ try {
     if(process.env.OUT) await page.screenshot({path:process.env.OUT+"/controle-"+width+".png"});
     await page.locator("[data-planche-reseaux-onglet=nomenclature]").click();
     const liste=page.locator("[data-nomenclature-fluides]");
+    // Aucun porteur déclaré : la coordination n'est pas évaluée, aucun conduit compté « non évalué » (constat à part).
+    assert.equal(await liste.locator("[data-fluides-non-evalues]").count(),0);
     assert.match(await liste.innerText(),/Tés 1|Tees 1/);
     assert.doesNotMatch(await liste.innerText(),/[Ø×·]/);
     const exporter=page.locator("[data-planche-reseaux-exporter-csv]");

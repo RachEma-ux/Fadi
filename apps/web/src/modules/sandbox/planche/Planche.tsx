@@ -18792,7 +18792,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     v.cadrer({ min, max }, margesVue(racineRef.current));
                   }} />}
                 nomenclatureFluides={hist.present.modele.annotations?.fluides?.conduits.length
-                  ? <NomenclatureFluides f={hist.present.modele.annotations.fluides} /> : null}
+                  ? <NomenclatureFluides f={hist.present.modele.annotations.fluides} m={hist.present.modele} /> : null}
                 fluides={<PanneauFluides f={fluidesDuModele(hist.present.modele)} e={etatConduit}
                   ap={etatConduit ? apercuConduit(etatConduit, contexte()) : null} lecture={readOnly}
                   activer={() => choisirOutil(ID_CONDUIT)}

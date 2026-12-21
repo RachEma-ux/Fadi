@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { ajouterRectangle, grouper, modifierAnnotations, modeleVide, pousserTirer } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
-import { controleFluides, coordinationFluides, porteursDeclares } from "./controle-fluides.js";
+import { conduitsNonEvalues, controleFluides, coordinationFluides, porteursDeclares } from "./controle-fluides.js";
 function essai(z: number | null) {
   const base = ajouterRectangle(modeleVide(), v3(0,0,0), v3(1,0,0), v3(0,1,0)).modele;
   const cube = pousserTirer(base, Object.keys(base.racine.faces)[0]!, 1).modele;
@@ -82,6 +82,8 @@ it.each([1.05, 1.0499999, 1.0500001])("signale une seule ambiguïté de contact 
     traversees:[], contacts:[paire], nonEvalues:["c"], tronque:false,
   });
   expect(controleFluides(etude).filter(c => "conduit" in c)).toEqual([{genre:"contact-ambigu",...paire}]);
+  expect(conduitsNonEvalues(etude)).toBe(1);
+  expect(conduitsNonEvalues(m)).toBe(0);
 });
 
 it("ne double pas une traversée franche et respecte les distances hors tolérance", () => {

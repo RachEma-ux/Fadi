@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import {
-  bilanFluides, controleFluides, entreeSandbox, fluidesDuModele, positionBout, traceConduit,
+  bilanFluides, conduitsNonEvalues, controleFluides, entreeSandbox, fluidesDuModele, positionBout, traceConduit,
   type Fluides, type Modele, type PointFluide, type SectionFluide,
 } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -73,7 +73,7 @@ export function ControleFluides({ modele, demande, cadrer }: {
         "section-inconnue": "planche.fluides.controle.absente",
         "pente-inconnue": "planche.fluides.controle.penteAbsente",
         "contre-pente": "planche.fluides.controle.pente",
-        "contact-ambigu": "planche.fluides.controle.traversee",
+        "contact-ambigu": "planche.fluides.controle.ambigu",
         traversee: "planche.fluides.controle.traversee",
         "coordination-absente": "planche.fluides.controle.coordination",
         "coordination-tronquee": "planche.fluides.controle.tronque",
@@ -92,10 +92,14 @@ export function ControleFluides({ modele, demande, cadrer }: {
   </section>;
 }
 
-export function NomenclatureFluides({ f }: { f: Fluides }) {
+export function NomenclatureFluides({ f, m }: { f: Fluides; m: Modele }) {
   const { lignes, tes } = bilanFluides(f, null);
+  const nonEvalues = useMemo(() => conduitsNonEvalues(m), [m]);
   return <section className="fadi-fluides" data-nomenclature-fluides="">
     <h3>{t("planche.fluides.controle.liste")}</h3>
+    {nonEvalues > 0 && <p data-fluides-non-evalues={nonEvalues}>
+      {t(nonEvalues === 1 ? "planche.fluides.controle.nonEvalue" : "planche.fluides.controle.nonEvalues", { n: String(nonEvalues) })}
+    </p>}
     {f.reseaux.map(r => {
       const groupe = lignes.filter(l => l.reseau === r.id);
       return groupe.length > 0 && <article key={r.id}>

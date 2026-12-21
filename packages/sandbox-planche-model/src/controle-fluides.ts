@@ -150,6 +150,12 @@ function dimensionsConnues(s: SectionFluide) {
   return s.forme === "tuyau" ? s.diametre !== null : s.largeur !== null && s.hauteur !== null;
 }
 
+/** Conduits dont la coordination avec les porteurs déclarés n'est pas évaluée (géométrie incomplète ou contact ambigu). */
+export function conduitsNonEvalues(m: Modele): number {
+  const f = fluidesDuModele(m);
+  return f.conduits.length ? coordinationFluides(m, porteursDeclares(m))?.nonEvalues.length ?? 0 : 0;
+}
+
 /** Les contrôles portent seulement sur les raccords explicites, jamais sur les croisements en plan. */
 export function controleFluides(m: Modele) {
   const f = fluidesDuModele(m);
