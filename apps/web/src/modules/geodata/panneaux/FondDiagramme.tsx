@@ -4,8 +4,8 @@ import type { MoteurCarte } from "../carte/moteur";
 import { ABSENTE, REFUS, type DiagrammeLu } from "../etat/diagramme";
 
 /** Réutilise le moteur de la carte sur fond neutre. Aucun accès aux couches masquées. */
-export function FondDiagramme({ lu, composition, refuser }: {
-  lu: DiagrammeLu; composition: Composition; refuser: (motif: string) => void;
+export function FondDiagramme({ terrain, lu, composition, refuser }: {
+  terrain: import("./MiseEnPage").Relief | undefined; lu: DiagrammeLu; composition: Composition; refuser: (motif: string) => void;
 }) {
   const support = useRef<HTMLDivElement>(null);
   const [moteur, definir] = useState<MoteurCarte | null>(null);
@@ -19,6 +19,7 @@ export function FondDiagramme({ lu, composition, refuser }: {
       carte = creerMoteur(element, composition, {
         surDeplacement() {}, surClic() {}, surTrace() {}, surTraceTermine() {},
         surErreur: echec,
+        surEtatTerrain: e => { if(e.indisponibles>0) echec(ABSENTE); },
         surRefusTuiles: (_, statut) => echec(statut === 403 ? REFUS : ABSENTE),
       }, lu.emprise);
       definir(carte);
@@ -37,5 +38,14 @@ export function FondDiagramme({ lu, composition, refuser }: {
         // L'attribution est affichée en texte brut dans la légende, hors du masque.
         attributions: [] });
   }, [moteur, composition, lu]);
+  useEffect(()=>{
+    moteur?.afficherTerrain(terrain ? {
+      versionId: terrain.versionId, attribution: terrain.attribution,
+      altitude: {visible:true,opacite:1,plage:null},
+      pente: {visible:false,opacite:1}, ombrage: {visible:false,opacite:1},
+      courbes: {visible:true,equidistance:terrain.equidistance},
+      couvertures:null, repere:null, profil:null,
+    } : null);
+  },[moteur,terrain]);
   return <div ref={support} className="gd-diagramme-fond" aria-hidden="true" />;
 }

@@ -3,7 +3,7 @@ import { canonique, type Composition, type ModeCadreDiagramme } from "@parcours/
 import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-export type Etat = { carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
+export type Etat = { feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
 type Reference = { id: string; revision: number };
 type Resume = Reference & { nom:string; etat:"brouillon"|"publie"; creeLe:string; revisionZone:number };
 type Lecture = Resume & Etat & {zoneId:string};
@@ -21,7 +21,7 @@ export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Histor
     ? {passe:[...passe,present],present:futur[0]!,futur:futur.slice(1)}:h;
   return {passe:[...passe.slice(-49),present],present:action,futur:[]};
 }
-const extraire=({carte,traces,mode}:Etat):Etat=>({carte,traces,mode});
+const extraire=({carte,traces,mode,feuille}:Etat):Etat=>({carte,traces,mode,...(feuille?{feuille}:{})});
 const pile=(present:Etat):Historique=>({passe:[],present,futur:[]});
 export function useRevisions(zone:ZoneRecue,composition:Composition) {
   const [h,setH]=useState(()=>pile(initial(composition)));
@@ -73,7 +73,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
     informer("Publication figée");lister([]);
   });
   function detacher(actualiser:boolean){
-    const etat=actualiser?{...h.present,carte:composition}:h.present;
+    const etat=actualiser?{mode:h.present.mode,traces:h.present.traces,carte:composition}:h.present;
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);
     informer("Nouveau brouillon");
   }

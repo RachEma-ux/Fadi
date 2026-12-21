@@ -59,6 +59,16 @@ try {
   assert.equal(publication.revision,3);
   assert.equal((await appel("",{...saisie,precedent:{id,revision:3}})).status,404);
   assert.equal((await appel("?zoneId="+zoneId)).revisions.length,3);
+  const feuille={gabarit:"situation",version:"1",orientation:"portrait",legende:"dessous",terrain:null};
+  const plan={...saisie,carte:{...carte,couches:[{...carte.couches[0],visible:true}]},feuille};
+  assert.equal((await appel("",{...saisie,feuille})).status,404);
+  assert.equal((await appel("",{...plan,feuille:{...feuille,gabarit:"superposition"}})).status,404);
+  assert.equal((await appel("",{...plan,feuille:{...feuille,gabarit:"topographie",terrain:{versionId:"absente",equidistance:5}}})).status,404);
+  assert.equal((await appel("?zoneId="+zoneId)).revisions.length,3);
+  const page=await appel("",plan);
+  assert.equal(page.status,200,JSON.stringify(page));
+  assert.deepEqual((await appel("/"+page.id+"/1")).feuille,feuille);
+  assert.deepEqual((await appel("/"+page.id+"/publier",{attendue:1})).feuille,feuille);
   const copie=await appel("",{...saisie,nom:"Copie"});
   assert.notEqual(copie.id,id);
   assert.equal(copie.revision,1);
@@ -66,6 +76,7 @@ try {
   await assert.rejects(pool.query("UPDATE geodata_diagrammes SET nom='X' WHERE id=$1",[id]),/immuable/);
   await assert.rejects(pool.query("DELETE FROM geodata_diagrammes WHERE id=$1",[id]),/immuable/);
   await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1",[versionId]);
+  assert.equal((await appel("/"+page.id+"/2")).status,404);
   const refuse=await appel("/"+id+"/3");
   assert.equal(refuse.status,404);
   assert.equal(refuse.carte,undefined);
