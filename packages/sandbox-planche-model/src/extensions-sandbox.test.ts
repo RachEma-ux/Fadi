@@ -35,7 +35,7 @@ describe("Extensions du Sandbox — liste", () => {
     expect(defauts.some((d) => d.includes("déjà dans"))).toBe(true);
   });
 
-  it("regroupe des outils existants : « Bois et menuiserie » (12 outils, 10 commandes, 2 panneaux) et « Volumes et solides » (7 outils)", () => {
+  it("regroupe des outils existants : « Bois et menuiserie » (13 outils, 10 commandes, 2 panneaux) et « Volumes et solides » (7 outils)", () => {
     const bois = EXTENSIONS_SANDBOX.find((x) => x.id === "bois")!;
     const volumes = EXTENSIONS_SANDBOX.find((x) => x.id === "volumes")!;
     expect(contenuExtension(bois)).toEqual({ outil: 13, commande: 10, panneau: 2 });
