@@ -24,16 +24,16 @@ export function PlanFoulee({ plan }: { plan: PlanFouleeEscalier }) {
   return (
     <figure data-planche-foulee style={{ margin: 0, textAlign: "center" }}>
       <svg role="img" aria-label={titre} viewBox="0 0 280 122" width="100%" height="122"
-        style={{ display: "block", background: "#f5f9f8", borderRadius: 4 }}>
+        style={{ display: "block", background: "var(--plan-fond)", borderRadius: 4 }}>
         <defs>
           <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M0 0L10 5 0 10 2 5Z" fill="#006859" />
+            <path d="M0 0L10 5 0 10 2 5Z" fill="var(--atelier-accent)" />
           </marker>
         </defs>
-        <g stroke="#61717a" strokeWidth=".8" fill="none">
+        <g stroke="var(--atelier-doux)" strokeWidth=".8" fill="none">
           {marches.map((m,i) => <polygon key={i} points={points(m)} />)}
         </g>
-        <polyline points={points(ligne)} stroke="#006859" fill="none" strokeWidth="2.4"
+        <polyline points={points(ligne)} stroke="var(--atelier-accent)" fill="none" strokeWidth="2.4"
           strokeDasharray="5 3" strokeLinejoin="round" markerEnd={`url(#${id})`} />
       </svg>
       <figcaption>{titre}</figcaption>

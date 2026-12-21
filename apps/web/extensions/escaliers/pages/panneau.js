@@ -299,9 +299,13 @@
     var b = ev.target.closest && ev.target.closest(ZONES_ACTIONS);
     derniereCible = b ? decrireBouton(b) : null;
   });
-  var rendreFocus = function () {
+  // Un rafraîchissement ne rend le focus que si la carte l’a encore : quand la Planche (vue, autre panneau) a le focus,
+  // le corps du cadre est actif sans que la carte soit focalisée, et le reprendre détournerait le clavier (Ctrl+Z…).
+  // Seule la fin d’une pose lancée depuis la carte le rend sans condition (le dialogue de l’hôte l’avait pris).
+  var rendreFocus = function (apresPose) {
     var actif = document.activeElement;
     if (!derniereCible || (actif && actif !== document.body && actif.isConnected)) return;
+    if (apresPose !== true && !document.hasFocus()) return;
     var zone = derniereCible.zone && el(derniereCible.zone);
     if (!zone || zone.hidden) return;
     var candidats = Array.prototype.slice.call(zone.querySelectorAll("button"));
@@ -503,7 +507,7 @@
     } finally {
       poseEnCours = false;
       etatPoseDroit(textePose);
-      rendreFocus();
+      rendreFocus(true);
     }
   };
   var appeler = function (nom, donnees) {
@@ -580,7 +584,7 @@
           poseFormeEnCours = false;
           natif.disabled = false;
           reprendreRendu();
-          rendreFocus();
+          rendreFocus(true);
           barre.setAttribute("aria-busy", "false");
         });
       });
@@ -799,7 +803,7 @@
           poseEtudeEnCours = false;
           reprendreRendu();
           montrerPoseEtude();
-          rendreFocus();
+          rendreFocus(true);
           section.setAttribute("aria-busy", "false");
         });
         return;

@@ -162,3 +162,40 @@ describe("F07.4 revue F2 : foulée non déclarée à la réédition", () => {
     expect(p).toMatchObject({ fouleeM: 0.45 });
   });
 });
+
+describe("F07.4 revue #886 P2-3 : palier non déclaré à la réédition", () => {
+  // U sans rang, profondeur ni vide central déclarés : le dialogue montre les conventions de calcul.
+  const sansPalier: ParametresTypologieEscalierV2 = { type: "u", hauteurM: 3, contremarches: 17, gironM: 0.26, largeurM: 1, epaisseurM: 0.12,
+    materiau: "beton", contexte: "interieur", sens: "gauche" };
+
+  async function reediter(changer: (d: DemandeSaisie) => Record<string, string | boolean>) {
+    const n = deuxNiveaux();
+    const pose = ok(poserObjetEscalierV2(n.modele, sansPalier, { depart: n.bas, arrivee: n.haut, xM: 1, yM: 1, angleRad: 0 }, 2));
+    const modele = lireModelePlanche(JSON.parse(JSON.stringify(pose.modele)))!;
+    const avant = modele.annotations!.escaliersV2![pose.id]!.parametres;
+    for (const cle of ["contremarchesAvantPalier", "profondeurPalierM", "videCentralM"]) expect(avant).not.toHaveProperty(cle);
+    let affiche: Record<string, string | boolean> = {};
+    const f = contexteNatif(modele, { occurrence: pose.occurrence, revision: 1 }, async d => {
+      if (d.champs.some(c => c.id === "confirme")) return { confirme: true };
+      affiche = restituer(d);
+      const v = validerSaisie(d, changer(d));
+      if (!v.ok) throw Error(JSON.stringify(v));
+      return v.valeurs;
+    }, [pose.occurrence]);
+    expect(await poserOuModifierFormeNative(f.o, true)).toMatchObject({ ok: true, resultat: { change: true } });
+    return { affiche, p: lireModelePlanche(JSON.parse(JSON.stringify(f.prise())))!.annotations!.escaliersV2![pose.id]!.parametres };
+  }
+
+  it("modifier la seule largeur en restituant tout le dialogue n'écrit ni rang, ni profondeur, ni vide central", async () => {
+    const { affiche, p } = await reediter(d => ({ ...restituer(d), largeur: "1,1" }));
+    // Les conventions sont bien montrées (rang au milieu, profondeur = largeur, vide nul), mais pas persistées.
+    expect(affiche).toMatchObject({ rangPalier: "8", profondeurPalier: "1", videCentral: "0" });
+    expect(p).toMatchObject({ type: "u", largeurM: 1.1 });
+    for (const cle of ["contremarchesAvantPalier", "profondeurPalierM", "videCentralM"]) expect(p, cle).not.toHaveProperty(cle);
+  });
+
+  it("des valeurs de palier saisies par l'utilisateur sont écrites, y compris un vide central explicite", async () => {
+    const { p } = await reediter(d => ({ ...restituer(d), rangPalier: "7", profondeurPalier: "1,2", videCentral: "0,15" }));
+    expect(p).toMatchObject({ contremarchesAvantPalier: 7, profondeurPalierM: 1.2, videCentralM: 0.15 });
+  });
+});

@@ -51,6 +51,18 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
     const p = avant.parametres;
     const n=(id:string, libelle:string, valeur:number,min:number,max:number,unite="m")=>({id,libelle,valeur,min,max,unite,genre:"nombre" as const});
     const fouleeAffichee=("fouleeM" in p?p.fouleeM:undefined)??p.largeurM/2;
+    // Valeurs de convention affichées pour une donnée non déclarée (foulée à mi-largeur, palier au milieu de la volée,
+    // profondeur égale à la largeur, vide central nul) : jamais persistées telles quelles, seulement si l'utilisateur
+    // les change. Laissées absentes, le calcul les retrouve à partir des valeurs réellement déclarées.
+    const palier=p.type==="palier"||p.type==="l"||p.type==="u"||p.type==="balance"?p:undefined;
+    const rangAffiche=palier?.contremarchesAvantPalier??Math.floor((p.contremarches-1-(p.type==="balance"?3:1))/2)+1;
+    const profondeurAffichee=palier?.profondeurPalierM??p.largeurM, videAffiche=palier?.videCentralM??0;
+    const conventions=new Map<string,number>([
+      ...(("fouleeM" in p?p.fouleeM:undefined)===undefined?[["foulee",fouleeAffichee] as const]:[]),
+      ...(palier&&palier.contremarchesAvantPalier===undefined?[["rangPalier",rangAffiche] as const]:[]),
+      ...(palier&&palier.profondeurPalierM===undefined?[["profondeurPalier",profondeurAffichee] as const]:[]),
+      ...(palier&&palier.videCentralM===undefined?[["videCentral",videAffiche] as const]:[]),
+    ]);
     const champsEdition=[
       n("largeur","Largeur",p.largeurM,.001,100),
       n("nombre","Contremarches",p.contremarches,3,150,""),
@@ -63,9 +75,9 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
         n("echappeeCible","Dégagement entre tours",p.degagementEntreToursM,.001,100),
       ]:[]),
       ...((p.type==="palier"||p.type==="l"||p.type==="u"||p.type==="balance")?[
-        n("rangPalier","Rang du tournant ou palier",p.contremarchesAvantPalier??Math.floor((p.contremarches-1-(p.type==="balance"?3:1))/2)+1,2,149,""),
-        ...(p.type==="palier"||p.type==="u"?[n("profondeurPalier","Profondeur du palier",p.profondeurPalierM??p.largeurM,.001,100)]:[]),
-        ...(p.type==="u"?[n("videCentral","Vide central",p.videCentralM??0,0,100)]:[]),
+        n("rangPalier","Rang du tournant ou palier",rangAffiche,2,149,""),
+        ...(p.type==="palier"||p.type==="u"?[n("profondeurPalier","Profondeur du palier",profondeurAffichee,.001,100)]:[]),
+        ...(p.type==="u"?[n("videCentral","Vide central",videAffiche,0,100)]:[]),
       ]:[]),
     ];
     const v=await o.dialoguer({titre:"Modifier l’escalier natif",champs:champsEdition});
@@ -73,8 +85,7 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
     if(!courant())return contexte();
     champs.clear();
     if("sens" in p)champs.set("sens",p.sens);
-    for(const c of champsEdition)if(typeof v[c.id]==="number"
-      &&!(c.id==="foulee"&&("fouleeM" in p?p.fouleeM:undefined)===undefined&&v[c.id]===fouleeAffichee))champs.set(c.id,String(v[c.id]));
+    for(const c of champsEdition)if(typeof v[c.id]==="number"&&v[c.id]!==conventions.get(c.id))champs.set(c.id,String(v[c.id]));
   }
   const depart=avant?.pose.depart??champ("depart"), arrivee=avant?.pose.arrivee??champ("arrivee");
   const hauteurM=hauteurAFranchir(m,depart,arrivee);
