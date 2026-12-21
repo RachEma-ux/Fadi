@@ -94,6 +94,57 @@ describe("Échange Escaliers BIM v2 (Planche)", () => {
   });
 });
 
+describe("F07.4 P1 : contrat v2 des formes courbe et hélicoïdale", () => {
+  const radiaux: EscalierBimV2[] = [
+    { ...doc, id: "C-rayon", parametres: { ...doc.parametres, type: "courbe" }, radial: { sens: "gauche", rayonInterieurM: 1.5 } },
+    { ...doc, id: "C-trace", parametres: { ...doc.parametres, type: "courbe" }, radial: { sens: "droite", fouleeM: 0.5, traceM: [[0, 0], [3, 0], [3, 2]] } },
+    { ...doc, id: "H", parametres: { ...doc.parametres, type: "helicoidal", n: 24, H: 4.8 }, radial: { sens: "droite", rayonInterieurM: 0.35, fouleeM: 0.5, degagementEntreToursM: 2 } },
+  ];
+  it.each(radiaux)("relit $id à l’identique", (d) => {
+    const ecrit = ok(ecrireEscalierBimV2(d));
+    expect(ok(lireEscalierBimV2(ecrit.contenu)).document).toStrictEqual(d);
+  });
+
+  it("refuse un bloc radial absent, étranger, incomplet ou ambigu", () => {
+    const [rayon, trace, helice] = radiaux as [EscalierBimV2, EscalierBimV2, EscalierBimV2];
+    const sans = (d: EscalierBimV2) => { const { radial: _r, ...reste } = d; return reste; };
+    const cas: unknown[] = [
+      sans(rayon), sans(helice),
+      { ...doc, radial: rayon.radial },
+      { ...rayon, radial: { ...rayon.radial, traceM: [[0, 0], [1, 0]], fouleeM: 0.5 } },
+      { ...trace, radial: { sens: "droite", traceM: [[0, 0], [3, 0]] } },
+      { ...trace, radial: { ...trace.radial, traceM: [[0, 0]] } },
+      { ...trace, radial: { ...trace.radial, traceM: [[0, 0], [1, NaN]] } },
+      { ...trace, radial: { ...trace.radial, traceM: Array.from({ length: 257 }, (_, i) => [i, 0]) } },
+      { ...rayon, radial: { ...rayon.radial, degagementEntreToursM: 2 } },
+      { ...rayon, radial: { ...rayon.radial, fouleeM: 1.2 } },
+      { ...rayon, radial: { ...rayon.radial, sens: "haut" } },
+      { ...rayon, radial: { ...rayon.radial, rayonInterieurM: 0 } },
+      { ...rayon, radial: { ...rayon.radial, centre: [0, 0] } },
+      { ...helice, radial: { sens: "droite", rayonInterieurM: 0.35 } },
+      { ...helice, radial: { ...helice.radial, traceM: [[0, 0], [1, 0]] } },
+    ];
+    for (const v of cas) expect(validerEscalierBimV2(v)).toMatchObject({ ok: false, erreur: "parametres" });
+  });
+
+  it("déclare les valeurs radiales sans en inventer ; contrôles non évalués sans mesure", () => {
+    const [rayon, trace] = radiaux as [EscalierBimV2, EscalierBimV2];
+    expect(quantifierEscalierBimV2(rayon).radial).toStrictEqual({
+      sens: "gauche",
+      rayonInterieurDeclare: { etat: "declaree", valeur: 1.5, unite: "m", source: "parametres" },
+      fouleeDeclaree: { etat: "non-evaluee", raison: "non-declaree", unite: "m" },
+      degagementEntreToursDeclare: { etat: "non-evaluee", raison: "non-declaree", unite: "m" },
+      pointsTraceDeclares: { etat: "non-evaluee", raison: "non-declaree", unite: "u" },
+    });
+    expect(quantifierEscalierBimV2(trace).radial).toMatchObject({ fouleeDeclaree: { valeur: 0.5 }, pointsTraceDeclares: { valeur: 3, unite: "u" } });
+    expect(quantifierEscalierBimV2(doc)).not.toHaveProperty("radial");
+    const { etatGeometrie: _g, ...sansMesure } = rayon;
+    const c = controlerEscalierBimV2(sansMesure, undefined, { hauteurM: 1, gironM: 1, largeurM: 1 });
+    for (const k of ["hauteur", "giron", "largeur"] as const) expect(c[k]).toEqual({ etat: "non-evaluee", raison: "geometrie-absente" });
+    expect(c.reglementaire).toEqual({ etat: "non-evaluee", raison: "pas-de-regles" });
+  });
+});
+
 describe("Quantités et contrôles Escaliers BIM v2", () => {
   it("sépare réellement les valeurs déclarées, calculées, mesurées et non évaluées", () => {
     const r = quantifierEscalierBimV2(doc, { empreinte: "g1", largeurM: 0.99, volumeM3: 0.75, echappeeMinM: 0 });

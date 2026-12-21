@@ -1,11 +1,11 @@
 import {
-  contexte, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, longueurVolee, maillageDuSolide,
+  appliquer, contexte, lireContexteEscalierDroit, matriceMonde, v3, lireEscalierNatifParOccurrence, longueurVolee, maillageDuSolide,
   type Id, type Modele, type PaquetExtension,
 } from "@parcours/sandbox-planche-model";
 import {
-  FORMAT_CONTEXTE_DROIT_BIM, FORMAT_ESCALIER_BIM_V2, controlerEscalierBimV2, ecrireEscalierBimV2, exporterEscalierBimIfcNatif,
+  FORMAT_CONTEXTE_DROIT_BIM, FORMAT_ESCALIER_BIM_V2, controlerEscalierBimV2, quantifierEscalierBimV2, ecrireEscalierBimV2, exporterEscalierBimIfcNatif,
   lireEscalierBimV2, mesurerVolumeEscalierNatif, proposerTremieEscalierBim, validerEscalierBimV2,
-  type EscalierBimV2, type MesuresEscalierBimV2,
+  type EscalierBimV2, type MesuresEscalierBimV2, type RadialEscalierBim,
 } from "@parcours/sandbox-planche-model";
 import { empreinteEscaliersActifs } from "./escaliers-droit-raccord-hote";
 import { exporterDocumentEscalierEtude, lireDocumentEscalierEtude, projeterEscalierEtudeNatif } from "./escaliers-v2-bim-etude";
@@ -72,6 +72,36 @@ export function lireVolleeBimNative(m: Modele, occurrence: Id): { document: Esca
   } catch { return indisponible; }
 }
 
+/**
+ * Contrat BIM v2 d'un escalier natif courbe ou hélicoïdal (F07.4 P1) : paramètres déclarés de l'objet, pose monde
+ * relue sur l'occurrence et bloc radial. Aucune mesure : le document ne porte pas d'empreinte de géométrie, donc
+ * les grandeurs mesurées restent non évaluées. Null hors objet natif intact de ces deux formes.
+ */
+export function documentBimFormeRadiale(m: Modele, occurrence: Id): EscalierBimV2 | null {
+  const lu = lireEscalierNatifParOccurrence(m, occurrence);
+  if (lu?.genre !== "v2-etude" || lu.geometrie !== "intacte" || m.racine.occurrences[occurrence]?.masquee) return null;
+  const p = lu.objet.parametres;
+  if (p.type !== "courbe" && p.type !== "helicoidal") return null;
+  const monde = matriceMonde(m, occurrence);
+  if (!monde) return null;
+  const o = appliquer(monde, v3(0, 0, 0));
+  const radial: RadialEscalierBim = {
+    sens: p.sens,
+    ...("rayonInterieurM" in p && p.rayonInterieurM !== undefined ? { rayonInterieurM: p.rayonInterieurM } : {}),
+    ...(p.fouleeM !== undefined ? { fouleeM: p.fouleeM } : {}),
+    ...(p.type === "helicoidal" ? { degagementEntreToursM: p.degagementEntreToursM } : {}),
+    // Instantané du tracé tel qu'enregistré dans l'objet, sans lien vivant vers la courbe source.
+    ...(p.type === "courbe" && p.trajetM ? { traceM: p.trajetM.map(([x, y]) => [x, y] as const) } : {}),
+  };
+  const r = validerEscalierBimV2({
+    format: FORMAT_ESCALIER_BIM_V2, id: lu.objet.id,
+    parametres: { type: p.type, H: p.hauteurM, n: p.contremarches, g: p.gironM, w: p.largeurM, portee: "" },
+    implantation: { origine: [o.x, o.y, o.z], orientationDeg: lu.objet.pose.angleRad * 180 / Math.PI },
+    radial, materiau: p.materiau, contexte: p.contexte,
+  });
+  return r.ok ? r.document : null;
+}
+
 export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): CapacitesBimEscalier => {
   const natif = lireEscalierNatifParOccurrence(m, occurrence);
   if (natif?.genre === "v2-etude") {
@@ -79,12 +109,17 @@ export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): Capacites
     // F07.4 P2 : la projection des faces construites vaut aussi pour les formes natives courbe et hélicoïdale ; coupe non évaluée.
     const projetable = natif.objet.version === 1 || natif.objet.parametres.type === "courbe" || natif.objet.parametres.type === "helicoidal";
     const plan = projetable && natif.geometrie === "intacte" ? projeterEscalierEtudeNatif(m, occurrence) : null;
+    const bim = documentBimFormeRadiale(m, occurrence);
+    const radial = bim ? quantifierEscalierBimV2(bim).radial : undefined;
     return {
-      controler: () => ({ signatureIntacte: natif.geometrie === "intacte" }),
+      controler: () => ({ signatureIntacte: natif.geometrie === "intacte",
+        // Courbe, hélicoïdal : contrôles du contrat v2, tous non évalués faute de mesure ; jamais de conformité.
+        ...(bim ? { dimensions: controlerEscalierBimV2(bim), conformiteReglementaire: null } : {}) }),
       ...(plan ? { lirePlansCoupes: () => plan } : {}),
       ...(natif.geometrie === "intacte" ? { exporterJsonV2: (c) => exporterDocumentEscalierEtude(c.modele, c.occurrence),
         relireJsonV2: (texte) => lireDocumentEscalierEtude(texte) !== null } : {}),
-      ...(natif.geometrie === "intacte" ? { quantifier: () => ({ hauteurDeclareeM: hauteurM, gironDeclareM: gironM, contremarchesDeclarees: contremarches }) } : {}),
+      ...(natif.geometrie === "intacte" ? { quantifier: () => ({ hauteurDeclareeM: hauteurM, gironDeclareM: gironM, contremarchesDeclarees: contremarches,
+        ...(radial ? { radial } : {}) }) } : {}),
       // Étude native, mais pas de sémantique IfcStair, ni dalle choisie, ni coupe native. Le document d’étude n’est pas un format de fabrication.
     };
   }
