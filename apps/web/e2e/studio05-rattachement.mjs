@@ -109,11 +109,13 @@ try {
     await capture("lie");
     assert.equal(await choix.count(), 0);
     assert.equal((await lire(lien)).project.id, projet.id);
+    assert.equal((await lire(lien)).revision, revision + 1);
+    data.expectedRevision = revision + 1;
     await envoyer(lien, data, 200, "PUT");
     const autre = await envoyer("/projects", { code: "V03", name: "Site V03" });
     await envoyer(lien, { ...data, projectId: autre.id }, 409, "PUT");
     assert.equal((await lire(lien)).project.id, projet.id);
-    assert.deepEqual(await lire(chemin), avant);
+    assert.deepEqual(await lire(chemin), { ...avant, revision: revision + 1 });
     assert.deepEqual(await lire(chemin + "/versions/1"), avantVersion);
     const detacher = bloc.getByRole("button", { name: fr ? "Détacher du projet" : "Unlink from project", exact: true });
     const valider = bloc.getByRole("button", { name: fr ? "Confirmer le détachement" : "Confirm unlinking", exact: true });
@@ -125,12 +127,12 @@ try {
     await bloc.getByRole("button", { name: fr ? "Annuler le détachement" : "Cancel unlinking", exact: true }).click();
     await lie.waitFor();
     assert.equal(retraits, 0);
-    await envoyer(lien, { expectedRevision: revision + 1 }, 409, "DELETE");
+    await envoyer(lien, { expectedRevision: revision }, 409, "DELETE");
     assert.equal((await lire(lien)).project.id, projet.id);
     // Seul le GET initial est simulé ici. La révocation réelle est testée dans la suite API.
     await page.route(base + lien, r => {
       assert.equal(r.request().method(), "GET");
-      return r.fulfill({ json: { revision, project: { indisponible: true }, choices: [] } });
+      return r.fulfill({ json: { revision: revision + 1, project: { indisponible: true }, choices: [] } });
     }, { times: 1 });
     await relire();
     await bloc.getByText(fr ? "Projet indisponible" : "Project unavailable", { exact: true }).waitFor();
@@ -144,13 +146,15 @@ try {
       valider.click(),
     ]);
     assert.equal(suppression.status(), 200);
-    assert.deepEqual(suppression.request().postDataJSON(), { expectedRevision: revision });
+    assert.deepEqual(suppression.request().postDataJSON(), { expectedRevision: revision + 1 });
     await choix.locator("option").nth(1).waitFor({ state: "attached" });
     assert.equal(await choix.inputValue(), "");
     assert.equal(retraits, 1);
     assert.equal((await lire(lien)).project, null);
     assert.deepEqual(await lire(chemin + "/versions/1"), avantVersion);
-    await envoyer(lien, data, 200, "PUT");
+    await envoyer(lien, { expectedRevision: revision + 2, projectId: autre.id }, 200, "PUT");
+    await envoyer(lien, { expectedRevision: revision + 1 }, 409, "DELETE");
+    assert.equal((await lire(lien)).project.id, autre.id);
     await relire();
     await lie.waitFor();
     await detacher.click();
@@ -178,7 +182,7 @@ try {
       return r.status();
     }));
     assert.deepEqual(course.sort(), [200, 409]);
-    await envoyer(chemin + "/archive", { expectedRevision: revision }, 204);
+    await envoyer(chemin + "/archive", { expectedRevision: revision + 4 }, 204);
     await envoyer(lien, data, 404, "PUT");
     await page.context().close();
     console.log("Studio 05 rattachement OK", lang, width);

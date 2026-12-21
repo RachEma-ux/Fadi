@@ -20,13 +20,13 @@ function Icone({ nom }: { nom: keyof typeof chemins }) {
 
 type Projet = { id: string; code: string; name: string };
 type Lecture = { revision: number; project: Projet | { indisponible: true } | null; choices: Projet[] };
-type Props = { chemin: string; revision: number; nom: string; fermer: () => void };
+type Props = { chemin: string; revision: number; nom: string; avancer: (revision: number) => void; fermer: () => void };
 const designation = (p: Projet) => [p.code, p.name].filter(Boolean).join(" / ");
 const sansDroit = "Autorisation non évaluée. Droit d’écriture absent ou non vérifiable. Aucun rattachement effectué.";
 const indisponible = "Autorisation non évaluée. Accès à l’étude ou au projet indisponible.";
 const conflit = "Le rattachement ou la révision a changé. Rouvrez l’étude.";
 
-export function ProjetEtude({ chemin, revision, nom, fermer }: Props) {
+export function ProjetEtude({ chemin, revision, nom, avancer, fermer }: Props) {
   const [lecture, recevoir] = useState<Lecture>();
   const [choix, choisir] = useState("");
   const [avis, signaler] = useState("");
@@ -56,16 +56,12 @@ export function ProjetEtude({ chemin, revision, nom, fermer }: Props) {
     if (projet ? !retrait : !destination) return;
     attendre(true);
     try {
-      await apiRequest(url, { method: retrait ? "DELETE" : "PUT", cache: "no-store", signal,
+      const retour = await apiRequest<Pick<Lecture, "revision">>(url, { method: retrait ? "DELETE" : "PUT", cache: "no-store", signal,
         body: JSON.stringify({ projectId: retrait ? undefined : destination?.id, expectedRevision: revision }) });
-      const v = await apiRequest<Lecture>(url, { cache: "no-store", signal });
       if (signal.aborted) return;
-      if (v.revision !== revision || (retrait ? v.project !== null :
-        !v.project || !("id" in v.project) || v.project.id !== destination?.id)) throw new Error();
-      choisir("");
-      demanderRetrait(false);
-      signaler(!v.project && !v.choices.length ? sansDroit : "");
-      recevoir(v);
+      // Le changement de clé remonte le panneau et relit le lien sous la nouvelle révision.
+      if (retour.revision !== revision + 1) throw new Error();
+      avancer(retour.revision);
     } catch (e) {
       if (signal.aborted) return;
       recevoir(undefined);

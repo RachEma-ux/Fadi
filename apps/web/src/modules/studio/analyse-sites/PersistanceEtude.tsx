@@ -416,6 +416,13 @@ export function PersistanceEtude({
         {visible && ouvert && etude && !occupe && !apercu && !conflit && !etude.historique
           && instantane === empreinteBrouillon && selection === etude.id && revisionMax === etude.revision && (
           <ProjetEtude key={etude.id + "/" + etude.revision} chemin={cheminEtude(etude.id)}
+            avancer={revision => {
+              const version = { id: etude.id, revision };
+              retenirTete(version);
+              setEtude({ ...etude, revision });
+              lier({ ...version, sources: etude.sources });
+              setGenerationListe(generation => generation + 1);
+            }}
             revision={etude.revision} nom={etude.configuration.cadre.nom || M.sansTitre}
             fermer={() => {
               if (panneau.current) {

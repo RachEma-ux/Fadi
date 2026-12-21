@@ -42,17 +42,25 @@ async function rattachement(id: string, utilisateur: string, demande?: z.infer<t
         const obstacle = projectAccessRefusal(acces, utilisateur, "write");
         if (obstacle) return obstacle.status === 423 ? verrou : refus;
       }
-      if (detacher) {
-        await tx.execute(sql`UPDATE studio05_etudes SET project_id = NULL
-          WHERE id = ${id} AND utilisateur_id = ${utilisateur}`);
-        return { status: 200, body: { revision, project: null } };
+      if (!detacher && (!acces || !lisible)) return refus;
+      if (!detacher && lie === projectId) {
+        return { status: 200, body: { revision, project: resume(acces!) } };
       }
-      if (!acces || !lisible) return refus;
-      if (lie === null) {
-        await tx.execute(sql`UPDATE studio05_etudes SET project_id = ${projectId}
-          WHERE id = ${id} AND utilisateur_id = ${utilisateur}`);
-      }
-      return { status: 200, body: { revision, project: resume(acces) } };
+      // La tête doit toujours désigner une version scellée. Reprendre les sources dans
+      // leur ordre d’origine, sans inscrire l’identité du projet dans l’historique.
+      const suivante = revision + 1;
+      const copie = await tx.execute(sql`
+        INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+        SELECT etude_id, ${suivante}, gen_random_uuid(), configuration, nombre_sources
+          FROM studio05_etudes_versions WHERE etude_id = ${id} AND revision = ${revision}`);
+      if (copie.rowCount !== 1) return conflit;
+      await tx.execute(sql`
+        INSERT INTO studio05_etudes_sources (etude_id, revision, position, version_id, empreinte)
+        SELECT etude_id, ${suivante}, position, version_id, empreinte
+          FROM studio05_etudes_sources WHERE etude_id = ${id} AND revision = ${revision}`);
+      await tx.execute(sql`UPDATE studio05_etudes SET project_id = ${detacher ? null : projectId}, revision = ${suivante}
+        WHERE id = ${id} AND utilisateur_id = ${utilisateur}`);
+      return { status: 200, body: { revision: suivante, project: detacher ? null : resume(acces!) } };
     }
     if (lie !== null) {
       const acces = await loadProjectAccess(lie, utilisateur, tx);

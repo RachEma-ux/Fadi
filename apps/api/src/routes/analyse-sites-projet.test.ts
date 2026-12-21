@@ -54,8 +54,9 @@ describe("Projet de l’étude Studio 05", () => {
     await associer().expect(403);
     await partager("editeur");
     await associer().expect(200);
+    revision.expectedRevision = 2;
     await b.client.delete(lien).send({}).expect(400);
-    await b.client.delete(lien).send({ expectedRevision: 2 }).expect(409);
+    await b.client.delete(lien).send({ expectedRevision: 1 }).expect(409);
     await a.client.delete(lien).send(revision).expect(404);
     await transaction(async ex => {
       await ex.query("SELECT id FROM studio05_etudes WHERE id = $1 FOR UPDATE", [id]);
@@ -68,13 +69,34 @@ describe("Projet de l’étude Studio 05", () => {
     await retirer().expect(403);
     expect((await b.client.get(lien)).body.project.id).toBe(projectId);
     await retirerPartageEnBase(projectId, b.id);
-    await b.client.get(lien).expect(200, { revision: 1, project: { indisponible: true }, choices: [] });
+    await b.client.get(lien).expect(200, { revision: 2, project: { indisponible: true }, choices: [] });
     await associer().expect(403);
-    await retirer().expect(200, { revision: 1, project: null });
-    await b.client.get(lien).expect(200, { revision: 1, project: null, choices: [] });
+    await retirer().expect(200, { revision: 3, project: null });
+    await b.client.get(lien).expect(200, { revision: 3, project: null, choices: [] });
     await b.client.get(url + "/versions/1").expect(200, avant);
     await a.client.get("/projects/" + projectId).expect(200);
   }, 20000);
+
+  it("ne détache pas B depuis une vue de A et conserve les versions précédentes", async () => {
+    const a = await compte();
+    const A = await projet(a, "A1"), B = await projet(a, "B1");
+    const { lien, url } = await etude(a);
+    const initiale = (await a.client.get(url).expect(200)).body;
+    const associer = (projectId: string, expectedRevision: number) =>
+      a.client.put(lien).send({ projectId, expectedRevision }).expect(200);
+    const ancienne = (await associer(A, 1)).body.revision;
+    expect(ancienne).toBe(2);
+    expect((await associer(A, 2)).body.revision).toBe(2);
+    await a.client.delete(lien).send({ expectedRevision: ancienne }).expect(200, { revision: 3, project: null });
+    expect((await associer(B, 3)).body.revision).toBe(4);
+    for (const expectedRevision of [1, ancienne]) {
+      await a.client.delete(lien).send({ expectedRevision }).expect(409, { error: "study_link_conflict" });
+    }
+    expect((await a.client.get(lien).expect(200)).body).toMatchObject({ revision: 4, project: { id: B } });
+    for (const revision of [1, 2, 3, 4]) {
+      await a.client.get(url + "/versions/" + revision).expect(200, { ...initiale, revision });
+    }
+  }, 15000);
 
   it("sérialise deux PUT et détache uniquement la tête active", async () => {
     const a = await compte();
@@ -83,10 +105,10 @@ describe("Projet de l’étude Studio 05", () => {
     const reponses = await Promise.all(projets.map(projectId => a.client.put(lien).send({ ...revision, projectId })));
     expect(reponses.map(r => r.status).sort()).toEqual([200, 409]);
     expect((await a.client.get(lien)).body.project.id).toBe(projets[reponses.findIndex(r => r.status === 200)]);
-    await a.client.delete(lien).send(revision).expect(200);
+    await a.client.delete(lien).send({ expectedRevision: 2 }).expect(200);
     expect((await a.client.get(lien)).body.project).toBeNull();
-    await a.client.put(lien).send({ ...revision, projectId: projets[0] }).expect(200);
-    await a.client.post(url + "/archive").send(revision).expect(204);
+    await a.client.put(lien).send({ expectedRevision: 3, projectId: projets[0] }).expect(200);
+    await a.client.post(url + "/archive").send({ expectedRevision: 4 }).expect(204);
     await a.client.delete(lien).send(revision).expect(404);
   }, 15000);
 });
