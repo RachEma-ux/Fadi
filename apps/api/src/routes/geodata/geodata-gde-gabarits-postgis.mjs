@@ -122,11 +122,18 @@ try {
     }
   } finally { await browser.close(); }
   await pool.query("UPDATE geodata_cartes SET revision=revision+1 WHERE id=$1",[carteId]);
+  function verifierComposition(r){
+    assert.equal(r.status,409);
+    assert.equal(r.error,"actualisation_requise");
+    assert.equal(r.cause,"composition");
+    assert.equal(r.revisionZone,1);
+    assert.equal(r.message,"La carte d'origine a changé : relancez le calcul");
+  }
   for(const id of enregistres){
-    assert.equal((await appel("/"+id+"/2")).error,"actualisation_requise");
+    verifierComposition(await appel("/"+id+"/2"));
     assert.equal((await appel("/"+id+"/2",undefined,true)).status,404);
   }
-  assert.equal((await appel("",{...superposition,definition})).error,"actualisation_requise");
+  verifierComposition(await appel("",{...superposition,definition}));
 
   // Même contrôle de domaine que le plan client, sans persistance résiduelle.
   const pole=randomUUID();

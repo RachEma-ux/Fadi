@@ -1,5 +1,7 @@
 {
-"Preuve de calcul périmée.": "Calculation evidence is out of date.",
+"La carte d'origine a changé : relancez le calcul": "The original map has changed: rerun the calculation",
+"Une couche a changé depuis la saisie.": "A layer has changed since you started editing.",
+"La zone a changé : relisez-la avant d'enregistrer.": "The zone has changed. Reload it before saving.",
 "Preuve de calcul altérée ou incohérente.": "Calculation evidence is altered or inconsistent.",
 "Repère ou échelle indisponible.": "Reference frame or scale unavailable.",
 "Couche visible non qualifiée.": "Visible layer not qualified.",

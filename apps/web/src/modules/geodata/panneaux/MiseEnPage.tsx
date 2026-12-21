@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { gabaritsPlan, composerPlan, motifsPlan, PALETTE_ALTITUDE, type Composition, type FeuillePlan } from "@parcours/geodata-model";
-import { appeler, ErreurGeoData, type SourceTerrainRecue } from "../client";
+import { appeler, type SourceTerrainRecue } from "../client";
 import type { DiagrammeLu } from "../etat/diagramme";
+import { lireActualisationRequise, type ActualisationRequise } from "../etat/revisions-diagramme";
 import { degrade } from "../terrain-ops";
 import { IconeTabler } from "./IconeTabler";
 
@@ -13,7 +14,7 @@ export function repereValide(lu: DiagrammeLu) {
 }
 
 export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | undefined, editer: boolean, carte:Composition) {
-  const [lecture, recevoir] = useState<{ lu: DiagrammeLu; jeux: Relief[]; perimee?: number }>();
+  const [lecture, recevoir] = useState<{ lu: DiagrammeLu; jeux: Relief[]; actualisation: ActualisationRequise | undefined }>();
   const demander = editer || !!feuille?.terrain;
   useEffect(() => {
     recevoir(undefined);
@@ -21,12 +22,9 @@ export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | unde
     let actif = true;
     const params = new URLSearchParams({zoneId:lu.zone.id,revisionZone:String(lu.zone.revision)});
     void appeler<{jeux:Relief[]}>("/diagrammes/terrains?"+params).then(({jeux})=>{
-      if (actif) recevoir({lu, jeux});
+      if (actif) recevoir({lu, jeux, actualisation: undefined});
     }).catch((e: unknown)=>{
-      if (!actif) return;
-      const perimee = e instanceof ErreurGeoData && e.statut===409 && e.code==="actualisation_requise"
-        ? Number(e.corps.revisionZone) : undefined;
-      recevoir({lu,jeux:[],...(perimee!==undefined?{perimee}:{})});
+      if (actif) recevoir({lu, jeux:[], actualisation: lireActualisationRequise(e)});
     });
     return ()=>{ actif=false; };
   }, [lu, demander]);
@@ -42,8 +40,31 @@ export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | unde
   const verdict = feuille && resoudre(feuille.gabarit,!!terrain,feuille.version);
   const actif = verdict?.ok && (!t || terrain) ? verdict.definition : undefined;
   const primitives = actif && verdict?.ok ? verdict.primitives : undefined;
-  const zonePerimee = lecture && lecture.lu===lu ? lecture.perimee : undefined;
-  return { zonePerimee, jeux, terrain, actif, primitives, motif:verdict && !verdict.ok ? motifsPlan[verdict.motif] : undefined, attente:!!t && !jeux, resoudre };
+  const actualisation = lecture?.lu===lu ? lecture?.actualisation : undefined;
+  return { actualisation, jeux, terrain, actif, primitives, motif:verdict && !verdict.ok ? motifsPlan[verdict.motif] : undefined, attente:!!t && !jeux, resoudre };
+}
+
+export function AvisActualisationDiagramme({ actualisation, dansEditeur }: {
+  actualisation: ActualisationRequise | undefined;
+  dansEditeur?: boolean;
+}) {
+  if (!actualisation) return null;
+  const classe = dansEditeur ? "gd-diagramme-avis" : undefined;
+  if (actualisation.cause === "couche") {
+    return <p role="alert" className={classe} data-gd-couche-perimee>
+      <strong>Une couche a changé depuis la saisie.</strong>
+    </p>;
+  }
+  if (actualisation.cause === "composition") {
+    return <p role="alert" className={classe} data-gd-composition-perimee>
+      <strong>La carte d'origine a changé : relancez le calcul</strong>
+    </p>;
+  }
+  return <p role="alert" className={classe} data-gd-zone-perimee>
+    <strong>La zone a changé depuis la saisie.</strong>{" "}
+    <span>Révision courante de la zone</span> {actualisation.revisionZone}
+    {dansEditeur && <>{" "}<span>Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.</span></>}
+  </p>;
 }
 
 export function MiseEnPage({ plan, feuille, appliquer }: {
@@ -60,8 +81,7 @@ export function MiseEnPage({ plan, feuille, appliquer }: {
   const choixActuel = selection && plan.resoudre(selection.id,!!relief,selection.version);
   const pret = choixActuel?.ok && choixActuel.definition;
   return <>
-    {plan.zonePerimee!==undefined && <p role="alert" data-gd-zone-perimee><strong>La zone a changé depuis la saisie.</strong>
-      {" "}<span>Révision courante de la zone</span> {plan.zonePerimee}</p>}
+    <AvisActualisationDiagramme actualisation={plan.actualisation} />
     {gabaritsPlan.map(g=>{
       const verdict = plan.resoudre(g.id,g.relief && !!plan.jeux?.length,g.version);
       const admis=verdict.ok;

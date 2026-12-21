@@ -8,7 +8,7 @@ import { lireDiagramme, type DiagrammeLu, type LectureDiagramme } from "../etat/
 import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
-import { LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
+import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
 import { FondDiagramme } from "./FondDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
 import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
@@ -168,9 +168,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
         <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
       <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
       {r.message&&<p role="status">{r.message}</p>}
-      {r.zonePerimee!==undefined&&<p role="alert" className="gd-diagramme-avis" data-gd-zone-perimee>
-        <strong>La zone a changé depuis la saisie.</strong> <span>Révision courante de la zone</span> {r.zonePerimee}
-        {" "}<span>Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.</span></p>}
+      <AvisActualisationDiagramme actualisation={r.actualisation} dansEditeur />
       {sortie&&<div className="gd-diagramme-avis" role="alert">
         <p>Abandonner les modifications locales ?</p>
         <button type="button" onClick={()=>confirmerSortie(false)}><IconeTabler nom="arrow-left"/> Continuer à modifier</button>
