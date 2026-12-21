@@ -8,6 +8,7 @@ import { lireDiagramme, type DiagrammeLu, type LectureDiagramme } from "../etat/
 import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
+import { useAnnotations, PanneauAnnotations, LegendeAnnotations, ReperesSVG } from "./AnnotationsPlan";
 import { LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
 import { FondDiagramme } from "./FondDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
@@ -37,7 +38,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
   const r=useRevisions(zone,composition);
-  const [vue,afficher]=useState<"calques"|"revisions"|"feuille"|"apercu">("calques");
+  const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu">("calques");
   const etat=r.h.present;
   const [retour,cibler]=useState<string>();
   useLayoutEffect(()=>{
@@ -79,6 +80,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
     if (erreur) alerte.current?.focus();
   }, [erreur]);
   const lu = resultat?.plan && !erreur ? resultat : undefined;
+  const notes=useAnnotations(lu,etat,vue==="annotations",r.publie||r.occupe||r.refus,r.modifier);
   const plan = usePlan(lu,etat.feuille,vue==="feuille",carte);
   const dessin = plan.primitives
     ? resoudreDessinPlan(plan.primitives,carte.couches,traces)
@@ -178,7 +180,12 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
         <button type="button" aria-pressed={vue==="calques"} onClick={()=>afficher("calques")}><IconeTabler nom="stack-2"/> Calques</button>
         <button type="button" aria-pressed={vue==="feuille"} onClick={()=>{changerApercu("plan");afficher("feuille");}}>
           <IconeTabler nom="file-description"/> Mise en page</button>
+        <button type="button" aria-pressed={vue==="annotations"} onClick={()=>{changerApercu("plan");afficher("annotations");}}>
+          <IconeTabler nom="pencil"/> Annotations</button>
         <button type="button" aria-pressed={vue==="revisions"} onClick={()=>afficher("revisions")}><IconeTabler nom="bookmarks"/> Révisions</button>
+        {vue==="annotations"&&<button type="button" aria-pressed={!!notes.visible}
+          disabled={notes.lectureSeule||notes.visible===undefined} onClick={notes.basculer}>
+          <IconeTabler nom={notes.visible?"eye":"eye-off"}/><span>{notes.visible?"Calque visible":"Calque masqué"}</span></button>}
       </nav>
       <div className="gd-diagramme-grille" data-vue={vue}>
         <section>
@@ -204,7 +211,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
               }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
               {!valide ? <p role="status">{plan.attente?"Vérification des sources":plan.motif??"Indisponible"}</p>
                 : (dessin?.traces ?? traces).some(t => t.visible) || (dessin?.couches.length ?? lu.couches.size) > 0 || dessin?.relief
-                ? <Dessin terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
+                ? <Dessin notes={notes} terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
                     etat={dessin ? {...etat, carte:{...carte,couches:dessin.couches}, traces:[...dessin.traces]} : etat} mode={mode} refuser={refuser} />
                 : <p role="status">Aucune couche visible.</p>}
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
@@ -219,6 +226,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
             </p>}
             <div hidden={!valide && !afficher3D}>
             <h3>Légende</h3>
+            {!afficher3D&&!!notes.visibles.length&&<LegendeAnnotations outils={notes}/>}
             <div className="gd-diagramme-legende">
               {traces.filter(t => t.visible).map(t => <span key={t.type}><i className={t.type} />{noms[t.type]}</span>)}
             </div>
@@ -236,7 +244,14 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
             <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille}
               appliquer={feuille=>{r.modifier({...etat,feuille});relire(t=>t+1);}}/>
           </fieldset>}
-          {vue!=="feuille"&&vue!=="revisions"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
+          {vue==="annotations"&&!r.conflit&&<fieldset className="gd-edition" disabled={notes.lectureSeule||!lu}>
+            <PanneauAnnotations outils={notes}/>
+            <div className="gd-diagramme-actions">
+              <button type="button" disabled={!r.h.passe.length} onClick={()=>r.modifier("annuler")}><IconeTabler nom="arrow-back-up"/> Annuler</button>
+              <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}><IconeTabler nom="arrow-forward-up"/> Rétablir</button>
+            </div>
+          </fieldset>}
+          {vue!=="annotations"&&vue!=="feuille"&&vue!=="revisions"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
           <header><h3>Couches</h3><button type="button" disabled={!r.h.passe.length}
             onClick={() => r.modifier("annuler")}><IconeTabler nom="arrow-back-up" /> Annuler</button>
             <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}>
@@ -310,8 +325,8 @@ function Reglage(p: {
   </fieldset>;
 }
 
-function Dessin({ terrain, lu, etat, mode, refuser }: {
-  terrain: Relief | undefined; lu: DiagrammeLu; etat: Etat; mode: ModeCadreDiagramme; refuser(motif: string): void;
+function Dessin({ notes, terrain, lu, etat, mode, refuser }: {
+  notes:ReturnType<typeof useAnnotations>; terrain: Relief | undefined; lu: DiagrammeLu; etat: Etat; mode: ModeCadreDiagramme; refuser(motif: string): void;
 }) {
   const id = useId();
   const forme = cadreDiagramme(mode);
@@ -322,7 +337,7 @@ function Dessin({ terrain, lu, etat, mode, refuser }: {
   return <figure>
     <div className="gd-diagramme-plan" style={{ clipPath }}>
       {(etat.carte.couches.some(c=>c.visible) || terrain) && <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />}
-      <svg viewBox="0 0 220 220" role="img" aria-label={lu.zone.nom}>
+      <svg viewBox="0 0 220 220" role={notes.visibles.length?"group":"img"} aria-label={lu.zone.nom}>
         <defs><marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse">
           <circle cx="5" cy="5" r="4" fill="#ffe7b6" stroke="#913e13" strokeWidth="1.5" />
         </marker></defs>
@@ -332,6 +347,7 @@ function Dessin({ terrain, lu, etat, mode, refuser }: {
               ? <path key={i} d={d} fillRule="evenodd" stroke="#1a6b70" fill="#88cbc0" fillOpacity=".52" />
               : <path key={i} d={d} fill="none" markerStart={`url(#${id})`} markerMid={`url(#${id})`} />)}
           </g>)}
+        {!!notes.visibles.length&&<ReperesSVG outils={notes} lu={lu}/>}
       </svg>
     </div>
     <figcaption>{lu.zone.geometrieReparee ? <span>Nord non évalué</span> : <><IconeTabler nom="navigation" /><span>Nord en haut</span></>}
