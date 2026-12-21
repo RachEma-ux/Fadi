@@ -8,7 +8,8 @@
  *
  * Contrôles : couche consultable de l'espace, version publiée attendue (la version consultable de la couche), droits
  * « consultation » et « export » (les objets sont recopiés hors de GeoData). Une couche absente, d'un tiers, d'une
- * autre version ou sans ces droits rend la même réponse 404 : son existence n'est pas révélée.
+ * autre version ou sans ces droits rend la même réponse 404 : son existence n'est pas révélée. Une couche d'une source de
+ * prix exige en plus la capacité `prix-exporter` (même garde que l'export de la carte, `exports.ts`), sinon même 404.
  *
  * Rien n'est tronqué en silence : l'emprise est bornée (`COTE_MAX_DEGRES`) et, au-delà de `OBJETS_MAX_EMPRISE` objets,
  * la réponse est 413 sans aucun objet. Une couche matricielle n'a pas d'objet : 422. Aucune écriture.
@@ -16,7 +17,8 @@
 import { Router } from "express";
 import { z } from "zod";
 import { lireDroits, verifierUsage } from "@parcours/geodata-model";
-import { erreur, espacePersonnel, introuvable, requete } from "../../lib/geodata/acces.js";
+import { erreur, espacePersonnel, introuvable, requete, rolesDe } from "../../lib/geodata/acces.js";
+import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { coucheConsultable } from "./consultation.js";
 
 export const objetsEmpriseRouter = Router();
@@ -52,6 +54,10 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   const c = await coucheConsultable(espaceId, coucheId.data);
   const droits = c ? lireDroits(c["droits"]) : null;
   if (!c || c["version_id"] !== d.data.version || !droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "export").ok) return introuvable(res);
+  const [prix] = await requete<{ prix: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM geodata_prix_sources ps JOIN geodata_sources s ON s.cle = ps.fiche_geodata AND s.espace_id IS NULL
+      WHERE s.id = $1) AS prix`, [c["source_id"]]);
+  if (prix?.prix && !capacitesPrixDe(await rolesDe(req.user!.id)).has("prix-exporter")) return introuvable(res);
   if (c["raster"] !== null && c["raster"] !== undefined) return erreur(res, 422, "raster", "Couche matricielle : aucun objet à lire.");
   const [ouest, sud, est, nord] = emprise;
   const objets = await requete<{ code: string; nom: string | null; g: string | null }>(

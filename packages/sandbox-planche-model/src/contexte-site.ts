@@ -7,8 +7,8 @@
  * tangent à l'Emplacement, nord vrai). Ils sont posés au sol (z = 0) comme des arêtes, sans face : un axe n'a aucune
  * largeur supposée, une boucle d'axes ne devient pas une surface.
  *
- * Le bâti n'est pas lu par cette commande : il reste « non évalué (couverture source absente) », aucun volume ni
- * hauteur par défaut. Le chargement par fichier (extension Contexte) n'est pas touché.
+ * Le bâti n'est pas lu par cette commande : il reste « non évalué (non lu par cette commande) », aucun volume ni hauteur
+ * par défaut. Le chargement par fichier (extension Contexte) n'est pas touché.
  */
 import type { Emplacement } from "./emplacement.js";
 import { type Id, type Modele, ajouterSegments, definirDonneesOccurrence, effacerEntites, grouperVide, verrouillerOccurrences } from "./geometrie-libre.js";
@@ -19,10 +19,15 @@ import type { Vec3 } from "./vecteur.js";
 export const CLE_CONTEXTE_SITE = "contexte-site";
 
 /**
- * Côté maximal de l'emprise, en m (écart déclaré : tenue de la lecture, la route GeoData borne aussi l'emprise en
- * degrés). Pas une règle métier.
+ * Côté maximal de l'emprise, en m, et étendue maximale de son emprise WGS 84 en degrés (celle de la route GeoData) :
+ * écarts déclarés, tenue de la lecture, pas des règles métier. Selon la latitude et le nord, un côté admis peut donner
+ * une emprise trop étendue en degrés : elle est alors refusée ici, avant toute lecture.
  */
 export const COTE_MAX_CONTEXTE_SITE = 1000;
+export const ETENDUE_MAX_DEGRES_CONTEXTE_SITE = 0.02;
+
+/** Côté saisi admis (fini, positif, au plus `COTE_MAX_CONTEXTE_SITE`). */
+export const coteContexteValide = (cote: number): boolean => Number.isFinite(cote) && cote > 0 && cote <= COTE_MAX_CONTEXTE_SITE;
 
 /** Emprise WGS 84 [ouest, sud, est, nord]. */
 export type EmpriseWgs84 = readonly [number, number, number, number];
@@ -66,20 +71,22 @@ export interface InfoContexteSite {
   /** Largeur des voies : jamais supposée. */
   readonly largeur: "non-evaluee";
   /** Bâti : non lu par cette commande. */
-  readonly bati: { readonly etat: "non-evalue"; readonly motif: "couverture-source-absente" };
+  readonly bati: { readonly etat: "non-evalue"; readonly motif: "non-lu" };
 }
 
 /**
  * Emprise WGS 84 du carré de côté `cote` (m) centré sur l'Emplacement, axes du dessin : la plus petite emprise qui
- * contient ses quatre coins (le dessin peut être tourné du nord). `null` si le côté est invalide ou trop grand.
+ * contient ses quatre coins (le dessin peut être tourné du nord). `null` si le côté est invalide ou si l'emprise dépasse
+ * `ETENDUE_MAX_DEGRES_CONTEXTE_SITE` en longitude ou en latitude.
  */
 export function empriseAutour(e: Emplacement, cote: number): EmpriseWgs84 | null {
-  if (!(Number.isFinite(cote) && cote > 0 && cote <= COTE_MAX_CONTEXTE_SITE)) return null;
+  if (!coteContexteValide(cote)) return null;
   const d = cote / 2;
   const coins = [[-d, -d], [d, -d], [d, d], [-d, d]].map(([x, y]) => depuisDessin(e, x!, y!));
   const lons = coins.map((c) => c[0]);
   const lats = coins.map((c) => c[1]);
-  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  const b: EmpriseWgs84 = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  return b[2] - b[0] > ETENDUE_MAX_DEGRES_CONTEXTE_SITE || b[3] - b[1] > ETENDUE_MAX_DEGRES_CONTEXTE_SITE ? null : b;
 }
 
 const position = (v: unknown): readonly [number, number] | null =>
@@ -149,7 +156,7 @@ export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cot
   const info: InfoContexteSite = {
     coucheId: lu.coucheId, versionId: lu.versionId, titre: lu.titre, source: lu.source, libelle: lu.libelle, licence: lu.licence,
     attribution: lu.attribution, emprise: lu.emprise, cote, axes, ignores, largeur: "non-evaluee",
-    bati: { etat: "non-evalue", motif: "couverture-source-absente" },
+    bati: { etat: "non-evalue", motif: "non-lu" },
   };
   modele = definirDonneesOccurrence(modele, g.occurrence, { [CLE_CONTEXTE_SITE]: info as unknown as Readonly<Record<string, unknown>> }).modele;
   modele = verrouillerOccurrences(modele, [g.occurrence], true).modele;

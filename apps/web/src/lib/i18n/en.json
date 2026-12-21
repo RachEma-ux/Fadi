@@ -18434,18 +18434,19 @@
 "Aucune couche linéaire publiée et autorisée dans cette emprise.": "No published and authorised line layer in this extent.",
 "Catalogue lu en partie.": "Catalogue partly read.",
 "Bâti": "Buildings",
-"Non évalué (couverture source absente)": "Not assessed (no source coverage)",
 "Lire la voirie dans l’emprise": "Read streets in the extent",
 "Non évalué (lecture refusée)": "Not assessed (read access denied)",
 "Trop d’objets dans l’emprise : réduisez-la.": "Too many objects in the extent: reduce it.",
 "Axes de voirie lus": "Street axes read",
 "Objets non linéaires écartés": "Non-line objects set aside",
 "Largeur des voies": "Street width",
-"repère local": "local frame",
 "Aperçu de la voirie": "Street preview",
 "Groupe de voirie posé au sol, annulable en une étape.": "Street group placed on the ground, undoable in one step.",
 "Un contexte chargé depuis l’emplacement sera remplacé.": "A context loaded from the location will be replaced.",
 "Aucun axe de voirie dans l’emprise.": "No street axis in the extent.",
 "Voirie posée.": "Streets placed.",
-"Poser dans la Planche": "Place in the drawing"
+"Poser dans la Planche": "Place in the drawing",
+"Non évalué (non lu par cette commande)": "Not assessed (not read by this command)",
+"Emprise trop grande à cette latitude : réduisez le côté": "Extent too large at this latitude: reduce the side",
+"{0} par {1} m, repère local": "{0} by {1} m, local frame"
 }

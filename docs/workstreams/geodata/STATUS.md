@@ -12,7 +12,8 @@ Mis à jour : 2026-12-21 (UTC).
 - **F09.9, lecture des objets exacts d'une emprise (21 décembre 2026)** — route en lecture seule
   `GET /couches/:id/objets-emprise?version=&bbox=` : géométrie exacte (GeoJSON, sept décimales, ni découpe ni
   simplification), source, licence et attribution de la version. Couche consultable, version publiée attendue, droits
-  consultation **et** export ; un refus rend le même 404 que l'absence ; emprise bornée à 0,02° ; au-delà de 5 000
+  consultation **et** export, et capacité `prix-exporter` si la source est une source de prix ; un refus rend le
+  même 404 que l'absence ; emprise bornée à 0,02° ; au-delà de 5 000
   objets, 413 sans objet. Aucune écriture, aucune migration, aucun contexte de projet. Écart déclaré à la règle
   « aucun code GeoData modifié » (visa du plan F09.9). **Vérifié localement** : validation sans base 3/3, tsc api.
   **Non joué ici** : scénario base jetable de la suite des diagrammes (DB-3). [Écarts](../../planche/reference/ecarts-fadi-contexte-emplacement.md)

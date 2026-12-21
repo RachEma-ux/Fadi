@@ -52,7 +52,7 @@ try {
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
     await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
-    let refuser = false;
+    let refuser = false, rejeter = false;
     const demandes = [];
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
@@ -64,6 +64,7 @@ try {
       if (path === "/geodata/api/catalogue") return route.fulfill({json:CATALOGUE});
       if (path === "/geodata/api/couches/c-voirie/objets-emprise") {
         demandes.push(Object.fromEntries(url.searchParams));
+        if (rejeter) return route.fulfill({status:400, json:{error:"validation", message:"Emprise trop grande."}});
         if (refuser) return route.fulfill({status:404, json:{error:"not_found", message:"Ressource introuvable."}});
         return route.fulfill({json:{coucheId:"c-voirie",versionId:"v-voirie",titre:"Voirie d'essai",source:"Voirie d'essai",libelle:"Base d'essai",
           licence:"ODbL 1.0",attribution:"© contributeurs d'essai",emprise:[0,0,0,0],objets:OBJETS}});
@@ -101,8 +102,9 @@ try {
     assert.equal(await bouton.locator("svg").count(), 1);
     assert.match(await bouton.locator("kbd").innerText(), /W$/);
     assert.equal(await panneau.locator("h4").innerText(), fr ? "Charger le contexte depuis l’emplacement" : "Load context from location");
-    // Bâti déclaré non évalué avant toute lecture ; aucune provenance inventée.
-    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), fr ? "Non évalué (couverture source absente)" : "Not assessed (no source coverage)");
+    // Bâti non lu par cette commande, déclaré non évalué ; aucune provenance inventée.
+    const BATI = fr ? "Non évalué (non lu par cette commande)" : "Not assessed (not read by this command)";
+    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), BATI);
     assert.equal(await panneau.locator("[data-c3-licence]").innerText(), fr ? "Non évaluée" : "Not evaluated");
     assert.ok(await panneau.locator("[data-c3-lire]").isDisabled());
     assert.ok(await panneau.locator("button.est-principal").isDisabled());
@@ -118,6 +120,8 @@ try {
     await panneau.locator("[data-c3-licence]", { hasText: "ODbL 1.0" }).waitFor();
     assert.equal(await panneau.locator("select").count(), 0);
     assert.equal(await panneau.locator("[data-c3-attribution]").innerText(), "© contributeurs d'essai");
+    // Une seule couche : son titre s'affiche quand même, non traduit.
+    assert.ok(await panneau.locator("div", { hasText: fr ? "Couche" : "Layer" }).filter({ hasText: "Voirie d'essai" }).count() > 0);
 
     // Lecture : emprise WGS 84 autour de l'emplacement, version attendue ; deux axes posés, le point écarté.
     await panneau.locator("[data-c3-lire]").click();
@@ -129,6 +133,8 @@ try {
     assert.ok(o < 6.6323 && 6.6323 < e && s < 46.5191 && 46.5191 < n, d.bbox);
     assert.ok(e - o < 0.01 && n - s < 0.01, d.bbox);
     assert.equal(await panneau.locator("[data-c3-apercu] line").count(), 3);
+    await panneau.getByText(fr ? "200 par 200 m, repère local" : "200 by 200 m, local frame", { exact: true }).waitFor();
+    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), BATI);
     assert.ok(await panneau.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
 
     // Pose : un seul pas d'annulation, groupe verrouillé d'arêtes sans face, provenance et bâti non évalué gardés.
@@ -149,7 +155,7 @@ try {
     assert.equal(pose.faces, 0);
     assert.ok(pose.aretes >= 3);
     assert.deepEqual([pose.info.axes, pose.info.ignores, pose.info.cote, pose.info.licence, pose.info.largeur, pose.info.bati.motif],
-      [2, 1, 200, "ODbL 1.0", "non-evaluee", "couverture-source-absente"]);
+      [2, 1, 200, "ODbL 1.0", "non-evaluee", "non-lu"]);
     await vue.focus();
     await page.keyboard.press("Control+z");
     await page.waitForFunction(n=>window.fadiPlanche.pas()===n, avant);
@@ -162,8 +168,14 @@ try {
     await panneau.getByRole("alert").filter({ hasText: fr ? "Non évalué (lecture refusée)" : "Not assessed (read access denied)" }).waitFor();
     assert.ok(await panneau.locator("button.est-principal").isDisabled());
     assert.equal(await pas(), avant);
+
+    // Demande rejetée par GeoData (emprise hors borne) : message dédié, pas « GeoData indisponible ».
+    refuser = false; rejeter = true;
+    await panneau.locator("[data-c3-lire]").click();
+    await panneau.getByRole("alert").filter({ hasText: fr ? "Emprise trop grande à cette latitude : réduisez le côté" : "Extent too large at this latitude: reduce the side" }).waitFor();
+    assert.equal(await pas(), avant);
     assert.deepEqual(erreurs, []);
-    console.log(width, langue, "Maj+T, Maj+W · catalogue, provenance, lecture, pose en un pas, annulation, refus OK");
+    console.log(width, langue, "Maj+T, Maj+W · catalogue, provenance, lecture, pose en un pas, annulation, refus, emprise rejetée OK");
     await page.close();
   }
 } finally { await browser.close(); }

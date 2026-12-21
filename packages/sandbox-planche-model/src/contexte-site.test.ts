@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contexte, modeleVide } from "./geometrie-libre.js";
-import { COTE_MAX_CONTEXTE_SITE, type ContexteLu, axesDuContexte, contexteSiteDe, empriseAutour, poserContexteSite } from "./contexte-site.js";
+import { COTE_MAX_CONTEXTE_SITE, ETENDUE_MAX_DEGRES_CONTEXTE_SITE, type ContexteLu, axesDuContexte, contexteSiteDe, empriseAutour, poserContexteSite } from "./contexte-site.js";
 import { depuisDessin, versDessin } from "./terrain-site.js";
 
 const E = { latitude: 46.52, longitude: 6.63, nord: 0 };
@@ -24,6 +24,13 @@ describe("F09.9 · emprise autour de l'Emplacement", () => {
         expect(lat).toBeLessThanOrEqual(b[3] + 1e-12);
       }
     }
+  });
+  it("refuse un côté admis dont l'emprise dépasse l'étendue en degrés (latitude haute, dessin tourné)", () => {
+    // À 46,5° de latitude, 1 000 m tourné de 45° : environ 0,018° en longitude, admis ; à 65°, plus de 0,02°.
+    const b = empriseAutour({ ...E, nord: 45 }, COTE_MAX_CONTEXTE_SITE)!;
+    expect(b[2] - b[0]).toBeLessThanOrEqual(ETENDUE_MAX_DEGRES_CONTEXTE_SITE);
+    expect(empriseAutour({ latitude: 65, longitude: 25, nord: 45 }, COTE_MAX_CONTEXTE_SITE)).toBeNull();
+    expect(empriseAutour({ latitude: 65, longitude: 25, nord: 45 }, 300)).not.toBeNull();
   });
   it("refuse un côté nul, négatif, non fini ou au-delà de la borne", () => {
     for (const c of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, COTE_MAX_CONTEXTE_SITE + 1]) expect(empriseAutour(E, c)).toBeNull();
@@ -78,7 +85,7 @@ describe("F09.9 · pose dans la Planche", () => {
     expect(o.verrouille).toBe(true);
     expect(r.modele.definitions[o.definition]!.nom).toBe("Voirie · GeoData");
     expect(r.info).toMatchObject({ coucheId: "c1", versionId: "v1", licence: "ODbL 1.0", attribution: "© témoin", cote: 300, axes: 4, ignores: 0,
-      largeur: "non-evaluee", bati: { etat: "non-evalue", motif: "couverture-source-absente" } });
+      largeur: "non-evaluee", bati: { etat: "non-evalue", motif: "non-lu" } });
     expect(contexteSiteDe(r.modele)?.occurrence).toBe(r.occurrence);
     expect(r.remplace).toBe(false);
   });
