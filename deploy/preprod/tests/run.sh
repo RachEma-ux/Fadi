@@ -277,6 +277,11 @@ distant_mut "image d'un autre commit" "service terrain-distant : image 'fadi-pre
   "$TD_IMG" "  terrain-distant:${NL}    image: fadi-preprod-app:0123456789ab"
 distant_mut "cache plus grand que le volume terrain" "service terrain-distant : quota du cache 40.0 Go hors du quota du volume terrain" \
   "$TD_CACHE" "      GEODATA_TERRAIN_CACHE_QUOTA_GO: \"40\""
+TD_HC="      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:' + process.env.GEODATA_TERRAIN_DISTANT_PORT + '/sante')"
+distant_mut "sonde de l'image (API sur 3001)" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "$TD_HC" "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://localhost:3001/health')"
+distant_mut "sonde désactivée" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "    healthcheck:${NL}$TD_HC" "    healthcheck:${NL}      disable: true${NL}$TD_HC"
 distant_mut "API pointée vers un autre hôte" "service app : GEODATA_TERRAIN_DISTANT_URL 'http://exemple.test:3002'" \
   "$TD_APP" "      GEODATA_TERRAIN_DISTANT_URL: http://exemple.test:3002"
 
