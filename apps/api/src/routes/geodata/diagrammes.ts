@@ -206,7 +206,9 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
 // Appel seulement après verrouillage de la zone et vérification des couches par preuves().
 // Les statuts ne sont jamais déduits du titre ni d'une unité. Le couple
 // indicateur/code identifie le résultat immuable dans la version publiée.
-async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition) {
+const clePreuve = z.strictObject({ coucheId:identifiant, indicateurId:identifiant, code:z.string().min(1).max(240) });
+type ClePreuve = z.infer<typeof clePreuve>;
+async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition, demandes?:ClePreuve[]) {
   const {rows:[zone]}=await db.query(`SELECT ST_X(pt) AS x,ST_Y(pt) AS y FROM
     (SELECT ST_PointOnSurface(geom) AS pt FROM geodata_zones WHERE id=$1 AND espace_id=$2
       AND NOT geometrie_reparee AND ST_YMax(geom)<85 AND ST_YMin(geom)>-85 AND ST_XMax(geom)-ST_XMin(geom)<180) z`,
@@ -228,6 +230,10 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
     };
     proposer({statut:"illustratif",source:c.titre});
     if(!c.commune||!c.declarations||k.filtre)continue;
+    // Pour la validation, interroger uniquement les couples demandés sur cette
+    // couche. Une liste vide ne doit jamais basculer sur la première page.
+    const cibles=demandes?.filter(d=>d.coucheId===k.coucheId);
+    if(cibles && !cibles.length)continue;
     const candidats=await db.query(`SELECT i.id,i.titre,i.unite,i.methode,i.nature,v.code,v.valeur,
       ST_X(o.geom) AS x,ST_Y(o.geom) AS y
       FROM geodata_indicateurs i JOIN geodata_valeurs v ON v.indicateur_id=i.id
@@ -236,7 +242,9 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
       WHERE i.couche_id=$1 AND v.valeur IS NOT NULL AND v.motif_absence IS NULL
         AND NOT o.geometrie_reparee AND GeometryType(o.geom)='POINT' AND ST_Covers(z.geom,o.geom)
         AND i.id=ANY($4::text[])
-      ORDER BY i.id,v.code LIMIT 100`,[k.coucheId,zoneId,p.espaceId,Object.keys(c.declarations)]);
+        AND ($5::text[] IS NULL OR (i.id,v.code) IN (SELECT * FROM unnest($5::text[],$6::text[])))
+      ORDER BY i.id,v.code LIMIT $7`,[k.coucheId,zoneId,p.espaceId,Object.keys(c.declarations),
+        cibles?.map(d=>d.indicateurId)??null,cibles?.map(d=>d.code)??null,cibles ? null : 100]);
     for(const r of candidats.rows){
       const attestation=c.declarations[r.id];
       if(!attestation || attestation.statut==="illustratif" ||
@@ -251,7 +259,9 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
 
 async function verifierReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition,annotations:AnnotationPlan[]){
   if(!annotations.length)return;
-  const {options}=await catalogueReperes(db,p,zoneId,carte);
+  const cibles=annotations.flatMap(({coucheId,repere:{preuve}})=>preuve && preuve.statut!=="illustratif"
+    ? [{coucheId,indicateurId:preuve.indicateurId,code:preuve.code}] : []);
+  const {options}=await catalogueReperes(db,p,zoneId,carte,cibles);
   const {rows:[r]}=await db.query(`SELECT bool_and(ST_Covers(z.geom,ST_SetSRID(ST_MakePoint(x,y),4326))) AS ok
     FROM geodata_zones z CROSS JOIN unnest($3::float8[],$4::float8[]) AS a(x,y)
     WHERE z.id=$1 AND z.espace_id=$2`,[zoneId,p.espaceId,annotations.map(a=>a.position[0]),annotations.map(a=>a.position[1])]);
@@ -404,12 +414,19 @@ diagrammesRouter.get("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   return { revisions:rows };
 }));
 diagrammesRouter.post("/diagrammes/reperes",(req,res)=>traiter(req,res,async(db,p)=>{
-  const s=entree.pick({zoneId:true,revisionZone:true,carte:true}).parse(req.body);
+  const s=entree.pick({zoneId:true,revisionZone:true,carte:true}).extend({references:z.array(clePreuve).max(100).optional()}).parse(req.body);
   await zoneAttendue(db,p,s.zoneId,s.revisionZone);
   const v=validerComposition(s.carte);
   exiger(v.ok);
   await preuves(db,p.espaceId,v.composition);
-  return catalogueReperes(db,p,s.zoneId,v.composition);
+  const liste=await catalogueReperes(db,p,s.zoneId,v.composition);
+  // Rouvrir un repère hors page sans confondre pagination et retrait de preuve.
+  if(s.references?.length){
+    const {options}=await catalogueReperes(db,p,s.zoneId,v.composition,s.references);
+    const connus=new Set(liste.options.map(o=>canonique(o)));
+    liste.options.push(...options.filter(o=>!connus.has(canonique(o))));
+  }
+  return liste;
 }));
 diagrammesRouter.get("/diagrammes/terrains",(req,res)=>traiter(req,res,async(db,p)=>{
   const zone = await zoneAttendue(db,p,identifiant.parse(req.query.zoneId),revision.parse(Number(req.query.revisionZone)));

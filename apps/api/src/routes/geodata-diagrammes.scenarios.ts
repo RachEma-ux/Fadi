@@ -74,6 +74,16 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
         await pool.query("INSERT INTO geodata_valeurs(indicateur_id,code,valeur,motif_absence) VALUES($1,'T03',$2,$3)",
           [indicateur,valeur,valeur===null?"non-evaluee":null]);
       }
+      // Trier ce dernier indicateur après les trois témoins initiaux.
+      const dernier="zz-"+randomUUID();
+      declarations[dernier]={statut:"mesure",versionMethode:"v1"};
+      await pool.query(`INSERT INTO geodata_indicateurs(id,couche_id,titre,unite,nature,methode)
+        VALUES($1,$2,'Longue série','m','source','T08 synthétique uniquement')`,[dernier,coucheId]);
+      await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom)
+        SELECT $1,'T08-'||n,ST_Point(0,0,4326) FROM generate_series(100,200) n`,[coucheId]);
+      await pool.query(`INSERT INTO geodata_valeurs(indicateur_id,code,valeur)
+        SELECT $1,'T08-'||n,n FROM generate_series(100,200) n`,[dernier]);
+      await pool.query("UPDATE geodata_couches SET nombre_objets=102 WHERE id=$1",[coucheId]);
       await pool.query("UPDATE geodata_versions SET controles=$2,synthetique=true WHERE id=$1",[versionId,{ok:true,annotations:declarations}]);
     }
     await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
@@ -344,12 +354,21 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal((await appel("/reperes",demandePreuves,true)).status,404);
     const catalogue=await appel("/reperes",demandePreuves);
     assert.equal(catalogue.status,200,JSON.stringify(catalogue));
-    assert.deepEqual(catalogue.options.map((o: any)=>o.preuve.statut).sort(),["calcule","estime","illustratif","mesure"]);
-    const annotations=catalogue.options.map(({preuve}: {preuve: any})=>({
+    assert.equal(catalogue.options.length,101); // illustratif et 100 propositions physiques
+    assert.ok(!catalogue.options.some((o:any)=>o.preuve.code==="T08-200"));
+    const serie=catalogue.options.find((o:any)=>o.preuve.code==="T08-100").preuve;
+    const cible={coucheId,indicateurId:serie.indicateurId,code:"T08-200"};
+    const rappel=await appel("/reperes",{...demandePreuves,references:[cible]});
+    const derniere=rappel.options.find((o:any)=>o.preuve.code===cible.code);
+    assert.deepEqual(derniere.preuve,{...serie,code:cible.code,valeur:200});
+    const selection=catalogue.options.filter((o:any)=>o.preuve.titre!=="Longue série");
+    assert.deepEqual(selection.map((o: any)=>o.preuve.statut).sort(),["calcule","estime","illustratif","mesure"]);
+    const annotations=[...selection,derniere].map(({preuve}: {preuve: any})=>({
       id:randomUUID(),coucheId,texte:preuve.titre??"T08",position:preuve.position??catalogue.ancre,
       repere:{format:"repere/1",crs:"OGC:CRS84",versionId,couleur:"#123456",trait:"continu",taille:20,epaisseur:2,angle:0,preuve}
     }));
     const mesure=annotations.find((a: any)=>a.repere.preuve.statut==="mesure");
+    assert.ok(mesure);
     assert.equal(mesure.repere.preuve.valeur,0);
     const note=await appel("",{...saisie,annotations});
     assert.equal(note.status,200,JSON.stringify(note));

@@ -82,11 +82,13 @@
 .gd-diagramme kbd{font:12px ui-monospace,monospace;border:1px solid var(--gd-ligne);border-radius:4px;padding:1px 5px}
 .gd-reperes,.gd-repere-style{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
 .gd-diagramme .gd-reperes button{text-align:left;justify-content:flex-start;overflow-wrap:anywhere}
-.gd-reperes [aria-pressed=true]{background:color-mix(in srgb,var(--gd-accent) 12%,white);border-color:var(--gd-accent)}
+.gd-reperes [aria-pressed=true]{background:color-mix(in srgb,var(--gd-accent) 12%,var(--gd-fond));border-color:var(--gd-accent)}
 .gd-annotation,.gd-repere-champs{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
 .gd-annotation input,.gd-annotation select{width:100%;min-height:44px}
-.gd-justification{padding:10px;background:color-mix(in srgb,var(--gd-accent) 6%,white);border-radius:6px}
-.gd-repere-texte{background:white;border:0.6px solid color-mix(in srgb,var(--gd-encre) 50%,white);border-radius:3px;padding:2px 4px;font:7px/1.4 Arial;color:var(--gd-encre)}
+.gd-justification{padding:10px;background:color-mix(in srgb,var(--gd-accent) 6%,var(--gd-fond));border-radius:6px}
+/* Dans le viewBox 220 × 220 de la feuille, 7 unités suivent le facteur d’impression
+   du plan, comme le cartouche SVG de 98 × 34. Ce ne sont pas 7 px fixes à l’écran. */
+.gd-repere-texte{background:var(--gd-fond);border:0.6px solid color-mix(in srgb,var(--gd-encre) 50%,var(--gd-fond));border-radius:3px;padding:2px 4px;font:7px/1.4 Arial;color:var(--gd-encre)}
 .gd-repere-texte strong{display:inline-block;vertical-align:middle;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .gd-diagramme [data-gd-repere] [tabindex]:focus-visible{outline:2px solid var(--gd-accent)}
 @media(max-width:700px){
