@@ -168,3 +168,30 @@ describe("Seconde lecture #878 · projet IFC répété (L+L, L+L+M)", () => {
     }
   });
 });
+
+describe("Revue D #878 · l'unité de la dalle est attestée par le projet de son étage", () => {
+  it.each(SCHEMAS_IFC)("%s : projet exclu et autre projet lisible, refus « definition-step-dupliquee »", schema => {
+    const { contenu, demande, preuve } = temoin(schema);
+    const ligne = contenu.split("\n").find(l => /^#\d+=IFCPROJECT\(/.test(l));
+    assert(ligne);
+    // Le projet de l'étage est défini deux fois ; un autre projet, d'identité distincte, porte la même unité.
+    const autre = ligne.replace(/^#\d+=/, "#99999=").replace(/'[0-9A-Za-z_$]{22}'/, () => `'${"A".repeat(22)}'`);
+    const lu = qualifierDalleIfc(creerLecteurQualificationIfc(
+      contenu.replace(ligne, () => ligne + "\n" + ligne + "\n" + autre), lireIfcStructure), demande, preuve);
+    expect(lu).toMatchObject({ aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, epaisseurM: null });
+    expect(lu.motifs).toContain("definition-step-dupliquee");
+  });
+
+  it.each(SCHEMAS_IFC)("%s : étage non rattaché au projet, refus « lien-ifc-non-concordant »", schema => {
+    const { contenu, demande, preuve } = temoin(schema);
+    const projet = /^#(\d+)=IFCPROJECT\(/m.exec(contenu)?.[1];
+    assert(projet);
+    // La relation projet → site vise une entité absente : la chaîne étage → bâtiment → site → projet est rompue.
+    const relation = contenu.split("\n").find(l => /^#\d+=IFCRELAGGREGATES\(/.test(l) && l.includes(`,#${projet},(`));
+    assert(relation);
+    const lu = qualifierDalleIfc(creerLecteurQualificationIfc(
+      contenu.replace(relation, () => relation.replace(`,#${projet},(`, ",#999998,(")), lireIfcStructure), demande, preuve);
+    expect(lu).toMatchObject({ aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, epaisseurM: null });
+    expect(lu.motifs).toEqual(["lien-ifc-non-concordant"]);
+  });
+});

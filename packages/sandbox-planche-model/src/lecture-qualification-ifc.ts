@@ -90,7 +90,8 @@ function verifierMetre(fichier: FichierStep): boolean | "definition-step-dupliqu
     if (entite.type === "IFCPROJECT") projets.push(entite);
     if (entite.type === "IFCUNITASSIGNMENT") assignations.push(entite);
   }
-  if ((!projets.length && fichier.ambiguites?.projetExclu)
+  // Comme pour les niveaux : un projet exclu laisse l'unité sans attestation, même si un autre projet reste lisible.
+  if (fichier.ambiguites?.projetExclu
     || projets.some(projet => identiteAmbigue(fichier, projet) || dependDeDefinitionRepetee(fichier, projet.args[8]))) {
     return "definition-step-dupliquee";
   }
@@ -102,6 +103,34 @@ function verifierMetre(fichier: FichierStep): boolean | "definition-step-dupliqu
   const longueur = longueurs[0];
   return longueurs.length === 1 && longueur?.type === "IFCSIUNIT"
     && longueur.args[2] === null && enumDe(longueur.args[3]) === "METRE";
+}
+
+/**
+ * Remonte les agrégations depuis l'étage (étage → bâtiment → site → projet). Le projet qui porte l'unité doit être
+ * l'ancêtre de l'étage ; une agrégation exclue sur le chemin rend le rattachement ambigu.
+ */
+function rattachementAuProjet(fichier: FichierStep, etageId: number): boolean | "definition-step-dupliquee" {
+  const parents = new Map<number, number[]>();
+  for (const e of fichier.entites.values()) {
+    if (e.type !== "IFCRELAGGREGATES") continue;
+    const parent = refDe(e.args[4]);
+    for (const enfant of refsDe(e.args[5])) {
+      const liste = parents.get(enfant) ?? [];
+      liste.push(parent ?? -1);
+      parents.set(enfant, liste);
+    }
+  }
+  const vus = new Set<number>();
+  for (let courant = etageId; !vus.has(courant); ) {
+    vus.add(courant);
+    if (fichier.ambiguites?.agregations.has(courant)) return "definition-step-dupliquee";
+    const entite = fichier.entites.get(courant);
+    if (entite?.type === "IFCPROJECT") return true;
+    const liste = parents.get(courant);
+    if (liste?.length !== 1 || liste[0]! < 0) return false;
+    courant = liste[0]!;
+  }
+  return false;
 }
 
 function corpsDePlanche(fichier: FichierStep, objet: EntiteIfcStep): boolean {
@@ -136,6 +165,7 @@ type ResolutionIfc = RefusLectureIfc | {
   readonly fichier: FichierStep;
   readonly objet: EntiteIfcStep;
   readonly niveauGlobalId: string;
+  readonly etageId: number;
 };
 
 /** Indexe le STEP une fois et diffère la relecture géométrique jusqu’à la première demande valide. */
@@ -178,6 +208,7 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
       fichier: step.fichier,
       objet: objetConcordant,
       niveauGlobalId,
+      etageId: etage.id,
     };
   }
 
@@ -202,11 +233,14 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
     const resolution = resoudre(demande);
     if (!resolution.ok) return resolution;
 
-    const { identite, fichier, objet, niveauGlobalId } = resolution;
+    const { identite, fichier, objet, niveauGlobalId, etageId } = resolution;
     metresValides ??= verifierMetre(fichier);
-    if (metresValides === "definition-step-dupliquee" || dependDeDefinitionRepetee(fichier, objet.args[5], objet.args[6])) {
+    const rattache = rattachementAuProjet(fichier, etageId);
+    if (metresValides === "definition-step-dupliquee" || rattache === "definition-step-dupliquee"
+      || dependDeDefinitionRepetee(fichier, objet.args[5], objet.args[6])) {
       return { ...identite, ok: false, motif: "definition-step-dupliquee" };
     }
+    if (!rattache) return { ...identite, ok: false, motif: "lien-ifc-non-concordant" };
     if (!metresValides) return { ...identite, ok: false, motif: "unite-ifc-non-concordante" };
     if (!corpsDePlanche(fichier, objet)) return { ...identite, ok: false, motif: "corps-ifc-non-concordant" };
 
