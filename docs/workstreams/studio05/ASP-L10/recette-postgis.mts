@@ -65,15 +65,41 @@ try {
     const [clause] = clauses.objets;
     assert.ok(clause);
     const fiche = clause.p;
+    assert.ok(fiche);
     assert.equal(Object.hasOwn(fiche, "attribut_prive"), false);
     assert.equal(lireConstat(fiche, "regles", demande.date)?.nonCompensable, true);
-    assert.equal(lireConstat(fiche, "regles", "2024-10-02"), null);
+
+    const dateApresFin = "2024-10-02";
+    const finVisible = (await lire({ date: dateApresFin }))?.objets[0]?.p;
+    assert.ok(finVisible);
+    const finDocumentee = finVisible.fin_validite;
+    assert.equal(finDocumentee, "2024-10-01");
+    assert.equal(lireConstat(finVisible, "regles", dateApresFin), null);
+
+    await client.query("UPDATE pg_temp.geodata_couches SET proprietes_exposees = proprietes_exposees - 'fin_validite' WHERE id = $1", ["c"]);
+    const finMasquee = await lire({ date: dateApresFin });
+    assert.deepEqual(finMasquee?.objets, [{ code: "interieur", p: null, motif: "fin_validite_masquee" }]);
+    assert.equal(clause.motif, null);
+
+    await client.query("UPDATE pg_temp.geodata_objets SET proprietes = proprietes - 'fin_validite' WHERE couche_id = $1 AND code = $2", ["c", "interieur"]);
+    const finAbsente = (await lire({ date: dateApresFin }))?.objets[0]?.p;
+    assert.ok(finAbsente);
+    assert.equal(Object.hasOwn(finAbsente, "fin_validite"), false);
+    assert.equal(lireConstat(finAbsente, "regles", dateApresFin)?.fin, null);
+
+    await client.query("UPDATE pg_temp.geodata_objets SET proprietes = jsonb_set(proprietes, '{fin_validite}', 'null'::jsonb) WHERE couche_id = $1 AND code = $2", ["c", "interieur"]);
+    const finNulle = (await lire({ date: dateApresFin }))?.objets[0]?.p;
+    assert.ok(finNulle);
+    assert.deepEqual(finNulle, finAbsente);
+
+    await client.query("UPDATE pg_temp.geodata_objets SET proprietes = jsonb_set(proprietes, '{fin_validite}', to_jsonb($1::text)) WHERE couche_id = $2 AND code = $3", [finDocumentee, "c", "interieur"]);
+    await client.query("UPDATE pg_temp.geodata_couches SET proprietes_exposees = proprietes_exposees || jsonb_build_array($1::text) WHERE id = $2", ["fin_validite", "c"]);
 
     const risque = await lire({ famille: "eau-risques" });
     assert.ok(risque);
     assert.deepEqual(risque.objets.map(({ code }) => code), ["eau"]);
     const [eau] = risque.objets;
-    assert.ok(eau);
+    assert.ok(eau?.p);
     assert.equal(lireConstat(eau.p, "eau-risques", demande.date)?.scenario, "Scénario de recette");
 
     assert.equal(await lire({}, "autre-compte"), null);
@@ -86,7 +112,7 @@ try {
     const sansRepere = await lire();
     assert.ok(sansRepere);
     const [incomplet] = sansRepere.objets;
-    assert.ok(incomplet);
+    assert.ok(incomplet?.p);
     assert.equal(lireConstat(incomplet.p, "regles", demande.date), null);
 
     const droits = { consultation: "autorise", calcul: "autorise" };
