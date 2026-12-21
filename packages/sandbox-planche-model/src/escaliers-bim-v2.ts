@@ -10,11 +10,16 @@ import { ouvrirObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { AdaptateurPlans } from "./outils/machine.js";
 
 export const FORMAT_ESCALIER_BIM_V2 = "fadi-escalier/2" as const;
-export const MAX_OCTETS_ESCALIER_BIM = 16 * 1024;
+/** Plafond de lecture et d’écriture : un document valide au plus grand (tracé de 512 points, textes au plafond) y tient. */
+export const MAX_OCTETS_ESCALIER_BIM = 64 * 1024;
 export const TYPES_ESCALIER_BIM = ["droit", "palier", "l", "u", "balance", "courbe", "helicoidal"] as const;
 /** Formes à marches rayonnantes (F07.4) : seules à porter le bloc `radial`, qui leur est obligatoire. */
 export const TYPES_ESCALIER_BIM_RADIAUX = ["courbe", "helicoidal"] as const;
-export const MAX_POINTS_TRACE_ESCALIER_BIM = 256;
+/** Même plafond que le tracé enregistré dans l’objet natif courbe (objet-escalier-v2) : aucun objet valide n’est écarté. */
+export const MAX_POINTS_TRACE_ESCALIER_BIM = 512;
+/** Contremarches : 40 pour les formes de l’extension, 150 pour les formes radiales natives (borne du calcul v2). */
+export const MAX_CONTREMARCHES_ESCALIER_BIM = 40;
+export const MAX_CONTREMARCHES_ESCALIER_BIM_RADIAL = 150;
 export type TypeEscalierBim = (typeof TYPES_ESCALIER_BIM)[number];
 
 export const FORMAT_CONTEXTE_DROIT_BIM = "fadi-escalier-contexte-export/1" as const;
@@ -123,7 +128,9 @@ export function validerEscalierBimV2(v: unknown): Validation {
   // Les bornes de discrétisation sont celles de l’extension Planche, pas des normes de construction.
   if (!objet(p) || !seulement(p, ["type", "H", "n", "g", "w", "portee"]) || !typeEscalier(p.type) ||
       !positif(p.H) || !positif(p.g) || !positif(p.w) || !fini(p.n) || !Number.isInteger(p.n) ||
-      p.n < (p.type === "droit" || estRadial(p.type) ? 2 : 6) || p.n > 40 || !texte(p.portee, 60, true)) return refus("parametres");
+      p.n < (p.type === "droit" || estRadial(p.type) ? 2 : 6)
+      || p.n > (estRadial(p.type) ? MAX_CONTREMARCHES_ESCALIER_BIM_RADIAL : MAX_CONTREMARCHES_ESCALIER_BIM)
+      || !texte(p.portee, 60, true)) return refus("parametres");
   const i = v.implantation;
   if (!objet(i) || !seulement(i, ["origine", "orientationDeg"]) || !Array.isArray(i.origine) || i.origine.length !== 3 ||
       !fini(i.origine[0]) || !fini(i.origine[1]) || !fini(i.origine[2]) || !fini(i.orientationDeg)) return refus("implantation");
@@ -160,7 +167,10 @@ export function lireEscalierBimV2(json: string): Validation {
 
 export function ecrireEscalierBimV2(v: unknown): EchecJson | { readonly ok: true; readonly contenu: string } {
   const r = validerEscalierBimV2(v);
-  return r.ok ? { ok: true, contenu: JSON.stringify(r.document, null, 2) + "\n" } : r;
+  if (!r.ok) return r;
+  // Jamais de fichier que le lecteur du même contrat refuserait : l’écriture applique le plafond de la lecture.
+  const contenu = JSON.stringify(r.document, null, 2) + "\n";
+  return new TextEncoder().encode(contenu).byteLength > MAX_OCTETS_ESCALIER_BIM ? refus("trop-grand") : { ok: true, contenu };
 }
 
 export type UniteQuantiteEscalier = "m" | "m²" | "m³" | "u";

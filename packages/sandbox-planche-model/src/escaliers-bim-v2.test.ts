@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { modifierDalle, poserDalle } from "./dalles.js";
 import { lireContexteEscalierDroit, poserEscalier } from "./escaliers.js";
-import { controlerEscalierBimV2, ecrireEscalierBimV2, exporterEscalierBimIfcNatif, lireEscalierBimV2, MAX_OCTETS_ESCALIER_BIM, mesurerVolumeEscalierNatif, proposerTremieEscalierBim, quantifierEscalierBimV2, validerEscalierBimV2, type EscalierBimV2 } from "./escaliers-bim-v2.js";
+import { controlerEscalierBimV2, ecrireEscalierBimV2, exporterEscalierBimIfcNatif, lireEscalierBimV2, MAX_CONTREMARCHES_ESCALIER_BIM, MAX_CONTREMARCHES_ESCALIER_BIM_RADIAL, MAX_OCTETS_ESCALIER_BIM, MAX_POINTS_TRACE_ESCALIER_BIM, mesurerVolumeEscalierNatif, proposerTremieEscalierBim, quantifierEscalierBimV2, validerEscalierBimV2, type EscalierBimV2 } from "./escaliers-bim-v2.js";
 import { deplacer, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { lireIfcStructure } from "./ifc-structure.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
@@ -115,7 +115,7 @@ describe("F07.4 P1 : contrat v2 des formes courbe et hélicoïdale", () => {
       { ...trace, radial: { sens: "droite", traceM: [[0, 0], [3, 0]] } },
       { ...trace, radial: { ...trace.radial, traceM: [[0, 0]] } },
       { ...trace, radial: { ...trace.radial, traceM: [[0, 0], [1, NaN]] } },
-      { ...trace, radial: { ...trace.radial, traceM: Array.from({ length: 257 }, (_, i) => [i, 0]) } },
+      { ...trace, radial: { ...trace.radial, traceM: Array.from({ length: MAX_POINTS_TRACE_ESCALIER_BIM + 1 }, (_, i) => [i, 0]) } },
       { ...rayon, radial: { ...rayon.radial, degagementEntreToursM: 2 } },
       { ...rayon, radial: { ...rayon.radial, fouleeM: 1.2 } },
       { ...rayon, radial: { ...rayon.radial, sens: "haut" } },
@@ -125,6 +125,26 @@ describe("F07.4 P1 : contrat v2 des formes courbe et hélicoïdale", () => {
       { ...helice, radial: { ...helice.radial, traceM: [[0, 0], [1, 0]] } },
     ];
     for (const v of cas) expect(validerEscalierBimV2(v)).toMatchObject({ ok: false, erreur: "parametres" });
+  });
+
+  // Revue E (#884) : bornes alignées sur l’objet natif (150 contremarches radiales, tracé de 512 points), et aucun
+  // document valide écrit qu’il ne soit relu.
+  it("porte les bornes de l’objet natif et relit tout document qu’il écrit, au plus grand", () => {
+    const [rayon, trace] = radiaux as [EscalierBimV2, EscalierBimV2];
+    const n = (d: EscalierBimV2, x: number) => validerEscalierBimV2({ ...d, parametres: { ...d.parametres, n: x } });
+    expect(n(rayon, MAX_CONTREMARCHES_ESCALIER_BIM_RADIAL).ok).toBe(true);
+    expect(n(rayon, MAX_CONTREMARCHES_ESCALIER_BIM_RADIAL + 1)).toMatchObject({ ok: false, erreur: "parametres" });
+    expect(n(doc, MAX_CONTREMARCHES_ESCALIER_BIM).ok).toBe(true);
+    expect(n(doc, MAX_CONTREMARCHES_ESCALIER_BIM + 1)).toMatchObject({ ok: false, erreur: "parametres" });
+    // Plus long texte numérique admis par l’objet natif (|x| ≤ 1e6), textes au plafond du contrat.
+    const x = -123456.78901234567, y = -1.2345678901234567e-7;
+    const grand: EscalierBimV2 = { ...trace, id: "i".repeat(128), materiau: "m".repeat(128), contexte: "c".repeat(128),
+      etatGeometrie: { empreinte: "e".repeat(256) }, parametres: { ...trace.parametres, n: MAX_CONTREMARCHES_ESCALIER_BIM_RADIAL, portee: "p".repeat(60) },
+      implantation: { origine: [x, x, x], orientationDeg: y },
+      radial: { sens: "droite", fouleeM: 0.5, traceM: Array.from({ length: MAX_POINTS_TRACE_ESCALIER_BIM }, () => [x, y] as const) } };
+    const ecrit = ok(ecrireEscalierBimV2(grand));
+    expect(new TextEncoder().encode(ecrit.contenu).byteLength).toBeLessThanOrEqual(MAX_OCTETS_ESCALIER_BIM);
+    expect(ok(lireEscalierBimV2(ecrit.contenu)).document).toStrictEqual(grand);
   });
 
   it("déclare les valeurs radiales sans en inventer ; contrôles non évalués sans mesure", () => {

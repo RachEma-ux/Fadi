@@ -110,11 +110,17 @@ export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): Capacites
     const projetable = natif.objet.version === 1 || natif.objet.parametres.type === "courbe" || natif.objet.parametres.type === "helicoidal";
     const plan = projetable && natif.geometrie === "intacte" ? projeterEscalierEtudeNatif(m, occurrence) : null;
     const bim = documentBimFormeRadiale(m, occurrence);
-    const radial = bim ? quantifierEscalierBimV2(bim).radial : undefined;
+    // Revue E (#884) : une forme radiale intacte sans document v2 garde ses rubriques, marquées non évaluées avec leur
+    // motif, au lieu de disparaître de la carte.
+    const t = natif.objet.parametres.type;
+    const sansDocument = (t === "courbe" || t === "helicoidal") && natif.geometrie === "intacte" && !bim
+      ? { etat: "non-evaluee", raison: "document-bim-indisponible" } as const : undefined;
+    const radial = bim ? quantifierEscalierBimV2(bim).radial : sansDocument;
     return {
       controler: () => ({ signatureIntacte: natif.geometrie === "intacte",
         // Courbe, hélicoïdal : contrôles du contrat v2, tous non évalués faute de mesure ; jamais de conformité.
-        ...(bim ? { dimensions: controlerEscalierBimV2(bim), conformiteReglementaire: null } : {}) }),
+        ...(bim ? { dimensions: controlerEscalierBimV2(bim), conformiteReglementaire: null }
+          : sansDocument ? { dimensions: sansDocument, conformiteReglementaire: null } : {}) }),
       ...(plan ? { lirePlansCoupes: () => plan } : {}),
       ...(natif.geometrie === "intacte" ? { exporterJsonV2: (c) => exporterDocumentEscalierEtude(c.modele, c.occurrence),
         relireJsonV2: (texte) => lireDocumentEscalierEtude(texte) !== null } : {}),

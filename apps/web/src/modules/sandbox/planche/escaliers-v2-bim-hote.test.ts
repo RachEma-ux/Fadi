@@ -76,6 +76,26 @@ describe("F07.4 P1 : contrat BIM v2 des formes natives courbe et hélicoïdale",
     }
   });
 
+  // Revue E (#884) : au-delà des anciennes bornes (40 contremarches, tracé de 256 points), l’objet natif intact garde
+  // son document, ses quantités radiales et ses contrôles.
+  it.each([
+    ["hélicoïdal de 41 contremarches", { ...commun, contremarches: 41, gironM: 0.12, epaisseurM: 0.05, type: "helicoidal", rayonInterieurM: 0.35, sens: "droite", degagementEntreToursM: 2 }, 1],
+    ["hélicoïdal de 150 contremarches", { ...commun, contremarches: 150, gironM: 0.03, epaisseurM: 0.02, type: "helicoidal", rayonInterieurM: 0.35, sens: "gauche", degagementEntreToursM: 2 }, 2],
+    ["courbe sur tracé de 512 points", { ...commun, type: "courbe", sens: "gauche", fouleeM: 0.5,
+      trajetM: Array.from({ length: 512 }, (_, i) => { const a = i / 511 * 0.9; return [5 * Math.sin(a), 5 - 5 * Math.cos(a)] as [number, number]; }) }, 2],
+  ] as const)("%s : document, quantités radiales et contrôles portés", (_nom, parametres, version) => {
+    const { m, pose } = jeu();
+    const r = ok(poserObjetEscalierV2(m, parametres, pose, version));
+    const d = documentBimFormeRadiale(r.modele, r.occurrence);
+    expect(d).not.toBeNull();
+    expect(d!.parametres.n).toBe(parametres.contremarches);
+    expect(ok(lireEscalierBimV2(ok(ecrireEscalierBimV2(d)).contenu)).document).toStrictEqual(d);
+    const cible = { modele: r.modele, occurrence: r.occurrence, revision: 1, planche: "P1", lecture: false, objetV2Identifie: true };
+    const services = capacitesLectureBimNatives(r.modele, r.occurrence);
+    expect(services.quantifier!(cible)).toMatchObject({ contremarchesDeclarees: parametres.contremarches, radial: { sens: parametres.sens } });
+    expect(services.controler!(cible)).toMatchObject({ signatureIntacte: true, dimensions: { reglementaire: { etat: "non-evaluee", raison: "pas-de-regles" } } });
+  });
+
   it("aucun document pour une autre forme native ni pour un droit", () => {
     const { m, pose } = jeu();
     const divergent = ok(poserObjetEscalierV2(m, { ...commun, type: "divergent", contremarchesAvantPalier: 8, profondeurPalierM: 1.25 }, pose));
