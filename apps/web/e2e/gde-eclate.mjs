@@ -163,13 +163,27 @@ try {
       assert.equal(lectures.filter(chemin => !chemin.startsWith("tuiles/")).length, lecturesAvant);
       assert.equal(await selection.textContent(), identite);
 
-      await action.click();
-      await dialogue.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Plan", exact: true }).click();
+      const boutonPlan = dialogue.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Plan", exact: true });
+      await boutonPlan.click();
       await commandes.waitFor({ state: "detached" });
       await axonometrie.click();
       await commandes.waitFor();
       assert.equal(await saisie.inputValue(), String(espacementDuTemoin));
+      assert.equal(await action.getAttribute("aria-pressed"), "false");
+
+      await action.click();
+      await boutonPlan.click();
+      await commandes.waitFor({ state: "detached" });
+      const depuisPlan = await page.evaluate(() => window.temoinEclate.images.length);
+      await axonometrie.click();
+      await commandes.waitFor();
+      assert.equal(await saisie.inputValue(), String(espacementDuTemoin));
       assert.equal(await action.getAttribute("aria-pressed"), "true");
+      await page.waitForFunction(({ depuis, espacement, tolerance }) => {
+        const image = window.temoinEclate.images.slice(depuis).find(image => image.length >= 3);
+        return image && [1, 2].every(i => Math.abs(Math.hypot(...image[i].slice(12, 15)
+          .map((n, axe) => n - image[0][12 + axe])) - i * espacement) < tolerance);
+      }, { depuis: depuisPlan, espacement: espacementDuTemoin, tolerance: toleranceDuTemoin });
       assert.equal(await selection.textContent(), identite);
 
       if (francais) {
