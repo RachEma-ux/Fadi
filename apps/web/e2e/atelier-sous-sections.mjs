@@ -37,9 +37,10 @@ try {
   const pid = (await cree.json()).id;
   const api = `${BASE}/projects/${pid}/atelier`;
   const lot = await page0.request.post(`${api}/commands`, { data: { requestId: `lod4c-${stamp}`, baseRevision: 0, contract: CONTRAT_COMMANDES, label: "LOD-4c témoin", commands: [
-    { type: "niveau.creer", params: { id: "rez", nom: "Rez", elevation: 0, hauteur: 3 } },
+    // Libellés de l’auteur qui ressemblent à des textes d’interface ou à des décimales : jamais traduits.
+    { type: "niveau.creer", params: { id: "rez", nom: "Projet", elevation: 0, hauteur: 3 } },
     { type: "niveau.creer", params: { id: "e1", nom: "Étage 1", elevation: 3, hauteur: 3 } },
-    { type: "dalle.creer", params: { id: "d1", niveauId: "rez", nom: "Dalle rez", contour: rect(0, 0, 10, 12), trous: [rect(1, 1, 1.5, 3), rect(5, 5, 1, 2)], epaisseur: { value: 0.25, unit: "m" } } },
+    { type: "dalle.creer", params: { id: "d1", niveauId: "rez", nom: "Dalle 1,2", contour: rect(0, 0, 10, 12), trous: [rect(1, 1, 1.5, 3), rect(5, 5, 1, 2)], epaisseur: { value: 0.25, unit: "m" } } },
     { type: "dalle.creer", params: { id: "d2", niveauId: "e1", nom: "Dalle étage", contour: rect(0, 0, 10, 8), trous: [rect(2, 2, 2, 2), rect(3, 3, 2, 2)], epaisseur: { value: 0.25, unit: "m" } } },
     { type: "feuille.creer", params: { id: "fa", titre: "Quantités", numero: "A-901", format: "A1", orientation: "paysage" } },
     { type: "feuille.placerTableau", params: { id: "fa", type: "synthese", x: 40, y: 560 } },
@@ -77,11 +78,16 @@ try {
       assert.equal(await section.locator("thead th").count(), ss.colonnes.length);
       assert.equal(await section.locator("tbody td.ne").count(), ss.lignes.flat().filter((v) => v === null).length, "« non évaluée » pour chaque valeur absente");
       if (!fr) assert.ok((await section.textContent()).includes("Openings touching or overlapping"), "signalement traduit");
+      const premiere = section.locator("tbody tr").first().locator("td");
+      assert.deepEqual([await premiere.nth(0).textContent(), await premiere.nth(1).textContent()], ["Projet", "Dalle 1,2 (d1)"], "libellés de l’auteur tels quels");
+      assert.equal(await premiere.nth(0).getAttribute("translate"), "no");
+      assert.equal(await section.locator('tbody td[translate="no"]').count(), ss.lignes.flat().filter((v, i) => typeof v === "string" && i % ss.colonnes.length < 3).length);
+      assert.equal(await section.getByRole("region").getAttribute("aria-label"), fr ? "Tableau défilant : Trous de dalle" : "Scrollable table: Slab openings");
       const metas = page.locator('[data-detail="tableau"] .docs-meta code');
       assert.equal(await metas.nth(0).textContent(), synthese.empreinte, "empreinte du tableau seul inchangée");
       assert.equal(await page.locator("[data-empreinte-sous-sections] code").textContent(), empreinteAvecSousSections(synthese));
       assert.notEqual(empreinteAvecSousSections(synthese), synthese.empreinte);
-      assert.match(await page.locator("[data-empreinte-sous-sections]").textContent(), fr ? /^1 sous-section rendue · empreinte avec sous-sections / : /^1 sub-section shown · fingerprint with sub-sections /);
+      assert.match(await page.locator("[data-empreinte-sous-sections]").textContent(), fr ? /^1 sous-section rendue, empreinte avec sous-sections / : /^1 sub-section shown, fingerprint with sub-sections /);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "aucun défilement horizontal de la page");
       await section.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${OUT}/lod4c-tableaux-${langue}-${largeur}.png` });

@@ -1,7 +1,8 @@
 /**
  * LOD-4c : sous-sections des tableaux rendues sur les feuilles.
  * Témoin : une feuille dont aucun tableau n'a de sous-section garde ses sorties PDF et SVG octet pour octet,
- * et son empreinte, telles qu'avant LOD-4c (empreintes SHA-256 relevées sur main 2ebbed33).
+ * et son empreinte, telles qu'avant LOD-4c (empreintes SHA-256 relevées sur main 2ebbed33). Il en va de même quand
+ * aucune ligne de sous-section ne tient (omission complète, y compris au-dessus du cartouche).
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { CONTRAT_COMMANDES, appliquerLot, type Commande, type Enveloppe } from "
 import { importerModeleNatif, type JeuNatif } from "../import/natif.js";
 import type { ModeleAtelier } from "../modele.js";
 import { empreinteDe } from "./empreinte.js";
-import { composerFeuilleDefinition, empreinteFeuille, type ParamsFeuille } from "./feuilles.js";
+import { CARTOUCHE, composerFeuille, composerFeuilleDefinition, empreinteFeuille, zoneUtile, type FeuilleComposee, type ParamsFeuille } from "./feuilles.js";
 import { pdfFeuille } from "./rendu-pdf.js";
 import { svgFeuille } from "./rendu-svg.js";
 import { csvTableau, empreinteAvecSousSections, genererTableau, rapportQuantitesHtml } from "./tableaux.js";
@@ -78,8 +79,11 @@ describe("LOD-4c · sous-section dessinée sous le tableau placé", () => {
   });
 
   it("nouvelle empreinte, seulement parce que la sous-section est rendue", () => {
-    expect(f.tableaux[0]!.empreinte).toBe(empreinteAvecSousSections(t));
+    // Rendu total : le tableau, la sous-section et ses 25 lignes dessinées.
+    expect(f.tableaux[0]!.empreinte).toBe(empreinteDe({ tableau: t.empreinte, sousSections: [{ section: t.sousSections![0], lignesDessinees: t.sousSections![0]!.lignes.length }] }));
     expect(f.tableaux[0]!.empreinte).not.toBe(t.empreinte);
+    // L'écran et le rapport lisent la sous-section entière, sans placement.
+    expect(empreinteAvecSousSections(t)).not.toBe(t.empreinte);
     const params = e.definitions["fq"]!.params as unknown as ParamsFeuille;
     expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
     expect(f.empreinte).not.toBe(empreinteDe({ params, vues: [], projet, tableaux: [["synthese", t.empreinte]] }));
@@ -91,7 +95,7 @@ describe("LOD-4c · sous-section dessinée sous le tableau placé", () => {
     const bas = composerFeuilleDefinition(feuille(P118, [{ type: "synthese", x: 30, y: 120 }]), "fq", 7, projet)!;
     const ss = bas.tableaux[0]!.sousSections![0]!;
     expect(ss.omises).toBeGreaterThan(0);
-    expect(bas.avertissements).toContain(`« Synthèse des quantités par niveau · Trous de dalle » : ${ss.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+    expect(bas.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${ss.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
   });
 
   it("aucune ligne ne tient : sous-section non dessinée, omission signalée", () => {
@@ -100,12 +104,95 @@ describe("LOD-4c · sous-section dessinée sous le tableau placé", () => {
     expect(tout.primitives.some((p) => p.type === "texte" && (p as { texte: string }).texte === "Trous de dalle")).toBe(false);
   });
 
+  it("aucune ligne ne tient : sorties et empreintes identiques à main, omission seulement signalée", () => {
+    const e70 = feuille(P118, [{ type: "synthese", x: 30, y: 70 }]);
+    const s = sorties(e70);
+    expect({ svg: s.svg, pdf: s.pdf, empreinte: s.empreinte, tableau: s.f.tableaux[0]!.empreinte }).toEqual(TEMOIN_OMISE);
+    expect(s.f.tableaux[0]!.empreinte).toBe(t.empreinte);
+    expect(s.empreinte).toBe(empreinteFeuille(e70, e70.definitions["fq"]!.params as unknown as ParamsFeuille, projet));
+    expect(s.f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${t.sousSections![0]!.lignes.length} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+  });
+
   it("CSV inchangé : la sous-section n'y entre pas", () => {
     expect(csvTableau(t)).not.toContain("Trous de dalle");
     expect(csvTableau(t).split("\r\n").length - 3).toBe(t.lignes.length);
   });
 });
 
+describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
+  const t = genererTableau(P118, "synthese");
+  const n = t.sousSections![0]!.lignes.length;
+  /**
+   * Primitives de la sous-section : composées après la grille du tableau et avant le cartouche. La grille du tableau
+   * seul compte autant de primitives dans tous les cas ci-dessous (ses lignes tiennent toutes).
+   */
+  const cartoucheDe = (f: FeuilleComposee, params: ParamsFeuille) => {
+    const z = zoneUtile(params);
+    return f.primitives.findIndex((p) => p.type === "poly" && p.trait === "coupe" && p.points[0]!.x === z.x1 - CARTOUCHE.largeur && p.points[0]!.y === z.y0);
+  };
+  let finGrille = -1;
+  const sousLeTableau = (f: FeuilleComposee, params: ParamsFeuille) => f.primitives.slice(finGrille, cartoucheDe(f, params));
+  const cas = (y: number, historique: ParamsFeuille["historique"] = []) => {
+    const e = feuille(P118, [{ type: "synthese", x: 552, y }]);
+    const lu = e.definitions["fq"]!.params as unknown as ParamsFeuille;
+    const params = historique.length ? { ...lu, historique } : lu;
+    const f = composerFeuille(e, params, 7, projet, "fq");
+    const z = zoneUtile(params);
+    const haut = z.y0 + CARTOUCHE.hauteur + (historique.length ? (historique.length + 1) * 5 : 0);
+    if (finGrille < 0) finGrille = cartoucheDe(f, params); // premier cas : sous-section omise, rien entre la grille et le cartouche
+    return { e, params, f, haut };
+  };
+
+  it("placement de la revue (x 552, y 107 mm) : sous-section omise, sorties identiques à main", () => {
+    const { e, params, f, haut } = cas(107);
+    expect(haut).toBe(58);
+    expect(f.primitives.filter((p) => p.type === "texte" && p.texte === "Trous de dalle")).toEqual([]);
+    expect(f.tableaux[0]!.cadre).toEqual({ x0: 552, y0: 61, x1: 826.156, y1: 107 });
+    expect({ svg: sha(svgFeuille(f)), pdf: sha(pdfFeuille(f)), empreinte: f.empreinte }).toEqual(TEMOIN_CARTOUCHE);
+    expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
+    expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${n} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+  });
+
+  it.each([[[]], [[{ indice: "A", date: "2026-12-21", objet: "Première diffusion" }, { indice: "B", date: null, objet: "Trous de dalle" }]]] as const)(
+    "rendu partiel au-dessus du cartouche, pied compris (historique de %j)", (historique) => {
+      const { e, params, f, haut } = cas(200, [...historique]);
+      const dessin = sousLeTableau(f, params);
+      expect(dessin.some((p) => p.type === "texte" && p.texte === "Trous de dalle")).toBe(true);
+      const ss = f.tableaux[0]!.sousSections![0]!;
+      expect(ss.omises).toBeGreaterThan(0);
+      expect(ss.omises).toBeLessThan(n);
+      expect(dessin.some((p) => p.type === "texte" && p.texte === `… ${ss.omises} ligne(s) de plus : voir le tableau complet.`)).toBe(true);
+      const ysBas = dessin.flatMap((p) => p.type === "ligne" ? [p.a.y, p.b.y] : p.type === "poly" ? p.points.map((q) => q.y) : p.type === "texte" ? [p.position.y] : []);
+      expect(Math.min(...ysBas)).toBeGreaterThanOrEqual(haut);
+      expect(f.tableaux[0]!.cadre.y0).toBeGreaterThanOrEqual(haut);
+      // Une ligne de plus ne tiendrait pas : l'espace disponible est bien celui au-dessus du cartouche.
+      expect(f.tableaux[0]!.cadre.y0 - 5).toBeLessThan(haut + 6);
+      const dessinees = n - ss.omises;
+      expect(f.tableaux[0]!.empreinte).toBe(empreinteDe({ tableau: t.empreinte, sousSections: [{ section: t.sousSections![0], lignesDessinees: dessinees }] }));
+      expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
+      expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${ss.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+    });
+
+  it("hors de l'aplomb du cartouche : la sous-section descend jusqu'à la marge basse", () => {
+    const e = feuille(P118, [{ type: "synthese", x: 30, y: 200 }]);
+    const f = composerFeuilleDefinition(e, "fq", 7, projet)!;
+    const z = zoneUtile(e.definitions["fq"]!.params as unknown as ParamsFeuille);
+    expect(f.tableaux[0]!.cadre.y0).toBeLessThan(z.y0 + CARTOUCHE.hauteur);
+    expect(f.tableaux[0]!.cadre.y0).toBeGreaterThanOrEqual(z.y0);
+  });
+});
+
+const TEMOIN_OMISE = {
+  svg: "c2939379725edff1c555abac6051eef77bc63e1f1749db4a1ac007c0bcdacdba",
+  pdf: "9bf2e10e1e13bf8834a4c6005552a3045c56c147b2f24590d011bf04517216e3",
+  empreinte: "852391640b5e0310",
+  tableau: "dbacc17ff6b5a54b",
+};
+const TEMOIN_CARTOUCHE = {
+  svg: "dc20b9d490301ec9e6dc55dbedae38992af693eeb74a7c65d4fc6e7ad86fbffc",
+  pdf: "108ab5438085830664f713887a0d9c16a5645818601ac78cfa52557df3f55814",
+  empreinte: "05126662930c9c39",
+};
 const TEMOIN_SANS_TROUS = {
   svg: "5553c3baeabc5afd7925b6c668d6efc309d33d7a994709403f4f696775fffae2",
   pdf: "25c1d29d2db5b09fdd381475abb339846b1ab537ff7968e1b8b9fa0252010a9f",

@@ -914,15 +914,18 @@ function CentreVue({ x, y, vueId, libelle, onValider }: { x: number; y: number; 
 // --- Tableau -------------------------------------------------------------------------------------------------------
 
 /** Lecture propre à une sous-section connue : phrase d'aide et ligne de regroupement (dalle avant ses contours). */
-const LECTURE_SOUS_SECTIONS: Record<string, { note: string; regroupement: (l: (string | number | null)[]) => boolean }> = {
-  "Trous de dalle": { note: "Une ligne par dalle, puis une ligne par contour.", regroupement: (l) => l[2] === "" },
+const LECTURE_SOUS_SECTIONS: Record<string, { note: string; regroupement: (l: (string | number | null)[]) => boolean; donnees: readonly number[] }> = {
+  // Niveau et dalle sont nommés par l'auteur ; le contour est un rang et une empreinte : jamais traduits.
+  "Trous de dalle": { note: "Une ligne par dalle, puis une ligne par contour.", regroupement: (l) => l[2] === "", donnees: [0, 1, 2] },
 };
 
 function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; etat: ModeleAtelier; base: string; onProduit: () => void }) {
   const t = useMemo(() => genererTableau(etat, type), [etat, type]);
   const lignes = csvTableau(t).split("\r\n").length - 2;
   const sousSections = t.sousSections ?? [];
-  const cellule = (v: string | number | null, j: number) => <td key={j} className={v === null ? "ne" : undefined}>{v === null ? "non évaluée" : typeof v === "number" ? fmt(v) : v}</td>;
+  const cellule = (donnees: readonly number[]) => (v: string | number | null, j: number) => (
+    <td key={j} className={v === null ? "ne" : undefined} translate={typeof v === "string" && donnees.includes(j) ? "no" : undefined}>{v === null ? "non évaluée" : typeof v === "number" ? fmt(v) : v}</td>
+  );
   return (
     <div className="docs-detail" data-detail="tableau">
       <header className="docs-entete">
@@ -930,7 +933,7 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
           <h2>{t.titre}</h2>
           <p className="docs-meta">{t.lignes.length} ligne(s) · empreinte <code>{t.empreinte}</code> · une valeur absente du modèle est « non évaluée »</p>
           {sousSections.length > 0 && (
-            <p className="docs-meta" data-empreinte-sous-sections>{sousSections.length === 1 ? "1 sous-section rendue" : `${sousSections.length} sous-sections rendues`} · empreinte avec sous-sections <code>{empreinteAvecSousSections(t)}</code></p>
+            <p className="docs-meta" data-empreinte-sous-sections>{sousSections.length === 1 ? "1 sous-section rendue" : `${sousSections.length} sous-sections rendues`}, empreinte avec sous-sections <code>{empreinteAvecSousSections(t)}</code></p>
           )}
         </div>
         <div className="doc-telechargements">
@@ -961,13 +964,13 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
           <section key={s.titre} className="docs-sous-section" aria-labelledby={`sous-section-${type}-${k}`} data-sous-section={s.titre}>
             <h3 id={`sous-section-${type}-${k}`}>{s.titre}</h3>
             <p className="docs-note">Détail de lecture, hors total et hors CSV.{lecture ? ` ${lecture.note}` : ""}</p>
-            <div className="docs-tableau" role="region" aria-label={s.titre} tabIndex={0}>
+            <div className="docs-tableau" role="region" aria-label={`Tableau défilant : ${s.titre}`} tabIndex={0}>
               <table>
                 <thead>
                   <tr>{s.colonnes.map((c, i) => <th key={c} scope="col">{c}{s.unites[i] ? ` (${s.unites[i]})` : ""}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {s.lignes.map((l, i) => <tr key={i} className={lecture?.regroupement(l) ? "docs-regroupement" : undefined}>{l.map(cellule)}</tr>)}
+                  {s.lignes.map((l, i) => <tr key={i} className={lecture?.regroupement(l) ? "docs-regroupement" : undefined}>{l.map(cellule(lecture?.donnees ?? []))}</tr>)}
                 </tbody>
                 {s.total && (
                   <tfoot>

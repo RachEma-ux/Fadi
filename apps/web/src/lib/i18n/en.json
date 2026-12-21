@@ -18553,7 +18553,9 @@
 "Trous en contact ou en recouvrement": "Openings touching or overlapping",
 "1 sous-section rendue": "1 sub-section shown",
 "{0} sous-sections rendues": "{0} sub-sections shown",
-"· empreinte avec sous-sections": "· fingerprint with sub-sections",
+", empreinte avec sous-sections": ", fingerprint with sub-sections",
+"Tableau défilant : {0}": "Scrollable table: {0}",
+"« {0} », sous-section « {1} » : {2} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).": "“{0}”, sub-section “{1}”: {2} row(s) do not fit on the sheet (full schedule in the catalogue).",
 "Détail de lecture, hors total et hors CSV.": "Reading detail, not in the total or the CSV.",
 "Une ligne par dalle, puis une ligne par contour.": "One row per slab, then one row per outline."
 }

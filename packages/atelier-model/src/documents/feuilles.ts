@@ -11,7 +11,7 @@ import { ErreurCommande, lire } from "../commandes/base.js";
 import type { Primitive, Trait } from "./dessin.js";
 import { empreinteDe } from "./empreinte.js";
 import { empreinteVue, genererVueDefinition, paramsDeDefinition, type OptionsGeneration, type VueGeneree } from "./vues.js";
-import { empreinteAvecSousSections, genererTableau, TABLEAUX, type SectionTableau, type TypeTableau } from "./tableaux.js";
+import { genererTableau, TABLEAUX, type SectionTableau, type Tableau, type TypeTableau } from "./tableaux.js";
 
 export type FormatFeuille = "A0" | "A1" | "A2" | "A3" | "A4";
 export const FORMATS: Record<FormatFeuille, { largeur: number; hauteur: number }> = {
@@ -254,19 +254,19 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
     }
     let x1 = x0 + g.largeur;
     const sousSections: { titre: string; lignes: number; omises: number }[] = [];
-    for (const s of t.sousSections ?? []) {
-      const total = s.lignes.length + (s.total ? 1 : 0);
-      const gs = grilleTableau(s, y - 3 - z.y0);
-      if (!gs.lignes.length) {
+    const disposition = disposerSousSections(t, x0, y, params);
+    for (const { section: s, grille: gs, haut } of disposition.sections) {
+      if (haut === null) {
         // Aucune ligne ne tient : rien n'est dessiné, l'omission est signalée comme pour le tableau.
-        avertissements.push(`« ${t.titre} · ${s.titre} » : ${total} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+        const total = s.lignes.length + (s.total ? 1 : 0);
+        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${total} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
         sousSections.push({ titre: s.titre, lignes: s.lignes.length, omises: total });
         continue;
       }
-      y = grille(s.titre, gs, entetesDe(s), x0, y - 3, 3);
+      y = grille(s.titre, gs, entetesDe(s), x0, haut, 3);
       if (gs.omises) {
         texte(x0, y - 4, `… ${gs.omises} ligne(s) de plus : voir le tableau complet.`, 2.2);
-        avertissements.push(`« ${t.titre} · ${s.titre} » : ${gs.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${gs.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
         y -= 6;
       }
       x1 = Math.max(x1, x0 + gs.largeur);
@@ -274,7 +274,7 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
     }
     const cadre = { x0, y0: y, x1, y1 };
     if (cadre.x1 > z.x1 || cadre.x0 < z.x0 || cadre.y1 > z.y1) avertissements.push(`« ${t.titre} » dépasse le cadre de la feuille : déplacez-le.`);
-    tableaux.push({ type: pl.type, titre: t.titre, empreinte: empreinteAvecSousSections(t), lignes: t.lignes.length, omises: g.omises, cadre, ...(sousSections.length ? { sousSections } : {}) });
+    tableaux.push({ type: pl.type, titre: t.titre, empreinte: empreinteSurFeuille(t, disposition), lignes: t.lignes.length, omises: g.omises, cadre, ...(sousSections.length ? { sousSections } : {}) });
   }
 
   const empreinte = empreinteFeuille(etat, params, projet);
@@ -317,6 +317,52 @@ const TEXTE_TABLEAU = 2.2;
 const fmtCellule = (c: string | number | null): string => (c === null ? "—" : typeof c === "number" ? String(c).replace(".", ",") : c);
 
 /** Mise en grille d'un tableau : largeur des colonnes d'après leur contenu (bornée), lignes qui tiennent dans `hauteurDispo`. */
+/**
+ * Disposition des sous-sections (LOD-4c) sous un tableau placé dont la grille finit à `yDepart`.
+ * Chacune s'arrête à la marge basse, ou au-dessus du cartouche et de son historique d'indices quand elle les
+ * surplombe : elle ne recouvre jamais le cartouche. `haut` est null quand aucune ligne ne tient (rien n'est dessiné).
+ */
+function disposerSousSections(t: Tableau, x0: number, yDepart: number, params: ParamsFeuille) {
+  const z = zoneUtile(params);
+  const histo = params.historique ?? [];
+  const cartouche = { x0: z.x1 - CARTOUCHE.largeur, x1: z.x1, y1: z.y0 + CARTOUCHE.hauteur + (histo.length ? (histo.length + 1) * 5 : 0) };
+  const sections: { section: SectionTableau; grille: ReturnType<typeof grilleTableau>; haut: number | null }[] = [];
+  let y = yDepart;
+  for (const section of t.sousSections ?? []) {
+    const largeur = grilleTableau(section, 0).largeur;
+    const bas = x0 < cartouche.x1 && x0 + largeur > cartouche.x0 ? cartouche.y1 : z.y0;
+    const grille = grilleTableau(section, y - 3 - bas);
+    if (!grille.lignes.length) {
+      sections.push({ section, grille, haut: null });
+      continue;
+    }
+    const haut = y - 3;
+    y = haut - 6 - grille.hauteurLigne * (1 + grille.lignes.length) - (grille.omises ? 6 : 0);
+    sections.push({ section, grille, haut });
+  }
+  return { sections, y };
+}
+
+/**
+ * Empreinte d'un tableau tel qu'il est dessiné sur la feuille : l'empreinte historique tant qu'aucune ligne de
+ * sous-section n'est dessinée (omission complète comprise), sinon le tableau, chaque sous-section dessinée et le
+ * nombre de ses lignes dessinées (rendu total ou partiel).
+ */
+function empreinteSurFeuille(t: Tableau, disposition: ReturnType<typeof disposerSousSections>): string {
+  const dessinees = disposition.sections.filter((d) => d.haut !== null);
+  return dessinees.length ? empreinteDe({ tableau: t.empreinte, sousSections: dessinees.map((d) => ({ section: d.section, lignesDessinees: d.grille.lignes.length })) }) : t.empreinte;
+}
+
+/** Disposition d'un tableau placé, sans le dessiner : même calcul que `composerFeuille`. */
+function empreinteTableauPlace(etat: ModeleAtelier, pl: { type: TypeTableau; x: number; y: number }, params: ParamsFeuille): string {
+  const t = genererTableau(etat, pl.type);
+  if (!t.sousSections) return t.empreinte;
+  const z = zoneUtile(params);
+  const g = grilleTableau(t, pl.y - z.y0);
+  const y = pl.y - 6 - g.hauteurLigne * (1 + g.lignes.length) - (g.omises ? 6 : 0);
+  return empreinteSurFeuille(t, disposerSousSections(t, pl.x, y, params));
+}
+
 export function grilleTableau(t: SectionTableau, hauteurDispo: number): { colonnes: number[]; largeur: number; hauteurLigne: number; texte: number; lignes: string[][]; omises: number } {
   const hauteurLigne = 5;
   const lignes = [...t.lignes, ...(t.total ? [t.total] : [])].map((l) => l.map(fmtCellule));
@@ -339,7 +385,7 @@ export function empreinteFeuille(etat: ModeleAtelier, params: ParamsFeuille, pro
     const d = etat.definitions[pl.vueId];
     return [pl.vueId, d && d.classe === ("vue" as Definition["classe"]) ? empreinteVue(etat, paramsDeDefinition(d)) : null];
   });
-  const tableaux = (params.tableaux ?? []).map((t) => [t.type, empreinteAvecSousSections(genererTableau(etat, t.type))]);
+  const tableaux = (params.tableaux ?? []).map((t) => [t.type, empreinteTableauPlace(etat, t, params)]);
   return empreinteDe(tableaux.length ? { params, vues, projet, tableaux } : { params, vues, projet });
 }
 
