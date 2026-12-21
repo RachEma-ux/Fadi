@@ -847,6 +847,14 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-champ-hors-fil.mjs 2>&1 | tee -a e2e.log
+      # Compute Engine B8.2c : vues et feuilles de l'Atelier générées par le Worker des documents sur le protocole commun,
+      # identiques au rendu direct ; panne dite sans repli sur le fil principal. Volet réel sur le P.118 natif du dépôt,
+      # sans API ni compte. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette Atelier B8.2c — génération des documents hors du fil principal (apps/web/e2e/atelier-documents-hors-fil.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-documents-hors-fil.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
