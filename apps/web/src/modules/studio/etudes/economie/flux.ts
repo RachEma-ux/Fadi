@@ -16,9 +16,9 @@ const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`
 export function cadreFlux(pas: "mois" | "annee", horizon: number, date: string | null, langue: Langue): string {
   const T = TEXTES_CHIFFRES_STUDIO06[langue];
   const p = pas === "annee" ? T.annee : T.mois;
-  const texte = date === null ? gabarit(T.cadreFluxSansDate, p, String(horizon)) : gabarit(T.cadreFlux, p, String(horizon), date);
-  // Une seule période : accord au singulier.
-  return horizon === 1 ? texte.replace(langue === "fr" ? "1 périodes" : "1 periods", langue === "fr" ? "1 période" : "1 period") : texte;
+  // Une seule période : gabarit au singulier.
+  if (horizon === 1) return date === null ? gabarit(T.cadreFluxUneSansDate, p) : gabarit(T.cadreFluxUne, p, date);
+  return date === null ? gabarit(T.cadreFluxSansDate, p, String(horizon)) : gabarit(T.cadreFlux, p, String(horizon), date);
 }
 
 /** Motifs des flux incomplets, poste par poste (les postes sans échéancier regroupés). */
@@ -63,6 +63,8 @@ export function indicateursFlux(f: FluxScenario, devise: string | null, actualis
   if (devise === null) return absent(ME.motifDeviseNonDeclaree);
   const motifs = motifsFlux(f, postes);
   if (motifs.length) return absent(motifs[0]!);
+  // Moins de deux périodes (horizon nul) : ni actualisation ni taux interne n'ont de sens.
+  if (f.periodes.length < 2) return absent(M.deuxPeriodes);
   const soldes = f.periodes.map((p) => p.solde!);
   const r = evaluerScenario({ devise, periode: f.pas, tauxPourcent: actualisation?.tauxPourcent ?? null, flux: soldes }, 1201);
   return {

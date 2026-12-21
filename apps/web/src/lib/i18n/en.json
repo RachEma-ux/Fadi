@@ -17763,5 +17763,6 @@
 "Échéancier : chaque période est un entier entre 0 et 1 200.": "Schedule: each period is a whole number from 0 to 1,200.",
 "Échéancier : chaque part est un nombre supérieur à 0 et au plus 100.": "Schedule: each share is a number above 0 and at most 100.",
 "Échéancier : la somme des parts doit valoir 100 %.": "Schedule: the shares must add up to 100%.",
-"Échéancier : une seule échéance par période.": "Schedule: one payment per period only."
+"Échéancier : une seule échéance par période.": "Schedule: one payment per period only.",
+"La VAN et le TRI demandent au moins deux périodes de flux.": "NPV and IRR need at least two periods of cash flows."
 }

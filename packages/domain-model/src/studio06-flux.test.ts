@@ -63,4 +63,10 @@ describe("flux par période (ECO-L07)", () => {
     e.scenarios.push({ ...e.scenarios[0]!, id: "B", nom: "B", postes: [{ ...travaux, echeancier: [{ periode: 0, part: 1 }] }] });
     expect(comparerScenarios(e, "A", "B")!.postes).toEqual([expect.objectContaining({ poste: "p1", ecart: 0, origines: [{ code: "calendrier" }] })]);
   });
+
+  it("l'ordre de saisie des échéances ne crée pas de faux écart de calendrier (relecture ECO-L07)", () => {
+    const e = etude([travaux]);
+    e.scenarios.push({ ...e.scenarios[0]!, id: "B", nom: "B", postes: [{ ...travaux, echeancier: [...travaux.echeancier!].reverse() }] });
+    expect(comparerScenarios(e, "A", "B")!.postes).toEqual([]);
+  });
 });

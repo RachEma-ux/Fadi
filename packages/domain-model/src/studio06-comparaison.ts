@@ -74,6 +74,9 @@ function originesValeurs(a: PosteEconomique, b: PosteEconomique): OrigineEcart[]
 }
 
 /** Compare deux scénarios de la même étude. `null` si l'un des deux est inconnu. */
+/** Échéancier dans l'ordre des périodes : l'ordre de saisie des échéances ne fait pas un écart de calendrier. */
+const echeancierTrie = (p: PosteEconomique) => (p.echeancier ? [...p.echeancier].sort((a, b) => a.periode - b.periode) : null);
+
 export function comparerScenarios(etude: EtudeEconomique, referenceId: string, compareId: string): ComparaisonScenarios | null {
   const sa = etude.scenarios.find((s) => s.id === referenceId);
   const sb = etude.scenarios.find((s) => s.id === compareId);
@@ -110,7 +113,7 @@ export function comparerScenarios(etude: EtudeEconomique, referenceId: string, c
       if (canonique(pa.couverture) !== canonique(pb.couverture)) origines.push({ code: "couverture-differente" });
       origines.push(...originesValeurs(pa, pb));
       // ECO-L07 : un calendrier différent change les flux sans changer le montant.
-      if (canonique(pa.echeancier ?? null) !== canonique(pb.echeancier ?? null) || pa.sens !== pb.sens) origines.push({ code: "calendrier" });
+      if (canonique(echeancierTrie(pa)) !== canonique(echeancierTrie(pb)) || pa.sens !== pb.sens) origines.push({ code: "calendrier" });
     }
     if (origines.length === 0) continue;
     const ca = contribution(la);
