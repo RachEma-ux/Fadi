@@ -3,7 +3,7 @@ import { motifsPlan, canonique, type Composition, type ModeCadreDiagramme } from
 import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-export type Etat = { definition?: import("@parcours/geodata-model").DefinitionDiagramme; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
+export type Etat = { definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
 type Reference = { id: string; revision: number };
 type Resume = Reference & { nom:string; etat:"brouillon"|"publie"; creeLe:string; revisionZone:number };
 type Lecture = Resume & Etat & {zoneId:string};
@@ -21,7 +21,7 @@ export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Histor
     ? {passe:[...passe,present],present:futur[0]!,futur:futur.slice(1)}:h;
   return {passe:[...passe.slice(-49),present],present:action,futur:[]};
 }
-const extraire=({carte,traces,mode,feuille,definition}:Etat):Etat=>({carte,traces,mode,...(definition?{definition}:{}),...(feuille?{feuille}:{})});
+const extraire=({carte,traces,mode,feuille,annotations,definition}:Etat):Etat=>({carte,traces,mode,...(annotations?.length?{annotations}:{}),...(definition?{definition}:{}),...(feuille?{feuille}:{})});
 const pile=(present:Etat):Historique=>({passe:[],present,futur:[]});
 export function useRevisions(zone:ZoneRecue,composition:Composition) {
   const [h,setH]=useState(()=>pile(initial(composition)));
@@ -96,7 +96,18 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
   });
   function detacher(actualiser:boolean){
     if(actualiser && h.present.definition){informer("Preuve de calcul périmée.");return;}
-    const etat=actualiser?{mode:h.present.mode,traces:h.present.traces,carte:composition}:h.present;
+    const annotations=h.present.annotations??[];
+    if(actualiser&&annotations.some(a=>!composition.couches.some(c=>c.coucheId===a.coucheId))){
+      informer("Couche d’annotation indisponible.");
+      return;
+    }
+    const etat=actualiser?{mode:h.present.mode,traces:h.present.traces,carte:composition,
+      ...(annotations.length?{annotations:annotations.map(a=>{
+        const k=composition.couches.find(c=>c.coucheId===a.coucheId)!;
+        return k.versionId===a.repere.versionId && !k.filtre ? a :
+          {...a,repere:{...a.repere,versionId:k.versionId,preuve:null}};
+      })}:{}),
+    }:h.present;
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");
   }
