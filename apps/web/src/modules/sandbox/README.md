@@ -469,6 +469,14 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     en degrés autour de la verticale, échelle uniforme > 0) ; l'`origine` des objets va au point de la pose. Les copies
     d'un composant gardent sa définition : ce sont des instances. 2 000 poses par appel au plus ; refus motivé sinon.
     Rien ne change pour une extension de protocole plus ancien.
+  - *Protocole 1.15 — schémas* (A14.3, contrat CG-9). `planche.schemas.lister()` (permission `modele.lire`) rend les
+    schémas paramétriques enregistrés (identifiant, nom, version, groupe posé, paramètres du projet lus, contrôles).
+    `planche.schemas.executer(id, { parametres })` (permission `modele.modifier`, pendant une commande) lance le schéma
+    dans le Worker de script de la Planche et pose son groupe dans l'opération de la commande, en remplaçant le précédent ;
+    `parametres` (`{ nom: mètres }`, 32 au plus) surcharge pour cet appel seul les paramètres du projet que le schéma lit,
+    sans rien écrire. Refus nommé `schema_refuse` (motif : forme, référence, cycle, type, limite, unité, panne, délai,
+    arrêt, exécution, périmé, pose, paramètre), ou `objet_introuvable`. Rien ne change pour une extension de protocole
+    plus ancien.
   - *Extension « Échanges DXF » 1.2* (protocole 1.12, F03 lot 3) : à l'export, la case « Arcs, cercles et courbes libres
     en vraies courbes » écrit chaque courbe libre entière en SPLINE exacte de degré 3 (marqueurs de sous-classe écrits) ;
     une courbe figée, ou dont une partie seulement est exportée, s'écrit en traits. À l'import, une SPLINE non rationnelle

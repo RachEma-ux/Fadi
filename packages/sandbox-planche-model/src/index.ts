@@ -18,6 +18,8 @@ export * from "./panneaux-bois.js";
 export * from "./controle.js";
 export * from "./emplacement.js";
 export * from "./composants-dynamiques.js";
+export * from "./aide-formules-dynamiques.js";
+export * from "./ajuster-dynamique.js";
 export * from "./scripts.js";
 export * from "./agents-planche.js";
 export * from "./maillage.js";
@@ -264,6 +266,18 @@ export * from "./agents-script-propose.js";
 export * from "./agents-actions-natives.js";
 export { preparerFacadesC24 } from "./poser-facades-c24.js";
 export { diagnostiquerContoursC24 } from "./diagnostic-contours-c24.js";
+
+export * from "./dispersion-faces.js";
+export * from "./dispersion-native.js";
+export * from "./variation-occurrences.js";
+export * from "./variation-faces.js";
+export * from "./variation-localisee.js";
+export * from "./variation-loi-native.js";
+export * from "./schema-parametrique.js";
+export * from "./schema-parametrique-planche.js";
+export * from "./schemas-extensions.js";
+
+export * from "./schema-parametrique-catalogue.js";
 export * from "./planche-c3-percements.js";
 export * from "./planche-c3-photo.js";
 export * from "./planche-c3-cobie.js";
