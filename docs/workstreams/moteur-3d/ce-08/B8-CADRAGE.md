@@ -110,18 +110,23 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
   - recette autonome `apps/web/e2e/geodata-champ-hors-fil.mjs` : volet réel, Worker réel dans Chromium, grille
     synthétique de 640 × 480. Elle vérifie les mêmes octets que l'image directe et l'absence d'affichage d'une demande
     remplacée. Elle tourne en CI (tranche `complements`) et entre dans `E2E_DEFAUT` par dérivation automatique.
-- **Constat du banc**, sans gain revendiqué avant la méthode B7c : `scripts/bench/geodata-champ-image-bench.mts`,
-  rapport [`b81-banc-geodata.json`](b81-banc-geodata.json). Node 22, 4 processeurs du conteneur de développement,
-  médiane de 7 passages. Durée de `imageGrille` sur le fil principal avant B8.1 :
+- **Constat du banc**, sans gain revendiqué avant la méthode B7c : `scripts/bench/geodata-champ-image-bench.mts`, rapport
+  [`b81-banc-geodata.json`](b81-banc-geodata.json). Node 22, 4 processeurs du conteneur de développement, médiane de 7
+  passages. Mesures Node, pas de navigateur : elles donnent l'ordre de grandeur du travail, pas un gain perçu.
 
-  | Grille | Durée médiane |
-  |---|---|
-  | 256² | ≈ 6 ms |
-  | 512² | ≈ 20 ms |
-  | 1024² | ≈ 79 ms |
-  | 2048² | ≈ 329 ms |
+  | Grille | `imageGrille` (fil principal avant B8.1) | `structuredClone(pas)` (copie vers le Worker, fil principal) | `bornesValeurs` d'un pas |
+  |---|---|---|---|
+  | 256² | ≈ 6 ms | ≈ 2 ms | ≈ 0,5 ms |
+  | 512² | ≈ 20 ms | ≈ 10 ms | ≈ 2 ms |
+  | 1024² | ≈ 78 ms | ≈ 84 ms | ≈ 11 ms |
+  | 2048² | ≈ 404 ms | ≈ 456 ms | ≈ 42 ms |
 
-  `bornesValeurs` d'un pas de 2048² prend ≈ 41 ms ; avant B8.1, ce calcul tournait sur toute la couche, à chaque pas et à
-  chaque rendu. `colorationIndicateur` prend ≈ 0,5 ms pour 1 000 codes, ≈ 3,6 ms pour 10 000 et ≈ 22 ms pour 50 000. Ce
-  sont des mesures Node, pas des mesures de navigateur : elles disent l'ordre de grandeur du travail déplacé, pas un
-  gain perçu.
+  **Constat à retenir** : à partir d'environ 1024², la copie de la demande (tableau JavaScript de nombres ou `null`)
+  coûte sur le fil principal autant que le coloriage qu'elle déplace, voire plus. B8.1 retire donc le calcul et le
+  recalcul des bornes à chaque pas, mais pas encore le coût de la copie pour les grandes grilles.
+  `colorationIndicateur` prend ≈ 0,6 ms pour 1 000 codes, ≈ 7 ms pour 10 000 et ≈ 24 ms pour 50 000.
+- **Suite (B8.1-c, à autoriser)** : faire passer les valeurs du pas en `Float64Array` (valeur absente = `NaN`, jamais
+  zéro) et le masque en `Uint8Array`, une fois par couche à l'ouverture, puis transférer ou copier ces tableaux typés au
+  lieu du tableau JavaScript. Le contrat de l'image ne change pas : mêmes octets, essais de caractérisation inchangés.
+  Il faut aussi que l'hôte commun sache transférer une charge : aujourd'hui il copie toujours, et la demande reste
+  relue en cas de relance.

@@ -7,7 +7,8 @@ import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
-const L = 640, H = 480;
+// Grille assez grande (≈ 1 million de cellules) pour que le pas 2 soit encore en calcul quand le pas 3 est demandé.
+const L = 1200, H = 900;
 const valeurs = (k) => Array.from({ length: L * H }, (_, i) => {
   const x = i % L, y = Math.floor(i / L);
   return (x * 7 + y * 3 + k * 11) % 97 === 0 ? null : Math.sin((x + k * 13) / 23) * Math.cos(y / 17) * 10 + k;
@@ -55,17 +56,32 @@ try {
     return a.rgba.length === directe.rgba.length && a.rgba.every((v, i) => v === directe.rgba[i]);
   }, { k, champ });
   verifier("pas 1 : octets identiques à l'image directe", await egale(0));
-  // Changements rapides de pas : seule la dernière image est affichée.
+  // Changements rapides de pas : le pas 3 est demandé une image après le pas 2 (React a déjà envoyé la demande du pas 2),
+  // dans un même évaluateur ; seule la dernière image est affichée, le pas 2 jamais.
   const avant = await page.evaluate(() => window.__affichages.length);
-  const instant = page.locator("[data-gd-champ-instant]");
-  await instant.selectOption("1");
-  await instant.selectOption("2");
+  await page.evaluate(async () => {
+    const choix = document.querySelector("[data-gd-champ-instant]");
+    const poser = (v) => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(choix, v);
+      choix.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    poser("1");
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    poser("2");
+  });
   await page.waitForFunction((n) => window.__affichages.length > n, avant);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1000);
+  const pas2Affiche = await page.evaluate(({ n, champ }) => {
+    const { bornesValeurs, grilleDuPas, imageGrille } = window.__outils;
+    const pas2 = imageGrille(grilleDuPas(champ.couche.pas[1]), bornesValeurs(champ.couche.pas)).rgba;
+    return window.__affichages.slice(n).some((a) => a?.image && a.image.rgba.length === pas2.length && a.image.rgba.every((v, i) => v === pas2[i]));
+  }, { n: avant, champ });
+  verifier("le pas 2, remplacé, n'apparaît jamais dans les affichages", !pas2Affiche);
   verifier("pas 3 : octets identiques à l'image directe", await egale(2));
   const nouvelles = await page.evaluate((n) => window.__affichages.length - n, avant);
   verifier("la demande remplacée n'est jamais affichée", nouvelles === 1, `${nouvelles} affichage(s)`);
   // Retour au pas 2 : nouvelle clé, nouveau calcul sur le même Worker.
+  const instant = page.locator("[data-gd-champ-instant]");
   await instant.selectOption("1");
   await page.waitForFunction((n) => window.__affichages.length > n + 1, avant);
   verifier("pas 2 : octets identiques à l'image directe", await egale(1));

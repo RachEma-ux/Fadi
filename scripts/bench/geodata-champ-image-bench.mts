@@ -19,7 +19,9 @@ const grilles = [256, 512, 1024, 2048].map((n) => {
   const values = Array.from({ length: n * n }, (_, i) => (i % 101 === 0 ? null : Math.sin(i / 997) * 10));
   const pas = { instant: "2026-01-01T00:00:00Z", grille: { x0: 0, y0: 0, dx: 1, dy: 1, width: n, height: n, values } } as Parameters<typeof grilleDuPas>[0];
   const bornes = bornesValeurs([pas])!;
-  return { cellules: `${n}×${n}`, imageGrille: chrono(() => imageGrille(grilleDuPas(pas), bornes)), bornesValeurs: chrono(() => bornesValeurs([pas])) };
+  // Copie de la demande vers le Worker (l'hôte ne transfère jamais une charge) : tableau de nombres ou null, copié en entier.
+  return { cellules: `${n}×${n}`, imageGrille: chrono(() => imageGrille(grilleDuPas(pas), bornes)), bornesValeurs: chrono(() => bornesValeurs([pas])),
+    structuredClonePas: chrono(() => structuredClone(pas)) };
 });
 const indicateurs = [1_000, 10_000, 50_000].map((n) => {
   const vs = new Map(Array.from({ length: n }, (_, i) => [`c${i}`, i % 37 === 0 ? { valeur: null, motifAbsence: "non-publiee" } : { valeur: (i * 7919) % 10007, motifAbsence: null }]));
