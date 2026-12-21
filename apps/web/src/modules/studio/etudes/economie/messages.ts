@@ -548,6 +548,13 @@ export const MESSAGES_POSTES = {
   observeeObserve: "Quantité observée × prix observé",
   forfaitDeclare: "Forfait déclaré",
   forfaitObserve: "Forfait observé",
+  // Revue C #881 : une valeur calculée garde sa provenance dans la colonne Origine.
+  forfaitCalcule: "Forfait calculé",
+  calculeeCalcule: "Quantité calculée × prix calculé",
+  calculeeDeclare: "Quantité calculée × prix déclaré",
+  calculeeObserve: "Quantité calculée × prix observé",
+  observeeCalcule: "Quantité observée × prix calculé",
+  ressaisieCalcule: "Quantité ressaisie × prix calculé",
   nonEvalueListe: "Non évalué :",
   detail: "Origine du montant",
   quantite: "Quantité",

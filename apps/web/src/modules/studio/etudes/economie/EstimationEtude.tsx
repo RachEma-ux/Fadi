@@ -52,7 +52,8 @@ export function Valeur({ v }: { v: ValeurEconomique }) {
       {"valeur" in v && <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>}
       {"valeur" in v && <br />}
       <span className="studio-economie-etat" data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</span>
-      {v.etat === "calculee" && <><br /><MotifValeur v={v} /></>}
+      {/* Revue D #881 : méthode ou motif lisibles sans éditer, pour chaque valeur du poste. */}
+      {(v.etat === "calculee" || "motif" in v) && <><br /><MotifValeur v={v} /></>}
     </>
   );
 }
@@ -496,7 +497,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
           appliquer={(p) => { changer((s) => avecPoste(s, p)); setEdition(null); }} annuler={() => setEdition(null)} />
       )}
       <section className="studio-economie-bloc" data-studio-estimation-resultat>
-        <h2 translate="no">{CHIFFRES.titreResultat.replace("{0}", scenario.nom)}</h2>
+        <h2 translate="no">{CHIFFRES.titreResultat.replace("{0}", () => scenario.nom)}</h2>
         {devise === null && <p className="studio-economie-message" data-ton="erreur" role="alert">{M.deviseAbsente}</p>}
         {nonEvalues.length > 0 && (
           <p className="studio-economie-message" data-ton="erreur" role="status" data-studio-total-partiel>

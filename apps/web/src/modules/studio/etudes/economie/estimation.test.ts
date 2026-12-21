@@ -171,3 +171,34 @@ describe("six états du contrat à l'édition (revue D #881)", () => {
     expect(html).toContain("Registre fermé");
   });
 });
+
+describe("provenance lisible sans éditer (2e lecture de D et de C, #881)", () => {
+  const unitaire = (quantite: PosteEconomique extends { valorisation: infer V } ? V extends { mode: "unitaire"; quantite: infer Q } ? Q : never : never,
+    prixUnitaire: typeof quantite): PosteEconomique => ({
+    id: "p1", libelle: "Poste", categorie: "investissement", couverture: { relation: "autonome" }, valorisation: { mode: "unitaire", quantite, prixUnitaire },
+  });
+  const rendre = (postes: PosteEconomique[], nom = "A") => renderToStaticMarkup(createElement(EstimationEtude, {
+    pas: null, horizon: null, date: null, devise: "XTS", sources: [], enregistres: [], modifier: vi.fn(),
+    scenarios: [{ id: "A", nom, revision: 1, programme: null, hypotheses: [], postes }],
+  }));
+
+  it("montre le motif de chaque valeur absente du poste, quantité comme prix", () => {
+    const html = rendre([unitaire({ etat: "non-accessible", motif: "Relevé fermé" }, { etat: "non-applicable", motif: "Sans objet ici" })]);
+    expect(html).toContain("Relevé fermé");
+    expect(html).toContain("Sans objet ici");
+  });
+
+  it("la colonne Origine garde la provenance d'une valeur calculée", () => {
+    const calc = { etat: "calculee" as const, valeur: 2, unite: "u", methode: "somme" };
+    const hyp = { etat: "hypothese" as const, valeur: 3, unite: "XTS/u", justification: "Test", auteur: "r" };
+    expect(origineAffichee(unitaire(calc, hyp), { etat: "valorise" } as never)).toBe("Quantité calculée × prix déclaré");
+    expect(origineAffichee(unitaire(hyp as never, { ...calc, unite: "XTS/u" }), { etat: "valorise" } as never)).toBe("Quantité ressaisie × prix calculé");
+  });
+
+  it("un nom de scénario contenant « $& » est rendu tel quel dans les titres", () => {
+    const html = rendre([], "A $&");
+    expect(html).toContain("Résultat du scénario « A $&amp; »");
+    expect(html).toContain("Flux par période (scénario A $&amp;)");
+    expect(html).not.toContain("{0}");
+  });
+});

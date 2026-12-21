@@ -265,8 +265,10 @@ export function origineAffichee(p: PosteEconomique, a: LigneAffichee | null): st
   if (!a || a.etat === "hors-total") return "";
   if (a.etat === "non-evalue") return a.motif;
   const v = p.valorisation;
-  if (v.mode === "forfait") return v.montant.etat === "observee" ? MP.forfaitObserve : MP.forfaitDeclare;
+  if (v.mode === "forfait") return v.montant.etat === "observee" ? MP.forfaitObserve : v.montant.etat === "calculee" ? MP.forfaitCalcule : MP.forfaitDeclare;
   const qObs = v.quantite.etat === "observee", pObs = v.prixUnitaire.etat === "observee";
+  if (v.prixUnitaire.etat === "calculee") return v.quantite.etat === "calculee" ? MP.calculeeCalcule : qObs ? MP.observeeCalcule : MP.ressaisieCalcule;
+  if (v.quantite.etat === "calculee") return pObs ? MP.calculeeObserve : MP.calculeeDeclare;
   return qObs ? (pObs ? MP.observeeObserve : MP.observeeDeclare) : (pObs ? MP.ressaisieObserve : MP.ressaisieDeclare);
 }
 
