@@ -4,6 +4,7 @@ import type { Modele } from "./geometrie-libre.js";
 import {
   type ArgStep, type EntiteIfcStep, type FichierStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe,
 } from "./ifc-step.js";
+import { type GroupeToiture, preparerToitures } from "./ifc-toiture-importee.js";
 import { classeurIfc, lireIfcStructure, type SchemaIfc, SCHEMAS_IFC } from "./ifc-structure.js";
 import { coordonneeIfcPlanche, creerLecteurQualificationIfc } from "./lecture-qualification-ifc.js";
 
@@ -146,10 +147,61 @@ function lireExport(contenu: string, schema: SchemaIfc) {
     if (!hierarchie || !batiment || e?.type !== "IFCBUILDINGSTOREY" || !enfantDe(e, batiment)) return null;
     return { vide: !occupes.has(e.id), elevation: nombreDe(e.args[9]), placement: origine ? placement(e, batiment) : null };
   }
-  return { etage, unite, datum, nombre: parType.get("IFCBUILDINGSTOREY")?.length ?? 0 };
+  function estPan(id: string) {
+    const e = parGuid.get(id);
+    return e?.type === "IFCSLAB" && (parents.has(e.id) || enumDe(e.args[8]) === "ROOF");
+  }
+  function corpsPan(id: string) {
+    const forme = suivre(parGuid.get(id)?.args[6], "IFCPRODUCTDEFINITIONSHAPE");
+    const reps = listeDe(forme?.args[2]);
+    const rep = reps.length === 1 && suivre(reps[0], "IFCSHAPEREPRESENTATION");
+    if (!rep || texteDe(rep.args[1]) !== "Body") return false;
+    const items = listeDe(rep.args[3]);
+    const type = texteDe(rep.args[2]);
+    return items.length === 1 && (schema === "IFC2X3"
+      ? type === "SurfaceModel" && !!suivre(items[0], "IFCSHELLBASEDSURFACEMODEL")
+      : type === "Tessellation" && !!suivre(items[0], "IFCTRIANGULATEDFACESET"));
+  }
+  return { etage, estPan, corpsPan, unite, datum, nombre: parType.get("IFCBUILDINGSTOREY")?.length ?? 0 };
 }
 
-function verifierExport({ modele, contenu }: EtatIfc, schema: SchemaIfc, preuves: readonly PreuveNiveauIfc[], retour = false) {
+type LienPan = GroupeToiture["lien"];
+
+/** Comparer les preuves scellées du modèle aux agrégations effectivement relues.
+ * Le GUID d'étage est propre à chaque émission, ceux du toit et de la relation suivent le pan. */
+function verifierPans(modele: Modele, contenu: string, initiaux?: ReadonlyMap<string, LienPan>) {
+  const occurrences = modele.racine.occurrences;
+  const { groupes, typesRoof } = preparerToitures(modele, Object.values(occurrences));
+  const valides = new Map<string, LienPan>();
+  if (!groupes.length) return valides;
+  let lecture: ReturnType<typeof lireIfcStructure>;
+  try {
+    lecture = lireIfcStructure(contenu);
+  } catch {
+    return valides;
+  }
+  if (lecture.echelle !== 1) return valides;
+  const pans = uniques(lecture.pansToiture ?? [], p => p.pan);
+  const maillages = uniques(lecture.objets, o => o.globalId);
+  for (const { lien, pans: ids } of groupes) {
+    const correspond = (autre: LienPan | undefined) => autre?.toit === lien.toit
+      && autre.relation === lien.relation && autre.membres === lien.membres;
+    for (const id of ids) {
+      const guid = occurrences[id]!.ifc!.globalId;
+      const lu = pans.get(guid);
+      if (!typesRoof.has(id) || !lu?.roof || !lu.lien) continue;
+      const mesh = maillages.get(guid);
+      if (mesh?.classe !== "IfcSlab" || mesh.etage !== lu.lien.etage || mesh.positions.length % 3
+        || !mesh.positions.every(Number.isFinite)
+        || mesh.triangles.some(i => !Number.isInteger(i) || i < 0 || i >= mesh.positions.length / 3)) continue;
+      if (correspond(lu.lien) && (!initiaux || correspond(initiaux.get(guid)))) valides.set(guid, lu.lien);
+    }
+  }
+  return valides;
+}
+
+function verifierExport({ modele, contenu }: EtatIfc, schema: SchemaIfc, preuves: readonly PreuveNiveauIfc[],
+  retour?: ReadonlyMap<string, LienPan>) {
   const niveaux = Object.values(modele.annotations?.niveaux ?? {});
   const parId = uniques(niveaux, n => n.id);
   const objets = Object.values(modele.racine.occurrences);
@@ -159,6 +211,7 @@ function verifierExport({ modele, contenu }: EtatIfc, schema: SchemaIfc, preuves
   const exportLu = lireExport(contenu, schema);
   const lecteur = preuves.some(p => p.temoins.length) && exportLu
     ? creerLecteurQualificationIfc(contenu, lireIfcStructure) : null;
+  const pans = lecteur ? verifierPans(modele, contenu, retour) : new Map<string, LienPan>();
   const systeme = modele.annotations?.reglages?.pointDeBase?.systemeVertical;
   const datum = exportLu?.datum;
   const etages = preuves.map(p => {
@@ -175,9 +228,16 @@ function verifierExport({ modele, contenu }: EtatIfc, schema: SchemaIfc, preuves
     const temoins = p.temoins.length > 0
       ? new Set(p.temoins).size === p.temoins.length && p.temoins.every(id => {
           const o = parObjet.get(id);
-          return !!o && !!niveau && o.niveau === niveau.id && !!lecteur?.lireIdentite({
-            occurrenceId: o.id, globalId: id, classe: classe(o.id).classe, niveau,
-          }).ok;
+          if (!o || !niveau || o.niveau !== niveau.id || !lecteur) return false;
+          const demande = { occurrenceId: o.id, niveau };
+          // Une preuve perdue ne doit jamais se rabattre sur une contenance directe du pan.
+          if (o.donnees?.ifc?.toiture !== undefined || retour?.has(id) || exportLu?.estPan(id)) {
+            const lien = pans.get(id);
+            return !!lien && lien.etage === globalId && !!exportLu?.corpsPan(id) && lecteur.lireIdentite({
+              ...demande, globalId: lien.toit, classe: "IfcRoof",
+            }).ok;
+          }
+          return lecteur.lireIdentite({ ...demande, globalId: id, classe: classe(o.id).classe }).ok;
         })
       : !retour && !occupes.has(p.niveauId) && !!etage?.vide;
     const manqueDatum = !p.datum?.trim() || !systeme?.trim() || !datum?.nom?.trim()
@@ -189,7 +249,7 @@ function verifierExport({ modele, contenu }: EtatIfc, schema: SchemaIfc, preuves
       altitude: etage?.elevation, manqueDatum, datumConcordant, datumLu: datum?.nom ?? null,
     };
   });
-  return { etages, exhaustif: exportLu?.nombre === niveaux.length && niveaux.length === preuves.length };
+  return { etages, pans, exhaustif: exportLu?.nombre === niveaux.length && niveaux.length === preuves.length };
 }
 
 /**
@@ -201,7 +261,7 @@ export function qualifierNiveauxIfc(demande: DemandeNiveauxIfc) {
   const sources = uniques(preuves, p => p.sourceId);
   const cibles = uniques(preuves, p => p.niveauId);
   const initial = verifierExport(demande, schema, preuves);
-  const retour = reexport && verifierExport(reexport, schema, preuves, true);
+  const retour = reexport && verifierExport(reexport, schema, preuves, initial.pans);
   const parRetour = uniques(retour?.etages ?? [], e => e.temoins ? e.globalId : null);
   const motifs: MotifNiveauIfc[] = [];
   if (!piece?.trim() || !version?.trim()) motifs.push("source-absente-ou-contradictoire");

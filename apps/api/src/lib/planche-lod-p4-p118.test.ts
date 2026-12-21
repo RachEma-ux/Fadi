@@ -81,6 +81,15 @@ function importerP118() {
       datum: null, reference: null, temoins };
   });
   assert.equal(new Set(preuves.map(p => p.niveauId)).size, 6);
+  const temoins = preuves.flatMap(p => p.temoins);
+  assert.equal(temoins.length, 1420);
+  assert.equal(new Set(temoins).size, temoins.length);
+  const pans = new Map(Object.values(atelier.objets).filter(o => o.classe === "toiture")
+    .map(o => [guidAtelier(`${projet.id}|pan|${o.id}`), o.niveauId]));
+  assert.equal(pans.size, 2);
+  for (const [pan, niveau] of pans) {
+    assert(preuves.find(p => p.sourceId === niveau)?.temoins.includes(pan));
+  }
   return { piece: jeu.nativeId, version: jeu.sourceVersion, modele, preuves };
 }
 
