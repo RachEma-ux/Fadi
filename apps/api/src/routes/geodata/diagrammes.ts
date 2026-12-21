@@ -5,11 +5,16 @@ import {
   schemaFeuillePlan, composerPlan, diagrammeZone, motifsPlan, type MotifGabaritPlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
   lireDroits, validerComposition, verifierUsage, crsDiagramme, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
-import { erreur, espacePersonnel, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
+import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
+import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
 import { stat } from "node:fs/promises";
+import { decouperGDE, spatialGDE } from "../../lib/geodata/decoupage-gde.js";
+import { RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
+import { etatsDeVersions } from "./cartes.js";
+import { canonique, type DefinitionDiagramme } from "@parcours/geodata-model";
 import { fromFile } from "geotiff";
-import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
+import { empreinteFichier, StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 import { newId } from "../../lib/ids.js";
 
@@ -22,7 +27,7 @@ const traces = z.array(z.strictObject({
 const entree = z.strictObject({
   nom: z.string().trim().min(1).max(120), zoneId: identifiant, revisionZone: revision,
   carte: z.unknown(), mode: z.enum(CADRES_DIAGRAMME), traces,
-  feuille: schemaFeuillePlan.optional(),
+  feuille: schemaFeuillePlan.optional(), definition:z.unknown().optional(),
   precedent: z.strictObject({ id: identifiant, revision }).optional(),
 });
 type Saisie = z.infer<typeof entree>;
@@ -48,9 +53,12 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
     ARRAY(SELECT i.id FROM geodata_indicateurs i WHERE i.couche_id=c.id) AS indicateurs
     FROM geodata_couches c JOIN geodata_versions v ON c.version_id=v.id
     JOIN geodata_sources s ON s.id=v.source_id
-    WHERE c.id=ANY($2::text[]) AND ${VERSION_CONSULTABLE("v", "$1")}
+    WHERE c.id=ANY($2::text[]) AND v.etat='publiee'
+      AND (v.espace_id=$1 OR (v.espace_id IS NULL AND v.droits->>'consultation'='autorise'
+        AND ($3::boolean OR v.qualification='qualifiee')))
+      -- Le diagramme exclut toutes les sources communes du registre des prix, même actives.
       AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE s.espace_id IS NULL AND p.fiche_geodata=s.cle)
-    ORDER BY c.id FOR SHARE OF c,v,s`, [espace, carte.couches.map(c => c.coucheId)]);
+    ORDER BY c.id FOR SHARE OF c,v,s`, [espace, carte.couches.map(c => c.coucheId), sourcesProvisoiresAdmises()]);
   return carte.couches.map(k => {
     const r = rows.find(x => x.id === k.coucheId && x.version_id === k.versionId);
     exiger(r && r.attribution?.trim() && r.licence?.trim());
@@ -76,11 +84,14 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
 // la présence de courbes et une couverture déclarée distante ne suffit pas.
 // Le volume peut avoir été restauré sans les dérivés. Lire un bloc
 // sans réutiliser les caches d’une requête précédente.
-async function lisible(stockage:StockageTerrain,cle:string,taille:unknown){
+export async function verifierCogDiagramme(stockage:StockageTerrain,cle:string,taille:unknown,empreinte:unknown){
+  if(typeof empreinte!=="string" || !/^[0-9a-f]{64}$/.test(empreinte))return "empreinte";
   try {
     const chemin=stockage.chemin(cle);
     const fichier=await stat(chemin);
     if (!fichier.isFile() || fichier.size<=0 || String(fichier.size)!==taille) return false;
+    const relu=await empreinteFichier(chemin);
+    if(relu.taille!==fichier.size || relu.empreinte!==empreinte)return "empreinte";
     const tiff=await fromFile(chemin);
     try {
       const image=await tiff.getImage();
@@ -89,11 +100,11 @@ async function lisible(stockage:StockageTerrain,cle:string,taille:unknown){
     } finally { await tiff.close(); }
   } catch { return false; }
 }
-async function terrains(db: Executeur, p: Portee, zoneId: string) {
+async function terrains(db: Executeur, p: Portee, zoneId: string, versionDemandee?:string) {
   if (!terrainActive()) return [];
   const stockage=StockageTerrain.depuisEnvironnement();
   if(!stockage)return [];
-  const { rows } = await db.query(`SELECT v.id,f.cle_stockage,f.taille::text AS taille FROM geodata_terrain_versions v
+  const { rows } = await db.query(`SELECT v.id,f.cle_stockage,f.empreinte,f.taille::text AS taille FROM geodata_terrain_versions v
     JOIN geodata_terrain_fichiers f ON f.terrain_version_id=v.id AND f.role='derive' AND f.nature='altitude'
     WHERE v.etat='publie' AND EXISTS (
       SELECT 1 FROM geodata_terrain_couvertures t JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
@@ -106,7 +117,9 @@ async function terrains(db: Executeur, p: Portee, zoneId: string) {
         s.referenceVerticale.statut!=="declaree" || !s.referenceVerticale.libelle.trim() ||
         !Number.isFinite(s.pas) || s.pas<=0 || !s.attribution.trim() || !s.licence.nom.trim() ||
         s.droits.tuiles!=="autorise" || s.droits.stockage!=="autorise") continue;
-    if (!await lisible(stockage,s.altitude,fichier.taille)) continue;
+    const controle=await verifierCogDiagramme(stockage,s.altitude,fichier.taille,fichier.empreinte);
+    if(controle==="empreinte" && s.id===versionDemandee)throw new FeuilleIndisponible("empreinte");
+    if(controle!==true)continue;
     const minimum = await equidistanceExigeeVersion(db as import("pg").PoolClient,s.id);
     const intervals = await db.query(`SELECT DISTINCT c.equidistance FROM geodata_terrain_courbes c
       JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
@@ -121,7 +134,7 @@ async function verifierFeuille(db:Executeur,p:Portee,zone:Awaited<ReturnType<typ
   carte:Composition,couches:Awaited<ReturnType<typeof preuves>>,feuille:Saisie["feuille"]) {
   if (feuille) {
     const t = feuille.terrain;
-    const relief=!!t && (await terrains(db,p,zone.zoneId)).some(x=>x.versionId===t.versionId && x.equidistance===t.equidistance);
+    const relief=!!t && (await terrains(db,p,zone.zoneId,t.versionId)).some(x=>x.versionId===t.versionId && x.equidistance===t.equidistance);
     const {rows:[z]}=await db.query("SELECT geometrie_reparee,ST_AsGeoJSON(geom,7)::json AS geometrie FROM geodata_zones WHERE id=$1 AND espace_id=$2",[zone.zoneId,p.espaceId]);
     const visibles=couches.filter((_,i)=>carte.couches[i]?.visible)
       .map(c=>({coucheId:c.coucheId,versionId:c.versionId,qualification:c.qualification,empreinte:c.source.empreinte,crs:c.source.spatial.crsSource}));
@@ -133,9 +146,66 @@ async function verifierFeuille(db:Executeur,p:Portee,zone:Awaited<ReturnType<typ
   }
 }
 
-const colonnes = 'id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe"';
+class PreuveInvalide extends Error {
+  constructor(readonly motif:"preuve_alteree"|"preuve_perimee") { super(motif); }
+}
+
+// L02 relit le calcul immuable dans la portée de l'auteur, sans le recalculer.
+// Les droits, la composition et le gabarit de la feuille restent contrôlés par L04.
+async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
+  couches:Awaited<ReturnType<typeof preuves>>,zone:DefinitionDiagramme["demande"]["zone"]) {
+  if (!d.resultats.length) {
+    if (d.sources.some(s=>s.analytique) || d.decoupage.mode!=="aucun") throw new PreuveInvalide("preuve_alteree");
+    return {couches,resultats:[]};
+  }
+  const ref=d.resultats[0]!;
+  if (d.gabarit.id!=="superposition" || d.gabarit.version!=="1" || d.resultats.length!==1 ||
+      !d.sources.every(s=>s.analytique) || d.demande.zone.zoneId!==zone.zoneId ||
+      d.presentation.carte.couches.some(c=>!c.visible || c.filtre || c.opacite<=0))
+    throw new PreuveInvalide("preuve_alteree");
+  if (d.demande.zone.revision!==zone.revision) throw new PreuveInvalide("preuve_perimee");
+  const origine=d.demande.composition;
+  const {rows:[carte]}=await db.query(`SELECT revision FROM geodata_cartes
+    WHERE id=$1 AND espace_id=$2 AND proprietaire_id=$3 AND etat='active' FOR SHARE`,
+    [origine.carteId,p.espaceId,p.auteur]);
+  if (!carte || carte.revision!==origine.revision) throw new PreuveInvalide("preuve_perimee");
+  try {
+    const {reference,resultat}=await decouperGDE(db,{
+      espaceId:p.espaceId,cloisonId:p.auteur,
+      versionsPubliees:async ids=>{
+        const etats=await etatsDeVersions(p.espaceId,ids,db);
+        return ids.every(id=>etats.get(id)?.etat==="publiee");
+      },
+    },d,true,()=>false);
+    if(canonique(reference)!==canonique(ref) || !Number.isFinite(resultat.aireCouverteM2) ||
+      !resultat.uniteAire || !couches.every(c=>resultat.objets.some((o:{coucheId:string})=>o.coucheId===c.coucheId)))
+      throw new PreuveInvalide("preuve_alteree");
+    return {
+      couches:couches.map(c=>({...c,source:{...c.source,analytique:true,spatial:spatialGDE(c.source.spatial.crsSource)}})),
+      resultats:[reference],
+    };
+  } catch(e) {
+    if(e instanceof RefusDecoupage)throw new PreuveInvalide("preuve_alteree");
+    throw e;
+  }
+}
+
+// Pour corriger une feuille, contrôler la portée et les droits du précédent.
+// Son ancien rendu peut être indisponible. Seul le nouveau contenu sera rendu.
+async function precedent(db:Executeur,p:Portee,id:string){
+  const {rows:[r]}=await db.query(`SELECT id,revision,etat,zone_id AS "zoneId",definition
+    FROM geodata_diagrammes WHERE espace_id=$1 AND auteur_id=$2 AND id=$3
+    ORDER BY revision DESC LIMIT 1 FOR SHARE`,[p.espaceId,p.auteur,id]);
+  exiger(r);
+  const def=lireDefinitionDiagramme(r.definition);
+  exiger(def && def.id===id && def.revision===r.revision && def.demande.zone.zoneId===r.zoneId);
+  await zoneCourante(db,p,r.zoneId);
+  await preuves(db,p.espaceId,def.presentation.carte);
+  return {zoneId:r.zoneId,revision:r.revision,etat:r.etat,analytique:def.resultats.length>0};
+}
+
 async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
-  const { rows: [r] } = await db.query(`SELECT ${colonnes},definition,traces,feuille FROM geodata_diagrammes
+  const { rows: [r] } = await db.query(`SELECT id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe",definition,traces,feuille FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND ($4::int IS NULL OR revision=$4)
     ORDER BY revision DESC LIMIT 1`, [p.espaceId,p.auteur,id,numero ?? null]);
   exiger(r);
@@ -150,16 +220,17 @@ async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
   const couches = await preuves(db,p.espaceId,def.presentation.carte);
   exiger(def.gabarit.id===(feuille?.gabarit??"libre") && def.gabarit.version==="1");
   await verifierFeuille(db,p,zone,def.presentation.carte,couches,feuille);
+  const preuve=await relirePreuve(db,p,def,couches,zone);
   const portee = { espaceId:p.espaceId, cloisonId:p.auteur };
   const lu = rouvrirDiagramme(def, {
     portee, usage:"consultation", verdict:{ portee, usage:"consultation", diagrammeId:id,
       revision:r.revision, reference:"lecture-gde" },
     demande:{ ...def.demande, zone }, gabarit:def.gabarit, composition:def.presentation.carte,
-    couches, resultats:[], empreinteEntrees: s => createHash("sha256").update(s).digest("hex"),
+    ...preuve, empreinteEntrees: s => createHash("sha256").update(s).digest("hex"),
   });
   exiger(lu.etat === "disponible");
   return { id, revision:def.revision, etat:r.etat, nom:r.nom, zoneId:r.zoneId, revisionZone:zone.revision,
-    carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
+    ...(def.resultats.length?{definition:def}:{}),carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
 }
 
 // La zone a été modifiée depuis la saisie : l'interface doit relire la zone avant d'enregistrer.
@@ -187,20 +258,30 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
   await verifierFeuille(db,p,zone,carte,couches,s.feuille);
   const id = s.precedent?.id ?? newId("gdd");
   const numero = (s.precedent?.revision ?? 0) + 1;
+  const appliquee=lireDefinitionDiagramme(s.definition);
+  if(s.definition!==undefined && (!appliquee || !appliquee.resultats.length ||
+      appliquee.gabarit.id!==s.feuille?.gabarit || appliquee.gabarit.version!==s.feuille.version ||
+      canonique(appliquee.demande.zone)!==canonique(zone)))
+    throw new PreuveInvalide("preuve_alteree");
   const definition = lireDefinitionDiagramme({
     format: FORMAT_DIAGRAMME, id, revision:numero, gabarit:{ id:s.feuille?.gabarit??"libre", version:"1" },
     demande:{ format:"geospatial-diagram-reference/1", zone, composition:{ carteId:id,revision:numero },
       methode:{id:"plan-2d",version:"1"} },
     sources:couches.map(c=>c.source), decoupage:{mode:"aucun"}, disponibilite:{etat:"disponible"},
-    resultats:[], presentation:{carte,legende:[],masque:s.mode,projection:"mercator",espacementM:0,annotations:[]},
+    resultats:[],
+    ...(appliquee ? {demande:appliquee.demande,sources:appliquee.sources,
+      decoupage:appliquee.decoupage,resultats:appliquee.resultats} : {}),
+    presentation:{carte,legende:[],masque:s.mode,projection:"mercator",espacementM:0,annotations:[]},
   });
+  if(appliquee && !definition)throw new PreuveInvalide("preuve_alteree");
   exiger(definition);
+  if(appliquee)await relirePreuve(db,p,definition,couches,zone);
   const ins = await db.query(`INSERT INTO geodata_diagrammes
     (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces,feuille)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb) ON CONFLICT DO NOTHING`,
     [p.espaceId,p.auteur,id,numero,s.zoneId,s.nom,publier?"publie":"brouillon",JSON.stringify(definition),
       JSON.stringify(s.traces),s.feuille?JSON.stringify(s.feuille):null]);
-  if (!ins.rowCount) throw new Refus({ code:"conflit", revisionCourante:(await charger(db,p,id)).revision });
+  if (!ins.rowCount) throw new Refus({ code:"conflit", revisionCourante:(await precedent(db,p,id)).revision });
   return charger(db,p,id,numero);
 }
 
@@ -212,6 +293,8 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
     res.json(resultat);
   } catch(e) {
     if (e instanceof z.ZodError) return erreur(res,400,"invalid_input","Diagramme invalide.");
+    if(e instanceof PreuveInvalide) return erreur(res,422,"resultat_indisponible",
+      e.motif==="preuve_perimee"?"Preuve de calcul périmée.":"Preuve de calcul altérée ou incohérente.",{motif:e.motif});
     if (e instanceof FeuilleIndisponible) return erreur(res,422,"feuille_indisponible",e.message,{motif:e.motif});
     if (!(e instanceof Refus)) throw e;
     const m=e.motif;
@@ -226,7 +309,7 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
 diagrammesRouter.get("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   const zoneId=identifiant.parse(req.query.zoneId);
   await zoneCourante(db,p,zoneId);
-  const {rows}=await db.query(`SELECT ${colonnes},definition#>>'{demande,zone,revision}' AS "revisionZone"
+  const {rows}=await db.query(`SELECT id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe",definition#>>'{demande,zone,revision}' AS "revisionZone"
     FROM geodata_diagrammes WHERE espace_id=$1 AND auteur_id=$2 AND zone_id=$3 ORDER BY cree_le DESC,revision DESC`,
     [p.espaceId,p.auteur,zoneId]);
   return { revisions:rows };
@@ -240,10 +323,11 @@ diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)
 diagrammesRouter.post("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   const saisie=entree.parse(req.body);
   if (saisie.precedent) {
-    const actuel=await charger(db,p,saisie.precedent.id);
+    const actuel=await precedent(db,p,saisie.precedent.id);
     exiger(actuel.zoneId===saisie.zoneId);
     if (actuel.revision!==saisie.precedent.revision) throw new Refus({ code:"conflit", revisionCourante:actuel.revision });
     if (actuel.etat!=="brouillon") throw new Refus({ code:"publie_fige", revision:actuel.revision });
+    if(actuel.analytique && saisie.definition===undefined)throw new PreuveInvalide("preuve_alteree");
   }
   return ajouter(db,p,saisie);
 }));
