@@ -268,8 +268,13 @@ try {
     assert.equal(refus.status(),422);
     assert.equal((await refus.json()).motif,"preuve_alteree");
     await bouton("Mise en page","Page layout").click();
-    await dialogue.locator(".gd-gabarit button").first().click();
-    await appliquer.click();
+    // GDE-L04-R5 (garde gabaritCompatible) : le gabarit de la preuve est gardé avant envoi. Seul le gabarit requis
+    // reste activable ; tout autre gabarit est désactivé, le motif « gabarit » n'est donc plus atteignable depuis
+    // l'interface (couvert par revisions-diagramme.test.ts).
+    const gabarits=dialogue.locator(".gd-gabarit button");
+    await gabarits.first().waitFor();
+    const etats=await gabarits.evaluateAll(bs=>bs.map(b=>b.disabled));
+    assert(etats.length>1 && etats.filter(d=>!d).length<=1 && etats.some(d=>d),JSON.stringify(etats));
     const verifierMotif=async (motif,texte)=>{
       const avis=dialogue.locator('[data-gd-preuve="'+motif+'"]');
       await avis.waitFor();
@@ -278,7 +283,6 @@ try {
       assert(await sauver.isDisabled());
       assert(await bouton("Publier","Publish").isDisabled());
     };
-    await verifierMotif("gabarit",en?"The template has changed.":"Le gabarit a changé.");
     await bouton("Catalogue thématique","Thematic catalogue").click();
     await panneau.getByRole("searchbox").fill(en?"overlay":"superposition");
     await action.click();
@@ -290,7 +294,7 @@ try {
     await verifierMotif("sources",en?"The sources have changed.":"Les sources ont changé.");
     await selection(autreZone.zoneId,autreCarte.id);
     await verifierMotif("zone",en?"The zone has changed.":"La zone a changé.");
-    console.log(lang,width,"DiagrammeEtude, 36 familles, deux ordres différés, réouverture, orientation, visibilité restaurée, opacité, refus 422, trois motifs et relecture vérifiés");
+    console.log(lang,width,"DiagrammeEtude, 36 familles, deux ordres différés, réouverture, orientation, visibilité restaurée, opacité, refus 422, garde du gabarit, deux motifs et relecture vérifiés");
   }
   await monter("en");
   await panneau.getByRole("searchbox").fill("overlay");
