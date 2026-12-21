@@ -7,6 +7,7 @@ import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRas
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
+import type { FormatExportDiagramme } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -16,17 +17,32 @@ export class ErreurGeoData extends Error {
   }
 }
 
-export async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
-  let r: Response;
+/** Seul appel réseau du module (test d'indépendance) : JSON par défaut, `Accept` remplaçable pour un fichier. */
+async function requete(chemin: string, init: RequestInit = {}): Promise<Response> {
   try {
-    r = await fetch(`${RACINE_API}${chemin}`, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
+    return await fetch(`${RACINE_API}${chemin}`, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
   } catch {
     throw new ErreurGeoData(0, "reseau", "Réseau indisponible : vos modifications locales sont conservées dans cette page.");
   }
-  if (r.status === 204) return undefined as T;
+}
+async function refus(r: Response): Promise<ErreurGeoData> {
   const corps = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!r.ok) throw new ErreurGeoData(r.status, typeof corps["error"] === "string" ? corps["error"] : "erreur", typeof corps["message"] === "string" ? corps["message"] : `Réponse ${r.status}`, corps);
-  return corps as T;
+  return new ErreurGeoData(r.status, typeof corps["error"] === "string" ? corps["error"] : "erreur", typeof corps["message"] === "string" ? corps["message"] : `Réponse ${r.status}`, corps);
+}
+
+export async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
+  const r = await requete(chemin, init);
+  if (r.status === 204) return undefined as T;
+  if (!r.ok) throw await refus(r);
+  return (await r.json().catch(() => ({}))) as T;
+}
+
+/** Fichier binaire servi sous `/geodata/api` (export de diagramme, GDE-L05) : refus rendus comme `appeler`. */
+export async function appelerFichier(chemin: string): Promise<Blob> {
+  const relatif = chemin.startsWith(RACINE_API + "/") ? chemin.slice(RACINE_API.length) : chemin;
+  const r = await requete(relatif, { headers: { Accept: "*/*" } });
+  if (!r.ok) throw await refus(r);
+  return r.blob();
 }
 const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appeler<T>(chemin, { method: methode, ...(corps === undefined ? {} : { body: JSON.stringify(corps) }) });
 
@@ -642,4 +658,20 @@ export const apiChamps = {
     appeler<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon?${new URLSearchParams({ revision, x: String(x), y: String(y), instant })}`),
   recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
   recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
+};
+
+/** GDE-L05 : verdict d'export d'une révision enregistrée de diagramme (SVG, PDF, DXF). */
+export interface RefusExportDiagramme { coucheId: string | null; titre: string; motif: string }
+export interface ExportDiagrammeRecu {
+  id: string; etat: "autorise" | "refuse"; format: FormatExportDiagramme; calque: string | null; diagrammeId: string; revision: number;
+  refus: RefusExportDiagramme[]; attributions: string[];
+  sources: { coucheId: string; titre: string; licence: string; attribution: string }[];
+  fichier: string | null; nomFichier: string | null; expireLe: string;
+}
+export const apiExportsDiagramme = {
+  /** 409 `indisponible` (révision périmée), 400 (calque non visible) : `ErreurGeoData`. */
+  demander: (id: string, revision: number, format: FormatExportDiagramme, calque: string | null) =>
+    envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", calque === null ? { format } : { format, calque }),
+  /** Remise : le serveur relit les droits ; 403 `droit_retire`, 409 `relancer`, 410 `export_expire`. */
+  fichier: (chemin: string) => appelerFichier(chemin),
 };
