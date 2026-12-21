@@ -1199,6 +1199,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-objets node apps/web/e2e/planche-objets.mjs 2>&1 | tee -a e2e.log
+      - name: Planche F05.4 — position, transformations et pas de déplacement
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-transformations-objet.mjs 2>&1 | tee -a e2e.log
       - name: Recette du clavier de la Planche (lot 9) — frappes seules des modificateurs, barres au clavier (apps/web/e2e/planche-clavier.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2024,6 +2029,31 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-site-dispersion node apps/web/e2e/planche-site-dispersion.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F20 enregistrement de gestes, série Dot 1-3 (apps/web/e2e/planche-f20-enregistrement.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f20-enregistrement node apps/web/e2e/planche-f20-enregistrement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F20 traces, série Dot 1-3 (apps/web/e2e/planche-f20-traces.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f20-traces node apps/web/e2e/planche-f20-traces.mjs 2>&1 | tee -a e2e.log
+      - name: Recette images de scènes, série Dot 1-3 (apps/web/e2e/planche-images-scenes.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-images-scenes node apps/web/e2e/planche-images-scenes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F11.7 jeux jusqu'au voisin, série Dot 1-3 (apps/web/e2e/planche-jeux-voisins.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-jeux-voisins node apps/web/e2e/planche-jeux-voisins.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F20.4 macros personnelles, série Dot 1-3 (apps/web/e2e/planche-macros-personnelles.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-macros-personnelles node apps/web/e2e/planche-macros-personnelles.mjs 2>&1 | tee -a e2e.log
       - name: Recette des lots 4 à 6 de la Planche — mesure, annotations, caméra, matières, balises, texte 3D, solides (apps/web/e2e/planche-lots-4-6.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -2182,6 +2212,31 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-c3-c5-emission node apps/web/e2e/planche-c3-c5-emission.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05 boucle de faces, série Dot 1-3 (apps/web/e2e/planche-f05-boucle-faces.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f05-boucle-faces node apps/web/e2e/planche-f05-boucle-faces.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05 rangement, série Dot 1-3 (apps/web/e2e/planche-f05-rangement.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f05-rangement node apps/web/e2e/planche-f05-rangement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05 remplacement de composants, série Dot 1-3 (apps/web/e2e/planche-f05-remplacement-composants.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f05-remplacement-composants node apps/web/e2e/planche-f05-remplacement-composants.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F14 scènes par lots, série Dot 1-3 (apps/web/e2e/planche-f14-scenes-lots.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f14-scenes-lots node apps/web/e2e/planche-f14-scenes-lots.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F14 vignettes de scènes, série Dot 1-3 (apps/web/e2e/planche-vignettes-scenes.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-vignettes-scenes node apps/web/e2e/planche-vignettes-scenes.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Fiche cotée d'un objet » (F10, C2.1) — Maj+S, I ; source isolée, sélection, aperçu pur, catalogue PDF de 2 pages, Annuler (apps/web/e2e/planche-fiches-objets.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

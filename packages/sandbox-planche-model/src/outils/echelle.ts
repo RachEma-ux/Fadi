@@ -9,6 +9,7 @@
  * facteurs par axe actif, négatif = miroir. Après : étape 1, sélection et poignées gardées ; une saisie corrige
  * (un seul pas). Échap au repos avec sélection : vide la sélection.
  */
+import { operationRejouable, pivotRelatif } from "../operations-rejouables.js";
 import { type Id, mettreAEchelle } from "../geometrie-libre.js";
 import { type Inference, RANG_POINTS, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -23,6 +24,7 @@ import {
 import {
   type Boite,
   boiteDe,
+  centreSelectionRejouable,
   consigneDe,
   enLocal,
   filaireBoite,
@@ -236,11 +238,14 @@ function appliquer(e: EtatEchelle, ctx: ContexteOutil, params: ParamsEchelle, te
   try {
     const L = enLocal({ ...ctx, modele: base });
     const r = mettreAEchelle(base, params.entites, L.point(params.ancre), params.facteurs, { ...optionsDans(ctx), axePiece: e.repere === "piece" });
+    const ancre = pivotRelatif(L.point(params.ancre), centreSelectionRejouable({ ...ctx, modele: base }, params.entites));
     return {
       etat: { ...retour(e), entites: params.entites, texte, erreur: null, derniere: { avant: base, apres: r.modele, params } },
       modele: r.modele,
       selection: params.entites,
       operation: "Échelle",
+      operationRejouable: ancre ? operationRejouable({ genre: "echelle", ancreRelative: ancre, facteurs: params.facteurs,
+        axes: e.repere === "piece" ? "piece" : "contexte" }) : null,
       ...(remplace ? { remplaceDernier: true } : {}),
     };
   } catch (err) {

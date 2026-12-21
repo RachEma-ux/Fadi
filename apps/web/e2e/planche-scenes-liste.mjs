@@ -81,10 +81,12 @@ await troisTemps(null);
 const popup = page.locator("[data-planche-deux-temps]");
 const rubrique = popup.locator("[data-planche-deux-temps-rubrique='scene']");
 check(
-  "Maj+M : « Matières et rendu », rubrique Scènes avec R, D, O",
+  "Maj+M : « Matières et rendu », rubrique Scènes avec R, D, O, V, Maj+V",
   ((await popup.textContent()) ?? "").includes("Matières et rendu") &&
     ((await rubrique.locator(".planche-deux-temps-titre").textContent()) ?? "") === "Scènes" &&
-    (await rubrique.locator("[data-planche-deux-temps-commande]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-deux-temps-commande")).join(","))) === "renommer-scene,dupliquer-scene,dossier-scenes",
+    (await rubrique.locator("[data-planche-deux-temps-commande]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-deux-temps-commande")).sort().join(","))) ===
+      // F14.3/F14.4 (série 3) : V exporte les images des scènes, Maj+V recalcule les vignettes.
+      ["renommer-scene", "dupliquer-scene", "dossier-scenes", "exporter-images-scenes", "recalculer-vignettes-scenes"].sort().join(","),
 );
 await popup.screenshot({ path: `${OUT}/1-famille-maj-m.png` });
 await page.keyboard.press("Escape");
