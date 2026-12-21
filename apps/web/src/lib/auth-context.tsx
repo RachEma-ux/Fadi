@@ -5,7 +5,7 @@ import { localStore } from "./local-store";
 import { QUERY_CACHE_VERSION } from "./query-persister";
 import { conflictsStore } from "./mutations";
 import { oublierBrouillons } from "./com-brouillons";
-import { oublierStockageCompte } from "./purge-stockage-compte";
+import { oublierStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
 
 interface AuthState {
   user: CurrentUser | null;
@@ -55,11 +55,13 @@ export function forgetsSession(err: unknown): boolean {
  * (mémoire et persistance IndexedDB), conflits affichés, lots de l'Atelier, modèles mis en cache, brouillons et versions
  * lues de Studio, utilisateur mémorisé. Appelé à la déconnexion, quand le serveur répond 401 (session expirée ou
  * révoquée) et quand un autre compte se connecte : rien n'est rejoué ni montré sous un autre compte.
+ * Seule la clé MapTiler que l'utilisateur a demandé de conserver est mise de côté pour son compte, et rendue à son retour.
  */
 export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient>) {
   // D-BD-12 : la quarantaine n'est vidée que si un compte était connu de l'appareil (rien à séparer sinon : premier
   // démarrage après une montée de version, sans session, l'utilisateur doit encore pouvoir la consulter et l'exporter).
-  const compteConnu = readLastUser() !== null;
+  const dernierCompte = readLastUser();
+  const compteConnu = dernierCompte !== null;
   queryClient.clear();
   conflictsStore.clearAll();
   // Brouillons de la Communication : jamais relus ni envoyés par un autre compte du même appareil.
@@ -72,7 +74,7 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
   // BD-7.1 (constat A2) : la quarantaine (lignes sans propriétaire) n'est ni lue ni exportée par le compte suivant.
   if (compteConnu) await localStore.quarantaineVider();
   // BD-1.7 : presse-papiers et préférences de l'Atelier, état GeoData, clé MapTiler… (purge-stockage-compte.ts).
-  oublierStockageCompte();
+  oublierStockageCompte(dernierCompte?.id ?? null);
 }
 
 /**
@@ -112,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const u = await api.me().catch(() => fromLogin);
     const previous = readLastUser();
     if (previous && previous.id !== u.id) await forgetDevice(queryClient);
+    rendreCleMaptiler(u.id);
     localStore.setOwner(u.id);
     setUser(u);
     writeLastUser(u);
@@ -127,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const previous = readLastUser();
         if (previous && previous.id !== u.id) await forgetDevice(queryClient);
         if (cancelled) return;
+        rendreCleMaptiler(u.id);
         localStore.setOwner(u.id);
         setUser(u);
         writeLastUser(u);

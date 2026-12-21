@@ -38,13 +38,13 @@ function keyState(): KeyState {
 const KEY_LABEL: Record<KeyState, string> = {
   absente: "Aucune clé : les commandes « Afficher le fond MapTiler » et « Collecter centre + sommets » le diront, sans inventer d’image ni d’altitude.",
   session: "Clé en mémoire de session (oubliée à la fermeture du navigateur).",
-  locale: "Clé conservée dans le stockage local de ce navigateur (réutilisée par l’outil Parcelle).",
+  locale: "Clé conservée dans ce navigateur pour votre compte, même après une déconnexion (réutilisée par l’outil Parcelle). « Oublier la clé » l’efface.",
 };
 
 function MaptilerSettings() {
   const [state, setState] = useState<KeyState>(keyState);
   const [key, setKey] = useState("");
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(() => keyState() === "locale");
   const [notice, setNotice] = useState<string | null>(null);
   return (
     <section className="panel settings-section" aria-labelledby="settings-maptiler">

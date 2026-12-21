@@ -3116,7 +3116,7 @@
 "Clé MapTiler absente : utilisez Connexion / Parcelle 00": "MapTiler key missing: use Connection / Plot 00",
 "Clé MapTiler absente : utilisez Connexion / Parcelle 00. Aucun fond satellite préchargé.": "MapTiler key missing: use Connection / Plot 00. No satellite background preloaded.",
 "Clé MapTiler absente. Utilisez Connexion MapTiler ; aucune image de contexte n’est inventée.": "MapTiler key missing. Use MapTiler connection; no context image is invented.",
-"Clé conservée dans le stockage local de ce navigateur (réutilisée par l’outil Parcelle).": "Key kept in this browser's local storage (reused by the Plot tool).",
+"Clé conservée dans ce navigateur pour votre compte, même après une déconnexion (réutilisée par l’outil Parcelle). « Oublier la clé » l’efface.": "Key kept in this browser for your account, even after signing out (reused by the Plot tool). \"Forget the key\" deletes it.",
 "Clé de fichier non autorisée": "File key not allowed",
 "Clé disponible": "Key available",
 "Clé disponible. Lancez « Afficher le fond MapTiler » ou « Collecter centre + sommets ».": "Key available. Run “Show the MapTiler background” or “Collect centre + vertices”.",
