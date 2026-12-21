@@ -87,19 +87,46 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
   if (echeance !== null && (typeof echeance !== "string" || !echeanceValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
   const plancheId = b["plancheId"] ?? null;
   if (plancheId !== null && (typeof plancheId !== "string" || !IDENTIFIANT_PLANCHE.test(plancheId))) return invalide("plancheId", "Identifiant de Planche invalide.");
+  // Version de la Planche que ce navigateur sait sur le serveur (0 : jamais envoyée) ; seulement avec `plancheId`.
+  const plancheVersion = b["plancheVersion"] ?? 0;
+  if (typeof plancheVersion !== "number" || !Number.isInteger(plancheVersion) || plancheVersion < 0 || (plancheVersion > 0 && plancheId === null)) return invalide("plancheVersion", "Version de Planche invalide.");
   const motif = controlerPublication(b["publication"]);
   if (motif === "taille") return void res.status(413).json({ error: "trop_grand", message: `Publication de plus de ${LIMITE_PUBLICATION / (1024 * 1024)} Mo.` });
   if (motif) return invalide(`publication.${motif}`, "Publication illisible.");
   const p = b["publication"] as PublicationPresentation;
-  const actives = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_presentations WHERE proprietaire_id = $1 AND ${ACTIVE}`, [req.user!.id]);
-  if ((actives.rows[0]?.n ?? 0) >= PUBLICATIONS_ACTIVES_MAX) return void res.status(409).json({ error: "limite", message: `${PUBLICATIONS_ACTIVES_MAX} publications actives au plus : révoquez-en une.` });
-  const jeton = randomBytes(24).toString("base64url");
-  const r = await pool.query<LignePresentation>(
-    `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance, planche_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance, plancheId],
-  );
-  res.status(201).json({ presentation: presentation(r.rows[0]!) });
+  const compte = req.user!.id;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // P.118 bis (revue B) : même verrou que l'écriture et la suppression des Planches. Une suppression concurrente
+    // passe avant (la publication vérifie alors la Planche et la trouve absente) ou après (elle révoque ce lien).
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))", [compte]);
+    if (plancheId !== null && plancheVersion > 0) {
+      const presente = (await client.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 FOR UPDATE", [compte, plancheId])).rowCount === 1;
+      if (!presente) {
+        await client.query("ROLLBACK");
+        return void res.status(409).json({ error: "planche_absente", message: "La Planche a été retirée du serveur : rien n'est publié." });
+      }
+    }
+    const actives = await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_presentations WHERE proprietaire_id = $1 AND ${ACTIVE}`, [compte]);
+    if ((actives.rows[0]?.n ?? 0) >= PUBLICATIONS_ACTIVES_MAX) {
+      await client.query("ROLLBACK");
+      return void res.status(409).json({ error: "limite", message: `${PUBLICATIONS_ACTIVES_MAX} publications actives au plus : révoquez-en une.` });
+    }
+    const jeton = randomBytes(24).toString("base64url");
+    const r = await client.query<LignePresentation>(
+      `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance, planche_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${COLONNES}`,
+      [jeton, compte, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance, plancheId],
+    );
+    await client.query("COMMIT");
+    res.status(201).json({ presentation: presentation(r.rows[0]!) });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
 });
 
 sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
@@ -113,6 +140,17 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
 
 /** Révocation des liens d'une Planche (P.118 bis) : requête partagée avec la suppression de la Planche du serveur. */
 export const REVOQUER_PRESENTATIONS_PLANCHE = "UPDATE sandbox_presentations SET revoque_le = now() WHERE proprietaire_id = $1 AND planche_id = $2 AND revoque_le IS NULL";
+
+/**
+ * Liens sans `planche_id` (antérieurs à 0122 et non rattachés par elle, P.118 bis, revue B) : ils désignent la Planche
+ * par son nom, seul repère que porte leur contenu. À la suppression d'une Planche ($2 = son nom), ceux du compte qui portent ce nom sont révoqués,
+ * seulement si aucune autre Planche du compte ($3 = identifiant retiré) ne porte encore ce nom : un nom partagé ne
+ * désigne pas une Planche, ces liens restent alors révocables un à un. Un lien qui a son `planche_id` n'est jamais
+ * touché par cette règle.
+ */
+export const REVOQUER_PRESENTATIONS_ANTERIEURES_PLANCHE = `UPDATE sandbox_presentations s SET revoque_le = now()
+  WHERE s.proprietaire_id = $1 AND s.planche_id IS NULL AND s.revoque_le IS NULL AND s.nom = $2
+    AND NOT EXISTS (SELECT 1 FROM sandbox_planches p WHERE p.proprietaire_id = $1 AND p.nom = $2 AND p.id <> $3)`;
 
 sandboxPresentationsRouter.post("/planches/:planche/revoquer", async (req, res) => {
   const planche = String(req.params["planche"]);

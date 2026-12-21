@@ -4574,13 +4574,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await supprimerVersions(id);
           // Lot 7 : retirée aussi du serveur, à la version connue (une version plus récente ailleurs y reste).
           const versionServeur = await synchro.oublierPlanche(id);
-          if (versionServeur > 0) void retirerPlancheServeur(id, versionServeur);
           // P.118 bis : le serveur révoque les liens de présentation avec la Planche qu'il retire ; une Planche qu'il n'a
           // jamais reçue fait révoquer les siens ici (refusé, sans effet, si une Planche du même identifiant y est).
-          else void revoquerPresentationsPlanche(id).catch(() => undefined);
+          // Revue B : la réponse est attendue ; la suppression n'est annoncée qu'une fois confirmée par le serveur.
+          const confirmee = versionServeur > 0
+            ? await retirerPlancheServeur(id, versionServeur).catch(() => false)
+            : await revoquerPresentationsPlanche(id).then(() => true, (e: unknown) => e instanceof ErreurPresentation && e.statut === 409);
           setEtatsServeur((x) => { const { [id]: _retire, ...reste } = x; return reste; });
           await basculerVers(sansPlanche(indexRef.current, id));
-          setMessage(t("planche.sb.supprimee", { nom }));
+          setMessage(confirmee ? t("planche.sb.supprimee", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom }));
         } catch (e) {
           echec(e);
         }
@@ -13796,7 +13798,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
-        const publiee = await publierPresentation(p, echeancePub || null, indexRef.current.courante);
+        const plancheId = indexRef.current.courante;
+        const publiee = await publierPresentation(p, echeancePub || null, plancheId, await synchro.versionConnue(plancheId));
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
         setMessage(t("planche.publication.message.publiee"));

@@ -3,6 +3,7 @@
  * lecture réservée au propriétaire et aux membres actifs de ses organisations (jamais sans compte), révocation,
  * échéance, plafond des actives.
  */
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { FORMAT_PUBLICATION, ajouterRectangle, ambiancePubliee, modeleVide, v3 } from "@parcours/sandbox-planche-model";
@@ -140,5 +141,77 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect((await a.client.get(`/presentation/api/${autrePlanche}`)).status).toBe(404);
     expect((await a.client.post("/sandbox/presentations/planches/p2/revoquer").send({})).body).toEqual({ revoquees: 0 });
     expect((await b.client.get(`/presentation/api/${autreCompte}`)).status).toBe(200);
+  });
+
+  const dessinSimple = () => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele));
+  const actif = async (c: { client: request.Agent }, jeton: string) => (await c.client.get(`/presentation/api/${jeton}`)).status === 200;
+
+  it("revue B : un lien sans planche_id qui désigne la Planche par son nom tombe avec elle, jamais un nom partagé", async () => {
+    const a = await compte("pres-g@example.com");
+    for (const [id, nom] of [["p1", "Villa"], ["p2", "Atelier"], ["p3", "Atelier"]] as const)
+      expect((await a.client.put(`/sandbox/planches/${id}`).send({ nom, modele: dessinSimple(), versionBase: 0, operations: [] })).status).toBe(200);
+    const publier = async (nom: string) => (await a.client.post("/sandbox/presentations").send({ publication: publication({ nom }), echeance: null })).body.presentation.jeton as string;
+    const villa = await publier("Villa");
+    const atelier = await publier("Atelier");
+    const autre = await publier("Grange");
+    // Lien rattaché à une autre Planche, même nom : jamais touché par la règle du nom.
+    const rattache = (await a.client.post("/sandbox/presentations").send({ publication: publication({ nom: "Villa" }), echeance: null, plancheId: "p9" })).body.presentation.jeton as string;
+    expect((await a.client.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
+    expect(await actif(a, villa)).toBe(false);
+    expect(await actif(a, rattache)).toBe(true);
+    expect(await actif(a, autre)).toBe(true);
+    // « Atelier » est porté par deux Planches : la suppression de l'une ne désigne pas ses liens.
+    expect((await a.client.delete("/sandbox/planches/p2?version=1")).status).toBe(204);
+    expect(await actif(a, atelier)).toBe(true);
+    // Plus qu'une Planche de ce nom : sa suppression les révoque.
+    expect((await a.client.delete("/sandbox/planches/p3?version=1")).status).toBe(204);
+    expect(await actif(a, atelier)).toBe(false);
+  });
+
+  it("revue B : la migration 0122 rattache un lien antérieur à sa Planche quand une seule Planche porte son nom", async () => {
+    const a = await compte("pres-h@example.com");
+    for (const [id, nom] of [["p1", "Villa"], ["p2", "Atelier"], ["p3", "Atelier"]] as const)
+      expect((await a.client.put(`/sandbox/planches/${id}`).send({ nom, modele: dessinSimple(), versionBase: 0, operations: [] })).status).toBe(200);
+    const publier = async (nom: string) => (await a.client.post("/sandbox/presentations").send({ publication: publication({ nom }), echeance: null })).body.presentation.jeton as string;
+    const villa = await publier("Villa");
+    const atelier = await publier("Atelier");
+    const grange = await publier("Grange");
+    const sql = readFileSync(new URL("../db/migrations/0122_sandbox_presentations_planche.sql", import.meta.url), "utf8");
+    const rattachement = sql.slice(sql.indexOf("UPDATE sandbox_presentations s"));
+    expect(rattachement).toContain("= 1;");
+    await pool.query(rattachement);
+    const lignes = (await pool.query<{ jeton: string; planche_id: string | null }>("SELECT jeton, planche_id FROM sandbox_presentations WHERE proprietaire_id = $1", [a.id])).rows;
+    const de = (j: string) => lignes.find((l) => l.jeton === j)?.planche_id;
+    expect(de(villa)).toBe("p1");
+    expect(de(atelier)).toBeNull();
+    expect(de(grange)).toBeNull();
+  });
+
+  it("revue B : une publication concurrente d'une suppression n'échappe pas à la révocation", async () => {
+    const a = await compte("pres-i@example.com");
+    expect((await a.client.put("/sandbox/planches/p1").send({ nom: "Villa", modele: dessinSimple(), versionBase: 0, operations: [] })).status).toBe(200);
+    // Planche connue du navigateur à la version 1, retirée du serveur entre-temps : refus nommé, rien n'est publié.
+    expect((await a.client.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
+    const tard = await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, plancheId: "p1", plancheVersion: 1 });
+    expect(tard.status).toBe(409);
+    expect(tard.body.error).toBe("planche_absente");
+    expect((await a.client.get("/sandbox/presentations")).body.presentations).toHaveLength(0);
+    // Version sans Planche nommée : refusée.
+    expect((await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, plancheVersion: 1 })).body.champs).toEqual(["plancheVersion"]);
+    // Suppression et publication lancées ensemble, plusieurs fois : jamais de lien actif vers la Planche retirée.
+    for (let i = 0; i < 6; i++) {
+      const id = `q${i}`;
+      expect((await a.client.put(`/sandbox/planches/${id}`).send({ nom: `Q${i}`, modele: dessinSimple(), versionBase: 0, operations: [] })).status).toBe(200);
+      const [sup, pub] = await Promise.all([
+        a.client.delete(`/sandbox/planches/${id}?version=1`),
+        a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, plancheId: id, plancheVersion: 1 }),
+      ]);
+      expect(sup.status).toBe(204);
+      expect([201, 409]).toContain(pub.status);
+      if (pub.status === 201) expect(await actif(a, pub.body.presentation.jeton as string)).toBe(false);
+      else expect(pub.body.error).toBe("planche_absente");
+    }
+    const actives = (await pool.query<{ n: number }>("SELECT count(*)::int AS n FROM sandbox_presentations WHERE proprietaire_id = $1 AND revoque_le IS NULL", [a.id])).rows[0]!.n;
+    expect(actives).toBe(0);
   });
 });

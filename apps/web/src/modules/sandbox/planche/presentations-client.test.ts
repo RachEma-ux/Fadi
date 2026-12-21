@@ -30,11 +30,25 @@ describe("P.118 bis — liens de présentation d'une Planche", () => {
     repondre(409, { error: "planche_presente" });
     await expect(revoquerPresentationsPlanche("p")).rejects.toEqual(new ErreurPresentation("planche_presente", 409));
   });
-  it("supprimer une Planche : le serveur révoque avec elle ; jamais envoyée, la révocation part d'ici", () => {
+  it("supprimer une Planche : le serveur révoque avec elle ; jamais envoyée, la révocation part d'ici ; succès annoncé après la réponse (revue B)", () => {
     const planche = readFileSync(new URL("./Planche.tsx", import.meta.url), "utf8");
-    const i = planche.indexOf("if (versionServeur > 0) void retirerPlancheServeur(id, versionServeur);");
+    const i = planche.indexOf("const confirmee = versionServeur > 0");
     expect(i).toBeGreaterThan(0);
-    expect(planche.slice(i, i + 400)).toContain("else void revoquerPresentationsPlanche(id)");
-    expect(planche).toContain("publierPresentation(p, echeancePub || null, indexRef.current.courante)");
+    const bloc = planche.slice(i, i + 900);
+    expect(bloc).toContain("? await retirerPlancheServeur(id, versionServeur)");
+    expect(bloc).toContain(": await revoquerPresentationsPlanche(id)");
+    // Le message de succès vient après la réponse attendue, jamais avant ; sinon le message « sans serveur ».
+    expect(bloc.indexOf("planche.sb.supprimee")).toBeGreaterThan(bloc.indexOf("await retirerPlancheServeur"));
+    expect(bloc).toContain('confirmee ? t("planche.sb.supprimee", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom })');
+    expect(planche).not.toContain("void retirerPlancheServeur(id, versionServeur)");
+    expect(planche).toContain("publierPresentation(p, echeancePub || null, plancheId, await synchro.versionConnue(plancheId))");
+  });
+  it("la publication envoie la version connue de la Planche (0 : jamais envoyée)", async () => {
+    repondre(201, { presentation: { jeton: "j" } });
+    await publierPresentation({ nom: "N" } as PublicationPresentation, null, "p-1", 3);
+    expect(JSON.parse(String(appels[0]!.init.body))).toMatchObject({ plancheId: "p-1", plancheVersion: 3 });
+    repondre(201, { presentation: { jeton: "j" } });
+    await publierPresentation({ nom: "N" } as PublicationPresentation, null);
+    expect(JSON.parse(String(appels[1]!.init.body))).not.toHaveProperty("plancheVersion");
   });
 });

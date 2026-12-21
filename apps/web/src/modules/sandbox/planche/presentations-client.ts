@@ -63,9 +63,13 @@ export async function lireLecteurHorsLigne(): Promise<{ script: string; feuille:
 
 export const listerPresentations = (): Promise<{ presentations: readonly PresentationPubliee[]; organisations: number }> => appeler(ADRESSE_PRESENTATIONS);
 
-/** `plancheId` : la Planche d'où part la publication (P.118 bis) ; sa suppression révoque le lien. */
-export const publierPresentation = async (publication: PublicationPresentation, echeance: string | null, plancheId?: string): Promise<PresentationPubliee> =>
-  (await appeler<{ presentation: PresentationPubliee }>(ADRESSE_PRESENTATIONS, { method: "POST", body: JSON.stringify({ publication, echeance, ...(plancheId ? { plancheId } : {}) }) })).presentation;
+/**
+ * `plancheId` : la Planche d'où part la publication (P.118 bis) ; sa suppression révoque le lien. `plancheVersion` : la
+ * version que ce navigateur sait sur le serveur (0 : jamais envoyée) ; si elle y est censée être et n'y est plus, le
+ * serveur refuse (409 planche_absente) au lieu de créer un lien qu'aucune suppression ne révoquerait.
+ */
+export const publierPresentation = async (publication: PublicationPresentation, echeance: string | null, plancheId?: string, plancheVersion = 0): Promise<PresentationPubliee> =>
+  (await appeler<{ presentation: PresentationPubliee }>(ADRESSE_PRESENTATIONS, { method: "POST", body: JSON.stringify({ publication, echeance, ...(plancheId ? { plancheId, plancheVersion } : {}) }) })).presentation;
 
 /** (P.118 bis) Révoque les liens d'une Planche qui n'est pas sur le serveur (supprimée de ce navigateur) ; rend leur nombre. */
 export const revoquerPresentationsPlanche = async (plancheId: string): Promise<number> =>
