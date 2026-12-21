@@ -15,7 +15,6 @@ import {
   empreinteVue,
   FORMATS,
   genererTableau,
-  genererVue,
   grilleTableau,
   niveauxOrdonnes,
   ORIENTATIONS,
@@ -44,7 +43,7 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
-import { CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, genererVueHorsFil, messageGeneration } from "./generation-client";
+import { CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, genererVueHorsFil, messageGeneration } from "./generation-client";
 
 export interface PropsDocuments {
   projectId: string;
@@ -113,9 +112,11 @@ function Telechargements({ href, formats, onProduit }: { href: (f: string) => st
 }
 
 /** Aperçu SVG généré hors du rendu (la façade d'un grand modèle prend une à deux secondes). */
-function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | null; enCours: boolean; erreur: string | null } {
+/** `cle` null : rien à générer (aucune demande, ni « en cours »). */
+function useGeneration<T>(cle: string | null, calcul: () => Promise<T>): { valeur: T | null; enCours: boolean; erreur: string | null } {
   const [etat, setEtat] = useState<{ cle: string; valeur: T | null; erreur: string | null } | null>(null);
   useEffect(() => {
+    if (cle === null) return;
     let annule = false;
     calcul().then(
       (valeur) => !annule && setEtat({ cle, valeur, erreur: null }),
@@ -132,6 +133,7 @@ function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
   // Pendant un nouveau calcul, le résultat précédent reste affiché (marqué « en cours »).
+  if (cle === null) return { valeur: null, enCours: false, erreur: null };
   return { valeur: etat?.valeur ?? null, enCours: etat?.cle !== cle, erreur: etat?.cle === cle ? etat.erreur : null };
 }
 
@@ -333,11 +335,18 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
   const version = useQuery({ queryKey: ["atelier-version", projectId, versionId], queryFn: () => api.getAtelierVersion(projectId, versionId), enabled: !!versionId, retry: false, staleTime: Infinity });
   // Paramètres relus à chaque rendu : la clé sérialisée évite de régénérer la vue de la version pour rien.
   const cleParams = JSON.stringify(p);
+  // Compute B8.2d : la vue de la version est générée par le Worker des documents, sur son propre canal (elle n'écarte
+  // jamais l'aperçu courant) ; une vue par version, la même clé ne recalcule pas ; une panne est dite, rien n'est rejoué.
+  const modeleVersion = version.data?.modele;
+  const empreinteAvant = useMemo(() => (modeleVersion ? empreinteVue(modeleVersion, JSON.parse(cleParams) as ParamsVue) : null), [modeleVersion, cleParams]);
+  const { valeur: avant, enCours, erreur: erreurGeneration } = useGeneration<VueGeneree>(
+    modeleVersion && empreinteAvant ? `${defId}:${versionId}:${empreinteAvant}` : null,
+    () => genererVueHorsFil(modeleVersion!, JSON.parse(cleParams) as ParamsVue, defId, empreinteAvant!, {}, { projetId: projectId, canal: CANAL_COMPARAISON }),
+  );
   const cmp = useMemo(() => {
-    if (!vue || !version.data) return null;
-    const avant = genererVue(version.data.modele, JSON.parse(cleParams) as ParamsVue, defId);
+    if (!vue || !avant || !version.data) return null;
     return svgComparaisonVues(avant, vue, revision, `version « ${version.data.nom} » (r${version.data.revision})`);
-  }, [vue, version.data, cleParams, defId, revision]);
+  }, [vue, avant, version.data, revision]);
   if (!versions.data?.versions.length) return null;
   return (
     <div className="docs-comparaison">
@@ -353,7 +362,9 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
         </select>
       </label>
       {version.isLoading && <p role="status">Chargement de la version…</p>}
-      {cmp && (
+      {enCours && <p role="status" className="docs-generation">Génération de la vue de la version…</p>}
+      {!enCours && erreurGeneration && <p className="docs-erreur" role="alert" data-generation-erreur="comparaison">{erreurGeneration}</p>}
+      {!enCours && cmp && (
         <>
           <p className="docs-meta" data-comparaison-resultat={`${cmp.retirees}:${cmp.ajoutees}`}>
             {cmp.retirees || cmp.ajoutees ? `${cmp.retirees} trait(s) retiré(s) (rouge), ${cmp.ajoutees} ajouté(s) (vert) depuis cette version.` : "Dessin identique à celui de cette version."}

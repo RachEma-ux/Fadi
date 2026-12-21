@@ -8,13 +8,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
-  appliquerLot, composerFeuille, CONTRAT_COMMANDES, empreinteFeuille, empreinteVue, genererVue, importerModeleNatif, paramsDeDefinition, pt, serialisationStable,
+  appliquerLot, composerFeuille, CONTRAT_COMMANDES, empreinteFeuille, empreinteVue, genererVue, importerModeleNatif, m, objetsDeClasse, paramsDeDefinition, pt, serialisationStable,
   type Commande, type JeuNatif, type ModeleAtelier, type ParamsFeuille,
 } from "@parcours/atelier-model";
 import { describe, expect, it, vi } from "vitest";
 import { ErreurHote } from "../../../../lib/calcul/hote-worker";
 import {
-  CANAL_FEUILLE, CANAL_VUE, cleGeneration, creerCalculGeneration, MESSAGE_GENERATION_IMPOSSIBLE, MESSAGE_GENERATION_INDISPONIBLE, MESSAGE_GENERATION_INTERROMPUE, messageGeneration,
+  CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, cleGeneration, creerCalculGeneration, MESSAGE_GENERATION_IMPOSSIBLE, MESSAGE_GENERATION_INDISPONIBLE, MESSAGE_GENERATION_INTERROMPUE, messageGeneration,
 } from "./generation-client";
 import { motifDemandeFeuille, motifDemandeVue, motifReponseFeuille, motifReponseVue, NATURE_FEUILLE, NATURE_VUE } from "./generation-traitements";
 
@@ -139,6 +139,32 @@ describe("B8.2c : génération des documents de l'Atelier hors du fil principal"
     expect(sha(await seconde)).toBe(sha(genererVue(ETAT, paramsVue("v-coupe"), "v-coupe")));
     expect(sha(await sansCanal)).toBe(sha(genererVue(ETAT, paramsVue("v-facade"), "v-facade")));
     expect(crees.filter((w) => w.termine)).toHaveLength(0);
+    calcul.arreter();
+  });
+
+  it("B8.2d : vue d'une version sur son propre canal ; n'écarte pas l'aperçu ; même clé sans recalcul ; autre version la remplace", async () => {
+    // « Version » d'essai : le P.118 après une commande réelle (épaisseur d'un mur du RDC), comme une version enregistrée.
+    const mur = objetsDeClasse(ETAT, "mur", "rdc")[0]!;
+    const version = appliquerLot(ETAT, { requestId: "v", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "v", commands: [{ type: "objet.modifier", params: { id: mur.id, params: { epaisseur: m(0.31) } } }] }).etat;
+    const p = paramsVue("v-plan");
+    const cleVersion = (e: ModeleAtelier) => cleGeneration(NATURE_VUE, PROJET_ID, "v-plan", empreinteVue(e, p), null, {});
+    const demandeVersion = (e: ModeleAtelier) => ({ etat: e, params: p, definitionId: "v-plan", options: {} });
+    expect(empreinteVue(version, p)).not.toBe(empreinteVue(ETAT, p));
+    const { calcul, crees } = avecFaux("reel");
+    const courant = calcul.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE });
+    const premiere = calcul.vue(cleVersion(ETAT), demandeVersion(ETAT), { projetId: PROJET_ID, canal: CANAL_COMPARAISON });
+    const autre = calcul.vue(cleVersion(version), demandeVersion(version), { projetId: PROJET_ID, canal: CANAL_COMPARAISON });
+    // Une autre version sur le canal de comparaison remplace la précédente ; l'aperçu courant n'est pas écarté.
+    const e = await premiere.catch((x: unknown) => x);
+    expect(e instanceof ErreurHote && e.code).toBe("remplacee");
+    expect(sha(await courant)).toBe(sha(genererVue(ETAT, p, "v-plan")));
+    const v = await autre;
+    expect(sha(v)).toBe(sha(genererVue(version, p, "v-plan")));
+    const avant = calcul.diagnostic.calculs;
+    expect(sha(await calcul.vue(cleVersion(version), demandeVersion(version), { projetId: PROJET_ID, canal: CANAL_COMPARAISON }))).toBe(sha(v));
+    expect(calcul.diagnostic.calculs).toBe(avant);
+    expect(crees).toHaveLength(1);
+    expect(crees[0]!.termine).toBe(false);
     calcul.arreter();
   });
 

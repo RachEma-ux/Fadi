@@ -27,6 +27,8 @@ import {
 export const DELAI_GENERATION_MS = 30_000;
 export const CANAL_VUE = "atelier.documents.vue";
 export const CANAL_FEUILLE = "atelier.documents.feuille";
+/** Vue d'une version comparée à l'aperçu courant (B8.2d) : canal propre, elle n'écarte jamais l'aperçu. */
+export const CANAL_COMPARAISON = "atelier.documents.comparaison";
 
 /** Messages d'interface (français source, traduits par le dictionnaire). */
 export const MESSAGE_GENERATION_INTERROMPUE = "Génération du document interrompue : réessayez, elle sera relancée.";
