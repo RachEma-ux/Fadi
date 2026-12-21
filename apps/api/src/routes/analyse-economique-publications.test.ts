@@ -78,7 +78,9 @@ describe("Studio 06 · publications figées (ECO-L08b, DB-3)", () => {
     expect((await b.get(`${chemin}/${publiee.body.id}`)).status).toBe(404);
     expect((await b.post(chemin).send(demande(1))).status).toBe(404);
 
-    const audits = (await pool.query("SELECT target_id, metadata FROM admin.audit_log WHERE action = 'studio06.publication.created'")).rows;
+    // Le journal d'audit n'est pas vidé entre les fichiers de test : seules les lignes de cette étude comptent.
+    const audits = (await pool.query("SELECT target_id, metadata FROM admin.audit_log WHERE action = 'studio06.publication.created' AND target_id = $1",
+      [String(cree.body.id)])).rows;
     expect(audits).toEqual([{ target_id: String(cree.body.id), metadata: expect.objectContaining({ publication: publiee.body.id, revision: 1, empreinte: publiee.body.empreinte }) }]);
     expect(JSON.stringify(audits)).not.toContain("Conclusion de recette");
 
