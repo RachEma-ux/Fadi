@@ -1,9 +1,11 @@
 /** F21.5.3 · même calcul face contre face que la commande de Coordination.
  * Seule une qualification explicite du porteur autorise le contrôle.
  */
-import { type Modele } from "./geometrie-libre.js";
+import { triangulerFace } from "./maillage.js";
+import { distancePointTriangle } from "./references.js";
+import { plusProchesSegments, type Modele } from "./geometrie-libre.js";
 import { scene } from "./outils/selection.js";
-import { collisionsEntreObjets, normaleNewell, type FacePlacee } from "./intersections-extensions.js";
+import { collisionsEntreObjets, MAX_PAIRES_FACES, TOL_TRAVERSEE, normaleNewell, type FacePlacee } from "./intersections-extensions.js";
 import { add, sub, scale, cross, normalize, AXE_Z, type Vec3 } from "./vecteur.js";
 import { bilanFluides, type SectionFluide, type Fluides, type BoutFluide } from "./fluides.js";
 
@@ -48,6 +50,37 @@ function facesFluides(f: Fluides) {
   return { faces, nonEvalues };
 }
 
+// Le noyau ne retient que les traversées franches. Pour les autres couples,
+// mesurer les distances sommet-face et arête-arête, trous compris.
+function surface(face: FacePlacee) {
+  const contours = [face.exterieur, ...face.trous];
+  const points = contours.flat();
+  const axes = (["x","y","z"] as const).map(k => {
+    const valeurs = points.map(p => p[k]);
+    return { min: Math.min(...valeurs), max: Math.max(...valeurs) };
+  });
+  const sommets = points.map(p => [p.x,p.y,p.z] as const);
+  let indices: number[] | undefined;
+  const touche = (autre: typeof sommets) => {
+    indices ??= triangulerFace(face.exterieur, face.trous, face.normale);
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = sommets[indices[i]!]!, b = sommets[indices[i+1]!]!, c = sommets[indices[i+2]!]!;
+      if (autre.some(p => distancePointTriangle(p,a,b,c) <= TOL_TRAVERSEE)) return true;
+    }
+    return false;
+  };
+  const aretes = contours.flatMap(l => l.map((p,i) => [p,l[(i+1)%l.length]!] as const));
+  return { axes, sommets, touche, aretes, face };
+}
+
+type Surface = ReturnType<typeof surface>;
+function contact(a: Surface, b: Surface) {
+  if (a.axes.some(({ min,max },i) => min > b.axes[i]!.max + TOL_TRAVERSEE || max < b.axes[i]!.min - TOL_TRAVERSEE)) return false;
+  if (a.touche(b.sommets) || b.touche(a.sommets)) return true;
+  return a.aretes.some(([p,q]) => b.aretes.some(([r,s]) =>
+    (plusProchesSegments(p,q,r,s)?.d ?? Infinity) <= TOL_TRAVERSEE));
+}
+
 export function coordinationFluides(m: Modele, porteurs: ReadonlySet<string>) {
   const f = m.annotations?.fluides;
   if (!f || !porteurs.size) return null;
@@ -61,7 +94,36 @@ export function coordinationFluides(m: Modele, porteurs: ReadonlySet<string>) {
   if (conduits.size === faces.length) return null;
   const r = collisionsEntreObjets(faces, x => conduits.has(x) ? "conduit/" + x.chemin[0]! : null,
     x => conduits.has(x) ? null : x.chemin.find(id => porteurs.has(id)) ?? null);
-  return { traversees: r.collisions.map(c => ({conduit:c.a.slice("conduit/".length),porteur:c.b})), nonEvalues, tronque:r.tronque };
+  const traversees = r.collisions.map(c => ({conduit:c.a.slice("conduit/".length),porteur:c.b}));
+  const contacts: typeof traversees = [];
+  const connus = new Set(traversees.map(t => JSON.stringify([t.conduit,t.porteur])));
+  const incomplets = [...nonEvalues];
+  const absents = new Set(incomplets);
+  let paires = 0, tronque = r.tronque;
+  // Même balayage en x que le noyau pour ne pas épuiser le budget sur des objets distants.
+  const surfaces = tronque ? [] : faces.map(surface).sort((a,b) => a.axes[0]!.min - b.axes[0]!.min);
+  const actifs = { conduits: [] as Surface[], porteurs: [] as Surface[] };
+  parcours: for (const a of surfaces) {
+    const fluide = conduits.has(a.face);
+    const autres = fluide ? "porteurs" : "conduits";
+    actifs[autres] = actifs[autres].filter(b => b.axes[0]!.max >= a.axes[0]!.min - TOL_TRAVERSEE);
+    actifs[fluide ? "conduits" : "porteurs"].push(a);
+    for (const b of actifs[autres]) {
+      if (++paires > MAX_PAIRES_FACES) {
+        tronque = true;
+        break parcours;
+      }
+      const conduit = (fluide ? a : b).face.chemin[0]!;
+      const porteur = (fluide ? b : a).face.chemin.find(id => porteurs.has(id))!;
+      const cle = JSON.stringify([conduit,porteur]);
+      if (connus.has(cle) || !contact(a,b)) continue;
+      connus.add(cle);
+      contacts.push({ conduit, porteur });
+      absents.add(conduit);
+    }
+  }
+  return { traversees, contacts, incomplets, nonEvalues:[...absents], tronque };
+
 }
 
 /** Seuls les composants explicitement déclarés porteurs sont retenus.
@@ -81,7 +143,7 @@ type Controle =
   | { genre: "port-libre"; bout: BoutFluide }
   | { genre: "sections-differentes" | "section-inconnue"; bout: BoutFluide; sections: SectionFluide[] }
   | { genre: "contre-pente" | "pente-inconnue" | "geometrie-incomplete"; conduit: string }
-  | { genre: "traversee"; conduit: string; porteur: string }
+  | { genre: "traversee" | "contact-ambigu"; conduit: string; porteur: string }
   | { genre: "coordination-absente" | "coordination-tronquee" };
 
 function dimensionsConnues(s: SectionFluide) {
@@ -108,22 +170,21 @@ export function controleFluides(m: Modele) {
     }
     if (ecoulement.has(c.reseau) && c.pente === null) constats.push({ genre: "pente-inconnue", conduit: c.id });
   }
-  const ecarts = new Set<string>();
   for (const constat of bilan.constats) {
     if (constat.genre === "port-libre") constats.push({ genre: constat.genre, bout: constat });
     else if (constat.genre === "sections-differentes") {
       const id = cle(constat.bout);
-      ecarts.add(id);
       constats.push({ ...constat, sections: raccords.get(id)!.sections.filter(dimensionsConnues) });
     } else constats.push(constat);
   }
-  for (const [id, { bout, sections }] of raccords) {
-    if (!ecarts.has(id) && (sections.length < 2 || !sections.every(dimensionsConnues))) {
+  for (const { bout, sections } of raccords.values()) {
+    if (sections.length < 2 || !sections.every(dimensionsConnues)) {
       constats.push({ genre: "section-inconnue", bout, sections });
     }
   }
   if (!coordination && f.conduits.length) constats.push({ genre: "coordination-absente" });
   if (coordination?.tronque) constats.push({ genre: "coordination-tronquee" });
-  for (const conduit of coordination?.nonEvalues ?? []) constats.push({ genre: "geometrie-incomplete", conduit });
+  for (const c of coordination?.contacts ?? []) constats.push({ genre: "contact-ambigu", ...c });
+  for (const conduit of coordination?.incomplets ?? []) constats.push({ genre: "geometrie-incomplete", conduit });
   return constats;
 }

@@ -69,3 +69,40 @@ it("distingue pente nulle, absente, montante et réseau sans écoulement, sans �
     }
   }
 });
+
+it.each([1.05, 1.0499999, 1.0500001])("signale une seule ambiguïté de contact à z=%s", z => {
+  const {m,id} = essai(z);
+  const d = m.definitions[m.racine.occurrences[id]!.definition]!;
+  const porteur = {...d, proprietesIfc:[{nom:"Essai", proprietes:[
+    {nom:"LoadBearing",genre:"booleen" as const,valeur:true},
+  ]}]};
+  const etude = {...m, definitions:{...m.definitions,[d.id]:porteur}};
+  const paire = {conduit:"c",porteur:id};
+  expect(coordinationFluides(etude,porteursDeclares(etude))).toMatchObject({
+    traversees:[], contacts:[paire], nonEvalues:["c"], tronque:false,
+  });
+  expect(controleFluides(etude).filter(c => "conduit" in c)).toEqual([{genre:"contact-ambigu",...paire}]);
+});
+
+it("ne double pas une traversée franche et respecte les distances hors tolérance", () => {
+  for (const z of [1.04999,1.05001]) {
+    const {m,id} = essai(z);
+    expect(coordinationFluides(m,new Set([id]))).toMatchObject({
+      traversees:z < 1.05 ? [{conduit:"c",porteur:id}] : [], contacts:[], nonEvalues:[],
+    });
+  }
+});
+
+it("distingue le contact latéral d'un simple recouvrement des boîtes en diagonale", () => {
+  const {m,id} = essai(0.5);
+  const f = m.annotations!.fluides!, e = f.equipements[0]!;
+  for (const decalage of [0.05 * Math.SQRT2, 0.3]) {
+    // La droite y = x + 1 + décalage longe le sommet (0,1) du cube.
+    const ports = e.ports.map(p => ({...p, y:p.x + 1 + decalage}));
+    const fluides = {...f, equipements:[{...e,ports}]};
+    const modele = {...m, annotations:{...m.annotations!,fluides}};
+    expect(coordinationFluides(modele,new Set([id]))).toMatchObject({
+      traversees:[], contacts:decalage === 0.3 ? [] : [{conduit:"c",porteur:id}],
+    });
+  }
+});

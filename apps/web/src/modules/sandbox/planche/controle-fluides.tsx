@@ -8,9 +8,9 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 
 const nombre = (n: number) => n.toLocaleString(LANGUE_INTERFACE, { maximumSignificantDigits: 15 });
 function section(s: SectionFluide) {
-  if (s.forme === "tuyau" && s.diametre !== null) return t("planche.fluides.tuyau") + " Ø " + nombre(s.diametre) + " mm";
+  if (s.forme === "tuyau" && s.diametre !== null) return t("planche.fluides.controle.diametre") + " " + nombre(s.diametre) + " mm";
   if (s.forme === "gaine" && s.largeur !== null && s.hauteur !== null)
-    return t("planche.fluides.gaine") + " " + nombre(s.largeur) + " × " + nombre(s.hauteur) + " mm";
+    return t("planche.fluides.controle.gaine", { largeur: nombre(s.largeur), hauteur: nombre(s.hauteur) });
   return t("planche.fluides.sansSection");
 }
 
@@ -62,7 +62,8 @@ export function ControleFluides({ modele, demande, cadrer }: {
         points = traceConduit(f, conduit).chemin;
         details.push(f.reseaux.find(x => x.id === conduit.reseau)!.nom, c.conduit);
         if (c.genre === "pente-inconnue") details.unshift(t("planche.fluides.controle.pente"));
-        if (c.genre === "traversee") details.push(c.porteur);
+        if (c.genre === "contact-ambigu") details.unshift(t("planche.fluides.controle.contact"));
+        if ("porteur" in c) details.push(c.porteur);
         if (c.genre === "contre-pente" && conduit.pente !== null) details.push("+" + nombre(conduit.pente) + " %");
       }
       if (c.genre === "coordination-absente") details.push(t("planche.fluides.controle.traversee"));
@@ -72,6 +73,7 @@ export function ControleFluides({ modele, demande, cadrer }: {
         "section-inconnue": "planche.fluides.controle.absente",
         "pente-inconnue": "planche.fluides.controle.penteAbsente",
         "contre-pente": "planche.fluides.controle.pente",
+        "contact-ambigu": "planche.fluides.controle.traversee",
         traversee: "planche.fluides.controle.traversee",
         "coordination-absente": "planche.fluides.controle.coordination",
         "coordination-tronquee": "planche.fluides.controle.tronque",
@@ -84,7 +86,7 @@ export function ControleFluides({ modele, demande, cadrer }: {
             {t("planche.fluides.controle.voir")}
           </button>}
         </div>
-        {details.length > 0 && <p>{details.join(" · ")}</p>}
+        {details.map((detail, j) => <p key={j}>{detail}</p>)}
       </article>;
     })}
   </section>;
