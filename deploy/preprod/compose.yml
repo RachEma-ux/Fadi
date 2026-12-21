@@ -230,6 +230,10 @@ services:
     mem_limit: 1g
     cpus: 1
     logging: *logging
+    # Aucun serveur HTTP : la sonde de l'image vise l'API (localhost:3001/health) et le marquerait « unhealthy » à tort ;
+    # l'état du conteneur (en cours, terminé et son code de sortie) fait foi.
+    healthcheck:
+      disable: true
 
   # Fond mondial à la demande (TER-09) : seul service du terrain qui lit les sources distantes, par plages HTTP, vers les
   # seules adresses des fiches livrées « distant » (liste fermée, aucune redirection, budget borné) ; écrit seulement le
@@ -296,6 +300,10 @@ services:
     mem_limit: 3g
     cpus: 2
     logging: *logging
+    # Aucun serveur HTTP : la sonde de l'image vise l'API (localhost:3001/health) et le marquerait « unhealthy » à tort ;
+    # l'état du conteneur (en cours, terminé et son code de sortie) fait foi.
+    healthcheck:
+      disable: true
 
 volumes:
   fadi-preprod-db:
