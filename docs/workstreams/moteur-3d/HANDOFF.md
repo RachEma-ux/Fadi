@@ -14,7 +14,7 @@ Mis à jour : 2026-12-21 (UTC).
 ## Checkpoint GDE-L05 · exports du diagramme (21.12.2026)
 
 - Base GDE `4b94e4c7`. Fichiers partagés en commits séparés : `index.ts` du modèle, migration 0078 et `schema-ecart.test.ts`, `diagrammes.ts` et `consultation.ts` (extractions), `index.ts` des routes, `en.json`, `ci.yml`.
-- Rejouer T07 depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs` ; T04 sur base jetable migrée jusqu'à 0078 : `FADI_RECETTE_JETABLE=oui DATABASE_URL=postgres://…@127.0.0.1/gde_l02_synthetique npx tsx apps/api/src/routes/geodata/geodata-gde-exports-postgis.mjs`.
+- Rejouer T07 depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs` ; T04 = suite DB-3 `apps/api/src/routes/geodata-diagrammes-exports.test.ts` (scénarios dans `geodata-diagrammes-exports.scenarios.ts`), jouée par le job API DB-3 de la CI.
 - Prochaine action : gabarits L04 branchés sur `composerPlanDiagramme` quand L04 sera intégré. [Fiche](GDE-L05-EXPORTS.md)
 
 ## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)

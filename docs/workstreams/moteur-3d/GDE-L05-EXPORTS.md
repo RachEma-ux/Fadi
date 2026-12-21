@@ -52,7 +52,7 @@ passeront ensuite par le même plan composé pur.
 - Modèle : `export-diagramme.test.ts` (10 tests : SVG relu par un analyseur XML strict, ordre des groupes, calque seul,
   aucune image, PDF xref et flux, DXF par paires, égalité de projection avec `diagrammeZone`, emprise de vue).
 - Web : `raccourcis.test.ts` (Alt+N seulement diagramme ouvert, 23 lettres Alt uniques), tests GeoData et i18n.
-- **T04** `apps/api/src/routes/geodata/geodata-gde-exports-postgis.mjs` (base jetable, garde `FADI_RECETTE_JETABLE`) :
+- **T04** `apps/api/src/routes/geodata-diagrammes-exports.scenarios.ts` (suite DB-3 `geodata-diagrammes-exports.test.ts`, CI) :
   format inconnu, calque non visible, révision d'autrui, SVG autorisé et relu, remise identique, autre compte 404, calque
   seul, PDF, DXF, version publiée avec export refusé (refus motivé à la demande, calque autorisé seul exporté), vrai retrait
   d'une source (409 `relancer` à la remise, 409 indisponible à la demande), zone révisée (409 indisponible).
