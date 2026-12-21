@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   selectionDuContexteStudio05,
   type ContexteSiteStudio05,
   type RevisionEtude,
   type SelectionContexteStudio05,
+  type CarteRecit,
+  type EntreeRecit,
 } from "@parcours/domain-model";
 import { useAuth } from "../../../lib/auth-context";
 import { ColorgramEtude } from "./ColorgramEtude";
@@ -21,6 +23,10 @@ import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
 import { SituationEtude } from "./SituationEtude";
+import { RecitEtude } from "./RecitEtude";
+import { relireRecit, vueCouranteRecit } from "./recit-raccord";
+
+const relireSituationRecit = relireRecit();
 import {
   configurationTravailEtude,
   declarationQualifiee,
@@ -143,9 +149,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     modifie: boolean;
     indisponible: boolean;
   }>({ selection: null, lu: null, modifie: false, indisponible: false });
-  const [recit, setRecit] = useState<
-    { titre: string; mode: string; vue: string }[]
-  >([]);
+  const [recit, setRecit] = useState<EntreeRecit[]>([]);
+  // Le lecteur du Récit montre le mode et la vue de chaque carte, puis rétablit ceux de l'étude à la fermeture.
+  const vueAvantRecit = useRef<{ mode: string; vue: string } | null>(null);
   const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
   const [palette, setPalette] = useState(() => nouvelleSessionPalette(couleursInitialesPresentation, 0));
   const [importation, setImportation] = useState<ImportEtude | null>(null),
@@ -159,6 +165,17 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
   const requeteExport = useRef<AbortController | null>(null);
+  const presenterRecit = useCallback((carte: CarteRecit | null) => {
+    if (carte) {
+      vueAvantRecit.current ??= { mode, vue };
+      setMode(carte.mode);
+      setVue(carte.vue);
+    } else if (vueAvantRecit.current) {
+      setMode(vueAvantRecit.current.mode);
+      setVue(vueAvantRecit.current.vue);
+      vueAvantRecit.current = null;
+    }
+  }, [mode, vue]);
   const brouillon: BrouillonEtude = {
     ...reprise,
     schema: "studio05-brouillon/1",
@@ -591,21 +608,13 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               />
             )}
             recit={(
-              <>
-                {recit.length === 0 && <p>{P.commencerRecit}</p>}
-                <ol>
-                  {recit.map((c, i) => (
-                    <li key={i}>
-                      {c.titre}{" / "}{c.mode}{" / "}{c.vue}{" "}
-                      <button type="button" onClick={() => setRecit(cartes => cartes.filter((_, j) => i !== j))}>
-                        {M.retirer}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-                <button type="button" disabled>{P.ajouterVue}</button>{" "}
-                <Link to={adresseAnalyse("analyser")}>{P.choisirAnalyse}</Link>
-              </>
+              <RecitEtude
+                recit={recit}
+                modifier={setRecit}
+                vueCourante={vueCouranteRecit(contexte.selection, contexte.indisponible, mode, vue)}
+                relire={relireSituationRecit}
+                presenter={presenterRecit}
+              />
             )}
           />
         )}

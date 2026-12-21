@@ -4,6 +4,7 @@ import type { MotifDiagrammeIndisponible } from "../../geodata/public/diagramme"
 
 export const MESSAGES_RECIT = {
   titre: "Récit",
+  titreSituation: "Situation de la zone d’étude",
   compteVide: "0 carte sur 24",
   compteUne: "{0} carte sur 24",
   comptePlusieurs: "{0} cartes sur 24",
@@ -29,7 +30,7 @@ export const MESSAGES_RECIT = {
   reference: "Référence",
   figesNote: "Mode, vue et référence viennent de la vue enregistrée. Pour en changer, ajoutez une nouvelle carte.",
   enregistrer: "Enregistrer",
-  annuler: "Annuler",
+  annuler: "Annuler la saisie",
   fermer: "Fermer",
   lecteur: "Récit, carte {0} sur {1}",
   precedent: "Précédent",

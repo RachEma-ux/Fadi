@@ -15,7 +15,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 // Témoin synthétique : une zone carrée construite par une fonction, aucune coordonnée réelle.
 const anneau = (x0, y0, d) => [[x0, y0], [x0 + d, y0], [x0 + d, y0 + d], [x0, y0 + d], [x0, y0]];
 const ZONE = {
-  id: "z-recette", nature: "zone", nom: "Zone de recette", texte: "", provenance: "dessin", revision: 2,
+  id: "z-recette", nature: "zone", etat: "active", crs: "EPSG:4326", nom: "Zone de recette", texte: "", provenance: "dessin", revision: 2,
   geometrieReparee: false, geometrie: { type: "Polygon", coordinates: [anneau(0.1, 0.1, 0.01)] },
   aireM2: 1234567, avertissement: "", creeLe: "2026-12-18T09:00:00.000Z",
 };
@@ -112,7 +112,7 @@ const EN = {
   exporter: "Export draft as JSON", remplacer: "Replace draft",
   vide: "Start with a view.", compte: (n) => `${n} ${n === 1 ? "card" : "cards"} of 24`,
   ajouter: "Add view to story", lire: "Play story", importee: "Imported card, no saved reference",
-  texteAuteur: "Author’s text", modifier: "Edit", monter: "Move up", descendre: "Move down", retirer: "Remove",
+  texteAuteur: "Author’s text", modifier: "Modify", monter: "Move up", descendre: "Move down", retirer: "Remove",
   titre: "Title", enregistrer: "Save", fermer: "Close", precedent: "Previous", suivant: "Next",
   lecteurPrefixe: "^Story, card ", lecteurTitre: (n, total) => `Story, card ${n} of ${total}`,
   auto: "Autoplay, 5 s per card", autoCoupee: "Autoplay off: your system asks to reduce motion.", indispo: "Card unavailable",
