@@ -355,9 +355,12 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
      délai de 20 s.
 - **Relecture (21.12.2026)**, favorable : un Worker recréé par l'hôte (après une panne non comptée) est toujours neuf,
   jamais celui déjà arrêté ; un essai vérifie aussi les progressions en exécution directe.
-- **Suivi (existait avant B8.3)** : `dernierImport`, qui sert à affiner le débit après la pose (`noterPose`), est une
-  variable de module. Deux imports simultanés peuvent donc se l'écraser, et le débit gardé viendrait du dernier fini.
-  Le corriger demanderait de rendre la mesure avec l'issue de l'import, et de faire passer `Planche.tsx` à ce contrat.
+- **B8.3d (visé le 21.12.2026, fait)** : `dernierImport`, variable de module qui servait à affiner le débit après la
+  pose, est retirée. Chaque issue « fini » ou « fini-scene » rend sa propre mesure (`mesure` : triangles et durée de
+  construction, au moins mille triangles), et `Planche.tsx` la passe à `noterPose(issue.mesure, msPose)`. Deux imports
+  simultanés ne s'écrasent plus : témoin `import-hors-fil.test.ts`, rouge avant (débit de 10 000 au lieu de 2 000),
+  vert après. Un aperçu d'allègement déjà calculé n'a pas de mesure et ne touche plus au débit (il pouvait reprendre la
+  mesure d'un import antérieur). Caractérisation des neuf imports inchangée.
 - **Hors lot** : la lecture STEP côté serveur (`sandbox-step.worker.ts`) reste en `worker_threads` ; les noyaux OCCT
   suivent OCCT-1/2.
 

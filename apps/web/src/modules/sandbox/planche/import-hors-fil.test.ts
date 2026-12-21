@@ -4,7 +4,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUDGET_IMPORT_S, borneImport, hoteImport, lancerImport, lireDebit } from "./import-hors-fil";
+import { BUDGET_IMPORT_S, borneImport, hoteImport, lancerImport, lireDebit, noterPose } from "./import-hors-fil";
 import { NATURE_ETALONNER, NATURE_IMPORTER, NATURE_REFERENCE, type ReponseImport } from "./import-traitements";
 
 /** Demande reçue par le travailleur (protocole commun, B8.3). */
@@ -57,6 +57,27 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
     expect(await x.issue).toMatchObject({ genre: "fini", triangles: 10 });
     expect(etats).toEqual(["etalonnage", "lecture", "insertion", "insertion"]);
     expect(w.arrete).toBe(true);
+  });
+  it("deux imports simultanés : la pose de l'un affine le débit avec sa propre mesure (B8.3d)", async () => {
+    memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({ trianglesParSeconde: 5000, mesure: "2026-12-21T00:00:00.000Z" }));
+    const wa = new Faux(), wb = new Faux();
+    const a = lancerImport(demande, () => {}, env(wa));
+    const b = lancerImport(demande, () => {}, env(wb));
+    await tour();
+    wa.progresser({ etape: "lu", total: 2000 });
+    wa.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 1000 });
+    const ia = await a.issue;
+    wb.progresser({ etape: "lu", total: 4000 });
+    wb.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 400 });
+    const ib = await b.issue;
+    // Seul A est posé : le débit gardé est le sien (2 000 triangles en 1 s), jamais celui de B fini après lui.
+    if (ia.genre !== "fini" || ib.genre !== "fini") throw new Error("imports non finis");
+    expect([ia.mesure, ib.mesure]).toEqual([{ triangles: 2000, ms: 1000 }, { triangles: 4000, ms: 400 }]);
+    noterPose(ia.mesure, 0);
+    expect(lireDebit()?.trianglesParSeconde).toBe(2000);
+    // Sous mille triangles (ou sans durée) : aucune mesure, le débit gardé ne bouge pas.
+    noterPose(undefined, 5);
+    expect(lireDebit()?.trianglesParSeconde).toBe(2000);
   });
   it("Annuler arrête le travailleur ; trop gros et erreur rendus tels quels", async () => {
     memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({ trianglesParSeconde: 100, mesure: "2026-11-27T10:00:00Z" }));

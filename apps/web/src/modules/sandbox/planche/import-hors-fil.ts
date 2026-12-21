@@ -106,9 +106,15 @@ function ecrireDebit(trianglesParSeconde: number): void {
 /** Borne en triangles pour un débit : budget × débit, arrondie au millier inférieur. */
 export const borneImport = (trianglesParSeconde: number): number => Math.max(1000, Math.floor((trianglesParSeconde * BUDGET_IMPORT_S) / 1000) * 1000);
 
+/** Mesure de la construction d'un import, rendue avec son issue ; la pose l'achève par `noterPose` (B8.3d). */
+export interface MesureImport {
+  readonly triangles: number;
+  readonly ms: number;
+}
+
 export type IssueImport =
-  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly triangles: number }
-  | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly triangles: number; readonly bilan?: BilanAllegement }
+  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly triangles: number; readonly mesure?: MesureImport }
+  | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly triangles: number; readonly bilan?: BilanAllegement; readonly mesure?: MesureImport }
   | { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number }
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
   | { readonly genre: "erreur"; readonly message: string }
@@ -127,7 +133,11 @@ export interface ImportEnCours {
   readonly annuler: () => void;
 }
 
-/** Lance un import ; `pose` (fil principal) est mesurée par l'appelant et rapportée par `noterPose` pour affiner le débit. */
+/**
+ * Lance un import ; la construction est mesurée et rendue avec l'issue (`mesure`), la pose (fil principal) est mesurée
+ * par l'appelant et rapportée par `noterPose(issue.mesure, ms)` pour affiner le débit. Aucune mesure n'est gardée au
+ * niveau du module : deux imports simultanés ne se l'écrasent pas (B8.3d).
+ */
 export function lancerImport(
   demande: { readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string }
     | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly alleger?: OptionsAllegement }
@@ -163,15 +173,15 @@ export function lancerImport(
       const m = await hote.demander<ReponseImporter>(NATURE_IMPORTER, { ...demande, borne }, o);
       if (m.genre !== "fini") return m.genre === "erreur" ? { genre: "erreur", message: m.message } : { genre: "trop-gros", triangles: m.triangles, borne: m.borne };
       // Débit réel de la construction (la pose en ajoute autant environ : compté par `noterPose`).
-      if (total >= 1000 && m.ms > 0) dernierImport = { triangles: total, ms: m.ms };
-      return { genre: "fini", contenus: m.contenus, ignores: m.ignores, echelle: m.echelle, triangles: total };
+      const mesure = mesureDe(total, m.ms);
+      return { genre: "fini", contenus: m.contenus, ignores: m.ignores, echelle: m.echelle, triangles: total, ...(mesure ? { mesure } : {}) };
     }
     if (demande.genre === "scene") {
       const { genre: _g, ...scene } = demande;
       const m = await hote.demander<ReponseScene>(NATURE_SCENE, { ...scene, borne }, o);
       if (m.genre !== "fini-scene") return m.genre === "erreur" ? { genre: "erreur", message: m.message } : { genre: "trop-gros", triangles: m.triangles, borne: m.borne };
-      if (total >= 1000 && m.ms > 0) dernierImport = { triangles: total, ms: m.ms };
-      return { genre: "fini-scene", scene: m.scene, echelle: m.echelle, triangles: total, ...(m.bilan ? { bilan: m.bilan } : {}) };
+      const mesure = mesureDe(total, m.ms);
+      return { genre: "fini-scene", scene: m.scene, echelle: m.echelle, triangles: total, ...(m.bilan ? { bilan: m.bilan } : {}), ...(mesure ? { mesure } : {}) };
     }
     const m = await hote.demander<ReponseReference>(NATURE_REFERENCE, { lecture: demande.lecture, borne }, o);
     if (m.genre !== "fini-reference") return m.genre === "erreur" ? { genre: "erreur", message: m.message } : { genre: "trop-gros", triangles: m.triangles, borne: m.borne };
@@ -198,13 +208,13 @@ export function preparerReferenceFabricant(lecture: LectureScene, suivre: (e: Et
   return lancerImport({ genre: "reference", lecture }, suivre);
 }
 
-let dernierImport: { triangles: number; ms: number } | null = null;
+/** Mesure retenue pour affiner le débit : au moins mille triangles et une durée positive. */
+const mesureDe = (triangles: number, ms: number): MesureImport | null => (triangles >= 1000 && ms > 0 ? { triangles, ms } : null);
 
-/** Après la pose d'un import d'au moins 1 000 triangles : le débit gardé devient celui de cet import réel (construction + pose). */
-export function noterPose(msPose: number): void {
-  if (!dernierImport) return;
-  ecrireDebit((dernierImport.triangles / (dernierImport.ms + msPose)) * 1000);
-  dernierImport = null;
+/** Affine le débit avec la mesure de l'import posé (construction + pose) ; sans mesure, rien n'est écrit. */
+export function noterPose(mesure: MesureImport | undefined, msPose: number): void {
+  if (!mesure) return;
+  ecrireDebit((mesure.triangles / (mesure.ms + msPose)) * 1000);
 }
 
 export type IssueLectureFbx =

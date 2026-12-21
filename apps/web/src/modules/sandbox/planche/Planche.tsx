@@ -4407,7 +4407,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (issue.genre !== "fini") return;
           const t0 = performance.now();
           const r = poserImport(histRef.current.present.modele, issue.contenus, issue.ignores, issue.echelle, { format, fichier: fichier.name });
-          noterPose(performance.now() - t0);
+          noterPose(issue.mesure, performance.now() - t0);
           poserHistorique(enregistrer(histRef.current, r.modele, t("planche.sb.import.operation", { format: format.toUpperCase() }), false));
           rafraichir();
           const echelle = issue.echelle;
@@ -12405,7 +12405,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (issue.genre !== "fini-scene") return;
       const t0 = performance.now();
       const r = poserScene(histRef.current.present.modele, issue.scene, echelle, { format: lu.format, fichier: lu.nom });
-      noterPose(performance.now() - t0);
+      // Aperçu déjà calculé (allègement) : aucune mesure de construction, le débit gardé ne bouge pas.
+      noterPose("mesure" in issue ? issue.mesure : undefined, performance.now() - t0);
       poserHistorique(enregistrer(histRef.current, r.modele, t("planche.fabricant.import.nom", { format: lu.format.toUpperCase() }), false));
       rafraichir();
       setErreurFabricant(null);
