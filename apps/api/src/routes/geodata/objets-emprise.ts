@@ -1,0 +1,77 @@
+/**
+ * F09.9 · Objets exacts d'une couche dans une emprise (lecture seule).
+ *
+ * `GET /couches/:id/objets-emprise?version=<id>&bbox=ouest,sud,est,nord` rend les objets de la couche qui recoupent
+ * l'emprise WGS 84, avec leur géométrie exacte (GeoJSON, sept décimales, ni découpée ni simplifiée), et la provenance
+ * de la version (source, licence, attribution). La Planche s'en sert pour poser le contexte autour de l'Emplacement.
+ * Aucun contexte de projet : la route est celle de l'espace du compte, comme toute la consultation GeoData.
+ *
+ * Contrôles : couche consultable de l'espace, version publiée attendue (la version consultable de la couche), droits
+ * « consultation » et « export » (les objets sont recopiés hors de GeoData). Une couche absente, d'un tiers, d'une
+ * autre version ou sans ces droits rend la même réponse 404 : son existence n'est pas révélée.
+ *
+ * Rien n'est tronqué en silence : l'emprise est bornée (`COTE_MAX_DEGRES`) et, au-delà de `OBJETS_MAX_EMPRISE` objets,
+ * la réponse est 413 sans aucun objet. Une couche matricielle n'a pas d'objet : 422. Aucune écriture.
+ */
+import { Router } from "express";
+import { z } from "zod";
+import { lireDroits, verifierUsage } from "@parcours/geodata-model";
+import { erreur, espacePersonnel, introuvable, requete } from "../../lib/geodata/acces.js";
+import { coucheConsultable } from "./consultation.js";
+
+export const objetsEmpriseRouter = Router();
+
+/** Borne des objets d'une lecture (celle du fond de diagramme et de l'export). */
+export const OBJETS_MAX_EMPRISE = 5000;
+/** Côté maximal de l'emprise, en degrés (≈ 2 km en latitude ; tenue de la lecture, pas une règle métier). */
+export const COTE_MAX_DEGRES = 0.02;
+
+const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
+const demande = z.strictObject({
+  version: identifiant,
+  bbox: z.string().max(120).transform((s) => s.split(",").map((v) => (v.trim() === "" ? Number.NaN : Number(v)))).pipe(
+    z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])),
+});
+
+/** Emprise WGS 84 valide et bornée, sinon `null`. Pur, testé à part. */
+export function lireEmprise(b: readonly [number, number, number, number]): readonly [number, number, number, number] | null {
+  const [ouest, sud, est, nord] = b;
+  if (!(ouest >= -180 && est <= 180 && sud >= -90 && nord <= 90 && ouest < est && sud < nord)) return null;
+  if (est - ouest > COTE_MAX_DEGRES || nord - sud > COTE_MAX_DEGRES) return null;
+  return b;
+}
+
+objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
+  const coucheId = identifiant.safeParse(req.params["id"]);
+  const d = demande.safeParse(req.query);
+  const emprise = d.success ? lireEmprise(d.data.bbox) : null;
+  if (!coucheId.success || !d.success || !emprise) {
+    return erreur(res, 400, "invalid_input", `Version et emprise (ouest,sud,est,nord en WGS 84, côté ≤ ${COTE_MAX_DEGRES}°) attendues.`, { champs: ["version", "bbox"] });
+  }
+  const espaceId = (await espacePersonnel(req.user!.id)).id;
+  const c = await coucheConsultable(espaceId, coucheId.data);
+  const droits = c ? lireDroits(c["droits"]) : null;
+  if (!c || c["version_id"] !== d.data.version || !droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "export").ok) return introuvable(res);
+  if (c["raster"] !== null && c["raster"] !== undefined) return erreur(res, 422, "raster", "Couche matricielle : aucun objet à lire.");
+  const [ouest, sud, est, nord] = emprise;
+  const objets = await requete<{ code: string; nom: string | null; g: string | null }>(
+    `SELECT code, nom, ST_AsGeoJSON(geom, 7) AS g FROM geodata_objets
+      WHERE couche_id = $1 AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
+        AND ST_Intersects(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)) AND NOT ST_IsEmpty(geom)
+      ORDER BY code LIMIT $6`,
+    [coucheId.data, ouest, sud, est, nord, OBJETS_MAX_EMPRISE + 1]);
+  if (objets.length > OBJETS_MAX_EMPRISE) return erreur(res, 413, "volume", `Plus de ${OBJETS_MAX_EMPRISE} objets dans l'emprise : réduisez-la.`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({
+    coucheId: coucheId.data,
+    versionId: d.data.version,
+    titre: c["couche_titre"] ?? null,
+    source: c["source_titre"] ?? null,
+    producteur: c["producteur"] ?? null,
+    libelle: c["libelle"] ?? null,
+    licence: c["licence"] ?? null,
+    attribution: c["attribution"] ?? null,
+    emprise,
+    objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), nom: o.nom ?? null, geometrie: JSON.parse(o.g) as unknown }] : [])),
+  });
+});
