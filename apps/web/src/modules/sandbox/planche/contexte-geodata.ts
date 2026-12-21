@@ -1,0 +1,84 @@
+/**
+ * Contexte du site depuis l'emplacement (F09.9, voirie seule) : lecture des couches publiées par GeoData, sur la session
+ * du compte, sans import du module GeoData (adresses écrites en toutes lettres) et sans rien y modifier.
+ * - `GET /geodata/api/catalogue` : couches consultables ; seules les couches linéaires vectorielles qui recoupent
+ *   l'emprise et autorisent consultation et export sont proposées (rien n'est désigné d'office) ;
+ * - `GET /geodata/api/couches/:id/objets-emprise` : objets exacts de la couche dans l'emprise, avec leur provenance.
+ */
+import type { ContexteLu, EmpriseWgs84, ObjetContexteLu } from "@parcours/sandbox-planche-model";
+import { appel } from "./terrain-geodata";
+
+export const ADRESSE_GEODATA = "/geodata/api";
+/** Pages du catalogue lues au plus (200 couches chacune) : au-delà, la liste le dit (`complete: false`). */
+const PAGES_MAX = 5;
+
+export interface CoucheContexte {
+  readonly coucheId: string;
+  readonly versionId: string;
+  readonly titre: string;
+  readonly source: string | null;
+  readonly libelle: string | null;
+  readonly licence: string | null;
+  readonly attribution: string | null;
+}
+
+const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
+const objet = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {});
+
+/** Emprise [ouest, sud, est, nord] d'une géométrie GeoJSON (sommets de tous ses anneaux), sinon `null`. */
+export function empriseGeoJson(g: unknown): EmpriseWgs84 | null {
+  const pts: [number, number][] = [];
+  const parcourir = (c: unknown): void => {
+    if (!Array.isArray(c)) return;
+    if (typeof c[0] === "number" && typeof c[1] === "number") { pts.push([c[0], c[1]]); return; }
+    for (const x of c) parcourir(x);
+  };
+  parcourir(objet(g)["coordinates"]);
+  if (pts.length === 0 || pts.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) return null;
+  return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
+}
+
+const recoupe = (a: EmpriseWgs84, b: EmpriseWgs84) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+
+/** Couche du catalogue retenue pour le contexte, sinon `null`. Pur, testé. */
+export function coucheContexte(c: unknown, emprise: EmpriseWgs84): CoucheContexte | null {
+  const r = objet(c);
+  const v = objet(r["version"]);
+  const droits = objet(v["droits"]);
+  const e = typeof r["emprise"] === "string" ? (() => { try { return empriseGeoJson(JSON.parse(r["emprise"] as string)); } catch { return null; } })() : empriseGeoJson(r["emprise"]);
+  if (typeof r["id"] !== "string" || typeof v["id"] !== "string" || r["typeGeometrie"] !== "ligne" || (r["raster"] !== null && r["raster"] !== undefined)) return null;
+  if (droits["consultation"] !== "autorise" || droits["export"] !== "autorise" || !e || !recoupe(e, emprise)) return null;
+  return { coucheId: r["id"], versionId: v["id"], titre: texte(r["titre"]) ?? r["id"], source: texte(objet(v["source"])["titre"]), libelle: texte(v["libelle"]), licence: texte(v["licence"]), attribution: texte(v["attribution"]) };
+}
+
+/** Couches linéaires consultables qui recoupent l'emprise. */
+export async function lireCouchesContexte(emprise: EmpriseWgs84): Promise<{ readonly couches: readonly CoucheContexte[]; readonly complete: boolean }> {
+  const couches: CoucheContexte[] = [];
+  let debut: number | null = 0;
+  for (let page = 0; page < PAGES_MAX && debut !== null; page++) {
+    const r = objet(await appel(`${ADRESSE_GEODATA}/catalogue?debut=${debut}`));
+    for (const c of Array.isArray(r["couches"]) ? r["couches"] : []) {
+      const k = coucheContexte(c, emprise);
+      if (k) couches.push(k);
+    }
+    debut = typeof r["suivant"] === "number" ? r["suivant"] : null;
+  }
+  return { couches, complete: debut === null };
+}
+
+/** Réponse relue : seuls les champs attendus sont gardés. Pur, testé. */
+export function lireContexte(v: unknown, emprise: EmpriseWgs84): ContexteLu {
+  const r = objet(v);
+  const objets = (Array.isArray(r["objets"]) ? r["objets"] : []).flatMap((o): ObjetContexteLu[] => {
+    const q = objet(o);
+    return typeof q["code"] === "string" ? [{ code: q["code"], nom: texte(q["nom"]), geometrie: q["geometrie"] ?? null }] : [];
+  });
+  return { coucheId: String(r["coucheId"] ?? ""), versionId: String(r["versionId"] ?? ""), titre: texte(r["titre"]), source: texte(r["source"]), libelle: texte(r["libelle"]),
+    licence: texte(r["licence"]), attribution: texte(r["attribution"]), emprise, objets };
+}
+
+/** Objets exacts de la couche dans l'emprise. */
+export async function lireObjetsEmprise(c: CoucheContexte, emprise: EmpriseWgs84): Promise<ContexteLu> {
+  const bbox = emprise.map((x) => x.toFixed(7)).join(",");
+  return lireContexte(await appel(`${ADRESSE_GEODATA}/couches/${encodeURIComponent(c.coucheId)}/objets-emprise?version=${encodeURIComponent(c.versionId)}&bbox=${encodeURIComponent(bbox)}`), emprise);
+}

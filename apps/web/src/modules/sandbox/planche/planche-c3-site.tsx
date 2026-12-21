@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { fusionnerLeve, terrainSiteDe, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
+import { axesDuContexte, contexteSiteDe, empriseAutour, fusionnerLeve, poserContexteSite, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
+import { lireCouchesContexte, lireObjetsEmprise, type CoucheContexte } from "./contexte-geodata";
+import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -9,7 +11,7 @@ import { emplacementDepuisSite, type useSitesProjet } from "../../../lib/sites/m
 import { lirePlancheServeur, lireVersionsServeur, type PlancheServeur } from "./planches-client";
 import "./planche-c3-site.css";
 
-const commandes = ["fusionner-leve", "parcelle-fadi", "limite-coordonnees", "inserer-position"] as const;
+const commandes = ["fusionner-leve", "parcelle-fadi", "limite-coordonnees", "inserer-position", "contexte-emplacement"] as const;
 export type CommandeC3 = typeof commandes[number];
 export const estCommandeC3 = (id: string): id is CommandeC3 => commandes.some(c => c === id);
 
@@ -47,6 +49,7 @@ export function PanneauC3(p: Props) {
     {p.commande === "limite-coordonnees" && <Limite key={p.site?.id + "/" + p.site?.revision} {...p} />}
     {p.commande === "inserer-position" && <Insertion {...p} />}
     {p.commande === "fusionner-leve" && <Fusion {...p} />}
+    {p.commande === "contexte-emplacement" && <Contexte key={p.cible ? `${p.cible.origine.latitude}/${p.cible.origine.longitude}/${p.cible.origine.nord}` : "-"} {...p} />}
   </div>;
 }
 
@@ -243,5 +246,90 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
     {etat==="refus" && <p role="alert">{erreur || "Source modifiée ou indisponible. Sélectionnez-la à nouveau."}</p>}
     {etat==="ok" && <p role="status">Référence insérée.</p>}
     <button type="button" className="est-principal" disabled={!placement || occupe || lecture || etat==="ok"} onClick={()=>void valider()}>Insérer dans la Planche</button>
+  </section>;
+}
+
+/**
+ * F09.9 · Charger le contexte depuis l'emplacement (voirie seule). Rectangle autour de l'Emplacement (nord déclaré),
+ * couche linéaire choisie parmi celles que GeoData autorise à la consultation et à l'export, provenance affichée avant et
+ * après la lecture ; pose en un seul pas d'annulation. Bâti : non évalué (couverture source absente).
+ */
+function Contexte({ cible, modele, lecture, appliquer }: Props) {
+  const e = cible?.origine ?? null;
+  const [cote, setCote] = useState("300");
+  const valeur = lireNombreSaisi(cote);
+  const emprise = e && valeur !== null ? empriseAutour(e, valeur) : null;
+  const [couches, setCouches] = useState<{ emprise: string; liste: readonly CoucheContexte[]; complete: boolean } | "lecture" | "erreur" | null>(null);
+  const [choix, setChoix] = useState("");
+  const [lu, setLu] = useState<ContexteLu | null>(null);
+  const [etat, setEtat] = useState<null | "lecture" | "refus" | "trop-grand" | "erreur" | "vide" | "pose">(null);
+  const titre = t("planche.terrain.commande.contexte-emplacement");
+  const cle = emprise?.join(",") ?? "";
+  const liste = typeof couches === "object" && couches !== null && couches.emprise === cle ? couches : null;
+  const couche = liste?.liste.find((c) => c.coucheId === choix) ?? (liste?.liste.length === 1 ? liste.liste[0] : undefined);
+  const deja = contexteSiteDe(modele)?.info;
+  const axes = useMemo(() => (e && lu ? axesDuContexte(e, lu.objets) : null), [e, lu]);
+  async function chercher() {
+    if (!emprise) return;
+    setCouches("lecture"); setLu(null); setEtat(null); setChoix("");
+    try { const r = await lireCouchesContexte(emprise); setCouches({ emprise: cle, liste: r.couches, complete: r.complete }); }
+    catch { setCouches("erreur"); }
+  }
+  async function lire() {
+    if (!emprise || !couche) return;
+    setEtat("lecture"); setLu(null);
+    try { setLu(await lireObjetsEmprise(couche, emprise)); setEtat(null); }
+    catch (x) { setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : "erreur") : "erreur"); }
+  }
+  function poser() {
+    if (!e || !lu || valeur === null || lecture) return;
+    const r = poserContexteSite(modele, e, lu, valeur, "Voirie · GeoData");
+    if (!r.ok) return setEtat("vide");
+    setEtat(appliquer(modele, r.modele, titre) ? "pose" : "erreur");
+  }
+  const provenance = lu ?? couche;
+  const pts = axes?.segments ?? [];
+  const xs = pts.flatMap(([a, b]) => [a.x, b.x]), ys = pts.flatMap(([a, b]) => [a.y, b.y]);
+  const demi = valeur !== null ? valeur / 2 : 1;
+  return <section data-c3-contexte={etat ?? ""}>
+    <h4>{titre}</h4>
+    {!e && <p>Déclarez l’emplacement et le nord du dessin avant de charger le contexte.</p>}
+    <div>Emplacement<span>{e ? nombre(e.latitude) + " / " + nombre(e.longitude) : "Non évalué"}</span></div>
+    <label>Côté de l’emprise (m)
+      <input data-c3-cote value={cote} inputMode="decimal" disabled={lecture || !e} onChange={(x) => { setCote(x.target.value); setLu(null); setEtat(null); }} /></label>
+    {e && !emprise && <p role="alert">Côté attendu entre 0 et 1 000 m.</p>}
+    <button type="button" data-c3-chercher disabled={lecture || !emprise || couches === "lecture"} onClick={() => void chercher()}>Chercher la voirie publiée</button>
+    {couches === "erreur" && <p role="alert">GeoData indisponible.</p>}
+    {liste && liste.liste.length === 0 && <p>Aucune couche linéaire publiée et autorisée dans cette emprise.</p>}
+    {liste && !liste.complete && <p>Catalogue lu en partie.</p>}
+    {liste && liste.liste.length > 1 && <label>Couche
+      <select value={choix} disabled={lecture} onChange={(x) => { setChoix(x.target.value); setLu(null); setEtat(null); }}>
+        <option value="">Choisir</option>
+        {liste.liste.map((c) => <option translate="no" key={c.coucheId} value={c.coucheId}>{c.titre}</option>)}
+      </select></label>}
+    <div>Source<span translate={provenance?.source ? "no" : undefined}>{provenance?.source ?? "Non évaluée"}</span></div>
+    <div>Version<span translate={provenance?.libelle ? "no" : undefined}>{provenance?.libelle ?? "Non évaluée"}</span></div>
+    <div>Licence<span data-c3-licence translate={provenance?.licence ? "no" : undefined}>{provenance?.licence ?? "Non évaluée"}</span></div>
+    <div>Attribution<span data-c3-attribution translate={provenance?.attribution ? "no" : undefined}>{provenance?.attribution ?? "Non évaluée"}</span></div>
+    <div>Bâti<span data-c3-bati>Non évalué (couverture source absente)</span></div>
+    <button type="button" data-c3-lire disabled={lecture || !couche || !emprise || etat === "lecture"} onClick={() => void lire()}>Lire la voirie dans l’emprise</button>
+    {etat === "refus" && <p role="alert">Non évalué (lecture refusée)</p>}
+    {etat === "trop-grand" && <p role="alert">Trop d’objets dans l’emprise : réduisez-la.</p>}
+    {etat === "erreur" && <p role="alert">GeoData indisponible.</p>}
+    {lu && axes && <>
+      <div>Axes de voirie lus<span data-c3-axes={axes.axes}>{axes.axes}</span></div>
+      {axes.ignores > 0 && <div>Objets non linéaires écartés<span>{axes.ignores}</span></div>}
+      <div>Emprise<span>{nombre(valeur) + " × " + nombre(valeur) + " m · repère local"}</span></div>
+      <div>Largeur des voies<span>Non évaluée</span></div>
+      {pts.length > 0 && <svg data-c3-apercu viewBox={`${Math.min(-demi, ...xs)} ${-Math.max(demi, ...ys)} ${Math.max(demi, ...xs) - Math.min(-demi, ...xs)} ${Math.max(demi, ...ys) - Math.min(-demi, ...ys)}`} style={{ width: "100%", height: "auto", background: "var(--plan-fond)" }} role="img" aria-label="Aperçu de la voirie">
+        <g stroke="#9a9a9a" strokeWidth={demi / 100} fill="none">{pts.map(([a, b], i) => <line key={i} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} />)}</g>
+        <rect x={-demi} y={-demi} width={2 * demi} height={2 * demi} fill="none" stroke="currentColor" strokeWidth={demi / 150} strokeDasharray={`${demi / 30} ${demi / 50}`} />
+      </svg>}
+      <p>Groupe de voirie posé au sol, annulable en une étape.</p>
+    </>}
+    {deja && <p>Un contexte chargé depuis l’emplacement sera remplacé.</p>}
+    {etat === "vide" && <p role="alert">Aucun axe de voirie dans l’emprise.</p>}
+    {etat === "pose" && <p role="status">Voirie posée.</p>}
+    <button type="button" className="est-principal" disabled={lecture || !lu || etat === "pose"} onClick={poser}>Poser dans la Planche</button>
   </section>;
 }
