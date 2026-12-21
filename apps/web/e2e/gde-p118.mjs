@@ -1,0 +1,374 @@
+#!/usr/bin/env node
+/**
+ * GDE-L13a (jalon J6) : recette transversale du diagramme géospatial sur P.118, lots livrés L01 à L05 et L10a.
+ *
+ * API réelle et base JETABLE seulement (E2E_HORS : jamais en préproduction). Le jeu P.118 est décrit par
+ * `donnees/gde-p118.json` : des références et des empreintes, aucune donnée. Les couches réelles sont importées depuis leurs
+ * fiches qualifiées par la chaîne administrative (`geodata:import-reference`), après contrôle de l'empreinte du fichier.
+ *
+ * Rapport par lot (`OUT/gde-p118-rapport.json` et `.md`) : `verifie`, `non-integre` (module absent de la base),
+ * `a-completer` (lot non livré, aucune assertion) ou `echec`. Seul `echec` fait échouer la recette ; `non-integre` et
+ * `a-completer` ne sont jamais comptés comme vérifiés. Les colonnes « accepté » et « déployé » appartiennent au maître
+ * d'ouvrage et à la Release : elles restent vides. Les mesures de performance (L13) restent à `null`.
+ *
+ *   FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/gde-p118 \
+ *     node apps/web/e2e/gde-p118.mjs
+ */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/gde-p118";
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+if (process.env.FADI_RECETTE_JETABLE !== "oui" || process.env.GEODATA_AMORCAGE !== "1" || !process.env.DATABASE_URL
+  || !["localhost", "127.0.0.1"].includes(new URL(BASE).hostname)) {
+  throw new Error("Recette GDE P.118 : API locale, base jetable (FADI_RECETTE_JETABLE=oui), DATABASE_URL et GEODATA_AMORCAGE=1 requis.");
+}
+mkdirSync(OUT, { recursive: true });
+const sha = (octets) => createHash("sha256").update(octets).digest("hex");
+const lire = (chemin) => readFileSync(join(RACINE, chemin));
+const npmApi = (script, args) => execFileSync("npm", ["run", "-s", script, "--workspace=@fadi/api", "--", ...args], { cwd: RACINE, env: process.env, encoding: "utf8" });
+const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RACINE, encoding: "utf8" }).trim();
+
+// ── Rapport ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+const rapport = {
+  format: "fadi-gde-p118-rapport/1", base, debut: new Date().toISOString(), lots: [],
+  mesures: { appelsDessin: null, fadiMesures3D: null, memoire: null, tempsTrame: null, note: "non mesurées (L13, avec Dot)" },
+};
+const consigner = (lot, etat, preuves = {}) => {
+  rapport.lots.push({ lot, etat, preuves, accepte: null, deploye: null });
+  console.log(`${etat === "verifie" ? "✓" : etat === "echec" ? "✗" : "·"} ${lot} : ${etat}`);
+};
+async function lot(nom, fn) {
+  try { consigner(nom, "verifie", await fn()); } catch (e) { consigner(nom, "echec", { erreur: String(e?.message ?? e).slice(0, 600) }); }
+}
+function ecrireRapport() {
+  rapport.fin = new Date().toISOString();
+  writeFileSync(join(OUT, "gde-p118-rapport.json"), JSON.stringify(rapport, null, 2) + "\n");
+  const lignes = rapport.lots.map((l) => `| ${l.lot} | ${l.etat} | ${l.preuves.note ?? l.preuves.erreur ?? Object.keys(l.preuves).join(", ")} | | |`);
+  writeFileSync(join(OUT, "gde-p118-rapport.md"), [
+    `# Recette GDE P.118 (GDE-L13a)`, ``, `Base \`${base}\`, du ${rapport.debut} au ${rapport.fin} (UTC).`, ``,
+    `| Lot | État | Preuves | Accepté | Déployé |`, `|---|---|---|---|---|`, ...lignes, ``,
+    `Mesures (L13) : ${rapport.mesures.note}.`, ``,
+  ].join("\n"));
+}
+
+// ── Jeu P.118 : références et empreintes ─────────────────────────────────────────────────────────────────────────────
+const jeu = JSON.parse(lire("apps/web/e2e/donnees/gde-p118.json"));
+assert.equal(sha(lire(jeu.zone.fichier)), jeu.zone.empreinte, "Fichier P.118 modifié : empreinte différente du manifeste");
+const parcelle = JSON.parse(lire(jeu.zone.fichier));
+const sommets = parcelle.vertexOrder.map((id) => {
+  const b = parcelle.bornesWgs84FromSource.find((x) => x.id === id);
+  assert.equal(b?.wgs84.frame, jeu.zone.repere);
+  return [b.wgs84.lon, b.wgs84.lat];
+});
+const fiches = new Map(jeu.calques.map((c) => {
+  const fiche = JSON.parse(lire(`docs/geodata/sources/${c.fiche}.json`));
+  assert.equal(fiche.version.empreinte, c.empreinte, `${c.fiche} : empreinte de la fiche différente du manifeste`);
+  assert.equal(sha(lire(`docs/geodata/sources/${fiche.version.fichier}`)), c.empreinte, `${c.fiche} : fichier livré différent de sa fiche`);
+  assert.equal(fiche.version.synthetique, false, `${c.fiche} : le jeu P.118 n'admet que des versions réelles`);
+  assert.equal(fiche.version.droits.export, "autorise", `${c.fiche} : droit d'export non autorisé par la fiche`);
+  return [c.fiche, fiche];
+}));
+
+// Modèle pur lu par Vite, comme les recettes GDE-11 et L05 : validateur du contrat, encodage des calques DXF, timeline.
+const vite = await createServer({ root: join(RACINE, "apps/web"), configFile: false, logLevel: "error",
+  server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] } });
+const modele = (f) => vite.ssrLoadModule(join(RACINE, "packages/geodata-model/src", f));
+const { lireDefinitionDiagramme } = await modele("contrats-diagramme.ts");
+const { calqueDxf } = await modele("export-diagramme.ts");
+const gabaritsPresents = existsSync(join(RACINE, "packages/geodata-model/src/gabarits-plan.ts"));
+const { gabaritsPlan, resoudrePlan } = gabaritsPresents ? await modele("gabarits-plan.ts") : {};
+const timelinePresente = existsSync(join(RACINE, "packages/geodata-model/src/timeline-diagramme.ts"));
+
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await db.connect();
+const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  page.setDefaultTimeout(30000);
+  const erreurs = [], sorties = [];
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  page.on("request", (r) => { const u = new URL(r.url()); if (u.origin !== new URL(BASE).origin && !/^(data|blob):/.test(r.url())) sorties.push(r.url()); });
+
+  // ── Amorçage : compte de recette, rôles, import des fiches qualifiées (empreinte contrôlée par la chaîne) ──
+  const courriel = `gde-p118-${Date.now().toString(36)}@example.test`;
+  await inscrireDansLaPage(page, courriel, "gde-p118-recette-123", BASE);
+  await page.waitForURL(/\/(accueil|projets)/);
+  for (const role of ["gestionnaire-donnees", "responsable-publication"]) npmApi("geodata:role", ["--email", courriel, "--role", role]);
+  for (const c of jeu.calques) {
+    const sortie = npmApi("geodata:import-reference", ["--fiche", c.fiche, "--preparateur", courriel, "--publier-par", courriel]);
+    assert.match(sortie, /Version (\S+ )?publiée|Version déjà présente/, `${c.fiche} publiée`);
+  }
+  // Appels dans la page : cookie réel, même origine.
+  const appel = async (methode, chemin, corps) => page.evaluate(async ({ methode, chemin, corps }) => {
+    const r = await fetch("/geodata/api/" + chemin, { method: methode, headers: corps ? { "Content-Type": "application/json" } : {}, body: corps ? JSON.stringify(corps) : undefined });
+    const type = r.headers.get("content-type") ?? "";
+    if (type.includes("json")) return { statut: r.status, corps: await r.json() };
+    const octets = new Uint8Array(await r.arrayBuffer());
+    return { statut: r.status, type, octets: Array.from(octets) };
+  }, { methode, chemin, corps });
+  const ok = async (methode, chemin, corps, attendu = [200, 201]) => {
+    const r = await appel(methode, chemin, corps);
+    assert.ok([attendu].flat().includes(r.statut), `${methode} ${chemin} → ${r.statut} ${JSON.stringify(r.corps ?? "").slice(0, 300)}`);
+    return r.corps ?? r;
+  };
+  await page.goto(BASE + "/geodata");
+
+  // Couches retrouvées par l'empreinte de leur version : jamais par le titre.
+  const couches = new Map();
+  for (const c of jeu.calques) {
+    const titre = fiches.get(c.fiche).couche?.titre ?? fiches.get(c.fiche).titre;
+    const { couches: trouvees } = await ok("GET", "catalogue?q=" + encodeURIComponent(titre.slice(0, 60)));
+    const k = trouvees.find((x) => x.version.empreinte === c.empreinte);
+    assert.ok(k, `${c.fiche} : aucune couche publiée avec l'empreinte ${c.empreinte}`);
+    couches.set(c.fiche, { coucheId: k.id, versionId: k.version.id, empreinte: k.version.empreinte, titre: k.titre,
+      attribution: k.version.attribution, raster: k.typeGeometrie === "raster",
+      preuve: { crs: k.version.crsSource, empreinte: k.version.empreinte, qualification: k.version.qualification?.etat } });
+  }
+  const id = (fiche) => couches.get(fiche).coucheId;
+  const composition = (visibleRaster) => ({
+    version: 1, fond: "neutre", camera: null,
+    couches: jeu.calques.map((c) => ({ coucheId: id(c.fiche), versionId: couches.get(c.fiche).versionId, style: c.style,
+      opacite: c.opacite ?? 1, filtre: null, visible: c.style.mode === "raster" ? visibleRaster : true })),
+  });
+  const [{ COMPOSITION_INITIALE }] = await Promise.all([modele("composition.ts")]);
+  const carteDe = (visibleRaster) => ({ ...COMPOSITION_INITIALE, couches: composition(visibleRaster).couches });
+
+  // ── Zone P.118 : quatre bornes S01, repère géographique, provenance et note CRS de la fiche ──
+  const zone = await ok("POST", "zones", { nature: "zone", nom: jeu.zone.nom, provenance: jeu.zone.provenance,
+    texte: parcelle.crsHypothesis, provenanceDetail: parcelle.sourceBlock, geometrie: { type: "Polygon", coordinates: [[...sommets, sommets[0]]] } });
+  const ecart = Math.abs(zone.aireM2 - parcelle.areaLambert) / parcelle.areaLambert;
+  assert.ok(ecart <= jeu.zone.aireToleranceRelative, `aire PostGIS ${zone.aireM2} m² vs Lambert ${parcelle.areaLambert} m²`);
+  consigner("Zone P.118", "verifie", { zoneId: zone.id, revision: zone.revision, aireM2: zone.aireM2, aireLambertM2: parcelle.areaLambert, ecartRelatif: ecart });
+
+  // ── L02 : découpage analytique PostGIS de la zone par les communes, résultat immuable et relu ──
+  let decoupage;
+  await lot("L02 découpage", async () => {
+    const communes = couches.get("hcp-rgph2024-population-communes");
+    const compo = { ...COMPOSITION_INITIALE, couches: [{ coucheId: communes.coucheId, versionId: communes.versionId, visible: true, opacite: 1, filtre: null, style: { mode: "categories" } }] };
+    const carte = await ok("POST", "cartes", { nom: "GDE P.118 · découpage", composition: compo });
+    const d = {
+      format: "geospatial-diagram/1", id: "p118-l02", revision: 1, gabarit: { id: "plan", version: "1" },
+      demande: { format: "geospatial-diagram-reference/1", zone: { zoneId: zone.id, revision: zone.revision, crsSource: "OGC:CRS84" },
+        composition: { carteId: carte.id, revision: carte.revision }, methode: { id: "gde-intersection-laea", version: "2" } },
+      sources: [{ coucheId: communes.coucheId, versionId: communes.versionId, empreinte: communes.empreinte, analytique: true,
+        spatial: { crsSource: "OGC:CRS84", unite: "deg", vertical: { etat: "sans objet" },
+          repereLocal: { id: "laea-zone", origine: [0, 0, 0], axes: ["E", "N", "Z"], unite: "m", transformation: { id: "laea-wgs84-zone", version: "1" } } } }],
+      decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
+      presentation: { carte: compo, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
+    };
+    const premier = await ok("POST", "decoupages", d);
+    const codes = [...new Set(premier.resultat.objets.map((o) => o.code))].sort();
+    assert.ok(codes.includes(jeu.attendus.communeIntersectee.code), `commune attendue absente : ${codes.join(", ")}`);
+    assert.ok(Math.abs(premier.resultat.aireZoneM2 - parcelle.areaLambert) / parcelle.areaLambert <= jeu.zone.aireToleranceRelative);
+    assert.ok(premier.resultat.aireCouverteM2 > 0 && premier.resultat.aireCouverteM2 <= premier.resultat.aireZoneM2 * (1 + 1e-9));
+    assert.deepEqual(await ok("POST", "decoupages/relire", { ...d, resultats: [premier.reference] }), premier, "relecture identique");
+    assert.deepEqual(await ok("POST", "decoupages", d), premier, "même entrée, même résultat");
+    decoupage = premier.reference;
+    return { reference: premier.reference, codes, aireZoneM2: premier.resultat.aireZoneM2, aireCouverteM2: premier.resultat.aireCouverteM2 };
+  });
+
+  // ── L03 : diagramme P.118 dans Études (interface réelle), brouillon, réouverture, publication figée ──
+  const carteDiagramme = await ok("POST", "cartes", { nom: "GDE P.118 · diagramme", composition: carteDe(true) });
+  let diagramme;
+  const ouvrirDiagramme = async (carte = carteDiagramme) => {
+    await page.goto(`${BASE}/geodata#carte=${carte.id}&z=${zone.id}`);
+    await page.locator("[data-gd-menu]").click();
+    const etudes = page.locator('[data-gd-volet="etudes"]');
+    if (!(await etudes.isVisible())) await page.locator("[data-gd-menu-cartes]").click();
+    await etudes.click();
+    const li = page.locator(`[data-gd-zone="${zone.id}"]`);
+    await li.locator("[data-gd-diagramme]").click();
+    const d = page.getByRole("dialog");
+    await d.locator('[data-gd-reglage="carte"]').first().waitFor();
+    return d;
+  };
+  await lot("L03 calques et révisions", async () => {
+    const d = await ouvrirDiagramme();
+    const ordre = [...jeu.calques].reverse().map((c) => id(c.fiche));
+    assert.deepEqual(await d.locator('[data-gd-reglage="carte"]').evaluateAll((ls) => ls.map((l) => l.querySelector("[id]")?.id ?? "")).then((ids) => ids.length), 3);
+    await d.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
+    await d.getByText("Brouillon enregistré", { exact: true }).waitFor();
+    const { revisions } = await ok("GET", "diagrammes?zoneId=" + encodeURIComponent(zone.id));
+    assert.equal(revisions.length, 1);
+    diagramme = revisions[0];
+    const relu = await ok("GET", `diagrammes/${diagramme.id}/1`);
+    assert.deepEqual(relu.carte.couches.map((k) => k.coucheId), jeu.calques.map((c) => id(c.fiche)), "ordre de composition relu");
+    await d.getByRole("button", { name: "Publier", exact: true }).click();
+    await d.getByRole("button", { name: "Confirmer la publication", exact: true }).click();
+    await d.getByText("Publication figée", { exact: true }).first().waitFor();
+    const apres = (await ok("GET", "diagrammes?zoneId=" + encodeURIComponent(zone.id))).revisions;
+    const publie = apres.find((v) => v.etat === "publie");
+    assert.ok(publie, "révision publiée");
+    diagramme = publie;
+    const refus = await appel("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "écriture concurrente", mode: "rectangle",
+      carte: carteDe(true), traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })), precedent: { id: publie.id, revision: publie.revision } });
+    assert.notEqual(refus.statut, 200, "une publication n'est jamais modifiée");
+    if (OUT) await page.screenshot({ path: join(OUT, "gde-p118-fr1280-diagramme.png") });
+    return { diagrammeId: publie.id, revision: publie.revision, ordreAffiche: ordre, refusEcriture: refus.statut };
+  });
+
+  // ── L01 : définition enregistrée relue en base et validée par le contrat pur ──
+  let definition;
+  await lot("L01 contrat", async () => {
+    assert.ok(diagramme, "diagramme publié requis (L03)");
+    const { rows: [r] } = await db.query("SELECT definition FROM geodata_diagrammes WHERE id=$1 AND revision=$2", [diagramme.id, diagramme.revision]);
+    definition = lireDefinitionDiagramme(r.definition);
+    assert.ok(definition, "définition valide pour geospatial-diagram/1");
+    assert.equal(definition.format, "geospatial-diagram/1");
+    assert.equal(definition.demande.zone.zoneId, zone.id);
+    assert.equal(definition.demande.zone.revision, zone.revision);
+    const sources = new Map(definition.sources.map((s) => [s.coucheId, s]));
+    for (const c of jeu.calques) {
+      assert.equal(sources.get(id(c.fiche))?.versionId, couches.get(c.fiche).versionId, `${c.fiche} : version`);
+    }
+    return { format: definition.format, sources: definition.sources.length, zone: definition.demande.zone };
+  });
+
+  // ── L05 : exports sous verdict serveur. Raster visible : refus motivé ; raster masqué : SVG, PDF, DXF, calque seul ──
+  await lot("L05 exports", async () => {
+    assert.ok(diagramme, "diagramme publié requis (L03)");
+    const altitude = id("copernicus-dem-mar-altitude");
+    const refuse = await ok("POST", `diagrammes/${diagramme.id}/${diagramme.revision}/exports`, { format: "svg" });
+    assert.equal(refuse.etat, "refuse");
+    assert.deepEqual(refuse.refus.map((x) => x.coucheId), [altitude], "seul le calque matriciel bloque, avec son motif");
+    assert.equal(refuse.fichier, null);
+    // Même refus dans l'interface (Alt+N sur la révision publiée).
+    const d = await ouvrirDiagramme();
+    await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: "Publication figée" }).first().click();
+    await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    await page.keyboard.press("Alt+n");
+    await d.locator('[data-gd-export-verdict="refuse"]').waitFor();
+    assert.equal(await d.locator(`[data-gd-export-refus="${altitude}"]`).count(), 1);
+    await page.screenshot({ path: join(OUT, "gde-p118-fr1280-export-refus.png") });
+
+    // Nouvelle révision sans le raster (geste de l'utilisateur, jamais une omission silencieuse).
+    const copie = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 sans altitude", mode: "rectangle",
+      carte: carteDe(false), traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })) });
+    const chemin = `diagrammes/${copie.id}/${copie.revision}/exports`;
+    const svg = await ok("POST", chemin, { format: "svg" });
+    assert.equal(svg.etat, "autorise", JSON.stringify(svg.refus));
+    const fichier = (r) => ok("GET", r.fichier.replace("/geodata/api/", ""));
+    const octetsSvg = Buffer.from((await fichier(svg)).octets);
+    const lu = await page.evaluate((texte) => {
+      const doc = new DOMParser().parseFromString(texte, "image/svg+xml");
+      return { erreur: doc.getElementsByTagName("parsererror").length, groupes: [...doc.querySelectorAll("g[data-couche]")].map((g) => g.getAttribute("data-couche")),
+        images: doc.querySelectorAll("image, foreignObject").length, meta: JSON.parse(doc.querySelector("metadata").textContent) };
+    }, octetsSvg.toString("utf8"));
+    const vectoriels = jeu.calques.filter((c) => c.style.mode !== "raster").map((c) => id(c.fiche));
+    assert.equal(lu.erreur, 0);
+    assert.deepEqual(lu.groupes, vectoriels, "un groupe par calque, dans l'ordre de composition");
+    assert.equal(lu.images, 0);
+    assert.equal(lu.meta.fond.inclus, false);
+    for (const c of jeu.calques.filter((x) => x.style.mode !== "raster")) {
+      assert.equal(lu.meta.calques.find((m) => m.coucheId === id(c.fiche))?.attribution, fiches.get(c.fiche).version.attribution, `${c.fiche} : attribution`);
+    }
+    assert.equal(sha(Buffer.from((await fichier(svg)).octets)), sha(octetsSvg), "deux remises, même fichier");
+    const pdf = Buffer.from((await fichier(await ok("POST", chemin, { format: "pdf" }))).octets);
+    assert.equal(pdf.subarray(0, 8).toString("latin1"), "%PDF-1.4");
+    const dxf = Buffer.from((await fichier(await ok("POST", chemin, { format: "dxf" }))).octets).toString("latin1");
+    for (const v of vectoriels) assert.ok(dxf.includes(`\nLAYER\n2\n${calqueDxf("CALQUE_" + v)}\n`), `calque DXF de ${v}`);
+    const communes = id("hcp-rgph2024-population-communes");
+    const seul = await ok("POST", chemin, { format: "svg", calque: communes });
+    const groupesSeul = await page.evaluate((t) => [...new DOMParser().parseFromString(t, "image/svg+xml").querySelectorAll("g[data-couche]")].map((g) => g.getAttribute("data-couche")),
+      Buffer.from((await fichier(seul)).octets).toString("utf8"));
+    assert.deepEqual(groupesSeul, [communes]);
+    return { refusRaster: refuse.id, autorise: svg.id, empreinteSvg: sha(octetsSvg), attributions: svg.attributions, octets: { svg: octetsSvg.length, pdf: pdf.length, dxf: dxf.length } };
+  });
+
+  // ── L04 : gabarits de plan sur P.118 (sans le raster). Attendu calculé par le modèle pur sur les preuves réelles des
+  //    versions (repère, empreinte, qualification) et les terrains publiés pour la zone ; l'API et l'interface doivent
+  //    rendre exactement ce verdict. Une famille sans source qualifiée reste « Indisponible ». ──
+  if (!gabaritsPresents) consigner("L04 gabarits", "non-integre", { note: "gabarits-plan.ts absent de cette base" });
+  else await lot("L04 gabarits", async () => {
+    const vecteurs = jeu.calques.filter((c) => c.style.mode !== "raster").map((c) => couches.get(c.fiche).preuve);
+    const { jeux } = await ok("GET", `diagrammes/terrains?zoneId=${encodeURIComponent(zone.id)}&revisionZone=${zone.revision}`);
+    const attendu = Object.fromEntries(gabaritsPlan.map((g) => [g.id, !!resoudrePlan(g.id, true, vecteurs, g.relief && jeux.length > 0)]));
+    // API : une feuille sans terrain n'est admise que si le gabarit est résolu sans relief.
+    const api = {};
+    for (const g of gabaritsPlan) {
+      const r = await appel("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 · " + g.titre, mode: "rectangle",
+        carte: carteDe(false), traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })),
+        feuille: { gabarit: g.id, version: "1", orientation: "paysage", legende: "droite", terrain: null } });
+      api[g.id] = r.statut === 200;
+      assert.equal(api[g.id], !!resoudrePlan(g.id, true, vecteurs, false), `${g.id} : verdict de l'API (${r.statut})`);
+    }
+    // Interface : chaque gabarit admis est actif, chaque autre affiche « Indisponible » avec son motif.
+    const carteSansRaster = await ok("POST", "cartes", { nom: "GDE P.118 · gabarits", composition: carteDe(false) });
+    const d = await ouvrirDiagramme(carteSansRaster);
+    await d.getByRole("button", { name: "Mise en page", exact: true }).click();
+    const cartes = d.locator(".gd-gabarit");
+    await cartes.first().waitFor();
+    await page.waitForFunction(() => !document.querySelector(".gd-gabarit p")?.textContent?.includes("Vérification des sources"));
+    const ui = Object.fromEntries(await Promise.all(gabaritsPlan.map(async (g, i) => [g.id, !(await cartes.nth(i).locator("button").isDisabled())])));
+    assert.deepEqual(ui, attendu, "interface conforme au modèle pur");
+    for (const [i, g] of gabaritsPlan.entries()) if (!attendu[g.id]) assert.match(await cartes.nth(i).innerText(), /Indisponible/);
+    await page.screenshot({ path: join(OUT, "gde-p118-fr1280-gabarits.png") });
+    return { attendu, api, terrainsPublies: jeux.length, note: Object.entries(attendu).map(([k, v]) => `${k} ${v ? "admis" : "indisponible"}`).join(", ") };
+  });
+
+  // ── L10a : timeline (modèle pur) sur la définition P.118 enregistrée ──
+  if (!timelinePresente) consigner("L10a timeline", "non-integre", { note: "timeline-diagramme.ts absent de cette base" });
+  else await lot("L10a timeline", async () => {
+    assert.ok(definition, "définition P.118 requise (L01)");
+    const t = await modele("timeline-diagramme.ts");
+    assert.equal(t.lireTimeline(definition).etat, "absente", "aucune timeline n'est inventée pour P.118");
+    // Timeline de démonstration déclarée par la recette : présentation seulement (chapitres sur les calques réels).
+    const [prov, comm] = [id("hcp-rgph2024-population-provinces"), id("hcp-rgph2024-population-communes")];
+    const avec = lireDefinitionDiagramme({ ...structuredClone(definition), presentation: { ...structuredClone(definition.presentation),
+      timeline: [{ id: "province", instantMs: 0, couches: [prov] }, { id: "commune", instantMs: 1000, couches: [prov, comm] }] } });
+    assert.ok(avec, "timeline acceptée par le contrat L01");
+    const tl = t.lireTimeline(avec);
+    assert.deepEqual(t.chapitresTimeline(tl).map((c) => c.id), ["province", "commune"]);
+    const rejeu = () => [0, 0.25, 0.5, 0.75, 1].map((p) => t.etatTimeline(tl, p));
+    assert.deepEqual(rejeu(), rejeu(), "rejouée à l'identique");
+    assert.deepEqual(t.etatTimeline(tl, 1).couches, [prov, comm]);
+    return { chapitres: 2, note: "définition P.118 sans timeline (absente) ; timeline de démonstration déclarée par la recette, aucune donnée" };
+  });
+
+  // ── Lots non livrés : emplacements « à compléter », aucune assertion ──
+  for (const [l, verification] of Object.entries(jeu.aCompleter)) consigner(l, "a-completer", { note: verification });
+
+  // ── EN 390 : diagramme P.118 et refus d'export en anglais, sans débordement ──
+  await lot("EN 390", async () => {
+    await page.evaluate(() => localStorage.setItem("fadi.langue", "en"));
+    await page.setViewportSize({ width: 390, height: 844 });
+    const d = await ouvrirDiagramme();
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    await d.getByRole("button", { name: "Revisions", exact: true }).click();
+    await d.getByRole("button", { name: "Reopen", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: "Frozen publication" }).first().click();
+    await d.getByText("Revision opened", { exact: true }).waitFor();
+    await d.locator("[data-gd-exporter-diagramme]").click();
+    await d.locator('[data-gd-export-verdict="refuse"]').waitFor();
+    assert.match(await d.locator("[data-gd-export-verdict]").innerText(), /Export refused\.[\s\S]*Raster layer/);
+    assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "aucun débordement à 390 px");
+    await page.screenshot({ path: join(OUT, "gde-p118-en390-export-refus.png") });
+    return { note: "textes traduits, aucun débordement" };
+  });
+
+  rapport.erreursPage = erreurs;
+  rapport.sortiesHorsOrigine = sorties;
+  if (erreurs.length || sorties.length) consigner("Page", "echec", { erreurs, sorties });
+} finally {
+  ecrireRapport();
+  await navigateur.close();
+  await db.end();
+  await vite.close();
+}
+const verifies = rapport.lots.filter((l) => l.etat === "verifie").length;
+const echecs = rapport.lots.filter((l) => l.etat === "echec");
+console.log(`GDE P.118 : ${verifies} vérifiés, ${rapport.lots.filter((l) => l.etat === "non-integre").length} non intégrés, ${rapport.lots.filter((l) => l.etat === "a-completer").length} à compléter, ${echecs.length} échec(s).`);
+if (echecs.length) process.exit(1);
