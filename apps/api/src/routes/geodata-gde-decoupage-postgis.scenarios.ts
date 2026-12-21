@@ -125,7 +125,7 @@ temoin("objet lointain hors fenêtre ignoré, objet proche découpé", async (db
   const avecLointains = (await calcul()).resultat;
   assert.ok(Math.abs(seul.aireCouverteM2 - 8762.39) < 0.01);
   assert.equal(avecLointains.aireCouverteM2,seul.aireCouverteM2);
-  assert.deepEqual(avecLointains.objets.map(o => o.code),["1"]);
+  assert.deepEqual(avecLointains.objets.map((o: { code: string }) => o.code),["1"]);
 });
 temoin("objet proche hors du domaine de la projection : lot refusé", async (db,calcul) => {
   await charger(db,["POLYGON((-1 44.994,1 44.994,1 44.997,-1 44.997,-1 44.994))","POLYGON((-2 44,9 44,9 46,-2 46,-2 44))"]);
@@ -194,6 +194,6 @@ temoin("plus de 20 000 candidats locaux, refus sans troncature", async (db,calcu
 
 temoin("couche publiée vide, motif spécifique", async (db,calcul) => {
   await charger(db,[]);
-  await assert.rejects(calcul(), { message: "couche vide" });
+  await assert.rejects(calcul(), { message: "couche_vide" });
   assert.equal((await db.query("SELECT id FROM geodata_decoupages WHERE espace_id='t02espace'")).rowCount,0);
 });
