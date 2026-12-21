@@ -117,6 +117,8 @@ const retraitsEnChangeantDeMode = [
 ];
 const retraitsParLecture = ["nom", "code", "code-tardif", "zone"].map((refusLignes) => ({ refusLignes }));
 const cas = [
+  { lang: "fr", largeur: 1280, mode: "diagramme", incomplet: true },
+  { lang: "en", largeur: 390, mode: "diagramme", incomplet: true },
   ...["fr", "en"].flatMap(lang => [1280, 390].map(largeur => ({ lang, largeur, mode: "diagramme", pyramide: true }))),
   ...["vide", "refuse", "404"].flatMap((refusFiche) => temoinsRetrait.flatMap((retrait) => [
     { lang: "fr", largeur: 1280, mode: "serie", refusFiche, retrait },
@@ -132,7 +134,7 @@ const cas = [
 ];
 const echecsScenarios = [];
 try {
-  for (const { lang, largeur, mode, retrait, refusTableau, quitterTableau, refusLignes, r3, choixDiagramme, refusFiche, pyramide } of cas) {
+  for (const { lang, largeur, mode, retrait, refusTableau, quitterTableau, refusLignes, r3, choixDiagramme, refusFiche, pyramide, incomplet } of cas) {
     const mobile = largeur === 390;
     const context = await navigateur.newContext({ viewport: { width: largeur, height: mobile ? 844 : 900 },
       deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, locale: lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });
@@ -142,6 +144,14 @@ try {
     const appels = [];
     page.on("pageerror", (erreur) => erreurs.push(erreur.message));
     const { basique, editions, serie } = donneesMode(mode, choixDiagramme);
+    if (incomplet) {
+      // La retenue reste autorisée. Seule la version du catalogue omet les tuiles.
+      const { couche, indicateur } = editions[0];
+      couche.version.droits = { ...droits };
+      delete couche.version.droits.tuiles;
+      couche.version.periode = indicateur.periode = null;
+      couche.version.attribution = "";
+    }
     if (pyramide) {
       // Même matrice incomplète que ModeDiagramme.test.ts.
       const { couche, indicateur } = editions[0];
@@ -189,7 +199,7 @@ try {
       }
       const chemin = url.pathname.slice(slashApi.length);
       appels.push(chemin + url.search);
-      if (choixDiagramme) {
+      if (choixDiagramme || incomplet) {
         if (chemin === "diagrammes/fond") return route.fulfill({ json: {
           zone: { id: zoneEtude.id, revision: zoneEtude.revision }, vue: [0, 0, 0.01, 0.01],
           calques: [{ coucheId: "c-2024", versionId: "v-2024", etat: "dessine",
@@ -197,7 +207,7 @@ try {
         } });
         if (chemin === "zones") return route.fulfill({ json: { zones: [zoneEtude] } });
         if (chemin === "diagrammes") return route.fulfill({ json: { revisions: [] } });
-        if (chemin === "couches/c-2024") return route.fulfill({ json: editions[1].couche });
+        if (chemin === "couches/c-2024") return route.fulfill({ json: editions.find(e => e.couche.id === "c-2024").couche });
         if (chemin === "indicateurs/i-2023/valeurs") {
           await premiereLecture.promise;
           return route.fulfill({ json: { valeurs: [] } });
@@ -281,7 +291,7 @@ try {
     });
 
     try {
-      await page.goto(`${base}/geodata/source?mode=${mode}${choixDiagramme || pyramide ? "&spatial" : ""}${refusLignes === "zone" ? "&tableau-zone" : ""}`);
+      await page.goto(`${base}/geodata/source?mode=${mode}${choixDiagramme || pyramide || incomplet ? "&spatial" : ""}${refusLignes === "zone" ? "&tableau-zone" : ""}`);
       await page.addStyleTag({ content: ressource(".css") });
       const lectureRetardee = retrait === "reponse-tardive" ? page.waitForRequest(estTable2024) : null;
       const relectureZone = refusLignes === "zone" ? page.waitForResponse((reponse) =>
@@ -564,6 +574,26 @@ try {
       assert.equal(await bouton.getAttribute("aria-pressed"), "true");
       const bloc = panneau.locator(`[data-gd-source-${mode}]`);
       await bloc.waitFor();
+      if (incomplet) {
+        const spatial = bloc.locator("[data-gd-source-spatial]");
+        const absent = lang === "fr" ? "Non évaluée" : "Not evaluated";
+        const motif = lang === "fr" ? "Droit d’accès aux tuiles non établi." : "Tile access is unconfirmed.";
+        const provenance = bloc.locator("dl dd");
+        await spatial.getByRole("button").evaluate(b => b.click());
+        assert.deepEqual({
+          entrees: await spatial.locator("[data-gd-diagramme]").count(),
+          periode: await provenance.nth(2).textContent(),
+          attribution: await provenance.last().textContent(),
+          indisponible: await spatial.getByRole("button").isDisabled(),
+          motif: await spatial.getByRole("status").textContent(),
+          dialogues: await page.locator("dialog.gd-diagramme").count(),
+          lectures: appels.filter(p => /^(zones|indicateurs|diagrammes)/.test(p)),
+        }, { entrees: 0, periode: absent, attribution: absent, indisponible: true, motif, dialogues: 0, lectures: [] });
+        assert.equal(await bloc.locator("tbody td").nth(1).textContent(), "0");
+        assert.deepEqual(erreurs, []);
+        console.log("OK Source provenance et droit tuiles absents", lang, largeur);
+        continue;
+      }
       if (pyramide) {
         const absent = lang === "en" ? "Not evaluated" : "Non évaluée";
         const graphique = bloc.locator('[data-gd-graphique="pyramide"]');

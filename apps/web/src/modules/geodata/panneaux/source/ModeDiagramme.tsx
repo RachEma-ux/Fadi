@@ -241,9 +241,9 @@ export function ProvenanceGraphiqueSource({ unite, denominateur, periode, versio
     <dl className="gd-discret">
       <dt>{m.unite}</dt><dd translate="no">{unite}</dd>
       {denominateur && <><dt>{m.denominateur}</dt><dd translate="no">{denominateur}</dd></>}
-      <dt>{m.periode}</dt><dd translate={periode ? "no" : undefined}>{periode || m.nonDisponible}</dd>
+      <dt>{m.periode}</dt><dd translate={periode?.trim() ? "no" : undefined}>{periode?.trim() || m.nonEvaluee}</dd>
       <dt>{m.source}</dt><dd translate="no">{version.source.titre}</dd>
-      <dt>{m.attribution}</dt><dd translate={version.attribution ? "no" : undefined}>{version.attribution || m.nonDisponible}</dd>
+      <dt>{m.attribution}</dt><dd translate={version.attribution?.trim() ? "no" : undefined}>{version.attribution?.trim() || m.nonEvaluee}</dd>
     </dl>
   </>;
 }

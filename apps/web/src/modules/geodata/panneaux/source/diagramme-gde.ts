@@ -1,4 +1,4 @@
-import { COMPOSITION_INITIALE, verifierUsage, type Composition } from "@parcours/geodata-model";
+import { COMPOSITION_INITIALE, lireDroits, verifierUsage, type Composition } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type ZoneRecue } from "../../client";
 import { ajouterCouche } from "../../composition-ops";
 import { styleIndicateurDiagramme } from "../../etat/diagramme";
@@ -10,9 +10,10 @@ export type EntreeSpatiale = { motif: string } | { composition: Composition };
 export function refusSpatial(zone: ZoneRecue | null, couche: CoucheRecue, reference: ReferenceCoucheRetenue) {
   if (zone?.nature !== "zone" || !zone.geometrie) return m.activerZone;
   const { version } = couche;
+  const droits = lireDroits(version.droits);
   if (couche.id !== reference.coucheId || version.id !== reference.versionId ||
-      version.etat !== "publiee" || !verifierUsage(version.droits, "consultation").ok) return m.indisponible;
-  const tuiles = verifierUsage(version.droits, "tuiles");
+      version.etat !== "publiee" || !verifierUsage(droits, "consultation").ok) return m.indisponible;
+  const tuiles = verifierUsage(droits, "tuiles");
   if (!tuiles.ok) return tuiles.etat === "refuse" ? m.tuilesRefusees : m.tuilesInconnues;
   return null;
 }
