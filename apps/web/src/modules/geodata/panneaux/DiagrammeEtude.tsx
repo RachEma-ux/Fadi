@@ -16,6 +16,7 @@ import { FondDiagrammeSvg, avisFondSvg, useFondSvg } from "./FondDiagrammeSvg";
 import { webglDisponible } from "../carte/moteur";
 import { LIBELLES as cadres } from "./PlanZone";
 import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
+import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import "./diagramme-etude.css";
 
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
@@ -115,6 +116,9 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
   const [Vue3D, installerVue3D] = useState<typeof import("./DiagrammeAxonometrie")["DiagrammeAxonometrie"]>();
   const [echec3D, signalerEchec] = useState<keyof typeof axono.rendu>();
   const [selection3D, selectionner3D] = useState<string | null>(null);
+  const [eclatement, reglerEclatement] = useState<{
+    diagrammeId: string; revision: number; presentation: PresentationCalquesEclates;
+  }>();
   const axonometrie = useMemo(() => {
     if (!lu || !lectureAxonometrie || !preparer3D) return undefined;
     const { definition, contexte, geometries } = lectureAxonometrie;
@@ -127,6 +131,8 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
     return preparer3D(definition, contexte, geometries, carte);
   }, [lu, lectureAxonometrie, preparer3D, carte]);
   const scene3D = axonometrie?.etat === "disponible" ? axonometrie : undefined;
+  const presentation = scene3D && (eclatement?.diagrammeId === scene3D.diagrammeId && eclatement.revision === scene3D.revision
+    ? eclatement.presentation : { espacementM: scene3D.espacementM, actif: scene3D.espacementM > 0 });
   const demander3D = modeApercu === "axonometrie";
   const afficher3D = demander3D && !echec3D && Vue3D && scene3D;
   const selection = useMemo(() => {
@@ -138,8 +144,9 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
     return undefined;
   }, [scene3D, selection3D]);
   useLayoutEffect(() => {
-    if (selection3D !== null && !selection) selectionner3D(null);
-  }, [selection, selection3D]);
+    const lectureRefusee = !lectureAxonometrie || erreur || axonometrie?.etat === "indisponible";
+    if (selection3D !== null && (lectureRefusee || (scene3D && !selection))) selectionner3D(null);
+  }, [axonometrie, erreur, lectureAxonometrie, scene3D, selection, selection3D]);
   useLayoutEffect(() => {
     if (echec3D || (etaitEn3D.current && !afficher3D && demander3D)) boutonPlan.current?.focus();
     etaitEn3D.current = !!afficher3D;
@@ -256,7 +263,10 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
                 : <p role="status">Aucune couche visible.</p>}
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
             </div>
-            {afficher3D && <Vue3D vue={scene3D} selection={selection?.objetId ?? null}
+            {afficher3D && presentation && <Vue3D vue={scene3D} selection={selection?.objetId ?? null}
+              presentation={presentation} modifierPresentation={reglage => reglerEclatement({
+                diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,
+              })}
               selectionner={selectionner3D} replier={motif => {
                 signalerEchec(motif);
                 choisirApercu("plan");

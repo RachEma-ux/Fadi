@@ -18,20 +18,20 @@ if (document.documentElement.lang === "en") demarrerTraductionDom(new Traducteur
 
 const { zones: [zone] } = await api.zones();
 if (!zone) throw new Error("Zone synthétique absente.");
+const avecEclate = location.pathname === "/gde-eclate";
 const parametres = new URLSearchParams(location.search);
 const ordre = parametres.get("ordre") === "BA" ? ["B", "A"] as const : ["A", "B"] as const;
 const intercalaires = parametres.get("masques") === "oui"
   ? [1, 2, 3].map(n => "triangle-synthetique-masque-" + n) : [];
-const ids = ["triangle-synthetique-" + ordre[0], ...intercalaires, "triangle-synthetique-" + ordre[1]];
-const coucheId = ids[0]!;
-const couche = await api.couche(coucheId);
-const versionId = couche.version.id;
+const ids = avecEclate ? ["triangle-synthetique", "milieu-synthetique", "haut-synthetique"]
+  : ["triangle-synthetique-" + ordre[0], ...intercalaires, "triangle-synthetique-" + ordre[1]];
+const couches = await Promise.all(ids.map(id => api.couche(id)));
 const couleur = "#1a6b70";
 const composition = {
   ...COMPOSITION_INITIALE, camera: { lon: 0, lat: 0, zoom: 13, cap: 0 },
-  couches: ids.map(coucheId => ({
-    coucheId, versionId, filtre: null, visible: !intercalaires.includes(coucheId), opacite: 1,
-    style: { mode: "simple", couleur: coucheId.endsWith("B") ? "#703b1a" : couleur } as const,
+  couches: couches.map(couche => ({
+    coucheId: couche.id, versionId: couche.version.id, filtre: null, visible: !intercalaires.includes(couche.id), opacite: 1,
+    style: avecEclate ? couche.styleDefaut : { mode: "simple", couleur: couche.id.endsWith("B") ? "#703b1a" : couleur } as const,
   })),
 };
 const sha256 = async (texte: string) => {
@@ -43,10 +43,10 @@ const repere = {
   transformation: { id: "transformation-synthetique", version: "v1" },
 } satisfies Extract<SourceDiagramme["spatial"]["repereLocal"], { unite: "m" }>;
 const vertical = { id: "vertical-synthetique", version: "v1" };
-const source: SourceDiagramme = {
-  coucheId, versionId, empreinte: couche.version.empreinte, analytique: true,
+const sources: SourceDiagramme[] = couches.map(couche => ({
+  coucheId: couche.id, versionId: couche.version.id, empreinte: couche.version.empreinte, analytique: true,
   spatial: { crsSource: "OGC:CRS84", unite: "deg", repereLocal: repere, vertical },
-};
+}));
 const definition: DefinitionDiagramme = {
   format: FORMAT_DIAGRAMME, id: "diagramme-synthetique", revision: 1, gabarit: { id: "gabarit-temoin", version: "v1" },
   demande: {
@@ -54,7 +54,7 @@ const definition: DefinitionDiagramme = {
     zone: { zoneId: zone.id, revision: zone.revision, crsSource: "OGC:CRS84" },
     composition: { carteId: "composition-synthetique", revision: 1 }, methode: { id: "temoin", version: "v1" },
   },
-  sources: ids.map(coucheId => ({ ...source, coucheId })), disponibilite: { etat: "disponible" }, decoupage: { mode: "aucun" }, resultats: [],
+  sources, disponibilite: { etat: "disponible" }, decoupage: { mode: "aucun" }, resultats: [],
   presentation: {
     carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
   },
@@ -67,8 +67,8 @@ const contexte: ContexteDiagramme = {
   portee, usage: "consultation",
   verdict: { reference: referenceVerdict, portee, usage: "consultation", diagrammeId: definition.id, revision: definition.revision },
   demande: definition.demande, gabarit: definition.gabarit, composition, resultats: [],
-  couches: definition.sources.map(source => ({ coucheId: source.coucheId, versionId, source, droits: couche.version.droits,
-    licence: couche.version.licence, attribution: couche.version.attribution })),
+  couches: couches.map((couche, i) => ({ coucheId: couche.id, versionId: couche.version.id, source: sources[i]!,
+    droits: couche.version.droits, licence: couche.version.licence, attribution: couche.version.attribution })),
   empreinteEntrees: entree => entree === canonique ? empreinte : "",
 };
 function positions(coucheId: string) {
@@ -81,16 +81,21 @@ function positions(coucheId: string) {
 }
 const lecture: LectureAxonometrie = {
   definition, contexte,
-  geometries: { referenceVerdict, couches: ids.map(coucheId => ({
-    coucheId, versionId, empreinteSource: source.empreinte, repere, elevation: { mode: "vertical" as const, reference: vertical },
-    objets: [{ id: "objet-" + coucheId.slice(-1), couleur, positions: positions(coucheId), triangles: [0, 1, 2] }],
+  geometries: { referenceVerdict, couches: sources.map(source => ({
+    coucheId: source.coucheId, versionId: source.versionId, empreinteSource: source.empreinte, repere,
+    elevation: { mode: "vertical", reference: vertical },
+    objets: [{
+      id: avecEclate ? source.coucheId : "objet-" + source.coucheId.slice(-1), couleur,
+      positions: positions(source.coucheId),
+      triangles: [0, 1, 2],
+    }],
   })) },
 };
 
 function Temoin() {
   const [autorise, autoriser] = useState(true);
   return <div className="geodata-page">
-    <p translate="no" data-gd-synthetique>Témoin synthétique GDE-L06</p>
+    <p translate="no" data-gd-synthetique>{avecEclate ? "Témoin synthétique GDE-L07" : "Témoin synthétique GDE-L06"}</p>
     <button data-gd-revoquer onClick={() => autoriser(false)} type="button">Retirer le verdict du témoin</button>
     <DiagrammeEtude zone={zone!} composition={composition}
       lectureAxonometrie={autorise ? lecture : { ...lecture, contexte: { ...contexte, verdict: null } }} />

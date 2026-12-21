@@ -32,6 +32,15 @@
   display:block;width:100%;height:clamp(220px,44dvh,520px);min-width:0;box-sizing:border-box;
   background:var(--gd-fond);border:1px solid var(--gd-ligne);border-radius:8px;
 }
+.gd-diagramme .gd-diagramme-grille>section{container:gd-apercu / inline-size}
+.gd-diagramme [data-gd-axonometrie]{display:grid;gap:14px;align-items:start}
+.gd-diagramme .gd-axonometrie-scene,.gd-diagramme [data-gd-eclatement]{min-width:0}
+.gd-diagramme [data-gd-eclatement]{margin:8px 0 0;padding:12px;border:1px solid var(--gd-ligne);border-radius:8px}
+.gd-diagramme [data-gd-eclatement] label{align-items:baseline}
+.gd-diagramme [data-gd-eclatement] input{width:100%;flex:1 1 9rem;min-height:44px;box-sizing:border-box}
+@container gd-apercu (min-width:640px){
+  .gd-diagramme [data-gd-axonometrie]{grid-template-columns:minmax(0,1fr) minmax(220px,28%)}
+}
 @media(max-width:700px){
   .gd-diagramme .geodata-page{padding:10px}
   .gd-diagramme-grille{display:block}

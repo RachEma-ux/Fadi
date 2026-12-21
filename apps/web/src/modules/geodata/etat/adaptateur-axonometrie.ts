@@ -70,7 +70,8 @@ export type RefusAxonometrie = "definition-invalide" | "lecture-indisponible" | 
 export type VueAxonometrie =
   | { readonly etat: "indisponible"; readonly motif: RefusAxonometrie; readonly actualisationVolontaire: boolean }
   | { readonly etat: "disponible"; readonly calques: readonly CalqueAxonometrie[]; readonly repere: RepereMetrique;
-      readonly referenceVerdict: string };
+      readonly referenceVerdict: string; readonly diagrammeId: string; readonly revision: number;
+      readonly espacementM: number };
 
 const refuser = (motif: RefusAxonometrie, actualisationVolontaire = false): VueAxonometrie =>
   ({ etat: "indisponible", motif, actualisationVolontaire });
@@ -196,5 +197,6 @@ export function preparerAxonometrie(valeur: unknown, contexte: ContexteDiagramme
     calques.push({ coucheId: source.coucheId, rang, rangVisible: calques.length, elevation: couche.elevation, objets });
   }
   if (!repere || !calques.some(c => c.objets.length)) return refuser("geometrie-indisponible");
-  return { etat: "disponible", calques, repere, referenceVerdict };
+  return { etat: "disponible", calques, repere, referenceVerdict, diagrammeId: definition.id, revision: definition.revision,
+    espacementM: definition.presentation.espacementM };
 }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import rotationGauche from "@tabler/icons/outline/rotate.svg";
 import rotationDroite from "@tabler/icons/outline/rotate-clockwise.svg";
 import zoomAvant from "@tabler/icons/outline/zoom-in.svg";
@@ -15,7 +15,9 @@ import {
   DECLARATIONS_PLAN_FRAGMENT, DECLARATIONS_PLAN_SOMMET, EVALUER_PLAN_FRAGMENT, plansDesTriangles, TRANSFORMER_PLAN_SOMMET,
 } from "../etat/profondeur-axonometrie";
 import type { ObjetAxonometrie, VueAxonometrie } from "../etat/adaptateur-axonometrie";
+import { animerEclatement, decalagesEclates } from "../etat/eclatement-diagramme";
 import { MESSAGES_AXONOMETRIE as texte } from "./diagramme/messages";
+import { PresentationEclatee, type PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import { IconeTabler } from "./IconeTabler";
 
 type Scene = Extract<VueAxonometrie, { etat: "disponible" }>;
@@ -26,7 +28,10 @@ type Props = {
   selection: string | null;
   selectionner(id: string | null): void;
   replier(motif: MotifRendu): void;
-};
+} & (
+  | { presentation?: undefined; modifierPresentation?: undefined }
+  | { presentation: PresentationCalquesEclates; modifierPresentation(presentation: PresentationCalquesEclates): void }
+);
 
 function origineLocale(vue: Scene): THREE.Vector3 {
   const min = new THREE.Vector3(Infinity, Infinity, Infinity);
@@ -60,6 +65,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     }),
   });
   const monde = new THREE.Group();
+  const groupes: { rang: number; objet: THREE.Group }[] = [];
   const objets = new Map<string, { objet: ObjetAxonometrie; calque: THREE.Group }>();
   const tables = new Map<THREE.Object3D, TablePicking>();
   const raycast = new THREE.Raycaster();
@@ -72,6 +78,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
   let moteur: ReturnType<typeof creerMoteurWebGl2> | undefined;
   let orbite: OrbitControls | undefined;
   let observation: ResizeObserver | undefined;
+  let animation: ReturnType<typeof animerEclatement> | undefined;
   let surbrillance: THREE.Mesh | undefined;
   let pointer: { id: number; x: number; y: number } | undefined;
 
@@ -143,6 +150,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     canvas.removeEventListener("pointermove", deplacement);
     canvas.removeEventListener("pointerup", fin);
     canvas.removeEventListener("pointercancel", annulerClic);
+    animation?.liberer();
     orbite?.dispose();
     lecteur.scene.remove(monde);
     libererObjet(monde);
@@ -166,6 +174,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     for (const calque of vue.calques) {
       const groupe = new THREE.Group();
       monde.add(groupe);
+      groupes.push({ rang: calque.rang, objet: groupe });
       const maillages = calque.objets.map(objet => rapprocher(objet, origine));
       for (const objet of maillages) objets.set(objet.objetId, { objet, calque: groupe });
       for (const lot of regrouperEnLots(maillages, objet => objet.couleur + ":" + objet.opacite)) {
@@ -186,6 +195,22 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
         tables.set(mesh, tablePicking(vue.referenceVerdict,
           lot.maillages.map(objet => ({ id: objet.objetId, triangles: objet.indices.length / 3 }))));
       }
+    }
+    const rangs = groupes.map(groupe => groupe.rang);
+    const transition = animation = animerEclatement({
+      maintenant: () => performance.now(),
+      demander: f => requestAnimationFrame(f),
+      annuler: id => cancelAnimationFrame(id),
+    }, espacementM => {
+      for (const groupe of groupes) groupe.objet.position.z = espacementM === 0 ? 0 : groupe.rang * espacementM;
+      // La pose mémorisée correspond à l'image effectivement envoyée au moteur.
+      try { lecteur.rendreImage(); }
+      catch { detruire(); replier("rendu"); }
+    });
+    function espacer(espacementM: number, mouvementReduit: boolean): boolean {
+      const decalages = decalagesEclates(rangs, espacementM);
+      if (!decalages || decalages.some(z => !Number.isFinite(Math.fround(z)))) return false;
+      return transition.fixer(espacementM, mouvementReduit);
     }
 
     const controle = orbite = new OrbitControls(lecteur.parallele, canvas);
@@ -250,7 +275,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     observation.observe(canvas);
     taille();
     cadrer();
-    return { cadrer, tourner, zoomer, choisir, selectionAuCentre: () => selectionAuPoint(0, 0), detruire };
+    return { cadrer, tourner, zoomer, choisir, espacer, selectionAuCentre: () => selectionAuPoint(0, 0), detruire };
   } catch {
     detruire();
     replier("rendu");
@@ -259,41 +284,69 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
 }
 
 /** Ce module est chargé par l'aperçu lorsque la 3D a été demandée et autorisée. */
-export function DiagrammeAxonometrie({ vue, selection, selectionner, replier }: Props) {
+export function DiagrammeAxonometrie(props: Props) {
+  return <VueAvecEclatement key={JSON.stringify([props.vue.diagrammeId, props.vue.revision])} {...props} />;
+}
+
+function VueAvecEclatement({ vue, selection, selectionner, replier, presentation, modifierPresentation }: Props) {
   const canevas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof monterScene>>(null);
+  const nouvelleScene = useRef(true);
   const actions = useRef({ selectionner, replier });
+  const [locale, modifierLocale] = useState<PresentationCalquesEclates>(() =>
+    ({ espacementM: vue.espacementM, actif: vue.espacementM > 0 }));
+  const [horsCapacite, signalerHorsCapacite] = useState(false);
+  const [mouvementReduit, reduireMouvement] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const reglage = presentation ?? locale;
+  const cibleM = reglage.actif ? reglage.espacementM : 0;
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function appliquer() { reduireMouvement(media.matches); }
+    media.addEventListener("change", appliquer);
+    appliquer();
+    return () => media.removeEventListener("change", appliquer);
+  }, []);
   useLayoutEffect(() => { actions.current = { selectionner, replier }; }, [selectionner, replier]);
   useLayoutEffect(() => {
     const controle = monterScene(canevas.current!, vue, id => actions.current.selectionner(id),
       motif => actions.current.replier(motif));
+    nouvelleScene.current = true;
     scene.current = controle;
     return () => {
       scene.current = null;
       controle?.detruire();
     };
   }, [vue]);
+  useLayoutEffect(() => {
+    if (!scene.current) return;
+    signalerHorsCapacite(!scene.current.espacer(cibleM, nouvelleScene.current || mouvementReduit));
+    nouvelleScene.current = false;
+  }, [cibleM, mouvementReduit, vue]);
   useLayoutEffect(() => { scene.current?.choisir(selection); }, [selection, vue]);
   return <div data-gd-axonometrie>
-    <div className="gd-diagramme-actions" role="group" aria-label={texte.navigation}>
-      <button type="button" onClick={() => scene.current?.tourner(1)}>
-        <img src={rotationGauche} alt="" width="18" height="18" /> {texte.gauche}
-      </button>
-      <button type="button" onClick={() => scene.current?.tourner(-1)}>
-        <img src={rotationDroite} alt="" width="18" height="18" /> {texte.droite}
-      </button>
-      <button type="button" onClick={() => scene.current?.zoomer(1.25)}>
-        <img src={zoomAvant} alt="" width="18" height="18" /> {texte.rapprocher}
-      </button>
-      <button type="button" onClick={() => scene.current?.zoomer(1 / 1.25)}>
-        <img src={zoomArriere} alt="" width="18" height="18" /> {texte.eloigner}
-      </button>
-      <button type="button" onClick={() => scene.current?.cadrer()}><IconeTabler nom="focus-2" /> {texte.cadrer}</button>
-      <button type="button" onClick={() => scene.current?.selectionAuCentre()}>
-        <IconeTabler nom="vector" /> {texte.selectionCentre}
-      </button>
+    <div className="gd-axonometrie-scene">
+      <div className="gd-diagramme-actions" role="group" aria-label={texte.navigation}>
+        <button type="button" onClick={() => scene.current?.tourner(1)}>
+          <img src={rotationGauche} alt="" width="18" height="18" /> {texte.gauche}
+        </button>
+        <button type="button" onClick={() => scene.current?.tourner(-1)}>
+          <img src={rotationDroite} alt="" width="18" height="18" /> {texte.droite}
+        </button>
+        <button type="button" onClick={() => scene.current?.zoomer(1.25)}>
+          <img src={zoomAvant} alt="" width="18" height="18" /> {texte.rapprocher}
+        </button>
+        <button type="button" onClick={() => scene.current?.zoomer(1 / 1.25)}>
+          <img src={zoomArriere} alt="" width="18" height="18" /> {texte.eloigner}
+        </button>
+        <button type="button" onClick={() => scene.current?.cadrer()}><IconeTabler nom="focus-2" /> {texte.cadrer}</button>
+        <button type="button" onClick={() => scene.current?.selectionAuCentre()}>
+          <IconeTabler nom="vector" /> {texte.selectionCentre}
+        </button>
+      </div>
+      <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
+      {vue.calques.some(c => c.elevation.mode === "planimetrique" && c.objets.length > 0) && <p>{texte.altitude}</p>}
     </div>
-    <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
-    {vue.calques.some(c => c.elevation.mode === "planimetrique" && c.objets.length > 0) && <p>{texte.altitude}</p>}
+    <PresentationEclatee presentation={reglage} modifier={modifierPresentation ?? modifierLocale}
+      horsCapacite={horsCapacite} />
   </div>;
 }

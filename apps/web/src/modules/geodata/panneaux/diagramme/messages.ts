@@ -32,3 +32,14 @@ export const MESSAGES_AXONOMETRIE = {
     rendu: "La vue 3D est indisponible. Le plan reste affiché.",
   },
 } as const;
+
+export const MESSAGES_ECLATEMENT = {
+  presentation: "Présentation",
+  espacement: "Espacement de présentation (m)",
+  eclater: "Éclater",
+  rassembler: "Rassembler",
+  ecarte: "Calques écartés",
+  rassemble: "Calques rassemblés",
+  saisieInvalide: "Saisissez un espacement positif ou nul.",
+  horsCapacite: "Cet espacement dépasse la capacité de rendu de l’aperçu.",
+} as const;
