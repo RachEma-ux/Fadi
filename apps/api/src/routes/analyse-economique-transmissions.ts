@@ -273,16 +273,18 @@ studio06DecisionsRouter.get("/:did", async (req, res) => {
   const litProjet = await projetPermis(d.projet_id, req.user!.id, "read");
   // Revue D #881 (2e lecture) : les sources du rapport sont relues dans GeoData pour le demandeur, comme pour K5 et le
   // Portfolio. Une source indisponible suspend le contenu (rapport et texte), même pour qui lit le projet. Un compte
-  // demandeur supprimé ou désactivé ne lit plus aucune source : le contenu est alors suspendu (sens sûr).
-  const indisponibles = archivee ? [] : (await transaction((ex) => lireSourcesEtude(ex, d.demandeur_id, p.publication.rapport.sources, "consultation")))
-    .filter((x) => !x.disponible).map((x) => x.id);
-  const contenu = litProjet && indisponibles.length === 0;
-  const rapport = !archivee && contenu ? p.publication : null;
+  // demandeur supprimé ou désactivé ne lit plus aucune source : le contenu est alors suspendu (sens sûr). Revues B et D
+  // (3e lecture) : une étude archivée ne se requalifie plus (rapport non relu), son contenu n'est donc plus servi, texte
+  // de conclusion compris ; la suspension n'est signalée que par un état, sans identifiant de version GeoData.
+  const sourceIndisponible = archivee ? false : (await transaction((ex) => lireSourcesEtude(ex, d.demandeur_id, p.publication.rapport.sources, "consultation")))
+    .some((x) => !x.disponible);
+  const contenu = litProjet && !archivee && !sourceIndisponible;
+  const rapport = contenu && !archivee ? p.publication : null;
   // Le texte d'une conclusion est un contenu du projet (il peut citer un montant) : sans lecture du projet, seules
   // ses références et son empreinte sont servies, comme pour les études.
   const conclusions = contenu ? d.conclusions : d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte }));
   res.json({
-    sourcesIndisponibles: indisponibles,
+    sourceIndisponible,
     id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: d.projet_nom, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
     etude: String(d.etude_id), publicationId: String(d.publication_id), revision: d.revision, empreinte: d.empreinte,
     etudes: d.etudes, conclusions, etudeArchivee: archivee, propre: d.demandeur_id === req.user!.id,

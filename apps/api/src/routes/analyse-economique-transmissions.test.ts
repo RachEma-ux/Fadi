@@ -405,11 +405,15 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     expect([encore.status, encore.body.error]).toEqual([409, "transmission_pending"]);
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).status).toBe(200);
     // Après retrait, une nouvelle proposition est admise ; non validée, elle ne bloque pas l'archivage.
-    const t2 = await a.post(base).send({ requestId: randomUUID(), conclusion: false });
+    const t2 = await a.post(base).send({ requestId: randomUUID(), conclusion: true });
     expect(t2.status).toBe(201);
     expect((await a.post(`${etudes}/${cree.body.id}/archive`).send({ expectedRevision: 1 })).status).toBe(204);
-    // Étude archivée : signalée comme telle (ni invalide ni servie), et sa proposition ouverte ne s'approuve pas.
-    expect((await session.get(`${decisions}/${t2.body.id}`)).body).toMatchObject({ etudeArchivee: true, publication: null });
+    // Étude archivée : signalée comme telle (ni invalide ni servie), et sa proposition ouverte ne s'approuve pas. Ses
+    // sources ne sont plus requalifiables : même avec l'accès support, le texte de la conclusion n'est plus servi.
+    const archivee = (await session.get(`${decisions}/${t2.body.id}`)).body;
+    expect(archivee).toMatchObject({ etudeArchivee: true, publication: null, sourceIndisponible: false });
+    expect(archivee.conclusions).toHaveLength(1);
+    expect(Object.keys(archivee.conclusions[0]).sort()).toEqual(["empreinte", "id", "source"]);
     const tardive = await session.post(`${decisions}/${t2.body.id}`).send({ etat: "approuvee", motif: null });
     expect([tardive.status, tardive.body.error]).toEqual([422, "study_archived"]);
   });
@@ -462,7 +466,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       // Détail administrateur avec accès au projet (support) : rapport et texte servis tant que la source est disponible.
       const adminId = String((await session.get("/auth/me")).body.id);
       expect((await a.post(`/projects/${pa}/support-grants`).send({ adminId, hours: 1, purpose: "Examen de la transmission" })).status).toBe(201);
-      expect((await session.get(`/studio06/api/decisions/${t.body.id}`)).body).toMatchObject({ sourcesIndisponibles: [], conclusions: [{ texte: "Conclusion de recette." }] });
+      expect((await session.get(`/studio06/api/decisions/${t.body.id}`)).body).toMatchObject({ sourceIndisponible: false, conclusions: [{ texte: "Conclusion de recette." }] });
 
       // Retrait de la version (INV-07) : le rapport reste figé en base mais n'est plus servi ; sa remise est requalifiée.
       await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [V]);
@@ -484,7 +488,8 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect((await a.get(`/projects/${pa}/portfolio/validations`)).body.elements).toEqual([]);
       expect((await a.get(`/projects/${pa}/portfolio/versions/1`)).body).toMatchObject({ elements: [], familles: { k5: { qualifiee: true, sourceIndisponible: true } } });
       const admin = (await session.get(`/studio06/api/decisions/${t.body.id}`)).body;
-      expect(admin).toMatchObject({ sourcesIndisponibles: [V], publication: null });
+      expect(admin).toMatchObject({ sourceIndisponible: true, publication: null });
+      expect(JSON.stringify(admin)).not.toContain(V);
       expect(JSON.stringify(admin)).not.toContain("Conclusion de recette.");
       // Une transmission dont une source n'est plus disponible ne s'approuve plus ; le retrait reste permis.
       const approbation = await session.post(`/studio06/api/decisions/${enAttente.body.id}`).send({ etat: "approuvee", motif: "Recette" });

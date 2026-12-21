@@ -58,7 +58,7 @@ interface Detail {
   id: string; etat: Etat; projetCode: string | null; creeLe: string; decideLe: string | null; motif: string | null;
   etudes: { ref: RefK5; empreinte: string }[]; conclusions: { id: string; texte?: string; empreinte: string }[];
   /** Revue D #881 : sources du rapport devenues indisponibles (contenu suspendu). */
-  sourcesIndisponibles?: string[];
+  sourceIndisponible?: boolean;
 }
 
 type Lecture<T> = { etat: "attente" } | { etat: "charge"; donnees: T } | { etat: "erreur"; code: string | null; statut: number | null };
@@ -109,7 +109,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   if (lecture.etat === "erreur") return <section className="panel admin-t06-detail"><p role="alert">{M.impossible}</p></section>;
   const d = lecture.donnees;
   // Seconde lecture #881 : une source indisponible suspend la transmission, qui ne s'approuve plus (422 côté serveur).
-  const suspendue = (d.sourcesIndisponibles?.length ?? 0) > 0;
+  const suspendue = d.sourceIndisponible === true;
   return (
     <section className="panel admin-t06-detail" aria-labelledby="admin-t06-detail" data-admin-t06-detail={d.id} data-etat={d.etat}>
       <h2 id="admin-t06-detail" translate="no">{gabarit(T.demande, d.id)}</h2>

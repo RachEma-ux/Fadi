@@ -72,8 +72,9 @@ async function peutLire(tx: Tx, projet: string, compte: string): Promise<boolean
 
 /**
  * Revue D #881 (concept §9) : les sources du rapport sont-elles encore utilisables par le demandeur (version publiée,
- * même empreinte, dans sa portée, consultable, usage « consultation » permis) ? Lecture seule, sans verrou : la route
- * Portfolio lit en transaction READ ONLY. Une source retirée ou refusée requalifie la remise : la référence n'est plus
+ * même empreinte, dans sa portée, consultable, usage « consultation » permis) ? Lecture sans verrou propre, quel que
+ * soit l'appelant : les GET Portfolio lisent en transaction READ ONLY (FOR SHARE y est interdit) ; POST /versions
+ * l'appelle dans sa transaction d'écriture, après ses propres verrous (projet, accès, décision). Une source retirée ou refusée requalifie la remise : la référence n'est plus
  * servie et le Portfolio la signale « source indisponible ». Fragment SQL constant (`VERSION_CONSULTABLE`), le compte et
  * la version restent des paramètres liés.
  */

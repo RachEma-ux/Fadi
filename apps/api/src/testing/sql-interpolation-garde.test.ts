@@ -18,7 +18,9 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ACCEPTE: Record<string, number> = {
   // #379 (BD-5) : délai de verrou validé par `delaiVerrou` (motif numérique + unité) avant interpolation.
   "db/appliquer-schema.ts": 1,
-  // Revue D #881 : fragment constant VERSION_CONSULTABLE (alias et colonne fixes) ; compte et version en paramètres liés.
+  // Revue D #881 : fragment constant VERSION_CONSULTABLE (alias et colonne fixes) ; compte et version en paramètres liés ;
+  // SELECT sans verrou propre, quel que soit l'appelant : GET Portfolio (transaction READ ONLY) et POST /versions
+  // (transaction d'écriture déjà sous verrous projet, accès et FOR SHARE de la décision, pris hors de ce fragment).
   "lib/autorite-portfolio-studio06.ts": 1,
   "db/valider-contraintes.ts": 1,
   "lib/fin-participation.ts": 1,
