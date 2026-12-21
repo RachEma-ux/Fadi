@@ -1,7 +1,7 @@
 # GeoData — Statut
 
 Mis à jour : 2026-12-20 (UTC).
-État relevé après la fusion de la PR #301.
+Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## État
 
@@ -29,6 +29,7 @@ Mis à jour : 2026-12-20 (UTC).
   `geodata.enveloppe-site/1`. Garde `formats-contrats.test.ts` (un module par format). **Vérifié localement** : vitest
   geodata-model 485/485, web contrats-projet et analyse-sites 64/64, tsc geodata-model, api, web. **Non vérifié** :
   suite DB-3 `analyse-sites-etudes.test.ts`. K1 à aligner à l'intégration. [Fiche](G25-CONTRAT-SITE.md)
+- **Design Source V4.2, SRC-7 (20 décembre 2026).** La recette de bout en bout, son étape CI et la matrice des 29 critères sont livrées pour revue sur `claude/project-thread-38ykf3-src-7`. Base `cc22d74c`, cycle local sur `91f9b22d`. Build, typecheck et recette FR/EN 2/2 verts sur le banc synthétique. Suite racine rouge (20 échecs exécutés, 48 suites DB-3 hors cible). Les portes R, N et Q restent en attente. SRC-4c absent de la base est couvert par un témoin comparatif R4 distinct. [Recette et résultats](source-v4/RECETTE.md) · [Coordination](https://github.com/RachEma-ux/Fadi/issues/847)
 
 - **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
   raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.

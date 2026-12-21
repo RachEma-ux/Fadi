@@ -1,7 +1,7 @@
 # GeoData — Reprise de session
 
 Mis à jour : 2026-12-20 (UTC).
-État relevé après la fusion de la PR #339.
+Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
 ## Point de reprise
 
@@ -29,6 +29,7 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   (`reference-etude.ts`, constante `FORMAT_REFERENCE_SITE_ETUDE`) ; `FORMAT_PLAN_ZONE` centralisé. Garde
   `packages/geodata-model/src/formats-contrats.test.ts`. Prochaine action : aligner K1 (fiche `K1-CLOTURE.md`, branche de
   regroupement) à l'intégration ; producteur serveur de l'enveloppe hors lot. [Fiche](G25-CONTRAT-SITE.md)
+- **Design Source V4.2, SRC-7 (20 décembre 2026).** Reprendre dans [l’issue de coordination #847](https://github.com/RachEma-ux/Fadi/issues/847) à partir du visa et du [relevé de recette](source-v4/RECETTE.md). Branche locale `claude/project-thread-38ykf3-src-7`, base `cc22d74c`, cycle sur `91f9b22d`. La contre-revue E vise l’arbre composé sur `465f026c`, selon le [mandat du coordinateur](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895077466). L’intégration décide du créneau et reprend les quatre fragments dans l’ordre. Conserver les preuves historiques à leur SHA. Pour les portes encore ouvertes, rejouer le job `complements` sur le SHA intégré, les quatre consommateurs sur leurs bancs, et les essais SRC-6b après qualification. Si SRC-4c est intégré, relever son SHA et rejouer ses modes sur cette cible.
 
 - **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
   /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
