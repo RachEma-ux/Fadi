@@ -6,13 +6,19 @@
  * calque demandé) doit avoir le droit `export` autorisé ; un calque matriciel est refusé (pas de capture déguisée en
  * vectoriel). Un seul refus bloque l'export, avec un motif par calque. Aucun fichier n'est stocké : la remise relit
  * les droits, régénère le fichier et compare son empreinte à celle du verdict.
+ *
+ * GDE-L05-R3 : les lectures (verrous `FOR SHARE` de `charger`) se font dans une transaction courte ; la composition du
+ * plan et l'encodage du fichier ont lieu après, hors transaction, verrous relâchés. Une version publiée est immuable et
+ * la remise recompose et compare l'empreinte : un changement entre lecture et inscription est donc toujours rattrapé.
+ * Débit limité par compte sur la demande et la remise ; les exports expirés sont effacés au fil des demandes.
  */
 import { createHash } from "node:crypto";
 import { Router, type Request } from "express";
+import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import {
   classer, composerPlanDiagramme, COULEUR_ABSENTE, couleurCategorie, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME, legende,
-  lireDroits, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type FormatExportDiagramme, type GeometrieExport,
+  lireDroits, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type DemandePlanDiagramme, type FormatExportDiagramme, type GeometrieExport,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { newId } from "../../lib/ids.js";
@@ -43,8 +49,23 @@ type Verdict =
   | { etat: "autorise"; octets: Uint8Array; mediaType: string; extension: string; empreinte: string; attributions: string[];
       sources: { coucheId: string; titre: string; licence: string; attribution: string }[]; nom: string };
 
-/** Verdict et fichier d'une révision, recalculés à l'identique à la demande et à la remise. */
-async function verdict(db: Executeur, p: Portee, id: string, numero: number, format: FormatExportDiagramme, calque: string | null, exportId: string): Promise<Verdict> {
+/** Entrées lues d'un export autorisé à ce stade (droits vérifiés, objets lus), à composer hors transaction. */
+interface Entrees { etat: "entrees"; demande: DemandePlanDiagramme; calques: CalqueExport[]; attributions: string[]; nom: string }
+type Lecture = Exclude<Verdict, { etat: "autorise" }> | Entrees;
+
+/** Composition du plan et encodage du fichier, hors transaction (aucun verrou tenu pendant le calcul). */
+function composer(e: Entrees, format: FormatExportDiagramme): Verdict {
+  const plan = composerPlanDiagramme(e.demande);
+  if (!plan.ok) return { etat: "refuse", refus: [{ coucheId: e.demande.calqueSeul, titre: e.nom, motif: MOTIFS_EXPORT.dessin }], attributions: e.attributions };
+  const fichier = encoderExportDiagramme(plan.plan, format);
+  return {
+    etat: "autorise", ...fichier, empreinte: createHash("sha256").update(fichier.octets).digest("hex"), attributions: e.attributions, nom: e.nom,
+    sources: e.calques.map((c) => ({ coucheId: c.coucheId, titre: c.titre, licence: c.licence, attribution: c.attribution })),
+  };
+}
+
+/** Lectures d'une révision (droits, zone, objets), identiques à la demande et à la remise ; dans une transaction. */
+async function lire(db: Executeur, p: Portee, id: string, numero: number, calque: string | null, exportId: string): Promise<Lecture> {
   let lu: Awaited<ReturnType<typeof charger>>;
   try {
     lu = await charger(db, p, id, numero);
@@ -123,22 +144,38 @@ async function verdict(db: Executeur, p: Portee, id: string, numero: number, for
       objets: objets.filter((o) => o.g).map((o) => ({ code: String(o.code), geometrie: JSON.parse(o.g as string) as GeometrieExport, couleur: couleur(String(o.code)) })),
     });
   }
-  const plan = composerPlanDiagramme({
+  const demande: DemandePlanDiagramme = {
     diagramme: { id, revision: numero, nom: lu.nom }, zone: { id: lu.zoneId, revision: lu.revisionZone, geometrie: zoneGeometrie },
     cadre: lu.mode ?? "rectangle", traces: lu.traces as never, calques, decisionExportId: exportId, calqueSeul: calque,
-  });
-  if (!plan.ok) return { etat: "refuse", refus: [{ coucheId: calque, titre: lu.nom, motif: MOTIFS_EXPORT.dessin }], attributions };
-  const fichier = encoderExportDiagramme(plan.plan, format);
-  return {
-    etat: "autorise", ...fichier, empreinte: createHash("sha256").update(fichier.octets).digest("hex"), attributions, nom: lu.nom,
-    sources: calques.map((c) => ({ coucheId: c.coucheId, titre: c.titre, licence: c.licence, attribution: c.attribution })),
   };
+  return { etat: "entrees", demande, calques, attributions, nom: lu.nom };
 }
+
+/** Verdict final : lectures dans une transaction courte, composition après, verrous relâchés. */
+async function verdict(p: Portee, id: string, numero: number, format: FormatExportDiagramme, calque: string | null, exportId: string): Promise<Verdict> {
+  const l = await transaction((db) => lire(db, p, id, numero, calque, exportId));
+  return l.etat === "entrees" ? composer(l, format) : l;
+}
+
+/** Débit par compte (GDE-L05-R3), en plus de la limite par adresse de l'API ; réglable par l'environnement. */
+const MESSAGE_DEBIT = "Trop d'exports demandés : réessayez dans une minute.";
+const debitParCompte = (nom: string, variable: string, parDefaut: number) => rateLimit({
+  windowMs: 60_000,
+  limit: Number(process.env[variable] ?? parDefaut),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `${nom}:${req.user?.id ?? ""}`,
+  handler: (_req, res) => erreur(res, 429, "trop_de_demandes", MESSAGE_DEBIT),
+});
+const debitDemandes = debitParCompte("gde-export", "GEODATA_EXPORT_DIAGRAMME_RATE_LIMIT", 20);
+const debitRemises = debitParCompte("gde-export-fichier", "GEODATA_EXPORT_DIAGRAMME_FICHIER_RATE_LIMIT", 60);
+/** Exports expirés effacés au fil des demandes, par lots bornés (aucune tâche de fond). */
+const PURGE_PAR_DEMANDE = 100;
 
 const portee = async (req: Request): Promise<Portee> => ({ espaceId: (await espacePersonnel(req.user!.id)).id, auteur: req.user!.id });
 const INDISPONIBLE = "Diagramme indisponible : une source ou la zone a changé de révision. Actualisez le diagramme avant d'exporter.";
 
-exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", async (req, res) => {
+exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", debitDemandes, async (req, res) => {
   const id = identifiant.safeParse(req.params["id"]);
   const numero = z.coerce.number().int().positive().safeParse(req.params["numero"]);
   const corps = demande.safeParse(req.body ?? {});
@@ -146,9 +183,9 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", async (req, res) 
   const p = await portee(req);
   const calque = corps.data.calque ?? null;
   const exportId = newId("gdxd");
-  const resultat = await transaction(async (db) => {
-    const v = await verdict(db, p, id.data, numero.data, corps.data.format, calque, exportId);
-    if (v.etat === "indisponible" || v.etat === "calque-inconnu") return { v, expireLe: null };
+  const v = await verdict(p, id.data, numero.data, corps.data.format, calque, exportId);
+  const resultat = v.etat === "indisponible" || v.etat === "calque-inconnu" ? { v, expireLe: null } : await transaction(async (db) => {
+    await db.query(`DELETE FROM geodata_exports_diagramme WHERE id IN (SELECT id FROM geodata_exports_diagramme WHERE expire_le < now() LIMIT $1)`, [PURGE_PAR_DEMANDE]);
     const maintenant = new Date();
     const expireLe = new Date(maintenant.getTime() + DUREE_MS);
     await db.query(`INSERT INTO geodata_exports_diagramme (id, espace_id, demandeur_id, diagramme_id, diagramme_revision, format, calque, etat, refus, attributions, empreinte, cree_le, expire_le)
@@ -157,7 +194,7 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", async (req, res) 
       JSON.stringify(v.attributions), v.etat === "autorise" ? v.empreinte : null, maintenant, expireLe]);
     return { v, expireLe };
   });
-  const { v, expireLe } = resultat;
+  const { expireLe } = resultat;
   if (v.etat === "calque-inconnu") return erreur(res, 400, "invalid_input", "Ce calque n'est pas visible dans cette révision.", { champs: ["calque"] });
   if (v.etat === "indisponible") {
     await journal(p.auteur, "diagramme.export.indisponible", id.data, "refus", { revision: numero.data });
@@ -175,7 +212,7 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", async (req, res) 
 });
 
 /** Remise : propriétaire seul, avant expiration, révision relue et fichier régénéré identique au verdict. */
-exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", async (req, res) => {
+exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", debitRemises, async (req, res) => {
   const exportId = identifiant.safeParse(req.params["exportId"]);
   if (!exportId.success) return erreur(res, 404, "not_found", "Ressource introuvable.");
   const p = await portee(req);
@@ -184,12 +221,14 @@ exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", async (req, 
       WHERE id = $1 AND espace_id = $2 AND demandeur_id = $3 AND etat = 'autorise'`, [exportId.data, p.espaceId, p.auteur]);
     if (!e) return { statut: 404 as const };
     if (new Date(e.expire_le as string) < new Date()) return { statut: 410 as const };
-    const v = await verdict(db, p, e.diagramme_id, e.diagramme_revision, e.format, e.calque, exportId.data);
-    return { statut: 200 as const, v, e };
+    const l = await lire(db, p, e.diagramme_id, e.diagramme_revision, e.calque, exportId.data);
+    return { statut: 200 as const, l, e };
   });
   if (resultat.statut === 404) return erreur(res, 404, "not_found", "Ressource introuvable.");
   if (resultat.statut === 410) return erreur(res, 410, "export_expire", "Export expiré : relancez l'export.");
-  const { v, e } = resultat;
+  const { l, e } = resultat;
+  // Composition et encodage hors transaction : les verrous de lecture sont déjà relâchés.
+  const v = l.etat === "entrees" ? composer(l, e.format) : l;
   // Droits, styles et objets d'une version publiée sont figés (geodata_version_immuable) : un verdict autorisé ne peut
   // changer à la remise que par un retrait, une zone révisée ou une version effacée, qui rendent la révision indisponible.
   // Tout écart répond donc 409 « relancer » ; un refus recalculé (défense) porte ses motifs.
