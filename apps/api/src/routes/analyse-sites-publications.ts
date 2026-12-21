@@ -99,8 +99,13 @@ studio05PublicationsRouter.get("/:id/rattachement", async (req, res) => {
   if (e.projet_id === null) return res.json({ projet: null, lecture: false, ecriture: false, diffusion: false });
   // Le projet n'est nommé qu'à un compte qui le lit encore : sinon, l'étude reste rattachée mais le projet est masqué.
   const lecture = await projetPermis05(e.projet_id, utilisateur, "read");
+  // Code et nom du projet lisible : Livrer les affiche sans lire la liste des projets (invariant « aucune requête de
+  // projet » de Studio 05 ; la liste n'est lue que sur le geste « Rattacher à un projet »).
+  const [nomme] = lecture
+    ? await requete<{ code: string; name: string }>("SELECT code, name FROM projects WHERE id = $1", [e.projet_id])
+    : [];
   res.json({
-    projet: lecture ? e.projet_id : null, rattachee: true, lecture,
+    projet: lecture ? e.projet_id : null, projetCode: nomme?.code ?? null, projetNom: nomme?.name ?? null, rattachee: true, lecture,
     ecriture: lecture && await projetPermis05(e.projet_id, utilisateur, "write"),
     diffusion: lecture && await projetPermis05(e.projet_id, utilisateur, "publish"),
   });

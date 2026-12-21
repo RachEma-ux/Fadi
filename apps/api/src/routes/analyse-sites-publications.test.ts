@@ -109,7 +109,9 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
     expect([autre.status, autre.body.error]).toEqual([409, "attachment_immutable"]);
     await expect(pool.query("UPDATE studio05_etudes SET projet_id = $2 WHERE id = $1", [id, pb])).rejects.toThrow();
     await expect(pool.query("UPDATE studio05_etudes SET projet_id = NULL WHERE id = $1", [id])).rejects.toThrow();
-    expect((await a.client.get(chemin)).body).toEqual({ projet: pa, rattachee: true, lecture: true, ecriture: true, diffusion: true });
+    expect((await a.client.get(chemin)).body).toEqual({
+      projet: pa, projetCode: "P.141", projetNom: "Projet de recette P.141", rattachee: true, lecture: true, ecriture: true, diffusion: true,
+    });
 
     // L'étude d'un autre compte reste introuvable, rattachée ou non.
     expect((await b.client.put(chemin).send({ projectId: pb })).status).toBe(404);
@@ -127,7 +129,7 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
     const id = await etude(a.client, "Étude d'un éditeur");
     expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pp })).status).toBe(200);
     expect(await retirerPartageEnBase(pp, a.id)).toBe(true);
-    expect((await a.client.get(`${etudes}/${id}/rattachement`)).body).toEqual({ projet: null, rattachee: true, lecture: false, ecriture: false, diffusion: false });
+    expect((await a.client.get(`${etudes}/${id}/rattachement`)).body).toEqual({ projet: null, projetCode: null, projetNom: null, rattachee: true, lecture: false, ecriture: false, diffusion: false });
   });
 
   it("efface les études rattachées avec leur projet, et garde les études non rattachées de l'auteur", async () => {

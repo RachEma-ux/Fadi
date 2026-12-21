@@ -149,6 +149,10 @@ export const MESSAGES_LIVRER = {
   choisirProjet: "Projet de rattachement",
   aucunProjet: "Aucun projet modifiable par ce compte.",
   rattacher: "Rattacher au projet",
+  // La liste des projets n'est lue que sur ce geste (invariant « aucune requête de projet » de Studio 05).
+  rattacherProjet: "Rattacher à un projet",
+  chargementProjets: "Lecture des projets modifiables…",
+  erreurProjets: "Lecture des projets impossible. Réessayez.",
   rattachementFige: "Une étude rattachée le reste : elle se publie pour ce projet seulement.",
   droits: "Vos droits",
   droitLecture: "lecture",

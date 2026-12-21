@@ -15,6 +15,8 @@ export interface Rattachement {
   readonly lecture: boolean;
   readonly ecriture: boolean;
   readonly diffusion: boolean;
+  /** Code et nom du projet lisible, renvoyés par le serveur avec le rattachement (sans lire la liste des projets). */
+  readonly nomme: { readonly code: string; readonly nom: string } | null;
 }
 
 export interface ProjetModifiable { readonly id: string; readonly code: string; readonly nom: string }
@@ -69,7 +71,8 @@ export function lireRattachement(v: unknown): Rattachement | null {
   if (!objet(v) || !(v.projet === null || texte(v.projet))) return null;
   if (typeof v.lecture !== "boolean" || typeof v.ecriture !== "boolean" || typeof v.diffusion !== "boolean") return null;
   const rattachee = v.rattachee === true || v.projet !== null;
-  return { projet: v.projet, rattachee, lecture: v.lecture, ecriture: v.ecriture, diffusion: v.diffusion };
+  const nomme = v.projet !== null && texte(v.projetCode) && chaine(v.projetNom) ? { code: v.projetCode, nom: v.projetNom } : null;
+  return { projet: v.projet, rattachee, lecture: v.lecture, ecriture: v.ecriture, diffusion: v.diffusion, nomme };
 }
 
 /** Projets que le compte peut modifier (GET /projects) : seuls le propriétaire et l'éditeur rattachent une étude. */
@@ -80,12 +83,6 @@ export function projetsModifiables(v: unknown): ProjetModifiable[] {
 }
 
 /** Projet lisible, quel que soit le rôle (pour nommer le projet de rattachement). */
-export function projetLisible(v: unknown, id: string): ProjetModifiable | null {
-  if (!Array.isArray(v)) return null;
-  const p = v.find((x: unknown) => objet(x) && x.id === id);
-  return objet(p) && texte(p.id) && chaine(p.code) && chaine(p.name) ? { id: p.id, code: p.code, nom: p.name } : null;
-}
-
 export const projetAffiche = (p: Pick<ProjetModifiable, "code" | "nom">) => [p.code, p.nom].filter(Boolean).join(" · ");
 
 export function lirePublications(v: unknown): { revisionCourante: number | null; publications: PublicationListee[] } {

@@ -57,9 +57,9 @@
   padding: 0 8px;
   font-size: 12px;
 }
-.as-badge.ok { color: #8fc78a; }
-.as-badge.alerte { color: #e3b35c; }
-.as-badge.refus { color: #e58a7a; }
+.as-badge.ok { color: #86efac; }
+.as-badge.alerte { color: #e4b55c; }
+.as-badge.refus { color: #d77d72; }
 .as-badge.neutre { color: rgba(233, 235, 230, 0.7); }
 .as-limites,
 .as-publications {
@@ -101,8 +101,8 @@
   padding: 6px 10px;
   background: rgba(217, 130, 43, 0.08);
 }
-.as-recu.refus { border-left-color: #e58a7a; }
-.as-refus { color: #e58a7a; }
+.as-recu.refus { border-left-color: #d77d72; }
+.as-refus { color: #d77d72; }
 @media (max-width: 760px) {
   .as-livrer { grid-template-columns: minmax(0, 1fr); }
 }

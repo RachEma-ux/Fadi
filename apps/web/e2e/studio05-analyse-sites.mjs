@@ -322,6 +322,7 @@ try {
     const exportations = [];
     const telechargements = [];
     const appelsInattendus = [];
+    const rattachements = [];
     etudesPage.on("download", (fichier) => telechargements.push(fichier.suggestedFilename()));
     const projetsEtudes = [];
     etudesPage.on("request", (req) => {
@@ -434,6 +435,13 @@ try {
         await r.fulfill({ json: versions.get(version ?? tete) });
         return;
       }
+      // ASP-L14a : Livrer lit le rattachement de l'étude enregistrée (autonome ici). La liste des projets n'est lue que sur
+      // le geste « Rattacher à un projet », qui n'est pas joué : l'invariant « aucune requête de projet » tient.
+      if (method === "GET" && (path === chemin + "/rattachement" || path === cheminLiee + "/rattachement")) {
+        rattachements.push(path);
+        await r.fulfill({ json: { projet: null, lecture: false, ecriture: false, diffusion: false } });
+        return;
+      }
       appelsInattendus.push({ method, path });
       await r.fulfill({ status: 404, json: { error: "not_found" } });
     });
@@ -539,6 +547,10 @@ try {
 
     const navigation = cadrer.getByRole("navigation");
     await navigation.getByRole("link", { name: /Livrer/ }).click();
+    // Étude non rattachée : le geste est proposé, la liste des projets n'est pas lue tant qu'il n'est pas fait.
+    await cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true }).waitFor();
+    assert.ok(rattachements.includes(chemin + "/rattachement"));
+    assert.deepEqual(projetsEtudes, []);
     const imprimer = cadrer.getByRole("button", { name: "Imprimer le dossier", exact: true });
     const exporterRevision = cadrer.getByRole("button", { name: "Exporter la révision JSON", exact: true });
     const exporterBrouillon = cadrer.getByRole("button", { name: "Exporter le brouillon JSON", exact: true });

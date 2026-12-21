@@ -11,7 +11,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetLisible, projetsModifiables, remiseCourante, titreAffiche,
+  messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
   type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
 import { MESSAGES_LIVRER as M } from "./messages";
@@ -21,13 +21,14 @@ const API_ETUDES = "/studio05/api/studies";
 
 interface Etat {
   rattachement: Rattachement;
-  projets: unknown;
   revisionCourante: number | null;
   publications: PublicationListee[];
   transmissions: Transmission[];
 }
 
 type Lecture = { etat: "chargement" | "erreur" } | ({ etat: "pret" } & Etat);
+/** Projets modifiables : lus seulement sur le geste « Rattacher à un projet » (invariant « aucune requête de projet »). */
+type ListeProjets = { etat: "repos" | "chargement" | "erreur" } | { etat: "pret"; liste: ProjetModifiable[] };
 
 function Bouton({ icone, children, ...props }: { icone: IconName; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" {...props}><Icon name={icone} size={16} />{children}</button>;
@@ -53,6 +54,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [lecture, setLecture] = useState<Lecture>({ etat: "chargement" });
   const [generation, setGeneration] = useState(0);
   const [projetChoisi, setProjetChoisi] = useState("");
+  const [projets, setProjets] = useState<ListeProjets>({ etat: "repos" });
+  const lectureProjets = useRef<AbortController | null>(null);
   const [conclusion, setConclusion] = useState("");
   const [limites, setLimites] = useState<string[]>([]);
   const [limite, setLimite] = useState("");
@@ -74,10 +77,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     setLecture({ etat: "chargement" });
     void (async () => {
       try {
-        const [brut, projets] = await Promise.all([
-          apiRequest<unknown>(chemin + "/rattachement", { cache: "no-store", signal: c.signal }),
-          apiRequest<unknown>("/projects", { cache: "no-store", signal: c.signal }),
-        ]);
+        const brut = await apiRequest<unknown>(chemin + "/rattachement", { cache: "no-store", signal: c.signal });
         const rattachement = lireRattachement(brut);
         if (!rattachement) throw new Error(M.erreurLecture);
         let publications: ReturnType<typeof lirePublications> = { revisionCourante: null, publications: [] };
@@ -90,13 +90,32 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               chemin + "/publications/" + cible.id + "/transmissions", { cache: "no-store", signal: c.signal }));
           }
         }
-        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, projets, ...publications, transmissions });
+        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions });
       } catch {
         if (!c.signal.aborted) setLecture({ etat: "erreur" });
       }
     })();
     return () => c.abort();
   }, [chemin, generation]);
+
+  // Autre étude : la liste des projets lue pour la précédente est abandonnée.
+  useEffect(() => {
+    setProjets({ etat: "repos" });
+    setProjetChoisi("");
+    return () => lectureProjets.current?.abort();
+  }, [chemin]);
+
+  // Geste « Rattacher à un projet » : seule lecture de /projects de l'onglet.
+  const lireProjets = () => {
+    lectureProjets.current?.abort();
+    const c = new AbortController();
+    lectureProjets.current = c;
+    setProjets({ etat: "chargement" });
+    apiRequest<unknown>("/projects", { cache: "no-store", signal: c.signal }).then(
+      (v) => { if (!c.signal.aborted) setProjets({ etat: "pret", liste: projetsModifiables(v) }); },
+      () => { if (!c.signal.aborted) setProjets({ etat: "erreur" }); },
+    );
+  };
 
   useEffect(() => {
     if (!impression) return;
@@ -161,13 +180,11 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
       )}
     </>
   );
-  const projetNomme = r.projet ? projetLisible(lecture.projets, r.projet) : null;
-  const modifiables: ProjetModifiable[] = projetsModifiables(lecture.projets);
   const cible = publications[0] ?? null;
   const remise = remiseCourante(transmissions);
   const badge = BADGES[remise?.etat ?? "aucune"];
   const remiseVivante = remise !== null && remise.etat !== "retiree";
-  const projetTexte = projetNomme ? projetAffiche(projetNomme) : r.projet ?? "";
+  const projetTexte = r.nomme ? projetAffiche(r.nomme) : r.projet ?? "";
 
   return (
     <div className="as-livrer">
@@ -188,13 +205,20 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           ) : (
             <>
               <p><span className="as-badge neutre">{M.nonRattachee}</span></p>
-              {modifiables.length === 0 ? <p className="as-aide">{M.aucunProjet}</p> : (
+              {projets.etat !== "pret" ? (
+                <>
+                  <Bouton icone="folder" disabled={projets.etat === "chargement"} onClick={lireProjets} data-livrer-lire-projets="">
+                    {projets.etat === "chargement" ? M.chargementProjets : M.rattacherProjet}
+                  </Bouton>
+                  {projets.etat === "erreur" && <p role="alert" className="as-refus">{M.erreurProjets}</p>}
+                </>
+              ) : projets.liste.length === 0 ? <p className="as-aide">{M.aucunProjet}</p> : (
                 <>
                   <label>
                     {M.choisirProjet}
                     <select value={projetChoisi} onChange={(e) => setProjetChoisi(e.target.value)}>
                       <option value="" />
-                      {modifiables.map((p) => <option key={p.id} value={p.id} translate="no">{projetAffiche(p)}</option>)}
+                      {projets.liste.map((p) => <option key={p.id} value={p.id} translate="no">{projetAffiche(p)}</option>)}
                     </select>
                   </label>
                   <Bouton icone="folder" disabled={!projetChoisi || enCours} onClick={() => void geste("projet", async () => {

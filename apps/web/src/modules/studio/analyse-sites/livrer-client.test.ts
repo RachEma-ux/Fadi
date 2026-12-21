@@ -3,7 +3,7 @@ import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } f
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetLisible, projetsModifiables, remiseCourante, titreAffiche,
+  messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
 import { MESSAGES_RECIT } from "./messages-recit";
 import { MESSAGES_LIVRER } from "./messages";
@@ -28,15 +28,21 @@ const publication = (rapport: Record<string, unknown> = {}) => ({
 describe("ASP-L14e · client de l'onglet Livrer", () => {
   it("lit le rattachement sans rien supposer, projet masqué compris", () => {
     expect(lireRattachement({ projet: null, lecture: false, ecriture: false, diffusion: false }))
-      .toEqual({ projet: null, rattachee: false, lecture: false, ecriture: false, diffusion: false });
+      .toEqual({ projet: null, rattachee: false, lecture: false, ecriture: false, diffusion: false, nomme: null });
     expect(lireRattachement({ projet: null, rattachee: true, lecture: false, ecriture: false, diffusion: false })?.rattachee).toBe(true);
     expect(lireRattachement({ projet: "p-1", rattachee: true, lecture: true, ecriture: true, diffusion: false }))
-      .toEqual({ projet: "p-1", rattachee: true, lecture: true, ecriture: true, diffusion: false });
+      .toEqual({ projet: "p-1", rattachee: true, lecture: true, ecriture: true, diffusion: false, nomme: null });
+    // Le projet lisible est nommé par le serveur avec le rattachement : Livrer ne lit pas la liste des projets.
+    expect(lireRattachement({ projet: "p-1", projetCode: "P.118", projetNom: "Quartier des Vergers", rattachee: true, lecture: true, ecriture: true, diffusion: false })?.nomme)
+      .toEqual({ code: "P.118", nom: "Quartier des Vergers" });
+    expect(lireRattachement({ projet: null, projetCode: "P.118", projetNom: "Caché", rattachee: true, lecture: false, ecriture: false, diffusion: false })?.nomme)
+      .toBeNull();
+    expect(lireRattachement({ projet: "p-1", projetCode: 7, projetNom: "X", rattachee: true, lecture: true, ecriture: true, diffusion: false })?.nomme).toBeNull();
     expect(lireRattachement({ projet: "p-1", lecture: "oui", ecriture: true, diffusion: true })).toBeNull();
     expect(lireRattachement(null)).toBeNull();
   });
 
-  it("ne propose au rattachement que les projets modifiables, et nomme le projet lisible", () => {
+  it("ne propose au rattachement que les projets modifiables", () => {
     const projets = [
       { id: "p-1", code: "P.118", name: "Quartier des Vergers", role: "proprietaire" },
       { id: "p-2", code: "P.119", name: "Lecture", role: "lecteur" },
@@ -45,8 +51,6 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     ];
     expect(projetsModifiables(projets).map((p) => p.id)).toEqual(["p-1", "p-3"]);
     expect(projetsModifiables({})).toEqual([]);
-    expect(projetLisible(projets, "p-2")).toEqual({ id: "p-2", code: "P.119", nom: "Lecture" });
-    expect(projetLisible(projets, "p-9")).toBeNull();
     expect(projetAffiche({ code: "P.118", nom: "Quartier des Vergers" })).toBe("P.118 · Quartier des Vergers");
   });
 
