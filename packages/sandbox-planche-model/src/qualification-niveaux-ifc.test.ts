@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import { guidIfc } from "./echanges-ifc.js";
 import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, type Modele } from "./geometrie-libre.js";
+import { lireStep, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, SCHEMAS_IFC, type SchemaIfc } from "./ifc-structure.js";
+import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { qualifierNiveauxIfc } from "./qualification-niveaux-ifc.js";
 import { v3 } from "./vecteur.js";
@@ -52,6 +54,31 @@ describe("LOD-P4 · niveaux de la Planche", () => {
       if (schema === "IFC2X3") expect(ligne?.motifs).toContain("datum-absent");
     }
     expect(entree).toEqual(avant);
+  });
+
+  it.each(SCHEMAS_IFC)("%s · un IfcSpace agrégé suffit à occuper le rez même sans contenance directe", schema => {
+    const entree = temoin(schema);
+    const rez = entree.preuves[0]!.niveauId;
+    const haut = entree.preuves[1]!.niveauId;
+    expect(qualifierNiveauxIfc(entree).lignes.find(l => l.niveauId === rez)).toMatchObject({ identite: true, zLocal: true });
+
+    const sol = ajouterRectangle(entree.modele, v3(0, 0, 0), v3(3, 0, 0), v3(0, 3, 0)).modele;
+    const local = creerLocal(sol, Object.keys(sol.racine.faces)[0]!, { numero: "001", nom: "Séjour", usage: "Habitation" });
+    if (!local.ok) throw new Error(local.erreur);
+    const contenu = exporter(local.modele, schema).contenu;
+    const entites = [...lireStep(contenu).entites.values()];
+    const etage = entites.find(e => e.type === "IFCBUILDINGSTOREY" && texteDe(e.args[0]) === guidIfc(`niveau|${rez}`));
+    const espace = entites.find(e => e.type === "IFCSPACE" && texteDe(e.args[2]) === "001");
+    if (!etage || !espace) throw new Error("Étage ou local absent du STEP");
+    expect(entites.filter(e => e.type === "IFCRELAGGREGATES" && refDe(e.args[4]) === etage.id
+      && refsDe(e.args[5]).includes(espace.id))).toHaveLength(1);
+    expect(entites.filter(e => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE" && refDe(e.args[5]) === etage.id)).toHaveLength(0);
+
+    const { lignes } = qualifierNiveauxIfc({ ...entree, modele: local.modele, contenu });
+    expect(lignes.find(l => l.niveauId === haut)).toMatchObject({ identite: true, zLocal: true });
+    const occupe = lignes.find(l => l.niveauId === rez);
+    expect(occupe).toMatchObject({ identite: false, zLocal: false });
+    expect(occupe?.motifs).toContain("lien-ifc-non-concordant");
   });
 });
 

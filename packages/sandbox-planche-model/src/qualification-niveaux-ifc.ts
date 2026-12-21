@@ -101,11 +101,15 @@ function lireExport(contenu: string, schema: SchemaIfc) {
 
   const site = unique("IFCSITE");
   const batiment = unique("IFCBUILDING");
+  const occupes = new Set((parType.get("IFCRELCONTAINEDINSPATIALSTRUCTURE") ?? []).map(e => refDe(e.args[5])));
   const parents = new Map<number, (number | null)[]>();
   for (const rel of parType.get("IFCRELAGGREGATES") ?? []) {
+    // Les IfcSpace sont agrégés à leur étage, sans contenance directe. Ils ne prouvent pas un lien d'occurrence.
+    const parent = refDe(rel.args[4]);
+    if (parent !== null) occupes.add(parent);
     for (const enfant of refsDe(rel.args[5])) {
       const liste = parents.get(enfant) ?? [];
-      liste.push(refDe(rel.args[4]));
+      liste.push(parent);
       parents.set(enfant, liste);
     }
   }
@@ -125,7 +129,6 @@ function lireExport(contenu: string, schema: SchemaIfc) {
     return xyz.length === 3 && xyz[0] === 0 && xyz[1] === 0 ? nombreDe(xyz[2]) : null;
   }
 
-  const occupes = new Set((parType.get("IFCRELCONTAINEDINSPATIALSTRUCTURE") ?? []).map(e => refDe(e.args[5])));
   const hierarchie = enfantDe(site, projet) && enfantDe(batiment, site);
   const origine = !!site && placement(site, null) === 0 && placement(batiment, site) === 0;
   const conversion = unique("IFCMAPCONVERSION");
