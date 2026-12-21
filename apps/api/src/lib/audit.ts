@@ -57,6 +57,14 @@ export type AuditAction =
   | "admin.classification.imported"
   // Exigences BIM de la Planche (F16, lot 5) : cible = l'ensemble ; nom, édition, empreinte, exigences.
   | "admin.exigences.imported"
+  // Fournisseurs de fonds de carte (T11-2) : cible = le fournisseur ; type, mode, actif, révision, nature du secret,
+  // résultat d'un essai — jamais une valeur de secret ni une adresse de tuiles.
+  | "admin.fournisseur_carte.created"
+  | "admin.fournisseur_carte.updated"
+  | "admin.fournisseur_carte.deleted"
+  | "admin.fournisseur_carte.secret_set"
+  | "admin.fournisseur_carte.secret_removed"
+  | "admin.fournisseur_carte.tested"
   // Extensions du dépôt déposées en base au démarrage (28 novembre 2026) : acteur nul (la livraison) ; version, empreinte.
   | "platform.addon.package.deposited"
   | "invitation.created"
@@ -141,7 +149,7 @@ export type AuditAction =
 export interface AuditEntry {
   actorId: string | null;
   action: AuditAction;
-  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble"; id: string } | undefined;
+  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble" | "fournisseur_carte"; id: string } | undefined;
   metadata?: Record<string, unknown> | undefined;
   ip?: string | null | undefined;
 }
