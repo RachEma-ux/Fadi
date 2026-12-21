@@ -1,11 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  selectionDuContexteStudio05,
-  type ContexteSiteStudio05,
-  type RevisionEtude,
-  type SelectionContexteStudio05,
-} from "@parcours/domain-model";
+import { selectionDuContexteStudio05, type ContexteSiteStudio05, type RevisionEtude, type SelectionContexteStudio05 } from "@parcours/domain-model/etudes-studio";
 import Globe from "./Globe";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { MESSAGES_PERSISTANCE as M } from "./messages";

@@ -1,9 +1,5 @@
 import { polygonArea, type Point2 } from "@parcours/core-geometry";
-import {
-  SiteContextSchema,
-  type ContexteSiteStudio05,
-  type SelectionContexteStudio05,
-} from "@parcours/domain-model";
+import { SiteContextSchema, type ContexteSiteStudio05, type SelectionContexteStudio05 } from "@parcours/domain-model/etudes-studio";
 import { requete, type Executeur } from "./geodata/acces.js";
 import { lireSite, type SiteLu } from "./sites/depot.js";
 

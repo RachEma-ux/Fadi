@@ -1,5 +1,6 @@
-import { lireConfigurationStudio05, RevisionEtudeSchema, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
-import { lireDroits, lireReferenceSiteCompatible, verifierUsage, type Qualification } from "@parcours/geodata-model";
+import { lireConfigurationStudio05, RevisionEtudeSchema, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model/etudes-studio";
+import { lireDroits, verifierUsage, type Qualification } from "@parcours/geodata-model";
+import { lireReferenceSiteCompatible } from "@parcours/geodata-model/reference-etude";
 
 export type ReferenceSiteEtude = ReturnType<typeof lireReferenceSiteCompatible>;
 export type Declaration = ConfigurationStudio05["references"][number] & { qualification?: Qualification };

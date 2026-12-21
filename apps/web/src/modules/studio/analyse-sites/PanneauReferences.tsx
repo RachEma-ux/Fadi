@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RevisionEtude } from "@parcours/domain-model";
+import type { RevisionEtude } from "@parcours/domain-model/etudes-studio";
 import { apiRequest } from "../../../lib/api";
 import {
   couplesSite,

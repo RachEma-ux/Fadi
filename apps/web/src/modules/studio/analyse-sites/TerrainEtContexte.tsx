@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { SITE_OBSERVATION_LABELS, type SelectionContexteStudio05 } from "@parcours/domain-model";
+import { SITE_OBSERVATION_LABELS } from "@parcours/domain-model";
+import type { SelectionContexteStudio05 } from "@parcours/domain-model/etudes-studio";
 import { apiRequest } from "../../../lib/api";
 import { listerSites, lireSite, type ResumeSite, type SiteOuvert } from "../../../lib/sites/client";
 import { lireZone, rolesZones, surfacesParcelle, type RoleZone, type ZoneGeoData } from "./contexte-terrain";

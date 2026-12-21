@@ -1,4 +1,4 @@
-import { FORMAT_REFERENCE_SITE_ETUDE } from "@parcours/geodata-model";
+import { FORMAT_REFERENCE_SITE_ETUDE } from "@parcours/geodata-model/reference-etude";
 import type { ReferenceSiteEtude } from "./references-etude";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 

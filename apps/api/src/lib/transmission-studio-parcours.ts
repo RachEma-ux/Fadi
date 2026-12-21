@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-  cleEtudeStudio, cleReferenceModele, lireContratK4, lireHandoffK5, texteContrat,
-  type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4,
-  type DecisionHandoffK5, type DecisionK4, type DroitsReferencesContrat, type ElementPortfolio,
-  type FamillePortfolio, type PublicationHandoffK5, type ReferenceK4, type ReferencePortfolio,
-} from "@parcours/domain-model";
+import { cleEtudeStudio, cleReferenceModele, lireContratK4, texteContrat, type ContenuK5, type ContratK4, type DecisionK4, type DroitsReferencesContrat, type ElementPortfolio, type FamillePortfolio, type ReferenceK4, type ReferencePortfolio } from "@parcours/domain-model";
+import { lireHandoffK5, type AutoriteHandoffK5, type ContexteHandoffK5, type DecisionHandoffK5, type PublicationHandoffK5 } from "@parcours/domain-model/etudes-studio";
 import type { Tx } from "./step-rows.js";
 
 export interface ContextePortfolio {

@@ -1,4 +1,4 @@
-import type { ContexteSiteStudio05 } from "@parcours/domain-model";
+import type { ContexteSiteStudio05 } from "@parcours/domain-model/etudes-studio";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 
 const titres = {

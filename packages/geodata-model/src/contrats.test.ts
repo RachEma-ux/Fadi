@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { constituerReferenceSite, verifierEmpreinteReference } from "./reference-site.js";
 import { assemblerLectureSite, type VersionLue } from "./site.js";
-import { constituerEnveloppeSite, FORMAT_ENVELOPPE_SITE, FORMAT_REFERENCE_SITE_ETUDE, lireEnveloppeSite, lireReferenceSiteCompatible, originalColorgramPalette, resolvePalette } from "./index.js";
+import { constituerEnveloppeSite, FORMAT_ENVELOPPE_SITE, lireEnveloppeSite, originalColorgramPalette, resolvePalette } from "./index.js";
+import { FORMAT_REFERENCE_SITE_ETUDE, lireReferenceSiteCompatible } from "./reference-etude.js";
 import { empreinteCanonique } from "./prix/hachage.js";
 
 const droits = { consultation: "autorise", stockage: "autorise", calcul: "autorise", tuiles: "autorise", commercial: "inconnu", partage: "autorise", telechargement: "inconnu", export: "autorise" } as const;

@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
-import {
-  FORMAT_K4, type ContratK4, type ContenuK5, type ContexteHandoffK5, type HandoffEtude,
-  type PublicationHandoffK5, type ReferencePortfolio, type ValidationsPortfolio,
-} from "@parcours/domain-model";
+import { FORMAT_K4, type ContratK4, type ContenuK5, type ReferencePortfolio, type ValidationsPortfolio } from "@parcours/domain-model";
+import type { ContexteHandoffK5, HandoffEtude, PublicationHandoffK5 } from "@parcours/domain-model/etudes-studio";
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";

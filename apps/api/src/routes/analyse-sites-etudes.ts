@@ -1,16 +1,8 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
-import {
-  lireConfigurationStudio05,
-  RevisionEtudeSchema,
-  selectionDuContexteStudio05,
-  SelectionContexteStudio05Schema,
-  SiteContextSchema,
-  type ConfigurationStudio05,
-  type RevisionEtude,
-  type SelectionContexteStudio05,
-} from "@parcours/domain-model";
-import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
+import { lireConfigurationStudio05, RevisionEtudeSchema, selectionDuContexteStudio05, SelectionContexteStudio05Schema, SiteContextSchema, type ConfigurationStudio05, type RevisionEtude, type SelectionContexteStudio05 } from "@parcours/domain-model/etudes-studio";
+import { lireDroits, verifierUsage, type Usage } from "@parcours/geodata-model";
+import { FORMAT_REFERENCE_SITE_ETUDE, lireReferenceSiteCompatible } from "@parcours/geodata-model/reference-etude";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";

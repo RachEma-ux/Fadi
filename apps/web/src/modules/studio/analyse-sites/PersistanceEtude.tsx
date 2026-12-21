@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  RevisionEtudeSchema,
-  selectionDuContexteStudio05,
-  type RevisionEtude,
-  type SelectionContexteStudio05,
-} from "@parcours/domain-model";
+import { RevisionEtudeSchema, selectionDuContexteStudio05, type RevisionEtude, type SelectionContexteStudio05 } from "@parcours/domain-model/etudes-studio";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";

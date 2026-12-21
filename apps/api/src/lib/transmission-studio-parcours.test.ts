@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  FORMAT_K4, type ContenuK5, type ContratK4, type DecisionHandoffK5, type HandoffEtude, type PublicationHandoffK5,
-} from "@parcours/domain-model";
+import { FORMAT_K4, type ContenuK5, type ContratK4 } from "@parcours/domain-model";
+import type { DecisionHandoffK5, HandoffEtude, PublicationHandoffK5 } from "@parcours/domain-model/etudes-studio";
 import type { Tx } from "./step-rows.js";
 import {
   autoritePortfolioNonQualifiee, qualifierElementPortfolio, type AutoritePortfolio, type ContextePortfolio,

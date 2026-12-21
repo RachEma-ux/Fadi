@@ -12,3 +12,9 @@ test("V03 : l'Atelier n'importe pas statiquement le modèle Planche", () => {
   assert.ok(graphe.has("apps/web/src/lib/contrats-projet/adaptateur-k1-terrain.ts"), "chemin témoin du contrat A10 absent");
   assert.deepEqual([...graphe].filter((n) => n.startsWith(PLANCHE)), []);
 });
+
+test("V03 : le morceau d'entrée n'importe pas zod", () => {
+  const graphe = grapheStatique("apps/web/src/main.tsx");
+  assert.ok(graphe.has("packages/domain-model/src/index.ts"), "domain-model attendu dans l'entrée");
+  assert.equal(graphe.has("npm:zod"), false, "zod atteint depuis apps/web/src/main.tsx");
+});

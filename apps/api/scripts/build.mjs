@@ -36,10 +36,12 @@ await build({
   // Les paquets de l'espace de travail sont des sources TypeScript : on les
   // résout vers leur fichier d'entrée pour qu'esbuild les compile.
   alias: {
-    "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts"),
+    // Dossier source (et non index.ts) : les sous-chemins du paquet (`@parcours/domain-model/etudes-studio`,
+    // `@parcours/geodata-model/reference-etude`) portent le nom de leur fichier dans src/.
+    "@parcours/domain-model": join(root, "../../packages/domain-model/src"),
     "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"),
     "@parcours/geometry-exact": join(root, "../../packages/geometry-exact/src/index.ts"),
-    "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"),
+    "@parcours/geodata-model": join(root, "../../packages/geodata-model/src"),
   },
   logLevel: "info",
 });
@@ -59,7 +61,7 @@ await build({
   target: "node22",
   sourcemap: true,
   external,
-  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"), "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts") },
+  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src"), "@parcours/domain-model": join(root, "../../packages/domain-model/src") },
   logLevel: "info",
 });
 

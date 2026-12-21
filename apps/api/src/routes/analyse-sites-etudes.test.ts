@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { SiteContextSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { SiteContextSchema, type ConfigurationStudio05 } from "@parcours/domain-model/etudes-studio";
 import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";

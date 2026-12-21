@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./etudes-studio": "./src/etudes-studio.ts"
   },
   "scripts": {
     "test": "vitest run",
