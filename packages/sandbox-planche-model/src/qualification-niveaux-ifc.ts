@@ -224,7 +224,6 @@ export function qualifierNiveauxIfc(demande: DemandeNiveauxIfc) {
     if (repere !== "local") refus.add("repere-non-concordant");
     const zLocal = refus.size === 0;
     if (!lu.datumConcordant) refus.add(lu.manqueDatum ? "datum-absent" : "datum-divergent");
-    const datum = zLocal && lu.datumConcordant;
     const apres = retour?.etages[index];
     const globalIdReexport = identite && apres?.temoins && apres.globalId && parRetour.get(apres.globalId)
       ? apres.globalId : null;
@@ -234,6 +233,10 @@ export function qualifierNiveauxIfc(demande: DemandeNiveauxIfc) {
     // L'identité peut être conservée malgré une unité ou une cote altérée au retour.
     const memeCote = apres?.niveau?.altitude === p.altitude;
     const zLocalReexport = zLocal && globalIdReexport !== null && !!apres?.unite && apres.elevation && apres.placement && memeCote;
+    // Le datum du premier STEP ne couvre pas le retour. Signaler sa perte même si le lien d'étage est rompu.
+    if (apres && !apres.datumConcordant) refus.add(apres.manqueDatum ? "datum-absent" : "datum-divergent");
+    const datum = zLocal && lu.datumConcordant
+      && (!retour || (retour.exhaustif && zLocalReexport && !!apres?.datumConcordant));
     if (apres && globalIdReexport) {
       if (!apres.unite) refus.add("unite-ifc-non-concordante");
       if (!apres.placement) refus.add("placement-non-concordant");

@@ -10,15 +10,19 @@ import { v3 } from "./vecteur.js";
 type Entree = Parameters<typeof qualifierNiveauxIfc>[0];
 type Preuve = Entree["preuves"][number];
 
-function exporter(modele: Modele, schema: SchemaIfc) {
-  return exporterIfcStructure(modele, { schema, nom: "Témoin synthétique", maintenant: new Date(0), georef: true, reference: 0 });
+function exporter(modele: Modele, schema: SchemaIfc, reference = 0) {
+  return exporterIfcStructure(modele, { schema, nom: "Témoin synthétique", maintenant: new Date(0), georef: true, reference });
+}
+
+function declarerRepere(modele: Modele) {
+  return modifierAnnotations(modele, a => {
+    a.reglages = { ...REGLAGES_DEFAUT, pointDeBase: { e: 2600120, n: 1199870, systeme: "EPSG:2056", systemeVertical: "LN02", rotation: 30 } };
+  }).modele;
 }
 
 /** Niveaux synthétiques sans données P.118. Toutes les variantes STEP restent en mémoire. */
 function temoin(schema: SchemaIfc = "IFC4") {
-  const base = modifierAnnotations(modeleVide(), a => {
-    a.reglages = { ...REGLAGES_DEFAUT, pointDeBase: { e: 2600120, n: 1199870, systeme: "EPSG:2056", systemeVertical: "LN02", rotation: 30 } };
-  }).modele;
+  const base = declarerRepere(modeleVide());
   const rez = ajouterNiveau(base, { nom: "Rez", altitude: 0, hauteur: 3 });
   if (!rez.ok) throw new Error(rez.erreur);
   const haut = ajouterNiveau(rez.modele, { nom: "Haut", altitude: 3, hauteur: 3 });
@@ -217,6 +221,39 @@ function temoinImporte(schema: SchemaIfc) {
   };
   return { ...importation, schema, piece: "piece-importee", version: "version-2", preuves: [preuve] };
 }
+
+describe.each(["IFC4", "IFC4X3_ADD2"] as const)("LOD-P4 · datum au retour en %s", schema => {
+  const reference = 432.15;
+  it.each([
+    { cas: "import sans système vertical", hauteur: reference, motif: "datum-absent" },
+    { cas: "LN02 avec une référence différente", hauteur: reference + 1, motif: "datum-divergent" },
+    { cas: "LN02 et même référence", hauteur: reference, motif: null },
+  ] as const)("$cas", ({ hauteur, motif }) => {
+    const source = temoinImporte(schema);
+    const modele = declarerRepere(source.modele);
+    const contenu = exporter(modele, schema, reference).contenu;
+    const preuves = source.preuves.map(p => ({ ...p, datum: "LN02", reference }));
+    const entree = { ...source, modele, contenu, preuves };
+    expect(qualifierNiveauxIfc(entree).lignes[0]).toMatchObject({ datum: true, datumVertical: "LN02" });
+
+    // Le lecteur stock restitue le repère horizontal sans rétablir la référence verticale.
+    const retour = importerIfcStructure(modeleVide(), lireIfcStructure(contenu),
+      { niveaux: true, trame: false, georef: true }, "temoin.ifc");
+    expect(retour.pointDeBase).toBe(true);
+    expect(retour.modele.annotations?.reglages?.pointDeBase?.systemeVertical).toBeUndefined();
+    const cible = motif === "datum-absent" ? retour.modele : declarerRepere(retour.modele);
+    const reexport = { modele: cible, contenu: exporter(cible, schema, hauteur).contenu };
+    const attendu = { datum: motif === null, datumVertical: motif === null ? "LN02" : null };
+    const seul = qualifierNiveauxIfc({ ...entree, ...reexport }).lignes[0]!;
+    expect(seul).toMatchObject(attendu);
+    if (motif) expect(seul.motifs).toContain(motif);
+
+    const combine = qualifierNiveauxIfc({ ...entree, reexport }).lignes[0]!;
+    expect(combine).toMatchObject({ conserve: true, zLocal: true, zLocalReexport: true, ...attendu });
+    if (motif) expect(combine.motifs).toContain(motif);
+    else expect(combine.motifs).toEqual([]);
+  });
+});
 
 describe("LOD-P4 · réimportation et réexportation en mémoire", () => {
   it("le STEP avec objet ne prouve pas un étage vide dans le modèle", () => {
