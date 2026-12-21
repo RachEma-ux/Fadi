@@ -27,6 +27,8 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
+// La base range la configuration en jsonb, qui réordonne les clés : comparer le contenu, clés triées, pas l'ordre d'écriture.
+const canonique = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 if (!["localhost", "127.0.0.1"].includes(new URL(BASE).hostname) || process.env.FADI_RECETTE_JETABLE !== "oui") {
   throw new Error("Une API locale de recette jetable est requise (FADI_RECETTE_JETABLE=oui).");
@@ -119,6 +121,9 @@ try {
   const NOM = `V02 · Site du P.118 ${Date.now()}`;
   await page.getByLabel("Nom de l’étude").fill(NOM);
   await page.getByRole("button", { name: "Enregistrer le cadrage" }).click();
+  // Le panneau « Études » est replié par défaut : l'ouvrir avant d'enregistrer.
+  const sommaireEtudes = page.locator(".analyse-sites summary").filter({ hasText: /^Études$/ });
+  if (await sommaireEtudes.locator("xpath=..").getAttribute("open") === null) await sommaireEtudes.click();
   const ecriture = page.waitForResponse((r) => new URL(r.url()).pathname === "/studio05/api/studies" && r.request().method() === "POST");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   const reponse = await ecriture;
@@ -127,8 +132,8 @@ try {
   check("Analyse de sites : étude enregistrée (201)", reponse.status() === 201 && typeof etudeSite === "string", `${reponse.status()} ${JSON.stringify(cree).slice(0, 200)}`);
   const relue = await api("get", `/studio05/api/studies/${encodeURIComponent(etudeSite)}`);
   const refRelue = relue.body?.configuration?.referenceSite;
-  const memeReference = JSON.stringify(refRelue) === JSON.stringify(reference);
-  check("Analyse de sites : la référence relue par l'API est celle de GeoData, octet pour octet (même empreinte)", relue.status === 200 && memeReference && refRelue?.empreinte === reference.empreinte, `${relue.status} ${refRelue?.empreinte}`);
+  const memeReference = canonique(refRelue) === canonique(reference);
+  check("Analyse de sites : la référence relue par l'API est celle de GeoData, même contenu champ pour champ (même empreinte)", relue.status === 200 && memeReference && refRelue?.empreinte === reference.empreinte, `${relue.status} ${refRelue?.empreinte}`);
   await page.screenshot({ path: join(OUT, "2-analyse-sites-reference-reprise.png") });
   segment(1, "GeoData → Studio Analyse de sites", memeReference ? "prouve" : "echec", {
     point, format: reference.format, empreinte: reference.empreinte, lectures: reference.lectures.length, exclusions: reference.exclusions.length, etudeAnalyseSites: etudeSite,
@@ -144,7 +149,7 @@ try {
     && rattache.body?.revision === avant.body?.revision + 1, `${rattache.status} ${JSON.stringify(rattache.body).slice(0, 200)}`);
   const apres = await api("get", cheminLien);
   const relueApres = await api("get", `/studio05/api/studies/${encodeURIComponent(etudeSite)}`);
-  const referenceConservee = JSON.stringify(relueApres.body?.configuration?.referenceSite) === JSON.stringify(reference);
+  const referenceConservee = canonique(relueApres.body?.configuration?.referenceSite) === canonique(reference);
   const segment2 = check("V02-S2 : relu, l'étude est liée au P.118 et porte toujours la référence de GeoData (même empreinte)", apres.body?.project?.id === pid
     && relueApres.status === 200 && relueApres.body?.revision === rattache.body?.revision && referenceConservee,
   `${apres.body?.project?.id} r${relueApres.body?.revision} ${relueApres.body?.configuration?.referenceSite?.empreinte}`);
