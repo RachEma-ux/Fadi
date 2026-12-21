@@ -18602,6 +18602,7 @@
 "Cumul": "Cumulative",
 "Calculée sur les flux enregistrés": "Calculated on the saved cash flows",
 "Déclarez le pas et l’horizon dans Cadrer pour répartir les postes par période.": "Declare the step and the horizon in Scope to spread the items by period.",
+"Aucun poste compté dans ce scénario : ses flux ne sont pas évalués.": "No counted item in this scenario: its flows are not evaluated.",
 "Flux incomplets : « {0} » (montant manquant) en période {1}": "Incomplete cash flows: “{0}” (amount missing) in period {1}",
 "Flux incomplets : « {0} » (montant manquant) en périodes {1}": "Incomplete cash flows: “{0}” (amount missing) in periods {1}",
 "Postes sans échéancier : {0}. Leur montant n’est réparti sur aucune période.": "Items without a schedule: {0}. Their amount is spread over no period.",

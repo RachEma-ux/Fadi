@@ -5,7 +5,8 @@
  * (aucune répartition par défaut) ; le sens vient de la catégorie (recette en entrée, investissement et
  * exploitation en sortie) ou, pour un ajustement, du sens déclaré. Un poste compté non valorisé, sans échéancier
  * ou mal réparti rend « non évaluées » les périodes qu'il touche (toutes, s'il n'est réparti nulle part) ; rien
- * n'est complété (concept 06 §6.3, ECO-A21). La VAN et le TRI sont calculés à partir des soldes, hors de ce module.
+ * n'est complété (concept 06 §6.3, ECO-A21). Un scénario sans aucun poste compté n'a pas de flux établi : ses
+ * flux sont « non évalués » (motif `aucun-poste`), jamais une suite de zéros. La VAN et le TRI sont calculés à partir des soldes, hors de ce module.
  */
 import { valoriserScenario, type CategoriePoste, type EtudeEconomique, type PosteEconomique } from "./studio06-etude.js";
 
@@ -23,7 +24,7 @@ export interface PeriodeFlux {
 }
 
 export type FluxScenario =
-  | { ok: false; motif: "scenario-inconnu" | "pas-absent" | "horizon-absent" }
+  | { ok: false; motif: "scenario-inconnu" | "pas-absent" | "horizon-absent" | "aucun-poste" }
   | { ok: true; pas: "mois" | "annee"; horizon: number; periodes: PeriodeFlux[]; incomplets: { poste: string; motif: MotifFluxIncomplet }[] };
 
 const TOLERANCE_PARTS = 1e-9;
@@ -52,6 +53,8 @@ export function fluxScenario(etude: EtudeEconomique, scenarioId: string): FluxSc
   const { pas, horizon } = etude.conventions;
   if (pas === null) return { ok: false, motif: "pas-absent" };
   if (horizon === null) return { ok: false, motif: "horizon-absent" };
+  // Aucun poste compté : rien n'établit un flux nul, le scénario n'est pas évalué (revue D #881).
+  if (!v.lignes.some((l) => l.etat === "valorise" || l.etat === "non-valorise")) return { ok: false, motif: "aucun-poste" };
   const sorties: (number | null)[] = Array.from({ length: horizon + 1 }, () => 0);
   const entrees: (number | null)[] = Array.from({ length: horizon + 1 }, () => 0);
   const ajouter = (cote: (number | null)[], i: number, montant: number | null) => {

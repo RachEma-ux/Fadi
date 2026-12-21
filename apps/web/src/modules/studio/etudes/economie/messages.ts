@@ -388,6 +388,7 @@ export const MESSAGES_FLUX = {
   calculee: "Calculée sur les flux enregistrés",
   deuxPeriodes: "La VAN et le TRI demandent au moins deux périodes de flux.",
   sansCadre: "Déclarez le pas et l’horizon dans Cadrer pour répartir les postes par période.",
+  aucunPoste: "Aucun poste compté dans ce scénario : ses flux ne sont pas évalués.",
   incompletPeriode: "Flux incomplets : « {0} » (montant manquant) en période {1}",
   incompletPeriodes: "Flux incomplets : « {0} » (montant manquant) en périodes {1}",
   sansEcheancier: "Postes sans échéancier : {0}. Leur montant n’est réparti sur aucune période.",

@@ -52,6 +52,8 @@ export interface LimitesRapport {
   readonly conventionsManquantes: readonly (keyof ConventionsEconomiques)[];
   /** Scénarios dont une partie des postes comptés n'est pas valorisée (ECO-A22). */
   readonly couverturesPartielles: readonly { readonly scenario: string; readonly valorises: number; readonly comptes: number }[];
+  /** Scénarios retenus sans aucun poste compté : ni montant ni flux évalués, ils rendent la couverture partielle. */
+  readonly scenariosNonEvalues: readonly string[];
   readonly avertissements: readonly { readonly scenario: string; readonly code: string; readonly poste: string; readonly detail: string }[];
   readonly liensMetre: readonly ({ readonly scenario: string } & ProblemeLienMetre)[];
   /** Limites d'usage déclarées par l'auteur. */
@@ -156,13 +158,15 @@ export function composerRapport(
     });
   }
   const evaluees = lignes.filter((l) => l.resultat.valorisation.couverture.comptes > 0);
-  const couverture: StatutsRapport["couverture"] = evaluees.length === 0 ? "non-evaluee" : couverturesPartielles.length > 0 ? "partielle" : "complete";
+  const scenariosNonEvalues = lignes.filter((l) => l.resultat.valorisation.couverture.comptes === 0).map((l) => l.id);
+  const couverture: StatutsRapport["couverture"] = evaluees.length === 0 ? "non-evaluee"
+    : couverturesPartielles.length > 0 || scenariosNonEvalues.length > 0 ? "partielle" : "complete";
   const rapport: RapportEconomique = {
     format: FORMAT_RAPPORT_ECONOMIQUE, etudeRevision,
     question: etude.question, perimetre: etude.perimetre, usage: etude.usage, conventions: etude.conventions,
     sources: etude.sources, methodes: [METHODE_VALORISATION], scenarios: lignes,
     comparaison: comparaison ? comparerScenarios(etude, comparaison.reference, comparaison.compare) : null,
-    limites: { conventionsManquantes: conventionsManquantes(etude.conventions), couverturesPartielles, avertissements, liensMetre, declarees: [...redaction.limites] },
+    limites: { conventionsManquantes: conventionsManquantes(etude.conventions), couverturesPartielles, scenariosNonEvalues, avertissements, liensMetre, declarees: [...redaction.limites] },
     conclusion: redaction.conclusion,
     statuts: { couverture, calcul: "execute", examen: "non-examine", diffusion: "non-diffuse" },
   };

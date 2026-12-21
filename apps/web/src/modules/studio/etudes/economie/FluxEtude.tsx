@@ -48,7 +48,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
     <section className="studio-economie-bloc" data-studio-flux data-etat={etat}>
       <h2>{M.titre.replace("{0}", scenario.nom)}</h2>
       {!f.ok ? (
-        <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-flux-motif>{M.sansCadre}</p>
+        <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-flux-motif>{f.motif === "aucun-poste" ? M.aucunPoste : M.sansCadre}</p>
       ) : (
         <>
           <p className="studio-economie-motif" translate="no" data-studio-flux-cadre>{cadreFlux(f.pas, f.horizon, date, LANGUE)}</p>

@@ -59,7 +59,7 @@ export interface IndicateursFlux { van: number | null; tri: number | null; motif
 export function indicateursFlux(f: FluxScenario, devise: string | null, actualisation: Actualisation | undefined,
   postes: readonly PosteEconomique[]): IndicateursFlux {
   const absent = (motif: string): IndicateursFlux => ({ van: null, tri: null, motifVan: motif, motifTri: motif });
-  if (!f.ok) return absent(M.sansCadre);
+  if (!f.ok) return absent(f.motif === "aucun-poste" ? M.aucunPoste : M.sansCadre);
   if (devise === null) return absent(ME.motifDeviseNonDeclaree);
   const motifs = motifsFlux(f, postes);
   if (motifs.length) return absent(motifs[0]!);

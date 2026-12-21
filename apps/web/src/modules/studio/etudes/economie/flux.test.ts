@@ -15,4 +15,10 @@ describe("flux (relecture ECO-L07)", () => {
       van: null, tri: null, motifVan: MESSAGES_FLUX.deuxPeriodes, motifTri: MESSAGES_FLUX.deuxPeriodes,
     });
   });
+
+  it("un scénario sans poste compté reçoit son propre motif, jamais une VAN nulle (revue D #881)", () => {
+    expect(indicateursFlux({ ok: false, motif: "aucun-poste" }, "XTS", { tauxPourcent: 5, justification: "Test", auteur: "r" }, [])).toEqual({
+      van: null, tri: null, motifVan: MESSAGES_FLUX.aucunPoste, motifTri: MESSAGES_FLUX.aucunPoste,
+    });
+  });
 });

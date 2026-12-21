@@ -57,11 +57,25 @@ describe("rapport économique (ECO-L08a)", () => {
     const r = composerRapport(etude(), 1, ["A"], { conclusion: null, limites: [] });
     expect(r.ok && r.rapport.conclusion).toBeNull();
     expect(r.ok && r.rapport.statuts.couverture).toBe("complete");
+    expect(r.ok && r.rapport.limites.scenariosNonEvalues).toEqual([]);
     expect(composerRapport(etude(), 1, [], redaction)).toEqual({ ok: false, refus: "aucun-scenario" });
     expect(composerRapport(etude(), 1, ["A", "A"], redaction)).toEqual({ ok: false, refus: "scenario-en-double" });
     expect(composerRapport(etude(), 1, ["Z"], redaction)).toEqual({ ok: false, refus: "scenario-inconnu" });
     expect(composerRapport(etude(), 1, ["A"], redaction, { reference: "A", compare: "B" })).toEqual({ ok: false, refus: "comparaison-hors-selection" });
     expect(composerRapport(etude(), 1, ["A"], { conclusion: " ", limites: [] })).toEqual({ ok: false, refus: "conclusion-invalide" });
+  });
+});
+
+describe("scénario sans poste compté (revue D #881)", () => {
+  it("n'est ni chiffré à zéro ni masqué : la couverture d'une sélection mixte reste partielle", () => {
+    const e = etude();
+    const vide: EtudeEconomique = { ...e, scenarios: [...e.scenarios, { id: "V", nom: "Vide", revision: 1, programme: null, postes: [], hypotheses: [] }] };
+    const r = composerRapport(vide, 2, ["A", "V"], redaction);
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.statuts.couverture).toBe("partielle");
+    expect(r.rapport.limites.scenariosNonEvalues).toEqual(["V"]);
+    const seul = composerRapport(vide, 2, ["V"], redaction);
+    expect(seul.ok && seul.rapport.statuts.couverture).toBe("non-evaluee");
   });
 });
 

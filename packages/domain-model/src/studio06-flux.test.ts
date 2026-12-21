@@ -30,6 +30,12 @@ describe("flux par période (ECO-L07)", () => {
     expect(fluxScenario(etude([travaux]), "Z")).toEqual({ ok: false, motif: "scenario-inconnu" });
   });
 
+  it("un scénario sans poste compté n'a pas de flux à zéro : il n'est pas évalué (revue D #881)", () => {
+    expect(fluxScenario(etude([]), "A")).toEqual({ ok: false, motif: "aucun-poste" });
+    const exclu = forfait("p7", hyp(5, "XTS"), { couverture: { relation: "exclu", motif: "hors périmètre" } });
+    expect(fluxScenario(etude([exclu]), "A")).toEqual({ ok: false, motif: "aucun-poste" });
+  });
+
   it("rend non évaluées les périodes d'un poste manquant, et toutes celles d'un poste sans échéancier", () => {
     const manquant = forfait("p2", { etat: "manquante", motif: "devis non reçu" }, { echeancier: [{ periode: 0, part: 1 }] });
     const f = fluxScenario(etude([travaux, cession, manquant]), "A");
