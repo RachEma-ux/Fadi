@@ -168,7 +168,7 @@ try {
   const siteLu = lu.body?.site;
   const repriseConforme = repriseStatut === 200 && lu.status === 200 && lu.body?.revision === 1 && siteLu?.origine?.etudeId === String(etudeSite)
     && siteLu?.origine?.revision === relueApres.body?.revision && siteLu?.empreinte === empreinteReference
-    && JSON.stringify(siteLu?.reference) === JSON.stringify(reference);
+    && canonique(siteLu?.reference) === canonique(reference);
   check("étude Studio du P.118 : référence reprise de l'étude rattachée (200, révision 1, origine et révision, même référence, même empreinte)", repriseConforme,
     `${repriseStatut} ${lu.status} r${lu.body?.revision} ${siteLu?.origine?.etudeId}/${siteLu?.origine?.revision} ${siteLu?.empreinte}`);
   const repereAffiche = (await blocSite.locator("[data-studio-site-ligne='repere']").textContent()) ?? "";
