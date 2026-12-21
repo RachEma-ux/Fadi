@@ -41,9 +41,12 @@ try {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
-  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const [cas, forme, masques = false] of [
+  let moteurReleve = false;
+  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const [cas, forme, masques = false, rayon = 4] of [
     ["AB", "identique"], ["BA", "identique"], ["AB", "petit"], ["BA", "petit"],
     ["AB", "derriere"], ["BA", "derriere"], ["AB", "derriere", true], ["BA", "derriere", true],
+    ["AB", "derriere", false, 1000], ["BA", "derriere", false, 1000],
+    ["AB", "derriere", true, 2000], ["BA", "derriere", true, 2000],
     ["sans-webgl2", "identique"],
   ]) {
     const page = await navigateur.newPage({ viewport: { width: largeur, height: 900 }, hasTouch: largeur === 390 });
@@ -54,7 +57,8 @@ try {
       page.on("request", requete => demandes.push(new URL(requete.url()).pathname));
       await page.addInitScript(sansWebGl2 => {
         const ouvrir = HTMLCanvasElement.prototype.getContext;
-        const dessiner = WebGL2RenderingContext.prototype.drawElements;
+        const dessinerIndices = WebGL2RenderingContext.prototype.drawElements;
+        const dessinerSommets = WebGL2RenderingContext.prototype.drawArrays;
         const vider = WebGL2RenderingContext.prototype.clear;
         const supprimerTampon = WebGL2RenderingContext.prototype.deleteBuffer;
         const estAxonometrie = gl => gl.canvas.classList.contains("gd-diagramme-canevas");
@@ -71,21 +75,28 @@ try {
           if (estAxonometrie(this) && (masque & this.COLOR_BUFFER_BIT)) dessinsCouleur.set(this, 0);
           return vider.call(this, masque);
         };
-        WebGL2RenderingContext.prototype.drawElements = function (...args) {
-          dessiner.apply(this, args);
-          if (!estAxonometrie(this)) return;
+        function releverImage(gl) {
+          if (!estAxonometrie(gl)) return;
           const temoin = window.temoinAxonometrie;
           temoin.dessins++;
-          if (!this.getParameter(this.COLOR_WRITEMASK)[0]) return;
-          const dansImage = (dessinsCouleur.get(this) ?? 0) + 1;
-          dessinsCouleur.set(this, dansImage);
+          if (!gl.getParameter(gl.COLOR_WRITEMASK)[0]) return;
+          const dansImage = (dessinsCouleur.get(gl) ?? 0) + 1;
+          dessinsCouleur.set(gl, dansImage);
           // Les deux faces colorées ont été dessinées, avant la surbrillance.
           if (dansImage !== 2) return;
           const pixels = new Uint8Array(9 * 9 * 4);
-          this.readPixels((this.drawingBufferWidth >> 1) - 4, (this.drawingBufferHeight >> 1) - 4,
-            9, 9, this.RGBA, this.UNSIGNED_BYTE, pixels);
+          gl.readPixels((gl.drawingBufferWidth >> 1) - 4, (gl.drawingBufferHeight >> 1) - 4,
+            9, 9, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
           temoin.centre = Array.from(pixels);
           temoin.imagesCouleur++;
+        }
+        WebGL2RenderingContext.prototype.drawElements = function (...args) {
+          dessinerIndices.apply(this, args);
+          releverImage(this);
+        };
+        WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+          dessinerSommets.apply(this, args);
+          releverImage(this);
         };
         WebGL2RenderingContext.prototype.deleteBuffer = function (tampon) {
           if (tampon && this.canvas.classList.contains("gd-diagramme-canevas")) window.temoinAxonometrie.tamponsLiberes++;
@@ -104,7 +115,8 @@ try {
         return r.fulfill({ status: 404, json: {} });
       });
 
-      await page.goto(origine + "gde-axonometrie?ordre=" + cas + "&forme=" + forme + (masques ? "&masques=oui" : ""));
+      await page.goto(origine + "gde-axonometrie?" + new URLSearchParams({ ordre: cas, forme, rayon: String(rayon),
+        masques: masques ? "oui" : "non" }));
       await page.locator("[data-gd-synthetique]").waitFor();
       await page.locator("[data-gd-diagramme]").click();
       const dialogue = page.getByRole("dialog");
@@ -126,6 +138,16 @@ try {
         const canvas = dialogue.locator("canvas.gd-diagramme-canevas");
         await canvas.waitFor();
         await page.waitForFunction(() => window.temoinAxonometrie.centre);
+        if (!moteurReleve) {
+          const moteur = await canvas.evaluate(el => {
+            const gl = el.getContext("webgl2");
+            const info = gl.getExtension("WEBGL_debug_renderer_info");
+            return gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+          });
+          assert.match(moteur, /SwiftShader/i, "rasteriseur logiciel de la recette");
+          console.log(`GDE-L06 Chromium ${navigateur.version()} WebGL2 ${moteur}`);
+          moteurReleve = true;
+        }
         // Le même témoin contrôle la visibilité effective et la sélection.
         // À 5 mm d'écart, A doit rester devant, même si B est dessiné après.
         const aDevant = cas === "BA" || forme === "derriere";
@@ -135,7 +157,7 @@ try {
           for (const i of indices) {
             const [rouge, , bleu] = pixels.slice(i * 4, i * 4 + 4);
             assert(aDevant ? bleu > rouge : rouge > bleu,
-              `pixel ${i} ${langue} ${cas} ${forme} masques=${masques} ${etape} R=${rouge} B=${bleu}`);
+              `pixel ${i} ${langue} ${cas} ${forme} rayon=${rayon} masques=${masques} ${etape} R=${rouge} B=${bleu}`);
           }
         };
         await verifierPixels("cadrage initial");
@@ -201,7 +223,7 @@ try {
       }
       assert(await dialogue.evaluate(e => e.scrollWidth <= e.clientWidth));
       assert.deepEqual(incidents, []);
-      console.log(`GDE-L06 ${langue} ${largeur}px ${cas} ${forme} masques=${masques} OK`);
+      console.log(`GDE-L06 ${langue} ${largeur}px ${cas} ${forme} rayon=${rayon} masques=${masques} OK`);
     } finally {
       await page.close();
     }

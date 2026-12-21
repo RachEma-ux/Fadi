@@ -73,7 +73,9 @@ const contexte: ContexteDiagramme = {
 };
 function positions(coucheId: string) {
   const b = coucheId.endsWith("B");
-  const rayon = b && parametres.get("forme") === "petit" ? 3.1 : 4;
+  const rayonDuTemoin = parametres.get("rayon");
+  const grandRayon = rayonDuTemoin === "1000" ? 1000 : rayonDuTemoin === "2000" ? 2000 : 4;
+  const rayon = b && parametres.get("forme") === "petit" ? 3.1 : grandRayon;
   const z = b && parametres.get("forme") === "derriere" ? 1.995 : 2;
   return [-rayon, -rayon, z, rayon, -rayon, z, 0, rayon, z, 1e9, 1e9, 1e9];
 }

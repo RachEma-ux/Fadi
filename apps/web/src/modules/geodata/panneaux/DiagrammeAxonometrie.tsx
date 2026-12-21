@@ -11,17 +11,15 @@ import { tablePicking, type TablePicking } from "../../../lib/moteur-3d/picking"
 import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { choisirImpactVisible } from "../etat/selection-axonometrie";
+import {
+  DECLARATIONS_PLAN_FRAGMENT, DECLARATIONS_PLAN_SOMMET, EVALUER_PLAN_FRAGMENT, plansDesTriangles, TRANSFORMER_PLAN_SOMMET,
+} from "../etat/profondeur-axonometrie";
 import type { ObjetAxonometrie, VueAxonometrie } from "../etat/adaptateur-axonometrie";
 import { MESSAGES_AXONOMETRIE as texte } from "./diagramme/messages";
 import { IconeTabler } from "./IconeTabler";
 
 type Scene = Extract<VueAxonometrie, { etat: "disponible" }>;
 type MotifRendu = "webgl2" | "contexte-perdu" | "rendu";
-
-// Le passage couleur tolère l'arrondi de deux triangulations coplanaires.
-// Cette marge est en unités du tampon de profondeur, sans terme de pente
-// ni multiplication par le rang. Le tampon conserve la profondeur la plus proche.
-const MARGE_PROFONDEUR = 24;
 
 type Props = {
   vue: Scene;
@@ -69,16 +67,37 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
   const boite = new THREE.Box3();
   const centre = new THREE.Vector3();
   const direction = new THREE.Vector3(1, -1, 1).normalize();
-  const calquesOpaques = vue.calques.filter(calque => calque.objets.some(objet => objet.opacite === 1)).length;
-  const materiauProfondeur = calquesOpaques > 1
-    ? new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })
-    : undefined;
-  const passesProfondeur: THREE.Mesh[] = [];
+  const pixelVersVue = { value: new THREE.Vector4() };
+  const vueVersProfondeur = { value: new THREE.Vector2() };
   let moteur: ReturnType<typeof creerMoteurWebGl2> | undefined;
   let orbite: OrbitControls | undefined;
   let observation: ResizeObserver | undefined;
   let surbrillance: THREE.Mesh | undefined;
   let pointer: { id: number; x: number; y: number } | undefined;
+
+  // Le canvas reçoit la vue orthographique complète. Les dimensions ici
+  // sont celles du tampon WebGL et prennent aussi en compte le pixel ratio.
+  lecteur.scene.onBeforeRender = (_, __, camera) => {
+    const p = camera.projectionMatrix.elements;
+    const v = camera.matrixWorldInverse.elements;
+    // L’intersection est exprimée par rapport à l’origine de la scène.
+    // Incorporer la translation caméra dans les constantes en double précision
+    // évite de l’ajouter à la distance du plan dans le shader.
+    pixelVersVue.value.set(2 / (canvas.width * p[0]!), 2 / (canvas.height * p[5]!),
+      (-1 - p[12]!) / p[0]! - v[12]!, (-1 - p[13]!) / p[5]! - v[13]!);
+    vueVersProfondeur.value.set(0.5 * p[10]!, 0.5 + 0.5 * (p[14]! + p[10]! * v[14]!));
+  };
+
+  function calculerProfondeur(materiau: THREE.MeshBasicMaterial) {
+    materiau.onBeforeCompile = shader => {
+      shader.uniforms["fadiPixelVersVue"] = pixelVersVue;
+      shader.uniforms["fadiVueVersProfondeur"] = vueVersProfondeur;
+      shader.vertexShader = DECLARATIONS_PLAN_SOMMET + shader.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\n" + TRANSFORMER_PLAN_SOMMET);
+      shader.fragmentShader = DECLARATIONS_PLAN_FRAGMENT + shader.fragmentShader.replace("#include <logdepthbuf_fragment>",
+        EVALUER_PLAN_FRAGMENT);
+    };
+  }
 
   function perdreContexte(e: Event) {
     e.preventDefault();
@@ -126,9 +145,6 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     canvas.removeEventListener("pointercancel", annulerClic);
     orbite?.dispose();
     lecteur.scene.remove(monde);
-    // Les deux passes partagent la géométrie. La passe couleur en reste propriétaire.
-    for (const passe of passesProfondeur) passe.removeFromParent();
-    materiauProfondeur?.dispose();
     libererObjet(monde);
     lecteur.liberer();
   }
@@ -154,23 +170,21 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
       for (const objet of maillages) objets.set(objet.objetId, { objet, calque: groupe });
       for (const lot of regrouperEnLots(maillages, objet => objet.couleur + ":" + objet.opacite)) {
         const { couleur, opacite } = lot.maillages[0]!;
-        const opaque = opacite === 1;
-        const geometrie = geometrieDuLot(lot);
-        if (opaque && materiauProfondeur) {
-          const passe = new THREE.Mesh(geometrie, materiauProfondeur);
-          passe.renderOrder = -1;
-          passesProfondeur.push(passe);
-          groupe.add(passe);
-        }
+        const indexee = geometrieDuLot(lot);
+        // Un sommet peut appartenir à plusieurs plans. Garder l’ordre original
+        // des triangles permet à la table de désignation de rester valable.
+        const geometrie = indexee.toNonIndexed();
+        indexee.dispose();
+        geometrie.setAttribute("fadiPlanTriangle", new THREE.BufferAttribute(plansDesTriangles(lot.maillages), 4));
         const materiau = new THREE.MeshBasicMaterial({
-          color: couleur, opacity: opacite, transparent: !opaque, depthWrite: opaque && !materiauProfondeur,
-          side: THREE.DoubleSide, polygonOffset: !!materiauProfondeur, polygonOffsetUnits: -MARGE_PROFONDEUR,
+          color: couleur, opacity: opacite, transparent: opacite < 1, depthWrite: opacite === 1, side: THREE.DoubleSide,
         });
+        calculerProfondeur(materiau);
         const mesh = new THREE.Mesh(geometrie, materiau);
         mesh.renderOrder = calque.rangVisible;
+        groupe.add(mesh);
         tables.set(mesh, tablePicking(vue.referenceVerdict,
           lot.maillages.map(objet => ({ id: objet.objetId, triangles: objet.indices.length / 3 }))));
-        groupe.add(mesh);
       }
     }
 
