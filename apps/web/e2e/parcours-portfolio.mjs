@@ -49,7 +49,7 @@ function projet(dossier, lecteur) {
 
 async function services(context, scenario) {
   const appels = [];
-  const config = { scenario, conflits: 0, enregistre: false, refuserEcriture: false, droitEcriture: true };
+  const config = { scenario, conflits: 0, enregistre: false, refuserEcriture: false, droitEcriture: true, sourceRefusee: null, k4Retiree: false };
   const enregistrement = () => config.scenario === "editeur" && config.enregistre;
 
   await context.route("**/auth/me", (r) => r.fulfill({ json: {
@@ -74,7 +74,7 @@ async function services(context, scenario) {
       const corps = methode === "POST" ? r.request().postDataJSON() : null;
       appels.push({ dossier, action, methode, corps });
       const portee = config.scenario === "absence" || dossier === projetB ? "absence" : config.scenario;
-      const familles = { k4: famille(portee !== "absence"), k5: famille(portee !== "absence") };
+      const familles = { k4: famille(portee !== "absence" && !config.k4Retiree), k5: famille(portee !== "absence") };
 
       if (action === "" && methode === "GET") {
         const historique = portee === "lecteur" ? versions : enregistrement() ? [versions[1]] : [];
@@ -97,6 +97,11 @@ async function services(context, scenario) {
         if (config.refuserEcriture) {
           config.droitEcriture = false;
           return r.fulfill({ status: 403, json: { error: "forbidden" } });
+        }
+        // Relecture L08c (P2-2) : le serveur répond source_indisponible sans dire si la famille a perdu son autorité.
+        if (config.sourceRefusee) {
+          if (config.sourceRefusee === "famille") config.k4Retiree = true;
+          return r.fulfill({ status: 409, json: { error: "source_indisponible" } });
         }
         if (config.conflits > 0) {
           config.conflits -= 1;
@@ -229,6 +234,25 @@ try {
     assert.equal(await volet.getByText(modele.titre, { exact: true }).count(), 0);
     assert.equal(appels.filter(({ methode }) => methode === "POST").length, 1);
   });
+
+  // Refus source_indisponible (relecture L08c, P2-2) : le motif vient de l'état des familles relu, pas du seul code.
+  for (const [motif, texte] of [
+    ["source", "Enregistrement refusé : une validation choisie a été retirée ou a changé. Revoyez votre sélection."],
+    ["famille", "Enregistrement refusé : une famille choisie n’a plus de source d’approbation qualifiée."],
+  ]) {
+    await examiner(browser, "fr", 1280, "editeur", async ({ page, volet, appels, config, mots }) => {
+      config.sourceRefusee = motif;
+      await volet.getByRole("button", { name: mots.ajouter, exact: true }).click();
+      await volet.getByRole("checkbox", { name: new RegExp(modele.titre) }).check();
+      const refus = page.waitForResponse(r => r.request().method() === "POST" && r.status() === 409);
+      await volet.getByRole("button", { name: mots.enregistrer, exact: true }).click();
+      await refus;
+      const alerte = volet.locator(`[data-portfolio-refus-source="${motif}"]`);
+      await alerte.waitFor();
+      assert.equal((await alerte.innerText()).trim(), texte);
+      assert.equal(appels.filter(({ methode }) => methode === "POST").length, 1);
+    });
+  }
 } finally {
   await browser.close();
 }

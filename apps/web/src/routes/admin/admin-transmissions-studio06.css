@@ -1,0 +1,32 @@
+/* Administration : transmissions Studio 06 (L08c). Table empilée sous 720 px, détail sous la liste. */
+.admin-t06-info { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid #b9cbd0; border-radius: 6px; background: #eef3f3; margin: 0 0 12px; }
+.admin-t06-info svg { flex: none; margin-top: 2px; }
+.admin-t06-filtres { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.admin-t06-filtres > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-t06-filtres button { min-height: 36px; padding: 0 12px; border: 1px solid #b7c9c0; border-radius: 18px; background: #fff; color: #1d4a35; cursor: pointer; }
+.admin-t06-filtres button[aria-pressed="true"] { background: #1d4a35; color: #fff; border-color: #1d4a35; }
+.admin-t06-grille { display: grid; gap: 12px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+.admin-t06-table { width: 100%; border-collapse: collapse; }
+.admin-t06-table th, .admin-t06-table td { padding: 6px 8px; border-bottom: 1px solid #d5e1e4; text-align: left; vertical-align: top; }
+.admin-t06-table tr[aria-current="true"] { background: #eaf4f1; }
+.admin-t06-ouvrir { min-height: 36px; padding: 0 8px; border: 1px solid #b7c9c0; border-radius: 6px; background: #fff; color: #1d4a35; cursor: pointer; }
+.admin-t06-pastille { display: inline-block; padding: 2px 8px; border: 1px solid #e6bc87; border-radius: 12px; background: #fff3e5; font-size: 12px; }
+.admin-t06-pastille[data-etat="approuvee"] { border-color: #b5d1ce; background: #eaf4f1; }
+.admin-t06-pastille[data-etat="retiree"] { border-color: #b9cbd0; background: #eef3f3; }
+.admin-t06-etiquette { display: none; }
+.admin-t06-ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.admin-t06-definitions dt { font-weight: 600; margin-top: 10px; }
+.admin-t06-definitions dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.admin-t06-empreinte { font-family: ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.admin-t06-motif { display: grid; gap: 4px; margin: 8px 0; }
+.admin-t06-motif textarea { min-height: 72px; padding: 0.45rem; border: 1px solid #b7c9c0; border-radius: 6px; font: inherit; }
+.admin-t06-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-t06-actions button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; }
+@media (max-width: 720px) {
+  .admin-t06-grille { grid-template-columns: minmax(0, 1fr); }
+  .admin-t06-table thead { display: none; }
+  .admin-t06-table, .admin-t06-table tbody, .admin-t06-table tr, .admin-t06-table td { display: block; width: 100%; }
+  .admin-t06-table tr { border-bottom: 1px solid #d5e1e4; padding: 6px 0; }
+  .admin-t06-table td { border: 0; padding: 2px 0; display: flex; gap: 8px; }
+  .admin-t06-etiquette { display: inline-block; min-width: 96px; color: #4f666d; font-size: 12px; }
+}
