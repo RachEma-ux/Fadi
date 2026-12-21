@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { libelleAbsence, lireValeur } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type CoucheRecue, type IndicateurRecu, type ValeurRecue, type VersionRecue } from "../../client";
 import { TableAttributs } from "../consultation";
@@ -58,26 +58,61 @@ type LectureCouche =
   | { etat: "prete"; couche: CoucheRecue };
 
 type ZoneTableauSource = { readonly id: string; readonly nom: string };
+type SignalerCoucheIndisponible = (reference: ReferenceCoucheRetenue) => void;
 
-function TableauCoucheRetenue({ coucheId, versionId, zone }: ReferenceCoucheRetenue & { zone: ZoneTableauSource | null }) {
+const correspondAuCouple = (couche: CoucheRecue, { coucheId, versionId }: ReferenceCoucheRetenue) =>
+  couche.id === coucheId && couche.version.id === versionId;
+const coucheInaccessible = (erreur: unknown) => erreur instanceof ErreurGeoData && [403, 404, 410].includes(erreur.statut);
+
+export function AvisTableauIndisponible() {
+  return <p role="status">La version retenue n’est plus consultable en tableau.</p>;
+}
+
+function TableauCoucheRetenue({ coucheId, versionId, zone, onIndisponible }: ReferenceCoucheRetenue & {
+  zone: ZoneTableauSource | null;
+  onIndisponible: SignalerCoucheIndisponible;
+}) {
   const [lecture, setLecture] = useState<LectureCouche>({ etat: "chargement" });
   const [tentative, setTentative] = useState(0);
 
+  const signalerTable404 = useCallback((zoneId: string | null) => {
+    const reference = { coucheId, versionId };
+    if (zoneId === null) {
+      onIndisponible(reference);
+      return;
+    }
+    // Un 404 sur une table filtrée par zone peut désigner la zone elle-même.
+    void api.couche(coucheId).then((couche) => {
+      if (correspondAuCouple(couche, reference) && couche.version.droits.consultation === "refuse") {
+        onIndisponible(reference);
+      }
+    }).catch((erreur: unknown) => {
+      if (coucheInaccessible(erreur)) onIndisponible(reference);
+    });
+  }, [coucheId, versionId, onIndisponible]);
+
   useEffect(() => {
     let active = true;
-    api.couche(coucheId).then((couche) => {
+    const reference = { coucheId, versionId };
+    void api.couche(coucheId).then((couche) => {
+      if (!correspondAuCouple(couche, reference)) {
+        if (active) setLecture({ etat: "erreur" });
+        return;
+      }
+      if (couche.version.droits.consultation === "refuse") onIndisponible(reference);
       if (!active) return;
-      const [verifiee] = couchesModeTableau([{ coucheId, versionId }], [couche]);
-      setLecture(verifiee ? { etat: "prete", couche: verifiee } : { etat: "indisponible" });
+      const [verifiee] = couchesRetenuesPourPresentation([reference], [couche], "tableau");
+      setLecture(verifiee && verifiee.typeGeometrie !== "raster" ? { etat: "prete", couche: verifiee } : { etat: "indisponible" });
     }).catch((erreur: unknown) => {
-      if (!active) return;
-      setLecture({ etat: erreur instanceof ErreurGeoData && erreur.statut === 404 ? "indisponible" : "erreur" });
+      const indisponible = coucheInaccessible(erreur);
+      if (indisponible) onIndisponible(reference);
+      if (active) setLecture({ etat: indisponible ? "indisponible" : "erreur" });
     });
     return () => { active = false; };
-  }, [coucheId, versionId, tentative]);
+  }, [coucheId, versionId, tentative, onIndisponible]);
 
   if (lecture.etat === "chargement") return <p role="status">Vérification de la version retenue.</p>;
-  if (lecture.etat === "indisponible") return <p role="status">La version retenue n’est plus consultable en tableau.</p>;
+  if (lecture.etat === "indisponible") return <AvisTableauIndisponible />;
   if (lecture.etat === "erreur") {
     return <div role="alert">
       <p>La version retenue ne peut pas être vérifiée actuellement.</p>
@@ -90,26 +125,37 @@ function TableauCoucheRetenue({ coucheId, versionId, zone }: ReferenceCoucheRete
       entete: <ProvenanceModeTableau version={lecture.couche.version} />,
       rendreIndicateur: (indicateur) => <IndicateurModeTableau indicateur={indicateur} />,
       rendreValeur: (recue) => <ValeurModeTableau recue={recue} />,
+      onTable404: signalerTable404,
     }} />;
 }
 
-export function ModeTableau({ retenues, couchesRelues, zone = null }: {
+export function ModeTableau({
+  retenues, couchesRelues, couplesRetires, onIndisponible, zone = null, selection: selectionExterne, onSelection,
+}: {
   retenues: readonly ReferenceCoucheRetenue[];
   couchesRelues: readonly CoucheRecue[];
+  couplesRetires: ReadonlySet<string>;
+  onIndisponible: SignalerCoucheIndisponible;
   zone?: ZoneTableauSource | null;
+  selection?: string | null;
+  onSelection?: (selection: string | null) => void;
 }) {
   const couches = couchesModeTableau(retenues, couchesRelues);
-  const [selection, setSelection] = useState(() => {
-    const seule = couches.length === 1 ? couches[0] : undefined;
-    return seule ? cleCoucheRetenue(seule.id, seule.version.id) : "";
-  });
+  const seule = couches.length === 1 ? couches[0] : undefined;
+  const selectionParDefaut = seule ? cleCoucheRetenue(seule.id, seule.version.id) : "";
+  const [selectionLocale, setSelectionLocale] = useState(selectionParDefaut);
+  const selection = selectionExterne === undefined ? selectionLocale : selectionExterne ?? selectionParDefaut;
   const couche = couches.find((c) => cleCoucheRetenue(c.id, c.version.id) === selection);
   if (!couches.length) return null;
 
   return <>
     {(couches.length > 1 || !couche) && <label className="gd-champ">
       Choisir une donnée retenue
-      <select value={couche ? selection : ""} onChange={(e) => setSelection(e.target.value)}>
+      <select value={couche ? selection : ""} onChange={(e) => {
+        const cle = e.currentTarget.value;
+        if (selectionExterne === undefined) setSelectionLocale(cle);
+        onSelection?.(cle || null);
+      }}>
         <option value="">Choisir une donnée</option>
         {couches.map((c) => {
           const cle = cleCoucheRetenue(c.id, c.version.id);
@@ -117,6 +163,7 @@ export function ModeTableau({ retenues, couchesRelues, zone = null }: {
         })}
       </select>
     </label>}
-    {couche && <TableauCoucheRetenue key={selection} coucheId={couche.id} versionId={couche.version.id} zone={zone} />}
+    {couplesRetires.has(selection) && <AvisTableauIndisponible />}
+    {couche && <TableauCoucheRetenue key={selection} coucheId={couche.id} versionId={couche.version.id} zone={zone} onIndisponible={onIndisponible} />}
   </>;
 }

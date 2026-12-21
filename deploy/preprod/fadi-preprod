@@ -86,6 +86,21 @@ e2e_defaut() {
       done
 }
 
+# Préfixe NODE_OPTIONS d'une recette, lu sur sa ligne de lancement dans le ci.yml du commit approuvé : une recette qui
+# charge un module TypeScript de l'application (NODE_OPTIONS=--import=tsx dans la CI) le garde en préproduction.
+# Valeurs fermées : seule --import=tsx est admise (tsx est installé par npm ci dans l'image de recette) ; toute autre
+# valeur arrête la recette au lieu de la lancer autrement que la CI. Sans préfixe, rien n'est ajouté.
+prefixe_node() {
+  local ci=$SRC/.github/workflows/ci.yml v
+  v=$(grep -E "^[[:space:]]+([A-Z_]+=[^[:space:]]+ )*node apps/web/e2e/$1\.mjs" "$ci" \
+    | grep -oE '(^|[[:space:]])NODE_OPTIONS=[^[:space:]]+' | sed -E 's/^[[:space:]]*NODE_OPTIONS=//' | sort -u)
+  case "$v" in
+    "") ;;
+    --import=tsx) printf 'NODE_OPTIONS=--import=tsx ' ;;
+    *) die "recette $1 : NODE_OPTIONS non admis dans ci.yml ($(echo "$v" | tr '\n' ' '))" ;;
+  esac
+}
+
 die() { echo "fadi-preprod : $*" >&2; exit 1; }
 log() { echo "── $*"; }
 
@@ -656,7 +671,8 @@ B="postgresql://fadi:$PGPASSWORD@db:5432/fadi_studio_restore"
 DATABASE_URL="$B" npm run db:migrate
 DATABASE_URL_A="$DATABASE_URL" DATABASE_URL_B="$B" RESTORE_PORT=3002 OUT="/out/$FADI_RUN/studio-restauration" node apps/web/e2e/studio-restauration.mjs'
       else
-        RECETTE_CMD="OUT=\"/out/\$FADI_RUN/$s\" node apps/web/e2e/$s.mjs"
+        prefixe=$(prefixe_node "$s") || exit 1
+        RECETTE_CMD="OUT=\"/out/\$FADI_RUN/$s\" ${prefixe}node apps/web/e2e/$s.mjs"
       fi
       if recette > "$RUN/$s.log" 2>&1; then ok=$((ok + 1)); echo "   ✓ $s"; else ko="$ko $s"; echo "   ❌ $s (show $RUNID $s.log)"; tail -20 "$RUN/$s.log"; fi
     done

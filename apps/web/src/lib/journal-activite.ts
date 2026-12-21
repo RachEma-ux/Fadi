@@ -100,6 +100,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "admin.addon.package.updated": "Réglage d'une extension ajoutée modifié",
   "admin.bibliotheque.imported": "Fichier de la bibliothèque d’éléments importé",
   "admin.bibliotheque_matieres.imported": "Fichier de la bibliothèque de matières importé",
+  "admin.bibliotheque.bois_imported": "Fichier du catalogue bois importé",
   "admin.nuancier.imported": "Fichier de nuancier importé",
   "admin.classification.imported": "Table de classification importée",
   "admin.exigences.imported": "Ensemble d’exigences BIM importé",

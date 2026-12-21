@@ -1291,6 +1291,64 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
+    id: "caisson", libelle: "Caisson", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [
+      e("Click the cabinet origin in the view.", "Cliquez l’origine du caisson dans la vue.", "Width; height; depth; thickness", "Largeur ; hauteur ; profondeur ; épaisseur", "longueur"),
+      e("Press Enter to confirm the cabinet.", "Appuyez sur Entrée pour confirmer le caisson.", null, null, "aucune"),
+    ],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Le caisson et ses panneaux de débit sont posés en un seul pas.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 5", statutReleve: "fadi",
+  },
+  {
+    id: "boite-en-caisson", libelle: "Boîte en caisson", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [
+      e("Click the vertical front face of an orthogonal box.", "Cliquez la face avant verticale d’une boîte orthogonale.", null, null, "aucune"),
+      e("Press Enter to confirm the cabinet.", "Appuyez sur Entrée pour confirmer le caisson.", null, null, "aucune"),
+    ],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "La boîte devient un caisson sans perdre son identité.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 5", statutReleve: "fadi",
+  },
+
+  {
+    id: "facades-tiroirs", libelle: "Façades et tiroirs", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Target the unit in the view, then confirm.", "Visez l’ouvrage dans la vue, puis confirmez.", null, null, "aucune")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les façades ou le tiroir sont posés dans la scène native en un seul pas.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 6", statutReleve: "fadi",
+  },
+  {
+    id: "lineaire-niche", libelle: "Linéaire et niche", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Click the two ends of the run.", "Cliquez les deux bornes du linéaire.", "Run length", "Longueur du linéaire", "longueur")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les caissons standard gardent leurs dimensions et les fileurs suivent la niche relevée.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 6", statutReleve: "fadi",
+  },
+
+  {
+    id: "quincaillerie-percages", libelle: "Quincaillerie et perçages", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Target the top face of the board to drill.", "Visez la face supérieure du panneau à percer.", null, null, "aucune")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les perçages qualifiés sont réalisés dans le panneau en un seul pas.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 7", statutReleve: "fadi",
+  },
+
+  {
+    id: "charpente-bois", libelle: "Charpente", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Select a roof, then preview its timber framing.", "Choisissez une toiture puis préparez l’aperçu de la charpente.", null, null, "aucune")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les pièces de charpente rejoignent le Débit de la Planche.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 9", statutReleve: "fadi",
+  },
+
+  {
     id: "epaissir",
     libelle: "Épaissir",
     libelleSketchUp: "Thicken",

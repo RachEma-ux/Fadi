@@ -1,11 +1,149 @@
 import { describe, expect, it } from "vitest";
-import { aire, ajouterRectangle, contexte, estSolide, modeleVide, verrouillerOccurrences } from "./geometrie-libre.js";
+import { aire, ajouterRectangle, baliserEntites, contexte, estSolide, modeleVide, modifierAnnotations, verrouillerOccurrences } from "./geometrie-libre.js";
 import { lireModelePlanche } from "./delta.js";
 import { EXEMPLES_SCRIPTS, FONCTIONS_SCRIPT, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_LIGNES_JOURNAL, MAX_OPERATIONS_SCRIPT, MAX_SCRIPTS, MESSAGES_ERREUR_SCRIPT, executerScript, idScript, normaliserCodeScript, validerScripts } from "./scripts.js";
 import { poserParametre } from "./saisie-projet.js";
 import { v3 } from "./vecteur.js";
 
 const exemple = (id: string) => EXEMPLES_SCRIPTS.find((e) => e.id === id)!.code;
+
+describe("F20.2 — commandes de la sélection courante", () => {
+  const fixture = () => {
+    const r = executerScript(`
+planche.grouper(planche.boite([0,0,0],1,1,1), "Cible");
+planche.grouper(planche.boite([4,0,0],1,1,1), "Témoin");
+planche.rectangle([0,4,0], [1,0,0], [0,1,0]);`, modeleVide());
+    expect(r.erreur).toBeNull();
+    const [cible, temoin] = Object.keys(r.modele.racine.occurrences) as [string, string];
+    const face = Object.keys(r.modele.racine.faces)[0]!;
+    const arete = Object.keys(r.modele.racine.aretes)[0]!;
+    let matiere = "", balise = "", bloquee = "";
+    const m = modifierAnnotations(r.modele, (a, id) => {
+      matiere = id("m");
+      a.materiaux[matiere] = { id: matiere, nom: "Chêne", couleur: "#885522" };
+      balise = id("b");
+      a.balises[balise] = { id: balise, nom: "Menuiserie", couleur: "#446688", visible: true };
+      bloquee = id("b");
+      a.balises[bloquee] = { id: bloquee, nom: "Protection", couleur: "#334455", visible: true, verrouillee: true };
+    }).modele;
+    return { m, cible, temoin, face, arete, matiere, balise, bloquee };
+  };
+  const trois = 'planche.peindre("Chêne"); planche.changerBalise("Menuiserie"); planche.mettreAEchelle([0,0,0], 2);';
+
+  it("peint faces et occurrences sans toucher aux témoins ni à la définition de l'objet", () => {
+    const { m, cible, temoin, face, matiere } = fixture();
+    const r = executerScript('planche.peindre("  CHE\u0302NE ");', m, { selection: [face, cible, face] });
+    expect(r.erreur).toBeNull();
+    expect(r.crees).toEqual([]);
+    expect(r.modele.racine.faces[face]?.materiauRecto).toBe(matiere);
+    expect(r.modele.racine.occurrences[cible]?.materiau).toBe(matiere);
+    expect(r.modele.racine.occurrences[temoin]).toEqual(m.racine.occurrences[temoin]);
+    expect(r.modele.definitions).toEqual(m.definitions);
+    expect(m.racine.faces[face]?.materiauRecto).toBeUndefined();
+  });
+
+  it("assigne la balise native aux faces, arêtes et occurrences sélectionnées seulement", () => {
+    const { m, cible, temoin, arete, face, balise } = fixture();
+    const r = executerScript('planche.changerBalise("Menuiserie");', m, { selection: [cible, arete, face] });
+    expect(r.erreur).toBeNull();
+    expect(r.crees).toEqual([]);
+    expect(r.modele.racine.faces[face]?.balise).toBe(balise);
+    expect(r.modele.racine.aretes[arete]?.balise).toBe(balise);
+    expect(r.modele.racine.occurrences[cible]?.balise).toBe(balise);
+    expect(r.modele.racine.occurrences[temoin]).toEqual(m.racine.occurrences[temoin]);
+  });
+
+  it("enchaîne les trois commandes dans le même script et ne crée pas un modèle modifié pour des valeurs identiques", () => {
+    const { m, cible, temoin, matiere, balise } = fixture();
+    const r = executerScript(trois, m, { selection: [cible] });
+    expect(r.erreur).toBeNull();
+    expect(r.crees).toEqual([]);
+    expect(r.modele.racine.occurrences[cible]).toMatchObject({ materiau: matiere, balise });
+    expect(r.modele.racine.occurrences[cible]?.transformation[0]).toBe(2);
+    expect(r.modele.racine.occurrences[temoin]).toEqual(m.racine.occurrences[temoin]);
+    expect(JSON.parse(JSON.stringify(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))))).toEqual(JSON.parse(JSON.stringify(r.modele)));
+    const identique = executerScript(trois.replace(", 2)", ", 1)"), r.modele, { selection: [cible] });
+    expect(identique.erreur).toBeNull();
+    expect(identique.modele).toBe(r.modele);
+  });
+
+  it("refuse absence de sélection, mauvais genre, sélection périmée et argument ID explicite", () => {
+    const { m, cible, arete, face, matiere, balise } = fixture();
+    for (const [code, selection, cle] of [
+      ['planche.peindre("Chêne");', [], "selection-vide"],
+      ['planche.changerBalise("Menuiserie");', [cible, "absente"], "selection-perimee"],
+      ['planche.peindre("Chêne");', [face, arete], "peinture-selection"],
+      [`planche.peindre("Chêne", ${JSON.stringify(cible)});`, [cible], "arguments-selection"],
+      [`planche.peindre(${JSON.stringify(matiere)});`, [cible], "matiere-script"],
+      [`planche.changerBalise(${JSON.stringify(balise)});`, [cible], "balise-script"],
+      ['planche.peindre(null);', [cible], "matiere-script"],
+      ['planche.changerBalise("");', [cible], "balise-script"],
+      ['planche.mettreAEchelle([0,0,0], 1, []);', [cible], "arguments-selection"],
+    ] as const) {
+      const r = executerScript(code, m, { selection });
+      expect(r.erreur?.cle, code).toBe(cle);
+      expect(r.modele).toBe(m);
+    }
+  });
+
+  it("refuse des noms existants en double, les balises verrouillées et les verrous d'une sélection mixte", () => {
+    const { m, cible, temoin, face, bloquee } = fixture();
+    const ambigu = modifierAnnotations(m, (a, id) => {
+      const k = id("m");
+      a.materiaux[k] = { id: k, nom: "chêne", couleur: "#885522" };
+      const b = id("b");
+      a.balises[b] = { id: b, nom: "menuiserie", couleur: "#446688", visible: true };
+    }).modele;
+    expect(executerScript('planche.peindre("Chêne");', ambigu, { selection: [cible] }).erreur?.cle).toBe("matiere-script");
+    expect(executerScript('planche.changerBalise("Menuiserie");', ambigu, { selection: [cible] }).erreur?.cle).toBe("balise-script");
+    const verrou = verrouillerOccurrences(m, [temoin], true).modele;
+    for (const code of trois.split(";").filter((x) => x.trim())) {
+      const r = executerScript(code, verrou, { selection: [cible, temoin] });
+      expect(r.erreur?.cle, code).toBe("selection-verrouillee");
+      expect(r.modele).toBe(verrou);
+    }
+    expect(executerScript('planche.changerBalise("Protection");', m, { selection: [cible] }).erreur?.cle).toBe("selection-verrouillee");
+    const b = baliserEntites(m, [face], bloquee).modele;
+    expect(executerScript('planche.changerBalise("Menuiserie");', b, { selection: [cible, face] }).erreur?.cle).toBe("selection-verrouillee");
+  });
+
+  it("respecte la protection du contexte et ne franchit pas sa sélection", () => {
+    const { m, cible, temoin, matiere } = fixture();
+    const [interne] = Object.keys(contexte(m, cible).faces) as [string];
+    const r = executerScript('planche.peindre("Chêne");', m, { dans: cible, selection: [interne] });
+    expect(r.erreur).toBeNull();
+    expect(contexte(r.modele, cible).faces[interne]?.materiauRecto).toBe(matiere);
+    expect(r.modele.racine).toEqual(m.racine);
+    expect(executerScript('planche.peindre("Chêne");', m, { dans: cible, selection: [interne, temoin] }).erreur?.cle).toBe("selection-perimee");
+    const v = verrouillerOccurrences(m, [cible], true).modele;
+    const refus = executerScript('planche.peindre("Chêne");', v, { dans: cible, selection: [interne] });
+    expect(refus.erreur?.cle).toBe("selection-verrouillee");
+    expect(refus.modele).toBe(v);
+  });
+
+  it("refuse la mise à l'échelle d'une arête attenante à une face protégée", () => {
+    const { m, face, arete, bloquee } = fixture();
+    const v = baliserEntites(m, [face], bloquee).modele;
+    const refus = executerScript('planche.mettreAEchelle([0,0,0], 2);', v, { selection: [arete] });
+    expect(refus.erreur?.cle).toBe("selection-verrouillee");
+    expect(refus.modele).toBe(v);
+  });
+
+  it("refuse les échelles non géométriques et restaure le modèle avant toute mutation du script", () => {
+    const { m, cible, face, arete } = fixture();
+    for (const exp of ["0", "-1", "NaN", "Infinity", "1e-10", "1e150", "'2'", "[2,2,2]"]) {
+      const r = executerScript(`planche.peindre("Chêne");\nplanche.mettreAEchelle([0,0,0], ${exp});`, m, { selection: [cible] });
+      expect(r.erreur?.cle, exp).toBe("echelle-script");
+      expect(r.erreur?.ligne).toBe(2);
+      expect(r.modele).toBe(m);
+      expect(r.crees).toEqual([]);
+    }
+    const r = executerScript('try { planche.peindre("Chêne"); } catch {} planche.changerBalise("Menuiserie");', m, { selection: [face, arete] });
+    expect(r.erreur).toBeNull();
+    expect(r.modele.racine.faces[face]?.materiauRecto).toBeUndefined();
+    expect(r.modele.racine.faces[face]?.balise).toBeDefined();
+  });
+});
 
 describe("Scripts — exécution", () => {
   it("dessine par l'objet planche : une boîte groupée est un solide fermé", () => {

@@ -28,6 +28,9 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
   grouper: "planche.grouper(elements, nom)",
   composant: "planche.composant(elements, nom)",
   effacer: "planche.effacer(elements)",
+  peindre: "planche.peindre(nomMatiere)",
+  changerBalise: "planche.changerBalise(nomBalise)",
+  mettreAEchelle: "planche.mettreAEchelle(origine, facteur)",
   selection: "planche.selection()",
   faces: "planche.faces()",
   aretes: "planche.aretes()",
@@ -40,6 +43,7 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
   parametre: "planche.parametre(nom)",
   afficher: "planche.afficher(valeur, ...)",
 };
+
 
 export { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
