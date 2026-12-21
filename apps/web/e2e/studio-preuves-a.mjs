@@ -113,12 +113,17 @@ try {
   check("TEST-036 : envoi bloqué — rien n'a atteint le serveur, l'enveloppe attend toujours", (await revisions()).length === depart && (await brouillonLocal(page, cle))?.plan?.requestIds?.[0] === requestId);
 
   // 3. Mise à jour du service worker pendant l'attente : nouveau script installé et activé, contrôleur changé.
-  const maj = await page.evaluate(async () => {
-    const change = new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => resolve(true), { once: true }));
-    const reg = await navigator.serviceWorker.register(`/sw.js?maj=test-036-${Date.now()}`);
-    const vu = await Promise.race([change, new Promise((resolve) => setTimeout(() => resolve(false), 30000))]);
-    return { changement: vu, script: navigator.serviceWorker.controller?.scriptURL ?? null, actif: reg.active?.scriptURL ?? null };
-  });
+  // L'installation du nouveau script remplit tout le précache (application, moteurs) : sur un runner chargé, elle dépasse
+  // parfois 30 s (E-16, main f6601cbc, 21.12). On attend donc que la page soit contrôlée par le nouveau script, sans
+  // course contre un délai fixe dans la page : l'attente est bornée côté recette à 120 s, l'état du worker est journalisé.
+  await page.evaluate(() => navigator.serviceWorker.register(`/sw.js?maj=test-036-${Date.now()}`).then(() => true));
+  const vu = await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL?.includes("maj=test-036") ?? false,
+    null, { timeout: 120000 }).then(() => true, () => false);
+  const maj = await page.evaluate(async (changement) => {
+    const reg = await navigator.serviceWorker.getRegistration();
+    return { changement, script: navigator.serviceWorker.controller?.scriptURL ?? null, actif: reg?.active?.scriptURL ?? null,
+      installation: reg?.installing?.state ?? reg?.waiting?.state ?? null };
+  }, vu);
   const apresMaj = await brouillonLocal(page, cle);
   check("TEST-036 : service worker mis à jour pendant l'attente — nouveau script actif, contrôleur de la page changé",
     maj.changement === true && !!maj.script && maj.script !== scriptAvant && maj.script.includes("maj=test-036"), JSON.stringify({ scriptAvant, ...maj }));
