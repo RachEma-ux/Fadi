@@ -53,6 +53,14 @@ export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; r
 /** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
 export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
 
+/** Réponse de `GET /diagrammes/fond` (GDE-L04b) : un calque sans tracé dit pourquoi (raster, trop d'objets). */
+export interface FondDiagrammeRecu {
+  zone: { id: string; revision: number };
+  vue: [number, number, number, number];
+  calques: ({ coucheId: string; versionId: string; etat: "dessine"; objets: { code: string; geometrie: { type: string; coordinates?: unknown } }[] }
+    | { coucheId: string; versionId: string; etat: "raster" | "volume" })[];
+}
+
 export interface Fond { id: string; libelle: string; type: "neutre" | "raster"; tuiles: string[] | null; attribution: string; export: boolean; zoomMax: number | null }
 export interface EspaceRecu { espace: { id: string; type: string; creeLe: string }; roles: string[]; capacites: string[]; fonds: Fond[]; geocodage: { externe: boolean; message: string } }
 
@@ -519,6 +527,9 @@ export const api = {
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
+  /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
+  fondDiagramme: (zoneId: string, revision: number, couches: readonly { coucheId: string; versionId: string }[]) =>
+    appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`),
   creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
