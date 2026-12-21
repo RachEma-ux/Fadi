@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ajouterCarteRecit, borneIndexRecit, cartesPresentables, cleReferenceRecit, deplacerCarteRecit, etatCitationCarte, lireRecit,
-  MOTIF_CARTE_NON_CITABLE,
+  ajouterCarteRecit, borneIndexRecit, cartesPresentables, cleReferenceRecit, deplacerCarteRecit, etatCitationCarte, etatsCitationRecit, lireRecit,
+  MOTIF_CARTE_DOUBLON, MOTIF_CARTE_NON_CITABLE,
   MAX_CARTES_RECIT, modifierCarteRecit, rattacherCarteRecit, recitCitable, retirerCarteRecit,
   type CarteRecit, type EntreeRecit,
 } from "./studio05-recit.js";
@@ -94,6 +94,44 @@ describe("ASP-L13a · opérations de l'auteur", () => {
   });
 });
 
+describe("ASP-L13a · référence de résultat canonique (suite de la revue C, P2 trim)", () => {
+  const resultat = (r: string, v: string) => ({ genre: "resultat" as const, resultat: { id: "r", revision: r }, representation: { id: "v", revision: v } });
+  const variantes = [
+    { genre: "resultat", resultat: { id: "r ", revision: "1" }, representation: { id: "v", revision: "2" } },
+    { genre: "resultat", resultat: { id: "r", revision: "1 " }, representation: { id: "v", revision: "2" } },
+    { genre: "resultat", resultat: { id: "r", revision: "1" }, representation: { id: " v", revision: "2" } },
+    { genre: "resultat", resultat: { id: "r", revision: "1" }, representation: { id: "v", revision: "\t2" } },
+  ] as const;
+
+  it("refuse à l'entrée du récit une référence avec des espaces, sur les quatre champs", () => {
+    for (const reference of variantes) {
+      const saisie = { ...carte("c2"), reference };
+      expect(ajouterCarteRecit([], saisie)).toEqual({ ok: false, motif: "invalide" });
+      expect(rattacherCarteRecit([importee], 0, saisie)).toEqual({ ok: false, motif: "invalide" });
+      expect(() => lireRecit([saisie])).toThrow();
+    }
+    expect(ajouterCarteRecit([], { ...carte("c2"), reference: resultat("", "2") })).toEqual({ ok: false, motif: "invalide" });
+  });
+
+  it("rend la référence identique à toutes les lectures, et une édition du titre ne la change pas", () => {
+    const c = carte("c1", resultat("1", "2"));
+    const configuration: ConfigurationStudio05 = {
+      schema: "studio05-brouillon/1",
+      cadre: { nom: "Étude", question: "", territoire: "", phase: "Conception", scenario: "B" },
+      revision: 1, references: [], poids: [25, 25, 25, 25], contraintes: false, mode: "Environnemental", vue: "Plan 2D",
+      couleurs: { Bâti: "#112233", Végétation: "#445566", Eau: "#778899", Voirie: "#AABBCC" },
+      recit: [c],
+    };
+    expect(() => lireConfigurationStudio05({ ...configuration, recit: [{ ...c, reference: variantes[1] }] })).toThrow();
+    const brut = lireConfigurationStudio05(JSON.parse(JSON.stringify(configuration))).recit;
+    const modifie = ok(modifierCarteRecit(lireRecit(brut), "c1", { titre: "Autre titre", legende: "" }));
+    expect((cartesPresentables(lireRecit(brut))[0] as CarteRecit).reference).toEqual(c.reference);
+    expect(recitCitable({ recit: brut })[0]!.reference).toEqual(c.reference);
+    expect((modifie[0] as CarteRecit).reference).toEqual(c.reference);
+    expect(ajouterCarteRecit(lireRecit(brut), { ...carte("c2"), reference: resultat("1", "2") })).toEqual({ ok: false, motif: "doublon" });
+  });
+});
+
 describe("ASP-L13a · citation et lecture", () => {
   it("recitCitable rend les cartes à référence dans l'ordre de l'auteur, sans les cartes importées", () => {
     const configuration = { recit: [importee, carte("c2", undefined, "Axonométrie"), carte("c1")] };
@@ -144,5 +182,39 @@ describe("ASP-L13a · cartes historiques du prototype (arbitrage du coordinateur
     expect(() => lireRecit([{ ...avecId, titre: "Titre libre" }])).toThrow();
     expect(() => lireRecit([{ ...avecId, reference: null }])).toThrow();
     expect(() => lireRecit([{ ...avecId, id: "../x" }])).toThrow();
+  });
+});
+
+describe("ASP-L13a · doublons importés (suite P3 de #879)", () => {
+  const situation = { genre: "situation", zone: { id: "z1", revision: 2 } } as const;
+  // Même référence (clés dans un autre ordre), même mode, même vue, sous deux identifiants.
+  const double = { ...carte("c2"), titre: "Autre titre", reference: { genre: "diagramme" as const,
+    diagramme: { empreinte: diagramme.empreinte, zone: { revision: 1, id: "z1" }, revision: 3, id: "gdd_1", format: diagramme.format } } };
+  it("la reprise d'un récit qui répète une vue sous deux identifiants n'est pas refusée", () => {
+    expect(lireRecit(JSON.parse(JSON.stringify([carte("c1"), double])))).toEqual([carte("c1"), double]);
+  });
+  it("seule la première carte est citable et présentée, la suivante est non citable avec le motif doublon", () => {
+    const recit = lireRecit([importee, carte("c1"), carte("c3", situation), double]);
+    expect(etatsCitationRecit(recit)).toEqual([
+      { citable: false, motif: MOTIF_CARTE_NON_CITABLE }, { citable: true }, { citable: true },
+      { citable: false, motif: MOTIF_CARTE_DOUBLON },
+    ]);
+    expect(cartesPresentables(recit).map(c => c.id)).toEqual(["c1", "c3"]);
+    expect(recitCitable({ recit }).map(c => c.id)).toEqual(["c1", "c3"]);
+  });
+  it("même référence sous un autre mode ou une autre vue : deux vues distinctes, toutes deux citables", () => {
+    const recit = [carte("c1"), carte("c2", undefined, "Axonométrie"), { ...carte("c3"), mode: "Environnemental" }];
+    expect(etatsCitationRecit(recit).every(e => e.citable)).toBe(true);
+    expect(recitCitable({ recit }).map(c => c.id)).toEqual(["c1", "c2", "c3"]);
+  });
+  it("l'ordre de l'auteur décide : déplacer le doublon en tête le rend citable, l'autre ne l'est plus", () => {
+    const recit = ok(deplacerCarteRecit([carte("c1"), double], 1, -1));
+    expect(recitCitable({ recit }).map(c => c.id)).toEqual(["c2"]);
+    expect(etatsCitationRecit(recit)[1]).toEqual({ citable: false, motif: MOTIF_CARTE_DOUBLON });
+  });
+  it("retirer le doublon rend un récit sans doublon ; ajouter la même vue reste refusé", () => {
+    const recit = ok(retirerCarteRecit([carte("c1"), double], 1));
+    expect(etatsCitationRecit(recit)).toEqual([{ citable: true }]);
+    expect(ajouterCarteRecit([carte("c1"), double], { ...carte("c9") })).toEqual({ ok: false, motif: "doublon" });
   });
 });
