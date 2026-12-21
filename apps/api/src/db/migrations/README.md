@@ -27,6 +27,13 @@ départ `../init.sql`.
 
 `NNNN` : quatre chiffres, croissants, uniques (`0000` est réservé à `init.sql`).
 
+Numéro réservé et fusionné en retard : un numéro peut être attribué à une branche (visa) avant que des numéros plus
+grands soient fusionnés. Le moteur applique alors le fichier comme tout fichier absent de `schema_migrations`, dans
+l'ordre des numéros présents, même après des versions supérieures déjà appliquées. Cas connu : `0067_sandbox_assistant_integre.sql`
+(assistant intégré de la Planche, F23.6, PR #877), fusionné après `0069` et `0100`. Un tel fichier ne doit dépendre que
+de tables présentes dans la base de départ ou dans des migrations de numéro inférieur, et ne jamais modifier un objet
+qu'une migration de numéro supérieur crée ou change.
+
 ## Règles (contrôlées par `db/migrations-lint.ts`, test `db/migrations.test.ts`)
 
 Une règle se lève seulement par un marqueur `-- bd: <nom> (raison)` écrit dans le fichier.
