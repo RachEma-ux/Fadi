@@ -11,6 +11,7 @@ import { genererReseau, grouperReseau, lireParametresReseau, nomReseau } from ".
 import { decomposerBloc } from "./bloc.js";
 import { ajusterForme, estFormeFermee } from "./ajuster-forme.js";
 import { validerParams } from "./validation.js";
+import { reporterFonctionsTrous } from "./tremie.js";
 import { add, decalerPolyligneArcs, dot, pointsArc, pointsEllipse, pointsPolyligne, centreRenflement, longueurAxeMur, decalerArrondi, decalerContour, distance, intersectionSegments, mul, normalise, pointsSpline, projectionSurSegment, sub, transformerPoint2, type Transformation, type Vec } from "../geometrie.js";
 import type { Contour, ModeleAtelier, Occurrence, OccurrenceQuelconque, Reference } from "../modele.js";
 import { niveauxOrdonnes, ouverturesDuMur, referencesVers } from "../modele.js";
@@ -66,7 +67,8 @@ export function transformerOccurrence(o: OccurrenceQuelconque, t: Transformation
       // Dalle inclinée (D-140) : la direction de montée suit la rotation ou le miroir.
       const pe = o.params.pente;
       const pente = pe ? { ...pe, direction: { value: t.type === "rotation" ? Math.round((pe.direction.value + rot) * 1e9) / 1e9 : t.type === "miroir" ? Math.round((2 * axeMiroir(t) - pe.direction.value) * 1e9) / 1e9 : pe.direction.value, unit: "deg" as const } } : undefined;
-      return { ...o, params: { ...o.params, ...contourT(o.params, t), ...(pente ? { pente } : {}) } };
+      const c = contourT(o.params, t);
+      return { ...o, params: { ...o.params, ...c, ...(pente ? { pente } : {}), ...reporterFonctionsTrous(o.params, c.trous) } };
     }
     case "solide": {
       // Profil vertical (D-154) : la ligne du plan suit la transformation, le profil et la profondeur sont gardés ; au
@@ -379,7 +381,8 @@ function echelleNonUniforme(o: OccurrenceQuelconque, t: Transformation & { type:
     case "dalle": {
       const pe = o.params.pente;
       const pente = pe ? { ...pe, direction: { value: dir(pe.direction.value), unit: "deg" as const } } : undefined;
-      return { ...o, params: { ...o.params, ...contourT(o.params, t), ...(pente ? { pente } : {}) } };
+      const c = contourT(o.params, t);
+      return { ...o, params: { ...o.params, ...c, ...(pente ? { pente } : {}), ...reporterFonctionsTrous(o.params, c.trous) } };
     }
     case "solide": {
       if (o.params.profilVertical) throw refus("profil vertical (son plan ne resterait pas vertical)");
@@ -516,6 +519,12 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
       copie = { ...c, params: { ...c.params, murHoteId: nouveauxIds.get(c.params.murHoteId) ?? c.params.murHoteId, repere: null } } as OccurrenceQuelconque;
     }
     if (copie.classe === "poteau") copie = { ...copie, params: { ...copie.params, statutConception: null } };
+    if (copie.classe === "dalle" && copie.params.fonctionsTrous) {
+      // LOD-4b : la fonction d'un trou copié suit l'escalier copié avec lui ; sans lui, le trou copié reste non évalué.
+      const { fonctionsTrous, ...reste } = copie.params;
+      const suivies = fonctionsTrous.flatMap((f) => (nouveauxIds.has(f.escalierId) ? [{ ...f, escalierId: nouveauxIds.get(f.escalierId)! }] : []));
+      copie = { ...copie, params: suivies.length ? { ...reste, fonctionsTrous: suivies } : reste };
+    }
     copie = { ...copie, groupeId: null } as OccurrenceQuelconque;
     objets[id] = copie;
     effets.crees.push(id);
