@@ -266,3 +266,44 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
        référence d'état, même résultat). Un rendu sans changement du modèle ne recalcule plus. Si le coût d'un
        changement reste au-delà de 16 ms, le calcul rejoint le Worker des documents (nature
        `atelier.documents.empreinte`, même hôte, même canal que l'aperçu).
+- **B8.2e (fait, visé le 21.12.2026 sur la proposition B8.2d-n).**
+  - **Vue d'une version** : une version est immuable, donc sa clé (`cleGenerationVersion`) est faite de la version, de
+    sa révision et des paramètres de la vue, sans hacher son modèle. L'empreinte revient avec la vue générée dans le
+    Worker (`VueGeneree.empreinte`).
+  - **Modèle courant** : une nature `atelier.documents.empreinte` calcule dans le même Worker les empreintes de toutes
+    les vues et feuilles du modèle. Elle appelle `empreinteVue` et `empreinteFeuille`, le code pur du serveur, avec
+    les mêmes résultats (essai).
+    - Une demande par modèle (`empreintesDocumentsHorsFil`), mémorisée par référence de modèle et partagée par la
+      liste, le détail d'une vue ou d'une feuille et le placement d'une vue.
+    - Un modèle plus récent écarte le calcul du précédent, qui n'est pas retenu.
+    - Sans Worker module, le même calcul est fait directement, une fois par modèle.
+    - La mémorisation seule ne suffisait pas : un changement coûtait encore ≈ 260 ms. La nature Worker a donc été
+      ajoutée, comme prévu au visa.
+  - **Affichage** :
+    - pendant le calcul, la fraîcheur et l'empreinte précédentes restent affichées (`aria-busy`), et l'aperçu
+      précédent reste marqué « en cours » ;
+    - au premier calcul, la fraîcheur d'un document produit est « en cours d'évaluation » ;
+    - après un échec, elle est « non évaluée » et l'aperçu dit la panne ;
+    - jamais de fraîcheur supposée. Trois libellés nouveaux sont traduits dans `en.json`.
+  - **Banc** (même rapport, section `b82e`, régénéré sur `809ff4d5`, médiane de 7 passages, P.118 natif) :
+
+    | Fil principal | Avant | Après |
+    |---|---|---|
+    | Rendu du mode Documents sans changement (liste de 3 vues et d'une feuille, détail de la façade) | ≈ 261 à 298 ms | aucun calcul |
+    | Changement du modèle | les mêmes ≈ 261 à 298 ms à chaque rendu | copie du modèle vers le Worker ≈ 32 à 38 ms |
+    | Comparaison avec une version (façade) | ≈ 57 à 59 ms | aucun calcul |
+
+    Dans le Worker, hors du fil principal, les empreintes de toutes les définitions prennent ≈ 209 ms par changement.
+    `empreinteFeuille` seule prend ≈ 71 ms.
+  - **Reste au-delà de 16 ms** : la copie du modèle vers le Worker, ≈ 32 ms par demande. Elle a lieu une fois pour les
+    empreintes et une fois par génération. La réduire suppose un modèle tenu dans le Worker et mis à jour par les
+    commandes. C'est un chantier à part, non engagé ici.
+  - Preuves : essais B8.2e de `generation-hors-fil.test.ts` :
+    - mêmes empreintes que le code pur, par le Worker et directement ;
+    - une demande par modèle, partagée ;
+    - un modèle plus récent écarte le précédent, qui n'est pas retenu ;
+    - validation EX-063 ;
+    - clé d'une version sans empreinte du modèle, empreinte rendue par le Worker, même clé sans recalcul.
+
+    La recette `atelier-documents.mjs` attend déjà la fraîcheur par `data-fraicheur`. Elle n'a pas été jouée ici (pas
+    de Chromium).

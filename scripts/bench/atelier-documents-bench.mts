@@ -2,10 +2,11 @@
 // gain revendiqué avant la méthode de mesure B7c). Depuis la racine : npx tsx scripts/bench/atelier-documents-bench.mts [--out f.json]
 // Jeu : P.118 natif du dépôt et les documents de l'essai de caractérisation (trois vues, une feuille A3).
 import { readFileSync, writeFileSync } from "node:fs";
+import { empreintesDocuments } from "../../apps/web/src/modules/atelier/nouveau/documents/generation-traitements.ts";
 import { cpus } from "node:os";
 import { execSync } from "node:child_process";
 import {
-  appliquerLot, composerFeuille, CONTRAT_COMMANDES, empreinteVue, genererVue, importerModeleNatif, paramsDeDefinition, pt,
+  appliquerLot, composerFeuille, CONTRAT_COMMANDES, empreinteFeuille, empreinteVue, genererVue, importerModeleNatif, paramsDeDefinition, pt,
   type Commande, type JeuNatif, type ParamsFeuille,
 } from "../../packages/atelier-model/src/index.ts";
 
@@ -41,8 +42,27 @@ const pf = etat.definitions["f-a3"]!.params as unknown as ParamsFeuille;
 const feuille = { id: "f-a3", composerFeuille: chrono(() => composerFeuille(etat, pf, 12, projet, "f-a3")) };
 // Copie de la demande vers le Worker : le modèle entier, copié à chaque génération (l'interface continue de le lire).
 const modele = { octetsJson: Buffer.byteLength(JSON.stringify(etat)), structuredCloneModele: chrono(() => structuredClone(etat)) };
+// B8.2e : coût du fil principal pour les empreintes des documents, avant et après.
+// Avant : à chaque rendu du mode Documents (liste des 3 vues et de la feuille, détail de la façade ouvert), toutes les
+// empreintes sont recalculées sur le fil principal. Après : un rendu sans changement du modèle relit les empreintes
+// mémorisées (aucun calcul) ; un changement du modèle copie le modèle vers le Worker (structuredClone, ci-dessus) et
+// les empreintes sont calculées dans le Worker (hors du fil principal) ; la vue d'une version n'est plus hachée.
+const paramsVues = ["v-plan", "v-facade", "v-coupe"].map((id) => paramsDeDefinition(etat.definitions[id]!));
+const b82e = {
+  avant: {
+    rendu: chrono(() => { for (const p of paramsVues) empreinteVue(etat, p); empreinteFeuille(etat, pf, projet); empreinteVue(etat, paramsVues[1]!); }),
+    empreinteFeuille: chrono(() => empreinteFeuille(etat, pf, projet)),
+    comparaisonVersionFacade: chrono(() => empreinteVue(etat, paramsVues[1]!)),
+  },
+  apres: {
+    filPrincipalRenduSansChangement: { mesure: null, note: "aucun calcul : empreintes mémorisées par modèle (lecture d'une table)" },
+    filPrincipalParChangement: { structuredCloneModele: modele.structuredCloneModele, note: "copie de la demande vers le Worker" },
+    workerParChangement: chrono(() => empreintesDocuments(etat, projet)),
+    comparaisonVersion: { mesure: null, note: "aucun calcul : clé version, révision et paramètres ; empreinte rendue par le Worker" },
+  },
+};
 const sha = (() => { try { return execSync("git rev-parse --short=8 HEAD", { encoding: "utf8" }).trim(); } catch { return null; } })();
-const rapport = { banc: "atelier-documents", commit: sha, node: process.version, processeurs: cpus().length, modele: cpus()[0]?.model ?? null, repetitions: REPETITIONS, jeu: "P.118 natif", modeleAtelier: modele, vues, feuille };
+const rapport = { banc: "atelier-documents", commit: sha, node: process.version, processeurs: cpus().length, modele: cpus()[0]?.model ?? null, repetitions: REPETITIONS, jeu: "P.118 natif", modeleAtelier: modele, vues, feuille, b82e };
 console.log(JSON.stringify(rapport, null, 2));
 const i = process.argv.indexOf("--out");
 if (i > 0 && process.argv[i + 1]) writeFileSync(process.argv[i + 1]!, `${JSON.stringify(rapport, null, 2)}\n`);

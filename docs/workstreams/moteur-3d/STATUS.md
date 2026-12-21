@@ -15,6 +15,7 @@ Mis à jour : 2026-12-20 (UTC).
 - **B8.2d proposé, non fusionné** (sur B8.2c) : vue de la version comparée générée par le même client, canal propre. Preuves : essai B8.2d de `generation-hors-fil.test.ts`, section comparaison de la recette `atelier-documents-hors-fil.mjs` (non jouée par l'auteur).
 - **B8.2c-R proposé, non fusionné** (sur B8.2d) : détection du Worker module au départ (exécution directe d'emblée sinon, jamais un repli après panne), valeur retenue gelée en développement, navigateurs pris en charge listés ([fiche §7](ce-08/B8-CADRAGE.md)). Preuves : `worker-module.test.ts` (4), essais B8.2c-R de `generation-hors-fil.test.ts` (4).
 - **B8.2d-n, constat** (sur B8.2c-R) : coût de `empreinteVue` sur le fil principal mesuré par le banc atelier-documents (P.118 : plan ≈ 13 ms, façade ≈ 60 à 71 ms, coupe ≈ 59 à 63 ms), au-delà de 16 ms ; déplacement proposé, non fait ([fiche §7](ce-08/B8-CADRAGE.md)).
+- **B8.2e proposé, non fusionné** (sur B8.2d-n) : empreintes des vues et feuilles calculées par le Worker des documents, une fois par modèle ; vue d'une version sans hachage. Banc : fil principal ≈ 261 à 298 ms par rendu avant, aucun calcul après (≈ 32 à 38 ms de copie du modèle par changement, déclarés). Preuves : essais B8.2e de `generation-hors-fil.test.ts` (4) ; recette `atelier-documents.mjs` non jouée par l'auteur ([fiche §7](ce-08/B8-CADRAGE.md)).
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 

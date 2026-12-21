@@ -1,6 +1,6 @@
 {
   "banc": "atelier-documents",
-  "commit": "7bc32e91",
+  "commit": "809ff4d5",
   "node": "v22.24.0",
   "processeurs": 8,
   "modele": "AMD EPYC-Genoa Processor",
@@ -9,9 +9,9 @@
   "modeleAtelier": {
     "octetsJson": 2500540,
     "structuredCloneModele": {
-      "medianeMs": 35.34,
-      "minMs": 28.79,
-      "maxMs": 37.85
+      "medianeMs": 32.05,
+      "minMs": 30.38,
+      "maxMs": 34.07
     }
   },
   "vues": [
@@ -20,19 +20,19 @@
       "type": "plan",
       "primitives": 3187,
       "genererVue": {
-        "medianeMs": 232.28,
-        "minMs": 218.95,
-        "maxMs": 284.84
+        "medianeMs": 215.64,
+        "minMs": 203.49,
+        "maxMs": 266.51
       },
       "empreinteVue": {
-        "medianeMs": 12.84,
-        "minMs": 11.99,
-        "maxMs": 14.84
+        "medianeMs": 12.96,
+        "minMs": 11.76,
+        "maxMs": 15.52
       },
       "structuredCloneReponse": {
-        "medianeMs": 5.54,
-        "minMs": 5.45,
-        "maxMs": 7.22
+        "medianeMs": 5.61,
+        "minMs": 5.55,
+        "maxMs": 6.99
       }
     },
     {
@@ -40,19 +40,19 @@
       "type": "facade",
       "primitives": 722,
       "genererVue": {
-        "medianeMs": 1112.53,
-        "minMs": 1031.77,
-        "maxMs": 1184.05
+        "medianeMs": 1022.52,
+        "minMs": 954.54,
+        "maxMs": 1073.21
       },
       "empreinteVue": {
-        "medianeMs": 60.09,
-        "minMs": 59.12,
-        "maxMs": 61.69
+        "medianeMs": 56.71,
+        "minMs": 55.25,
+        "maxMs": 57.61
       },
       "structuredCloneReponse": {
-        "medianeMs": 1.2,
+        "medianeMs": 1.17,
         "minMs": 1.15,
-        "maxMs": 3.03
+        "maxMs": 1.23
       }
     },
     {
@@ -60,28 +60,70 @@
       "type": "coupe",
       "primitives": 2636,
       "genererVue": {
-        "medianeMs": 981.83,
-        "minMs": 921.32,
-        "maxMs": 1029.13
+        "medianeMs": 969.99,
+        "minMs": 882.86,
+        "maxMs": 1166.56
       },
       "empreinteVue": {
-        "medianeMs": 62.88,
-        "minMs": 58.31,
-        "maxMs": 76.49
+        "medianeMs": 75.36,
+        "minMs": 57.95,
+        "maxMs": 130.88
       },
       "structuredCloneReponse": {
-        "medianeMs": 6.33,
-        "minMs": 5.08,
-        "maxMs": 7.44
+        "medianeMs": 13.18,
+        "minMs": 4.72,
+        "maxMs": 45.71
       }
     }
   ],
   "feuille": {
     "id": "f-a3",
     "composerFeuille": {
-      "medianeMs": 1313.77,
-      "minMs": 1300.02,
-      "maxMs": 1432.46
+      "medianeMs": 1326.08,
+      "minMs": 1290.9,
+      "maxMs": 2812.26
+    }
+  },
+  "b82e": {
+    "avant": {
+      "rendu": {
+        "medianeMs": 261.3,
+        "minMs": 255.25,
+        "maxMs": 285.38
+      },
+      "empreinteFeuille": {
+        "medianeMs": 72.66,
+        "minMs": 70.84,
+        "maxMs": 93.87
+      },
+      "comparaisonVersionFacade": {
+        "medianeMs": 57.32,
+        "minMs": 56.37,
+        "maxMs": 60.95
+      }
+    },
+    "apres": {
+      "filPrincipalRenduSansChangement": {
+        "mesure": null,
+        "note": "aucun calcul : empreintes mémorisées par modèle (lecture d'une table)"
+      },
+      "filPrincipalParChangement": {
+        "structuredCloneModele": {
+          "medianeMs": 32.05,
+          "minMs": 30.38,
+          "maxMs": 34.07
+        },
+        "note": "copie de la demande vers le Worker"
+      },
+      "workerParChangement": {
+        "medianeMs": 208.9,
+        "minMs": 194.49,
+        "maxMs": 220.29
+      },
+      "comparaisonVersion": {
+        "mesure": null,
+        "note": "aucun calcul : clé version, révision et paramètres ; empreinte rendue par le Worker"
+      }
     }
   }
 }
