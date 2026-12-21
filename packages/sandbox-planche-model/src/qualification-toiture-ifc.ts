@@ -138,7 +138,8 @@ function indexer(texte: string) {
       if (ref === null) return false;
       // Le refus ciblé prime sur la résolution du GUID d'un numéro répété.
       if (definitionsRepetees?.has(ref)) continue;
-      const id = texteDe(entites.get(ref)?.args[0]);
+      const membre = entites.get(ref);
+      const id = membre && candidatGlobalIdStep(membre);
       if (!id || !restants.delete(id)) return false;
     }
     return true;

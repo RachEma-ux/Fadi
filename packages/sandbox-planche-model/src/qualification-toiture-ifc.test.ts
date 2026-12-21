@@ -262,12 +262,26 @@ describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
     }
   });
 
-  it.each(["IFCMATERIAL", "IFCPRESENTATIONLAYERASSIGNMENT", "IFCPERSON"])(
+  const horsRacine = ["IFCMATERIAL", "IFCPRESENTATIONLAYERASSIGNMENT", "IFCPERSON"];
+  function ajouterNom(source: string, type: string, nom: string) {
+    const fin = type === "IFCMATERIAL" ? (schema === "IFC2X3" ? "" : ",$,$")
+      : type === "IFCPERSON" ? ",'Nom',$,$,$,$,$,$" : ",$,(#43),$";
+    return source.replace("DATA;", () => "DATA;\n#80=" + type + "('" + nom + "'" + fin + ");");
+  }
+
+  it.each(horsRacine)("refuse dès la capture un %s substitué au pan de même nom", type => {
+    const entree = ajouterNom(atelier, type, pan).replace("(#22,#21)", "(#22,#80)");
+    const importe = importerIfcStructure(modeleVide(), lireIfcStructure(entree),
+      { niveaux: true, georef: false, trame: false }, "substitution.ifc").modele;
+    for (const m of [modele, importe]) {
+      expect(() => capturerToituresIfc(m, options, entree, [attente])).toThrow("membres-attendus-non-bijectifs");
+    }
+  });
+
+  it.each(horsRacine)(
     "ignore les noms de %s identiques à un GlobalId", type => {
-      const fin = type === "IFCMATERIAL" ? (schema === "IFC2X3" ? "" : ",$,$")
-        : type === "IFCPERSON" ? ",'Nom',$,$,$,$,$,$" : ",$,(#43),$";
       for (const id of [pan, toit, relation, etage]) {
-        const entree = deuxPans.replace("DATA;", () => "DATA;\n#80=" + type + "('" + id + "'" + fin + ");");
+        const entree = ajouterNom(deuxPans, type, id);
         const importe = importerIfcStructure(modeleVide(), lireIfcStructure(entree),
           { niveaux: true, georef: false, trame: false }, "noms.ifc").modele;
         for (const m of [modele, importe]) expect(surfaces(m, entree), id).toEqual([8, 8]);
