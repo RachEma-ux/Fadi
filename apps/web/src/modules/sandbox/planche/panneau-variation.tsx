@@ -4,6 +4,7 @@ import {
   peutVarierDansVariante, preparerOccurrencesPourVariation, proposerVariationFaces, proposerVariationOccurrences, pousserTirerFaces, type Modele, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 
 export type ModeVariation = "disperser" | "varier" | "loi";
 export interface MarqueVariation { readonly position: Vec3; readonly retiree?: boolean }
@@ -132,7 +133,7 @@ function PanneauVariationHistorique({ mode, modele, dans, ids, cleContexte, lect
       {definition && champ("proportion")}
     </>}
     {!enFaces && (["r0","r1","e0","e1"] as const).map(champ)}
-    {!enFaces && <button type="button" data-varier-neutre onClick={() => setChamps(Object.fromEntries(Object.entries(champs).map(([k, v]) => [k, v.trim() ? v : NEUTRE[k as Chiffre] ?? v])) as Record<Chiffre, string>)}>{t("planche.varier.neutre")}</button>}
+    {!enFaces && <button type="button" data-varier-neutre onClick={() => setChamps(Object.fromEntries(Object.entries(champs).map(([k, v]) => [k, v.trim() ? v : NEUTRE[k as Chiffre] ?? v])) as Record<Chiffre, string>)}><IconeSandbox nom="transformationNeutre" /> {t("planche.varier.neutre")}</button>}
     <p>{t("planche.varier.aide")}</p>
     <button type="button" data-varier-apercu disabled={lecture} onClick={apercevoir}>{t("planche.varier.apercu")}</button>
     {courant && <output data-varier-resultat>{courant.resume}</output>}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { versionAlgorithmeSchema } from "@parcours/sandbox-planche-model";
 import { empreinteCleCalcul, serialiserCleCalcul, type CleCalcul } from "./cle-calcul";
 
 const cle = {
@@ -55,5 +56,14 @@ describe("clé de calcul B6a", () => {
     const autre = { ...cle, ...difference };
     expect(serialiserCleCalcul(autre)).not.toBe(serialiserCleCalcul(cle));
     await expect(empreinteCleCalcul(autre)).resolves.not.toBe(await empreinteCleCalcul(cle));
+  });
+
+  it("D3 : la version d'algorithme d'un schéma associe paquet appelant et version du schéma (revue F2 #877)", async () => {
+    const v1 = { ...cle, versionAlgorithme: versionAlgorithmeSchema("essai-schemas@1.2.0", 1) };
+    const v2 = { ...cle, versionAlgorithme: versionAlgorithmeSchema("essai-schemas@2.0.0", 1) };
+    expect(v1.versionAlgorithme).toBe("essai-schemas@1.2.0+schema-v1");
+    expect(serialiserCleCalcul(v1)).toContain('"versionAlgorithme":"essai-schemas@1.2.0+schema-v1"');
+    await expect(empreinteCleCalcul(v1)).resolves.not.toBe(await empreinteCleCalcul(v2));
+    expect(versionAlgorithmeSchema("essai-schemas@1.2.0", 2)).not.toBe(v1.versionAlgorithme);
   });
 });

@@ -77,6 +77,18 @@ describe("CG v1.0 · D5 · unité des angles dans les schémas",()=>{
     const s={...hauteurBoite("rad",melange),controles:{angle:{min:0,max:180,unite:"degres" as const},l:{min:0,max:10,unite:"m" as const}}};
     expect(validerSchema(s)).toEqual({ok:false,raison:"unite",noeud:"x"});
   });
+  it("refuse la somme d'un angle en degrés et de sa conversion en radians (contre-revue F2 #877, P1)",()=>{
+    const melange=[{id:"r",type:"calcul" as const,operation:"radians" as const,a:"angle"},
+      {id:"t",type:"calcul" as const,operation:"addition" as const,a:"angle",b:"r"},
+      {id:"rt",type:"calcul" as const,operation:"radians" as const,a:"t"}];
+    expect(validerSchema(hauteurBoite("rt",melange))).toEqual({ok:false,raison:"unite",noeud:"t"});
+    const homogene=[{id:"t",type:"calcul" as const,operation:"addition" as const,a:"angle",b:"angle"},
+      {id:"rt",type:"calcul" as const,operation:"radians" as const,a:"t"}];
+    expect(validerSchema(hauteurBoite("rt",homogene)).ok).toBe(true);
+    const radiansSeuls=[{id:"r",type:"calcul" as const,operation:"radians" as const,a:"angle"},
+      {id:"t",type:"calcul" as const,operation:"addition" as const,a:"r",b:"r"}];
+    expect(validerSchema(hauteurBoite("t",radiansSeuls)).ok).toBe(true);
+  });
   it("un angle sans unité déclarée reste lu en radians, comme les schémas existants",()=>{
     const s={...hauteurBoite("angle"),controles:{angle:{min:0,max:180,unite:"sans" as const}}};
     expect(validerSchema(s).ok).toBe(true);

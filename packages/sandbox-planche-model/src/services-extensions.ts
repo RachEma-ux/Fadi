@@ -33,6 +33,7 @@ import { PasUnSolide, maillageDuSolide, motifNonSolide, type Maillage } from "./
 import { lireTerrainFiniPinceau, releverTerrainFiniPinceau } from "./terrain-fini-extensions.js";
 import type { AdaptateurBooleens, PointPlan, PolygonePlan } from "./outils/machine.js";
 import { listerSchemasExtension, poserSchemaExtension, preparerSchemaExtension, type MotifRefusSchema, type PreparationSchemaExtension } from "./schemas-extensions.js";
+import { versionAlgorithmeSchema } from "./schema-parametrique.js";
 
 /** Ce que la Planche prête à une extension. Les lectures rendent l'état courant à chaque appel. */
 export interface AccesPlanche {
@@ -1395,7 +1396,7 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
       op.travail.appliquer({ modele: r.modele, rapport: r.rapport });
       // D3 (revue F2 #877) : la trace associe la version du schéma à celle du paquet appelant, sans changer le format du schéma.
       const paquet = fiche.version === undefined ? fiche.id : `${fiche.id}@${fiche.version}`;
-      return rendu({ groupe: r.groupe, schema: { id: p.schema.id, version: `schema-v${p.schema.version}`, paquet }, parametres: p.parametres, crees: r.rapport.crees });
+      return rendu({ groupe: r.groupe, schema: { id: p.schema.id, version: `schema-v${p.schema.version}`, paquet, versionAlgorithme: versionAlgorithmeSchema(paquet, p.schema.version) }, parametres: p.parametres, crees: r.rapport.crees });
     },
   };
 }

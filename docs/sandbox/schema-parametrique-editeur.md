@@ -28,20 +28,23 @@ géométrie d'exemple, pas une lecture des dimensions du projet.
   son placement sont conservés. Les groupes partagés ou verrouillés ne
   sont pas remplacés. L'édition d'un schéma est réservée au contexte racine.
 - Unités (contrats géométriques CG v1.0, décision D5) : chaque nœud porte une
-  dimension (exposant des degrés, exposant des mètres) tirée des seuls
-  paramètres déclarés `degres` ou `m`. `*` et `/` additionnent et soustraient
+  dimension (exposants des degrés, des mètres et des radians) tirée des
+  paramètres déclarés `degres` ou `m` et du nœud `rad`. `*` et `/` additionnent et soustraient
   les exposants : le quotient de deux angles en degrés est un rapport sans
   unité, un produit de deux angles n'est plus un angle (`(a × a) / a` reste en
   degrés). `+`, `-` et les séries gardent la dimension de leurs opérandes et
-  refusent deux dimensions différentes (un angle plus une longueur). `rad`
-  n'accepte qu'un angle en degrés et rend un nombre sans dimension ; `sin` et
-  `cos` n'acceptent qu'un nombre sans dimension (ni degrés, ni mètres). Tout
+  refusent deux dimensions différentes (un angle plus une longueur, des degrés
+  plus des radians). `rad` n'accepte qu'un angle en degrés et rend un angle en
+  radians ; `sin` et `cos` n'acceptent qu'un angle en radians ou un nombre sans
+  dimension (ni degrés, ni mètres). Tout
   écart refuse le schéma (`unite`). Un paramètre sans unité déclarée est lu tel
   quel, comme avant. Les nœuds de lecture et les appels natifs ne portent
   aucune unité.
 - Trace d'exécution : `schemas.executer` rend la version du schéma
-  (`schema-v1` ou `schema-v2`) et celle du paquet appelant (`paquet`,
-  `identifiant@version`), sans changer le format du schéma.
+  (`schema-v1` ou `schema-v2`), celle du paquet appelant (`paquet`,
+  `identifiant@version`) et la version d'algorithme de la clé de calcul qui les
+  associe (`versionAlgorithme`, `identifiant@version+schema-vN`,
+  `versionAlgorithmeSchema`), sans changer le format du schéma.
 - L'export JSON contient le schéma et ses réglages, pas la sélection, le
   modèle, le script de la personne ni un fichier exécutable.
 

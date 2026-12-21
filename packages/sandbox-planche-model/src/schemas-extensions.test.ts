@@ -91,7 +91,7 @@ describe("A14.3 · CG §12 (4) pose en une opération", () => {
   it("le schéma est posé en un seul pas, au nom de la commande ; la relance remplace son groupe", () => {
     const p = plancheEssai(avecSchemas());
     const r = appeler(p, { id: "poteaux" });
-    expect(r).toMatchObject({ ok: true, resultat: { schema: { id: "poteaux", version: "schema-v1", paquet: "essai-schemas@1.2.0" }, parametres: { Hauteur: 3 } } });
+    expect(r).toMatchObject({ ok: true, resultat: { schema: { id: "poteaux", version: "schema-v1", paquet: "essai-schemas@1.2.0", versionAlgorithme: "essai-schemas@1.2.0+schema-v1" }, parametres: { Hauteur: 3 } } });
     const groupe = (r as { resultat: { groupe: string; crees: string[] } }).resultat;
     expect(groupe.crees).toEqual([groupe.groupe]);
     expect(p.pas).toEqual(["Variante de poteaux"]);
