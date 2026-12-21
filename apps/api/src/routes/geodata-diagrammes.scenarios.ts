@@ -519,7 +519,8 @@ export const scenariosDiagrammes: Scenario[] = [
     await pool.query(`INSERT INTO geodata_diagrammes(espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces)
       SELECT $1,$2,'masse-'||g,1,$3,'Masse','publie',
         jsonb_build_object('id','masse-'||g,'revision',1,'format',$4::text,'demande',jsonb_build_object('zone',jsonb_build_object('zoneId',$3::text))),
-        '[]'::jsonb FROM generate_series(1,$5::int) g`, [espace, auteur, zoneId, FORMAT_DIAGRAMME, MAX_PUBLIES]);
+        '[{"type":"contour","visible":true,"opacite":1},{"type":"sommets","visible":true,"opacite":1}]'::jsonb
+        FROM generate_series(1,$5::int) g`, [espace, auteur, zoneId, FORMAT_DIAGRAMME, MAX_PUBLIES]);
     const bornee = await appel(`/publies?zoneId=${zoneId}`);
     assert.equal(bornee.suite, true);
     assert.deepEqual([bornee.publies.length, bornee.indisponibles], [0, { nombre: MAX_PUBLIES, motif: "preuve_alteree" }]);
