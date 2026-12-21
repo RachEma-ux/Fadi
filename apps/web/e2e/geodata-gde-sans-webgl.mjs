@@ -109,11 +109,12 @@ try {
     // ne fait pas tomber les autres : le calque dessiné reste, sans alerte.
     refusBeta = true;
     await d.locator('[data-gd-reglage="carte"]').filter({ hasText: titres.gamma }).getByRole("button", { name: fr ? "Afficher la couche" : "Show layer", exact: true }).click();
-    await d.locator("[data-gd-fond-avis]").filter({ hasNotText: fr ? "trop d'objets" : "too many features" }).waitFor();
-    assert.equal(fonds.at(-1).couches, "alpha:alpha-v1,beta:beta-v1");
     const apresRefus = fr
       ? ["Rendu simplifié sans WebGL", "Calques dessinés : Parcelles témoin", "Non évalué (lecture refusée) : Altitude témoin"]
       : ["Simplified rendering without WebGL", "Layers drawn: Parcelles témoin", "Not assessed (read access denied): Altitude témoin"];
+    // L'avis passe un instant par « Rendu simplifié » seul pendant la relecture : attendre l'avis final, pas sa disparition.
+    await d.locator("[data-gd-fond-avis]").filter({ hasText: apresRefus.at(-1) }).waitFor();
+    assert.equal(fonds.at(-1).couches, "alpha:alpha-v1,beta:beta-v1");
     assert.equal(await d.locator("[data-gd-fond-avis]").textContent(), apresRefus.join(" · "));
     assert.equal(await fond.locator('g[data-gd-calque="alpha"] path').count(), 1);
     assert.equal(await d.getByRole("alert").count(), 0);
