@@ -2,7 +2,7 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
@@ -53,12 +53,12 @@ export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; r
 /** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
 export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
 
-/** Réponse de `GET /diagrammes/fond` (GDE-L04b) : un calque sans tracé dit pourquoi (raster, trop d'objets). */
+/** Réponse de `GET /diagrammes/fond` (GDE-L04b) : un calque sans tracé dit pourquoi (raster, trop d'objets, refusé). */
 export interface FondDiagrammeRecu {
   zone: { id: string; revision: number };
   vue: [number, number, number, number];
   calques: ({ coucheId: string; versionId: string; etat: "dessine"; objets: { code: string; geometrie: { type: string; coordinates?: unknown } }[] }
-    | { coucheId: string; versionId: string; etat: "raster" | "volume" })[];
+    | { coucheId: string; versionId: string; etat: "raster" | "volume" | "refuse" })[];
 }
 
 export interface Fond { id: string; libelle: string; type: "neutre" | "raster"; tuiles: string[] | null; attribution: string; export: boolean; zoomMax: number | null }
@@ -528,8 +528,12 @@ export const api = {
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
-  fondDiagramme: (zoneId: string, revision: number, couches: readonly { coucheId: string; versionId: string }[]) =>
-    appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`),
+  /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */
+  fondDiagramme: (zoneId: string, revision: number, couches: readonly { coucheId: string; versionId: string; filtre: FiltreCouche | null }[]) => {
+    const filtres = couches.flatMap(c => c.filtre ? [{ coucheId: c.coucheId, ...c.filtre }] : []);
+    return appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`
+      + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
+  },
   creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
