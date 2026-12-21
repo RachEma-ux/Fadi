@@ -63,7 +63,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
         const motif=e.corps.motif;
         comparer(undefined);
         if(e.code==="resultat_indisponible"){
-          bloquer(true);informer(motif==="preuve_perimee"?"Preuve de calcul périmée.":"Preuve de calcul altérée ou incohérente.");
+          bloquer(true);informer("Preuve de calcul altérée ou incohérente.");
         }else if(e.code==="feuille_indisponible" && typeof motif==="string" && Object.hasOwn(motifsPlan,motif)){
           invalider(motifsPlan[motif as keyof typeof motifsPlan]);
         }else{
