@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 const base = new URL(process.env.BASE_URL ?? "http://localhost:3001");
 assert.ok(["localhost","127.0.0.1","[::1]"].includes(base.hostname),"Instance locale jetable requise.");
@@ -33,7 +34,8 @@ try {
   await ouvrirMacros();
   await page.locator('[data-planche-macro-script="1"]').selectOption("avance");
   await page.locator('[data-planche-macro-script="2"]').selectOption("refus");
-  await page.waitForFunction(async url=>{
+  // E-16 : waitForFunction(async …) n'attend pas (une promesse est toujours vraie) ; attente réelle des préférences.
+  await attendreDansLaPage(page, async url=>{
     const r=await fetch(url);if(!r.ok)return false;const p=await r.json();
     return p.scripts.some(s=>s.id==="avance"&&s.macros?.includes(1))&&p.scripts.some(s=>s.id==="refus"&&s.macros?.includes(2));
   },prefs);
