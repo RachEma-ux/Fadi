@@ -76,6 +76,8 @@ describe("T11-6 — écran Fournisseurs de cartes", () => {
     expect(ligne("data-fournisseur-cle-enregistrer")).toContain('<IconeFournisseurs nom="enregistrer-cle" />Enregistrer la clé</button>');
     expect(ligne("data-fournisseur-cle-retirer")).toContain('<IconeFournisseurs nom="retirer-cle" />Retirer la clé</button>');
     expect(ECRAN).toContain('<IconeFournisseurs nom="ajouter-style" />Ajouter un style</button>');
+    expect(ECRAN).toContain('<IconeFournisseurs nom="retirer-style" taille={18} />');
+    expect(ECRAN.split('nom="supprimer"').length - 1).toBe(1);
     // Règle d'or : aucune icône de commande n'est posée sur deux boutons.
     for (const c of ["ajouter", "essayer", "modifier", "supprimer", "enregistrer", "enregistrer-cle", "retirer-cle", "ajouter-style"]) {
       expect(ECRAN.split(`<IconeFournisseurs nom="${c}" />`).length - 1, c).toBe(1);

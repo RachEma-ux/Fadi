@@ -186,7 +186,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
               <input aria-label="Identifiant du style" value={st.id} required maxLength={40} onChange={(e) => setStyle(i, { id: e.target.value })} />
               <input aria-label="Libellé du style" value={st.libelle} required maxLength={60} onChange={(e) => setStyle(i, { libelle: e.target.value })} />
               <input aria-label="Adresse de tuiles" value={st.modele} required maxLength={500} translate="no" onChange={(e) => setStyle(i, { modele: e.target.value })} />
-              <button type="button" className="link-button admin-fournisseurs-retirer-style" aria-label={`Retirer le style ${st.libelle || i + 1}`} disabled={s.styles.length <= 1} onClick={() => set({ styles: s.styles.filter((_, j) => j !== i) })}><IconeFournisseurs nom="supprimer" taille={18} /></button>
+              <button type="button" className="link-button admin-fournisseurs-retirer-style" aria-label={`Retirer le style ${st.libelle || i + 1}`} disabled={s.styles.length <= 1} onClick={() => set({ styles: s.styles.filter((_, j) => j !== i) })}><IconeFournisseurs nom="retirer-style" taille={18} /></button>
             </div>
           ))}
           <button type="button" className="button-secondary" disabled={s.styles.length >= 10} onClick={() => set({ styles: [...s.styles, { id: "", libelle: "", modele: "" }] })}><IconeFournisseurs nom="ajouter-style" />Ajouter un style</button>

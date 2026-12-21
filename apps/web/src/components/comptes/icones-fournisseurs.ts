@@ -22,6 +22,8 @@ export const ICONES_FOURNISSEURS = {
   "enregistrer-cle": ["M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2", "M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M14 4l0 4l-6 0l0 -4"],
   // row-insert-bottom
   "ajouter-style": ["M20 6v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1", "M12 15l0 4", "M14 17l-4 0"],
+  // row-remove
+  "retirer-style": ["M20 6v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1", "M10 16l4 4", "M10 20l4 -4"],
   // plus
   ajouter: ["M12 5l0 14", "M5 12l14 0"],
   // circle-check
