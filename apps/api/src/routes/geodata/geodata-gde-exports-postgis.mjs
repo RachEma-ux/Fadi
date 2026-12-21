@@ -30,11 +30,11 @@ try {
   await pool.query("INSERT INTO geodata_espaces(id,proprietaire_id) VALUES ($1,$2)", [espace, a]);
   await pool.query(`INSERT INTO geodata_zones(id,espace_id,nature,nom,provenance,geom)
     VALUES ($1,$2,'zone','T04','dessin',ST_MakeEnvelope(0,0,0.01,0.01,4326))`, [zoneId, espace]);
-  const couche = async (titre, type, geom) => {
+  const couche = async (titre, type, geom, droits = DROITS_IMPORT_PERSONNEL) => {
     const coucheId = randomUUID(), versionId = randomUUID(), source = randomUUID();
     await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,$2,'T04','T04','T04')`, [source, titre]);
     await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
-      VALUES ($1,$2,'T04',repeat('a',64),'Licence T04','Témoin T04 & Co',$3,'CRS84','preparation','qualifiee')`, [versionId, source, DROITS_IMPORT_PERSONNEL]);
+      VALUES ($1,$2,'T04',repeat('a',64),'Licence T04','Témoin T04 & Co',$3,'CRS84','preparation','qualifiee')`, [versionId, source, droits]);
     await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,$3,$4,1)`, [coucheId, versionId, titre, type]);
     await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'o1',${geom})`, [coucheId]);
     await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
@@ -82,25 +82,39 @@ try {
   const dxfTexte = texte((await appel(dxf.fichier.replace("/geodata/api", ""))).octets);
   assert.ok(dxfTexte.includes("\nLAYER\n2\nCALQUE_") && dxfTexte.trimEnd().endsWith("EOF"));
 
-  // Droit d'export retiré après le verdict : remise refusée (403) ; nouvelle demande refusée avec son motif.
-  await pool.query("UPDATE geodata_versions SET droits = droits || '{\"export\":\"refuse\"}'::jsonb WHERE id=$1", [routes.versionId]);
-  const remise = await appel(svg.fichier.replace("/geodata/api", ""));
-  assert.equal(remise.status, 403);
-  assert.equal(remise.error, "droit_retire");
-  const refuse = await appel(chemin, { format: "svg" });
+  // Version publiée dès le départ avec export refusé (droits figés à la publication) : refus motivé à la demande,
+  // aucun fichier ; le calque autorisé seul s'exporte. Second diagramme, même zone.
+  const interdite = await couche("Interdite T04 (synthétique)", "point", "ST_Point(0.006,0.006,4326)", { ...DROITS_IMPORT_PERSONNEL, export: "refuse" });
+  const d2 = await appel("/diagrammes", { ...saisie, nom: "Témoin T04 refus", carte: { ...carte, couches: [calque(points, { mode: "categories" }), calque(interdite, { mode: "simple", couleur: "#b91c1c" })] } });
+  assert.equal(d2.status, 200, JSON.stringify(d2));
+  const chemin2 = `/diagrammes/${d2.id}/1/exports`;
+  const refuse = await appel(chemin2, { format: "svg" });
+  assert.equal(refuse.status, 201);
   assert.equal(refuse.etat, "refuse");
-  assert.deepEqual(refuse.refus.map((r) => r.coucheId), [routes.coucheId]);
+  assert.deepEqual(refuse.refus.map((r) => r.coucheId), [interdite.coucheId]);
+  assert.match(refuse.refus[0].motif, /refusé par les conditions de la source/);
   assert.equal(refuse.fichier, null);
-  assert.equal((await appel(chemin, { format: "svg", calque: points.coucheId })).etat, "autorise");
+  assert.equal((await appel(chemin2, { format: "svg", calque: points.coucheId })).etat, "autorise");
+
+  // Vrai retrait d'une source du premier diagramme (seul changement admis par geodata_version_immuable) : la remise d'un
+  // export déjà autorisé répond 409 « relancer » ; une nouvelle demande, 409 indisponible avec actualisation volontaire.
+  await pool.query("UPDATE geodata_versions SET etat='retiree', retiree_le=now(), motif_retrait='T04 retrait' WHERE id=$1", [routes.versionId]);
+  const remise = await appel(svg.fichier.replace("/geodata/api", ""));
+  assert.equal(remise.status, 409);
+  assert.equal(remise.error, "relancer");
+  const retiree = await appel(chemin, { format: "svg" });
+  assert.equal(retiree.status, 409);
+  assert.equal(retiree.error, "indisponible");
+  assert.equal(retiree.actualisationVolontaire, true);
 
   // Zone révisée : révision périmée, export indisponible (409) avec actualisation volontaire.
   await pool.query("UPDATE geodata_zones SET revision = revision + 1 WHERE id=$1", [zoneId]);
-  const perime = await appel(chemin, { format: "svg", calque: points.coucheId });
+  const perime = await appel(chemin2, { format: "svg", calque: points.coucheId });
   assert.equal(perime.status, 409);
   assert.equal(perime.actualisationVolontaire, true);
   const { rows } = await pool.query("SELECT etat, count(*)::int AS n FROM geodata_exports_diagramme GROUP BY etat ORDER BY etat");
   assert.deepEqual(rows, [{ etat: "autorise", n: 5 }, { etat: "refuse", n: 1 }]);
-  console.log("T04 OK : formats, calque seul, remise identique, droit retiré (403), refus motivé, révision périmée (409)");
+  console.log("T04 OK : formats, calque seul, remise identique, refus motivé (export refusé), retrait (409 relancer, 409 indisponible), révision périmée (409)");
 } finally {
   serveur.close(); await pool.end();
 }

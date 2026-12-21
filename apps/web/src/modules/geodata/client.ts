@@ -672,6 +672,6 @@ export const apiExportsDiagramme = {
   /** 409 `indisponible` (révision périmée), 400 (calque non visible) : `ErreurGeoData`. */
   demander: (id: string, revision: number, format: FormatExportDiagramme, calque: string | null) =>
     envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", calque === null ? { format } : { format, calque }),
-  /** Remise : le serveur relit les droits ; 403 `droit_retire`, 409 `relancer`, 410 `export_expire`. */
+  /** Remise : le serveur relit la révision et régénère le fichier ; 409 `relancer`, 410 `export_expire`. */
   fichier: (chemin: string) => appelerFichier(chemin),
 };
