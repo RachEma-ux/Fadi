@@ -246,5 +246,5 @@ Visa du coordinateur le 21.12.2026 : le banc seul ; le recyclage n'est visé qu'
   neuf est plus court que l'estimation de 1,5 à 2 s du plan : celle-ci comptait le premier chargement du processus).
   Sur une grosse lecture, le travailleur chaud n'est pas plus rapide. En revanche, il garde ≈ 290 Mio de mémoire WASM
   après une grosse lecture, alors que le travailleur neuf rend tout à son arrêt.
-- **Proposition** : ne pas garder de travailleur chaud ; le modèle actuel (un travailleur par lecture, une lecture par
-  processus) reste le bon compromis. Décision du coordinateur attendue.
+- **Décision (coordinateur, 21.12.2026)** : pas de travailleur chaud, le constat suffit. Le modèle actuel (un
+  travailleur par lecture, une lecture par processus) reste en place.
