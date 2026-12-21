@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { canonique, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { motifsPlan, canonique, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
@@ -36,11 +36,17 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
   const [refus,bloquer]=useState(false);
   // Révision courante de la zone quand l'API refuse une saisie faite sur une zone modifiée depuis.
   const [zonePerimee,perimer]=useState<number>();
+  const [motifFeuille,invalider]=useState<string>();
+  function requalifier(){
+    if (refus || occupe) return;
+    invalider(undefined);
+    informer("");
+  }
   const publie=lecture?.etat==="publie";
   const modifie=detache||nom!==(lecture?.nom??zone.nom) || canonique(h.present)!==canonique(lecture?extraire(lecture):initial(composition));
   function installer(v:Lecture){
     if(v.zoneId!==zone.id||Number(v.revisionZone)!==zone.revision)throw new Error();
-    marquer(false);ouvrir(v);nommer(v.nom);setH(pile(extraire(v)));signaler(undefined);comparer(undefined);bloquer(false);
+    marquer(false);ouvrir(v);nommer(v.nom);setH(pile(extraire(v)));signaler(undefined);comparer(undefined);bloquer(false);invalider(undefined);
   }
   async function executer(action:()=>Promise<void>){
     if(occupe)return;
@@ -53,6 +59,14 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
         informer("Publication figée : enregistrez un nouveau brouillon.");
       }else if(e instanceof ErreurGeoData && e.statut===409){
         signaler(Number(e.corps.revisionCourante));comparer(undefined);
+      }else if(e instanceof ErreurGeoData && e.statut===422){
+        const motif=e.corps.motif;
+        comparer(undefined);
+        if(e.code==="feuille_indisponible" && typeof motif==="string" && Object.hasOwn(motifsPlan,motif)){
+          invalider(motifsPlan[motif as keyof typeof motifsPlan]);
+        }else{
+          bloquer(true);informer("Diagramme indisponible.");
+        }
       }else if(e instanceof ErreurGeoData && [401,403,404,410].includes(e.statut)){
         bloquer(true);comparer(undefined);informer("Diagramme indisponible.");
       }else informer("Échec de la demande. Les modifications locales sont conservées.");
@@ -80,10 +94,10 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
   });
   function detacher(actualiser:boolean){
     const etat=actualiser?{mode:h.present.mode,traces:h.present.traces,carte:composition}:h.present;
-    marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);
+    marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");
   }
-  return {h,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,publie,modifie,zonePerimee,
+  return {h,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,zonePerimee,
     modifier:(a:Etat|"annuler"|"retablir")=>setH(h=>transition(h,a)),
     revisions:()=>executer(listeCourante),relire,enregistrer,publier,detacher};
 }

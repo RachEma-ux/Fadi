@@ -8,18 +8,29 @@ import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
+function triangle(cote) {
+  const origine=[0,0];
+  return [origine,[0,cote],[cote,cote],origine];
+}
+function section(cote) {
+  const milieu=cote/2;
+  return [[0,milieu],[milieu,milieu]];
+}
+const cote=0.01;
 const zone={id:"t07",revision:1,nature:"zone",nom:"Témoin synthétique T07",provenance:"dessin",
-  geometrieReparee:false,geometrie:{type:"Polygon",coordinates:[[[0,0],[0,0.01],[0.01,0.01],[0,0]]]}};
-const relief={versionId:"t07-mnt",titre:"T07",attribution:"T07",licence:{nom:"Test"},
+  geometrieReparee:false,geometrie:{type:"Polygon",coordinates:[triangle(cote)]}};
+const relief={produit:"MNT",niveau:"leve-local",etiquette:"Données synthétiques — test seulement",versionId:"t07-mnt",titre:"T07",attribution:"T07",licence:{nom:"Test"},
   pas:{metres:2},referenceVerticale:{statut:"declaree",libelle:"Datum T07"},equidistance:5};
 // Tuiles locales de recette. La ligne traverse le triangle synthétique.
 const courbes=new GeoJSONVT({type:"Feature",properties:{altitude:5,maitresse:false},
-  geometry:{type:"LineString",coordinates:[[0,0.005],[0.005,0.005]]}},{maxZoom:16});
+  geometry:{type:"LineString",coordinates:section(cote)}},{maxZoom:16});
 const raster=new PNG({width:256,height:256});
 for(let i=0;i<raster.data.length;i+=4) raster.data.set([120,168,144,255],i);
 const png=PNG.sync.write(raster);
 const couches = ["alpha","beta"].map((coucheId,i) => ({ coucheId, versionId: coucheId + "-v1",
   opacite: 1, visible: true, filtre: null, style:{mode:"simple", couleur: i ? "#666699" : "#cc7711"} }));
+const objets = new GeoJSONVT({type:"Feature",properties:{code:"T07"},
+  geometry:{type:"Point",coordinates:section(cote)[1]}},{maxZoom:16});
 const serveur = await createServer({ root:fileURLToPath(new URL("../",import.meta.url)), configFile:false,
   esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{entries:["e2e/geodata-g17-hote.tsx"]} });
 await serveur.listen();
@@ -31,6 +42,8 @@ try {
     const erreurs = [];
     page.on("pageerror",e => erreurs.push(e.message));
     const fr = lang === "fr";
+    const peintes=new Set();
+    let saisie, correction;
     let refus=false, terrain=false, altitudeLue=false, courbesLues=false;
     page.setDefaultTimeout(30000);
     await page.route(origine+"g17",r=>r.fulfill({contentType:"text/html",body:
@@ -39,7 +52,23 @@ try {
       const chemin = new URL(r.request().url()).pathname.slice("/geodata/api/".length);
       if (chemin === "zones") return r.fulfill({json:{zones:[zone]}});
       if (chemin === "cartes/temoin") return r.fulfill({json:{composition:{couches}}});
-      if (chemin.startsWith("tuiles/")) return r.fulfill({status:204});
+      if (chemin.startsWith("tuiles/")) {
+        const [,id,z,x,y]=chemin.split("/");
+        const tuile=objets.getTile(+z,+x,+y);
+        if (!tuile) return r.fulfill({status:204});
+        peintes.add(id);
+        return r.fulfill({body:Buffer.from(fromGeojsonVt({objets:tuile})),contentType:"application/vnd.mapbox-vector-tile"});
+      }
+      if(chemin==="diagrammes" && r.request().method()==="POST") {
+        const v=r.request().postDataJSON();
+        if(!saisie){
+          saisie=v;
+          terrain=false;
+          return r.fulfill({status:422,json:{error:"feuille_indisponible",motif:"terrain"}});
+        }
+        correction=v;
+        return r.fulfill({json:{...v,id:"t07",revision:1,etat:"brouillon"}});
+      }
       if (chemin==="diagrammes/terrains") return r.fulfill({json:{jeux:terrain?[relief]:[]}});
       if (chemin.startsWith("terrain/tuiles/t07-mnt/altitude/")) {
         altitudeLue=true;
@@ -64,6 +93,17 @@ try {
     const d = page.getByRole("dialog");
     const dessin = d.locator(".gd-diagramme-plan");
     const bouton=(a,b)=>d.getByRole("button",{name:fr?a:b,exact:true});
+    async function couleur(mode) {
+      const limite=Date.now()+20000;
+      do {
+        const {data}=PNG.sync.read(await dessin.screenshot({style:".gd-diagramme-plan svg {visibility:hidden!important}"}));
+        for(let i=0;i<data.length;i+=4) {
+          const [r,g,b]=[data[i],data[i+1],data[i+2]];
+          if(mode==="alpha"?r===204&&g===119&&b===17:r===102&&g===102&&b===153){console.log(mode,r,g,b);return [r,g,b];}
+        }
+      } while(Date.now()<limite);
+      throw new Error("Calque non peint : "+mode);
+    }
     const ouvrir=()=>bouton("Mise en page","Page layout").click();
     const appliquer=()=>bouton("Appliquer le gabarit","Apply template").click();
     const feuille=d.locator(".gd-feuille[data-orientation]");
@@ -91,14 +131,41 @@ try {
     await bouton("Calques","Layers").click();
     await bouton("Annuler","Undo").click();
     assert.equal(await feuille.locator("select").first().inputValue(),"polygone");
+    await ouvrir();
+    await bouton("Retour à la couche","Back to layer").first().click();
+    const cartesActives=d.locator('[data-gd-reglage="carte"]');
+    await cartesActives.first().waitFor();
+    assert.equal(await cartesActives.first().evaluate(e=>e.contains(document.activeElement)),true);
+    const basculer=()=>cartesActives.first().locator(".gd-diagramme-actions button").first().click();
+    await basculer();
+    await feuille.locator(".gd-credits").waitFor();
+    assert.doesNotMatch(await feuille.locator(".gd-credits").innerText(),/beta-v1/);
+    const situation=await couleur("alpha");
+    await basculer();
+    await feuille.locator(".gd-credits").filter({hasText:"beta-v1"}).waitFor();
+    await ouvrir();
+    await bouton("Superposition","Overlay").click();
+    await appliquer();
+    assert.notDeepEqual(await couleur("beta"),situation);
+    assert.deepEqual([...peintes].sort(),["alpha","beta"]);
+    await bouton("Calques","Layers").click();
+    await cartesActives.first().getByRole("button",{name:fr?"Descendre la couche":"Move layer down"}).click();
+    assert.match(await feuille.locator(".gd-credits").innerText(),/alpha-v1[\s\S]*beta-v1/);
+    assert.deepEqual(await couleur("alpha"),situation);
     terrain=true;
     await ouvrir();
     await bouton("Superposition","Overlay").click();
     await appliquer();
     await feuille.waitFor();
+    const option=d.locator(".gd-gabarit select option").last();
+    await option.waitFor({state:"attached"});
+    for(const champ of [relief.etiquette,relief.produit,relief.niveau])assert.ok((await option.textContent()).includes(champ));
     await bouton("Topographie et courbes","Topography and contours").click();
     await appliquer();
     await feuille.getByText(/Datum T07/).waitFor();
+    const credits=await feuille.locator(".gd-credits").innerText();
+    for(const champ of [relief.etiquette,relief.produit,relief.niveau])assert.ok(credits.includes(champ));
+    assert.equal(await feuille.locator("[data-gd-relief] i").count(),3);
     await dessin.locator("canvas").waitFor();
     assert.equal(await d.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
     await new Promise((resolve,reject)=>{
@@ -110,9 +177,24 @@ try {
       }
       verifier();
     });
+    const sauver=bouton("Enregistrer le brouillon","Save draft");
+    await sauver.click();
+    const retry=bouton("Réessayer","Retry");
+    await retry.waitFor();
+    assert.equal(await dessin.count(),0);
+    assert.equal(saisie.feuille.gabarit,"topographie");
+    await retry.click();
+    await ouvrir();
+    await bouton("Situation","Location").click();
+    await appliquer();
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith("/diagrammes")&&r.request().method()==="POST"),sauver.click()]);
+    assert.equal(correction.feuille.gabarit,"situation");
+    for(const champ of ["nom","carte","traces","mode"])assert.deepEqual(correction[champ],saisie[champ]);
+    await d.getByText(fr?"Brouillon enregistré":"Draft saved",{exact:true}).waitFor();
+    await dessin.locator("canvas").waitFor();
     refus=true;
     await bouton("Calques","Layers").click();
-    await d.locator('[data-gd-reglage="carte"]').last().locator(".gd-diagramme-actions button").first().click();
+    await d.locator('[data-gd-reglage="carte"]').first().locator(".gd-diagramme-actions button").first().click();
     await d.locator("[role=alert]").waitFor();
     assert.equal(await dessin.count(),0);
     assert.deepEqual(erreurs,[]);
