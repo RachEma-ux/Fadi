@@ -22,7 +22,7 @@ Issue #692 pour le plan d’exécution et les visas du lot L06. Issue #788 pour 
 
 Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la préproduction.
 
-## ASP-L14 (21.12.2026), tranches a à d
+## ASP-L14 (21.12.2026), tranches a à e
 
 - a : rattachement immuable d'une étude à un projet (migration 0116), purge avec le projet.
 - b : publication figée `studio05.rapport-site/1` depuis la révision scellée, droits courants relus (0117).
@@ -36,5 +36,12 @@ Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la pr
 - e : onglet Livrer d'après la maquette visée (projet, publier, publications avec voir / imprimer / export HTML,
   destinataires), sans raccourci propre ; autorité Portfolio composite (`composerAutoritesPortfolio`, 05 préfixé
   `s05-`, 06 numérique), montée à l'intégration des piles 05 et 06.
+- b3 : une carte « résultat » (ASP-L15) est citée après la relecture forte de L15c (propriété, zone à sa révision,
+  version et droits de la couche, recalcul PostGIS qui reproduit les valeurs), hors transaction, puis confirmée sous
+  verrou partagé (résultat, zone, couche) dans la transaction qui fige. `resultat_non_enregistre` ne reste que pour un
+  résultat absent ou qui ne se relit plus ; zone changée, version changée et preuve altérée gardent leur motif. La
+  limite obligatoire devient « Résultats analytiques non cités » (`resultats-non-cites`) et tombe quand le récit cite
+  un résultat. Livrer affiche un titre vide par le libellé par défaut du genre (ASP-L13c), sans l'enregistrer.
+  Aucune migration. Test DB-3 dans `geodata.test.ts`, à confirmer en CI.
 - Ouverts : montage composite dans `portfolio.ts` à l'intégration avec la pile Studio 06, index de `projet_id`
-  (0119 libre).
+  (0119 prise par ASP-L15a).

@@ -41,7 +41,7 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     });
     expect(r.rapport.limites.obligatoires.map((l) => l.texte)).toEqual([
       "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée",
-      "Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude",
+      "Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré",
     ]);
     // Les poids et l'état de présentation du brouillon ne sont pas des résultats : ils n'entrent pas dans le rapport.
     expect(JSON.stringify(r.rapport)).not.toContain("poids");
@@ -109,6 +109,26 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     const doublon = { ...r.rapport, recit: [c1, c1] };
     expect(publierRapportSite(doublon, sha(canoniqueSite(doublon)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
     expect(limitesObligatoiresSite(2, 0)).toEqual([LIMITE_RESULTATS_SITE]);
+  });
+
+  it("cite une carte « résultat » relue et retire alors la limite sur les résultats (ASP-L14b3)", () => {
+    const carte: CarteRecit = {
+      format: "studio05-recit/2", id: "c-res", titre: "", legende: "", mode: "Environnemental", vue: "Perspective",
+      reference: { genre: "resultat", resultat: { id: "00000000-0000-4000-8000-000000000001", revision: "1" },
+        representation: { id: "00000000-0000-4000-8000-000000000002", revision: "1" } },
+    };
+    const avecResultat = { ...revision, configuration: { ...configuration, recit: [carte] } };
+    expect(composerRapportSite(avecResultat, redaction)).toEqual({ ok: false, refus: "recit-non-relu" });
+    const r = composerRapportSite(avecResultat, redaction, new Set([cleReferenceRecit(carte.reference)]));
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.recit).toEqual([carte]);
+    expect(r.rapport.limites.obligatoires).toEqual([]);
+    expect(publierRapportSite(JSON.parse(JSON.stringify(r.rapport)), sha(contenuCanoniqueSite(r.rapport)), sha).ok).toBe(true);
+    // La limite sur les résultats ne peut pas être ajoutée ni retirée à tort une fois figée.
+    const avecLimite = { ...r.rapport, limites: { ...r.rapport.limites, obligatoires: [LIMITE_RESULTATS_SITE] } };
+    expect(publierRapportSite(avecLimite, sha(canoniqueSite(avecLimite)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    expect(limitesObligatoiresSite(1, 0, 1)).toEqual([]);
+    expect(limitesObligatoiresSite(0, 1, 0)).toEqual([LIMITE_RECIT_ABSENT, LIMITE_CARTES_IMPORTEES, LIMITE_RESULTATS_SITE]);
   });
 
   it("canonise les clés dans l'ordre, quel que soit l'ordre d'écriture", () => {

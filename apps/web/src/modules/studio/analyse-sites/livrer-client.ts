@@ -6,6 +6,7 @@
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
 import { MESSAGES_LIVRER as M } from "./messages";
+import { MESSAGES_RECIT } from "./messages-recit";
 
 export interface Rattachement {
   /** Projet nommé seulement si le compte le lit encore ; une étude peut être rattachée à un projet masqué. */
@@ -20,7 +21,12 @@ export interface ProjetModifiable { readonly id: string; readonly code: string; 
 
 export interface PublicationListee { readonly id: string; readonly revision: number; readonly empreinte: string; readonly publieLe: string }
 
-export interface CarteCitee { readonly id: string; readonly titre: string; readonly legende: string; readonly genre: string }
+export type GenreCarte = keyof typeof MESSAGES_RECIT.titresDefaut;
+/** Carte citée par le rapport ; un titre vide reste vide (ASP-L13c) et s'affiche par le libellé par défaut du genre. */
+export interface CarteCitee { readonly id: string; readonly titre: string; readonly legende: string; readonly genre: GenreCarte }
+const genreCarte = (g: unknown): g is GenreCarte => typeof g === "string" && Object.hasOwn(MESSAGES_RECIT.titresDefaut, g);
+/** Titre affiché : celui de l'auteur, sinon le libellé par défaut du genre (jamais enregistré). */
+export const titreAffiche = (c: CarteCitee) => c.titre || MESSAGES_RECIT.titresDefaut[c.genre];
 export interface LimiteRapport { readonly code: string; readonly texte: string }
 
 export interface RapportLu {
@@ -94,7 +100,7 @@ export function lirePublications(v: unknown): { revisionCourante: number | null;
 
 function lireRecit(v: unknown): CarteCitee[] | null {
   if (!Array.isArray(v)) return null;
-  const cartes = v.map((c: unknown) => objet(c) && texte(c.id) && texte(c.titre) && chaine(c.legende) && objet(c.reference) && texte(c.reference.genre)
+  const cartes = v.map((c: unknown) => objet(c) && texte(c.id) && chaine(c.titre) && chaine(c.legende) && objet(c.reference) && genreCarte(c.reference.genre)
     ? { id: c.id, titre: c.titre, legende: c.legende, genre: c.reference.genre } : null);
   return cartes.every((c) => c !== null) ? cartes as CarteCitee[] : null;
 }
@@ -194,7 +200,7 @@ export function htmlPublication(p: PublicationLue, projet: string): string {
 <h2>${e(M.sources)}</h2>
 ${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`))}
 <h2>${e(M.recit)}</h2>
-${liste(r.recit.map((c) => `<strong>${e(c.titre)}</strong>${c.legende ? " · " + e(c.legende) : ""}`))}
+${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}`))}
 <h2>${e(M.limites)}</h2>
 ${liste([...r.obligatoires.map((l) => e(l.texte)), ...r.declarees.map(e)])}
 <h2>${e(M.conclusion)}</h2>

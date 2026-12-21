@@ -209,16 +209,36 @@ const demandeRelecture = z.strictObject({
   mode: z.enum(["legere", "forte"]).default("legere"),
 });
 
-interface LigneRelue {
+export interface LigneRelue {
   id: string; zone_id: string; zone_revision: number; couche_id: string; version_id: string; empreinte: string;
   resultat: ResultatEtude; representations: RepresentationEtude[]; enregistre_le: Date | string;
+}
+
+/**
+ * Lignes de résultat d'une étude du compte (non archivée), avec leurs représentations ; partagée par la relecture
+ * du récit et par la publication (ASP-L14b3). `verrou` pose FOR SHARE sur les résultats lus.
+ */
+export async function lignesResultats05(
+  ex: Executeur, etude: string, utilisateur: string, identifiants: readonly string[], verrou = false,
+): Promise<LigneRelue[]> {
+  const uuid = z.uuid();
+  const ids = [...new Set(identifiants.filter(x => uuid.safeParse(x).success))];
+  if (ids.length === 0) return [];
+  return requete<LigneRelue>(`
+    SELECT r.id, r.zone_id, r.zone_revision, r.couche_id, r.version_id, r.empreinte, r.resultat, r.enregistre_le,
+      COALESCE((SELECT jsonb_agg(p.representation ORDER BY p.enregistre_le, p.id)
+        FROM studio05_representations p WHERE p.resultat_id = r.id), '[]'::jsonb) AS representations
+      FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id
+     WHERE r.etude_id = $1 AND r.id = ANY($2::uuid[]) AND e.utilisateur_id = $3 AND NOT e.archivee
+     ${verrou ? "FOR SHARE OF r" : ""}`, [etude, ids, utilisateur], ex);
 }
 
 /** Tolérance de la définition L05 : relative au dénominateur, comme qualifierRatio (revue L15, P3-1). */
 const toleranceM2 = (denominateur: number) =>
   Math.max(definitionRatioSpatial.toleranceM2, denominateur * Number.EPSILON * 16);
 
-async function relireUn(
+/** Relecture d'une carte « résultat » ; exportée pour la publication (ASP-L14b3), qui la fait en mode fort. */
+export async function relireResultat05(
   ex: Executeur, utilisateur: string, espace: string | null, ligne: LigneRelue | undefined,
   representationDemandee: { id: string; revision: string }, forte: boolean,
 ): Promise<LectureResultat> {
@@ -277,17 +297,9 @@ studio05ResultatsRouter.post("/:id/resultats/relecture", async (req, res) => {
   if (!entree.success) return erreur(res, 400, "invalid_input", "Cartes de résultat invalides.");
   const { cartes, mode } = entree.data;
   const utilisateur = req.user!.id;
-  const uuid = z.uuid();
-  const identifiants = [...new Set(cartes.map(c => c.resultat.id).filter(x => uuid.safeParse(x).success))];
 
   const lectures = await transaction(async ex => {
-    const lignes = identifiants.length ? await requete<LigneRelue>(`
-      SELECT r.id, r.zone_id, r.zone_revision, r.couche_id, r.version_id, r.empreinte, r.resultat, r.enregistre_le,
-        COALESCE((SELECT jsonb_agg(p.representation ORDER BY p.enregistre_le, p.id)
-          FROM studio05_representations p WHERE p.resultat_id = r.id), '[]'::jsonb) AS representations
-        FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id
-       WHERE r.etude_id = $1 AND r.id = ANY($2::uuid[]) AND e.utilisateur_id = $3 AND NOT e.archivee`,
-    [id, identifiants, utilisateur], ex) : [];
+    const lignes = await lignesResultats05(ex, id, utilisateur, cartes.map(c => c.resultat.id));
     const parId = new Map(lignes.map(l => [l.id, l]));
     const [espace] = await requete<{ id: string }>(
       "SELECT id FROM geodata_espaces WHERE proprietaire_id = $1 AND type = 'personnel' AND etat = 'actif'",
@@ -295,7 +307,7 @@ studio05ResultatsRouter.post("/:id/resultats/relecture", async (req, res) => {
     const sortie: LectureResultat[] = [];
     for (const carte of cartes) {
       const ligne = carte.resultat.revision === "1" ? parId.get(carte.resultat.id) : undefined;
-      sortie.push(await relireUn(ex, utilisateur, espace?.id ?? null, ligne, carte.representation, mode === "forte"));
+      sortie.push(await relireResultat05(ex, utilisateur, espace?.id ?? null, ligne, carte.representation, mode === "forte"));
     }
     return sortie;
   }, "lecture-coherente");

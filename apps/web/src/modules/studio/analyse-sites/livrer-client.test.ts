@@ -3,8 +3,9 @@ import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } f
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetLisible, projetsModifiables, remiseCourante,
+  messageRefus, projetAffiche, projetLisible, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
+import { MESSAGES_RECIT } from "./messages-recit";
 import { MESSAGES_LIVRER } from "./messages";
 
 const E = "a".repeat(64);
@@ -98,6 +99,17 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(html).not.toMatch(/<script|https?:\/\/|src=/);
     expect(html).toContain(MESSAGES_LIVRER.exportPasRemise);
     expect(html).toContain(LIMITE_RESULTATS_SITE.texte);
+  });
+
+  it("affiche une carte sans titre par le libellé par défaut de son genre, sans l'inventer dans le rapport (ASP-L14b3)", () => {
+    const resultat = { format: "studio05-recit/2", id: "c2", titre: "", legende: "", mode: "Environnemental", vue: "Plan 2D",
+      reference: { genre: "resultat", resultat: { id: "r-1", revision: "1" }, representation: { id: "p-1", revision: "1" } } };
+    const lue = lirePublication(publication({ recit: [resultat], limites: { obligatoires: [], declarees: [] } }));
+    expect(lue?.rapport.recit).toEqual([{ id: "c2", titre: "", legende: "", genre: "resultat" }]);
+    expect(titreAffiche(lue!.rapport.recit[0]!)).toBe(MESSAGES_RECIT.titresDefaut.resultat);
+    expect(htmlPublication(lue!, "P.118")).toContain(`<strong>${MESSAGES_RECIT.titresDefaut.resultat}</strong>`);
+    // Un genre inconnu n'est pas affiché comme une carte : le rapport est refusé.
+    expect(lirePublication(publication({ recit: [{ ...resultat, reference: { genre: "autre" } }] }))).toBeNull();
   });
 
   it("a une traduction anglaise pour chaque texte de l'onglet et chaque limite posée par le serveur", () => {

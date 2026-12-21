@@ -189,7 +189,7 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect(lu.body.publication.rapport.recit).toEqual([]);
     expect(lu.body.publication.rapport.limites.obligatoires.map((l: { texte: string }) => l.texte)).toEqual([
       "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée",
-      "Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude",
+      "Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré",
     ]);
 
     // Immuable en base, même en écriture directe.
@@ -301,7 +301,7 @@ describe("Studio 05 · récit cité dans la publication (ASP-L14b2, DB-3)", () =
     expect(pub.status).toBe(201);
     const rapport = (await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport;
     expect(rapport.recit).toEqual([situation]);
-    expect(rapport.limites.obligatoires.map((l: { code: string }) => l.code)).toEqual(["recit-cartes-importees", "resultats-non-enregistres"]);
+    expect(rapport.limites.obligatoires.map((l: { code: string }) => l.code)).toEqual(["recit-cartes-importees", "resultats-non-cites"]);
     expect(JSON.stringify(rapport)).not.toContain("Sources et qualité");
 
     // La zone a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.

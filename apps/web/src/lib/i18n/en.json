@@ -18691,5 +18691,5 @@
 "Conclusion ou limites trop longues (2 000 caractères, 20 limites au plus).": "Conclusion or limits too long (2,000 characters, 20 limits at most).",
 "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée": "Story absent: the study carries no story card with a saved reference",
 "Cartes du prototype non citées : elles ne portent aucune référence enregistrée": "Prototype cards not cited: they carry no saved reference",
-"Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude": "Analytical results not published: no calculation result is saved with the study"
+"Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré": "Analytical results not cited: the story cites no saved calculation result"
 }

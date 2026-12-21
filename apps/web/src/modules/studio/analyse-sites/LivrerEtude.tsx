@@ -11,7 +11,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetLisible, projetsModifiables, remiseCourante,
+  messageRefus, projetAffiche, projetLisible, projetsModifiables, remiseCourante, titreAffiche,
   type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
 import { MESSAGES_LIVRER as M } from "./messages";
@@ -337,7 +337,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               ))}</ul>
               <h3>{M.recit}</h3>
               {vue.rapport.recit.length === 0 ? <p>{M.aucune}</p> : (
-                <ol>{vue.rapport.recit.map((c) => <li key={c.id} translate="no"><strong>{c.titre}</strong>{c.legende && <> · {c.legende}</>}</li>)}</ol>
+                <ol>{vue.rapport.recit.map((c) => <li key={c.id}>
+                  <strong>{c.titre ? <span translate="no">{c.titre}</span> : <span data-livrer-titre-defaut="">{titreAffiche(c)}</span>}</strong>
+                  {c.legende && <> · <span translate="no">{c.legende}</span></>}
+                </li>)}</ol>
               )}
               <h3>{M.limites}</h3>
               <ul>

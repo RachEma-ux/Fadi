@@ -35,7 +35,8 @@
  * l'ordre de l'auteur. Chaque référence est relue avant le gel : relecture complète hors transaction (un diagramme
  * peut demander un calcul), puis confirmation sous verrou partagé dans la transaction qui fige. Une carte qui ne se
  * relit pas refuse la publication (422 recit_reference_unavailable, avec chaque carte et son motif) : l'auteur la
- * retire ou l'actualise dans une nouvelle révision. Rien d'autre n'est cité.
+ * retire ou l'actualise dans une nouvelle révision. Rien d'autre n'est cité. L14b3 : une carte « résultat » (ASP-L15)
+ * est relue en mode fort (recalcul PostGIS) hors transaction, puis confirmée sous verrou partagé.
  *
  * L14c, remise K5 (migration 0118), décision de Roch reprise de Studio 06 à l'identique. Proposer la remise d'une
  * publication au Parcours est une diffusion : droit `publish` du projet, relu dans la transaction ; une seule
@@ -200,7 +201,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     } catch {
       // Configuration illisible : refusée dans la transaction, avec son propre code.
     }
-    const indisponibles = cartes ? await relireRecit05(utilisateur, cartes) : [];
+    const indisponibles = cartes ? await relireRecit05(utilisateur, id, cartes) : [];
     if (indisponibles.length > 0) {
       return erreur(res, 422, "recit_reference_unavailable", MESSAGES_PUBLICATION.recit_reference_unavailable, { cartes: indisponibles });
     }
@@ -237,7 +238,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     }
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
     const cartes = recitCitable(configuration);
-    const changees = await confirmerRecit05(ex, utilisateur, cartes);
+    const changees = await confirmerRecit05(ex, utilisateur, id, cartes);
     if (changees.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: changees };
     const compose = composerRapportSite(
       { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources },

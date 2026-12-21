@@ -41,18 +41,23 @@ export const LIMITE_CARTES_IMPORTEES = {
   code: "recit-cartes-importees", texte: "Cartes du prototype non citées : elles ne portent aucune référence enregistrée",
 } as const;
 export const LIMITE_RESULTATS_SITE = {
-  code: "resultats-non-enregistres", texte: "Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude",
+  code: "resultats-non-cites", texte: "Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré",
 } as const;
 export type LimiteObligatoireSite = typeof LIMITE_RECIT_ABSENT | typeof LIMITE_CARTES_IMPORTEES | typeof LIMITE_RESULTATS_SITE;
 
-/** Limites obligatoires d'un rapport selon son récit : cartes citées, cartes du prototype laissées de côté. */
-export function limitesObligatoiresSite(citees: number, importees: number): LimiteObligatoireSite[] {
+/**
+ * Limites obligatoires d'un rapport selon son récit : cartes citées, cartes du prototype laissées de côté, cartes
+ * « résultat » citées (ASP-L14b3 : la limite sur les résultats ne tient que si le récit n'en cite aucun).
+ */
+export function limitesObligatoiresSite(citees: number, importees: number, resultats = 0): LimiteObligatoireSite[] {
   return [
     ...(citees === 0 ? [LIMITE_RECIT_ABSENT] : []),
     ...(importees > 0 ? [LIMITE_CARTES_IMPORTEES] : []),
-    LIMITE_RESULTATS_SITE,
+    ...(resultats === 0 ? [LIMITE_RESULTATS_SITE] : []),
   ].map((l) => ({ ...l }));
 }
+
+const resultatsCites = (recit: readonly CarteRecit[]) => recit.filter((c) => c.reference.genre === "resultat").length;
 
 /** Texte rédigé par l'auteur ; jamais complété par le modèle. */
 export interface RedactionRapportSite {
@@ -182,7 +187,7 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
     contexteSite: configuration.schema === "studio05-brouillon/2" ? configuration.contexteSite ?? null : null,
     sources: revision.sources.map((s) => ({ id: s.id, empreinte: s.revision, titre: titres.get(s.id) ?? null })),
     recit,
-    limites: { obligatoires: limitesObligatoiresSite(recit.length, importees), declarees: [...redaction.limites] },
+    limites: { obligatoires: limitesObligatoiresSite(recit.length, importees, resultatsCites(recit)), declarees: [...redaction.limites] },
     conclusion: redaction.conclusion,
     statuts: { examen: "non-examine", diffusion: "non-diffuse" },
   };
@@ -218,9 +223,10 @@ function recitEnregistreValide(recit: unknown): recit is CarteRecit[] {
 }
 
 /** Limites obligatoires attendues pour ce récit (les cartes du prototype ne se comptent pas : la limite est facultative). */
-function obligatoiresValides(obligatoires: readonly LimiteObligatoireSite[], citees: number): boolean {
+function obligatoiresValides(obligatoires: readonly LimiteObligatoireSite[], recit: readonly CarteRecit[]): boolean {
   const lues = canoniqueSite(obligatoires);
-  return [0, 1].some((importees) => canoniqueSite(limitesObligatoiresSite(citees, importees)) === lues);
+  return [0, 1].some((importees) =>
+    canoniqueSite(limitesObligatoiresSite(recit.length, importees, resultatsCites(recit))) === lues);
 }
 
 function rapportBienForme(r: unknown): r is RapportSite {
@@ -229,7 +235,7 @@ function rapportBienForme(r: unknown): r is RapportSite {
     && Number.isSafeInteger(x.etudeRevision) && (x.etudeRevision ?? 0) >= 1
     && x.statuts?.examen === "non-examine" && x.statuts?.diffusion === "non-diffuse"
     && Array.isArray(x.sources) && Array.isArray(x.limites?.obligatoires) && Array.isArray(x.limites?.declarees)
-    && recitEnregistreValide(x.recit) && obligatoiresValides(x.limites.obligatoires, x.recit.length);
+    && recitEnregistreValide(x.recit) && obligatoiresValides(x.limites.obligatoires, x.recit);
 }
 
 /**
