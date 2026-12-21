@@ -124,6 +124,9 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
     demande:{ ...def.demande, zone }, gabarit:def.gabarit, composition:def.presentation.carte,
     couches, resultats:[], empreinteEntrees: s => createHash("sha256").update(s).digest("hex"),
   });
+  // Zone ou couche révisée depuis la publication (dérive) : 409 actualisation_requise avec la révision courante de la
+  // zone, que l'interface affiche ; tout autre motif reste « indisponible » (404).
+  if (lu.etat === "indisponible" && lu.actualisationVolontaire) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
   exiger(lu.etat === "disponible");
   return { id, revision:def.revision, etat:r.etat, nom:r.nom, zoneId:r.zoneId, revisionZone:zone.revision,
     carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };

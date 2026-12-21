@@ -98,6 +98,12 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal((await appel(`/${id}/3`)).etat, "publie");
     await assert.rejects(pool.query("UPDATE geodata_diagrammes SET nom='X' WHERE id=$1", [id]), /immuable/);
     await assert.rejects(pool.query("DELETE FROM geodata_diagrammes WHERE id=$1", [id]), /immuable/);
+    // Dérive : la zone est révisée après la publication ; relire la révision publiée répond 409 actualisation_requise.
+    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    const derive = await appel(`/${id}/3`);
+    assert.equal(derive.status, 409);
+    assert.equal(derive.error, "actualisation_requise");
+    assert.equal(derive.revisionZone, 2);
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
     const refuse = await appel(`/${id}/3`);
     assert.equal(refuse.status, 404);
