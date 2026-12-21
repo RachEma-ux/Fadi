@@ -1394,12 +1394,16 @@
 /* À 390 px, la liste prend la largeur de son plus long libellé : elle se resserre et « Placer » passe à la ligne. */
 .docs-placer label {
   display: grid;
+  /* Une piste à 0 de minimum : sans elle, la piste prend la largeur intrinsèque du select (son plus long nom de vue). */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   max-width: 100%;
   font-size: 0.82rem;
 }
 .docs-placer select {
   min-height: 34px;
+  min-width: 0;
+  width: 100%;
   max-width: 100%;
 }
 .docs-erreur {

@@ -224,7 +224,7 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
   // Nomenclatures : le tableau généré par le même code que le tableau seul (même empreinte), en grille.
   // Ses sous-sections (LOD-4c) suivent sous le total, titre de 3 mm et même grille, dans la hauteur restante.
   const tableaux: FeuilleComposee["tableaux"] = [];
-  const grille = (titre: string, g: ReturnType<typeof grilleTableau>, entetes: string[], x0: number, yHaut: number, tailleTitre: number): number => {
+  const grille = (titre: string, g: ReturnType<typeof grilleTableau>, entetes: string[], x0: number, yHaut: number, tailleTitre: number, auteur: readonly number[] = []): number => {
     texte(x0, yHaut - 4, titre, tailleTitre);
     let y = yHaut - 6;
     [entetes, ...g.lignes].forEach((cellules, r) => {
@@ -234,6 +234,8 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
       cellules.forEach((c, i) => {
         if (i > 0) ligne({ x, y: yb }, { x, y }, "fin");
         texte(x + 1, yb + 1.4, c, g.texte);
+        // Cellule nommée par l'auteur : marquée pour l'aperçu, sans effet sur le fichier produit.
+        if (r > 0 && c !== "" && auteur.includes(i)) out[out.length - 1] = { ...(out[out.length - 1] as Extract<Primitive, { type: "texte" }>), donnee: true };
         x += g.colonnes[i]!;
       });
       y = yb;
@@ -263,7 +265,7 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
         sousSections.push({ titre: s.titre, lignes: s.lignes.length, omises: total });
         continue;
       }
-      y = grille(s.titre, gs, entetesDe(s), x0, haut, 3);
+      y = grille(s.titre, gs, entetesDe(s), x0, haut, 3, COLONNES_AUTEUR_SOUS_SECTIONS[s.titre] ?? []);
       if (gs.omises) {
         texte(x0, y - 4, `… ${gs.omises} ligne(s) de plus : voir le tableau complet.`, 2.2);
         avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${gs.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
@@ -362,6 +364,13 @@ function empreinteTableauPlace(etat: ModeleAtelier, pl: { type: TypeTableau; x: 
   const y = pl.y - 6 - g.hauteurLigne * (1 + g.lignes.length) - (g.omises ? 6 : 0);
   return empreinteSurFeuille(t, disposerSousSections(t, pl.x, y, params));
 }
+
+/**
+ * Colonnes nommées par l'auteur (niveau, dalle) ou portant un rang et une empreinte, par titre de sous-section : l'aperçu
+ * à l'écran les garde telles quelles, comme la lecture de Tableaux (`LECTURE_SOUS_SECTIONS` côté web). Non exporté : le
+ * paquet garde ses exports caractérisés.
+ */
+const COLONNES_AUTEUR_SOUS_SECTIONS: Readonly<Record<string, readonly number[]>> = { "Trous de dalle": [0, 1, 2] };
 
 export function grilleTableau(t: SectionTableau, hauteurDispo: number): { colonnes: number[]; largeur: number; hauteurLigne: number; texte: number; lignes: string[][]; omises: number } {
   const hauteurLigne = 5;
