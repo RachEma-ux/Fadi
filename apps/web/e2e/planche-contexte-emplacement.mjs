@@ -1,0 +1,169 @@
+import { readFileSync } from "node:fs";
+// F09.9 · Charger le contexte depuis l'emplacement (voirie seule). Recette autonome, sans compte ni réseau : la vraie
+// Planche est montée dans une page éphémère, GeoData est simulé par routes interceptées (catalogue et objets exacts).
+// CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/planche-contexte-emplacement.mjs
+import { build } from "esbuild";
+import { chromium } from "playwright";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+
+const { outputFiles } = await build({
+  absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
+  stdin: { resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), loader: "tsx", contents: `
+    import { createRoot } from "react-dom/client";
+    import SandboxPlanche from "./modules/sandbox/SandboxPlanche";
+    import "./modules/sandbox/sandbox.css";
+    import { LANGUE } from "./lib/i18n";
+    import { Traducteur } from "./lib/i18n/traduire";
+    import { demarrerTraductionDom } from "./lib/i18n/dom";
+    import en from "./lib/i18n/en.json";
+    if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
+    createRoot(document.querySelector("#root")).render(<SandboxPlanche/>);
+  ` },
+  external: ["node:module"],
+  plugins: [{name:"assets", setup(b) { b.onLoad({filter:/.*/}, args => args.suffix === "?url" ? { contents:readFileSync(args.path), loader:"file" } : undefined); }}],
+  jsx: "automatic", outfile: "recette.js", format: "esm", bundle: true, write: false,
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+
+// Catalogue simulé : une couche linéaire autorisée, une couche de polygones et une couche linéaire sans droit d'export
+// (toutes deux écartées), toutes autour du site d'essai.
+const empriseCouche = JSON.stringify({ type: "Polygon", coordinates: [[[6.62, 46.51], [6.64, 46.51], [6.64, 46.53], [6.62, 46.53], [6.62, 46.51]]] });
+const droits = { consultation: "autorise", export: "autorise", tuiles: "autorise" };
+const version = (id, x = {}) => ({ id, libelle: "Base d'essai", licence: "ODbL 1.0", attribution: "© contributeurs d'essai", droits, source: { titre: "Voirie d'essai" }, ...x });
+const CATALOGUE = { suivant: null, couches: [
+  { id: "c-voirie", titre: "Voirie d'essai", typeGeometrie: "ligne", raster: null, emprise: empriseCouche, version: version("v-voirie") },
+  { id: "c-bati", titre: "Polygones d'essai", typeGeometrie: "polygone", raster: null, emprise: empriseCouche, version: version("v-bati") },
+  { id: "c-sans-export", titre: "Sans export", typeGeometrie: "ligne", raster: null, emprise: empriseCouche, version: version("v-se", { droits: { ...droits, export: "refuse" } }) },
+] };
+const L = (pts) => ({ type: "LineString", coordinates: pts });
+// Deux axes qui se croisent (dont un brisé) et un point, à quelques dizaines de mètres de l'emplacement.
+const OBJETS = [
+  { code: "way/1", nom: "Rue A", geometrie: L([[6.6318, 46.5191], [6.6323, 46.5192], [6.6328, 46.5191]]) },
+  { code: "way/2", nom: null, geometrie: L([[6.6323, 46.5187], [6.6323, 46.5195]]) },
+  { code: "node/3", nom: null, geometrie: { type: "Point", coordinates: [6.6323, 46.5191] } },
+];
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] });
+try {
+  for (const [width, langue] of [[1280,"fr"], [390,"en"]]) {
+    const fr = langue === "fr";
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const erreurs = [];
+    page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
+    await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
+    let refuser = false;
+    const demandes = [];
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      if (path === "/") return route.fulfill({contentType:"text/html",body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>'});
+      const fichier = outputFiles.find(f=>f.path.endsWith(path));
+      if (fichier) return route.fulfill({body:fichier.text,contentType:path.endsWith(".css")?"text/css":"application/javascript"});
+      if (path === "/sites/api/sites") return route.fulfill({json:{sites:[]}});
+      if (path === "/geodata/api/catalogue") return route.fulfill({json:CATALOGUE});
+      if (path === "/geodata/api/couches/c-voirie/objets-emprise") {
+        demandes.push(Object.fromEntries(url.searchParams));
+        if (refuser) return route.fulfill({status:404, json:{error:"not_found", message:"Ressource introuvable."}});
+        return route.fulfill({json:{coucheId:"c-voirie",versionId:"v-voirie",titre:"Voirie d'essai",source:"Voirie d'essai",libelle:"Base d'essai",
+          licence:"ODbL 1.0",attribution:"© contributeurs d'essai",emprise:[0,0,0,0],objets:OBJETS}});
+      }
+      return route.fulfill({status:404, body:""});
+    });
+    await page.goto("http://localhost/");
+    await page.waitForFunction(()=>!!window.fadiPlanche);
+    const racine = page.locator("[data-sandbox-planche]");
+    const vue = page.locator("[data-planche-vue]");
+    const accord = async (lettre) => {
+      await vue.focus();
+      await page.keyboard.press("Control+Shift+Space");
+      await page.keyboard.press("Shift+T");
+      await page.keyboard.press(lettre);
+    };
+    await racine.locator("[data-planche-menu-ouvrir]").click();
+    await racine.locator('[data-planche-menu-item="extensions"]').click();
+    await page.locator('[data-planche-extension-interrupteur="emplacement"]').click();
+    await page.locator('[data-planche-extension-interrupteur="emplacement"][aria-checked="true"]').waitFor({state:"attached"});
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await racine.locator('[data-planche-panneau-icone="emplacement"]').click();
+    const lieu = racine.locator("[data-planche-lieu]");
+    for (const [champ, valeur] of [["lieu", "Site d'essai"], ["latitude", "46,5191"], ["longitude", "6,6323"], ["nord", "15"]]) await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
+    await lieu.locator("[data-planche-lieu-enregistrer]").click();
+    await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.emplacement?.nord===15);
+
+    // Porte Site, Maj+W : la commande s'ouvre, avec son icône et sa lettre dans la barre du panneau.
+    await accord("Shift+W");
+    const panneau = page.locator('[data-planche-c3="contexte-emplacement"]');
+    await panneau.waitFor();
+    const bouton = panneau.locator("nav button[aria-pressed=true]");
+    assert.equal(await bouton.count(), 1);
+    assert.equal(await bouton.locator("svg").count(), 1);
+    assert.match(await bouton.locator("kbd").innerText(), /W$/);
+    assert.equal(await panneau.locator("h4").innerText(), fr ? "Charger le contexte depuis l’emplacement" : "Load context from location");
+    // Bâti déclaré non évalué avant toute lecture ; aucune provenance inventée.
+    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), fr ? "Non évalué (couverture source absente)" : "Not assessed (no source coverage)");
+    assert.equal(await panneau.locator("[data-c3-licence]").innerText(), fr ? "Non évaluée" : "Not evaluated");
+    assert.ok(await panneau.locator("[data-c3-lire]").isDisabled());
+    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+
+    // Côté hors borne : refus, rien n'est cherché.
+    await panneau.locator("[data-c3-cote]").fill("5000");
+    await panneau.getByRole("alert").waitFor();
+    assert.ok(await panneau.locator("[data-c3-chercher]").isDisabled());
+    await panneau.locator("[data-c3-cote]").fill("200");
+
+    // Catalogue : seule la couche linéaire autorisée est retenue ; sa provenance s'affiche avant la lecture.
+    await panneau.locator("[data-c3-chercher]").click();
+    await panneau.locator("[data-c3-licence]", { hasText: "ODbL 1.0" }).waitFor();
+    assert.equal(await panneau.locator("select").count(), 0);
+    assert.equal(await panneau.locator("[data-c3-attribution]").innerText(), "© contributeurs d'essai");
+
+    // Lecture : emprise WGS 84 autour de l'emplacement, version attendue ; deux axes posés, le point écarté.
+    await panneau.locator("[data-c3-lire]").click();
+    await panneau.locator("[data-c3-axes]").waitFor();
+    assert.equal(await panneau.locator("[data-c3-axes]").getAttribute("data-c3-axes"), "2");
+    const d = demandes.at(-1);
+    assert.equal(d.version, "v-voirie");
+    const [o, s, e, n] = d.bbox.split(",").map(Number);
+    assert.ok(o < 6.6323 && 6.6323 < e && s < 46.5191 && 46.5191 < n, d.bbox);
+    assert.ok(e - o < 0.01 && n - s < 0.01, d.bbox);
+    assert.equal(await panneau.locator("[data-c3-apercu] line").count(), 3);
+    assert.ok(await panneau.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+
+    // Pose : un seul pas d'annulation, groupe verrouillé d'arêtes sans face, provenance et bâti non évalué gardés.
+    const pas = () => page.evaluate(()=>window.fadiPlanche.pas());
+    const avant = await pas();
+    await panneau.locator("button.est-principal").click();
+    await page.waitForFunction(n=>window.fadiPlanche.pas()===n+1, avant);
+    const pose = await page.evaluate(()=>{
+      const m = window.fadiPlanche.modele();
+      const o = Object.values(m.racine.occurrences).find(x=>x.donnees?.["contexte-site"]);
+      if (!o) return null;
+      const c = m.definitions[o.definition].contenu;
+      const nb = v => (v instanceof Map ? v.size : Object.keys(v ?? {}).length);
+      return { verrouille: !!o.verrouille, faces: nb(c.faces), aretes: nb(c.aretes), info: o.donnees["contexte-site"] };
+    });
+    assert.ok(pose, "contexte posé");
+    assert.equal(pose.verrouille, true);
+    assert.equal(pose.faces, 0);
+    assert.ok(pose.aretes >= 3);
+    assert.deepEqual([pose.info.axes, pose.info.ignores, pose.info.cote, pose.info.licence, pose.info.largeur, pose.info.bati.motif],
+      [2, 1, 200, "ODbL 1.0", "non-evaluee", "couverture-source-absente"]);
+    await vue.focus();
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(n=>window.fadiPlanche.pas()===n, avant);
+    assert.equal(await page.evaluate(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(x=>x.donnees?.["contexte-site"])), false);
+
+    // Lecture refusée par GeoData : « non évalué », rien n'est posé.
+    refuser = true;
+    await accord("Shift+W");
+    await panneau.locator("[data-c3-lire]").click();
+    await panneau.getByRole("alert").filter({ hasText: fr ? "Non évalué (lecture refusée)" : "Not assessed (read access denied)" }).waitFor();
+    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.equal(await pas(), avant);
+    assert.deepEqual(erreurs, []);
+    console.log(width, langue, "Maj+T, Maj+W · catalogue, provenance, lecture, pose en un pas, annulation, refus OK");
+    await page.close();
+  }
+} finally { await browser.close(); }
