@@ -4,6 +4,7 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Point de reprise
 
+- K1 (20.12.2026) : fiche de clôture du contrat GeoData → Atelier / Planche `K1-CLOTURE.md` et garde `scripts/validation/k1-cloture.test.mjs` (raccordée à test:scripts). Aucun changement de produit.
 - B4-c (20.12.2026) : cycle global B4 clos côté navigateur et paquets (aucun code changé) ; prochaine action : constater DB-3 en CI (`--db3-actif`) et rejouer `p2-noyau-exact.mjs` et `studio-exact.mjs` sur la tête intégrée.
 - A9 (20.12.2026) : décision « garder » la visionneuse Planche autonome, fiche `A9-VISIONNEUSE.md` et garde `visionneuse-a9.test.ts`. Réexamen si matières/GLB demandés, si three retrouve WebGL 1, ou si le plafond de 20 480 octets est dépassé.
 - Chantier : moteur-3d
