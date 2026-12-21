@@ -120,7 +120,7 @@ describe("GDE-L02 · T02", () => {
       if (cas === "empreinte") version.empreinte = "b".repeat(64);
       etat.retirer = cas === "retrait";
       await expect(decouperGDE(db,portee,definition(),false,() => cas === "annulation" && etat.lectures > 0))
-        .rejects.toThrow(cas === "annulation" ? "annule" : "indisponible");
+        .rejects.toThrow(cas === "annulation" ? "annule" : cas === "vide" ? "couche_vide" : "indisponible");
       expect(etat.ecritures).toBe(0);
     }
   });
