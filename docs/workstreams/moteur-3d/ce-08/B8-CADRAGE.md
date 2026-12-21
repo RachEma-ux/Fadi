@@ -240,3 +240,29 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
   | `composerFeuille` A3 (plan et façade) | ≈ 1 316 ms |
   | `structuredClone` du modèle (≈ 2,5 Mo en JSON), copie vers le Worker à chaque demande | ≈ 32 ms |
   | `structuredClone` d'une vue rendue (retour) | ≈ 1 à 6 ms |
+- **Constat B8.2d-n : `empreinteVue` sur le fil principal** (nit de la relecture de B8.2d), mesuré par le même banc
+  (rapport régénéré sur `7bc32e91`, médiane de 7 passages, P.118 natif) :
+
+  | Vue (objets retenus) | `empreinteVue(modele, params)` |
+  |---|---|
+  | plan du RDC | ≈ 13 ms |
+  | façade sud (1 403 objets) | ≈ 60 à 71 ms |
+  | coupe AA (1 403 objets) | ≈ 59 à 63 ms |
+
+  - Le coût est celui du hachage des entrées (`empreinteDe` sur les objets retenus) : la sélection `objetsVue` prend
+    1 à 4 ms.
+  - `ComparaisonVue` calcule `empreinteVue(modeleVersion, …)` une fois par version et par paramètres (`useMemo`). Le
+    modèle d'une version de P.118 a la taille du modèle courant : la façade et la coupe dépassent le budget d'une image
+    (16 ms).
+  - Le même calcul a lieu sur le modèle courant :
+    - à chaque rendu de `VueDetail`, sans mémorisation (`const empreinte = empreinteVue(etat, p)`) ;
+    - pour chaque vue de la liste du catalogue (`fraicheur(…, empreinteVue(etat, p), …)`).
+    Une façade ouverte coûte donc ≈ 60 ms par rendu, avant toute génération.
+  - **Proposition (non faite, à viser)** :
+    1. *Comparaison* : une version est immuable, donc sa clé peut être `versionId` et sa révision avec les paramètres,
+       sans hacher le modèle. L'empreinte revient avec la vue générée (`VueGeneree.empreinte`), calculée dans le Worker.
+       Plus aucun hachage d'une version sur le fil principal.
+    2. *Modèle courant* : mémoriser `empreinteVue(etat, p)` par `(etat, p)` dans `VueDetail` et dans la liste (même
+       référence d'état, même résultat). Un rendu sans changement du modèle ne recalcule plus. Si le coût d'un
+       changement reste au-delà de 16 ms, le calcul rejoint le Worker des documents (nature
+       `atelier.documents.empreinte`, même hôte, même canal que l'aperçu).

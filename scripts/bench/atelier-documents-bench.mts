@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { execSync } from "node:child_process";
 import {
-  appliquerLot, composerFeuille, CONTRAT_COMMANDES, genererVue, importerModeleNatif, paramsDeDefinition, pt,
+  appliquerLot, composerFeuille, CONTRAT_COMMANDES, empreinteVue, genererVue, importerModeleNatif, paramsDeDefinition, pt,
   type Commande, type JeuNatif, type ParamsFeuille,
 } from "../../packages/atelier-model/src/index.ts";
 
@@ -31,6 +31,9 @@ const vues = ["v-plan", "v-facade", "v-coupe"].map((id) => {
   const p = paramsDeDefinition(etat.definitions[id]!);
   const vue = genererVue(etat, p, id);
   return { id, type: p.type, primitives: vue.primitives.length, genererVue: chrono(() => genererVue(etat, p, id)),
+    // B8.2d : empreinte des entrées de la vue, calculée sur le fil principal (clé d'aperçu, fraîcheur, comparaison avec
+    // une version : `empreinteVue(modeleVersion, params)`, même calcul sur un modèle de même taille).
+    empreinteVue: chrono(() => empreinteVue(etat, p)),
     // Copie de la réponse du Worker vers le fil principal (la vue est un objet de primitives, sans tampon).
     structuredCloneReponse: chrono(() => structuredClone(vue)) };
 });
