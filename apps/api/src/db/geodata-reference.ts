@@ -615,7 +615,7 @@ async function importer(chemin: string, preparateur: string | null) {
       crsSource = `${g.crs} (GeoPackage, table ${g.table})`;
       lecture = "GeoPackage (WKB → GeoJSON) ; géométries conservées en WGS 84 sans reprojection";
     } else brut = JSON.parse(octets.toString("utf8"));
-    verifierAncrageManifeste(brut, archives);
+    const manifesteSha256 = verifierAncrageManifeste(brut, archives);
     // Une couche V1 compte au plus OBJETS_PAR_COUCHE objets : c'est la borne des valeurs d'indicateur servies d'un bloc au
     // navigateur (classification, légende, carte thématique) ; au-delà, la couche est refusée plutôt que tronquée.
     const v = validerGeoJSON(brut, { octets: 200 * 1024 * 1024, objets: OBJETS_PAR_COUCHE, sommets: 20_000_000, proprietes: 200, longueurTexte: 2000 });
@@ -625,6 +625,7 @@ async function importer(chemin: string, preparateur: string | null) {
       ok: empreinteOk && v.ok && doublons.length === 0 && manquants === 0 && (!tableau || tableau.ok) && (!douars || douars.ok) && (!concepts || concepts.ok) && (!tableauBord || tableauBord.ok)
         && (!prix || (prix.ok && prix.lecture.erreurs.length === 0 && prix.lecture.agregats.length > 0)),
       empreinte: { attendue: fiche.version.empreinte, calculee: empreinteFichier, conforme: empreinteOk },
+      ...(manifesteSha256 === undefined ? {} : { manifesteSha256 }),
       ...(douars ? { douars: { fichier: fiche.version.annexes!.douars!.fichier, empreinte: douars.empreinte, conforme: douars.ok, lignes: douars.lignes.length } } : {}),
       ...(concepts ? { concepts: { fichier: fiche.version.annexes!.concepts!.fichier, empreinte: concepts.empreinte, conforme: concepts.ok, entrees: listeConcepts!.liste.length } } : {}),
       ...(tableauBord ? { tableauDeBord: { fichier: fiche.version.annexes!.tableau!.fichier, empreinte: tableauBord.empreinte, conforme: tableauBord.ok, blocs: definitionBord!.blocs.length } } : {}),

@@ -9,6 +9,10 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Faits vérifiés
 
+- **GL-OSM-R2 P.118 (21 décembre 2026)** — le manifeste normalisé `/2` attesté par le GeoJSON détermine
+  les pièces attendues lors de la publication. Le contrôle est commun à la CLI et à l'API. Un inventaire
+  incomplet ou divergent laisse la version en préparation avec un motif de refus. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236)
+
 - **GL-OSM-R P.118 (21 décembre 2026)** — correction de qualification de la provenance. Le manifeste attesté fournit la
   mention exacte du CRS de la parcelle et, lorsqu'elles y figurent, les métadonnées Overture. Les sept pièces déclarées
   sont relues et contrôlées avant publication. **Vérifié sur base jetable** : refus d'écrasement, refus de publication

@@ -16,6 +16,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **GL-OSM-R2 P.118 (21 décembre 2026)** : contrôle de complétude à partir du manifeste `/2` attesté.
+  Pour préparer une édition, conserver ensemble le manifeste, les sommes du fournisseur et les originaux
+  qu'il référence. Une publication refusée laisse la version en préparation. Examiner le motif et vérifier
+  l'inventaire et les octets archivés avant de relancer la publication. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236)
+
 - **GL-OSM-R P.118 (21 décembre 2026)** : correctif du lot local `9af1ea95`. Générer le manifeste de provenance `/2`
   avec la commande du guide et contrôler les pièces archivées avant de publier la voirie. Le bâti reste indisponible
   sur l'emprise fournie. Le statut Overture reste non joué. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
