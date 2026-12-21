@@ -25,6 +25,15 @@ const anglais = {
   "Réessayer": "Retry",
   "Blocs non définis": "Blocks not defined",
   "Périmètre urbain": "Urban perimeter",
+  "Aucune donnée retenue ne peut être affichée sur la carte.": "None of the selected data can be shown on the map.",
+  "Aucune donnée retenue ne dispose d’un tableau consultable.": "None of the selected data has a table available to view.",
+  "Le panneau Source ne peut pas encore afficher de diagramme.": "The Source panel cannot display charts yet.",
+  "Le panneau Source ne peut pas encore afficher de série temporelle.": "The Source panel cannot display time series yet.",
+  "Le panneau Source ne peut pas encore afficher de profil ou de coupe.": "The Source panel cannot display profiles or sections yet.",
+  "Le moteur 3D n’est pas encore raccordé au panneau Source.": "The 3D engine is not yet connected to the Source panel.",
+  "Aucune donnée retenue consultable.": "No selected data can be viewed.",
+  "Lecture native non garantie par le service.": "The service does not guarantee native sampling.",
+  "Certaines versions retenues ne sont plus consultables.": "Some selected versions can no longer be viewed.",
 };
 const racineGeoData = "/geodata/api";
 
@@ -129,6 +138,7 @@ async function installerBanc(contexte, rapport, fixture) {
             const garde = requeteUniteRetenue;
             requeteUniteRetenue = null;
             await garde.reponse.promise;
+            return route.fulfill({ json: unite, headers: { "x-src7-unite-tardive": garde.marqueur } });
           }
           return route.fulfill({ json: unite });
         }
@@ -151,7 +161,7 @@ async function installerBanc(contexte, rapport, fixture) {
   return {
     revelerSite: siteDisponible.resolve,
     retenirUnite(code) {
-      const garde = { code, reponse: Promise.withResolvers() };
+      const garde = { code, marqueur: `unite-${code}`, reponse: Promise.withResolvers() };
       requeteUniteRetenue = garde;
       return garde;
     },
@@ -431,26 +441,87 @@ function attendreUnite(page, unite) {
   return page.locator("[data-gd-contexte=unite] [data-gd-contexte-etat] dd").first().getByText(unite.nom, { exact: true }).waitFor();
 }
 
+async function observerCorpsUnite(page, marqueur) {
+  return page.evaluateHandle((marqueur) => {
+    const trace = { terminal: null };
+    const fetchOriginal = window.fetch;
+    const fetchObserve = async function (...args) {
+      const reponse = await Reflect.apply(fetchOriginal, this, args);
+      if (reponse.headers.get("x-src7-unite-tardive") !== marqueur) return reponse;
+      const lire = reponse.json.bind(reponse);
+      const lectures = new Set();
+      const terminer = (etat) => {
+        // Cette tâche navigateur vient après les microtâches de Response.json, appeler et allerUnite.
+        const canal = new MessageChannel();
+        canal.port1.onmessage = () => {
+          trace.terminal = { ...etat, lectures: [...lectures] };
+          canal.port1.close();
+          canal.port2.close();
+        };
+        canal.port2.postMessage(null);
+      };
+      reponse.json = async () => {
+        try {
+          const corps = await lire();
+          const { code, rang, pays } = corps;
+          terminer({ code, rang, pays });
+          // Le garde E-16 retourne avant le premier accès métier (u.pays), même avant le commit React.
+          return new Proxy(corps, {
+            get(objet, propriete, recepteur) {
+              if (typeof propriete === "string" && Object.hasOwn(objet, propriete)) lectures.add(propriete);
+              return Reflect.get(objet, propriete, recepteur);
+            },
+          });
+        } catch (erreur) {
+          terminer({ erreur: String(erreur) });
+          throw erreur;
+        }
+      };
+      return reponse;
+    };
+    window.fetch = fetchObserve;
+    return {
+      trace,
+      retirer() { if (window.fetch === fetchObserve) window.fetch = fetchOriginal; },
+    };
+  }, marqueur);
+}
+
 async function verifierTerritoires(page, banc) {
   const [ancienne, nouvelle] = unites;
   const garde = banc.retenirUnite(ancienne.code);
-  const estAncienne = (requete) => new URL(requete.url()).pathname === `${racineGeoData}/territoires/${pays.code}/unites/${ancienne.code}`;
+  const sonde = await observerCorpsUnite(page, garde.marqueur);
   try {
-    await Promise.all([page.waitForRequest(estAncienne), choisirUnite(page, ancienne)]);
+    const requeteExacte = (requete) => {
+      const url = new URL(requete.url());
+      return requete.method() === "GET" && url.origin === origine
+        && url.pathname === `${racineGeoData}/territoires/${pays.code}/unites/${ancienne.code}`
+        && url.search === `?rang=${ancienne.rang}`;
+    };
+    const [requete] = await Promise.all([page.waitForRequest(requeteExacte), choisirUnite(page, ancienne)]);
     await choisirUnite(page, nouvelle);
     await attendreUnite(page, nouvelle);
-    const reponse = page.waitForResponse((r) => estAncienne(r.request()));
+
+    const reponse = requete.response();
     garde.reponse.resolve();
     const recue = await reponse;
+    assert.equal(recue?.request(), requete);
     assert.equal(recue.status(), 200);
+    assert.equal(await recue.headerValue("x-src7-unite-tardive"), garde.marqueur);
     assert.equal(await recue.finished(), null);
-    await page.evaluate(() => new Promise((resoudre) => requestAnimationFrame(() => requestAnimationFrame(resoudre))));
+    await page.waitForFunction(({ trace }) => trace.terminal !== null, sonde, { polling: 30, timeout: 10_000 })
+      .catch((erreur) => { throw new Error("E-16 : traitement du corps tardif de 001 non terminé", { cause: erreur }); });
+    assert.deepEqual(await sonde.evaluate(({ trace }) => trace.terminal),
+      { code: ancienne.code, rang: ancienne.rang, pays: pays.code, lectures: [] },
+      "E-16 : le client a reçu le corps de 001, puis a écarté le résultat avant de lire l’unité");
     const etat = await page.locator("[data-gd-contexte=unite] [data-gd-contexte-etat] dd").allTextContents();
     assert.equal(etat[0], nouvelle.nom, "Une réponse ancienne ne change pas l’unité courante");
     assert.equal(etat.at(-1), nouvelle.versionId);
-    return { unité: nouvelle.code, rang: nouvelle.rang, revision: nouvelle.versionId, ancienneIgnoree: ancienne.code };
+    return { unité: nouvelle.code, rang: nouvelle.rang, revision: nouvelle.versionId, ancienneIgnoree: ancienne.code, traitementTardif: "corps lu, résultat écarté" };
   } finally {
     garde.reponse.resolve();
+    await sonde.evaluate(({ retirer }) => retirer());
+    await sonde.dispose();
   }
 }
 
@@ -550,7 +621,7 @@ async function scenario(navigateur, langue, largeur) {
     rapport.territoire = await verifierTerritoires(page, banc);
     rapport.controle = "Retenues et modes";
     rapport.selection = await verifierRetenuesModes({
-      page, panneau, langue, fixture, journal: rapport.requetes, recharger,
+      page, panneau, langue, mobile, fixture, journal: rapport.requetes, recharger,
       activerTerritoire: async () => { await choisirUnite(page, unites[0]); await attendreUnite(page, unites[0]); },
     });
     if (rapport.selection.capaciteNative === "absente") {
@@ -671,7 +742,7 @@ function creerFixtureRetenuesModes({ code = "001" } = {}) {
   return fixture;
 }
 
-async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, recharger, activerTerritoire }) {
+async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, journal, recharger, activerTerritoire }) {
   const noms = langue === "en" ? { retenir: "Retain", carte: "The selected data is shown on the Source map.", absence: "Value not published by the producer" }
     : { retenir: "Retenir", carte: "Les données retenues sont affichées sur la carte de Source.", absence: "Valeur non publiée par le producteur" };
   const [premiere, seconde, intermediaire] = fixture.editions;
@@ -693,20 +764,35 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
     await panneau.locator(`[data-gd-presentation-mode="${nom}"][aria-pressed="true"]`).waitFor();
     assert.equal(await panneau.locator('[data-gd-presentation-mode][aria-pressed="true"]').count(), 1);
   };
-  const attendreMotifs = () => page.waitForFunction(() => [...document.querySelectorAll("[data-gd-presentation-mode]:disabled")].every((bouton) => {
-    const inline = bouton.querySelector(".gd-source-presentation-detail");
-    const description = document.getElementById(bouton.getAttribute("aria-describedby"));
-    return description?.textContent?.trim() && [inline, description].some((el) => el?.getClientRects().length && el.textContent?.trim());
-  }));
-  const attendreMotif = (nom, texte) => page.waitForFunction(({ nom, texte }) => {
-    const bouton = document.querySelector(`[data-gd-presentation-mode="${nom}"]`);
-    const description = bouton && document.getElementById(bouton.getAttribute("aria-describedby"));
-    return bouton?.disabled && description?.textContent?.trim() === texte;
-  }, { nom, texte });
-  const motifDiagramme = langue === "en" ? "The Source panel cannot display charts yet."
-    : "Le panneau Source ne peut pas encore afficher de diagramme.";
-  const motifSerie = langue === "en" ? "The Source panel cannot display time series yet."
-    : "Le panneau Source ne peut pas encore afficher de série temporelle.";
+  const texteMotif = (texte) => traduction(langue, texte);
+  const motifsSocle = {
+    diagramme: texteMotif("Le panneau Source ne peut pas encore afficher de diagramme."),
+    serie: texteMotif("Le panneau Source ne peut pas encore afficher de série temporelle."),
+    profil: texteMotif("Le panneau Source ne peut pas encore afficher de profil ou de coupe."),
+  };
+  const profilNatif = texteMotif("Lecture native non garantie par le service.");
+  const motif3d = texteMotif("Le moteur 3D n’est pas encore raccordé au panneau Source.");
+  const attendreMotifs = (attendus, autresAttendus = attendus) => page.waitForFunction(({ jeux, mobile }) => {
+    const bloc = document.querySelector("[data-gd-source-bloc=presentation]");
+    if (!bloc) return false;
+    return jeux.some((motifs) => Object.entries(motifs).every(([nom, attendu]) => {
+      const bouton = bloc.querySelector(`[data-gd-presentation-mode="${nom}"]`);
+      if (!bouton?.disabled) return false;
+      const description = document.getElementById(bouton.getAttribute("aria-describedby"));
+      let visible = bouton.querySelector(".gd-source-presentation-detail");
+      if (mobile) {
+        // Le texte visible doit venir de la ligne du mode, indépendamment de la cible ARIA.
+        const libelle = bouton.querySelector(".gd-source-presentation-libelle-complet") ?? bouton.querySelector("strong");
+        const lignes = bloc.querySelectorAll(".gd-source-presentation-motifs li");
+        const ligne = [...lignes].find((el) => el.querySelector("strong")?.textContent.trim() === libelle?.textContent.trim());
+        visible = ligne?.querySelector("span");
+      }
+      return bloc.contains(description) && description.textContent.trim() === attendu
+        && visible?.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+        && visible.textContent.trim() === attendu;
+    }));
+  }, { jeux: [attendus, autresAttendus], mobile }, { timeout: 10_000 })
+    .catch((erreur) => { throw new Error("Motif aria-describedby : texte lié, texte visible et attendu doivent coïncider", { cause: erreur }); });
   const ouvrirCatalogue = () => panneau.locator('[data-gd-source-mode="publie"]').click();
   const ouvrirCouche = async (edition) => {
     const cible = couche(edition);
@@ -730,7 +816,15 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
   await retenues.waitFor();
   assert.deepEqual(await boutons.evaluateAll((els) => els.map((b) => b.dataset.gdPresentationMode)), ordre);
   assert.equal(await panneau.locator("[data-gd-presentation-mode]:disabled").count(), 6, "Sans retenue, les six modes sont indisponibles");
-  await attendreMotifs();
+  const motifsSansRetenue = {
+    carte: texteMotif("Aucune donnée retenue ne peut être affichée sur la carte."),
+    tableau: texteMotif("Aucune donnée retenue ne dispose d’un tableau consultable."),
+    "3d": motif3d,
+  };
+  const aucuneRetenueConsultable = texteMotif("Aucune donnée retenue consultable.");
+  await attendreMotifs({ ...motifsSansRetenue, ...motifsSocle }, {
+    ...motifsSansRetenue, diagramme: aucuneRetenueConsultable, serie: aucuneRetenueConsultable, profil: profilNatif,
+  });
   await ouvrirCatalogue();
   const r0 = fixture.revision;
   const ref1 = premiere.retenue.reference;
@@ -741,8 +835,20 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
   assert.equal(acceptee.revision, r0 + 1);
   await attendreEtat(premiere.couche.titre, "consultable");
 
+  const attendreMoteurPret = async () => {
+    const etat = await page.waitForFunction(() => {
+      const etat = document.querySelector(".gd-carte [data-gd-moteur]")?.dataset.gdEtatMoteur;
+      return ["pret", "sans-webgl", "echec-demarrage"].includes(etat) && etat;
+    });
+    try {
+      assert.equal(await etat.jsonValue(), "pret", "Preuve Carte incomplète : le moteur doit être prêt après la relecture des retenues");
+    } finally {
+      await etat.dispose();
+    }
+  };
   const [relue] = await Promise.all([lectureSelection(r0 + 1), recharger()]);
   assert.deepEqual((await relue.json()).retenues.map((r) => r.reference), [ref1], "La relecture reprend le couple exact du serveur simulé");
+  await attendreMoteurPret();
   await attendreEtat(premiere.couche.titre, "consultable");
   const table = panneau.locator(`[data-gd-table="${premiere.couche.id}"]`);
   await activerMode("tableau");
@@ -752,21 +858,29 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
   assert.ok(journal.some((r) => r.methode === "GET" && r.chemin === `${racineGeoData}/catalogue` && r.params.version === ref1.versionId));
 
   const moteur = page.locator(".gd-carte [data-gd-moteur]");
-  await moteur.waitFor();
-  const hoteCarte = await moteur.elementHandle();
-  await page.waitForFunction(() => !["chargement", "initialisation"].includes(document.querySelector("[data-gd-moteur]")?.dataset.gdEtatMoteur));
-  const cartePrete = await moteur.getAttribute("data-gd-etat-moteur") === "pret";
-  if (cartePrete) {
-    const prefixeTuile = `${racineGeoData}/tuiles/${premiere.couche.id}/`;
-    await Promise.all([page.waitForResponse((r) => r.request().method() === "GET" && chemin(r).startsWith(prefixeTuile) && r.ok()), activerMode("carte")]);
+  await attendreMoteurPret();
+  assert.equal(await moteur.count(), 1);
+  const canevas = moteur.locator("canvas.maplibregl-canvas");
+  await canevas.waitFor({ state: "attached" });
+  const [hoteAvant, canevasAvant] = await Promise.all([moteur.elementHandle(), canevas.elementHandle()]);
+  try {
+    const prefixeTuile = `${racineGeoData}/tuiles/${encodeURIComponent(premiere.couche.id)}/`;
+    const [tuileSource] = await Promise.all([page.waitForResponse((r) => {
+      const adresse = new URL(r.url());
+      return r.request().method() === "GET" && adresse.origin === origine && r.status() === 200
+        && adresse.pathname.startsWith(prefixeTuile) && /^\d+\/\d+\/\d+$/.test(adresse.pathname.slice(prefixeTuile.length));
+    }), activerMode("carte")]);
     await panneau.locator("[data-gd-source-presentation-carte]").filter({ hasText: noms.carte }).waitFor();
-    assert.equal(await moteur.evaluate((actuel, initial) => actuel === initial, hoteCarte), true, "Carte réemploie le conteneur moteur de Source");
-    assert.equal(await page.locator(".gd-carte [data-gd-moteur]").count(), 1);
-  } else {
-    await attendre("carte", false);
-    await attendreMotifs();
+    assert.equal(await tuileSource.finished(), null, "La réponse de tuile synthétique est arrivée à terme");
+    assert.equal(await moteur.getAttribute("data-gd-etat-moteur"), "pret");
+    assert.equal(await moteur.count(), 1);
+    assert.equal(await moteur.evaluate((actuel, avant) => actuel === avant, hoteAvant), true, "Carte conserve le conteneur moteur de Source");
+    assert.equal(await canevas.count(), 1);
+    assert.equal(await canevas.evaluate((actuel, avant) => actuel === avant && avant.isConnected, canevasAvant),
+      true, "Carte conserve le même canevas MapLibre après l’activation et la réponse de la tuile");
+  } finally {
+    await Promise.all([hoteAvant.dispose(), canevasAvant.dispose()]);
   }
-  await hoteCarte.dispose();
 
   // Un autre acteur ajoute une référence documentaire et une édition lacunaire au compte de recette simulé.
   // Le premier PUT conserve la révision lue, et l'interface doit reconnaître le conflit avant une seconde action.
@@ -785,7 +899,7 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
   await consulter(seconde, 200, r0 + 2, [ref1, refDoc, refIntermediaire, ref2]);
   await attendreEtat(seconde.couche.titre, "consultable");
 
-  const resultat = { persistance: "écriture et relecture sur serveur simulé, révision exacte", carte: cartePrete ? "conteneur hôte et lecture de tuile synthétique vide vérifiés" : "indisponible dans le navigateur, motif visible",
+  const resultat = { persistance: "écriture et relecture sur serveur simulé, révision exacte", carte: "moteur prêt après relecture, même canevas MapLibre et lecture de tuile synthétique vide vérifiés",
     tableau: "couple exact, zéro et ligne sans valeur", profil: "indisponible, motif visible", "3d": "indisponible, motif visible" };
   const capaciteNative = await page.waitForFunction((motif) => {
     const bouton = document.querySelector('[data-gd-presentation-mode="diagramme"]');
@@ -793,7 +907,7 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
     if (!bouton.disabled) return "disponible";
     const description = document.getElementById(bouton.getAttribute("aria-describedby"));
     return description?.textContent?.trim() === motif && "absente";
-  }, motifDiagramme);
+  }, motifsSocle.diagramme);
   resultat.capaciteNative = await capaciteNative.jsonValue();
   await capaciteNative.dispose();
   if (resultat.capaciteNative === "disponible") {
@@ -831,6 +945,7 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
       await attendreEtat(premiere.couche.titre, "consultable");
       assert.equal(await couche(premiere).count(), 1, "La réponse tardive préserve la fiche courante");
       await attendre("serie", false);
+      await attendreMotifs({ serie: texteMotif("Certaines versions retenues ne sont plus consultables.") });
       await attendre("diagramme", true);
       assert.equal(await diagramme.locator("svg rect title").filter({ hasText: /55/ }).count(), 0);
       resultat.retraitPendantLecture = "fiche quittée, version exclue et fiche courante préservée sur réponses simulées";
@@ -839,15 +954,15 @@ async function verifierRetenuesModes({ page, panneau, langue, fixture, journal, 
       fixture.gardeFiche = null;
     }
   } else {
-    await attendreMotif("diagramme", motifDiagramme);
-    await attendreMotif("serie", motifSerie);
-    resultat.diagramme = motifDiagramme;
-    resultat.serie = motifSerie;
+    await attendreMotifs({ diagramme: motifsSocle.diagramme, serie: motifsSocle.serie });
+    resultat.diagramme = motifsSocle.diagramme;
+    resultat.serie = motifsSocle.serie;
     resultat.retraitPendantLecture = "scénario SRC-4c-R4 à rejouer sur la tête intégrée";
   }
-  await attendre("profil", false);
-  await attendre("3d", false);
-  await attendreMotifs();
+  await attendreMotifs({
+    profil: resultat.capaciteNative === "disponible" ? profilNatif : motifsSocle.profil,
+    "3d": motif3d,
+  });
 
   const retrait = ligne(seconde.couche.titre).locator("[data-gd-source-retirer]");
   const [reponseRetrait] = await Promise.all([attendreEcriture(200, r0 + 3, [ref1, refDoc, refIntermediaire]), retrait.click()]);
