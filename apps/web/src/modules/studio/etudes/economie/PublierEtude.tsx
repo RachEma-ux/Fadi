@@ -137,7 +137,7 @@ function ListePublications({ publications, scenarios, ouvrir }: {
   publications: PublicationListee[] | "erreur" | null; scenarios: readonly ScenarioNomme[]; ouvrir: (id: string) => void;
 }) {
   return (
-    <section className="studio-economie-bloc" data-studio-publications>
+    <section className="studio-economie-bloc" data-studio-publications aria-busy={publications === null}>
       <h2>{M.publications}</h2>
       {publications === "erreur" ? <p role="alert">{M.listeIndisponible}</p>
         : publications === null ? null
@@ -279,7 +279,9 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
 export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false }: {
   ouverte: EtudeOuverte | null; scenarios: readonly ScenarioNomme[]; enregistres: readonly ScenarioNomme[]; occupe?: boolean;
 }) {
-  const [publications, setPublications] = useState<PublicationListee[] | "erreur" | null>(null);
+  // Revues B et D #881 : la liste porte l'étude et la révision qui l'ont produite ; une autre étude ou révision ne
+  // l'affiche pas (ni ancien badge, ni publication d'une autre étude ouvrable) tant que sa relecture n'est pas revenue.
+  const [lue, setLue] = useState<{ cle: string; publications: PublicationListee[] | "erreur" } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
   const id = ouverte?.id ?? null;
@@ -287,14 +289,17 @@ export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false }
   const revision = ouverte?.revision ?? null;
   const relire = useCallback(() => setGeneration((g) => g + 1), []);
 
+  const cle = id === null ? null : `${id}@${revision ?? ""}`;
   useEffect(() => {
     setDetail(null);
-    if (id === null) { setPublications(null); return; }
+    if (id === null || cle === null) { setLue(null); return; }
     const c = new AbortController();
     void apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(id)}/publications`, { cache: "no-store", signal: c.signal })
-      .then((r) => { if (!c.signal.aborted) setPublications(lirePublications(r)); }, () => { if (!c.signal.aborted) setPublications("erreur"); });
+      .then((r) => { if (!c.signal.aborted) setLue({ cle, publications: lirePublications(r) }); },
+        () => { if (!c.signal.aborted) setLue({ cle, publications: "erreur" }); });
     return () => c.abort();
-  }, [id, revision, generation]);
+  }, [id, cle, generation]);
+  const publications = lue !== null && lue.cle === cle ? lue.publications : null;
 
   if (!ouverte) return <section className="studio-economie-bloc" data-studio-publier-sans-etude><p role="status">{M.sansEtude}</p></section>;
   if (detail !== null) return <DetailPublication ouverte={ouverte} id={detail} scenarios={scenarios} retour={() => { setDetail(null); relire(); }} />;

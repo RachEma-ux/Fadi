@@ -58,6 +58,13 @@ const documentEtude = (question, rattachement, scenarios) => ({
 });
 const PROJET = { id: "projet-recette-1", code: "PRJ-01", nom: "Résidence de recette" };
 
+/** Verrou de simulation : la réponse attend que la recette l'ouvre, sans délai de temps mural. */
+function verrou() {
+  let liberer;
+  const promesse = new Promise((r) => { liberer = r; });
+  return { promesse, liberer: () => liberer() };
+}
+
 function etatInitial() {
   return {
     mfa: false,
@@ -109,13 +116,14 @@ async function intercepter(context, appels, etat) {
     }
     m = /^\/studio06\/api\/etudes\/(\d+)\/versions\/(\d+)$/.exec(pathname);
     if (m && methode === "GET") {
-      // Historique lu lentement : la page reste en transition pendant ce délai.
-      await new Promise((r) => setTimeout(r, 2500));
+      // Historique retenu par la recette : la page reste en transition jusqu'à ce que la recette le libère.
+      if (etat.verrouVersions) await etat.verrouVersions.promesse;
       const e = etat.etudes.find((x) => x.id === m[1]);
       return e ? json({ id: e.id, revision: Number(m[2]), etude: e.etude }) : json({ error: "not_found" }, 404);
     }
     m = /^\/studio06\/api\/etudes\/(\d+)\/publications$/.exec(pathname);
     if (m && methode === "GET") {
+      if (etat.verrouListe?.[m[1]]) await etat.verrouListe[m[1]].promesse;
       return json({ publications: etat.publications.filter((p) => p.etude === m[1]).map((p) => ({
         id: p.id, revision: p.revision, empreinte: EMPREINTE, scenarios: [], publieLe: "2026-12-21T09:00:00Z", situation: p.situation })).reverse() });
     }
@@ -166,7 +174,7 @@ async function intercepter(context, appels, etat) {
         // Comme le serveur réel pour un administrateur qui ne lit pas le projet (revue D #881, P1) : conclusions réduites à
         // leurs références et empreintes, sans texte, et aucun rapport.
         conclusions: d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte })),
-        publication: null, sourcesIndisponibles: etat.sourcesIndisponibles ?? [] });
+        publication: null, sourceIndisponible: etat.sourceIndisponible === true });
     }
     return json({ error: "not_found" }, 404);
   });
@@ -285,15 +293,27 @@ async function verifier(page, appels, etat, langue) {
   // les scénarios de la suivante, et la soumission attend la fin de la transition.
   await panneau.locator("[data-studio-publication-retour]").click();
   await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  etat.verrouVersions = verrou();
+  etat.verrouListe = { 3: verrou() };
   await page.locator('[data-studio-etude-economique="3"]').getByRole("button", { name: T.ouvrir, exact: true }).click();
   await page.getByRole("tab", { name: T.publier, exact: true }).click();
   const transition = panneau.locator("[data-studio-publier-formulaire]");
-  assert.equal(await transition.locator("[data-studio-publier-envoyer]").isDisabled(), true);
+  await transition.locator("[data-studio-publier-envoyer][disabled]").waitFor();
   assert.equal(await transition.locator("[data-studio-publier-revision]").innerText(), T.revision(1));
   assert.deepEqual(await transition.locator("[data-studio-publier-scenarios] label").allInnerTexts(), ["A"]);
+  etat.verrouVersions.liberer();
   await transition.locator("[data-studio-publier-revision]").filter({ hasText: T.revision(2) }).waitFor();
   assert.deepEqual(await transition.locator("[data-studio-publier-scenarios] label").allInnerTexts(), ["Nord"]);
   assert.equal(await transition.locator("[data-studio-publier-envoyer]").isDisabled(), false);
+  // Revues B et D #881 : tant que la liste de l'étude 3 n'est pas revenue, aucune publication d'une autre étude ni
+  // ancien badge n'est montré ; la liste est occupée.
+  const liste = panneau.locator("[data-studio-publications]");
+  assert.equal(await liste.getAttribute("aria-busy"), "true");
+  assert.equal(await liste.locator("[data-studio-publication]").count(), 0);
+  assert.equal(await liste.locator("[data-studio-publication-situation]").count(), 0);
+  etat.verrouListe[3].liberer();
+  await panneau.locator('[data-studio-publications][aria-busy="false"]').waitFor();
+  await liste.getByText(T.aucunePublication, { exact: true }).waitFor();
 
   // Administration : sans double authentification, la page renvoie vers Mon compte.
   etat.mfa = true;
@@ -309,12 +329,12 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(appels.filter((a) => a.pathname === "/studio06/api/decisions").at(-1).search, "?etat=non-validee");
   await admin.locator('[data-admin-t06-ligne="1"]').waitFor();
   // Seconde lecture #881 (P2-2) : une source indisponible suspend la transmission ; Approuver est désactivé, Retirer reste.
-  etat.sourcesIndisponibles = ["geodata-version-retiree"];
+  etat.sourceIndisponible = true;
   await admin.locator('[data-admin-t06-ouvrir="1"]').click();
   await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-source-indisponible]').waitFor();
   assert.ok(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-approuver]').isDisabled(), "Approuver est désactivé quand une source manque.");
   assert.ok(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-retirer]').isEnabled(), "Retirer reste permis.");
-  etat.sourcesIndisponibles = [];
+  etat.sourceIndisponible = false;
   await page.reload();
   await admin.locator('[data-admin-t06-ligne="1"]').waitFor();
   await admin.locator('[data-admin-t06-ouvrir="1"]').click();
