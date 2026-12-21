@@ -12,7 +12,8 @@
  *   Segment 2 · Analyse de sites → projet P.118 (V02-S2) : l'étude d'Analyse de sites est rattachée à la copie de travail
  *     du P.118 par l'API de V02-S2 (/studio05/api/studies/:id/project : le projet figure parmi les choix, rattachement à la
  *     révision attendue, relecture). Après la nouvelle révision, l'étude porte toujours la référence de GeoData, à la même
- *     empreinte. PROUVÉ (rattachement). Reste hors de main : la référence n'est pas reprise par l'étude Studio du projet.
+ *     empreinte. L'étude Studio du projet reprend ensuite cette référence depuis le bloc « Site de l'étude » de sa page
+ *     (GET/PUT /projects/:p/studio/studies/:s/site) : relue, même référence, même empreinte, origine et révision. PROUVÉ.
  *   Segment 3 · Étude Studio du P.118 ↔ étape du Parcours : l'étude exemple de la copie de travail du P.118 est liée à une
  *     étape depuis la page de l'étude ; l'étape affiche « Études Studio liées » et son lien rouvre l'étude. PROUVÉ.
  *   Segment 4 · Conclusions validées Studio → Parcours (S04 / K5) et Portfolio (P01) : NON DISPONIBLE SUR MAIN, attendus
@@ -153,9 +154,29 @@ try {
   const segment2 = check("V02-S2 : relu, l'étude est liée au P.118 et porte toujours la référence de GeoData (même empreinte)", apres.body?.project?.id === pid
     && relueApres.status === 200 && relueApres.body?.revision === rattache.body?.revision && referenceConservee,
   `${apres.body?.project?.id} r${relueApres.body?.revision} ${relueApres.body?.configuration?.referenceSite?.empreinte}`);
-  segment(2, "Studio Analyse de sites → projet P.118 (V02-S2)", segment2 ? "prouve" : "echec", {
-    projet: pid, revision: rattache.body?.revision, empreinte: reference.empreinte,
-    reste: "la référence n'est pas reprise par l'étude Studio du projet (non disponible)",
+  // Reprise par l'étude Studio du projet : bloc « Site de l'étude » de la page de l'étude, puis relecture par l'API.
+  const empreinteReference = reference.empreinte ?? reference.lecture?.empreinte;
+  await page.goto(`${BASE}/studio/projets/${pid}/etudes/${sid}`);
+  const blocSite = page.locator("[data-studio-site-etude]");
+  await blocSite.locator("[data-studio-site-vide]").waitFor();
+  await blocSite.locator("[data-studio-site-choix]").selectOption(String(etudeSite));
+  const reprise = page.waitForResponse((r) => new URL(r.url()).pathname === `/projects/${pid}/studio/studies/${sid}/site` && r.request().method() === "PUT");
+  await blocSite.locator("[data-studio-site-reprendre]").click();
+  const repriseStatut = (await reprise).status();
+  await blocSite.locator("[data-studio-site-fiche]").waitFor();
+  const lu = await api("get", `/projects/${pid}/studio/studies/${sid}/site`);
+  const siteLu = lu.body?.site;
+  const repriseConforme = repriseStatut === 200 && lu.status === 200 && lu.body?.revision === 1 && siteLu?.origine?.etudeId === String(etudeSite)
+    && siteLu?.origine?.revision === relueApres.body?.revision && siteLu?.empreinte === empreinteReference
+    && JSON.stringify(siteLu?.reference) === JSON.stringify(reference);
+  check("étude Studio du P.118 : référence reprise de l'étude rattachée (200, révision 1, origine et révision, même référence, même empreinte)", repriseConforme,
+    `${repriseStatut} ${lu.status} r${lu.body?.revision} ${siteLu?.origine?.etudeId}/${siteLu?.origine?.revision} ${siteLu?.empreinte}`);
+  const repereAffiche = (await blocSite.locator("[data-studio-site-ligne='repere']").textContent()) ?? "";
+  const latAffichee = `${Math.abs(point.lat).toFixed(4).replace(".", ",")}° ${point.lat >= 0 ? "N" : "S"}`;
+  check("bloc « Site de l'étude » : repère lu dans la référence reprise (latitude du P.118)", repereAffiche.includes(latAffichee), repereAffiche);
+  await page.screenshot({ path: join(OUT, "2b-studio-site-etude.png") });
+  segment(2, "Studio Analyse de sites → projet P.118 (V02-S2) → étude Studio du projet", segment2 && repriseConforme ? "prouve" : "echec", {
+    projet: pid, revision: rattache.body?.revision, empreinte: empreinteReference, etudeStudio: sid, siteRevision: lu.body?.revision,
   });
 
   // ── Segment 3 · Étude Studio du P.118 ↔ étape du Parcours ──────────────────────────────────────────────────────

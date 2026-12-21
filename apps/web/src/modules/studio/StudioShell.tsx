@@ -30,6 +30,7 @@ import { StudioRefus } from "./studio-ecrans";
 import { DemarrageStudio, PlancheDifferee } from "./chargement/DemarrageStudio";
 import { PageComparaison } from "./comparaison/PageComparaison";
 import { EtapesParcoursEtude } from "./liens/EtapesLiees";
+import { SiteEtude } from "./liens/SiteEtude";
 import { PanneauPublications } from "./publication/PanneauPublications";
 import { NouvelleEtude, StudioAccueil } from "./accueil/AccueilStudio";
 import { libellePhase, PastilleWorkflow } from "./espace/EspaceStudio";
@@ -511,6 +512,7 @@ function StudioEtude({ projectId, studyId, archives }: { projectId: string; stud
         </ul>
       )}
       <p><Link to={cheminComparaisonStudio(projectId, study.id)} data-studio-lien-comparer>Comparer les variantes et révisions →</Link></p>
+      <SiteEtude projectId={projectId} studyId={study.id} />
       <EtapesParcoursEtude projectId={projectId} studyId={study.id} />
       <PanneauPublications projectId={projectId} studyId={study.id} variants={variants} canWrite={canWrite} />
       {canWrite
