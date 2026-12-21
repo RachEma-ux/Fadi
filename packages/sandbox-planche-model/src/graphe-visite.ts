@@ -6,7 +6,7 @@ import { mursVisibles, traceBaie } from "./baies.js";
 import { calculEscalier, dalleDArrivee, escalierIntact, escaliersDuModele, longueurVolee, niveauFini, profilVolee, tremiePercee } from "./escaliers.js";
 import { positionsFace, type Id, type Modele } from "./geometrie-libre.js";
 import { geometrieVisible, type OptionsGeometrieVisible } from "./inference.js";
-import { locauxTries, mesurerLocal } from "./locaux.js";
+import { locauxTries, memoireMesuresLocaux, mesurerLocal } from "./locaux.js";
 import { triangulerFace } from "./maillage.js";
 import { murIntact, mursDuModele } from "./murs.js";
 import { rayonFace, type ElementScene } from "./outils/selection.js";
@@ -229,8 +229,10 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
   const liaisons: LiaisonVisite[] = [];
   const appuis = new Map<string, readonly Triangle[]>();
 
+  // B8.4b : boîtes des occurrences et scène mesurées une fois pour tout le calcul, pas une fois par local.
+  const memoire = memoireMesuresLocaux();
   for (const local of locauxTries(m)) {
-    const mesure = mesurerLocal(m, local);
+    const mesure = mesurerLocal(m, local, memoire);
     const face = m.racine.faces[local.face];
     if (mesure.etat !== "ferme" || !face || !facesRacine.has(face.id) || mesure.centre === null) {
       refuser(local.id, "local", "contour-indisponible");

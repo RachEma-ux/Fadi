@@ -14,7 +14,7 @@
 import type { Local, Niveau } from "./annotations.js";
 import { type Face, type Id, type Modele, boiteOccurrence, modifierAnnotations, newell, positionsFace } from "./geometrie-libre.js";
 import { etageVoisin, niveauxTries } from "./niveaux.js";
-import { rayonFace, scene } from "./outils/selection.js";
+import { rayonFace, scene, type ElementScene } from "./outils/selection.js";
 import { type Vec3, len } from "./vecteur.js";
 
 /** Longueurs maximales (choix Fadi : tiennent dans une ligne du panneau et une étiquette). */
@@ -153,6 +153,25 @@ export function hauteurMesuree(m: Modele, point: Vec3, sauf: Id): number | null 
 
 // ---------------------------------------------------------------- Hauteur libre (cas 4, lot C1, étape 1b, D4-F5-041)
 
+/**
+ * Mémoire d'un calcul qui mesure plusieurs locaux d'un même modèle (Compute Engine, lot B8.4b) : boîtes des
+ * occurrences et scène, calculées une fois par calcul au lieu d'une fois par local. Elle vit le temps d'un appel
+ * (`construireGrapheVisite`) et n'est jamais gardée entre deux modèles. Sans elle, le calcul est inchangé.
+ */
+export interface MemoireMesuresLocaux {
+  readonly boites: Map<Id, { min: Vec3; max: Vec3 } | null>;
+  scene?: readonly ElementScene[];
+}
+export const memoireMesuresLocaux = (): MemoireMesuresLocaux => ({ boites: new Map() });
+
+function boiteMemorisee(m: Modele, id: Id, memoire: MemoireMesuresLocaux | undefined): { min: Vec3; max: Vec3 } | null {
+  if (!memoire) return boiteOccurrence(m, id);
+  if (!memoire.boites.has(id)) memoire.boites.set(id, boiteOccurrence(m, id));
+  return memoire.boites.get(id)!;
+}
+const sceneMemorisee = (m: Modele, memoire: MemoireMesuresLocaux | undefined): readonly ElementScene[] =>
+  memoire ? (memoire.scene ??= scene(m)) : scene(m);
+
 /** Tolérance (m) entre le dessus d'un objet dalle et l'altitude brute du niveau auquel il est rattaché. */
 const EPS_DALLE = 5e-3;
 
@@ -162,16 +181,16 @@ const EPS_DALLE = 5e-3;
  * concave ou en morceaux comprises) ; épaisseur = dessus − dessous
  * de sa boîte. Plusieurs objets : la plus forte épaisseur. Aucun objet : `null` (non évaluée), jamais supposée.
  */
-export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: number; readonly y: number }): number | null {
+export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: number; readonly y: number }, memoire?: MemoireMesuresLocaux): number | null {
   let e: number | null = null;
   for (const o of Object.values(m.racine.occurrences)) {
     if (o.niveau !== niveau.id) continue;
-    const b = boiteOccurrence(m, o.id);
+    const b = boiteMemorisee(m, o.id, memoire);
     if (!b || Math.abs(b.max.z - niveau.altitude) > EPS_DALLE || b.max.z - b.min.z <= EPS_DALLE) continue;
     if (point.x < b.min.x || point.x > b.max.x || point.y < b.min.y || point.y > b.max.y) continue;
     // La boîte ne suffit pas (dalle concave, trémie, morceaux disjoints) : une face de l'objet doit couvrir le point.
     const rayon = { origine: { x: point.x, y: point.y, z: b.max.z + 1 }, direction: { x: 0, y: 0, z: -1 } };
-    if (!scene(m).some((el) => el.genre === "face" && el.chemin[0] === o.id && rayonFace(rayon, el) !== null)) continue;
+    if (!sceneMemorisee(m, memoire).some((el) => el.genre === "face" && el.chemin[0] === o.id && rayonFace(rayon, el) !== null)) continue;
     const ep = b.max.z - b.min.z;
     if (e === null || ep > e) e = ep;
   }
@@ -183,10 +202,10 @@ export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: n
  * (saisi au niveau du local). Une seule donnée absente rend la hauteur « non évaluée » ; aucune hauteur minimale n'est
  * contrôlée ici.
  */
-function hauteurLibreDe(m: Modele, l: Local, niveau: Niveau | null, centre: Vec3): { readonly dalle: number | null; readonly hauteurLibre: number | null } {
+function hauteurLibreDe(m: Modele, l: Local, niveau: Niveau | null, centre: Vec3, memoire?: MemoireMesuresLocaux): { readonly dalle: number | null; readonly hauteurLibre: number | null } {
   const idDessus = niveau ? etageVoisin(m, niveau.id, 1) : null;
   const dessus = idDessus ? (m.annotations?.niveaux?.[idDessus] ?? null) : null;
-  const dalle = dessus ? epaisseurDalle(m, dessus, centre) : null;
+  const dalle = dessus ? epaisseurDalle(m, dessus, centre, memoire) : null;
   if (!niveau || !dessus || dalle === null || l.fauxPlafond === undefined || niveau.solFini === undefined) return { dalle, hauteurLibre: null };
   return { dalle, hauteurLibre: Math.round((dessus.altitude - niveau.altitude - dalle - l.fauxPlafond - niveau.solFini) * 1e9) / 1e9 };
 }
@@ -213,7 +232,7 @@ export function modifierFauxPlafond(m: Modele, id: Id, fauxPlafond: number | nul
 }
 
 /** Mesures d'un local d'après la géométrie courante. */
-export function mesurerLocal(m: Modele, l: Local): MesureLocal {
+export function mesurerLocal(m: Modele, l: Local, memoire?: MemoireMesuresLocaux): MesureLocal {
   const vide = { surface: null, perimetre: null, altitude: null, centre: null, niveau: null, volume: null, dalle: null, hauteurLibre: null } as const;
   const f = m.racine.faces[l.face];
   const declaree = l.hauteur ?? null;
@@ -232,7 +251,7 @@ export function mesurerLocal(m: Modele, l: Local): MesureLocal {
   const niveau = niveauxTries(m).find((n) => Math.abs(n.altitude - altitude) <= EPS_NIVEAU) ?? null;
   const mesuree = declaree === null ? hauteurMesuree(m, centre, f.id) : null;
   const hauteur = declaree ?? mesuree;
-  const libre = hauteurLibreDe(m, l, niveau, centre);
+  const libre = hauteurLibreDe(m, l, niveau, centre, memoire);
   return { local: l, etat: "ferme", surface, perimetre, altitude, centre, niveau, hauteur, origineHauteur: declaree !== null ? "declaree" : mesuree !== null ? "mesuree" : null, volume: hauteur === null ? null : surface * hauteur, ...libre };
 }
 
