@@ -114,3 +114,50 @@ export function versionLecteur(o: { readonly largeur: number; readonly tactile: 
 export function versRepereGltf(v: Vec3): readonly [number, number, number] {
   return [v.x, v.z, -v.y];
 }
+
+/** Hauteur du soleil (degrés) à partir de laquelle le lecteur passe du ciel du soir au ciel de jour (P.118 bis). */
+export const HAUTEUR_SOLEIL_JOUR = 12;
+
+export type MomentLecteur = "neutre" | "nuit" | "crepuscule" | "jour";
+
+/** Éclairage de la scène du lecteur : couleurs `0xRRGGBB` de la scène 3D, intensités Three.js. */
+export interface EclairageLecteur {
+  readonly moment: MomentLecteur;
+  /** Dégradé du ciel, du haut vers l'horizon (positions 0 à 1) ; `null` = fond uni de la visionneuse. */
+  readonly ciel: readonly { readonly position: number; readonly couleur: string }[] | null;
+  readonly brume: { readonly couleur: number; readonly proche: number; readonly lointain: number } | null;
+  readonly hemisphere: { readonly ciel: number; readonly sol: number; readonly intensite: number };
+  readonly soleil: { readonly couleur: number; readonly intensite: number };
+  readonly exposition: number;
+  /** Lumières chaudes posées dans les locaux (au plus `max`, intensité de chacune). */
+  readonly lampes: { readonly max: number; readonly intensite: number };
+}
+
+/**
+ * Éclairage du lecteur selon l'ambiance (P.118 bis, constat b). Avant : avec l'environnement, le ciel, la brume, la
+ * lumière d'ambiance et la couleur du soleil étaient ceux du soir quelle que soit la hauteur du soleil de la vue ; un
+ * soleil réglé à 11 h donnait un crépuscule et des intérieurs très sombres. Désormais la hauteur du soleil décide :
+ * nuit (aucun soleil, ou sous l'horizon), crépuscule (sous `HAUTEUR_SOLEIL_JOUR`, l'ambiance des maquettes p3a à p3c),
+ * jour (au-dessus : ciel clair, soleil blanc, lumière d'ambiance qui éclaire aussi les locaux). Sans environnement :
+ * l'éclairage neutre de la visionneuse, inchangé.
+ */
+export function eclairageLecteur(environnement: boolean, soleil: Vec3 | null): EclairageLecteur {
+  if (!environnement)
+    return { moment: "neutre", ciel: null, brume: null, hemisphere: { ciel: 0xffffff, sol: 0x55524c, intensite: 1.5 }, soleil: { couleur: 0xffffff, intensite: 1.6 }, exposition: 1, lampes: { max: 0, intensite: 0 } };
+  const n = soleil ? Math.hypot(soleil.x, soleil.y, soleil.z) : 0;
+  const hauteur = soleil && n > 0 ? (Math.asin(Math.max(-1, Math.min(1, soleil.z / n))) * 180) / Math.PI : -90;
+  const soir = [{ position: 0, couleur: "#1b2336" }, { position: 0.55, couleur: "#5a5470" }, { position: 0.8, couleur: "#c98a68" }, { position: 1, couleur: "#e8b588" }];
+  if (hauteur >= HAUTEUR_SOLEIL_JOUR)
+    return {
+      moment: "jour",
+      ciel: [{ position: 0, couleur: "#5d8fc9" }, { position: 0.6, couleur: "#a9c8e6" }, { position: 1, couleur: "#e4eef5" }],
+      brume: { couleur: 0xd6e2ec, proche: 60, lointain: 260 },
+      hemisphere: { ciel: 0xe6eef8, sol: 0x6b6257, intensite: 1.8 },
+      soleil: { couleur: 0xfff4e2, intensite: 2.6 },
+      exposition: 1,
+      lampes: { max: 0, intensite: 0 },
+    };
+  if (hauteur > 0)
+    return { moment: "crepuscule", ciel: soir, brume: { couleur: 0x6a5f72, proche: 30, lointain: 160 }, hemisphere: { ciel: 0x8a90b8, sol: 0x3a3028, intensite: 0.9 }, soleil: { couleur: 0xffb27a, intensite: 2.0 }, exposition: 1.05, lampes: { max: 12, intensite: 4 } };
+  return { moment: "nuit", ciel: soir, brume: { couleur: 0x6a5f72, proche: 30, lointain: 160 }, hemisphere: { ciel: 0x8a90b8, sol: 0x3a3028, intensite: 0.9 }, soleil: { couleur: 0xffb27a, intensite: 0.6 }, exposition: 1.05, lampes: { max: 12, intensite: 4 } };
+}
