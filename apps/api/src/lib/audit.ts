@@ -99,6 +99,8 @@ export type AuditAction =
   // publication, décision), empreinte et états avant / après — jamais de texte de rapport.
   | "studio05.study.attached"
   | "studio05.publication.created"
+  | "studio05.transmission.proposed"
+  | "studio05.transmission.decided"
   // Organisations (phase 5, Issue #262) : cible = l'organisation ; métadonnées = identifiants (adhésion, groupe, gabarit,
   // mandat, projet), rôles et statuts avant / après — jamais d'adresse ni de nom de personne.
   | "organization.created"

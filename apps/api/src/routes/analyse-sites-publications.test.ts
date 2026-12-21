@@ -1,13 +1,14 @@
 /**
  * ASP-L14 (Studio 05) : rattachement, publication figée, décision K5 et réception Portfolio (DB-3).
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ConfigurationStudio05 } from "@parcours/domain-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { anonymiseAccount } from "../lib/account-jobs.js";
+import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -248,5 +249,149 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect((await a.client.post(`${etudes}/${id}/publications`).send(demande(1))).status).toBe(201);
     expect((await a.client.delete(`/projects/${pa}`)).status).toBe(204);
     expect((await pool.query("SELECT count(*)::int AS n FROM studio05_publications")).rows[0].n).toBe(0);
+  });
+});
+
+// L14c : administrateur à double authentification simulée (même procédé que les recettes d'administration).
+describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-3)", () => {
+  const saved = { admin: process.env["FADI_ADMIN_ENABLED"], key: process.env["FADI_ENCRYPTION_KEY"] };
+  beforeAll(() => {
+    process.env["FADI_ADMIN_ENABLED"] = "true";
+    process.env["FADI_ENCRYPTION_KEY"] = randomBytes(32).toString("base64");
+  });
+  afterAll(() => {
+    if (saved.admin === undefined) delete process.env["FADI_ADMIN_ENABLED"]; else process.env["FADI_ADMIN_ENABLED"] = saved.admin;
+    if (saved.key === undefined) delete process.env["FADI_ENCRYPTION_KEY"]; else process.env["FADI_ENCRYPTION_KEY"] = saved.key;
+  });
+
+  const PASSWORD = "correct-horse-battery";
+  const plancher = () => stepAt(Date.now() + 10_000) - 1;
+  function codes(secret: string) {
+    let dernier: number | undefined;
+    return async () => {
+      let pas = dernier === undefined ? plancher() : dernier + 1;
+      while (pas > stepAt(Date.now()) + 1) await new Promise((r) => setTimeout(r, 1000));
+      if (pas < plancher()) pas = plancher();
+      dernier = pas;
+      return hotp(base32Decode(secret), pas);
+    };
+  }
+  async function administrateur(nom: string): Promise<{ id: string; client: Client; session: Client }> {
+    const { client, id } = await compte(nom);
+    await pool.query("UPDATE users SET platform_role = 'admin' WHERE id = $1", [id]);
+    expect((await client.get("/studio05/api/decisions")).body.error).toBe("mfa_required");
+    const setup = await client.post("/auth/me/mfa/setup");
+    expect(setup.status).toBe(200);
+    const code = codes(setup.body.secret as string);
+    expect((await client.post("/auth/me/mfa/enable").send({ password: PASSWORD, code: await code() })).status).toBe(200);
+    const session = request.agent(app);
+    expect((await session.post("/auth/login").send({ email: nom + "@example.com", password: PASSWORD })).status).toBe(202);
+    expect((await session.post("/auth/login/mfa").send({ code: await code() })).status).toBe(200);
+    return { id, client, session };
+  }
+
+  async function publicationRattachee(a: { client: Client }, code: string, sources: { id: string; revision: string }[] = []) {
+    const pa = await projet(a.client, code);
+    const id = await etude(a.client, "Étude " + code, sources);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    return { pa, id, pid: String(pub.body.id), base: `${etudes}/${id}/publications/${pub.body.id}/transmissions` };
+  }
+
+  it("propose avec le droit de diffusion, une seule proposition vivante, et ne sert le K5 qu'approuvé", async () => {
+    const a = await compte("asp-l14c-auteur");
+    const { pa, pid, base } = await publicationRattachee(a, "P.150");
+    const d = { requestId: randomUUID(), conclusion: true };
+    const t = await a.client.post(base).send(d);
+    expect([t.status, t.body.etat]).toEqual([201, "non-validee"]);
+    expect(t.body.decision).toBe("s05-" + t.body.id);
+    expect((await a.client.post(base).send(d)).body).toMatchObject({ id: t.body.id });
+    expect((await a.client.post(base).send({ ...d, conclusion: false })).status).toBe(409);
+    const seconde = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect([seconde.status, seconde.body.error, seconde.body.decision]).toEqual([409, "transmission_pending", t.body.id]);
+    // La base tient aussi la règle d'une seule proposition vivante.
+    await expect(pool.query(
+      "INSERT INTO studio05_decisions_k5 (publication_id, projet_id, requete_id, demandeur_id, etudes, conclusions) SELECT publication_id, projet_id, $2, demandeur_id, etudes, '[]' FROM studio05_decisions_k5 WHERE id = $1",
+      [t.body.id, randomUUID()])).rejects.toThrow();
+
+    const k5 = await a.client.get(`${base}/${t.body.id}/k5`);
+    expect([k5.status, k5.body.error]).toEqual([409, "decision-non-valide"]);
+    const liste = await a.client.get(base);
+    expect(liste.body.transmissions).toMatchObject([{ id: t.body.id, decision: "s05-" + t.body.id, etat: "non-validee" }]);
+    const trace = await pool.query("SELECT target_id, metadata FROM admin.audit_log WHERE action = 'studio05.transmission.proposed'");
+    expect(trace.rows).toEqual([{ target_id: pa, metadata: { etude: expect.any(String), publication: pid, decision: t.body.id } }]);
+  });
+
+  it("refuse la proposition d'un éditeur sans droit de diffusion", async () => {
+    const p = await compte("asp-l14c-proprietaire");
+    const e = await compte("asp-l14c-editeur");
+    const pp = await projet(p.client, "P.151");
+    await partagerEnBase(pp, e.id, "editeur");
+    const id = await etude(e.client, "Étude d'un éditeur");
+    expect((await e.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pp })).status).toBe(200);
+    const pub = await e.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const t = await e.client.post(`${etudes}/${id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect([t.status, t.body.error]).toEqual([403, "publish_not_allowed"]);
+  });
+
+  it("fait approuver par l'administrateur, quatre yeux compris, puis sert le K5 jusqu'au retrait", async () => {
+    const a = await compte("asp-l14c-auteur2");
+    const source = await versionDeRecette(true);
+    const { pa, pid, base } = await publicationRattachee(a, "P.152", [source]);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect(t.status).toBe(201);
+
+    // Un compte ordinaire n'atteint pas les décisions.
+    expect((await a.client.get("/studio05/api/decisions")).status).not.toBe(200);
+    const admin = await administrateur("asp-l14c-admin");
+    const liste = await admin.session.get("/studio05/api/decisions?etat=non-validee");
+    expect(liste.body).toMatchObject({ suite: null, decisions: [{ id: t.body.id, decision: "s05-" + t.body.id, projet: pa, publication: pid, propre: false }] });
+    // Sans accès au projet, l'administrateur décide sur les références et les empreintes seulement.
+    const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
+    expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
+    expect(detail.body.etudes).toHaveLength(1);
+
+    // Une source retirée de l'export bloque l'approbation (QA-28).
+    const droits = (exportable: boolean) => pool.query("UPDATE geodata_versions SET droits = $2::jsonb WHERE id = $1",
+      [source.id, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: exportable ? "autorise" : "refuse" })]);
+    await droits(false);
+    const bloquee = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([bloquee.status, bloquee.body.error]).toEqual([422, "source_reference_unavailable"]);
+    await droits(true);
+
+    const ok = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: "Relu." });
+    expect([ok.status, ok.body]).toEqual([200, { id: t.body.id, decision: "s05-" + t.body.id, etat: "approuvee" }]);
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(409);
+    const k5 = await a.client.get(`${base}/${t.body.id}/k5`);
+    expect(k5.status).toBe(200);
+    expect(k5.body.contenu).toMatchObject({ decision: "s05-" + t.body.id, dossier: pa, projetStudio: pa, etudes: [{ ref: { projet: pa, variante: pid, revision: "1" } }] });
+    expect(k5.body.contenu.conclusions).toHaveLength(1);
+
+    // Une source retirée après l'approbation : le K5 n'est plus servi.
+    await droits(false);
+    expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
+    await droits(true);
+
+    const retrait = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." });
+    expect(retrait.status).toBe(200);
+    expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
+    // Le contenu d'une décision ne change jamais en base.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET conclusions = '[]' WHERE id = $1", [t.body.id])).rejects.toThrow();
+    const traces = await pool.query("SELECT actor_id, metadata->>'apres' AS apres FROM admin.audit_log WHERE action = 'studio05.transmission.decided' ORDER BY id");
+    expect(traces.rows).toEqual([{ actor_id: admin.id, apres: "approuvee" }, { actor_id: admin.id, apres: "retiree" }]);
+  });
+
+  it("refuse qu'un administrateur tranche sa propre proposition", async () => {
+    const admin = await administrateur("asp-l14c-admin-auteur");
+    const { base } = await publicationRattachee({ client: admin.session }, "P.153");
+    const t = await admin.session.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect(t.status).toBe(201);
+    const refus = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([refus.status, refus.body.error]).toEqual([422, "four_eyes"]);
+    expect((await admin.session.get("/studio05/api/decisions")).body.decisions).toMatchObject([{ id: t.body.id, propre: true }]);
+    // La base tient aussi la règle.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET etat = 'approuvee', decide_par = demandeur_id, decide_le = now() WHERE id = $1", [t.body.id])).rejects.toThrow();
   });
 });
