@@ -10,7 +10,7 @@ vi.mock("./depot.js", () => ({
   },
   ouvrirSecret: async (_ex: unknown, id: string) => { if (etat.illisible) throw new Error("illisible"); return etat.cles.get(id) ?? null; },
 }));
-const { fondServeurPourExport, fondsServeur } = await import("./fonds.js");
+const { fondServeurPourExport, fondsServeur, fournisseursFournis } = await import("./fonds.js");
 
 const cond = (relais: boolean, exp = false) => ({ relaisAutorise: relais, exportAutorise: exp, reference: relais ? "r" : null, justification: exp ? "j" : null });
 const maptiler = { id: "maptiler", nom: "MapTiler", type: "maptiler", mode: "cle-derivee", actif: true, attribution: "MapTiler", zoomMax: null, conditions: cond(false),
@@ -56,5 +56,21 @@ describe("fondServeurPourExport", () => {
     expect(await fondServeurPourExport(ex, "serveur:maptiler:satellite")).toEqual({ libelle: "MapTiler — Satellite", attribution: "MapTiler", export: false });
     expect(await fondServeurPourExport(ex, "serveur:maptiler:inconnu")).toBeNull();
     expect(await fondServeurPourExport(ex, "navigateur:maptiler:satellite")).toBeNull();
+  });
+});
+
+describe("fournisseursFournis (Paramètres, T11 plan §9)", () => {
+  it("mêmes règles que fondsServeur, résumé sans adresse ni clé", async () => {
+    const f = await fournisseursFournis(ex, { relaisPermis: true });
+    expect(f).toEqual([
+      { id: "maptiler", nom: "MapTiler", styles: ["Satellite", "Plan"], mode: "cle-derivee", attribution: "MapTiler" },
+      { id: "openstreetmap", nom: "OpenStreetMap", styles: ["Plan"], mode: "relais", attribution: "OSM" },
+    ]);
+    expect(JSON.stringify(f)).not.toMatch(/cle derivee|https?:|\{z\}/);
+  });
+  it("site privé actif : relais absents ; fournisseur sans clé lisible : absent", async () => {
+    expect((await fournisseursFournis(ex, { relaisPermis: false })).map((x) => x.id)).toEqual(["maptiler"]);
+    etat.cles.clear();
+    expect((await fournisseursFournis(ex, { relaisPermis: false }))).toEqual([]);
   });
 });

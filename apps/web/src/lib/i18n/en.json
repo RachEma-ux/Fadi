@@ -18661,5 +18661,20 @@
 "Essai du {0} à {1} : adresse du fournisseur refusée (adresse non publique).": "Test on {0} at {1}: provider address refused (not a public address).",
 "Essai du {0} à {1} : réponse du fournisseur invalide.": "Test on {0} at {1}: invalid response from the provider.",
 "Essai du {0} à {1} : le fournisseur ne répond pas.": "Test on {0} at {1}: the provider does not respond.",
-"Essai du {0} à {1} : aucune clé n’est posée.": "Test on {0} at {1}: no key is set."
+"Essai du {0} à {1} : aucune clé n’est posée.": "Test on {0} at {1}: no key is set.",
+"Fond satellite et altimétrie indicative de l’étape 01, du bilan et de Parcelle, appelés depuis votre navigateur, à votre demande seulement.": "Satellite basemap and indicative elevation for step 01, the summary and Parcelle, requested from your browser, only when you ask.",
+"Fond fourni par Fadi": "Basemap provided by Fadi",
+"La plateforme fournit la clé MapTiler de ce site : aucune clé à saisir. Elle reste en mémoire de la page, jamais dans ce navigateur, et n’est jamais incluse dans un rapport.": "The platform provides this site’s MapTiler key: no key to enter. It stays in the page’s memory, never in this browser, and is never included in a report.",
+"Clé personnelle, en repli": "Personal key, as a fallback",
+"Sert seulement si la plateforme ne fournit plus de clé. Elle reste dans ce navigateur et n’est jamais envoyée à l’API Fadi.": "Used only if the platform no longer provides a key. It stays in this browser and is never sent to the Fadi API.",
+"Aucune clé personnelle.": "No personal key.",
+"Fonds proposés par GeoData (liste « Fond »). Les fonds fournis par Fadi passent en premier et ne demandent aucune clé.": "Basemaps offered by GeoData (“Basemap” list). Basemaps provided by Fadi come first and need no key.",
+"Fournis par Fadi": "Provided by Fadi",
+"Fourni par Fadi": "Provided by Fadi",
+"relais par Fadi, sans clé au navigateur": "relayed by Fadi, no key in the browser",
+"clé fournie par la plateforme": "key provided by the platform",
+"Aucune case, aucun champ de clé : l’admin les gère dans la page Cartes de l’administration.": "No checkbox, no key field: the admin manages them on the administration Maps page.",
+"Vos fournisseurs (dans ce navigateur)": "Your providers (in this browser)",
+"(clé personnelle)": "(personal key)",
+"sert seulement en repli du fond fourni": "used only as a fallback for the provided basemap"
 }

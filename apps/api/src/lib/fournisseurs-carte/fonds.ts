@@ -64,3 +64,27 @@ export async function fondServeurPourExport(ex: Ex, id: string): Promise<{ libel
   if (!f || !f.ligne.actif || !s) return null;
   return { libelle: libelle(f.ligne, s), attribution: f.ligne.attribution, export: f.ligne.conditions.exportAutorise };
 }
+
+/** Fournisseur dont la plateforme fournit des fonds, résumé pour Paramètres (T11, plan §9) : ni adresse ni clé. */
+export interface FournisseurFourni {
+  readonly id: string;
+  readonly nom: string;
+  readonly styles: string[];
+  readonly mode: "relais" | "cle-derivee";
+  readonly attribution: string;
+}
+
+/**
+ * Les mêmes fournisseurs que ceux qui donnent un fond `serveur:*` à `fondsServeur` (mêmes règles : actif, clé requise
+ * présente et lisible, relais permis), résumés sans adresse de tuiles ni clé, et sans créer d'espace GeoData.
+ */
+export async function fournisseursFournis(ex: Ex, opts: { relaisPermis: boolean }): Promise<FournisseurFourni[]> {
+  const fonds = new Set((await fondsServeur(ex, opts)).map((f) => f.id));
+  const resultat: FournisseurFourni[] = [];
+  for (const { ligne: l } of await lireFournisseursCarte(ex)) {
+    const styles = l.styles.filter((s) => fonds.has(idFondServeur(l.id, s.id)));
+    if (styles.length === 0) continue;
+    resultat.push({ id: l.id, nom: l.nom, styles: styles.map((s) => s.libelle), mode: relaye(l) ? "relais" : "cle-derivee", attribution: l.attribution });
+  }
+  return resultat;
+}

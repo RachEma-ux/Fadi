@@ -40,6 +40,8 @@ export const ICONES_FOURNISSEURS = {
   masque: ["M10.585 10.587a2 2 0 0 0 2.829 2.828", "M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87", "M3 3l18 18"],
   // check
   enregistrer: ["M5 12l5 5l10 -10"],
+  // cloud-check (Paramètres, « Fond fourni par Fadi », maquette visée le 21.12.2026) : un état, pas une commande
+  fourni: ["M11 18.004h-4.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.388 0 2.585 .82 3.138 2.007", "M15 19l2 2l4 -4"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconeFournisseur = keyof typeof ICONES_FOURNISSEURS;
