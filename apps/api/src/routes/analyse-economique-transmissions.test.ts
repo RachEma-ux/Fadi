@@ -326,36 +326,35 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" })).body.etat).toBe("approuvee");
 
     // L'élément servi par /validations est celui que l'on enregistre, sans ressaisie (ECO-A19).
-    const portfolio = `/projects/${pa}/portfolio`;
-    const servis = (await a.get(`${portfolio}/validations`)).body.elements;
+    const servis = (await a.get(`/projects/${pa}/portfolio/validations`)).body.elements;
     expect(servis).toHaveLength(1);
     const element = servis[0];
     expect(element.ref).toMatchObject({ famille: "k5", decision: t.body.id });
     const corps = { demande: randomUUID(), parent: null, sources: [element.ref] };
-    const v1 = await a.post(`${portfolio}/versions`).send(corps);
+    const v1 = await a.post(`/projects/${pa}/portfolio/versions`).send(corps);
     expect(v1.status).toBe(201);
     expect(v1.body).toMatchObject({ version: 1, parent: null });
-    const rejeu = await a.post(`${portfolio}/versions`).send(corps);
+    const rejeu = await a.post(`/projects/${pa}/portfolio/versions`).send(corps);
     expect([rejeu.status, rejeu.body]).toEqual([200, v1.body]);
-    const alteree = await a.post(`${portfolio}/versions`).send({ demande: randomUUID(), parent: 1, sources: [{ ...element.ref, sha256: "0".repeat(64) }] });
+    const alteree = await a.post(`/projects/${pa}/portfolio/versions`).send({ demande: randomUUID(), parent: 1, sources: [{ ...element.ref, sha256: "0".repeat(64) }] });
     expect([alteree.status, alteree.body]).toEqual([409, { error: "source_indisponible" }]);
     const suivante = () => ({ demande: randomUUID(), parent: 1, sources: [element.ref] });
-    expect((await lecteur.post(`${portfolio}/versions`).send(suivante())).status).toBe(403);
-    expect((await tiers.post(`${portfolio}/versions`).send(suivante())).status).toBe(404);
-    const lue = await a.get(`${portfolio}/versions/1`);
+    expect((await lecteur.post(`/projects/${pa}/portfolio/versions`).send(suivante())).status).toBe(403);
+    expect((await tiers.post(`/projects/${pa}/portfolio/versions`).send(suivante())).status).toBe(404);
+    const lue = await a.get(`/projects/${pa}/portfolio/versions/1`);
     expect(lue.status).toBe(200);
     expect(lue.body).toMatchObject({ version: v1.body, elements: [element], familles: { k5: { qualifiee: true, sourceIndisponible: false } } });
     expect(JSON.stringify(lue.body)).not.toMatch(/totaux|montant|XTS/);
-    expect((await a.get(portfolio)).body).toMatchObject({ tete: 1, versions: [{ version: 1, parent: null }] });
+    expect((await a.get(`/projects/${pa}/portfolio`)).body).toMatchObject({ tete: 1, versions: [{ version: 1, parent: null }] });
 
     // Retrait : la même référence est refusée ; la version 1 reste servie, sans l'élément et signalée indisponible.
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).body.etat).toBe("retiree");
-    const apres = await a.post(`${portfolio}/versions`).send(suivante());
+    const apres = await a.post(`/projects/${pa}/portfolio/versions`).send(suivante());
     expect([apres.status, apres.body]).toEqual([409, { error: "source_indisponible" }]);
-    const retiree = await a.get(`${portfolio}/versions/1`);
+    const retiree = await a.get(`/projects/${pa}/portfolio/versions/1`);
     expect(retiree.status).toBe(200);
     expect(retiree.body).toMatchObject({ version: v1.body, elements: [], familles: { k5: { qualifiee: true, sourceIndisponible: true } } });
-    expect((await a.get(portfolio)).body.tete).toBe(1);
+    expect((await a.get(`/projects/${pa}/portfolio`)).body.tete).toBe(1);
   });
 
   it("quatre yeux, rapport réservé à l'accès au projet, une proposition vivante, archivage refusé, liste paginée (ECO-L08b-4)", async () => {
@@ -443,9 +442,13 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       const chemin = `${etudes}/${cree.body.id}/publications`;
       const p1 = await a.post(chemin).send(publication(1));
       const p2 = await a.post(chemin).send(publication(1));
-      expect([p1.status, p2.status]).toEqual([201, 201]);
+      const p3 = await a.post(chemin).send(publication(1));
+      expect([p1.status, p2.status, p3.status]).toEqual([201, 201, 201]);
       const t = await a.post(`${chemin}/${p1.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: true });
       expect(t.status).toBe(201);
+      // Transmission proposée avant le retrait, tranchée après (seconde lecture #881, P2-2).
+      const enAttente = await a.post(`${chemin}/${p3.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+      expect(enAttente.status).toBe(201);
       const { session } = await administrateur("eco-revocation-admin");
       expect((await session.post(`/studio06/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" })).body.etat).toBe("approuvee");
       const avant = await a.get(`${chemin}/${p1.body.id}`);
@@ -453,10 +456,9 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect(await recevoir(pa, auteur)).toHaveLength(1);
       expect((await a.get(`${chemin}/${p1.body.id}/transmissions/${t.body.id}/k5`)).status).toBe(200);
       // Version Portfolio enregistrée avant le retrait, relue après (2e lecture de D).
-      const portfolio = `/projects/${pa}/portfolio`;
-      const element = (await a.get(`${portfolio}/validations`)).body.elements[0];
-      expect((await a.post(`${portfolio}/versions`).send({ demande: randomUUID(), parent: null, sources: [element.ref] })).status).toBe(201);
-      expect((await a.get(`${portfolio}/versions/1`)).body).toMatchObject({ elements: [element], familles: { k5: { sourceIndisponible: false } } });
+      const element = (await a.get(`/projects/${pa}/portfolio/validations`)).body.elements[0];
+      expect((await a.post(`/projects/${pa}/portfolio/versions`).send({ demande: randomUUID(), parent: null, sources: [element.ref] })).status).toBe(201);
+      expect((await a.get(`/projects/${pa}/portfolio/versions/1`)).body).toMatchObject({ elements: [element], familles: { k5: { sourceIndisponible: false } } });
       // Détail administrateur avec accès au projet (support) : rapport et texte servis tant que la source est disponible.
       const adminId = String((await session.get("/auth/me")).body.id);
       expect((await a.post(`/projects/${pa}/support-grants`).send({ adminId, hours: 1, purpose: "Examen de la transmission" })).status).toBe(201);
@@ -479,11 +481,16 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect(k5.status).toBe(409);
       expect(await recevoir(pa, auteur)).toEqual([]);
       expect(await recevoir(pa, auteur, true)).toEqual([]);
-      expect((await a.get(`${portfolio}/validations`)).body.elements).toEqual([]);
-      expect((await a.get(`${portfolio}/versions/1`)).body).toMatchObject({ elements: [], familles: { k5: { qualifiee: true, sourceIndisponible: true } } });
+      expect((await a.get(`/projects/${pa}/portfolio/validations`)).body.elements).toEqual([]);
+      expect((await a.get(`/projects/${pa}/portfolio/versions/1`)).body).toMatchObject({ elements: [], familles: { k5: { qualifiee: true, sourceIndisponible: true } } });
       const admin = (await session.get(`/studio06/api/decisions/${t.body.id}`)).body;
       expect(admin).toMatchObject({ sourcesIndisponibles: [V], publication: null });
       expect(JSON.stringify(admin)).not.toContain("Conclusion de recette.");
+      // Une transmission dont une source n'est plus disponible ne s'approuve plus ; le retrait reste permis.
+      const approbation = await session.post(`/studio06/api/decisions/${enAttente.body.id}`).send({ etat: "approuvee", motif: "Recette" });
+      expect([approbation.status, approbation.body.error, approbation.body.sources]).toEqual([422, "source_reference_unavailable", [{ id: V, motif: "version_retiree", usage: null }]]);
+      expect((await pool.query("SELECT etat FROM studio06_decisions_k5 WHERE id = $1", [enAttente.body.id])).rows).toEqual([{ etat: "non-validee" }]);
+      expect((await session.post(`/studio06/api/decisions/${enAttente.body.id}`).send({ etat: "retiree", motif: "Source retirée" })).body.etat).toBe("retiree");
     } finally {
       // Comme la suite des études : les comptes emportent études, sources scellées et publications, puis le registre.
       await resetTestDatabase(pool, ["users", "sessions", "projects"]);

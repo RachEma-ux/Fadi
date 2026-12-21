@@ -166,7 +166,7 @@ async function intercepter(context, appels, etat) {
         // Comme le serveur réel pour un administrateur qui ne lit pas le projet (revue D #881, P1) : conclusions réduites à
         // leurs références et empreintes, sans texte, et aucun rapport.
         conclusions: d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte })),
-        publication: null });
+        publication: null, sourcesIndisponibles: etat.sourcesIndisponibles ?? [] });
     }
     return json({ error: "not_found" }, 404);
   });
@@ -308,8 +308,18 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(await admin.locator('[data-admin-t06-filtre="non-validee"]').getAttribute("aria-pressed"), "true");
   assert.equal(appels.filter((a) => a.pathname === "/studio06/api/decisions").at(-1).search, "?etat=non-validee");
   await admin.locator('[data-admin-t06-ligne="1"]').waitFor();
+  // Seconde lecture #881 (P2-2) : une source indisponible suspend la transmission ; Approuver est désactivé, Retirer reste.
+  etat.sourcesIndisponibles = ["geodata-version-retiree"];
+  await admin.locator('[data-admin-t06-ouvrir="1"]').click();
+  await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-source-indisponible]').waitFor();
+  assert.ok(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-approuver]').isDisabled(), "Approuver est désactivé quand une source manque.");
+  assert.ok(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-retirer]').isEnabled(), "Retirer reste permis.");
+  etat.sourcesIndisponibles = [];
+  await page.reload();
+  await admin.locator('[data-admin-t06-ligne="1"]').waitFor();
   await admin.locator('[data-admin-t06-ouvrir="1"]').click();
   const detail = admin.locator('[data-admin-t06-detail="1"]');
+  await detail.locator("[data-admin-t06-approuver]:not([disabled])").waitFor();
   await detail.getByText(T.reference(11), { exact: true }).waitFor();
   await detail.getByText(EMPREINTE, { exact: true }).waitFor();
   await detail.getByText("c".repeat(64), { exact: true }).waitFor();

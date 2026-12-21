@@ -108,13 +108,15 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   if (lecture.etat === "attente") return null;
   if (lecture.etat === "erreur") return <section className="panel admin-t06-detail"><p role="alert">{M.impossible}</p></section>;
   const d = lecture.donnees;
+  // Seconde lecture #881 : une source indisponible suspend la transmission, qui ne s'approuve plus (422 côté serveur).
+  const suspendue = (d.sourcesIndisponibles?.length ?? 0) > 0;
   return (
     <section className="panel admin-t06-detail" aria-labelledby="admin-t06-detail" data-admin-t06-detail={d.id} data-etat={d.etat}>
       <h2 id="admin-t06-detail" translate="no">{gabarit(T.demande, d.id)}</h2>
       <p className="admin-t06-ligne"><Pastille etat={d.etat} /><small translate="no">{gabarit(T.proposee, dateDuJour(d.creeLe))}</small>
         {d.decideLe && <small translate="no">{gabarit(T.decidee, dateDuJour(d.decideLe))}</small>}</p>
       {d.motif && <p><span>{M.motifEnregistre}</span>{" "}<span translate="no">{d.motif}</span></p>}
-      {(d.sourcesIndisponibles?.length ?? 0) > 0 && <p role="alert" data-admin-t06-source-indisponible>{M.sourceIndisponible}</p>}
+      {suspendue && <p role="alert" id="admin-t06-source-indisponible" data-admin-t06-source-indisponible>{M.sourceIndisponible}</p>}
       <dl className="admin-t06-definitions">
         <dt>{M.references}</dt>
         {d.etudes.map((e) => (
@@ -135,7 +137,8 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
           </label>
           <div className="admin-t06-actions">
             {d.etat === "non-validee" && (
-              <button type="button" className="button-primary" disabled={occupe} onClick={() => void decider("approuvee")} data-admin-t06-approuver>
+              <button type="button" className="button-primary" disabled={occupe || suspendue}
+                aria-describedby={suspendue ? "admin-t06-source-indisponible" : undefined} onClick={() => void decider("approuvee")} data-admin-t06-approuver>
                 <Icon name="circle-check" size={18} />{M.approuver}
               </button>
             )}
