@@ -144,3 +144,34 @@ Numérotation commune aux branches de B8 : §6 = B8.1 (GeoData), §7 = B8.2c à 
   liaisons, indisponibilités, appuis, faces avec leurs bornes), et le fil principal reconstruirait les fonctions sans
   rien recalculer. 
 
+## 11. B8.2f — Publication : actualité des publications Studio (mesure)
+
+Numérotation commune aux branches de B8 : §6 = B8.1, §7 = B8.2c à B8.2e, §8 = B8.3, §9 = B8.2a et B8.2b, §10 = B8.4,
+§11 = B8.2f. Cette branche est empilée sur B8.4 (§10), pour une seule PR « constats Compute ». Visa du coordinateur le 21.12.2026 : la mesure d'abord ;
+une clé de calcul (manifeste + têtes, invalidée par la révision, jamais par une durée) seulement après visa sur les
+chiffres.
+
+- **Ce qui est calculé** : à chaque lecture, `views()` (`apps/api/src/lib/studio-publications.ts`) compare le manifeste
+  figé de chaque dossier aux têtes des variantes et aux noms courants. La liste lit seulement le cache des documents
+  régénérés (`regenerationCache`) ; la lecture d'un dossier régénère SVG, DXF, IFC et feuille PDF (contrôle exact).
+- **Banc** [`scripts/bench/studio-publications-actualite.banc.ts`](../../../../scripts/bench/studio-publications-actualite.banc.ts)
+  (routeur Express réel, base simulée de Studio, hors de `npm test`, configuration `vitest-banc-api.config.mts`) :
+  une variante de 50 ou 500 boîtes, des dossiers alternés « complet » et « dessin 2D », 21 lectures par point. Rapport
+  [`b82f-banc-publications.json`](b82f-banc-publications.json). La base simulée ne mesure aucune entrée-sortie
+  PostgreSQL, mais elle ajoute ses propres copies de lignes.
+
+| Dossiers | Objets | Liste, p95 | Lecture d'un dossier complet, p95 |
+|---:|---:|---:|---:|
+| 10 | 50 | 3,0 ms | 5,6 ms |
+| 100 | 50 | 9,1 ms | 6,4 ms |
+| 500 | 50 | 39,8 ms | 10,5 ms |
+| 10 | 500 | 2,3 ms | 28,0 ms |
+| 100 | 500 | 11,6 ms | 27,2 ms |
+| 500 | 500 | 57,1 ms | 35,8 ms |
+
+- **Lecture** : la lecture exacte, la plus coûteuse par dossier, reste sous 36 ms à 500 boîtes. La liste croît avec le
+  nombre de dossiers de l'étude et ne passe le seuil de 50 ms qu'à 500 dossiers d'une variante de 500 objets. Elle ne
+  régénère rien : son coût est celui des vues ligne par ligne (validation et JSON canonique des manifestes), et une clé
+  « manifeste + têtes » n'économiserait que la comparaison, pas la relecture des lignes.
+- **Proposition** : constat seul, sans cache. Si une étude réelle approche quelques centaines de dossiers, la pagination
+  de la liste serait la correction adaptée, pas une clé de calcul. Décision du coordinateur attendue.
