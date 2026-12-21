@@ -4,6 +4,11 @@ import type { Id } from "./geometrie-libre.js";
 import {
   type EntiteIfcStep, type FichierStep, enumDe, lireStep, nombreDe, refDe, refsDe, texteDe,
 } from "./ifc-step.js";
+import {
+  creerLecteurAgregationEtage, type DemandeAgregationEtageIfc, type ResultatAgregationEtageIfc,
+} from "./lecture-agregation-etage-ifc.js";
+
+export type { DemandeAgregationEtageIfc, ResultatAgregationEtageIfc } from "./lecture-agregation-etage-ifc.js";
 
 export interface DemandeQualificationIfc {
   readonly occurrenceId: Id;
@@ -133,6 +138,7 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
   const step = indexerStep(contenu);
   let metresValides: boolean | undefined;
   let objetsRelus: Map<string, ObjetIfcQualificationRelu | null> | undefined;
+  let lireAgregat: ReturnType<typeof creerLecteurAgregationEtage> | undefined;
 
   function resoudre(demande: DemandeQualificationIfc): ResolutionIfc {
     const { occurrenceId, globalId, classe, niveau } = demande;
@@ -196,5 +202,15 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
     return { ...identite, corps };
   }
 
-  return { lireIdentite, lire };
+  /** Relit l’agrégation d’un IfcSpace sans consulter le corps géométrique. */
+  function lireAgregationEtage(demande: DemandeAgregationEtageIfc): ResultatAgregationEtageIfc {
+    lireAgregat ??= creerLecteurAgregationEtage(
+      contenu,
+      step?.fichier ?? null,
+      () => step !== null && (metresValides ??= metreDeclare(step.fichier)),
+    );
+    return lireAgregat(demande);
+  }
+
+  return { lireIdentite, lire, lireAgregationEtage };
 }
