@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ValidationsPortfolio, VuePortfolio } from "@parcours/domain-model";
 import { db } from "../db/client.js";
 import { lockAccessRows } from "../lib/access-locks.js";
+import { autoritePortfolioStudio06 } from "../lib/autorite-portfolio-studio06.js";
 import { estReferenceProtegee, loadProjectAccess, projectAccessRefusal, type AccessibleProject, type ProjectNeed } from "../lib/owned-project.js";
 import {
   enregistrerVersionPortfolio, etatDesFamillesPortfolio, lireVersionPortfolio, MAX_ENTREES_PORTFOLIO,
@@ -45,7 +46,7 @@ const lecture = (req: Request, f: (tx: Tx, projet: AccessibleProject) => Promise
   return "statut" in droits ? droits : f(tx, droits);
 }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
-/** L'autorité est injectée seulement depuis le serveur. Le montage produit reste sans autorité qualifiée. */
+/** L'autorité est injectée seulement depuis le serveur. Le montage produit qualifie la famille K5 de Studio 06 (L08c). */
 export function creerPortfolioRouter(autorite: AutoritePortfolio | null) {
   const router = Router({ mergeParams: true });
   router.use((_req, res, next) => {
@@ -105,4 +106,4 @@ export function creerPortfolioRouter(autorite: AutoritePortfolio | null) {
   return router;
 }
 
-export const portfolioRouter = creerPortfolioRouter(null);
+export const portfolioRouter = creerPortfolioRouter(autoritePortfolioStudio06);

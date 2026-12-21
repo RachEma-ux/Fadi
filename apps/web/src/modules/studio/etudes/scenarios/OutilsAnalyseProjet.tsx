@@ -4,7 +4,7 @@ import { adresseAnalyse } from "../../analyse-sites/navigation";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   nouvelleSaisieEconomique, ScenarioEconomique, type SaisieEconomique,
-} from "../economie/AnalyseEconomique";
+} from "../economie/ScenarioEconomique";
 import { ComparaisonScenarios } from "./ComparaisonScenarios";
 import { scenarioVide, type SaisieExploratoire } from "./comparaison-scenarios";
 import { useLecturesAnalyseProjet, type LectureProjet, type ResumeSite } from "./lectures-projet";

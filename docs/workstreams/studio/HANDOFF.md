@@ -1,5 +1,48 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c intégré, ECO-L09 complété
+
+Branche `claude/project-thread-3as8t1`. ECO-L08c (session serveur) appliqué et intégré, relecture serveur traitée (P1-1 DB-3 Portfolio, P2-2 motif par familles). Recette transversale : volet « publier puis modifier » ; matrice ECO-A18 et A19 « Vérifié ». Studio 06 est complet sur la pile ; la PR attend le signal du fil « Relancer les travaux de Fadi ». Condition d'ordre : à l'intégration de Studio 05 (ASP-L14d), monter une autorité Portfolio composite 05 + 06 avec sa recette DB-3. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L08d
+
+Branche `claude/project-thread-3as8t1`. ECO-L08d livré (rattachement d'une étude à un projet dans Cadrer). Suivant : appliquer ECO-L08c (Publier, Transmettre, page admin) de la session serveur et harmoniser `cadre-etude.ts`, puis le volet « publier puis modifier » de la recette transversale et la matrice (A18, A19).
+
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L09
+
+Branche `claude/project-thread-3as8t1`. ECO-L09 livré (recette transversale et matrice d'acceptation). Reste : ECO-L08c et L08d (interface de publication et de transmission, session serveur), puis volet « publier puis modifier » de la recette transversale et mise à jour de la matrice (A17 exports, A18, A19). Voir la [matrice](../../../Studio/06%20Analyse%20economique/ECO-L09-matrice-acceptation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 14:40) — Studio 06 ECO-L04
+
+Branche `claude/project-thread-3as8t1`. ECO-L04 livré (L04a modèle, L04b refus API, L04c interface ; quantités ressaisies, raccordement K2 réservé au maître d'ouvrage). ECO-L08a (modèle de publication) appliqué ; ECO-L08b (persistance, migration 0113) livré par une session serveur ; reste ECO-L08c (interface, maquette d'abord) puis ECO-L09. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 01:50) — Studio 06 ECO-L05
+
+Branche `claude/project-thread-3as8t1`. ECO-L05 livré (diagnostic territorial et demande potentielle, sans migration). Reste : ECO-L04 et ECO-L08 après fusion de la voie D (contrats K2 et K5), puis ECO-L09 (recette transversale). Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 01:20) — Studio 06 ECO-L07
+
+Branche `claude/project-thread-3as8t1`. ECO-L07 livré (échéancier des postes, flux par période et VAN / TRI enregistrés ; bloc de session retiré de la page Studio 06, conservé pour S03). Prochains lots : ECO-L05 (diagnostic et demande, éventuellement confié à un agent externe), ECO-L04 et ECO-L08 après fusion de la voie D, ECO-L09. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 00:45) — Studio 06 ECO-L06
+
+Branche `claude/project-thread-3as8t1`. ECO-L06 livré (onglet Comparer : comparaison de deux scénarios, écarts attribués, plages de sensibilité justifiées enregistrées dans le document de l'étude, sans migration). Prochains lots : ECO-L07 (flux et calendriers), puis ECO-L05 ; ECO-L04 et ECO-L08 attendent la fusion de la voie D (contrats K2 et K5). Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 00:13) — Studio 06 ECO-L03
+
+Branche `claude/project-thread-3as8t1`. ECO-L03 livré (scénarios et estimation initiale dans l'onglet Analyser, enregistrés avec l'étude, sans migration). Prochain lot : ECO-L04 (métrés, prix et couverture des postes ; dépend du contrat K2 des métrés F11), plan visé et maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-20 (heure suisse 23:50) — Studio 06 ECO-L02
+
+Branche `claude/project-thread-3as8t1`. ECO-L02 livré (migration 0104, sources scellées, droits relus, onglet Données). Prochain lot : ECO-L03 (scénarios, programme et postes de coût), maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-20 (heure suisse 23:35) — Studio 06 ECO-L01
+
+Branche `claude/project-thread-3as8t1`. ECO-L01 livré (migration 0103, `/studio06/api/etudes`, onglet Cadrer). Prochain lot : ECO-L02 (sources et qualification : façades G23/G24, levée du refus `source_not_connected`), plan visé et maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-20 (heure suisse 22:55) — Studio 06 ECO-L00
+
+Branche `claude/project-thread-3as8t1` (pile : `claude/project-thread-1sgn9b-s02` puis ce lot). Reprendre par le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md) : prochain lot ECO-L01 (étude autonome enregistrée, migration 0103), après visa de la maquette de l'onglet Cadrer.
 ## Checkpoint 2026-12-20 (heure suisse 23:05) — A15.2 : REVUE-G1-03 régénérée pour `studio_emprises`
 
 PR #850 (voie A), branche `claude/project-thread-jhk8tw-a15`.
