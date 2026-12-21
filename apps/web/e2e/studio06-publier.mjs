@@ -64,6 +64,9 @@ function etatInitial() {
     etudes: [
       { id: "1", etude: documentEtude("Comparer deux programmes rattachés", { type: "projet", projectId: PROJET.id }, ["A", "B"]), projet: PROJET },
       { id: "2", etude: documentEtude("Étude autonome de recette", { type: "autonome" }, ["A"]), projet: null },
+      // Revue D #881 (2e lecture) : étude rattachée en révision 2, dont l'historique est lu lentement à l'ouverture.
+      { id: "3", tete: 2, etude: { ...documentEtude("Étude rattachée en deux révisions", { type: "projet", projectId: PROJET.id }, ["A"]),
+        scenarios: [{ ...scenario("A"), nom: "Nord" }] }, projet: PROJET },
     ],
     // Une publication antérieure de l'étude 1, dépassée par une révision postérieure (scénario B modifié depuis).
     publications: [{ id: "7", etude: "1", revision: 1, corps: null, situation: { etat: "revision-posterieure", scenariosModifies: ["B"], scenariosRetires: [] } }],
@@ -94,14 +97,22 @@ async function intercepter(context, appels, etat) {
     if (pathname === "/health") return json({ ok: true });
     if (pathname === "/studio06/api/etudes/donnees-retenues") return json({ donnees: [] });
     if (pathname === "/studio06/api/etudes" && methode === "GET") {
-      return json({ etudes: etat.etudes.map((e) => ({ id: e.id, revision: 1, question: e.etude.question, enregistre_le: "2026-12-20T21:30:00Z" })) });
+      return json({ etudes: etat.etudes.map((e) => ({ id: e.id, revision: e.tete ?? 1, question: e.etude.question, enregistre_le: "2026-12-20T21:30:00Z" })) });
     }
     let m = /^\/studio06\/api\/etudes\/(\d+)$/.exec(pathname);
     if (m && methode === "GET") {
       const e = etat.etudes.find((x) => x.id === m[1]);
       if (!e) return json({ error: "not_found" }, 404);
-      return json({ id: e.id, revision: 1, tete: 1, enregistreLe: "2026-12-20T21:30:00Z", etude: e.etude, projet: e.projet,
-        revisions: [{ revision: 1, enregistre_le: "2026-12-20T21:30:00Z" }], sources: [] });
+      const tete = e.tete ?? 1;
+      return json({ id: e.id, revision: tete, tete, enregistreLe: "2026-12-20T21:30:00Z", etude: e.etude, projet: e.projet,
+        revisions: Array.from({ length: tete }, (_, i) => ({ revision: tete - i, enregistre_le: "2026-12-20T21:30:00Z" })), sources: [] });
+    }
+    m = /^\/studio06\/api\/etudes\/(\d+)\/versions\/(\d+)$/.exec(pathname);
+    if (m && methode === "GET") {
+      // Historique lu lentement : la page reste en transition pendant ce délai.
+      await new Promise((r) => setTimeout(r, 2500));
+      const e = etat.etudes.find((x) => x.id === m[1]);
+      return e ? json({ id: e.id, revision: Number(m[2]), etude: e.etude }) : json({ error: "not_found" }, 404);
     }
     m = /^\/studio06\/api\/etudes\/(\d+)\/publications$/.exec(pathname);
     if (m && methode === "GET") {
@@ -269,6 +280,20 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(appels.filter((a) => a.methode === "POST" && /\/transmissions$/.test(a.pathname)).length, 1);
   await capturer(page, `l08c-autonome-${langue}-${largeur}`);
   assert.deepEqual(appels.filter((a) => /^\/projects(?:\/|$)/.test(a.pathname)), [], "Aucun projet n'est lu par l'onglet Publier.");
+
+  // Revue D #881 (2e lecture) : pendant l'ouverture d'une autre étude, le formulaire ne mêle jamais l'étude précédente et
+  // les scénarios de la suivante, et la soumission attend la fin de la transition.
+  await panneau.locator("[data-studio-publication-retour]").click();
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await page.locator('[data-studio-etude-economique="3"]').getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await page.getByRole("tab", { name: T.publier, exact: true }).click();
+  const transition = panneau.locator("[data-studio-publier-formulaire]");
+  assert.equal(await transition.locator("[data-studio-publier-envoyer]").isDisabled(), true);
+  assert.equal(await transition.locator("[data-studio-publier-revision]").innerText(), T.revision(1));
+  assert.deepEqual(await transition.locator("[data-studio-publier-scenarios] label").allInnerTexts(), ["A"]);
+  await transition.locator("[data-studio-publier-revision]").filter({ hasText: T.revision(2) }).waitFor();
+  assert.deepEqual(await transition.locator("[data-studio-publier-scenarios] label").allInnerTexts(), ["Nord"]);
+  assert.equal(await transition.locator("[data-studio-publier-envoyer]").isDisabled(), false);
 
   // Administration : sans double authentification, la page renvoie vers Mon compte.
   etat.mfa = true;

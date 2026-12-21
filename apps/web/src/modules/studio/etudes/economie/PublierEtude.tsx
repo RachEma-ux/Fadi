@@ -40,8 +40,10 @@ function PastilleSituation({ situation, scenarios }: { situation: Situation | nu
   );
 }
 
-function FormulairePublication({ ouverte, scenarios, modifies, publiee }: {
-  ouverte: EtudeOuverte; scenarios: readonly ScenarioNomme[]; modifies: boolean; publiee: () => void;
+function FormulairePublication({ ouverte, scenarios, modifies, transition, publiee }: {
+  ouverte: EtudeOuverte; scenarios: readonly ScenarioNomme[]; modifies: boolean;
+  /** Ouverture ou enregistrement d'une étude en cours : la soumission attend que l'identité et ses scénarios soient lus. */
+  transition: boolean; publiee: () => void;
 }) {
   const [retenus, setRetenus] = useState<ReadonlySet<string>>(() => new Set(scenarios.map((s) => s.id)));
   const [comparaison, setComparaison] = useState("");
@@ -122,7 +124,7 @@ function FormulairePublication({ ouverte, scenarios, modifies, publiee }: {
         </fieldset>
       </div>
       <div className="studio-economie-actions">
-        <button type="button" className="studio-bouton-principal" disabled={occupe || scenarios.length === 0} onClick={() => void publier()} data-studio-publier-envoyer>
+        <button type="button" className="studio-bouton-principal" disabled={occupe || transition || scenarios.length === 0} onClick={() => void publier()} data-studio-publier-envoyer>
           <IconeAnalyse nom="file-check" taille={18} />{M.publier}
         </button>
       </div>
@@ -274,13 +276,15 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
  * `enregistres` : scénarios de la révision enregistrée, seuls proposés au formulaire, car la publication fige cette
  * révision (revue D #881) ; `scenarios` : état courant, pour nommer ce qui a changé depuis une publication.
  */
-export function PublierEtude({ ouverte, scenarios, enregistres }: {
-  ouverte: EtudeOuverte | null; scenarios: readonly ScenarioNomme[]; enregistres: readonly ScenarioNomme[];
+export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false }: {
+  ouverte: EtudeOuverte | null; scenarios: readonly ScenarioNomme[]; enregistres: readonly ScenarioNomme[]; occupe?: boolean;
 }) {
   const [publications, setPublications] = useState<PublicationListee[] | "erreur" | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
   const id = ouverte?.id ?? null;
+  // Revue C #881 : une nouvelle révision de la même étude relit la liste (situation « à jour » ou « postérieure »).
+  const revision = ouverte?.revision ?? null;
   const relire = useCallback(() => setGeneration((g) => g + 1), []);
 
   useEffect(() => {
@@ -290,14 +294,14 @@ export function PublierEtude({ ouverte, scenarios, enregistres }: {
     void apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(id)}/publications`, { cache: "no-store", signal: c.signal })
       .then((r) => { if (!c.signal.aborted) setPublications(lirePublications(r)); }, () => { if (!c.signal.aborted) setPublications("erreur"); });
     return () => c.abort();
-  }, [id, generation]);
+  }, [id, revision, generation]);
 
   if (!ouverte) return <section className="studio-economie-bloc" data-studio-publier-sans-etude><p role="status">{M.sansEtude}</p></section>;
   if (detail !== null) return <DetailPublication ouverte={ouverte} id={detail} scenarios={scenarios} retour={() => { setDetail(null); relire(); }} />;
   return (
     <div className="studio-economie-grille-publier">
       <FormulairePublication key={`${ouverte.id}-${ouverte.revision}`} ouverte={ouverte} scenarios={enregistres}
-        modifies={scenarios !== enregistres && JSON.stringify(scenarios) !== JSON.stringify(enregistres)} publiee={relire} />
+        modifies={scenarios !== enregistres && JSON.stringify(scenarios) !== JSON.stringify(enregistres)} transition={occupe} publiee={relire} />
       <ListePublications publications={publications} scenarios={scenarios} ouvrir={setDetail} />
     </div>
   );

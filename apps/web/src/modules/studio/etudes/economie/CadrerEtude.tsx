@@ -259,6 +259,9 @@ export function useEtudeEconomique() {
     setOccupe(true);
     try {
       const { ouverte: o, etude, sources: lues } = lireOuverte(await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(id)}`, { cache: "no-store", signal: c.signal }));
+      // Revue D #881 (2e lecture) : tout est lu avant d'appliquer, puis l'identité de l'étude et ses scénarios
+      // changent ensemble ; aucun rendu ne mêle l'étude précédente et les scénarios de la suivante.
+      const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
       setSaisie(saisieDeDocument(etude, LANGUE));
       setSources(lues);
@@ -266,8 +269,7 @@ export function useEtudeEconomique() {
       setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
-      setProjetEnregistre(await lireProjetEnregistre(o, c.signal));
-      if (c.signal.aborted) return;
+      setProjetEnregistre(projet);
       setChoix({ etat: "ferme" });
       setRefusProjet(false);
       setOuverte(o);
@@ -319,6 +321,7 @@ export function useEtudeEconomique() {
         method: ouverte ? "PUT" : "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" }, signal: c.signal,
       });
       const { ouverte: o, etude, sources: lues } = lireOuverte(await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(r.id)}`, { cache: "no-store", signal: c.signal }));
+      const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
       setOuverte(o);
       setSaisie(saisieDeDocument(etude, LANGUE));
@@ -327,8 +330,7 @@ export function useEtudeEconomique() {
       setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
-      setProjetEnregistre(await lireProjetEnregistre(o, c.signal));
-      if (c.signal.aborted) return;
+      setProjetEnregistre(projet);
       setChoix({ etat: "ferme" });
       setRefusProjet(false);
       setAvis({ ton: "info", texte: M.enregistre });
