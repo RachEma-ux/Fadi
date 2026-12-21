@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { type StudioPolitiqueTransfert } from "@parcours/atelier-model/studio-agents";
 import { dansPorteeJeton } from "@parcours/sandbox-planche-model";
@@ -12,6 +12,7 @@ import {
   ASSISTANT_AUTORISATION_MS, ASSISTANT_PORTS, assistantAutoriser, assistantDemande, assistantDisponible, assistantEmpreinte,
   assistantReglagesSchema, attendreAssistant, examinerAssistant, lierAssistant, lireSortieAssistant, nouvelApercuAssistant, type PortAssistant,
 } from "../lib/sandbox-assistant.js";
+import { corpsQuotaAssistant, quotaAssistant, type DepassementAssistant, type QuotaDeps } from "../lib/sandbox-assistant-quota.js";
 import { bancAssistant, fixerPolitiqueProjetAssistant, lirePolitiqueProjetAssistant, type BancAssistant } from "../lib/sandbox-assistant-stockage.js";
 
 export const sandboxAssistantProjetRouter = Router({ mergeParams: true });
@@ -35,7 +36,10 @@ type Deps = {
   politique: () => StudioPolitiqueTransfert;
   // Traverse le validateur et la file existante. N'expose jamais /accepter et ne calcule aucune commande en direct.
   proposer: (compte: string, planche: string, incarnation: string, port: Readonly<PortAssistant>, lot: unknown) => Promise<boolean>;
+  // F23.6-Q : quota par compte des générations (variables d'environnement ; absent : assistant fermé).
+  quota: QuotaDeps;
 };
+const refusQuota = (res: Response, d: DepassementAssistant) => { res.setHeader("Retry-After", String(d.reessayerDansS)); res.status(429).json(corpsQuotaAssistant(d)); };
 const empreinteSession = (req: Request) => req.sessionToken ? assistantEmpreinte(req.sessionToken) : null;
 
 async function proposerParLaFile(compte: string, planche: string, incarnation: string, port: Readonly<PortAssistant>, lot: unknown): Promise<boolean> {
@@ -74,7 +78,7 @@ export function creerSandboxAssistantRouter(d: Deps) {
   router.get("/etat", async (req, res) => {
     const p = d.politique();
     res.json({
-      configure: assistantDisponible(await d.banc.lire(), d.ports, p) !== null,
+      configure: assistantDisponible(await d.banc.lire(), d.ports, p) !== null && d.quota.regle() !== null,
       administration: platformRefusal(req.user, "admin", adminEnabled()) === null,
     });
   });
@@ -87,6 +91,7 @@ export function creerSandboxAssistantRouter(d: Deps) {
     if (s.projet.interdit) { res.status(422).json({ error: "assistant_projet_interdit" }); return; }
     const service = assistantDisponible(s.reglages, d.ports, p);
     if (!service) { res.status(422).json({ error: "assistant_non_configure" }); return; }
+    if (!d.quota.regle()) { res.status(422).json({ error: "assistant_quota_non_configure" }); return; }
     // On vérifie qu'un accord pourrait être recevable. Il n'est ni supposé ni enregistré lors de l'aperçu.
     if (!examinerAssistant(p, service, s.projet, demande, true)) { res.status(422).json({ error: "assistant_transfert_refuse" }); return; }
     const apercu = nouvelApercuAssistant(), expireLe = new Date(Date.now() + ASSISTANT_AUTORISATION_MS);
@@ -106,6 +111,12 @@ export function creerSandboxAssistantRouter(d: Deps) {
     const r = assistantAutoriser.safeParse(req.body), session = empreinteSession(req);
     if (!r.success || !session) { res.status(400).json({ error: "invalid_input" }); return; }
     const { apercu, accord, ...demande } = r.data, compte = req.user!.id;
+    // Quota (F23.6-Q) : fermé sans règle ; un compte au-delà de sa limite est refusé avant de consommer l'aperçu.
+    const regle = d.quota.regle();
+    if (!regle) { res.status(422).json({ error: "assistant_quota_non_configure" }); return; }
+    const contexte = { compte, projet: demande.projet, planche: demande.planche, ip: clientIp(req) };
+    const avant = await d.quota.controler({ ...contexte, service: null }, regle, false);
+    if (avant) { refusQuota(res, avant); return; }
     const engagement = await d.banc.prendre(assistantEmpreinte(apercu), compte, session);
     if (!engagement) { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
     // 1. Décision sous verrou (projet, droits, Planche, réglages, engagement), transaction aussitôt validée. Aucun appel
@@ -113,10 +124,15 @@ export function creerSandboxAssistantRouter(d: Deps) {
     const decide = await d.banc.verifier(compte, demande.projet, demande, async s => {
       const p = d.politique(), service = assistantDisponible(s.reglages, d.ports, p);
       if (!service || !examinerAssistant(p, service, s.projet, demande, accord) || lierAssistant(demande, service, s.projet, p, apercu) !== engagement)
-        return null;
-      return { service, projet: s.projet };
+        return { sorte: "refus" } as const;
+      // Réservation du quota (F23.6-Q) sous ce verrou, juste avant l'appel : la génération compte dès qu'elle est
+      // décidée. Le contrôle prend son propre verrou consultatif par compte, dans une transaction courte.
+      const depasse = await d.quota.controler({ ...contexte, service: service.port.autorite.id }, regle, true);
+      if (depasse) return { sorte: "quota", depasse } as const;
+      return { sorte: "decide", service, projet: s.projet } as const;
     });
-    if (!decide) { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
+    if (!decide || decide.sorte === "refus") { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
+    if (decide.sorte === "quota") { refusQuota(res, decide.depasse); return; }
     const { service } = decide;
     // 2. Appel du port, hors transaction.
     let sortie: ReturnType<typeof lireSortieAssistant>;
@@ -149,5 +165,5 @@ export function creerSandboxAssistantRouter(d: Deps) {
   return router;
 }
 export const sandboxAssistantRouter = creerSandboxAssistantRouter({
-  banc: bancAssistant, ports: ASSISTANT_PORTS, politique: politiqueTransfert, proposer: proposerParLaFile,
+  banc: bancAssistant, ports: ASSISTANT_PORTS, politique: politiqueTransfert, proposer: proposerParLaFile, quota: quotaAssistant,
 });

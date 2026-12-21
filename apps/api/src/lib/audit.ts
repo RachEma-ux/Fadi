@@ -159,7 +159,11 @@ export type AuditAction =
   // Assistant intégré de la Planche (F23.6, suivi de #877) : réglages de la plateforme (cible = réglages) et interdiction
   // par projet (cible = projet) ; avant et après, jamais de texte de demande.
   | "sandbox.assistant.settings_changed"
-  | "sandbox.assistant.project_policy_changed";
+  | "sandbox.assistant.project_policy_changed"
+  // Assistant intégré de la Planche (F23.6-Q) : acteur = le compte, cible = le projet ; métadonnées = Planche, service,
+  // limite et fenêtre du quota — jamais de texte envoyé ni de sortie.
+  | "account.assistant.generation"
+  | "account.assistant.quota_exceeded";
 
 export interface AuditEntry {
   actorId: string | null;

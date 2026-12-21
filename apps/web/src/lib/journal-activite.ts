@@ -128,6 +128,8 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "project.ownership.transferred": "Propriété du projet transférée",
   "comment.audience_changed": "Audience d’un fil changée",
   "mail.quota_exceeded": "Courriel écarté (quota atteint)",
+  "account.assistant.generation": "Génération de l’assistant intégré (service externe)",
+  "account.assistant.quota_exceeded": "Génération de l’assistant refusée (quota atteint)",
   "organization.created": "Organisation créée",
   "organization.updated": "Fiche d’organisation modifiée",
   "organization.status_changed": "Statut de l’organisation changé",
@@ -259,6 +261,7 @@ export const DETAIL_LABEL: Readonly<Record<string, string>> = {
   wasActive: "déjà active", link: "liaison",
   selfControl: "auto-contrôle", revisionsAuteur: "révisions produites par l’approbateur", soumisParLui: "soumis par l’approbateur",
   type: "type", mode: "mode d’accès", actif: "actif", revision: "révision", nature: "nature du secret", resultat: "résultat de l’essai",
+  planche: "planche de l’assistant", service: "service de l’assistant", limite: "limite du quota", fenetreMinutes: "fenêtre du quota (minutes)",
 };
 
 export const SUBJECT_LABEL: Readonly<Record<string, string>> = {
