@@ -17,6 +17,10 @@ Mis à jour : 2026-12-21 (UTC).
 - Rejouer T07 depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs` ; T04 = suite DB-3 `apps/api/src/routes/geodata-diagrammes-exports.test.ts` (scénarios dans `geodata-diagrammes-exports.scenarios.ts`), jouée par le job API DB-3 de la CI.
 - GDE-L05-R3 (relecture favorable, P2) : calcul hors transaction et débit par compte, purge des exports expirés, calques DXF uniques ; T04 complété, à jouer par l'intégration.
 - Prochaine action : gabarits L04 branchés sur `composerPlanDiagramme` quand L04 sera intégré. [Fiche](GDE-L05-EXPORTS.md)
+## Checkpoint GDE-L04b · repli SVG du fond 2D sans WebGL (21.12.2026)
+
+- Base GDE L04 `ae0d5613`, livré en patch, option A. Sans WebGL, `Dessin` rend `FondDiagrammeSvg` (lecture `GET /diagrammes/fond`) et ne charge jamais MapLibre ; raster, volume et relief sont déclarés « non évalués ». [Fiche](GDE-L04b-REPLI-SVG.md)
+- Prochaine action : jouer en intégration la suite DB-3 `geodata-diagrammes.test.ts` (scénario GDE-L04b) et la recette `geodata-gde-sans-webgl.mjs`, non jouées ici ; relever l'écart si la maquette L04 est retrouvée.
 
 ## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)
 
