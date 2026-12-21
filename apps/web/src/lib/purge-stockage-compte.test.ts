@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { maptilerKey, useMaptilerKey } from "./maptiler";
 import { PREFIXE_CLE_MAPTILER_CONSERVEE, PREFIXES_DONNEES_COMPTE, oublierStockageCompte, purgerStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
 
 function stockage(entrees: Record<string, string>) {
@@ -96,6 +97,16 @@ describe("Clé MapTiler conservée à la demande de l'utilisateur", () => {
     oublierStockageCompte("a");
     rendreCleMaptiler("a");
     expect(local.size).toBe(0);
+  });
+  it("clé remplacée sans conservation : elle vaut pour la session, et l'ancienne ne revient pas", () => {
+    vi.stubGlobal("localStorage", complet(local));
+    vi.stubGlobal("sessionStorage", complet(session));
+    useMaptilerKey("nouvelle-cle", false);
+    expect(maptilerKey()).toBe("nouvelle-cle");
+    expect(local.get(CLE)).toBeUndefined();
+    oublierStockageCompte("a");
+    rendreCleMaptiler("a");
+    expect(maptilerKey()).toBe("");
   });
   it("compte inconnu : la clé active est effacée, sans être mise de côté", () => {
     oublierStockageCompte(null);

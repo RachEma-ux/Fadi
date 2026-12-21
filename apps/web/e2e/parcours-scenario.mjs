@@ -1622,7 +1622,7 @@ await page.waitForSelector(".fadi-topbar-title h1");
 check("Paramètres · nom affiché « Roch Démo » → accueil « Bonjour Roch Démo, », avatar « RD », barre latérale au nom", (await page.locator(".fadi-topbar-title h1").textContent()).trim() === "Bonjour Roch Démo," && (await page.locator(".app-user .avatar").textContent()) === "RD" && (await page.locator(".app-user-name").textContent()).startsWith("Roch Démo"));
 await page.goto(`${BASE}/parametres`);
 await page.waitForSelector(".settings-page", { timeout: 30000 });
-// BD-1.7 : la clé de session de 6c a été oubliée avec la purge du 401 ; une clé est ressaisie pour éprouver « Oublier la clé ».
+// BD-1.7 : la clé de session de 6c a été effacée au 401 et la clé conservée retirée après son contrôle ; une clé est ressaisie pour éprouver « Oublier la clé ».
 check("Paramètres : adresse du compte, aucune clé MapTiler (clé de session effacée au 401, clé conservée retirée par la préparation de 6p)", (await page.locator(".settings-page").textContent()).includes(email) && (await page.locator(".settings-state").getAttribute("data-key-state")) === "absente");
 await page.fill("#settings-maptiler-key", "cle-de-test-scenario");
 await page.locator('.settings-form button:has-text("Utiliser cette clé")').click();
