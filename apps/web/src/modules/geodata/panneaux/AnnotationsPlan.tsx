@@ -12,12 +12,18 @@ type Point = [number,number];
 
 // Un retrait de preuve n'est pas une édition annulable. Ne jamais réinstaller
 // la mesure révoquée lors d'un retour arrière ou d'une copie du brouillon.
-export function revaliderAnnotations(h:Historique,carte:Etat["carte"],options:Option[]):Historique{
+export function revaliderAnnotations(h:Historique,carte:Etat["carte"],options:Option[],
+  demandees:readonly AnnotationPlan[]):Historique{
   if(h.present.carte!==carte)return h;
+  // Seules les preuves présentes au départ de cette requête sont concernées.
+  // Le même repère peut avoir changé de preuve dans une autre révision.
+  const relues=new Map(demandees.map(a=>[a.id,canonique([a.coucheId,a.repere.versionId,a.repere.preuve])]));
   const valides=new Set(options.map(o=>canonique([o.coucheId,o.versionId,o.preuve])));
   const verifier=(a:AnnotationPlan)=>{
     const {versionId,preuve}=a.repere;
-    if(!preuve||valides.has(canonique([a.coucheId,versionId,preuve])))return a;
+    if(!preuve)return a;
+    const cle=canonique([a.coucheId,versionId,preuve]);
+    if(relues.get(a.id)!==cle||valides.has(cle))return a;
     if(!carte.couches.some(k=>k.coucheId===a.coucheId&&k.versionId===versionId))return a;
     return {...a,repere:{...a.repere,preuve:null}};
   };
@@ -39,12 +45,9 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
   const [id,choisir]=useState<string>();
   const selection=useRef<SVGGElement>(null);
   const {carte,annotations=[]}=etat;
-  // Le changement d'onglet seul ne périme pas une réponse. Invalider dès
-  // que la lecture, la carte ou les preuves changent, et au démontage.
+  // Un changement d’onglet ou de preuve ne périme pas les autres repères.
   const requete=useRef(0);
-  const preuves=canonique(annotations.flatMap(({coucheId,repere:{versionId,preuve}})=>
-    preuve?[[coucheId,versionId,preuve]]:[]));
-  useLayoutEffect(()=>()=>{requete.current++;},[lu,lu?.zone.id,lu?.zone.revision,carte,preuves]);
+  useLayoutEffect(()=>()=>{requete.current++;},[lu,lu?.zone.id,lu?.zone.revision,carte]);
   useEffect(()=>{
     if(!actif||!lu)return;
     const numero=++requete.current;
@@ -54,7 +57,7 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
     const appliquer=(catalogue:Catalogue|null)=>{
       if(numero!==requete.current)return;
       recevoir({lu,catalogue});
-      actualiser(h=>revaliderAnnotations(h,carte,catalogue?.options??[]));
+      actualiser(h=>revaliderAnnotations(h,carte,catalogue?.options??[],annotations));
     };
     void appeler<Catalogue>("/diagrammes/reperes",{method:"POST",body})
       .then(appliquer,erreur=>{

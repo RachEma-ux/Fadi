@@ -136,12 +136,22 @@ try{
       assert.equal(versions.at(-1).annotations[0].repere.preuve,null);
     }
     if((lang==="fr"&&width===1280)||(lang==="en"&&width===390)){
-      for(const [status,remplacer] of [[404,false],[200,false],[404,true]]){
+      const legende=d.locator(".gd-reperes button");
+      for(const [status,remplacer,duo] of [
+        [404,false,false],[200,false,false],[404,true,false],
+        [404,true,true],[200,true,true],[404,false,true],[200,false,true],
+      ]){
         catalogue="complet";
         await btn("Calques","Layers").click();
         await btn("Annotations","Annotations").click();
         await choix.selectOption("2");
         await preuve.getByText(t("Mesuré","Measured"),{exact:true}).waitFor();
+        if(duo){
+          if(await marque.count()===1)await btn("Ajouter","Add").click();
+          else await legende.first().click();
+          await choix.selectOption("1");
+          await preuve.getByText(t("Estimé","Estimated"),{exact:true}).waitFor();
+        }
         await btn("Calques","Layers").click();
         const url="**/diagrammes/reperes";
         const attente=Promise.withResolvers();
@@ -153,26 +163,35 @@ try{
         await btn("Annotations","Annotations").click();
         const requete=await depart;
         assert.equal(requete.method(),"POST");
-        assert.deepEqual(requete.postDataJSON().references,[{coucheId,indicateurId:"i2",code:"t08"}]);
+        assert.deepEqual(requete.postDataJSON().references,
+          (duo?["i2","i1"]:["i2"]).map(indicateurId=>({coucheId,indicateurId,code:"t08"})));
         // Témoin inverse : une nouvelle référence rend le retrait précédent caduc.
         if(remplacer)await choix.selectOption("3");
+        if(duo)await legende.last().click(); // La légende présente le dernier repère ajouté en premier.
         await btn("Calques","Layers").click();
         const retour=page.waitForResponse(r=>r.request()===requete);
         attente.resolve();
         await (await retour).finished();
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-        const textes=await Promise.all([d.locator(".gd-reperes"),marque.locator(".gd-repere-texte")].map(el=>el.innerText()));
+        const textes=await Promise.all([legende.last(),marque.locator(".gd-repere-texte")].map(el=>el.innerText()));
         const avant=versions.length;
         await sauver.click();
         await d.getByText(t("Brouillon enregistré","Draft saved"),{exact:true}).waitFor();
         assert.equal(versions.length,avant+1);
-        const envoyee=versions.at(-1).annotations[0].repere.preuve;
-        if(remplacer){
+        const preuves=versions.at(-1).annotations.map(a=>a.repere.preuve);
+        const envoyee=preuves[0];
+        if(duo){
+          assert.equal(preuves.length,2);
+          assert.deepEqual(preuves[1],remplacer?options[3].preuve:null);
+          if(remplacer)assert.match(await legende.first().innerText(),/3 m/);
+          else assert.ok((await legende.first().innerText()).includes(t("Non évaluée","Not evaluated")));
+        }
+        if(remplacer&&!duo){
           assert.deepEqual(envoyee,options[3].preuve);
           for(const texte of textes)assert.match(texte,/3 m/);
         }else if(envoyee!==null||textes.some(texte=>!texte.includes(t("Non évaluée","Not evaluated"))||
           !texte.includes(t("Sans preuve","No evidence"))||/Mesuré|Measured|0 m/.test(texte))){
-          ecarts.push({lang,width,status,textes,envoyee});
+          ecarts.push({lang,width,status,duo,remplacer,textes,valeurs:preuves.map(p=>p?.valeur??null)});
         }
       }
     }
