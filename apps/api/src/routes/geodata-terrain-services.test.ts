@@ -20,7 +20,7 @@ import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { empreinteFichier, StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain } from "../lib/geodata/terrain/import.js";
 import { deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.js";
-import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services.js";
+import { invaliderCaches, LIMITES_SERVICES, publierVersion } from "../lib/geodata/terrain/services.js";
 import { reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { ecrireFixture, ficheSynthetique, type OptionsFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
 import { newId } from "../lib/ids.js";
@@ -79,6 +79,15 @@ async function lonLat(x: number, y: number): Promise<[number, number]> {
   return [r!.lon, r!.lat];
 }
 
+async function empreinteDeriveAltitude(versionId: string): Promise<string> {
+  const { rows } = await pool.query<{ empreinte: string }>(
+    "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
+    [versionId],
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0]!.empreinte;
+}
+
 // A : plan z = 500 + 0,5 × colonne, pas 0,25 m, 80 × 60 cellules, de x = 2 662 500 à 2 662 520 (y 1 210 485 → 1 210 500).
 const A: OptionsFixture = { largeur: 80, hauteur: 60, pas: 0.25, valeur: (c) => 500 + 0.5 * c };
 // B : plan plus grossier (1 m) qui recouvre A sur 10 m et se prolonge à l'est jusqu'à x = 2 662 560.
@@ -106,6 +115,7 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(jeux).toHaveLength(1);
     expect(jeux[0]).toMatchObject({ versionId: a, produit: "MNT", etiquette: "Données synthétiques — test seulement", unite: "m", qualite: { etat: "non-evaluee" } });
     expect(jeux[0].referenceVerticale).toMatchObject({ statut: "declaree", code: "EPSG:5728" });
+    expect(jeux[0].candidatLectureAttestee).toEqual({ etat: "eligible", empreinte: await empreinteDeriveAltitude(a) });
     expect(jeux[0].couverture.type).toBe("MultiPolygon");
     // Interface (TER-05) : plage de la légende verrouillée (celle des tuiles sans portée), équidistances minimale et calculées.
     const [pmin, pmax] = jeux[0].plageAltitude as [number, number];
@@ -126,6 +136,19 @@ describe("services numériques du terrain (TER-04)", () => {
     expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null });
     expect((await u.get(`${API}/point`).query({ lon, lat, produit: "MNS" })).body.disponible).toBe(false);
     expect((await u.get(`${API}/point`).query({ lon: 500, lat })).status).toBe(400);
+  });
+
+  it("rend la version consultable au catalogue avec un refus de calcul motivé, sans remettre son empreinte", async () => {
+    const u = await compte("lecteur-candidat-terrain@example.test");
+    const droits = { ...lireDroits(ficheSynthetique()["droits"]), calcul: "refuse" as const };
+    const versionId = await jeu("test-candidat-terrain-refuse", A, { fiche: { droits } });
+    const { body } = await u.get(`${API}/jeux`).expect(200);
+    expect(body.jeux).toHaveLength(1);
+    expect(body.jeux[0].versionId).toBe(versionId);
+    expect(body.jeux[0].candidatLectureAttestee).toEqual({ etat: "non-evalue", motif: "calcul-refuse" });
+    const rangs = [[await lonLat(2662505, 1210492)]];
+    const refuse = await u.post(`${API}/grille-attestee`).send({ versionId, empreinte: await empreinteDeriveAltitude(versionId), produit: "MNT", rangs }).expect(403);
+    expect(refuse.body.error).toBe("usage_refuse");
   });
 
   it("point : une source plus fine sans valeur au point n'écarte pas une source plus grossière d'une autre référence qui le couvre", async () => {
@@ -170,9 +193,7 @@ describe("services numériques du terrain (TER-04)", () => {
     const u = await compte("profil-recu@example.test");
     await jeu("test-recu-fine", A);
     const versionId = await jeu("test-recu-grossiere", { ...B, valeur: () => 0 });
-    const { empreinte } = (await pool.query<{ empreinte: string }>(
-      "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
-      [versionId])).rows[0]!;
+    const empreinte = await empreinteDeriveAltitude(versionId);
     const ligne = await Promise.all([lonLat(2662505, 1210492), lonLat(2662518, 1210492)]);
     const envoyer = (options: object) => u.post(`${API}/profil`).send({ ligne, pas: 0.5, ...options });
     const { body } = await envoyer({ versionId, empreinte }).expect(200);
@@ -189,6 +210,51 @@ describe("services numériques du terrain (TER-04)", () => {
     await envoyer({ versionId, empreinte: "0".repeat(64) }).expect(409);
     await envoyer({ versionId, empreinte, produit: "MNS" }).expect(409);
     await envoyer({ versionId, empreinte, ligne: [ligne[0], await lonLat(2662508, 1210492)] }).expect(422);
+  });
+
+  it("grille attestée : conserve les rangs WGS 84, le zéro lu et les trous, puis refuse la version retirée", async () => {
+    const u = await compte("lecteur-grille-terrain@example.test");
+    const versionId = await jeu("test-grille-attestee", { ...A, valeur: (c) => c >= 60 ? -9999 : 0 });
+    const empreinte = await empreinteDeriveAltitude(versionId);
+    const rangs = await Promise.all([
+      Promise.all([lonLat(2662505, 1210492), lonLat(2662518, 1210492)]),
+      Promise.all([lonLat(2662800, 1210491), lonLat(2662801, 1210491)]),
+      Promise.all([lonLat(2662505, 1210490), lonLat(2662506, 1210490)]),
+    ]);
+    const demande = { versionId, empreinte, produit: "MNT", rangs };
+    const envoyer = (c: object = {}) => u.post(`${API}/grille-attestee`).send({ ...demande, ...c });
+    await request(app).post(`${API}/grille-attestee`).send(demande).expect(401);
+    const { body } = await envoyer().expect(200);
+    expect(body.rangs.map((r: { lon: number; lat: number }[]) => r.map(p => [p.lon, p.lat]))).toEqual(rangs);
+    expect(body.rangs.map((r: { altitude: number | null }[]) => r.map(p => p.altitude)))
+      .toEqual([[0, null], [null, null], [0, 0]]);
+    expect(body.rangs[0][1].motif).toBe("sans-donnee-sur-derive");
+    expect(body.rangs[1].map((p: { motif: string }) => p.motif)).toEqual(["hors-emprise-declaree", "hors-emprise-declaree"]);
+    expect(body.recu).toMatchObject({ versionId, empreinte, produit: "MNT", droits: { calcul: "autorise" }, referenceVerticale: { statut: "declaree", code: "EPSG:5728" } });
+    expect(body.source).toMatchObject({ versionId, attribution: "Fixture de test Fadi" });
+    expect((await envoyer({ empreinte: "0".repeat(64) }).expect(409)).body.error).toBe("empreinte_divergente");
+    expect((await envoyer({ produit: "MNS" }).expect(409)).body.error).toBe("produit_incompatible");
+    for (const contexte of [{ projectId: "contexte-interdit" }, { role: "administrateur" }, { contexteProjet: {} }]) {
+      expect((await envoyer(contexte).expect(400)).body.error).toBe("invalid_input");
+    }
+    const { produit: _produit, ...sansProduit } = demande;
+    await u.post(`${API}/grille-attestee`).send(sansProduit).expect(400);
+    await envoyer({ rangs: [[[0, 0]], [[0, 0], [0, 0]]] }).expect(400);
+    await envoyer({ rangs: [[[181, 0]]] }).expect(400);
+
+    await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire', etat_le = now() WHERE id = $1", [versionId]);
+    await envoyer().expect(404);
+  });
+
+  it("grille attestée : distingue le plafond de points de la limite du corps HTTP", async () => {
+    const u = await compte("lecteur-plafond-grille@example.test");
+    const versionId = "version-non-atteinte", empreinte = "a".repeat(64), produit = "MNT";
+    const point = [0, 0];
+    const rang = Array.from({ length: 100 }, () => point);
+    const tropDePoints = Array.from({ length: Math.floor(LIMITES_SERVICES.pointsProfil / rang.length) + 1 }, () => rang);
+    const envoyer = (rangs: unknown) => u.post(`${API}/grille-attestee`).send({ versionId, empreinte, produit, rangs });
+    expect((await envoyer(tropDePoints).expect(413)).body.error).toBe("trop_grand");
+    expect((await envoyer([["x".repeat(256 * 1024)]]).expect(413)).body.error).toBe("payload_too_large");
   });
 
   it("statistiques dans le polygone réel : le trou est exclu ; couverture partielle mesurée", async () => {

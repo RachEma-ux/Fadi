@@ -14,7 +14,7 @@ import { pool } from "../../db/client.js";
 import { capacites, erreur, journal } from "../../lib/geodata/acces.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
-  altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
+  altitudePoint, candidatLectureTerrain, exigerUsage, grilleTerrainAttestee, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
@@ -80,6 +80,7 @@ terrainRouter.get("/terrain/jeux", service(async (req, res) => {
     const minimale = await equidistanceExigeeVersion(pool as unknown as import("pg").PoolClient, s.id);
     jeux.push({
       ...metadonnees(s), couverture: couvertures.get(s.id) ?? null, droits: s.droits, plageAltitude: await plage(s),
+      candidatLectureAttestee: candidatLectureTerrain(s),
       courbes: { equidistanceMinimale: minimale, calculees: s.distant ? equidistancesDistantes(minimale) : (calculees.get(s.id) ?? []) },
       // Fond mondial lu à la demande (TER-09) : zooms minimaux d'affichage, couverture déclarée (lacunes possibles).
       fondMondial: s.distant ? { zoomMinimal: zoomMinimalTuiles(s.distant), zoomMinimalCourbes: LIMITES_FOND_MONDIAL.zoomMinCourbes, couverture: "declaree" as const } : null,
@@ -128,6 +129,19 @@ terrainRouter.post("/terrain/profil", service(async (req, res) => {
     transitions: r.profil.transitions, lacunes: r.profil.lacunes, sources: r.sources, referencesEcartees: r.referencesEcartees,
     chainage: "mètres, projection transverse de Mercator locale (WGS 84) centrée sur le premier sommet",
   });
+}));
+
+terrainRouter.post("/terrain/grille-attestee", service(async (req, res) => {
+  const brut: unknown = req.body;
+  if (!brut || typeof brut !== "object" || Array.isArray(brut))
+    throw new ServiceRefuse(400, "invalid_input", "Version, empreinte, produit et rangs attendus.");
+  const corps = brut as Record<string, unknown>;
+  if (Object.keys(corps).length !== 4 || !["versionId", "empreinte", "produit", "rangs"].every(k => Object.hasOwn(corps, k)))
+    throw new ServiceRefuse(400, "invalid_input", "Version, empreinte, produit et rangs attendus.");
+  const { versionId, empreinte, produit, rangs } = corps;
+  if (typeof versionId !== "string" || !versionId.trim() || typeof empreinte !== "string" || !/^[a-f0-9]{64}$/.test(empreinte))
+    throw new ServiceRefuse(400, "invalid_input", "Version et empreinte SHA-256 du dérivé altitude requises ensemble.");
+  res.json(await grilleTerrainAttestee(pool, stockageSiConfigure(), rangs, produitDe(produit), { versionId, empreinte }));
 }));
 
 terrainRouter.post("/terrain/statistiques", service(async (req, res) => {
