@@ -8,13 +8,12 @@ import {
 import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
-import { stat } from "node:fs/promises";
+import { CalculCogRequis, controlerCog, preparerCog, type ControleCog } from "./cog-diagramme.js";
 import { decouperGDE, spatialGDE } from "../../lib/geodata/decoupage-gde.js";
 import { RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
 import { etatsDeVersions } from "./cartes.js";
 import { canonique, type DefinitionDiagramme } from "@parcours/geodata-model";
-import { fromFile } from "geotiff";
-import { empreinteFichier, StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
+import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 import { newId } from "../../lib/ids.js";
 
@@ -31,7 +30,7 @@ const entree = z.strictObject({
   precedent: z.strictObject({ id: identifiant, revision }).optional(),
 });
 type Saisie = z.infer<typeof entree>;
-export type Portee = { espaceId: string; auteur: string };
+export type Portee = { espaceId: string; auteur: string; cog?: ControleCog };
 // Un refus nommé : conflit de révision, zone, couche ou composition actualisée depuis la saisie, publication figée.
 // Tout autre refus reste « indisponible » (404), l'existence d'un objet privé n'est pas révélée.
 export type Motif =
@@ -80,44 +79,42 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
   });
 }
 
-// Un seul couple version/intervalle par choix. La couverture seule ne prouve pas
-// la présence de courbes et une couverture déclarée distante ne suffit pas.
-// Le volume peut avoir été restauré sans les dérivés. Lire un bloc
-// sans réutiliser les caches d’une requête précédente.
-export async function verifierCogDiagramme(stockage:StockageTerrain,cle:string,taille:unknown,empreinte:unknown){
-  if(typeof empreinte!=="string" || !/^[0-9a-f]{64}$/.test(empreinte))return "empreinte";
+// À froid, la première transaction établit la portée et la référence sans écrire.
+// Après rollback, on calcule hors transaction et on relit sous verrou la même
+// version, la fiche du fichier et ses attributs. Une seule reprise est permise.
+export async function transactionDiagramme<T>(p: Portee, action: (db: Executeur, portee: Portee) => Promise<T>) {
   try {
-    const chemin=stockage.chemin(cle);
-    const fichier=await stat(chemin);
-    if (!fichier.isFile() || fichier.size<=0 || String(fichier.size)!==taille) return false;
-    const relu=await empreinteFichier(chemin);
-    if(relu.taille!==fichier.size || relu.empreinte!==empreinte)return "empreinte";
-    const tiff=await fromFile(chemin);
-    try {
-      const image=await tiff.getImage();
-      const [bloc]=await image.readRasters({window:[0,0,1,1],samples:[0]});
-      return bloc?.length===1;
-    } finally { await tiff.close(); }
-  } catch { return false; }
+    return await transaction(db => action(db, p));
+  } catch (e) {
+    if (!(e instanceof CalculCogRequis)) throw e;
+    // Même un échec doit repasser par le contrôle des droits et la gestion
+    // des refus du lecteur (notamment à la remise d'un export). Si le
+    // calcul échoue, l'absence de résultat à la reprise vaut refus.
+    await preparerCog(e.controle).catch(() => undefined);
+    return transaction(db => action(db, { ...p, cog: e.controle }));
+  }
 }
+
+// Une couverture ne prouve ni la présence de courbes ni la disponibilité du COG.
 async function terrains(db: Executeur, p: Portee, zoneId: string, versionDemandee?:string) {
   if (!terrainActive()) return [];
   const stockage=StockageTerrain.depuisEnvironnement();
   if(!stockage)return [];
   const { rows } = await db.query(`SELECT v.id,f.cle_stockage,f.empreinte,f.taille::text AS taille FROM geodata_terrain_versions v
     JOIN geodata_terrain_fichiers f ON f.terrain_version_id=v.id AND f.role='derive' AND f.nature='altitude'
-    WHERE v.etat='publie' AND EXISTS (
+    WHERE v.etat='publie' AND ($3::text IS NULL OR v.id=$3) AND EXISTS (
       SELECT 1 FROM geodata_terrain_couvertures t JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
       WHERE t.terrain_version_id=v.id AND NOT z.geometrie_reparee AND ST_Covers(t.geom,z.geom))
-    ORDER BY v.id FOR SHARE OF v`, [zoneId,p.espaceId]);
+    ORDER BY v.id FOR SHARE OF v,f`, [zoneId,p.espaceId,versionDemandee ?? null]);
   const jeux = [];
   for (const s of await sourcesPubliees(db)) {
+    if (versionDemandee !== undefined && s.id !== versionDemandee) continue;
     const fichier=rows.find(r=>r.id===s.id && r.cle_stockage===s.altitude);
     if (!fichier || !s.altitude || s.distant || s.qualite.etat!=="conforme" ||
         s.referenceVerticale.statut!=="declaree" || !s.referenceVerticale.libelle.trim() ||
         !Number.isFinite(s.pas) || s.pas<=0 || !s.attribution.trim() || !s.licence.nom.trim() ||
         s.droits.tuiles!=="autorise" || s.droits.stockage!=="autorise") continue;
-    const controle=await verifierCogDiagramme(stockage,s.altitude,fichier.taille,fichier.empreinte);
+    const controle=await controlerCog(stockage,fichier,versionDemandee===undefined,p.cog);
     if(controle==="empreinte" && s.id===versionDemandee)throw new FeuilleIndisponible("empreinte");
     if(controle!==true)continue;
     const minimum = await equidistanceExigeeVersion(db as import("pg").PoolClient,s.id);
@@ -298,7 +295,7 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
   const auteur=req.user!.id;
   const espace=await espacePersonnel(auteur);
   try {
-    const resultat=await transaction(db=>action(db,{espaceId:espace.id,auteur}));
+    const resultat=await transactionDiagramme({espaceId:espace.id,auteur},action);
     res.json(resultat);
   } catch(e) {
     if (e instanceof z.ZodError) return erreur(res,400,"invalid_input","Diagramme invalide.");
