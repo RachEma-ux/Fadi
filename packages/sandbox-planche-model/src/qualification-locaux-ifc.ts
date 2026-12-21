@@ -80,7 +80,8 @@ function lireEspaces(contenu: string) {
   const proprietes = new Map<number, EntiteIfcStep[]>();
   const projets: EntiteIfcStep[] = [];
   let lireAgregationEtage: ReturnType<typeof creerLecteurQualificationIfc>["lireAgregationEtage"] | undefined;
-  const exclus = fichier.ambiguites?.espacesExclus;
+  const exclus = new Set(fichier.ambiguites?.espacesExclus);
+  let identitesVerifiables = true;
   const presents = new Set<string>();
   let nombre = 0;
   for (const e of entites.values()) {
@@ -88,7 +89,11 @@ function lireEspaces(contenu: string) {
     if (id !== null) parGuid.set(id, parGuid.has(id) ? null : e);
     if (e.type === "IFCSPACE") {
       nombre++;
-      if (id !== null) presents.add(id);
+      // Un même GlobalId peut subsister sous plusieurs numéros, y compris sur un mur.
+      // Seul un IfcSpace observé ou exclu comme tel peut justifier sa place dans la source.
+      if (id !== null && fichier.ambiguites?.globalIds.has(id)) exclus.add(id);
+      else if (id === null || presents.has(id)) identitesVerifiables = false;
+      else presents.add(id);
     }
     if (e.type === "IFCPROJECT") projets.push(e);
     if (e.type === "IFCRELDEFINESBYPROPERTIES") {
@@ -128,9 +133,9 @@ function lireEspaces(contenu: string) {
   }
   // Un GUID ambigu d’une autre classe ne justifie pas l’absence d’un espace.
   function exhaustif(attendus: ReadonlySet<string>) {
-    if (presents.size !== nombre) return false;
+    if (!identitesVerifiables) return false;
     const observes = new Set(presents);
-    for (const guid of exclus ?? []) observes.add(guid);
+    for (const guid of exclus) observes.add(guid);
     return observes.size === attendus.size && [...attendus].every(guid => observes.has(guid));
   }
   function etage(e: EntiteIfcStep, guid: string, motifs?: string[]) {
@@ -229,7 +234,7 @@ function relireSource(source: SourceLocauxIfc, modele: Modele, aucunLocal: boole
   const espaces = source.espaces.map(s => {
     const motifs = [aucunLocal ? "local-non-importe" : "lien-local-non-atteste",
       "numero-non-atteste", "hauteur-non-declaree", "hauteur-non-mesuree"];
-    const exclu = step.exclus?.has(s.globalId);
+    const exclu = step.exclus.has(s.globalId);
     if (exclu) motifs.push("definition-step-dupliquee");
     const e = exclu ? undefined : step.espace(s.globalId);
     const declaree = e ? nombreDe(step.champ(e, "Fadi_Piece", "AireDeclaree")) : null;

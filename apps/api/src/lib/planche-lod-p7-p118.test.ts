@@ -335,40 +335,52 @@ it.each(SCHEMAS_IFC)("P.118 %s : le doublon de l'agrégation ne refuse que la me
   }
 }, 180_000);
 
-it.each(SCHEMAS_IFC)("P.118 %s : exclusion prouvée d’un seul IfcSpace, sans masquer une absence", schema => {
-  const { source } = exemple;
-  const ligne = source.contenu.match(/^#383=IFCSPACE\(.*;$/m)?.[0];
-  assert(ligne);
-  const cible = source.espaces.find(e => ligne.startsWith(`#383=IFCSPACE('${e.globalId}',`));
-  assert(cible);
-  function relire(remplacement: string) {
-    const contenu = source.contenu.replace(ligne!, () => remplacement);
-    const copie = { ...source, contenu };
-    const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(contenu), copie.choix, copie.fichier);
-    const emission = capturerLocauxIfc(modele, {
-      schema, georef: false, reference: null, nom: copie.piece, maintenant: new Date(horodatage),
-    }, copie.version, copie);
-    return qualifierLocauxIfc({ modele, version: copie.version, source: copie, emission });
-  }
-  const absent = relire("");
-  expect(absent.source).toBeNull();
-  expect(absent.motifs).toContain("source-ifc-non-concordante");
-  expect(absent.motifs).not.toContain("definition-step-dupliquee");
-  const double = relire(ligne + "\n" + ligne.replace("=", "/* note */="));
-  expect(double.acceptationP118).toBe("NE");
-  expect(double.motifs).toEqual(expect.arrayContaining(["source-ifc-non-concordante", "definition-step-dupliquee"]));
-  const espaces = double.source?.espaces;
-  assert(espaces && espaces.length === 119);
-  const refuse = espaces.find(e => e.id === cible.id);
-  expect(refuse?.motifs).toEqual(expect.arrayContaining(["source-ifc-non-concordante", "definition-step-dupliquee"]));
-  expect(refuse).toMatchObject({ surfaceDeclaree: null, surfaceMesuree: null });
-  const autres = espaces.filter(e => e.id !== cible.id);
-  expect(autres).toHaveLength(118);
-  for (const e of autres) {
-    const attendu = source.espaces.find(s => s.id === e.id);
-    assert(attendu);
-    expect(e).toMatchObject(attendu);
-    expect(e.motifs).not.toContain("source-ifc-non-concordante");
-    expect(e.motifs).not.toContain("definition-step-dupliquee");
-  }
-}, 180_000);
+const variantesExclusion = ["même numéro", "copie #900001", "mur #724"] as const;
+it.each(SCHEMAS_IFC.flatMap(schema => variantesExclusion.map(variante => ({ schema, variante }))))(
+  "P.118 $schema : exclusion ciblée de #383 ($variante)", ({ schema, variante }) => {
+    const { source } = exemple;
+    const ligne = source.contenu.match(/^#383=IFCSPACE\(.*;$/m)?.[0];
+    assert(ligne);
+    const cible = source.espaces.find(e => ligne.startsWith(`#383=IFCSPACE('${e.globalId}',`));
+    assert(cible);
+    function relire(contenu: string) {
+      const copie = { ...source, contenu };
+      const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(contenu), copie.choix, copie.fichier);
+      const emission = capturerLocauxIfc(modele, {
+        schema, georef: false, reference: null, nom: copie.piece, maintenant: new Date(horodatage),
+      }, copie.version, copie);
+      return qualifierLocauxIfc({ modele, version: copie.version, source: copie, emission });
+    }
+    let contenu: string;
+    if (variante === "même numéro") {
+      const absent = relire(source.contenu.replace(ligne, ""));
+      expect(absent.source).toBeNull();
+      expect(absent.motifs).toContain("source-ifc-non-concordante");
+      expect(absent.motifs).not.toContain("definition-step-dupliquee");
+      contenu = source.contenu.replace(ligne, () => ligne + "\n" + ligne.replace("=", "/* note */="));
+    } else if (variante === "copie #900001") {
+      expect(source.contenu).not.toMatch(/^#900001=/m);
+      contenu = source.contenu.replace(ligne, () => ligne + "\n" + ligne.replace("#383=", "#900001="));
+    } else {
+      const mur = source.contenu.match(/^#724=IFCWALL\('([^']+)'/m);
+      assert(mur && mur[1] !== cible.globalId);
+      contenu = source.contenu.replace(mur[0], () => `#724=IFCWALL('${cible.globalId}'`);
+    }
+    const double = relire(contenu);
+    expect(double.acceptationP118).toBe("NE");
+    expect(double.motifs).toEqual(expect.arrayContaining(["source-ifc-non-concordante", "definition-step-dupliquee"]));
+    const espaces = double.source?.espaces;
+    assert(espaces && espaces.length === 119);
+    const refuse = espaces.find(e => e.id === cible.id);
+    expect(refuse?.motifs).toEqual(expect.arrayContaining(["source-ifc-non-concordante", "definition-step-dupliquee"]));
+    expect(refuse).toMatchObject({ surfaceDeclaree: null, surfaceMesuree: null });
+    const autres = espaces.filter(e => e.id !== cible.id);
+    expect(autres).toHaveLength(118);
+    for (const e of autres) {
+      const attendu = source.espaces.find(s => s.id === e.id);
+      assert(attendu);
+      expect(e).toMatchObject(attendu);
+      expect(e.motifs).not.toContain("source-ifc-non-concordante");
+      expect(e.motifs).not.toContain("definition-step-dupliquee");
+    }
+  }, 180_000);
