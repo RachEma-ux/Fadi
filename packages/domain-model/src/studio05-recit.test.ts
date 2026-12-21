@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ajouterCarteRecit, borneIndexRecit, cartesPresentables, cleReferenceRecit, deplacerCarteRecit, lireRecit,
+  ajouterCarteRecit, borneIndexRecit, cartesPresentables, cleReferenceRecit, deplacerCarteRecit, etatCitationCarte, lireRecit,
+  MOTIF_CARTE_NON_CITABLE,
   MAX_CARTES_RECIT, modifierCarteRecit, rattacherCarteRecit, recitCitable, retirerCarteRecit,
   type CarteRecit, type EntreeRecit,
 } from "./studio05-recit.js";
@@ -109,5 +110,39 @@ describe("ASP-L13a · citation et lecture", () => {
   });
   it("borne l'index du lecteur", () => {
     expect([borneIndexRecit(0, 0), borneIndexRecit(-3, 3), borneIndexRecit(7, 3), borneIndexRecit(1.7, 3), borneIndexRecit(NaN, 3)]).toEqual([-1, 0, 2, 1, 0]);
+  });
+});
+
+describe("ASP-L13a · cartes historiques du prototype (arbitrage du coordinateur)", () => {
+  const avecId = { id: "c1", ...importee };
+  it("restent lisibles et importables, avec ou sans id, marquées non citables avec leur motif", () => {
+    for (const historique of [importee, avecId]) {
+      expect(lireRecit([historique])).toEqual([historique]);
+      expect(etatCitationCarte(lireRecit([historique])[0]!)).toEqual({ citable: false, motif: MOTIF_CARTE_NON_CITABLE });
+      expect(recitCitable({ recit: [historique] })).toEqual([]);
+      expect(cartesPresentables(lireRecit([historique]))).toEqual([]);
+    }
+    expect(etatCitationCarte(carte("c2"))).toEqual({ citable: true });
+  });
+  it("une carte historique avec id ne devient jamais citable, même à côté d'une carte au même id", () => {
+    const recit = lireRecit([avecId, carte("c1")]);
+    expect(recit).toEqual([avecId, carte("c1")]);
+    expect(recitCitable({ recit: [avecId, carte("c1")] })).toEqual([carte("c1")]);
+    expect(modifierCarteRecit([avecId], "c1", { titre: "Nouveau", legende: "" })).toEqual({ ok: false, motif: "introuvable" });
+  });
+  it("la reprise d'une configuration qui porte une carte historique avec id n'est pas refusée", () => {
+    const dossier: ConfigurationStudio05 = {
+      schema: "studio05-brouillon/1",
+      cadre: { nom: "Étude", question: "", territoire: "", phase: "Conception", scenario: "B" },
+      revision: 1, references: [], poids: [25, 25, 25, 25], contraintes: false, mode: "Environnemental", vue: "Plan 2D",
+      couleurs: { Bâti: "#112233", Végétation: "#445566", Eau: "#778899", Voirie: "#AABBCC" },
+      recit: [avecId, importee],
+    };
+    expect(lireConfigurationStudio05(JSON.parse(JSON.stringify(dossier)))).toEqual(dossier);
+  });
+  it("une carte historique hors familles ou avec un champ inconnu reste refusée", () => {
+    expect(() => lireRecit([{ ...avecId, titre: "Titre libre" }])).toThrow();
+    expect(() => lireRecit([{ ...avecId, reference: null }])).toThrow();
+    expect(() => lireRecit([{ ...avecId, id: "../x" }])).toThrow();
   });
 });

@@ -21,7 +21,8 @@ export const MAX_TITRE_RECIT = 180;
 export const MAX_LEGENDE_RECIT = 1200;
 
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
-const numero = z.int().positive();
+// Révisions rangées en colonnes `integer` (PostgreSQL) : au-delà de 2 147 483 647, refus à la saisie.
+const numero = z.int().positive().max(2147483647);
 const parmi = (liste: readonly string[]) => z.string().refine(v => liste.includes(v));
 
 /** Ce qu'une carte cite. Jamais une vue de travail : seulement un objet enregistré, désigné par sa révision. */
@@ -44,13 +45,23 @@ export const CarteRecitSchema = z.strictObject({
 });
 export type CarteRecit = z.infer<typeof CarteRecitSchema>;
 
-/** Carte du prototype : ni identifiant ni référence. Conservée, jamais présentée ni citée. */
-export const CarteImporteeSchema = z.strictObject({ titre: parmi(familles), mode: parmi(modes), vue: parmi(vues) });
+/**
+ * Carte historique du prototype, sans référence. Elle reste lisible et importable, y compris quand elle porte un
+ * `id` (pas de refus à la reprise), mais elle n'est jamais présentée ni citée : `etatCitationCarte` la déclare
+ * « non citable » avec son motif. Son `id` éventuel ne la rend pas citable.
+ */
+export const CarteImporteeSchema = z.strictObject({ id: identifiant.optional(), titre: parmi(familles), mode: parmi(modes), vue: parmi(vues) });
 export type CarteImportee = z.infer<typeof CarteImporteeSchema>;
 
 export type EntreeRecit = CarteRecit | CarteImportee;
 
 export const estCarteCitable = (e: EntreeRecit): e is CarteRecit => "format" in e;
+
+/** Motif d'une carte non citable : une carte historique n'a pas de référence vers un objet enregistré. */
+export const MOTIF_CARTE_NON_CITABLE = "reference_absente" as const;
+export type EtatCitationCarte = { citable: true } | { citable: false; motif: typeof MOTIF_CARTE_NON_CITABLE };
+export const etatCitationCarte = (e: EntreeRecit): EtatCitationCarte =>
+  estCarteCitable(e) ? { citable: true } : { citable: false, motif: MOTIF_CARTE_NON_CITABLE };
 
 /** Valide un récit enregistré ; lève une erreur s'il est invalide (24 entrées au plus, identifiants uniques). */
 export function lireRecit(valeur: unknown): EntreeRecit[] {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { ReferenceDiagrammeEtudeSchema } from "@parcours/domain-model";
 import { FORMAT_DIAGRAMME } from "@parcours/geodata-model";
-import { empreinteDiagramme, referenceDe } from "../lib/geodata/reference-diagramme.js";
+import { empreinteDiagramme, referenceDe, referenceDiagramme } from "../lib/geodata/reference-diagramme.js";
 
 describe("GDE-L12b-0 — référence d'un diagramme publié", () => {
   it("l'empreinte ignore l'ordre des clés (jsonb) mais pas les valeurs", () => {
@@ -20,5 +20,16 @@ describe("GDE-L12b-0 — référence d'un diagramme publié", () => {
   it("une définition illisible ou d'une autre ligne ne produit aucune référence", () => {
     expect(referenceDe({}, "d", 1)).toBeNull();
     expect(referenceDe(null, "d", 1)).toBeNull();
+  });
+  it("refuse à la saisie une révision au-delà de la colonne integer (2147483647), au lieu d'une erreur 500", () => {
+    const ref = { format: FORMAT_DIAGRAMME, id: "gdd_1", revision: 1, zone: { id: "z", revision: 1 }, empreinte: "a".repeat(64) };
+    for (const n of [1, 2147483647]) {
+      expect(referenceDiagramme.safeParse({ ...ref, revision: n }).success, String(n)).toBe(true);
+      expect(referenceDiagramme.safeParse({ ...ref, zone: { id: "z", revision: n } }).success, String(n)).toBe(true);
+    }
+    for (const n of [2147483648, Number.MAX_SAFE_INTEGER]) {
+      expect(referenceDiagramme.safeParse({ ...ref, revision: n }).success, String(n)).toBe(false);
+      expect(referenceDiagramme.safeParse({ ...ref, zone: { id: "z", revision: n } }).success, String(n)).toBe(false);
+    }
   });
 });
