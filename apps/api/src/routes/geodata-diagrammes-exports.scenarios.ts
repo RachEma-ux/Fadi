@@ -89,6 +89,13 @@ async function exporter(pool: Pool) {
     const dxfTexte = texte((await appel(dxf.fichier.replace("/geodata/api", ""))).octets);
     assert.ok(dxfTexte.includes("\nLAYER\n2\nCALQUE_") && dxfTexte.trimEnd().endsWith("EOF"));
 
+    // GDE-L05-R3 : un export expiré répond 410 ; il est effacé au fil de la demande suivante, puis introuvable (404).
+    await pool.query("UPDATE geodata_exports_diagramme SET cree_le = now() - interval '2 days', expire_le = now() - interval '1 day' WHERE id = $1", [pdf.id]);
+    assert.equal((await appel(pdf.fichier.replace("/geodata/api", ""))).status, 410);
+    assert.equal((await appel(chemin, { format: "svg" })).status, 201);
+    assert.equal((await pool.query("SELECT 1 FROM geodata_exports_diagramme WHERE id = $1", [pdf.id])).rowCount, 0);
+    assert.equal((await appel(pdf.fichier.replace("/geodata/api", ""))).status, 404);
+
     // Version publiée dès le départ avec export refusé (droits figés à la publication) : refus motivé à la demande,
     // aucun fichier ; le calque autorisé seul s'exporte. Second diagramme, même zone.
     const interdite = await couche("Interdite T04 (synthétique)", "point", "ST_Point(0.006,0.006,4326)", { ...DROITS_IMPORT_PERSONNEL, export: "refuse" });
@@ -130,5 +137,5 @@ async function exporter(pool: Pool) {
 }
 
 export const scenariosExports: Scenario[] = [
-  { nom: "formats, calque seul, remise identique, refus motivé, retrait (409 relancer, 409 indisponible), révision périmée", executer: exporter },
+  { nom: "formats, calque seul, remise identique, export expiré effacé, refus motivé, retrait (409 relancer, 409 indisponible), révision périmée", executer: exporter },
 ];
