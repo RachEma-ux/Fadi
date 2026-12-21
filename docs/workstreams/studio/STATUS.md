@@ -1,5 +1,13 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L09 : recette transversale
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L04b/c 8afd47d6, ECO-L08b-1 à 3 de la session serveur, ce lot). Plan visé tel quel ; pas d'écran nouveau ni de migration.
+
+- Recette `apps/web/e2e/studio06-transversale.mjs` branchée en CI (tranche complements) : autonomie, poste incomplet, affichage sans recalcul, reprise, concurrence, révocation, service worker.
+- Matrice `Studio/06 Analyse economique/ECO-L09-matrice-acceptation.md` : A02/A08 modèle seul (K2 réservé), A18/A19 en attente de L08c/L08d, aucun critère déclaré accepté.
+- Contrôles locaux : recette verte FR 1 280 / EN 390 ; voir le compte rendu de livraison du fil.
+
 ## Checkpoint 2026-12-21 (heure suisse 14:40) — Studio 06 ECO-L04 : quantités ressaisies, origine du montant
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L05, report de main eb110e2d, ECO-L04a 0c0efd16, ECO-L08a 3934d3eb, ce lot). Maquette réduite L04c visée dans ses quatre états ; refus 422 validé. Raccordement K2 réservé au maître d'ouvrage : quantités ressaisies.

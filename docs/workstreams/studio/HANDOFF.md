@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L09
+
+Branche `claude/project-thread-3as8t1`. ECO-L09 livré (recette transversale et matrice d'acceptation). Reste : ECO-L08c et L08d (interface de publication et de transmission, session serveur), puis volet « publier puis modifier » de la recette transversale et mise à jour de la matrice (A17 exports, A18, A19). Voir la [matrice](../../../Studio/06%20Analyse%20economique/ECO-L09-matrice-acceptation.md).
+
 ## Checkpoint 2026-12-21 (heure suisse 14:40) — Studio 06 ECO-L04
 
 Branche `claude/project-thread-3as8t1`. ECO-L04 livré (L04a modèle, L04b refus API, L04c interface ; quantités ressaisies, raccordement K2 réservé au maître d'ouvrage). ECO-L08a (modèle de publication) appliqué ; ECO-L08b (persistance, migration 0113) livré par une session serveur ; reste ECO-L08c (interface, maquette d'abord) puis ECO-L09. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).

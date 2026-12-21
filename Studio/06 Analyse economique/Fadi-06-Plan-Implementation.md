@@ -101,6 +101,16 @@ ligne d'aide « Quantité ressaisie », colonne « Origine du montant » (ECO-A1
 révision enregistrée (ECO-A07), refus annoncé dans l'onglet et contrôlé avant l'envoi. La résolution du raccordement
 K2 est inscrite à la liste de suivi du maître d'ouvrage.
 
+## Note de passage ECO-L09 (21.12.2026)
+
+Plan visé tel quel. Recette transversale `apps/web/e2e/studio06-transversale.mjs` (CI et `E2E_DEFAUT`, FR 1 280 / EN 390) :
+autonomie sans projet ni site, poste incomplet, affichage sans recalcul ni écriture, reprise après rechargement (document
+réenregistré identique), concurrence de deux onglets (409 sans écrasement), révocation d'une source (indisponible, 422,
+retrait), API Studio 06 hors cache du service worker. Matrice des critères :
+[ECO-L09-matrice-acceptation.md](ECO-L09-matrice-acceptation.md). ECO-A02 et A08 « Modèle seul » (raccordement K2 réservé
+au maître d'ouvrage) ; ECO-A18 et A19 « En attente » jusqu'à L08c et L08d, après quoi la recette reçoit un volet
+« publier puis modifier ». Aucun critère déclaré accepté.
+
 ## Suite possible hors lot (visa ECO-L05, 21.12.2026)
 
 - Lecture automatique G23 : lire dans GeoData les indicateurs d’une source retenue (territoire, période, définition) pour préremplir le diagnostic territorial de ECO-L05. Hors ECO-L05, qui ne connaît que les valeurs déclarées dans l’étude ; à engager comme lot distinct.
