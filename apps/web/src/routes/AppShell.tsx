@@ -9,6 +9,7 @@ import { Icon } from "../components/Icon";
 import { initialsFrom, shownName } from "../lib/user-display";
 import { HomeTopbar } from "../modules/accueil/HomeTopbar";
 import { denied } from "../modules/accueil/dossier-data";
+import { CHEMIN_ANALYSE_ECONOMIQUE_STUDIO, cheminConsoleStudio } from "../modules/studio/routes-studio";
 import { MenuStudio } from "./MenuStudio";
 import { useAdminEnabled } from "../lib/use-platform-role";
 import { BarreBasGlobale } from "./BarreBasGlobale";
@@ -26,6 +27,8 @@ export function AppShell() {
   const cockpitMatch = useMatch("/projets/:projectId/pilotage");
   // Routes Studio (`/studio/projets/:projectId…`) : l'en-tête nomme le projet, comme pour les pages du projet (NAV-006).
   const analyseSites = useMatch("/studio/analyse-sites");
+  const analyseEconomique = useMatch(CHEMIN_ANALYSE_ECONOMIQUE_STUDIO);
+  const consoleStudio = useMatch(cheminConsoleStudio());
   const studioMatch = useMatch("/studio/projets/:projectId/*");
   const projectId = projectMatch?.params.projectId ?? cockpitMatch?.params.projectId ?? studioMatch?.params.projectId;
   const last = useLastDossier(user?.id);
@@ -68,7 +71,8 @@ export function AppShell() {
     setPlus(null);
     if (plusGeoData) { setPlusGeoData(false); window.dispatchEvent(new CustomEvent(EVENEMENT_PLUS_FERME)); }
   };
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.listProjects, enabled: !analyseSites || projectsOpen, staleTime: 30_000 });
+  const studioAutonome = analyseSites || analyseEconomique || consoleStudio;
+  const projects = useQuery({ queryKey: ["projects"], queryFn: api.listProjects, enabled: !studioAutonome || projectsOpen, staleTime: 30_000 });
   const collaborationActive = location.pathname === "/collaboration" || !!projectId && new URLSearchParams(location.search).get("module") === "collaboration";
 
   function openProjects() {

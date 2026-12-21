@@ -9,6 +9,11 @@ Mis à jour : 2026-12-20 (UTC).
 ## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
 
 - **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
+
+## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
+
+- **Livré en patch, non fusionné.** [Fiche](GDE-L09-0-SOURCES.md) et [table](GDE-L09-0-SOURCES.tsv) relevées sur `main@465f026c` : 11 producteurs raccordés, 3 testés non raccordés, 6 blocages qualifiés, 8 imports génériques, 8 indisponibles. Comble l'écart GDE-07 de l'audit GDE-L00 (`6b296557`). **Vérifié localement** : garde `gde-l09-0-sources` 5/5. **Non vérifié** : aucune activation de gabarit (lot L09, après L04).
+
 ## A15.1 et A15.2, Voie A · consultation spatiale des agents, Planche et Studio (20.12.2026)
 
 - **Livré en patch, non fusionné.** A15.1 : outil Planche `planche_emprises` en lecture seule et `destructiveHint: true` sur les deux propositions (D1 à D4). A15.2 : outil Studio `studio_emprises` en lecture seule, emprises par objet en mètres sur la révision enregistrée, par les seules fonctions géométriques livrées ; familles sans fonction en `non_evalue`. [Fiche A15](A15-AGENT-SPATIAL.md)
