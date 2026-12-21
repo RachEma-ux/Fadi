@@ -4,13 +4,16 @@
  * Importer un site…, Exporter le site… — sur la même base dédiée (`/sites/api`). Chaque module garde son propre bouton ou
  * menu ; ce fichier porte l'état du site ouvert, les actions et les fenêtres « Nouveau », « Ouvrir » et « Sauvegarder sous ».
  *
- * Le module fournit ce qu'il sait du lieu (Planche : son Emplacement ; GeoData : le centre de la carte) par `etatModule`,
- * et reçoit le site ouvert par `onOuvert`. Rien n'est inventé : ce que le module ne connaît pas reste « non évalué ».
+ * Le module fournit ce qu'il sait du lieu (Planche : son Emplacement ; GeoData : le centre de la carte et le contour du
+ * site privé actif) par `etatModule` (`contour-site.ts`), et reçoit le site ouvert par `onOuvert`. Rien n'est inventé : ce que le module ne connaît pas reste « non évalué ».
  */
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { NATURES_TRAVAUX, type ContenuSite, type FicheSite, type LienSite, type NatureTravaux, type ObservationsSite } from "@parcours/domain-model";
+import { NATURES_TRAVAUX, type ContenuSite, type FicheSite, type LienSite, type NatureTravaux } from "@parcours/domain-model";
 import { adresseExport, contenuDe, creerSite, ErreurSites, importerSite, lierSite, lireSite, listerSites, sauvegarderSite, sauvegarderSiteSous, type ResumeSite, type SiteOuvert } from "./client";
+import { fusionnerEtatModule, type EtatModuleSite } from "./contour-site";
 import "./sites.css";
+
+export { zoneDepuisSitePrive, type ContourSitePrive, type EtatModuleSite } from "./contour-site";
 
 /** Pour la Planche, qui ne lit pas le modèle du domaine directement : l'Emplacement tiré d'un site. */
 export { emplacementDepuisSite } from "@parcours/domain-model";
@@ -30,12 +33,6 @@ export const ORDRE_ARTICLES: readonly (ArticleSites | "separateur")[] = ["nouvea
 
 const NATURES: Record<NatureTravaux, string> = { construction: "Construction neuve", renovation: "Rénovation" };
 
-/** Ce que le module sait du lieu : position déclarée, nord, altitude, nom du lieu (champs absents = rien d'écrit). */
-export interface EtatModuleSite {
-  readonly observations?: Partial<Pick<ObservationsSite, "geographic" | "nord" | "altitudeReference">>;
-  readonly lieu?: string;
-}
-
 export interface OptionsSitesProjet {
   /** Lien du module vers le site (la Planche courante) ; `null` = aucun lien enregistré (GeoData). */
   readonly lien: LienSite | null;
@@ -47,20 +44,6 @@ export interface OptionsSitesProjet {
 type Dialogue = null | "nouveau" | "ouvrir" | "sauvegarder-sous";
 
 const message = (e: unknown) => (e instanceof ErreurSites ? e.message : "Opération impossible.");
-
-function fusionner(c: ContenuSite, etat: EtatModuleSite): ContenuSite {
-  const o = etat.observations ?? {};
-  return {
-    ...c,
-    fiche: { ...c.fiche, ...(etat.lieu !== undefined && !c.fiche.lieu ? { lieu: etat.lieu } : {}) },
-    observations: {
-      ...c.observations,
-      ...(o.geographic !== undefined ? { geographic: o.geographic } : {}),
-      ...(o.nord !== undefined ? { nord: o.nord } : {}),
-      ...(o.altitudeReference !== undefined ? { altitudeReference: o.altitudeReference } : {}),
-    },
-  };
-}
 
 const VIDE: Omit<ContenuSite, "fiche"> = { parcelle: null, observations: { frontageEdge: null, approachStatus: "hypothesis", priority: "balanced", frontContext: "unknown", backContext: "unknown", source: "", note: "", geographic: null, observedAt: null, nord: null, altitudeReference: null }, altimetrie: null, zone: null };
 
@@ -115,7 +98,7 @@ export function useSitesProjet({ lien, etatModule, onOuvert }: OptionsSitesProje
     sauvegarder: () => {
       if (!site) return setDialogue("nouveau");
       void executer(async () => {
-        const s = await sauvegarderSite(site, fusionner(contenuDe(site), rappels.current.etatModule()), lien ?? undefined);
+        const s = await sauvegarderSite(site, fusionnerEtatModule(contenuDe(site), rappels.current.etatModule()), lien ?? undefined);
         setSite(s);
         return `Site « ${s.fiche.nom} » sauvegardé (révision ${s.revision}).`;
       });
@@ -139,11 +122,11 @@ export function useSitesProjet({ lien, etatModule, onOuvert }: OptionsSitesProje
   const valider = (fiche: FicheSite) =>
     executer(async () => {
       if (dialogue === "sauvegarder-sous" && site) {
-        const s = await sauvegarderSiteSous(site, fusionner({ ...contenuDe(site), fiche }, rappels.current.etatModule()), lien ?? undefined);
+        const s = await sauvegarderSiteSous(site, fusionnerEtatModule({ ...contenuDe(site), fiche }, rappels.current.etatModule()), lien ?? undefined);
         setSite(s);
         return `Site enregistré sous « ${s.fiche.nom} ».`;
       }
-      const s = await creerSite(fusionner({ ...VIDE, fiche }, rappels.current.etatModule()), lien ?? undefined);
+      const s = await creerSite(fusionnerEtatModule({ ...VIDE, fiche }, rappels.current.etatModule()), lien ?? undefined);
       setSite(s);
       return `Site « ${s.fiche.nom} » créé.`;
     }).then((ok) => ok && setDialogue(null));
