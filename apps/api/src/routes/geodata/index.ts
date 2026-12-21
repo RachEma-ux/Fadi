@@ -22,6 +22,7 @@ import { etudesRouter } from "./etudes.js";
 import { decoupageGdeRouter } from "./decoupage-gde.js";
 import { diagrammesRouter } from "./diagrammes.js";
 import { exportsDiagrammeRouter } from "./exports-diagramme.js";
+import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
@@ -79,6 +80,8 @@ geodataRouter.use(etudesRouter);
 geodataRouter.use(decoupageGdeRouter);
 // GDE-L05 : exports de diagramme avant les routes génériques `/diagrammes/:id/:numero`.
 geodataRouter.use(exportsDiagrammeRouter);
+// Fond du repli SVG du diagramme sans WebGL (GDE-L04b) : lecture seule, mêmes contrôles que les tuiles.
+geodataRouter.use(fondDiagrammeRouter);
 geodataRouter.use(diagrammesRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
