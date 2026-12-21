@@ -11,6 +11,7 @@ import express from "express";
 import type { Pool } from "pg";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
 import { diagrammesRouter } from "./geodata/diagrammes.js";
+import { fondDiagrammeRouter } from "./geodata/fond-diagramme.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
 type Reponse = { status: number } & Record<string, any>;
@@ -20,7 +21,7 @@ async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: 
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
-  }).use(diagrammesRouter).listen(0, "127.0.0.1");
+  }).use(fondDiagrammeRouter).use(diagrammesRouter).listen(0, "127.0.0.1");
   await once(serveur, "listening");
   const port = (serveur.address() as AddressInfo).port;
   const appel = async (chemin = "", corps?: unknown, autre = false): Promise<Reponse> => {
@@ -138,5 +139,36 @@ export const scenariosDiagrammes: Scenario[] = [
     await assert.rejects(inserer(saisie.traces, [feuille]), /check/i);
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
     assert.equal((await appel(`/${page.id}/2`)).status, 404);
+  }) },
+  { nom: "GDE-L04b : fond du repli SVG, mêmes contrôles que les tuiles, objets de la fenêtre, refus non révélés", executer: pool => contexte(pool, async (appel, { zoneId, carte, versionId }) => {
+    const coucheId = carte.couches[0].coucheId as string;
+    const fond = (couches: string, revision = 1, autre = false) => appel(`/fond?zone=${zoneId}&revision=${revision}&couches=${encodeURIComponent(couches)}`, undefined, autre);
+    const lu = await fond(`${coucheId}:${versionId}`);
+    assert.equal(lu.status, 200, JSON.stringify(lu));
+    assert.deepEqual(lu.zone, { id: zoneId, revision: 1 });
+    assert.equal(lu.calques.length, 1);
+    assert.equal(lu.calques[0].etat, "dessine");
+    assert.deepEqual(lu.calques[0].objets, [{ code: "T03", geometrie: { type: "Point", coordinates: [0, 0] } }]);
+    // Fenêtre du plan : le carré entier autour de la zone (0..0,01°), plus large que la zone.
+    assert.ok(lu.vue[0] < 0 && lu.vue[2] > 0.01 && lu.vue[1] < 0 && lu.vue[3] > 0.01, JSON.stringify(lu.vue));
+    // Demandes invalides, version non attendue, zone d'une autre révision ou d'un autre espace : 400 et 404.
+    assert.equal((await appel(`/fond?zone=${zoneId}&revision=1`)).status, 400);
+    assert.equal((await fond(`${coucheId}:${versionId},${coucheId}:${versionId}`)).status, 400);
+    assert.equal((await fond(`${coucheId}:version-inconnue`)).status, 404);
+    assert.equal((await fond(`${coucheId}:${versionId}`, 2)).status, 404);
+    assert.equal((await fond(`${coucheId}:${versionId}`, 1, true)).status, 404);
+    // Droit « tuiles » refusé (figé à la publication) : 403 motivé, comme les tuiles.
+    const source = randomUUID(), version = randomUUID(), couche = randomUUID();
+    await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,'L04b','L04b','L04b','L04b')`, [source]);
+    await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
+      VALUES ($1,$2,'L04b',repeat('b',64),'L04b','L04b',$3,'CRS84','preparation','qualifiee')`, [version, source, { ...DROITS_IMPORT_PERSONNEL, tuiles: "refuse" }]);
+    await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,'L04b','point',1)`, [couche, version]);
+    await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'L04b',ST_Point(0.005,0.005,4326))", [couche]);
+    await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [version]);
+    // Jeu synthétique laissé dans la base jetable, comme celui du contexte (version publiée immuable).
+    const refus = await fond(`${coucheId}:${versionId},${couche}:${version}`);
+    assert.equal(refus.status, 403);
+    assert.equal(refus.error, "usage_refuse");
+    assert.equal(refus.coucheId, couche);
   }) },
 ];
