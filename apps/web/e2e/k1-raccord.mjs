@@ -1,5 +1,5 @@
 /**
- * Sur base jetable, publier d’abord le MNT synthétique à lacunes (rayon couvert de 500 m).
+ * La recette publie son MNT synthétique à lacunes sur base jetable (rayon de 500 m).
  * K1_LIEU contient le JSON {lon,lat,id} de son centre et de sa version. Aucun appui de production.
  * P.118 sert uniquement de témoin d’ouverture de l’Atelier. EPSG:26191 est une hypothèse de recette.
  */
@@ -8,10 +8,12 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { preparerMntK1 } from "./lib-k1-mnt.mjs";
 
 assert.equal(process.env.FADI_RECETTE_JETABLE, "oui");
-const { lon, lat, id } = JSON.parse(process.env.K1_LIEU);
 const base = new URL(process.env.BASE_URL).origin;
+await preparerMntK1(base);
+const { lon, lat, id } = JSON.parse(process.env.K1_LIEU);
 const out = process.env.OUT ?? "atelier-captures/k1";
 mkdirSync(out, { recursive: true });
 
