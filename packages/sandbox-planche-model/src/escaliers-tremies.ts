@@ -155,6 +155,9 @@ function preparer(m: Modele, demande: DemandeTremies, plans?: Plans):
         rang = cible.rang;
         if (!Number.isSafeInteger(rang) || !ts[rang] || !memeContour(ts[rang]!,cible.ancien))
           return refus("ouverture sélectionnée absente ou périmée");
+        // Une ouverture liée à un autre escalier n'est jamais réaffectée par la réédition de celui-ci.
+        const lie = d.escaliersTremies?.[rang];
+        if (lie && lie !== occurrence) return refus("ouverture liée à un autre escalier");
       } else if (cible.action !== "percer") return refus("action absente");
       const empreinte = lu.genre === "droit" ? empreinteEscalier(lu.objet,z) :
         plans ? empreinteForme(lu.objet.parametres,racine.transformation,plans,z) : null;
@@ -181,6 +184,25 @@ function preparer(m: Modele, demande: DemandeTremies, plans?: Plans):
   } catch {
     return refus("sélection ou géométrie inexploitable");
   }
+}
+
+/**
+ * Geste « Percer » de la carte F07.4 : ajoute la trémie confirmée à la dalle **et** la lie à l'escalier qui l'a demandée,
+ * comme la pose des trémies confirmées ; sans escalier désigné, l'ouverture est refusée (jamais une trémie orpheline).
+ */
+export function percerTremieLiee(m: Modele, dalle: Id, contour: readonly Vec3[], occurrence: Id):
+  { ok: true; modele: Modele } | Refus {
+  const d = m.annotations?.dalles?.[dalle];
+  if (!d || !occurrence || !m.racine.occurrences[occurrence]) return refus("trémie sans escalier lié");
+  const rang = d.tremies.length;
+  const r = modifierDalle(m, dalle, { tremies: [...d.tremies, contour] });
+  if (!r.ok) return refus("trémie refusée par la dalle");
+  const modele = modifierAnnotations(r.modele, an => {
+    const hote = an.dalles[dalle]!;
+    if (hote.tremies.length !== rang + 1) return;
+    an.dalles[dalle] = { ...hote, escaliersTremies: hote.tremies.map((_, i) => i === rang ? occurrence : hote.escaliersTremies?.[i] ?? null) };
+  }).modele;
+  return modele.annotations?.dalles?.[dalle]?.escaliersTremies?.[rang] === occurrence ? { ok: true, modele } : refus("trémie sans escalier lié");
 }
 
 export function previsualiserTremiesEscalier(m: Modele, demande: DemandeTremies, plans?: Plans):

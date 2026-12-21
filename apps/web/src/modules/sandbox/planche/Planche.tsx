@@ -1087,7 +1087,7 @@ import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 import { prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
 import type { CibleBimEscalier } from "./escaliers-v2-bim-actions";
-import { lireEscalierNatifParOccurrence, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
+import { lireEscalierNatifParOccurrence, percerTremieLiee, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
 import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
@@ -12178,7 +12178,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (valid.etat !== "a-confirmer" || valid.dalle !== p0.dalle || valid.escalier !== p0.escalier) return null;
           const d = m.annotations?.dalles?.[valid.dalle];
           if (!d) return null;
-          const r = modifierDalle(m, d.id, { tremies: [...d.tremies, valid.contour] });
+          // La trémie est liée à l'escalier qui la demande (réédition, suppression) ; sans lien, rien n'est percé.
+          const r = percerTremieLiee(m, d.id, valid.contour, c.occurrence);
           return r.ok ? { modele: r.modele, selection: [c.occurrence] } : null;
         }),
         enregistrerFichierConfirme: async ({ nom, contenu }) => {

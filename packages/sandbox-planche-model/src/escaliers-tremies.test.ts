@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { modifierDalle, poserDalle } from "./dalles.js";
 import { appliquerDeltaPlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
-import { appliquerTremiesEscalier, previsualiserTremiesEscalier, type CibleTremie } from "./escaliers-tremies.js";
+import { appliquerTremiesEscalier, percerTremieLiee, previsualiserTremiesEscalier, type CibleTremie } from "./escaliers-tremies.js";
 import { proposerTremieEscalierBim, proposerTremieFormeEscalier } from "./escaliers-bim-v2.js";
 import { pointsCote, positionSommet } from "./cotes.js";
 import { contexte, effacerEntites, estSolide, modifierAnnotations, modeleVide, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
@@ -78,6 +78,29 @@ describe("LOD-1 · Trémies confirmées", () => {
     expect(dalle(edit.modele,a).tremies).toEqual([autre,contour]);
     expect(dalle(edit.modele,b)).toEqual(dalle(initial,b));
     expect(empreintePlanche(appliquerDeltaPlanche(edit.modele,edit.annulation))).toBe(empreintePlanche(initial));
+  });
+
+  it("Percer (carte F07.4) lie la trémie à son escalier ; sans escalier désigné, aucune ouverture", () => {
+    const { m, occurrence, a } = fixture();
+    const contour = rectangle(0,-.5,4,1,1.6);
+    const r = ok(percerTremieLiee(m,a,contour,occurrence));
+    expect(dalle(r.modele,a).tremies).toHaveLength(dalle(m,a).tremies.length + 1);
+    expect(dalle(r.modele,a).escaliersTremies).toEqual([null,occurrence]);
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
+    expect(dalle(relu,a).escaliersTremies).toEqual([null,occurrence]);
+    expect(percerTremieLiee(m,a,contour,"").ok).toBe(false);
+    expect(percerTremieLiee(m,a,contour,"absente").ok).toBe(false);
+  });
+
+  it("la réédition refuse une ouverture déjà liée à un autre escalier", () => {
+    const { m, occurrence, a } = fixture();
+    const ancien = rectangle(0,-.5,4,1,1.6);
+    const autre = dalle(m,a).tremies[0]!;
+    const perce = ok(modifierDalle(m,a,{ tremies: [autre,ancien] })).modele;
+    const lier = (qui: string) => modifierAnnotations(perce,an => { an.dalles[a] = { ...an.dalles[a]!, escaliersTremies: [null,qui] }; }).modele;
+    const choix = { dalle: a, action: "reediter", rang: 1, ancien, trace: "declare", contour: rectangle(-.1,-.6,4.4,1.2,1.6) } as const;
+    expect(previsualiserTremiesEscalier(lier("autre-escalier"),{ occurrence, cibles: [choix] })).toMatchObject({ ok: false, motif: "ouverture liée à un autre escalier" });
+    expect(previsualiserTremiesEscalier(lier(occurrence),{ occurrence, cibles: [choix] }).ok).toBe(true);
   });
 
   it("refuse les données absentes, doublons, verrous et échecs tardifs sans résultat partiel", () => {

@@ -189,13 +189,24 @@
   };
   var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
   var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe", materiau:"beton", usage:"enseignement", fonction:"principal", exposition:"interieur" };
+  // Rien d'inventé à la pose : l'exemple ne sert qu'à l'aperçu. Ses déclarations (matière, usage, fonction, exposition)
+  // et l'orientation restent « non renseignées » à la pose tant que l'utilisateur n'y a pas touché.
+  var DECLARATIONS_EXEMPLE = ["materiau", "usage", "fonction", "exposition", "implantationAngle"];
+  var exemplesNonTouches = {};
   var appliquerExemple = function () {
     Object.entries(exempleSimulation).forEach(function ([id, valeur]) {
       var champ = el("champ-" + id);
       if (!champ) return;
       if (champ.tagName === "SELECT" && !Array.from(champ.options).some(function (o) { return o.value === valeur && !o.disabled; })) return;
       champ.value = valeur;
+      exemplesNonTouches[id] = true;
     });
+  };
+  /** Saisie transmise à une pose : celle du formulaire, sans les déclarations venues de l'exemple et non retouchées. */
+  var valeursPose = function () {
+    var v = lireValeurs();
+    DECLARATIONS_EXEMPLE.forEach(function (id) { if (exemplesNonTouches[id] && Object.hasOwn(v, id)) v[id] = ""; });
+    return v;
   };
   var exempleInitialise = false;
   var regulateurs = null;
@@ -500,7 +511,7 @@
         return;
       }
       montrer(courant);
-      var r = await fadi.action("poser-droit-natif",Object.assign({largeur:propos.largeur,contremarches:propos.nombre,giron:propos.giron},valeurs.modeHauteur!==undefined?{hauteur:propos.hauteur,conception:valeurs}:{}));
+      var r = await fadi.action("poser-droit-natif",Object.assign({largeur:propos.largeur,contremarches:propos.nombre,giron:propos.giron},valeurs.modeHauteur!==undefined?{hauteur:propos.hauteur,conception:valeursPose()}:{}));
       etatPoseDroit(r && r.annule ? "" : t("Escalier droit implanté", "Straight stair placed"));
     } catch (e) {
       etatPoseDroit(e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"));
@@ -571,7 +582,7 @@
       natif.dataset.poserFormeNative = "";
       natif.addEventListener("click", function () {
         if (poseFormeEnCours) return;
-        var donnees = lireValeurs();
+        var donnees = valeursPose();
         poseFormeEnCours = true;
         barre.setAttribute("aria-busy", "true");
         natif.disabled = true;
@@ -637,6 +648,7 @@
           i.appendChild(op);
         });
         i.addEventListener("change", function () {
+          delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
           recalculerNombre();
           appeler("etat");
@@ -646,6 +658,7 @@
         i.type = "text";
         i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
+          delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
           if (onglet === "generer") el("simulation").setAttribute("aria-busy", "true");
           // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
@@ -793,7 +806,7 @@
         recuEtude = "";
         montrerPoseEtude();
         var recevoir = function (texte) { if (session === sessionEtude) recuEtude = texte; };
-        fadi.action("poser-etude-native", { type: typeCourant, conception: lireValeurs() }).then(function (r) {
+        fadi.action("poser-etude-native", { type: typeCourant, conception: valeursPose() }).then(function (r) {
           recevoir(r && r.annule === true ? t("Pose annulée", "Placement cancelled")
             : r && r.annule === false ? t("Étude implantée", "Study placed")
             : t("Étude non disponible", "Study unavailable"));
