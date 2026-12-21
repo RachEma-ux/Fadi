@@ -7,9 +7,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { geometrieDuLot, regrouperEnLots } from "../../../lib/moteur-3d/lots";
-import { designer, tablePicking, type TablePicking } from "../../../lib/moteur-3d/picking";
+import { tablePicking, type TablePicking } from "../../../lib/moteur-3d/picking";
 import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
+import { choisirImpactVisible } from "../etat/selection-axonometrie";
 import type { ObjetAxonometrie, VueAxonometrie } from "../etat/adaptateur-axonometrie";
 import { MESSAGES_AXONOMETRIE as texte } from "./diagramme/messages";
 import { IconeTabler } from "./IconeTabler";
@@ -95,14 +96,14 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     lecteur.camera.updateMatrixWorld();
     monde.updateMatrixWorld();
     raycast.setFromCamera(coord, lecteur.parallele);
-    // designer trie ensuite par distance de façon stable. En cas d'égalité
-    // conserver le rang de dessin le plus haut parmi les objets visibles.
-    const impacts = raycast.intersectObjects([...tables.keys()])
-      .sort((a, b) => a.distance - b.distance || b.object.renderOrder - a.object.renderOrder)
-      .map(impact => ({
-        table: tables.get(impact.object)!, triangle: impact.faceIndex ?? null, distance: impact.distance,
-      }));
-    selectionner(designer(impacts, id => objets.has(id))?.id ?? null);
+    // Three renvoie les intersections par distance croissante. Résoudre les
+    // identifiants avant le départage, sans retrier ensuite dans le noyau.
+    const impacts = raycast.intersectObjects([...tables.keys()]);
+    selectionner(choisirImpactVisible(impacts, impact => {
+      if (impact.faceIndex == null) return null;
+      const id = tables.get(impact.object)?.resoudre(impact.faceIndex);
+      return id != null && objets.has(id) ? id : null;
+    }));
   }
   function detruire() {
     if (!actif) return;
@@ -142,7 +143,11 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
         const { couleur, opacite } = lot.maillages[0]!;
         const materiau = new THREE.MeshBasicMaterial({
           color: couleur, opacity: opacite, transparent: opacite < 1, depthWrite: opacite === 1, side: THREE.DoubleSide,
-          polygonOffset: true, polygonOffsetFactor: -calque.rang, polygonOffsetUnits: -calque.rang,
+          // Par rang, limiter le biais de pente à 1/16 de pixel. Sur le témoin
+          // Chromium, 1 pixel masque les 5 mm entre A et B, tandis que les
+          // unités seules ne stabilisent pas les faces coplanaires de tailles
+          // différentes. Ce réglage de rendu ne modifie pas le rayon.
+          polygonOffset: true, polygonOffsetFactor: -calque.rang / 16, polygonOffsetUnits: -calque.rang,
         });
         const mesh = new THREE.Mesh(geometrieDuLot(lot), materiau);
         mesh.renderOrder = calque.rang;

@@ -41,7 +41,10 @@ try {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
-  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const cas of ["AB", "BA", "sans-webgl2"]) {
+  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const [cas, forme] of [
+    ["AB", "identique"], ["BA", "identique"], ["AB", "petit"], ["BA", "petit"],
+    ["AB", "derriere"], ["BA", "derriere"], ["sans-webgl2", "identique"],
+  ]) {
     const page = await navigateur.newPage({ viewport: { width: largeur, height: 900 }, hasTouch: largeur === 390 });
     try {
       const fr = langue === "fr";
@@ -88,7 +91,7 @@ try {
         return r.fulfill({ status: 404, json: {} });
       });
 
-      await page.goto(origine + "gde-axonometrie?ordre=" + cas);
+      await page.goto(origine + "gde-axonometrie?ordre=" + cas + "&forme=" + forme);
       await page.locator("[data-gd-synthetique]").waitFor();
       await page.locator("[data-gd-diagramme]").click();
       const dialogue = page.getByRole("dialog");
@@ -111,23 +114,28 @@ try {
         await canvas.waitFor();
         await page.waitForFunction(() => window.temoinAxonometrie.centre);
         const [rouge, , bleu] = await page.evaluate(() => window.temoinAxonometrie.centre);
-        assert(cas === "BA" ? bleu > rouge : rouge > bleu, "couleur du calque supérieur au centre");
+        // Le même témoin contrôle la visibilité effective et la sélection.
+        // À 5 mm d'écart, A doit rester devant, même si B est dessiné après.
+        const aDevant = cas === "BA" || forme === "derriere";
+        assert(aDevant ? bleu > rouge : rouge > bleu, `pixel central ${langue} ${cas} ${forme} R=${rouge} B=${bleu}`);
         assert.equal(demandes.some(module3D), true);
         const taille = await canvas.boundingBox();
         assert(taille && taille.width > 0 && taille.height > 0);
-        const attendu = cas === "BA" ? "objet-A" : "objet-B";
+        const attendu = aDevant ? "objet-A" : "objet-B";
         const selection = dialogue.locator("[data-gd-objet-selectionne]");
         if (largeur === 390) assert((await axonometrie.boundingBox()).height >= 44);
         if (largeur === 390) {
           await canvas.tap({ position: { x: taille.width / 2, y: taille.height / 2 } });
-          await selection.filter({ hasText: attendu }).waitFor();
+          await selection.waitFor();
+          assert((await selection.textContent()).includes(attendu), "toucher " + cas + " " + forme);
           const auCentre = dialogue.getByRole("button", { name: fr ? "Sélectionner au centre" : "Select at center" });
           await auCentre.focus();
           await page.keyboard.press("Enter");
         } else {
           await canvas.click({ position: { x: taille.width / 2, y: taille.height / 2 } });
         }
-        await selection.filter({ hasText: attendu }).waitFor();
+        await selection.waitFor();
+        assert((await selection.textContent()).includes(attendu), "sélection " + cas + " " + forme);
         const initial = await page.evaluate(() => window.temoinAxonometrie.dessins);
         await dialogue.getByRole("button", { name: fr ? "Pivoter à gauche" : "Turn left", exact: true }).click();
         await dialogue.getByRole("button", { name: fr ? "Zoom avant" : "Zoom in", exact: true }).click();
@@ -157,7 +165,7 @@ try {
       }
       assert(await dialogue.evaluate(e => e.scrollWidth <= e.clientWidth));
       assert.deepEqual(incidents, []);
-      console.log(`GDE-L06 ${langue} ${largeur}px ${cas} OK`);
+      console.log(`GDE-L06 ${langue} ${largeur}px ${cas} ${forme} OK`);
     } finally {
       await page.close();
     }

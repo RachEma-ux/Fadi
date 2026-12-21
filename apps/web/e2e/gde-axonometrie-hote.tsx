@@ -18,7 +18,8 @@ if (document.documentElement.lang === "en") demarrerTraductionDom(new Traducteur
 
 const { zones: [zone] } = await api.zones();
 if (!zone) throw new Error("Zone synthétique absente.");
-const ordre = new URLSearchParams(location.search).get("ordre") === "BA" ? ["B", "A"] : ["A", "B"];
+const parametres = new URLSearchParams(location.search);
+const ordre = parametres.get("ordre") === "BA" ? ["B", "A"] : ["A", "B"];
 const ids = ordre.map(n => "triangle-synthetique-" + n);
 const coucheId = ids[0]!;
 const couche = await api.couche(coucheId);
@@ -65,11 +66,17 @@ const contexte: ContexteDiagramme = {
     licence: couche.version.licence, attribution: couche.version.attribution })),
   empreinteEntrees: entree => entree === canonique ? empreinte : "",
 };
+function positions(coucheId: string) {
+  const b = coucheId.endsWith("B");
+  const rayon = b && parametres.get("forme") === "petit" ? 3.1 : 4;
+  const z = b && parametres.get("forme") === "derriere" ? 1.995 : 2;
+  return [-rayon, -rayon, z, rayon, -rayon, z, 0, rayon, z, 1e9, 1e9, 1e9];
+}
 const lecture: LectureAxonometrie = {
   definition, contexte,
   geometries: { referenceVerdict, couches: ids.map(coucheId => ({
     coucheId, versionId, empreinteSource: source.empreinte, repere, elevation: { mode: "vertical" as const, reference: vertical },
-    objets: [{ id: "objet-" + coucheId.slice(-1), couleur, positions: [-4, -4, 2, 4, -4, 2, 0, 4, 2, 1e9, 1e9, 1e9], triangles: [0, 1, 2] }],
+    objets: [{ id: "objet-" + coucheId.slice(-1), couleur, positions: positions(coucheId), triangles: [0, 1, 2] }],
   })) },
 };
 
