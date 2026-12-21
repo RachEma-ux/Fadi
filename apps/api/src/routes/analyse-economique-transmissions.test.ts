@@ -4,10 +4,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique } from "@parcours/domain-model";
 import { createApp } from "../app.js";
 import { db, pool } from "../db/client.js";
+import { anonymiseAccount } from "../lib/account-jobs.js";
 import { autoritePortfolioStudio06 } from "../lib/autorite-portfolio-studio06.js";
 import { validationsPortfolio } from "../lib/portfolio-projet.js";
 import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { partagerEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 
 const app = createApp();
@@ -151,6 +153,40 @@ describe("Studio 06 · relecture serveur (ECO-L08b-4, DB-3)", () => {
     expect(await compter("studio06_decisions_k5", "projet_id", pa)).toBe(0);
     // L'étude autonome du même compte n'est pas touchée.
     expect(await compter("studio06_etudes", "id", String(autonome.body.id))).toBe(1);
+  });
+
+  it("efface à l'anonymisation du compte les études rattachées à ses projets supprimés (ECO-L08b-5)", async () => {
+    const a = await compte("eco-l08b5-anonyme");
+    const id = String((await a.get("/auth/me")).body.id);
+    const pa = await projet(a, "P.823");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "projet", projectId: pa }) });
+    const pub = await a.post(`${etudes}/${cree.body.id}/publications`).send(publication(1));
+    expect((await a.post(`${etudes}/${cree.body.id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: true })).status).toBe(201);
+
+    // Suppression demandée depuis plus de 30 jours : l'anonymisation supprime les projets du compte, puis leurs études.
+    await pool.query("UPDATE users SET deletion_requested_at = now() - interval '31 days' WHERE id = $1", [id]);
+    expect(await anonymiseAccount(id)).toBe(true);
+    expect(Number((await pool.query("SELECT count(*) AS n FROM projects WHERE id = $1", [pa])).rows[0].n)).toBe(0);
+    expect(Number((await pool.query("SELECT count(*) AS n FROM studio06_etudes WHERE id = $1", [cree.body.id])).rows[0].n)).toBe(0);
+    expect(Number((await pool.query("SELECT count(*) AS n FROM studio06_publications WHERE id = $1", [pub.body.id])).rows[0].n)).toBe(0);
+    expect(Number((await pool.query("SELECT count(*) AS n FROM studio06_decisions_k5 WHERE projet_id = $1", [pa])).rows[0].n)).toBe(0);
+  });
+
+  it("refuse la proposition d'un éditeur sans droit de diffusion (403), qui reste libre de publier (ECO-L08b-5)", async () => {
+    const a = await compte("eco-l08b5-proprietaire");
+    const e = await compte("eco-l08b5-editeur");
+    const editeur = String((await e.get("/auth/me")).body.id);
+    const pa = await projet(a, "P.824");
+    await partagerEnBase(pa, editeur, "editeur");
+    // L'éditeur écrit dans le projet : il y rattache son étude et la publie.
+    const cree = await e.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "projet", projectId: pa }) });
+    expect(cree.status).toBe(201);
+    const pub = await e.post(`${etudes}/${cree.body.id}/publications`).send(publication(1));
+    expect(pub.status).toBe(201);
+    // Transmettre au Parcours est une diffusion : le rôle éditeur seul ne le permet pas.
+    const t = await e.post(`${etudes}/${cree.body.id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect([t.status, t.body.error]).toEqual([403, "publish_not_allowed"]);
+    expect(Number((await pool.query("SELECT count(*) AS n FROM studio06_decisions_k5 WHERE publication_id = $1", [pub.body.id])).rows[0].n)).toBe(0);
   });
 
   it("répond comme un rejeu à une publication concurrente identique", async () => {
