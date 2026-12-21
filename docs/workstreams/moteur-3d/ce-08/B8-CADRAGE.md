@@ -32,7 +32,7 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/modules/sandbox/planche/ensoleillement.worker.ts` | Sandbox | non | soleil, B9 |
 | `apps/web/src/modules/sandbox/planche/extension-planche.worker.ts` | Sandbox | non | extensions |
 | `apps/web/src/modules/sandbox/planche/scripts-planche.worker.ts` | Sandbox | non | scripts, isolement propre |
-| `apps/web/src/modules/sandbox/planche/import-planche.worker.ts` | Sandbox (BIM) | non | imports IFC et formats étrangers |
+| `apps/web/src/modules/sandbox/planche/import-planche.worker.ts` | Sandbox (BIM) | oui (B8.3) | imports IFC et formats étrangers |
 | `apps/web/src/modules/sandbox/planche/impression-3d.worker.ts` | Sandbox | non | impression 3D |
 | `apps/web/src/modules/sandbox/planche/lire-laz.worker.ts` | Sandbox | non | nuages LAZ |
 | `apps/web/src/modules/studio/exact/noyau-exact.worker.ts` | Studio (BIM) | non | OCCT (B4, OCCT-1/2) |
@@ -307,3 +307,52 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
 
     La recette `atelier-documents.mjs` attend déjà la fraîcheur par `data-fraicheur`. Elle n'a pas été jouée ici (pas
     de Chromium).
+
+## 8. B8.3 — BIM : import de la Planche sur le protocole commun
+
+- **Base** : B8.2e (`claude/project-thread-jhk8tw-b82c`, `361cc98c`), pour la détection du Worker module au départ
+  (`lib/calcul/worker-module.ts`, B8.2c-R). Branche `claude/project-thread-83373l-b83`. Sans migration.
+- **Numérotation** : §7 = B8.2c à B8.2e (documents, `-b82c`) ; §8 = B8.3 (import, `-b83`) ; §9 = B8.2a et B8.2b
+  (émission C5, `-83373l-b82`), renumérotée pour que les branches ne portent pas deux fois le même numéro.
+- **Caractérisation d'abord** : `import-caracterisation.test.ts` fait tourner le vrai module du travailleur dans une
+  portée simulée. Neuf entrées synthétiques (OBJ, STL, IFC de démonstration, scène PLY, scène allégée, référence, trop
+  gros, illisible) donnent chacune une empreinte sha256 de l'issue. Ces empreintes ont été relevées avant le lot et sont
+  identiques après ; seule la passerelle de l'essai a changé de protocole.
+- **Fait** :
+  - les traitements sont dans `import-traitements.ts` (natures `planche.import.etalonner`, `importer`, `scene`,
+    `reference`, `lire-fbx`) ; le travailleur ne fait plus que `brancher` ;
+  - contrat gardé : chaque réponse porte son `genre`, une lecture impossible reste une réponse « erreur » avec son code,
+    « trop-gros » est une réponse finale. Les messages intermédiaires deviennent des progressions (`lu`, puis
+    `insertion`) ;
+  - réponses contrôlées avant lecture (EX-063, `motifReponseImport`) : incomplète, genre inattendu, débit invalide,
+    forme. Les messages traduits d'avant sont gardés. La cohérence géométrique d'une référence reste contrôlée par le
+    client ;
+  - client `import-hors-fil.ts` sur l'hôte commun, comme la réduction (B3) : un hôte par import, arrêté à l'issue.
+    Chaque import garde donc son travailleur, rendu à la fin. « Annuler » arrête le travailleur. Une panne est dite,
+    jamais rejouée sur le fil principal. Sans Worker module, détecté au départ, les mêmes traitements tournent
+    directement dès la première demande ;
+  - aucun délai pour un import (sa borne est en triangles, comme avant) : l'hôte reçoit le plus grand délai admis par
+    `setTimeout`. La lecture d'une fiche FBX garde son délai de 20 s, rendu « trop-grand », sans compter comme panne ;
+  - la représentation d'une référence (positions, source en double précision) est transférée par le protocole commun.
+    Les octets du fichier ne sont pas transférés : la Planche les relit (allégement, nouvel essai), ils sont copiés
+    comme avant ;
+  - `Planche.tsx` n'est pas touché ; aucun texte d'interface ne change.
+- **Preuves** :
+  - `import-caracterisation.test.ts` (9/9, mêmes empreintes) ;
+  - `import-hors-fil.test.ts` (26/26 : étalonnage puis import, annulation, panne, Worker impossible à construire,
+    exécution directe sans Worker module, référence STEP sur un vrai `MessageChannel`, refus des réponses forgées) ;
+  - `import-hors-fil-i18n.test.ts` (messages traduits gardés) ;
+  - recettes jouées en local dans Chromium : `planche-step-precision`, `planche-import`, `planche-alleger-import`,
+    `planche-reference-planche`, `planche-fabricants`, `planche-fabricant-fbx`, `planche-fabricant-step`,
+    `planche-fabricants-gltf-compresse`, `planche-references`, toutes vertes ;
+  - suite web complète, `check-module-deps`, essai d'indépendance de la Sandbox (qui admet `lib/calcul/worker-module`).
+- **Écarts au plan, visés par le coordinateur le 21.12.2026** :
+  1. un hôte par import, arrêté à l'issue, au lieu d'un hôte de page. Il n'y a donc pas de compteur « indisponible
+     après trois échecs » sur la session : chaque import repart d'un travailleur neuf, et sa panne est dite ;
+  2. seule la représentation de la référence est transférée. Les octets du fichier restent copiés, parce que la
+     Planche les relit (allégement, nouvel essai) ;
+  3. pas de délai pour un import : la borne est en triangles (débit × budget). La lecture d'une fiche FBX garde son
+     délai de 20 s.
+- **Hors lot** : la lecture STEP côté serveur (`sandbox-step.worker.ts`) reste en `worker_threads` ; les noyaux OCCT
+  suivent OCCT-1/2.
+

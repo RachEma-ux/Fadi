@@ -14,7 +14,8 @@ Mis à jour : 2026-12-20 (UTC).
 - Branche `claude/project-thread-83373l-b8` sur `main@09e62dce` : [fiche de cadrage B8.0](ce-08/B8-CADRAGE.md) (inventaire des Workers, candidats SIG, BIM, visites, publication et économie, ordre proposé, critères de sortie) et essai d'inventaire `apps/web/src/lib/calcul/b8-candidats.test.ts`. Docs et essai seulement, sans code produit ni migration.
 - B8.1 (SIG, GeoData), sur la même branche puis `claude/project-thread-83373l-b81` : image d'un champ coloriée par un Worker sur l'hôte commun, recette `geodata-champ-hors-fil.mjs` en CI, banc en constat ([fiche §6](ce-08/B8-CADRAGE.md)).
 - B8.2c (publication), sur `claude/project-thread-83373l-b81c` `e33154be` : Worker de génération des documents de l'Atelier sur l'hôte commun (canal, clé de calcul, validation, panne puis indisponible, sans repli silencieux), recette `atelier-documents-hors-fil.mjs` en CI, à jouer par l'intégration ([fiche §7](ce-08/B8-CADRAGE.md)). B8.2d : la comparaison avec une version passe par le même client (canal propre). B8.2c-R : détection du Worker module au départ, valeur retenue gelée en développement, navigateurs pris en charge. Constat B8.2d-n : `empreinteVue` coûte ≈ 60 ms sur la façade et la coupe de P.118 ; déplacement proposé puis fait en B8.2e (empreintes dans le Worker, une fois par modèle ; version sans hachage).
-- Prochaine action : relecture, puis PR au signal du fil de relance (B8.0 puis B8.1, B8.1-c, B8.2c). Aucun gain revendiqué avant la méthode de mesure B7c (Codex B).
+- B8.3 (BIM), sur `claude/project-thread-83373l-b83`, empilée sur B8.2e : import de la Planche sur le protocole commun ([fiche §8](ce-08/B8-CADRAGE.md)).
+- Prochaine action : relecture, puis PR au signal du fil de relance (B8.0 puis B8.1, B8.1-c, B8.2c, B8.3). Aucun gain revendiqué avant la méthode de mesure B7c (Codex B).
 
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 

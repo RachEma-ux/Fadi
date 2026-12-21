@@ -8,7 +8,7 @@
 
 ## En cours
 
-- [ ] CE-08 B8.0 — Cadrage de l'extension progressive du Compute (fiche `ce-08/B8-CADRAGE.md`) ; B8.1 SIG (image de champ hors du fil principal) proposé, branche `claude/project-thread-83373l-b81` ; B8.1-c et B8.2c (génération des documents de l'Atelier sur le protocole commun) proposés.
+- [ ] CE-08 B8.0 — Cadrage de l'extension progressive du Compute (fiche `ce-08/B8-CADRAGE.md`) ; B8.1 SIG (image de champ hors du fil principal) proposé, branche `claude/project-thread-83373l-b81` ; B8.1-c et B8.2c (génération des documents de l'Atelier sur le protocole commun) proposés ; B8.3 (import de la Planche sur le protocole commun) proposé.
 
 - [ ] GDE-8.0 — Cadrage et audit, Issue #682 ; documentation proposée, audit de code complet et tests à réaliser.
 
