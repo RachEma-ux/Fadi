@@ -18812,5 +18812,9 @@
 "Quantité calculée × prix déclaré": "Calculated quantity × declared price",
 "Quantité calculée × prix observé": "Calculated quantity × observed price",
 "Quantité observée × prix calculé": "Observed quantity × calculated price",
-"Quantité ressaisie × prix calculé": "Re-entered quantity × calculated price"
+"Quantité ressaisie × prix calculé": "Re-entered quantity × calculated price",
+  "Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.": "A report source is no longer available: the transmission cannot be approved.",
+  "Une transmission ne se tranche pas par la personne qui l’a proposée.": "A transmission cannot be decided by the person who proposed it.",
+  "L’étude est archivée : la transmission ne peut pas être approuvée.": "The study is archived: the transmission cannot be approved.",
+  "Cette décision ne peut plus passer à cet état.": "This decision can no longer move to this state."
 }

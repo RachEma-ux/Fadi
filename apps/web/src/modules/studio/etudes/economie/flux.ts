@@ -10,7 +10,7 @@ import { MESSAGES_ESTIMATION as ME, MESSAGES_FLUX as M, TEXTES_CHIFFRES_STUDIO06
 
 type Langue = keyof typeof TEXTES_CHIFFRES_STUDIO06;
 type Actualisation = NonNullable<ScenarioEconomique["actualisation"]>;
-const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, x), t);
+const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, () => x), t);
 
 /** Rappel des conventions de Cadrer en tête du bloc (texte rendu dans la langue, hors traduction). */
 export function cadreFlux(pas: "mois" | "annee", horizon: number, date: string | null, langue: Langue): string {

@@ -86,7 +86,7 @@ export function avecPlage(liste: readonly Sensibilite[], cible: Cible, plage: Se
   return plage ? [...reste, plage] : reste;
 }
 
-const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, x), t);
+const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, () => x), t);
 
 /** Motif d'un refus ; celui qui porte un nombre est rendu dans la langue (hors traduction). */
 export function motifRefus(r: RefusSensibilite, langue: Langue, format: (n: number) => string): { texte: string; chiffre: boolean } {

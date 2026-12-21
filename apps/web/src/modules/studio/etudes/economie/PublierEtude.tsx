@@ -15,7 +15,7 @@ import {
  * lu ni transmis ici. Numéros, dates et textes de l'auteur sont rendus hors traduction.
  */
 const T = TEXTES_CHIFFRES_STUDIO06[LANGUE];
-const gabarit = (motif: string, ...valeurs: (string | number)[]) => valeurs.reduce<string>((m, v, i) => m.replace(`{${i}}`, String(v)), motif);
+const gabarit = (motif: string, ...valeurs: (string | number)[]) => valeurs.reduce<string>((m, v, i) => m.replace(`{${i}}`, () => String(v)), motif);
 type Avis = { ton: "info" | "erreur"; texte: string } | null;
 const messageErreur = (e: unknown, defaut: string) => (e instanceof ApiError && e.serverMessage ? e.serverMessage : defaut);
 

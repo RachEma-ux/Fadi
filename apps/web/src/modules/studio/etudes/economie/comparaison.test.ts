@@ -60,6 +60,9 @@ describe("onglet Comparer (ECO-L06)", () => {
     expect(motifRefus({ code: "hors-bornes", actuelle: 2000 }, "en", en).texte).toBe("The current value (2,000) must lie between the bounds.");
     expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Travaux", actuelle: 2000, unite: "XTS/m2" }, "A", "fr"))
       .toBe("Prix unitaire de « Travaux » (A)");
+    // Revue B #881 : libellé et nom saisis insérés littéralement (aucun motif « $& » interprété).
+    expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Lot $&", actuelle: 2000, unite: "XTS/m2" }, "B $'", "fr"))
+      .toBe("Prix unitaire de « Lot $& » (B $')");
   });
 
   it("écrit l'écart de couverture en postes valorisés, ou non comparable", () => {

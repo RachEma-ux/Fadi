@@ -18,7 +18,7 @@ import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG
 import { lireProjet, type ProjetRattache } from "./publication";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
-const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", String(valeur));
+const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", () => String(valeur));
 
 /** Date et heure en heure suisse, au format de la langue de l'interface. */
 export function dateEnregistrement(iso: string): string {

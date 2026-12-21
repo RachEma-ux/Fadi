@@ -12,6 +12,9 @@ import { ligneAffichee } from "./estimation";
 import { MESSAGES_COMPARER as M, MESSAGES_ESTIMATION as ME, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import { requalifierScenarios, useIndisponibles } from "./requalification";
 
+/** Valeurs insérées littéralement (une devise ou un nombre saisi n'interprète aucun motif « $& »). */
+const gabaritLitteral = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, () => x), t);
+
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 const format = (n: number) => NOMBRE.format(n);
 const CATEGORIES: Record<CategoriePoste, string> = {
@@ -114,7 +117,7 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
           </dt>
           <dd>
             {resultat && resultat.basse !== null && resultat.haute !== null && devise !== null
-              ? <strong translate="no">{T.plage.replace("{0}", format(resultat.basse)).replace("{1}", `${format(resultat.haute)} ${devise}`)}</strong>
+              ? <strong translate="no">{gabaritLitteral(T.plage, format(resultat.basse), `${format(resultat.haute)} ${devise}`)}</strong>
               : <strong>{M.nonEvaluee}</strong>}
             <small>{lecture.etat === "vide" ? M.sansPlage : M.note}</small>
           </dd>

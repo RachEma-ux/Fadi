@@ -40,6 +40,13 @@ const M = {
   approuver: "Approuver",
   enregistree: "Décision enregistrée.",
   impossible: "Décision impossible.",
+  // Revue B #881 : refus rendus dans la langue de l'interface (le message du serveur reste en français).
+  refus: {
+    source_reference_unavailable: "Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.",
+    four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
+    study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
+    decision_transition: "Cette décision ne peut plus passer à cet état.",
+  } as Record<string, string>,
   introuvable: "Page introuvable : l’administration est réservée aux administrateurs de la plateforme, ou n’est pas activée sur ce serveur.",
 };
 /** Textes qui portent un numéro, une date ou un libellé ambigu : bilingues, hors traduction (comme Studio 06). */
@@ -47,7 +54,7 @@ const T = {
   fr: { demande: "Demande {0}", proposee: "Proposée le {0}", decidee: "Décidée le {0}", projet: "Projet {0}", reference: "Projet {0}, étude {1}, publication {2}, révision {3}", retirer: "Retirer" },
   en: { demande: "Request {0}", proposee: "Proposed on {0}", decidee: "Decided on {0}", projet: "Project {0}", reference: "Project {0}, study {1}, publication {2}, revision {3}", retirer: "Withdraw" },
 }[LANGUE];
-const gabarit = (motif: string, ...v: (string | number)[]) => v.reduce<string>((m, x, i) => m.replace(`{${i}}`, String(x)), motif);
+const gabarit = (motif: string, ...v: (string | number)[]) => v.reduce<string>((m, x, i) => m.replace(`{${i}}`, () => String(x)), motif);
 const PASTILLE: Record<Etat, string> = { "non-validee": "attente", approuvee: "approuvee", retiree: "retiree" };
 
 const dateDuJour = (iso: string) => dateDuJourLangue(iso, LANGUE);
@@ -99,7 +106,10 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
       setGeneration((g) => g + 1);
       relire();
     } catch (e) {
-      setAvis({ ton: "erreur", texte: e instanceof ApiError && e.serverMessage ? e.serverMessage : M.impossible });
+      const code = e instanceof ApiError ? e.code ?? null : null;
+      setAvis({ ton: "erreur", texte: (code !== null ? M.refus[code] : undefined) ?? M.impossible });
+      // Le détail est relu : un refus pour source indisponible désactive Approuver sans geste supplémentaire.
+      setGeneration((g) => g + 1);
     } finally {
       setOccupe(false);
     }

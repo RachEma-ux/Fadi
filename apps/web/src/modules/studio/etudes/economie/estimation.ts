@@ -251,9 +251,9 @@ export function ligneAffichee(l: LignePoste, relation: CouverturePoste["relation
 export function avertissementsAffiches(v: ValorisationScenario, libelles: ReadonlyMap<string, string>): string[] {
   return v.avertissements.map((a) => {
     const nom = libelles.get(a.poste) ?? a.poste;
-    if (a.code === "chevauchement") return M.avertissementChevauchement.replace("{0}", nom);
-    if (a.code === "remplacement-incomplet") return M.avertissementRemplacement.replace("{0}", nom);
-    return M.avertissementProbleme.replace("{0}", nom).replace("{1}", a.detail);
+    if (a.code === "chevauchement") return M.avertissementChevauchement.replace("{0}", () => nom);
+    if (a.code === "remplacement-incomplet") return M.avertissementRemplacement.replace("{0}", () => nom);
+    return M.avertissementProbleme.replace("{0}", () => nom).replace("{1}", () => a.detail);
   });
 }
 

@@ -20,7 +20,7 @@ const L = {
     autonome: "Cette étude n’est rattachée à aucun projet : elle se publie, mais ne se transmet pas.",
     mfa: "La double authentification est obligatoire pour l’administration de la plateforme.", titreNav: "Transmissions Studio 06",
     approuver: "Approuver", retirer: "Retirer", motif: "Motif (facultatif)", toutes: "Toutes", approuvee: "Approuvée",
-    reference: (pid) => `Projet PRJ-01, étude 1, publication ${pid}, révision 1`, enregistreeDecision: "Décision enregistrée.",
+    reference: (pid) => `Projet PRJ-01, étude 1, publication ${pid}, révision 1`, enregistreeDecision: "Décision enregistrée.", refusSource: "Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.",
     aucune: "Aucune demande de transmission.",
   },
   en: {
@@ -34,7 +34,7 @@ const L = {
     autonome: "This study is not attached to a project: it can be published but not transmitted.",
     mfa: null, titreNav: "Studio 06 transmissions",
     approuver: "Approve", retirer: "Withdraw", motif: "Reason (optional)", toutes: "All", approuvee: "Approved",
-    reference: (pid) => `Project PRJ-01, study 1, publication ${pid}, revision 1`, enregistreeDecision: "Decision saved.",
+    reference: (pid) => `Project PRJ-01, study 1, publication ${pid}, revision 1`, enregistreeDecision: "Decision saved.", refusSource: "A report source is no longer available: the transmission cannot be approved.",
     aucune: "No transmission request.",
   },
 };
@@ -165,6 +165,8 @@ async function intercepter(context, appels, etat) {
       const d = m && etat.decisions.find((x) => x.id === m[1]);
       if (!d) return json({ error: "not_found" }, 404);
       if (methode === "POST") {
+        // Revue B #881 : refus tardif (source retirée entre la lecture et le geste), sans référence GeoData.
+        if (etat.refusSource && corps.etat === "approuvee") return json({ error: "source_reference_unavailable", message: "Une source de la publication n’est plus disponible." }, 422);
         d.etat = corps.etat; d.motif = corps.motif; d.decideLe = "2026-12-21T10:00:00Z";
         return json({ id: d.id, etat: d.etat });
       }
@@ -347,12 +349,22 @@ async function verifier(page, appels, etat, langue) {
   assert.ok(!(await detail.innerText()).includes(MONTANT), "Aucun montant affiché côté administration.");
   assert.ok(!(await page.locator("body").innerText()).includes(MONTANT));
   await capturer(page, `l08c-admin-${langue}-${largeur}`);
+  // Refus tardif : message dans la langue de l'interface, détail relu, Approuver désactivé sans autre geste.
+  etat.refusSource = true; etat.sourceIndisponible = true;
+  await detail.getByRole("button", { name: T.approuver, exact: true }).click();
+  await detail.getByText(T.refusSource, { exact: true }).waitFor();
+  await detail.locator("[data-admin-t06-approuver][disabled]").waitFor();
+  await detail.locator("[data-admin-t06-source-indisponible]").waitFor();
+  etat.refusSource = false; etat.sourceIndisponible = false;
+  await page.reload();
+  await admin.locator('[data-admin-t06-ouvrir="1"]').click();
+  await detail.locator("[data-admin-t06-approuver]:not([disabled])").waitFor();
   await detail.getByLabel(T.motif, { exact: true }).fill("Références conformes");
   await detail.getByRole("button", { name: T.approuver, exact: true }).click();
   await page.locator('[data-admin-t06-detail="1"][data-etat="approuvee"]').waitFor();
   await page.getByText(T.enregistreeDecision, { exact: true }).waitFor();
   const decide = appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/decisions/1");
-  assert.deepEqual(decide.map((a) => a.corps), [{ etat: "approuvee", motif: "Références conformes" }]);
+  assert.deepEqual(decide.map((a) => a.corps), [{ etat: "approuvee", motif: null }, { etat: "approuvee", motif: "Références conformes" }]);
   // La liste « En attente » est relue et vide ; « Toutes » montre la décision approuvée, que l'on peut retirer.
   await admin.getByText(T.aucune, { exact: true }).waitFor();
   await admin.locator('[data-admin-t06-filtre="toutes"]').click();
