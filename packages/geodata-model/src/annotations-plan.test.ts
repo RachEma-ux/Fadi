@@ -14,7 +14,7 @@ it("conserve un zéro prouvé et invalide la preuve au déplacement",()=>{
   expect(deplacerRepere(lu,[1.26,1.5]).repere.preuve).toBeNull();
   expect(schemaAnnotationPlan.safeParse({...a,position:[1.26,1.5]}).success).toBe(false);
 });
-it.each([{unite:""},{valeur:null},{methode:""},{versionMethode:""},{statut:"illustratif"}])("refuse %o",defaut=>{
+it.each([{code:" T08-200 "},{code:"T08-200\t"},{unite:""},{valeur:null},{methode:""},{versionMethode:""},{statut:"illustratif"}])("refuse %o",defaut=>{
   expect(schemaAnnotationPlan.safeParse({...a,repere:{...repere,preuve:{...preuve,...defaut}}}).success).toBe(false);
 });
 it("inverse le repère Mercator de la feuille",()=>{

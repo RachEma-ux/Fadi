@@ -122,7 +122,7 @@ function typeCouche(objets: readonly ObjetImporte[]): "polygone" | "ligne" | "po
   return familles.size === 1 ? ([...familles][0] as "polygone" | "ligne" | "point") : "mixte";
 }
 
-/** Codes texte stables : champ déclaré (zéros initiaux conservés), sinon rang de l'objet. Un code en double est une erreur. */
+/** Codes texte stables : champ déclaré rogné avant détection des doublons (zéros initiaux conservés), sinon rang de l'objet. Un code en double est une erreur. */
 export function codesDesObjets(objets: readonly ObjetImporte[], champCode: string | null): { codes: string[]; doublons: string[]; manquants: number } {
   const codes: string[] = [];
   const vus = new Set<string>();
@@ -130,7 +130,7 @@ export function codesDesObjets(objets: readonly ObjetImporte[], champCode: strin
   let manquants = 0;
   objets.forEach((o, i) => {
     const brut = champCode ? o.proprietes[champCode] : null;
-    let code = brut === null || brut === undefined || brut === "" ? null : String(brut);
+    let code = brut == null ? null : String(brut).trim() || null;
     if (code === null) { if (champCode) manquants++; code = String(i + 1); }
     if (vus.has(code)) doublons.add(code);
     vus.add(code);

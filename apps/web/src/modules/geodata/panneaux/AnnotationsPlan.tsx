@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { canonique, deplacerRepere, statutsReperes, type AnnotationPlan, type PreuveRepere } from "@parcours/geodata-model";
 import { appeler, ErreurGeoData } from "../client";
 import { basculerVisibilite } from "../composition-ops";
@@ -39,24 +39,29 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
   const [id,choisir]=useState<string>();
   const selection=useRef<SVGGElement>(null);
   const {carte,annotations=[]}=etat;
+  // Le changement d'onglet seul ne périme pas une réponse. Invalider dès
+  // que la lecture, la carte ou les preuves changent, et au démontage.
+  const requete=useRef(0);
+  const preuves=canonique(annotations.flatMap(({coucheId,repere:{versionId,preuve}})=>
+    preuve?[[coucheId,versionId,preuve]]:[]));
+  useLayoutEffect(()=>()=>{requete.current++;},[lu,lu?.zone.id,lu?.zone.revision,carte,preuves]);
   useEffect(()=>{
     if(!actif||!lu)return;
-    let courant=true;
+    const numero=++requete.current;
     const references=annotations.flatMap(({coucheId,repere:{preuve}})=>preuve && preuve.statut!=="illustratif"
       ? [{coucheId,indicateurId:preuve.indicateurId,code:preuve.code}] : []);
     const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision,references});
     const appliquer=(catalogue:Catalogue|null)=>{
-      if(!courant)return;
+      if(numero!==requete.current)return;
       recevoir({lu,catalogue});
       actualiser(h=>revaliderAnnotations(h,carte,catalogue?.options??[]));
     };
     void appeler<Catalogue>("/diagrammes/reperes",{method:"POST",body})
       .then(appliquer,erreur=>{
-        if(!courant)return;
+        if(numero!==requete.current)return;
         if(erreur instanceof ErreurGeoData && [403,404,409,410,422].includes(erreur.statut))appliquer(null);
         else recevoir({lu,catalogue:null}); // Une panne réseau ne confirme pas un retrait.
       });
-    return ()=>{courant=false;};
   },[lu,actif,carte]);
   const catalogue=lu && lecture?.lu===lu?lecture.catalogue:undefined;
   const visibles=carte.couches.flatMap(c=>c.visible?annotations.filter(a=>a.coucheId===c.coucheId):[]);

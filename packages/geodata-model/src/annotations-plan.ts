@@ -3,11 +3,13 @@ import { z } from "zod";
 const id = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const libelle = z.string().trim().min(1).max(240).refine(v =>
   !/https?:|\/\/|(?:key|token|secret|password|passwd|authorization|api[-_ ]?key|access[-_ ]?token)\s*[:=]/i.test(v));
+// Une ancienne ligne non canonique ne doit jamais emprunter le code d’une autre.
+export const schemaCodeRepere = z.string().refine(v => v === v.trim()).pipe(libelle);
 const ancre = z.tuple([z.number().min(-180).max(180),z.number().gt(-85).lt(85)]);
 export const schemaPreuveRepere = z.union([
   z.strictObject({ statut:z.literal("illustratif"), source:libelle }),
   z.strictObject({
-    statut:z.enum(["estime","mesure","calcule"]), indicateurId:id, code:libelle,
+    statut:z.enum(["estime","mesure","calcule"]), indicateurId:id, code:schemaCodeRepere,
     methode:libelle, versionMethode:id, titre:libelle, unite:libelle, valeur:z.number(),
     source:libelle, position:ancre,
   }),

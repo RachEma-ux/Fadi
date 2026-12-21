@@ -17,6 +17,7 @@ const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.u
 await serveur.listen();
 const origine=serveur.resolvedUrls.local[0];
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
+const ecarts=[];
 try{
   for(const lang of ["fr","en"])for(const width of [1280,390]){
     const page=await browser.newPage({viewport:{width,height:844}});
@@ -134,8 +135,50 @@ try{
       assert.equal(versions.length,avant+1);
       assert.equal(versions.at(-1).annotations[0].repere.preuve,null);
     }
+    if((lang==="fr"&&width===1280)||(lang==="en"&&width===390)){
+      for(const [status,remplacer] of [[404,false],[200,false],[404,true]]){
+        catalogue="complet";
+        await btn("Calques","Layers").click();
+        await btn("Annotations","Annotations").click();
+        await choix.selectOption("2");
+        await preuve.getByText(t("Mesuré","Measured"),{exact:true}).waitFor();
+        await btn("Calques","Layers").click();
+        const url="**/diagrammes/reperes";
+        const attente=Promise.withResolvers();
+        await page.route(url,async route=>{
+          await attente.promise;
+          await route.fulfill({status,json:status===404?{error:"not_found"}:{ancre,options:[]}});
+        },{times:1});
+        const depart=page.waitForRequest(url);
+        await btn("Annotations","Annotations").click();
+        const requete=await depart;
+        assert.equal(requete.method(),"POST");
+        assert.deepEqual(requete.postDataJSON().references,[{coucheId,indicateurId:"i2",code:"t08"}]);
+        // Témoin inverse : une nouvelle référence rend le retrait précédent caduc.
+        if(remplacer)await choix.selectOption("3");
+        await btn("Calques","Layers").click();
+        const retour=page.waitForResponse(r=>r.request()===requete);
+        attente.resolve();
+        await (await retour).finished();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const textes=await Promise.all([d.locator(".gd-reperes"),marque.locator(".gd-repere-texte")].map(el=>el.innerText()));
+        const avant=versions.length;
+        await sauver.click();
+        await d.getByText(t("Brouillon enregistré","Draft saved"),{exact:true}).waitFor();
+        assert.equal(versions.length,avant+1);
+        const envoyee=versions.at(-1).annotations[0].repere.preuve;
+        if(remplacer){
+          assert.deepEqual(envoyee,options[3].preuve);
+          for(const texte of textes)assert.match(texte,/3 m/);
+        }else if(envoyee!==null||textes.some(texte=>!texte.includes(t("Non évaluée","Not evaluated"))||
+          !texte.includes(t("Sans preuve","No evidence"))||/Mesuré|Measured|0 m/.test(texte))){
+          ecarts.push({lang,width,status,textes,envoyee});
+        }
+      }
+    }
     assert.ok(await d.evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert.deepEqual(mesures,[]);assert.deepEqual(erreurs,[]);
-    await page.close();console.log("T08",lang,width,"OK");
+    await page.close();console.log("T08",lang,width,ecarts.some(e=>e.lang===lang&&e.width===width)?"ÉCHEC":"OK");
   }
+  assert.deepEqual(ecarts,[]);
 }finally{await browser.close();await serveur.close();}

@@ -83,7 +83,10 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
         SELECT $1,'T08-'||n,ST_Point(0,0,4326) FROM generate_series(100,200) n`,[coucheId]);
       await pool.query(`INSERT INTO geodata_valeurs(indicateur_id,code,valeur)
         SELECT $1,'T08-'||n,n FROM generate_series(100,200) n`,[dernier]);
-      await pool.query("UPDATE geodata_couches SET nombre_objets=102 WHERE id=$1",[coucheId]);
+      // Ancienne ligne non canonique, distincte de T08-100. Ne pas la proposer sous ce code.
+      await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,' T08-100 ',ST_Point(0,0,4326))",[coucheId]);
+      await pool.query("INSERT INTO geodata_valeurs(indicateur_id,code,valeur) VALUES($1,' T08-100 ',201)",[dernier]);
+      await pool.query("UPDATE geodata_couches SET nombre_objets=103 WHERE id=$1",[coucheId]);
       await pool.query("UPDATE geodata_versions SET controles=$2,synthetique=true WHERE id=$1",[versionId,{ok:true,annotations:declarations}]);
     }
     await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
@@ -354,10 +357,14 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal((await appel("/reperes",demandePreuves,true)).status,404);
     const catalogue=await appel("/reperes",demandePreuves);
     assert.equal(catalogue.status,200,JSON.stringify(catalogue));
-    assert.equal(catalogue.options.length,101); // illustratif et 100 propositions physiques
+    assert.equal(catalogue.options.length,100); // illustratif et 99 propositions conformes sur 100 lignes
     assert.ok(!catalogue.options.some((o:any)=>o.preuve.code==="T08-200"));
     const serie=catalogue.options.find((o:any)=>o.preuve.code==="T08-100").preuve;
+    assert.equal(serie.valeur,100);
+    assert.equal(catalogue.options.filter((o:any)=>o.preuve.code==="T08-100").length,1);
     const cible={coucheId,indicateurId:serie.indicateurId,code:"T08-200"};
+    const ambigue={...cible,code:" T08-200 "};
+    assert.equal((await appel("/reperes",{...demandePreuves,references:[ambigue]})).status,400);
     const rappel=await appel("/reperes",{...demandePreuves,references:[cible]});
     const derniere=rappel.options.find((o:any)=>o.preuve.code===cible.code);
     assert.deepEqual(derniere.preuve,{...serie,code:cible.code,valeur:200});

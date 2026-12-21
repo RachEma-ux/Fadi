@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  schemaAnnotationPlan, schemaPreuveRepere, type AnnotationPlan, type PreuveRepere,
+  schemaAnnotationPlan, schemaCodeRepere, schemaPreuveRepere, type AnnotationPlan, type PreuveRepere,
   schemaFeuillePlan, composerPlan, diagrammeZone, motifsPlan, type MotifGabaritPlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
   validerComposition, crsDiagramme, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
@@ -207,7 +207,7 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
 // Appel seulement après verrouillage de la zone et vérification des couches par preuves().
 // Les statuts ne sont jamais déduits du titre ni d'une unité. Le couple
 // indicateur/code identifie le résultat immuable dans la version publiée.
-const clePreuve = z.strictObject({ coucheId:identifiant, indicateurId:identifiant, code:z.string().min(1).max(240) });
+const clePreuve = z.strictObject({ coucheId:identifiant, indicateurId:identifiant, code:schemaCodeRepere });
 type ClePreuve = z.infer<typeof clePreuve>;
 async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition, demandes?:ClePreuve[]) {
   const {rows:[zone]}=await db.query(`SELECT ST_X(pt) AS x,ST_Y(pt) AS y FROM
