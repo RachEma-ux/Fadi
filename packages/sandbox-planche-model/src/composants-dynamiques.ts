@@ -383,6 +383,7 @@ const RESERVES: ReadonlySet<string> = new Set(["copy", "parent", ...Object.keys(
 /** Nom de paramètre admis : commence par une lettre, sans espace (règle de SketchUp), ni mot réservé. */
 export const nomParametreValide = (nom: string): boolean => NOM_PARAMETRE.test(nom) && !RESERVES.has(nom.toLowerCase());
 
+
 export function estPlageOptionDynamique(x:unknown):x is PlageOptionDynamique {
   if(typeof x!=="object"||x===null||Array.isArray(x))return false;
   const {minimum,maximum,pas}=x as Partial<PlageOptionDynamique>;
@@ -390,6 +391,17 @@ export function estPlageOptionDynamique(x:unknown):x is PlageOptionDynamique {
     &&Number.isFinite(minimum)&&Number.isFinite(maximum)&&Number.isFinite(pas)
     &&maximum>minimum&&pas>0&&pas<=maximum-minimum&&Number.isFinite((maximum-minimum)/pas)
     &&Number.isSafeInteger(Math.floor((maximum-minimum)/pas));
+}
+
+/** Nombre de pas d'une plage au plus pour une saisie (suivi de #877) : au-delà, le curseur n'est plus manœuvrable pas à pas. */
+export const POSITIONS_PLAGE_MAX=10_000;
+
+/**
+ * Plage acceptée à la saisie : valide ET au plus POSITIONS_PLAGE_MAX pas. La lecture d'une Planche garde
+ * `estPlageOptionDynamique`, plus large, pour ne jamais rendre illisible une plage déjà enregistrée.
+ */
+export function estPlageOptionSaisissable(x:unknown):x is PlageOptionDynamique {
+  return estPlageOptionDynamique(x)&&(x.maximum-x.minimum)/x.pas<=POSITIONS_PLAGE_MAX+1e-9;
 }
 
 export function positionOptionDynamique(v:number,p:PlageOptionDynamique):number|null {
