@@ -1,7 +1,7 @@
 // T07 (GDE-L05). Depuis apps/web : CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs
 // Zone de l'exemple du dépôt et deux couches de test, sans compte ni base réelle. Le serveur simulé rend les fichiers
 // produits par le vrai module pur (ssrLoadModule) : le SVG est relu par DOMParser, le PDF et le DXF par leur en-tête.
-// Le verdict réel (droits, révision, remise) est testé sur PostGIS par geodata-gde-exports-postgis.mjs (T04).
+// Le verdict réel (droits, révision, remise) est testé sur PostGIS par la suite DB-3 geodata-diagrammes-exports.test.ts (T04).
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { readFileSync, mkdirSync } from "node:fs";
