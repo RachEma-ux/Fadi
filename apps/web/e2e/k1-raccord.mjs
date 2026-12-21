@@ -113,6 +113,8 @@ async function controler(page, { chemin, preuve }, nom) {
   // Refus simulé du serveur lors d’une relecture, après une première lecture réelle.
   await page.route("**/geodata/api/terrain/k1", route => route.fulfill({ status: 403 }), { times: 1 });
   const retrait = page.waitForResponse(r => r.url().endsWith("/terrain/k1") && r.status() === 403);
+  // Une relecture réussie vaut 60 s (useTerrainK1) : avancer l'horloge de la page pour que le retour relise.
+  await page.evaluate(() => { const maintenant = Date.now; Date.now = () => maintenant() + 61_000; });
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await retrait;
   await attendre(false);
