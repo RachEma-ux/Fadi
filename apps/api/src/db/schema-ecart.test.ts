@@ -114,6 +114,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
   // ASP-L02 : études autonomes, historique et liens au registre GeoData.
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
+  // ASP-L15a (migration 0119) : résultats figés et leurs représentations.
+  "public.studio05_representations", "public.studio05_resultats",
   // P01 : versions privées du Portfolio d’un dossier Parcours.
   "public.portfolio_projet_versions",
 ];

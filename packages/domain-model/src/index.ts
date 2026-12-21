@@ -22,6 +22,7 @@ export * from "./studio-etude.js";
 export { reviserAffichageEtude } from "./studio-affichage.js";
 export { lireConfigurationStudio05, type ConfigurationStudio05 } from "./studio05-configuration.js";
 export * from "./studio05-recit.js";
+export * from "./studio05-resultat.js";
 export type { DroitsReferencesContrat } from "./droits-contrat.js";
 export { cleReferenceModele, texteContrat, type ReferenceModele } from "./reference-modele.js";
 export { cleEtudeStudio, type ReferenceEtudeStudio } from "./reference-etude-studio.js";
