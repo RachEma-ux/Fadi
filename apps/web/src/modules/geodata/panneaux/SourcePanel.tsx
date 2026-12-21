@@ -154,7 +154,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
   const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
   const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives, {
-    etatSelection: selection.lecture.etat,
+    etatSelection: selection.relectureEnCours ? "chargement" : selection.lecture.etat,
     revisionSelection,
     revisionRelue: relues.revision,
     ecriture: selection.ecriture,
