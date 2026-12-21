@@ -1023,7 +1023,8 @@ var retenirValeurs = function (d) {
   var v = d && d.valeurs;
   if (!v || typeof v !== "object") return;
   Object.keys(valeurs).forEach(function (k) { if (typeof v[k] === "string") valeurs[k] = v[k].slice(0, 120); });
-  if (Array.isArray(d.exemples)) {
+  // Un document neuf (réouverture par l'icône) envoie d'abord un état vide : il ne remplace jamais la provenance gardée.
+  if (Array.isArray(d.exemples) && Object.keys(v).length > 0) {
     exemplesNonTouches = d.exemples.filter(function (k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(valeurs, k); }).slice(0, 40);
   }
 };

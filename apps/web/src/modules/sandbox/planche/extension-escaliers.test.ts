@@ -193,6 +193,10 @@ describe("extension « Escaliers » — paquet", () => {
     // Réouverture : le nouveau document n'envoie ni valeurs ni provenance à sa première demande ; le Worker rend les deux.
     const e2 = await p.action("etat", { onglet: "generer" }) as Etat & { exemples?: string[] };
     expect(e2.exemples).toEqual(["materiau", "exposition"]);
+    // Réouverture par l'icône : la nouvelle iframe envoie d'abord un état vide (valeurs {}, exemples []) ; la provenance
+    // gardée n'est pas effacée, et les valeurs non plus.
+    const e2b = await p.action("etat", { onglet: "generer", valeurs: {}, exemples: [] }) as Etat & { exemples?: string[] };
+    expect(e2b.exemples).toEqual(["materiau", "exposition"]);
     // Une matière retouchée sort de la provenance.
     const e3 = await p.action("etat", { onglet: "generer", valeurs: { ...VALEURS, materiau: "bois", exposition: "interieur" }, exemples: ["exposition"] }) as Etat & { exemples?: string[] };
     expect(e3.exemples).toEqual(["exposition"]);

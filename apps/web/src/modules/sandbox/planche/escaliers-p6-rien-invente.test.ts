@@ -59,7 +59,7 @@ describe("Escaliers P6 — témoins", () => {
     f.relireProvenance({ onglet: "generer", exemples: ["materiau", "exposition"] });
     expect(f.valeursPose()).toMatchObject({ materiau: "bois", exposition: "" });
     // Le panneau confie la provenance au Worker à chaque appel et la relit à l'affichage d'un état.
-    expect(panneau).toContain("d.exemples = Object.keys(exemplesNonTouches);");
+    expect(panneau).toContain("if (provenanceRelue) d.exemples = Object.keys(exemplesNonTouches);");
     expect(panneau).toContain("relireProvenance(e);");
   });
 

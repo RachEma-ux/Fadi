@@ -202,6 +202,7 @@
       champ.value = valeur;
       exemplesNonTouches[id] = true;
     });
+    provenanceRelue = true;
   };
   /** Saisie transmise à une pose : celle du formulaire, sans les déclarations venues de l'exemple et non retouchées. */
   var valeursPose = function () {
@@ -536,7 +537,8 @@
     d.onglet = onglet;
     d.valeurs = lireValeurs();
     // Provenance gardée par le Worker : une réouverture de la carte relit quelles déclarations viennent encore de l'exemple.
-    d.exemples = Object.keys(exemplesNonTouches);
+    // Seulement une fois la provenance relue (ou l'exemple posé) dans ce document : jamais une liste vide par défaut.
+    if (provenanceRelue) d.exemples = Object.keys(exemplesNonTouches);
     var id = ++requete;
     return fadi.action(nom, d).then(function (e) { if (id === requete && e && e.onglet === onglet) montrer(e); }, function (e) { if (id === requete) erreur(e); });
   };
