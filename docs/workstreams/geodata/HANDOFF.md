@@ -16,6 +16,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **F09.9 (21 décembre 2026)** : route `objets-emprise` (`apps/api/src/routes/geodata/objets-emprise.ts`) servie
+  à la Planche pour poser la voirie autour de l'emplacement, empilée sur GL-OSM-R2. Prochaine action : jouer le
+  scénario « F09.9 » de `geodata-diagrammes.scenarios.ts` sur base jetable (DB-3) avant fusion. [Écarts](../../planche/reference/ecarts-fadi-contexte-emplacement.md)
+
 - **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** : connecteur de voirie OpenStreetMap autour de P.118
   (`scripts/geodata/preparer_osm_contexte.py`), manifeste de provenance `/2` attesté et contrôle de complétude des
   pièces archivées, commun à la CLI et à l'API. Pour préparer une édition, conserver ensemble le manifeste, les sommes
