@@ -1,3 +1,4 @@
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 import { describe, expect, it } from "vitest";
 import {
   EXTENSIONS_SANDBOX,
@@ -52,12 +53,14 @@ describe("Extensions du Sandbox — choix du compte", () => {
   it("sans choix, les extensions faites d'outils existants sont actives : personne ne perd un outil", () => {
     expect(extensionsActives({}).map((x) => x.id)).toEqual(["bois", "volumes"]);
     // Seules les extensions nouvelles attendent d'être activées : rien d'existant n'est masqué.
-    expect([...clesMasquees({})].sort()).toEqual(["commande:afficher-nord", "commande:composant-dynamique", "commande:controle-impression-3d", "commande:controler", "commande:corriger-defaut", "commande:defaut-precedent", "commande:defaut-suivant", "commande:deplier", "commande:designer-cote-fond-dao", "commande:editer-languette", "commande:emplacement", "commande:executer-script", "commande:exporter-gabarit", "commande:fusionner-volumes", "commande:mettre-a-plat", "commande:nettoyer", "commande:nord-arete", "commande:objets-lourds", "commande:pieces-permis", "commande:point-de-base", "commande:preparer-fond-dao", "commande:redessiner-composant", "commande:reparer-solide", "commande:reunir-patron", "commande:scripts", "commande:separer-patron", "commande:verifier-exigences-bim", "commande:visite-virtuelle", "outil:interagir", "panneau:controle", "panneau:dynamique", "panneau:emplacement", "panneau:scripts"]);
-    expect(entreesOffertes({})).toHaveLength(REGISTRE_SANDBOX.length - 33);
+    expect([...clesMasquees({})].sort()).toEqual(["commande:afficher-nord", "commande:composant-dynamique", "commande:controle-impression-3d", "commande:controler", "commande:corriger-defaut", "commande:defaut-precedent", "commande:defaut-suivant", "commande:deplier", "commande:designer-cote-fond-dao", "commande:editer-languette", "commande:emplacement", "commande:executer-script", "commande:exporter-gabarit", "commande:fusionner-volumes", "commande:macro-1", "commande:macro-2", "commande:macro-3", "commande:macro-4", "commande:macro-5", "commande:macro-6", "commande:macro-7", "commande:macro-8", "commande:macro-9", "commande:mettre-a-plat", "commande:nettoyer", "commande:nord-arete", "commande:objets-lourds", "commande:pieces-permis", "commande:point-de-base", "commande:preparer-fond-dao", "commande:redessiner-composant", "commande:reparer-solide", "commande:reunir-patron", "commande:scripts", "commande:separer-patron", "commande:verifier-exigences-bim", "commande:visite-virtuelle", "outil:interagir", "panneau:controle", "panneau:dynamique", "panneau:emplacement", "panneau:scripts"]);
+    expect(entreesOffertes({})).toHaveLength(REGISTRE_SANDBOX.length - 33 - NUMEROS_MACRO.length);
     expect(extensionsActives(basculerExtension({}, "controle", true)).map((x) => x.id)).toEqual(["bois", "volumes", "controle"]);
     expect(basculerExtension({}, "controle", true)).toEqual({ controle: true });
     expect(entreeOfferte("commande", "visite-virtuelle", {})).toBe(false);
     expect(entreeOfferte("commande", "visite-virtuelle", basculerExtension({}, "visite-virtuelle", true))).toBe(true);
+    expect(entreeOfferte("commande","macro-1",{})).toBe(false);
+    expect(entreeOfferte("commande","macro-1",basculerExtension({},"scripts",true))).toBe(true);
   });
 
   it("une extension désactivée retire ses entrées, et seulement elles", () => {
@@ -70,7 +73,7 @@ describe("Extensions du Sandbox — choix du compte", () => {
     expect(entreeOfferte("outil", "panneau", choix)).toBe(false);
     expect(entreeOfferte("outil", "union", choix)).toBe(true);
     expect(entreeOfferte("outil", "ligne", choix)).toBe(true);
-    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 25 - 33);
+    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 25 - 33 - NUMEROS_MACRO.length);
   });
 
   it("retient le geste du compte tel quel, même quand il rejoint le réglage d'origine", () => {
