@@ -257,7 +257,7 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", debitDemandes, as
     await journal(p.auteur, "diagramme.export.indisponible", id.data, "refus", { revision: numero.data, motif: lu.etat });
     return erreur(res, 422, "resultat_indisponible", MESSAGE_PREUVE_ALTEREE, { motif: lu.etat });
   }
-  const resultat: { v: Verdict; expireLe: Date | null } = lu.etat === "indisponible" || lu.etat === "calque-inconnu" ? { v: lu, expireLe: null } : await transaction(async (db) => {
+  const resultat = lu.etat === "indisponible" || lu.etat === "calque-inconnu" ? { v: lu, expireLe: null } : await transaction(async (db) => {
     const v = lu;
     await db.query(`DELETE FROM geodata_exports_diagramme WHERE id IN (SELECT id FROM geodata_exports_diagramme WHERE expire_le < now() LIMIT $1)`, [PURGE_PAR_DEMANDE]);
     const maintenant = new Date();
@@ -267,9 +267,9 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", debitDemandes, as
     [exportId, p.espaceId, p.auteur, id.data, numero.data, requete.format, calque, v.etat, JSON.stringify(v.etat === "refuse" ? v.refus : []),
       JSON.stringify(v.attributions), v.etat === "autorise" ? v.empreinte : null, maintenant, expireLe, espacementM]);
     return { v, expireLe };
-  }).catch((e: unknown) => {
+  }).catch((e: unknown): { v: { etat: "indisponible" }; expireLe: null } => {
     // 23503 : la révision a disparu entre la lecture et l'inscription (deux transactions) : « indisponible », jamais 500.
-    if ((e as { code?: unknown } | null)?.code === "23503") return { v: { etat: "indisponible" } as Verdict, expireLe: null };
+    if ((e as { code?: unknown } | null)?.code === "23503") return { v: { etat: "indisponible" }, expireLe: null };
     throw e;
   });
   const { v, expireLe } = resultat;
