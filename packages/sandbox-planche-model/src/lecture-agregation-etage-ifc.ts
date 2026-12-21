@@ -1,5 +1,5 @@
 /** Lecture de la décomposition spatiale des IfcSpace dans le STEP, sans création de local. */
-import { type EntiteIfcStep, type FichierStep, listeDe, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
+import { type EntiteIfcStep, type FichierStep, apresSeparateursStep, candidatGlobalIdStep, dependDeDefinitionRepetee, listeDe, nombreDe, refDe, refsDe } from "./ifc-step.js";
 import { type PlacementAgregationIfc, lirePlacementAgregationIfc } from "./placement-agregation-ifc.js";
 
 export type DemandeAgregationEtageIfc =
@@ -39,22 +39,26 @@ export type ResultatAgregationEtageIfc =
 
 const refus = (motif: MotifAgregationEtageIfc) => ({ ok: false, motif } as const);
 
-function verifierDefinitions(contenu: string, fichier: FichierStep): MotifAgregationEtageIfc | null {
-  // lireStep indexe par numéro. Examiner les définitions DATA qui pourraient avoir été écrasées.
+export function verifierDefinitions(contenu: string, fichier: FichierStep): MotifAgregationEtageIfc | null {
+  // Contrôle indépendant de la section et de ses numéros, avec les mêmes séparateurs que lireStep.
   const definitions = new Set<number>();
   let data = false;
   let fin = false;
-  for (const [jeton, section, numero] of contenu.matchAll(/'(?:[^']|'')*'|\/\*[\s\S]*?\*\/|\b(DATA|ENDSEC)\s*;|#(\d+)\s*=/g)) {
-    if (section === "DATA") {
+  for (const jeton of contenu.matchAll(/'(?:[^']|'')*'|"[^"]*"|\/\*[\s\S]*?\*\/|\b(DATA|ENDSEC)\b|#(\d+)/gi)) {
+    const section = jeton[1]?.toUpperCase();
+    const numero = jeton[2];
+    if (!section && !numero) continue;
+    const suivant = contenu[apresSeparateursStep(contenu, jeton.index + jeton[0].length)];
+    if (section === "DATA" && suivant === ";") {
       if (data) return "step-invalide";
       data = true;
-    } else if (section === "ENDSEC" && data) {
+    } else if (section === "ENDSEC" && suivant === ";" && data) {
       fin = true;
-    } else if (data && !fin && jeton.startsWith("#")) {
+    } else if (data && !fin && numero && suivant === "=") {
       const reference = Number(numero);
       if (!Number.isSafeInteger(reference) || reference < 1) return "step-invalide";
-      if (definitions.has(reference)) return "definition-step-dupliquee";
-      if (!fichier.entites.has(reference)) return "step-invalide";
+      if (fichier.definitionsRepetees?.has(reference)) continue;
+      if (definitions.has(reference) || !fichier.entites.has(reference)) return "step-invalide";
       definitions.add(reference);
     }
   }
@@ -62,7 +66,7 @@ function verifierDefinitions(contenu: string, fichier: FichierStep): MotifAgrega
 }
 
 function globalIdDe(entite: EntiteIfcStep): string | null {
-  const globalId = texteDe(entite.args[0]);
+  const globalId = candidatGlobalIdStep(entite);
   return globalId && /^[0-9A-Za-z_$]{22}$/.test(globalId) ? globalId : null;
 }
 
@@ -89,7 +93,8 @@ function indexerAgregations(fichier: FichierStep) {
       relation: entite,
       parent,
       referencePendante: enfants.length !== listeDe(entite.args[5]).length
-        || enfants.some(enfant => !fichier.entites.has(enfant)),
+        // Un frère exclu existe, mais lui seul ne peut pas servir de point de départ.
+        || enfants.some(enfant => !fichier.entites.has(enfant) && !fichier.definitionsRepetees?.has(enfant)),
     };
     // Une mention répétée dans une même relation compte comme deux liens.
     for (const enfant of enfants) {
@@ -108,11 +113,16 @@ function remonterAgregations(espace: EntiteIfcStep, fichier: FichierStep, index:
   const chaine: { relation: EntiteIfcStep; parent: EntiteIfcStep }[] = [];
   let courant = espace;
   for (;;) {
+    if (fichier.ambiguites?.agregations.has(courant.id) || fichier.ambiguites?.contenances.has(courant.id)
+      || dependDeDefinitionRepetee(fichier, courant.type === "IFCPROJECT" ? courant.args[8] : courant.args[5])) {
+      return refus("definition-step-dupliquee");
+    }
     const liens = index.parEnfant.get(courant.id);
     if (!liens?.length) return { ok: true, chaine } as const;
     if (liens.length !== 1) return refus("agregation-ambigue");
     if (index.contenus.has(courant.id)) return refus("contenance-directe-concurrente");
     const lien = liens[0]!;
+    if (lien.parent !== null && fichier.definitionsRepetees?.has(lien.parent)) return refus("definition-step-dupliquee");
     const parent = lien.parent === null ? undefined : fichier.entites.get(lien.parent);
     if (!parent || lien.referencePendante) return refus("reference-pendante");
     if (visites.has(parent.id)) return refus("cycle-agregation");
@@ -141,6 +151,8 @@ export function creerLecteurAgregationEtage(
   const index = indexerAgregations(fichier);
 
   return (demande): ResultatAgregationEtageIfc => {
+    if ("referenceStep" in demande ? fichier.definitionsRepetees?.has(demande.referenceStep)
+      : fichier.ambiguites?.globalIds.has(demande.globalId)) return refus("definition-step-dupliquee");
     const espace = "referenceStep" in demande
       ? fichier.entites.get(demande.referenceStep)
       : index.parGuid.get(demande.globalId);

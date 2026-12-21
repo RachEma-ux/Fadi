@@ -269,3 +269,78 @@ describe("Lecture stricte de l'agrégation IfcSpace vers IfcBuildingStorey", () 
     expect(verifier(cycle, espace.id)).toMatchObject({ ok: false, motif: "cycle-agregation" });
   });
 });
+
+describe.each(SCHEMAS_IFC)("Définitions STEP multiples en %s", schema => {
+  it("accepte un séparateur commenté sur une définition unique", () => {
+    const { contenu, espace, relation } = temoin(schema);
+    const unique = modifierLigne(contenu, relation.id, l => l.replace("=", "/* note */="));
+    expect(verifier(unique, espace.id)).toEqual(verifier(contenu, espace.id));
+  });
+
+  it.each([true, false])("refuse la relation contradictoire, étage initial en premier = %s", initial => {
+    const { contenu, espace, etage, autreEtage, relation } = temoin(schema);
+    const valide = ligne(contenu, relation.id);
+    const autre = changerRef(valide, etage.id, autreEtage.id);
+    assert.notEqual(valide, autre);
+    const [premiere, seconde] = initial ? [valide, autre] as const : [autre, valide] as const;
+    const double = modifierLigne(contenu, relation.id, () => premiere + "\n" + seconde.replace("=", "/* note */="));
+    const fichier = lireStep(double);
+    expect(fichier.entites.has(relation.id)).toBe(false);
+    expect(fichier.definitionsRepetees?.has(relation.id)).toBe(true);
+    const lecteur = creerLecteurQualificationIfc(double, lireIfcStructure);
+    const refus = { ok: false, motif: "definition-step-dupliquee" };
+    expect(lecteur.lireAgregationEtage({ referenceStep: espace.id })).toEqual(refus);
+    expect(lecteur.lireAgregationEtage({ globalId: texteDe(espace.args[0])! })).toEqual(refus);
+  });
+
+  it("ne réintroduit pas une troisième définition et garde les autres preuves lisibles", () => {
+    const { contenu, espace, prochain } = temoin(schema);
+    const l = `#${prochain}=IFCCARTESIANPOINT((0.,0.,0.));`;
+    const triple = ajouterEntite(contenu, [l, l.replace("#", "#0"), l].join("\n"));
+    expect(lireStep(triple).entites.has(prochain)).toBe(false);
+    expect(verifier(triple, espace.id)).toEqual(verifier(contenu, espace.id));
+  });
+
+  it("signale un doublon sur l’étage, le placement ou son origine", () => {
+    const { contenu, espace, etage, placement, origine } = temoin(schema);
+    for (const e of [etage, placement, origine]) {
+      const double = ajouterEntite(contenu, ligne(contenu, e.id).replace("=", "/* note */="));
+      expect(verifier(double, espace.id)).toEqual({ ok: false, motif: "definition-step-dupliquee" });
+    }
+  });
+
+  it("conserve les enfants de chaque version pour motiver le refus, sans retenir la relation", () => {
+    const { contenu, espace, relation, etage, prochain } = temoin(schema);
+    const copie = ligne(contenu, espace.id).replace(/^#\d+=/, `#${prochain}=`)
+      .replace(texteDe(espace.args[0])!, guidIfc("second-espace"));
+    const autre = agregat(relation.id, etage.id, [prochain]).replace("=", "/* note */=");
+    const double = ajouterEntite(contenu, copie + "\n" + autre);
+    for (const id of [espace.id, prochain]) {
+      expect(verifier(double, id)).toEqual({ ok: false, motif: "definition-step-dupliquee" });
+    }
+  });
+
+  it("ne prend pas le nom d’une IfcPropertySingleValue pour le GlobalId de l’espace", () => {
+    const { contenu, espace, prochain } = temoin(schema);
+    const globalId = texteDe(espace.args[0])!;
+    const propriete = `#${prochain}=IFCPROPERTYSINGLEVALUE('${globalId}',$,IFCTEXT('libelle'),$);`;
+    const attendu = verifier(contenu, espace.id);
+    for (const ajout of [propriete, propriete + "\n" + propriete]) {
+      const lecteur = creerLecteurQualificationIfc(ajouterEntite(contenu, ajout), lireIfcStructure);
+      expect(lecteur.lireAgregationEtage({ referenceStep: espace.id })).toEqual(attendu);
+      expect(lecteur.lireAgregationEtage({ globalId })).toEqual(attendu);
+    }
+  });
+
+  it("ne confond pas un frère défini plusieurs fois avec une référence absente", () => {
+    const { contenu, espace, etage, relation, prochain } = temoin(schema);
+    const frere = ligne(contenu, espace.id).replace(/^#\d+=/, `#${prochain}=`)
+      .replace(texteDe(espace.args[0])!, guidIfc("frere"));
+    const famille = modifierLigne(contenu, relation.id, () => agregat(relation.id, etage.id, [espace.id, prochain]));
+    const unique = ajouterEntite(famille, frere);
+    const double = ajouterEntite(unique, frere);
+    expect(verifier(famille, espace.id)).toEqual({ ok: false, motif: "reference-pendante" });
+    expect(verifier(double, prochain)).toEqual({ ok: false, motif: "definition-step-dupliquee" });
+    expect(verifier(double, espace.id)).toEqual(verifier(unique, espace.id));
+  });
+});

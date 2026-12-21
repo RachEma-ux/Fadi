@@ -24,8 +24,14 @@ export interface FichierStep {
   /** Schéma déclaré (« IFC2X3 », « IFC4 », « IFC4X3_ADD2 »…), en capitales ; `null` = absent. */
   readonly schema: string | null;
   readonly entites: ReadonlyMap<number, EntiteIfcStep>;
-  /** Une référence a été définie plusieurs fois. La carte garde sa dernière définition. */
-  readonly definitionsRepetees?: true;
+  /** Numéros absents de la carte parce que définis plusieurs fois, même à contenu égal. */
+  readonly definitionsRepetees?: ReadonlySet<number>;
+  /** Seules les clés nécessaires au refus des recherches inverses sont conservées. */
+  readonly ambiguites?: {
+    readonly globalIds: ReadonlySet<string>;
+    readonly agregations: ReadonlySet<number>;
+    readonly contenances: ReadonlySet<number>;
+  };
 }
 
 export class ErreurStep extends Error {}
@@ -62,7 +68,7 @@ export function decoderChaineIfcStep(s: string): string {
   return r;
 }
 
-function apresSeparateursStep(texte: string, i: number): number {
+export function apresSeparateursStep(texte: string, i: number): number {
   while (i < texte.length) {
     if (/\s/.test(texte[i]!)) {
       i++;
@@ -205,7 +211,18 @@ export function lireStep(texte: string): FichierStep {
   const references = /#(\d+)/y;
   const types = /[A-Za-z0-9_]+/y;
   const finSection = /\bENDSEC\b/iy;
-  let definitionsRepetees = false;
+  const definitionsRepetees = new Set<number>();
+  const globalIds = new Set<string>(), agregations = new Set<number>(), contenances = new Set<number>();
+  function exclure(e: EntiteIfcStep) {
+    const guid = candidatGlobalIdStep(e);
+    if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) globalIds.add(guid);
+    if (e.type === "IFCRELAGGREGATES") {
+      for (const enfant of refsDe(e.args[5])) agregations.add(enfant);
+    }
+    if (e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
+      for (const enfant of refsDe(e.args[4])) contenances.add(enfant);
+    }
+  }
   let i = donnees;
   while (i < texte.length) {
     i = apresSeparateursStep(texte, i);
@@ -230,14 +247,26 @@ export function lireStep(texte: string): FichierStep {
     }
     const r = lireArguments(texte, argumentsDebut + 1);
     const id = Number(reference[1]);
-    if (entites.has(id)) definitionsRepetees = true;
-    entites.set(id, { id, type: type[0].toUpperCase(), args: r.args });
+    const entite = { id, type: type[0].toUpperCase(), args: r.args };
+    const precedente = entites.get(id);
+    if (precedente || definitionsRepetees.has(id)) {
+      if (precedente) {
+        exclure(precedente);
+        entites.delete(id);
+        definitionsRepetees.add(id);
+      }
+      exclure(entite);
+    } else {
+      entites.set(id, entite);
+    }
     const fin = apresSeparateursStep(texte, r.fin);
     if (fin === texte.length) break;
     if (texte[fin] !== ";") throw new ErreurStep("fin d’entité STEP illisible");
     i = fin + 1;
   }
-  return { schema, entites, ...(definitionsRepetees ? { definitionsRepetees: true } : {}) };
+  return definitionsRepetees.size
+    ? { schema, entites, definitionsRepetees, ambiguites: { globalIds, agregations, contenances } }
+    : { schema, entites };
 }
 
 // Accès typés aux arguments.
@@ -250,3 +279,29 @@ export const refsDe = (a: ArgStep | undefined): number[] => listeDe(a).flatMap((
   const r = refDe(x);
   return r === null ? [] : [r];
 });
+
+/** Le nom d’une propriété simple n’identifie jamais une occurrence IFC. */
+export function candidatGlobalIdStep(e: EntiteIfcStep): string | null {
+  return e.type === "IFCPROPERTYSINGLEVALUE" ? null : texteDe(e.args[0]);
+}
+
+/** Suit uniquement les références de la preuve demandée, même dans une liste ou un cycle. */
+export function dependDeDefinitionRepetee(fichier: FichierStep, ...racines: (ArgStep | undefined)[]): boolean {
+  const numeros = fichier.definitionsRepetees;
+  if (!numeros) return false;
+  const visites = new Set<number>();
+  const pile = racines;
+  while (pile.length) {
+    const arg = pile.pop();
+    if (!arg || typeof arg !== "object") continue;
+    if ("ref" in arg) {
+      if (numeros.has(arg.ref)) return true;
+      if (visites.has(arg.ref)) continue;
+      visites.add(arg.ref);
+      const cible = fichier.entites.get(arg.ref);
+      if (cible) for (const valeur of cible.args) pile.push(valeur);
+    } else if ("valeur" in arg) pile.push(arg.valeur);
+    else if (Array.isArray(arg)) for (const valeur of arg) pile.push(valeur);
+  }
+  return false;
+}
