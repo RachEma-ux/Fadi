@@ -26,6 +26,7 @@ export interface ObjetIfcQualificationRelu {
 }
 
 export type MotifLectureQualificationIfc =
+  | "definition-step-dupliquee"
   | "niveau-non-resolu"
   | "lien-ifc-non-concordant"
   | "unite-ifc-non-concordante"
@@ -143,6 +144,9 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
   function resoudre(demande: DemandeQualificationIfc): ResolutionIfc {
     const { occurrenceId, globalId, classe, niveau } = demande;
     const niveauId = niveau?.id ?? null;
+    if (step?.fichier.definitionsRepetees) {
+      return { ok: false, occurrenceId, globalId: null, niveauId, motif: "definition-step-dupliquee" };
+    }
     const objet = step?.parGuid.get(globalId);
     const objetConcordant = objet?.type === classe.toUpperCase() ? objet : null;
     const etat = { occurrenceId, globalId: objetConcordant ? globalId : null, niveauId };
