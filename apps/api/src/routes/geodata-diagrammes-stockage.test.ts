@@ -43,12 +43,43 @@ describe("GeoData — stockage des diagrammes (GDE-b D3, migration 0076)", () =>
     const j = await jeu();
     try {
       await j.inserer(1);
-      await expect(j.inserer(1)).rejects.toMatchObject({ code: "23505" });
       await j.inserer(2, "publie");
-      await expect(pool.query("UPDATE geodata_diagrammes SET nom='Autre' WHERE id=$1", [j.id]))
-        .rejects.toThrow(/immuable/);
-      await expect(pool.query("DELETE FROM geodata_diagrammes WHERE id=$1 AND revision=1", [j.id]))
-        .rejects.toThrow(/immuable/);
+      // DB-3 masque les erreurs SQL en QUERY_FAILED : vérifier en base le SQLSTATE, la contrainte et le message.
+      const client = await pool.connect();
+      try {
+        await client.query("SELECT set_config('fadi.temoin_diagramme', $1, false)", [j.id]);
+        await client.query(`DO $$
+          DECLARE
+            temoin text := current_setting('fadi.temoin_diagramme');
+            contrainte text;
+            message text;
+          BEGIN
+            BEGIN
+              INSERT INTO geodata_diagrammes SELECT * FROM geodata_diagrammes WHERE id = temoin AND revision = 1;
+              RAISE EXCEPTION 'Doublon non refusé';
+            EXCEPTION WHEN unique_violation THEN
+              GET STACKED DIAGNOSTICS contrainte = CONSTRAINT_NAME;
+              IF contrainte IS DISTINCT FROM 'geodata_diagrammes_pkey' THEN RAISE; END IF;
+            END;
+            BEGIN
+              UPDATE geodata_diagrammes SET nom = 'Autre' WHERE id = temoin;
+              RAISE EXCEPTION 'Modification non refusée';
+            EXCEPTION WHEN raise_exception THEN
+              GET STACKED DIAGNOSTICS message = MESSAGE_TEXT;
+              IF message IS DISTINCT FROM 'Révision de diagramme immuable' THEN RAISE; END IF;
+            END;
+            BEGIN
+              DELETE FROM geodata_diagrammes WHERE id = temoin AND revision = 1;
+              RAISE EXCEPTION 'Suppression non refusée';
+            EXCEPTION WHEN raise_exception THEN
+              GET STACKED DIAGNOSTICS message = MESSAGE_TEXT;
+              IF message IS DISTINCT FROM 'Révision de diagramme immuable' THEN RAISE; END IF;
+            END;
+          END $$;`);
+      } finally {
+        await client.query("SELECT set_config('fadi.temoin_diagramme', '', false)");
+        client.release();
+      }
       expect(await j.compter()).toBe(2);
     } finally {
       await pool.query("DELETE FROM geodata_espaces WHERE id=$1", [j.espace]);
