@@ -24,14 +24,14 @@ const entree = z.strictObject({
   precedent: z.strictObject({ id: identifiant, revision }).optional(),
 });
 type Saisie = z.infer<typeof entree>;
-type Portee = { espaceId: string; auteur: string };
+export type Portee = { espaceId: string; auteur: string };
 // Un refus nommé : conflit de révision, zone actualisée depuis la saisie, publication figée.
 // Tout autre refus reste « indisponible » (404), l'existence d'un objet privé n'est pas révélée.
-type Motif =
+export type Motif =
   | { code: "conflit"; revisionCourante: number }
   | { code: "actualisation_requise"; revisionZone: number }
   | { code: "publie_fige"; revision: number };
-class Refus extends Error {
+export class Refus extends Error {
   constructor(readonly motif?: Motif) { super(); }
 }
 function exiger(v: unknown): asserts v { if (!v) throw new Refus(); }
@@ -93,7 +93,8 @@ async function terrains(db: Executeur, p: Portee, zoneId: string) {
 }
 
 const colonnes = 'id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe"';
-async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
+/** Exporté pour GDE-L05 : l'export relit la révision par le même chemin que la réouverture. */
+export async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
   const { rows: [r] } = await db.query(`SELECT ${colonnes},definition,traces,feuille FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND ($4::int IS NULL OR revision=$4)
     ORDER BY revision DESC LIMIT 1`, [p.espaceId,p.auteur,id,numero ?? null]);
