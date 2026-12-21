@@ -1,13 +1,42 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-07 (UTC).
+Mis à jour : 2026-12-20 (UTC).
 
 ## Point de reprise
 
+- B4-c (20.12.2026) : cycle global B4 clos côté navigateur et paquets (aucun code changé) ; prochaine action : constater DB-3 en CI (`--db3-actif`) et rejouer `p2-noyau-exact.mjs` et `studio-exact.mjs` sur la tête intégrée.
+- A9 (20.12.2026) : décision « garder » la visionneuse Planche autonome, fiche `A9-VISIONNEUSE.md` et garde `visionneuse-a9.test.ts`. Réexamen si matières/GLB demandés, si three retrouve WebGL 1, ou si le plafond de 20 480 octets est dépassé.
 - Chantier : moteur-3d
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Checkpoint A15.1 et A15.2 · consultation spatiale des agents (20.12.2026)
+
+- Branche locale `claude/project-thread-a15-2`, empilée sur A15.1 puis A15.0, livrée en `git format-patch` ; même PR A15 que les deux lots précédents.
+- A15.2 : `packages/atelier-model/src/studio/agents/emprises.ts` (`emprisesStudioPourAgent`, pur), outil `studio_emprises` dans `mcp.ts` (permission `lire-variante`, liste `objets` contrôlée), gestionnaire dans `apps/api/src/lib/studio-agents.ts`, tests `emprises.test.ts` et deux cas dans `routes/studio-agents.test.ts`, ligne de cartographie et section A15.2 de la fiche.
+- Manques encore ouverts : M2 (pas d'outil de simulation, D3), M3 (aperçu image), M5 (noyau 3D côté navigateur) ; ouvertures, surfaces, subdivisions, graphismes, occurrences sans emprise côté agent faute de fonction livrée.
+- Prochaine action : revue et PR A15 (A15.0 à A15.2), puis recettes Chromium des agents en CI.
+
+## Checkpoint A15.0 · Agent spatial IA (20.12.2026)
+
+- Branche locale `claude/project-thread-a15-0` sur `main@497478f6`, livrée en `git format-patch`. Documentaire et garde seulement : `A15-AGENT-SPATIAL.md`, `A15-CARTOGRAPHIE.tsv`, `scripts/validation/a15-cartographie.test.mjs`, ligne `test:scripts` de `package.json` (à fusionner avec celle de V01 si V01 passe avant).
+- Prochaine action : décisions D1 à D4 de la fiche, puis A15.1 (premier outil de consultation spatiale).
+
+## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
+
+- Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).
+- Contrôles d'intégration : recette `geodata-export-svg-verdict-http.mts` sans mot de passe littéral (`randomBytes`), analyse de secrets et continuité en local.
+- Prochaine action : PR au signal du fil de la file ; G18 et la réouverture historique sont différés.
+
+## Checkpoint CE-04 · Client OCCT navigateur (20.12.2026)
+
+- Branche locale `codex/voie-b-lot-4-tranche-2` sur `94b483c0`, commit de code testé `d62a4de3`. Le transport OCCT est partagé par deux instances indépendantes. Les façades conservent le STEP Atelier et le suivi Studio, ainsi que leurs politiques de reprise.
+- Prochaine action de coordination. Quittance du patch et exécution de la CI, dont DB-3. Les recettes locales et la comparaison des six délais sont consignées dans la fiche. [Fiche B4 et preuves](../../../analyses/missions/voie-b-lot-4-mission.md#exécution-et-preuves-de-la-tranche-2) · [Quittance d’intégration](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877498590)
+
+## Checkpoint CE-04 · Worker OCCT navigateur (19.12.2026)
+
+- Branche `codex/voie-b-lot-4` depuis `main@b1c09375`, [fiche de mission](../../../analyses/missions/voie-b-lot-4-mission.md). Tranche du Worker commun avec points d’entrée préservés. Le [relevé de la fiche](../../../analyses/missions/voie-b-lot-4-mission.md#contrôles-de-la-tranche) conserve les preuves des deux adaptateurs, les recettes et le rejeu des neuf tests de durée sur main. Patch intégré sur la branche Claude. [Quittance d’intégration](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877498590) · [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875592251)
 
 ## Checkpoint CE-04, Voie B (7.12.2026)
 
@@ -29,6 +58,11 @@ Mis à jour : 2026-12-07 (UTC).
 - Dernière preuve : typecheck, tests web, build, `check-module-deps` et recettes `planche-reduire-maillage`, `planche-objets-lourds`, `planche-lots-4-6`, `planche-volume-compose` verts en local sur la pile.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B4 (gestionnaire de ressources C05, Manifold partagé), B5 après #753, OCCT option B en deux PR. Aucun gain de performance revendiqué avant B0d.
 
+## Checkpoint CE-06, Voie B · B6a/B6b (20.12.2026)
+
+- Branche `codex/voie-b-lot-6ab` depuis `f1c5e890`. Contrat neutre dans `apps/web/src/lib/calcul/cle-calcul.ts`, registre et test d’inventaire. Code contrôlé `bb83daa1`. Reprendre le verdict de la fiche, la quittance du patch commun et la preuve CI DB-3. [Fiche B6](../../../analyses/missions/voie-b-lot-6-mission.md) · [Visa B6a/B6b](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878805805)
+- Suite B6d au visa existant. Coordonner le propriétaire de `exports.ts` avant intervention. Le protocole B0e manuel est suivi séparément. B6e demeure documentaire. [Visa B6a/B6b](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878805805)
+
 ## Checkpoint CE-06, Voie B — B6c (7.12.2026)
 
 - La catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) est inscrite au registre dans `codex/voie-b-lot-6c`. Rapprocher l'entrée du §2 de B6b à son intégration.
@@ -36,8 +70,13 @@ Mis à jour : 2026-12-07 (UTC).
 
 ## Checkpoint CE-06, Voie B — B6e (7.12.2026)
 
-- La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) est visée comme document et rejoint B6c sur `codex/voie-b-lot-6c` après l'intégration de B5 à `main@3b599ce1`. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
-- Prochaine action : qualifier B0e et la restauration conjointe PostgreSQL/S3, puis faire viser le choix de stockage et les règles de droits et de purge dans #692 avant toute réalisation B6e.
+- La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) a été intégrée par [#805](https://github.com/RachEma-ux/Fadi/pull/805) avec la version initiale de B6c. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
+- Reprendre le workflow manuel B0e de `1ed54181` et la preuve sur volume B6d de `358043cd`. Qualifier B0e et la restauration conjointe PostgreSQL/S3 sur des cibles isolées autorisées. Faire viser dans #825 le support retenu pour chaque famille et ses règles de droits et de purge. [Protocole B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Remise intégrée B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Coordination](https://github.com/RachEma-ux/Fadi/issues/825)
+
+## Checkpoint CE-00 / CE-07, Voie B · Report B7a (20.12.2026)
+
+- Base Compute `38e50f48`, pièces reprises de `-b0d@3a9aa452`. Les [protocoles B7a](ce-07/B7A-PROTOCOLE-P118.md), [traces de répétabilité](ce-07/B7A-ETAPE-3-REPETABILITE.md) et la [référence B0d](ce-00/B0D-MESURES-REFERENCE.md) gardent le SHA du produit mesuré. [Intégration des mesures](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874514050) · [Visa du report](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7882399142)
+- La recette fonctionnelle Studio P.118 a réussi 53 contrôles sur 53 sur `0c9a2c4a`, et les 20 tests ciblés passent. Le corpus autorisé est `p118-exemple-complet`. Une nouvelle série de mesures requiert une comparaison visée. Les suites API sur base attestée restent en CI DB-3. [Visa du report](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7882399142)
 
 ## Checkpoint revue Codex A de #754 (7.12.2026)
 

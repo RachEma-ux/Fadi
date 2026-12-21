@@ -125,6 +125,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       13: "0e519e4a7710b27012ebfdfe0c865009583658ed3dedcd9b38938365458ea519",
       // Révision 14 (19.12.2026) : brouillon Studio 05 (studio05-brouillon/1) exporté et relu, aller-retour testé.
       14: "953b82979b011d0430a39a97438339d5a2c8c7ad7f3084b28276039addb7fd6a",
+      // Révision 15 (19.12.2026) : reprise d’un brouillon Studio 05 par lireImportEtude (brouillon ou référence de site).
+      15: "ecc7f83dd38911fd795b483ed1655c9ff639ee54dcaff9fe33c35c3b2b058499",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};

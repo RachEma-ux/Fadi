@@ -55,7 +55,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     entrees: [
       "outil:profile", "outil:profiles-aretes", "outil:onglet", "outil:coupe-profil", "outil:allonger-piece", "outil:aligner-face",
       // F08, lot 0 : le panneau, pièce de débit.
-      "outil:panneau", "commande:declarer-panneau",
+      "outil:panneau", "commande:declarer-panneau", "outil:caisson", "outil:boite-en-caisson", "outil:facades-tiroirs", "outil:lineaire-niche", "outil:quincaillerie-percages", "outil:charpente-bois", "commande:plan-atelier-bois", "commande:liste-commande-bois",
       "commande:liste-debit", "commande:renumeroter", "commande:etiquettes", "commande:effacer-etiquettes", "commande:exporter-debit", "commande:optimiser-decoupe", "commande:exporter-plans-decoupe", "panneau:plan-decoupe",
       "panneau:debit",
     ],
@@ -118,6 +118,15 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     pictogramme: "commande:mettre-a-plat",
     activeParDefaut: false,
     entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit", "commande:deplier", "commande:reunir-patron", "commande:separer-patron", "commande:editer-languette"],
+  },
+  {
+    id: "visite-virtuelle",
+    version: "1.0.0",
+    libelle: "Visite virtuelle",
+    description: "Visiter les locaux et passages renseignés de la Planche.",
+    pictogramme: "commande:visite-virtuelle",
+    activeParDefaut: false,
+    entrees: ["commande:visite-virtuelle"],
   },
 ]);
 

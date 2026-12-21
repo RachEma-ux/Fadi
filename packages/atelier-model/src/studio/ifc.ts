@@ -81,11 +81,15 @@ export function exportStudioIfc(input: StudioDocument, meta: StudioIfcMeta): str
 }
 
 /** Effectifs de `exportStudioIfc` pour le même document (affichage, tests). */
+export function studioIfcProduitsBcf(input: StudioDocument, meta: StudioIfcMeta): ReadonlyMap<string, string> {
+  return studioIfc(input, meta, true).produits;
+}
+
 export function studioIfcSummary(input: StudioDocument): StudioIfcSummary {
   return studioIfc(input, { studyName: "-", variantName: "-", timestamp: "1970-01-01T00:00:00" }).summary;
 }
 
-function studioIfc(input: StudioDocument, meta: StudioIfcMeta): { content: string; summary: StudioIfcSummary } {
+function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false): { content: string; summary: StudioIfcSummary; produits: ReadonlyMap<string, string> } {
   const doc = validateStudioDocument(input);
   const studyName = metaText(meta?.studyName, "ifc.studyName");
   const variantName = metaText(meta?.variantName, "ifc.variantName");
@@ -197,6 +201,7 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta): { content: strin
   }
   // Solides libres : un `IfcBuildingElementProxy` `.NOTDEFINED.` chacun (A.3-09), comptés parmi les prismes.
   const solides = doc.solides ?? [];
+  const entitesSolides: [string, number][] = [];
   for (const sol of solides) {
     const lien = studioLienSolide(doc, sol);
     const b = studioIfcSolide(sol, contexte, lien);
@@ -212,6 +217,7 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta): { content: strin
     ]);
     if (hiddenLayers.has(b.layerId)) summary.onHiddenLayers++;
     built.push(b);
+    entitesSolides.push([sol.id, b.element]);
   }
   // Objets architecturaux (A.4) : `IfcWall`, `IfcOpeningElement` + `IfcRelVoidsElement`, `IfcDoor` / `IfcWindow` déclarés.
   const remplissages: number[] = [];
@@ -310,5 +316,15 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta): { content: strin
     "ENDSEC;",
     "DATA;",
   ];
-  return { content: [...header, ...s.lines, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n"), summary };
+  const guidOccurrences = new Map<string, number>();
+  if (indexBcf) for (const ligne of s.lines) {
+    const guid = /^#\d+=IFC[A-Z]+\('([0-3][0-9A-Za-z_$]{21})',/.exec(ligne)?.[1];
+    if (guid) guidOccurrences.set(guid, (guidOccurrences.get(guid) ?? 0) + 1);
+  }
+  const produits = new Map<string, string>();
+  if (indexBcf) for (const [id, n] of [...entites, ...entitesSolides]) {
+    const guid = /^#\d+=IFC[A-Z]+\('([0-3][0-9A-Za-z_$]{21})',/.exec(s.lines[n - 1] ?? "")?.[1];
+    if (guid && guidOccurrences.get(guid) === 1) produits.set(id, guid);
+  }
+  return { content: [...header, ...s.lines, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n"), summary, produits };
 }

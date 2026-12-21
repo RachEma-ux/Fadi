@@ -22,6 +22,7 @@ import {
   type BaseSurface, type DecisionDoublon, type EtatBien, type MotifQuarantaine, type ObservationAnnonce, type ResultatRattachement, type TerritoireCandidat,
 } from "@parcours/geodata-model";
 import type { Executeur } from "../archive-fichiers.js";
+import { preuvesPrix, qualifierPrix, refusPrix } from "./qualification.js";
 import { newId } from "../../ids.js";
 
 /** Version de l'analyseur des fichiers d'observations (entre dans la clé d'idempotence). */
@@ -218,6 +219,9 @@ export async function exigerSource(ex: Executeur, cle: string, produit: string, 
   if (!sourceAutorisee(s.statut)) {
     throw new ErreurPrix(409, "source_non_autorisee", s.motif ?? `Source au statut « ${s.statut} » : import refusé.`, { statut: s.statut, motif: s.motif, prochaineAction: s.prochaine_action });
   }
+  const [preuve] = await preuvesPrix(ex, { cle });
+  const refus = preuve ? refusPrix(qualifierPrix(preuve, produit), ["consultation", "stockage", "calcul", "commercial"]) : "registre";
+  if (refus) throw new ErreurPrix(409, "source_non_autorisee", "Droits insuffisants pour traiter cette source.", { cle, refus });
   return { cle: s.cle, statut: s.statut };
 }
 
@@ -439,6 +443,7 @@ export async function construireInstantane(ex: Executeur, d: DemandeInstantane):
   await ex.query("SELECT pg_advisory_xact_lock(hashtext('geodata_prix_instantane'))");
   const e = await lireEntrees(ex);
   if (!e.observations.length) throw new ErreurPrix(409, "aucune_observation", "Aucune observation admise d'une source autorisée : rien à construire.");
+  for (const cle of e.sources) await exigerSource(ex, cle, "observations", true);
   // Source dérivée (agrégateur, Concept §2) : jamais combinée avec une autre source dans un même instantané, tant que le
   // dédoublonnage inter-sources n'est pas prouvé sur l'ensemble combiné (règle sûre et simple : refus de tout mélange).
   const derivees = (await ex.query<{ cle: string; amont: string[] | null }>(
@@ -591,6 +596,12 @@ export async function publier(ex: Executeur, d: DemandePublication): Promise<{ p
       sources: bloquees.map((k) => ({ cle: k, statut: etats.find((x) => x.cle === k)?.statut ?? null })),
     });
   }
+  for (const cle of inst.sources) {
+    const [preuve] = await preuvesPrix(ex, { cle });
+    if (!preuve || refusPrix(qualifierPrix(preuve, inst.produit), ["consultation", "commercial", "partage"])) {
+      throw new ErreurPrix(409, "source_non_autorisee", "Droits insuffisants pour publier cet instantané.", { cle });
+    }
+  }
   if (courante) await ex.query("UPDATE geodata_prix_publications SET active = false, desactivee_le = clock_timestamp() WHERE id = $1", [courante.id]);
   const [p] = (await ex.query<{ id: string }>(
     `INSERT INTO geodata_prix_publications (couche, produit, action, instantane_id, precedent_id, active, approuve_par, motif, portee_droits)
@@ -676,6 +687,13 @@ export async function changerStatutSource(ex: Executeur, cle: string, statut: st
   await verrouillerSourcesPrix(ex);
   const [s] = (await ex.query<{ statut: string }>("SELECT statut FROM geodata_prix_sources WHERE cle = $1 FOR UPDATE", [cle])).rows;
   if (!s) throw new ErreurPrix(404, "not_found", "Source absente du registre.");
+  if (sourceAutorisee(statut)) {
+    const [preuve] = await preuvesPrix(ex, { cle });
+    // Vérifier le statut demandé et celui du registre archivé, sans lever la suspension avant le verdict.
+    if (!preuve || refusPrix(qualifierPrix({ ...preuve, statut }, preuve.produit), ["consultation", "commercial"])) {
+      throw new ErreurPrix(409, "source_non_autorisee", "Preuve de droits insuffisante pour activer cette source.", { cle });
+    }
+  }
   if (s.statut === statut) return { avant: s.statut, apres: statut, retraits: 0 };
   await ex.query(
     "UPDATE geodata_prix_sources SET statut = $2, statut_origine = 'administration', motif = CASE WHEN $2 IN ('active', 'autorisee') THEN motif ELSE $3 END, modifie_par = $4, modifie_le = now() WHERE cle = $1",
