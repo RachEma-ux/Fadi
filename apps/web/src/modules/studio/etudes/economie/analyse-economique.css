@@ -184,6 +184,10 @@
 .studio-economie-retenues small { display: block; color: #4f666d; }
 .studio-shell :is(.studio-economie-retenues, .studio-economie-table) button { display: inline-flex; align-items: center; gap: 6px; }
 .studio-economie-etiquette { display: none; }
+/* ECO-A17 : sources de la publication (maquette visée) ; filet et alerte reprennent l'avertissement existant. */
+.studio-economie-sources-publication .studio-economie-message { display: flex; gap: 8px; align-items: flex-start; }
+.studio-economie-sources-publication .studio-economie-message svg { flex: none; margin-top: 2px; }
+.studio-economie-sources-publication tr[data-disponible="non"] > td:first-child { box-shadow: inset 4px 0 0 #e6bc87; }
 .studio-economie-lien { display: inline-flex; align-items: center; gap: 6px; color: #1a6268; }
 @media (max-width: 640px) {
   .studio-economie-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -191,6 +195,8 @@
   .studio-economie-table tr { margin-bottom: 10px; padding: 4px 0; border: 1px solid #d5e1e4; border-radius: 8px; }
   .studio-economie-table td { padding: 6px 10px; border-bottom: 0; }
   .studio-economie-table .studio-economie-etiquette { display: block; color: #4f666d; font-size: 12px; font-weight: 600; }
+  .studio-economie-sources-publication tr[data-disponible="non"] { border-color: #e6bc87; }
+  .studio-economie-sources-publication tr[data-disponible="non"] > td:first-child { box-shadow: none; }
   .studio-economie-droits { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }
 

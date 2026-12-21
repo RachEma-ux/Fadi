@@ -3,6 +3,8 @@ import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { API_ETUDES_ECONOMIQUES, type EtudeOuverte } from "./CadrerEtude";
+import { TableSources } from "./DonneesEtude";
+import { motifSource } from "./donnees-etude";
 import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
@@ -215,6 +217,17 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
             {detail.suspendue && (
               <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-suspendue>{M.suspendue}</p>
             )}
+          </section>
+          <section className="studio-economie-bloc studio-economie-sources-publication" data-studio-publication-sources>
+            <h2>{M.sourcesPublication}</h2>
+            <p className="studio-economie-motif">{M.sourcesPublicationInfo}</p>
+            {detail.sources.filter((s) => !s.disponible).map((s) => (
+              <p key={s.id} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-source-indisponible={s.id}>
+                <IconeAnalyse nom="alert-triangle" taille={18} /><span>{M.sourcePublicationIndisponible.replace("{0}", motifSource(s))}</span>
+              </p>
+            ))}
+            {detail.sources.length === 0 ? <p>{M.sourcesPublicationAucune}</p>
+              : <TableSources sources={detail.sources} titre={M.sourcesPublication} colDroits={M.colDroitsRelus} />}
           </section>
           <div className="studio-economie-grille-publier">
             <section className="studio-economie-bloc" data-studio-transmettre data-etat={autonome ? "autonome" : "projet"}>

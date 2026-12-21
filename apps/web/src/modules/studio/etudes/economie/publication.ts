@@ -2,6 +2,8 @@
  * L08c (Studio 06) : logique pure de l'onglet Publier. Lecture défensive des réponses de l'API (publications,
  * détail, transmissions), choix des comparaisons et corps de la demande de publication. Aucun montant n'est lu ici.
  */
+import { lireSourcesVues, type SourceVue } from "./donnees-etude";
+
 export type Langue = "fr" | "en";
 
 export interface ProjetRattache { id: string; code: string; nom: string }
@@ -11,6 +13,8 @@ export interface PublicationDetail {
   id: string; revision: number; publieLe: string; conclusion: string | null; situation: Situation | null;
   /** Revue D #881 : une source du rapport n'est plus disponible ; le rapport n'est plus servi ni transmissible. */
   suspendue: boolean;
+  /** ECO-A17 : sources figées à la publication, droits et disponibilité relus par le serveur à chaque lecture. */
+  sources: SourceVue[];
 }
 export type EtatTransmission = "non-validee" | "approuvee" | "retiree";
 export interface Transmission { id: string; etat: EtatTransmission; creeLe: string; decideLe: string | null; motif: string | null }
@@ -56,6 +60,7 @@ export function lireDetail(brut: unknown): PublicationDetail | null {
     id: brut.id, revision: publication.etudeRevision, publieLe: brut.publieLe,
     conclusion: !suspendue && rapport && typeof rapport.conclusion === "string" && rapport.conclusion.length > 0 ? rapport.conclusion : null,
     situation: lireSituation(brut.situation), suspendue,
+    sources: lireSourcesVues(brut.sources),
   };
 }
 

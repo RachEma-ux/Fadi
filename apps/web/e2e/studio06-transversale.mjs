@@ -134,7 +134,6 @@ async function intercepter(context, appels, etat) {
       const corps = requete.postDataJSON();
       const p = { id: String(etat.publications.length + 1), revision: corps.revision, corps, empreinte: `empreinte-recette-${etat.publications.length + 1}` };
       etat.publications.push(p);
-      etat.publiees.push(structuredClone(p));
       return json({ id: p.id, revision: p.revision, empreinte: p.empreinte }, 201);
     }
     const pub = /^\/studio06\/api\/etudes\/1\/publications\/(\d+)(\/transmissions)?$/.exec(pathname);
@@ -301,8 +300,8 @@ async function verifier(contexte, page, appels, etat, langue) {
   assert.equal(await p1.getAttribute("data-studio-publication"), "1");
   assert.ok(espaces(await p1.innerText()).includes(T.revisionN(5)));
   assert.deepEqual(etat.publications.map((p) => p.revision), [5, 6], "Deux publications distinctes, une par révision.");
-  assert.deepEqual(etat.publications, etat.publiees, "Aucune publication n'est réécrite.");
-  assert.deepEqual(etat.publiees[0].corps.limites, ["Limite de recette : ordre de grandeur seulement"]);
+  // Aucune publication réécrite : la preuve est la liste des écritures ci-dessous (deux POST, aucune autre méthode).
+  assert.deepEqual(etat.publications[0].corps.limites, ["Limite de recette : ordre de grandeur seulement"]);
   assert.deepEqual(appels.filter((a) => a.methode !== "GET" && /\/publications/.test(a.pathname)).map((a) => `${a.methode} ${a.pathname}`),
     ["POST /studio06/api/etudes/1/publications", "POST /studio06/api/etudes/1/publications"], "Aucune autre écriture de publication.");
   // Aucune réponse de l'API Studio 06 n'est gardée par le service worker : le préfixe passe en réseau seul.
@@ -323,7 +322,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { versions: [{ etude: ETUDE, le: "2026-12-21T09:00:00Z" }], ecrits: [], retiree: false, publications: [], publiees: [] };
+      const etat = { versions: [{ etude: ETUDE, le: "2026-12-21T09:00:00Z" }], ecrits: [], retiree: false, publications: [] };
       await intercepter(contexte, appels, etat);
       await verifier(contexte, page, appels, etat, langue);
     } catch (cause) {

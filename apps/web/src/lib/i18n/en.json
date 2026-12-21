@@ -20605,5 +20605,13 @@
   "Proposée le {0}": "Proposed on {0}",
   "Décidée le {0}": "Decided on {0}",
   "Projet {0}, {1}": "Project {0}, {1}",
-  "{0} comparée à {1}": "{0} compared with {1}"
+  "{0} comparée à {1}": "{0} compared with {1}",
+"Sources de la publication": "Publication sources",
+"Les sources sont figées à la publication. Leurs droits d’usage sont relus à chaque ouverture ; la publication reste consultable telle qu’elle a été publiée.": "Sources are frozen at publication. Their usage rights are reread each time it is opened; the publication remains viewable as it was published.",
+"Aucune source dans cette publication.": "No source in this publication.",
+"Source devenue indisponible depuis la publication : {0}. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.": "Source no longer available since publication: {0}. A new publication of the study will be refused until the source is replaced in the Data tab.",
+"Droits d’usage (relus à l’ouverture)": "Usage rights (reread on opening)",
+"Afficher les demandes plus anciennes": "Show older requests",
+"Chargement des demandes plus anciennes": "Loading older requests",
+"Suite de la liste indisponible.": "Rest of the list unavailable."
 }

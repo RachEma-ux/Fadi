@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { diagnosticVide } from "@parcours/domain-model";
 import { documentDeSaisie, nouvelleSaisieCadre } from "./cadre-etude";
-import { DonneesEtude } from "./DonneesEtude";
+import { DonneesEtude, TableSources } from "./DonneesEtude";
 import {
   appliquerRefus, droitsAffiches, lireDonneesRetenues, lireSourcesVues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument,
   type SourceVue,
@@ -56,5 +56,17 @@ describe("ECO-L02 : sources de l'étude et données retenues", () => {
     const vide = renderToStaticMarkup(createElement(DonneesEtude, { sources: [], modifier: vi.fn(), occupe: false, actif: false, diagnostic: diagnosticVide(), modifierDiagnostic: vi.fn() }));
     expect(vide).toContain("Aucune source retenue pour cette étude.");
     expect(vide).not.toContain("role=\"alert\"");
+    expect(html).toContain("data-studio-source-retirer=\"v1\"");
+  });
+
+  it("affiche les sources d'une publication sans Retirer, droits relus à l'ouverture (ECO-A17)", () => {
+    const source: SourceVue = { ...sourceDeDonnee(lireDonneesRetenues({ donnees: [donnee] })[0]!)!, disponible: false, motif: "version_retiree" };
+    const html = renderToStaticMarkup(createElement(TableSources, { sources: [source], titre: "Sources de la publication", colDroits: "Droits d’usage (relus à l’ouverture)" }));
+    expect(html).toContain('aria-label="Sources de la publication"');
+    expect(html).toContain("Droits d’usage (relus à l’ouverture)");
+    expect(html).toContain('data-studio-etude-source="v1" data-disponible="non"');
+    expect(html).toContain("Consultation : autorisé");
+    expect(html).not.toContain("data-studio-source-retirer");
+    expect(html).not.toContain("<td></td>");
   });
 });
