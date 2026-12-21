@@ -80,9 +80,14 @@ Base : `-gde-l05-r2` `33835da9`. Sans migration.
     - 20 demandes par minute sur `POST …/exports`, réglable par `GEODATA_EXPORT_DIAGRAMME_RATE_LIMIT` ;
     - 60 remises par minute sur `GET …/fichier`, réglable par `GEODATA_EXPORT_DIAGRAMME_FICHIER_RATE_LIMIT` ;
     - au-delà, 429 `trop_de_demandes` avec un message (traduit).
+    - le compteur est en mémoire, **propre à chaque processus de l'API** : avec plusieurs processus, la limite vaut
+      par processus, pas pour l'ensemble.
+  - Une révision effacée entre la lecture et l'inscription (clé étrangère, code 23503) répond 409 `indisponible`,
+    jamais 500.
 - **P2-2, purge.**
   - Chaque demande efface au plus 100 exports expirés (`expire_le < now()`), tous comptes confondus, dans la
-    transaction d'inscription. Il n'y a aucune tâche de fond.
+    transaction d'inscription. Il n'y a aucune tâche de fond. La purge est **globale** (la base est partagée par tous
+    les processus), contrairement au débit.
   - Un export expiré répond 410 tant qu'il n'est pas effacé, puis 404.
   - Sans index sur `expire_le` (pas de migration), la sélection parcourt la table. C'est acceptable à ce volume ; un
     index est à prévoir avec la prochaine migration GeoData.

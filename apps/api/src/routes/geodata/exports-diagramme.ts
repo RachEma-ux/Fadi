@@ -183,8 +183,9 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", debitDemandes, as
   const p = await portee(req);
   const calque = corps.data.calque ?? null;
   const exportId = newId("gdxd");
-  const v = await verdict(p, id.data, numero.data, corps.data.format, calque, exportId);
-  const resultat = v.etat === "indisponible" || v.etat === "calque-inconnu" ? { v, expireLe: null } : await transaction(async (db) => {
+  const lu = await verdict(p, id.data, numero.data, corps.data.format, calque, exportId);
+  const resultat: { v: Verdict; expireLe: Date | null } = lu.etat === "indisponible" || lu.etat === "calque-inconnu" ? { v: lu, expireLe: null } : await transaction(async (db) => {
+    const v = lu;
     await db.query(`DELETE FROM geodata_exports_diagramme WHERE id IN (SELECT id FROM geodata_exports_diagramme WHERE expire_le < now() LIMIT $1)`, [PURGE_PAR_DEMANDE]);
     const maintenant = new Date();
     const expireLe = new Date(maintenant.getTime() + DUREE_MS);
@@ -193,8 +194,12 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", debitDemandes, as
     [exportId, p.espaceId, p.auteur, id.data, numero.data, corps.data.format, calque, v.etat, JSON.stringify(v.etat === "refuse" ? v.refus : []),
       JSON.stringify(v.attributions), v.etat === "autorise" ? v.empreinte : null, maintenant, expireLe]);
     return { v, expireLe };
+  }).catch((e: unknown) => {
+    // 23503 : la révision a disparu entre la lecture et l'inscription (deux transactions) : « indisponible », jamais 500.
+    if ((e as { code?: unknown } | null)?.code === "23503") return { v: { etat: "indisponible" } as Verdict, expireLe: null };
+    throw e;
   });
-  const { expireLe } = resultat;
+  const { v, expireLe } = resultat;
   if (v.etat === "calque-inconnu") return erreur(res, 400, "invalid_input", "Ce calque n'est pas visible dans cette révision.", { champs: ["calque"] });
   if (v.etat === "indisponible") {
     await journal(p.auteur, "diagramme.export.indisponible", id.data, "refus", { revision: numero.data });
