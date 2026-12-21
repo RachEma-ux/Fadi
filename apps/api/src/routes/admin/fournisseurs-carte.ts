@@ -10,8 +10,9 @@
  *                                                          404 ; 409 `revision_conflict`.
  *   DELETE /admin/fournisseurs-carte/:id                   → 204 (ses secrets avec lui) ; 404.
  *   PUT    /admin/fournisseurs-carte/:id/secrets/:nature   { valeur } → 204. Écriture seule : la valeur n'est jamais
- *                                                          relue par l'API. 503 `encryption_unavailable` sans clé de
- *                                                          chiffrement (rien n'est écrit en clair).
+ *                                                          relue par l'API. 409 `encryption_unavailable` sans clé de
+ *                                                          chiffrement (rien n'est écrit en clair) : pas 503, que le
+ *                                                          client lit comme un serveur injoignable (`GATEWAY_STATUSES`).
  *   DELETE /admin/fournisseurs-carte/:id/secrets/:nature   → 204 ; 404 si absent.
  *   POST   /admin/fournisseurs-carte/:id/essai             lit une tuile (0/0/0) du premier style → { resultat:
  *                                                          "valide" | "absente" | "refusee" | "interdite" | "invalide" |
@@ -112,7 +113,7 @@ adminFournisseursCarteRouter.put(`${BASE}/:id/secrets/:nature`, async (req, res)
     res.status(ok ? 204 : 404).end();
   } catch (e) {
     if (e instanceof EncryptionUnavailable) {
-      return void res.status(503).json({ error: "encryption_unavailable", message: "Le chiffrement des secrets n'est pas configuré sur ce serveur : aucune clé n'est enregistrée." });
+      return void res.status(409).json({ error: "encryption_unavailable", message: "Le chiffrement des secrets n'est pas configuré sur ce serveur : aucune clé n'est enregistrée." });
     }
     throw e;
   }
@@ -140,7 +141,7 @@ adminFournisseursCarteRouter.post(`${BASE}/:id/essai`, async (req, res) => {
     try {
       cle = await ouvrirSecret(db, id, "cle-api");
     } catch (e) {
-      if (e instanceof EncryptionUnavailable) return void res.status(503).json({ error: "encryption_unavailable", message: "Le chiffrement des secrets n'est pas configuré sur ce serveur." });
+      if (e instanceof EncryptionUnavailable) return void res.status(409).json({ error: "encryption_unavailable", message: "Le chiffrement des secrets n'est pas configuré sur ce serveur." });
       throw e;
     }
     if (!cle) return void res.json({ resultat: "cle-absente" });

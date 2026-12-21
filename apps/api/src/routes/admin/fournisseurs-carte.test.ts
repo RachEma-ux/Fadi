@@ -106,14 +106,14 @@ describe("/admin/fournisseurs-carte", () => {
     expect((await request(app).delete("/admin/fournisseurs-carte/maptiler/secrets/cle-api")).status).toBe(404);
   });
 
-  it("refuse une valeur invalide, une nature inconnue, et répond 503 sans clé de chiffrement", async () => {
+  it("refuse une valeur invalide, une nature inconnue, et répond 409 sans clé de chiffrement (503 serait lu comme un serveur injoignable)", async () => {
     await request(app).post("/admin/fournisseurs-carte").send(maptiler);
     expect((await request(app).put("/admin/fournisseurs-carte/maptiler/secrets/cle-api").send({ valeur: "a b" })).status).toBe(400);
     expect((await request(app).put("/admin/fournisseurs-carte/maptiler/secrets/mot-de-passe").send({ valeur: VALEUR })).status).toBe(404);
     expect((await request(app).put("/admin/fournisseurs-carte/inconnu/secrets/cle-api").send({ valeur: VALEUR })).status).toBe(404);
     etat.chiffrement = false;
     const r = await request(app).put("/admin/fournisseurs-carte/maptiler/secrets/cle-api").send({ valeur: VALEUR });
-    expect(r.status).toBe(503);
+    expect(r.status).toBe(409);
     expect(r.body.error).toBe("encryption_unavailable");
     expect(etat.secrets.size).toBe(0);
   });
