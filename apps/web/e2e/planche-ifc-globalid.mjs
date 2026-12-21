@@ -82,9 +82,14 @@ try {
           assert.ok(Math.abs(Math.min(...valeurs) - boite.min[axe]) < 1e-6);
           assert.ok(Math.abs(Math.max(...valeurs) - boite.max[axe]) < 1e-6);
         }
-        if (id === occurrence) assert.equal(objet.classe, "IfcStair");
-        else console.log("Panneau IFC · L", objet.globalId, objet.classe, "volées", lu.objets.filter(o => o.classe === "IfcStairFlight").length);
+        // Le L déclaré garde sa classe IfcStair dans le fichier téléchargé ; ses volées ne sont écrites que par l'export dédié.
+        assert.equal(objet.classe, "IfcStair");
       }
+      assert.equal(lu.objets.filter(o => o.classe === "IfcStairFlight").length, 0);
+      const noteEscaliers = langue === "fr"
+        ? "Escaliers natifs écrits en IfcStair d'un seul tenant, sans volées ni paliers : 1. L'export de l'escalier, dans sa carte, les décompose."
+        : "Native stairs written as a single IfcStair, without flights or landings: 1. The stair export, in its card, breaks them down.";
+      assert.equal((await panneau.locator("[data-planche-ifc-escaliers-note]").textContent())?.trim(), noteEscaliers);
       const avant = fichiers.length;
       await page.evaluate(({ occurrence, globalId }) => {
         window.fadiPlanche.modele().racine.occurrences[occurrence].ifc = { classe: "IfcStair", globalId };

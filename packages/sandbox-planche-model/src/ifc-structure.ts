@@ -704,12 +704,20 @@ export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type:
  * importée d'abord (classe et GlobalId gardés), puis l'objet d'architecture (mur → IfcWall, dalle → IfcSlab, toiture →
  * IfcRoof, escalier → IfcStair), sinon générique.
  */
+/** Occurrences des escaliers natifs V2 dont le groupe existe encore. */
+function escaliersV2Ecrits(m: Modele): Id[] {
+  return Object.values(m.annotations?.escaliersV2 ?? {}).map((x) => x.occurrence).filter((id) => m.racine.occurrences[id] && !m.racine.occurrences[id]!.ifc);
+}
+
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   const archi = new Map<Id, OrigineClasseIfc>();
   for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
   for (const d of dallesDuModele(m)) archi.set(d.occurrence, "dalle");
   for (const t of toituresDuModele(m)) archi.set(t.occurrence, "toiture");
   for (const x of escaliersDuModele(m)) archi.set(x.occurrence, "escalier");
+  // Escaliers natifs V2 (F07.4, LOD-1) : la classe IfcStair est gardée à l'export général ; leurs volées et paliers ne
+  // sont écrits que par l'export dédié (exporterEscalierIfcDecompose). L'export général le signale (escaliersSansVolees).
+  for (const x of escaliersV2Ecrits(m)) archi.set(x, "escalier");
   const PAR_ORIGINE: Readonly<Record<string, string>> = { mur: "IfcWall", dalle: "IfcSlab", toiture: "IfcRoof", escalier: "IfcStair" };
   return (id) => {
     const occ = id === "racine" ? undefined : m.racine.occurrences[id];
@@ -1416,6 +1424,8 @@ export function classesAExporter(m: Modele): {
   readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number };
   /** (F16, lot 4) Tables de classification écrites et objets codés. */
   readonly classifications: { readonly tables: number; readonly objets: number };
+  /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (seul l'export dédié les décompose). */
+  readonly escaliersSansVolees: number;
 } {
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
@@ -1436,7 +1446,8 @@ export function classesAExporter(m: Modele): {
   const total = Object.values(classes).reduce((a, b) => a + b, 0);
   const rp = releveProprietesIfc(m, porteurs);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));
-  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, classifications: releveClassifications(m, porteurs.map((p) => p.id)) };
+  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, classifications: releveClassifications(m, porteurs.map((p) => p.id)),
+    escaliersSansVolees: escaliersV2Ecrits(m).filter((id) => ecrits.has(id)).length };
 }
 
 /** (F16, lot 4) Tables écrites et objets portant au moins un code, parmi les objets écrits. */

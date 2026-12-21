@@ -100,7 +100,7 @@ import { guidIfc } from "./echanges-ifc.js";
 import { escalierIntact } from "./escaliers.js";
 import { appliquerTremiesEscalier, previsualiserTremiesEscalier } from "./escaliers-tremies.js";
 import { contexte, identifierOccurrencesIfc, inverserFace } from "./geometrie-libre.js";
-import { exporterIfcStructure } from "./ifc-structure.js";
+import { classesAExporter, exporterIfcStructure } from "./ifc-structure.js";
 import { lireStep, refDe } from "./ifc-step.js";
 
 function temoinVide() {
@@ -153,5 +153,20 @@ describe.each(["IFC2X3","IFC4"] as const)("Vides et identité %s", schema => {
     const autre = inverserFace(modele,face,{ dans: occurrence }).modele;
     expect(escalierIntact(autre,e)).toBe(false);
     expect(exporterEscalierIfcDecompose(autre,occurrence,options).ok).toBe(false);
+  });
+});
+
+describe.each(["IFC2X3","IFC4"] as const)("Export général d'un escalier natif V2 %s (G2 P2)", schema => {
+  it("garde IfcStair pour le L déclaré et signale l'absence de volées, que seul l'export dédié écrit", () => {
+    const { m, pose } = jeu();
+    const a = ok(poserObjetEscalierV2(m,p,pose,2,undefined,declaration));
+    const x = exporterIfcStructure(a.modele,{ ...options, schema, reference: null, georef: false });
+    const lu = lireIfcStructure(x.contenu);
+    const objet = lu.objets.find(o => o.globalId === guidIfc("objet|" + a.occurrence));
+    expect(objet?.classe).toBe("IfcStair");
+    expect(lu.objets.filter(o => o.classe === "IfcStairFlight")).toHaveLength(0);
+    expect(classesAExporter(a.modele).escaliersSansVolees).toBe(1);
+    expect(classesAExporter(a.modele).classes.IfcStair).toBe(1);
+    expect(classesAExporter(m).escaliersSansVolees).toBe(0);
   });
 });
