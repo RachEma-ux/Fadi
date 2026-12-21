@@ -64,3 +64,13 @@ it("refuse une section invalide ou une altitude relative sans niveau, Échap aba
     expect(p.modele).toBe(m);
   }
 });
+it("sans segment projetable sous la vue, donne une consigne au lieu d'ajouter un coin en silence",()=>{
+  const p=partieFluide().jouer(clic(0,0),clic(4,0),saisie("42"),saisie(";0"),touche("Entree"));
+  p.jouer(clic(2,3));
+  // Rayon sous la cote des conduits (z = 2) : le plan du sol reste visé, aucun segment n'est projetable.
+  const bas={genre:"clic" as const,rayon:{origine:{x:2,y:0,z:1},direction:{x:0,y:0,z:-1}},tolerance:TOLERANCE};
+  p.jouer(bas);
+  expect(p.etat.coins).toEqual([]);
+  expect(p.etat.arrivee).toBeNull();
+  expect(p.etat.erreur).toMatch(/hors de vue/);
+});

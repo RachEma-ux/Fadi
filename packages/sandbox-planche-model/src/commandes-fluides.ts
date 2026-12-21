@@ -46,6 +46,7 @@ export function appliquerCommandeFluide(m: Modele, commande: CommandeFluide) {
         const { depart, reseau, ...branche } = commande.valeur;
         if (!("port" in depart) || !f.conduits.some(c => c.id === commande.cible && c.reseau === reseau)) return null;
         try {
+          // Deux identifiants neufs : le piquage (té) puis le tronçon aval du conduit coupé ; la branche garde `id`.
           suite = piquerConduit(f, commande.cible, commande.segment, commande.fraction,
             nouvel("fluide"), nouvel("fluide"), { ...branche, id, arrivee: depart }, true);
         } catch {
