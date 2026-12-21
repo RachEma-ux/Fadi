@@ -23,6 +23,8 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
   // Préfiltre 4326 indexable commun aux deux branches : la recherche élargie de 10° écarte avant toute
   // reprojection les objets lointains (balayage complet, erreur PROJ près de l'antipode). Il ne retire aucun
   // candidat recevable : un objet retenu doit de toute façon tenir dans l'emprise élargie de 5° (contrôle ci-dessous).
+  // Conséquence voulue : un objet présélectionné dont l'emprise dépasse la zone élargie de 5° (par exemple le contour
+  // d'un pays entier dans une couche « pays ») fait refuser tout le lot en « geometrie » ; il n'est ni découpé ni ignoré.
   const { rows: [stock] } = await db.query(`SELECT count(*)::int AS nombre,
     array_agg(id) AS ids,
     (SELECT count(DISTINCT couche_id)::int FROM geodata_objets WHERE couche_id=ANY($1::text[])) AS couches,
@@ -42,7 +44,7 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
       LIMIT $3) objets`,
     [couches, zone.emprise, BUDGET_GDE.objets + 1, zone.recherche, projection, geom]);
   exiger(stock.nombre <= BUDGET_GDE.objets && Number(stock.sommets) <= BUDGET_GDE.sommets, "budget");
-  exiger(stock.couches === couches.length, "couche vide");
+  exiger(stock.couches === couches.length, "couche_vide");
   exiger(!stock.nombre || stock.valides, "geometrie");
 
   const { rows: [r] } = await db.query(`WITH entrees AS MATERIALIZED (
