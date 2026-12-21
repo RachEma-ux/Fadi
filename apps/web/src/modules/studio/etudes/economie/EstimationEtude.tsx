@@ -394,7 +394,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   const v = valoriserScenario(document, scenario.id)!;
   const libelles = new Map(scenario.postes.map((p) => [p.id, p.libelle]));
   const lignes = new Map(v.lignes.map((l) => [l.poste, l]));
-  const avertissements = avertissementsAffiches(v, libelles);
+  const avertissements = avertissementsAffiches(v, libelles, LANGUE);
   const nonEvalues = devise === null ? [] : postesNonEvalues(v, libelles);
   const partielDe = (c: CategoriePoste) => {
     const ls = v.lignes.filter((l) => l.categorie === c && (l.etat === "valorise" || l.etat === "non-valorise"));
@@ -524,7 +524,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
         </dl>
         {avertissements.length > 0 && (
           <ul className="studio-economie-avertissements" data-studio-estimation-avertissements>
-            {avertissements.map((a) => <li key={a}>{a}</li>)}
+            {avertissements.map((a) => <li key={a} translate="no">{a}</li>)}
           </ul>
         )}
       </section>

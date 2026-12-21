@@ -63,6 +63,11 @@ describe("onglet Comparer (ECO-L06)", () => {
     // Revue B #881 : libellé et nom saisis insérés littéralement (aucun motif « $& » interprété).
     expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Lot $&", actuelle: 2000, unite: "XTS/m2" }, "B $'", "fr"))
       .toBe("Prix unitaire de « Lot $& » (B $')");
+    // Une seule passe : un « {1} » saisi n'est pas remplacé par la valeur suivante.
+    expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Lot {1}", actuelle: 2000, unite: "XTS/m2" }, "Nord", "fr"))
+      .toBe("Prix unitaire de « Lot {1} » (Nord)");
+    expect(motifRefus({ code: "unite-differente", declaree: "u {1}", actuelle: "m2" }, "fr", fr).texte)
+      .toBe("L’unité de la valeur a changé depuis la déclaration de la plage : de u {1} à m2. Déclarez de nouvelles bornes.");
   });
 
   it("écrit l'écart de couverture en postes valorisés, ou non comparable", () => {

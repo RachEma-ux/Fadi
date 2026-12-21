@@ -8,6 +8,7 @@ import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
   type PublicationDetail, type PublicationListee, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
 } from "./publication";
+import { gabarit } from "./gabarit";
 
 /**
  * L08c (Studio 06) : onglet Publier. La publication fige le rapport de la révision enregistrée (ECO-L08b-1) ; la
@@ -15,7 +16,6 @@ import {
  * lu ni transmis ici. Numéros, dates et textes de l'auteur sont rendus hors traduction.
  */
 const T = TEXTES_CHIFFRES_STUDIO06[LANGUE];
-const gabarit = (motif: string, ...valeurs: (string | number)[]) => valeurs.reduce<string>((m, v, i) => m.replace(`{${i}}`, () => String(v)), motif);
 type Avis = { ton: "info" | "erreur"; texte: string } | null;
 const messageErreur = (e: unknown, defaut: string) => (e instanceof ApiError && e.serverMessage ? e.serverMessage : defaut);
 

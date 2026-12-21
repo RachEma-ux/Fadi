@@ -11,7 +11,8 @@ import {
   type LignePoste, type ScenarioEconomique, type SourceEconomique, type ValeurEconomique, type ValorisationScenario,
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
-import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP } from "./messages";
+import { gabarit } from "./gabarit";
+import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 export type EtatSaisi = "hypothese" | "observee" | "manquante";
 
@@ -247,13 +248,19 @@ export function ligneAffichee(l: LignePoste, relation: CouverturePoste["relation
   }
 }
 
-/** Avertissements de la valorisation, en libellés (poste nommé par son libellé). */
-export function avertissementsAffiches(v: ValorisationScenario, libelles: ReadonlyMap<string, string>): string[] {
+/**
+ * Avertissements de la valorisation, en libellés (poste nommé par son libellé). Revues B et D #881 : la phrase porte un
+ * libellé saisi (« Dalle 1,2 ») ; elle est rendue dans la langue de l'interface et posée hors traduction, la couche de
+ * traduction lirait sinon la virgule comme un séparateur décimal.
+ */
+export function avertissementsAffiches(v: ValorisationScenario, libelles: ReadonlyMap<string, string>,
+  langue: keyof typeof TEXTES_CHIFFRES_STUDIO06 = "fr"): string[] {
+  const T = TEXTES_CHIFFRES_STUDIO06[langue];
   return v.avertissements.map((a) => {
     const nom = libelles.get(a.poste) ?? a.poste;
-    if (a.code === "chevauchement") return M.avertissementChevauchement.replace("{0}", () => nom);
-    if (a.code === "remplacement-incomplet") return M.avertissementRemplacement.replace("{0}", () => nom);
-    return M.avertissementProbleme.replace("{0}", () => nom).replace("{1}", () => a.detail);
+    if (a.code === "chevauchement") return gabarit(T.avertissementChevauchement, nom);
+    if (a.code === "remplacement-incomplet") return gabarit(T.avertissementRemplacement, nom);
+    return gabarit(T.avertissementProbleme, nom, a.detail);
   });
 }
 

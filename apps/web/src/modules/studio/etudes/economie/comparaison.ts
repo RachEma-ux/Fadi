@@ -9,6 +9,7 @@ import {
   type ValeurEconomique, type ValeurNumerique, type ValeurSensible,
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
+import { gabarit } from "./gabarit";
 import { MESSAGES_COMPARER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 type Langue = keyof typeof TEXTES_CHIFFRES_STUDIO06;
@@ -86,7 +87,6 @@ export function avecPlage(liste: readonly Sensibilite[], cible: Cible, plage: Se
   return plage ? [...reste, plage] : reste;
 }
 
-const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, () => x), t);
 
 /** Motif d'un refus ; celui qui porte un nombre est rendu dans la langue (hors traduction). */
 export function motifRefus(r: RefusSensibilite, langue: Langue, format: (n: number) => string): { texte: string; chiffre: boolean } {
@@ -95,7 +95,7 @@ export function motifRefus(r: RefusSensibilite, langue: Langue, format: (n: numb
     case "bornes-inversees": return { texte: M.motifInversees, chiffre: false };
     case "valeur-non-numerique": return { texte: M.motifNonNumerique, chiffre: false };
     case "plage-en-double": return { texte: M.motifDouble, chiffre: false };
-    case "unite-differente": return { texte: M.motifUnite.replace("{0}", () => r.declaree).replace("{1}", () => r.actuelle), chiffre: false };
+    case "unite-differente": return { texte: gabarit(M.motifUnite, r.declaree, r.actuelle), chiffre: false };
     case "scenario-inconnu": case "poste-inconnu": return { texte: M.motifPosteInconnu, chiffre: false };
   }
 }

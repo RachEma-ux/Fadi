@@ -5,7 +5,7 @@ import { valoriserScenario, type PosteEconomique, type ScenarioEconomique } from
 import { documentDeSaisie, nouvelleSaisieCadre } from "./cadre-etude";
 import { EstimationEtude } from "./EstimationEtude";
 import {
-  avecPoste, changementPoste, echeancierDeSaisie, identifiantLibre, ligneAffichee, origineAffichee, postesLiesMetre, postesNonEvalues, totalParts, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste, sourcesOrphelines,
+  avecPoste, avertissementsAffiches, changementPoste, echeancierDeSaisie, identifiantLibre, ligneAffichee, origineAffichee, postesLiesMetre, postesNonEvalues, totalParts, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste, sourcesOrphelines,
 } from "./estimation";
 
 // Valeurs de recette saisies par un utilisateur fictif, devise de test ISO « XTS » : aucun prix réel.
@@ -200,6 +200,13 @@ describe("provenance lisible sans éditer (2e lecture de D et de C, #881)", () =
     expect(html).toContain("Résultat du scénario « A $&amp; »");
     expect(html).toContain("Flux par période (scénario A $&amp;)");
     expect(html).not.toContain("{0}");
+  });
+
+  it("les avertissements gardent le libellé saisi tel quel, dans la langue de l'interface (revues B et D #881)", () => {
+    const v = { avertissements: [{ code: "probleme", poste: "p1", detail: "{0} $&" }, { code: "chevauchement", poste: "p2" }] } as never;
+    const libelles = new Map([["p1", "Dalle 1,2 {1}"], ["p2", "Lot $'"]]);
+    expect(avertissementsAffiches(v, libelles, "fr")).toEqual(["« Dalle 1,2 {1} » : couverture incohérente ({0} $&).", "« Lot $' » porte un montant et est aussi couvert par un autre poste : vérifiez le double comptage."]);
+    expect(avertissementsAffiches(v, libelles, "en")[0]).toBe("“Dalle 1,2 {1}”: inconsistent coverage ({0} $&).");
   });
 
   it("un motif d'exclusion contenant « $& » est inséré littéralement (seconde lecture #881, P3-1)", () => {

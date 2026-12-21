@@ -11,8 +11,8 @@ import {
 } from "@parcours/domain-model";
 import { identifiantLibre, valeurDeSaisie, type SaisieValeur } from "./estimation";
 import { MESSAGES_DIAGNOSTIC as M } from "./messages";
+import { gabarit } from "./gabarit";
 
-const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`{${i}}`, () => x), t);
 type Lecture<T> = { ok: true; valeur: T } | { ok: false; motif: string };
 
 export const ROLES: Record<RoleTerritoire, string> = {

@@ -54,7 +54,8 @@ const T = {
   fr: { demande: "Demande {0}", proposee: "Proposée le {0}", decidee: "Décidée le {0}", projet: "Projet {0}", reference: "Projet {0}, étude {1}, publication {2}, révision {3}", retirer: "Retirer" },
   en: { demande: "Request {0}", proposee: "Proposed on {0}", decidee: "Decided on {0}", projet: "Project {0}", reference: "Project {0}, study {1}, publication {2}, revision {3}", retirer: "Withdraw" },
 }[LANGUE];
-const gabarit = (motif: string, ...v: (string | number)[]) => v.reduce<string>((m, x, i) => m.replace(`{${i}}`, () => String(x)), motif);
+// Une seule passe (revues B et D #881) : une valeur saisie contenant « {1} » ou « $& » reste telle quelle.
+const gabarit = (motif: string, ...v: (string | number)[]) => motif.replace(/\{(\d+)\}/g, (m, i: string) => (v[Number(i)] === undefined ? m : String(v[Number(i)])));
 const PASTILLE: Record<Etat, string> = { "non-validee": "attente", approuvee: "approuvee", retiree: "retiree" };
 
 const dateDuJour = (iso: string) => dateDuJourLangue(iso, LANGUE);
