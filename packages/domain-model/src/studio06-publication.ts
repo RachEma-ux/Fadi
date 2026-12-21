@@ -85,9 +85,34 @@ export interface RapportEconomique {
 
 export type RefusRapport =
   | "aucun-scenario" | "scenario-inconnu" | "scenario-en-double" | "comparaison-hors-selection"
-  | "conclusion-invalide" | "limite-invalide";
+  | "conclusion-invalide" | "limite-invalide" | "rapport-non-serialisable";
 
 const LIMITE_TEXTE = 2000;
+
+/** Texte que la base JSON garde tel quel : ni caractère nul, ni demi-paire UTF-16 isolée. */
+const TEXTE_NON_STOCKABLE = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function textesStockables(v: unknown): boolean {
+  if (typeof v === "string") return !TEXTE_NON_STOCKABLE.test(v);
+  if (Array.isArray(v)) return v.every(textesStockables);
+  if (v && typeof v === "object") return Object.entries(v).every(([k, x]) => textesStockables(k) && textesStockables(x));
+  return true;
+}
+
+/**
+ * Le rapport survit-il tel quel à son enregistrement JSON (ECO-L08b-4) ? Son contenu canonique doit être le même avant et
+ * après un aller-retour JSON (aucune valeur `undefined` dans un tableau, aucun objet non JSON comme une date),
+ * et ses textes doivent être stockables : sinon l'empreinte relue ne correspondrait plus et la publication deviendrait
+ * illisible.
+ */
+export function rapportSerialisable(r: RapportEconomique): boolean {
+  if (!textesStockables(r)) return false;
+  try {
+    return canonique(JSON.parse(JSON.stringify(r))) === canonique(r);
+  } catch {
+    return false;
+  }
+}
 
 function geler<T>(v: T): T {
   if (v && typeof v === "object" && !Object.isFrozen(v)) {
@@ -141,7 +166,9 @@ export function composerRapport(
     conclusion: redaction.conclusion,
     statuts: { couverture, calcul: "execute", examen: "non-examine", diffusion: "non-diffuse" },
   };
-  return { ok: true, rapport: structuredClone(rapport) };
+  const copie = structuredClone(rapport);
+  if (!rapportSerialisable(copie)) return { ok: false, refus: "rapport-non-serialisable" };
+  return { ok: true, rapport: copie };
 }
 
 /** Contenu canonique du rapport (clés triées) : l'empreinte SHA-256 de la publication se calcule dessus. */

@@ -4,7 +4,8 @@ import { lireContenuK5, type DecisionK5, type ReferenceK5 } from "./contrat-etud
 import type { DroitsReferencesContrat } from "./droits-contrat.js";
 import { FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique, type PosteEconomique, type ValeurEconomique } from "./studio06-etude.js";
 import {
-  composerRapport, contenuCanonique, contenuK5Depuis, memePublication, publierRapport, situationPublication,
+  composerRapport, contenuCanonique, contenuK5Depuis, memePublication, publierRapport, rapportSerialisable, situationPublication,
+  type RapportEconomique,
 } from "./studio06-publication.js";
 
 // Valeurs artificielles de test : aucune n'est un prix, un taux ou un ratio réel.
@@ -136,5 +137,24 @@ describe("transmission au Parcours par K5 (ECO-A19)", () => {
     if (!sans.ok) throw new Error("publication");
     expect(contenuK5Depuis([t(sans.publication, { id: "c", empreinte: "a".repeat(64) })], portee, "d")).toEqual({ ok: false, refus: "conclusion-absente" });
     expect(contenuK5Depuis([t(sans.publication)], portee, "d")).toMatchObject({ ok: true, contenu: { conclusions: [] } });
+  });
+});
+
+describe("rapport stockable tel quel (ECO-L08b-4)", () => {
+  it("refuse un texte que la base JSON ne garderait pas : demi-paire UTF-16 isolée", () => {
+    for (const limite of ["Limite \uD800 isolée", "Limite \uDC00 isolée"]) {
+      expect(composerRapport(etude(), 1, ["A"], { conclusion: null, limites: [limite] })).toEqual({ ok: false, refus: "rapport-non-serialisable" });
+    }
+    expect(composerRapport(etude(), 1, ["A"], { conclusion: "Paire complète \uD83D\uDE00", limites: [] }).ok).toBe(true);
+  });
+
+  it("refuse un rapport dont le contenu canonique changerait après un aller-retour JSON", () => {
+    const r = composerRapport(etude(), 1, ["A"], redaction);
+    if (!r.ok) throw new Error(r.refus);
+    expect(rapportSerialisable(r.rapport)).toBe(true);
+    const trou = { ...r.rapport, limites: { ...r.rapport.limites, declarees: [undefined] } } as unknown as RapportEconomique;
+    expect(rapportSerialisable(trou)).toBe(false);
+    const date = { ...r.rapport, conclusion: new Date(0) } as unknown as RapportEconomique;
+    expect(rapportSerialisable(date)).toBe(false);
   });
 });
