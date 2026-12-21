@@ -148,6 +148,7 @@ export * from "./ifc-structure.js";
 export * from "./lecture-qualification-ifc.js";
 export { qualifierMursIfc, type PreuveMurIfc, type MurQualifieIfc } from "./qualification-murs-ifc.js";
 export * from "./qualification-niveaux-ifc.js";
+export * from "./qualification-locaux-ifc.js";
 export * from "./proprietes-ifc.js";
 export * from "./classification.js";
 export * from "./exigences-bim.js";

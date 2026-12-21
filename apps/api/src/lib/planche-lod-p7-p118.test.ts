@@ -1,0 +1,197 @@
+/** LOD-P7. P.118 en mémoire. Deux populations Atelier, aucune création de local par l'import Planche. */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeAll, expect, it } from "vitest";
+import { aireNette, exporterIfc, guidIfc as guidAtelier, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
+import {
+  SCHEMAS_IFC, capturerLocauxIfc, importerIfcStructure, lireIfcStructure, lireStep,
+  locauxTries, modeleVide, nombreDe, qualifierLocauxIfc, refDe, refsDe, texteDe,
+} from "@parcours/sandbox-planche-model";
+
+type Etage = {
+  id: string;
+  rooms: { level: string; code: string; name: string; area: number }[];
+  paths: { role: string; id: string; name: string; closed: boolean; height: number }[];
+};
+type Exemple = JeuNatif & {
+  nativeId: string; exampleId: string; sourceVersion: string; registry: { name: string };
+  domains: { floorDesign: { levels: Record<string, Etage> } };
+};
+const horodatage = "2026-12-20T00:00:00Z"; // Horloge de recette Q01.
+
+function importerP118() {
+  const brut = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
+  assert.equal(createHash("sha256").update(brut).digest("hex"), "590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+  const jeu = JSON.parse(brut.toString("utf8")) as Exemple;
+  assert(jeu.nativeId && jeu.nativeId === jeu.registry.id);
+  assert.equal(jeu.sourceVersion, "8.19.0");
+  const { modele: atelier, rapport } = importerModeleNatif(jeu);
+  const repartition: Record<string, number[]> = {};
+  for (const [niveau, etage] of Object.entries(jeu.domains.floorDesign.levels)) {
+    assert.equal(etage.id, niveau);
+    const traces = etage.paths.filter(p => p.role === "room");
+    repartition[niveau] = [etage.rooms.length, traces.length];
+    for (const r of etage.rooms) {
+      assert(r.level === niveau && r.code && r.name && r.area > 0);
+      const espace = atelier.objets[`${niveau}-espace-${r.code}`];
+      assert(espace?.classe === "espace" && espace.niveauId === niveau);
+      assert.equal(espace.params.nom, r.name);
+      assert.equal(espace.params.code, r.code);
+      assert.deepEqual(espace.params.aireDeclaree, { value: r.area, unit: "m2" });
+    }
+    for (const p of traces) {
+      assert(p.id && p.closed && p.height === 0);
+      const piece = atelier.objets[p.id];
+      assert(piece?.classe === "piece" && piece.niveauId === niveau);
+      const { code, nom, aireDeclaree } = piece.params;
+      assert.equal(code === null ? nom : `${code} · ${nom}`, p.name);
+      assert.equal(aireDeclaree, null);
+    }
+  }
+  assert.deepEqual(repartition, { ss: [4, 9], rdc: [8, 13], mezz: [8, 12], r1: [9, 14], r2: [7, 12], r3: [9, 14] });
+
+  const relations = Object.values(atelier.relations).filter(r => r.kind === "correspond-a")
+    .map(({ sourceId, targetId }) => ({ sourceId, targetId }));
+  assert.equal(relations.length, 41);
+  assert.equal(new Set(relations.map(r => r.sourceId)).size, 38);
+  assert.equal(new Set(relations.map(r => r.targetId)).size, 41);
+  for (const { sourceId, targetId } of relations) {
+    const fiche = atelier.objets[sourceId], trace = atelier.objets[targetId];
+    assert(fiche?.classe === "espace" && trace?.classe === "piece");
+    assert(fiche.niveauId === trace.niveauId && fiche.params.code && fiche.params.code === trace.params.code);
+  }
+  const problemes = rapport.problemes.filter(p => p.type === "sans-correspondance" || p.type === "aire-ecart")
+    .map(({ type, objetId, message }) => ({ type, objetId, message }));
+  assert.equal(problemes.filter(p => p.type === "sans-correspondance").length, 23);
+  assert.equal(problemes.filter(p => p.type === "aire-ecart").length, 14);
+
+  const projet = { id: jeu.nativeId, nom: jeu.registry.name, code: jeu.exampleId };
+  const { contenu } = exporterIfc(atelier, { projet, revision: 1, horodatage });
+  const { entites, schema } = lireStep(contenu);
+  assert.equal(schema, "IFC4X3_ADD2");
+  const ecrits = [...entites.values()].filter(e => e.type === "IFCSPACE");
+  const parGuid = new Map(ecrits.map(e => [texteDe(e.args[0]), e]));
+  assert.equal(ecrits.length, 119);
+  assert.equal(parGuid.size, 119);
+  const agregations = [...entites.values()].filter(e => e.type === "IFCRELAGGREGATES");
+  const definitions = [...entites.values()].filter(e => e.type === "IFCRELDEFINESBYPROPERTIES");
+  const espaces = Object.values(atelier.objets).filter(o => o.classe === "espace" || o.classe === "piece").map(o => {
+    assert(o.niveauId);
+    const globalId = guidAtelier(`${projet.id}|${o.id}`);
+    const niveauGlobalId = guidAtelier(`${projet.id}|niveau|${o.niveauId}`);
+    const e = parGuid.get(globalId);
+    assert(e);
+    const parents = agregations.filter(r => refsDe(r.args[5]).includes(e.id)).map(r => entites.get(refDe(r.args[4])!));
+    assert.equal(parents.length, 1);
+    assert.equal(parents[0]?.type, "IFCBUILDINGSTOREY");
+    assert.equal(texteDe(parents[0].args[0]), niveauGlobalId);
+    const { code, nom, aireDeclaree } = o.params;
+    assert(nom);
+    assert.equal(texteDe(e.args[2]), code ?? nom);
+    assert.equal(texteDe(e.args[7]), nom);
+    const polygones = o.classe === "espace" ? o.params.polygones : [o.params];
+    const aire = polygones.reduce((s, p) => s + aireNette(p.contour, p.trous), 0);
+    const mesure = Math.round(aire * 1e6) / 1e6; // Précision de NetFloorArea dans l'export Atelier.
+    const jeux = definitions.filter(d => refsDe(d.args[4]).includes(e.id)).map(d => entites.get(refDe(d.args[5])!));
+    const quantites = jeux.filter(j => j?.type === "IFCELEMENTQUANTITY" && texteDe(j.args[2]) === "Qto_SpaceBaseQuantities")
+      .flatMap(j => refsDe(j!.args[5])).map(id => entites.get(id));
+    const proprietes = jeux.filter(j => j?.type === "IFCPROPERTYSET" && texteDe(j.args[2]) === "Fadi_Piece")
+      .flatMap(j => refsDe(j!.args[4])).map(id => entites.get(id));
+    const nettes = quantites.filter(q => q?.type === "IFCQUANTITYAREA" && texteDe(q.args[0]) === "NetFloorArea");
+    const declarees = proprietes.filter(p => p?.type === "IFCPROPERTYSINGLEVALUE" && texteDe(p.args[0]) === "AireDeclaree");
+    assert.deepEqual(nettes.map(q => nombreDe(q!.args[3])), [mesure]);
+    assert.deepEqual(declarees.map(p => nombreDe(p!.args[2])), aireDeclaree ? [aireDeclaree.value] : []);
+    return { id: o.id, classe: o.classe, globalId, niveauGlobalId, code, nom, surfaceDeclaree: aireDeclaree?.value ?? null, surfaceMesuree: mesure };
+  });
+  assert.equal(espaces.filter(e => e.classe === "espace").length, 45);
+  assert.equal(espaces.filter(e => e.classe === "piece").length, 74);
+  assert.equal(espaces.filter(e => e.code === null).length, 17);
+  assert.equal(new Set(espaces.map(e => e.globalId)).size, 119);
+
+  const lecture = lireIfcStructure(contenu);
+  assert.equal(lecture.espaces, 119);
+  const choix = { niveaux: true, trame: false, georef: false };
+  const fichier = "atelier.ifc";
+  const source = { piece: jeu.nativeId, version: jeu.sourceVersion, contenu, espaces, relations, problemes, choix, fichier };
+  const { modele, niveaux } = importerIfcStructure(modeleVide(), lecture, choix, fichier);
+  assert.equal(niveaux, 6);
+  assert.deepEqual(locauxTries(modele), []);
+  return { modele, source };
+}
+
+let exemple: ReturnType<typeof importerP118>;
+beforeAll(() => { exemple = importerP118(); }, 120_000);
+
+it.each(SCHEMAS_IFC)("LOD-P7 P.118 %s : 119 pertes individuelles à l'import Planche et aucun IfcSpace réexporté", schema => {
+  const { modele, source } = exemple;
+  const { piece, version, relations, problemes } = source;
+  const options = { schema, georef: false, reference: null, nom: piece, maintenant: new Date(horodatage) };
+  const emission = capturerLocauxIfc(modele, options, version, source);
+  const relecture = lireStep(emission.contenu);
+  assert.equal(relecture.schema, schema);
+  assert.equal([...relecture.entites.values()].filter(e => e.type === "IFCSPACE").length, 0);
+
+  const rapport = qualifierLocauxIfc({ modele, version, emission, source: structuredClone(source) });
+  assert.equal(rapport.schema, schema);
+  assert.equal(rapport.version, version);
+  assert.equal(rapport.acceptationP118, "NE");
+  assert.deepEqual(rapport.locaux, []);
+  assert.deepEqual(rapport.motifs, []);
+  const retour = rapport.source;
+  assert(retour && retour.piece === piece && retour.version === version);
+  assert.deepEqual(retour.relations, relations);
+  assert.deepEqual(retour.problemes, problemes);
+  assert.equal(retour.espaces.length, 119);
+  for (const attendu of source.espaces) {
+    const ligne = retour.espaces.find(l => l.id === attendu.id);
+    expect(ligne).toMatchObject({ ...attendu, etape: "import-planche", numero: null,
+      hauteurDeclaree: null, hauteurMesuree: null });
+    expect(ligne?.motifs).toContain("local-non-importe");
+    expect(ligne?.motifs).not.toContain("source-ifc-non-concordante");
+  }
+}, 120_000);
+
+it("ne conclut pas à 119 pertes à partir d'une Planche vide sans rapport avec l'import", () => {
+  const { source } = exemple;
+  const { version } = source;
+  const modele = modeleVide();
+  const emission = capturerLocauxIfc(modele, {
+    schema: "IFC4", georef: false, reference: null, nom: source.piece, maintenant: new Date(horodatage),
+  }, version, source);
+  const rapport = qualifierLocauxIfc({ modele, emission, version, source });
+  expect(rapport.motifs).toContain("source-ifc-non-concordante");
+  expect(rapport.source).toBeNull();
+}, 120_000);
+
+it("refuse les substitutions de source après émission", () => {
+  const { modele, source } = exemple;
+  const { version } = source;
+  const emission = capturerLocauxIfc(modele, {
+    schema: "IFC4", georef: false, reference: null, nom: source.piece, maintenant: new Date(horodatage),
+  }, version, source);
+  for (const autre of [{ version: "autre" }, { piece: "autre" }, { espaces: [] }, { relations: [] }, { problemes: [] }]) {
+    const rapport = qualifierLocauxIfc({ modele, emission, version, source: { ...source, ...autre } });
+    expect(rapport.motifs).toContain("source-ifc-non-concordante");
+    expect(rapport.source).toBeNull();
+  }
+}, 120_000);
+
+it("ne crédite pas un inventaire vide ou une mesure étrangère aux quantités relues", () => {
+  const { modele, source } = exemple;
+  const { version } = source;
+  const options = { schema: "IFC4" as const, georef: false, reference: null, nom: source.piece, maintenant: new Date(horodatage) };
+  const incomplet = { ...source, espaces: [] };
+  const vide = qualifierLocauxIfc({ modele, version, source: incomplet, emission: capturerLocauxIfc(modele, options, version, incomplet) });
+  expect(vide.motifs).toContain("source-ifc-non-concordante");
+  expect(vide.source).toBeNull();
+
+  const premier = source.espaces[0]!;
+  const modifie = { ...source, espaces: [{ ...premier, surfaceMesuree: -1 }, ...source.espaces.slice(1)] };
+  const emission = capturerLocauxIfc(modele, options, version, modifie);
+  const rapport = qualifierLocauxIfc({ modele, version, source: modifie, emission });
+  expect(rapport.motifs).toContain("source-ifc-non-concordante");
+  const ligne = rapport.source?.espaces.find(e => e.id === premier.id);
+  expect(ligne?.surfaceMesuree).toBeNull();
+  expect(ligne?.motifs).toContain("source-ifc-non-concordante");
+}, 120_000);
