@@ -108,8 +108,8 @@ export interface EvenementsMoteur {
 
 export interface MoteurCarte {
   appliquer(composition: Composition, fond: Fond, donnees: DonneesAffichage): void;
-  /** Centre (et, pour une carte rouverte, zoom et orientation enregistrés) ou emprise. */
-  allerA(cible: { emprise: readonly [number, number, number, number] } | { lon: number; lat: number; zoom?: number; cap?: number }): void;
+  /** Centre (et, pour une carte rouverte, zoom et orientation enregistrés) ou emprise (zoom au plus 13, sauf `zoomMax`). */
+  allerA(cible: { emprise: readonly [number, number, number, number]; zoomMax?: number } | { lon: number; lat: number; zoom?: number; cap?: number }): void;
   /** Zoom d'un cran (barre d'outils verticale). */
   zoomer(delta: 1 | -1): void;
   /** Nord en haut, vue de dessus. */

@@ -45,6 +45,7 @@ import { BoutonSites } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
+import { empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
 import { LIBELLE_CHAMPS, PanneauChamps } from "./panneaux/Champs";
 import type { AffichageChamp } from "./champs-ops";
 import { BoutonTerrain, PanneauTerrain, useTerrain } from "./panneaux/Terrain";
@@ -164,6 +165,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const terrainRef = useRef(terrain);
   // Site de projet (SU-3) : garde de confidentialité (un site privé actif), site montré sur la carte, dessin du contour.
   const [siteSource, setSiteSource] = useState<SitePriveRecu | null>(null);
+  // Premier affichage de la Carte avec un site privé actif (T10) : cadrage unique sur son emprise.
+  const [vueInitiale, setVueInitiale] = useState<VueInitiale>("attente");
+  const cadrageInitialFait = useRef(false);
   const lectureSite = useRef(0);
   const [siteCadre, setSiteCadre] = useState<SitePriveRecu | null>(null);
   const [apercuPrive, setApercuPrive] = useState(false);
@@ -314,11 +318,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     chargerZones();
     // Adresse d'une vue (D-GD-40) : elle prime sur la dernière carte ouverte dans ce navigateur.
     const adresse = lireAdresseVue(window.location.hash);
-    if (adresse) void ouvrirAdresse(adresse);
+    if (adresse) { setVueInitiale("adresse"); void ouvrirAdresse(adresse); }
     else {
       const derniere = lireLocal(CLE_DERNIERE_CARTE);
-      if (derniere) void ouvrirCarte(derniere, true);
-      else setComposition((c) => (c === COMPOSITION_INITIALE ? compositionNeuve() : c));
+      // Le cadrage sur le site actif attend la caméra de la dernière carte, pour passer après elle.
+      if (derniere) void ouvrirCarte(derniere, true).finally(() => setVueInitiale("libre"));
+      else { setComposition((c) => (c === COMPOSITION_INITIALE ? compositionNeuve() : c)); setVueInitiale("libre"); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1487,6 +1492,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const a = ongletPage === "source" ? (neutreApplique ? choisi : null) : affichageSitePrive;
     moteur.current?.afficherSitePrive(a ? { contour: geojsonSite(a.geometrie), perimetres: contoursPerimetres(a).map((c) => ({ echelle: c.echelle, anneau: c.anneau })) } : null);
   }, [affichageSitePrive, generation, ongletPage, neutreApplique, siteSource, siteCadre, volet, apercuPrive]);
+  useEffect(() => {
+    const e = empriseCadrageInitial({ dejaCadre: cadrageInitialFait.current, vue: vueInitiale, onglet: ongletPage, moteurPret: etatMoteur.cas === "pret", site: siteSource });
+    if (!e || !moteur.current) return;
+    cadrageInitialFait.current = true;
+    moteur.current.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });
+  }, [vueInitiale, ongletPage, etatMoteur.cas, siteSource, generation]);
   useEffect(() => { moteur.current?.afficherMiniCarte(miniCarte ? conteneurMini.current : null, coucheSituation); }, [miniCarte, coucheSituation, generation]);
 
   // Voie clavier du tracé (P7, UX-3), carte active : Espace ajoute un sommet au centre, Retour arrière retire le dernier.
@@ -1737,7 +1748,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                   setApercuPrive(true);
                   setRotationSource(false);
                 }
-                moteur.current?.allerA({ emprise: e });
+                moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });
               }}
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
             {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}

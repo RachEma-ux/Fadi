@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { validerSitePrive } from "@parcours/geodata-model";
-import { avertissementsConfidentialite, compteRenduKml, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe } from "./site-prive-ops";
+import { avertissementsConfidentialite, compteRenduKml, empriseACadrer, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
 
 describe("Site de projet — opérations pures (SU-3)", () => {
   it("périmètres : vide = non défini (jamais zéro), virgule décimale, zéro ou texte refusé en nommant l'échelle ; aller-retour de saisie", () => {
@@ -40,5 +40,42 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     const appels = [...new Set([...volet.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]))].sort();
     expect(appels).toEqual(["activerSite", "creerSite", "desactiverSites", "emplacements", "modifierSite", "sites", "supprimerSite"]);
     expect(volet).toContain("const corps = { nom: edition.nom, origine: edition.origine, geometrie: edition.geometrie, perimetres: perimetresLus.perimetres };");
+  });
+
+  it("cadrage : la carte se cadre sur l'emprise du contour lu ou activé ; sans géométrie, elle ne bouge pas", () => {
+    // Petite parcelle quelconque (quatre sommets, environ 40 m de côté) : invisible tant que la carte n'y est pas cadrée.
+    const g = { repere: "geographic" as const, type: "Polygon" as const, coordinates: [[[10, 20], [10.0004, 20], [10.0004, 20.0003], [10, 20.0003], [10, 20]] as [number, number][]] };
+    expect(empriseACadrer(g)).toEqual([10, 20, 10.0004, 20.0003]);
+    expect(empriseACadrer(geometrieDEmplacement({ longitude: 3, latitude: 4 }))).toEqual([3, 4, 3, 4]);
+    expect(empriseACadrer(null)).toBeNull();
+    const volet = readFileSync(new URL("./panneaux/SitePrive.tsx", import.meta.url), "utf8");
+    // Lecture d'un fichier, choix d'un polygone, activation : trois cadrages, en plus de l'ouverture d'un site.
+    expect(volet.match(/if \(emprise\) p\.onCentrer\(emprise\);/g)).toHaveLength(2);
+    expect(volet).toContain("if (!s.actif) p.onCentrer(empriseSite(s.geometrie));");
+  });
+
+  it("premier affichage de la Carte avec un site actif : un seul cadrage, après la dernière carte, jamais contre une adresse de vue", () => {
+    const site = { geometrie: { repere: "geographic" as const, type: "Polygon" as const, coordinates: [[[10, 20], [10.0004, 20], [10.0004, 20.0003], [10, 20.0003], [10, 20]] as [number, number][]] } };
+    const base = { dejaCadre: false, vue: "libre" as const, onglet: "cartes", moteurPret: true, site };
+    expect(empriseCadrageInitial(base)).toEqual([10, 20, 10.0004, 20.0003]);
+    expect(empriseCadrageInitial({ ...base, dejaCadre: true })).toBeNull();
+    expect(empriseCadrageInitial({ ...base, vue: "attente" })).toBeNull();
+    expect(empriseCadrageInitial({ ...base, vue: "adresse" })).toBeNull();
+    expect(empriseCadrageInitial({ ...base, onglet: "source" })).toBeNull();
+    expect(empriseCadrageInitial({ ...base, moteurPret: false })).toBeNull();
+    expect(empriseCadrageInitial({ ...base, site: null })).toBeNull();
+    const page = readFileSync(new URL("./PageGeoData.tsx", import.meta.url), "utf8");
+    expect(page).toContain("moteur.current.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });");
+    expect(page).toContain('void ouvrirCarte(derniere, true).finally(() => setVueInitiale("libre"));');
+    expect(page).toContain('if (adresse) { setVueInitiale("adresse"); void ouvrirAdresse(adresse); }');
+  });
+
+  it("un cadrage sur un site va jusqu'au zoom des tuiles : au zoom 13 commun, une parcelle de 40 m ne couvre que quelques pixels", () => {
+    expect(ZOOM_CADRAGE_SITE).toBe(18);
+    const moteur = readFileSync(new URL("./carte/moteur-maplibre.ts", import.meta.url), "utf8");
+    expect(moteur).toContain("maxZoom: cible.zoomMax ?? 13");
+    const page = readFileSync(new URL("./PageGeoData.tsx", import.meta.url), "utf8");
+    // Volet du site : lecture du fichier, choix des polygones, activation et ouverture passent par ce cadrage.
+    expect(page).toContain("moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });");
   });
 });
