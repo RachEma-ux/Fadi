@@ -81,3 +81,42 @@ Chaque sous-lot attend l'autorisation du coordinateur et la méthode de mesure B
 - Recette dans la CI et dans `E2E_DEFAUT`.
 - Gain publié seulement s'il dépasse la variabilité mesurée en B7a.
 - Checkpoint `docs/workstreams/moteur-3d` (HANDOFF, STATUS, TASKS).
+
+## 10. B8.4a — Visites : mesure du graphe de visite
+
+Numérotation commune aux branches de B8 : §6 = B8.1 (GeoData), §7 = B8.2c à B8.2e (documents), §8 = B8.3 (import),
+§9 = B8.2a et B8.2b (émission C5), §10 = B8.4 (visites). Cette branche part de B8.0 et ne porte que §10.
+
+- **Calcul mesuré** : `construireGrapheVisite` (paquet `sandbox-planche-model`) est recalculé sur le fil principal par
+  un `useMemo` de `visite-immersive.tsx`, à chaque changement du modèle ou de l'état des travaux. `niveauxTries` est
+  négligeable (moins de 0,01 ms).
+- **Banc** : `scripts/bench/planche-visite-bench.mts` (npx tsx), rapport [`b84-banc-visite.json`](b84-banc-visite.json).
+  Médiane et p95 sur 21 passages, Node 22, 4 processeurs du conteneur de développement.
+- **Modèles** : synthétiques, propres au banc. Il y a n niveaux de 3 m ; chaque niveau a r rangées de c locaux de
+  4 × 4 m, séparés par des murs de 0,2 m rattachés à leur niveau et percés d'une porte ; un escalier attesté relie chaque
+  niveau au suivant. **Le dépôt ne contient aucune Planche de P.118** : P.118 n'est donc pas mesuré, et aucun modèle
+  n'a été inventé pour le représenter.
+
+  | Niveaux × rangées × colonnes | Locaux | Liaisons | Médiane | p95 | p95, état des travaux filtré | Seuil de 50 ms franchi |
+  |---|---|---|---|---|---|---|
+  | 1 × 1 × 4 | 4 | 3 | 0.41 ms | **0.61 ms** | 0.43 ms | non |
+  | 2 × 3 × 6 | 38 | 31 | 5.61 ms | **6.67 ms** | 5.46 ms | non |
+  | 3 × 6 × 8 | 148 | 128 | 121.49 ms | **130.44 ms** | 130.15 ms | oui |
+  | 4 × 8 × 10 | 326 | 291 | 789.56 ms | **886.78 ms** | 880.3 ms | oui |
+
+- **Constat** : la croissance est bien plus que linéaire. Le seuil visé (p95 ≥ 50 ms, règle du volume composé F04)
+  est franchi entre 38 et 148 locaux. Un bâtiment de trois niveaux à une cinquantaine de locaux par niveau est
+  plausible pour la Planche ; le recalcul y coûterait alors plusieurs images à chaque modification, pendant la visite.
+- **Profil** (3 × 6 × 8, 5 passages) : environ la moitié du temps propre se passe dans `boiteOccurrence`
+  (`geometrie-libre.ts`), appelée par les contrôles des murs et des baies. Une correction de l'algorithme (boîtes
+  mémorisées par occurrence pendant un même calcul) pourrait suffire, sans Worker. C'est à mesurer avant de choisir.
+- **Piège relevé** : un mur sans niveau ne raccorde pas ses portes dès que deux niveaux se superposent, parce que
+  deux locaux sont alors candidats. Le banc rattache donc chaque mur à son niveau, comme le fait l'interface.
+- **Caractérisation** : `packages/sandbox-planche-model/src/graphe-visite-caracterisation.test.ts` porte sur deux
+  niveaux, 14 locaux, 8 portes et un escalier. L'empreinte sha256 couvre les données et les réponses de `contient`,
+  `segmentPraticable`, `trajetLocal` et `obstacle`. Elle a été relevée avant B8.4b et doit rester identique.
+- **Pour B8.4b, à viser sur ces chiffres** : le graphe porte des fonctions (`contient`, `segmentPraticable`,
+  `trajetLocal`, `obstacle`) qui ne passent pas par `postMessage`. Le Worker rendrait donc les données (locaux,
+  liaisons, indisponibilités, appuis, faces avec leurs bornes), et le fil principal reconstruirait les fonctions sans
+  rien recalculer. Avant ce déplacement, il faut mesurer la correction de `boiteOccurrence`.
+
