@@ -6,7 +6,7 @@ import re
 
 _ARCHIVES = (
     "brutVoirie", "brutBati", "requeteVoirie", "requeteBati",
-    "manifesteFournisseur", "manifesteNormalise",
+    "manifesteFournisseur", "inventaireFournisseur", "manifesteNormalise",
 )
 _USAGES = (
     "consultation", "stockage", "calcul", "tuiles",
@@ -67,12 +67,12 @@ def fiche_voirie(
         raise ValueError("Le fichier importé doit être un GeoJSON sous donnees/.")
     derive = _piece(fichier_derive, empreinte_derive)
     if set(archives) != set(_ARCHIVES):
-        raise ValueError("Les six pièces d’archive doivent être déclarées.")
+        raise ValueError("Les sept pièces d’archive doivent être déclarées.")
     pieces = {
         label: _piece(_texte(archives[label], "fichier"), _texte(archives[label], "empreinte"))
         for label in _ARCHIVES
     }
-    if len({fichier_derive, *(piece["fichier"] for piece in pieces.values())}) != 7:
+    if len({fichier_derive, *(piece["fichier"] for piece in pieces.values())}) != len(pieces) + 1:
         raise ValueError("Les chemins des archives et du dérivé doivent être distincts.")
 
     source = {

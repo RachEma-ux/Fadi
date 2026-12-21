@@ -8,7 +8,7 @@ Le lot fournit la couche de voirie `osm-p118-voirie` pour l'emprise de P.118. Il
 | OpenStreetMap, bâti | Couverture source absente sur l’emprise | La requête `building` a renvoyé une réponse vide sur cette même base. Le contrôle du fournisseur sur une boîte plus large a donné des bâtiments. Cet état n'a pas de fiche de couche. |
 | Overture | Non joué, lecteur Parquet absent | Publication `2026-12-16.0`, schéma `v2.1.0`. Le serveur d'acquisition a constaté l'absence de lecteur autorisé. |
 
-La fenêtre Overpass WGS 84 est `[-7.325328, 33.703494, -7.313990, 33.712969]` dans l'ordre ouest, sud, est, nord. Le dossier fournisseur la rattache à la parcelle du corpus P.118 avec une marge de 500 m, après conversion depuis `EPSG:26191 sous hypothèse`. Cette hypothèse figure dans la description de la source et dans la provenance de la version GeoData. Les axes conservent l'ordre de leurs nœuds et toute leur longueur, y compris hors fenêtre. L'identifiant `way/<id>` conserve la référence OSM et `highway` le classement déclaré par la source.
+La fenêtre Overpass WGS 84 est `[-7.325328, 33.703494, -7.313990, 33.712969]` dans l'ordre ouest, sud, est, nord. Le dossier fournisseur la rattache à la parcelle du corpus P.118 avec une marge de 500 m, après conversion depuis `EPSG:26191 sous hypothèse`. Le connecteur relit la mention de la parcelle dans le manifeste attesté et exige sa concordance exacte avec l'argument `--hypothese-crs`. La description de la source et la provenance GeoData reprennent cette mention. La publication et le schéma Overture sont repris lorsqu'ils figurent dans la pièce attestée. Les axes conservent l'ordre de leurs nœuds et toute leur longueur, y compris hors fenêtre. L'identifiant `way/<id>` conserve la référence OSM et `highway` le classement déclaré par la source.
 
 Les données portent l'attribution « © les contributeurs d'OpenStreetMap ». Une base dérivée redistribuée conserve l'ODbL 1.0. Le manifeste conserve le service, l'horodatage de base, la fenêtre, les deux requêtes, les deux réponses et les empreintes. [Licence](https://opendatacommons.org/licenses/odbl/1-0/) · [Attribution](https://www.openstreetmap.org/copyright)
 
@@ -33,13 +33,15 @@ Les données portent l'attribution « © les contributeurs d'OpenStreetMap ». U
    npm run geodata:import-reference -w apps/api -- --fiche osm-p118-voirie --preparateur "$gestionnaire_geodata"
    ```
 
-4. Avant publication, vérifier les octets archivés et leur empreinte dans `geodata_fichiers`, la qualification et les contrôles de la version préparée. Confirmer les axes et leurs 470 occurrences de sommets, l'absence de réparation, les largeurs nulles et leur motif, ainsi que la provenance du CRS. Publier ensuite avec le compte habilité.
+4. Avant publication, contrôler la qualification de la version préparée, les axes et leurs 470 occurrences de sommets, l'absence de réparation, les largeurs nulles et leur motif, ainsi que la provenance du CRS. Préparer et publier explicitement l'édition au manifeste `/2` sur un banc qui contient un brouillon `/1`. La préparation relie le manifeste au GeoJSON et mémorise les sept références et empreintes des pièces source. Les commandes de publication CLI et API relisent les pièces actives dans `geodata_fichiers`, calculent le SHA-256 des octets et les verrouillent jusqu'au verdict de publication. Une pièce absente, retirée ou divergente maintient la version en préparation et fournit le motif du refus. L'archivage protège les chemins adressés par empreinte et les originaux déclarés. Un original rectifié s'archive à un chemin distinct avec une nouvelle preuve. Une archive active dont les octets divergent exige une restauration contrôlée de la pièce.
 
    ```sh
    npm run geodata:import-reference -w apps/api -- --fiche osm-p118-voirie --preparateur "$gestionnaire_geodata" --publier-par "$publieur_geodata"
    ```
 
 5. Relire la version publiée, vérifier son immutabilité et relancer l'import pour constater son idempotence. La fiche GeoData expose les états du bâti et d'Overture dans la description de la source. Son adresse source désigne le service d'acquisition. Les pièces archivées permettent de relire l'extrait daté et sa requête exacte. La consultation de géométries de référence pour F09.9 relève de son propre contrat.
+
+Les déclencheurs de `init.sql` qui protègent les objets et les valeurs d'une version publiée couvrent les `INSERT` et `UPDATE`. Un `DELETE` direct sur ces tables reste hors de ces déclencheurs. La recette ci-dessus porte sur l'archive et les voies applicatives de préparation et de publication.
 
 ## Tests du connecteur
 
@@ -50,3 +52,5 @@ python3 -m unittest discover -s scripts/geodata -p 'test_osm_contexte_*.py'
 Les tests utilisent des réponses OSM synthétiques identifiées. Ils couvrent l'identité des originaux archivés, la concordance de la fenêtre et de la date, les références de nœuds, la conservation des axes entiers, les largeurs absentes ou ambiguës, le résultat bâti vide et la stabilité de l'empreinte. `--temoin-synthetique` exige un manifeste portant la mention et génère la clé distincte `temoin-osm-voirie`.
 
 La recette sur deux bases PostgreSQL 16.4 et PostGIS 3.4.3 jetables a vérifié les octets archivés, la publication par rôle, les refus de mutation et les réimports idempotents. La couche réelle et sa table répondent HTTP 200. Les 25 axes et 470 occurrences de sommets sont conservés sans réparation. Le témoin synthétique conserve ses trois axes et les distingue par une mesure explicite de largeur et deux absences motivées. Les deux bases ont été fermées après recette.
+
+Sur une nouvelle base jetable, le manifeste `/2` a permis de préparer sept preuves d'archive. Une tentative de remplacement sous le chemin du brut a laissé l'archive identique. Après retrait d'une pièce puis divergence de ses octets, les deux voies de publication ont refusé la même version en préparation. Le réarchivage des octets attestés a permis de publier cette version et le second import a conservé son identifiant.

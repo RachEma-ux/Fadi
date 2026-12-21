@@ -14,6 +14,7 @@ class FicheVoirieTest(unittest.TestCase):
             "requeteVoirie": "voirie.requete.overpassql",
             "requeteBati": "bati.requete.overpassql",
             "manifesteFournisseur": "manifeste-fournisseur.md",
+            "inventaireFournisseur": "sha256sums.txt",
             "manifesteNormalise": "manifeste-normalise.json",
         }
         return {
@@ -73,8 +74,8 @@ class FicheVoirieTest(unittest.TestCase):
 
     def test_refuse_une_archive_manquante_un_chemin_invalide_ou_un_témoin_deguise(self):
         arguments = self.arguments()
-        del arguments["archives"]["brutBati"]
-        with self.assertRaisesRegex(ValueError, "six pièces"):
+        del arguments["archives"]["inventaireFournisseur"]
+        with self.assertRaisesRegex(ValueError, "sept pièces"):
             fiche_voirie(**arguments)
 
         arguments = self.arguments()

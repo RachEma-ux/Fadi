@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from preparer_osm_contexte import FICHIERS, empreinte, preparer
+from preparer_osm_contexte import ATTRIBUTION, FICHIERS, SERVICE, URL_LICENCE, empreinte, preparer
 
 
 class PreparationTest(unittest.TestCase):
@@ -50,6 +50,24 @@ class PreparationTest(unittest.TestCase):
         return preparer(self.originaux, self.sortie, self.emprise, self.base,
                         self.hypothese, self.empreinte_inventaire, temoin=True)
 
+    def manifeste_fournisseur(self, texte_overture=""):
+        (self.originaux / "MANIFESTE.md").write_text(
+            "# Préparation de référence\n"
+            f"{self.base}\n{ATTRIBUTION}\n{URL_LICENCE}\n{SERVICE}\n"
+            "## Pourquoi ce n'est pas Overture Maps\n"
+            f"{texte_overture}\n"
+            "## Emprise\n"
+            "Boîte WGS 84 (EPSG:4326)\n"
+            "- Bornes de la parcelle du corpus P.118 (dossier du témoin) : emprise, en EPSG:26191.\n"
+            "- **Hypothèse sur le CRS** : le corpus déclare lui-même « LAMBERT — EPSG:26191 sous hypothèse ».\n",
+            encoding="utf-8",
+        )
+        self.recalculer_sommes()
+
+    def preparer_fournisseur(self, hypothese):
+        return preparer(self.originaux, self.sortie, self.emprise, self.base,
+                        hypothese, self.empreinte_inventaire)
+
     def test_archive_octets_et_absence_de_couche_batie(self):
         resultat = self.preparer()
         self.assertEqual([p.name for p in self.sortie.glob("*.json")], ["temoin-osm-voirie.json"])
@@ -64,16 +82,43 @@ class PreparationTest(unittest.TestCase):
             self.assertEqual((self.sortie / piece["fichier"]).read_bytes(), attendu)
             self.assertEqual(piece["empreinte"], empreinte(attendu))
         manifeste = json.loads((self.sortie / fiche["archives"]["manifesteNormalise"]["fichier"]).read_bytes())
+        self.assertEqual(manifeste["format"], "geodata-osm-contexte/2")
+        inventaire = fiche["archives"]["inventaireFournisseur"]
+        self.assertEqual(manifeste["sommesFournisseur"], inventaire)
+        self.assertEqual(inventaire["empreinte"], self.empreinte_inventaire)
+        self.assertEqual((self.sortie / inventaire["fichier"]).read_bytes(),
+                         (self.originaux / "SHA256SUMS").read_bytes())
         self.assertEqual(manifeste["provenance"]["emprise"], list(self.emprise))
         self.assertEqual(manifeste["provenance"]["hypotheseCrs"], self.hypothese)
         self.assertEqual(manifeste["statuts"]["bati"]["motif"], "couverture source absente sur l’emprise")
         self.assertEqual(manifeste["statuts"]["overture"]["motif"], "non joué, lecteur Parquet absent")
+        self.assertNotIn("release", manifeste["statuts"]["overture"])
+        self.assertNotIn("schema", manifeste["statuts"]["overture"])
         derive = (self.sortie / fiche["version"]["fichier"]).read_bytes()
         self.assertEqual(fiche["version"]["empreinte"], empreinte(derive))
         geojson = json.loads(derive)
         self.assertEqual(geojson["provenanceGeoData"]["manifesteSha256"], resultat["manifestSha256"])
         self.assertEqual(geojson["features"][0]["geometry"]["coordinates"], [[0, 0], [2, 0]])
         self.assertIsNone(geojson["features"][0]["properties"]["largeur_m"])
+
+    def test_hypothese_de_la_parcelle_attestee_doit_concorder_exactement(self):
+        self.manifeste_fournisseur()
+        for hypothese in ("EPSG:4326", "EPSG:26191", "P.118"):
+            with self.subTest(hypothese=hypothese):
+                with self.assertRaisesRegex(ValueError, "Hypothèse de CRS différente"):
+                    self.preparer_fournisseur(hypothese)
+                self.assertFalse(self.sortie.exists())
+        resultat = self.preparer_fournisseur("EPSG:26191 sous hypothèse")
+        fiche = json.loads((self.sortie / resultat["fiche"]).read_bytes())
+        manifeste = json.loads((self.sortie / fiche["archives"]["manifesteNormalise"]["fichier"]).read_bytes())
+        self.assertEqual(manifeste["provenance"]["hypotheseCrs"], "EPSG:26191 sous hypothèse")
+
+    def test_versions_overture_relevees_du_texte_sans_lecture_des_donnees(self):
+        self.manifeste_fournisseur("La source demandée était Overture Maps, publication 2025-09-01.3, schéma v9.2.1.")
+        resultat = self.preparer_fournisseur("EPSG:26191 sous hypothèse")
+        self.assertEqual(resultat["statuts"]["overture"], {
+            "etat": "non joue", "motif": "non joué, lecteur Parquet absent", "release": "2025-09-01.3", "schema": "v9.2.1",
+        })
 
     def test_sortie_deterministe_et_ecrasement_refuse(self):
         resultat = self.preparer()

@@ -10,13 +10,14 @@
  * démonstration, CG-C, chargé dans `geodata_colorgram_ambiances` et `geodata_colorgram_palettes_demo`) ; rôle `champ` :
  * champs environnementaux et récits (`champs/…`, SU-6b, chargés dans `geodata_champs` et `geodata_recits`) ; rôle `registre` :
  * registre universel des sources (`registre/…`, SU-1, chargé dans les tables `geodata_registre_*`). L'interface et ses
- * outils ne gardent aucune donnée : les données vivent en base. Un fichier inchangé (même empreinte) n'est pas réécrit ;
+ * outils ne gardent aucune donnée : les données vivent en base. Les originaux déclarés et les données adressées par
+ * leur empreinte ne sont pas remplacés. Un fichier inchangé (même empreinte) n'est pas réécrit ;
  * un fichier qui n'est plus livré reste en base, marqué retiré (jamais effacé en silence). Ce module n'ouvre aucun pool :
  * il emprunte une connexion à celui qu'on lui donne, le temps d'une transaction (BD-8.2).
  */
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative, sep } from "node:path";
+import { basename, extname, join, relative, sep } from "node:path";
 import type { PoolClient } from "pg";
 import { DOSSIER_PROVISOIRES } from "./provisoires.js";
 
@@ -31,6 +32,7 @@ export interface FichierLivre {
   readonly sourceCle: string | null;
   readonly typeMedia: string;
   readonly taille: number;
+  readonly empreinteOrigine?: string;
 }
 
 export interface BilanArchive { readonly ajoutes: number; readonly modifies: number; readonly inchanges: number; readonly retires: number; readonly octets: number }
@@ -41,6 +43,8 @@ const TYPES: Readonly<Record<string, string>> = {
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 const CHEMIN = /^[A-Za-z0-9._/-]{1,200}$/;
+const SHA256 = /^[0-9a-f]{64}$/i;
+const SHA256_DANS_NOM = /(?:^|[-_.])([0-9a-f]{64})(?=$|[-_.])/gi;
 
 function parcourir(dossier: string, racine: string, acc: string[]): string[] {
   for (const nom of readdirSync(dossier).sort()) {
@@ -52,12 +56,24 @@ function parcourir(dossier: string, racine: string, acc: string[]): string[] {
   return acc;
 }
 
-/** Chemins `donnees/…` cités par une fiche (fichier de la version, indicateurs, annexes), à toute profondeur. */
-function fichiersCites(x: unknown, acc: Set<string>): Set<string> {
-  if (typeof x === "string") { if (x.startsWith("donnees/")) acc.add(x); }
-  else if (Array.isArray(x)) for (const v of x) fichiersCites(v, acc);
-  else if (x && typeof x === "object") for (const v of Object.values(x)) fichiersCites(v, acc);
-  return acc;
+/** Données citées par la fiche et originaux explicitement désignés, y compris dans les annexes. */
+function parcourirFiche(x: unknown, citer: (chemin: string, empreinteOrigine?: string) => void): void {
+  if (typeof x === "string") {
+    if (x.startsWith("donnees/")) citer(x);
+  } else if (Array.isArray(x)) {
+    for (const v of x) parcourirFiche(v, citer);
+  } else if (x && typeof x === "object") {
+    const objet = x as Record<string, unknown>;
+    if (objet.origine && typeof objet.origine === "object") {
+      const { fichier, empreinte } = objet.origine as Record<string, unknown>;
+      if (typeof fichier === "string" && fichier.startsWith("donnees/")) {
+        if (typeof empreinte !== "string" || !SHA256.test(empreinte))
+          throw new Error(`Original ${fichier} : empreinte SHA-256 invalide dans la fiche.`);
+        citer(fichier, empreinte.toLowerCase());
+      }
+    }
+    for (const v of Object.values(objet)) parcourirFiche(v, citer);
+  }
 }
 
 /** Fiche provisoire (D-GD-54) : `provisoires/<cle>.json`, ses données sous `provisoires/donnees/`. */
@@ -72,15 +88,28 @@ export function inventaireFichiers(dossier: string, options: { provisoires?: boo
   const chemins = parcourir(dossier, dossier, []).filter((c) => CHEMIN.test(c) && !c.includes("..") && (options.provisoires === true || !c.startsWith(PREFIXE_PROVISOIRES)));
   const sourceDe = new Map<string, string>();
   const fiches = new Map<string, string>();
+  const originaux = new Map<string, string>();
   for (const c of chemins) {
     if (!c.endsWith(".json") || (c.includes("/") && !c.startsWith("references/") && !estFicheProvisoire(c))) continue;
+    let fiche: { cle?: unknown } | null;
     try {
-      const fiche = JSON.parse(readFileSync(join(dossier, c), "utf8")) as { cle?: unknown };
-      if (typeof fiche.cle !== "string") continue;
-      fiches.set(c, fiche.cle);
-      const prefixe = estFicheProvisoire(c) ? PREFIXE_PROVISOIRES : "";
-      for (const f of fichiersCites(fiche, new Set())) sourceDe.set(`${prefixe}${f}`, fiche.cle);
-    } catch { /* fiche illisible : archivée quand même, sans source */ }
+      fiche = JSON.parse(readFileSync(join(dossier, c), "utf8"));
+    } catch {
+      continue; // Fiche illisible : archivée quand même, sans source.
+    }
+    const cle = fiche?.cle;
+    if (typeof cle !== "string") continue;
+    fiches.set(c, cle);
+    const prefixe = estFicheProvisoire(c) ? PREFIXE_PROVISOIRES : "";
+    parcourirFiche(fiche, (fichier, empreinte) => {
+      const chemin = prefixe + fichier;
+      sourceDe.set(chemin, cle);
+      if (empreinte === undefined) return;
+      const connue = originaux.get(chemin);
+      if (connue !== undefined && connue !== empreinte)
+        throw new Error(`Original ${chemin} : les fiches déclarent des empreintes différentes.`);
+      originaux.set(chemin, empreinte);
+    });
   }
   return chemins.map((chemin) => {
     const role: RoleFichier = !chemin.includes("/") || estFicheProvisoire(chemin) ? "fiche"
@@ -93,10 +122,12 @@ export function inventaireFichiers(dossier: string, options: { provisoires?: boo
       : chemin.startsWith("registre/") ? "registre"
       : chemin === "donnees/retraits-sources.json" ? "declaration"
       : sourceDe.has(chemin) ? "donnees" : "extrait";
+    const empreinteOrigine = originaux.get(chemin);
     return {
       chemin, role, sourceCle: fiches.get(chemin) ?? sourceDe.get(chemin) ?? null,
       typeMedia: TYPES[extname(chemin).toLowerCase()] ?? "application/octet-stream",
       taille: statSync(join(dossier, chemin)).size,
+      ...(empreinteOrigine === undefined ? {} : { empreinteOrigine }),
     };
   });
 }
@@ -137,7 +168,26 @@ async function archiverDans(ex: Executeur, dossier: string, livres: readonly Fic
     const contenu = readFileSync(join(dossier, f.chemin));
     const empreinte = createHash("sha256").update(contenu).digest("hex");
     const avant = enBase.get(f.chemin);
+    const adresse = f.chemin.startsWith("donnees/") || f.chemin.startsWith(`${PREFIXE_PROVISOIRES}donnees/`)
+      ? [...basename(f.chemin).matchAll(SHA256_DANS_NOM)].map((m) => m[1]!.toLowerCase())
+      : [];
+    const immuable = f.empreinteOrigine !== undefined || adresse.length > 0;
+    if (immuable) {
+      if (avant && avant.empreinte !== empreinte)
+        throw new Error(`Archive immuable ${f.chemin} : remplacement refusé, empreinte différente des octets archivés.`);
+      if (f.empreinteOrigine !== undefined && f.empreinteOrigine !== empreinte)
+        throw new Error(`Original ${f.chemin} : empreinte différente de celle déclarée dans la fiche.`);
+      if (adresse.some((sha) => sha !== empreinte))
+        throw new Error(`Archive adressée par empreinte ${f.chemin} : empreinte différente de celle du chemin.`);
+    }
     if (avant && avant.empreinte === empreinte && !avant.retire) {
+      if (immuable) {
+        const { rows: [archive] } = await ex.query<{ conforme: boolean }>(
+          "SELECT encode(sha256(contenu), 'hex') = $2 AS conforme FROM geodata_fichiers WHERE chemin = $1 FOR SHARE",
+          [f.chemin, empreinte],
+        );
+        if (!archive?.conforme) throw new Error(`Archive immuable ${f.chemin} : les octets archivés divergent de l’empreinte. Restauration contrôlée requise.`);
+      }
       inchanges++;
       // Rôle et source suivent l'inventaire (une fiche peut citer un fichier jusque-là sans fiche), sans réécrire le contenu.
       await ex.query("UPDATE geodata_fichiers SET role = $2, source_cle = $3 WHERE chemin = $1 AND (role IS DISTINCT FROM $2 OR source_cle IS DISTINCT FROM $3)", [f.chemin, f.role, f.sourceCle]);

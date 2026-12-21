@@ -122,6 +122,49 @@ def encoder(data):
                        allow_nan=False) + "\n").encode("utf-8")
 
 
+def section_manifeste(document, titre):
+    sections = re.findall(rf"^## {re.escape(titre)}[^\S\n]*\n(.*?)(?=^## |\Z)",
+                          document, re.MULTILINE | re.DOTALL)
+    if len(sections) > 1:
+        raise ValueError(f"Section répétée dans le manifeste fournisseur : {titre}.")
+    return sections[0] if sections else ""
+
+
+def hypothese_parcelle(document):
+    emprise = section_manifeste(document, "Emprise")
+    bornes = re.findall(
+        r"^- Bornes de la parcelle du corpus P\.118 \([^\n]+\) : [^\n]+, en (EPSG:[1-9][0-9]*)\.$",
+        emprise, re.MULTILINE,
+    )
+    mentions = re.findall(
+        r"^- \*\*Hypothèse sur le CRS\*\* : le corpus déclare lui-même « [^«»\n]+ — "
+        r"((EPSG:[1-9][0-9]*) sous hypothèse) »\.",
+        emprise, re.MULTILINE,
+    )
+    if len(bornes) != 1 or len(mentions) != 1 or mentions[0][1] != bornes[0]:
+        raise ValueError("Mention explicite et concordante du CRS de la parcelle P.118 attendue dans le manifeste.")
+    return mentions[0][0]
+
+
+def overture_non_joue(document):
+    section = section_manifeste(document, "Pourquoi ce n'est pas Overture Maps")
+    lignes = re.findall(r"^La source demandée était Overture Maps, ([^\n]+)$", section, re.MULTILINE)
+    if len(lignes) > 1:
+        raise ValueError("Déclaration Overture répétée dans le manifeste fournisseur.")
+    statut = {"etat": "non joue", "motif": MOTIF_OVERTURE}
+    if lignes:
+        for cle, motif in (
+            ("release", r"\bpublication ([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)(?=[,.]|$)"),
+            ("schema", r"\bschéma (v[0-9]+\.[0-9]+\.[0-9]+)(?=[,.]|$)"),
+        ):
+            valeurs = re.findall(motif, lignes[0])
+            if len(valeurs) > 1:
+                raise ValueError(f"Déclaration Overture ambiguë dans le manifeste : {cle}.")
+            if valeurs:
+                statut[cle] = valeurs[0]
+    return statut
+
+
 def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventaire, temoin=False):
     if sortie.exists() or sortie.is_symlink():
         raise ValueError("Le dossier de sortie existe déjà.")
@@ -132,8 +175,13 @@ def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventa
     if temoin:
         if "Témoin synthétique" not in document:
             raise ValueError("Le manifeste du témoin doit l'identifier comme synthétique.")
-    elif any(preuve not in document for preuve in ("P.118", hypothese_crs, base_le, ATTRIBUTION, URL_LICENCE, SERVICE)):
-        raise ValueError("La provenance demandée diverge du manifeste fournisseur.")
+    else:
+        hypothese_attestee = hypothese_parcelle(document)
+        if hypothese_crs != hypothese_attestee:
+            raise ValueError(f"Hypothèse de CRS différente de la mention attestée : {hypothese_attestee}.")
+        if any(preuve not in document for preuve in (base_le, ATTRIBUTION, URL_LICENCE, SERVICE)):
+            raise ValueError("La provenance demandée diverge du manifeste fournisseur.")
+        hypothese_crs = hypothese_attestee
     verifier_requete(originaux["voirie.requete.overpassql"], [("way", "highway")], emprise)
     verifier_requete(originaux["bati.requete.overpassql"], [("way", "building"), ("relation", "building")], emprise)
     voirie = lire_reponse(originaux["voirie.osm.json"], base_le)
@@ -152,8 +200,7 @@ def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventa
         "voirie": {"etat": "preparee", "objets": len(couche["features"])},
         "bati": {"etat": "indisponible", "motif": MOTIF_BATI,
                  "preuve": "Requête building valide, réponse vide à la date de la base OSM."},
-        "overture": {"etat": "non joue", "motif": MOTIF_OVERTURE,
-                     "release": "2026-12-16.0", "schema": "v2.1.0"},
+        "overture": overture_non_joue(document),
     }
     archives = {}
     with TemporaryDirectory(dir=sortie.parent, prefix=".osm-contexte-") as espace:
@@ -165,16 +212,18 @@ def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventa
             fichier = f"donnees/{cle}-{somme}-{suffixe}"
             (lot / fichier).write_bytes(contenu)
             archives[role] = {"fichier": fichier, "empreinte": somme}
-        chemin_sommes = f"donnees/{cle}-{empreinte(sommes)}-sha256sums.txt"
+        somme_inventaire = empreinte(sommes)
+        chemin_sommes = f"donnees/{cle}-{somme_inventaire}-sha256sums.txt"
         (lot / chemin_sommes).write_bytes(sommes)
-        manifeste = encoder({"format": "geodata-osm-contexte/1", "sourceRegistre": "GL-OSM",
+        inventaire = {"fichier": chemin_sommes, "empreinte": somme_inventaire}
+        manifeste = encoder({"format": "geodata-osm-contexte/2", "sourceRegistre": "GL-OSM",
                              "synthetique": temoin, "provenance": provenance, "statuts": statuts,
-                             "archives": archives, "sommesFournisseur": {"fichier": chemin_sommes,
-                                                                         "empreinte": empreinte(sommes)}})
+                             "archives": archives, "sommesFournisseur": inventaire})
         somme_manifeste = empreinte(manifeste)
         chemin_manifeste = f"donnees/{cle}-{somme_manifeste}-manifeste.json"
         (lot / chemin_manifeste).write_bytes(manifeste)
         archives["manifesteNormalise"] = {"fichier": chemin_manifeste, "empreinte": somme_manifeste}
+        archives["inventaireFournisseur"] = inventaire
         couche["provenanceGeoData"] = {"manifesteSha256": somme_manifeste, "sourceRegistre": "GL-OSM"}
         derive = encoder(couche)
         if len(derive) > TAILLE_MAX:

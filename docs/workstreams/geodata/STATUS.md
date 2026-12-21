@@ -9,6 +9,12 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Faits vérifiés
 
+- **GL-OSM-R P.118 (21 décembre 2026)** — correction de qualification de la provenance. Le manifeste attesté fournit la
+  mention exacte du CRS de la parcelle et, lorsqu'elles y figurent, les métadonnées Overture. Les sept pièces déclarées
+  sont relues et contrôlées avant publication. **Vérifié sur base jetable** : refus d'écrasement, refus de publication
+  par la CLI et l'API pour une pièce retirée ou des octets divergents, puis publication après réarchivage des octets
+  attestés. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
+
 - **V01, validation de la parité ArchiMap (20 décembre 2026)** — **Implémenté (contrôle documentaire)** sur
   `main@cc22d74c` : [matrice de clôture](V01-MATRICE-CLOTURE.tsv) des 140 exigences G01 et [note](V01-CLOTURE.md).
   5 lignes recettées par un test vert (A02, A11, C02, T02, T05), 135 en blocage qualifié sur une liste fermée de

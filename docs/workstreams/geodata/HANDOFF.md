@@ -16,6 +16,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **GL-OSM-R P.118 (21 décembre 2026)** : correctif du lot local `9af1ea95`. Générer le manifeste de provenance `/2`
+  avec la commande du guide et contrôler les pièces archivées avant de publier la voirie. Le bâti reste indisponible
+  sur l'emprise fournie. Le statut Overture reste non joué. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
+
 - **Mission Design Source V4.2, SRC-6b (20 décembre 2026)** : cahier [`source-v4/ESSAIS.md`](source-v4/ESSAIS.md)
   relu sur `465f026c`, sans base ni banc. Seuls Carte et Tableau sont exerçables ; Diagramme, Série temporelle, Profil
   et 3D sont désactivés avec un motif fixe que le cahier recopie. Le scénario 10.2 attend `indisponible` pour le point
