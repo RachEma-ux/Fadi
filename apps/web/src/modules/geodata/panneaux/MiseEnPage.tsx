@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { gabaritsPlan, resoudrePlan, type FeuillePlan } from "@parcours/geodata-model";
+import { gabaritsPlan, composerPlan, motifsPlan, PALETTE_ALTITUDE, type Composition, type FeuillePlan } from "@parcours/geodata-model";
 import { appeler, ErreurGeoData, type SourceTerrainRecue } from "../client";
 import type { DiagrammeLu } from "../etat/diagramme";
+import { degrade } from "../terrain-ops";
 import { IconeTabler } from "./IconeTabler";
 
 export type Relief = SourceTerrainRecue & { equidistance: number };
@@ -11,7 +12,7 @@ export function repereValide(lu: DiagrammeLu) {
   return lu.zone.geometrieReparee === false && Number.isFinite(lu.plan.barreMetres) && lu.plan.barreMetres > 0;
 }
 
-export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | undefined, editer: boolean) {
+export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | undefined, editer: boolean, carte:Composition) {
   const [lecture, recevoir] = useState<{ lu: DiagrammeLu; jeux: Relief[]; perimee?: number }>();
   const demander = editer || !!feuille?.terrain;
   useEffect(() => {
@@ -32,14 +33,17 @@ export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | unde
   const jeux = lecture && lecture.lu===lu && demander ? lecture.jeux : undefined;
   const t = feuille?.terrain;
   const terrain = jeux?.find(j=>j.versionId===t?.versionId && j.equidistance===t.equidistance);
-  const preuves = [...(lu?.couches.values()??[])].map(({version:v})=>({
-    crs:v.crsSource, empreinte:v.empreinte, qualification:v.qualification?.etat,
-  }));
-  const resoudre = (id:Choix["id"], relief:boolean) =>
-    resoudrePlan(id,!!lu && repereValide(lu),preuves,relief);
-  const actif = feuille && (!t || terrain) && resoudre(feuille.gabarit,!!terrain);
+  const preuves = carte.couches.filter(k=>k.visible).map(({coucheId,versionId})=>{
+    const v=lu?.couches.get(coucheId)?.version;
+    return { coucheId,versionId,crs:v?.crsSource,empreinte:v?.empreinte,qualification:v?.qualification?.etat };
+  });
+  const resoudre = (id:Choix["id"], relief:boolean, version:string) =>
+    composerPlan(id,!!lu && repereValide(lu),preuves,relief,version);
+  const verdict = feuille && resoudre(feuille.gabarit,!!terrain,feuille.version);
+  const actif = verdict?.ok && (!t || terrain) ? verdict.definition : undefined;
+  const primitives = actif && verdict?.ok ? verdict.primitives : undefined;
   const zonePerimee = lecture && lecture.lu===lu ? lecture.perimee : undefined;
-  return { jeux, terrain, actif, attente:!!t && !jeux, resoudre, zonePerimee };
+  return { zonePerimee, jeux, terrain, actif, primitives, motif:verdict && !verdict.ok ? motifsPlan[verdict.motif] : undefined, attente:!!t && !jeux, resoudre };
 }
 
 export function MiseEnPage({ plan, feuille, appliquer }: {
@@ -53,22 +57,25 @@ export function MiseEnPage({ plan, feuille, appliquer }: {
   const jeu = source ? plan.jeux?.find(j=>cle(j)===source) : plan.jeux?.length===1 ? plan.jeux[0] : undefined;
   const selection = gabaritsPlan.find(g=>g.id===choix);
   const relief = selection?.relief ? jeu : undefined;
-  const pret = selection && plan.resoudre(selection.id,!!relief);
+  const choixActuel = selection && plan.resoudre(selection.id,!!relief,selection.version);
+  const pret = choixActuel?.ok && choixActuel.definition;
   return <>
     {plan.zonePerimee!==undefined && <p role="alert" data-gd-zone-perimee><strong>La zone a changé depuis la saisie.</strong>
       {" "}<span>Révision courante de la zone</span> {plan.zonePerimee}</p>}
     {gabaritsPlan.map(g=>{
-      const admis = plan.resoudre(g.id,g.relief && !!plan.jeux?.length);
+      const verdict = plan.resoudre(g.id,g.relief && !!plan.jeux?.length,g.version);
+      const admis=verdict.ok;
       return <div key={g.id} className="gd-gabarit">
         <button type="button" disabled={!admis} aria-pressed={choix===g.id} onClick={()=>choisir(g.id)}>
           <IconeTabler nom={g.icone}/><span>{g.titre}</span></button>
         {!admis && (g.relief && !plan.jeux ? <p>Vérification des sources</p> :
-          <p><strong>Indisponible</strong> <span>{g.motif}</span></p>)}
+          <p><strong>Indisponible</strong> <span>{verdict.motif==="couches"?g.motif:motifsPlan[verdict.motif]}</span></p>)}
         {admis && g.relief && <label><IconeTabler nom="map-2"/> Terrain
           <select value={jeu?cle(jeu):""} onChange={e=>selectionner(e.target.value)}>
             <option value="" disabled>Choisir une version</option>
-            {plan.jeux?.map(j=><option translate="no" key={cle(j)} value={cle(j)}>{j.titre} / {j.versionId} / {j.equidistance} m</option>)}
+            {plan.jeux?.map(j=><option translate="no" key={cle(j)} value={cle(j)}>{j.produit} / {j.niveau} / {j.etiquette && j.etiquette+" / "}{j.titre} / {j.versionId} / {j.equidistance} m</option>)}
           </select></label>}
+        {admis && g.relief && jeu?.etiquette && <p translate="no"><strong>{jeu.etiquette}</strong></p>}
       </div>;
     })}
     <details><summary><IconeTabler nom="chevron-down"/> Feuille et légende</summary>
@@ -82,22 +89,38 @@ export function MiseEnPage({ plan, feuille, appliquer }: {
         </select></label>
     </details>
     <button type="button" disabled={!pret} onClick={()=>pret && appliquer({
-      gabarit:pret.id,version:"1",orientation,legende,
+      gabarit:pret.id,version:pret.version,orientation,legende,
       terrain:relief?{versionId:relief.versionId,equidistance:relief.equidistance}:null,
     })}><IconeTabler nom="circle-check"/> Appliquer le gabarit</button>
   </>;
 }
 
-export function CreditsPlan({ lu, terrain }: { lu: DiagrammeLu; terrain: Relief | undefined }) {
+export function CreditsPlan({ lu, terrain, couches }: { couches:readonly {coucheId:string}[]; lu: DiagrammeLu; terrain: Relief | undefined }) {
   return <div className="gd-credits">
     <p><span>Révision de la zone</span> {lu.zone.revision} / {lu.plan.definition.crsSource} / Mercator</p>
-    {[...lu.couches.values()].reverse().map(({id,titre,version:v})=>
+    {[...couches].reverse().flatMap(k=>lu.couches.get(k.coucheId)??[]).map(({id,titre,version:v})=>
       <p key={id} translate="no">{titre} / {v.source.titre} / {v.id} / {v.attribution} / {v.licence}</p>)}
     {terrain && <>
+      {terrain.etiquette && <p translate="no"><strong>{terrain.etiquette}</strong></p>}
+      <p translate="no">{terrain.produit} / {terrain.niveau}</p>
       <p translate="no">{terrain.titre} / {terrain.versionId} / {terrain.attribution} / {terrain.licence.nom}</p>
       <p><span>Pas du terrain</span> {terrain.pas.metres} m / <span>Équidistance</span> {terrain.equidistance} m</p>
       {terrain.referenceVerticale.statut==="declaree" && <p translate="no">{terrain.referenceVerticale.libelle}</p>}
       <p>Lacunes du terrain non évaluées</p>
     </>}
+  </div>;
+}
+
+// Styles de dessin du moteur TER-05, sans classes ni bornes déduites.
+export function LegendeRelief({terrain}:{terrain:Relief}) {
+  const trait=(epaisseur:number)=><i aria-hidden="true" style={{
+    display:"inline-block",width:36,height:epaisseur,background:"#6b4423",opacity:0.9,
+  }}/>;
+  return <div data-gd-relief="">
+    {terrain.etiquette && <p translate="no"><strong>{terrain.etiquette}</strong></p>}
+    <p translate="no">{terrain.produit} / {terrain.niveau}</p>
+    <p>{trait(1.6)} <span>Courbes maîtresses</span></p>
+    <p>{trait(0.6)} <span>Courbes de niveau</span></p>
+    <p><i aria-hidden="true" style={{display:"inline-block",width:64,height:10,background:degrade(PALETTE_ALTITUDE)}}/> <span>Altitude</span></p>
   </div>;
 }
