@@ -31,6 +31,8 @@ export interface FichierStep {
   /** Seules les clés nécessaires au refus des recherches inverses sont conservées. */
   readonly ambiguites?: {
     readonly projetExclu: boolean;
+    /** GlobalId portés par des IfcSpace exclus de la carte, sans retenir leur définition. */
+    readonly espacesExclus: ReadonlySet<string>;
     readonly globalIds: ReadonlySet<string>;
     /** RelatingObject brut, pour vérifier la composition complète d’un parent. */
     readonly parentsAgregations: ReadonlySet<number>;
@@ -221,11 +223,15 @@ export function lireStep(texte: string): FichierStep {
   const globalIds = new Set<string>(), agregations = new Set<number>(), contenances = new Set<number>();
   const parentsAgregations = new Set<number>();
   const identitesVues = new Set<string>();
+  const espacesExclus = new Set<string>();
   let projetExclu = false;
   function exclure(e: EntiteIfcStep) {
     if (e.type === "IFCPROJECT") projetExclu = true;
     const guid = candidatGlobalIdStep(e);
-    if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) globalIds.add(guid);
+    if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) {
+      globalIds.add(guid);
+      if (e.type === "IFCSPACE") espacesExclus.add(guid);
+    }
     if (e.type === "IFCRELAGGREGATES") {
       const parent = refDe(e.args[4]);
       if (parent !== null) parentsAgregations.add(parent);
@@ -289,7 +295,7 @@ export function lireStep(texte: string): FichierStep {
     const guid = candidatGlobalIdStep(e);
     if (guid && globalIds.has(guid)) exclure(e);
   }
-  return { schema, entites, definitionsRepetees, ambiguites: { projetExclu, globalIds, parentsAgregations, agregations, contenances } };
+  return { schema, entites, definitionsRepetees, ambiguites: { projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances } };
 }
 
 // Accès typés aux arguments.
