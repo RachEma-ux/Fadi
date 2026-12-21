@@ -1,0 +1,134 @@
+/**
+ * GDE-b D3 (T03) : instantanés privés de diagramme. API réelle sur un port local éphémère, identité injectée à la
+ * frontière d'authentification ; jeux strictement synthétiques, nettoyés en fin de témoin (la table est immuable,
+ * la suppression de l'auteur emporte ses révisions en cascade).
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import type { Pool } from "pg";
+import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
+import { diagrammesRouter } from "./geodata/diagrammes.js";
+
+type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
+type Reponse = { status: number } & Record<string, any>;
+
+async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: unknown, autre?: boolean) => Promise<Reponse>,
+  jeu: { zoneId: string; saisie: Record<string, any>; carte: Record<string, any>; versionId: string }) => Promise<void>) {
+  const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
+  const serveur = express().use(express.json()).use((req, _res, next) => {
+    (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
+  }).use(diagrammesRouter).listen(0, "127.0.0.1");
+  await once(serveur, "listening");
+  const port = (serveur.address() as AddressInfo).port;
+  const appel = async (chemin = "", corps?: unknown, autre = false): Promise<Reponse> => {
+    const r = await fetch(`http://127.0.0.1:${port}/diagrammes${chemin}`, {
+      method: corps ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Temoin": autre ? "b" : "a" },
+      ...(corps ? { body: JSON.stringify(corps) } : {}),
+    });
+    return { status: r.status, ...(await r.json() as Record<string, unknown>) };
+  };
+  const source = randomUUID(), versionId = randomUUID(), coucheId = randomUUID();
+  try {
+    for (const id of [a, b]) await pool.query("INSERT INTO users(id,email,password_hash) VALUES ($1,$2,'inactif')", [id, `${id}@example.invalid`]);
+    await pool.query("INSERT INTO geodata_espaces(id,proprietaire_id) VALUES ($1,$2)", [espace, a]);
+    await pool.query(`INSERT INTO geodata_zones(id,espace_id,nature,nom,provenance,geom)
+      VALUES ($1,$2,'zone','T03','dessin',ST_MakeEnvelope(0,0,0.01,0.01,4326))`, [zoneId, espace]);
+    await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture)
+      VALUES ($1,$1,'T03','T03','T03','T03')`, [source]);
+    await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
+      VALUES ($1,$2,'T03',repeat('a',64),'T03','T03',$3,'CRS84','preparation','qualifiee')`, [versionId, source, DROITS_IMPORT_PERSONNEL]);
+    await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets)
+      VALUES ($1,$2,'T03','point',1)`, [coucheId, versionId]);
+    await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'T03',ST_Point(0,0,4326))", [coucheId]);
+    await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
+    const carte = { ...COMPOSITION_INITIALE, couches: [{ coucheId, versionId, style: { mode: "categories" }, visible: false, opacite: 1, filtre: null }] };
+    const saisie = { zoneId, revisionZone: 1, nom: "Témoin synthétique", mode: "cercle", carte,
+      traces: ["contour", "sommets"].map(type => ({ type, visible: true, opacite: 1 })) };
+    await verifier(appel, { zoneId, saisie, carte, versionId });
+  } finally {
+    serveur.close();
+    await pool.query("DELETE FROM users WHERE id=ANY($1::text[])", [[a, b]]);
+  }
+}
+
+export const scenariosDiagrammes: Scenario[] = [
+  { nom: "validation, espace privé et zone actualisée (409 actualisation_requise)", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte }) => {
+    assert.equal((await appel("", { ...saisie, droits: {} })).status, 400);
+    const perimee = await appel("", { ...saisie, revisionZone: 2 });
+    assert.equal(perimee.status, 409);
+    assert.equal(perimee.error, "actualisation_requise");
+    assert.equal(perimee.revisionZone, 1);
+    const terrains = await appel(`/terrains?zoneId=${zoneId}&revisionZone=2`);
+    assert.equal(terrains.status, 409);
+    assert.equal(terrains.error, "actualisation_requise");
+    assert.equal(terrains.revisionZone, 1);
+    assert.equal((await appel("", { ...saisie, carte: { ...carte, couches: [{ ...carte.couches[0], versionId: "version-inconnue" }] } })).status, 404);
+    assert.equal((await appel("", { ...saisie, traces: [saisie.traces[0], saisie.traces[0]] })).status, 400);
+    assert.equal((await appel("", saisie, true)).status, 404);
+  }) },
+  { nom: "course 409 conflit, relecture, publication figée (publie_fige) et immuabilité", executer: pool => contexte(pool, async (appel, { zoneId, saisie, versionId }) => {
+    const initial = await appel("", saisie);
+    assert.equal(initial.status, 200, JSON.stringify(initial));
+    const id = initial.id as string;
+    assert.equal((await appel(`/${id}/1`, undefined, true)).status, 404);
+    const modifier = (mode: string) => appel("", { ...saisie, mode, precedent: { id, revision: 1 } });
+    const ecritures = await Promise.all([modifier("polygone"), modifier("rectangle")]);
+    assert.deepEqual(ecritures.map(e => e.status).sort(), [200, 409]);
+    const perdante = ecritures.find(e => e.status === 409)!;
+    assert.equal(perdante.error, "conflit");
+    assert.equal(perdante.revisionCourante, 2);
+    assert.equal((await appel(`/${id}/1`)).mode, "cercle");
+    assert.equal((await appel(`/${id}/publier`, { attendue: 1 })).status, 409);
+    const publication = await appel(`/${id}/publier`, { attendue: 2 });
+    assert.equal(publication.etat, "publie");
+    assert.equal(publication.revision, 3);
+    const figee = await appel("", { ...saisie, precedent: { id, revision: 3 } });
+    assert.equal(figee.status, 409);
+    assert.equal(figee.error, "publie_fige");
+    const republier = await appel(`/${id}/publier`, { attendue: 3 });
+    assert.equal(republier.status, 409);
+    assert.equal(republier.error, "publie_fige");
+    assert.equal((await appel(`?zoneId=${zoneId}`)).revisions.length, 3);
+    const copie = await appel("", { ...saisie, nom: "Copie" });
+    assert.notEqual(copie.id, id);
+    assert.equal(copie.revision, 1);
+    assert.equal((await appel(`/${id}/3`)).etat, "publie");
+    await assert.rejects(pool.query("UPDATE geodata_diagrammes SET nom='X' WHERE id=$1", [id]), /immuable/);
+    await assert.rejects(pool.query("DELETE FROM geodata_diagrammes WHERE id=$1", [id]), /immuable/);
+    await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
+    const refuse = await appel(`/${id}/3`);
+    assert.equal(refuse.status, 404);
+    assert.equal(refuse.carte, undefined);
+  }) },
+  { nom: "feuille de plan dans sa colonne : deux traces exactement, gabarits refusés sans preuve", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
+    const feuille = { gabarit: "situation", version: "1", orientation: "portrait", legende: "dessous", terrain: null };
+    const plan = { ...saisie, carte: { ...carte, couches: [{ ...carte.couches[0], visible: true }] }, feuille };
+    assert.equal((await appel("", { ...saisie, feuille })).status, 404);
+    assert.equal((await appel("", { ...plan, feuille: { ...feuille, gabarit: "superposition" } })).status, 404);
+    assert.equal((await appel("", { ...plan, feuille: { ...feuille, gabarit: "topographie", terrain: { versionId: "absente", equidistance: 5 } } })).status, 404);
+    assert.equal((await appel(`?zoneId=${zoneId}`)).revisions.length, 0);
+    const page = await appel("", plan);
+    assert.equal(page.status, 200, JSON.stringify(page));
+    assert.deepEqual((await appel(`/${page.id}/1`)).feuille, feuille);
+    const { rows: [ligne] } = await pool.query("SELECT traces,feuille FROM geodata_diagrammes WHERE id=$1", [page.id]);
+    assert.equal(ligne.traces.length, 2);
+    assert.deepEqual(ligne.feuille, feuille);
+    const sansPage = await appel("", saisie);
+    const { rows: [nue] } = await pool.query("SELECT feuille FROM geodata_diagrammes WHERE id=$1", [sansPage.id]);
+    assert.equal(nue.feuille, null);
+    assert.deepEqual((await appel(`/${page.id}/publier`, { attendue: 1 })).feuille, feuille);
+    // La base refuse seule une troisième trace et une feuille qui n'est pas un objet.
+    const def = (await pool.query("SELECT definition,zone_id,espace_id,auteur_id FROM geodata_diagrammes WHERE id=$1 AND revision=1", [page.id])).rows[0];
+    const inserer = (traces: unknown, f: unknown) => pool.query(`INSERT INTO geodata_diagrammes
+      (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces,feuille)
+      VALUES ($1,$2,'t03-brut',1,$3,'T03','brouillon',jsonb_set(jsonb_set($4::jsonb,'{id}','"t03-brut"'),'{revision}','1'),$5::jsonb,$6::jsonb)`,
+      [def.espace_id, def.auteur_id, def.zone_id, def.definition, JSON.stringify(traces), f === null ? null : JSON.stringify(f)]);
+    await assert.rejects(inserer([...saisie.traces, feuille], null), /check/i);
+    await assert.rejects(inserer(saisie.traces, [feuille]), /check/i);
+    await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
+    assert.equal((await appel(`/${page.id}/2`)).status, 404);
+  }) },
+];
