@@ -4,6 +4,7 @@ import { exporterIfc } from "./echanges-ifc.js";
 import { exporterObj } from "./echanges.js";
 import { lireIfcComplet, decoderChaineStep } from "./echanges-ifc-lecture.js";
 import {
+  uniteStepAvecFacteur,
   aretesCollees,
   donneesIfcDe,
   empreinteCourte,
@@ -415,5 +416,13 @@ describe("cas 2, lot 6 — coller un tracé (n° 112)", () => {
     expect(lireEchelleColle("1:100")).toBe(100);
     expect(lireEchelleColle("1:1")).toBe(1);
     expect(lireEchelleColle("x")).toBeNull();
+  });
+});
+
+describe("F15.3 — unité STEP et facteur en mètres (revue Codex C)", () => {
+  it("deux unités de même libellé restent discernables par leur facteur", () => {
+    expect(uniteStepAvecFacteur({ libelle: "mm", metresParUnite: 0.001 })).toBe("mm (1 mm = 0.001 m)");
+    expect(uniteStepAvecFacteur({ libelle: "FOOT", metresParUnite: 0.3048 })).not.toBe(uniteStepAvecFacteur({ libelle: "FOOT", metresParUnite: 0.3048006096 }));
+    expect(uniteStepAvecFacteur({ libelle: "INCH", metresParUnite: 25.4 * 0.001 })).toBe("INCH (1 INCH = 0.0254 m)");
   });
 });

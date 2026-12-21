@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, StudioValidationError, type StudioDocument } from "./document-2d.js";
-import { exportStudioIfc, STUDIO_IFC_SCHEMA, studioIfcGuid, studioIfcSummary, studioStepReal, studioStepString, type StudioIfcMeta } from "./ifc.js";
+import { exportStudioIfc, STUDIO_IFC_SCHEMA, studioIfcGuid, studioIfcProduitsBcf, studioIfcSummary, studioStepReal, studioStepString, type StudioIfcMeta } from "./ifc.js";
 
 const meta: StudioIfcMeta = { studyName: "Étude A", variantName: "Variante 1", revisionId: "rev-1", timestamp: "2026-10-18T00:00:00" };
 
@@ -149,4 +149,17 @@ describe("Studio : export IFC4X3_ADD2", () => {
     expect(studioStepReal(0.1 + 0.2)).toBe("0.3");
     expect(studioStepReal(1e-12)).toBe("0.");
   });
+});
+
+
+it("LOD-5 : l’index lit le GlobalId du produit réellement émis et non une candidate plate", () => {
+  const options = { ...meta, key: "etude|variante" };
+  const d = sample();
+  const ifc = exportStudioIfc(d, options);
+  const index = studioIfcProduitsBcf(d, options);
+  const mur = [...entities(ifc).values()].find(e => e.type === "IFCWALL")!;
+  expect(args(mur.args)[0]).toBe(`'${index.get("m1")}'`);
+  expect(index.get("m1")).toBe(studioIfcGuid("etude|variante|m1"));
+  expect(index.has("plat")).toBe(false);
+  expect(index.has("c1")).toBe(false);
 });

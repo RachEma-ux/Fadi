@@ -208,6 +208,7 @@ const POCHES = new Set<string>(["mur", "poteau", "dalle", "toiture", "escalier"]
 
 /** L'objet est-il dessiné (calque visible, phase retenue) ? */
 function retenu(etat: ModeleAtelier, o: OccurrenceQuelconque, v: Pick<ParamsVue, "phases" | "calquesMasques">): boolean {
+  if (o.classe === "noyau:ascenseur") return false; // Lien de modèle sans primitive dans les vues historiques.
   if (o.calqueId && (etat.calques[o.calqueId]?.visible === false || etat.calques[o.calqueId]?.gele)) return false;
   // Calques masqués dans cette vue seulement (D-057).
   if (o.calqueId && v.calquesMasques?.includes(o.calqueId)) return false;

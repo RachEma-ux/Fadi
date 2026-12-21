@@ -1,0 +1,73 @@
+{
+  "corpus": "p118-exemple-complet",
+  "pairesPrevues": 0,
+  "fenetre": {
+    "width": 1280,
+    "height": 900
+  },
+  "modeNavigateur": "headless",
+  "cacheServeur": null,
+  "memoireGPU": null,
+  "essais": [
+    {
+      "paire": 1,
+      "profil": "froid",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 36.5,
+        "reponseInstallationCompleteMs": 3919.5,
+        "lienEtudeCompleteMs": 4212.5,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 3,
+          "dureeTotaleMs": 362
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 16,
+          "octetsTransferes": 5043253,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 0
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 21165948,
+            "octetsReserves": 31080448
+          },
+          "apresLien": {
+            "octetsUtilises": 15813260,
+            "octetsReserves": 26218496
+          }
+        },
+        "serviceWorkerActif": false,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 3227.7099070000004
+      },
+      "gesteNouvelleEtude": {
+        "clicObserveEnOccupation": true,
+        "trameObserveeEnOccupation": true,
+        "clicJusquaTrameVisibleMs": 43.09999999962747,
+        "etat": "observe",
+        "formulaireReferme": true,
+        "soumissions": 0
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    }
+  ],
+  "shaDeclare": "dfd588402b21be78af254962ca4f451461441de5",
+  "modeSerie": "geste-hors-agregats",
+  "essaisGestesPrevus": 1,
+  "versionNavigateur": "156.0.8078.79"
+}

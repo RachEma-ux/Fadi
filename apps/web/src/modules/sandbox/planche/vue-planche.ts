@@ -1,4 +1,5 @@
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
+import type { HoteVisitePlanche } from "./visite-immersive";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
  * dessine le maillage libre (faces recto blanches / verso bleu-gris, arêtes noires), la sélection en trame de points bleus, l'aperçu
@@ -11,9 +12,12 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
-import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
+  type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
+import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
+import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
@@ -240,6 +244,7 @@ interface Etiquette {
 
 /** Hauteur d'œil par défaut relevée (« Height Offset ~ 1,68 m »). */
 export const HAUTEUR_OEIL_DEFAUT = 1.68;
+const METRES_PAR_PIXEL_MARCHE = 0.0015;
 
 type Point2 = { x: number; y: number };
 type Geste =
@@ -410,6 +415,7 @@ export class VuePlanche {
   private readonly contourDepart: SVGRectElement;
   private readonly moteur: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly relief = new CalqueRelief(this.scene);
   private readonly camera = new THREE.PerspectiveCamera(CHAMP_DE_VISION_INITIAL, 1, 0.02, 20000);
   /**
    * Cas 2, lot 8 (n° 12) : projection parallèle exacte. La caméra perspective reste le pilote (orbite, zoom, scènes,
@@ -431,6 +437,9 @@ export class VuePlanche {
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
   private readonly groupeConge = new THREE.Group();
+  private readonly groupeMetreClasse = new THREE.Group();
+  private metreClasseActifs = "";
+  private metreClasse: ReadonlyMap<string, { readonly chemin: readonly Id[]; readonly couleur?: string; readonly actif?: boolean; readonly exact?: boolean }> = new Map();
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
   private readonly groupeCalepinage = new THREE.Group();
   /** (F12, lot 5b) Poignées et cadre du motif de « Caler la texture ». */
@@ -501,6 +510,7 @@ export class VuePlanche {
   private separateurCotes: "." | "," = ",";
   /** Échelle (m par pixel) à laquelle les annotations ont été construites : extrémités et cotes courtes en dépendent. */
   private pasAnnotations = 0;
+  private visiteActive = false;
   private projectionParallele = false;
   private fovPerspective = CHAMP_DE_VISION_INITIAL;
   private readonly lanceur = new THREE.Raycaster();
@@ -596,7 +606,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeMetreClasse, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1070,6 +1080,7 @@ export class VuePlanche {
     vider(this.groupeApercuEscalier);
     this.facesApercuEscalier = null;
     this.viderPoche();
+    this.relief.liberer();
     this.moteur.dispose();
     this.canvas.remove();
     this.surcouche.remove();
@@ -1169,6 +1180,10 @@ export class VuePlanche {
     this.rendre();
   }
 
+  poserRelief(tuiles: readonly TuileTerrainMaillee[] | null): void {
+    if (this.relief.poser(tuiles)) this.rendre();
+  }
+
   /** Emprise affichée (recette) : dimensions, ou `null`. */
   empriseTerrainAffichee(): { readonly largeur: number; readonly profondeur: number } | null {
     const l = this.groupeTerrain.children.find((x) => x.name === "emprise");
@@ -1195,19 +1210,60 @@ export class VuePlanche {
     return n;
   }
 
+  /** Couleurs et surbrillance locales au panneau : un chemin complet désigne une seule instance. */
+  poserMetreClasse(marques: readonly { readonly chemin: readonly Id[]; readonly couleur?: string; readonly actif?: boolean; readonly exact?: boolean }[],
+    marges: { gauche: number; droite: number; haut: number; bas: number }): void {
+    if (!this.metreClasse.size && !marques.length) return;
+    this.metreClasse = new Map(marques.map(m => [JSON.stringify(m.chemin), m]));
+    if (this.modele) this.majModele(this.modele);
+    const actifs = JSON.stringify(marques.filter(m => m.actif).map(m => m.chemin));
+    if (actifs !== this.metreClasseActifs && actifs !== "[]" && this.geometrie) {
+      const boite = new THREE.Box3();
+      for (const a of this.geometrie.aretes) {
+        if (!a.horsContexte && this.marqueMetreClasse(a.cheminOccurrence)?.actif) {
+          boite.expandByPoint(v3(a.a)); boite.expandByPoint(v3(a.b));
+        }
+      }
+      for (const f of this.geometrie.faces) {
+        if (!f.horsContexte && this.marqueMetreClasse(f.cheminOccurrence)?.actif) {
+          for (const pt of f.exterieur) boite.expandByPoint(v3(pt));
+        }
+      }
+      if (!boite.isEmpty()) this.cadrer(boite, marges);
+    }
+    this.metreClasseActifs = actifs;
+  }
+
+  private marqueMetreClasse(chemin: readonly Id[] | undefined) {
+    if (!chemin?.length) return undefined;
+    for (let i = chemin.length; i > 0; i--) {
+      const marque = this.metreClasse.get(JSON.stringify(chemin.slice(0, i)));
+      if (marque && (!marque.exact || i === chemin.length)) return marque;
+    }
+    return undefined;
+  }
+
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
   majModele(modele: Modele): void {
     vider(this.groupeModele);
     this.modele = modele;
     // Objets O-2 (D-203) : contexte d'édition ouvert → le reste du modèle est délavé, l'objet ouvert entouré de pointillés.
-    const dans = this.rappels.dans?.();
+    const dans = this.visiteActive ? undefined : this.rappels.dans?.();
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.options;
-    const etage = this.rappels.etage?.() ?? null;
-    this.geometrie = geometrieVisible(modele, { chemin, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
+    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: this.metreClasse.size > 0, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
+    const marquesFaces = new Map<FaceVisible, ReturnType<VuePlanche["marqueMetreClasse"]>>();
+    const marque = (f: FaceVisible) => {
+      if (!this.metreClasse.size) return undefined;
+      if (!marquesFaces.has(f)) marquesFaces.set(f, this.marqueMetreClasse(f.cheminOccurrence));
+      return marquesFaces.get(f);
+    };
     const couleurDe = (f: FaceVisible): string => {
+      const couleur = marque(f)?.couleur;
+      if (couleur) return couleur;
       if (o.modeFace === "monochrome" || o.modeFace === "lignes-cachees") return COULEUR_RECTO;
       if (o.couleurParBalise) return f.balise ? balises[f.balise]?.couleur ?? COULEUR_RECTO : COULEUR_RECTO;
       return f.materiau ? materiaux[f.materiau]?.couleur ?? COULEUR_MATERIAU_DEFAUT : COULEUR_RECTO;
@@ -1215,7 +1271,7 @@ export class VuePlanche {
     // (Protocole 1.6) Une matière translucide (`opacite` < 1, posée par une extension : gabarit, servitude) se rend à part,
     // sans écrire la profondeur ; en monochrome, par balise ou en rayons X, toutes les faces restent ensemble.
     const opaciteDe = (f: FaceVisible): number => {
-      if (o.rayonsX || o.modeFace === "monochrome" || o.modeFace === "lignes-cachees" || o.couleurParBalise || !f.materiau) return 1;
+      if (marque(f)?.couleur || o.rayonsX || o.modeFace === "monochrome" || o.modeFace === "lignes-cachees" || o.couleurParBalise || !f.materiau) return 1;
       const a = materiaux[f.materiau]?.opacite;
       return typeof a === "number" && a > 0 && a < 1 ? a : 1;
     };
@@ -1232,7 +1288,7 @@ export class VuePlanche {
     const servies = !!this.rappels.resoudreTexture;
     // (F12, lot 7b) Le coloris d'une matière (réglages sur l'image partagée) suit sa texture jusqu'au rendu.
     const textureDe = (f: FaceVisible): { t: TextureMatiere; image: string | null; couleur: string; coloris: Coloris | null } | null => {
-      if (o.rayonsX || o.modeFace !== "ombre" || o.couleurParBalise || !f.materiau) return null;
+      if (marque(f)?.couleur || o.rayonsX || o.modeFace !== "ombre" || o.couleurParBalise || !f.materiau) return null;
       const mat = materiaux[f.materiau];
       const t = mat?.texture;
       const image = t ? textures[cleImageTexture(t.empreinte)]?.image ?? null : null;
@@ -1367,6 +1423,23 @@ export class VuePlanche {
         this.groupeModele.add(l);
       }
     }
+    vider(this.groupeMetreClasse);
+    if (this.metreClasse.size) {
+      const lots = new Map<string, (readonly [Vec3, Vec3])[]>();
+      for (const a of this.geometrie.aretes) {
+        const m = this.marqueMetreClasse(a.cheminOccurrence);
+        const couleur = m?.actif ? "#b97816" : m?.couleur;
+        if (!couleur || a.horsContexte) continue;
+        const l = lots.get(couleur) ?? [];
+        l.push([a.a, a.b]);
+        lots.set(couleur, l);
+      }
+      for (const [couleur, l] of lots) {
+        const surbrillance = new THREE.LineSegments(geometrieSegments(l), new THREE.LineBasicMaterial({ color: couleur, depthWrite: false }));
+        surbrillance.renderOrder = 6;
+        this.groupeMetreClasse.add(surbrillance);
+      }
+    }
     this.sol.visible = o.sol;
     this.sol.receiveShadow = o.ombres && o.ombresSol;
     this.groupeAxes.visible = o.axes;
@@ -1430,7 +1503,7 @@ export class VuePlanche {
    */
   private majCoupe(modele: Modele): void {
     const actifs = Object.values(modele.annotations?.plansDeCoupe ?? {}).filter((p) => p.actif);
-    const p = this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
+    const p = this.visiteActive ? undefined : this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
     this.viderPoche();
     if (!p) {
       this.moteur.clippingPlanes = [];
@@ -2135,7 +2208,7 @@ export class VuePlanche {
     }
     // Cas 4, lot C1, étape 2 (D4-F5-038) : battants (traits pleins) et arcs d'ouverture (tirets) des baies, au niveau fini ;
     // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
-    const etageVu = this.rappels.etage?.() ?? null;
+    const etageVu = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     for (const w of mursDuModele(modele)) {
       const o = modele.racine.occurrences[w.occurrence];
       if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
@@ -3353,12 +3426,16 @@ export class VuePlanche {
     this.rendre();
   }
 
-  /** Marcher : haut / bas = avancer / reculer, gauche / droite = tourner ; Maj = monter / descendre et latéral ; Ctrl = courir. */
-  marcher(dxPx: number, dyPx: number, options: { courir?: boolean; vertical?: boolean }): void {
-    const vitesse = (options.courir ? 3 : 1) * 0.0015;
+  private directionMarche(): THREE.Vector3 {
     const avant = new THREE.Vector3().subVectors(this.cible, this.camera.position).setZ(0);
     if (avant.lengthSq() < 1e-9) avant.set(0, 1, 0);
-    avant.normalize();
+    return avant.normalize();
+  }
+
+  /** Marcher : haut / bas = avancer / reculer, gauche / droite = tourner ; Maj = monter / descendre et latéral ; Ctrl = courir. */
+  marcher(dxPx: number, dyPx: number, options: { courir?: boolean; vertical?: boolean }): void {
+    const vitesse = (options.courir ? 3 : 1) * METRES_PAR_PIXEL_MARCHE;
+    const avant = this.directionMarche();
     const droite = new THREE.Vector3(avant.y, -avant.x, 0);
     const d = new THREE.Vector3();
     if (options.vertical) d.add(new THREE.Vector3(0, 0, -dyPx * vitesse)).add(droite.multiplyScalar(dxPx * vitesse));
@@ -3370,6 +3447,49 @@ export class VuePlanche {
     this.cible.add(d);
     this.camera.lookAt(this.cible);
     this.rendre();
+  }
+
+  /** Hôte temporaire de la visite sur la vue existante, avec restitution de l'état brut de la caméra. */
+  ouvrirHoteVisite(zone: HTMLElement, hauteurOeil: number): HoteVisitePlanche {
+    const camera = this.camera.clone();
+    const cible = this.cible.clone();
+    const projectionParallele = this.projectionParallele;
+    const fovPerspective = this.fovPerspective;
+    const etatTravaux = this.options.etatTravaux === "tout" ? undefined : this.options.etatTravaux;
+    return {
+      zone,
+      hauteurOeil,
+      etatTravaux,
+      placer: ({ sol, hauteurOeil: hauteur, direction }) => {
+        if (!this.visiteActive) {
+          this.visiteActive = true;
+          this.projection = "perspective";
+          this.camera.up.set(0, 0, 1);
+          if (this.modele) this.majModele(this.modele);
+        }
+        const visee = direction.x === 0 && direction.y === 0 ? this.directionMarche() : v3(direction);
+        this.camera.position.set(sol.x, sol.y, sol.z + hauteur);
+        this.cible.copy(this.camera.position).add(visee);
+        this.camera.lookAt(this.cible);
+        this.rendre();
+      },
+      regarder: (dx, dy) => this.regarder(dx, dy),
+      direction: () => this.cible.clone().sub(this.camera.position),
+      deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),
+      restaurer: () => {
+        if (!this.visiteActive) return;
+        this.visiteActive = false;
+        const aspect = this.camera.aspect;
+        this.camera.copy(camera, false);
+        this.camera.aspect = aspect;
+        this.camera.updateProjectionMatrix();
+        this.cible.copy(cible);
+        this.projectionParallele = projectionParallele;
+        this.fovPerspective = fovPerspective;
+        if (this.modele) this.majModele(this.modele);
+        else this.rendre();
+      },
+    };
   }
 
   /** Hauteur d'œil (m) : altitude de la caméra. */

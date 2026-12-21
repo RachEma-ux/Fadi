@@ -17,13 +17,14 @@
  */
 import { referentielDu } from "../commandes/referentiels.js";
 import { altimetrieDu } from "../commandes/altimetrie.js";
-import { aireNette, facesMur, flecheCorde, hoteOuverture, normalise, perp, pointsPolyligne, pointsRenflement, sub, type Vec } from "../geometrie.js";
+import { aireNette, facesMur, flecheCorde, hoteOuverture, intersectionSegments, normalise, perp, pointDansPolygone, projectionSurSegment, pointsPolyligne, pointsRenflement, sub, type Vec } from "../geometrie.js";
 import { profilBaie } from "../cintres.js";
 import { etendueEspace } from "../espaces-volume.js";
+import { lireNoyauAscenseur, type MotifNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { anneauRetombee, etendueDalle } from "../dalles.js";
 import type { Definition, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
-import { etendueMur, maillageObjet } from "../projection/maillage.js";
+import { etendueMur, maillageObjet, releveDalle } from "../projection/maillage.js";
 import { designationSection } from "../ontologies/structure/sections.js";
 import { longueurBarre } from "../ontologies/structure/geometrie.js";
 import { segmentsTrame } from "../ontologies/structure/trame.js";
@@ -44,6 +45,11 @@ import { contoursArchitecture } from "../blocs-places.js";
 import { controleClassesIfc } from "../annexe-c.js";
 import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
+import { TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
+import { RANG_NATIF } from "../import/natif.js";
+import { PREUVE_MUR_Q02, signatureMurQ02 } from "../import/qualification-murs.js";
+
+import { relireLiensIfcAtelier, type DemandeLienIfc, type ObjetLienIfc, type RelectureLienIfc } from "./liens-ifc.js";
 
 export const SCHEMA_IFC = "IFC4X3_ADD2";
 
@@ -135,6 +141,19 @@ export interface RapportEchange {
   remarques: string[];
   /** Références à réparer au moment de l'échange (cotes, contraintes). */
   aReparer: number;
+  /** Qualification de la déclaration native et de son export, jamais déduite d'une zone. */
+  noyaux?: RapportNoyauxIfc;
+  /** Liens natifs demandés et relus sur le STEP généré pour cette révision, hors BCF. */
+  liensIfcNoyaux?: RelectureLienIfc[];
+}
+
+type MotifExportNoyau = MotifNoyauAscenseur | "membre-ifc-absent" | "ouverture-ifc-non-resolue";
+interface RapportNoyauxIfc {
+  etat: "qualifie" | "non-evalue";
+  motif?: "aucun-noyau-natif";
+  declares: number;
+  qualifies: number;
+  details: { noyauId: string; etat: "qualifie" | "non-evalue"; tremiesDeclarees: number; tremiesLiees: number; motifs: MotifExportNoyau[] }[];
 }
 
 export interface OptionsExportIfc {
@@ -278,19 +297,24 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     return s.ajouter(`IFCEXTRUDEDAREASOLID(${ref(prof)},${ref(position)},${ref(axeZ)},${reelStep(o1 - o0)})`);
   };
   const corpsSolide = (items: number[]) => s.ajouter(`IFCSHAPEREPRESENTATION(${ref(corps)},'Body','SweptSolid',${liste(items)})`);
+  // Créé seulement pour les trémies LOD-6 valides ; un fichier sans noyau conserve ses entités/numéros.
+  let contexteReference: number | undefined;
+  const creerContexteReference = () => contexteReference ??= s.ajouter(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Reference','Model',*,*,*,*,${ref(contexte)},$,.MODEL_VIEW.,$)`);
+  type MeshIfc = { positions: ArrayLike<number>; indices: ArrayLike<number> };
   /** Maillage pur → IfcTriangulatedFaceSet en coordonnées de l'étage. */
-  const corpsMaille = (o: OccurrenceQuelconque): number | null => {
-    const m = maillageObjet(etat, o);
+  const representationMaille = (m: MeshIfc | null, dz: number, identifiant: "Body" | "Reference" = "Body"): number | null => {
     if (!m || !m.indices.length) return null;
-    const dz = z0(o.niveauId);
     const coords: string[] = [];
     for (let i = 0; i < m.positions.length; i += 3) coords.push(`(${reelStep(m.positions[i]!)},${reelStep(m.positions[i + 1]!)},${reelStep(m.positions[i + 2]! - dz)})`);
     const liste3 = s.ajouter(`IFCCARTESIANPOINTLIST3D((${coords.join(",")}),$)`);
     const tri: string[] = [];
     for (let k = 0; k < m.indices.length; k += 3) tri.push(`(${m.indices[k]! + 1},${m.indices[k + 1]! + 1},${m.indices[k + 2]! + 1})`);
     const fs = s.ajouter(`IFCTRIANGULATEDFACESET(${ref(liste3)},$,$,(${tri.join(",")}),$)`);
-    return s.ajouter(`IFCSHAPEREPRESENTATION(${ref(corps)},'Body','Tessellation',${liste([fs])})`);
+    const sousContexte = identifiant === "Body" ? corps : creerContexteReference();
+    return s.ajouter(`IFCSHAPEREPRESENTATION(${ref(sousContexte)},'${identifiant}','Tessellation',${liste([fs])})`);
   };
+  const corpsMaille = (o: OccurrenceQuelconque, identifiant: "Body" | "Reference" = "Body") =>
+    representationMaille(maillageObjet(etat, o), z0(o.niveauId), identifiant);
 
   // Types de murs.
   const typesMur = new Map<string, number>();
@@ -333,6 +357,40 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   const espacesParEtage = new Map<string, number[]>();
 
   const reservationsAVider: { o: Occurrence<"reservation">; id: number }[] = [];
+  const reservations = objets.filter((o): o is Occurrence<"reservation"> => o.classe === "reservation");
+  const reservationsParHote = new Map<string, Occurrence<"reservation">[]>();
+  for (const o of reservations) if (o.params.hoteId) {
+    const listeHote = reservationsParHote.get(o.params.hoteId) ?? [];
+    listeHote.push(o);
+    reservationsParHote.set(o.params.hoteId, listeHote);
+  }
+  type TremieIfc = ReturnType<typeof lireNoyauAscenseur>["tremies"][number] & { cle: string; reservationId?: string };
+  const noyaux = new Map<string, { membres: string[]; tremies: TremieIfc[]; evalue: boolean; nonEvalues: string[]; motifs: MotifNoyauAscenseur[] }>();
+  const reservationsReference = new Set<string>();
+  for (const o of objets) if (o.classe === "noyau:ascenseur") {
+    const lecture = lireNoyauAscenseur(etat, o);
+    const l: NonNullable<ReturnType<typeof noyaux.get>> = { membres: [], tremies: [], evalue: lecture.evalue, nonEvalues: [], motifs: lecture.motifs };
+    noyaux.set(o.id, l);
+    if (!lecture.evalue || !lecture.gaine) continue;
+    l.membres = [lecture.gaine.id, ...lecture.murs.map((m) => m.id)];
+    for (const t of lecture.tremies) {
+      const cle = JSON.stringify([t.dalle.id, t.empreinteContour]);
+      const proches = (reservationsParHote.get(t.dalle.id) ?? []).filter((res) => contoursEnConflit(res.params.contour, t.contour));
+      if (!proches.length) {
+        l.tremies.push({ ...t, cle });
+        continue;
+      }
+      const res = proches.length === 1 ? proches[0] : undefined;
+      const ed = etendueDalle(t.dalle.params);
+      // Seule une réservation accordée portant exactement le même volume réutilise le GlobalId natif.
+      if (res && res.niveauId === t.dalle.niveauId && res.params.statut === "accordee" && !res.params.trous.length
+        && !t.dalle.params.pente && res.params.z === ed.bas && res.params.hauteur.value === t.dalle.params.epaisseur.value
+        && contoursIdentiques(res.params.contour, t.contour)) {
+        reservationsReference.add(res.id);
+        l.tremies.push({ ...t, cle, reservationId: res.id });
+      } else l.nonEvalues.push(t.dalle.id);
+    }
+  }
   for (const o of objets) {
     const nom = ("nom" in o.params && typeof o.params.nom === "string" && o.params.nom) || null;
     switch (o.classe) {
@@ -879,14 +937,20 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         compter("terrain", "IfcGeographicElement", rep ? "Tessellation" : "—", true, "terrain : IfcGeographicElement .TERRAIN. (semis triangulé, Delaunay), source du semis en Fadi_Terrain ; aucune altitude hors du semis");
         break;
       }
+      case "noyau:ascenseur":
+        break; // écrit après ses produits existants (murs, gaine, dalles, réservations)
       case "reservation": {
-        // Réservation : IfcOpeningElement rattaché à son hôte (IfcRelVoidsElement) quand l'hôte est exporté ; statut en propriété.
-        const rep = corpsMaille(o);
+        // Une réservation native coïncidente reste l'unique ouverture, avec son GUID et son hôte historiques.
+        // Son profil est déjà évidé : la représentation Reference ne redécoupe pas la dalle.
+        const reference = reservationsReference.has(o.id);
+        const rep = corpsMaille(o, reference ? "Reference" : "Body");
         const id = s.ajouter(`IFCOPENINGELEMENT(${gid(o.id)},$,${opt(nom ?? o.id)},$,${chaineStep(`reservation:${o.params.statut}`)},${ref(placementDe(o.niveauId))},${rep ? ref(forme([rep])) : "$"},$,.OPENING.)`);
         produits.set(o.id, id); identite(id, o);
         reservationsAVider.push({ o, id }); // IfcRelVoidsElement écrit après la boucle (l'hôte peut venir plus tard dans l'ordre des identifiants)
         pset(id, "Fadi_Reservation", [`#${prop("Statut", label(o.params.statut))}`, o.params.hoteId ? `#${prop("Hote", label(o.params.hoteId))}` : null, o.params.pourId ? `#${prop("Pour", label(o.params.pourId))}` : null, `#${prop("Hauteur", `IFCPOSITIVELENGTHMEASURE(${reelStep(o.params.hauteur.value)})`)}`]);
-        compter("reservation", "IfcOpeningElement", rep ? "Tessellation" : "—", true, "réservation : IfcOpeningElement .OPENING. (IfcRelVoidsElement vers l'hôte exporté, sinon posée sous le niveau), statut demandée / accordée / refusée en Fadi_Reservation");
+        compter("reservation", "IfcOpeningElement", rep ? reference ? "Reference (Tessellation)" : "Tessellation" : "—", true, reference
+          ? "Réservation native coïncidente avec une trémie LOD-6 : GUID et IfcRelVoidsElement conservés ; dalle déjà évidée."
+          : "réservation : IfcOpeningElement .OPENING. (IfcRelVoidsElement vers l'hôte exporté, sinon posée sous le niveau), statut demandée / accordée / refusée en Fadi_Reservation");
         break;
       }
       case "installation-chantier": {
@@ -1003,6 +1067,70 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     const hote = o.params.hoteId ? produits.get(o.params.hoteId) : undefined;
     if (hote !== undefined) s.ajouter(`IFCRELVOIDSELEMENT(${gid(`${o.id}-vide`)},$,$,$,${ref(hote)},${ref(id)})`);
     else contenir(o.niveauId, id);
+  }
+
+  const preuvesNoyaux: RapportNoyauxIfc["details"] = [];
+  const demandesIfc: DemandeLienIfc[] = [];
+  const ouverturesNoyaux = new Map<string, number>();
+  for (const o of objets) if (o.classe === "noyau:ascenseur") {
+    const l = noyaux.get(o.id)!;
+    const membres = l.membres.map((id) => produits.get(id));
+    const id = s.ajouter(`IFCELEMENTASSEMBLY(${gid(o.id)},$,${opt(o.params.nom ?? o.id)},$,'noyau:ascenseur',${ref(placementDe(o.niveauId))},$,$,$,.USERDEFINED.)`);
+    produits.set(o.id, id);
+    contenir(o.niveauId, id);
+    identite(id, o);
+    const detail: RapportNoyauxIfc["details"][number] = {
+      noyauId: o.id, etat: "non-evalue", tremiesDeclarees: o.params.tremies.length, tremiesLiees: 0, motifs: [...l.motifs],
+    };
+    preuvesNoyaux.push(detail);
+    if (!l.evalue || !membres.length || membres.some((m) => m === undefined)) {
+      if (l.evalue) detail.motifs.push("membre-ifc-absent");
+      compter(o.classe, "IfcElementAssembly", "—", true, "Noyau d’ascenseur : liens non évalués, aucune relation de contexte écrite.");
+      continue;
+    }
+    const relations = new Set(membres as number[]);
+    const membresIfc: ObjetLienIfc[] = l.membres.map((cle, i) => ({ cle, classe: i === 0 ? "IFCSPACE" : "IFCWALL" }));
+    let nombreTremies = 0;
+    const nonEvalues = [...l.nonEvalues];
+    for (const t of l.tremies) {
+      const hote = produits.get(t.dalle.id);
+      if (hote === undefined) { nonEvalues.push(t.dalle.id); continue; }
+      let ouverture = t.reservationId ? produits.get(t.reservationId) : ouverturesNoyaux.get(t.cle);
+      if (t.reservationId && ouverture === undefined) { nonEvalues.push(t.dalle.id); continue; }
+      if (ouverture === undefined) {
+        const ed = etendueDalle(t.dalle.params);
+        let rep: number;
+        if (t.dalle.params.pente) {
+          // Les boucles des deux faces suivent précisément le relevé de l'hôte. Un Reference Tessellation solide
+          // a été relu comme un opérande soustractif par web-ifc 0.0.78 sur les dalles tessellées : pas de second solide.
+          const dz = releveDalle(t.dalle.params.contour, t.dalle.params.pente);
+          const boucles = [ed.bas, ed.haut].map((alt) => {
+            const sommets = t.contour.map((p) => pt3(p.x, p.y, alt + dz(p)));
+            return s.ajouter(`IFCPOLYLINE(${liste([...sommets, sommets[0]!])})`);
+          });
+          rep = s.ajouter(`IFCSHAPEREPRESENTATION(${ref(creerContexteReference())},'Reference','Curve3D',${liste(boucles)})`);
+        } else rep = s.ajouter(`IFCSHAPEREPRESENTATION(${ref(creerContexteReference())},'Reference','SweptSolid',${liste([extrusionContour(t.contour, [], ed.bas, t.dalle.params.epaisseur.value)])})`);
+        ouverture = s.ajouter(`IFCOPENINGELEMENT(${gid(`trémie|o|${t.cle}`)},$,${chaineStep("Trémie du noyau")},$,$,${ref(placementDe(t.dalle.niveauId))},${ref(forme([rep]))},$,.OPENING.)`);
+        s.ajouter(`IFCRELVOIDSELEMENT(${gid(`trémie|r|${t.cle}`)},$,$,$,${ref(hote)},${ref(ouverture)})`);
+        ouverturesNoyaux.set(t.cle, ouverture);
+      }
+      relations.add(ouverture);
+      const ouvertureIfc = { cle: t.reservationId ?? `trémie|o|${t.cle}`, classe: "IFCOPENINGELEMENT" } as const;
+      demandesIfc.push({
+        type: "IFCRELVOIDSELEMENT", cleRelation: t.reservationId ? `${t.reservationId}-vide` : `trémie|r|${t.cle}`,
+        hote: { cle: t.dalle.id, classe: "IFCSLAB" }, ouverture: ouvertureIfc,
+      });
+      membresIfc.push(ouvertureIfc);
+      nombreTremies++;
+    }
+    s.ajouter(`IFCRELASSIGNSTOPRODUCT(${gid(`noyau|contexte|${o.id}`)},$,'Context',$,${liste([...relations])},$,${ref(id)})`);
+    demandesIfc.push({ type: "IFCRELASSIGNSTOPRODUCT", cleRelation: `noyau|contexte|${o.id}`,
+      noyau: { cle: o.id, classe: "IFCELEMENTASSEMBLY" }, membres: membresIfc });
+    detail.tremiesLiees = nombreTremies;
+    if (nonEvalues.length || nombreTremies !== detail.tremiesDeclarees) detail.motifs.push("ouverture-ifc-non-resolue");
+    else detail.etat = "qualifie";
+    compter(o.classe, "IfcElementAssembly", "— (Context)", true, "Noyau d’ascenseur : membres existants liés par IfcRelAssignsToProduct (Context), sans corps de machine ni changement de rattachement spatial.");
+    remarques.add(`Noyau « ${o.params.nom ?? o.id} » : ${nombreTremies} trémie(s) liée(s) en Reference${nonEvalues.length ? ` ; coïncidence non évaluée pour : ${[...new Set(nonEvalues)].join(", ")}` : ""}.`);
   }
 
   // Planches (cahier-planche lot 7, P-1 / D-167) : chaque objet de la racine d'une Planche devient un
@@ -1186,7 +1314,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   const contenu = [...entete, ...s.lignes, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
   // Contrôle croisé annexe C (D-111) : une classe IFC déclarée différente de l'annexe C est nommée, jamais suivie.
   for (const x of controleClassesIfc(etat)) remarques.add(`${x.message}.`);
-  const ordre = ["niveau", "mur", "porte", "fenetre", "ouverture", "dalle", "toiture", "escalier", "poteau", "piece", "espace", "zone", "solide", "solide-exact", "assemblage", "piece-mecanique", "liaison", "trame", "poutre", "plaque", "assemblage-structurel", "soudure", "armature", "coulage", "assemblage-soude", "ossature", "element-bois", "panneau-clt", "assemblage-bois", "tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "reseau-connexe", "plafond", "coque", "rampe", "echelle", "mur-rideau", "terrain", "reservation", "installation-chantier", "surface-libre", "garde-corps", "bloc-occurrence", "objet-importe", "cotation", "texte", "etiquette", "annotation-fabrication", "esquisse", "reference-plan", "nuage-de-points"];
+  const ordre = ["niveau", "mur", "porte", "fenetre", "ouverture", "dalle", "toiture", "escalier", "poteau", "piece", "espace", "noyau:ascenseur", "zone", "solide", "solide-exact", "assemblage", "piece-mecanique", "liaison", "trame", "poutre", "plaque", "assemblage-structurel", "soudure", "armature", "coulage", "assemblage-soude", "ossature", "element-bois", "panneau-clt", "assemblage-bois", "tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "reseau-connexe", "plafond", "coque", "rampe", "echelle", "mur-rideau", "terrain", "reservation", "installation-chantier", "surface-libre", "garde-corps", "bloc-occurrence", "objet-importe", "cotation", "texte", "etiquette", "annotation-fabrication", "esquisse", "reference-plan", "nuage-de-points"];
+  const qualifies = preuvesNoyaux.filter((n) => n.etat === "qualifie").length;
   return {
     contenu,
     rapport: {
@@ -1195,8 +1324,93 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       classes: [...lignes.values()].sort((a, b) => ordre.indexOf(a.classe) - ordre.indexOf(b.classe)),
       remarques: [...remarques],
       aReparer,
+      ...(demandesIfc.length ? { liensIfcNoyaux: relireLiensIfcAtelier(contenu, options, demandesIfc) } : {}),
+      noyaux: {
+        etat: preuvesNoyaux.length && qualifies === preuvesNoyaux.length ? "qualifie" : "non-evalue",
+        ...(!preuvesNoyaux.length ? { motif: "aucun-noyau-natif" as const } : {}),
+        declares: preuvesNoyaux.length, qualifies, details: preuvesNoyaux,
+      },
     },
   };
+}
+
+export interface RefusObjetIfcBcf {
+  readonly objet: string;
+  readonly guid: string;
+  readonly motif: "proxy" | "mur-importe-non-qualifie" | "revision-non-prouvee" | "ambigu";
+}
+
+/** Un mur importé ne reçoit pas la qualification d'un mur dessiné : l'alignement de repli n'est pas une preuve. */
+function refusMurBcf(o: OccurrenceQuelconque, etat: ModeleAtelier): RefusObjetIfcBcf["motif"] | null {
+  if (o.classe !== "mur") return null;
+  const importe = o.proprietes[RANG_NATIF]?.provenance === "import"
+    || Object.entries(o.proprietes).some(([k, p]) => k.startsWith("natif:") && p.provenance === "import");
+  if (!importe) return null;
+  const declare = (cle: string, valeur: string) => {
+    const p = o.proprietes[cle];
+    return p?.provenance === "import" && p.statut === "declaree" && p.valeur === valeur;
+  };
+  const { a, b, alignement, epaisseur, hauteur } = o.params;
+  const niveau = o.niveauId ? etat.niveaux[o.niveauId] : undefined;
+  const definition = o.definitionId ? etat.definitions[o.definitionId] : undefined;
+  const preuve = o.proprietes[PREUVE_MUR_Q02];
+  if (preuve?.provenance !== "import" || preuve.statut !== "declaree") return "mur-importe-non-qualifie";
+  if (preuve.valeur !== signatureMurQ02(o, etat)) return "revision-non-prouvee";
+  return !!niveau && Number.isFinite(niveau.elevation)
+    && definition?.classe === "mur" && (definition.id === "mur" || definition.id === "cloison")
+    && declare("natif:kind", "wall") && declare("natif:lineRef", "axe") && alignement === "axe"
+    && a.frame === "local" && b.frame === "local" && a.unit === "m" && b.unit === "m"
+    && [a.x, a.y, b.x, b.y].every(Number.isFinite)
+    && Math.hypot(b.x - a.x, b.y - a.y) > TOLERANCE_REDUCTEUR
+    && epaisseur.unit === "m" && Number.isFinite(epaisseur.value) && epaisseur.value > 0
+    && hauteur?.unit === "m" && Number.isFinite(hauteur.value) && hauteur.value > 0 ? null : "mur-importe-non-qualifie";
+}
+
+/** Index et motifs, issus de l'IFC effectivement écrit et de la révision fournie ; aucune mutation du modèle. */
+export function atelierIfcAncragesBcf(etat: ModeleAtelier, options: OptionsExportIfc): {
+  readonly produits: ReadonlyMap<string, string>;
+  readonly refus: readonly RefusObjetIfcBcf[];
+} {
+  const contenu = exporterIfc(etat, options).contenu;
+  const emises = new Map<string, string | null>();
+  for (const m of contenu.matchAll(/^#\d+=(IFC[A-Z0-9]+)\('([0-3][0-9A-Za-z_$]{21})',/gm)) {
+    const classe = m[1]!, guid = m[2]!;
+    emises.set(guid, emises.has(guid) ? null : classe);
+  }
+  const produits = new Map<string, string>(), refus: RefusObjetIfcBcf[] = [];
+  for (const o of Object.values(etat.objets)) {
+    const guid = guidIfc(`${options.projet.id}|${o.id}`);
+    const classe = emises.get(guid);
+    const motif = classe === null ? "ambigu" : classe === "IFCBUILDINGELEMENTPROXY" ? "proxy"
+      : classe === "IFCWALL" ? refusMurBcf(o, etat) : null;
+    if (motif) refus.push({ objet: o.id, guid, motif });
+    else if (classe && !classe.startsWith("IFCREL") && !classe.startsWith("IFCPROPERTY")
+      && !classe.endsWith("TYPE") && !["IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCGROUP", "IFCZONE", "IFCELEMENTQUANTITY"].includes(classe)) produits.set(o.id, guid);
+  }
+  return { produits, refus };
+}
+
+/** Contrat LOD-5 conservé pour les appelants qui n'affichent que les produits ancrables. */
+export function atelierIfcProduitsBcf(etat: ModeleAtelier, options: OptionsExportIfc): ReadonlyMap<string, string> {
+  return atelierIfcAncragesBcf(etat, options).produits;
+}
+
+/** Égalité du contour indépendamment du premier sommet ou de l'orientation, à coordonnées natives égales. */
+function contoursIdentiques(a: readonly Vec[], b: readonly Vec[]): boolean {
+  if (a.length < 3 || a.length !== b.length) return false;
+  const n = a.length;
+  const egaux = (p: Vec, q: Vec) => p.x === q.x && p.y === q.y;
+  return b.some((q, i) => egaux(a[0]!, q) && ([1, -1] as const).some((sens) =>
+    a.every((p, j) => egaux(p, b[(i + sens * j + n) % n]!))));
+}
+
+/** Tout recouvrement/contact rend ambiguë la création d'une deuxième ouverture de même hôte. */
+function contoursEnConflit(a: readonly Point2[], b: readonly Point2[]): boolean {
+  if (a.length < 3 || b.length < 3) return true;
+  const touche = (p: Vec, q: readonly Vec[]) =>
+    pointDansPolygone(p, q) || q.some((r, i) => projectionSurSegment(p, r, q[(i + 1) % q.length]!).distance <= 1e-9);
+  return a.some((p) => touche(p, b)) || b.some((p) => touche(p, a))
+    || a.some((p, i) => b.some((q, j) => intersectionSegments(p, a[(i + 1) % a.length]!, q, b[(j + 1) % b.length]!) !== null));
 }
 
 function ouvertesTriees<T extends { id: string }>(l: T[]): T[] {

@@ -128,6 +128,12 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "aligner-face": "fadi:aligner",
   // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
   panneau: "fadi:panneau",
+  caisson: "fadi:caisson",
+  "quincaillerie-percages": "fadi:quincaillerie-percages",
+  "charpente-bois": "fadi:charpente-bois",
+  "facades-tiroirs": "fadi:facades-tiroirs",
+  "lineaire-niche": "fadi:lineaire-niche",
+  "boite-en-caisson": "fadi:boite-en-caisson",
   epaissir: "fadi:epaissir",
   interagir: "hand-click",
   "pousser-tirer": "fadi:pousser",
@@ -258,6 +264,12 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "aligner-face": "Alt+Maj+F",
   // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
   panneau: "Ctrl+Maj+Espace, Maj+B, 1",
+  caisson: "Ctrl+Maj+Espace, Maj+B, 3",
+  "quincaillerie-percages": "Ctrl+Maj+Espace, Maj+B, 7",
+  "charpente-bois": "Ctrl+Maj+Espace, Maj+B, 8",
+  "facades-tiroirs": "Ctrl+Maj+Espace, Maj+B, 5",
+  "lineaire-niche": "Ctrl+Maj+Espace, Maj+B, 6",
+  "boite-en-caisson": "Ctrl+Maj+Espace, Maj+B, 4",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
   // Phase 1, lot 1 : outil de l'extension « Composants dynamiques » (Interact de SketchUp n'a pas de raccourci par
@@ -379,6 +391,8 @@ const commandes: EntreeSandbox[] = [
   // F08, lot 2 (validation 101) : optimiser la découpe des panneaux, exporter les plans de coupe ; porte Mise en page.
   c("optimiser-decoupe", "debit", "chart-treemap", "Ctrl+Maj+Espace, Maj+S, O", "outils", true),
   c("exporter-plans-decoupe", "debit", "layout-board", "Ctrl+Maj+Espace, Maj+S, Maj+O", "panneau-plan-decoupe", true),
+  c("plan-atelier-bois", "debit", "fadi:plan-atelier-bois", "Ctrl+Maj+Espace, Maj+S, J", "outils", true),
+  c("liste-commande-bois", "debit", "fadi:liste-commande-bois", "Ctrl+Maj+Espace, Maj+S, Maj+J", "outils", true),
   // Édition d'une pièce (L17) : bloc de la pièce dans l'Info entité.
   c("piece-section", "piece", "arrows-left-right", "Alt+Maj+S", "barre-piece"),
   c("piece-rotation", "piece", "rotate", "Alt+Maj+H", "barre-piece"),
@@ -459,6 +473,10 @@ const commandes: EntreeSandbox[] = [
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
   c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
   c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
+  c("inserer-position", "emplacement", "map-pin-share", "Ctrl+Maj+Espace, Maj+T, Maj+U", "outils", true),
+  c("limite-coordonnees", "emplacement", "polygon", "Ctrl+Maj+Espace, Maj+T, Maj+B", "outils", true),
+  c("parcelle-fadi", "emplacement", "map-pin-down", "Ctrl+Maj+Espace, Maj+T, Maj+K", "outils", true),
+  c("fusionner-leve", "emplacement", "topology-full", "Ctrl+Maj+Espace, Maj+T, Y", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
   c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
@@ -496,6 +514,14 @@ const commandes: EntreeSandbox[] = [
   // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
   c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
   c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
+  c("surfaces-regles", "local", "file-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+S", "panneau-locaux", true),
+  c("unite-de-vie", "local", "home-move", "Ctrl+Maj+Espace, Maj+B, 0", "panneau-locaux", true),
+  c("cheminement-accessible", "local", "route-square-2", "Ctrl+Maj+Espace, Maj+B, Maj+0", "panneau-locaux", true),
+  c("hauteurs-libres", "local", "arrows-move-vertical", "Ctrl+Maj+Espace, Maj+B, Maj+W", "panneau-locaux", true),
+  c("fiche-programme", "local", "clipboard-data", "Ctrl+Maj+Espace, Maj+B, Maj+B", "panneau-locaux", true),
+  c("confronter-surfaces", "local", "report-search", "Ctrl+Maj+Espace, Maj+B, Maj+D", "panneau-locaux", true),
+  c("plan-surfaces", "local", "map-search", "Ctrl+Maj+Espace, Maj+B, Maj+K", "panneau-locaux", true),
+  c("attestation-surfaces", "local", "signature", "Ctrl+Maj+Espace, Maj+B, Maj+I", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
@@ -584,6 +610,9 @@ const commandes: EntreeSandbox[] = [
   c("afficher-reference", "reference", "eye-table", "Ctrl+Maj+Espace, M", "panneau-references", true),
   c("controler-recolement", "reference", "radar-2", "Ctrl+Maj+Espace, K", "panneau-references", true),
   c("supprimer-reference", "reference", "box-off", "Ctrl+Maj+Espace, S", "panneau-references", true),
+  // Cas 4, C5 groupe 1 (056, revue Codex de #836) : écarts pour le visa et pièce de visa, porte Échanges (Maj+I, J et Q).
+  c("reperer-ecarts-visa", "reference", "viewfinder", "Ctrl+Maj+Espace, Maj+I, J", "panneau-references", true),
+  c("piece-visa", "reference", "certificate", "Ctrl+Maj+Espace, Maj+I, Q", "panneau-references", true),
   // Lot C4, étape 4 : PDF reçu (page vectorielle en arêtes, échelle proposée puis confirmée, page scannée en fond).
   c("pdf-recu", "pdf", "file-arrow-right", "Ctrl+Maj+Espace, P", "outils", true),
   c("ouvrir-pdf", "pdf", "file-upload", "Ctrl+Maj+Espace, Maj+P", "panneau-pdf-recu", true),
@@ -625,6 +654,11 @@ const commandes: EntreeSandbox[] = [
   // Lot d'échange daté (cas 4, lot C4, étape 7e), famille Échanges (Maj+I).
   c("lot-echange", "lot", "archive", "Ctrl+Maj+Espace, Maj+I, L", "outils", true),
   c("emettre-lot", "lot", "file-zip", "Ctrl+Maj+Espace, Maj+I, Maj+L", "panneau-lot-echange", true),
+  // Cas 4, C5 groupe 4 (D12-F16-040, D11-S-002 ; revue Codex de #838) : jeu préparé depuis un jalon figé, partagé avec le
+  // projet puis publié, porte Échanges (Maj+I, Y, Maj+Y et Z ; lettres validées par le coordinateur le 20.12).
+  c("preparer-jalon", "lot", "package", "Ctrl+Maj+Espace, Maj+I, Y", "panneau-lot-echange", true),
+  c("partager-jalon", "lot", "folder-share", "Ctrl+Maj+Espace, Maj+I, Maj+Y", "panneau-lot-echange", true),
+  c("publier-jalon", "lot", "send", "Ctrl+Maj+Espace, Maj+I, Z", "panneau-lot-echange", true),
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
@@ -693,7 +727,7 @@ const commandes: EntreeSandbox[] = [
   // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
   // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
-  c("controle-fluides", "reseau", "report-search", "Ctrl+Maj+Espace, Maj+B, Maj+3", "outils", true),
+  c("controle-fluides", "reseau", "clipboard-search", "Ctrl+Maj+Espace, Maj+B, Maj+3", "outils", true),
   c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (F22) sous Échanges (Maj+I) : G met à plat, Maj+G exporte le gabarit (SVG, DXF), D déplie le volume.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
@@ -744,6 +778,8 @@ const commandes: EntreeSandbox[] = [
   // Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026), famille Bâtiment (Maj+B) : panneau « Métrés », métré de la
   // sélection ou de tout le modèle. Z : dernière lettre libre de Bâtiment (règle des portes 21a). Bâtons encadrés.
   c("metres", "metre", "fadi:metres", "Ctrl+Maj+Espace, Maj+B, Z", "outils", true),
+  c("metre-classe", "metre", "report-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+5", "outils", true),
+  c("chiffrage", "metre", "calculator", "Ctrl+Maj+Espace, Maj+B, Maj+4", "outils", true),
   // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
   // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
   c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
@@ -779,6 +815,7 @@ const commandes: EntreeSandbox[] = [
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
   c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
   c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
+  c("visite-virtuelle", "scene", "navigation", "Ctrl+Maj+Espace, Maj+M, Maj+Z", "outils", true),
   c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
   c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
   c("enregistrer-gabarit", "gabarit", "file-pencil", "Alt+7", "panneau-gabarit", true),
@@ -842,7 +879,7 @@ const panneaux: EntreeSandbox[] = [
   p("balises", "tag", "colonne"),
   p("scenes", "movie", "colonne"),
   p("ombres", "sun", "colonne"),
-  p("affichage", "adjustments", "colonne"),
+  p("affichage", "eye-cog", "colonne"),
   p("adoucir", "blur", "colonne"),
   p("navigateur", "list-tree", "colonne"),
   p("debit", "fadi:debit", "colonne"),
@@ -860,6 +897,8 @@ const panneaux: EntreeSandbox[] = [
   p("locaux", "layout-board-split", "colonne", true),
   // Métrés (famille F11, point 41) : sous Locaux dans la colonne (maquette f11-lots-0-1-a).
   p("metres", "fadi:metres", "colonne", true),
+  p("metre-classe", "report-analytics", "colonne", true),
+  p("chiffrage", "calculator", "colonne", true),
   // Plan vectoriel (cas 4, étape 5) : dessin 2D de la vue, coupe pochée, motifs de hachure ; fonction du noyau.
   p("plan-vectoriel", "background", "colonne", true),
   // Feuilles (cas 4, étape 6) : hors de la colonne (pleine), ouvert depuis Plan vectoriel, Outils ▾ et son raccourci.
@@ -988,6 +1027,8 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:conge", "panneau:conge"],
   ["commande:menuiseries", "panneau:menuiseries"],
   ["commande:metres", "panneau:metres"],
+  ["commande:metre-classe", "panneau:metre-classe"],
+  ["commande:chiffrage", "panneau:chiffrage"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

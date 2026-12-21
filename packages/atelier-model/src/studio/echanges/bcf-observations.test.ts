@@ -69,3 +69,45 @@ describe("IF-010 — BCF 2.1 minimal des observations", () => {
     expect(lu.avertissements.join(" ")).toMatch(/Version BCF 3\.0.*sans Guid valide/);
   });
 });
+
+describe("LOD-5 · lier une vue à une révision attestée", () => {
+  const projet = { id: "p1", nom: "Projet" };
+  const idIfc = "0AbCdEFGhIJkLMnOPqRsTu";
+  const vue = {
+    guid: studioGuidBcf("vue"), composants: [idIfc],
+    camera: { type: "perspective" as const, position: { x: 3, y: 4, z: 2 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 50 },
+  };
+  const cible = { projet: "p1", etude: "e1", variante: "v1", revision: "r1" };
+  const sujet = studioSujetsBcf([obs("b1", { vue, provenance: {
+    sujet: studioGuidBcf("b1"), vue: vue.guid, source: { flux: "studio", ...cible },
+  } })])[0]!;
+  const produits = new Map([["mur", idIfc]]);
+
+  it("relit Topic, Viewpoint et IfcGuid du XML, provenance séparée, puis rattache l'identité native", async () => {
+    const { studioResoudreLienBcf } = await import("./bcf-observations.js");
+    const octets = studioExporterBcf([sujet], projet);
+    const f = await lireZip(octets);
+    const xml = new TextDecoder().decode(f.find(x => x.nom.endsWith(".bcfv"))!.octets);
+    expect(xml).toContain(`<Selection><Component IfcGuid="${idIfc}"/></Selection><Visibility DefaultVisibility="true"/>`);
+    expect(xml).not.toContain("r1");
+    expect(f.map(x => x.nom)).toContain("fadi/bcf-revisions.json");
+    const lu = (await studioLireBcf(octets)).sujets[0]!;
+    expect(lu.guid).toBe(sujet.guid);
+    expect(lu.vue).toEqual(vue);
+    expect(studioResoudreLienBcf(lu, cible, produits)).toEqual({ revisionId: "r1", objectIds: ["mur"], inconnus: [] });
+    expect(studioResoudreLienBcf(lu, { ...cible, revision: "r2" }, produits)).toMatchObject({ revisionId: null, objectIds: [], motif: "revision_differente" });
+    expect(studioResoudreLienBcf(lu, cible, new Map([["mur", idIfc], ["autre", idIfc]]))).toEqual({ revisionId: "r1", objectIds: [], inconnus: [idIfc] });
+    expect(studioResoudreLienBcf(lu, cible, new Map([["mur", idIfc.toLowerCase()]]))).toEqual({ revisionId: "r1", objectIds: [], inconnus: [idIfc] });
+  });
+  it("laisse les anciens fichiers et versions Fadi inconnues lisibles, mais sans rattachement", async () => {
+    const { zipStocke } = await import("../../echanges/bcf.js");
+    const { studioResoudreLienBcf } = await import("./bcf-observations.js");
+    const f = await lireZip(studioExporterBcf([sujet], projet));
+    for (const alternative of [f.filter(x => !x.nom.startsWith("fadi/")), f.map(x => x.nom.startsWith("fadi/") ? { ...x, octets: new TextEncoder().encode('{"version":2,"liens":[]}') } : x)]) {
+      const lu = await studioLireBcf(zipStocke(alternative));
+      expect(lu.sujets[0]!.vue).toEqual(vue);
+      expect(lu.avertissements.join()).toContain("révision non prouvée");
+      expect(studioResoudreLienBcf(lu.sujets[0]!, cible, produits)).toMatchObject({ revisionId: null, objectIds: [], motif: "revision_non_prouvee" });
+    }
+  });
+});

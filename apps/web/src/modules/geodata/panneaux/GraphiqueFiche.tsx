@@ -5,7 +5,7 @@
  * valeur absente est écrite « n. d. », jamais tracée comme zéro.
  */
 import { formaterNombre, formeGraphiqueFiche, LIBELLES_MILIEU, LIBELLES_SEXE, maximumColonnes, milieuxGraphique, type Milieu, type TableauGraphiable } from "@parcours/geodata-model";
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { GraphiqueSvg } from "./TableauDeBord";
 
 const texteValeur = (v: number) => formaterNombre(v) ?? "";
@@ -13,8 +13,35 @@ const texteValeur = (v: number) => formaterNombre(v) ?? "";
 const couleurCategorie = (c: string) => `var(--gd-cat-${c})`;
 
 /** Pyramide : hommes à gauche, femmes à droite, tranche la plus âgée en haut ; échelle commune aux deux côtés. */
-export function PyramideSvg({ titre, tranches, max }: { titre: string; tranches: readonly { libelle: string; masculin: number | null; feminin: number | null }[]; max: number }) {
-  const hLigne = 18, hBarre = 13, l = 560, cx = l / 2, demi = 50, marge = 8, texte = 40;
+export function PyramideSvg({ titre, tranches, max, largeurSvg = 560, libellesDonnees = false, formaterValeur = texteValeur }: {
+  titre: string;
+  tranches: readonly { libelle: string; masculin: number | null; feminin: number | null }[];
+  max: number;
+  largeurSvg?: number;
+  libellesDonnees?: boolean;
+  formaterValeur?: (valeur: number) => string;
+}) {
+  const titreId = useId();
+  const libelleSvg = libellesDonnees ? { "aria-labelledby": titreId } : { "aria-label": `Pyramide des âges : ${titre}` };
+  const texteDonnee = libellesDonnees ? { translate: "no" as const } : {};
+  const legende = useRef<HTMLUListElement>(null);
+  const [sexesInfobulle, fixerSexesInfobulle] = useState<Pick<typeof LIBELLES_SEXE, "masculin" | "feminin">>(LIBELLES_SEXE);
+  useEffect(() => {
+    const liste = legende.current;
+    if (!libellesDonnees || !liste) return;
+    // Reprendre uniquement les termes d'interface déjà traduits dans la légende du graphique.
+    const relire = () => {
+      const masculin = liste.children[0]?.textContent || LIBELLES_SEXE.masculin;
+      const feminin = liste.children[1]?.textContent || LIBELLES_SEXE.feminin;
+      fixerSexesInfobulle((avant) => avant.masculin === masculin && avant.feminin === feminin ? avant : { masculin, feminin });
+    };
+    relire();
+    const observeur = new MutationObserver(relire);
+    observeur.observe(liste, { subtree: true, characterData: true, childList: true });
+    return () => observeur.disconnect();
+  }, [libellesDonnees]);
+
+  const hLigne = 18, hBarre = 13, l = largeurSvg, cx = l / 2, demi = 50, marge = 8, texte = 40;
   const larg = cx - demi - marge - texte;
   const h = tranches.length * hLigne + 8;
   const echelle = max > 0 ? max : 1;
@@ -23,20 +50,23 @@ export function PyramideSvg({ titre, tranches, max }: { titre: string; tranches:
     const depart = gauche ? cx - demi : cx + demi;
     if (v === null) return <text x={gauche ? depart - 4 : depart + 4} y={y + hBarre - 3} textAnchor={gauche ? "end" : "start"} className="gd-txt gd-txt-nd">n. d.</text>;
     const w = Math.max(1, (v / echelle) * larg);
+    const valeur = formaterValeur(v);
+    const libelleSexe = libellesDonnees ? sexesInfobulle[sexe] : LIBELLES_SEXE[sexe];
     return (
       <g data-gd-pyramide-barre={sexe}>
-        <rect x={gauche ? depart - w : depart} y={y} width={w} height={hBarre} rx={2} fill={couleurCategorie(sexe)}><title>{`${libelle} — ${LIBELLES_SEXE[sexe]} : ${texteValeur(v)}`}</title></rect>
-        <text x={gauche ? depart - w - 4 : depart + w + 4} y={y + hBarre - 3} textAnchor={gauche ? "end" : "start"} className="gd-txt">{texteValeur(v)}</text>
+        <rect x={gauche ? depart - w : depart} y={y} width={w} height={hBarre} rx={2} fill={couleurCategorie(sexe)}><title {...texteDonnee}>{`${libelle} — ${libelleSexe} : ${valeur}`}</title></rect>
+        <text x={gauche ? depart - w - 4 : depart + w + 4} y={y + hBarre - 3} textAnchor={gauche ? "end" : "start"} className="gd-txt" {...texteDonnee}>{valeur}</text>
       </g>
     );
   };
   return (
     <figure className="gd-graphique gd-pyramide" data-gd-graphique="pyramide">
-      <ul className="gd-legende-graphique gd-legende-pyramide" aria-hidden="true">
+      <ul ref={legende} className="gd-legende-graphique gd-legende-pyramide" aria-hidden="true">
         <li><span style={{ background: couleurCategorie("masculin") }} />{LIBELLES_SEXE.masculin}</li>
         <li><span style={{ background: couleurCategorie("feminin") }} />{LIBELLES_SEXE.feminin}</li>
       </ul>
-      <svg viewBox={`0 0 ${l} ${h}`} role="img" aria-label={`Pyramide des âges : ${titre}`} preserveAspectRatio="xMinYMin meet">
+      <svg viewBox={`0 0 ${l} ${h}`} role="img" {...libelleSvg} preserveAspectRatio="xMinYMin meet">
+        {libellesDonnees && <title id={titreId} {...texteDonnee}>{titre}</title>}
         {lignes.map((t, i) => {
           const y = 4 + i * hLigne;
           return (
