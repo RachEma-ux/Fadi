@@ -16,6 +16,11 @@ export const SiteContextSchema = z.strictObject({
   perimetres: z.array(z.strictObject({
     role: z.enum(["parcelle-juridique", "zone-etude", "contexte", "comparaison"]),
     geometrie: revision, repere, surfaceDeclaree: surface.nullable(), surfaceMesuree: surface.nullable(),
+    /**
+     * Périmètre tiré du contour indicatif du site (zone WGS 84, KML / KMZ importé ou tracé), jamais d'une zone GeoData
+     * choisie ni d'une parcelle cadastrale : géométrie et surface sont des estimations (arbitrage du 21 décembre 2026).
+     */
+    estimee: z.literal(true).optional(),
   })),
   transformations: z.array(z.strictObject({ depuis: repere, vers: repere, methode: revision })),
 });
@@ -33,7 +38,8 @@ export type SelectionContexteStudio05 = z.infer<typeof SelectionContexteStudio05
 export function selectionDuContexteStudio05(contexte: ContexteSiteStudio05): SelectionContexteStudio05 {
   return {
     site: contexte.site,
-    zones: contexte.perimetres.flatMap(perimetre => perimetre.role === "parcelle-juridique"
+    // Ni la parcelle ni le contour estimé du site ne sont des zones GeoData choisies : le serveur les relit du site.
+    zones: contexte.perimetres.flatMap(perimetre => perimetre.role === "parcelle-juridique" || perimetre.estimee
       ? []
       : [{ role: perimetre.role, zone: perimetre.geometrie }]),
   };

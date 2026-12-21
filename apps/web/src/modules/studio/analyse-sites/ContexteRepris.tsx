@@ -17,7 +17,7 @@ export function ContexteRepris({ contexte }: { contexte: ContexteSiteStudio05 })
         <ul>
           {contexte.perimetres.map(perimetre => (
             <li key={perimetre.role}>
-              <strong>{titres[perimetre.role]}</strong>{" "}
+              <strong>{perimetre.estimee ? M.zoneEtudeEstimee : titres[perimetre.role]}</strong>{" "}
               <code translate="no">{perimetre.geometrie.id} / {perimetre.geometrie.revision}</code>
               <dl>
                 {perimetre.repere.type !== "local" && (
@@ -26,7 +26,7 @@ export function ContexteRepris({ contexte }: { contexte: ContexteSiteStudio05 })
                 {perimetre.role === "parcelle-juridique" && (
                   <><dt>{M.surfaceReference}</dt><dd>{perimetre.surfaceDeclaree?.m2 ?? M.nonEvalue}</dd></>
                 )}
-                <dt>{perimetre.role === "parcelle-juridique" ? M.surfacePlane : M.surfaceEllipsoidale}</dt>
+                <dt>{perimetre.role === "parcelle-juridique" ? M.surfacePlane : perimetre.estimee ? M.surfaceEllipsoidaleEstimee : M.surfaceEllipsoidale}</dt>
                 <dd>{perimetre.surfaceMesuree?.m2 ?? M.nonEvalue}</dd>
               </dl>
             </li>

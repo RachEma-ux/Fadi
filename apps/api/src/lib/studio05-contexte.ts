@@ -29,8 +29,9 @@ export async function resoudreContexteStudio05(
   if (usage === "export" && selection.zones.length > 0) return null;
 
   // Les écritures Sites verrouillent le parent avant de modifier ses détails.
-  const [parent] = await requete<{ revision: number }>(`
-    SELECT revision FROM sites_projet
+  // Surface ellipsoïdale (WGS 84, PostGIS `geography`) du contour indicatif du site, lue sous le même verrou.
+  const [parent] = await requete<{ revision: number; zone_aire_m2: number | null }>(`
+    SELECT revision, ST_Area(zone::geography) AS zone_aire_m2 FROM sites_projet
     WHERE id = $1 AND proprietaire_id = $2
     FOR SHARE`, [selection.site.id, utilisateur], ex);
   if (!parent || String(parent.revision) !== selection.site.revision) return null;
@@ -84,6 +85,21 @@ export async function resoudreContexteStudio05(
         surfaceMesuree: aire !== null && Number.isFinite(aire) && aire >= 0 ? { m2: aire, source: geometrie } : null,
       });
     }
+  }
+
+  // Contour indicatif du site (KML / KMZ importé ou tracé, P.118 bis) : zone d'étude **estimée** quand aucune zone
+  // d'étude n'a été choisie dans GeoData ; jamais une parcelle juridique, rien n'y est qualifié.
+  if (site.zone && !perimetres.some(perimetre => perimetre.role === "zone-etude")) {
+    const geometrie = { id: site.id, revision: String(site.revision) };
+    const aire = parent.zone_aire_m2 === null ? null : Number(parent.zone_aire_m2);
+    perimetres.push({
+      role: "zone-etude",
+      geometrie,
+      repere: { type: "geographic", crs: "OGC:CRS84" },
+      surfaceDeclaree: null,
+      surfaceMesuree: aire !== null && Number.isFinite(aire) && aire > 0 ? { m2: aire, source: geometrie } : null,
+      estimee: true,
+    });
   }
 
   const contexte = SiteContextSchema.safeParse({
