@@ -130,7 +130,13 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
     const z = zoneUtile(params);
     return f.primitives.findIndex((p) => p.type === "poly" && p.trait === "coupe" && p.points[0]!.x === z.x1 - CARTOUCHE.largeur && p.points[0]!.y === z.y0);
   };
-  let finGrille = -1;
+  // Fin de la grille du tableau, relevée sur un témoin propre (même placement x 552, y 107 : sous-section omise, rien
+  // entre la grille et le cartouche) : chaque test se lance seul, sans dépendre de l'ordre (P3 de la contre-revue D).
+  const finGrille = (() => {
+    const e = feuille(P118, [{ type: "synthese", x: 552, y: 107 }]);
+    const params = e.definitions["fq"]!.params as unknown as ParamsFeuille;
+    return cartoucheDe(composerFeuille(e, params, 7, projet, "fq"), params);
+  })();
   const sousLeTableau = (f: FeuilleComposee, params: ParamsFeuille) => f.primitives.slice(finGrille, cartoucheDe(f, params));
   const cas = (y: number, historique: ParamsFeuille["historique"] = []) => {
     const e = feuille(P118, [{ type: "synthese", x: 552, y }]);
@@ -139,7 +145,6 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
     const f = composerFeuille(e, params, 7, projet, "fq");
     const z = zoneUtile(params);
     const haut = z.y0 + CARTOUCHE.hauteur + (historique.length ? (historique.length + 1) * 5 : 0);
-    if (finGrille < 0) finGrille = cartoucheDe(f, params); // premier cas : sous-section omise, rien entre la grille et le cartouche
     return { e, params, f, haut };
   };
 
