@@ -11097,6 +11097,7 @@
 "Visiter les locaux et passages renseignés de la Planche.": "Explore the rooms and passages defined in Planche.",
 "Mode de visite": "Tour mode",
 "Libre": "Free roam",
+"Non verrouillé": "Unlocked",
 "Guidée": "Guided",
 "Entrer": "Enter",
 "Démarrer": "Start tour",
@@ -18152,5 +18153,15 @@
 "La sélection n’a pas été enregistrée. Réessayez.": "The selection was not saved. Try again.",
 "Seules les données retenues consultables sont présentées.": "Only selected data that can be consulted is presented.",
 "Les données retenues sont affichées sur la carte de Source.": "The selected data is shown on the Source map.",
-"La carte affiche déjà cette donnée masquée ou dans une autre version.": "The map already shows this data hidden or in another version."
+"La carte affiche déjà cette donnée masquée ou dans une autre version.": "The map already shows this data hidden or in another version.",
+"Visibilité": "Visibility",
+"Résultats : {nombre}": "Results: {nombre}",
+"Sélection hors filtres": "Selection excluded by filters",
+"Révéler la sélection": "Reveal selection",
+"Balise inconnue": "Unknown tag",
+"Actions pour {nom}": "Actions for {nom}",
+"Remonter d’un niveau": "Move up one level",
+"Cet objet est déjà à la racine.": "This object is already at the root.",
+"Cette ligne appartient à un contexte partagé.": "This row belongs to a shared context.",
+"Ce chemin ne désigne plus un objet.": "This path no longer identifies an object."
 }

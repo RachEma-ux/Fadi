@@ -208,7 +208,9 @@ await page.screenshot({ path: `${OUT}/lot6-1-import-ifc.png` });
 
 // --- Export préparé (maquette lot6-2) -----------------------------------------------------------------------------------
 if ((await panneau("navigateur").count()) === 0) await racine.locator("[data-planche-panneau-icone='navigateur']").click();
-await page.locator("[data-planche-navigateur-objet]").first().locator("[data-planche-navigateur-masquer]").click();
+// F05.2 : Masquer vit dans le menu de la ligne du Navigateur.
+await page.locator("[data-planche-navigateur-objet]").first().locator("[data-planche-navigateur-menu-bouton]").click();
+await page.locator("[data-planche-navigateur-action='masquer']").click();
 await page.waitForTimeout(150);
 await menu("exporter");
 await racine.locator('[data-planche-exporter="obj"]').click();
