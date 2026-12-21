@@ -1,3 +1,5 @@
+import { estIfcRoot } from "./ifc-root.js";
+
 /**
  * (Cas 4, lot C4, étape 6) Lecture d'un fichier STEP (ISO 10303-21) tel qu'IFC l'écrit, sans bibliothèque : en-tête
  * (FILE_SCHEMA) et entités de la section DATA avec leurs arguments typés. Pur : ni DOM, ni React.
@@ -30,6 +32,9 @@ export interface FichierStep {
   readonly ambiguites?: {
     readonly projetExclu: boolean;
     readonly globalIds: ReadonlySet<string>;
+    /** RelatingObject brut, pour vérifier la composition complète d’un parent. */
+    readonly parentsAgregations: ReadonlySet<number>;
+    /** RelatedObjects bruts, pour vérifier la remontée de chaque membre indépendamment. */
     readonly agregations: ReadonlySet<number>;
     readonly contenances: ReadonlySet<number>;
   };
@@ -214,6 +219,7 @@ export function lireStep(texte: string): FichierStep {
   const finSection = /\bENDSEC\b/iy;
   const definitionsRepetees = new Set<number>();
   const globalIds = new Set<string>(), agregations = new Set<number>(), contenances = new Set<number>();
+  const parentsAgregations = new Set<number>();
   const identitesVues = new Set<string>();
   let projetExclu = false;
   function exclure(e: EntiteIfcStep) {
@@ -221,6 +227,8 @@ export function lireStep(texte: string): FichierStep {
     const guid = candidatGlobalIdStep(e);
     if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) globalIds.add(guid);
     if (e.type === "IFCRELAGGREGATES") {
+      const parent = refDe(e.args[4]);
+      if (parent !== null) parentsAgregations.add(parent);
       for (const enfant of refsDe(e.args[5])) agregations.add(enfant);
     }
     if (e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
@@ -281,7 +289,7 @@ export function lireStep(texte: string): FichierStep {
     const guid = candidatGlobalIdStep(e);
     if (guid && globalIds.has(guid)) exclure(e);
   }
-  return { schema, entites, definitionsRepetees, ambiguites: { projetExclu, globalIds, agregations, contenances } };
+  return { schema, entites, definitionsRepetees, ambiguites: { projetExclu, globalIds, parentsAgregations, agregations, contenances } };
 }
 
 // Accès typés aux arguments.
@@ -295,9 +303,9 @@ export const refsDe = (a: ArgStep | undefined): number[] => listeDe(a).flatMap((
   return r === null ? [] : [r];
 });
 
-/** Le nom d’une propriété simple n’identifie jamais une occurrence IFC. */
+/** Seul le premier attribut hérité d’IfcRoot sert de GlobalId. */
 export function candidatGlobalIdStep(e: EntiteIfcStep): string | null {
-  return e.type === "IFCPROPERTYSINGLEVALUE" ? null : texteDe(e.args[0]);
+  return estIfcRoot(e.type) ? texteDe(e.args[0]) : null;
 }
 
 export function identiteAmbigue(fichier: FichierStep, entite: EntiteIfcStep): boolean {
