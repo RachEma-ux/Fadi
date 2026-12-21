@@ -45,7 +45,7 @@ function SatelliteButton({ center, onStatus, onPreview }: { center: [number, num
   const [busy, setBusy] = useState(false);
   async function run() {
     if (!center) return;
-    const key = await cleMaptiler();
+    const key = await cleMaptiler("fond");
     if (!key) {
       onStatus("Clé MapTiler absente : utilisez Connexion / Parcelle 00. Aucun fond satellite préchargé.");
       return;

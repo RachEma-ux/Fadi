@@ -10,8 +10,8 @@
  * comme fonctionnel à tort). Export : seulement si ses conditions déclarées l'autorisent.
  */
 import { PREFIXE_FOND_SERVEUR } from "@parcours/geodata-model";
-import { lireFournisseurCarte, lireFournisseursCarte, ouvrirSecret, type Ex } from "./depot.js";
-import { cleRequise, type LigneFournisseur, type StyleCarte } from "./modele.js";
+import { lireFournisseurCarte, lireFournisseursCarte, ouvrirJetonNavigateur, type Ex } from "./depot.js";
+import { cleRequise, natureDuMode, type LigneFournisseur, type MetaSecret, type StyleCarte } from "./modele.js";
 
 export interface FondServeur {
   readonly id: string;
@@ -28,12 +28,28 @@ const libelle = (l: LigneFournisseur, s: StyleCarte) => (l.styles.length > 1 ? `
 export const idFondServeur = (fournisseur: string, style: string) => `${PREFIXE_FOND_SERVEUR}${fournisseur}:${style}`;
 const relaye = (l: LigneFournisseur) => l.mode === "relais" && l.conditions.relaisAutorise && l.type !== "maptiler";
 
+/** Le secret qu'exige le mode est posé (et, pour un jeton navigateur, son origine confirmée à la pose). */
+const secretUtilisable = (l: LigneFournisseur, secrets: readonly MetaSecret[]) => {
+  const nature = natureDuMode(l.mode);
+  return secrets.some((s) => s.nature === nature && (nature !== "jeton-navigateur" || s.origineConfirmee));
+};
+
 export async function fondsServeur(ex: Ex, opts: { relaisPermis: boolean }): Promise<FondServeur[]> {
+  return (await fondsServeurEtRemises(ex, opts)).fonds;
+}
+
+/**
+ * Fonds `serveur:*` et fournisseurs dont le **jeton navigateur** a été placé dans une adresse de tuiles (`remises`,
+ * journalisées par l'appelant, sans la valeur ; revue de A, P1). Le mode `cle-derivee` n'utilise que le jeton
+ * navigateur, jamais la clé serveur du relais.
+ */
+export async function fondsServeurEtRemises(ex: Ex, opts: { relaisPermis: boolean }): Promise<{ fonds: FondServeur[]; remises: string[] }> {
   const fonds: FondServeur[] = [];
+  const remises: string[] = [];
   for (const { ligne: l, secrets } of await lireFournisseursCarte(ex)) {
     if (!l.actif) continue;
     const requise = cleRequise(l.styles);
-    if (requise && !secrets.some((s) => s.nature === "cle-api")) continue;
+    if (requise && !secretUtilisable(l, secrets)) continue;
     if (relaye(l)) {
       if (!opts.relaisPermis) continue;
       for (const s of l.styles) {
@@ -44,14 +60,15 @@ export async function fondsServeur(ex: Ex, opts: { relaisPermis: boolean }): Pro
     if (l.mode !== "cle-derivee") continue;
     let cle = "";
     if (requise) {
-      try { cle = (await ouvrirSecret(ex, l.id, "cle-api")) ?? ""; } catch { cle = ""; }
+      try { cle = (await ouvrirJetonNavigateur(ex, l.id)) ?? ""; } catch { cle = ""; }
       if (!cle) continue;
+      remises.push(l.id);
     }
     for (const s of l.styles) {
       fonds.push({ id: idFondServeur(l.id, s.id), libelle: libelle(l, s), type: "raster", tuiles: [s.modele.replaceAll("{cle}", encodeURIComponent(cle))], attribution: l.attribution, export: l.conditions.exportAutorise, zoomMax: l.zoomMax });
     }
   }
-  return fonds;
+  return { fonds, remises };
 }
 
 /** Fond `serveur:*` d'une composition, pour l'export : libellé, attribution et droit d'export, sans ouvrir de clé. */

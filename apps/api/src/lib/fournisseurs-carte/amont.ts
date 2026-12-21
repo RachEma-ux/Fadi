@@ -3,10 +3,14 @@
  * fournisseur de fonds :
  *
  * - https seulement, port 443, sans identifiant dans l'adresse ;
+ * - l'hôte doit figurer, exactement, dans la liste fermée du fournisseur (`HOTES_FOURNISSEURS`), vérifiée avant toute
+ *   résolution (revue de A, P2) ;
  * - l'hôte est résolu par une recherche DNS gardée : une seule adresse non publique (boucle locale, réseau privé, lien
  *   local, CGNAT, documentation, multidiffusion…) refuse l'hôte. La connexion se fait sur l'adresse vérifiée (pas de
  *   seconde résolution : un rebond DNS ne passe pas) ;
- * - aucune redirection suivie ; délai et taille bornés ; types d'image admis seulement ;
+ * - aucune redirection suivie ; types d'image admis seulement ; taille bornée ; délai de socket et **échéance totale**
+ *   (de la résolution à la fin du corps, `ECHEANCE_AMONT_MS`) ; une réponse refusée (statut, type, taille annoncée) est
+ *   coupée aussitôt, jamais lue au-delà (revue de A, P2) ;
  * - aucun cookie ni en-tête du client transmis.
  *
  * L'adresse amont peut porter une clé : elle n'apparaît dans aucun résultat, aucun message ni aucune erreur renvoyés.
@@ -17,6 +21,8 @@ import { BlockList, isIP, isIPv4, isIPv6 } from "node:net";
 
 export const TYPES_TUILE = ["image/png", "image/jpeg", "image/webp"] as const;
 export const DELAI_AMONT_MS = 10_000;
+/** Échéance totale d'une lecture : résolution DNS, connexion, en-têtes et corps compris. */
+export const ECHEANCE_AMONT_MS = 15_000;
 export const TAILLE_MAX_TUILE = 2 * 1024 * 1024;
 
 const interdites = new BlockList();
@@ -65,7 +71,10 @@ export type ResultatAmont =
   | { readonly ok: false; readonly motif: "absente" | "refusee" | "interdite" | "invalide" | "indisponible" };
 
 export interface OptionsAmont {
+  /** Hôtes exacts approuvés pour ce fournisseur ; une liste vide refuse tout. */
+  readonly hotes: readonly string[];
   readonly delaiMs?: number;
+  readonly echeanceMs?: number;
   readonly tailleMax?: number;
   readonly resoudre?: Resolveur;
   /** Remplaçable en test seulement. */
@@ -80,9 +89,11 @@ export function adresseAmontValide(url: string): URL | null {
   return u;
 }
 
-export function lireTuileAmont(url: string, opts: OptionsAmont = {}): Promise<ResultatAmont> {
+export function lireTuileAmont(url: string, opts: OptionsAmont): Promise<ResultatAmont> {
   const u = adresseAmontValide(url);
   if (!u) return Promise.resolve({ ok: false, motif: "invalide" });
+  // Liste fermée des hôtes du fournisseur, avant toute résolution.
+  if (!opts.hotes.includes(u.hostname.toLowerCase())) return Promise.resolve({ ok: false, motif: "interdite" });
   // Une adresse IP écrite dans le modèle ne passe pas par la recherche DNS : elle est jugée ici.
   const hote = u.hostname.replace(/^\[|\]$/g, "");
   if (isIP(hote) && !adressePublique(hote)) return Promise.resolve({ ok: false, motif: "interdite" });
@@ -91,7 +102,9 @@ export function lireTuileAmont(url: string, opts: OptionsAmont = {}): Promise<Re
   const requete = opts.requete ?? https.request;
   return new Promise<ResultatAmont>((resolve) => {
     let fini = false;
-    const finir = (r: ResultatAmont) => { if (!fini) { fini = true; resolve(r); } };
+    // eslint-disable-next-line prefer-const
+    let echeance: NodeJS.Timeout | undefined;
+    const finir = (r: ResultatAmont) => { if (!fini) { fini = true; clearTimeout(echeance); resolve(r); } };
     const req = requete(u, {
       method: "GET",
       headers: { "User-Agent": "Fadi-fonds-de-carte/1", Accept: TYPES_TUILE.join(", ") },
@@ -101,10 +114,10 @@ export function lireTuileAmont(url: string, opts: OptionsAmont = {}): Promise<Re
       const statut = res.statusCode ?? 0;
       const type = String(res.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
       if (statut !== 200) {
-        res.resume();
+        res.destroy();
         return finir({ ok: false, motif: statut === 404 || statut === 204 ? "absente" : statut === 401 || statut === 403 ? "refusee" : statut >= 300 && statut < 400 ? "invalide" : "indisponible" });
       }
-      if (!(TYPES_TUILE as readonly string[]).includes(type)) { res.resume(); return finir({ ok: false, motif: "invalide" }); }
+      if (!(TYPES_TUILE as readonly string[]).includes(type)) { res.destroy(); return finir({ ok: false, motif: "invalide" }); }
       const annonce = Number(res.headers["content-length"] ?? 0);
       if (annonce > max) { res.destroy(); return finir({ ok: false, motif: "invalide" }); }
       const morceaux: Buffer[] = [];
@@ -118,6 +131,7 @@ export function lireTuileAmont(url: string, opts: OptionsAmont = {}): Promise<Re
       res.on("error", () => finir({ ok: false, motif: "indisponible" }));
     });
     req.on("timeout", () => { req.destroy(); finir({ ok: false, motif: "indisponible" }); });
+    echeance = setTimeout(() => { req.destroy(); finir({ ok: false, motif: "indisponible" }); }, opts.echeanceMs ?? ECHEANCE_AMONT_MS);
     req.on("error", (e) => finir({ ok: false, motif: e instanceof HoteInterdit ? "interdite" : "indisponible" }));
     req.end();
   });

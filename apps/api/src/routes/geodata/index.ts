@@ -7,7 +7,7 @@
 import { Router } from "express";
 import { capacitesDe } from "@parcours/geodata-model";
 import { requireAuth } from "../../middleware/require-auth.js";
-import { espacePersonnel, fondsConfigures, geodataActive, rolesDe } from "../../lib/geodata/acces.js";
+import { espacePersonnel, fondsConfigures, geodataActive, journal, rolesDe } from "../../lib/geodata/acces.js";
 import { acquisitionsRouter } from "./acquisitions.js";
 import { adminRouter } from "./admin.js";
 import { blocsRouter } from "./blocs.js";
@@ -30,7 +30,8 @@ import { fondsRelaisRouter } from "./fonds-relais.js";
 import { cleMaptilerRouter } from "./cle-maptiler.js";
 import { db } from "../../db/client.js";
 import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
-import { fondsServeur } from "../../lib/fournisseurs-carte/fonds.js";
+import { fondsServeurEtRemises } from "../../lib/fournisseurs-carte/fonds.js";
+import { ACTION_REMISE } from "./cle-maptiler.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
@@ -55,13 +56,16 @@ geodataRouter.use((_req, res, next) => {
 geodataRouter.get("/espace", async (req, res) => {
   const espace = await espacePersonnel(req.user!.id);
   const roles = await rolesDe(req.user!.id);
+  // T11-4 : fonds des fournisseurs administrés (`serveur:*`) ; relais absents tant qu'un site privé est actif. Un jeton
+  // navigateur placé dans une adresse de tuiles est une remise, journalisée sans la valeur (revue de A, P1).
+  const serveur = await fondsServeurEtRemises(db, { relaisPermis: sortieRefusee("fond-relais") === null });
+  for (const f of serveur.remises) await journal(req.user!.id, ACTION_REMISE, f, "succes", { usage: "fond" });
   res.json({
     espace: { id: espace.id, type: espace.type, creeLe: espace.cree_le },
     roles, capacites: [...capacitesDe(roles)].sort(),
     fonds: [
       ...fondsConfigures().map((f) => ({ id: f.id, libelle: f.libelle, type: f.type, tuiles: f.tuiles ?? null, attribution: f.attribution, export: f.export, zoomMax: f.zoomMax ?? null })),
-      // T11-4 : fonds des fournisseurs administrés (`serveur:*`) ; relais absents tant qu'un site privé est actif.
-      ...(await fondsServeur(db, { relaisPermis: sortieRefusee("fond-relais") === null })),
+      ...serveur.fonds,
     ],
     geocodage: { externe: false, message: "Recherche locale des unités et coordonnées « lon … lat … » ; aucun géocodeur externe n'est configuré." },
   });

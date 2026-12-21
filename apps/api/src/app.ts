@@ -201,6 +201,15 @@ export function createApp() {
       res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise." });
       return;
     }
+    // Corps JSON illisible : 400 générique. Le message natif du lecteur peut reprendre un extrait de la saisie (une clé,
+    // par exemple) : ni le message, ni la pile, ni l'erreur brute ne sont journalisés ou transmis à la surveillance
+    // (revue de A sur T11, P2).
+    if ((err as { type?: string } | null)?.type === "entity.parse.failed") {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({ level: "warn", code: "entity.parse.failed" }));
+      res.status(400).json({ error: "invalid_json", message: "Le corps de la requête n'est pas un JSON valide." });
+      return;
+    }
     // BD-9.6 (D-GD-29) : catalogue de données absent de la base — état explicite, jamais de repli sur une copie embarquée.
     if (estCatalogueNonCharge(err)) {
       // eslint-disable-next-line no-console

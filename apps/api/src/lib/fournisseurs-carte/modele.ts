@@ -6,18 +6,56 @@
  * - aucun accord de relais avec MapTiler : MapTiler n'est admis qu'en `cle-derivee` (clé restreinte posée à la main) ;
  * - `relais` seulement pour un fournisseur XYZ dont les conditions l'autorisent (référence déclarée par l'admin) ;
  * - seuls MapTiler et les fournisseurs déjà présents au catalogue GeoData (`registre/fournisseurs.json`) sont admis.
+ *
+ * Revue de A (P1, arbitrage du 21.12.2026) : deux natures de secret, jamais confondues.
+ * - `cle-api` : clé **serveur**, du mode `relais` seulement ; jamais rendue au navigateur.
+ * - `jeton-navigateur` : clé restreinte du mode `cle-derivee`, la seule qui puisse être remise au navigateur, et
+ *   seulement si l'admin a confirmé à la pose qu'elle est restreinte à l'adresse de Fadi chez le fournisseur.
+ * Changer de mode ne réutilise jamais le secret de l'autre nature : il faut en poser un.
+ * Revue de A (P2) : chaque fournisseur a une liste fermée d'hôtes exacts (`HOTES_FOURNISSEURS`), vérifiée à la saisie
+ * et avant toute résolution (relais, essai) ; un modèle d'adresse ne porte aucune donnée d'authentification en clair.
  */
 import { validerModele } from "@parcours/geodata-model";
 
 export const TYPES_FOURNISSEUR = ["maptiler", "xyz"] as const;
 export const MODES_FOURNISSEUR = ["relais", "cle-derivee"] as const;
-export const NATURES_SECRET = ["cle-api"] as const;
+export const NATURES_SECRET = ["cle-api", "jeton-navigateur"] as const;
 export type TypeFournisseur = (typeof TYPES_FOURNISSEUR)[number];
 export type ModeFournisseur = (typeof MODES_FOURNISSEUR)[number];
 export type NatureSecret = (typeof NATURES_SECRET)[number];
 export const estNatureSecret = (x: unknown): x is NatureSecret => (NATURES_SECRET as readonly unknown[]).includes(x);
 
 export const ID_MAPTILER = "maptiler";
+
+/** Nature du secret qu'exige un mode : la clé serveur pour le relais, le jeton navigateur pour la clé dérivée. */
+export const natureDuMode = (mode: ModeFournisseur): NatureSecret => (mode === "relais" ? "cle-api" : "jeton-navigateur");
+
+/**
+ * Hôtes exacts approuvés par fournisseur (revue de A, P2). Liste fermée, changée seulement par une revue de code : un
+ * fournisseur du catalogue sans entrée ici n'a aucun hôte approuvé, et ses modèles sont refusés.
+ */
+export const HOTES_FOURNISSEURS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  [ID_MAPTILER]: Object.freeze(["api.maptiler.com"]),
+});
+export const hotesApprouves = (id: string): readonly string[] => (Object.hasOwn(HOTES_FOURNISSEURS, id) ? HOTES_FOURNISSEURS[id]! : []);
+
+/** Paramètres d'adresse qui portent une authentification : leur valeur ne peut être que le jeton `{cle}`. */
+const PARAMETRE_SENSIBLE = /^(key|api[_-]?key|apikey|token|access[_-]?token|auth|authorization|signature|sig|secret|client[_-]?secret|password|pass|pwd)$/i;
+
+/** Contrôles propres à T11 sur un modèle d'adresse : hôte approuvé, aucune authentification en clair. */
+export function controlerModeleFournisseur(id: string, modele: string, hotesDe: (id: string) => readonly string[] = hotesApprouves): string[] {
+  let u: URL;
+  try { u = new URL(modele); } catch { return []; } // la forme est jugée par `validerModele`
+  const erreurs: string[] = [];
+  if (u.username || u.password) erreurs.push("Adresse de tuiles : aucun identifiant ni mot de passe dans l'adresse ; la clé se pose à part.");
+  for (const [nom, valeur] of u.searchParams) {
+    if (PARAMETRE_SENSIBLE.test(nom) && valeur !== "{cle}") erreurs.push(`Adresse de tuiles : le paramètre « ${nom} » ne peut valoir que {cle} ; la clé se pose à part.`);
+  }
+  const hotes = hotesDe(id);
+  if (!hotes.length) erreurs.push("Aucun hôte n'est approuvé pour ce fournisseur : la liste fermée des hôtes se change par une revue de code.");
+  else if (!hotes.includes(u.hostname.toLowerCase())) erreurs.push(`Adresse de tuiles : hôte non approuvé pour ce fournisseur (admis : ${hotes.join(", ")}).`);
+  return erreurs;
+}
 
 export interface StyleCarte { readonly id: string; readonly libelle: string; readonly modele: string }
 export interface ConditionsFournisseur {
@@ -53,6 +91,8 @@ const texteOuNul = (x: unknown) => (texte(x) ? texte(x) : null);
 export interface ContexteJugement {
   readonly catalogue: ReadonlySet<string>;
   readonly reserves: ReadonlySet<string>;
+  /** Hôtes approuvés d'un fournisseur ; `HOTES_FOURNISSEURS` par défaut (remplaçable en test). */
+  readonly hotes?: (id: string) => readonly string[];
 }
 
 /** Saisie complète d'un fournisseur (création ou remplacement). `id` vient de l'adresse pour un remplacement. */
@@ -92,7 +132,11 @@ export function jugerFournisseur(corps: unknown, ctx: ContexteJugement, idImpose
     else if (styles.some((x) => x.id === sid)) erreurs.push(`Style en double : ${sid}.`);
     if (libelle.length < 1 || libelle.length > 60) erreurs.push("Le libellé d'un style compte de 1 à 60 caractères.");
     if (modele.length > 500) erreurs.push("Adresse de tuiles trop longue.");
-    else erreurs.push(...validerModele(modele));
+    else {
+      const forme = validerModele(modele);
+      erreurs.push(...forme);
+      if (!forme.length && ID.test(id)) erreurs.push(...controlerModeleFournisseur(id, modele, ctx.hotes));
+    }
     styles.push({ id: sid, libelle, modele });
   }
 
@@ -133,19 +177,22 @@ export interface LigneFournisseur extends SaisieFournisseur {
   readonly creeLe: string;
   readonly modifieLe: string;
 }
-export interface MetaSecret { readonly nature: NatureSecret; readonly poseLe: string }
+export interface MetaSecret { readonly nature: NatureSecret; readonly poseLe: string; readonly origineConfirmee: boolean }
 
 /** Fiche rendue à l'administrateur : jamais une valeur, un extrait ni une empreinte de secret. */
 export function ficheFournisseur(l: LigneFournisseur, secrets: readonly MetaSecret[]) {
   const requise = cleRequise(l.styles);
-  const presente = secrets.some((s) => s.nature === "cle-api");
+  const natureCle = natureDuMode(l.mode);
+  // Clé dérivée : seul un jeton navigateur dont l'origine a été confirmée à la pose est utilisable.
+  const presente = secrets.some((s) => s.nature === natureCle && (natureCle !== "jeton-navigateur" || s.origineConfirmee));
   return {
     id: l.id, nom: l.nom, type: l.type, mode: l.mode, actif: l.actif, styles: l.styles, attribution: l.attribution,
     zoomMax: l.zoomMax, conditions: l.conditions, revision: l.revision, creeLe: l.creeLe, modifieLe: l.modifieLe,
     secrets: NATURES_SECRET.map((nature) => {
       const s = secrets.find((x) => x.nature === nature);
-      return { nature, present: !!s, poseLe: s?.poseLe ?? null };
+      return { nature, present: !!s, poseLe: s?.poseLe ?? null, origineConfirmee: s?.origineConfirmee ?? false };
     }),
+    natureCle,
     cleRequise: requise,
     utilisable: l.actif && (!requise || presente),
   };

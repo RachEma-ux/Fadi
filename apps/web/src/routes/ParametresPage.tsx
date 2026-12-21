@@ -14,7 +14,8 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth-context";
 import { localStore, type QuarantaineEntry } from "../lib/local-store";
 import { QUERY_CACHE_VERSION } from "../lib/query-persister";
-import { cleMaptilerFadi, forgetMaptilerKey, maptilerKey, MAPTILER_KEY_STORAGE, useMaptilerKey } from "../lib/maptiler";
+import { forgetMaptilerKey, maptilerKey, MAPTILER_KEY_STORAGE, useMaptilerKey } from "../lib/maptiler";
+import { lireFondsFournis } from "../lib/fonds-fournis";
 import { IconeFournisseurs } from "../components/comptes/IconeFournisseurs";
 import { useOnline } from "../components/SyncIndicator";
 import { ChoixLangue } from "../components/ChoixLangue";
@@ -42,12 +43,15 @@ const KEY_LABEL: Record<KeyState, string> = {
   locale: "Clé conservée dans le stockage local de ce navigateur (réutilisée par l’outil Parcelle).",
 };
 
-/** T11 (plan §9) : la plateforme fournit-elle la clé MapTiler ? `null` tant que la réponse n'est pas arrivée. */
+/**
+ * T11 (plan §9) : la plateforme fournit-elle la clé MapTiler ? `null` tant que la réponse n'est pas arrivée. Revue de
+ * A (P1) : lu sur `fonds-fournis`, sans jamais demander la clé elle-même (aucune remise journalisée pour un affichage).
+ */
 export function useMaptilerFourni(): boolean | null {
   const [fourni, setFourni] = useState<boolean | null>(null);
   useEffect(() => {
     let actif = true;
-    void cleMaptilerFadi().then((cle) => { if (actif) setFourni(!!cle); });
+    void lireFondsFournis().then((f) => { if (actif) setFourni(f.some((x) => x.id === "maptiler" && x.mode === "cle-derivee")); });
     return () => { actif = false; };
   }, []);
   return fourni;

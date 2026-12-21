@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { adresseAmontValide, adressePublique, adresseTuile, lireTuileAmont, rechercheGardee } from "./amont.js";
 
 /** T11-2 / T11-3 : seul point de sortie vers un fournisseur de fonds (garde SSRF, bornes, aucune clé renvoyée). */
-function amontSimule(statut: number, entetes: Record<string, string>, corps: Buffer, urls: string[] = []) {
+const HOTES = ["t.example.org"];
+function amontSimule(statut: number, entetes: Record<string, string>, corps: Buffer, urls: string[] = [], coupees: string[] = []) {
   return ((u: URL, _o: unknown, rappel: (res: unknown) => void) => {
     urls.push(String(u));
     const req = new EventEmitter() as EventEmitter & { end: () => void; destroy: () => void };
@@ -13,8 +14,10 @@ function amontSimule(statut: number, entetes: Record<string, string>, corps: Buf
       const res = new PassThrough() as PassThrough & { statusCode: number; headers: Record<string, string> };
       res.statusCode = statut;
       res.headers = entetes;
+      const detruire = res.destroy.bind(res);
+      res.destroy = ((e?: Error) => { coupees.push(String(statut)); return detruire(e); }) as typeof res.destroy;
       rappel(res);
-      res.end(corps);
+      if (!res.destroyed) res.end(corps);
     };
     return req;
   }) as never;
@@ -49,13 +52,13 @@ describe("adresses", () => {
 
 describe("lireTuileAmont", () => {
   it("rend une image admise", async () => {
-    const r = await lireTuileAmont("https://t.example.org/0/0/0.png", { requete: amontSimule(200, { "content-type": "image/png" }, Buffer.from([1, 2, 3])) });
+    const r = await lireTuileAmont("https://t.example.org/0/0/0.png", { hotes: HOTES, requete: amontSimule(200, { "content-type": "image/png" }, Buffer.from([1, 2, 3])) });
     expect(r).toEqual({ ok: true, type: "image/png", octets: Buffer.from([1, 2, 3]) });
   });
 
   it("refuse un type non image, une redirection, une tuile trop grosse ; classe les statuts", async () => {
     const avec = (statut: number, type: string, corps = Buffer.alloc(4), tailleMax?: number) =>
-      lireTuileAmont("https://t.example.org/0/0/0.png", { requete: amontSimule(statut, { "content-type": type }, corps), ...(tailleMax ? { tailleMax } : {}) });
+      lireTuileAmont("https://t.example.org/0/0/0.png", { hotes: HOTES, requete: amontSimule(statut, { "content-type": type }, corps), ...(tailleMax ? { tailleMax } : {}) });
     expect(await avec(200, "text/html")).toEqual({ ok: false, motif: "invalide" });
     expect(await avec(302, "image/png")).toEqual({ ok: false, motif: "invalide" });
     expect(await avec(200, "image/png", Buffer.alloc(10), 5)).toEqual({ ok: false, motif: "invalide" });
@@ -65,7 +68,37 @@ describe("lireTuileAmont", () => {
   });
 
   it("un hôte local est refusé avant toute connexion (vraie recherche DNS)", async () => {
-    expect(await lireTuileAmont("https://localhost/0/0/0.png")).toEqual({ ok: false, motif: "interdite" });
-    expect(await lireTuileAmont("https://127.0.0.1/0/0/0.png")).toEqual({ ok: false, motif: "interdite" });
+    expect(await lireTuileAmont("https://localhost/0/0/0.png", { hotes: ["localhost"] })).toEqual({ ok: false, motif: "interdite" });
+    expect(await lireTuileAmont("https://127.0.0.1/0/0/0.png", { hotes: ["127.0.0.1"] })).toEqual({ ok: false, motif: "interdite" });
+  });
+
+  it("revue de A (P2) : hôte hors de la liste du fournisseur refusé avant toute requête ou résolution", async () => {
+    const urls: string[] = [];
+    const req = amontSimule(200, { "content-type": "image/png" }, Buffer.alloc(3), urls);
+    expect(await lireTuileAmont("https://autre.example.org/0/0/0.png", { hotes: HOTES, requete: req })).toEqual({ ok: false, motif: "interdite" });
+    expect(await lireTuileAmont("https://t.example.org.autre.example/0/0/0.png", { hotes: HOTES, requete: req })).toEqual({ ok: false, motif: "interdite" });
+    expect(await lireTuileAmont("https://t.example.org/0/0/0.png", { hotes: [], requete: req })).toEqual({ ok: false, motif: "interdite" });
+    expect(urls).toEqual([]);
+  });
+
+  it("revue de A (P2) : une réponse refusée (statut, type, taille annoncée) est coupée, jamais lue", async () => {
+    for (const [statut, type, entetes] of [[500, "image/png", {}], [200, "text/html", {}], [200, "image/png", { "content-length": "99999999" }]] as const) {
+      const coupees: string[] = [];
+      const r = await lireTuileAmont("https://t.example.org/0/0/0.png", { hotes: HOTES, requete: amontSimule(statut, { "content-type": type, ...entetes }, Buffer.alloc(16), [], coupees) });
+      expect(r.ok).toBe(false);
+      expect(coupees).toEqual([String(statut)]);
+    }
+  });
+
+  it("revue de A (P2) : échéance totale, même si l'amont ne répond jamais", async () => {
+    let detruite = false;
+    const muet = (() => {
+      const req = new EventEmitter() as EventEmitter & { end: () => void; destroy: () => void };
+      req.destroy = () => { detruite = true; };
+      req.end = () => undefined;
+      return req;
+    }) as never;
+    expect(await lireTuileAmont("https://t.example.org/0/0/0.png", { hotes: HOTES, requete: muet, echeanceMs: 30 })).toEqual({ ok: false, motif: "indisponible" });
+    expect(detruite).toBe(true);
   });
 });

@@ -47,32 +47,53 @@ export function useMaptilerKey(key: string, remember: boolean): void {
 
 /** (T11-5) Adresse de la clé MapTiler fournie par la plateforme (même origine, session du compte). */
 export const ADRESSE_CLE_MAPTILER_FADI = "/geodata/api/cle-maptiler";
-let cleFadi: Promise<string> | null = null;
+
+/** Revue de A (P1) : usages déclarés au serveur, qui les vérifie et journalise chaque remise (sans la valeur). */
+export const USAGES_CLE_MAPTILER = ["fond", "altimetrie", "parcelle"] as const;
+export type UsageCleMaptiler = (typeof USAGES_CLE_MAPTILER)[number];
+
+/** Lectures par usage de la génération courante ; une déconnexion change de génération et annule les lectures en vol. */
+const clesFadi = new Map<UsageCleMaptiler, Promise<string>>();
+let generation = 0;
+let annulation = new AbortController();
 
 /**
- * (T11-5) Clé MapTiler restreinte fournie par la plateforme (posée par l'admin), lue une fois par page et gardée en
- * mémoire seulement, jamais dans le stockage du navigateur ; "" si aucune n'est fournie (relue à l'appel suivant).
+ * (T11-5) Clé MapTiler restreinte fournie par la plateforme (posée par l'admin), lue une fois par page et par usage,
+ * gardée en mémoire seulement, jamais dans le stockage du navigateur ; "" si aucune n'est fournie (relue à l'appel
+ * suivant). Revue de A (P2) : une lecture partie avant une déconnexion est annulée et ne rend jamais sa clé.
  */
-export function cleMaptilerFadi(): Promise<string> {
-  cleFadi ??= fetch(ADRESSE_CLE_MAPTILER_FADI, { credentials: "include", cache: "no-store" })
+export function cleMaptilerFadi(usage: UsageCleMaptiler): Promise<string> {
+  const deja = clesFadi.get(usage);
+  if (deja) return deja;
+  const gen = generation;
+  const adresse = `${ADRESSE_CLE_MAPTILER_FADI}?usage=${encodeURIComponent(usage)}`;
+  const lecture = fetch(adresse, { credentials: "include", cache: "no-store", signal: annulation.signal })
     .then(async (r) => (r.ok ? ((await r.json()) as { cle?: unknown }) : null))
     .then((j) => (typeof j?.cle === "string" ? j.cle : ""))
     .catch(() => "")
     .then((cle) => {
-      if (!cle) cleFadi = null;
+      if (gen !== generation) return "";
+      if (!cle) clesFadi.delete(usage);
       return cle;
     });
-  return cleFadi;
+  clesFadi.set(usage, lecture);
+  return lecture;
 }
 
-/** (T11-5) Oublie la clé fournie gardée en mémoire (déconnexion). */
+/** (T11-5) Oublie la clé fournie gardée en mémoire (déconnexion) ; annule les lectures en vol (revue de A, P2). */
 export function oublierCleMaptilerFadi(): void {
-  cleFadi = null;
+  generation++;
+  annulation.abort();
+  annulation = new AbortController();
+  clesFadi.clear();
 }
 
 /** (T11-5) Clé à utiliser : celle fournie par la plateforme d'abord, la clé personnelle (session, puis locale) en repli. */
-export async function cleMaptiler(): Promise<string> {
-  return (await cleMaptilerFadi()) || maptilerKey();
+export async function cleMaptiler(usage: UsageCleMaptiler): Promise<string> {
+  const gen = generation;
+  const fournie = await cleMaptilerFadi(usage);
+  if (gen !== generation) return "";
+  return fournie || maptilerKey();
 }
 
 export function forgetMaptilerKey(): void {

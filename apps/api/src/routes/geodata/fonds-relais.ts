@@ -18,7 +18,8 @@ import { erreur, introuvable } from "../../lib/geodata/acces.js";
 import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
 import { EncryptionUnavailable } from "../../lib/security/secret-box.js";
 import { adresseTuile, lireTuileAmont } from "../../lib/fournisseurs-carte/amont.js";
-import { lireFournisseurCarte, ouvrirSecret } from "../../lib/fournisseurs-carte/depot.js";
+import { lireFournisseurCarte, ouvrirCleServeur } from "../../lib/fournisseurs-carte/depot.js";
+import { hotesApprouves } from "../../lib/fournisseurs-carte/modele.js";
 import { cleRequise } from "../../lib/fournisseurs-carte/modele.js";
 
 export const fondsRelaisRouter = Router();
@@ -50,13 +51,13 @@ fondsRelaisRouter.get("/fonds-relais/:fournisseur/:style/:z/:x/:y", async (req, 
   let cle: string | null = null;
   if (cleRequise([style])) {
     try {
-      cle = await ouvrirSecret(db, f.ligne.id, "cle-api");
+      cle = await ouvrirCleServeur(db, f.ligne.id);
     } catch (e) {
       if (!(e instanceof EncryptionUnavailable)) throw e;
     }
     if (!cle) return erreur(res, 503, "fournisseur_sans_cle", "Ce fournisseur n'a pas de clé utilisable sur ce serveur.");
   }
-  const r = await lireTuileAmont(adresseTuile(style.modele, c.z, c.x, c.y, cle));
+  const r = await lireTuileAmont(adresseTuile(style.modele, c.z, c.x, c.y, cle), { hotes: hotesApprouves(f.ligne.id) });
   if (!r.ok) {
     if (r.motif === "absente") return erreur(res, 404, "tuile_absente", "Le fournisseur n'a pas cette tuile.");
     return erreur(res, 502, "fournisseur_indisponible", "Le fournisseur de ce fond ne répond pas correctement.");

@@ -9,7 +9,10 @@
  *   PUT    /admin/fournisseurs-carte/:id                   saisie complète + `revision` attendue → { fournisseur } ;
  *                                                          404 ; 409 `revision_conflict`.
  *   DELETE /admin/fournisseurs-carte/:id                   → 204 (ses secrets avec lui) ; 404.
- *   PUT    /admin/fournisseurs-carte/:id/secrets/:nature   { valeur } → 204. Écriture seule : la valeur n'est jamais
+ *   PUT    /admin/fournisseurs-carte/:id/secrets/:nature   { valeur [, origineRestreinte] } → 204 ; nature `cle-api` (clé
+ *                                                          serveur, relais) ou `jeton-navigateur` (clé dérivée, la
+ *                                                          seule remise au navigateur : `origineRestreinte: true`
+ *                                                          exigé, sinon 400). Écriture seule : la valeur n'est jamais
  *                                                          relue par l'API. 409 `encryption_unavailable` sans clé de
  *                                                          chiffrement (rien n'est écrit en clair) : pas 503, que le
  *                                                          client lit comme un serveur injoignable (`GATEWAY_STATUSES`).
@@ -29,7 +32,7 @@ import { lireFournisseurs } from "../../lib/geodata/fournisseurs.js";
 import { EncryptionUnavailable } from "../../lib/security/secret-box.js";
 import { adresseTuile, lireTuileAmont } from "../../lib/fournisseurs-carte/amont.js";
 import { creerFournisseurCarte, lireFournisseurCarte, lireFournisseursCarte, ouvrirSecret, poserSecret, remplacerFournisseurCarte, retirerSecret, supprimerFournisseurCarte } from "../../lib/fournisseurs-carte/depot.js";
-import { cleRequise, estNatureSecret, ficheFournisseur, ID_MAPTILER, jugerFournisseur, jugerValeurSecret, type ContexteJugement } from "../../lib/fournisseurs-carte/modele.js";
+import { cleRequise, estNatureSecret, ficheFournisseur, hotesApprouves, ID_MAPTILER, jugerFournisseur, jugerValeurSecret, natureDuMode, type ContexteJugement } from "../../lib/fournisseurs-carte/modele.js";
 
 export const adminFournisseursCarteRouter = Router();
 const BASE = "/fournisseurs-carte";
@@ -101,13 +104,19 @@ adminFournisseursCarteRouter.put(`${BASE}/:id/secrets/:nature`, async (req, res)
   const id = String(req.params["id"]);
   const nature = req.params["nature"];
   if (!estNatureSecret(nature)) return void res.status(404).json({ error: "not_found" });
-  const v = jugerValeurSecret((req.body as { valeur?: unknown } | undefined)?.valeur);
+  const corps = req.body as { valeur?: unknown; origineRestreinte?: unknown } | undefined;
+  const v = jugerValeurSecret(corps?.valeur);
   if (!v.ok) return void res.status(400).json({ error: "invalid_input", erreurs: [v.erreur] });
+  // Revue de A (P1) : un jeton navigateur n'est posé qu'avec la confirmation, à la pose, de sa restriction d'origine.
+  const origineConfirmee = nature === "jeton-navigateur" && corps?.origineRestreinte === true;
+  if (nature === "jeton-navigateur" && !origineConfirmee) {
+    return void res.status(400).json({ error: "invalid_input", erreurs: ["Confirmez que cette clé est restreinte à l’adresse de Fadi chez le fournisseur."] });
+  }
   try {
     const ok = await db.transaction(async (tx) => {
       if (!(await lireFournisseurCarte(tx, id, true))) return false;
-      await poserSecret(tx, id, nature, v.valeur, req.user!.id);
-      await audit(tx, { ...trace(req), action: "admin.fournisseur_carte.secret_set", target: cible(id), metadata: { nature } });
+      await poserSecret(tx, id, nature, v.valeur, req.user!.id, origineConfirmee);
+      await audit(tx, { ...trace(req), action: "admin.fournisseur_carte.secret_set", target: cible(id), metadata: nature === "jeton-navigateur" ? { nature, origineConfirmee } : { nature } });
       return true;
     });
     res.status(ok ? 204 : 404).end();
@@ -139,14 +148,15 @@ adminFournisseursCarteRouter.post(`${BASE}/:id/essai`, async (req, res) => {
   let cle: string | null = null;
   if (cleRequise([style])) {
     try {
-      cle = await ouvrirSecret(db, id, "cle-api");
+      // Le secret du mode de la fiche (essai côté serveur : la valeur ne quitte pas le serveur).
+      cle = await ouvrirSecret(db, id, natureDuMode(l.ligne.mode));
     } catch (e) {
       if (e instanceof EncryptionUnavailable) return void res.status(409).json({ error: "encryption_unavailable", message: "Le chiffrement des secrets n'est pas configuré sur ce serveur." });
       throw e;
     }
     if (!cle) return void res.json({ resultat: "cle-absente" });
   }
-  const r = await lireTuileAmont(adresseTuile(style.modele, 0, 0, 0, cle));
+  const r = await lireTuileAmont(adresseTuile(style.modele, 0, 0, 0, cle), { hotes: hotesApprouves(id) });
   const resultat = r.ok ? "valide" : r.motif;
   await audit(db, { ...trace(req), action: "admin.fournisseur_carte.tested", target: cible(id), metadata: { resultat } });
   res.json({ resultat });

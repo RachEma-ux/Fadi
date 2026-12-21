@@ -26,8 +26,13 @@ describe("transition des clés de carte (T11-7)", () => {
   it("README de l'API : la doctrine est réécrite", () => {
     const readme = lire("../../../api/README.md");
     expect(readme).not.toMatch(/Les clés MapTiler des utilisateurs ne transitent jamais par l'API/);
-    expect(readme).toMatch(/clés gérées par l'admin\s+\(`\/admin\/cartes`\) sont scellées au serveur/);
-    expect(readme).toMatch(/GET \/geodata\/api\/cle-maptiler/);
+    expect(readme).toMatch(/clés gérées par l'admin\s+\(page `\/admin\/cartes`, API `\/admin\/fournisseurs-carte`\) sont scellées au\s+serveur/);
+    expect(readme).toMatch(/GET \/geodata\/api\/cle-maptiler\?usage=/);
+    // revue de A (P3) : les deux sorties du jeton, les usages, la nature et le journal
+    expect(readme).toMatch(/`GET \/geodata\/api\/espace`/);
+    expect(readme).toMatch(/`fond`,\s+`altimetrie`, `parcelle`/);
+    expect(readme).toMatch(/`jeton-navigateur`/);
+    expect(readme).toMatch(/`geodata_journal`/);
     expect(readme).toMatch(/clés personnelles des utilisateurs restent dans le navigateur, en\s+repli/);
   });
 
@@ -40,7 +45,8 @@ describe("transition des clés de carte (T11-7)", () => {
   it("aucun code web n'écrit la clé fournie dans un stockage", () => {
     const lib = lire("maptiler.ts");
     const fournie = lib.slice(lib.indexOf("export function cleMaptilerFadi"), lib.indexOf("export async function cleMaptiler("));
-    expect(fournie).toMatch(/fetch\(ADRESSE_CLE_MAPTILER_FADI/);
+    expect(fournie).toMatch(/const adresse = `\$\{ADRESSE_CLE_MAPTILER_FADI\}\?usage=/);
+    expect(fournie).toMatch(/fetch\(adresse,/);
     expect(fournie).not.toMatch(/Storage|setItem/);
   });
 });

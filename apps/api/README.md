@@ -93,13 +93,24 @@ Voir [le contrat et les limites DB-1/2](src/testing/README.md).
   `nosniff`, `application/octet-stream` sauf images / audio / vidéo / PDF /
   texte) ; archives de projet : 32 Mo à l'import (`ARCHIVE_IMPORT_LIMIT`).
   Clés des fournisseurs de cartes (T11) : les clés gérées par l'admin
-  (`/admin/cartes`) sont scellées au serveur (`secret-box` v2, liées à
-  leur ligne) et ne sont jamais rendues en clair par l'administration. Les
-  fonds en relais passent par l'API sans clé au navigateur ; la clé MapTiler
-  restreinte (mode `cle-derivee`, posée par l'admin et à restreindre à
-  l'origine du site chez MapTiler)
-  est, elle, remise au navigateur par `GET /geodata/api/cle-maptiler`
-  (`no-store`) et gardée en mémoire de la page, jamais dans son stockage.
+  (page `/admin/cartes`, API `/admin/fournisseurs-carte`) sont scellées au
+  serveur (`secret-box` v2, liées à leur ligne) et ne sont jamais rendues en
+  clair par l'administration. Deux natures, selon le mode du fournisseur :
+  la clé serveur (`cle-api`, mode `relais`) ne sert qu'au relais
+  `/geodata/api/fonds-relais` et ne quitte jamais le serveur ; le jeton
+  navigateur (`jeton-navigateur`, mode `cle-derivee`) n'est accepté qu'avec
+  la confirmation, à la pose, qu'il est restreint à l'origine de Fadi chez le
+  fournisseur. Les tuiles amont ne sont lues que sur la liste fermée des
+  hôtes exacts du fournisseur (`HOTES_FOURNISSEURS`, seul `api.maptiler.com`
+  aujourd'hui), avec une échéance totale et un corps refusé coupé.
+  Le jeton navigateur sort par deux chemins seulement, tous deux réservés à
+  un compte GeoData actif (espace ouvert ou rôle GeoData) : les adresses de
+  tuiles des fonds de `GET /geodata/api/espace`, et
+  `GET /geodata/api/cle-maptiler?usage=` (usages validés : `fond`,
+  `altimetrie`, `parcelle` ; `no-store`), gardé ensuite en mémoire de la
+  page, jamais dans son stockage. Chaque remise et chaque refus sont inscrits
+  à `geodata_journal` (action `fournisseur_carte.jeton_remis`) avec l'usage,
+  jamais la valeur.
   Les clés personnelles des utilisateurs restent dans le navigateur, en
   repli, et ne transitent jamais par l'API. Les appels au service se font
   depuis le navigateur ; seuls les résultats contrôlés sont enregistrés,

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ouvrirSecret, poserSecret, type Ex } from "./depot.js";
+import { ouvrirCleServeur, ouvrirJetonNavigateur, ouvrirSecret, poserSecret, type Ex } from "./depot.js";
 
 /** T11-1 : le secret est scellé avant l'écriture et lié à sa ligne ; la base ne reçoit jamais la valeur en clair. */
 const dialecte = new PgDialect();
@@ -13,17 +13,19 @@ afterAll(() => { if (ancienne === undefined) delete process.env["FADI_ENCRYPTION
 
 function baseSimulee() {
   const ecrits: unknown[][] = [];
+  const requetes: string[] = [];
   let scelle: string | null = null;
   const ex = {
     execute: async (q: SQL) => {
       const { sql, params } = dialecte.sqlToQuery(q);
       ecrits.push(params);
+      requetes.push(sql);
       if (sql.includes("INSERT INTO fournisseurs_carte_secrets")) { scelle = String(params[2]); return { rows: [] }; }
       if (sql.includes("SELECT scelle")) return { rows: scelle ? [{ scelle }] : [] };
       return { rows: [] };
     },
   } as unknown as Ex;
-  return { ex, ecrits, recopier: (s: string) => { scelle = s; }, scelle: () => scelle };
+  return { ex, ecrits, requetes, recopier: (s: string) => { scelle = s; }, scelle: () => scelle };
 }
 
 describe("dépôt des secrets", () => {
@@ -43,5 +45,19 @@ describe("dépôt des secrets", () => {
 
   it("aucun secret posé : null", async () => {
     expect(await ouvrirSecret(baseSimulee().ex, "openstreetmap", "cle-api")).toBeNull();
+  });
+
+  it("revue de A (P1) : le jeton navigateur n'est lu que confirmé, la clé serveur que pour sa nature ; la confirmation est écrite", async () => {
+    const b = baseSimulee();
+    await poserSecret(b.ex, "maptiler", "jeton-navigateur", VALEUR, "u1", true);
+    expect(b.requetes[0]).toMatch(/origine_confirmee/);
+    expect(b.ecrits[0]).toContain(true);
+    expect(JSON.stringify(b.ecrits)).not.toContain(VALEUR);
+    expect(await ouvrirJetonNavigateur(b.ex, "maptiler")).toBe(VALEUR);
+    expect(b.requetes.at(-1)).toMatch(/nature = 'jeton-navigateur' AND origine_confirmee$/);
+    // le scellé du jeton est lié à sa nature : relu comme clé serveur, il ne s'ouvre pas
+    await expect(ouvrirCleServeur(b.ex, "maptiler")).rejects.toThrow();
+    expect(b.requetes.at(-1)).toMatch(/nature = \$\d+$/);
+    expect(b.ecrits.at(-1)).toEqual(["maptiler", "cle-api"]);
   });
 });

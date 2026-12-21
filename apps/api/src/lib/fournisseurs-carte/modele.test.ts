@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { cleRequise, ficheFournisseur, jugerFournisseur, jugerValeurSecret, lienSecret, type ContexteJugement } from "./modele.js";
+import { cleRequise, controlerModeleFournisseur, ficheFournisseur, HOTES_FOURNISSEURS, jugerFournisseur, jugerValeurSecret, lienSecret, natureDuMode, type ContexteJugement } from "./modele.js";
 
 /** T11-1 : saisie d'un fournisseur de fonds par l'administrateur (arbitrages du 21.12.2026). */
-const ctx: ContexteJugement = { catalogue: new Set(["openstreetmap", "openaerialmap"]), reserves: new Set(["orthophoto"]) };
+// Hôtes de test : `tuiles.example.org` pour openstreetmap, la liste réelle pour MapTiler.
+const ctx: ContexteJugement = { catalogue: new Set(["openstreetmap", "openaerialmap"]), reserves: new Set(["orthophoto"]), hotes: (id) => (id === "openstreetmap" ? ["tuiles.example.org"] : HOTES_FOURNISSEURS[id] ?? []) };
 const osm = {
   id: "openstreetmap", nom: "OpenStreetMap", type: "xyz", mode: "relais", actif: true, attribution: "© OpenStreetMap contributors", zoomMax: 19,
   styles: [{ id: "plan", libelle: "Plan", modele: "https://tuiles.example.org/{z}/{x}/{y}.png" }],
@@ -67,9 +68,37 @@ describe("secrets", () => {
     if (!j.ok) throw new Error("saisie refusée");
     const l = { ...j.valeur, revision: 1, creeLe: "2026-12-21T00:00:00.000Z", modifieLe: "2026-12-21T00:00:00.000Z" };
     expect(cleRequise(l.styles)).toBe(true);
-    expect(ficheFournisseur(l, [])).toMatchObject({ utilisable: false, secrets: [{ nature: "cle-api", present: false, poseLe: null }] });
-    const f = ficheFournisseur(l, [{ nature: "cle-api", poseLe: "2026-12-21T01:00:00.000Z" }]);
-    expect(f).toMatchObject({ utilisable: true, secrets: [{ nature: "cle-api", present: true }] });
-    expect(Object.keys(f.secrets[0]!).sort()).toEqual(["nature", "poseLe", "present"]);
+    expect(ficheFournisseur(l, [])).toMatchObject({ utilisable: false, natureCle: "jeton-navigateur", secrets: [{ nature: "cle-api", present: false, poseLe: null }, { nature: "jeton-navigateur", present: false }] });
+    // Revue de A (P1) : la clé serveur ne rend jamais utilisable un fournisseur en clé dérivée ; le jeton navigateur
+    // seulement, et seulement avec l'origine confirmée à la pose.
+    expect(ficheFournisseur(l, [{ nature: "cle-api", poseLe: "2026-12-21T01:00:00.000Z", origineConfirmee: false }]).utilisable).toBe(false);
+    expect(ficheFournisseur(l, [{ nature: "jeton-navigateur", poseLe: "2026-12-21T01:00:00.000Z", origineConfirmee: false }]).utilisable).toBe(false);
+    const f = ficheFournisseur(l, [{ nature: "jeton-navigateur", poseLe: "2026-12-21T01:00:00.000Z", origineConfirmee: true }]);
+    expect(f).toMatchObject({ utilisable: true, secrets: [{ nature: "cle-api", present: false }, { nature: "jeton-navigateur", present: true, origineConfirmee: true }] });
+    expect(Object.keys(f.secrets[1]!).sort()).toEqual(["nature", "origineConfirmee", "poseLe", "present"]);
+  });
+
+  it("chaque mode a sa nature de secret, jamais celle de l'autre", () => {
+    expect(natureDuMode("relais")).toBe("cle-api");
+    expect(natureDuMode("cle-derivee")).toBe("jeton-navigateur");
+  });
+});
+
+describe("modèles d'adresse (revue de A, P2)", () => {
+  it("hôte exact de la liste fermée du fournisseur ; aucun hôte approuvé : refus", () => {
+    expect(controlerModeleFournisseur("maptiler", "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key={cle}")).toEqual([]);
+    expect(controlerModeleFournisseur("maptiler", "https://api.maptiler.com.example.org/{z}/{x}/{y}.jpg?key={cle}").join(" ")).toMatch(/hôte non approuvé/);
+    expect(controlerModeleFournisseur("maptiler", "https://evil.example.org/{z}/{x}/{y}.jpg").join(" ")).toMatch(/hôte non approuvé/);
+    expect(controlerModeleFournisseur("openstreetmap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png").join(" ")).toMatch(/Aucun hôte n'est approuvé/);
+    expect(erreurs(jugerFournisseur({ ...osm, styles: [{ id: "plan", libelle: "Plan", modele: "https://autre.example.org/{z}/{x}/{y}.png" }] }, ctx)).join(" ")).toMatch(/hôte non approuvé/);
+  });
+
+  it("aucune authentification en clair : identifiant, mot de passe ou paramètre de clé littéral", () => {
+    const avec = (modele: string) => controlerModeleFournisseur("openstreetmap", modele, () => ["tuiles.example.org"]).join(" ");
+    expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?key=abc123")).toMatch(/« key » ne peut valoir que \{cle\}/);
+    expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?access_token=abc")).toMatch(/« access_token »/);
+    expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?token={cle}")).toBe("");
+    expect(avec("https://tuiles.example.org/{z}/{x}/{y}.png?style=plan")).toBe("");
+    expect(erreurs(jugerFournisseur({ ...osm, styles: [{ id: "plan", libelle: "Plan", modele: "https://tuiles.example.org/{z}/{x}/{y}.png?apikey=secret1" }] }, ctx)).join(" ")).toMatch(/« apikey »/);
   });
 });

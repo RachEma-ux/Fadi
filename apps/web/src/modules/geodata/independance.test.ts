@@ -16,6 +16,7 @@ const fichiers = (d: string): string[] => readdirSync(d).flatMap((n) => { const 
 const sources = fichiers(RACINE).filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith(".test.ts"));
 const code = (f: string) => readFileSync(f, "utf8");
 const imports = (f: string) => [...code(f).matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]!);
+const imports2 = (s: string) => [...s.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]!);
 const rel = (f: string) => relative(RACINE, f).split(sep).join("/");
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|ProjectShell|useProject\w*)(?![\wÀ-ÿ])/i;
@@ -59,6 +60,20 @@ describe("GeoData — module autonome (GEO 04)", () => {
     expect(client).toContain('export const RACINE_API = "/geodata/api";');
     expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${RACINE_API}${chemin}`"]);
     expect(client).not.toMatch(/https?:\/\//);
+  });
+
+  it("T11 (revue de A, P3) : les accès aux clés de carte hors du module sont recensés, chacun à une seule adresse", () => {
+    const geodata = (s: string) => [...new Set([...s.matchAll(/\/geodata\/api\/[\w-]+/g)].map((m) => m[0]))];
+    const maptiler = code(join(SRC, "lib/maptiler.ts"));
+    expect(geodata(sansCommentaires(maptiler))).toEqual(["/geodata/api/cle-maptiler"]);
+    expect(maptiler).toMatch(/fetch\(adresse, \{ credentials: "include", cache: "no-store", signal: annulation\.signal \}\)/);
+    const fournis = code(join(SRC, "lib/fonds-fournis.ts"));
+    expect(geodata(sansCommentaires(fournis))).toEqual(["/geodata/api/fonds-fournis"]);
+    const parcelle = readFileSync(resolve(SRC, "../public/parcelle/index.html"), "utf8");
+    expect(geodata(parcelle)).toEqual(["/geodata/api/cle-maptiler"]);
+    expect(parcelle.match(/fetch\(CLE_FOURNIE_URL/g)).toEqual(["fetch(CLE_FOURNIE_URL"]);
+    expect(parcelle).toContain("fetch(CLE_FOURNIE_URL+'?usage=parcelle'");
+    for (const f of [maptiler, fournis]) expect(imports2(f)).not.toContainEqual(expect.stringMatching(/modules\/geodata/));
   });
 
   it("D-GD-60 : lit les Blocs en GET avec la seule référence exacte du quartier", async () => {

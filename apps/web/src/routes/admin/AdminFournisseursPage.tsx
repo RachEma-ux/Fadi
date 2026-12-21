@@ -95,7 +95,7 @@ export function AdminFournisseursPage() {
               <thead><tr><th>Fournisseur</th><th>Mode</th><th>Clé</th><th>État</th><th>Actions</th></tr></thead>
               <tbody>
                 {fournisseurs.map((f) => {
-                  const cle = f.secrets.find((s) => s.nature === "cle-api");
+                  const cle = f.secrets.find((s) => s.nature === f.natureCle);
                   const essai = essais[f.id];
                   return (
                     <tr key={f.id} data-fournisseur={f.id}>
@@ -212,12 +212,16 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
   );
 }
 
-function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; online: boolean; onChange: () => Promise<void> }) {
+export function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; online: boolean; onChange: () => Promise<void> }) {
   const [valeur, setValeur] = useState("");
   const [etat, setEtat] = useState<{ ok: boolean; texte: readonly string[] } | null>(null);
   const [sansChiffrement, setSansChiffrement] = useState(false);
   const [envoi, setEnvoi] = useState(false);
-  const cle = fiche.secrets.find((s) => s.nature === "cle-api");
+  const [origine, setOrigine] = useState(false);
+  // Revue de A (P1) : la nature suit le mode de la fiche ; changer de mode ne réutilise jamais la clé de l'autre nature.
+  const nature = fiche.natureCle;
+  const navigateur = nature === "jeton-navigateur";
+  const cle = fiche.secrets.find((s) => s.nature === nature);
   const agir = async (f: () => Promise<void>, ok: string) => {
     setEnvoi(true);
     setEtat(null);
@@ -229,20 +233,33 @@ function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; onli
       if (e instanceof ApiError && e.code === "encryption_unavailable") setSansChiffrement(true);
       else setEtat({ ok: false, texte: messageErreur(e) });
     } finally {
-      // La saisie est oubliée dès l'envoi, réussi ou non : la page ne garde jamais une clé.
+      // La saisie est oubliée dès l'envoi, réussi ou non : la page ne garde jamais une clé ; la confirmation est
+      // redemandée à chaque pose.
       setValeur("");
+      setOrigine(false);
       setEnvoi(false);
     }
   };
   return (
     <section className="panel admin-fournisseurs-cle-panneau" aria-labelledby="admin-fournisseur-cle" data-fournisseur-cle-panneau>
-      <h2 id="admin-fournisseur-cle"><IconeFournisseurs nom="cle" taille={20} />{`Clé d’API : ${fiche.nom}`}</h2>
+      <h2 id="admin-fournisseur-cle"><IconeFournisseurs nom="cle" taille={20} />{navigateur ? `Clé navigateur : ${fiche.nom}` : `Clé serveur : ${fiche.nom}`}</h2>
+      <p className="h7-muted" data-fournisseur-cle-usage>
+        {navigateur
+          ? "Remise au navigateur des comptes GeoData actifs (fond, altimétrie, Parcelle) ; chaque remise est inscrite au journal, sans la valeur."
+          : "Utilisée par le serveur de Fadi pour le relais seulement ; jamais remise au navigateur."}
+      </p>
       <p className="admin-fournisseurs-note"><IconeFournisseurs nom="chiffre" />Chiffrée sur le serveur, jamais réaffichée.</p>
-      {cle?.present && cle.poseLe && <p className="admin-fournisseurs-cle ok" data-fournisseur-cle-posee><IconeFournisseurs nom="valide" />{`Clé posée le ${dateHeure(cle.poseLe).date} à ${dateHeure(cle.poseLe).heure}.`}</p>}
+      {cle?.present && cle.poseLe && (
+        <p className="admin-fournisseurs-cle ok" data-fournisseur-cle-posee><IconeFournisseurs nom="valide" />
+          {navigateur && cle.origineConfirmee
+            ? `Clé posée le ${dateHeure(cle.poseLe).date} à ${dateHeure(cle.poseLe).heure}, origine confirmée.`
+            : `Clé posée le ${dateHeure(cle.poseLe).date} à ${dateHeure(cle.poseLe).heure}.`}
+        </p>
+      )}
       {sansChiffrement && (
         <p role="alert" className="form-error admin-fournisseurs-avis" data-fournisseur-sans-chiffrement><IconeFournisseurs nom="alerte" />Le chiffrement des secrets n’est pas configuré sur ce serveur : aucune clé n’est enregistrée.</p>
       )}
-      <form className="account-form" onSubmit={(e) => { e.preventDefault(); if (valeur) void agir(() => fournisseursCarteApi.poserCle(fiche.id, valeur), "Clé enregistrée."); }}>
+      <form className="account-form" onSubmit={(e) => { e.preventDefault(); if (valeur && (!navigateur || origine)) void agir(() => fournisseursCarteApi.poserCle(fiche.id, nature, valeur, origine), "Clé enregistrée."); }}>
         <label>Nouvelle clé
           <span className="admin-fournisseurs-saisie-cle">
             <input type="password" name="cle" autoComplete="off" spellCheck={false} translate="no" maxLength={2000} value={valeur} placeholder="Saisir la clé pour la remplacer" onChange={(e) => setValeur(e.target.value)} />
@@ -250,11 +267,17 @@ function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; onli
           </span>
           <small className="h7-muted">La valeur saisie n’est ni affichée ni conservée par la page.</small>
         </label>
+        {navigateur && (
+          <div className="admin-fournisseurs-origine" data-fournisseur-cle-origine>
+            <label className="admin-fournisseurs-choix"><input type="checkbox" name="origineRestreinte" checked={origine} onChange={(e) => setOrigine(e.target.checked)} />Je confirme que cette clé est restreinte à l’adresse de Fadi chez le fournisseur.</label>
+            <small className="h7-muted">Exigé : sans cette confirmation, le serveur refuse la clé.</small>
+          </div>
+        )}
         {fiche.type === "maptiler" && <p className="h7-muted">Pour MapTiler, posez une clé restreinte à l’adresse de Fadi, créée dans votre compte MapTiler, jamais la clé principale.</p>}
         {etat && <p role={etat.ok ? "status" : "alert"} className={etat.ok ? "h7-muted" : "form-error"}><Phrases texte={etat.texte} /></p>}
         <div className="admin-trash-actions">
-          <button type="submit" className="button-primary" data-fournisseur-cle-enregistrer disabled={!online || envoi || !valeur || sansChiffrement}><IconeFournisseurs nom="enregistrer-cle" />Enregistrer la clé</button>
-          {cle?.present && <button type="button" className="danger-button" data-fournisseur-cle-retirer disabled={!online || envoi} onClick={() => { if (window.confirm(`Retirer la clé de « ${fiche.nom} » ? Ses fonds disparaissent de GeoData.`)) void agir(() => fournisseursCarteApi.retirerCle(fiche.id), "Clé retirée."); }}><IconeFournisseurs nom="retirer-cle" />Retirer la clé</button>}
+          <button type="submit" className="button-primary" data-fournisseur-cle-enregistrer disabled={!online || envoi || !valeur || sansChiffrement || (navigateur && !origine)}><IconeFournisseurs nom="enregistrer-cle" />Enregistrer la clé</button>
+          {cle?.present && <button type="button" className="danger-button" data-fournisseur-cle-retirer disabled={!online || envoi} onClick={() => { if (window.confirm(`Retirer la clé de « ${fiche.nom} » ? Ses fonds disparaissent de GeoData.`)) void agir(() => fournisseursCarteApi.retirerCle(fiche.id, nature), "Clé retirée."); }}><IconeFournisseurs nom="retirer-cle" />Retirer la clé</button>}
         </div>
         <p className="h7-muted">Chaque pose et chaque retrait sont inscrits au journal d’activité.</p>
       </form>

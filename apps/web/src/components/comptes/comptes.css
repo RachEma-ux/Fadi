@@ -79,6 +79,7 @@
 .admin-fournisseurs-ligne label { display: grid; gap: 4px; }
 .admin-fournisseurs-choix { display: flex !important; align-items: center; gap: 6px; }
 .admin-fournisseurs-choix input { min-height: auto !important; }
+.admin-fournisseurs-origine small { display: block; margin: 4px 0 0 28px; }
 .admin-fournisseurs-style { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 3fr) auto; gap: 6px; align-items: center; }
 .admin-fournisseurs-saisie-cle { position: relative; display: block; }
 .admin-fournisseurs-saisie-cle input { width: 100%; padding-inline-end: 32px; }

@@ -1,16 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** T11-4 : fonds `serveur:*` rendus par /geodata/espace et lus par l'export. */
-const etat = vi.hoisted(() => ({ lignes: [] as Record<string, unknown>[], cles: new Map<string, string>(), illisible: false }));
+// `cles` : secret de la nature du mode (jeton navigateur confirmé pour la clé dérivée) ; `natureForcee` : pour poser
+// l'autre nature, ou un jeton non confirmé (revue de A, P1).
+const etat = vi.hoisted(() => ({ lignes: [] as Record<string, unknown>[], cles: new Map<string, string>(), illisible: false, natureForcee: null as null | { nature: string; origineConfirmee: boolean } }));
 vi.mock("./depot.js", () => ({
-  lireFournisseursCarte: async () => etat.lignes.map((l) => ({ ligne: l, secrets: etat.cles.has(l["id"] as string) ? [{ nature: "cle-api", poseLe: "x" }] : [] })),
+  lireFournisseursCarte: async () => etat.lignes.map((l) => ({ ligne: l, secrets: etat.cles.has(l["id"] as string)
+    ? [etat.natureForcee ?? { nature: l["mode"] === "relais" ? "cle-api" : "jeton-navigateur", origineConfirmee: true }].map((x) => ({ ...x, poseLe: "x" })) : [] })),
   lireFournisseurCarte: async (_ex: unknown, id: string) => {
     const l = etat.lignes.find((x) => x["id"] === id);
     return l ? { ligne: l, secrets: [] } : null;
   },
   ouvrirSecret: async (_ex: unknown, id: string) => { if (etat.illisible) throw new Error("illisible"); return etat.cles.get(id) ?? null; },
+  ouvrirJetonNavigateur: async (_ex: unknown, id: string) => {
+    if (etat.illisible) throw new Error("illisible");
+    return etat.natureForcee && (etat.natureForcee.nature !== "jeton-navigateur" || !etat.natureForcee.origineConfirmee) ? null : etat.cles.get(id) ?? null;
+  },
 }));
-const { fondServeurPourExport, fondsServeur, fournisseursFournis } = await import("./fonds.js");
+const { fondServeurPourExport, fondsServeur, fondsServeurEtRemises, fournisseursFournis } = await import("./fonds.js");
 
 const cond = (relais: boolean, exp = false) => ({ relaisAutorise: relais, exportAutorise: exp, reference: relais ? "r" : null, justification: exp ? "j" : null });
 const maptiler = { id: "maptiler", nom: "MapTiler", type: "maptiler", mode: "cle-derivee", actif: true, attribution: "MapTiler", zoomMax: null, conditions: cond(false),
@@ -19,7 +26,7 @@ const osm = { id: "openstreetmap", nom: "OpenStreetMap", type: "xyz", mode: "rel
   styles: [{ id: "plan", libelle: "Plan", modele: "https://tuiles.example.org/{z}/{x}/{y}.png" }] };
 const ex = {} as never;
 
-beforeEach(() => { etat.lignes = [maptiler, osm]; etat.cles = new Map([["maptiler", "cle derivee"]]); etat.illisible = false; });
+beforeEach(() => { etat.lignes = [maptiler, osm]; etat.cles = new Map([["maptiler", "cle derivee"]]); etat.illisible = false; etat.natureForcee = null; });
 
 describe("fondsServeur", () => {
   it("relais : adresse de Fadi sans clé ; clé dérivée : modèle avec la clé encodée", async () => {
@@ -72,5 +79,19 @@ describe("fournisseursFournis (Paramètres, T11 plan §9)", () => {
     expect((await fournisseursFournis(ex, { relaisPermis: false })).map((x) => x.id)).toEqual(["maptiler"]);
     etat.cles.clear();
     expect((await fournisseursFournis(ex, { relaisPermis: false }))).toEqual([]);
+  });
+});
+
+describe("jeton navigateur (revue de A, P1)", () => {
+  it("la clé dérivée n'utilise jamais la clé serveur, ni un jeton dont l'origine n'est pas confirmée", async () => {
+    etat.natureForcee = { nature: "cle-api", origineConfirmee: false };
+    expect((await fondsServeur(ex, { relaisPermis: false })).map((x) => x.id)).toEqual([]);
+    etat.natureForcee = { nature: "jeton-navigateur", origineConfirmee: false };
+    expect((await fondsServeur(ex, { relaisPermis: false })).map((x) => x.id)).toEqual([]);
+  });
+  it("les remises nomment les fournisseurs dont le jeton est placé dans une adresse, jamais un relais", async () => {
+    const r = await fondsServeurEtRemises(ex, { relaisPermis: true });
+    expect(r.remises).toEqual(["maptiler"]);
+    expect(JSON.stringify(r.remises)).not.toContain("cle derivee");
   });
 });

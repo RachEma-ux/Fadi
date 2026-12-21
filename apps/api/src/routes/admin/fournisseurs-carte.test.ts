@@ -5,14 +5,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * T11-2 : API d'administration des fournisseurs de cartes. Base, journal et fournisseur simulés : on vérifie les
  * refus, la révision, l'écriture seule des secrets et qu'aucune valeur ne ressort (réponse, journal, essai).
+ * Revue de A : hôtes exacts par fournisseur (aucun hôte approuvé hors MapTiler, donc aucun relais saisissable),
+ * jeton navigateur posé seulement avec la confirmation de sa restriction d'origine, essai sur le secret du mode.
  */
 const VALEUR = "valeur-de-recette-t11-2";
 const etat = vi.hoisted(() => ({
   lignes: new Map<string, Record<string, unknown>>(),
-  secrets: new Map<string, string>(),
+  secrets: new Map<string, { id: string; nature: string; valeur: string; origine: boolean }>(), // clé « id/nature »
   audits: [] as unknown[],
   chiffrement: true,
   amont: [] as string[],
+  hotes: [] as string[][],
 }));
 
 vi.mock("../../db/client.js", () => ({ pool: {}, db: { transaction: async (f: (tx: unknown) => unknown) => f({}) } }));
@@ -20,14 +23,15 @@ vi.mock("../../lib/audit.js", () => ({ audit: async (_ex: unknown, e: unknown) =
 vi.mock("../../lib/geodata/fournisseurs.js", () => ({ lireFournisseurs: async () => [{ id: "cartographie", libelle: "C", fournisseurs: [{ id: "openstreetmap", libelle: "OSM", types: [] }] }] }));
 vi.mock("../../lib/fournisseurs-carte/amont.js", async (orig) => ({
   ...(await orig<typeof import("../../lib/fournisseurs-carte/amont.js")>()),
-  lireTuileAmont: async (url: string) => { etat.amont.push(url); return { ok: true, type: "image/png", octets: Buffer.alloc(1) }; },
+  lireTuileAmont: async (url: string, o: { hotes: readonly string[] }) => { etat.amont.push(url); etat.hotes.push([...o.hotes]); return { ok: true, type: "image/png", octets: Buffer.alloc(1) }; },
 }));
 vi.mock("../../lib/fournisseurs-carte/depot.js", async () => {
   const { EncryptionUnavailable } = await import("../../lib/security/secret-box.js");
   const fiche = (id: string) => {
     const l = etat.lignes.get(id);
     if (!l) return null;
-    return { ligne: l, secrets: etat.secrets.has(id) ? [{ nature: "cle-api", poseLe: "2026-12-21T00:00:00.000Z" }] : [] };
+    const s = [...etat.secrets.values()].filter((x) => x.id === id);
+    return { ligne: l, secrets: s.map((x) => ({ nature: x.nature, poseLe: "2026-12-21T00:00:00.000Z", origineConfirmee: x.origine })) };
   };
   return {
     lireFournisseursCarte: async () => [...etat.lignes.keys()].map(fiche),
@@ -43,10 +47,13 @@ vi.mock("../../lib/fournisseurs-carte/depot.js", async () => {
       etat.lignes.set(s.id, { ...l, ...s, revision: revision + 1 });
       return revision + 1;
     },
-    supprimerFournisseurCarte: async (_ex: unknown, id: string) => { etat.secrets.delete(id); return etat.lignes.delete(id); },
-    poserSecret: async (_ex: unknown, id: string, _n: string, v: string) => { if (!etat.chiffrement) throw new EncryptionUnavailable(); etat.secrets.set(id, v); },
-    retirerSecret: async (_ex: unknown, id: string) => etat.secrets.delete(id),
-    ouvrirSecret: async (_ex: unknown, id: string) => etat.secrets.get(id) ?? null,
+    supprimerFournisseurCarte: async (_ex: unknown, id: string) => { for (const k of [...etat.secrets.keys()]) if (k.startsWith(`${id}/`)) etat.secrets.delete(k); return etat.lignes.delete(id); },
+    poserSecret: async (_ex: unknown, id: string, nature: string, valeur: string, _par: string, origine = false) => {
+      if (!etat.chiffrement) throw new EncryptionUnavailable();
+      etat.secrets.set(`${id}/${nature}`, { id, nature, valeur, origine });
+    },
+    retirerSecret: async (_ex: unknown, id: string, nature: string) => etat.secrets.delete(`${id}/${nature}`),
+    ouvrirSecret: async (_ex: unknown, id: string, nature: string) => etat.secrets.get(`${id}/${nature}`)?.valeur ?? null,
   };
 });
 
@@ -67,43 +74,65 @@ const osm = {
   conditions: { relaisAutorise: true, exportAutorise: false, reference: "https://example.org/conditions", justification: null },
 };
 
-beforeEach(() => { etat.lignes.clear(); etat.secrets.clear(); etat.audits.length = 0; etat.amont.length = 0; etat.chiffrement = true; });
+beforeEach(() => { etat.lignes.clear(); etat.secrets.clear(); etat.audits.length = 0; etat.amont.length = 0; etat.hotes.length = 0; etat.chiffrement = true; });
 
 describe("/admin/fournisseurs-carte", () => {
-  it("crée MapTiler en clé dérivée et un fournisseur du catalogue en relais ; refuse le reste", async () => {
+  it("crée MapTiler en clé dérivée ; refuse un relais sans hôte approuvé, un hôte étranger, une clé en clair et le reste", async () => {
     expect((await request(app).post("/admin/fournisseurs-carte").send(maptiler)).status).toBe(201);
-    expect((await request(app).post("/admin/fournisseurs-carte").send(osm)).status).toBe(201);
-    expect((await request(app).post("/admin/fournisseurs-carte").send(osm)).status).toBe(409);
+    expect((await request(app).post("/admin/fournisseurs-carte").send(maptiler)).status).toBe(409);
+    const relaisOsm = await request(app).post("/admin/fournisseurs-carte").send(osm);
+    expect(relaisOsm.status).toBe(400);
+    expect(relaisOsm.body.erreurs.join(" ")).toMatch(/Aucun hôte n'est approuvé/);
+    const etranger = { ...maptiler, id: "maptiler", styles: [{ ...maptiler.styles[0]!, modele: "https://tuiles.example.org/{z}/{x}/{y}.jpg?key={cle}" }] };
+    expect((await request(app).put("/admin/fournisseurs-carte/maptiler").send({ ...etranger, revision: 1 })).body.erreurs.join(" ")).toMatch(/hôte non approuvé/);
+    const enClair = { ...maptiler, styles: [{ ...maptiler.styles[0]!, modele: "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key=VALEUR" }] };
+    expect((await request(app).put("/admin/fournisseurs-carte/maptiler").send({ ...enClair, revision: 1 })).body.erreurs.join(" ")).toMatch(/ne peut valoir que \{cle\}/);
     const relaisMaptiler = await request(app).post("/admin/fournisseurs-carte").send({ ...maptiler, mode: "relais", conditions: osm.conditions });
     expect(relaisMaptiler.status).toBe(400);
     expect((await request(app).post("/admin/fournisseurs-carte").send({ ...osm, id: "hors-catalogue" })).body.erreurs.join(" ")).toMatch(/catalogue GeoData/);
     const liste = await request(app).get("/admin/fournisseurs-carte");
-    expect(liste.body.fournisseurs.map((f: { id: string }) => f.id)).toEqual(["maptiler", "openstreetmap"]);
-    expect(etat.audits).toHaveLength(2);
+    expect(liste.body.fournisseurs.map((f: { id: string }) => f.id)).toEqual(["maptiler"]);
+    expect(etat.audits).toHaveLength(1);
   });
 
   it("remplace à révision attendue (409 si périmée, 400 sans révision, 404 inconnu)", async () => {
-    await request(app).post("/admin/fournisseurs-carte").send(osm);
-    expect((await request(app).put("/admin/fournisseurs-carte/openstreetmap").send({ ...osm, actif: false })).status).toBe(400);
-    const ok = await request(app).put("/admin/fournisseurs-carte/openstreetmap").send({ ...osm, actif: false, revision: 1 });
+    await request(app).post("/admin/fournisseurs-carte").send(maptiler);
+    expect((await request(app).put("/admin/fournisseurs-carte/maptiler").send({ ...maptiler, actif: false })).status).toBe(400);
+    const ok = await request(app).put("/admin/fournisseurs-carte/maptiler").send({ ...maptiler, actif: false, revision: 1 });
     expect(ok.status).toBe(200);
     expect(ok.body.fournisseur).toMatchObject({ actif: false, revision: 2 });
-    expect((await request(app).put("/admin/fournisseurs-carte/openstreetmap").send({ ...osm, revision: 1 })).status).toBe(409);
-    expect((await request(app).put("/admin/fournisseurs-carte/maptiler").send({ ...maptiler, revision: 1 })).status).toBe(404);
+    expect((await request(app).put("/admin/fournisseurs-carte/maptiler").send({ ...maptiler, revision: 1 })).status).toBe(409);
+    await request(app).delete("/admin/fournisseurs-carte/maptiler");
+    expect((await request(app).put("/admin/fournisseurs-carte/maptiler").send({ ...maptiler, revision: 2 })).status).toBe(404);
   });
 
   it("le secret est en écriture seule : il ne ressort ni des réponses, ni du journal, ni du résultat d'essai", async () => {
     await request(app).post("/admin/fournisseurs-carte").send(maptiler);
     expect((await request(app).post("/admin/fournisseurs-carte/maptiler/essai")).body).toEqual({ resultat: "cle-absente" });
+    // Une clé serveur ne rend pas utilisable un fournisseur en clé dérivée, et l'essai ne l'ouvre pas.
     expect((await request(app).put("/admin/fournisseurs-carte/maptiler/secrets/cle-api").send({ valeur: VALEUR })).status).toBe(204);
+    expect((await request(app).get("/admin/fournisseurs-carte")).body.fournisseurs[0]).toMatchObject({ natureCle: "jeton-navigateur", utilisable: false });
+    expect((await request(app).post("/admin/fournisseurs-carte/maptiler/essai")).body).toEqual({ resultat: "cle-absente" });
+    // Le jeton navigateur exige la confirmation de restriction d'origine.
+    for (const sans of [{ valeur: VALEUR }, { valeur: VALEUR, origineRestreinte: "true" }, { valeur: VALEUR, origineRestreinte: false }]) {
+      const r = await request(app).put("/admin/fournisseurs-carte/maptiler/secrets/jeton-navigateur").send(sans);
+      expect(r.status).toBe(400);
+      expect(r.body.erreurs.join(" ")).toMatch(/restreinte à l’adresse de Fadi/);
+    }
+    expect((await request(app).put("/admin/fournisseurs-carte/maptiler/secrets/jeton-navigateur").send({ valeur: VALEUR, origineRestreinte: true })).status).toBe(204);
+    expect(etat.secrets.get("maptiler/jeton-navigateur")).toMatchObject({ nature: "jeton-navigateur", origine: true });
     const liste = await request(app).get("/admin/fournisseurs-carte");
-    expect(liste.body.fournisseurs[0]).toMatchObject({ utilisable: true, secrets: [{ nature: "cle-api", present: true }] });
+    expect(liste.body.fournisseurs[0]).toMatchObject({ utilisable: true, secrets: [{ nature: "cle-api", present: true, origineConfirmee: false }, { nature: "jeton-navigateur", present: true, origineConfirmee: true }] });
     const essai = await request(app).post("/admin/fournisseurs-carte/maptiler/essai");
     expect(essai.body).toEqual({ resultat: "valide" });
     expect(etat.amont[0]).toContain(`key=${VALEUR}`);
+    expect(etat.hotes[0]).toEqual(["api.maptiler.com"]);
+    const audite = (etat.audits as { action: string; metadata: unknown }[]).filter((a) => a.action === "admin.fournisseur_carte.secret_set").map((a) => a.metadata);
+    expect(audite).toEqual([{ nature: "cle-api" }, { nature: "jeton-navigateur", origineConfirmee: true }]);
     expect(JSON.stringify([liste.body, essai.body, etat.audits])).not.toContain(VALEUR);
-    expect((await request(app).delete("/admin/fournisseurs-carte/maptiler/secrets/cle-api")).status).toBe(204);
-    expect((await request(app).delete("/admin/fournisseurs-carte/maptiler/secrets/cle-api")).status).toBe(404);
+    expect((await request(app).delete("/admin/fournisseurs-carte/maptiler/secrets/jeton-navigateur")).status).toBe(204);
+    expect((await request(app).get("/admin/fournisseurs-carte")).body.fournisseurs[0]).toMatchObject({ utilisable: false });
+    expect((await request(app).delete("/admin/fournisseurs-carte/maptiler/secrets/jeton-navigateur")).status).toBe(404);
   });
 
   it("refuse une valeur invalide, une nature inconnue, et répond 409 sans clé de chiffrement (503 serait lu comme un serveur injoignable)", async () => {

@@ -3311,6 +3311,14 @@ root.AtelierExport={build,filename,roads};
   $('satellite-form').addEventListener('submit',async e=>{e.preventDefault();try{await connectSatellite($('api-key').value.trim(),$('remember-key').checked);}catch(error){$('key-message').textContent=error.message;if(!activeTile)setSatelliteStatus('À connecter');}});
   $('remember-key').addEventListener('change',()=>{if(!$('remember-key').checked){try{localStorage.removeItem(KEY_STORAGE);}catch{}}});
   $('disconnect').addEventListener('click',()=>{connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';cleFournie=false;roadsView?.forget();syncRoads();try{localStorage.removeItem(KEY_STORAGE);}catch{}$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='Clé oubliée sur cet appareil.';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');});
+  // Revue de A (P2) : déconnexion du compte (signal de l'application dans cet onglet, ou changement de compte vu dans
+  // le stockage depuis un autre onglet) : la connexion satellite est coupée sans écrire ni effacer de clé, et une
+  // lecture en vol ne se rebranche jamais.
+  let oubliCompte=0;
+  function oublierConnexionCompte(){oubliCompte++;connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';cleFournie=false;roadsView?.forget();syncRoads();$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');}
+  try{if(parent!==window)parent.addEventListener('fadi-oubli-compte',oublierConnexionCompte);}catch{}
+  const compteDe=v=>{try{return JSON.parse(v||'null')?.id??null;}catch{return null;}};
+  window.addEventListener('storage',e=>{if(e.key===null||(e.key==='fadi.lastUser'&&compteDe(e.oldValue)!==compteDe(e.newValue)))oublierConnexionCompte();});
   function registerTools(){
     const context=document.modelContext;if(!context?.registerTool)return;
     const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
@@ -3374,10 +3382,12 @@ root.AtelierExport={build,filename,roads};
     });
     window.ParcoursParcel={capture:captureFile,load:restoreFile,files:fileManager,ready:false};fileManager.init().then(()=>{window.ParcoursParcel.ready=true;parent.postMessage({type:'parcelle:ready'},location.origin);}).catch(e=>{document.getElementById('file-status').textContent='Parcelle : '+e.message;parent.postMessage({type:'parcelle:error',message:e.message},location.origin);});
     let remembered='';try{remembered=localStorage.getItem(KEY_STORAGE)||'';}catch{}
-    // T11-5 : la clé fournie par la plateforme d'abord ; la clé personnelle mémorisée en repli.
-    const connecterMemorisee=()=>{if(remembered&&!activeKey){$('remember-key').checked=true;$('api-key').value=remembered;connectSatellite(remembered,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});}};
-    fetch(CLE_FOURNIE_URL,{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')
-      .then(cle=>cle&&!activeKey?connectSatellite(cle,false,true).catch(()=>{$('key-message').textContent='';}):null).then(()=>{if(!cleFournie)connecterMemorisee();});
+    // T11-5 : la clé fournie par la plateforme d'abord (usage « parcelle » déclaré) ; la clé personnelle mémorisée en repli.
+    // Revue de A (P2) : le repli relit la clé mémorisée au moment même, et rien ne se rebranche après une déconnexion.
+    const oubliDepart=oubliCompte;
+    const connecterMemorisee=()=>{if(oubliDepart!==oubliCompte||activeKey)return;let memorisee='';try{memorisee=localStorage.getItem(KEY_STORAGE)||'';}catch{}if(!memorisee)return;$('remember-key').checked=true;$('api-key').value=memorisee;connectSatellite(memorisee,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});};
+    fetch(CLE_FOURNIE_URL+'?usage=parcelle',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')
+      .then(cle=>cle&&oubliDepart===oubliCompte&&!activeKey?connectSatellite(cle,false,true).catch(()=>{$('key-message').textContent='';}):null).then(()=>{if(!cleFournie)connecterMemorisee();});
   }catch(e){$('validation').classList.add('error');$('validation').textContent=e.message;$('map-empty').hidden=false;$('map-empty').querySelector('strong').textContent='Carte indisponible';$('map-empty').querySelector('span').textContent=e.message;$('export-open').disabled=true;}
 })();
 </script><script type="text/plain" id="third-party-licenses">BSD 2-Clause License

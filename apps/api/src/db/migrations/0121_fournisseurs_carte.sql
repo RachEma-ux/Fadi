@@ -22,16 +22,22 @@ CREATE TABLE fournisseurs_carte (
   modifie_par text CONSTRAINT fournisseurs_carte_modifie_par_fk REFERENCES users (id) ON DELETE SET NULL,
   modifie_le timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT fournisseurs_carte_maptiler_ck CHECK (type <> 'maptiler' OR mode = 'cle-derivee'),
-  CONSTRAINT fournisseurs_carte_relais_ck CHECK (mode <> 'relais' OR (conditions->>'relaisAutorise')::boolean IS TRUE)
+  -- Relais : booléen JSON vrai (jamais une chaîne convertie) et référence des conditions renseignée (revue de A, P3).
+  CONSTRAINT fournisseurs_carte_relais_ck CHECK (mode <> 'relais' OR (conditions->'relaisAutorise' = 'true'::jsonb
+    AND jsonb_typeof(conditions->'reference') = 'string' AND char_length(conditions->>'reference') > 0))
 );
 
 CREATE TABLE fournisseurs_carte_secrets (
   fournisseur_id text NOT NULL CONSTRAINT fournisseurs_carte_secrets_fournisseur_fk REFERENCES fournisseurs_carte (id) ON DELETE CASCADE,
-  nature text NOT NULL CONSTRAINT fournisseurs_carte_secrets_nature_ck CHECK (nature IN ('cle-api')),
+  -- `cle-api` : clé serveur (relais), jamais remise au navigateur ; `jeton-navigateur` : clé restreinte du mode
+  -- `cle-derivee`, seule remise au navigateur, posée avec la confirmation de sa restriction d'origine (revue de A, P1).
+  nature text NOT NULL CONSTRAINT fournisseurs_carte_secrets_nature_ck CHECK (nature IN ('cle-api', 'jeton-navigateur')),
   -- `v2.<kid>.<iv>.<tag>.<chiffré>`, données associées liées à la ligne : un chiffré recopié ailleurs ne s'ouvre pas.
   scelle text NOT NULL CONSTRAINT fournisseurs_carte_secrets_scelle_ck CHECK (scelle LIKE 'v2.%'),
   pose_par text CONSTRAINT fournisseurs_carte_secrets_pose_par_fk REFERENCES users (id) ON DELETE SET NULL,
   pose_le timestamptz NOT NULL DEFAULT now(),
+  origine_confirmee boolean NOT NULL DEFAULT false,
+  CONSTRAINT fournisseurs_carte_secrets_origine_ck CHECK (nature <> 'jeton-navigateur' OR origine_confirmee),
   CONSTRAINT fournisseurs_carte_secrets_pkey PRIMARY KEY (fournisseur_id, nature)
 );
 

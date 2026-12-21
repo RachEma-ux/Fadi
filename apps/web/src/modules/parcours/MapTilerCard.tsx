@@ -158,7 +158,7 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       setStatus("Géolocalisation absente : renseignez le repère ou importez une parcelle géoréférencée.");
       return;
     }
-    const key = await cleMaptiler();
+    const key = await cleMaptiler("fond");
     if (!key) {
       setStatus("Clé MapTiler absente. Utilisez Connexion MapTiler ; aucune image de contexte n’est inventée.");
       return;
@@ -181,7 +181,7 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       setStatus("Géolocalisation à fournir.");
       return;
     }
-    const key = await cleMaptiler();
+    const key = await cleMaptiler("altimetrie");
     if (!key) {
       setStatus("Clé MapTiler absente : connexion requise, aucune altitude inventée.");
       return;
@@ -245,7 +245,7 @@ export function CenterElevationButton({
   const access = useProjectAccess(projectId);
   async function run() {
     if (!center) return;
-    const key = await cleMaptiler();
+    const key = await cleMaptiler("altimetrie");
     if (!key) {
       onStatus("Clé MapTiler absente : connectez-la dans Parcelle 00. Aucune donnée ni altitude inventée.");
       return;

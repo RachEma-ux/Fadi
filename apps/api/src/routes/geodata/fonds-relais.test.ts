@@ -9,16 +9,17 @@ const etat = vi.hoisted(() => ({
   fournisseurs: new Map<string, Record<string, unknown>>(),
   cles: new Map<string, string>(),
   amont: [] as string[],
+  hotes: [] as string[][],
   reponse: { ok: true, type: "image/png", octets: Buffer.from([137, 80, 78, 71]) } as Record<string, unknown>,
 }));
 vi.mock("../../db/client.js", () => ({ pool: {}, db: {} }));
 vi.mock("../../lib/fournisseurs-carte/depot.js", () => ({
   lireFournisseurCarte: async (_ex: unknown, id: string) => (etat.fournisseurs.has(id) ? { ligne: etat.fournisseurs.get(id), secrets: [] } : null),
-  ouvrirSecret: async (_ex: unknown, id: string) => etat.cles.get(id) ?? null,
+  ouvrirCleServeur: async (_ex: unknown, id: string) => etat.cles.get(id) ?? null,
 }));
 vi.mock("../../lib/fournisseurs-carte/amont.js", async (orig) => ({
   ...(await orig<typeof import("../../lib/fournisseurs-carte/amont.js")>()),
-  lireTuileAmont: async (url: string) => { etat.amont.push(url); return etat.reponse; },
+  lireTuileAmont: async (url: string, o: { hotes: readonly string[] }) => { etat.amont.push(url); etat.hotes.push([...o.hotes]); return etat.reponse; },
 }));
 
 const { coordonneesTuile, fondsRelaisRouter } = await import("./fonds-relais.js");
@@ -93,5 +94,16 @@ describe("relais de tuiles", () => {
       expect(r.status, motif).toBe(502);
       expect(JSON.stringify(r.body)).not.toContain(CLE);
     }
+  });
+});
+
+describe("hôtes du fournisseur (revue de A, P2)", () => {
+  it("le relais passe la liste fermée des hôtes du fournisseur (vide hors liste : tout est refusé à l'amont)", async () => {
+    etat.hotes.length = 0;
+    const f = [...etat.fournisseurs.keys()][0];
+    if (!f) return;
+    const style = (etat.fournisseurs.get(f)!["styles"] as { id: string }[])[0]!.id;
+    await request(appAvec(false)).get(`/fonds-relais/${f}/${style}/0/0/0`);
+    expect(etat.hotes.every((h) => Array.isArray(h) && h.length === 0)).toBe(true);
   });
 });

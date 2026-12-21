@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { oublierCleMaptilerFadi } from "./maptiler";
 import { ApiError, accountApi, api, ecouterSessionPerdue, type CurrentUser } from "./api";
 import { localStore } from "./local-store";
 import { QUERY_CACHE_VERSION } from "./query-persister";
 import { conflictsStore } from "./mutations";
 import { oublierBrouillons } from "./com-brouillons";
 import { oublierStockageCompte } from "./purge-stockage-compte";
-import { oublierCleMaptilerFadi } from "./maptiler";
 
 interface AuthState {
   user: CurrentUser | null;
