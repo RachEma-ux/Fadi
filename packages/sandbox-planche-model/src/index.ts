@@ -48,6 +48,7 @@ export * from "./conges-3d.js";
 export * from "./volume-batiment.js";
 export * from "./menuiseries.js";
 export * from "./dalles.js";
+export { creerReleveDallesIfc, type AttestationDalleIfc, type DemandeDalleIfc } from "./qualification-dalles-ifc.js";
 export * from "./calepinage.js";
 export * from "./textures.js";
 export * from "./calage-texture.js";
