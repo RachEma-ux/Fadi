@@ -18,7 +18,7 @@ const zone = { id: "zone-test", revision: 3, nature: "zone", nom: exemple.commun
   provenanceDetail: exemple.sourceBlock, geometrie: { type: "Polygon", coordinates: [anneau] } };
 // alpha : objets dessinés ; beta : raster (aucun pixel) ; gamma : trop d'objets dans la fenêtre.
 const couches = [
-  { coucheId: "alpha", versionId: "alpha-v1", opacite: 0.8, visible: true, filtre: null, style: { mode: "simple", couleur: "#cc7711" } },
+  { coucheId: "alpha", versionId: "alpha-v1", opacite: 0.8, visible: true, filtre: { propriete: "code", operateur: "contient", valeur: "A" }, style: { mode: "simple", couleur: "#cc7711" } },
   { coucheId: "beta", versionId: "beta-v1", opacite: 1, visible: true, filtre: null, style: { mode: "raster" } },
   { coucheId: "gamma", versionId: "gamma-v1", opacite: 1, visible: true, filtre: null, style: { mode: "simple", couleur: "#666699" } },
 ];
@@ -36,7 +36,7 @@ try {
     const page = await navigateur.newPage({ viewport: { width, height: width === 390 ? 844 : 900 } });
     const fr = lang === "fr";
     const erreurs = [], tuiles = [], moteur = [], fonds = [];
-    let refusFond = false;
+    let refusBeta = false, absente = false;
     page.on("pageerror", e => erreurs.push(e.message));
     page.on("request", r => { if (/maplibre/i.test(r.url())) moteur.push(r.url()); });
     await page.route(origine + "sans-webgl", r => r.fulfill({ contentType: "text/html", body:
@@ -49,14 +49,15 @@ try {
       if (chemin.startsWith("tuiles/")) { tuiles.push(chemin); return r.fulfill({ status: 204 }); }
       if (chemin === "diagrammes/fond") {
         fonds.push(Object.fromEntries(url.searchParams));
-        if (refusFond) return r.fulfill({ status: 403, json: { error: "usage_refuse", message: "Usage refusé.", usage: "tuiles", coucheId: "alpha" } });
+        if (absente) return r.fulfill({ status: 404, json: { error: "not_found", message: "Introuvable." } });
         return r.fulfill({ json: { zone: { id: zone.id, revision: zone.revision }, vue: [-8, 33, -7, 34], calques: [
           { coucheId: "alpha", versionId: "alpha-v1", etat: "dessine", objets: [
             { code: "A1", geometrie: { type: "Polygon", coordinates: [anneau] } },
             { code: "A2", geometrie: { type: "Point", coordinates: points[0] } }] },
-          { coucheId: "beta", versionId: "beta-v1", etat: "raster" },
+          refusBeta ? { coucheId: "beta", versionId: "beta-v1", etat: "refuse" } : { coucheId: "beta", versionId: "beta-v1", etat: "raster" },
           { coucheId: "gamma", versionId: "gamma-v1", etat: "volume" }] } });
       }
+      if (chemin === "couches/alpha/codes") return r.fulfill({ json: { codes: ["A1", "A2"] } });
       const k = couches.find(c => chemin === "couches/" + c.coucheId);
       if (!k) return r.fulfill({ status: 404, json: {} });
       return r.fulfill({ json: { id: k.coucheId, titre: titres[k.coucheId], raster: k.coucheId === "beta" ? raster : null, indicateurs: [],
@@ -73,7 +74,9 @@ try {
     await fond.locator('g[data-gd-calque="alpha"] path').first().waitFor();
     // Une seule lecture, des couples couche:version visibles dans l'ordre de la composition.
     assert.equal(fonds.length, 1);
-    assert.deepEqual(fonds[0], { zone: zone.id, revision: "3", couches: "alpha:alpha-v1,beta:beta-v1,gamma:gamma-v1" });
+    // Le filtre du calque part au serveur, qui l'applique avant sa borne d'objets.
+    assert.deepEqual(fonds[0], { zone: zone.id, revision: "3", couches: "alpha:alpha-v1,beta:beta-v1,gamma:gamma-v1",
+      filtres: JSON.stringify([{ coucheId: "alpha", propriete: "code", operateur: "contient", valeur: "A" }]) });
     // Calque dessiné : couleur du style simple, opacité de la composition ; aucun tracé pour le raster ni le volume.
     const alpha = fond.locator('g[data-gd-calque="alpha"]');
     assert.equal(await alpha.getAttribute("opacity"), "0.8");
@@ -102,13 +105,22 @@ try {
       mkdirSync(process.env.OUT, { recursive: true });
       await page.screenshot({ path: `${process.env.OUT}/gde-sans-webgl-${lang}${width}.png` });
     }
-    // Masquer un calque relit le fond sans lui ; un refus du serveur reste un refus déclaré, sans dessin.
+    // Masquer un calque relit le fond sans lui. Un calque refusé par le serveur est déclaré non évalué à sa place et
+    // ne fait pas tomber les autres : le calque dessiné reste, sans alerte.
+    refusBeta = true;
     await d.locator('[data-gd-reglage="carte"]').filter({ hasText: titres.gamma }).getByRole("button", { name: fr ? "Afficher la couche" : "Show layer", exact: true }).click();
     await d.locator("[data-gd-fond-avis]").filter({ hasNotText: fr ? "trop d'objets" : "too many features" }).waitFor();
     assert.equal(fonds.at(-1).couches, "alpha:alpha-v1,beta:beta-v1");
-    refusFond = true;
+    const apresRefus = fr
+      ? ["Rendu simplifié sans WebGL", "Calques dessinés : Parcelles témoin", "Non évalué (lecture refusée) : Altitude témoin"]
+      : ["Simplified rendering without WebGL", "Layers drawn: Parcelles témoin", "Not assessed (read access denied): Altitude témoin"];
+    assert.equal(await d.locator("[data-gd-fond-avis]").textContent(), apresRefus.join(" · "));
+    assert.equal(await fond.locator('g[data-gd-calque="alpha"] path').count(), 1);
+    assert.equal(await d.getByRole("alert").count(), 0);
+    // Une zone introuvable (autre révision, autre espace) fait tomber la lecture entière : référence absente, sans dessin.
+    absente = true;
     await d.locator('[data-gd-reglage="carte"]').filter({ hasText: titres.beta }).getByRole("button", { name: fr ? "Afficher la couche" : "Show layer", exact: true }).click();
-    await d.getByRole("alert").filter({ hasText: fr ? "Lecture refusée" : "Read access denied" }).waitFor();
+    await d.getByRole("alert").filter({ hasText: fr ? "Référence absente" : "Missing reference" }).waitFor();
     assert.equal(await d.locator('svg[data-gd-fond="svg"]').count(), 0);
     // Jamais de moteur cartographique ni de tuile sans WebGL.
     assert.deepEqual(moteur, []);
