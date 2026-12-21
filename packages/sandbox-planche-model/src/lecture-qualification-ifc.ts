@@ -2,7 +2,7 @@
 import { guidIfc } from "./echanges-ifc.js";
 import type { Id } from "./geometrie-libre.js";
 import {
-  type EntiteIfcStep, type FichierStep, enumDe, lireStep, nombreDe, refDe, refsDe, texteDe,
+  type EntiteIfcStep, type FichierStep, candidatGlobalIdStep, dependDeDefinitionRepetee, enumDe, lireStep, nombreDe, refDe, refsDe, texteDe,
 } from "./ifc-step.js";
 
 export interface DemandeQualificationIfc {
@@ -65,7 +65,7 @@ function indexerStep(contenu: string) {
   const parGuid = new Map<string, EntiteIfcStep | null>();
   const contenances = new Map<number, (number | null)[]>();
   for (const entite of fichier.entites.values()) {
-    const guid = texteDe(entite.args[0]);
+    const guid = candidatGlobalIdStep(entite);
     if (guid !== null) parGuid.set(guid, parGuid.has(guid) ? null : entite);
     if (entite.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
     const parent = refDe(entite.args[5]);
@@ -138,7 +138,7 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
   function resoudre(demande: DemandeQualificationIfc): ResolutionIfc {
     const { occurrenceId, globalId, classe, niveau } = demande;
     const niveauId = niveau?.id ?? null;
-    if (step?.fichier.definitionsRepetees) {
+    if (step?.fichier.ambiguites?.globalIds.has(globalId)) {
       return { ok: false, occurrenceId, globalId: null, niveauId, motif: "definition-step-dupliquee" };
     }
     const objet = step?.parGuid.get(globalId);
@@ -151,6 +151,11 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
     const niveauGlobalId = guidIfc(`niveau|${niveau.id}`);
     const etage = step?.parGuid.get(niveauGlobalId);
     const parents = objetConcordant ? step?.contenances.get(objetConcordant.id) : undefined;
+    if (step && (step.fichier.ambiguites?.globalIds.has(niveauGlobalId)
+      || (objetConcordant && step.fichier.ambiguites?.contenances.has(objetConcordant.id))
+      || parents?.some(id => id !== null && step.fichier.definitionsRepetees?.has(id)))) {
+      return { ...etat, ok: false, motif: "definition-step-dupliquee" };
+    }
     if (!step || !objetConcordant || etage?.type !== "IFCBUILDINGSTOREY"
       || parents?.length !== 1 || parents[0] !== etage.id
       || nombreDe(etage.args[9]) !== coordonneeIfcPlanche(niveau.altitude)) {
@@ -188,6 +193,10 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
     if (!resolution.ok) return resolution;
 
     const { identite, fichier, objet, niveauGlobalId } = resolution;
+    if (fichier.definitionsRepetees && (dependDeDefinitionRepetee(fichier, objet.args[5], objet.args[6])
+      || [...fichier.entites.values()].some(e => e.type === "IFCPROJECT" && dependDeDefinitionRepetee(fichier, e.args[8])))) {
+      return { ...identite, ok: false, motif: "definition-step-dupliquee" };
+    }
     metresValides ??= metreDeclare(fichier);
     if (!metresValides) return { ...identite, ok: false, motif: "unite-ifc-non-concordante" };
     if (!corpsDePlanche(fichier, objet)) return { ...identite, ok: false, motif: "corps-ifc-non-concordant" };

@@ -128,3 +128,23 @@ describe.each(SCHEMAS_IFC)("Sections STEP et identité directe en %s", schema =>
     expect(relireCorps).not.toHaveBeenCalled();
   });
 });
+
+it.each(SCHEMAS_IFC)("conserve l’identité directe hors d’un doublon STEP en %s", schema => {
+  const { contenu, produit, demande } = temoinProduit(schema);
+  const n = Math.max(...lireStep(contenu).entites.keys()) + 1;
+  const ajout = `#${n}=IFCCARTESIANPOINT((0.,0.,0.));\n`;
+  const modifie = modifierProduit(contenu, produit, ligne => ajout + ajout + ligne);
+  expect(creerLecteurQualificationIfc(modifie, lireIfcStructure).lireIdentite(demande)).toMatchObject({ ok: true });
+});
+
+it.each(SCHEMAS_IFC)("refuse la contenance répétée du produit en %s", schema => {
+  const { contenu, demande } = temoinProduit(schema);
+  const double = remplacer(contenu, /^#\d+=IFCRELCONTAINEDINSPATIALSTRUCTURE.*;$/m,
+    ligne => ligne + "\n" + ligne.replace("=", "/* note */="));
+  const n = Math.max(...lireStep(contenu).entites.keys()) + 1;
+  const autre = `#${n}=IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("hors-preuve")}',$,$,$,(#${n + 1}),#${n + 2});\n`;
+  const horsPreuve = remplacer(contenu, /^DATA;$/m, ligne => ligne + "\n" + autre + autre);
+  expect(creerLecteurQualificationIfc(horsPreuve, lireIfcStructure).lireIdentite(demande)).toMatchObject({ ok: true });
+  const lecteur = creerLecteurQualificationIfc(double, lireIfcStructure);
+  expect(lecteur.lireIdentite(demande)).toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
+});
