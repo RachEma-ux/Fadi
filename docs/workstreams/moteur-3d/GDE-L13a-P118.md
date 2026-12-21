@@ -46,7 +46,7 @@ API réelle, base jetable, `GEODATA_AMORCAGE=1`, `DATABASE_URL` (lecture SQL de 
   appartiennent au maître d'ouvrage et à la Release.
 - Seul `echec` fait échouer la recette. Les états `non-integre` et `a-completer` ne sont jamais comptés comme vérifiés.
 - Les mesures de L13 (appels de dessin, `window.fadiMesures3D`, mémoire, temps de trame) restent à `null`, avec la mention
-  « non mesurées (L13, avec Dot) ».
+  « non mesurées (L13) ».
 
 ## Contrôles
 
