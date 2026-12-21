@@ -120,6 +120,8 @@ try {
     assert.equal(await d.locator("[data-gd-export-diagramme]").count(), 0);
     await btn("Enregistrer le brouillon","Save draft").click();
     await d.getByText(t("Brouillon enregistré","Draft saved"),{exact:true}).waitFor();
+    // La révision enregistrée arrive avec la relecture qui suit l'avis : attendre l'état observable du bouton.
+    await d.locator("[data-gd-exporter-diagramme]:not([disabled])").waitFor({timeout:10_000});
     assert.equal(await exporter.isDisabled(), false);
 
     // Alt+N ouvre le panneau à la place de la colonne Couches ; verdict SVG du diagramme entier.
