@@ -15,7 +15,7 @@
  *     node apps/web/e2e/gde-p118.mjs
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -34,6 +34,12 @@ if (process.env.FADI_RECETTE_JETABLE !== "oui" || process.env.GEODATA_AMORCAGE !
 }
 mkdirSync(OUT, { recursive: true });
 const sha = (octets) => createHash("sha256").update(octets).digest("hex");
+/** Empreinte que porte la version publiée d'une fiche (copie de `empreinteAttendue`, empreinte-fiche.ts). */
+const empreinteVersion = (fiche) => {
+  const v = fiche.version, f = v.empreinte.toLowerCase(), a = v.annexes;
+  const suite = [a?.douars, a?.concepts, a?.tableau, a?.prixPublies].filter(Boolean).map((x) => `:${x.empreinte.toLowerCase()}`).join("");
+  return v.tableau ? sha(`${f}:${v.tableau.empreinte.toLowerCase()}${suite}`) : f;
+};
 const lire = (chemin) => readFileSync(join(RACINE, chemin));
 const npmApi = (script, args) => execFileSync("npm", ["run", "-s", script, "--workspace=@fadi/api", "--", ...args], { cwd: RACINE, env: process.env, encoding: "utf8" });
 const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RACINE, encoding: "utf8" }).trim();
@@ -41,7 +47,7 @@ const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RACINE, encoding:
 // ── Rapport ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 const rapport = {
   format: "fadi-gde-p118-rapport/1", base, debut: new Date().toISOString(), lots: [],
-  mesures: { appelsDessin: null, fadiMesures3D: null, memoire: null, tempsTrame: null, note: "non mesurées (L13, avec Dot)" },
+  mesures: { appelsDessin: null, fadiMesures3D: null, memoire: null, tempsTrame: null, note: "non mesurées (L13)" },
 };
 const consigner = (lot, etat, preuves = {}) => {
   rapport.lots.push({ lot, etat, preuves, accepte: null, deploye: null });
@@ -102,7 +108,7 @@ try {
 
   // ── Amorçage : compte de recette, rôles, import des fiches qualifiées (empreinte contrôlée par la chaîne) ──
   const courriel = `gde-p118-${Date.now().toString(36)}@example.test`;
-  await inscrireDansLaPage(page, courriel, "gde-p118-recette-123", BASE);
+  await inscrireDansLaPage(page, courriel, randomBytes(18).toString("hex"), BASE);
   await page.waitForURL(/\/(accueil|projets)/);
   for (const role of ["gestionnaire-donnees", "responsable-publication"]) npmApi("geodata:role", ["--email", courriel, "--role", role]);
   for (const c of jeu.calques) {
@@ -129,8 +135,11 @@ try {
   for (const c of jeu.calques) {
     const titre = fiches.get(c.fiche).couche?.titre ?? fiches.get(c.fiche).titre;
     const { couches: trouvees } = await ok("GET", "catalogue?q=" + encodeURIComponent(titre.slice(0, 60)));
-    const k = trouvees.find((x) => x.version.empreinte === c.empreinte);
-    assert.ok(k, `${c.fiche} : aucune couche publiée avec l'empreinte ${c.empreinte}`);
+    // Empreinte de la version : celle du fichier, ou, avec un tableau de valeurs et des annexes, la suite composée par la
+    // chaîne d'import (même calcul que `empreinteAttendue`, apps/api/src/lib/geodata/empreinte-fiche.ts).
+    const attendue = empreinteVersion(fiches.get(c.fiche));
+    const k = trouvees.find((x) => x.version.empreinte === attendue);
+    assert.ok(k, `${c.fiche} : aucune couche publiée avec l'empreinte ${attendue}`);
     couches.set(c.fiche, { coucheId: k.id, versionId: k.version.id, empreinte: k.version.empreinte, titre: k.titre,
       attribution: k.version.attribution, raster: k.typeGeometrie === "raster",
       preuve: { crs: k.version.crsSource, empreinte: k.version.empreinte, qualification: k.version.qualification?.etat } });
