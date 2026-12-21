@@ -4,6 +4,7 @@ const refus: Record<RefusAxonometrie, string> = {
   "definition-invalide": "La définition du diagramme est invalide.",
   "lecture-indisponible": "La lecture du diagramme est indisponible.",
   "preuve-incoherente": "La preuve de lecture du diagramme est incohérente.",
+  "surface-absente": "Aucun triangle de surface non nulle.",
   "geometrie-indisponible": "La géométrie 3D qualifiée est indisponible.",
   "repere-incompatible": "Le repère de la géométrie 3D est incompatible.",
 };

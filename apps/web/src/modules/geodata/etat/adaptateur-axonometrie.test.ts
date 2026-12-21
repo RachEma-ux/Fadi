@@ -99,6 +99,8 @@ describe("GDE-L06 · préparation de l’axonométrie", () => {
       [{ elevation: { mode: "vertical", reference: { ...vertical, version: "v2" } } }, "repere-incompatible"],
       [{ empreinteSource: empreinte("autre empreinte") }, "preuve-incoherente"],
       [{ versionId: "v2" }, "preuve-incoherente"],
+      [{ objets: [{ ...objet, triangles: [0, 0, 0] }] }, "surface-absente"],
+      [{ objets: [{ ...objet, positions: [0, 0, 0, 1, 1, 1, 2, 2, 2] }] }, "surface-absente"],
       [{ objets: [{ ...objet, triangles: [1, 2, 3] }] }, "geometrie-indisponible"],
       [{ objets: [{ ...objet, positions: [Infinity, ...objet.positions.slice(1)] }] }, "geometrie-indisponible"],
     ];
@@ -167,4 +169,33 @@ describe("GDE-L06 · préparation de l’axonométrie", () => {
     const couches = geometries.couches.map(c => ({ ...c, artefact: { resultat, contenu: resultat.artefacts[0]! } }));
     expect(preparerAxonometrie(definition, courant, { ...geometries, couches })).toMatchObject({ etat: "disponible" });
   });
+});
+
+it("refuse aussi les axes permutés quand toutes les attestations concordent", () => {
+  const { definition, contexte, geometries } = structuredCloneSansFonction();
+  for (const source of definition.sources) Object.assign(source.spatial.repereLocal, { axes: ["nord", "est", "haut"] });
+  for (const couche of geometries.couches) Object.assign(couche.repere, { axes: ["nord", "est", "haut"] });
+  expect(preparerAxonometrie(definition, contexte, geometries)).toMatchObject({ motif: "repere-incompatible" });
+});
+function structuredCloneSansFonction() {
+  const { definition, contexte, geometries } = temoin();
+  const { empreinteEntrees, ...reste } = contexte;
+  const lu = structuredClone({ definition, reste, geometries });
+  return { ...lu, contexte: { ...lu.reste, empreinteEntrees } };
+}
+it("écarte les sommets isolés et réindexe les triangles conservés", () => {
+  const { definition, contexte, geometries } = temoin();
+  const premier = geometries.couches[0]!, objet = premier.objets[0]!;
+  const lu = preparerAxonometrie(definition, contexte, {
+    ...geometries, couches: [
+      { ...premier, objets: [{ ...objet, positions: [1e9, 1e9, 1e9, ...objet.positions], triangles: [0, 0, 0, 1, 2, 3] }] },
+      geometries.couches[1]!,
+    ]
+  });
+  expect(lu.etat).toBe("disponible");
+  if (lu.etat === "disponible") {
+    const m = lu.calques[0]!.objets[0]!;
+    expect(Array.from(m.positions)).toEqual(objet.positions);
+    expect(Array.from(m.indices)).toEqual([0, 1, 2]);
+  }
 });

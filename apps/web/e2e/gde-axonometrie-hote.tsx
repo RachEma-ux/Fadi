@@ -18,13 +18,15 @@ if (document.documentElement.lang === "en") demarrerTraductionDom(new Traducteur
 
 const { zones: [zone] } = await api.zones();
 if (!zone) throw new Error("Zone synthétique absente.");
-const coucheId = "triangle-synthetique";
+const ordre = new URLSearchParams(location.search).get("ordre") === "BA" ? ["B", "A"] : ["A", "B"];
+const ids = ordre.map(n => "triangle-synthetique-" + n);
+const coucheId = ids[0]!;
 const couche = await api.couche(coucheId);
 const versionId = couche.version.id;
 const couleur = "#1a6b70";
 const composition = {
   ...COMPOSITION_INITIALE, camera: { lon: 0, lat: 0, zoom: 13, cap: 0 },
-  couches: [{ coucheId, versionId, filtre: null, visible: true, opacite: 1, style: { mode: "simple", couleur } as const }],
+  couches: ids.map(coucheId => ({ coucheId, versionId, filtre: null, visible: true, opacite: 1, style: { mode: "simple", couleur: coucheId.endsWith("B") ? "#703b1a" : couleur } as const })),
 };
 const sha256 = async (texte: string) => {
   const octets = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte)));
@@ -46,7 +48,7 @@ const definition: DefinitionDiagramme = {
     zone: { zoneId: zone.id, revision: zone.revision, crsSource: "OGC:CRS84" },
     composition: { carteId: "composition-synthetique", revision: 1 }, methode: { id: "temoin", version: "v1" },
   },
-  sources: [source], disponibilite: { etat: "disponible" }, decoupage: { mode: "aucun" }, resultats: [],
+  sources: ids.map(coucheId => ({ ...source, coucheId })), disponibilite: { etat: "disponible" }, decoupage: { mode: "aucun" }, resultats: [],
   presentation: {
     carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
   },
@@ -59,16 +61,16 @@ const contexte: ContexteDiagramme = {
   portee, usage: "consultation",
   verdict: { reference: referenceVerdict, portee, usage: "consultation", diagrammeId: definition.id, revision: definition.revision },
   demande: definition.demande, gabarit: definition.gabarit, composition, resultats: [],
-  couches: [{ coucheId, versionId, source, droits: couche.version.droits,
-    licence: couche.version.licence, attribution: couche.version.attribution }],
+  couches: definition.sources.map(source => ({ coucheId: source.coucheId, versionId, source, droits: couche.version.droits,
+    licence: couche.version.licence, attribution: couche.version.attribution })),
   empreinteEntrees: entree => entree === canonique ? empreinte : "",
 };
 const lecture: LectureAxonometrie = {
   definition, contexte,
-  geometries: { referenceVerdict, couches: [{
-    coucheId, versionId, empreinteSource: source.empreinte, repere, elevation: { mode: "vertical", reference: vertical },
-    objets: [{ id: "objet-synthetique", couleur, positions: [-4, -4, 2, 4, -4, 2, 0, 4, 2], triangles: [0, 1, 2] }],
-  }] },
+  geometries: { referenceVerdict, couches: ids.map(coucheId => ({
+    coucheId, versionId, empreinteSource: source.empreinte, repere, elevation: { mode: "vertical" as const, reference: vertical },
+    objets: [{ id: "objet-" + coucheId.slice(-1), couleur, positions: [-4, -4, 2, 4, -4, 2, 0, 4, 2, 1e9, 1e9, 1e9], triangles: [0, 1, 2] }],
+  })) },
 };
 
 function Temoin() {

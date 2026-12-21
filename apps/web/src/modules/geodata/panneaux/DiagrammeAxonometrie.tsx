@@ -95,9 +95,13 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     lecteur.camera.updateMatrixWorld();
     monde.updateMatrixWorld();
     raycast.setFromCamera(coord, lecteur.parallele);
-    const impacts = raycast.intersectObjects([...tables.keys()]).map(impact => ({
-      table: tables.get(impact.object)!, triangle: impact.faceIndex ?? null, distance: impact.distance,
-    }));
+    // designer trie ensuite par distance de façon stable. En cas d'égalité
+    // conserver le rang de dessin le plus haut parmi les objets visibles.
+    const impacts = raycast.intersectObjects([...tables.keys()])
+      .sort((a, b) => a.distance - b.distance || b.object.renderOrder - a.object.renderOrder)
+      .map(impact => ({
+        table: tables.get(impact.object)!, triangle: impact.faceIndex ?? null, distance: impact.distance,
+      }));
     selectionner(designer(impacts, id => objets.has(id))?.id ?? null);
   }
   function detruire() {

@@ -62,7 +62,7 @@ export interface CalqueAxonometrie {
 }
 
 export type RefusAxonometrie = "definition-invalide" | "lecture-indisponible" | "preuve-incoherente"
-  | "geometrie-indisponible" | "repere-incompatible";
+  | "geometrie-indisponible" | "surface-absente" | "repere-incompatible";
 
 export type VueAxonometrie =
   | { readonly etat: "indisponible"; readonly motif: RefusAxonometrie; readonly actualisationVolontaire: boolean }
@@ -88,7 +88,7 @@ export function cleObjetDiagramme(coucheId: string, versionId: string, id: strin
   return JSON.stringify([coucheId, versionId, id]);
 }
 
-function maillage(objet: ObjetGeometriqueDiagramme, couche: GeometrieCoucheDiagramme, style: CoucheComposee): ObjetAxonometrie | null {
+function maillage(objet: ObjetGeometriqueDiagramme, couche: GeometrieCoucheDiagramme, style: CoucheComposee): ObjetAxonometrie | "surface-absente" | null {
   const { id, positions, triangles } = objet;
   const couleur = style.style.mode === "simple" ? style.style.couleur : objet.couleur;
   const dimensions = couche.elevation.mode === "vertical" ? 3 : 2;
@@ -106,9 +106,29 @@ function maillage(objet: ObjetGeometriqueDiagramme, couche: GeometrieCoucheDiagr
     xyz[i * 3 + 2] = z;
   }
   for (const i of triangles) if (!Number.isInteger(i) || i < 0 || i >= sommets) return null;
+  // Reconstituer uniquement les faces surfaciques. La boîte Three et
+  // l'origine locale ne doivent jamais inclure les sommets orphelins.
+  const remap = new Map<number, number>();
+  const points: number[] = [], indices: number[] = [];
+  for (let f = 0; f < triangles.length; f += 3) {
+    const a = triangles[f]! * 3, b = triangles[f + 1]! * 3, c = triangles[f + 2]! * 3;
+    const ux = xyz[b]! - xyz[a]!, uy = xyz[b + 1]! - xyz[a + 1]!, uz = xyz[b + 2]! - xyz[a + 2]!;
+    const vx = xyz[c]! - xyz[a]!, vy = xyz[c + 1]! - xyz[a + 1]!, vz = xyz[c + 2]! - xyz[a + 2]!;
+    const doubleAire = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    if (!Number.isFinite(doubleAire)) return null;
+    if (doubleAire === 0) continue;
+    for (const i of [a, b, c]) {
+      if (!remap.has(i)) {
+        remap.set(i, points.length / 3);
+        points.push(xyz[i]!, xyz[i + 1]!, xyz[i + 2]!);
+      }
+      indices.push(remap.get(i)!);
+    }
+  }
+  if (!indices.length) return "surface-absente";
   return {
     objetId: cleObjetDiagramme(couche.coucheId, couche.versionId, id), coucheId: couche.coucheId,
-    versionId: couche.versionId, sourceObjetId: id, positions: xyz, indices: Uint32Array.from(triangles), couleur,
+    versionId: couche.versionId, sourceObjetId: id, positions: Float64Array.from(points), indices: Uint32Array.from(indices), couleur,
     opacite: style.opacite,
   };
 }
@@ -150,7 +170,7 @@ export function preparerAxonometrie(valeur: unknown, contexte: ContexteDiagramme
     if (couche.versionId !== source.versionId || couche.empreinteSource !== source.empreinte
       || !artefactAutorise(definition, couche.artefact)) return refuser("preuve-incoherente");
     const attendu = source.spatial.repereLocal;
-    if (!("transformation" in attendu) || !memeRepere(attendu, couche.repere)
+    if (!("transformation" in attendu) || canonique(attendu.axes) !== canonique(["est", "nord", "haut"]) || !memeRepere(attendu, couche.repere)
       || !memeVersion(attendu.transformation, couche.repere.transformation)
       || (repere && !memeRepere(repere, couche.repere))) return refuser("repere-incompatible");
     repere ??= attendu;
@@ -166,6 +186,7 @@ export function preparerAxonometrie(valeur: unknown, contexte: ContexteDiagramme
       if (!objet.id.trim() || ids.has(objet.id)) return refuser("preuve-incoherente");
       ids.add(objet.id);
       const maillageObjet = maillage(objet, couche, style);
+      if (maillageObjet === "surface-absente") return refuser(maillageObjet);
       if (!maillageObjet) return refuser("geometrie-indisponible");
       objets.push(maillageObjet);
     }

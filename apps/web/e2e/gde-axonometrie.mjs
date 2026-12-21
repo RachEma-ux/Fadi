@@ -5,11 +5,15 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
+function anneau(r) {
+  const origine = [-r, -r];
+  return [origine, [r, -r], [r, r], [-r, r], origine];
+}
 const zone = {
   id: "zone-synthetique", nature: "zone", revision: 1, nom: "Zone synthétique", provenance: "Témoin synthétique",
   texte: "", geometrieReparee: false, aireM2: null, avertissement: "", creeLe: "2026-12-20T00:00:00Z",
   geometrie: {
-    type: "Polygon", coordinates: [[[-0.01, -0.01], [0.01, -0.01], [0.01, 0.01], [-0.01, 0.01], [-0.01, -0.01]]],
+    type: "Polygon", coordinates: [anneau(0.01)],
   },
 };
 const couche = {
@@ -37,7 +41,7 @@ try {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
-  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const cas of ["rendu", "sans-webgl2"]) {
+  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const cas of ["AB", "BA", "sans-webgl2"]) {
     const page = await navigateur.newPage({ viewport: { width: largeur, height: 900 }, hasTouch: largeur === 390 });
     try {
       const fr = langue === "fr";
@@ -57,27 +61,34 @@ try {
           return ouvrir.call(this, type, ...options);
         };
         WebGL2RenderingContext.prototype.drawElements = function (...args) {
-          if (this.canvas.classList.contains("gd-diagramme-canevas")) window.temoinAxonometrie.dessins++;
-          return dessiner.apply(this, args);
+          dessiner.apply(this, args);
+          if (!this.canvas.classList.contains("gd-diagramme-canevas")) return;
+          const temoin = window.temoinAxonometrie;
+          if (++temoin.dessins === 2) {
+            const pixel = new Uint8Array(4);
+            this.readPixels(this.drawingBufferWidth >> 1, this.drawingBufferHeight >> 1,
+              1, 1, this.RGBA, this.UNSIGNED_BYTE, pixel);
+            temoin.centre = Array.from(pixel);
+          }
         };
         WebGL2RenderingContext.prototype.deleteBuffer = function (tampon) {
           if (tampon && this.canvas.classList.contains("gd-diagramme-canevas")) window.temoinAxonometrie.tamponsLiberes++;
           return supprimerTampon.call(this, tampon);
         };
       }, cas === "sans-webgl2");
-      await page.route(origine + "gde-axonometrie", r => r.fulfill({
+      await page.route(origine + "gde-axonometrie*", r => r.fulfill({
         contentType: "text/html",
         body: `<!doctype html><html lang="${langue}"><meta name="viewport" content="width=device-width,initial-scale=1"><body><script type="module" src="/e2e/gde-axonometrie-hote.tsx"></script></body></html>`,
       }));
       await page.route("**/geodata/api/**", r => {
         const p = new URL(r.request().url()).pathname.slice("/geodata/api/".length);
         if (p === "zones") return r.fulfill({ json: { zones: [zone] } });
-        if (p === "couches/" + couche.id) return r.fulfill({ json: couche });
+        if (p.startsWith("couches/" + couche.id + "-")) return r.fulfill({ json: { ...couche, id: p.slice("couches/".length) } });
         if (p.startsWith("tuiles/")) return r.fulfill({ contentType: "application/x-protobuf", body: Buffer.alloc(0) });
         return r.fulfill({ status: 404, json: {} });
       });
 
-      await page.goto(origine + "gde-axonometrie");
+      await page.goto(origine + "gde-axonometrie?ordre=" + cas);
       await page.locator("[data-gd-synthetique]").waitFor();
       await page.locator("[data-gd-diagramme]").click();
       const dialogue = page.getByRole("dialog");
@@ -98,22 +109,25 @@ try {
       } else {
         const canvas = dialogue.locator("canvas.gd-diagramme-canevas");
         await canvas.waitFor();
-        await page.waitForFunction(() => window.temoinAxonometrie.dessins > 0);
+        await page.waitForFunction(() => window.temoinAxonometrie.centre);
+        const [rouge, , bleu] = await page.evaluate(() => window.temoinAxonometrie.centre);
+        assert(cas === "BA" ? bleu > rouge : rouge > bleu, "couleur du calque supérieur au centre");
         assert.equal(demandes.some(module3D), true);
         const taille = await canvas.boundingBox();
         assert(taille && taille.width > 0 && taille.height > 0);
+        const attendu = cas === "BA" ? "objet-A" : "objet-B";
         const selection = dialogue.locator("[data-gd-objet-selectionne]");
         if (largeur === 390) assert((await axonometrie.boundingBox()).height >= 44);
         if (largeur === 390) {
+          await canvas.tap({ position: { x: taille.width / 2, y: taille.height / 2 } });
+          await selection.filter({ hasText: attendu }).waitFor();
           const auCentre = dialogue.getByRole("button", { name: fr ? "Sélectionner au centre" : "Select at center" });
           await auCentre.focus();
           await page.keyboard.press("Enter");
-          await selection.filter({ hasText: "objet-synthetique" }).waitFor();
-          await canvas.tap({ position: { x: taille.width / 2, y: taille.height / 2 } });
         } else {
           await canvas.click({ position: { x: taille.width / 2, y: taille.height / 2 } });
         }
-        await selection.filter({ hasText: "objet-synthetique" }).waitFor();
+        await selection.filter({ hasText: attendu }).waitFor();
         const initial = await page.evaluate(() => window.temoinAxonometrie.dessins);
         await dialogue.getByRole("button", { name: fr ? "Pivoter à gauche" : "Turn left", exact: true }).click();
         await dialogue.getByRole("button", { name: fr ? "Zoom avant" : "Zoom in", exact: true }).click();
@@ -124,7 +138,7 @@ try {
         await canvas.waitFor({ state: "detached" });
         await page.waitForFunction(n => window.temoinAxonometrie.tamponsLiberes > n, avantFermeture);
         assert.equal(await plan.innerHTML(), svg);
-        await selection.filter({ hasText: "objet-synthetique" }).waitFor();
+        await selection.filter({ hasText: attendu }).waitFor();
         await axonometrie.click();
         await canvas.waitFor();
         await canvas.evaluate(el => {
