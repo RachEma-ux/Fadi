@@ -18805,5 +18805,12 @@
 "Non accessible": "Not accessible",
 "Méthode de calcul": "Calculation method",
 "Remplacer cette valeur": "Replace this value",
-"Une source de ce rapport n’est plus disponible : le rapport n’est plus servi et ne peut plus être transmis.": "A source of this report is no longer available: the report is no longer served and can no longer be transmitted."
+"Une source de ce rapport n’est plus disponible : le rapport n’est plus servi et ne peut plus être transmis.": "A source of this report is no longer available: the report is no longer served and can no longer be transmitted.",
+"Une source du rapport n’est plus disponible : son contenu n’est plus servi.": "A source of the report is no longer available: its content is no longer served.",
+"Forfait calculé": "Calculated lump sum",
+"Quantité calculée × prix calculé": "Calculated quantity × calculated price",
+"Quantité calculée × prix déclaré": "Calculated quantity × declared price",
+"Quantité calculée × prix observé": "Calculated quantity × observed price",
+"Quantité observée × prix calculé": "Observed quantity × calculated price",
+"Quantité ressaisie × prix calculé": "Re-entered quantity × calculated price"
 }
