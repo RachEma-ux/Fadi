@@ -709,6 +709,12 @@ function escaliersV2Ecrits(m: Modele): Id[] {
   return Object.values(m.annotations?.escaliersV2 ?? {}).map((x) => x.occurrence).filter((id) => m.racine.occurrences[id] && !m.racine.occurrences[id]!.ifc);
 }
 
+function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersSansVolees: number; escaliersDecomposables: number } {
+  const lies = new Set(Object.values(m.annotations?.escaliersV2 ?? {}).filter((x) => x.liaison).map((x) => x.occurrence));
+  const sans = escaliersV2Ecrits(m).filter((id) => ecrits.has(id));
+  return { escaliersSansVolees: sans.length, escaliersDecomposables: sans.filter((id) => lies.has(id)).length };
+}
+
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   const archi = new Map<Id, OrigineClasseIfc>();
   for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
@@ -1426,6 +1432,9 @@ export function classesAExporter(m: Modele): {
   readonly classifications: { readonly tables: number; readonly objets: number };
   /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (seul l'export dédié les décompose). */
   readonly escaliersSansVolees: number;
+  /** Parmi eux, ceux dont les volées et paliers sont déclarés (liaison native) : seuls ceux-là ont une décomposition dans
+   * l'export dédié ; les autres (formes radiales notamment) y restent non évalués. */
+  readonly escaliersDecomposables: number;
 } {
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
@@ -1447,7 +1456,7 @@ export function classesAExporter(m: Modele): {
   const rp = releveProprietesIfc(m, porteurs);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));
   return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, classifications: releveClassifications(m, porteurs.map((p) => p.id)),
-    escaliersSansVolees: escaliersV2Ecrits(m).filter((id) => ecrits.has(id)).length };
+    ...escaliersV2SansVolees(m, ecrits) };
 }
 
 /** (F16, lot 4) Tables écrites et objets portant au moins un code, parmi les objets écrits. */

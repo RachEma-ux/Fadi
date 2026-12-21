@@ -169,4 +169,15 @@ describe.each(["IFC2X3","IFC4"] as const)("Export général d'un escalier natif 
     expect(classesAExporter(a.modele).classes.IfcStair).toBe(1);
     expect(classesAExporter(m).escaliersSansVolees).toBe(0);
   });
+
+  it("ne compte comme décomposables que les escaliers dont les volées sont déclarées (revue F2, P3 IFC)", () => {
+    const { m, pose } = jeu();
+    const declare = ok(poserObjetEscalierV2(m,p,pose,2,undefined,declaration));
+    expect(classesAExporter(declare.modele)).toMatchObject({ escaliersSansVolees: 1, escaliersDecomposables: 1 });
+    // Sans déclaration de volées, l'export dédié renvoie non-evaluee : le compteur ne promet pas sa décomposition.
+    const sansDeclaration = ok(poserObjetEscalierV2(m,p,pose,2));
+    expect(classesAExporter(sansDeclaration.modele)).toMatchObject({ escaliersSansVolees: 1, escaliersDecomposables: 0 });
+    expect(exporterEscalierIfcDecompose(sansDeclaration.modele,sansDeclaration.occurrence,{ ...options, schema }).ok).toBe(false);
+    expect(exporterEscalierIfcDecompose(declare.modele,declare.occurrence,{ ...options, schema }).ok).toBe(true);
+  });
 });

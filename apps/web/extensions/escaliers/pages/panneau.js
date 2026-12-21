@@ -255,10 +255,12 @@
   };
   // Une notification ou le résultat de la simulation ne doit pas déplacer
   // la cible entre l’appui et le clic, ni reconstruire le formulaire de pose.
-  var pointeur = null, poseFormeEnCours = false;
+  var pointeur = null, clavier = false, poseFormeEnCours = false;
   var etatDiffere = null, simulationDifferee = false;
+  // Boutons d’action protégés pendant un geste, à la souris comme au clavier (Tab puis Entrée ou Espace).
+  var ZONES_ACTIONS = "#onglets button, #actions-etudes-natives button, #barre button, #apercu-natif button, #vues-simulation button";
   var renduSuspendu = function () {
-    return pointeur !== null || poseEtudeEnCours || poseFormeEnCours;
+    return pointeur !== null || clavier || poseEtudeEnCours || poseFormeEnCours;
   };
   var reprendreRendu = function () {
     if (renduSuspendu()) return;
@@ -269,10 +271,44 @@
     else if (simulation && dernier && dernier.onglet === onglet) dessinerSimulation(dernier);
   };
   document.addEventListener("pointerdown", function (ev) {
-    if (ev.isPrimary && ev.button === 0 && ev.target.closest("#onglets button, #actions-etudes-natives button, #barre button")) {
+    var cible = ev.target.closest && ev.target.closest(ZONES_ACTIONS);
+    if (!cible) derniereCible = null;
+    if (ev.isPrimary && ev.button === 0 && cible) {
       pointeur = ev.pointerId;
     }
   }, true);
+  // Clavier : Entrée active au keydown, Espace au keyup. Entre les deux, aucune notification ne reconstruit le bouton.
+  document.addEventListener("keydown", function (ev) {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.closest && ev.target.closest(ZONES_ACTIONS)) clavier = true;
+  }, true);
+  var finirTouche = function () {
+    if (!clavier) return;
+    clavier = false;
+    requestAnimationFrame(reprendreRendu);
+  };
+  document.addEventListener("keyup", function (ev) { if (ev.key === "Enter" || ev.key === " ") requestAnimationFrame(finirTouche); }, true);
+  window.addEventListener("blur", finirTouche);
+  // Un rendu reconstruit les boutons : le focus clavier est rendu au bouton équivalent, jamais perdu sur le corps de page.
+  var derniereCible = null;
+  var decrireBouton = function (b) {
+    var zone = b.closest("#onglets, #actions-etudes-natives, #barre, #apercu-natif, #vues-simulation");
+    var cles = Object.keys(b.dataset).sort();
+    return { zone: zone && zone.id, cles: cles.join(" "), valeurs: cles.map(function (k) { return b.dataset[k]; }).join(" "), texte: b.textContent };
+  };
+  document.addEventListener("focusin", function (ev) {
+    var b = ev.target.closest && ev.target.closest(ZONES_ACTIONS);
+    derniereCible = b ? decrireBouton(b) : null;
+  });
+  var rendreFocus = function () {
+    var actif = document.activeElement;
+    if (!derniereCible || (actif && actif !== document.body && actif.isConnected)) return;
+    var zone = derniereCible.zone && el(derniereCible.zone);
+    if (!zone || zone.hidden) return;
+    var candidats = Array.prototype.slice.call(zone.querySelectorAll("button"));
+    var memes = candidats.filter(function (b) { var d = decrireBouton(b); return d.cles === derniereCible.cles && d.valeurs === derniereCible.valeurs; });
+    var cible = derniereCible.cles ? memes[0] : memes.filter(function (b) { return b.textContent === derniereCible.texte; })[0];
+    if (cible && !cible.disabled) cible.focus({ preventScroll: true });
+  };
   var finirAppui = function (ev) {
     if (pointeur === null || (ev.type !== "blur" && ev.pointerId !== pointeur)) return;
     pointeur = null;
@@ -467,6 +503,7 @@
     } finally {
       poseEnCours = false;
       etatPoseDroit(textePose);
+      rendreFocus();
     }
   };
   var appeler = function (nom, donnees) {
@@ -543,6 +580,7 @@
           poseFormeEnCours = false;
           natif.disabled = false;
           reprendreRendu();
+          rendreFocus();
           barre.setAttribute("aria-busy", "false");
         });
       });
@@ -761,6 +799,7 @@
           poseEtudeEnCours = false;
           reprendreRendu();
           montrerPoseEtude();
+          rendreFocus();
           section.setAttribute("aria-busy", "false");
         });
         return;
@@ -916,6 +955,9 @@
     el("suivante").disabled = e.page >= e.pages - 1;
     dessinerBoutons();
   };
+  var montrerSansFocus = montrer, simulationSansFocus = dessinerSimulation;
+  montrer = function (e) { montrerSansFocus(e); rendreFocus(); };
+  dessinerSimulation = function (e) { simulationSansFocus(e); rendreFocus(); };
   el("formulaire").addEventListener("submit", function (ev) { ev.preventDefault(); appeler("etat"); });
   el("precedente").addEventListener("click", function () { if (dernier) appeler("page", { page: dernier.page - 1 }); });
   el("suivante").addEventListener("click", function () { if (dernier) appeler("page", { page: dernier.page + 1 }); });
