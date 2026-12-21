@@ -1,10 +1,15 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## GDE-L04b · repli SVG du fond 2D sans WebGL (21.12.2026)
+
+- **Livré en patch, non fusionné**, sur la base GDE `ae0d5613`. Sans WebGL, le plan du diagramme dessine les calques vectoriels en SVG (titre, description, avis visible) au lieu de « Rendu cartographique indisponible » ; aucun pixel inventé. [Fiche](GDE-L04b-REPLI-SVG.md)
+- **Vérifié localement** : tsc API et Web, vitest `geodata-model` et Web ciblés, régressions, dépendances, continuité. **Non vérifié** : suite DB-3 (PostgreSQL) et recette Chromium sans WebGL, non jouées sur cet hôte.
 
 ## GDE-d · L06, aperçu axonométrique (20.12.2026)
 
