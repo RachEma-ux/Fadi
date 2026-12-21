@@ -92,9 +92,18 @@ Voir [le contrat et les limites DB-1/2](src/testing/README.md).
   jamais interprétés, toujours servies en pièce jointe (`attachment`,
   `nosniff`, `application/octet-stream` sauf images / audio / vidéo / PDF /
   texte) ; archives de projet : 32 Mo à l'import (`ARCHIVE_IMPORT_LIMIT`).
-  Les clés MapTiler des utilisateurs ne transitent jamais par l'API : les
-  appels au service se font depuis le navigateur, seuls les résultats
-  contrôlés sont enregistrés, datés et sourcés.
+  Clés des fournisseurs de cartes (T11) : les clés gérées par l'admin
+  (`/admin/cartes`) sont scellées au serveur (`secret-box` v2, liées à
+  leur ligne) et ne sont jamais rendues en clair par l'administration. Les
+  fonds en relais passent par l'API sans clé au navigateur ; la clé MapTiler
+  restreinte (mode `cle-derivee`, posée par l'admin et à restreindre à
+  l'origine du site chez MapTiler)
+  est, elle, remise au navigateur par `GET /geodata/api/cle-maptiler`
+  (`no-store`) et gardée en mémoire de la page, jamais dans son stockage.
+  Les clés personnelles des utilisateurs restent dans le navigateur, en
+  repli, et ne transitent jamais par l'API. Les appels au service se font
+  depuis le navigateur ; seuls les résultats contrôlés sont enregistrés,
+  datés et sourcés.
 - **`trust proxy` n'est pas activé** : si l'API est déployée derrière un
   reverse proxy, `express-rate-limit` verra l'IP du proxy pour toutes les
   requêtes (débit partagé) tant que `app.set("trust proxy", ...)` n'est pas

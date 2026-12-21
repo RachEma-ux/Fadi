@@ -22,7 +22,8 @@ export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
   "fadi.sandbox.contexte-travail.",
   // Conflits d'écriture affichés (déjà vidés par `conflictsStore.clearAll`, repris ici par sûreté).
   "fadi.conflicts.",
-  // Clé d'API MapTiler saisie par l'utilisateur : un secret, oublié avec la session.
+  // Clé d'API MapTiler saisie par l'utilisateur : un secret, oublié avec la session. (T11-7) La clé fournie par la
+  // plateforme n'est jamais écrite dans le stockage (mémoire de la page seulement, `oublierCleMaptilerFadi`).
   CLE_LOCALE_MAPTILER,
   CLE_SESSION_MAPTILER,
 ]);

@@ -1,12 +1,15 @@
 /**
  * Connexion MapTiler du prototype (h7-app `getKey` / `showMap` /
  * `collectElevation`, flow-v62 `collectElevation`), appelée depuis le
- * navigateur avec la clé de l'utilisateur, seulement à sa demande :
+ * navigateur, seulement à la demande de l'utilisateur :
  *
- * - la clé est celle déjà configurée dans l'outil Parcelle (même origine,
- *   `localStorage["parcelle-maptiler-key-v1"]`) ou une clé de session
- *   saisie dans « Connexion MapTiler » (conservée localement sur demande) ;
- *   elle n'est jamais envoyée à l'API Fadi ni incluse dans un rapport ;
+ * - (T11-5) la clé restreinte fournie par la plateforme passe d'abord : posée
+ *   par l'admin et scellée au serveur, elle est lue par `GET /geodata/api/cle-maptiler`
+ *   et gardée en mémoire de la page, jamais dans le stockage ;
+ * - en repli, la clé personnelle : celle déjà configurée dans l'outil Parcelle
+ *   (même origine, `localStorage["parcelle-maptiler-key-v1"]`) ou une clé de
+ *   session saisie dans « Connexion MapTiler » (conservée localement sur
+ *   demande) ; elle n'est jamais envoyée à l'API Fadi ni incluse dans un rapport ;
  * - les requêtes vont uniquement vers `https://api.maptiler.com`
  *   (`credentials: omit`, sans référent), avec un délai de 15 s ;
  * - une réponse altimétrique est contrôlée point par point (coordonnées
