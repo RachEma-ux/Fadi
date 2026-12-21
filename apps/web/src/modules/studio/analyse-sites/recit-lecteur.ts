@@ -1,5 +1,5 @@
 // Règles pures du lecteur de récit (ASP-L13b) : navigation C2, glissement tactile, lecture automatique.
-import { destinationC2 } from "@parcours/sandbox-planche-model";
+import { destinationC2 } from "../../../lib/contrats-projet/navigation-c2";
 
 /** Cadence de la lecture automatique (D4) : jamais liée au temps physique du phénomène. */
 export const PAS_LECTURE_MS = 5000;
