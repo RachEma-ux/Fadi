@@ -1,4 +1,4 @@
-import { classer, legende, COULEUR_ABSENTE, type ValeurIndicateur, couleurCategorie, diagrammeZone, lireDroits, validerComposition, validerGeoJSON, verifierUsage, type Composition } from "@parcours/geodata-model";
+import { calculerSeuils, couleursPalette, type StyleCouche, classer, legende, COULEUR_ABSENTE, type ValeurIndicateur, couleurCategorie, diagrammeZone, lireDroits, validerComposition, validerGeoJSON, verifierUsage, type Composition } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRecue, type CoucheRecue, type ZoneRecue } from "../client";
 import type { Categorie } from "../composition-ops";
 
@@ -13,6 +13,15 @@ export function valeursDiagramme(lignes:ValeurRecue[]):ValeurIndicateur[]{
     if(!v.motifAbsence)throw new Error(ABSENTE);
     return {valeur:null,motifAbsence:v.motifAbsence};
   });
+}
+
+/** Même classification sur toutes les valeurs autorisées dans les deux entrées GDE. */
+export function styleIndicateurDiagramme(indicateurId: string, lignes: ValeurRecue[]): StyleCouche | null {
+  const valeurs = valeursDiagramme(lignes);
+  if (!valeurs.some(v => v.valeur !== null)) return null;
+  const seuils = calculerSeuils(valeurs, "quantiles", 5);
+  const couleurs = couleursPalette("jaune-rouge", seuils.length + 1);
+  return { mode: "thematique", indicateurId, methode: "quantiles", seuils, couleurs };
 }
 
 /** La composition éditable conserve aussi les références masquées. Seules les

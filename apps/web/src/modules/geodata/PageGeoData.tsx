@@ -1685,7 +1685,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         </main>
         {colorgram && colorgramOuvert && !erreurCarte && <ColorgramPanel {...colorgramAffiche!} id={ID_COLORGRAM} onClose={fermerColorgram} />}
         {/* Onglet Source (SU-1) : carte conservée à gauche, registre lu en base à droite. */}
-        {ongletPage === "source" && <SourcePanel
+        {ongletPage === "source" && <SourcePanel zoneEtude={zoneActive}
           contexte={<ContexteTerritorial
             unite={zoneCarte ? { nom: zoneCarte.nom, code: zoneCarte.code, coucheId: uniteSource?.coucheId ?? zoneCarte.coucheId,
               versionId: uniteSource?.versionId ?? ficheUnite?.couche.version.id ?? null,

@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { calculerSeuils, couleursPalette, type Composition, type CoucheComposee } from "@parcours/geodata-model";
+import { type Composition, type CoucheComposee } from "@parcours/geodata-model";
 import { api, type CoucheRecue } from "../client";
 import { basculerEtiquettes, definirFiltre, definirStyle } from "../composition-ops";
-import { valeursDiagramme } from "../etat/diagramme";
+import { styleIndicateurDiagramme } from "../etat/diagramme";
 import { IconeTabler } from "./IconeTabler";
 
 export function ProprietesCalque({source,k,carte,changer}:{
@@ -20,12 +20,11 @@ export function ProprietesCalque({source,k,carte,changer}:{
     signaler("");
     if(indicateurId==="")return changer(definirStyle(carte,id,{mode:"categories"}));
     try{
-      const valeurs=valeursDiagramme((await api.valeurs(indicateurId)).valeurs);
-      if(tour!==requete.current)return;
-      if(!valeurs.some(v=>v.valeur!==null))return signaler("Valeur non évaluée");
-      const seuils=calculerSeuils(valeurs,"quantiles",5);
-      const couleurs=couleursPalette("jaune-rouge",seuils.length+1);
-      changer(definirStyle(carte,id,{mode:"thematique",indicateurId,methode:"quantiles",seuils,couleurs}));
+      const lignes = (await api.valeurs(indicateurId)).valeurs;
+      if (tour !== requete.current) return;
+      const styleIndicateur = styleIndicateurDiagramme(indicateurId, lignes);
+      if (!styleIndicateur) return signaler("Valeur non évaluée");
+      changer(definirStyle(carte, id, styleIndicateur));
     }catch{if(tour===requete.current)signaler("Indicateur indisponible");}
   }
   return <details>
