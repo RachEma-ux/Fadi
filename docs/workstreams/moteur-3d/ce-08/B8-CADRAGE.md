@@ -225,3 +225,26 @@ joué dans un conteneur de développement, 4 cœurs, 15 Gio).
     d'un fichier annoncé STEP, avec 413 `step_limite` et rien d'écrit. **Cette borne vient du banc cloud (≈ 9,8 s pour
     38,9 Mio) ; elle est à revérifier en préproduction.** Les autres formats gardent la limite commune de 60 Mio.
     Témoin : `sandbox-references.test.ts` (40 Mio + 1 refusé dans les deux routes), 9/9 sur base DB-3 locale.
+
+## 13. B8.3c — BIM : travailleur OCCT serveur gardé chaud (banc seulement)
+
+Visa du coordinateur le 21.12.2026 : le banc seul ; le recyclage n'est visé qu'après les chiffres.
+
+- **Banc** [`scripts/bench/sandbox-step-chaud-bench.mts`](../../../../scripts/bench/sandbox-step-chaud-bench.mts) : la même
+  suite de lectures (10, 10, 150, 10, 10 prismes) d'abord telle quelle (un travailleur neuf par lecture,
+  `lireStepSandbox`), puis par un travailleur qui charge OCCT une seule fois
+  ([`sandbox-step-chaud.worker.mts`](../../../../scripts/bench/sandbox-step-chaud.worker.mts)). Rapport
+  [`b83c-banc-step-chaud.json`](b83c-banc-step-chaud.json), conteneur cloud de 4 cœurs.
+
+| Lecture | Telle quelle | Travailleur chaud | Mémoire gardée par le travailleur chaud |
+|---|---:|---:|---:|
+| 2,5 Mio (×2) | 0,85 s | 0,59 à 0,60 s | ≈ 80 Mio |
+| 38,9 Mio | 9,8 s | 10,7 s | ≈ 445 Mio |
+| 2,5 Mio (×2), après la grosse lecture | 0,84 s | 0,59 s | ≈ 290 Mio, jamais rendus |
+
+- **Lecture** : garder OCCT chaud n'économise qu'environ 0,25 s par lecture (le chargement d'OCCT dans un travailleur
+  neuf est plus court que l'estimation de 1,5 à 2 s du plan : celle-ci comptait le premier chargement du processus).
+  Sur une grosse lecture, le travailleur chaud n'est pas plus rapide. En revanche, il garde ≈ 290 Mio de mémoire WASM
+  après une grosse lecture, alors que le travailleur neuf rend tout à son arrêt.
+- **Proposition** : ne pas garder de travailleur chaud ; le modèle actuel (un travailleur par lecture, une lecture par
+  processus) reste le bon compromis. Décision du coordinateur attendue.

@@ -69,3 +69,8 @@ B82F_BANC=1 B82F_OBJETS=500 B82F_SORTIE=/tmp/b82f.json npx vitest run --config .
 # B8.3b (CE-08) : lecture STEP côté serveur, fichiers synthétiques de 2,5 à 60 Mio (jamais sur un serveur où tourne la CI)
 npx tsx scripts/bench/sandbox-step-bench.mts --pieces 10,50,100,150,230 --reps 2 --out /tmp/b83b.json
 ```
+
+```sh
+# B8.3c (CE-08) : travailleur OCCT serveur gardé chaud comparé au travailleur neuf par lecture
+npx tsx scripts/bench/sandbox-step-chaud-bench.mts --suite 10,10,150,10,10 --out /tmp/b83c.json
+```

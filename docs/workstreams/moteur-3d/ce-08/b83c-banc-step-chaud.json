@@ -1,0 +1,95 @@
+{
+  "lot": "B8.3c",
+  "date": "2026-12-21",
+  "machine": {
+    "coeurs": 4,
+    "memoireGio": 15.7,
+    "node": "v22.23.5"
+  },
+  "suite": [
+    10,
+    10,
+    150,
+    10,
+    10
+  ],
+  "froid": [
+    {
+      "pieces": 10,
+      "fichierMio": 2.5,
+      "ms": 1803,
+      "code": "ok",
+      "rssApresMio": 705.7
+    },
+    {
+      "pieces": 10,
+      "fichierMio": 2.5,
+      "ms": 855,
+      "code": "ok",
+      "rssApresMio": 726.5
+    },
+    {
+      "pieces": 150,
+      "fichierMio": 38.9,
+      "ms": 9843,
+      "code": "ok",
+      "rssApresMio": 707.7
+    },
+    {
+      "pieces": 10,
+      "fichierMio": 2.5,
+      "ms": 845,
+      "code": "ok",
+      "rssApresMio": 731.6
+    },
+    {
+      "pieces": 10,
+      "fichierMio": 2.5,
+      "ms": 842,
+      "code": "ok",
+      "rssApresMio": 733.1
+    }
+  ],
+  "chaud": {
+    "chargementMs": 257,
+    "chargementTravailleurMs": 96,
+    "lectures": [
+      {
+        "pieces": 10,
+        "ms": 604,
+        "lectureMs": 604,
+        "code": "lu",
+        "rssGardeeMio": 81.9
+      },
+      {
+        "pieces": 10,
+        "ms": 587,
+        "lectureMs": 587,
+        "code": "lu",
+        "rssGardeeMio": 78.8
+      },
+      {
+        "pieces": 150,
+        "ms": 10714,
+        "lectureMs": 10713,
+        "code": "lu",
+        "rssGardeeMio": 444.7
+      },
+      {
+        "pieces": 10,
+        "ms": 592,
+        "lectureMs": 591,
+        "code": "lu",
+        "rssGardeeMio": 291.2
+      },
+      {
+        "pieces": 10,
+        "ms": 591,
+        "lectureMs": 590,
+        "code": "lu",
+        "rssGardeeMio": 296.3
+      }
+    ],
+    "rssApresArretMio": -19.6
+  }
+}
