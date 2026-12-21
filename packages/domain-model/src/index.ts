@@ -20,6 +20,7 @@ export * from "./example-report.js";
 export * from "./portees.js";
 export * from "./studio-etude.js";
 export { lireConfigurationStudio05, type ConfigurationStudio05 } from "./studio05-configuration.js";
+export * from "./studio05-recit.js";
 export type { DroitsReferencesContrat } from "./droits-contrat.js";
 export { cleReferenceModele, texteContrat, type ReferenceModele } from "./reference-modele.js";
 export { cleEtudeStudio, type ReferenceEtudeStudio } from "./reference-etude-studio.js";
