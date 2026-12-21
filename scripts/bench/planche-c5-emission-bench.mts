@@ -5,7 +5,9 @@
 //
 // Depuis la racine : npx tsx scripts/bench/planche-c5-emission-bench.mts [--modele m.json …] [--out f.json]
 // Sans --modele, jalons synthétiques de 10, 100 et 200 rectangles (la construction est quadratique : un modèle plus
-// grand se prépare une fois avec --ecrire-modele n feuilles chemin, puis se relit avec --modele chemin).
+// grand se prépare une fois avec --ecrire-modele n feuilles chemin, puis se relit avec --modele chemin). Près de la
+// limite de 5 Mio, --ecrire-grille n feuilles chemin écrit directement n rectangles disjoints en grille, aux cotes non
+// rondes (suite pseudo-aléatoire fixe), sans passer par ajouterRectangle (≈ 34 000 rectangles pour ≈ 4,9 Mio).
 // Modèles synthétiques propres au banc : aucune donnée de projet.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -35,6 +37,41 @@ function construire(n: number, feuilles: number): Modele {
     m = r.modele;
   }
   return poserRevision(m, { indice: "A", statut: "Partagé" }).modele;
+}
+
+/** n rectangles disjoints écrits directement (sommets, arêtes, face), même forme que ajouterRectangle ; cotes fixes. */
+function grille(n: number, feuilles: number): Modele {
+  const m = modeleVide();
+  const r = m.racine as unknown as { sommets: Record<string, unknown>; aretes: Record<string, unknown>; faces: Record<string, unknown> };
+  let id = 1;
+  const colonnes = Math.ceil(Math.sqrt(n));
+  for (let i = 0; i < n; i++) {
+    let g = (i * 2654435761) % 4294967296;
+    const alea = () => (g = (g * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const x = (i % colonnes) * 6 + alea() * 0.9, y = Math.floor(i / colonnes) * 5 + alea() * 0.9, l = 3 + alea(), h = 2 + alea();
+    const s = [[x, y], [x + l, y], [x + l, y + h], [x, y + h]].map(([px, py]) => {
+      const k = "s" + id++;
+      r.sommets[k] = { id: k, position: { x: px, y: py, z: 0 } };
+      return k;
+    });
+    for (let j = 0; j < 4; j++) { const k = "a" + id++; r.aretes[k] = { id: k, a: s[j], b: s[(j + 1) % 4] }; }
+    const k = "f" + id++;
+    r.faces[k] = { id: k, exterieur: s, trous: [], normale: { x: 0, y: 0, z: 1 } };
+  }
+  let mm = { ...m, prochainId: id } as Modele;
+  for (let k = 0; k < feuilles; k++) {
+    const q = creerFeuille(mm, { numero: `A${100 + k}`, nom: `Feuille ${k}` });
+    if (!q.ok) throw new Error("feuille refusée");
+    mm = q.modele;
+  }
+  return poserRevision(mm, { indice: "A", statut: "Partagé" }).modele;
+}
+const ecrireGrille = process.argv.indexOf("--ecrire-grille");
+if (ecrireGrille > 0) {
+  const [n, f, chemin] = process.argv.slice(ecrireGrille + 1, ecrireGrille + 4);
+  writeFileSync(chemin!, JSON.stringify(grille(Number(n), Number(f))));
+  console.log(`modèle écrit : ${chemin}`);
+  process.exit(0);
 }
 
 const ecrire = process.argv.indexOf("--ecrire-modele");

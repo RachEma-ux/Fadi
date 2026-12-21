@@ -1,0 +1,73 @@
+{
+  "banc": "planche-c5-emission",
+  "commit": "e67b50a2",
+  "node": "v22.23.5",
+  "processeurs": 4,
+  "processeur": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "repetitions": 7,
+  "limiteArchiveOctets": 5242880,
+  "seuilDecisionMs": 1000,
+  "sorties": [
+    "pdf",
+    "dxf",
+    "ifc"
+  ],
+  "mesures": [
+    {
+      "modele": "modele-400-26.json",
+      "archiveOctets": 2161511,
+      "partDeLaLimite": 0.412,
+      "parts": {
+        "empreinteArchive": {
+          "medianeMs": 1.2,
+          "minMs": 1.2,
+          "maxMs": 1.4
+        },
+        "preparerEmissionC5": {
+          "medianeMs": 1329.2,
+          "minMs": 1140.6,
+          "maxMs": 1487.7
+        },
+        "comparaisonOctets": {
+          "medianeMs": 0.1,
+          "minMs": 0.1,
+          "maxMs": 0.3
+        },
+        "lectureZipEtManifeste": {
+          "medianeMs": 4.7,
+          "minMs": 4.6,
+          "maxMs": 4.8
+        }
+      },
+      "soumissionSynchroneMedianeMs": 1330.5
+    },
+    {
+      "modele": "g34000.json",
+      "archiveOctets": 5123613,
+      "partDeLaLimite": 0.977,
+      "parts": {
+        "empreinteArchive": {
+          "medianeMs": 3,
+          "minMs": 2.8,
+          "maxMs": 3.6
+        },
+        "preparerEmissionC5": {
+          "medianeMs": 5291.8,
+          "minMs": 4771.4,
+          "maxMs": 5532.8
+        },
+        "comparaisonOctets": {
+          "medianeMs": 0.4,
+          "minMs": 0.4,
+          "maxMs": 0.7
+        },
+        "lectureZipEtManifeste": {
+          "medianeMs": 10.9,
+          "minMs": 10.9,
+          "maxMs": 10.9
+        }
+      },
+      "soumissionSynchroneMedianeMs": 5295.2
+    }
+  ]
+}

@@ -145,8 +145,22 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
   route de partage : empreinte de l'archive, `preparerEmissionC5`, comparaison des octets, et `lireZip` en lecture. Les
   jalons sont synthétiques (rectangles et feuilles ; sorties PDF, DXF et IFC). Premier constat, sur le conteneur de
   développement : la régénération prend ≈ 0,3 s pour 0,5 Mio, et 1,19 s pour une archive de 2 Mio (400 rectangles,
-  10 feuilles). La règle B8.2b (plus de 1 s à la limite de 5 Mio) est donc franchie avant la limite. La mesure proche de
-  5 Mio est ajoutée au rapport `b82-banc-c5.json`.
+  10 feuilles). La règle B8.2b (plus de 1 s à la limite de 5 Mio) est donc franchie avant la limite.
+
+  Mesure proche de la limite (21.12.2026), rapport [`b82-banc-c5.json`](b82-banc-c5.json), médiane de 7 passages sur
+  4 processeurs du conteneur :
+
+  | Jalon synthétique | Archive | Part de la limite | Partie synchrone (avant B8.2b) |
+  |---|---|---|---|
+  | 400 rectangles (`ajouterRectangle`), 26 feuilles | 2,06 Mio | 41 % | ≈ 1,1 à 1,3 s |
+  | 34 000 rectangles en grille (`--ecrire-grille`), 10 feuilles | 4,89 Mio | 98 % | ≈ 4,8 à 5,3 s |
+
+  Le modèle de 34 000 rectangles est écrit directement par le banc, car la construction par `ajouterRectangle` devient
+  trop lente au-delà de 400 rectangles. Près de la limite, la régénération prendrait donc environ 5 s sur la boucle de
+  l'API. Par le travailleur (B8.2b), un aller-retour complet sur ce jalon prend ≈ 8 s avec le travailleur de
+  développement (3 passages), bien sous le délai de 60 s. Le nombre de feuilles change peu la taille de l'archive ; le
+  nombre et la forme des faces la déterminent. Ces durées restent un constat ; aucun gain n'est revendiqué avant la
+  méthode B7c. Elles confirment l'option A : quelques secondes, pas plusieurs dizaines.
 - **B8.2b, option A** (coordinateur, 21.12.2026), sans migration et avec le même contrat HTTP. La route de partage
   (`planche-c3-c5-emission.ts`) se déroule en trois temps :
   1. une première transaction courte contrôle les droits, la taille, l'empreinte et le jalon, puis relâche les verrous ;
