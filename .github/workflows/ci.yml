@@ -874,6 +874,14 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
+      # GDE-L09 : archive du catalogue L09.0 (TSV, geodata_fichiers, idempotente) puis T07, catalogue thématique monté dans
+      # DiagrammeEtude, relecture de preuve, verrou commun avec l'enregistrement. Crée des comptes : exclue de la préproduction.
+      - name: Recette GeoData GDE-L09 — catalogue thématique des 36 familles, activation sur preuve, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-catalogue.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
