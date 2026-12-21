@@ -84,12 +84,12 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
   const materiauSaisi=mat==="bois"||mat==="beton"||mat==="acier"||mat==="pierre"||mat==="verre"||mat==="mixte"||mat==="autre"?mat:undefined;
   const contexteSaisi=expo==="interieur"?"interieur" as const:expo==="exterieur-abrite"||expo==="exterieur-expose"?"exterieur" as const:undefined;
   const materiau=materiauSaisi??avant?.parametres.materiau, exposition=contexteSaisi??avant?.parametres.contexte;
-  if(materiau===undefined)return refus(t("Famille de matière non évaluée : choisissez-la avant la pose.","Material family not evaluated: choose it before placing."));
-  if(exposition===undefined)return refus(t("Exposition non évaluée : choisissez-la avant la pose.","Exposure not evaluated: choose it before placing."));
+  if(materiau===undefined)return refus("Famille de matière non évaluée : choisissez-la avant la pose.");
+  if(exposition===undefined)return refus("Exposition non évaluée : choisissez-la avant la pose.");
   const commun={ hauteurM, largeurM, contremarches, gironM:nombre("giron",avant?.parametres.gironM), epaisseurM:nombre("epaisseurMarche",avant?.parametres.epaisseurM),
     materiau, contexte:exposition };
   if(!avant&&type!=="courbe"&&!Number.isFinite(nombre("implantationAngle")))
-    return refus(t("Orientation de pose non évaluée : saisissez-la (0° compris) avant la pose.","Placement angle not evaluated: enter it (0° included) before placing."));
+    return refus("Orientation de pose non évaluée : saisissez-la (0° compris) avant la pose.");
   let pose:ImplantationEscalierV2=avant?.pose??{depart,arrivee,xM:nombre("implantationX"),yM:nombre("implantationY"),angleRad:nombre("implantationAngle")*Math.PI/180};
   let parametres:ParametresTypologieEscalierV2, sourceCourbe:Id|undefined;
   const a=avant?.parametres;

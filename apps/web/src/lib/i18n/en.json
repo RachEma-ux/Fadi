@@ -18525,5 +18525,8 @@
 "Rotation réelle : {0}°": "Actual rotation: {0}°",
 "Confirmer l’étude : escalier courbe": "Confirm study: curved stair",
 "Confirmer l’étude : escalier hélicoïdal": "Confirm study: helical stair",
-"Confirmer l’étude : escalier à double volée divergente": "Confirm study: bifurcating stair"
+"Confirmer l’étude : escalier à double volée divergente": "Confirm study: bifurcating stair",
+"Famille de matière non évaluée : choisissez-la avant la pose.": "Material family not evaluated: choose it before placing.",
+"Exposition non évaluée : choisissez-la avant la pose.": "Exposure not evaluated: choose it before placing.",
+"Orientation de pose non évaluée : saisissez-la (0° compris) avant la pose.": "Placement angle not evaluated: enter it (0° included) before placing."
 }

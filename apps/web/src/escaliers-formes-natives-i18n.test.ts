@@ -34,6 +34,9 @@ const TEXTES: [string, string][] = [
   ["Appliquer à cet objet", "Apply to this object"],
   ["Poser dans la Planche", "Place in Planche"],
   ["Cochez la confirmation explicite.", "Confirm explicitly."],
+  ["Famille de matière non évaluée : choisissez-la avant la pose.", "Material family not evaluated: choose it before placing."],
+  ["Exposition non évaluée : choisissez-la avant la pose.", "Exposure not evaluated: choose it before placing."],
+  ["Orientation de pose non évaluée : saisissez-la (0° compris) avant la pose.", "Placement angle not evaluated: enter it (0° included) before placing."],
 ];
 
 describe("F07.4 P6 : formes natives d'escalier en français, traduites par en.json", () => {
