@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  SCHEMAS_IFC, ajouterRectangle, appliquerDeltaPlanche, copier, creerLocal, differencePlanche, effacerEntites,
+  SCHEMAS_IFC, ajouterRectangle, classerCode, appliquerDeltaPlanche, copier, creerLocal, differencePlanche, effacerEntites,
   enumDe, estDeltaPlanche, exporterIfcStructure, guidIfc,
   identifierOccurrencesIfc, importerIfcStructure, lireIfcStructure, lireModelePlanche, poserBaie, poserMurs, rattacherOccurrencesNiveau, v3,
   lireStep, modeleVide, refDe, refsDe, relireIfcStructure, texteDe, type Modele, type SchemaIfc,
@@ -467,4 +467,36 @@ describe.each(SCHEMAS_IFC)("Retour de toiture importée en %s", schema => {
       perte(retour.sortie.pertesToitures);
     },
   );
+});
+
+describe.each(SCHEMAS_IFC)("Revue D #878 · le refus de toiture vise un pan établi (%s)", schema => {
+  // Le sol #23 (FLOOR) est membre d'un assemblage ordinaire, jamais d'un toit.
+  const assemblage = `#97=IFCELEMENTASSEMBLY('${guidIfc("assemblage")}',$,'E',$,$,#19,$,$,.FACTORY.,.NOTDEFINED.);`;
+  const relation = `#96=IFCRELAGGREGATES('${guidIfc("rel-assemblage")}',$,$,$,#97,(#23));`;
+  const source = atelier.replace("#30=", () => `${assemblage}\n${relation}\n#30=`);
+
+  it.each([96, 97])("une dalle ordinaire sous la définition répétée #%i ne reçoit aucun refus de toiture", numero => {
+    const { lecture, resultat, modele } = importer(repeterDefinition(source, numero));
+    for (const etat of [resultat.modele, modele]) expect(occurrence(etat, sol).donnees?.ifc?.refusToiture).toBeUndefined();
+    const retour = emettre(modele, schema);
+    for (const etape of [lecture, resultat, retour.sortie]) {
+      expect(etape.pertesToitures?.some(p => p.pan === sol) ?? false).toBe(false);
+    }
+    // Les pans du toit restent attestés.
+    for (const pan of [panA, panB]) expect(occurrence(modele, pan).donnees?.ifc?.refusToiture).toBeUndefined();
+  });
+});
+
+describe.each(SCHEMAS_IFC)("Revue D #878 · seules les identités IfcRoot sont réservées au retour (%s)", schema => {
+  it("une source de classification qui a la forme du GlobalId d'un pan ne renouvelle pas ce pan", () => {
+    const { modele } = importer(atelier);
+    const code = { table: "Table", edition: "2026", source: panA, code: "A1", libelle: "Essai" };
+    const classe = classerCode(modele, occurrence(modele, sol).id, code);
+    if (!classe.ok) throw new Error("Classification refusée");
+    const retour = emettre(classe.modele, schema);
+    expect(retour.lignes.some(e => e.type === "IFCCLASSIFICATION" && texteDe(e.args[0]) === panA)).toBe(true);
+    expect(retour.lignes.filter(e => e.type === "IFCSLAB" && texteDe(e.args[0]) === panA)).toHaveLength(1);
+    expect(retour.sortie.pertesToitures?.some(p => p.motif === "identite-pan-renouvelee") ?? false).toBe(false);
+    expect(retour.lignes.filter(e => e.type === "IFCROOF").map(e => texteDe(e.args[0])).sort()).toEqual([autonome, toit].sort());
+  });
 });

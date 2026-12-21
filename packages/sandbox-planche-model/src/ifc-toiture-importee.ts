@@ -39,10 +39,6 @@ export interface ToituresLues {
 const guidValide = (v: unknown): v is string => typeof v === "string" && /^[0-3][0-9A-Za-z_$]{21}$/.test(v);
 const membres = (pans: string[]) => sha256Hex(pans.sort().join("|"));
 const unique = <T>(liste: readonly T[] | undefined) => liste?.length === 1 ? liste[0] : undefined;
-// Les valeurs de propriété et quantités commencent par un nom, pas par un GlobalId.
-export function porteIdentiteIfc(type: string) {
-  return !type.startsWith("IFCQUANTITY") && (!type.startsWith("IFCPROPERTY") || type.startsWith("IFCPROPERTYSET"));
-}
 
 function ajouter<T>(table: Map<number, T[]>, cle: number, valeur: T) {
   const liste = table.get(cle);
@@ -215,10 +211,15 @@ export function lireToitures(_contenu: string, fichier: FichierStep, objets: rea
     const lien = liens.get(dalle.id) ?? null;
     // Le lecteur exclut aussi les relations répétées et les toits répétés.
     // Les pans encore lisibles doivent conserver leur refus sans hériter d'un type.
-    const parentExclu = fichier.ambiguites?.agregations.has(dalle.id) || parents.get(dalle.id)?.some(r => {
-      const parent = refDe(r.args[4]);
-      return parent !== null && fichier.definitionsRepetees?.has(parent);
-    });
+    // Le refus ne vise qu'un pan établi : type ROOF, lien attesté ou parent d'agrégation IfcRoof (lu ou exclu).
+    // Une dalle ordinaire sous une définition répétée garde sa seule perte de lecture générale.
+    const estToit = (id: number | null) => id !== null
+      && (entites.get(id)?.type === "IFCROOF" || !!fichier.ambiguites?.typesExclus?.get(id)?.has("IFCROOF"));
+    const parentsLus = parents.get(dalle.id)?.map(r => refDe(r.args[4])) ?? [];
+    const parentsExclus = [...(fichier.ambiguites?.parentsDesMembres?.get(dalle.id) ?? [])];
+    const panEtabli = roof || !!lien || [...parentsLus, ...parentsExclus].some(estToit);
+    const parentExclu = panEtabli && (fichier.ambiguites?.agregations.has(dalle.id) || parentsLus.some(parent =>
+      parent !== null && fichier.definitionsRepetees?.has(parent)));
     if (refus.has(dalle.id) || parentExclu || (roof && !lien && chaineAmbigue([dalle.id]))) {
       pertes.push({ pan, toit: null, motif: DEFINITION_DUPLIQUEE });
       continue;

@@ -13,7 +13,8 @@
  * - Relecture : le fichier émis est relu et comparé (étages, objets, triangles, GlobalId, géoréférencement).
  * - Contrôle avant émission : constats, jamais de correction.
  */
-import { porteIdentiteIfc, typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
+import { estIfcRoot } from "./ifc-root.js";
+import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import { appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
@@ -1200,7 +1201,8 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     for (const [i, ligne] of l.entries()) {
       if (pansEmis.has(i + 1)) continue;
       const id = /^#\d+=(\w+)\('([0-9A-Za-z_$]{22})'/.exec(ligne);
-      if (id && porteIdentiteIfc(id[1]!)) reserves.add(id[2]!);
+      // Seuls les IfcRoot portent un GlobalId : le premier champ d'une matière, d'un CRS ou d'une source n'en est pas un.
+      if (id && estIfcRoot(id[1]!)) reserves.add(id[2]!);
     }
     const renouvellement = new Set<Id>();
     for (const [ref, pan] of pansEmis) {

@@ -38,6 +38,10 @@ export interface FichierStep {
     readonly parentsAgregations: ReadonlySet<number>;
     /** RelatedObjects bruts, pour vérifier la remontée de chaque membre indépendamment. */
     readonly agregations: ReadonlySet<number>;
+    /** Pour chaque membre d'une agrégation exclue, ses RelatingObject bruts : le refus ne vise que les membres d'un parent établi. */
+    readonly parentsDesMembres?: ReadonlyMap<number, ReadonlySet<number>>;
+    /** Types lus pour chaque numéro exclu, sans retenir ses définitions. */
+    readonly typesExclus?: ReadonlyMap<number, ReadonlySet<string>>;
     readonly contenances: ReadonlySet<number>;
   };
 }
@@ -225,8 +229,10 @@ export function lireStep(texte: string): FichierStep {
   const identitesVues = new Set<string>();
   const espacesExclus = new Set<string>();
   let projetExclu = false;
+  const parentsDesMembres = new Map<number, Set<number>>(), typesExclus = new Map<number, Set<string>>();
   function exclure(e: EntiteIfcStep) {
     if (e.type === "IFCPROJECT") projetExclu = true;
+    typesExclus.set(e.id, (typesExclus.get(e.id) ?? new Set<string>()).add(e.type));
     const guid = candidatGlobalIdStep(e);
     if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) {
       globalIds.add(guid);
@@ -235,7 +241,10 @@ export function lireStep(texte: string): FichierStep {
     if (e.type === "IFCRELAGGREGATES") {
       const parent = refDe(e.args[4]);
       if (parent !== null) parentsAgregations.add(parent);
-      for (const enfant of refsDe(e.args[5])) agregations.add(enfant);
+      for (const enfant of refsDe(e.args[5])) {
+        agregations.add(enfant);
+        if (parent !== null) parentsDesMembres.set(enfant, (parentsDesMembres.get(enfant) ?? new Set<number>()).add(parent));
+      }
     }
     if (e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
       for (const enfant of refsDe(e.args[4])) contenances.add(enfant);
@@ -295,7 +304,9 @@ export function lireStep(texte: string): FichierStep {
     const guid = candidatGlobalIdStep(e);
     if (guid && globalIds.has(guid)) exclure(e);
   }
-  return { schema, entites, definitionsRepetees, ambiguites: { projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances } };
+  return { schema, entites, definitionsRepetees, ambiguites: {
+    projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances, parentsDesMembres, typesExclus,
+  } };
 }
 
 // Accès typés aux arguments.
