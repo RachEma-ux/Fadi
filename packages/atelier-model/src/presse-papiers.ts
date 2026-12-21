@@ -157,6 +157,11 @@ export function commandesColler(cible: ModeleAtelier, pp: PressePapiers, niveauI
       if (h) params["hauteur"] = { value: h, unit: "m" };
       remarques.push(`${o.id} : niveau haut remplacé par la hauteur effective${h ? ` (${h} m)` : " (non évaluée)"}.`);
     }
+    if (o.classe === "dalle" && params["fonctionsTrous"]) {
+      // LOD-4b : la fonction déclarée ne se recrée pas au collage ; les trous collés restent non évalués.
+      delete params["fonctionsTrous"];
+      remarques.push(`${o.id} : fonction des trémies d'escalier non reprise, trous non évalués.`);
+    }
     if (o.classe === "escalier") {
       params["niveauDepartId"] = niveauId;
       if (o.params.niveauArriveeId) {
