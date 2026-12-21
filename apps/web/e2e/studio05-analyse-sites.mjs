@@ -323,6 +323,10 @@ try {
     const telechargements = [];
     const appelsInattendus = [];
     const rattachements = [];
+    // Geste « Rattacher à un projet » joué sur l'étude liée : rattachement servi après le PUT, corps du PUT relevé.
+    const PROJET_LIVRER = { id: "p-livrer", code: "P.905", name: "Projet de recette Livrer", role: "proprietaire" };
+    let rattacheeLiee = false;
+    const rattachementsPoses = [];
     etudesPage.on("download", (fichier) => telechargements.push(fichier.suggestedFilename()));
     const projetsEtudes = [];
     etudesPage.on("request", (req) => {
@@ -435,11 +439,27 @@ try {
         await r.fulfill({ json: versions.get(version ?? tete) });
         return;
       }
+      if (method === "PUT" && path === cheminLiee + "/rattachement") {
+        rattachementsPoses.push(req.postDataJSON());
+        rattacheeLiee = true;
+        await r.fulfill({ json: { projet: PROJET_LIVRER.id } });
+        return;
+      }
+      if (method === "GET" && path === cheminLiee + "/rattachement" && rattacheeLiee) {
+        rattachements.push(path);
+        await r.fulfill({ json: { projet: PROJET_LIVRER.id, projetCode: PROJET_LIVRER.code, projetNom: PROJET_LIVRER.name,
+          rattachee: true, lecture: true, ecriture: true, diffusion: false } });
+        return;
+      }
+      if (method === "GET" && path === cheminLiee + "/publications" && rattacheeLiee) {
+        await r.fulfill({ json: { revisionCourante: null, publications: [] } });
+        return;
+      }
       // ASP-L14a : Livrer lit le rattachement de l'étude enregistrée (autonome ici). La liste des projets n'est lue que sur
-      // le geste « Rattacher à un projet », qui n'est pas joué : l'invariant « aucune requête de projet » tient.
+      // le geste « Rattacher à un projet » (joué plus bas sur l'étude liée) : l'invariant « aucune requête de projet » tient.
       if (method === "GET" && (path === chemin + "/rattachement" || path === cheminLiee + "/rattachement")) {
         rattachements.push(path);
-        await r.fulfill({ json: { projet: null, lecture: false, ecriture: false, diffusion: false } });
+        await r.fulfill({ json: { projet: null, projetCode: null, projetNom: null, rattachee: false, lecture: false, ecriture: false, diffusion: false } });
         return;
       }
       appelsInattendus.push({ method, path });
@@ -726,6 +746,34 @@ try {
     assert.deepEqual(documentBrouillon.references, []);
     assert.equal(exportations.length, nbExportations);
 
+    // Geste « Rattacher à un projet » : la liste des projets n'est lue qu'au clic, une fois par clic. Premier essai en
+    // échec (alerte, bouton conservé), nouvel essai réussi (seuls les projets modifiables), puis PUT du projet choisi.
+    assert.deepEqual(projetsEtudes, []);
+    const reponsesProjets = [
+      { status: 500, json: { error: "internal_error" } },
+      { json: [PROJET_LIVRER, { id: "p-lecteur", code: "P.906", name: "Projet en lecture", role: "lecteur" }] },
+    ];
+    await etudesPage.route((url) => url.pathname === "/projects", (r) => r.fulfill(reponsesProjets.shift() ?? { status: 500, json: {} }));
+    const gesteRattacher = cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true });
+    await gesteRattacher.click();
+    await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible\. Réessayez\.$/ }).waitFor();
+    assert.deepEqual(projetsEtudes, ["/projects"]);
+    await gesteRattacher.click();
+    const choixProjet = cadrer.getByLabel("Projet de rattachement", { exact: true });
+    await choixProjet.waitFor();
+    assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
+    assert.equal(await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible/ }).count(), 0);
+    assert.deepEqual(await choixProjet.locator("option").evaluateAll((os) => os.map((o) => o.value)), ["", PROJET_LIVRER.id]);
+    await choixProjet.selectOption(PROJET_LIVRER.id);
+    const pose = await action("PUT", cheminLiee + "/rattachement", () =>
+      cadrer.getByRole("button", { name: "Rattacher au projet", exact: true }).click());
+    assert.equal(pose.status(), 200);
+    assert.deepEqual(rattachementsPoses, [{ projectId: PROJET_LIVRER.id }]);
+    await cadrer.getByText("P.905 · Projet de recette Livrer", { exact: true }).waitFor();
+    // Le projet rattaché est nommé par le rattachement relu, sans nouvelle lecture de la liste des projets.
+    assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
+    assert.equal(reponsesProjets.length, 0);
+
     await navigation.getByRole("link", { name: /Cadrer/ }).click();
     await choisir.selectOption(idLiee);
     retrait = true;
@@ -752,7 +800,8 @@ try {
     assert.equal(await panneau.evaluate(el => el.open), false);
 
     assert.deepEqual(appelsInattendus, []);
-    assert.deepEqual(projetsEtudes, []);
+    // Les deux seules lectures de /projects sont celles du geste joué plus haut.
+    assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
     console.log("Studio 05 L03A : sauvegarde, réouverture, historique et conservation de la saisie après conflit vérifiés.");
   } finally {
     await etudesPage.close();

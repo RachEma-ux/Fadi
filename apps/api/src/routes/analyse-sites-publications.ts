@@ -96,7 +96,10 @@ studio05PublicationsRouter.get("/:id/rattachement", async (req, res) => {
   const [e] = await requete<{ projet_id: string | null }>(
     "SELECT projet_id FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee", [id, utilisateur]);
   if (!e) return introuvable(res);
-  if (e.projet_id === null) return res.json({ projet: null, lecture: false, ecriture: false, diffusion: false });
+  // Même forme pour les trois cas (autonome, projet lisible, projet masqué) : rien à deviner côté client.
+  if (e.projet_id === null) {
+    return res.json({ projet: null, projetCode: null, projetNom: null, rattachee: false, lecture: false, ecriture: false, diffusion: false });
+  }
   // Le projet n'est nommé qu'à un compte qui le lit encore : sinon, l'étude reste rattachée mais le projet est masqué.
   const lecture = await projetPermis05(e.projet_id, utilisateur, "read");
   // Code et nom du projet lisible : Livrer les affiche sans lire la liste des projets (invariant « aucune requête de

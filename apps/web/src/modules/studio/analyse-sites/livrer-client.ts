@@ -82,7 +82,6 @@ export function projetsModifiables(v: unknown): ProjetModifiable[] {
     && (p.role === "proprietaire" || p.role === "editeur") ? [{ id: p.id, code: p.code, nom: p.name }] : []);
 }
 
-/** Projet lisible, quel que soit le rôle (pour nommer le projet de rattachement). */
 export const projetAffiche = (p: Pick<ProjetModifiable, "code" | "nom">) => [p.code, p.nom].filter(Boolean).join(" · ");
 
 export function lirePublications(v: unknown): { revisionCourante: number | null; publications: PublicationListee[] } {

@@ -68,3 +68,16 @@ it("limite les palettes de Présenter au moteur partagé et à l’API personnel
   expect(editeur + palette).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery)\b/);
   expect(editeur + palette).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api\/(?:analyses|ratios-spatiaux)/);
 });
+
+it("Livrer ne lit la liste des projets que dans le geste « Rattacher à un projet »", () => {
+  const livrer = lire("./LivrerEtude.tsx");
+  // Une seule lecture de /projects dans l'onglet, et elle se trouve dans `lireProjets`.
+  expect(livrer.match(/["'`]\/projects(?:\/|["'`])/g)).toEqual(['"/projects"']);
+  const geste = livrer.slice(livrer.indexOf("const lireProjets = () => {"));
+  expect(geste.slice(0, geste.indexOf("\n  };")).match(/["'`]\/projects["'`]/g)).toHaveLength(1);
+  // `lireProjets` n'est déclenché que par le bouton du geste, jamais par un effet.
+  expect(livrer.match(/\blireProjets\b/g)).toHaveLength(2);
+  expect(livrer).toMatch(/onClick=\{lireProjets\}[^>]*data-livrer-lire-projets/);
+  // Les autres modules du client Livrer n'appellent pas /projects.
+  expect(lire("./livrer-client.ts")).not.toMatch(/["'`]\/projects(?:\/|["'`])/);
+});

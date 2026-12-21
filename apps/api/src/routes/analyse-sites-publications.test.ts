@@ -94,7 +94,9 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
     const id = await etude(a.client, "Étude rattachée");
     const chemin = `${etudes}/${id}/rattachement`;
 
-    expect((await a.client.get(chemin)).body).toEqual({ projet: null, lecture: false, ecriture: false, diffusion: false });
+    expect((await a.client.get(chemin)).body).toEqual({
+      projet: null, projetCode: null, projetNom: null, rattachee: false, lecture: false, ecriture: false, diffusion: false,
+    });
     // Projet d'un tiers, non partagé : refusé.
     expect([(await a.client.put(chemin).send({ projectId: pb })).status]).toEqual([422]);
     // Lecteur seulement : refusé aussi.

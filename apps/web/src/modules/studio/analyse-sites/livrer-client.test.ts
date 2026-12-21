@@ -29,6 +29,9 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
   it("lit le rattachement sans rien supposer, projet masqué compris", () => {
     expect(lireRattachement({ projet: null, lecture: false, ecriture: false, diffusion: false }))
       .toEqual({ projet: null, rattachee: false, lecture: false, ecriture: false, diffusion: false, nomme: null });
+    // Forme complète renvoyée par le serveur pour une étude autonome.
+    expect(lireRattachement({ projet: null, projetCode: null, projetNom: null, rattachee: false, lecture: false, ecriture: false, diffusion: false }))
+      .toEqual({ projet: null, rattachee: false, lecture: false, ecriture: false, diffusion: false, nomme: null });
     expect(lireRattachement({ projet: null, rattachee: true, lecture: false, ecriture: false, diffusion: false })?.rattachee).toBe(true);
     expect(lireRattachement({ projet: "p-1", rattachee: true, lecture: true, ecriture: true, diffusion: false }))
       .toEqual({ projet: "p-1", rattachee: true, lecture: true, ecriture: true, diffusion: false, nomme: null });
