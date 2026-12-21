@@ -1550,6 +1550,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc-globalid node apps/web/e2e/planche-ifc-globalid.mjs 2>&1 | tee -a e2e.log
+      - name: F07.4 — escaliers natifs palier, L, U, balancé, hélicoïdal et courbe (prévisualisation, accord, Undo), paquet Escaliers V2 et documents (apps/web/e2e/recette-f074-banc.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/recette-f074-banc NODE_OPTIONS=--import=tsx node apps/web/e2e/recette-f074-banc.mjs 2>&1 | tee -a e2e.log
       - name: Recette du garde-corps (famille F07, lots 0 et 1, point 45) — Maj+B, Maj+A ; valeurs vides signalées, rives de trémie suivies, rive d'escalier, double-clic (panneau, hauteur, Régénérer, Modifier le chemin) (apps/web/e2e/planche-garde-corps.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
