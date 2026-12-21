@@ -26,6 +26,12 @@ const fichier = readFileSync(chemin, "utf8");
 const jeu = JSON.parse(fichier) as P118;
 const revisionSource = createHash("sha256").update(fichier).digest("hex");
 const maintenant = new Date("2026-12-20T00:00:00Z");
+// Projections des six corps réémis par l'import Planche complet de la recette à 676001a5.
+const EMPREINTES_RETOUR_COMPLET = {
+  IFC2X3: "dbeb3562fe67936353ec02fab5454ead0761fe295181dd84b32afded602acf2f",
+  IFC4: "cb23c416f72b8a0378d7b3a8230272445a205776f7cab2ec4d6790171e55b94a",
+  IFC4X3_ADD2: "861ff71bf376c16175eb95625c4ff5d24737e15dc2dff6e382f97318cd4a7d28",
+};
 const points = (contour: readonly Paire[]) => contour.map(([x, y]) => ({ x, y }));
 
 function preparerP118() {
@@ -43,16 +49,27 @@ function preparerP118() {
   const initial = exporterIfc(atelier, exportOrigine).contenu;
   // Le Pset écrit relie l'identifiant source au produit STEP de départ.
   const produitsInitiaux = lireIfcComplet(initial).objets.filter(o => o.classe === "IfcSlab");
+  const dallesIdentifiees = dalles.map(({ dalle, niveau }) => {
+    const candidats = produitsInitiaux.filter(o => o.proprietes["Fadi_Identite"]?.["Identifiant"] === dalle.id);
+    assert.equal(candidats.length, 1, `Pset Fadi_Identite absent ou ambigu pour ${dalle.id}`);
+    const globalId = candidats[0]!.globalId;
+    assert(globalId, `GlobalId absent pour ${dalle.id}`);
+    return { dalle, niveau, globalId };
+  });
   const lectureStructure = lireIfcStructure(initial);
-  const planche = importerIfcStructure(modeleVide(), lectureStructure, { niveaux: true, trame: false, georef: false },
+  assert.equal(lectureStructure.etages.length, 6, "Les six étages du STEP initial doivent être relus");
+  const idsDalles = new Set(dallesIdentifiees.map(dalle => dalle.globalId));
+  assert.equal(idsDalles.size, dalles.length, "Les dalles P.118 doivent avoir six GlobalId distincts");
+  // Garder les mêmes étages et corps issus du STEP intégral. Seuls les six produits du lot sont posés dans Planche.
+  const objets = lectureStructure.objets.filter(objet => objet.classe === "IfcSlab" && idsDalles.has(objet.globalId));
+  assert.equal(objets.length, dalles.length, "La sélection structurée doit contenir six corps IfcSlab");
+  assert.equal(new Set(objets.map(objet => objet.globalId)).size, idsDalles.size,
+    "Chaque GlobalId sélectionné doit avoir un seul corps IfcSlab dans le STEP initial");
+  const planche = importerIfcStructure(modeleVide(), { ...lectureStructure, objets }, { niveaux: true, trame: false, georef: false },
     "p118-atelier.ifc").modele;
   const instantane = JSON.stringify(planche);
 
-  const demandes = dalles.map(({ dalle, niveau }) => {
-    const candidats = produitsInitiaux.filter(o => o.proprietes["Fadi_Identite"]?.["Identifiant"] === dalle.id);
-    assert.equal(candidats.length, 1, dalle.id);
-    const globalId = candidats[0]!.globalId;
-    assert(globalId, dalle.id);
+  const demandes = dallesIdentifiees.map(({ dalle, niveau, globalId }) => {
     const occurrences = Object.values(planche.racine.occurrences).filter(o => o.ifc?.globalId === globalId);
     assert.equal(occurrences.length, 1, dalle.id);
     const occurrence = occurrences[0]!;
@@ -105,6 +122,21 @@ it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118 et refuse l
     expect(r).toMatchObject({ epaisseurM: 0.25, aireNetteM2: null, motifsHote: [], motifs: ["corps-ifc-non-concordant"] });
     for (const t of r.trous) expect(t).toMatchObject({ aireM2: null, fonction: null });
   }
+  const retourne = lireIfcStructure(ecrit.contenu);
+  expect(retourne.objets.length).toBe(demandes.length);
+  expect(retourne.etages.length).toBe(6);
+  const lignes = demandes.map(({ demande }, i) => {
+    const objet = retourne.objets.find(o => o.globalId === demande.globalId);
+    assert(objet?.etage, `Corps ou niveau absent au retour de ${demande.source.dalleId}`);
+    const etage = retourne.etages.find(e => e.globalId === objet.etage);
+    assert(etage, `Niveau non résolu au retour de ${demande.source.dalleId}`);
+    const empreinte = createHash("sha256").update(JSON.stringify([objet.positions, objet.triangles])).digest("hex");
+    const { aireBruteM2, aireVidesM2, aireNetteM2, epaisseurM, fonction, motifsHote, motifs, trous } = releve[i]!;
+    return { id: demande.source.dalleId, globalId: objet.globalId, classe: objet.classe,
+      niveau: [etage.nom, etage.altitude], empreinte, aireBruteM2, aireVidesM2, aireNetteM2, epaisseurM, fonction, motifsHote, motifs, trous };
+  });
+  const empreinteRetour = createHash("sha256").update(`${JSON.stringify({ schema, lignes })}\n`).digest("hex");
+  expect(empreinteRetour).toBe(EMPREINTES_RETOUR_COMPLET[schema]);
   expect(JSON.stringify(planche)).toBe(instantane);
   expect(exporterIfcStructure(planche, options).contenu).toBe(ecrit.contenu);
   expect(quantites(atelier)).toEqual(quantitesAvant);
