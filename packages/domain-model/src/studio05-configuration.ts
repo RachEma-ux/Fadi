@@ -1,5 +1,6 @@
 import { familles, modes, vues } from "./studio05-choix.js";
 import { SiteContextSchema, type ContexteSiteStudio05 } from "./studio-etude.js";
+import { lireRecit, type EntreeRecit } from "./studio05-recit.js";
 
 interface ReferenceBrouillonStudio05 {
   id: string;
@@ -37,7 +38,8 @@ export interface ConfigurationStudio05 {
   mode: string;
   vue: string;
   couleurs: Record<"Bâti" | "Végétation" | "Eau" | "Voirie", string>;
-  recit: { titre: string; mode: string; vue: string }[];
+  /** Cartes du prototype (sans référence) et cartes `studio05-recit/2` à référence enregistrée (ASP-L13a). */
+  recit: EntreeRecit[];
   globe?: EtatGlobeStudio05;
   famille?: number;
   formulaire?: CadreBrouillonStudio05;
@@ -135,13 +137,8 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   ) {
     throw new Error("Présentation invalide.");
   }
-  if (
-    !Array.isArray(raw.recit) ||
-    raw.recit.length > 24 ||
-    !raw.recit.every((r) => objet(r) && contient(familles, r.titre) && contient(modes, r.mode) && contient(vues, r.vue))
-  ) {
-    throw new Error("Récit invalide.");
-  }
+  // Le format de brouillon (/1 sans contexte, /2 avec contexte) ne change pas : chaque carte porte son propre format.
+  lireRecit(raw.recit);
   if (raw.globe !== undefined && !estGlobe(raw.globe)) {
     throw new Error("Globe invalide.");
   }

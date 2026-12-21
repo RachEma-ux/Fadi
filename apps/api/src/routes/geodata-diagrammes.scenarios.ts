@@ -14,7 +14,9 @@ import {
 } from "@parcours/geodata-model";
 import { METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
 import { decoupageGdeRouter } from "./geodata/decoupage-gde.js";
+import { ReferenceDiagrammeEtudeSchema } from "@parcours/domain-model";
 import { diagrammesRouter } from "./geodata/diagrammes.js";
+import { empreinteDiagramme } from "../lib/geodata/reference-diagramme.js";
 import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
@@ -440,4 +442,46 @@ export const scenariosDiagrammes: Scenario[] = [
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T08' WHERE id=$1", [versionId]);
     assert.equal((await appel("/"+note.id+"/2")).status,404);
   }, false, true) },
+  { nom: "référence d'étude GDE-L12b-0 : publiée relue, brouillon, empreinte, zone, autre auteur, droit retiré", executer: pool => contexte(pool, async (appel, { zoneId, saisie, versionId }) => {
+    const brouillon = await appel("", saisie);
+    assert.equal(brouillon.status, 200, JSON.stringify(brouillon));
+    const id = brouillon.id as string;
+    assert.deepEqual((await appel(`/publies?zoneId=${zoneId}`)).publies, []);
+    const { rows: [ligne] } = await pool.query("SELECT definition FROM geodata_diagrammes WHERE id=$1 AND revision=1", [id]);
+    const refBrouillon = { format: FORMAT_DIAGRAMME, id, revision: 1, zone: { id: zoneId, revision: 1 }, empreinte: empreinteDiagramme(ligne.definition) };
+    const relire = (ref: unknown, autre = false) => appel("/relecture", ref, autre);
+    assert.deepEqual(await relire(refBrouillon), { status: 200, etat: "indisponible", motif: "non_publie" });
+
+    assert.equal((await appel(`/${id}/publier`, { attendue: 1 })).status, 200);
+    const { publies } = await appel(`/publies?zoneId=${zoneId}`);
+    assert.equal(publies.length, 1);
+    assert.equal(publies[0].nom, saisie.nom);
+    // Le contrat Studio (domain-model) accepte telle quelle la référence produite par GeoData.
+    const ref = ReferenceDiagrammeEtudeSchema.parse(publies[0].reference);
+    assert.deepEqual([ref.id, ref.revision, ref.zone], [id, 2, { id: zoneId, revision: 1 }]);
+    const lue = await relire(ref);
+    assert.equal(lue.status, 200, JSON.stringify(lue));
+    assert.equal(lue.etat, "disponible");
+    assert.deepEqual(lue.reference, ref);
+    assert.deepEqual([lue.diagramme.id, lue.diagramme.revision, lue.diagramme.etat], [id, 2, "publie"]);
+    // L'empreinte est stable d'une lecture à l'autre (jsonb réordonne les clés, la forme canonique non).
+    assert.deepEqual((await appel(`/publies?zoneId=${zoneId}`)).publies[0].reference, ref);
+
+    // D1 : un autre compte ne lit rien et n'apprend pas l'existence de la révision.
+    assert.deepEqual(await relire(ref, true), { status: 200, etat: "indisponible", motif: "absent" });
+    assert.equal((await appel(`/publies?zoneId=${zoneId}`, undefined, true)).status, 404);
+    assert.equal((await relire({ ...ref, empreinte: "0".repeat(64) })).motif, "empreinte_divergente");
+    assert.equal((await relire({ ...ref, zone: { id: zoneId, revision: 2 } })).motif, "zone_divergente");
+    assert.equal((await relire({ ...ref, revision: 9 })).motif, "absent");
+    for (const invalide of [{ ...ref, projet: "p" }, { ...ref, empreinte: "x" }, { ...ref, format: "geospatial-diagram-reference/1" }])
+      assert.equal((await relire(invalide)).status, 400);
+
+    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    assert.equal((await relire(ref)).motif, "actualisation_requise");
+    await pool.query("UPDATE geodata_zones SET revision=revision-1 WHERE id=$1", [zoneId]);
+    assert.equal((await relire(ref)).etat, "disponible");
+    await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
+    const retiree = await relire(ref);
+    assert.deepEqual([retiree.status, retiree.etat, retiree.motif, retiree.diagramme], [200, "indisponible", "indisponible", undefined]);
+  }) },
 ];
