@@ -1,0 +1,73 @@
+/**
+ * GDE-L04b · Lecture du fond 2D du diagramme pour son repli SVG (navigateur sans WebGL).
+ *
+ * `GET /diagrammes/fond?zone=<id>&revision=<n>&couches=<coucheId:versionId>,…` rend, pour chaque calque visible de la
+ * composition, les objets de la fenêtre du plan (carré entier de 220 unités autour de la zone, même projection que le
+ * plan de zone), découpés à cette fenêtre et simplifiés à une demi-unité du plan. Mêmes contrôles que les tuiles :
+ * couche consultable de l'espace, version publiée attendue, droit « tuiles » (et « consultation » par la version
+ * consultable). Ce n'est pas un export : aucun fichier, aucun droit « export », rien d'enregistré.
+ *
+ * Rien n'est inventé ni omis en silence : un calque matriciel n'est jamais servi (état `raster`, aucun pixel) ; au-delà
+ * de `OBJETS_MAX_FOND` objets dans la fenêtre, le calque n'est pas servi (état `volume`). L'interface les déclare « non
+ * évalués ».
+ */
+import { Router } from "express";
+import { z } from "zod";
+import { lireDroits, projectionFond, verifierUsage } from "@parcours/geodata-model";
+import { erreur, espacePersonnel, introuvable, requete } from "../../lib/geodata/acces.js";
+import { coucheConsultable } from "./consultation.js";
+
+export const fondDiagrammeRouter = Router();
+
+/** Borne des objets d'un calque dans la fenêtre (celle de l'export du diagramme). */
+export const OBJETS_MAX_FOND = 5000;
+/** Borne des calques d'une demande. */
+export const COUCHES_MAX_FOND = 24;
+
+const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
+const demande = z.strictObject({
+  zone: identifiant,
+  revision: z.coerce.number().int().positive(),
+  couches: z.string().max(COUCHES_MAX_FOND * 131).transform((s) => s.split(",")).pipe(
+    z.array(z.string().regex(/^[A-Za-z0-9_.-]{1,64}:[A-Za-z0-9_.-]{1,64}$/)).min(1).max(COUCHES_MAX_FOND)),
+});
+
+type CalqueLu =
+  | { coucheId: string; versionId: string; etat: "dessine"; objets: { code: string; geometrie: unknown }[] }
+  | { coucheId: string; versionId: string; etat: "raster" | "volume" };
+
+fondDiagrammeRouter.get("/diagrammes/fond", async (req, res) => {
+  const d = demande.safeParse(req.query);
+  if (!d.success) return erreur(res, 400, "invalid_input", "Zone, révision et calques (coucheId:versionId) attendus.", { champs: ["zone", "revision", "couches"] });
+  const couples = d.data.couches.map((c) => { const [coucheId, versionId] = c.split(":") as [string, string]; return { coucheId, versionId }; });
+  if (new Set(couples.map((c) => c.coucheId)).size !== couples.length) return erreur(res, 400, "invalid_input", "Calque en double.", { champs: ["couches"] });
+  const espaceId = (await espacePersonnel(req.user!.id)).id;
+  const [z0] = await requete<{ ouest: number; sud: number; est: number; nord: number }>(
+    `SELECT ST_XMin(geom) AS ouest, ST_YMin(geom) AS sud, ST_XMax(geom) AS est, ST_YMax(geom) AS nord FROM geodata_zones
+      WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active' AND crs = 'EPSG:4326' AND revision = $3`,
+    [d.data.zone, espaceId, d.data.revision]);
+  // Zone d'un autre espace, inactive ou d'une autre révision : même réponse, l'existence n'est pas révélée.
+  if (!z0) return introuvable(res);
+  const projection = projectionFond([Number(z0.ouest), Number(z0.sud), Number(z0.est), Number(z0.nord)]);
+  if (!projection) return erreur(res, 422, "geometrie", "Plan indisponible pour cette géométrie.");
+  const [ouest, sud, est, nord] = projection.vue;
+  const tolerance = projection.degreParUnite / 2;
+  const calques: CalqueLu[] = [];
+  for (const { coucheId, versionId } of couples) {
+    const c = await coucheConsultable(espaceId, coucheId);
+    if (!c || c["version_id"] !== versionId) return introuvable(res);
+    const droit = verifierUsage(lireDroits(c["droits"]), "tuiles");
+    if (!droit.ok) return erreur(res, 403, "usage_refuse", droit.motif, { usage: "tuiles", etat: droit.etat, coucheId });
+    if (c["raster"] !== null && c["raster"] !== undefined) { calques.push({ coucheId, versionId, etat: "raster" }); continue; }
+    const objets = await requete<{ code: string; g: string | null }>(
+      `SELECT o.code, ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_ClipByBox2D(o.geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)), $6), 6) AS g
+         FROM geodata_objets o
+        WHERE o.couche_id = $1 AND o.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326) AND NOT ST_IsEmpty(o.geom)
+        ORDER BY o.code LIMIT $7`,
+      [coucheId, ouest, sud, est, nord, tolerance, OBJETS_MAX_FOND + 1]);
+    if (objets.length > OBJETS_MAX_FOND) { calques.push({ coucheId, versionId, etat: "volume" }); continue; }
+    calques.push({ coucheId, versionId, etat: "dessine", objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), geometrie: JSON.parse(o.g) as unknown }] : [])) });
+  }
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ zone: { id: d.data.zone, revision: d.data.revision }, vue: projection.vue, calques });
+});
