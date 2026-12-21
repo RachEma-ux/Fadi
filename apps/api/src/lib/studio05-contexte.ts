@@ -89,9 +89,12 @@ export async function resoudreContexteStudio05(
 
   // Contour indicatif du site (KML / KMZ importé ou tracé, P.118 bis) : zone d'étude **estimée** quand aucune zone
   // d'étude n'a été choisie dans GeoData ; jamais une parcelle juridique, rien n'y est qualifié.
+  // Revue G2 : les trous du contour sont dans la géométrie (ST_Area les retire) ; des trous que la zone n'a pas pu porter
+  // laissent la surface non évaluée. La source (site privé d'origine) est gardée, sans son identifiant à l'export.
   if (site.zone && !perimetres.some(perimetre => perimetre.role === "zone-etude")) {
     const geometrie = { id: site.id, revision: String(site.revision) };
-    const aire = parent.zone_aire_m2 === null ? null : Number(parent.zone_aire_m2);
+    const aire = parent.zone_aire_m2 === null || site.zone.trousNonPortes ? null : Number(parent.zone_aire_m2);
+    const source = site.zone.source;
     perimetres.push({
       role: "zone-etude",
       geometrie,
@@ -99,6 +102,12 @@ export async function resoudreContexteStudio05(
       surfaceDeclaree: null,
       surfaceMesuree: aire !== null && Number.isFinite(aire) && aire > 0 ? { m2: aire, source: geometrie } : null,
       estimee: true,
+      ...(source ? {
+        origine: {
+          genre: source.genre,
+          ...(usage !== "export" && source.id !== undefined && source.revision !== undefined ? { geometrie: { id: source.id, revision: String(source.revision) } } : {}),
+        },
+      } : {}),
     });
   }
 

@@ -10,7 +10,7 @@ import { resoudreContexteStudio05 } from "./studio05-contexte.js";
 
 const ANNEAU = [[6.6301, 46.5201], [6.6309, 46.5201], [6.6309, 46.5206], [6.6301, 46.5206], [6.6301, 46.5201]];
 
-function executeur(o: { zone: boolean; aire: number | null; parcelle?: boolean; zonesGeoData?: { id: string; revision: number; aire_m2: number }[] }) {
+function executeur(o: { zone: boolean; aire: number | null; parcelle?: boolean; zonesGeoData?: { id: string; revision: number; aire_m2: number }[]; anneaux?: number[][][]; trace?: unknown }) {
   const sql: string[] = [];
   const ex = {
     query: async (texte: string) => {
@@ -19,7 +19,7 @@ function executeur(o: { zone: boolean; aire: number | null; parcelle?: boolean; 
       if (texte.includes("FROM sites_projet") && texte.includes("FOR SHARE")) return rows([{ revision: 3, zone_aire_m2: o.aire }]);
       if (texte.includes("FROM sites_projet")) {
         return rows([{ id: "s1", nom: "P.118 bis", nature: null, lieu: "", revision: 3, cree_le: new Date(0), modifie_le: new Date(0),
-          zone: o.zone ? JSON.stringify({ type: "Polygon", coordinates: [ANNEAU] }) : null, zone_provenance: o.zone ? "import" : null }]);
+          zone: o.zone ? JSON.stringify({ type: "Polygon", coordinates: o.anneaux ?? [ANNEAU] }) : null, zone_provenance: o.zone ? "import" : null, zone_trace: o.trace ?? null }]);
       }
       if (texte.includes("FROM sites_parcelles") && o.parcelle) {
         return rows(texte.includes("SELECT donnees")
@@ -66,5 +66,39 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     expect((await resoudreContexteStudio05(executeur({ zone: false, aire: null }).ex, "u1", selection(), "consultation"))?.perimetres).toEqual([]);
     const sansAire = await resoudreContexteStudio05(executeur({ zone: true, aire: null }).ex, "u1", selection(), "consultation");
     expect(sansAire?.perimetres[0]).toMatchObject({ role: "zone-etude", surfaceMesuree: null, estimee: true });
+  });
+
+  // Revue G2 (#884 7929567488) : carré de 0,001° troué ; PostGIS mesure 4 431,27 m² avec le trou (12 309,07 m² sans).
+  const CARRE = [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001], [0, 0]];
+  const TROU = [[0.0001, 0.0001], [0.0001, 0.0009], [0.0009, 0.0009], [0.0009, 0.0001], [0.0001, 0.0001]];
+
+  it("revue G2 : le contour troué est relu avec son trou, et sa surface est celle que PostGIS mesure sur la géométrie trouée", async () => {
+    const { ex } = executeur({ zone: true, aire: 4431.27, anneaux: [CARRE, TROU] });
+    const c = await resoudreContexteStudio05(ex, "u1", selection(), "consultation");
+    expect(c?.perimetres[0]?.surfaceMesuree).toEqual({ m2: 4431.27, source: { id: "s1", revision: "3" } });
+    const { lireSite } = await import("./sites/depot.js");
+    expect((await lireSite("u1", "s1", executeur({ zone: true, aire: null, anneaux: [CARRE, TROU] }).ex))?.zone?.trous).toEqual([TROU]);
+  });
+
+  it("revue G2 : des trous non portés par la zone laissent la surface non évaluée", async () => {
+    const { ex } = executeur({ zone: true, aire: 12309.07, anneaux: [CARRE], trace: { trousNonPortes: true } });
+    const c = await resoudreContexteStudio05(ex, "u1", selection(), "consultation");
+    expect(c?.perimetres[0]).toMatchObject({ role: "zone-etude", surfaceMesuree: null, estimee: true });
+  });
+
+  it("revue G2 : KML A rév. 3 et sélection B rév. 9 se distinguent ; l'export garde la nature sans l'identifiant", async () => {
+    const lire = async (source: unknown, usage: "consultation" | "stockage" | "export") =>
+      (await resoudreContexteStudio05(executeur({ zone: true, aire: 3712.4, trace: { source } }).ex, "u1", selection(), usage))?.perimetres[0];
+    const a = await lire({ genre: "kml", id: "gds_A", revision: 3 }, "consultation");
+    const b = await lire({ genre: "selection", id: "gds_B", revision: 9 }, "consultation");
+    expect(a?.origine).toEqual({ genre: "kml", geometrie: { id: "gds_A", revision: "3" } });
+    expect(b?.origine).toEqual({ genre: "selection", geometrie: { id: "gds_B", revision: "9" } });
+    expect(a).not.toEqual(b);
+    expect((await lire({ genre: "kml", id: "gds_A", revision: 3 }, "stockage"))?.origine).toEqual(a?.origine);
+    const exporte = await lire({ genre: "kml", id: "gds_A", revision: 3 }, "export");
+    expect(exporte?.origine).toEqual({ genre: "kml" });
+    expect(JSON.stringify(exporte)).not.toContain("gds_A");
+    // une trace abîmée fait perdre la zone plutôt que d'inventer une source
+    expect((await resoudreContexteStudio05(executeur({ zone: true, aire: 3712.4, trace: { source: { genre: "fichier" } } }).ex, "u1", selection(), "consultation"))?.perimetres).toEqual([]);
   });
 });

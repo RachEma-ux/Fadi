@@ -21,6 +21,11 @@ export const SiteContextSchema = z.strictObject({
      * choisie ni d'une parcelle cadastrale : géométrie et surface sont des estimations (arbitrage du 21 décembre 2026).
      */
     estimee: z.literal(true).optional(),
+    /**
+     * Revue G2 (21 décembre 2026) : site privé GeoData d'où vient ce contour estimé (KML, tracé ou sélection), avec son
+     * identifiant et sa révision en consultation et en stockage ; à l'export, la nature seule.
+     */
+    origine: z.strictObject({ genre: z.enum(["kml", "dessin", "selection"]), geometrie: revision.optional() }).optional(),
   })),
   transformations: z.array(z.strictObject({ depuis: repere, vers: repere, methode: revision })),
 });
