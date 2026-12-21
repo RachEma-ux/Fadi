@@ -81,7 +81,7 @@ export function PanneauBibliotheque({ etat, lecture, onPoser }: { etat: EtatBibl
                     <span className="planche-bibliotheque-nom">
                       <b translate="no">{e.nom}</b> <span className="planche-bibliotheque-version">v{e.version}</span>
                     </span>
-                    <button type="button" className="button-secondary" disabled={lecture || e.genre === "equipement"} aria-label={t("planche.bibliotheque.poser-element", { nom: e.nom })} onClick={() => onPoser(e)} data-planche-bibliotheque-poser={e.id}>
+                    <button type="button" className="button-secondary" disabled={lecture} aria-label={t("planche.bibliotheque.poser-element", { nom: e.nom })} onClick={() => onPoser(e)} data-planche-bibliotheque-poser={e.id}>
                       {t("planche.bibliotheque.poser")}
                     </button>
                     <span className="planche-bibliotheque-detail">
