@@ -742,6 +742,23 @@ function creerFixtureRetenuesModes({ code = "001" } = {}) {
   return fixture;
 }
 
+async function verifierDescriptionProfil(page, attendu) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await cdp.send("DOM.querySelector", {
+      nodeId: root.nodeId, selector: '[data-gd-source-bloc="presentation"] [data-gd-presentation-mode="profil"]',
+    });
+    assert.ok(nodeId, "Le bouton Profil est présent");
+    const { nodes } = await cdp.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+    const [profil] = nodes;
+    assert.ok(profil && !profil.ignored && profil.role?.value === "button", "Le bouton Profil est présent dans l’arbre d’accessibilité");
+    assert.equal(profil.description?.value, attendu, "Profil : la description accessible calculée par Chromium doit coïncider avec le motif attendu");
+  } finally {
+    await cdp.detach();
+  }
+}
+
 async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, journal, recharger, activerTerritoire }) {
   const noms = langue === "en" ? { retenir: "Retain", carte: "The selected data is shown on the Source map.", absence: "Value not published by the producer" }
     : { retenir: "Retenir", carte: "Les données retenues sont affichées sur la carte de Source.", absence: "Valeur non publiée par le producteur" };
@@ -772,27 +789,36 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
   };
   const profilNatif = texteMotif("Lecture native non garantie par le service.");
   const motif3d = texteMotif("Le moteur 3D n’est pas encore raccordé au panneau Source.");
-  const attendreMotifs = (attendus, autresAttendus = attendus) => page.waitForFunction(({ jeux, mobile }) => {
-    const bloc = document.querySelector("[data-gd-source-bloc=presentation]");
-    if (!bloc) return false;
-    return jeux.some((motifs) => Object.entries(motifs).every(([nom, attendu]) => {
-      const bouton = bloc.querySelector(`[data-gd-presentation-mode="${nom}"]`);
-      if (!bouton?.disabled) return false;
-      const description = document.getElementById(bouton.getAttribute("aria-describedby"));
-      let visible = bouton.querySelector(".gd-source-presentation-detail");
-      if (mobile) {
-        // Le texte visible doit venir de la ligne du mode, indépendamment de la cible ARIA.
-        const libelle = bouton.querySelector(".gd-source-presentation-libelle-complet") ?? bouton.querySelector("strong");
-        const lignes = bloc.querySelectorAll(".gd-source-presentation-motifs li");
-        const ligne = [...lignes].find((el) => el.querySelector("strong")?.textContent.trim() === libelle?.textContent.trim());
-        visible = ligne?.querySelector("span");
-      }
-      return bloc.contains(description) && description.textContent.trim() === attendu
-        && visible?.checkVisibility({ visibilityProperty: true, opacityProperty: true })
-        && visible.textContent.trim() === attendu;
-    }));
-  }, { jeux: [attendus, autresAttendus], mobile }, { timeout: 10_000 })
-    .catch((erreur) => { throw new Error("Motif aria-describedby : texte lié, texte visible et attendu doivent coïncider", { cause: erreur }); });
+  const attendreMotifs = async (attendus, autresAttendus = attendus) => {
+    const motifsVerifies = await page.waitForFunction(({ jeux, mobile }) => {
+      const bloc = document.querySelector("[data-gd-source-bloc=presentation]");
+      if (!bloc) return false;
+      const motifs = jeux.find((motifs) => Object.entries(motifs).every(([nom, attendu]) => {
+        const bouton = bloc.querySelector(`[data-gd-presentation-mode="${nom}"]`);
+        if (!bouton?.disabled) return false;
+        const description = document.getElementById(bouton.getAttribute("aria-describedby"));
+        let visible = bouton.querySelector(".gd-source-presentation-detail");
+        if (mobile) {
+          // Le texte visible doit venir de la ligne du mode, indépendamment de la cible ARIA.
+          const libelle = bouton.querySelector(".gd-source-presentation-libelle-complet") ?? bouton.querySelector("strong");
+          const lignes = bloc.querySelectorAll(".gd-source-presentation-motifs li");
+          const ligne = [...lignes].find((el) => el.querySelector("strong")?.textContent.trim() === libelle?.textContent.trim());
+          visible = ligne?.querySelector("span");
+        }
+        return bloc.contains(description) && description.textContent.trim() === attendu
+          && visible?.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+          && visible.textContent.trim() === attendu;
+      }));
+      return motifs ? { profil: motifs.profil } : false;
+    }, { jeux: [attendus, autresAttendus], mobile }, { timeout: 10_000 })
+      .catch((erreur) => { throw new Error("Motif aria-describedby : texte lié, texte visible et attendu doivent coïncider", { cause: erreur }); });
+    try {
+      const { profil } = await motifsVerifies.jsonValue();
+      if (profil !== undefined) await verifierDescriptionProfil(page, profil);
+    } finally {
+      await motifsVerifies.dispose();
+    }
+  };
   const ouvrirCatalogue = () => panneau.locator('[data-gd-source-mode="publie"]').click();
   const ouvrirCouche = async (edition) => {
     const cible = couche(edition);
@@ -910,6 +936,9 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
   }, motifsSocle.diagramme);
   resultat.capaciteNative = await capaciteNative.jsonValue();
   await capaciteNative.dispose();
+  if (shaSrc4c !== null) {
+    assert.equal(resultat.capaciteNative, "disponible", `SRC-4c ${shaSrc4c} : la cible intégrée exige Diagramme et Série natifs`);
+  }
   if (resultat.capaciteNative === "disponible") {
     if (activerTerritoire) await activerTerritoire();
     await activerMode("diagramme");

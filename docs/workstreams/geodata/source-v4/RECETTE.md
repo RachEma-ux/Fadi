@@ -170,3 +170,20 @@ Sur le contrôle intact, le banc retient la requête Playwright exacte et marque
 Le cycle complet du commit précédent et ses réserves figurent ci-dessus. Les contre-épreuves SRC-7-R couvrent la recette uniquement et laissent ouvertes les portes R, N et Q. Le contrôle des quatre mutations utilise la base de tests antérieure à SRC-4c. DB-3, le Bloc qualifié, les consommateurs sur cible finale, les quatre essais SRC-6b et l’original P.118 attendent toujours leurs propres preuves.
 
 Main a intégré SRC-4c par [#848](https://github.com/RachEma-ux/Fadi/pull/848) sur `bfc6179d32d2e3086953204191355e497897113b`. Les deux étapes Source s’insèrent au même endroit dans le workflow. Le premier essai avec cette tête signale un conflit sur `.github/workflows/ci.yml`. Le build Web/API de cette tête passe. La recette corrigée, copiée à l’identique dans le banc de cette tête, passe FR 1 280 et EN 390, neuf captures, aucune sortie privée. Les deux scénarios exercent Diagramme SVG natif, Série lacunaire, maintien du choix et retrait tardif après changement de fiche. La provenance du build est `bfc6179d32d2-f49104352faa` et le rapport a pour empreinte `904f070f21091a16b45bbb1b4959a0e3e84ea81fc14794be77ef1498db1fabf1`. Ce témoin sur SRC-4c intégré reste distinct des quatre mutations et de la CI du lot.
+
+## SRC-7-R2 · Description accessible et cible native déclarée
+
+La recette contrôle le bouton Profil désactivé dans l’arbre d’accessibilité de Chromium et compare la description calculée au motif attendu, en plus du texte visible et de la cible `aria-describedby`. Le témoin EN à 390 px place le même texte dans un enfant `aria-hidden` de la cible. Le texte DOM, le nœud lié et la visibilité sont conservés. Le contrôle indépendant relève la disparition de la description dans l’arbre d’accessibilité.
+
+Sans `SRC7_SHA_4C`, la recette détecte la capacité sur le produit et peut vérifier les motifs du socle antérieur. Lorsque le SHA est déclaré, elle exige la capacité native et exerce Diagramme et Série, la lacune, le retour au choix et le retrait tardif. Le banc déclare `bfc6179d32d2e3086953204191355e497897113b` pour la compilation intégrant [#848](https://github.com/RachEma-ux/Fadi/pull/848) et pour le témoin négatif sur l’ancien build. [Renvoi](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896432969) · [Contre-revue C](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896345075)
+
+Le renvoi part de `e897ba238c3f091abf16aba7cafafa9f19c375da`. Recette testée sur `3afd81286feb0a80781a82c21a66175c7cb2d9eb`, SHA-256 `d216a639109f8436b667640bdb835d516c40c40d5967a790315c161ea2a726e5`. Les quatre passages FR 1 280 et EN 390 utilisent Chromium 156.0.8078.79, le build intégré `bfc6179d32d2-f49104352faa` et le build antérieur `91f9b22db8bf-cfd1951a9d27`, à empreintes inchangées. Le contrôle intact intégré a neuf captures et aucune sortie en phase privée.
+
+| Cible | Verdict | SHA-256 du rapport |
+| --- | --- | --- |
+| SRC-4c intégré, SHA déclaré | Vert FR et EN, Diagramme et Série natifs | `26cd4fd83c681b454f09cee531d88d2069312e8456a0c93fe5e7d86de5250340` |
+| Ancien build, SHA déclaré | Rouge FR et EN, capacité native exigée | `24ed71f5853c4a91e39358b8ff74cd3891d91eef5d769bb79a0a55e4f611895d` |
+| SRC-4c intégré, enfant `aria-hidden` en EN | Vert FR, rouge EN sur la description calculée | `5eb3791846d20cb17ffb96618eaab9620d4f40d5e882fa35c4a7ace775a8b892` |
+| Ancien build, SHA absent | Vert FR et EN, absence native consignée | `b0e9f31d32f1af8a2cce799b7651af6fc629062fdfd1b78ad9b45b4b55362b8b` |
+
+Le premier essai sur Chromium 141 a passé FR et rencontré un délai de capture EN avant le scénario Profil. Le tableau consigne le passage complet suivant sur Chromium local. Le renvoi touche la recette et ses preuves. Le conflit de juxtaposition CI reste à la charge de l’intégration. Les réserves de la suite racine historique et les portes R, N et Q figurent plus haut.
