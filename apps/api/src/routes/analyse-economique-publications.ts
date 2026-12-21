@@ -24,6 +24,8 @@ import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import type { ProjectNeed } from "../lib/owned-project.js";
+import { projetPermis } from "./analyse-economique-etudes.js";
 
 export const studio06PublicationsRouter = Router();
 studio06PublicationsRouter.use((_req, res, next) => {
@@ -59,6 +61,16 @@ type Resultat =
   | { statut: 409 }
   | { statut: 422; code: string; message: string; detail?: Record<string, unknown> };
 
+/**
+ * Étude du compte, non archivée, dont le projet de rattachement (s'il y en a un) permet le besoin ; sinon `null`.
+ * Une étude rattachée dont le projet n'est plus lisible est introuvable, comme une étude d'un autre compte.
+ */
+export async function etudeDuCompte(id: string, utilisateur: string, besoin: ProjectNeed): Promise<{ projet: string | null } | null> {
+  const [e] = await requete<{ projet_id: string | null }>(
+    "SELECT projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee", [id, utilisateur]);
+  return e && (await projetPermis(e.projet_id, utilisateur, besoin)) ? { projet: e.projet_id } : null;
+}
+
 const indisponibles = (lues: SourceEtudeLue[]) => lues.filter((s) => !s.disponible).map((s) => ({ id: s.id, motif: s.motif, usage: s.usage }));
 
 studio06PublicationsRouter.post("/:id/publications", async (req, res) => {
@@ -68,6 +80,7 @@ studio06PublicationsRouter.post("/:id/publications", async (req, res) => {
   if (!entree.success) return erreur(res, 400, "invalid_input", "Demande de publication invalide.");
   const utilisateur = req.user!.id;
   const d = entree.data;
+  if (!(await etudeDuCompte(id, utilisateur, "write"))) return introuvable(res);
   const resultat = await transaction(async (ex): Promise<Resultat> => {
     const [ligne] = await requete<{ document: unknown }>(`
       SELECT v.document FROM studio06_etudes e
@@ -116,8 +129,7 @@ studio06PublicationsRouter.post("/:id/publications", async (req, res) => {
 studio06PublicationsRouter.get("/:id/publications", async (req, res) => {
   const { id } = req.params;
   if (!idValide(id)) return introuvable(res);
-  const [etude] = await requete("SELECT 1 FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee", [id, req.user!.id]);
-  if (!etude) return introuvable(res);
+  if (!(await etudeDuCompte(id, req.user!.id, "read"))) return introuvable(res);
   const publications = await requete<{ id: string; revision: number; empreinte: string; scenarios: string[]; publie_le: string }>(
     "SELECT id, revision, empreinte, scenarios, publie_le FROM studio06_publications WHERE etude_id = $1 ORDER BY id DESC", [id]);
   res.json({ publications: publications.map((p) => ({ id: String(p.id), revision: p.revision, empreinte: p.empreinte, scenarios: p.scenarios, publieLe: p.publie_le })) });
@@ -127,6 +139,7 @@ studio06PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
   const { id, pid } = req.params;
   if (!idValide(id) || !idValide(pid)) return introuvable(res);
   const utilisateur = req.user!.id;
+  if (!(await etudeDuCompte(id, utilisateur, "read"))) return introuvable(res);
   const [ligne] = await requete<{ revision: number; tete: number; empreinte: string; rapport: RapportEconomique; publie_le: string; etude_publiee: unknown; etude_tete: unknown }>(`
     SELECT p.revision, e.revision AS tete, p.empreinte, p.rapport, p.publie_le, vp.document AS etude_publiee, vt.document AS etude_tete
       FROM studio06_publications p

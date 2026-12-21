@@ -138,7 +138,10 @@ export type AuditAction =
   | "review.approval.recorded"
   | "mail.quota_exceeded"
   // Studio 06 ECO-L08b : publication figée d'une étude économique ; cible = l'étude ; publication, révision, empreinte.
-  | "studio06.publication.created";
+  | "studio06.publication.created"
+  // Studio 06 ECO-L08b-2 : proposition de transmission K5 (compte), décision de l'administrateur ; cible = l'étude.
+  | "studio06.transmission.proposed"
+  | "studio06.transmission.decided";
 
 export interface AuditEntry {
   actorId: string | null;

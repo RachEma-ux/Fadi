@@ -1,9 +1,11 @@
 /**
- * ECO-L01 à ECO-L03 (Studio 06) : études économiques autonomes du compte connecté.
+ * ECO-L01 à ECO-L03 (Studio 06) : études économiques du compte connecté, autonomes ou rattachées à un projet.
  *
  * Le document est contrôlé par le contrat `studio06.etude-economique/1`. Le serveur fixe le
- * responsable (le compte) et le rattachement (autonome) : aucun projet n'est lu ni créé. Chaque révision
- * est immuable (migration 0103).
+ * responsable (le compte). Chaque révision est immuable (migration 0103). Rattachement (ECO-L08b-2, migration
+ * 0114, décision de Roch du 21.12.2026 : chaque projet a sa propre étude économique) : une étude se rattache une
+ * fois à un projet que le compte peut modifier, et n'en change plus ; aucun projet n'est créé. Les droits du projet
+ * sont relus à chaque geste : sans lecture du projet, l'étude rattachée est introuvable (404).
  *
  * Sources (ECO-L02, migration 0104) : les sources de l'étude sont des versions du registre GeoData,
  * scellées par leur empreinte. Leur droit de stockage est relu à chaque enregistrement, leur droit de
@@ -18,6 +20,7 @@ import { z } from "zod";
 import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
+import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 export const studio06Router = Router();
@@ -76,9 +79,6 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
       detail: { problemes: lu.problemes.map((p) => (p.code === "diagnostic" ? `diagnostic:${p.detail.code}` : p.code)) },
     };
   }
-  if (lu.etude.rattachement.type !== "autonome") {
-    return { ok: false, statut: 422, code: "attachment_not_available", message: "Seule une étude autonome peut être enregistrée." };
-  }
   if (contientProgramme(lu.etude)) {
     return { ok: false, statut: 422, code: "source_not_connected", message: "Aucun programme n’est encore lisible par l’analyse économique." };
   }
@@ -125,13 +125,28 @@ function refuser(res: Response, l: Extract<Lecture, { ok: false }>): void {
   erreur(res, l.statut, l.code, l.message, l.detail);
 }
 
+/** Droit du compte sur le projet d'une étude rattachée ; une étude autonome n'en demande aucun. */
+export async function projetPermis(projet: string | null, utilisateur: string, besoin: ProjectNeed): Promise<boolean> {
+  if (projet === null) return true;
+  const acces = await loadProjectAccess(projet, utilisateur);
+  return acces !== null && accessAllows(acces, besoin);
+}
+
+const projetDe = (etude: EtudeEconomique): string | null => (etude.rattachement.type === "projet" ? etude.rattachement.projectId : null);
+
+function refuserProjet(res: Response): void {
+  erreur(res, 422, "project_not_accessible", "Le projet de rattachement n’est pas modifiable par ce compte.");
+}
+
 studio06Router.get("/", async (req, res) => {
-  const etudes = await requete(`
-    SELECT e.id, e.revision, v.document->>'question' AS question, v.enregistre_le
+  const lignes = await requete<{ id: string; revision: number; question: string; enregistre_le: string; projet_id: string | null }>(`
+    SELECT e.id, e.revision, v.document->>'question' AS question, v.enregistre_le, e.projet_id
       FROM studio06_etudes e
       JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision
      WHERE e.utilisateur_id = $1 AND NOT e.archivee
      ORDER BY v.enregistre_le DESC, e.id DESC`, [req.user!.id]);
+  const etudes = [];
+  for (const { projet_id, ...e } of lignes) if (await projetPermis(projet_id, req.user!.id, "read")) etudes.push({ ...e, projet: projet_id });
   res.json({ etudes });
 });
 
@@ -167,15 +182,17 @@ studio06Router.post("/", async (req, res) => {
   const utilisateur = req.user!.id;
   const lu = lireDocument(entree.data.etude, utilisateur);
   if (!lu.ok) return refuser(res, lu);
+  const projet = projetDe(lu.etude);
+  if (!(await projetPermis(projet, utilisateur, "write"))) return refuserProjet(res);
   const document = JSON.stringify(lu.etude);
   const { creationId } = entree.data;
   const resultat = await transaction(async ex => {
     const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
     if (refus) return refus;
     const [nouvelle] = await requete<{ id: string }>(`
-      INSERT INTO studio06_etudes (utilisateur_id, revision, creation_id)
-      VALUES ($1, 1, $2) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
-    [utilisateur, creationId], ex);
+      INSERT INTO studio06_etudes (utilisateur_id, revision, creation_id, projet_id)
+      VALUES ($1, 1, $2, $3) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
+    [utilisateur, creationId, projet], ex);
     if (nouvelle) {
       await ex.query(
         "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document) VALUES ($1, 1, $2, $3::jsonb)",
@@ -201,13 +218,13 @@ async function lireRevision(res: Response, utilisateur: string, id: string, vers
   if (!idValide(id)) return introuvable(res);
   const demandee = version === undefined ? null : revisionChemin.safeParse(version);
   if (demandee && !demandee.success) return introuvable(res);
-  const [ligne] = await requete<{ id: string; revision: number; tete: number; document: unknown; enregistre_le: string }>(`
-    SELECT e.id, v.revision, e.revision AS tete, v.document, v.enregistre_le
+  const [ligne] = await requete<{ id: string; revision: number; tete: number; document: unknown; enregistre_le: string; projet_id: string | null }>(`
+    SELECT e.id, v.revision, e.revision AS tete, v.document, v.enregistre_le, e.projet_id
       FROM studio06_etudes e
       JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = COALESCE($3::integer, e.revision)
      WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
   [id, utilisateur, demandee?.success ? demandee.data : null]);
-  if (!ligne) return introuvable(res);
+  if (!ligne || !(await projetPermis(ligne.projet_id, utilisateur, "read"))) return introuvable(res);
   const lu = lireEtudeEconomique(ligne.document);
   if (!lu.ok) return erreur(res, 422, "invalid_stored_study", "Étude économique enregistrée invalide.");
   const revisions = await requete<{ revision: number; enregistre_le: string }>(
@@ -236,14 +253,28 @@ studio06Router.put("/:id", async (req, res) => {
   const utilisateur = req.user!.id;
   const lu = lireDocument(entree.data.etude, utilisateur);
   if (!lu.ok) return refuser(res, lu);
+  const projet = projetDe(lu.etude);
+  const [actuel] = await requete<{ projet_id: string | null }>(
+    "SELECT projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee", [id, utilisateur]);
+  if (!actuel || !(await projetPermis(actuel.projet_id, utilisateur, "write"))) {
+    // Étude rattachée dont le projet n'est plus lisible : introuvable ; seulement lisible : modification refusée.
+    if (!actuel || !(await projetPermis(actuel.projet_id, utilisateur, "read"))) return introuvable(res);
+    return refuserProjet(res);
+  }
+  if (actuel.projet_id !== null && projet !== actuel.projet_id) {
+    return erreur(res, 422, "attachment_immutable", "Une étude rattachée à un projet le reste.");
+  }
+  if (!(await projetPermis(projet, utilisateur, "write"))) return refuserProjet(res);
   const document = JSON.stringify(lu.etude);
   const { requestId, expectedRevision } = entree.data;
   const resultat = await transaction(async ex => {
-    const [tete] = await requete<{ revision: number }>(
-      "SELECT revision FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR UPDATE",
+    const [tete] = await requete<{ revision: number; projet_id: string | null }>(
+      "SELECT revision, projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR UPDATE",
       [id, utilisateur], ex,
     );
     if (!tete) return { statut: 404 as const };
+    // Rattachement relu sous verrou : une requête concurrente a pu rattacher l'étude entre-temps.
+    if (tete.projet_id !== null && tete.projet_id !== projet) return { statut: 409 as const, revision: tete.revision };
     const [rejeu] = await requete<{ revision: number; identique: boolean }>(
       "SELECT revision, document = $3::jsonb AS identique FROM studio06_etudes_versions WHERE etude_id = $1 AND requete_id = $2",
       [id, requestId, document], ex,
@@ -257,6 +288,7 @@ studio06Router.put("/:id", async (req, res) => {
     const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
     if (refus) return refus;
     const revision = tete.revision + 1;
+    if (tete.projet_id === null && projet !== null) await ex.query("UPDATE studio06_etudes SET projet_id = $2 WHERE id = $1", [id, projet]);
     await ex.query(
       "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document) VALUES ($1, $2, $3, $4::jsonb)",
       [id, revision, requestId, document],
@@ -279,11 +311,11 @@ studio06Router.post("/:id/archive", async (req, res) => {
   const entree = z.strictObject({ expectedRevision: revisionPositive }).safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Révision d’étude invalide.");
   const resultat = await transaction(async ex => {
-    const [tete] = await requete<{ revision: number; archivee: boolean }>(
-      "SELECT revision, archivee FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 FOR UPDATE",
+    const [tete] = await requete<{ revision: number; archivee: boolean; projet_id: string | null }>(
+      "SELECT revision, archivee, projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 FOR UPDATE",
       [id, req.user!.id], ex,
     );
-    if (!tete) return { statut: 404 as const };
+    if (!tete || !(await projetPermis(tete.projet_id, req.user!.id, "read"))) return { statut: 404 as const };
     if (tete.revision !== entree.data.expectedRevision) return { statut: 409 as const, revision: tete.revision };
     if (!tete.archivee) await ex.query("UPDATE studio06_etudes SET archivee = true WHERE id = $1", [id]);
     return { statut: 204 as const };

@@ -119,7 +119,7 @@ describe("Studio 06 · publications figées (ECO-L08b, DB-3)", () => {
     ];
     for (const [corps, statut, code] of cas) {
       const r = await a.post(chemin).send(corps);
-      expect([r.status, r.body.error?.code ?? r.body.code], JSON.stringify(corps)).toEqual([statut, code]);
+      expect([r.status, r.body.error], JSON.stringify(corps)).toEqual([statut, code]);
     }
     expect((await a.post(chemin).send(demande(9))).status).toBe(404);
     expect((await a.post(`${etudes}/abc/publications`).send(demande(1))).status).toBe(404);

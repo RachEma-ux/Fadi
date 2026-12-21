@@ -125,7 +125,7 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     const cas: [unknown, number, string][] = [
       [{ ...etude("x"), format: "autre/1" }, 400, "invalid_input"],
       [{ ...etude("x"), conventions: { ...etude("x").conventions, devise: "eur" } }, 400, "invalid_input"],
-      [etude("x", { rattachement: { type: "projet", projectId: "p1" } }), 422, "attachment_not_available"],
+      [etude("x", { rattachement: { type: "projet", projectId: "p1" } }), 422, "project_not_accessible"],
       [etude("x", { sources: [{ id: "s", revision: "1" }] }), 422, "source_reference_unavailable"],
       [etude("x", { sources: [{ id: "s", revision: "1" }, { id: "s", revision: "1" }] }), 422, "inconsistent_study"],
       [etude("x", { scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, postes: [], hypotheses: [{
