@@ -6,7 +6,7 @@
 | Auteur (seul auteur de la branche) | Fil intégrateur (patchs de Dot) |
 | Branche | `claude/project-thread-38ykf3-src-7` (créée depuis `origin/main` à jour) |
 | Intégration / push | Fil intégrateur ; push et PR au signal de la veille ; une PR à la fois sur les fichiers chauds |
-| Revue croisée | Codex D (lecture seule, rapport dans #692) |
+| Revue croisée | Codex E puis C en lecture seule dans #847 |
 | Échéances proposées | après PR-S7 |
 | Références | `analyses/concepts/Fadi-Concept-Source-Regroupement-Exploration-Navigation-Presentation-V4.2.md` ; `analyses/concepts/Fadi-Mission-Design-Source-Plan-Implementation-V1.md` (§3, ligne de chaque lot) |
 
@@ -39,4 +39,4 @@ Tableau des 29 critères avec preuve ; recettes geodata*.mjs inchangées vertes 
 
 ## Visa de démarrage, 20 décembre 2026
 
-Le plan a été visé dans #825. La base de la branche est `main@cc22d74c007633980b75650f89bc0805ed58c3b4`. Les relecteurs sont A et C. Le coordinateur a confirmé les fichiers de continuité GeoData, la tranche `complements` et l’inscription unique dans `E2E_DEFAUT`. L’intégration confirme le créneau de CI avant le push et pose le trailer de son fil. La remise est prévue à 23 h 30 Zurich. Les capacités SRC-4c sont relevées sur la tête effectivement intégrée. Chaque défaut applicatif découvert est documenté pour arbitrage. [Visa](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7893698795)
+Le plan a été visé dans #825. La base de la branche est `main@cc22d74c007633980b75650f89bc0805ed58c3b4`. Le visa initial désignait A et C. E remplace A, et l’issue #847 porte la coordination de la remise et du renvoi SRC-7-R. Le coordinateur a confirmé les fichiers de continuité GeoData, la tranche `complements` et l’inscription unique dans `E2E_DEFAUT`. L’intégration confirme le créneau de CI avant le push et pose le trailer de son fil. La remise est prévue à 23 h 30 Zurich. Les capacités SRC-4c sont relevées sur la tête effectivement intégrée. Chaque défaut applicatif découvert est documenté pour arbitrage. [Visa](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7893698795) · [Renvoi SRC-7-R](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895763577)
