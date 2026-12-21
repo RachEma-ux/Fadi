@@ -4577,12 +4577,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // P.118 bis : le serveur révoque les liens de présentation avec la Planche qu'il retire ; une Planche qu'il n'a
           // jamais reçue fait révoquer les siens ici (refusé, sans effet, si une Planche du même identifiant y est).
           // Revue B : la réponse est attendue ; la suppression n'est annoncée qu'une fois confirmée par le serveur.
-          const confirmee = versionServeur > 0
-            ? await retirerPlancheServeur(id, versionServeur).catch(() => false)
-            : await revoquerPresentationsPlanche(id).then(() => true, (e: unknown) => e instanceof ErreurPresentation && e.statut === 409);
+          // Arbitrage du coordinateur : un 409 planche_presente (la Planche est sur le serveur, enregistrée ailleurs) est
+          // un échec, ses liens restent actifs ; jamais le message de succès.
+          // Après un retrait du serveur (204, ou 404 déjà absente), la révocation par l'identifiant passe aussi : elle
+          // consigne le retrait et couvre une Planche que le serveur n'avait plus.
+          const revoquer = () => revoquerPresentationsPlanche(id).then(() => "confirme" as const, (e: unknown) => (e instanceof ErreurPresentation && e.code === "planche_presente" ? "presente" as const : "sans-serveur" as const));
+          const retrait: "confirme" | "presente" | "sans-serveur" = versionServeur > 0
+            ? await retirerPlancheServeur(id, versionServeur).then((ok) => (ok ? revoquer() : "sans-serveur" as const), () => "sans-serveur" as const)
+            : await revoquer();
           setEtatsServeur((x) => { const { [id]: _retire, ...reste } = x; return reste; });
           await basculerVers(sansPlanche(indexRef.current, id));
-          setMessage(confirmee ? t("planche.sb.supprimee", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom }));
+          setMessage(retrait === "confirme" ? t("planche.sb.supprimee", { nom }) : retrait === "presente" ? t("planche.sb.supprimee-liens-actifs", { nom }) : t("planche.sb.supprimee-sans-serveur", { nom }));
         } catch (e) {
           echec(e);
         }
@@ -13787,6 +13792,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setErreurPub(null);
     void (async () => {
       try {
+        // Revue B : la Planche d'où part la publication est relevée avant le calcul (un changement de Planche pendant la
+        // compression ne déplace pas le rattachement).
+        const plancheId = indexRef.current.courante;
         const p = await construirePublication();
         if (sortiePub === "fichier") {
           const l = await chargerLecteurHorsLigne().catch(() => null);
@@ -13798,7 +13806,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
-        const plancheId = indexRef.current.courante;
         const publiee = await publierPresentation(p, echeancePub || null, plancheId, await synchro.versionConnue(plancheId));
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
@@ -13806,7 +13813,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         await rafraichirPubliees();
       } catch (e) {
         const code = e instanceof ErreurPresentation ? e.code : "autre";
-        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
+        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "planche_absente" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
       } finally {
         setCalculPub(false);
       }

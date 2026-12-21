@@ -8,9 +8,11 @@
  *                            publications du compte, de la plus récente à la plus ancienne (sans le contenu) : toutes
  *                            les actives, et les 200 dernières révoquées ou échues ; `organisations` = organisations
  *                            actives où le compte est membre actif (0 : le lien ne s'ouvre que pour lui) ;
- *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null, plancheId? } → 201 { presentation } — copie figée,
- *                            relue par `controlerPublication` (jamais crue sur parole), jeton aléatoire ; forme fautive
- *                            → 400 invalid_input (champ nommé) ; plus de 40 Mo → 413 ; 50 actives déjà → 409 limite ;
+ *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null, plancheId, plancheVersion? } → 201 { presentation }
+ *                            — copie figée, relue par `controlerPublication` (jamais crue sur parole), jeton aléatoire ;
+ *                            forme fautive ou `plancheId` absent → 400 invalid_input (champ nommé) ; plus de 40 Mo → 413 ;
+ *                            Planche absente alors que ce navigateur l'y savait, ou retirée → 409 planche_absente ;
+ *                            50 actives déjà → 409 limite ;
  *   POST /:jeton/revoquer  → { presentation } — révoque (définitif) ; publication d'un autre compte ou inconnue → 404.
  *   POST /planches/:planche/revoquer → { revoquees } — (P.118 bis) révoque les publications actives du compte parties
  *                            de la Planche `planche` (`plancheId` donné à la publication), quand cette Planche n'est pas
@@ -85,11 +87,13 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !echeanceValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
-  const plancheId = b["plancheId"] ?? null;
-  if (plancheId !== null && (typeof plancheId !== "string" || !IDENTIFIANT_PLANCHE.test(plancheId))) return invalide("plancheId", "Identifiant de Planche invalide.");
-  // Version de la Planche que ce navigateur sait sur le serveur (0 : jamais envoyée) ; seulement avec `plancheId`.
+  // Arbitrage du coordinateur (revue B, P.118 bis) : toute publication part d'une Planche nommée ; sans elle, rien n'est
+  // créé (un lien sans provenance ne serait révoqué par aucune suppression).
+  const plancheId = b["plancheId"];
+  if (typeof plancheId !== "string" || !IDENTIFIANT_PLANCHE.test(plancheId)) return invalide("plancheId", "Identifiant de Planche absent ou invalide.");
+  // Version de la Planche que ce navigateur sait sur le serveur (0 : jamais envoyée).
   const plancheVersion = b["plancheVersion"] ?? 0;
-  if (typeof plancheVersion !== "number" || !Number.isInteger(plancheVersion) || plancheVersion < 0 || (plancheVersion > 0 && plancheId === null)) return invalide("plancheVersion", "Version de Planche invalide.");
+  if (typeof plancheVersion !== "number" || !Number.isInteger(plancheVersion) || plancheVersion < 0) return invalide("plancheVersion", "Version de Planche invalide.");
   const motif = controlerPublication(b["publication"]);
   if (motif === "taille") return void res.status(413).json({ error: "trop_grand", message: `Publication de plus de ${LIMITE_PUBLICATION / (1024 * 1024)} Mo.` });
   if (motif) return invalide(`publication.${motif}`, "Publication illisible.");
@@ -98,15 +102,15 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    // P.118 bis (revue B) : même verrou que l'écriture et la suppression des Planches. Une suppression concurrente
-    // passe avant (la publication vérifie alors la Planche et la trouve absente) ou après (elle révoque ce lien).
+    // P.118 bis (revue B) : même verrou que l'écriture, la suppression et le retrait local des Planches. Un retrait
+    // concurrent passe avant (la publication trouve la Planche absente et retirée, ou absente alors que ce navigateur
+    // l'y savait) ou après (il révoque ce lien) ; à la version 0 comme aux suivantes (arbitrage du coordinateur).
     await client.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))", [compte]);
-    if (plancheId !== null && plancheVersion > 0) {
-      const presente = (await client.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 FOR UPDATE", [compte, plancheId])).rowCount === 1;
-      if (!presente) {
-        await client.query("ROLLBACK");
-        return void res.status(409).json({ error: "planche_absente", message: "La Planche a été retirée du serveur : rien n'est publié." });
-      }
+    const presente = (await client.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 FOR UPDATE", [compte, plancheId])).rowCount === 1;
+    const retiree = !presente && (await client.query("SELECT 1 FROM sandbox_planches_retirees WHERE proprietaire_id = $1 AND planche_id = $2", [compte, plancheId])).rowCount === 1;
+    if (!presente && (plancheVersion > 0 || retiree)) {
+      await client.query("ROLLBACK");
+      return void res.status(409).json({ error: "planche_absente", message: "La Planche a été retirée : rien n'est publié." });
     }
     const actives = await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_presentations WHERE proprietaire_id = $1 AND ${ACTIVE}`, [compte]);
     if ((actives.rows[0]?.n ?? 0) >= PUBLICATIONS_ACTIVES_MAX) {
@@ -141,16 +145,9 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
 /** Révocation des liens d'une Planche (P.118 bis) : requête partagée avec la suppression de la Planche du serveur. */
 export const REVOQUER_PRESENTATIONS_PLANCHE = "UPDATE sandbox_presentations SET revoque_le = now() WHERE proprietaire_id = $1 AND planche_id = $2 AND revoque_le IS NULL";
 
-/**
- * Liens sans `planche_id` (antérieurs à 0122 et non rattachés par elle, P.118 bis, revue B) : ils désignent la Planche
- * par son nom, seul repère que porte leur contenu. À la suppression d'une Planche ($2 = son nom), ceux du compte qui portent ce nom sont révoqués,
- * seulement si aucune autre Planche du compte ($3 = identifiant retiré) ne porte encore ce nom : un nom partagé ne
- * désigne pas une Planche, ces liens restent alors révocables un à un. Un lien qui a son `planche_id` n'est jamais
- * touché par cette règle.
- */
-export const REVOQUER_PRESENTATIONS_ANTERIEURES_PLANCHE = `UPDATE sandbox_presentations s SET revoque_le = now()
-  WHERE s.proprietaire_id = $1 AND s.planche_id IS NULL AND s.revoque_le IS NULL AND s.nom = $2
-    AND NOT EXISTS (SELECT 1 FROM sandbox_planches p WHERE p.proprietaire_id = $1 AND p.nom = $2 AND p.id <> $3)`;
+/** Retrait d'une Planche consigné (P.118 bis, arbitrage du coordinateur) : une publication qui en part ensuite est refusée. */
+export const CONSIGNER_PLANCHE_RETIREE = `INSERT INTO sandbox_planches_retirees (proprietaire_id, planche_id) VALUES ($1, $2)
+  ON CONFLICT (proprietaire_id, planche_id) DO UPDATE SET retire_le = now()`;
 
 sandboxPresentationsRouter.post("/planches/:planche/revoquer", async (req, res) => {
   const planche = String(req.params["planche"]);
@@ -167,6 +164,7 @@ sandboxPresentationsRouter.post("/planches/:planche/revoquer", async (req, res) 
       return void res.status(409).json({ error: "planche_presente", message: "La Planche est encore sur le serveur : ses liens restent actifs." });
     }
     const r = await client.query(REVOQUER_PRESENTATIONS_PLANCHE, [compte, planche]);
+    await client.query(CONSIGNER_PLANCHE_RETIREE, [compte, planche]);
     await client.query("COMMIT");
     res.json({ revoquees: r.rowCount ?? 0 });
   } catch (e) {

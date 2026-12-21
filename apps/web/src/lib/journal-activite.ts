@@ -104,6 +104,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "admin.nuancier.imported": "Fichier de nuancier importé",
   "admin.classification.imported": "Table de classification importée",
   "admin.exigences.imported": "Ensemble d’exigences BIM importé",
+  "admin.presentation.revoked": "Lien de présentation de provenance non évaluée révoqué",
   "platform.addon.package.deposited": "Extension du dépôt déposée par la livraison",
   "invitation.created": "Invitation envoyée",
   "invitation.resent": "Invitation renouvelée",

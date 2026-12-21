@@ -57,6 +57,7 @@ export type AuditAction =
   | "admin.classification.imported"
   // Exigences BIM de la Planche (F16, lot 5) : cible = l'ensemble ; nom, édition, empreinte, exigences.
   | "admin.exigences.imported"
+  | "admin.presentation.revoked"
   // Extensions du dépôt déposées en base au démarrage (28 novembre 2026) : acteur nul (la livraison) ; version, empreinte.
   | "platform.addon.package.deposited"
   | "invitation.created"

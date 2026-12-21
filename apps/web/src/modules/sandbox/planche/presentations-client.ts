@@ -66,10 +66,11 @@ export const listerPresentations = (): Promise<{ presentations: readonly Present
 /**
  * `plancheId` : la Planche d'où part la publication (P.118 bis) ; sa suppression révoque le lien. `plancheVersion` : la
  * version que ce navigateur sait sur le serveur (0 : jamais envoyée) ; si elle y est censée être et n'y est plus, le
- * serveur refuse (409 planche_absente) au lieu de créer un lien qu'aucune suppression ne révoquerait.
+ * serveur refuse (409 planche_absente) au lieu de créer un lien qu'aucune suppression ne révoquerait ; de même pour une
+ * Planche retirée entre-temps, à toute version. Sans `plancheId`, le serveur refuse (400, arbitrage du coordinateur).
  */
-export const publierPresentation = async (publication: PublicationPresentation, echeance: string | null, plancheId?: string, plancheVersion = 0): Promise<PresentationPubliee> =>
-  (await appeler<{ presentation: PresentationPubliee }>(ADRESSE_PRESENTATIONS, { method: "POST", body: JSON.stringify({ publication, echeance, ...(plancheId ? { plancheId, plancheVersion } : {}) }) })).presentation;
+export const publierPresentation = async (publication: PublicationPresentation, echeance: string | null, plancheId: string, plancheVersion = 0): Promise<PresentationPubliee> =>
+  (await appeler<{ presentation: PresentationPubliee }>(ADRESSE_PRESENTATIONS, { method: "POST", body: JSON.stringify({ publication, echeance, plancheId, plancheVersion }) })).presentation;
 
 /** (P.118 bis) Révoque les liens d'une Planche qui n'est pas sur le serveur (supprimée de ce navigateur) ; rend leur nombre. */
 export const revoquerPresentationsPlanche = async (plancheId: string): Promise<number> =>

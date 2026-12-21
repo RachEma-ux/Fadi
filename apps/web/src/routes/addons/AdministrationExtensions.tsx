@@ -22,6 +22,7 @@ import { AdministrationBibliothequeMatieres } from "./AdministrationBibliotheque
 import { AdministrationNuanciers } from "./AdministrationNuanciers";
 import { AdministrationClassifications } from "./AdministrationClassifications";
 import { AdministrationExigences } from "./AdministrationExigences";
+import { AdministrationPresentations } from "./AdministrationPresentations";
 
 export const CLE_ADMIN = ["extensions-admin"] as const;
 
@@ -204,6 +205,7 @@ export function AdministrationExtensions({ onglets }: { onglets: ReactNode }) {
       <AdministrationNuanciers online={online} />
       <AdministrationClassifications online={online} />
       <AdministrationExigences online={online} />
+      <AdministrationPresentations online={online} />
 
       {dialogue && (
         <div className="extensions-voile">

@@ -41,7 +41,7 @@ import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
 import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
-import { REVOQUER_PRESENTATIONS_ANTERIEURES_PLANCHE, REVOQUER_PRESENTATIONS_PLANCHE } from "./sandbox-presentations.js";
+import { CONSIGNER_PLANCHE_RETIREE, REVOQUER_PRESENTATIONS_PLANCHE } from "./sandbox-presentations.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
 export const LIMITE_PLANCHE = "8mb";
@@ -159,8 +159,9 @@ sandboxPlanchesRouter.delete("/:id", async (req, res) => {
       "UPDATE sandbox_agents_jetons SET revoque_le = now() WHERE proprietaire_id = $1 AND planche_id = $2 AND revoque_le IS NULL", [compte, id]);
     // P.118 bis : les liens de présentation publiés depuis cette Planche sont révoqués avec elle.
     if (retire) await client.query(REVOQUER_PRESENTATIONS_PLANCHE, [compte, id]);
-    // Revue B : les liens sans planche_id (antérieurs à 0122) qui désignent cette Planche par son nom, sans ambiguïté.
-    if (retire) await client.query(REVOQUER_PRESENTATIONS_ANTERIEURES_PLANCHE, [compte, retire.nom, id]);
+    // Arbitrage du coordinateur : le retrait est consigné, une publication concurrente qui en part est refusée. Les liens
+    // de provenance non évaluée (sans planche_id) ne sont jamais révoqués d'office : l'administrateur les traite un à un.
+    if (retire) await client.query(CONSIGNER_PLANCHE_RETIREE, [compte, id]);
     await client.query("COMMIT");
   } catch(e) {
     await client.query("ROLLBACK").catch(() => undefined);
