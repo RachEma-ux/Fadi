@@ -845,6 +845,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L02 (T02) — découpage analytique par zone, références immuables, base jetable (apps/web/e2e/geodata-gde-decoupage.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-decoupage.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
