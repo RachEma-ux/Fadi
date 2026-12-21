@@ -136,3 +136,69 @@ export function verifierCarte({ modele, version }) {
   }
   console.log("✓ LOD-1.10 · carte, version", version, angle.liaison ? "L déclaré" : "L sans liaison, décomposition refusée");
 }
+
+// F07.4 P4 · Hélicoïdal et courbe sur tracé : deux rééditions enregistrées par l’API et relues, identité constante.
+// La courbe garde l’instantané du tracé : la courbe d’origine est supprimée avant les rééditions.
+export async function cycleRadial(page, base, droit) {
+  const url = base + "/sandbox/planches/lod-escaliers-radiaux";
+  const { depart, arrivee } = droit.modele.annotations.escaliers[droit.id];
+  const commun = { hauteurM: 3, epaisseurM: .12, materiau: "beton", contexte: "interieur" };
+  const helice = { ...commun, type: "helicoidal", contremarches: 16, gironM: .27, largeurM: .9, sens: "droite",
+    rayonInterieurM: .4, fouleeM: .45, degagementEntreToursM: 2.1 };
+  const controle = { type: "points", fermee: false, points: [v3(10, 0, 0), v3(12, 0, 0), v3(13, 1.5, 0)] };
+  // Plan horizontal à 0,16 m : il traverse la première marche des deux formes (épaisseur 0,12 m).
+  let m = avecSection(M.ajouterCourbeControlee(droit.modele, controle, 8).modele, .16);
+  const source = Object.keys(m.racine.courbes)[0];
+  const trajetM = [[0, 0], [2, 0], [3, 1.5]];
+  const courbe = { ...commun, type: "courbe", contremarches: 12, gironM: .27, largeurM: 1, sens: "gauche", fouleeM: .5, trajetM };
+  const h = ok(M.poserObjetEscalierV2(m, helice, { depart, arrivee, xM: 4, yM: 6, angleRad: .3 }, 2));
+  const c = ok(M.poserObjetEscalierV2(h.modele, courbe, { depart, arrivee, xM: 10, yM: 0, angleRad: 0 }, 2, source));
+  m = M.effacerEntites(c.modele, c.modele.racine.courbes[source].aretes).modele;
+  assert.deepEqual(Object.keys(m.racine.courbes), []);
+  const enregistrer = async (modele, versionBase) => {
+    const r = await page.request.put(url, { data: { nom: "LOD Escaliers radiaux", modele, versionBase, operations: [] } });
+    assert.equal(r.status(), 200);
+    const document = await relire(page, url);
+    assert.equal(document.version, versionBase + 1);
+    assert.deepEqual(document.modele, JSON.parse(JSON.stringify(modele)));
+    return document;
+  };
+  let document = await enregistrer(m, 0);
+  const initiaux = [h.id, c.id].map(id => document.modele.annotations.escaliersV2[id]);
+  const precedentes = new Map();
+  for (const largeur of [1.05, 1.1]) {
+    let modele = document.modele;
+    for (const objet of initiaux) {
+      const avant = modele.annotations.escaliersV2[objet.id];
+      modele = ok(M.modifierObjetEscalierV2(modele, objet.id, { ...avant.parametres, largeurM: largeur }, avant.signature)).modele;
+    }
+    document = await enregistrer(modele, document.version);
+    assert.deepEqual(Object.keys(document.modele.annotations.escaliersV2).sort(), [h.id, c.id].sort());
+    for (const objet of initiaux) {
+      const e = document.modele.annotations.escaliersV2[objet.id];
+      assert.deepEqual([e.version, e.occurrence, e.pose, e.sourceCourbe], [2, objet.occurrence, objet.pose, objet.sourceCourbe]);
+      assert.deepEqual(e.parametres, { ...objet.parametres, largeurM: largeur });
+      assert.equal(M.ouvrirObjetEscalierV2(document.modele, e.occurrence).geometrie, "intacte");
+      if (e.parametres.type === "courbe") {
+        assert.deepEqual(e.parametres.trajetM, trajetM);
+        assert.equal(e.sourceCourbe, source);
+        assert.equal("rayonInterieurM" in e.parametres, false);
+      }
+      const vue = projection(document.modele, e);
+      const avant = precedentes.get(e.id);
+      if (avant) {
+        assert.notDeepEqual(vue.plan.traits, avant.plan.traits);
+        assert.notDeepEqual(vue.coupe.poches, avant.coupe.poches);
+      }
+      precedentes.set(e.id, vue);
+      for (const schema of ["IFC4", "IFC2X3"]) {
+        const refus = exporterEscalierIfcDecompose(document.modele, e.occurrence, { schema, nom: "Radial", maintenant: new Date(0) });
+        assert.equal(refus.ok, false);
+        assert.equal(refus.erreur, "non-evaluee");
+      }
+    }
+    assert.deepEqual(await relire(page, url), document);
+    console.log("✓ F07.4 P4 · version", document.version, "hélicoïdal et courbe sur tracé réédités, identité et instantané constants, relus");
+  }
+  return document;
+}

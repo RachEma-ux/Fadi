@@ -1545,7 +1545,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-c3-c5-revue node apps/web/e2e/planche-c3-c5-revue.mjs 2>&1 | tee -a e2e.log
-      - name: LOD-1.10 — Escaliers réédités, plan, coupe et export IFC sur la même révision, doublon refusé FR et EN (apps/web/e2e/planche-ifc-globalid.mjs)
+      - name: LOD-1.10 et F07.4 P4 — Escaliers réédités (droit, L, hélicoïdal, courbe sur tracé), plan, coupe et export IFC sur la même révision, doublon refusé FR et EN (apps/web/e2e/planche-ifc-globalid.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
           set -o pipefail

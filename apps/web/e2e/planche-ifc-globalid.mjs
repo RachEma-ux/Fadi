@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir, readFile } from "node:fs/promises";
-import { cycleDeclare, M } from "./planche-escaliers-documents.mjs";
+import { cycleDeclare, cycleRadial, M } from "./planche-escaliers-documents.mjs";
 import { relire } from "./planche-escaliers-persistance.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 const { ajouterNiveau, guidIfc, modeleVide, modifierSolFini, poserEscalier, v3 } = M;
@@ -32,6 +32,7 @@ try {
   await inscrireDansLaPage(page, `ifc-doublon-${Date.now()}@example.com`, "planche-ifc-temoin-123", base);
   await page.waitForURL(/\/(accueil|projets)$/);
   const document = await cycleDeclare(page, base, pose);
+  await cycleRadial(page, base, pose);
   await page.goto(base+"/sandbox");
   await page.waitForFunction(() => !!window.fadiPlanche);
   await page.locator("[data-planche-vue] canvas").waitFor();
