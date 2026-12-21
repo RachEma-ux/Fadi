@@ -1,5 +1,7 @@
 import type { RefusAxonometrie } from "../../etat/adaptateur-axonometrie";
 
+export const NOUVELLE_EDITION_SOURCE = "Une nouvelle édition de la source est disponible.";
+
 const refus: Record<RefusAxonometrie, string> = {
   "definition-invalide": "La définition du diagramme est invalide.",
   "lecture-indisponible": "La lecture du diagramme est indisponible.",

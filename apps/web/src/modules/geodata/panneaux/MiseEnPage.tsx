@@ -4,6 +4,7 @@ import { appeler, type SourceTerrainRecue } from "../client";
 import type { DiagrammeLu } from "../etat/diagramme";
 import { gabaritCompatible, lireActualisationRequise, type ActualisationRequise, type Etat } from "../etat/revisions-diagramme";
 import { degrade } from "../terrain-ops";
+import { NOUVELLE_EDITION_SOURCE } from "./diagramme/messages";
 import { IconeTabler } from "./IconeTabler";
 
 export type Relief = SourceTerrainRecue & { equidistance: number };
@@ -52,7 +53,7 @@ export function AvisActualisationDiagramme({ actualisation, dansEditeur }: {
   const classe = dansEditeur ? "gd-diagramme-avis" : undefined;
   if (actualisation.cause === "couche") {
     return <p role="alert" className={classe} data-gd-couche-perimee>
-      <strong>Une couche a changé depuis la saisie.</strong>
+      <strong>{NOUVELLE_EDITION_SOURCE}</strong>
     </p>;
   }
   if (actualisation.cause === "composition") {

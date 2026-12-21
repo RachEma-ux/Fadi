@@ -148,7 +148,7 @@ try {
     // L05-R4 : chaque refus conserve la feuille locale éditée et indique sa seule cause.
     const avis={
       zone:fr?"La zone a changé depuis la saisie.":"The zone has changed since this entry.",
-      couche:fr?"Une couche a changé depuis la saisie.":"A layer has changed since you started editing.",
+      couche:fr?"Une nouvelle édition de la source est disponible.":"A new edition of the source is available.",
       composition:fr?"La carte d'origine a changé : relancez le calcul":"The original map has changed: rerun the calculation",
     };
     const libelleRevision=fr?"Révision courante de la zone":"Current zone revision";
