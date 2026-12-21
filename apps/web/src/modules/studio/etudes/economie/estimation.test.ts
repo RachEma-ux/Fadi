@@ -201,4 +201,8 @@ describe("provenance lisible sans éditer (2e lecture de D et de C, #881)", () =
     expect(html).toContain("Flux par période (scénario A $&amp;)");
     expect(html).not.toContain("{0}");
   });
+
+  it("un motif d'exclusion contenant « $& » est inséré littéralement (seconde lecture #881, P3-1)", () => {
+    expect(ligneAffichee({ etat: "exclu", motif: "hors $& périmètre" } as never, "exclu")).toEqual({ etat: "hors-total", texte: "Exclu : hors $& périmètre" });
+  });
 });

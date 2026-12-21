@@ -82,7 +82,7 @@ function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modif
       <>
         <div className="studio-economie-champ" data-studio-rattachement="rattachee">
           {libelle}
-          <span className="studio-economie-fixe" translate="no">{TR.projet.replace("{0}", projetAffiche(p))}</span>
+          <span className="studio-economie-fixe" translate="no">{TR.projet.replace("{0}", () => projetAffiche(p))}</span>
         </div>
         {p.revision !== null && (
           <p className="studio-economie-motif studio-economie-large" translate="no" data-studio-rattachement-definitif>{TR.definitif.replace("{0}", String(p.revision))}</p>
@@ -122,7 +122,7 @@ function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modif
         : r.choix.etat === "chargement" ? <p className="studio-economie-motif studio-economie-large" role="status">{MR.chargement}</p>
         : r.choix.etat === "erreur" ? <p className="studio-economie-message studio-economie-large" data-ton="erreur" role="alert">{MR.lectureImpossible}</p>
         : projets.length === 0 ? <p className="studio-economie-motif studio-economie-large">{MR.aucun}</p>
-        : choisi ? <p className="studio-economie-message studio-economie-large" data-ton="info" role="status" translate="no" data-studio-rattachement-avis>{TR.avis.replace("{0}", projetAffiche(choisi))}</p>
+        : choisi ? <p className="studio-economie-message studio-economie-large" data-ton="info" role="status" translate="no" data-studio-rattachement-avis>{TR.avis.replace("{0}", () => projetAffiche(choisi))}</p>
         : null}
     </>
   );

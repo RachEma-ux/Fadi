@@ -95,7 +95,7 @@ export function motifRefus(r: RefusSensibilite, langue: Langue, format: (n: numb
     case "bornes-inversees": return { texte: M.motifInversees, chiffre: false };
     case "valeur-non-numerique": return { texte: M.motifNonNumerique, chiffre: false };
     case "plage-en-double": return { texte: M.motifDouble, chiffre: false };
-    case "unite-differente": return { texte: M.motifUnite.replace("{0}", r.declaree).replace("{1}", r.actuelle), chiffre: false };
+    case "unite-differente": return { texte: M.motifUnite.replace("{0}", () => r.declaree).replace("{1}", () => r.actuelle), chiffre: false };
     case "scenario-inconnu": case "poste-inconnu": return { texte: M.motifPosteInconnu, chiffre: false };
   }
 }

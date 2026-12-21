@@ -116,7 +116,7 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
           <h2>{M.sources}</h2>
           {indisponibles.map((s) => (
             <p key={s.id} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-source-indisponible={s.id}>
-              {M.indisponible.replace("{0}", motifSource(s))}
+              {M.indisponible.replace("{0}", () => motifSource(s))}
             </p>
           ))}
           {sources.length === 0 ? <p>{M.aucune}</p>

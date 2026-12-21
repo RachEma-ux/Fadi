@@ -61,9 +61,9 @@ export function Valeur({ v }: { v: ValeurEconomique }) {
 function couvertureAffichee(p: PosteEconomique, libelles: ReadonlyMap<string, string>): string {
   const c = p.couverture;
   const nom = (id: string) => libelles.get(id) ?? id;
-  if (c.relation === "inclus-dans") return M.inclusDans.replace("{0}", nom(c.poste));
-  if (c.relation === "remplace-par") return M.remplacePar.replace("{0}", c.postes.map(nom).join(", "));
-  if (c.relation === "exclu") return M.exclu.replace("{0}", c.motif);
+  if (c.relation === "inclus-dans") return M.inclusDans.replace("{0}", () => nom(c.poste));
+  if (c.relation === "remplace-par") return M.remplacePar.replace("{0}", () => c.postes.map(nom).join(", "));
+  if (c.relation === "exclu") return M.exclu.replace("{0}", () => c.motif);
   return M.autonome;
 }
 

@@ -228,18 +228,18 @@ export type LigneAffichee = { etat: "valorise"; montant: number } | { etat: "non
 export function ligneAffichee(l: LignePoste, relation: CouverturePoste["relation"]): LigneAffichee {
   switch (l.etat) {
     case "valorise": return { etat: "valorise", montant: l.montant };
-    case "exclu": return { etat: "hors-total", texte: M.exclu.replace("{0}", l.motif) };
-    case "non-applicable": return { etat: "hors-total", texte: M.nonApplicable.replace("{0}", l.motif) };
+    case "exclu": return { etat: "hors-total", texte: M.exclu.replace("{0}", () => l.motif) };
+    case "non-applicable": return { etat: "hors-total", texte: M.nonApplicable.replace("{0}", () => l.motif) };
     case "couvert": return { etat: "hors-total", texte: relation === "inclus-dans" ? M.inclusNonAdditionne : M.remplaceNonAdditionne };
     case "non-valorise": {
       const detail = l.detail ?? M.motifSansDetail;
       const motif = {
-        "quantite-absente": M.motifQuantiteAbsente.replace("{0}", detail),
-        "prix-absent": M.motifPrixAbsent.replace("{0}", detail),
-        "montant-absent": M.motifMontantAbsent.replace("{0}", detail),
+        "quantite-absente": M.motifQuantiteAbsente.replace("{0}", () => detail),
+        "prix-absent": M.motifPrixAbsent.replace("{0}", () => detail),
+        "montant-absent": M.motifMontantAbsent.replace("{0}", () => detail),
         "devise-non-declaree": M.motifDeviseNonDeclaree,
-        "devise-differente": M.motifDeviseDifferente.replace("{0}", detail),
-        "unites-incompatibles": M.motifUnites.replace("{0}", detail.replace("|", " / ")),
+        "devise-differente": M.motifDeviseDifferente.replace("{0}", () => detail),
+        "unites-incompatibles": M.motifUnites.replace("{0}", () => detail.replace("|", " / ")),
         "hors-plage": M.motifHorsPlage,
       }[l.motif];
       return { etat: "non-evalue", motif };
