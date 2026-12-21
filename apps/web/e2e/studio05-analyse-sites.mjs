@@ -759,7 +759,7 @@ try {
     await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible\. Réessayez\.$/ }).waitFor();
     assert.deepEqual(projetsEtudes, ["/projects"]);
     await gesteRattacher.click();
-    const choixProjet = cadrer.getByLabel("Projet de rattachement", { exact: true });
+    const choixProjet = cadrer.getByRole("combobox", { name: "Projet de rattachement", exact: true });
     await choixProjet.waitFor();
     assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
     assert.equal(await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible/ }).count(), 0);
