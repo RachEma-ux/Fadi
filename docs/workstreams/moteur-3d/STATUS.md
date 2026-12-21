@@ -10,6 +10,7 @@ Mis à jour : 2026-12-21 (UTC).
 ## GDE-L05, exports SVG, PDF et DXF du diagramme (21.12.2026)
 
 - **Remis pour vérification** sur la base GDE `4b94e4c7`. Export d'une révision enregistrée sous verdict serveur (migration 0078, remise revérifiée : 409 relancer, 410 ; le 403 initial est retiré à l'intégration, car il était inatteignable), bouton Exporter et Alt+N, panneau `ExportDiagramme.tsx`. [Fiche](GDE-L05-EXPORTS.md)
+- **GDE-L05-R3 proposé** (sur `-gde-l05-r2` `33835da9`, sans migration) : composition et encodage hors transaction, débit par compte (demande et remise, 429), purge des exports expirés au fil des demandes, noms de calques DXF uniques, textes DXF sur une ligne. Preuves : `export-diagramme.test.ts` (11), `exports-diagramme-debit.test.ts` (2) ; T04 complété, non joué par l'auteur. [Fiche](GDE-L05-EXPORTS.md)
 - Preuves de l'auteur : tests du modèle, typecheck web et API, tests GeoData web, contrôles de frontières et de migration. T04 (PostGIS) et T07 (Chromium) écrits mais non joués sur le poste : à attester par l'intégration. Intégration (21.12) : T04 converti en suite DB-3 `geodata-diagrammes-exports.test.ts`, joué en local sur base migrée ; T07 joué en Chromium FR 1 280 et EN 390.
 
 ## GDE-d · L06, aperçu axonométrique (20.12.2026)
