@@ -3,7 +3,7 @@
  *
  * Le verdict vient du serveur : chaque choix de format ou de portée redemande un verdict ; pendant son calcul, Télécharger
  * reste inactif. Un refus liste chaque calque bloquant avec son motif, rien n'est omis en silence. La remise relit les droits
- * (403 droit retiré, 409 relancer, 410 expiré). Le fond cartographique n'est jamais inclus, et le fichier le dit.
+ * (409 relancer si la révision ou une source a changé, 410 expiré). Le fond cartographique n'est jamais inclus, et le fichier le dit.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormatExportDiagramme } from "@parcours/geodata-model";

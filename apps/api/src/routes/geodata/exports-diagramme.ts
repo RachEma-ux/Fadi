@@ -174,7 +174,7 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", async (req, res) 
   });
 });
 
-/** Remise : propriétaire seul, avant expiration, droits relus et fichier régénéré identique au verdict. */
+/** Remise : propriétaire seul, avant expiration, révision relue et fichier régénéré identique au verdict. */
 exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", async (req, res) => {
   const exportId = identifiant.safeParse(req.params["exportId"]);
   if (!exportId.success) return erreur(res, 404, "not_found", "Ressource introuvable.");
@@ -190,13 +190,13 @@ exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", async (req, 
   if (resultat.statut === 404) return erreur(res, 404, "not_found", "Ressource introuvable.");
   if (resultat.statut === 410) return erreur(res, 410, "export_expire", "Export expiré : relancez l'export.");
   const { v, e } = resultat;
-  if (v.etat === "refuse") {
-    await journal(p.auteur, "diagramme.export.remise", exportId.data, "refus", { refus: v.refus.length });
-    return erreur(res, 403, "droit_retire", "Le droit d'export d'une source a été retiré depuis le verdict. Relancez l'export.", { refus: v.refus });
-  }
+  // Droits, styles et objets d'une version publiée sont figés (geodata_version_immuable) : un verdict autorisé ne peut
+  // changer à la remise que par un retrait, une zone révisée ou une version effacée, qui rendent la révision indisponible.
+  // Tout écart répond donc 409 « relancer » ; un refus recalculé (défense) porte ses motifs.
   if (v.etat !== "autorise" || v.empreinte !== e.empreinte) {
     await journal(p.auteur, "diagramme.export.remise", exportId.data, "refus", { motif: v.etat === "autorise" ? "empreinte" : v.etat });
-    return erreur(res, 409, "relancer", "Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.");
+    return erreur(res, 409, "relancer", "Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.",
+      v.etat === "refuse" ? { refus: v.refus } : {});
   }
   await journal(p.auteur, "diagramme.export.remise", exportId.data, "succes", { format: e.format });
   res.setHeader("Content-Type", v.mediaType);
