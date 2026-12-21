@@ -2,6 +2,8 @@
 
 Les outils existants `planche_lister` et `planche_lire` gardent leur contrat. `planche_quantites` utilise le métré Planche sur la version enregistrée et indique unités, version et volumes partiels ou non évalués. La réponse détaillée est bornée et le nombre de lignes non rendues est annoncé. Aucun outil ne modifie la Planche.
 
+`planche_emprises` (A15.1, agent spatial IA) rend les boîtes englobantes de la version enregistrée : le dessin entier et les objets de la racine (tous, au plus 200 avec le nombre d’omis, ou la liste demandée), en mètres, coordonnées locales de la Planche, avec version et empreinte. Un objet inconnu est « introuvable », un objet sans géométrie « vide ». Même budget que les quantités ; au-delà, « non évalué ».
+
 ## Sélection et capture ponctuelles
 
 1. Le jeton existant demande `planche_selection` ou `planche_capture` en indiquant la Planche. Il obtient un identifiant, pas la vue.

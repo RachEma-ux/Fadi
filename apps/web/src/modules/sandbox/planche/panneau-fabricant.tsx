@@ -5,6 +5,7 @@
  * dimensions, matières et maillages répétés ; pose en objets du dessin ou en référence contrôlée (relevé au capteur).
  */
 import type { AxeHaut } from "@parcours/sandbox-planche-model";
+import type { ReactElement } from "react";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_FABRICANT, type Disponibilite, type IdCommandeFabricant } from "./commandes-objets";
@@ -34,6 +35,84 @@ export interface ResumeFabricant {
   readonly axeLu: boolean;
   readonly omis: readonly string[];
   readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number };
+}
+
+export interface ApercuStepFabricant {
+  readonly uniteSource: string;
+  readonly uniteConfirmee: boolean;
+  readonly onConfirmation: (confirmee: boolean) => void;
+  readonly chemins: readonly (readonly string[])[];
+  readonly ignores: readonly { readonly chemin: readonly string[]; readonly motif: string }[];
+}
+
+const MOTIFS_STEP = {
+  "sans-geometrie": "planche.fabricant.step.ignore.sans-geometrie",
+  "sans-solide": "planche.fabricant.step.ignore.sans-solide",
+  "solide-invalide": "planche.fabricant.step.ignore.solide-invalide",
+  "maillage-invalide": "planche.fabricant.step.ignore.maillage-invalide",
+  "assemblage-invalide": "planche.fabricant.step.ignore.assemblage-invalide",
+} as const;
+
+type BrancheStep = {
+  readonly nom: string;
+  readonly enfants: BrancheStep[];
+  readonly branches: Map<string, BrancheStep>;
+  readonly chemin?: readonly string[];
+};
+
+function ArbreStep({ chemins }: { chemins: ApercuStepFabricant["chemins"] }) {
+  const racine: BrancheStep = { nom: "", enfants: [], branches: new Map() };
+  for (const chemin of chemins) {
+    let parent = racine;
+    const elements = chemin.length ? chemin : [""];
+    for (const [i, nom] of elements.entries()) {
+      if (i === elements.length - 1) {
+        parent.enfants.push({ nom, chemin, enfants: [], branches: new Map() });
+      } else {
+        let branche = nom.trim() ? parent.branches.get(nom) : undefined;
+        if (!branche) {
+          branche = { nom, enfants: [], branches: new Map() };
+          if (nom.trim()) parent.branches.set(nom, branche);
+          parent.enfants.push(branche);
+        }
+        parent = branche;
+      }
+    }
+  }
+  const listes = (branches: readonly BrancheStep[]): ReactElement[] => branches.map((b, i) => (
+    <li key={i} data-planche-fabricant-step-chemin={b.chemin?.join(" / ")}>
+      {b.nom.trim() ? b.nom : t("planche.fabricant.step.nom-absent")}
+      {b.enfants.length > 0 && <ul>{listes(b.enfants)}</ul>}
+    </li>
+  ));
+  return <ul data-planche-fabricant-step-assemblage>{listes(racine.enfants)}</ul>;
+}
+
+function ApercuStep({ uniteSource, uniteConfirmee, onConfirmation, chemins, ignores }: ApercuStepFabricant) {
+  return (
+    <section data-planche-fabricant-step>
+      <p>{t("planche.fabricant.step.unite-source", { unite: uniteSource })}</p>
+      <label className="planche-echange-case">
+        <input type="checkbox" checked={uniteConfirmee} onKeyDown={arreter} onChange={(e) => onConfirmation(e.target.checked)} data-planche-fabricant-step-confirmer />
+        {t("planche.fabricant.step.confirmer-unite")}
+      </label>
+      <h4>{t("planche.fabricant.step.assemblage")}</h4>
+      <ArbreStep chemins={chemins} />
+      {ignores.length > 0 && (
+        <>
+          <h4>{t("planche.fabricant.step.ignores")}</h4>
+          <ul>
+            {ignores.map(({ chemin, motif }, i) => {
+              const cle = Object.hasOwn(MOTIFS_STEP, motif) ? MOTIFS_STEP[motif as keyof typeof MOTIFS_STEP] : "planche.fabricant.step.ignore.inconnu";
+              const nomAbsent = t("planche.fabricant.step.nom-absent");
+              const affiche = chemin.map((nom) => nom.trim() ? nom : nomAbsent).join(" / ") || nomAbsent;
+              return <li key={i} data-planche-fabricant-step-ignore><span>{affiche}</span> <span>{t(cle)}</span></li>;
+            })}
+          </ul>
+        </>
+      )}
+    </section>
+  );
 }
 
 function Bouton({ id, executer, disponibilite, principal = false }: { id: IdCommandeFabricant; executer: (id: IdCommandeFabricant) => void; disponibilite: (id: IdCommandeFabricant) => Disponibilite; principal?: boolean }) {
@@ -77,6 +156,8 @@ export function PanneauFabricant({
   note,
   progression,
   annulerLecture,
+  step,
+  lectureStep,
   alleger,
   onAlleger,
 }: {
@@ -95,6 +176,8 @@ export function PanneauFabricant({
   note: string | null;
   progression: string | null;
   annulerLecture?: () => void;
+  step?: ApercuStepFabricant;
+  lectureStep?: boolean;
   alleger?: AllegerFabricant;
   onAlleger?: (x: { coche?: boolean; part?: number; ecart?: string }) => void;
 }) {
@@ -115,11 +198,13 @@ export function PanneauFabricant({
         {lu.gltf.images > 0 && <p>{t("planche.fabricant.lot.images", {n: String(lu.gltf.images)})}</p>}
         {lu.gltf.normales && <p>{t("planche.fabricant.lot.normales")}</p>}
       </section>}
-      {annulerLecture && <button type="button" onClick={annulerLecture} data-planche-fbx-annuler>{t("planche.fabricant.fbx.annuler")}</button>}
+      {annulerLecture && (lectureStep
+        ? <button type="button" onClick={annulerLecture} data-planche-fabricant-step-annuler>{t("planche.fabricant.step.annuler")}</button>
+        : <button type="button" onClick={annulerLecture} data-planche-fbx-annuler>{t("planche.fabricant.fbx.annuler")}</button>)}
       {lu?.format==="FBX" && <p className="inspecteur-aide">{t("planche.fabricant.fbx.textures")}</p>}
       {lu && (
         <>
-          <div className="planche-ifc-coches">
+          {step ? <ApercuStep {...step} /> : <div className="planche-ifc-coches">
             <label>
               {t("planche.fabricant.unite")}{" "}
               <select value={uniteAChoisir ? "" : String(unite)} onKeyDown={arreter} onChange={(e) => onUnite(Number(e.target.value))} data-planche-fabricant-unite>
@@ -142,7 +227,7 @@ export function PanneauFabricant({
             </label>
             <small>{t(lu.axeLu ? "planche.fabricant.axe.lu" : "planche.fabricant.axe.declare")}</small>
             {(uniteAChoisir || axeAChoisir) && <p role="status">{t("planche.fabricant.fbx.parametres")}</p>}
-          </div>
+          </div>}
           <dl className="planche-dxf-calques">
             <div>
               <dt>{t("planche.fabricant.dimensions")}</dt>
@@ -157,7 +242,7 @@ export function PanneauFabricant({
               <dd data-planche-fabricant-repetes>{lu.repetes}</dd>
             </div>
           </dl>
-          {alleger && onAlleger && (
+          {!step && alleger && onAlleger && (
             <div className="planche-alleger" data-planche-alleger={alleger.coche ? "1" : "0"}>
               <label className="planche-echange-case planche-alleger-case">
                 <input type="checkbox" checked={alleger.coche} onKeyDown={arreter} onChange={(e) => onAlleger({ coche: e.target.checked })} data-planche-alleger-case />
@@ -204,8 +289,8 @@ export function PanneauFabricant({
         </>
       )}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.fabricant.barre")}>
-        <Bouton id="importer-fabricant" executer={executer} disponibilite={disponibilite} principal />
-        <Bouton id="poser-releve" executer={executer} disponibilite={disponibilite} />
+        {!step && !lectureStep && <Bouton id="importer-fabricant" executer={executer} disponibilite={disponibilite} principal />}
+        <Bouton id="poser-releve" executer={executer} disponibilite={disponibilite} principal={step !== undefined} />
       </div>
       {progression && <p className="inspecteur-aide" data-planche-fabricant-progression>{progression}</p>}
       {erreur && <p className="planche-message" role="alert" data-planche-fabricant-erreur>{erreur}</p>}

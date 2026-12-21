@@ -19,7 +19,8 @@ import {
   type ReferenceVerticale, type SourceAltitude, type StatistiquesZone,
 } from "@parcours/geodata-model";
 import { encoderPng, pngTransparent } from "../raster.js";
-import type { StockageTerrain } from "./stockage.js";
+import { stat } from "node:fs/promises";
+import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import {
   avecDelai, courbesDistantes, ErreurDistante, oublierDistants, plageDistante, plageDistanteEmprise, statistiquesDistantes, tuileDistante, valeursDistantes,
 } from "./fond-mondial.js";
@@ -352,7 +353,49 @@ function ordonnerSourcesTerrain(sources: readonly SourceTerrain[], produit: Prod
 }
 const refCode = (s: SourceTerrain) => (s.referenceVerticale.statut === "declaree" ? s.referenceVerticale.code ?? s.referenceVerticale.libelle : "non-declaree");
 
-export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | null, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain): Promise<{ profil: Profil; lonLat: [number, number][]; sources: ReturnType<typeof metadonnees>[]; referencesEcartees: string[] }> {
+interface VersionProfil { versionId: string; empreinte: string }
+
+async function verifierVersionProfil(ex: Executeur, demande: VersionProfil, produit: ProduitTerrain) {
+  const s = await sourcePubliee(ex, demande.versionId);
+  exigerUsage(s, "calcul");
+  if (s.produit !== produit) throw new ServiceRefuse(409, "produit_incompatible", "Produit incompatible avec la version imposée.");
+  if (s.distant || !s.altitude) throw new ServiceRefuse(409, "derive_absent", "Dérivé local d’altitude requis pour attester la lecture.");
+  const { rows } = await ex.query<{ empreinte: string }>(
+    `SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1
+      AND role = 'derive' AND nature = 'altitude' AND cle_stockage = $2`, [s.id, s.altitude]);
+  if (rows.length !== 1 || rows[0]?.empreinte !== demande.empreinte) {
+    throw new ServiceRefuse(409, "empreinte_divergente", "L’empreinte demandée ne correspond pas au dérivé altitude.");
+  }
+  return s;
+}
+
+/** Lecture indépendante du cache de chemins. Une substitution du fichier ou
+ * une écriture entre le contrôle SHA-256 et la fin des lectures invalide le reçu. */
+async function lireProfilVerifie(stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string,
+  points: readonly (readonly [number, number])[]) {
+  if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Volume terrain indisponible.");
+  try {
+    const chemin = stockage.chemin(s.altitude);
+    const avant = await stat(chemin, { bigint: true });
+    if ((await empreinteFichier(chemin)).empreinte !== empreinte) {
+      throw new ServiceRefuse(409, "empreinte_divergente", "Le fichier d’altitude diffère de son empreinte enregistrée.");
+    }
+    const tiff = await fromFile(chemin);
+    try {
+      const valeurs = await valeursDansTiff(tiff, s.nodata, points);
+      const apres = await stat(chemin, { bigint: true });
+      if (avant.dev !== apres.dev || avant.ino !== apres.ino || avant.ctimeNs !== apres.ctimeNs) {
+        throw new ServiceRefuse(409, "derive_modifie", "Le dérivé a changé pendant la lecture.");
+      }
+      return valeurs;
+    } finally { await tiff.close(); }
+  } catch (e) {
+    if (e instanceof ServiceRefuse) throw e;
+    throw new ServiceRefuse(503, "derive_illisible", "Lecture du dérivé altitude impossible.");
+  }
+}
+
+export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | null, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, demande?: VersionProfil): Promise<{ recu?: VersionProfil & { droits: DroitsVersion }; profil: Profil; lonLat: [number, number][]; sources: ReturnType<typeof metadonnees>[]; referencesEcartees: string[] }> {
   if (ligne.length < 2 || ligne.length > 500) throw new ServiceRefuse(400, "invalid_input", "Ligne de 2 à 500 sommets attendue.");
   if (!(pas >= 0.05 && pas <= 10_000)) throw new ServiceRefuse(400, "invalid_input", "Pas d'échantillonnage entre 0,05 m et 10 km.");
   const [lon0, lat0] = ligne[0]!;
@@ -362,13 +405,15 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
   try { pts = pointsLigne(locale, pas, LIMITES_SERVICES.pointsProfil); } catch (e) { throw new ServiceRefuse(413, "trop_grand", (e as Error).message); }
   const lonLat = await transformer(ex, pts.map((p) => [p.x, p.y] as const), proj, 4326);
   const [o, s0, e, n] = [Math.min(...lonLat.map((p) => p[0])), Math.min(...lonLat.map((p) => p[1])), Math.max(...lonLat.map((p) => p[0])), Math.max(...lonLat.map((p) => p[1]))];
-  const toutes = (await sourcesPubliees(ex, produit)).filter((s) => s.droits.calcul === "autorise" && s.emprise[0] <= e && s.emprise[2] >= o && s.emprise[1] <= n && s.emprise[3] >= s0);
+  const imposee = demande ? await verifierVersionProfil(ex, demande, produit) : null;
+  const toutes = imposee ? [imposee] : (await sourcesPubliees(ex, produit)).filter((s) => s.droits.calcul === "autorise" && s.emprise[0] <= e && s.emprise[2] >= o && s.emprise[1] <= n && s.emprise[3] >= s0);
   const ordre = ordonnerSourcesTerrain(toutes, produit);
   const ecartees = toutes.filter((s) => !ordre.includes(s)).map((s) => s.id);
   const valeurs = new Map<string, Map<string, { valeur: number; interpolee: boolean }>>();
   for (const s of ordre) {
     const natifs = await transformer(ex, pts.map((p) => [p.x, p.y] as const), proj, s.srid);
-    const v = s.distant ? await avecDelai(valeursNatives(stockage, s, natifs, ex), LIMITES_FOND_MONDIAL.delaiCalculMs).catch(versRefus) : await valeursNatives(stockage, s, natifs, ex);
+    const v = demande ? await lireProfilVerifie(stockage, s, demande.empreinte, natifs)
+      : s.distant ? await avecDelai(valeursNatives(stockage, s, natifs, ex), LIMITES_FOND_MONDIAL.delaiCalculMs).catch(versRefus) : await valeursNatives(stockage, s, natifs, ex);
     const m = new Map<string, { valeur: number; interpolee: boolean }>();
     pts.forEach((p, i) => { const x = v[i]; if (x) m.set(`${p.x},${p.y}`, { valeur: x.valeur, interpolee: x.methode === "bilineaire" }); });
     valeurs.set(s.id, m);
@@ -377,7 +422,13 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
     id: s.id, produit: s.produit, publiee: true, pas: s.pas, precisionMesuree: s.precisionMesuree, precisionDeclaree: s.precisionDeclaree?.verticaleM ?? null, date: dateDeDonnees(s.date), referenceVerticale: refCode(s),
     valeur: (x, y) => valeurs.get(s.id)!.get(`${x},${y}`) ?? null,
   }));
-  return { profil: profil(locale, pas, sourcesAlt, LIMITES_SERVICES.pointsProfil), lonLat, sources: ordre.map(metadonnees), referencesEcartees: ecartees };
+  const resultat = { profil: profil(locale, pas, sourcesAlt, LIMITES_SERVICES.pointsProfil), lonLat, sources: ordre.map(metadonnees), referencesEcartees: ecartees };
+  if (!demande) return resultat;
+  if (!resultat.profil.points.some(p => p.altitude !== null)) {
+    throw new ServiceRefuse(422, "profil_sans_donnee", "Aucune altitude lue sur la version imposée.");
+  }
+  const confirmee = await verifierVersionProfil(ex, demande, produit);
+  return { ...resultat, recu: { versionId: confirmee.id, empreinte: demande.empreinte, droits: confirmee.droits } };
 }
 
 /** Statistiques d'altitude dans un polygone WGS 84 (anneaux : extérieur puis trous), sur la version choisie ou la meilleure. */

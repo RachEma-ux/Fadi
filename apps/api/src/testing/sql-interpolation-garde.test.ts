@@ -38,6 +38,8 @@ const ACCEPTE: Record<string, number> = {
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
   "routes/geodata/territoires.ts": 10,
+  // F11.6 (#821) : liste fixe de colonnes COLONNES (constante du module) dans RETURNING, aucune valeur interpolée.
+  "routes/sandbox-chiffrage.ts": 1,
   "testing/guarded-test-pool.ts": 1,
 };
 

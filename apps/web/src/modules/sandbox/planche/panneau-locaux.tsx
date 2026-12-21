@@ -51,6 +51,7 @@ export function PanneauLocaux({
   zoneDe,
   choisis,
   children,
+  recherche,
 }: {
   lignes: readonly MesureLocal[];
   total: number;
@@ -71,6 +72,7 @@ export function PanneauLocaux({
   /** (F17, lot 7) Locaux choisis pour former une zone. */
   choisis?: ReadonlySet<Id>;
   children?: ReactNode;
+  recherche?: ReactNode;
 }) {
   const courant = lignes.find((l) => l.local.id === choisi) ?? null;
   const [saisie, setSaisie] = useState<SaisieLocal>(() => saisieDe(courant));
@@ -88,6 +90,7 @@ export function PanneauLocaux({
   return (
     <div className="planche-controle planche-locaux" data-planche-locaux={lignes.length}>
       <p className="inspecteur-aide">{t("planche.locaux.aide")}</p>
+      {recherche}
       {lignes.length === 0 ? (
         <p className="inspecteur-aide" data-planche-locaux-vide>{t("planche.locaux.vide")}</p>
       ) : (

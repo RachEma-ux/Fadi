@@ -221,3 +221,25 @@ describe("BD-2.5 — contrôle des migrations (règles de sécurité)", () => {
     expect(regles("0001_x.sql", "-- bd: reprise (lot de 5000 lignes)\nUPDATE projects SET code = 'x' WHERE id IN (SELECT id FROM projects WHERE code IS NULL LIMIT 5000);")).toEqual([]);
   });
 });
+
+it("SRC-6c rejoue le socle sans rétrécir le CHECK après 0058 et sans réappliquer la migration", async () => {
+  const fichiers = lireMigrations(dossierMigrations);
+  const journal = fichiers.map(f => ({ version: f.version, checksum: f.empreinte }));
+  const client = {
+    async query(sql: string) {
+      if (sql.includes("to_regclass('public.schema_migrations')")) return { rows: [{ t: "schema_migrations" }] };
+      if (sql.startsWith("SELECT version, checksum")) return { rows: [{ version: "0000", checksum: "ancien" }, ...journal] };
+      if (/^(SELECT pg_advisory_|INSERT INTO schema_migrations)/.test(sql)) return { rows: [] };
+      throw new Error(sql);
+    },
+    release() {},
+  };
+  let rejoue = "";
+  const resultat = await migrer({ connect: async () => client } as unknown as Pool, {
+    baseSql: initSql, dossier: dossierMigrations, log: () => undefined,
+    appliquerBase: async (_, sql) => { rejoue = sql; },
+  });
+  expect(resultat).toMatchObject({ baseAppliquee: true, appliquees: [] });
+  expect(rejoue).toEqual(initSql.replace(/^ALTER TABLE geodata_valeurs DROP CONSTRAINT .*motif_absence_check;\r?\nALTER TABLE geodata_valeurs ADD CONSTRAINT .*motif_absence_check .*;$/m, ""));
+  expect(rejoue).not.toContain("geodata_valeurs_motif_absence_check");
+});

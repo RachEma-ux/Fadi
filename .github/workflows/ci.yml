@@ -13,6 +13,13 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * 1"
+  # Recette e2e complète de nuit (`recette-nuit.yml`) : seules les tranches e2e tournent, sur le runner auto-hébergé
+  # lourd, PostgreSQL sans fsync. Jamais un contrôle requis, aucune PR ni livraison n'en dépend.
+  workflow_call:
+    inputs:
+      recette_nuit:
+        type: boolean
+        default: false
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-corpus-lourd' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -21,16 +28,27 @@ permissions:
 # tsc --noEmit d'apps/web atteint la limite par défaut du tas de Node (2 Go sur les runners) : main rouge le 7.12
 # (8903e129, OOM dans validate et toutes les tranches e2e). Même plafond que la construction de l'image (Dockerfile).
 env:
-  NODE_OPTIONS: --max-old-space-size=4096
+  NODE_OPTIONS: --max-old-space-size=6144
 jobs:
+  # Jobs moyens (image, Studio V1) : runner auto-hébergé lourd seulement s'il en reste deux de libres, sinon GitHub
+  # (aiguillage-moyen.yml). Sauté en recette de nuit (événement de l'appelant) comme les jobs qu'il aiguille.
+  aiguillage:
+    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      nombre: 2
   # Recette Studio sur profil PostGIS neuf (#166, D-H) : sur chaque push dans `main` et sur toute PR qui touche Studio
   # (API, schéma init.sql, module web, modèle, recette, scripts de validation, ce fichier). Hors périmètre, le job
   # réussit sans exécuter la recette et le dit dans son résumé : il peut donc être un contrôle requis.
   studio-v1-validation:
     name: Studio V1 — API, navigateur et réouverture sur PostGIS neuf
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.repository == 'RachEma-ux/Fadi' }}
+    needs: aiguillage
+    # !cancelled() : une panne de l'aiguillage ne saute jamais la recette, elle retombe sur GitHub.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') && github.repository == 'RachEma-ux/Fadi' }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -94,7 +112,7 @@ jobs:
       - if: ${{ steps.perimetre.outputs.studio == 'true' }}
         run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # Installation bornée (10 min par essai, 3 essais) : un miroir figé ne bloque plus le job jusqu'à son annulation.
       - name: Installer le Chromium attendu par Playwright
         if: ${{ steps.perimetre.outputs.studio == 'true' }}
@@ -269,7 +287,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # TR-EX-101 : une modification de Worker / registre / géométrie / projection est rattachée à ses tests pertinents ;
       # tout affaiblissement d'assertion (skip, only, matcher plus faible, précision abaissée, test retiré) est refusé.
       - name: Régressions pertinentes (EX-101) — tests rattachés aux Workers / registre / géométrie / projections modifiés, affaiblissement d'assertion refusé
@@ -353,7 +371,7 @@ jobs:
           fi
       - run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # Licence et provenance du noyau exact (TR-EX-096, D-177) vérifiées sur l'artefact distribué (apps/web/dist).
       - name: Licence et provenance du noyau exact distribué (TR-EX-096) — binaire non modifié, version, LGPL-2.1, notice, chargement séparé
         run: node apps/web/scripts/controle-licence-occt.mjs apps/web/dist
@@ -402,10 +420,12 @@ jobs:
   e2e-shard:
     name: e2e (${{ matrix.shard }})
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
-    # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
+    if: ${{ inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
+    # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée. Recette de
+    # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min).
+    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -498,9 +518,19 @@ jobs:
           done
           exit 1
       - run: npm run db:migrate
+      # Recette de nuit seulement : base jetable sans fsync ni validation synchrone (fsync ≈ 17 ms sur le disque du
+      # runner lourd). ALTER SYSTEM survit au redémarrage de PostgreSQL de la recette de persistance Studio.
+      - name: PostgreSQL sans fsync (recette de nuit)
+        if: ${{ inputs.recette_nuit }}
+        run: |
+          pg=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
+          docker exec "$pg" psql -v ON_ERROR_STOP=1 -U fadi -d fadi_e2e \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+          docker exec "$pg" psql -U fadi -d fadi_e2e -tAc "SHOW fsync"
       - run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # Clé de signature des archives propre à l'exécution (jamais écrite dans le dépôt, masquée dans les journaux) :
       # partagée par l'API et la seconde API de la recette de restauration Studio (même « serveur »).
       - name: Clé de signature des archives de l'exécution
@@ -569,6 +599,12 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-exemple-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio P.118 Q11 (apps/web/e2e/studio-p118-q11.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-p118-q11.mjs 2>&1 | tee -a e2e.log
+
       - name: Recette des domaines Studio — quatre domaines de la référence, planches seulement dans Dessin et modélisation, domaine et planche dans l'adresse (proposition I.4-03), clavier, téléphone (apps/web/e2e/studio-domaines.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
@@ -712,6 +748,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-echanges.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-6 du noyau d'ascenseur — inspecteur isolé FR/EN à 390 px, commandes et focus (apps/web/e2e/atelier-noyau-ascenseur.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-noyau-ascenseur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-5 des observations BCF 2.1 — provenance Fadi séparée, rattachement seulement avec révision prouvée (apps/web/e2e/atelier-bcf-lod5.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-bcf-lod5.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Q07-b du BCF P.118 — référence protégée intacte, copie de travail à révision exacte (apps/web/e2e/atelier-bcf-p118-q07b.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-bcf-p118-q07b.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions, variantes et publications du lot 7 (apps/web/e2e/atelier-versions.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -742,6 +793,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-terrain node apps/web/e2e/geodata-terrain.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData SRC-6c sur base jetable uniquement — motif « indisponible », fiche territoriale, tableaux croisé et ventilé, copie imprimable, français et anglais (apps/web/e2e/geodata-src6c.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
@@ -749,6 +805,41 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-axes node apps/web/e2e/geodata-source-axes.mjs 2>&1 | tee -a e2e.log
+      # SRC-2abc. E2E_DEFAUT reprend automatiquement cet appel. Le panneau réel lit des réponses synthétiques.
+      - name: Recette GeoData — qualification Source, fiches et retour clavier (apps/web/e2e/geodata-source-qualification.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-qualification node apps/web/e2e/geodata-source-qualification.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData — Contexte territorial et fond neutre, FR/EN bureau et mobile (apps/web/e2e/geodata-source-contexte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-contexte node apps/web/e2e/geodata-source-contexte.mjs 2>&1 | tee -a e2e.log
+      # SRC-5b : données retenues de Source sur la vraie API (base jetable) : retenir, relire, Tableau, Carte, retrait, aucune
+      # autre écriture ni sortie. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — données retenues et présentation de Source (apps/web/e2e/geodata-source-retenues.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
+      # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
+      # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-modes node apps/web/e2e/geodata-source-modes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
@@ -929,7 +1020,7 @@ jobs:
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
-          OUT=atelier-captures/studio-pub node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/studio-pub NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
       # Lot REND : graphismes (splines, hachures, symboles), repères et système de projet, provenance des sources, moteurs
       # de rendu qualifiés (règle des accélérations), mesures S1–S7 dans Chromium.
       - name: Lot REND — graphismes, repères, provenance des sources, moteurs qualifiés, mesures (apps/web/e2e/studio-rend.mjs)
@@ -1053,6 +1144,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-metres node apps/web/e2e/planche-metres.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du chiffrage de la Planche (F11.6b–c) — FR/EN, bureau et mobile, partage explicite
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-chiffrage node apps/web/e2e/planche-chiffrage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du métré classé de la Planche (F11.4) — panneau, commande et CSV, FR/EN
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-metre-classe node apps/web/e2e/planche-metre-classe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du raccord métré classé → chiffrage (F11.4) — calcul natif du modèle (tsx)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-chiffrage-classe NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-chiffrage-classe.mjs 2>&1 | tee -a e2e.log
       - name: Recette des outils de modification de la Planche, lot Planche 3 (apps/web/e2e/planche-modification.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1263,6 +1369,31 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-debit-panneaux node apps/web/e2e/planche-debit-panneaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des caissons et du catalogue bois (F08.3, F08.4) — import administrateur aperçu puis atomique et versionné, Maj+B 3 caisson natif en un pas (apps/web/e2e/planche-caissons-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-caissons-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-caissons-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'agencement de caissons (F08.5, F08.6) — façades et tiroirs, linéaire en niche, Maj+B 5 et 6 (apps/web/e2e/planche-agencement-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-agencement-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-agencement-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la quincaillerie et des sorties d'atelier (F08.7, F08.8) — perçages en cercles, quincaillerie au débit, Maj+B 7, plan d'atelier Maj+S J, liste de commande A4 Maj+S Maj+J (apps/web/e2e/planche-atelier-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-atelier-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-atelier-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette charpente native à partir de la toiture (F08.9, apps/web/e2e/planche-charpente-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-charpente-bois node apps/web/e2e/planche-charpente-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette trouver les pièces (F11.5) — aperçu des contours fermés par niveau, extrémités ouvertes, création des locaux cochés en un pas (apps/web/e2e/planche-trouver-pieces.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-trouver-pieces node apps/web/e2e/planche-trouver-pieces.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de coupe (F08, lot 2) — porte Mise en page O et Maj+O, trait de scie saisi, placement guillotine, résumé et plan dans la vue, non évalué sans trait, plans-de-coupe.pdf (apps/web/e2e/planche-plan-decoupe.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1278,6 +1409,56 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-escalier node apps/web/e2e/planche-escalier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.2 et C3.3 — fusionner un levé (Maj+T, Y), parcelle, limite et insertion géoréférencée (Maj+K, B, U), 1 280 px et 390 px (apps/web/e2e/planche-c3-site.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-site node apps/web/e2e/planche-c3-site.mjs 2>&1 | tee -a e2e.log
+      - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-step-precision.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.4 — surfaces citées, contrôles et documents, 1 280 px et 390 px (apps/web/e2e/planche-c3-surfaces.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-surfaces node apps/web/e2e/planche-c3-surfaces.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.5 — hauteurs, fiche programme, unité de vie et cheminement, 1 280 px et 390 px (apps/web/e2e/planche-c3-programme.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-programme node apps/web/e2e/planche-c3-programme.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.5c-d — unité de vie et cheminement des logements, 1 280 px et 390 px (apps/web/e2e/planche-c3-logement.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-logement node apps/web/e2e/planche-c3-logement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.6 — consultation et décision par lien, 1 280 px et 390 px (apps/web/e2e/planche-c3-consultation.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-consultation node apps/web/e2e/planche-c3-consultation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.7 — capacité et urbanisme, 1 280 px et 390 px (apps/web/e2e/planche-c3-urbanisme.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-urbanisme node apps/web/e2e/planche-c3-urbanisme.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.8 — chantier, photo et échanges, 1 280 px et 390 px (apps/web/e2e/planche-c3-chantier.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-chantier node apps/web/e2e/planche-c3-chantier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 1 — écarts de visa, suivi par GlobalId et visite OPR, 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-coordination.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-coordination node apps/web/e2e/planche-c3-c5-coordination.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 2 — revue externe et navigation vers le constat, 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-revue.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-revue node apps/web/e2e/planche-c3-c5-revue.mjs 2>&1 | tee -a e2e.log
       - name: Recette du garde-corps (famille F07, lots 0 et 1, point 45) — Maj+B, Maj+A ; valeurs vides signalées, rives de trémie suivies, rive d'escalier, double-clic (panneau, hauteur, Régénérer, Modifier le chemin) (apps/web/e2e/planche-garde-corps.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1353,6 +1534,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-scene-presentation node apps/web/e2e/planche-scene-presentation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la visite virtuelle A12 (1280 et 390 px, FR/EN, libre et guidée)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-visite-immersive node apps/web/e2e/planche-visite-immersive.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'Affichage du relief A10 (Planche et Atelier, FR/EN, 1280 et 390 px, pictogramme eye-cog, retrait des maillages avec un reçu synthétique) (apps/web/e2e/a10-terrain-scenes.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/a10-terrain-scenes node apps/web/e2e/a10-terrain-scenes.mjs 2>&1 | tee -a e2e.log
       - name: Recette du lecteur de présentation (cas 4, lot C2, volet P, étape 3) — Maj+M, A ; plein écran sur la scène préparée, nom et chiffres calculés, rendu Three.js, Suivant, flèches, molette, points des plans, étiquette du local, Échap sans écriture, téléphone en version allégée (apps/web/e2e/planche-lecteur-presentation.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
@@ -1623,6 +1814,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fabricants node apps/web/e2e/planche-fabricants.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F15 lot 3, import STEP serveur — assemblage, confirmation de l'unité, archive privée et refus (apps/web/e2e/planche-fabricant-step.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fabricant-step node apps/web/e2e/planche-fabricant-step.mjs 2>&1 | tee -a e2e.log
       - name: Recette F15 lot 4, glTF séparés, Draco et meshopt — compagnons du lot, axes Y/Z, export relu, octets d'archive restitués, GLB tronqué refusé (apps/web/e2e/planche-fabricants-gltf-compresse.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -1966,6 +2162,11 @@ jobs:
           OUT=atelier-captures/planche-gabarits-documentaires node apps/web/e2e/planche-gabarits-documentaires.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-faces-coupe node apps/web/e2e/planche-faces-coupe.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-facades-communes node apps/web/e2e/planche-facades-communes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 4 — émission d'un jalon (IFC, CSV, PDF, PNG), archive figée, vérification non évaluée et approbation invalidée, 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-emission.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-emission node apps/web/e2e/planche-c3-c5-emission.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Fiche cotée d'un objet » (F10, C2.1) — Maj+S, I ; source isolée, sélection, aperçu pur, catalogue PDF de 2 pages, Annuler (apps/web/e2e/planche-fiches-objets.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
@@ -1991,6 +2192,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-analyse-sites.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Terrain et contexte » (ASP-L04a / J1) — lectures Sites, Zones et MNT, profil avec version, datum et lacunes, observations datées (apps/web/e2e/studio05-terrain.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-terrain.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
@@ -2161,8 +2367,10 @@ jobs:
 
   image:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
-    runs-on: ubuntu-latest
+    needs: aiguillage
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    # Job moyen : runner choisi par l'aiguillage (fadi-lourd si libre), GitHub sinon.
+    runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 30
     services:
       postgres:
@@ -2260,8 +2468,10 @@ jobs:
   # primitives (`STUDIO_CORPUS_LOURD=1`), hors du chemin des PR. À la demande (workflow_dispatch) et chaque semaine.
   corpus-lourd:
     name: Corpus Studio lourd (10 000 / 100 000 primitives)
-    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.repository == 'RachEma-ux/Fadi' }}
-    runs-on: ubuntu-latest
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !inputs.recette_nuit && github.repository == 'RachEma-ux/Fadi' }}
+    # Job lourd, ni prioritaire ni bloquant (hors contrôles requis des PR) : runner auto-hébergé lourd quand CI_RUNNER
+    # est posée (la retirer remet le job chez GitHub).
+    runs-on: ${{ vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
       contents: read

@@ -1,0 +1,36 @@
+.gd-diagramme{width:min(1120px,96vw);max-width:none;max-height:94dvh;padding:0;border:0;border-radius:10px;overscroll-behavior:contain}
+.gd-diagramme::backdrop{background:rgba(12,42,48,.45)}
+.gd-diagramme .geodata-page{padding:18px;overflow-wrap:anywhere;min-height:0}
+.gd-diagramme header,.gd-diagramme h2,.gd-diagramme h3,.gd-diagramme label,.gd-diagramme-actions,.gd-diagramme-avis,.gd-diagramme figcaption,.gd-diagramme-legende,.gd-diagramme [role=alert]{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gd-diagramme header{justify-content:space-between}
+.gd-diagramme h2,.gd-diagramme h3,.gd-diagramme p{margin:6px 0}
+.gd-diagramme h2{font-size:20px}
+.gd-diagramme h3{font-size:16px}
+.gd-diagramme .geodata-page button{display:inline-flex;align-items:center;gap:6px;min-width:44px;min-height:44px;justify-content:center}
+.gd-diagramme-grille{display:grid;grid-template-columns:minmax(0,1fr) 360px;background:white;border:1px solid var(--gd-ligne);border-radius:8px;margin-top:12px}
+.gd-diagramme-grille>section,.gd-diagramme aside{min-width:0;padding:14px}
+.gd-diagramme aside{border-left:1px solid var(--gd-ligne)}
+.gd-diagramme fieldset{border:none;border-bottom:1px solid var(--gd-ligne);margin:12px 0;min-width:0;padding:0 0 12px}
+.gd-diagramme legend{font-weight:bold;max-width:100%;padding:0}
+.gd-diagramme small{display:block;font-size:13px;color:var(--gd-encre);margin:6px 0}
+.gd-diagramme-actions{margin:8px 0}
+.gd-diagramme label input{flex:1;accent-color:var(--gd-accent)}
+.gd-diagramme output{min-width:44px;text-align:right}
+.gd-diagramme-avis,.gd-diagramme [role=alert]{background:#fff7ed;color:var(--gd-alerte);padding:12px}
+.gd-diagramme-avis div{flex:1}
+.gd-diagramme figure{max-width:450px;margin:12px auto}
+.gd-diagramme-plan{position:relative;aspect-ratio:1;background-color:var(--gd-fond);background-image:linear-gradient(color-mix(in srgb,var(--gd-ligne) 40%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--gd-ligne) 40%,transparent) 1px,transparent 1px);background-size:28px 28px}
+.gd-diagramme-plan>svg,.gd-diagramme-plan>.gd-diagramme-fond{position:absolute;inset:0;width:100%;height:100%}
+.gd-diagramme-plan .maplibregl-control-container{display:none}
+.gd-diagramme figcaption{font-size:13px}
+.gd-diagramme figcaption i{height:6px;border:solid currentColor;border-width:0 2px 2px}
+.gd-diagramme-legende i{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px}
+.gd-diagramme-legende .contour{border:2px solid var(--gd-accent);background:color-mix(in srgb,var(--gd-accent) 25%,white)}
+.gd-diagramme-legende .sommets{border:2px solid var(--gd-alerte);background:color-mix(in srgb,var(--gd-cat-rural) 30%,white);border-radius:50%}
+@media(max-width:700px){
+  .gd-diagramme .geodata-page{padding:10px}
+  .gd-diagramme-grille{display:block}
+  .gd-diagramme aside{border:0;border-top:1px solid var(--gd-ligne)}
+  .gd-diagramme-grille>section,.gd-diagramme aside{padding:10px}
+  .gd-diagramme h2{font-size:16px}
+}

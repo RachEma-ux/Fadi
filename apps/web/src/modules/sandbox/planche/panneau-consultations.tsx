@@ -4,6 +4,7 @@
  * seule, ouvrable sans compte sur téléphone (navigation, scènes et mesure). Échéance et mesure choisies avant de créer ;
  * liste des versions figées : copier, révoquer. Le modèle n'est jamais modifié par le lien.
  */
+import { ChoisirDossier, RetourDossier, type PartageDossier } from "./planche-c3-consultation";
 import type { ReactNode } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
@@ -35,6 +36,7 @@ export function PanneauConsultations({
   disponibilite,
   erreur,
   note,
+  dossier,
   avisTextures,
 }: {
   liens: readonly LienConsultation[];
@@ -52,6 +54,7 @@ export function PanneauConsultations({
   erreur: string | null;
   note: string | null;
   /** (F12, lot 6) Relevé des textures manquantes avant de créer un lien (il prévient, il ne bloque rien). */
+  dossier?: PartageDossier;
   avisTextures?: ReactNode;
 }) {
   const bouton = (id: IdCommandeConsultation, classe = "", libre = false) => {
@@ -80,6 +83,7 @@ export function PanneauConsultations({
           </select>
         </label>
       </div>
+      {dossier && <ChoisirDossier {...dossier} />}
       {avisTextures}
       <div className="planche-enveloppe-actions">{bouton("creer-lien", "est-principal")}</div>
       {!charge ? (
@@ -115,6 +119,7 @@ export function PanneauConsultations({
           </tbody>
         </table>
       )}
+      {dossier && <RetourDossier key={choisi?.jeton} {...dossier} lien={choisi && lienActif(choisi, aujourdhui) ? choisi : null} />}
       {erreur && <p className="planche-message" role="alert" data-planche-consultations-erreur>{erreur}</p>}
       {note && <p className="inspecteur-aide" data-planche-consultations-note>{note}</p>}
       <p className="inspecteur-aide" data-planche-consultation-adresse>

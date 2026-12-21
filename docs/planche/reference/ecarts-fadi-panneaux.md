@@ -51,3 +51,37 @@ avec le statut `fadi`. Fadi ne fournit **aucune** valeur : épaisseurs, chants e
   la source de la matière. Elle ne change pas l'épaisseur des panneaux déjà posés.
 - **Panneau dans un groupe ouvert** : il est posé dans le groupe ouvert (contexte d'édition), comme les autres outils.
 - **Débit** : les panneaux n'entrent pas encore dans la liste de débit (onglet Panneaux, lot 1 de F08).
+
+## § 5 — Caisson et Boîte en caisson (F08, lots 3 et 4)
+
+- **Caisson** : cliquer l'origine dans la vue, saisir largeur ; hauteur ; profondeur ; épaisseur, Entrée confirme. Le
+  caisson et ses panneaux de débit sont posés en un seul pas ; la matière vient du catalogue bois (référence exacte :
+  source, version, identifiant), jamais d'une valeur fournie par Fadi.
+- **Boîte en caisson** : cliquer la face avant verticale d'une boîte orthogonale, Entrée confirme ; la boîte devient un
+  caisson sans perdre son identité. Une boîte déformée est refusée (pas de conversion devinée).
+- Détail et vérifications : `docs/planche/analyses/F08-CAISSONS-CATALOGUE.md`.
+
+## § 6 — Façades et tiroirs, Linéaire et niche (F08, lots 5 et 6)
+
+- **Façades et tiroirs** (Maj+B 5) : pointer la face avant d'un caisson, aperçu des rangées, colonnes, jeux et
+  recouvrements, puis confirmation. Remplacer la façade garde son occurrence et le corps du caisson. Coulisses et poignée
+  sont dessinées à leurs cotes explicites, hors débit ; aucune valeur standard de quincaillerie n'est présumée.
+- **Linéaire et niche** (Maj+B 6) : deux bornes, aperçu, correction dans Mesures, confirmation. Seules des largeurs
+  sourcées sont retenues ; un résultat trop court, trop complexe ou non sourcé est refusé. Ce n'est pas un assistant
+  automatique d'implantation.
+- Détail et vérifications : `docs/planche/analyses/F08-AGENCEMENT-BOIS.md`.
+
+## § 7 — Quincaillerie et perçages (F08, lot 7)
+
+- **Quincaillerie et perçages** (Maj+B 7) : quincaillerie sourcée du catalogue bois, entraxes et positions saisis ; la
+  trame est saisie, aucun pas n'est implicite. Source absente, trame absente ou hors trame, trou hors panneau, profondeur
+  impossible ou superposition : refus motivé. Confirmer crée des cercles natifs et les perçages dans le panneau en un pas.
+- La quincaillerie entre à la liste de débit avec sa référence, sa version, sa source et sa quantité.
+- Sorties d'atelier (F08.8, menu par familles Maj+S) : plan d'atelier J, liste de commande A4 Maj+J.
+- Détail et vérifications : `docs/planche/analyses/F08-PERCAGES-SORTIES-ATELIER.md`.
+
+## § 9 — Charpente depuis la toiture native (F08.9)
+
+Dans la porte Bâtiment, Maj+B puis **8**, la barre Charpente reprend la toiture native sélectionnée (type, niveau et côté d’égout). Saisir l’entraxe, les deux sections et leur provenance, puis demander un aperçu. Sans ces données, aucune pièce n’est évaluée. Les axes de chevrons et de pannes sablières/faîtières viennent du même calcul que dans l’Atelier. Le choix de l’égout est pris dans la toiture native. Poser crée un groupe de pièces dans la Planche, visible au Débit ; la toiture d’origine reste inchangée, y compris sa signature. La pose entière s’annule en un pas.
+
+Toiture plate, type non pris en charge ou toiture modifiée à la main : refus explicite. Fermes, liteaux et pannes intermédiaires : non évalués. Ce parcours ne dimensionne pas la structure.

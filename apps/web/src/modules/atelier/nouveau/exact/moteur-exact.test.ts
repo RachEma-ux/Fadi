@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DemandeExacte } from "./exact.worker";
 
 /** Faux Worker : enregistre les messages envoyés et laisse le test émettre réponses et erreurs. */
 class FauxWorker {
   static instances: FauxWorker[] = [];
-  readonly envoyes: { id: number; nature: string }[] = [];
+  readonly envoyes: DemandeExacte[] = [];
   termine = false;
   private ecouteurs = new Map<string, ((e: unknown) => void)[]>();
   constructor() { FauxWorker.instances.push(this); }
   addEventListener(type: string, f: (e: unknown) => void) { this.ecouteurs.set(type, [...(this.ecouteurs.get(type) ?? []), f]); }
-  postMessage(m: { id: number; nature: string }) { this.envoyes.push(m); }
+  postMessage(m: DemandeExacte) { this.envoyes.push(m); }
   terminate() { this.termine = true; }
   emettre(type: string, data?: unknown) { for (const f of this.ecouteurs.get(type) ?? []) f({ data }); }
   repondre(valeur: unknown, n = this.envoyes.length - 1) { this.emettre("message", { id: this.envoyes[n]!.id, valeur }); }
@@ -36,6 +37,50 @@ describe("noyau exact — reprise après échec du Worker (#173)", () => {
     FauxWorker.instances[0]!.repondre({ volume: 1 });
     await expect(p).resolves.toEqual({ volume: 1 });
     expect(FauxWorker.instances).toHaveLength(1);
+  });
+
+  it("rattache les réponses hors ordre à leur id et ignore un id inconnu du Worker courant", async () => {
+    const m = await charger();
+    const ordre: string[] = [];
+    const apercu = m.apercuExact({ type: "extrusion" }).then((valeur) => {
+      ordre.push("aperçu");
+      return valeur;
+    });
+    const step = m.stepExact("QlJFUA==").then((valeur) => {
+      ordre.push("STEP");
+      return valeur;
+    });
+    const worker = FauxWorker.instances[0]!;
+    const idInconnu = worker.envoyes[1]!.id + 1;
+
+    worker.emettre("message", { id: idInconnu, valeur: "sans demande" });
+    worker.repondre("fichier STEP", 1);
+    await expect(step).resolves.toBe("fichier STEP");
+    expect(ordre).toEqual(["STEP"]);
+
+    worker.repondre({ volume: 1 }, 0);
+    await expect(apercu).resolves.toEqual({ volume: 1 });
+    expect(ordre).toEqual(["STEP", "aperçu"]);
+  });
+
+  it("transporte le STEP avec ou sans pose et relit l’URL de remplacement à chaque demande", async () => {
+    const getItem = vi.fn().mockReturnValueOnce("/occt-test.wasm").mockReturnValueOnce(null);
+    vi.stubGlobal("localStorage", { getItem });
+    const m = await charger();
+    const brep = "QlJFUA==";
+    const pose = { x: 3, y: -2, angleDeg: 90 };
+    const avecPose = m.stepExact(brep, pose);
+    const sansPose = m.stepExact(brep);
+    const worker = FauxWorker.instances[0]!;
+
+    expect(getItem.mock.calls).toEqual([[m.CLE_WASM_OCCT], [m.CLE_WASM_OCCT]]);
+    const [premiere, seconde] = worker.envoyes;
+    expect(premiere).toStrictEqual({ id: expect.any(Number), nature: "step", brep, pose, wasm: "/occt-test.wasm" });
+    expect(seconde).toStrictEqual({ id: expect.any(Number), nature: "step", brep, wasm: undefined });
+
+    worker.repondre("STEP avec pose", 0);
+    worker.repondre("STEP sans pose", 1);
+    await expect(Promise.all([avecPose, sansPose])).resolves.toEqual(["STEP avec pose", "STEP sans pose"]);
   });
 
   it("erreur fatale : les demandes en cours sont rejetées, la suivante crée un nouveau Worker et réussit", async () => {
@@ -136,6 +181,30 @@ describe("noyau exact — reprise après échec du Worker (#173)", () => {
     expect(w.termine).toBe(false);
     void m.apercuExact({}).catch(() => {});
     expect(FauxWorker.instances).toHaveLength(1);
+  });
+
+  it("une erreur de calcul corrélée remet le compteur d’échecs à zéro", async () => {
+    const m = await charger();
+    const provoquerPanne = async () => {
+      const calcul = m.apercuExact({});
+      FauxWorker.instances.at(-1)!.emettre("error");
+      await expect(calcul).rejects.toThrow(/interrompu/);
+    };
+    await provoquerPanne();
+    await provoquerPanne();
+
+    const calculInvalide = m.apercuExact({});
+    const worker = FauxWorker.instances.at(-1)!;
+    worker.emettre("message", { id: worker.envoyes[0]!.id, erreur: "profil non fermé" });
+    await expect(calculInvalide).rejects.toThrow("profil non fermé");
+    expect(worker.termine).toBe(false);
+
+    await provoquerPanne();
+    await provoquerPanne();
+    const calculValide = m.apercuExact({});
+    expect(FauxWorker.instances).toHaveLength(5);
+    FauxWorker.instances.at(-1)!.repondre({ volume: 1 });
+    await expect(calculValide).resolves.toEqual({ volume: 1 });
   });
 
   it("sans Web Worker : message d'origine, aucun essai de création", async () => {
