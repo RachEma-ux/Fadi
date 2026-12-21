@@ -221,12 +221,12 @@ describe("Lecture stricte de l'agrégation IfcSpace vers IfcBuildingStorey", () 
     const definition = ligne(contenu, espace.id);
     expect(verifier(ajouterEntite(contenu, definition), espace.id)).toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
     const doublonGuid = ajouterEntite(contenu, definition.replace(/^#\d+=/, `#${prochain}=`));
-    expect(verifier(doublonGuid, espace.id)).toMatchObject({ ok: false, motif: "globalid-duplique" });
+    expect(verifier(doublonGuid, espace.id)).toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
     const globalId = texteDe(espace.args[0]);
     assert(globalId);
     const relireCorps = vi.fn(lireIfcStructure);
     expect(creerLecteurQualificationIfc(doublonGuid, relireCorps).lireAgregationEtage({ globalId }))
-      .toMatchObject({ ok: false, motif: "globalid-duplique" });
+      .toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
     expect(relireCorps).not.toHaveBeenCalled();
   });
 

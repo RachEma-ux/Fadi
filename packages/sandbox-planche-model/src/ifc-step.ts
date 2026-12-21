@@ -28,6 +28,7 @@ export interface FichierStep {
   readonly definitionsRepetees?: ReadonlySet<number>;
   /** Seules les clés nécessaires au refus des recherches inverses sont conservées. */
   readonly ambiguites?: {
+    readonly projetExclu: boolean;
     readonly globalIds: ReadonlySet<string>;
     readonly agregations: ReadonlySet<number>;
     readonly contenances: ReadonlySet<number>;
@@ -213,7 +214,10 @@ export function lireStep(texte: string): FichierStep {
   const finSection = /\bENDSEC\b/iy;
   const definitionsRepetees = new Set<number>();
   const globalIds = new Set<string>(), agregations = new Set<number>(), contenances = new Set<number>();
+  const identitesVues = new Set<string>();
+  let projetExclu = false;
   function exclure(e: EntiteIfcStep) {
+    if (e.type === "IFCPROJECT") projetExclu = true;
     const guid = candidatGlobalIdStep(e);
     if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) globalIds.add(guid);
     if (e.type === "IFCRELAGGREGATES") {
@@ -248,6 +252,12 @@ export function lireStep(texte: string): FichierStep {
     const r = lireArguments(texte, argumentsDebut + 1);
     const id = Number(reference[1]);
     const entite = { id, type: type[0].toUpperCase(), args: r.args };
+    // Compter les identités avant toute exclusion, quel que soit l’ordre des lignes.
+    const guid = candidatGlobalIdStep(entite);
+    if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) {
+      if (identitesVues.has(guid)) globalIds.add(guid);
+      identitesVues.add(guid);
+    }
     const precedente = entites.get(id);
     if (precedente || definitionsRepetees.has(id)) {
       if (precedente) {
@@ -264,9 +274,14 @@ export function lireStep(texte: string): FichierStep {
     if (texte[fin] !== ";") throw new ErreurStep("fin d’entité STEP illisible");
     i = fin + 1;
   }
-  return definitionsRepetees.size
-    ? { schema, entites, definitionsRepetees, ambiguites: { globalIds, agregations, contenances } }
-    : { schema, entites };
+  if (!definitionsRepetees.size && !globalIds.size) return { schema, entites };
+  // Les relations encore accessibles par numéro peuvent aussi avoir une identité ambiguë.
+  for (const e of entites.values()) {
+    if (e.type !== "IFCRELAGGREGATES" && e.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
+    const guid = candidatGlobalIdStep(e);
+    if (guid && globalIds.has(guid)) exclure(e);
+  }
+  return { schema, entites, definitionsRepetees, ambiguites: { projetExclu, globalIds, agregations, contenances } };
 }
 
 // Accès typés aux arguments.
@@ -285,6 +300,11 @@ export function candidatGlobalIdStep(e: EntiteIfcStep): string | null {
   return e.type === "IFCPROPERTYSINGLEVALUE" ? null : texteDe(e.args[0]);
 }
 
+export function identiteAmbigue(fichier: FichierStep, entite: EntiteIfcStep): boolean {
+  const guid = candidatGlobalIdStep(entite);
+  return guid !== null && fichier.ambiguites?.globalIds.has(guid) === true;
+}
+
 /** Suit uniquement les références de la preuve demandée, même dans une liste ou un cycle. */
 export function dependDeDefinitionRepetee(fichier: FichierStep, ...racines: (ArgStep | undefined)[]): boolean {
   const numeros = fichier.definitionsRepetees;
@@ -299,6 +319,7 @@ export function dependDeDefinitionRepetee(fichier: FichierStep, ...racines: (Arg
       if (visites.has(arg.ref)) continue;
       visites.add(arg.ref);
       const cible = fichier.entites.get(arg.ref);
+      if (cible && identiteAmbigue(fichier, cible)) return true;
       if (cible) for (const valeur of cible.args) pile.push(valeur);
     } else if ("valeur" in arg) pile.push(arg.valeur);
     else if (Array.isArray(arg)) for (const valeur of arg) pile.push(valeur);

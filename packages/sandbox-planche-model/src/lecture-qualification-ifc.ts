@@ -2,7 +2,7 @@
 import { guidIfc } from "./echanges-ifc.js";
 import type { Id } from "./geometrie-libre.js";
 import {
-  type EntiteIfcStep, type FichierStep, candidatGlobalIdStep, dependDeDefinitionRepetee, enumDe, lireStep, nombreDe, refDe, refsDe, texteDe,
+  type EntiteIfcStep, type FichierStep, candidatGlobalIdStep, dependDeDefinitionRepetee, enumDe, identiteAmbigue, lireStep, nombreDe, refDe, refsDe, texteDe,
 } from "./ifc-step.js";
 import {
   creerLecteurAgregationEtage, type DemandeAgregationEtageIfc, type ResultatAgregationEtageIfc,
@@ -83,12 +83,16 @@ function indexerStep(contenu: string) {
   return { fichier, parGuid, contenances };
 }
 
-function metreDeclare(fichier: FichierStep): boolean {
+function verifierMetre(fichier: FichierStep): boolean | "definition-step-dupliquee" {
   const projets: EntiteIfcStep[] = [];
   const assignations: EntiteIfcStep[] = [];
   for (const entite of fichier.entites.values()) {
     if (entite.type === "IFCPROJECT") projets.push(entite);
     if (entite.type === "IFCUNITASSIGNMENT") assignations.push(entite);
+  }
+  if ((!projets.length && fichier.ambiguites?.projetExclu)
+    || projets.some(projet => identiteAmbigue(fichier, projet) || dependDeDefinitionRepetee(fichier, projet.args[8]))) {
+    return "definition-step-dupliquee";
   }
   const assignation = assignations[0];
   if (projets.length !== 1 || assignations.length !== 1 || !assignation
@@ -137,7 +141,7 @@ type ResolutionIfc = RefusLectureIfc | {
 /** Indexe le STEP une fois et diffère la relecture géométrique jusqu’à la première demande valide. */
 export function creerLecteurQualificationIfc(contenu: string, relire: RelireQualificationIfc) {
   const step = indexerStep(contenu);
-  let metresValides: boolean | undefined;
+  let metresValides: ReturnType<typeof verifierMetre> | undefined;
   let objetsRelus: Map<string, ObjetIfcQualificationRelu | null> | undefined;
   let lireAgregat: ReturnType<typeof creerLecteurAgregationEtage> | undefined;
 
@@ -199,11 +203,10 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
     if (!resolution.ok) return resolution;
 
     const { identite, fichier, objet, niveauGlobalId } = resolution;
-    if (fichier.definitionsRepetees && (dependDeDefinitionRepetee(fichier, objet.args[5], objet.args[6])
-      || [...fichier.entites.values()].some(e => e.type === "IFCPROJECT" && dependDeDefinitionRepetee(fichier, e.args[8])))) {
+    metresValides ??= verifierMetre(fichier);
+    if (metresValides === "definition-step-dupliquee" || dependDeDefinitionRepetee(fichier, objet.args[5], objet.args[6])) {
       return { ...identite, ok: false, motif: "definition-step-dupliquee" };
     }
-    metresValides ??= metreDeclare(fichier);
     if (!metresValides) return { ...identite, ok: false, motif: "unite-ifc-non-concordante" };
     if (!corpsDePlanche(fichier, objet)) return { ...identite, ok: false, motif: "corps-ifc-non-concordant" };
 
@@ -220,7 +223,7 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
     lireAgregat ??= creerLecteurAgregationEtage(
       contenu,
       step?.fichier ?? null,
-      () => step !== null && (metresValides ??= metreDeclare(step.fichier)),
+      () => step !== null && (metresValides ??= verifierMetre(step.fichier)) === true,
     );
     return lireAgregat(demande);
   }

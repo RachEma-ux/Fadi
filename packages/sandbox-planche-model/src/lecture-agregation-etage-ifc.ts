@@ -1,5 +1,5 @@
 /** Lecture de la décomposition spatiale des IfcSpace dans le STEP, sans création de local. */
-import { type EntiteIfcStep, type FichierStep, apresSeparateursStep, candidatGlobalIdStep, dependDeDefinitionRepetee, listeDe, nombreDe, refDe, refsDe } from "./ifc-step.js";
+import { type EntiteIfcStep, type FichierStep, apresSeparateursStep, candidatGlobalIdStep, dependDeDefinitionRepetee, identiteAmbigue, listeDe, nombreDe, refDe, refsDe } from "./ifc-step.js";
 import { type PlacementAgregationIfc, lirePlacementAgregationIfc } from "./placement-agregation-ifc.js";
 
 export type DemandeAgregationEtageIfc =
@@ -113,7 +113,7 @@ function remonterAgregations(espace: EntiteIfcStep, fichier: FichierStep, index:
   const chaine: { relation: EntiteIfcStep; parent: EntiteIfcStep }[] = [];
   let courant = espace;
   for (;;) {
-    if (fichier.ambiguites?.agregations.has(courant.id) || fichier.ambiguites?.contenances.has(courant.id)
+    if (identiteAmbigue(fichier, courant) || fichier.ambiguites?.agregations.has(courant.id) || fichier.ambiguites?.contenances.has(courant.id)
       || dependDeDefinitionRepetee(fichier, courant.type === "IFCPROJECT" ? courant.args[8] : courant.args[5])) {
       return refus("definition-step-dupliquee");
     }
@@ -135,7 +135,7 @@ function remonterAgregations(espace: EntiteIfcStep, fichier: FichierStep, index:
 function identiteUnique(entite: EntiteIfcStep, index: IndexAgregations) {
   const globalId = globalIdDe(entite);
   if (globalId === null) return refus("hierarchie-non-concordante");
-  if (index.parGuid.get(globalId) === null) return refus("globalid-duplique");
+  if (index.parGuid.get(globalId) === null) return refus("definition-step-dupliquee");
   return { ok: true, identite: { referenceStep: entite.id, globalId } } as const;
 }
 
@@ -156,7 +156,7 @@ export function creerLecteurAgregationEtage(
     const espace = "referenceStep" in demande
       ? fichier.entites.get(demande.referenceStep)
       : index.parGuid.get(demande.globalId);
-    if (espace === null) return refus("globalid-duplique");
+    if (espace === null) return refus("definition-step-dupliquee");
     if (espace?.type !== "IFCSPACE" || globalIdDe(espace) === null) return refus("espace-non-concordant");
     const identiteEspace = identiteUnique(espace, index);
     if (!identiteEspace.ok) return identiteEspace;

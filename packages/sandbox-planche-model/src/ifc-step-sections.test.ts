@@ -148,3 +148,31 @@ it.each(SCHEMAS_IFC)("refuse la contenance répétée du produit en %s", schema 
   const lecteur = creerLecteurQualificationIfc(double, lireIfcStructure);
   expect(lecteur.lireIdentite(demande)).toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
 });
+
+describe.each(SCHEMAS_IFC)("preuve d’unité en %s", schema => {
+  it.each(["L+L", "L+M", "L+L+M", "M+L+L"])("refuse le projet %s avant de lire le corps", variante => {
+    const { contenu, demande } = temoinProduit(schema);
+    const fichier = remplacer(contenu, /^#\d+=IFCPROJECT.*;$/m, ligne =>
+      variante.split("+").map(c => c === "L" ? ligne : ligne.replace(/^#\d+/, "#99999")).join("\n"));
+    const relire = vi.fn(lireIfcStructure);
+    const lecteur = creerLecteurQualificationIfc(fichier, relire);
+    expect(lecteur.lireIdentite(demande)).toMatchObject({ ok: true });
+    expect(lecteur.lire(demande)).toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
+    expect(relire).not.toHaveBeenCalled();
+  });
+
+  it("conserve le corps si une identité étrangère est ambiguë", () => {
+    const { contenu, demande } = temoinProduit(schema);
+    const fichier = remplacer(contenu, /^#\d+=IFCSITE.*;$/m, ligne =>
+      ligne + "\n" + ligne.replace(/^#\d+/, "#99999"));
+    expect(creerLecteurQualificationIfc(fichier, lireIfcStructure).lire(demande)).toMatchObject({ ok: true });
+  });
+
+  it("refuse la contenance dont le GlobalId est partagé par deux numéros", () => {
+    const { contenu, demande } = temoinProduit(schema);
+    const fichier = remplacer(contenu, /^#\d+=IFCRELCONTAINEDINSPATIALSTRUCTURE.*;$/m, ligne =>
+      ligne + "\n" + ligne.replace(/^#\d+/, "#99999"));
+    expect(creerLecteurQualificationIfc(fichier, lireIfcStructure).lireIdentite(demande))
+      .toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
+  });
+});
