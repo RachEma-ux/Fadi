@@ -607,9 +607,11 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     if (!estObjet(donnees) || typeof donnees["id"] !== "string" || !donnees["id"] || donnees["id"].length > 64) return refus("argument_invalide", "id du terrain fini attendu");
     const id = donnees["id"];
     const m = acces.modele();
-    if (relever && (!basePinceau || basePinceau.modele !== m || basePinceau.id !== id || basePinceau.version !== donnees["version"])) return rendu({ motif: "perime" });
+    // Le terrain est relu avant le jeton : un verrou posé depuis la lecture (objet ou balise) est rendu comme
+    // « verrouille », pas comme un simple « perime » (revue F2 #866).
     const t = lireTerrainFiniPinceau(m, id, acces.dans());
     if ("motif" in t) return rendu(t);
+    if (relever && (!basePinceau || basePinceau.modele !== m || basePinceau.id !== id || basePinceau.version !== donnees["version"])) return rendu({ motif: "perime" });
     if (!relever) {
       const version = ++versionPinceau;
       basePinceau = { modele: m, id, version };

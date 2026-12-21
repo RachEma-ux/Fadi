@@ -64,7 +64,8 @@ describe("F09.5 : le service réservé au pinceau Site", () => {
     const { m, id, source } = terrain();
     const p = service(m);
     const lu = lire(p, id);
-    expect(p.servir(RELEVER, { id: source, version: lu.version, altitudes: [] })).toEqual({ ok: true, resultat: { motif: "perime" } });
+    // La cible est relue avant le jeton : le terrain naturel n'est pas un terrain fini.
+    expect(p.servir(RELEVER, { id: source, version: lu.version, altitudes: [] })).toEqual({ ok: true, resultat: { motif: "absent" } });
     const faux = Object.keys(contexte(m, source).sommets)[0]!;
     expect(p.servir(RELEVER, { id, version: lu.version, altitudes: [[faux, 4]] })).toEqual({ ok: true, resultat: { motif: "positions" } });
     const lu2 = lire(p, id);
@@ -87,7 +88,8 @@ describe("F09.5 : le service réservé au pinceau Site", () => {
     pv.etat.m = modifierBalise(classe, b.extra, { verrouillee: true }).modele;
     const verrouillee = pv.etat.m;
     expect(pv.servir(LIRE, { id })).toEqual({ ok: true, resultat: { motif: "verrouille" } });
-    expect(pv.servir(RELEVER, { id, version: luv.version, altitudes: [[luv.sommets[0]!.id, 4]] })).toEqual({ ok: true, resultat: { motif: "perime" } });
+    // Le verrou posé après la lecture est rendu comme tel, pas comme un jeton périmé (contre-revue F2 #866).
+    expect(pv.servir(RELEVER, { id, version: luv.version, altitudes: [[luv.sommets[0]!.id, 4]] })).toEqual({ ok: true, resultat: { motif: "verrouille" } });
     const pv2 = service(verrouillee);
     expect(pv2.servir(LIRE, { id })).toEqual({ ok: true, resultat: { motif: "verrouille" } });
     expect(pv2.etat.pas).toHaveLength(0);
