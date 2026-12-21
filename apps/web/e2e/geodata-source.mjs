@@ -30,7 +30,8 @@ const anglais = {
   "Le panneau Source ne peut pas encore afficher de diagramme.": "The Source panel cannot display charts yet.",
   "Le panneau Source ne peut pas encore afficher de série temporelle.": "The Source panel cannot display time series yet.",
   "Le panneau Source ne peut pas encore afficher de profil ou de coupe.": "The Source panel cannot display profiles or sections yet.",
-  "Le moteur 3D n’est pas encore raccordé au panneau Source.": "The 3D engine is not yet connected to the Source panel.",
+  "Aucune donnée retenue consultable pour la 3D.": "No retained data is available for 3D.",
+  "Aucune surface numérique qualifiée pour les données retenues.": "No qualified digital surface is available for the retained data.",
   "Aucune donnée retenue consultable.": "No selected data can be viewed.",
   "Lecture native non garantie par le service.": "The service does not guarantee native sampling.",
   "Certaines versions retenues ne sont plus consultables.": "Some selected versions can no longer be viewed.",
@@ -788,7 +789,9 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
     profil: texteMotif("Le panneau Source ne peut pas encore afficher de profil ou de coupe."),
   };
   const profilNatif = texteMotif("Lecture native non garantie par le service.");
-  const motif3d = texteMotif("Le moteur 3D n’est pas encore raccordé au panneau Source.");
+  // SRC-4d : le mode 3D est raccordé ; sans surface numérique qualifiée, il reste indisponible avec son motif.
+  const motif3dSansRetenue = texteMotif("Aucune donnée retenue consultable pour la 3D.");
+  const motif3d = texteMotif("Aucune surface numérique qualifiée pour les données retenues.");
   const attendreMotifs = async (attendus, autresAttendus = attendus) => {
     const motifsVerifies = await page.waitForFunction(({ jeux, mobile }) => {
       const bloc = document.querySelector("[data-gd-source-bloc=presentation]");
@@ -845,7 +848,7 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
   const motifsSansRetenue = {
     carte: texteMotif("Aucune donnée retenue ne peut être affichée sur la carte."),
     tableau: texteMotif("Aucune donnée retenue ne dispose d’un tableau consultable."),
-    "3d": motif3d,
+    "3d": motif3dSansRetenue,
   };
   const aucuneRetenueConsultable = texteMotif("Aucune donnée retenue consultable.");
   await attendreMotifs({ ...motifsSansRetenue, ...motifsSocle }, {

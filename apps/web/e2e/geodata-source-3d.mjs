@@ -12,7 +12,7 @@ mkdirSync(sortie, { recursive: true });
 const bundle = await build({
   entryPoints: [join(ici, "geodata-source-qualification-hote.tsx")],
   platform: "browser", format: "iife", jsx: "automatic", bundle: true, write: false, outdir: sortie,
-  loader: { ".md": "text" }, define: { "process.env.NODE_ENV": '"production"' },
+  loader: { ".md": "text", ".svg": "dataurl" }, define: { "process.env.NODE_ENV": '"production"' },
 });
 const contenu = (suffixe) => bundle.outputFiles.find((f) => f.path.endsWith(suffixe)).text;
 const origine = "https://source-3d.invalid";
