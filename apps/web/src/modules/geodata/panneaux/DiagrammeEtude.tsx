@@ -154,6 +154,9 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
         <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
       <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
       {r.message&&<p role="status">{r.message}</p>}
+      {r.zonePerimee!==undefined&&<p role="alert" className="gd-diagramme-avis" data-gd-zone-perimee>
+        <strong>La zone a changé depuis la saisie.</strong> <span>Révision courante de la zone</span> {r.zonePerimee}
+        {" "}<span>Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.</span></p>}
       {sortie&&<div className="gd-diagramme-avis" role="alert">
         <p>Abandonner les modifications locales ?</p>
         <button type="button" onClick={()=>confirmerSortie(false)}><IconeTabler nom="arrow-left"/> Continuer à modifier</button>
