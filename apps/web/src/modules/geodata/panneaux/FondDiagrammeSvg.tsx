@@ -29,23 +29,25 @@ export function avisFondSvg(fond: FondSvg | null, relief: boolean): string {
   if (rasters.length) segments.push(`Non évalué (raster, aucun pixel) : ${rasters.join(", ")}`);
   const volumes = fond?.nonEvalues.filter(n => n.motif === "volume").map(n => n.titre) ?? [];
   if (volumes.length) segments.push(`Non évalué (trop d'objets) : ${volumes.join(", ")}`);
+  const refuses = fond?.nonEvalues.filter(n => n.motif === "refuse").map(n => n.titre) ?? [];
+  if (refuses.length) segments.push(`Non évalué (lecture refusée) : ${refuses.join(", ")}`);
   if (relief) segments.push("Relief non évalué");
   return segments.join(" · ");
 }
 
 /** Lit et compose le fond ; `null` tant que la lecture n'est pas finie. Un refus passe par `refuser`, comme MapLibre.
- * La lecture ne dépend que de la zone et des couples couche:version visibles ; style, filtre et opacité recomposent
- * le dessin sans relire. */
+ * La lecture ne dépend que de la zone, des couples couche:version visibles et de leurs filtres (appliqués par le
+ * serveur avant sa borne d'objets) ; style et opacité recomposent le dessin sans relire. */
 export function useFondSvg(lu: DiagrammeLu, composition: Composition, refuser: (motif: string) => void, lire: Lecture = api): FondSvg | null {
   const visibles = composition.couches.filter(k => k.visible);
-  const cle = visibles.map(k => `${k.coucheId}:${k.versionId}`).join(",");
+  const cle = visibles.length ? JSON.stringify(visibles.map(k => ({ coucheId: k.coucheId, versionId: k.versionId, filtre: k.filtre }))) : "";
   const projection = useMemo(() => projectionFond(lu.emprise as [number, number, number, number]), [lu]);
   const [lecture, definir] = useState<{ cle: string; lu: DiagrammeLu; recu: FondDiagrammeRecu | null } | null>(null);
   useEffect(() => {
     let courant = true;
     if (!projection) { refuser("Plan indisponible pour cette géométrie."); return; }
     if (!cle) { definir({ cle, lu, recu: null }); return; }
-    const couples = cle.split(",").map(c => { const [coucheId = "", versionId = ""] = c.split(":"); return { coucheId, versionId }; });
+    const couples = JSON.parse(cle) as { coucheId: string; versionId: string; filtre: Composition["couches"][number]["filtre"] }[];
     lire.fondDiagramme(lu.zone.id, lu.zone.revision, couples).then(recu => { if (courant) definir({ cle, lu, recu }); }).catch((e: unknown) => {
       if (!courant) return;
       if (e instanceof ErreurGeoData && (e.statut === 401 || e.statut === 403)) refuser(REFUS);
