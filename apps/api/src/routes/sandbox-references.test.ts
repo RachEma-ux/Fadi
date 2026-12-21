@@ -12,7 +12,7 @@ import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { contenuConforme, stepTermine } from "./sandbox-references.js";
+import { contenuConforme, crochetsEssaiLectureStep, stepTermine } from "./sandbox-references.js";
 import { LIMITE_CORPS_STEP_OCTETS } from "../lib/sandbox-step.js";
 
 const app = createApp();
@@ -174,23 +174,33 @@ describe("Fichiers des références — /sandbox/references", () => {
   it("STEP : une seule lecture par processus, la seconde reçoit 429 step_occupe puis la suivante passe (B8.3b)", async () => {
     const a = await compte("reference-step-occupe@example.com");
     const moteur = await MoteurExact.charger();
-    // Dix prismes à 64 côtés : une lecture de l'ordre de deux secondes, le temps d'observer l'occupation.
-    const pieces = Array.from({ length: 10 }, (_, i) => ({ nom: `P${i}`, solides: [{ extrusion: {
-      profil: Array.from({ length: 64 }, (_, k) => ({ x: 3 * i + Math.cos((2 * Math.PI * k) / 64), y: Math.sin((2 * Math.PI * k) / 64) })), z0: 0, hauteur: 2,
-    } }] }));
-    const step = Buffer.from(moteur.exporterStepPieces(pieces, { horodatage: "2026-12-21T00:00:00", nomFichier: "temoin-occupe.step" }));
+    const profil = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 2 }, { x: 0, y: 2 }];
+    const step = Buffer.from(moteur.exporterStepPieces([{ nom: "Bloc", solides: [{ extrusion: { profil, z0: 0, hauteur: 3 } }] }], {
+      horodatage: "2026-12-21T00:00:00", nomFichier: "temoin-occupe.step",
+    }));
     const lire = () => a.post("/sandbox/references/lire-step").type("application/octet-stream").send(step);
-    let premiere: Awaited<ReturnType<typeof lire>> | null = null;
-    const enCours = lire().then((r) => { premiere = r; return r; });
-    const occupees: { status: number; body: unknown; retry: string | undefined }[] = [];
-    while (premiere === null && occupees.length === 0) {
-      await new Promise((r) => setTimeout(r, 50));
-      const r = await lire();
-      if (r.status === 429) occupees.push({ status: r.status, body: r.body, retry: r.headers["retry-after"] });
+    // La première lecture prend le verrou puis attend dans le crochet de témoin : la seconde part à coup sûr pendant
+    // qu'elle le tient, sans dépendre de l'ordre d'arrivée ni de la durée de lecture.
+    let pris!: () => void, liberer!: () => void;
+    const verrouPris = new Promise<void>((r) => { pris = r; });
+    const liberation = new Promise<void>((r) => { liberer = r; });
+    crochetsEssaiLectureStep.verrouPris = async () => {
+      crochetsEssaiLectureStep.verrouPris = null;
+      pris();
+      await liberation;
+    };
+    try {
+      const premiere = lire().then((r) => r);
+      await verrouPris;
+      const seconde = await lire();
+      expect({ status: seconde.status, body: seconde.body, retry: seconde.headers["retry-after"] }).toEqual({ status: 429, body: { error: "step_occupe" }, retry: "1" });
+      liberer();
+      expect((await premiere).status).toBe(200);
+      expect((await lire()).status).toBe(200);
+    } finally {
+      crochetsEssaiLectureStep.verrouPris = null;
+      liberer();
     }
-    expect(occupees[0]).toEqual({ status: 429, body: { error: "step_occupe" }, retry: "1" });
-    expect((await enCours).status).toBe(200);
-    expect((await lire()).status).toBe(200);
   }, 60_000);
 
   it("STEP : corps borné à 40 Mio en prélecture comme en archive, refus à 40 Mio + 1 sans rien écrire (B8.3b)", async () => {

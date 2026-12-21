@@ -116,6 +116,11 @@ sandboxReferencesRouter.use(prive);
 
 // Borner un calcul par processus avant de mettre en mémoire un autre fichier, en prélecture comme en réouverture.
 let lectureStepEnCours = false;
+/**
+ * Crochet des témoins seulement (B8.3b) : appelé, et attendu, quand une lecture STEP vient de prendre le verrou du
+ * processus ; le témoin y tient la lecture le temps d'envoyer la suivante. Toujours nul en service.
+ */
+export const crochetsEssaiLectureStep: { verrouPris: (() => Promise<void>) | null } = { verrouPris: null };
 function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | null>): RequestHandler {
   return async (req, res) => {
     if (lectureStepEnCours) {
@@ -127,6 +132,7 @@ function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | 
     const annuler = () => annulation.abort();
     res.once("close", annuler);
     try {
+      await crochetsEssaiLectureStep.verrouPris?.();
       const octets = await charger(req, res);
       if (!octets || annulation.signal.aborted) return;
       if (formatEnteteStep(octets) !== "step") return void res.status(415).json({ error: "step_fichier" });

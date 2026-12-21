@@ -16,6 +16,8 @@ const PIECES = (arg("--pieces") ?? "10,100,1000").split(",").map(Number);
 const COTES = Number(arg("--cotes") ?? 64);
 const REPETITIONS = Number(arg("--reps") ?? 3);
 const mio = (n: number) => +(n / 1048576).toFixed(2);
+/** Médiane vraie : moyenne des deux valeurs du milieu quand le nombre de mesures est pair. */
+const mediane = (xs: number[]) => { const t = [...xs].sort((a, b) => a - b), m = t.length >> 1; return t.length % 2 ? t[m]! : (t[m - 1]! + t[m]!) / 2; };
 
 const moteur = await MoteurExact.charger();
 const prisme = (i: number) => {
@@ -49,7 +51,7 @@ for (const n of PIECES) {
   const t = mesures.map((m) => m.ms).sort((a, b) => a - b);
   const ligne = {
     pieces: n, cotes: COTES, fichierMio: mio(step.length), ecritureMs: Math.round(ecriture),
-    lectureMedianeMs: Math.round(t[t.length >> 1]!), lectureMaxMs: Math.round(t.at(-1)!),
+    lectureMedianeMs: Math.round(mediane(t)), lectureMaxMs: Math.round(t.at(-1)!),
     picRssMio: Math.max(...mesures.map((m) => m.picMio)), hausseRssMio: Math.max(...mesures.map((m) => m.hausseMio)),
     resteApresRssMio: Math.max(...mesures.map((m) => m.resteMio)),
     code: mesures[0]!.code, sceneMio: mesures[0]!.sceneMio,
