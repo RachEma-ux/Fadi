@@ -1357,6 +1357,8 @@ await page.reload();
 await page.waitForSelector("#biz-f1, .overview-step", { timeout: 20000 });
 check("démarrage avec /auth/me en 503 : l'utilisateur mémorisé est conservé, l'étape se relit (pas de renvoi à la connexion)", !page.url().includes("/connexion") && (await page.locator("#biz-f1").count()) === 1);
 await page.unroute(/\/auth\/me(\?|$)/);
+// Clé MapTiler que l'utilisateur a demandé de conserver : elle survit à l'expiration, réservée à son compte.
+await page.evaluate(() => localStorage.setItem("parcelle-maptiler-key-v1", "cle-conservee-test"));
 await page.route(/\/auth\/me(\?|$)/, (route) => route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "authentication_required" }) }));
 await page.reload();
 await page.waitForURL(/\/connexion/, { timeout: 20000 });
@@ -1378,11 +1380,19 @@ check("démarrage avec /auth/me en 401 : renvoi à la connexion (session réelle
   }));
   // BD-1.7 (chantier base-donnees) : la clé MapTiler saisie (un secret) est oubliée avec la session.
   check("démarrage avec /auth/me en 401 : appareil purgé (modèles et files de l'Atelier, utilisateur mémorisé, clé MapTiler de session)", purge?.lots === 0 && purge?.modelCache === 0 && purge?.lastUser === null && purge?.cleMapTiler === null, JSON.stringify(purge));
+  const conservee = await page.evaluate(() => ({ cle: localStorage.getItem("parcelle-maptiler-key-v1"), compte: localStorage.getItem("fadi.maptiler.proprietaire") }));
+  check("démarrage avec /auth/me en 401 : la clé MapTiler conservée reste, réservée au compte expiré", conservee.cle === "cle-conservee-test" && !!conservee.compte, `compte ${conservee.compte ? "posé" : "absent"}`);
 }
 await page.unroute(/\/auth\/me(\?|$)/);
 // La session serveur est intacte (seule la réponse était simulée) : l'Atelier rouvert remet le modèle en cache local.
 await page.goto(`${atelierUrl}?module=atelier`);
 await atelierPret();
+{
+  const rendue = await page.evaluate(() => ({ cle: localStorage.getItem("parcelle-maptiler-key-v1"), compte: localStorage.getItem("fadi.maptiler.proprietaire") }));
+  check("session du même compte retrouvée : la clé MapTiler conservée lui est rendue", rendue.cle === "cle-conservee-test" && rendue.compte === null);
+  // La suite du scénario (étape 6p) part d'un appareil sans clé.
+  await page.evaluate(() => localStorage.removeItem("parcelle-maptiler-key-v1"));
+}
 await page.goto(`${projectUrl}?module=parcours&etape=3`);
 await page.waitForSelector("#biz-f1", { timeout: 20000 });
 
