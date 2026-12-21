@@ -25,8 +25,14 @@ const entree = z.strictObject({
 });
 type Saisie = z.infer<typeof entree>;
 type Portee = { espaceId: string; auteur: string };
+// Un refus nommé : conflit de révision, zone actualisée depuis la saisie, publication figée.
+// Tout autre refus reste « indisponible » (404), l'existence d'un objet privé n'est pas révélée.
+type Motif =
+  | { code: "conflit"; revisionCourante: number }
+  | { code: "actualisation_requise"; revisionZone: number }
+  | { code: "publie_fige"; revision: number };
 class Refus extends Error {
-  constructor(readonly courante?: number) { super(); }
+  constructor(readonly motif?: Motif) { super(); }
 }
 function exiger(v: unknown): asserts v { if (!v) throw new Refus(); }
 
@@ -87,13 +93,13 @@ async function terrains(db: Executeur, p: Portee, zoneId: string) {
 
 const colonnes = 'id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe"';
 async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
-  const { rows: [r] } = await db.query(`SELECT ${colonnes},definition,traces FROM geodata_diagrammes
+  const { rows: [r] } = await db.query(`SELECT ${colonnes},definition,traces,feuille FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND ($4::int IS NULL OR revision=$4)
     ORDER BY revision DESC LIMIT 1`, [p.espaceId,p.auteur,id,numero ?? null]);
-  exiger(r && Array.isArray(r.traces) && [2,3].includes(r.traces.length));
-  const vecteurs = traces.safeParse(r.traces.slice(0,2));
+  exiger(r);
+  const vecteurs = traces.safeParse(r.traces);
   exiger(vecteurs.success);
-  const page = schemaFeuillePlan.optional().safeParse(r.traces[2]);
+  const page = schemaFeuillePlan.optional().safeParse(r.feuille ?? undefined);
   exiger(page.success);
   const feuille = page.data;
   const def = lireDefinitionDiagramme(r.definition);
@@ -121,6 +127,13 @@ async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
     carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
 }
 
+// La zone a été modifiée depuis la saisie : l'interface doit relire la zone avant d'enregistrer.
+async function zoneAttendue(db: Executeur, p: Portee, zoneId: string, attendue: number) {
+  const zone = await zoneCourante(db,p,zoneId);
+  if (zone.revision !== attendue) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
+  return zone;
+}
+
 async function zoneCourante(db: Executeur, p: Portee, zoneId: string) {
   const { rows:[z] } = await db.query(`SELECT revision FROM geodata_zones WHERE id=$1 AND espace_id=$2
     AND nature='zone' AND etat='active' AND crs='EPSG:4326' FOR SHARE`, [zoneId,p.espaceId]);
@@ -131,8 +144,7 @@ async function zoneCourante(db: Executeur, p: Portee, zoneId: string) {
 // Une composition autonome est identifiée par le couple diagramme/révision.
 // Aucune écriture dans la carte d'origine ni dans l'étude.
 async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
-  const zone = await zoneCourante(db,p,s.zoneId);
-  exiger(zone.revision === s.revisionZone);
+  const zone = await zoneAttendue(db,p,s.zoneId,s.revisionZone);
   const validation = validerComposition(s.carte);
   exiger(validation.ok);
   const carte = validation.composition;
@@ -148,10 +160,11 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
   });
   exiger(definition);
   const ins = await db.query(`INSERT INTO geodata_diagrammes
-    (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb) ON CONFLICT DO NOTHING`,
-    [p.espaceId,p.auteur,id,numero,s.zoneId,s.nom,publier?"publie":"brouillon",JSON.stringify(definition),JSON.stringify(s.feuille?[...s.traces,s.feuille]:s.traces)]);
-  if (!ins.rowCount) throw new Refus((await charger(db,p,id)).revision);
+    (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces,feuille)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb) ON CONFLICT DO NOTHING`,
+    [p.espaceId,p.auteur,id,numero,s.zoneId,s.nom,publier?"publie":"brouillon",JSON.stringify(definition),
+      JSON.stringify(s.traces),s.feuille?JSON.stringify(s.feuille):null]);
+  if (!ins.rowCount) throw new Refus({ code:"conflit", revisionCourante:(await charger(db,p,id)).revision });
   return charger(db,p,id,numero);
 }
 
@@ -164,8 +177,12 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
   } catch(e) {
     if (e instanceof z.ZodError) return erreur(res,400,"invalid_input","Diagramme invalide.");
     if (!(e instanceof Refus)) throw e;
-    if (e.courante) return erreur(res,409,"conflit","Une autre révision a été enregistrée.",{revisionCourante:e.courante});
-    erreur(res,404,"indisponible","Diagramme indisponible.");
+    const m=e.motif;
+    if (!m) return erreur(res,404,"indisponible","Diagramme indisponible.");
+    if (m.code==="conflit") return erreur(res,409,m.code,"Une autre révision a été enregistrée.",{revisionCourante:m.revisionCourante});
+    if (m.code==="actualisation_requise")
+      return erreur(res,409,m.code,"La zone a changé : relisez-la avant d'enregistrer.",{revisionZone:m.revisionZone});
+    erreur(res,409,m.code,"Publication figée : enregistrez un nouveau brouillon.",{revision:m.revision});
   }
 }
 
@@ -178,8 +195,7 @@ diagrammesRouter.get("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   return { revisions:rows };
 }));
 diagrammesRouter.get("/diagrammes/terrains",(req,res)=>traiter(req,res,async(db,p)=>{
-  const zone = await zoneCourante(db,p,identifiant.parse(req.query.zoneId));
-  exiger(zone.revision===revision.parse(Number(req.query.revisionZone)));
+  const zone = await zoneAttendue(db,p,identifiant.parse(req.query.zoneId),revision.parse(Number(req.query.revisionZone)));
   return { jeux:await terrains(db,p,zone.zoneId) };
 }));
 diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)=>
@@ -189,15 +205,15 @@ diagrammesRouter.post("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   if (saisie.precedent) {
     const actuel=await charger(db,p,saisie.precedent.id);
     exiger(actuel.zoneId===saisie.zoneId);
-    if (actuel.revision!==saisie.precedent.revision) throw new Refus(actuel.revision);
-    exiger(actuel.etat==="brouillon");
+    if (actuel.revision!==saisie.precedent.revision) throw new Refus({ code:"conflit", revisionCourante:actuel.revision });
+    if (actuel.etat!=="brouillon") throw new Refus({ code:"publie_fige", revision:actuel.revision });
   }
   return ajouter(db,p,saisie);
 }));
 diagrammesRouter.post("/diagrammes/:id/publier",(req,res)=>traiter(req,res,async(db,p)=>{
   const {attendue}=z.strictObject({attendue:revision}).parse(req.body);
   const actuel=await charger(db,p,identifiant.parse(req.params.id));
-  if(actuel.revision!==attendue) throw new Refus(actuel.revision);
-  exiger(actuel.etat==="brouillon");
+  if(actuel.revision!==attendue) throw new Refus({ code:"conflit", revisionCourante:actuel.revision });
+  if(actuel.etat!=="brouillon") throw new Refus({ code:"publie_fige", revision:actuel.revision });
   return ajouter(db,p,{...actuel,mode:actuel.mode ?? "rectangle",precedent:{id:actuel.id,revision:attendue}},true);
 }));

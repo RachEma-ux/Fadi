@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { gabaritsPlan, resoudrePlan, type FeuillePlan } from "@parcours/geodata-model";
-import { appeler, type SourceTerrainRecue } from "../client";
+import { appeler, ErreurGeoData, type SourceTerrainRecue } from "../client";
 import type { DiagrammeLu } from "../etat/diagramme";
 import { IconeTabler } from "./IconeTabler";
 
@@ -12,7 +12,7 @@ export function repereValide(lu: DiagrammeLu) {
 }
 
 export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | undefined, editer: boolean) {
-  const [lecture, recevoir] = useState<{ lu: DiagrammeLu; jeux: Relief[] }>();
+  const [lecture, recevoir] = useState<{ lu: DiagrammeLu; jeux: Relief[]; perimee?: number }>();
   const demander = editer || !!feuille?.terrain;
   useEffect(() => {
     recevoir(undefined);
@@ -21,7 +21,12 @@ export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | unde
     const params = new URLSearchParams({zoneId:lu.zone.id,revisionZone:String(lu.zone.revision)});
     void appeler<{jeux:Relief[]}>("/diagrammes/terrains?"+params).then(({jeux})=>{
       if (actif) recevoir({lu, jeux});
-    }).catch(()=>{ if (actif) recevoir({lu,jeux:[]}); });
+    }).catch((e: unknown)=>{
+      if (!actif) return;
+      const perimee = e instanceof ErreurGeoData && e.statut===409 && e.code==="actualisation_requise"
+        ? Number(e.corps.revisionZone) : undefined;
+      recevoir({lu,jeux:[],...(perimee!==undefined?{perimee}:{})});
+    });
     return ()=>{ actif=false; };
   }, [lu, demander]);
   const jeux = lecture && lecture.lu===lu && demander ? lecture.jeux : undefined;
@@ -33,7 +38,8 @@ export function usePlan(lu: DiagrammeLu | undefined, feuille: FeuillePlan | unde
   const resoudre = (id:Choix["id"], relief:boolean) =>
     resoudrePlan(id,!!lu && repereValide(lu),preuves,relief);
   const actif = feuille && (!t || terrain) && resoudre(feuille.gabarit,!!terrain);
-  return { jeux, terrain, actif, attente:!!t && !jeux, resoudre };
+  const zonePerimee = lecture && lecture.lu===lu ? lecture.perimee : undefined;
+  return { jeux, terrain, actif, attente:!!t && !jeux, resoudre, zonePerimee };
 }
 
 export function MiseEnPage({ plan, feuille, appliquer }: {
@@ -49,6 +55,8 @@ export function MiseEnPage({ plan, feuille, appliquer }: {
   const relief = selection?.relief ? jeu : undefined;
   const pret = selection && plan.resoudre(selection.id,!!relief);
   return <>
+    {plan.zonePerimee!==undefined && <p role="alert" data-gd-zone-perimee><strong>La zone a changé depuis la saisie.</strong>
+      {" "}<span>Révision courante de la zone</span> {plan.zonePerimee}</p>}
     {gabaritsPlan.map(g=>{
       const admis = plan.resoudre(g.id,g.relief && !!plan.jeux?.length);
       return <div key={g.id} className="gd-gabarit">

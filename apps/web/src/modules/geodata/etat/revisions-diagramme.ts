@@ -34,6 +34,8 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
   const [occupe,attendre]=useState(false);
   const [compare,comparer]=useState<Lecture>();
   const [refus,bloquer]=useState(false);
+  // Révision courante de la zone quand l'API refuse une saisie faite sur une zone modifiée depuis.
+  const [zonePerimee,perimer]=useState<number>();
   const publie=lecture?.etat==="publie";
   const modifie=detache||nom!==(lecture?.nom??zone.nom) || canonique(h.present)!==canonique(lecture?extraire(lecture):initial(composition));
   function installer(v:Lecture){
@@ -42,10 +44,14 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
   }
   async function executer(action:()=>Promise<void>){
     if(occupe)return;
-    attendre(true);informer("");
+    attendre(true);informer("");perimer(undefined);
     try{await action();}
     catch(e){
-      if(e instanceof ErreurGeoData && e.statut===409){
+      if(e instanceof ErreurGeoData && e.statut===409 && e.code==="actualisation_requise"){
+        perimer(Number(e.corps.revisionZone));
+      }else if(e instanceof ErreurGeoData && e.statut===409 && e.code==="publie_fige"){
+        informer("Publication figée : enregistrez un nouveau brouillon.");
+      }else if(e instanceof ErreurGeoData && e.statut===409){
         signaler(Number(e.corps.revisionCourante));comparer(undefined);
       }else if(e instanceof ErreurGeoData && [401,403,404,410].includes(e.statut)){
         bloquer(true);comparer(undefined);informer("Diagramme indisponible.");
@@ -77,7 +83,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);
     informer("Nouveau brouillon");
   }
-  return {h,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,publie,modifie,
+  return {h,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,publie,modifie,zonePerimee,
     modifier:(a:Etat|"annuler"|"retablir")=>setH(h=>transition(h,a)),
     revisions:()=>executer(listeCourante),relire,enregistrer,publier,detacher};
 }
