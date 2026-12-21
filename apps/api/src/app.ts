@@ -20,6 +20,7 @@ import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
+import { studio05ResultatsRouter } from "./routes/studio05-resultats.js";
 import { consultationPubliqueRouter, sandboxConsultationsRouter } from "./routes/sandbox-consultations.js";
 import { presentationLectureRouter, sandboxPresentationsRouter } from "./routes/sandbox-presentations.js";
 import { sandboxPlanchesRouter } from "./routes/sandbox-planches.js";
@@ -161,7 +162,7 @@ export function createApp() {
   app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : apiLimiter)(req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
-  app.use("/studio05/api/studies", apiLimiter, studio05Router);
+  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter);
 
   // Sonde de vie (hébergement, sonde de joignabilité du client) : l'API et sa base répondent-elles ? 503 sinon.
   app.get("/health", async (_req, res) => {

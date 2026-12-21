@@ -186,6 +186,53 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     await auteur.client.post(API + "/ratios-spatiaux").send(autreVersion).expect(404);
   });
 
+  it("ASP-L15b : enregistre la mesure recalculée comme résultat figé d'une révision d'étude", async () => {
+    const auteur = await compte("gd-ratio-resultat@example.com");
+    const zone = await auteur.client.post(API + "/zones").send({
+      nature: "zone", nom: "Périmètre du résultat",
+      geometrie: await projectionRatio("POLYGON((0 0,10 0,10 10,0 10,0 0),(4 4,4 6,6 6,6 4,4 4))"),
+    }).expect(201);
+    const moitie = await projectionRatio("POLYGON((-1 -1,5 -1,5 11,-1 11,-1 -1))");
+    const v1 = await publierReference({ cle: "ratio-resultat", libelle: "v1", polygones: [moitie.coordinates] });
+    const fiche = await auteur.client.get(API + "/couches/" + v1.coucheId).expect(200);
+    const etude = await auteur.client.post("/studio05/api/studies").send({
+      creationId: "5d3c1b2a-4e6f-4a8b-9c0d-1e2f3a4b5c6d",
+      configuration: {
+        schema: "studio05-brouillon/1",
+        cadre: { nom: "Résultat", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+        revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+        couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+      },
+    }).expect(201);
+    const route = "/studio05/api/studies/" + etude.body.id + "/versions/1/resultats";
+    const corps = {
+      requeteId: "8e4d2c1b-5f7a-4b9c-8d0e-2f3a4b5c6d7e",
+      zone: { id: zone.body.id, revision: zone.body.revision },
+      couche: { id: v1.coucheId, version: v1.versionId, empreinte: fiche.body.version.empreinte }, vue: "plan",
+    };
+    const cree = await auteur.client.post(route).send(corps).expect(201);
+    expect(cree.body.resultat).toMatchObject({
+      format: "studio.analysis-result/1", definition: { id: etude.body.id, revision: "1" },
+      sources: [{ id: v1.versionId, revision: fiche.body.version.empreinte }], qualite: "mesure", couverture: null,
+    });
+    const pourcentage = cree.body.resultat.valeurs.find((v: { grandeur: string }) => v.grandeur === "pourcentage").valeur;
+    expect(Math.abs(pourcentage - 100 * 48 / 96)).toBeLessThanOrEqual(1e-6);
+    expect((await auteur.client.post(route).send(corps).expect(200)).body.resultat).toEqual(cree.body.resultat);
+    const memeEntrees = await auteur.client.post(route).send({ ...corps, requeteId: "9f5e3d2c-6a8b-4c0d-9e1f-3a4b5c6d7e8f" }).expect(200);
+    expect(memeEntrees.body.resultat.resultat).toEqual(cree.body.resultat.resultat);
+    await auteur.client.post(route).send({ ...corps, valeur: 99 }).expect(400);
+    await auteur.client.post(route).send({ ...corps, requeteId: "0a6f4e3d-7b9c-4d1e-8f2a-4b5c6d7e8f90", zone: { ...corps.zone, revision: corps.zone.revision + 1 } }).expect(409);
+
+    const lu = await auteur.client.get("/studio05/api/studies/" + etude.body.id + "/resultats/" + cree.body.resultat.resultat.id).expect(200);
+    expect(lu.body).toEqual({ resultat: cree.body.resultat, representation: cree.body.representation, revisionEtude: 1 });
+    const autre = await compte("gd-ratio-resultat-autre@example.com");
+    await autre.client.get("/studio05/api/studies/" + etude.body.id + "/resultats/" + cree.body.resultat.resultat.id).expect(404);
+    await autre.client.post(route).send(corps).expect(404);
+
+    await expect(pool.query("UPDATE studio05_resultats SET zone_revision = zone_revision + 1")).rejects.toThrow(/studio05_resultat_immuable/);
+    await expect(pool.query("DELETE FROM studio05_representations")).rejects.toThrow(/studio05_representation_immuable/);
+  });
+
   it("contrôle les usages, la qualification et la disponibilité de l'espace", async () => {
     const compteRatio = await compte("gd-ratio-droits@example.com");
     const zone = await compteRatio.client.post(API + "/zones").send({
