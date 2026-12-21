@@ -15,9 +15,11 @@
  */
 import { estIfcRoot } from "./ifc-root.js";
 import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
+import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier } from "./escaliers-ifc.js";
+import type { Maillage } from "./maillage.js";
 import { ajouterNiveau } from "./niveaux.js";
-import { REGLAGES_DEFAUT } from "./annotations.js";
-import { appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
+import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
+import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { chaineIfc, guidIfc } from "./echanges-ifc.js";
 import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
@@ -34,7 +36,8 @@ import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { traceBaie } from "./baies.js";
-import { dallesDuModele } from "./dalles.js";
+import { topologieIntacte } from "./escaliers-tremies.js";
+import { dalleDeOccurrence, dalleIntacte, dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
@@ -708,12 +711,30 @@ export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type:
  * importée d'abord (classe et GlobalId gardés), puis l'objet d'architecture (mur → IfcWall, dalle → IfcSlab, toiture →
  * IfcRoof, escalier → IfcStair), sinon générique.
  */
+/** Occurrences des escaliers natifs V2 dont le groupe existe encore. */
+function escaliersV2Ecrits(m: Modele): Id[] {
+  return Object.values(m.annotations?.escaliersV2 ?? {}).map((x) => x.occurrence).filter((id) => m.racine.occurrences[id] && !m.racine.occurrences[id]!.ifc);
+}
+
+function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersSansVolees: number; escaliersDecomposables: number; voleesDeclarees: number } {
+  // Volées déclarées par escalier (liaison native) : la notice compte des volées, pas des escaliers (un L en déclare 2).
+  const volees = new Map(Object.values(m.annotations?.escaliersV2 ?? {}).filter((x) => x.liaison)
+    .map((x) => [x.occurrence, x.liaison!.declaration.volees.length] as const));
+  const sans = escaliersV2Ecrits(m).filter((id) => ecrits.has(id));
+  const lies = sans.filter((id) => volees.has(id));
+  return { escaliersSansVolees: sans.length, escaliersDecomposables: lies.length,
+    voleesDeclarees: lies.reduce((s, id) => s + volees.get(id)!, 0) };
+}
+
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   const archi = new Map<Id, OrigineClasseIfc>();
   for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
   for (const d of dallesDuModele(m)) archi.set(d.occurrence, "dalle");
   for (const t of toituresDuModele(m)) archi.set(t.occurrence, "toiture");
   for (const x of escaliersDuModele(m)) archi.set(x.occurrence, "escalier");
+  // Escaliers natifs V2 (F07.4, LOD-1) : la classe IfcStair est gardée à l'export général ; leurs volées et paliers ne
+  // sont écrits que par l'export dédié (exporterEscalierIfcDecompose). L'export général le signale (escaliersSansVolees).
+  for (const x of escaliersV2Ecrits(m)) archi.set(x, "escalier");
   const PAR_ORIGINE: Readonly<Record<string, string>> = { mur: "IfcWall", dalle: "IfcSlab", toiture: "IfcRoof", escalier: "IfcStair" };
   return (id) => {
     const occ = id === "racine" ? undefined : m.racine.occurrences[id];
@@ -903,10 +924,65 @@ const reel = (x: number, decimales = 6): string => {
 }
 
 export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): ExportIfcStructure {
+  return ecrireStructure(m,o);
+}
+
+/** Export isolé. Le parent, sans corps, n'est pas recompté dans les objets géométriques. */
+export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
+  options: { schema: "IFC2X3" | "IFC4"; nom: string; maintenant: Date }) {
+  const refus = (motif: string) => ({ ok: false, erreur: "non-evaluee", motif } as const);
+  if (options.schema !== "IFC2X3" && options.schema !== "IFC4") return refus("schéma non pris en charge");
+  try {
+    const r = decomposerEscalier(m,occurrence);
+    if (!r.ok) return refus(r.motif);
+    const a = r.escalier;
+    const hotes = Object.values(m.annotations?.dalles ?? {}).filter(d => d.escaliersTremies?.includes(occurrence));
+    const vide = modeleVide();
+    const ids = new Set([a.depart,a.arrivee]);
+    for (const d of hotes) {
+      const niveau = m.racine.occurrences[d.occurrence]?.niveau;
+      if (!niveau || !m.annotations?.niveaux?.[niveau] || !dalleIntacte(m,d) || !topologieIntacte(m,d))
+        return refus("dalle hôte de trémie absente ou modifiée");
+      ids.add(niveau);
+    }
+    const niveaux = Object.fromEntries(Object.entries(m.annotations?.niveaux ?? {}).filter(([id]) => ids.has(id)));
+    const occurrences = Object.fromEntries(hotes.map(d => [d.occurrence,m.racine.occurrences[d.occurrence]!]));
+    const dalles = Object.fromEntries(hotes.map(d => [d.id,d]));
+    const source = { ...vide, definitions: m.definitions, racine: { ...vide.racine, occurrences },
+      annotations: { ...annotationsDe(undefined), niveaux, dalles } };
+    const x = ecrireStructure(source,{ ...options, reference: null, georef: false },a);
+    const lu = lireIfcStructure(x.contenu);
+    const attendus = hotes.reduce((n,d) => n + d.tremies.length,0);
+    const entites = [...lireStep(x.contenu).entites.values()];
+    if (entites.filter(e => e.type === "IFCRELVOIDSELEMENT").length !== attendus ||
+        entites.filter(e => e.type === "IFCOPENINGELEMENT").length !== attendus)
+      return refus("vides de dalle non vérifiés");
+    if (!relireIfcStructure(x,options.schema,x.contenu).identique || !verifierDecomposition(x.contenu,lu,a,hotes.length))
+      return refus("décomposition IFC non vérifiée");
+    return { ok: true, export: x, globalId: a.globalId, limites: a.limites,
+      parties: a.parties.map(({ classe, globalId, occurrences }) => ({ classe, globalId, occurrences })) } as const;
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("GlobalId")) return refus(err.message);
+    return refus("géométrie ou relecture IFC indisponible");
+  }
+}
+
+function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: DecompositionEscalier): ExportIfcStructure {
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
-  const e = (t: string): number => {
+  const racines = new Set<string>();
+  // Garde immédiate des GlobalId : seuls les IfcRoot en portent (même registre que le lecteur).
+  // Un pan de toiture lu est différé : sa réallocation (collision avec le site, une relation…) passe avant la garde,
+  // qui le contrôle ensuite avec son identité définitive.
+  const reserver = (gid: string) => {
+    if (racines.has(gid)) throw new Error("GlobalId IFC dupliqué : " + gid);
+    racines.add(gid);
+  };
+  const e = (t: string, differe = false): number => {
+    // Toutes les racines émises ont en tête GlobalId et OwnerHistory.
+    const racine = /^(IFC[A-Z0-9]+)\('([0-9A-Za-z_$]{22})',(?:#\d+|\$),/.exec(t);
+    if (racine && !differe && estIfcRoot(racine[1]!)) reserver(racine[2]!);
     n++;
     l.push(`#${n}=${t};`);
     return n;
@@ -1004,6 +1080,46 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   const pansEmis = new Map<number, { id: Id; index: number; ligne: (guid: string) => string }>();
   const produits = new Map<Id, number>();
   const poteaux: PoteauIfcAQualifier[] = [];
+  function corpsDe(mesh: Maillage): number {
+    const nbPts = mesh.positions.length / 3;
+    triangles += mesh.triangles.length / 3;
+    if (ifc2x3) {
+      // Faces à IfcPolyLoop (IfcTriangulatedFaceSet n'existe pas en IFC2X3).
+      const p = Array.from({ length: nbPts }, (_, i) => e(`IFCCARTESIANPOINT((${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)}))`));
+      const fs: number[] = [];
+      for (let k = 0; k < mesh.triangles.length; k += 3) {
+        const b = e(`IFCPOLYLOOP((#${p[mesh.triangles[k]!]},#${p[mesh.triangles[k + 1]!]},#${p[mesh.triangles[k + 2]!]}))`);
+        const ob = e(`IFCFACEOUTERBOUND(#${b},.T.)`);
+        fs.push(e(`IFCFACE((#${ob}))`));
+      }
+      const coque = e(`IFCOPENSHELL((${fs.map((x) => `#${x}`).join(",")}))`);
+      return e(`IFCSHELLBASEDSURFACEMODEL((#${coque}))`);
+    } else {
+      const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: nbPts }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")}))`);
+      const idx = Array.from({ length: mesh.triangles.length / 3 }, (_, k) => `(${mesh.triangles[k * 3]! + 1},${mesh.triangles[k * 3 + 1]! + 1},${mesh.triangles[k * 3 + 2]! + 1})`).join(",");
+      return e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
+    }
+  }
+  function formeDe(pieces: readonly Maillage[]): number {
+    const items = pieces.map(t => "#" + corpsDe(t)).join(",");
+    const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','${ifc2x3 ? "SurfaceModel" : "Tessellation"}',(${items}))`);
+    return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+  }
+  if (escalier) {
+    const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
+    const parent = e(`IFCSTAIR('${escalier.globalId}',${hist},${chaineIfc(escalier.nom)},$,$,#${pl},$,$,.NOTDEFINED.)`);
+    classes.IfcStair = 1;
+    const enfants = escalier.parties.map(p => {
+      const forme = formeDe(p.maillages);
+      const enfant = e(`IFCLOCALPLACEMENT(#${pl},#${axes})`);
+      const fin = p.classe === "IfcSlab" ? ".LANDING." : ifc2x3 ? "$,$,$,$" : "$,$,$,$,.NOTDEFINED.";
+      globalIds.push(p.globalId);
+      classes[p.classe] = (classes[p.classe] ?? 0) + 1;
+      return e(`${p.classe.toUpperCase()}('${p.globalId}',${hist},${chaineIfc(p.nom)},$,$,#${enfant},#${forme},$,${fin})`);
+    });
+    e(`IFCRELAGGREGATES('${guidIfc("parties|" + escalier.globalId)}',${hist},$,$,#${parent},(${enfants.map(id => "#" + id).join(",")}))`);
+    contenus.set(etage.get(escalier.depart)!,[parent]);
+  }
   for (const mesh of maillages) {
     const occ = mesh.id === "racine" ? undefined : m.racine.occurrences[mesh.id];
     const cl = classeDe(mesh.id);
@@ -1016,28 +1132,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     }
     vus.add(gid);
     globalIds.push(gid);
-    const nbPts = mesh.positions.length / 3;
-    let repr: number;
-    if (ifc2x3) {
-      // Faces à IfcPolyLoop (IfcTriangulatedFaceSet n'existe pas en IFC2X3).
-      const p = Array.from({ length: nbPts }, (_, i) => e(`IFCCARTESIANPOINT((${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)}))`));
-      const fs: number[] = [];
-      for (let k = 0; k < mesh.triangles.length; k += 3) {
-        const b = e(`IFCPOLYLOOP((#${p[mesh.triangles[k]!]},#${p[mesh.triangles[k + 1]!]},#${p[mesh.triangles[k + 2]!]}))`);
-        const ob = e(`IFCFACEOUTERBOUND(#${b},.T.)`);
-        fs.push(e(`IFCFACE((#${ob}))`));
-      }
-      const coque = e(`IFCOPENSHELL((${fs.map((x) => `#${x}`).join(",")}))`);
-      const modeleSurf = e(`IFCSHELLBASEDSURFACEMODEL((#${coque}))`);
-      repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','SurfaceModel',(#${modeleSurf}))`);
-    } else {
-      const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: nbPts }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")}))`);
-      const idx = Array.from({ length: mesh.triangles.length / 3 }, (_, k) => `(${mesh.triangles[k * 3]! + 1},${mesh.triangles[k * 3 + 1]! + 1},${mesh.triangles[k * 3 + 2]! + 1})`).join(",");
-      const fs = e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
-      repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','Tessellation',(#${fs}))`);
-    }
-    triangles += mesh.triangles.length / 3;
-    const forme = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+    const forme = formeDe([mesh]);
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
@@ -1046,10 +1141,30 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
       const roof = classe === "IfcSlab" && toitures.typesRoof.has(mesh.id) && guid === occ?.ifc?.globalId;
       return `${classe.toUpperCase()}('${guid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${roof ? ",.ROOF." : fin})`;
     };
-    const produit = e(ligne(gid));
+    const produit = e(ligne(gid), toitures.pansLus.has(mesh.id));
     if (toitures.pansLus.has(mesh.id)) pansEmis.set(produit, { id: mesh.id, index: globalIds.length - 1, ligne });
     classes[classe] = (classes[classe] ?? 0) + 1;
     if (occ) produits.set(mesh.id, produit);
+    const dalle = classe === "IfcSlab" ? dalleDeOccurrence(m,mesh.id) : null;
+    if (dalle && dalle.tremies.length && dalleIntacte(m,dalle) && topologieIntacte(m,dalle)) {
+      // Le maillage de la dalle est déjà percé. L’extrusion décrit le vide,
+      // sans ajouter de triangles à la quantité de matière relue.
+      dalle.tremies.forEach((contour,i) => {
+        const cle = dalle.id + "|" + i;
+        const points = contour.map(p => e(`IFCCARTESIANPOINT((${reel(p.x)},${reel(p.y)}))`));
+        const ligne = e(`IFCPOLYLINE((${[...points,points[0]].map(id => "#" + id).join(",")}))`);
+        const profil = e(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#${ligne})`);
+        const bas = e(`IFCCARTESIANPOINT((0.,0.,${reel(contour[0]!.z-dalle.epaisseur)}))`);
+        const origine = e(`IFCAXIS2PLACEMENT3D(#${bas},$,$)`);
+        const haut = e("IFCDIRECTION((0.,0.,1.))");
+        const extrusion = e(`IFCEXTRUDEDAREASOLID(#${profil},#${origine},#${haut},${reel(dalle.epaisseur)})`);
+        const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','SweptSolid',(#${extrusion}))`);
+        const formeVide = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+        const placement = e(`IFCLOCALPLACEMENT(#${pl},#${axes})`);
+        const vide = e(`IFCOPENINGELEMENT('${guidIfc("tremie|"+cle)}',${hist},${chaineIfc("Trémie")},$,$,#${placement},#${formeVide},$${ifc2x3 ? "" : ",.OPENING."})`);
+        e(`IFCRELVOIDSELEMENT('${guidIfc("vide|"+cle)}',${hist},$,$,#${produit},#${vide})`);
+      });
+    }
     const typeMur = typeDeMur.get(mesh.id);
     if (typeMur) mursParType.set(typeMur, [...(mursParType.get(typeMur) ?? []), produit]);
     const st = occ?.niveau !== undefined ? etage.get(occ.niveau) : undefined;
@@ -1221,6 +1336,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
         toitures.pertes.push({ pan: original, toit: null, motif: "identite-pan-renouvelee" });
       }
       reserves.add(globalIds[pan.index]!);
+      reserver(globalIds[pan.index]!);
     }
     const agreges = new Set<number>();
     for (const { lien, niveau, pans } of toitures.groupes) {
@@ -1248,7 +1364,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     : undefined;
   return {
     ...(toitures.pertes.length ? { pertesToitures: toitures.pertes } : {}),
-    contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length,
+    contenu, nomFichier, etages: etage.size, objets: (escalier?.parties.length ?? 0) + maillages.length, locaux: locaux.length,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
@@ -1389,6 +1505,13 @@ export function classesAExporter(m: Modele): {
   readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number };
   /** (F16, lot 4) Tables de classification écrites et objets codés. */
   readonly classifications: { readonly tables: number; readonly objets: number };
+  /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (seul l'export dédié les décompose). */
+  readonly escaliersSansVolees: number;
+  /** Parmi eux, ceux dont les volées et paliers sont déclarés (liaison native) : seuls ceux-là ont une décomposition dans
+   * l'export dédié ; les autres (formes radiales notamment) y restent non évalués. */
+  readonly escaliersDecomposables: number;
+  /** Nombre de volées déclarées par ces escaliers (somme des volées de leurs liaisons natives). */
+  readonly voleesDeclarees: number;
 } {
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
@@ -1409,7 +1532,8 @@ export function classesAExporter(m: Modele): {
   const total = Object.values(classes).reduce((a, b) => a + b, 0);
   const rp = releveProprietesIfc(m, porteurs);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));
-  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, classifications: releveClassifications(m, porteurs.map((p) => p.id)) };
+  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, classifications: releveClassifications(m, porteurs.map((p) => p.id)),
+    ...escaliersV2SansVolees(m, ecrits) };
 }
 
 /** (F16, lot 4) Tables écrites et objets portant au moins un code, parmi les objets écrits. */

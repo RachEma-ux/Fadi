@@ -1,4 +1,5 @@
-/* Tabler Icons 3.34.1 — https://tabler.io/icons
+/* Additional Tabler Icons Copyright (c) 2020-2026 Paweł Kuna, MIT.
+Tabler Icons 3.34.1 — https://tabler.io/icons
 MIT License
 
 Copyright (c) 2020-2024 Paweł Kuna
@@ -22,6 +23,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 const chemins = {
+  "line-dashed": "M5 12h2 M17 12h2 M11 12h2",
+  "file-check": "M14 3v4a1 1 0 0 0 1 1h4 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2 M9 15l2 2l4 -4",
+  "arrow-forward-up": "M15 14l4 -4l-4 -4 M19 10h-11a4 4 0 1 0 0 8h1",
+  "rotate-clockwise": "M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5",
+  "typography": "M4 20l3 0 M14 20l7 0 M6.9 15l6.9 0 M10.2 6.3l5.8 13.7 M5 20l6 -16l2 0l7 16",
+  "resize": "M4 11v8a1 1 0 0 0 1 1h8m-9 -14v-1a1 1 0 0 1 1 -1h1m5 0h2m5 0h1a1 1 0 0 1 1 1v1m0 5v2m0 5v1a1 1 0 0 1 -1 1h-1 M4 12h7a1 1 0 0 1 1 1v7",
+  "arrows-move": "M18 9l3 3l-3 3 M15 12h6 M6 9l-3 3l3 3 M3 12h6 M9 18l3 3l3 -3 M12 15v6 M15 6l-3 -3l-3 3 M12 3v6",
+  "trash": "M4 7l16 0 M10 11l0 6 M14 11l0 6 M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12 M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3",
+  "pencil": "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M13.5 6.5l4 4",
+  "plus": "M12 5l0 14 M5 12l14 0",
   "loader-2": "M12 3a9 9 0 1 0 9 9",
   "circle-check": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M9 12l2 2l4 -4",
   "stack-2": "M12 4l-8 4l8 4l8 -4l-8 -4 M4 12l8 4l8 -4 M4 16l8 4l8 -4",
@@ -52,6 +63,13 @@ const chemins = {
   "license": "M15 21h-9a3 3 0 0 1 -3 -3v-1h10v2a2 2 0 0 0 4 0v-14a2 2 0 1 1 2 2h-2m2 -4h-11a3 3 0 0 0 -3 3v11 M9 7l4 0 M9 11l4 0",
   "file-description": "M14 3v4a1 1 0 0 0 1 1h4 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z M9 17h6 M9 13h6",
   "vector": "M3 3m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z M17 3m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z M17 17m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z M3 17m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z M5 7l0 10 M19 7l0 10 M7 5l10 0 M7 19l10 0",
+  /* GDE-L05 : export du diagramme (formats, portée). */
+  "file-export": "M14 3v4a1 1 0 0 0 1 1h4 M11.5 21h-4.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v5m-5 6h7m-3 -3l3 3l-3 3",
+  "file-type-svg": "M14 3v4a1 1 0 0 0 1 1h4 M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4 M4 20.25c0 .414 .336 .75 .75 .75h1.25a1 1 0 0 0 1 -1v-1a1 1 0 0 0 -1 -1h-1a1 1 0 0 1 -1 -1v-1a1 1 0 0 1 1 -1h1.25a.75 .75 0 0 1 .75 .75 M10 15l2 6l2 -6 M20 15h-1a2 2 0 0 0 -2 2v2a2 2 0 0 0 2 2h1v-3",
+  "file-type-pdf": "M14 3v4a1 1 0 0 0 1 1h4 M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4 M5 18h1.5a1.5 1.5 0 0 0 0 -3h-1.5v6 M17 18h2 M20 15h-3v6 M11 15v6h1a2 2 0 0 0 2 -2v-2a2 2 0 0 0 -2 -2h-1",
+  "file-vector": "M14 3v4a1 1 0 0 0 1 1h4 M8 16.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M13 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2 M9.5 15a2.5 2.5 0 0 1 2.5 -2.5h1",
+  "stack-front": "M12 4l-8 4l8 4l8 -4l-8 -4 M8 14l-4 2l8 4l8 -4l-4 -2 M8 10l-4 2l8 4l8 -4l-4 -2",
+  "square-rounded": "M12 3c7.2 0 9 1.8 9 9c0 7.2 -1.8 9 -9 9c-7.2 0 -9 -1.8 -9 -9c0 -7.2 1.8 -9 9 -9",
 };
 
 export function IconeTabler({ nom }: { nom: keyof typeof chemins }) {

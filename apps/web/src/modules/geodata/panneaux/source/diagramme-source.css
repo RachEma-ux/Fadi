@@ -1,0 +1,12 @@
+.geodata-page [data-gd-source-spatial] { border-top: 1px solid var(--gd-ligne); padding-top: 12px; margin-block: 12px; }
+.geodata-page [data-gd-source-spatial] p:first-child,
+.geodata-page [data-gd-source-spatial] button { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.geodata-page [data-gd-source-spatial] button { width: 100%; justify-content: center; min-height: 44px; }
+.geodata-page [data-gd-source-spatial] button:enabled { background: var(--gd-accent); color: white; }
+.geodata-page [data-gd-source-spatial] button:enabled:hover { background: var(--gd-encre); }
+.geodata-page [data-gd-source-valeurs] { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.geodata-page [data-gd-source-valeurs] caption { text-align: left; margin-block: 12px 6px; font-weight: 600; }
+.geodata-page [data-gd-source-valeurs] :is(th, td) { border-bottom: 1px solid var(--gd-ligne); padding: 6px; text-align: right; }
+.geodata-page [data-gd-source-valeurs] th:first-child { text-align: left; }
+.geodata-page [data-gd-source-valeurs] tbody th { font-weight: normal; }
+.geodata-page [data-gd-source-valeurs] thead { background: var(--gd-fond); }

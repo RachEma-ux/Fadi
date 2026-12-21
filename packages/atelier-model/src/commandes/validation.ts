@@ -13,7 +13,8 @@ import { lireCintre, type Cintre } from "../cintres.js";
 import { distance, longueurAxeMur, pointDansPolygone } from "../geometrie.js";
 import { anneauRetombee } from "../dalles.js";
 import { faceHauteSolide } from "../solides-forme.js";
-import { USAGES_DALLE, type ModeleAtelier, type ParamsParClasse } from "../modele.js";
+import { USAGES_DALLE, type FonctionTrouDalle, type ModeleAtelier, type ParamsParClasse } from "../modele.js";
+import { empreinteDe } from "../documents/empreinte.js";
 import type { Classe } from "../ontologie.js";
 import { TOLERANCE_REDUCTEUR, type Angle, type Longueur } from "../unites.js";
 import { ErreurCommande, lire } from "./base.js";
@@ -113,9 +114,9 @@ export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) =
     return menuiserie ? { ...o, menuiserie } : o;
   },
   ouverture: (etat, p) => ouverture(etat, p),
-  dalle(_etat, p) {
+  dalle(etat, p) {
     const usage = p["usage"] === undefined || p["usage"] === null ? null : lire.enumeration(p, "usage", USAGES_DALLE);
-    return { ...contour(p), epaisseur: lire.longueur(p, "epaisseur", { strict: true })!, decalageBase: lire.longueur(p, "decalageBase", { optionnel: true }) ?? { value: 0, unit: "m" }, nom: lire.chaineOuNull(p, "nom"), ...(usage ? { usage } : {}), ...penteDalle(p), ...sensDalle(p), ...retombeeDalle(p) };
+    return { ...contour(p), epaisseur: lire.longueur(p, "epaisseur", { strict: true })!, decalageBase: lire.longueur(p, "decalageBase", { optionnel: true }) ?? { value: 0, unit: "m" }, nom: lire.chaineOuNull(p, "nom"), ...(usage ? { usage } : {}), ...penteDalle(p), ...sensDalle(p), ...retombeeDalle(p), ...fonctionsTrousDalle(etat, p) };
   },
   toiture(_etat, p) {
     return {
@@ -1038,6 +1039,27 @@ function retombeeDalle(p: Brut): { retombee?: { largeur: Longueur; hauteur: Long
   if (!anneau) throw new ErreurCommande("invalide", "retombee.largeur", "retombée plus large que la dalle ne le permet (contour intérieur retourné)");
   for (const [i, t] of c.trous.entries()) if (t.some((s) => !pointDansPolygone(s, anneau.interieur))) throw new ErreurCommande("invalide", "retombee.largeur", `la trémie ${i + 1} touche la retombée de rive`);
   return { retombee: { largeur, hauteur } };
+}
+
+/**
+ * Fonctions déclarées des trous (LOD-4b) : gardées seulement si le contour déclaré est encore un trou de la dalle et
+ * l'escalier existe ; une déclaration périmée (trou modifié ou retiré) tombe, le trou redevient non évalué.
+ */
+function fonctionsTrousDalle(etat: ModeleAtelier, p: Brut): { fonctionsTrous?: FonctionTrouDalle[] } {
+  const brut = p["fonctionsTrous"];
+  if (brut === undefined || brut === null) return {};
+  if (!Array.isArray(brut) || brut.length > 1000) throw new ErreurCommande("invalide", "fonctionsTrous", "fonctionsTrous : liste de { empreinteContour, nature, escalierId }");
+  const empreintes = new Set(lire.trous(p).map((t) => empreinteDe(t)));
+  const out: FonctionTrouDalle[] = [];
+  for (const x of brut) {
+    if (!x || typeof x !== "object" || Array.isArray(x)) throw new ErreurCommande("invalide", "fonctionsTrous", "fonctionsTrous : { empreinteContour, nature, escalierId } attendu");
+    const q = x as Brut;
+    const empreinteContour = lire.chaine(q, "empreinteContour");
+    const escalierId = lire.chaine(q, "escalierId");
+    lire.enumeration(q, "nature", ["tremie-escalier"] as const);
+    if (empreintes.has(empreinteContour) && etat.objets[escalierId]?.classe === "escalier") out.push({ empreinteContour, nature: "tremie-escalier", escalierId });
+  }
+  return out.length ? { fonctionsTrous: out } : {};
 }
 
 /** Formes de section des poteaux qui demandent une épaisseur de paroi (D-139). */

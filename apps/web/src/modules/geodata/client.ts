@@ -2,11 +2,12 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
+import type { FormatExportDiagramme } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -16,17 +17,32 @@ export class ErreurGeoData extends Error {
   }
 }
 
-async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
-  let r: Response;
+/** Seul appel réseau du module (test d'indépendance) : JSON par défaut, `Accept` remplaçable pour un fichier. */
+async function requete(chemin: string, init: RequestInit = {}): Promise<Response> {
   try {
-    r = await fetch(`${RACINE_API}${chemin}`, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
+    return await fetch(`${RACINE_API}${chemin}`, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
   } catch {
     throw new ErreurGeoData(0, "reseau", "Réseau indisponible : vos modifications locales sont conservées dans cette page.");
   }
-  if (r.status === 204) return undefined as T;
+}
+async function refus(r: Response): Promise<ErreurGeoData> {
   const corps = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!r.ok) throw new ErreurGeoData(r.status, typeof corps["error"] === "string" ? corps["error"] : "erreur", typeof corps["message"] === "string" ? corps["message"] : `Réponse ${r.status}`, corps);
-  return corps as T;
+  return new ErreurGeoData(r.status, typeof corps["error"] === "string" ? corps["error"] : "erreur", typeof corps["message"] === "string" ? corps["message"] : `Réponse ${r.status}`, corps);
+}
+
+export async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
+  const r = await requete(chemin, init);
+  if (r.status === 204) return undefined as T;
+  if (!r.ok) throw await refus(r);
+  return (await r.json().catch(() => ({}))) as T;
+}
+
+/** Fichier binaire servi sous `/geodata/api` (export de diagramme, GDE-L05) : refus rendus comme `appeler`. */
+export async function appelerFichier(chemin: string): Promise<Blob> {
+  const relatif = chemin.startsWith(RACINE_API + "/") ? chemin.slice(RACINE_API.length) : chemin;
+  const r = await requete(relatif, { headers: { Accept: "*/*" } });
+  if (!r.ok) throw await refus(r);
+  return r.blob();
 }
 const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appeler<T>(chemin, { method: methode, ...(corps === undefined ? {} : { body: JSON.stringify(corps) }) });
 
@@ -36,6 +52,14 @@ export interface EmplacementRecu extends EmplacementGeoData { id: string; revisi
 export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; revision: number; creeLe: string; modifieLe: string }
 /** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
 export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
+
+/** Réponse de `GET /diagrammes/fond` (GDE-L04b) : un calque sans tracé dit pourquoi (raster, trop d'objets, refusé). */
+export interface FondDiagrammeRecu {
+  zone: { id: string; revision: number };
+  vue: [number, number, number, number];
+  calques: ({ coucheId: string; versionId: string; etat: "dessine"; objets: { code: string; geometrie: { type: string; coordinates?: unknown } }[] }
+    | { coucheId: string; versionId: string; etat: "raster" | "volume" | "refuse" })[];
+}
 
 export interface Fond { id: string; libelle: string; type: "neutre" | "raster"; tuiles: string[] | null; attribution: string; export: boolean; zoomMax: number | null }
 export interface EspaceRecu { espace: { id: string; type: string; creeLe: string }; roles: string[]; capacites: string[]; fonds: Fond[]; geocodage: { externe: boolean; message: string } }
@@ -503,6 +527,13 @@ export const api = {
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
+  /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
+  /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */
+  fondDiagramme: (zoneId: string, revision: number, couches: readonly { coucheId: string; versionId: string; filtre: FiltreCouche | null }[]) => {
+    const filtres = couches.flatMap(c => c.filtre ? [{ coucheId: c.coucheId, ...c.filtre }] : []);
+    return appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`
+      + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
+  },
   creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
@@ -643,3 +674,23 @@ export const apiChamps = {
   recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
   recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
 };
+
+/** GDE-L05 : verdict d'export d'une révision enregistrée de diagramme (SVG, PDF, DXF). */
+export interface RefusExportDiagramme { coucheId: string | null; titre: string; motif: string }
+export interface ExportDiagrammeRecu {
+  id: string; etat: "autorise" | "refuse"; format: FormatExportDiagramme; calque: string | null; diagrammeId: string; revision: number;
+  refus: RefusExportDiagramme[]; attributions: string[];
+  sources: { coucheId: string; titre: string; licence: string; attribution: string }[];
+  fichier: string | null; nomFichier: string | null; expireLe: string;
+}
+export const apiExportsDiagramme = {
+  /** 409 `indisponible` (révision périmée), 400 (calque non visible) : `ErreurGeoData`. */
+  demander: (id: string, revision: number, format: FormatExportDiagramme, calque: string | null) =>
+    envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", calque === null ? { format } : { format, calque }),
+  /** Remise : le serveur relit la révision et régénère le fichier ; 409 `relancer`, 410 `export_expire`. */
+  fichier: (chemin: string) => appelerFichier(chemin),
+};
+export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
+  selection?: import("@parcours/geodata-model").SelectionCatalogue) {
+  return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
+}

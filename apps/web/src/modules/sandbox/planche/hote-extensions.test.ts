@@ -2,8 +2,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { ajouterRectangle, creerExecutantExtension, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, creerExecutantExtension, enregistrerSchemaParametrique, executerScript, modifierAnnotations, REGLAGES_DEFAUT, type SchemaParametrique, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
+import type { ExecutionScript, IssueScript } from "./scripts-execution";
+import type { DemandeScript } from "./scripts-planche.worker";
 
 const lu = validerPaquetExtension(JSON.parse(readFileSync(fileURLToPath(new URL("../../../../e2e/donnees/essai-socle.fadi-addon.json", import.meta.url)), "utf8")));
 if (!lu.ok) throw new Error(`extension d'essai refusée : ${lu.detail}`);
@@ -733,5 +735,124 @@ planche.sur("commande.autre", () => essayer(() => planche.panneau.envoyer("autre
     const nue = creerHoteExtension(avecPanneau(code), { creer: faux().creer });
     expect(await nue.appeler("demande", "commande.ouvrir")).toMatchObject({ genre: "fini", resultat: "demande_inconnue : panneau.ouvrir" });
     nue.arreter();
+  });
+});
+
+describe("hôte d'une extension — protocole 1.15 : appel d'un schéma enregistré (A14.3, CG-9)", () => {
+  // Schéma et paramètre de projet de recette (valeurs de test, pas des données de projet).
+  const poteaux: SchemaParametrique = { id: "poteaux", nom: "Poteaux (essai)", version: 1, noeuds: [
+    { id: "zero", type: "parametre", valeur: 0 }, { id: "nb", type: "parametre", valeur: 3 }, { id: "pas", type: "parametre", valeur: 2 },
+    { id: "section", type: "parametre", valeur: 0.25 }, { id: "h", type: "lecture", parametre: "Hauteur" },
+    { id: "x", type: "serie", nombre: "nb", debut: "zero", pas: "pas" },
+    { id: "forme", type: "geometrie", forme: "boite", origine: ["x", "zero", "zero"], mesure: ["section", "section", "h"] },
+  ] };
+  const plancheAvecSchema = () => {
+    const p = plancheFausse();
+    const m = modifierAnnotations(modeleVide(), (a) => { a.reglages = { ...REGLAGES_DEFAUT, parametres: { p1: { id: "p1", nom: "Hauteur", valeur: 3 } } }; }).modele;
+    p.etat.modele = enregistrerSchemaParametrique(m, poteaux)!;
+    return p;
+  };
+  /** Worker de script de remplacement : le même code, dans le fil des tests, après `attente` ms ; ou jamais (`muet`). */
+  const scripts = (o: { attente?: number; muet?: boolean } = {}) => {
+    const lances: DemandeScript[] = [];
+    let arretes = 0;
+    const lancer = (d: DemandeScript): ExecutionScript => {
+      lances.push(d);
+      let rendre: (i: IssueScript) => void = () => {};
+      const issue = new Promise<IssueScript>((r) => (rendre = r));
+      if (!o.muet) setTimeout(() => {
+        const r = executerScript(d.code, d.modele, d.lectureSchema ? { lectureSchema: d.lectureSchema } : {});
+        rendre({ genre: "fini", modele: r.erreur ? null : r.modele, journal: r.journal, crees: r.crees, erreur: r.erreur });
+      }, o.attente ?? 0);
+      return { issue, arreter: () => { arretes++; rendre({ genre: "arrete" }); } };
+    };
+    return { lancer, lances, arretes: () => arretes };
+  };
+  const essayer = 'async function essayer(f) { try { return await f(); } catch (e) { return e.name + " : " + e.message; } }\n';
+  const code = essayer + `
+planche.sur("commande.variante", async (d) => {
+  const liste = await planche.schemas.lister();
+  const r = await planche.schemas.executer("poteaux", { parametres: { hauteur: d && d.hauteur } });
+  return { liste, r };
+});
+planche.sur("commande.refus", (d) => essayer(() => planche.schemas.executer(d.id, d.options)));
+let dernier = null;
+planche.sur("selection.change", async () => { dernier = await essayer(() => planche.schemas.executer("poteaux")); });
+planche.sur("commande.dernier", () => dernier);`;
+
+  it("une commande liste les schémas et pose une variante en un seul pas ; les réglages du projet restent intacts", async () => {
+    const p = plancheAvecSchema();
+    const avant = p.etat.modele;
+    const s = scripts();
+    const h = creerHoteExtension(avecCode(code, ["modele.lire", "modele.modifier"]), { creer: faux().creer, acces: p.acces, lancerScript: s.lancer });
+    const r = await h.appeler("demande", "commande.variante", { hauteur: 4.5 }, "Variante de poteaux");
+    expect(r).toMatchObject({ genre: "fini", resultat: {
+      liste: [{ id: "poteaux", nom: "Poteaux (essai)", version: 1, groupe: null, parametres: ["Hauteur"], controles: {} }],
+      r: { schema: { id: "poteaux", version: "schema-v1" }, parametres: { Hauteur: 4.5 } },
+    } });
+    expect(p.etat.pas).toEqual(["Variante de poteaux"]);
+    expect(s.lances).toHaveLength(1);
+    expect(s.lances[0]!.modele.annotations?.reglages?.parametres?.["p1"]?.valeur).toBe(4.5);
+    expect(p.etat.modele.annotations?.reglages?.parametres).toEqual(avant.annotations?.reglages?.parametres);
+    const groupe = (r as { resultat: { r: { groupe: string } } }).resultat.r.groupe;
+    expect(p.etat.modele.annotations?.schemasParametriques?.["poteaux"]?.groupe).toBe(groupe);
+    const zs = Object.values(p.etat.modele.definitions).flatMap((d) => Object.values(d.contenu.sommets).map((x) => x.position.z));
+    expect(Math.max(...zs)).toBeCloseTo(4.5, 12);
+    h.arreter();
+  });
+
+  it("le délai de la commande est suspendu pendant l'exécution du schéma", async () => {
+    const p = plancheAvecSchema();
+    const h = creerHoteExtension(avecCode(code, ["modele.lire", "modele.modifier"]), { creer: faux().creer, acces: p.acces, lancerScript: scripts({ attente: 150 }).lancer, delaiCommandeMs: 60 });
+    expect((await h.appeler("demande", "commande.variante", { hauteur: 3 })).genre).toBe("fini");
+    expect(p.etat.pas).toHaveLength(1);
+    h.arreter();
+  });
+
+  it("arrêt de l'extension pendant l'exécution : le schéma est arrêté, rien n'est appliqué", async () => {
+    const p = plancheAvecSchema();
+    const avant = p.etat.modele;
+    const s = scripts({ muet: true });
+    const h = creerHoteExtension(avecCode(code, ["modele.lire", "modele.modifier"]), { creer: faux().creer, acces: p.acces, lancerScript: s.lancer });
+    const issue = h.appeler("demande", "commande.variante", { hauteur: 3 });
+    for (let i = 0; i < 200 && s.lances.length === 0; i++) await pause(2);
+    expect(s.lances).toHaveLength(1);
+    h.arreter();
+    expect(await issue).toEqual({ genre: "arrete" });
+    expect(s.arretes()).toBe(1);
+    expect(p.etat.modele).toBe(avant);
+    expect(p.etat.pas).toEqual([]);
+  });
+
+  it("refus nommés : surcharge non lue, schéma inconnu, événement, permission ; rien n'est appliqué ni lancé", async () => {
+    const p = plancheAvecSchema();
+    const avant = p.etat.modele;
+    const s = scripts();
+    const h = creerHoteExtension(avecCode(code, ["modele.lire", "modele.modifier"]), { creer: faux().creer, acces: p.acces, lancerScript: s.lancer });
+    expect(await h.appeler("demande", "commande.refus", { id: "poteaux", options: { parametres: { Largeur: 1 } } })).toEqual({ genre: "fini", resultat: "schema_refuse : parametre" });
+    expect(await h.appeler("demande", "commande.refus", { id: "inconnu" })).toEqual({ genre: "fini", resultat: "objet_introuvable : inconnu" });
+    expect((await h.appeler("evenement", "selection.change", [])).genre).toBe("fini");
+    expect(await h.appeler("demande", "commande.dernier")).toEqual({ genre: "fini", resultat: "argument_invalide : schemas.executer : pendant une commande seulement" });
+    const sans = creerHoteExtension(avecCode(code, ["modele.lire"]), { creer: faux().creer, acces: p.acces, lancerScript: s.lancer });
+    expect(await sans.appeler("demande", "commande.refus", { id: "poteaux" })).toEqual({ genre: "fini", resultat: "permission_refusee : modele.modifier" });
+    expect(s.lances).toHaveLength(0);
+    expect(p.etat.modele).toBe(avant);
+    expect(p.etat.pas).toEqual([]);
+    h.arreter();
+    sans.arreter();
+  });
+
+  it("dessin changé pendant l'exécution : révision périmée, rien n'est appliqué", async () => {
+    const p = plancheAvecSchema();
+    const s = scripts({ attente: 30 });
+    const h = creerHoteExtension(avecCode(code, ["modele.lire", "modele.modifier"]), { creer: faux().creer, acces: p.acces, lancerScript: s.lancer });
+    const issue = h.appeler("demande", "commande.refus", { id: "poteaux" });
+    for (let i = 0; i < 200 && s.lances.length === 0; i++) await pause(2);
+    const autre = modifierAnnotations(p.etat.modele, (a) => { a.reglages = { ...a.reglages! }; }).modele;
+    p.etat.modele = autre;
+    expect(await issue).toEqual({ genre: "fini", resultat: "schema_refuse : perime" });
+    expect(p.etat.modele).toBe(autre);
+    expect(p.etat.pas).toEqual([]);
+    h.arreter();
   });
 });

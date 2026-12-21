@@ -68,7 +68,7 @@
  *      main rendue), passage éditeur (saisie enregistrée), départ du projet ;
  *   6o. Harmonie, page transversale : état des choix du projet choisi (lu
  *      des étapes servies), 21 lignes, renvoi vers l'étape, synthèse ;
- *   6p. Paramètres : compte, clé MapTiler (absente après la purge du 401, BD-1.7 ; session / locale / oubliée),
+ *   6p. Paramètres : compte, clé MapTiler (clé de session effacée au 401, clé conservée retirée avant 6p ; session / locale / oubliée),
  *      données conservées par le navigateur (compteurs conformes à
  *      IndexedDB, caches vidés sans toucher aux écritures en attente),
  *      version du build ;
@@ -1357,6 +1357,8 @@ await page.reload();
 await page.waitForSelector("#biz-f1, .overview-step", { timeout: 20000 });
 check("démarrage avec /auth/me en 503 : l'utilisateur mémorisé est conservé, l'étape se relit (pas de renvoi à la connexion)", !page.url().includes("/connexion") && (await page.locator("#biz-f1").count()) === 1);
 await page.unroute(/\/auth\/me(\?|$)/);
+// Clé MapTiler que l'utilisateur a demandé de conserver : mise de côté pour son compte, rendue à son retour.
+await page.evaluate(() => localStorage.setItem("parcelle-maptiler-key-v1", "cle-conservee-test"));
 await page.route(/\/auth\/me(\?|$)/, (route) => route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "authentication_required" }) }));
 await page.reload();
 await page.waitForURL(/\/connexion/, { timeout: 20000 });
@@ -1378,11 +1380,19 @@ check("démarrage avec /auth/me en 401 : renvoi à la connexion (session réelle
   }));
   // BD-1.7 (chantier base-donnees) : la clé MapTiler saisie (un secret) est oubliée avec la session.
   check("démarrage avec /auth/me en 401 : appareil purgé (modèles et files de l'Atelier, utilisateur mémorisé, clé MapTiler de session)", purge?.lots === 0 && purge?.modelCache === 0 && purge?.lastUser === null && purge?.cleMapTiler === null, JSON.stringify(purge));
+  const conservee = await page.evaluate(() => ({ cle: localStorage.getItem("parcelle-maptiler-key-v1"), deCote: Object.keys(localStorage).filter((k) => k.startsWith("fadi.maptiler.conservee.")).map((k) => localStorage.getItem(k)) }));
+  check("démarrage avec /auth/me en 401 : la clé MapTiler conservée n'est plus active, mise de côté pour le compte expiré", conservee.cle === null && conservee.deCote.length === 1 && conservee.deCote[0] === "cle-conservee-test", `${conservee.deCote.length} clé(s) mise(s) de côté`);
 }
 await page.unroute(/\/auth\/me(\?|$)/);
 // La session serveur est intacte (seule la réponse était simulée) : l'Atelier rouvert remet le modèle en cache local.
 await page.goto(`${atelierUrl}?module=atelier`);
 await atelierPret();
+{
+  const rendue = await page.evaluate(() => ({ cle: localStorage.getItem("parcelle-maptiler-key-v1"), deCote: Object.keys(localStorage).filter((k) => k.startsWith("fadi.maptiler.conservee.")).map((k) => localStorage.getItem(k)) }));
+  check("session du même compte retrouvée : la clé MapTiler conservée lui est rendue", rendue.cle === "cle-conservee-test" && rendue.deCote.length === 0);
+  // La suite du scénario (étape 6p) part d'un appareil sans clé.
+  await page.evaluate(() => localStorage.removeItem("parcelle-maptiler-key-v1"));
+}
 await page.goto(`${projectUrl}?module=parcours&etape=3`);
 await page.waitForSelector("#biz-f1", { timeout: 20000 });
 
@@ -1612,8 +1622,8 @@ await page.waitForSelector(".fadi-topbar-title h1");
 check("Paramètres · nom affiché « Roch Démo » → accueil « Bonjour Roch Démo, », avatar « RD », barre latérale au nom", (await page.locator(".fadi-topbar-title h1").textContent()).trim() === "Bonjour Roch Démo," && (await page.locator(".app-user .avatar").textContent()) === "RD" && (await page.locator(".app-user-name").textContent()).startsWith("Roch Démo"));
 await page.goto(`${BASE}/parametres`);
 await page.waitForSelector(".settings-page", { timeout: 30000 });
-// BD-1.7 : la clé de session de 6c a été oubliée avec la purge du 401 ; une clé est ressaisie pour éprouver « Oublier la clé ».
-check("Paramètres : adresse du compte, aucune clé MapTiler après la purge du 401 (BD-1.7)", (await page.locator(".settings-page").textContent()).includes(email) && (await page.locator(".settings-state").getAttribute("data-key-state")) === "absente");
+// BD-1.7 : la clé de session de 6c a été effacée au 401 et la clé conservée retirée après son contrôle ; une clé est ressaisie pour éprouver « Oublier la clé ».
+check("Paramètres : adresse du compte, aucune clé MapTiler (clé de session effacée au 401, clé conservée retirée par la préparation de 6p)", (await page.locator(".settings-page").textContent()).includes(email) && (await page.locator(".settings-state").getAttribute("data-key-state")) === "absente");
 await page.fill("#settings-maptiler-key", "cle-de-test-scenario");
 await page.locator('.settings-form button:has-text("Utiliser cette clé")').click();
 check("Paramètres : clé MapTiler de session reconnue", (await page.locator(".settings-state").getAttribute("data-key-state")) === "session");

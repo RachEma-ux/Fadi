@@ -14,9 +14,10 @@ import * as schema from "./schema.js";
 
 /** Tables présentes seulement dans le SQL (relevé du 2026-11-02). */
 const TABLES_SQL_SEULEMENT = [
+  "public.sandbox_assistant_reglages", "public.sandbox_assistant_projets", "public.sandbox_assistant_consentements",
   "public.archive_signing_keys", "public.geodata_analyses", "public.geodata_cartes", "public.geodata_categories",
   "public.geodata_categories_sources", "public.geodata_collection_cartes", "public.geodata_collections",
-  "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_douars",
+  "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_diagrammes", "public.geodata_exports_diagramme", "public.geodata_douars",
   "public.geodata_entites_administratives", "public.geodata_espaces", "public.geodata_exports", "public.geodata_fichiers",
   "public.geodata_imports", "public.geodata_indicateurs", "public.geodata_journal", "public.geodata_membres",
   "public.geodata_niveaux_administratifs", "public.geodata_objets", "public.geodata_pays",

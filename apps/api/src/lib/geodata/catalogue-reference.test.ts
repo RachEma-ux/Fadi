@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { composerCatalogue, type PreuveCatalogue } from "@parcours/geodata-model";
+import { ArchiveCatalogueInvalide, archiverCatalogue, decoderCatalogue, lireArchiveCatalogue } from "./catalogue-reference.js";
+import type { Executeur } from "./acces.js";
+
+const contenu = readFileSync(new URL("../../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url));
+const archive = decoderCatalogue(contenu);
+const preuve: PreuveCatalogue = {
+  gabarit: { id:"superposition", version:"1" },
+  methode: { id:"temoin", version:"1" },
+  resultat: { id:"test", version:"1", empreinte:"a".repeat(64), empreinteEntrees:"b".repeat(64), artefacts:[] },
+  unite:"m²", sources:["a","b"].map(id => ({ coucheId:id, versionId:id, empreinte:id.repeat(64), attribution:"test", licence:"test" })),
+};
+
+describe("GDE-L09", () => {
+  it("ne transforme pas le stock documentaire en disponibilités", () => {
+    const { familles } = composerCatalogue(archive,null,"Absence");
+    expect(new Set(familles.map(f => f.famille)).size).toBe(36);
+    expect(familles.every(f => !f.disponible && f.condition && f.motif)).toBe(true);
+    expect(familles.filter(f => f.etat === "producteur-raccorde")).toHaveLength(11);
+  });
+  it("vérifie le contenu avant toute insertion et à la lecture", async () => {
+    const query = vi.fn();
+    const db = { query } as unknown as Executeur;
+    await expect(archiverCatalogue(db,Buffer.from("invalide"))).rejects.toThrow(ArchiveCatalogueInvalide);
+    expect(query).not.toHaveBeenCalled();
+    query.mockResolvedValueOnce({ rows:[] }).mockResolvedValueOnce({ rows:[{ contenu:Buffer.alloc(contenu.length) }] });
+    await expect(lireArchiveCatalogue(db)).rejects.toThrow(ArchiveCatalogueInvalide);
+    await expect(lireArchiveCatalogue(db)).rejects.toThrow(ArchiveCatalogueInvalide);
+  });
+  it("une preuve qualifiée n'active que sa famille", () => {
+    const actifs = composerCatalogue(archive,preuve,"Absence").familles.filter(f => f.disponible);
+    expect(actifs).toHaveLength(1);
+    expect(actifs[0]?.preuve).toEqual(preuve);
+  });
+  it("conserve les blocages et refuse toute preuve incomplète", () => {
+    for (const p of [{...preuve,unite:" "},{...preuve,sources:[]},
+      {...preuve,gabarit:{id:"vent",version:"1"}},{...preuve,methode:{id:"",version:"1"}},
+      {...preuve,resultat:{...preuve.resultat,empreinteEntrees:""}},
+      {...preuve,sources:preuve.sources.map(s => ({...s,attribution:""}))}]) {
+      expect(composerCatalogue(archive,p,"Absence").familles.some(f => f.disponible)).toBe(false);
+    }
+  });
+});

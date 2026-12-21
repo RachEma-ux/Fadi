@@ -11,7 +11,7 @@ import { ErreurCommande, lire } from "../commandes/base.js";
 import type { Primitive, Trait } from "./dessin.js";
 import { empreinteDe } from "./empreinte.js";
 import { empreinteVue, genererVueDefinition, paramsDeDefinition, type OptionsGeneration, type VueGeneree } from "./vues.js";
-import { genererTableau, TABLEAUX, type Tableau, type TypeTableau } from "./tableaux.js";
+import { genererTableau, TABLEAUX, type SectionTableau, type Tableau, type TypeTableau } from "./tableaux.js";
 
 export type FormatFeuille = "A0" | "A1" | "A2" | "A3" | "A4";
 export const FORMATS: Record<FormatFeuille, { largeur: number; hauteur: number }> = {
@@ -129,7 +129,7 @@ export interface FeuilleComposee {
   /** Primitives en millimètres sur la feuille (y vers le haut). */
   primitives: Primitive[];
   vues: { vueId: string; titre: string; echelle: number; empreinte: string; cadre: { x0: number; y0: number; x1: number; y1: number } }[];
-  tableaux: { type: TypeTableau; titre: string; empreinte: string; lignes: number; omises: number; cadre: { x0: number; y0: number; x1: number; y1: number } }[];
+  tableaux: { type: TypeTableau; titre: string; empreinte: string; lignes: number; omises: number; cadre: { x0: number; y0: number; x1: number; y1: number }; sousSections?: { titre: string; lignes: number; omises: number }[] }[];
   empreinte: string;
   avertissements: string[];
 }
@@ -222,33 +222,61 @@ export function composerFeuille(etat: ModeleAtelier, params: ParamsFeuille, revi
   if (!params.vues.length && !(params.tableaux ?? []).length) avertissements.push("Feuille sans vue.");
 
   // Nomenclatures : le tableau généré par le même code que le tableau seul (même empreinte), en grille.
+  // Ses sous-sections (LOD-4c) suivent sous le total, titre de 3 mm et même grille, dans la hauteur restante.
   const tableaux: FeuilleComposee["tableaux"] = [];
-  for (const pl of params.tableaux ?? []) {
-    const t = genererTableau(etat, pl.type);
-    const g = grilleTableau(t, pl.y - z.y0);
-    const x0 = pl.x;
-    const y1 = pl.y;
-    texte(x0, y1 - 4, `${t.titre}`, 3.5);
-    let y = y1 - 6;
-    const lignesDessin = [t.colonnes.map((c, i) => (t.unites[i] ? `${c} (${t.unites[i]})` : c)), ...g.lignes];
-    lignesDessin.forEach((cellules, r) => {
+  const grille = (titre: string, g: ReturnType<typeof grilleTableau>, entetes: string[], x0: number, yHaut: number, tailleTitre: number, auteur: readonly number[] = []): number => {
+    texte(x0, yHaut - 4, titre, tailleTitre);
+    let y = yHaut - 6;
+    [entetes, ...g.lignes].forEach((cellules, r) => {
       const yb = y - g.hauteurLigne;
       rect(x0, yb, x0 + g.largeur, y, r === 0 ? "coupe" : "fin");
       let x = x0;
       cellules.forEach((c, i) => {
         if (i > 0) ligne({ x, y: yb }, { x, y }, "fin");
         texte(x + 1, yb + 1.4, c, g.texte);
+        // Cellule nommée par l'auteur : marquée pour l'aperçu, sans effet sur le fichier produit.
+        if (r > 0 && c !== "" && auteur.includes(i)) out[out.length - 1] = { ...(out[out.length - 1] as Extract<Primitive, { type: "texte" }>), donnee: true };
         x += g.colonnes[i]!;
       });
       y = yb;
     });
+    return y;
+  };
+  const entetesDe = (t: SectionTableau) => t.colonnes.map((c, i) => (t.unites[i] ? `${c} (${t.unites[i]})` : c));
+  for (const pl of params.tableaux ?? []) {
+    const t = genererTableau(etat, pl.type);
+    const g = grilleTableau(t, pl.y - z.y0);
+    const x0 = pl.x;
+    const y1 = pl.y;
+    let y = grille(`${t.titre}`, g, entetesDe(t), x0, y1, 3.5);
     if (g.omises) {
       texte(x0, y - 4, `… ${g.omises} ligne(s) de plus : voir le tableau complet.`, 2.2);
       avertissements.push(`« ${t.titre} » : ${g.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+      y -= 6;
     }
-    const cadre = { x0, y0: y - (g.omises ? 6 : 0), x1: x0 + g.largeur, y1 };
+    let x1 = x0 + g.largeur;
+    const sousSections: { titre: string; lignes: number; omises: number }[] = [];
+    const disposition = disposerSousSections(t, x0, y, params);
+    for (const { section: s, grille: gs, haut } of disposition.sections) {
+      if (haut === null) {
+        // Aucune ligne ne tient : rien n'est dessiné, l'omission est signalée comme pour le tableau.
+        const total = s.lignes.length + (s.total ? 1 : 0);
+        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${total} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+        sousSections.push({ titre: s.titre, lignes: s.lignes.length, omises: total });
+        continue;
+      }
+      y = grille(s.titre, gs, entetesDe(s), x0, haut, 3, COLONNES_AUTEUR_SOUS_SECTIONS[s.titre] ?? []);
+      if (gs.omises) {
+        texte(x0, y - 4, `… ${gs.omises} ligne(s) de plus : voir le tableau complet.`, 2.2);
+        avertissements.push(`« ${t.titre} », sous-section « ${s.titre} » : ${gs.omises} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
+        y -= 6;
+      }
+      x1 = Math.max(x1, x0 + gs.largeur);
+      sousSections.push({ titre: s.titre, lignes: s.lignes.length, omises: gs.omises });
+    }
+    const cadre = { x0, y0: y, x1, y1 };
     if (cadre.x1 > z.x1 || cadre.x0 < z.x0 || cadre.y1 > z.y1) avertissements.push(`« ${t.titre} » dépasse le cadre de la feuille : déplacez-le.`);
-    tableaux.push({ type: pl.type, titre: t.titre, empreinte: t.empreinte, lignes: t.lignes.length, omises: g.omises, cadre });
+    tableaux.push({ type: pl.type, titre: t.titre, empreinte: empreinteSurFeuille(t, disposition), lignes: t.lignes.length, omises: g.omises, cadre, ...(sousSections.length ? { sousSections } : {}) });
   }
 
   const empreinte = empreinteFeuille(etat, params, projet);
@@ -291,7 +319,60 @@ const TEXTE_TABLEAU = 2.2;
 const fmtCellule = (c: string | number | null): string => (c === null ? "—" : typeof c === "number" ? String(c).replace(".", ",") : c);
 
 /** Mise en grille d'un tableau : largeur des colonnes d'après leur contenu (bornée), lignes qui tiennent dans `hauteurDispo`. */
-export function grilleTableau(t: Tableau, hauteurDispo: number): { colonnes: number[]; largeur: number; hauteurLigne: number; texte: number; lignes: string[][]; omises: number } {
+/**
+ * Disposition des sous-sections (LOD-4c) sous un tableau placé dont la grille finit à `yDepart`.
+ * Chacune s'arrête à la marge basse, ou au-dessus du cartouche et de son historique d'indices quand elle les
+ * surplombe : elle ne recouvre jamais le cartouche. `haut` est null quand aucune ligne ne tient (rien n'est dessiné).
+ */
+function disposerSousSections(t: Tableau, x0: number, yDepart: number, params: ParamsFeuille) {
+  const z = zoneUtile(params);
+  const histo = params.historique ?? [];
+  const cartouche = { x0: z.x1 - CARTOUCHE.largeur, x1: z.x1, y1: z.y0 + CARTOUCHE.hauteur + (histo.length ? (histo.length + 1) * 5 : 0) };
+  const sections: { section: SectionTableau; grille: ReturnType<typeof grilleTableau>; haut: number | null }[] = [];
+  let y = yDepart;
+  for (const section of t.sousSections ?? []) {
+    const largeur = grilleTableau(section, 0).largeur;
+    const bas = x0 < cartouche.x1 && x0 + largeur > cartouche.x0 ? cartouche.y1 : z.y0;
+    const grille = grilleTableau(section, y - 3 - bas);
+    if (!grille.lignes.length) {
+      sections.push({ section, grille, haut: null });
+      continue;
+    }
+    const haut = y - 3;
+    y = haut - 6 - grille.hauteurLigne * (1 + grille.lignes.length) - (grille.omises ? 6 : 0);
+    sections.push({ section, grille, haut });
+  }
+  return { sections, y };
+}
+
+/**
+ * Empreinte d'un tableau tel qu'il est dessiné sur la feuille : l'empreinte historique tant qu'aucune ligne de
+ * sous-section n'est dessinée (omission complète comprise), sinon le tableau, chaque sous-section dessinée et le
+ * nombre de ses lignes dessinées (rendu total ou partiel).
+ */
+function empreinteSurFeuille(t: Tableau, disposition: ReturnType<typeof disposerSousSections>): string {
+  const dessinees = disposition.sections.filter((d) => d.haut !== null);
+  return dessinees.length ? empreinteDe({ tableau: t.empreinte, sousSections: dessinees.map((d) => ({ section: d.section, lignesDessinees: d.grille.lignes.length })) }) : t.empreinte;
+}
+
+/** Disposition d'un tableau placé, sans le dessiner : même calcul que `composerFeuille`. */
+function empreinteTableauPlace(etat: ModeleAtelier, pl: { type: TypeTableau; x: number; y: number }, params: ParamsFeuille): string {
+  const t = genererTableau(etat, pl.type);
+  if (!t.sousSections) return t.empreinte;
+  const z = zoneUtile(params);
+  const g = grilleTableau(t, pl.y - z.y0);
+  const y = pl.y - 6 - g.hauteurLigne * (1 + g.lignes.length) - (g.omises ? 6 : 0);
+  return empreinteSurFeuille(t, disposerSousSections(t, pl.x, y, params));
+}
+
+/**
+ * Colonnes nommées par l'auteur (niveau, dalle) ou portant un rang et une empreinte, par titre de sous-section : l'aperçu
+ * à l'écran les garde telles quelles, comme la lecture de Tableaux (`LECTURE_SOUS_SECTIONS` côté web). Non exporté : le
+ * paquet garde ses exports caractérisés.
+ */
+const COLONNES_AUTEUR_SOUS_SECTIONS: Readonly<Record<string, readonly number[]>> = { "Trous de dalle": [0, 1, 2] };
+
+export function grilleTableau(t: SectionTableau, hauteurDispo: number): { colonnes: number[]; largeur: number; hauteurLigne: number; texte: number; lignes: string[][]; omises: number } {
   const hauteurLigne = 5;
   const lignes = [...t.lignes, ...(t.total ? [t.total] : [])].map((l) => l.map(fmtCellule));
   const entetes = t.colonnes.map((c, i) => (t.unites[i] ? `${c} (${t.unites[i]})` : c));
@@ -313,7 +394,7 @@ export function empreinteFeuille(etat: ModeleAtelier, params: ParamsFeuille, pro
     const d = etat.definitions[pl.vueId];
     return [pl.vueId, d && d.classe === ("vue" as Definition["classe"]) ? empreinteVue(etat, paramsDeDefinition(d)) : null];
   });
-  const tableaux = (params.tableaux ?? []).map((t) => [t.type, genererTableau(etat, t.type).empreinte]);
+  const tableaux = (params.tableaux ?? []).map((t) => [t.type, empreinteTableauPlace(etat, t, params)]);
   return empreinteDe(tableaux.length ? { params, vues, projet, tableaux } : { params, vues, projet });
 }
 

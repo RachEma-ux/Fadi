@@ -9,16 +9,29 @@
  * Rend `true` dès que la condition est vraie ; lève une erreur au délai, avec la dernière erreur vue.
  */
 export async function attendreDansLaPage(page, condition, arg, { timeout = 30_000, intervalle = 250 } = {}) {
-  const fin = Date.now() + timeout;
+  const fin = performance.now() + timeout;
   let derniere = null;
   for (;;) {
+    const restant = fin - performance.now();
+    if (restant <= 0) break;
+    let minuterie;
     try {
-      if (await page.evaluate(condition, arg)) return true;
+      // Une évaluation suspendue ne doit pas retenir la recette au-delà du budget.
+      const expiration = new Promise((resolve) => {
+        minuterie = setTimeout(resolve, Math.ceil(restant), false);
+      });
+      const satisfaite = await Promise.race([page.evaluate(condition, arg), expiration]);
+      // Le résultat peut arriver après l’échéance avant que la minuterie ne soit exécutée.
+      if (performance.now() >= fin) break;
+      if (satisfaite) return true;
       derniere = null;
     } catch (e) {
       derniere = e;
+    } finally {
+      clearTimeout(minuterie);
     }
-    if (Date.now() >= fin) throw new Error(`condition non remplie après ${timeout} ms${derniere ? ` (dernière erreur : ${derniere.message})` : ""}`);
-    await new Promise((r) => setTimeout(r, intervalle));
+    const pause = Math.min(intervalle, fin - performance.now());
+    if (pause > 0) await new Promise((resolve) => setTimeout(resolve, pause));
   }
+  throw new Error(`condition non remplie après ${timeout} ms${derniere ? ` (dernière erreur : ${derniere.message})` : ""}`);
 }

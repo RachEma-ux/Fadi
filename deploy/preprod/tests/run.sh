@@ -292,6 +292,15 @@ grep ' build app$' "$T/trace-build" | grep -Eq "FADI_BUILD_COMMIT=$SHA_CODES FAD
 grep -n ' build ' "$T/trace-build" | sed -E 's/^([0-9]+):.* build (.*)$/\1 \2/' | tr '\n' ';' | grep -Eq '^[0-9]+ app;[0-9]+ recette;$' \
   && { ok=$((ok + 1)); echo "✓ build : app d'abord, puis la recette (builds copiés de l'image applicative)"; } \
   || { ko=$((ko + 1)); echo "✗ ordre des constructions : $(grep ' build ' "$T/trace-build")"; }
+# Slice fadi-build.slice installée : l'image applicative passe par buildx, plafonnée par --cgroup-parent, avec les
+# contexte, Dockerfile, étiquette et arguments du service app de compose.yml ; la recette suit, toujours par compose.
+mkdir -p "$T/unites"; cp "$ICI/../systemd/fadi-build.slice" "$T/unites/"; : > "$T/trace-slice"
+attendu 0  "build plafonné par la slice" -- fpe FADI_PREPROD_UNITES="$T/unites" MOCK_TRACE="$T/trace-slice" build
+grep -Eq "^FADI_BUILD_COMMIT=$SHA_CODES FADI_BUILD_DATE=[0-9TZ:-]{20} buildx build --load --progress plain --cgroup-parent fadi-build\.slice -t fadi-preprod-app:${SHA_CODES:0:12} -f $B/src/Dockerfile --build-arg FADI_COMMIT=$SHA_CODES --build-arg FADI_BUILD_DATE=[0-9TZ:-]{20} $B/src\$" "$T/trace-slice" \
+  && ! grep -q ' build app$' "$T/trace-slice" && grep -q ' build recette$' "$T/trace-slice" \
+  && { ok=$((ok + 1)); echo "✓ build : slice installée, image applicative par buildx --cgroup-parent fadi-build.slice, recette par compose"; } \
+  || { ko=$((ko + 1)); echo "✗ build plafonné : $(grep -E 'build' "$T/trace-slice")"; }
+attendu nz "build plafonné en échec : propagé" -- fpe FADI_PREPROD_UNITES="$T/unites" MOCK_FAIL=build build
 FADI_SRC=$B/src FADI_COMMIT=0123456789ab PREPROD_POSTGRES_PASSWORD=x PREPROD_ARCHIVE_SIGNING_KEY=x PREPROD_FADI_APP_DB_PASSWORD=x \
   docker compose -f "$B/src/deploy/preprod/compose.yml" --profile recette config --format json 2>/dev/null \
   | python3 -I -c 'import json, sys; b = json.load(sys.stdin)["services"]["recette"]["build"]; sys.exit(0 if b["args"] == {"APP_IMAGE": "fadi-preprod-app:0123456789ab"} and not b.get("additional_contexts") else 1)' \
@@ -708,7 +717,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections"}  # base jetable exigée (atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

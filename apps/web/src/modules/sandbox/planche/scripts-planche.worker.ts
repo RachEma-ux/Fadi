@@ -10,7 +10,7 @@
  *  2. ci-dessous, les fonctions de réseau, de stockage et de chargement de code sont retirées avant de lancer le script
  *     (seul moyen en développement, où le fichier est servi sans cette politique).
  */
-import { executerScript,simulerPropositionAgent,type DemandePropositionAgent, type Modele, type ResultatScript } from "@parcours/sandbox-planche-model";
+import { executerScript,simulerPropositionAgent,type DemandePropositionAgent, type Modele, type ResultatScript, type OptionsScript } from "@parcours/sandbox-planche-model";
 import { RETIRES, fermerLecteurs, retirer } from "./isolement-worker";
 
 export interface DemandeScript {
@@ -21,6 +21,7 @@ export interface DemandeScript {
   readonly modele: Modele;
   readonly selection: readonly string[];
   readonly dans?: string;
+  readonly lectureSchema?: OptionsScript["lectureSchema"];
   readonly macro?: boolean;
 }
 /** Réponse : le modèle n'est renvoyé que s'il a changé. */
@@ -31,7 +32,7 @@ const repondre = porte.postMessage.bind(self);
 
 porte.onmessage = (e) => {
   porte.onmessage = null;
-  const { code, modele, selection, dans, macro } = e.data;
+  const { code, modele, selection, dans, lectureSchema, macro } = e.data;
   for (const nom of RETIRES) retirer(nom);
   const agent=e.data.scriptAgent;
   if(agent){
@@ -46,6 +47,6 @@ porte.onmessage = (e) => {
     return;
   }
   // Les éditions personnelles restent dans cette copie ; elles ne sont pas exposées au SDK.
-  const r = executerScript(code, modele, { selection, ...(dans !== undefined ? { dans } : {}), ...(macro === true ? { macro: true } : {}), avantExecution: fermerLecteurs });
+  const r = executerScript(code, modele, { selection, ...(dans !== undefined ? { dans } : {}), ...(lectureSchema ? { lectureSchema } : {}), ...(macro === true ? { macro: true } : {}), avantExecution: fermerLecteurs });
   repondre({ journal: r.journal, crees: r.crees, erreur: r.erreur, modele: r.modele === modele ? null : r.modele });
 };

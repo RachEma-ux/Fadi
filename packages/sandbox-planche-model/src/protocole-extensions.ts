@@ -21,7 +21,7 @@ import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.13";
+export const VERSION_PROTOCOLE = "1.15";
 
 /** Bornes arrêtées le 25 novembre 2026 (code porté à 500 000 caractères le 30 novembre 2026 : extension « Site et terrain », famille F09) : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -334,6 +334,7 @@ export const ERREURS_PROTOCOLE = {
   version_non_prise_en_charge: "Version du protocole non prise en charge.",
   demande_inconnue: "Demande inconnue : « {nom} ».",
   echec_extension: "L'extension s'est arrêtée sur une erreur.",
+  schema_refuse: "Schéma paramétrique refusé : rien n'a été appliqué.",
 } as const;
 export type ErreurProtocole = keyof typeof ERREURS_PROTOCOLE;
 const estErreurProtocole = (v: unknown): v is ErreurProtocole => typeof v === "string" && Object.prototype.hasOwnProperty.call(ERREURS_PROTOCOLE, v);
@@ -420,6 +421,9 @@ export function lireMessageProtocole(v: unknown): MessageProtocole | null {
  * rotation ; `null` s'il ne l'est pas), en lecture seule.
  * Protocole 1.11 (famille F09, lot 0, point 35 validé le 29 novembre 2026) : second raccourci facultatif d'une commande ou
  * d'un outil (`raccourciSecond` dans la fiche) ; `balises.afficher` (montre ou masque une balise, dans l'opération).
+ * Protocole 1.15 (A14.3, contrat CG-9) : `schemas.lister` (schémas paramétriques enregistrés, lecture seule) et
+ * `schemas.executer` (lance un schéma enregistré pendant une commande, surcharge des paramètres du projet pour l'appel
+ * seul, pose dans l'opération de l'extension) ; refus nommé `schema_refuse`, motif en détail.
  */
 export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | null>> = {
   "journal.afficher": null,
@@ -458,6 +462,8 @@ export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | n
   "locaux.lire": "modele.lire",
   "calage.lire": "modele.lire",
   "site.lire": "modele.lire",
+  "site.terrain-fini-lire": "modele.lire",
+  "site.terrain-fini-relever": "modele.modifier",
   "geometrie.rayon": "modele.lire",
   "objets.lire": "modele.lire",
   "geometrie.intersection": "modele.lire",
@@ -470,6 +476,8 @@ export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | n
   "fichiers.ajouter": "fichiers",
   "panneau.envoyer": "panneau",
   "panneau.ouvrir": "panneau",
+  "schemas.lister": "modele.lire",
+  "schemas.executer": "modele.modifier",
 };
 
 /** Fonctions de dessin admises par « modele.modifier » en 1.0 : celles d'un script personnel, à l'identique. */

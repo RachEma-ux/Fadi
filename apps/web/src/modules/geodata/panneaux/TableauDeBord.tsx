@@ -51,7 +51,7 @@ function Valeur({ v, decimales }: { v: ValeurEvaluee; decimales: number | null }
 const CATEGORIE_DE_LIBELLE = new Map<string, string>([...Object.entries(LIBELLES_MILIEU), ...Object.entries(LIBELLES_SEXE)].map(([k, v]) => [v, k]));
 const COULEURS = ["var(--gd-serie-1)", "var(--gd-serie-2)", "var(--gd-serie-3)", "var(--gd-serie-4)", "var(--gd-serie-5)", "var(--gd-serie-6)"];
 
-export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formaterValeur, largeurSvg = 560, libellesDonnees = false }: {
+export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formaterValeur, largeurSvg = 560, libelleAbsent = "n. d.", libellesDonnees = false }: {
   type: Graphique;
   titre: string;
   colonnes: readonly string[];
@@ -59,6 +59,7 @@ export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formate
   decimales: number | null;
   formaterValeur?: (valeur: number) => string;
   largeurSvg?: number;
+  libelleAbsent?: string;
   libellesDonnees?: boolean;
 }) {
   const titreId = useId();
@@ -96,7 +97,7 @@ export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formate
               <text x={ml} y={8} className="gd-txt gd-txt-libelle" {...texteDonnee}>{li.libelle}</text>
               {series.map((s, k) => {
                 const v = li.valeurs[s] ?? null;
-                if (v === null) return <text key={s} x={ml + 4} y={14 + k * 12 + 9} className="gd-txt gd-txt-nd">n. d.</text>;
+                if (v === null) return <text key={s} x={ml + 4} y={14 + k * 12 + 9} className="gd-txt gd-txt-nd">{libelleAbsent}</text>;
                 const w = Math.max(1, (v / max) * larg);
                 return <g key={s}><rect x={ml} y={14 + k * 12} width={w} height={10} fill={couleur(s, i)}><title {...texteDonnee}>{`${li.libelle} — ${colonnes[s]} : ${etiquette(v)}`}</title></rect><text x={ml + w + 4} y={14 + k * 12 + 8} className="gd-txt" {...valeurLocalisee}>{etiquette(v)}</text></g>;
               })}

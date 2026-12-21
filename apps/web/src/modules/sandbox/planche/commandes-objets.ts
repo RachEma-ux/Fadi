@@ -7,6 +7,7 @@ import { analyserRangement, verifierSourceRangement, type DemandeRangement, type
  */
 import { type Modele, type Pictogramme, contexte, definitionsAtteintes, entreeCommande, normaliserRaccourci } from "@parcours/sandbox-planche-model";
 import type { CleMessage } from "../messages";
+import { motifRemonteeNavigateur } from "./navigateur-objets";
 
 /** Pictogramme et raccourci d'une commande : lus au registre unique du Sandbox (`REGISTRE_SANDBOX`, lot 2), jamais recopiés. */
 function depuisRegistre(id: string): { readonly picto: Pictogramme; readonly raccourci: string } {
@@ -193,7 +194,7 @@ export const commandeListeVolume = (id: IdCommandeListeVolume): CommandeListeVol
  * Commandes du Navigateur (Objets O-4) : Nouveau groupe vide, Déplacer vers un groupe…, Renommer. Leur barre est celle du
  * Navigateur (l'arbre qu'elles modifient) ; elles figurent aussi dans « Outils ▾ » et au menu contextuel.
  */
-export type IdCommandeNavigateur = "groupe-vide" | "deplacer-vers" | "renommer";
+export type IdCommandeNavigateur = "groupe-vide" | "deplacer-vers" | "renommer" | "remonter-navigateur";
 export interface CommandeNavigateur {
   readonly id: IdCommandeNavigateur;
   readonly picto: Pictogramme;
@@ -204,12 +205,37 @@ export const COMMANDES_NAVIGATEUR: readonly CommandeNavigateur[] = [
   { id: "groupe-vide", ...depuisRegistre("groupe-vide"), libelle: "planche.menu.groupe-vide" },
   { id: "deplacer-vers", ...depuisRegistre("deplacer-vers"), libelle: "planche.menu.deplacer-vers" },
   { id: "renommer", ...depuisRegistre("renommer"), libelle: "planche.menu.renommer" },
+  // F05.2 : Remonter l'objet sélectionné d'un niveau (vers le contexte parent), comme l'action de la ligne du Navigateur.
+  { id: "remonter-navigateur", ...depuisRegistre("remonter-navigateur"), libelle: "planche.navigateur.remonter" },
 ];
+
+/** Actions contextuelles au chemin d'une seule ligne, sans nouveau raccourci ni nouvelle porte. */
+export const COMMANDES_LIGNE_NAVIGATEUR = [
+  { id: "cibler", libelle: "planche.navigateur.cibler" },
+  { id: "renommer", libelle: "planche.menu.renommer" },
+  { id: "remonter", libelle: "planche.navigateur.remonter" },
+  { id: "isoler", libelle: "planche.menu.isoler" },
+  { id: "masquer", libelle: "planche.menu.masquer" },
+  { id: "supprimer", libelle: "planche.navigateur.supprimer" },
+] as const satisfies readonly { readonly id: string; readonly libelle: CleMessage }[];
+
+export function disponibiliteRemonteeNavigateur(modele: Modele, chemin: readonly string[], lecture: boolean): Disponibilite {
+  switch (motifRemonteeNavigateur(modele, chemin, lecture)) {
+    case "lecture": return { disponible: false, motif: "planche.objets.motif.lecture" };
+    case "verrouille": return { disponible: false, motif: "planche.objets.motif.verrouille" };
+    case "racine": return { disponible: false, motif: "planche.navigateur.remontee-racine" };
+    case "partage": return { disponible: false, motif: "planche.navigateur.remontee-partage" };
+    case "absent": return { disponible: false, motif: "planche.navigateur.remontee-absent" };
+    case null: return { disponible: true, motif: null };
+  }
+}
 
 export function disponibiliteNavigateur(id: IdCommandeNavigateur, s: EtatSelectionObjets): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };
   if (id === "groupe-vide") return { disponible: true, motif: null };
   if (id === "renommer") return s.objets === 1 && s.entites === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.objets.motif.renommer" };
+  // Le détail (racine, partage, verrou) est jugé sur le chemin par disponibiliteRemonteeNavigateur, au moment d'agir.
+  if (id === "remonter-navigateur") return s.objets === 1 && s.entites === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.navigateur.remontee-absent" };
   if (s.entites === 0) return { disponible: false, motif: "planche.objets.motif.deplacer" };
   if (s.verrouilles) return { disponible: false, motif: "planche.objets.motif.verrouille" };
   return { disponible: true, motif: null };
@@ -424,7 +450,7 @@ export function disponibiliteControle(
 }
 
 /** Extension « Composants dynamiques » : ouvrir le panneau, redessiner le composant sélectionné (règle d'or). */
-export type IdCommandeDynamique = "composant-dynamique" | "redessiner-composant";
+export type IdCommandeDynamique = "ajuster-face-dynamique" | "composant-dynamique" | "redessiner-composant" | "disperser-faces" | "varier-hasard" | "varier-loi";
 export interface CommandeDynamique {
   readonly id: IdCommandeDynamique;
   readonly picto: Pictogramme;
@@ -433,6 +459,10 @@ export interface CommandeDynamique {
   readonly raccourci: string;
 }
 export const COMMANDES_DYNAMIQUE: readonly CommandeDynamique[] = [
+  { id: "ajuster-face-dynamique", ...depuisRegistre("ajuster-face-dynamique"), libelle: "planche.ajuster-dynamique.titre", court: "planche.ajuster-dynamique.titre" },
+  { id: "disperser-faces", ...depuisRegistre("disperser-faces"), libelle: "planche.varier.disperser", court: "planche.varier.disperser" },
+  { id: "varier-hasard", ...depuisRegistre("varier-hasard"), libelle: "planche.varier.varier", court: "planche.varier.varier" },
+  { id: "varier-loi", ...depuisRegistre("varier-loi"), libelle: "planche.varier.loi", court: "planche.varier.loi" },
   { id: "composant-dynamique", ...depuisRegistre("composant-dynamique"), libelle: "planche.dynamique.ouvrir", court: "planche.dynamique.court.ouvrir" },
   { id: "redessiner-composant", ...depuisRegistre("redessiner-composant"), libelle: "planche.dynamique.redessiner", court: "planche.dynamique.court.redessiner" },
 ];
@@ -441,6 +471,7 @@ export const COMMANDES_DYNAMIQUE: readonly CommandeDynamique[] = [
 export function disponibiliteDynamique(id: IdCommandeDynamique, s: { readonly dynamique: boolean; readonly lecture: boolean }): Disponibilite {
   if (id === "composant-dynamique") return { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "disperser-faces" || id === "varier-hasard" || id === "varier-loi") return { disponible: true, motif: null };
   return s.dynamique ? { disponible: true, motif: null } : { disponible: false, motif: "planche.dynamique.motif.selection" };
 }
 

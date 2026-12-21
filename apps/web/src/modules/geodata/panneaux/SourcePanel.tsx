@@ -13,7 +13,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CoucheComposee } from "@parcours/geodata-model";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type CoucheRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
+import { api, ErreurGeoData, type CoucheRecue, type ZoneRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
@@ -60,7 +60,8 @@ export interface PresentationCarteSource {
   readonly couches: readonly CoucheRecue[];
 }
 
-export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
+export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
+  zoneEtude?: ZoneRecue | null;
   contexte?: ReactNode;
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
   /** Territoire de la matrice de disponibilité (SU-4) : pays courant, unité choisie s'il y en a une. */
@@ -153,7 +154,13 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   // Bloc 4 : un seul mode actif, et seulement s'il reste disponible pour les retenues relues.
   // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
   const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
-  const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives);
+  const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives, {
+    etatSelection: selection.relectureEnCours ? "chargement" : selection.lecture.etat,
+    revisionSelection,
+    revisionRelue: relues.revision,
+    ecriture: selection.ecriture,
+    echecCatalogue: relectureEchouee,
+  });
   const couchesConsultables = useMemo(() => couchesRetenuesPourPresentation(refsCouches, couchesRetenuesRelues, "tableau"),
     [refsCouches, couchesRetenuesRelues]);
   const lecturesNatives = useLecturesModesSource(couchesConsultables, zone?.code ?? null, zone?.rang ?? null, zone?.pays ?? null, signalerRetraitCouche);
@@ -642,7 +649,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
         {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues}
           couplesRetires={couplesRetires} onIndisponible={signalerRetraitCouche}
           selection={choixCourants?.tableau ?? null} onSelection={(cle) => choisirDansMode("tableau", cle)} />}
-        {modeActif === "diagramme" && <ModeDiagramme diagrammes={diagrammes.diagrammes}
+        {modeActif === "diagramme" && <ModeDiagramme key={territoireChoix} zoneEtude={zoneEtude} diagrammes={diagrammes.diagrammes}
           selection={choixCourants?.diagramme ?? null} onSelection={(cle) => choisirDansMode("diagramme", cle)} />}
         {modeActif === "serie" && <ModeSerie series={series.series}
           selection={choixCourants?.serie ?? null} onSelection={(cle) => choisirDansMode("serie", cle)} />}

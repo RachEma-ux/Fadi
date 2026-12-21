@@ -1,15 +1,38 @@
 /** Étude C : réutilise le compte, le paquet officiel et les niveaux finis de la recette du droit. */
 import assert from "node:assert/strict";
 
+export async function rouvrirEscalierSelectionne(page, carte, occurrence) {
+  // Le reçu de pose précède parfois la publication de la sélection dans la Planche.
+  const attendreSelection = () => page.waitForFunction(id => {
+    const ids = window.fadiPlanche.selection();
+    return ids.length === 1 && ids[0] === id;
+  }, occurrence);
+  await attendreSelection();
+  // Une pose peut déjà être inscrite dans la Planche pendant que son
+  // acquittement et les notifications associées reviennent dans le panneau.
+  await carte.locator('#barre:not([aria-busy="true"])').waitFor({state:"attached"});
+  await carte.locator('#etudes-natives:not([aria-busy="true"])').waitFor({state:"attached"});
+  await carte.getByRole("tab", { name:"Rouvrir" }).click();
+  await carte.getByRole("tab", { name:"Rouvrir", selected:true }).waitFor();
+  await carte.locator("#etudes-natives:not([hidden]) #actions-etudes-natives:not([hidden])").waitFor();
+  await attendreSelection();
+  const lire = carte.locator("#etudes-natives").getByRole("button", { name:"Lire l’escalier natif sélectionné" });
+  await lire.waitFor({state:"visible"});
+  await lire.click();
+}
+
 export async function verifierEtudeEscalierV2({ page }) {
   const vue = page.locator("[data-planche-vue]");
   const carte = page.frameLocator("iframe[data-planche-panneau-cadre]");
   const section = carte.locator("#etudes-natives");
   const choix = carte.locator("#champ-type");
-  const poser = section.getByRole("button", { name: "Poser l’étude dans la Planche" });
+  const poser = carte.locator('#etudes-natives:not([aria-busy="true"])').getByRole("button", { name: "Poser l’étude dans la Planche" });
   const dialogue = page.locator("[data-planche-saisie-extension]");
   const statut = section.getByRole("status");
-  const attendreDialogueCourbe = async () => {
+  const demanderCourbe = async () => {
+    // Le calcul de simulation modifie la hauteur de la carte au-dessus de Poser.
+    await carte.locator('#simulation[aria-busy="false"]').waitFor();
+    await poser.click();
     try {
       await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
     } catch (cause) {
@@ -17,6 +40,22 @@ export async function verifierEtudeEscalierV2({ page }) {
       const type = await choix.inputValue({ timeout: 1000 }).catch(() => null);
       const titre = await dialogue.getByRole("heading").textContent({ timeout: 1000 }).catch(() => null);
       throw new Error("Dialogue de pose courbe non ouvert : " + JSON.stringify({ reçu, type, titre }), { cause });
+    }
+  };
+
+  // Depuis c17e4726, le dialogue de pose ne reprend que ce que la carte déclare : un nombre
+  // non déclaré s'affiche vide et un choix reste « Non renseigné ». La recette déclare donc
+  // elle-même les valeurs qu'elle préremplissait par défaut (niveaux finis dans l'ordre, pied
+  // à l'origine, orientation nulle, marche de 10 cm, rayon de 1,5 m, bois, intérieur, gauche).
+  const declarerDialogue = async () => {
+    const champ = (id) => dialogue.locator(`[data-saisie-champ="${id}"]`);
+    await champ("depart").selectOption({ index: 1 });
+    await champ("arrivee").selectOption({ index: 2 });
+    for (const [id, valeur] of Object.entries({ piedX: "0", piedY: "0", orientation: "0", epaisseur: "0,10", rayon: "1,5" })) {
+      if (await champ(id).inputValue() === "") await champ(id).fill(valeur);
+    }
+    for (const [id, valeur] of Object.entries({ materiau: "bois", contexte: "interieur", sens: "gauche" })) {
+      if (await champ(id).inputValue() === "") await champ(id).selectOption(valeur);
     }
   };
 
@@ -37,16 +76,15 @@ export async function verifierEtudeEscalierV2({ page }) {
   await carte.locator("#champ-giron").fill("0,30");
   await carte.locator("#champ-largeur").fill("1,00");
   assert.equal(await choix.inputValue(), "courbe");
-  await poser.click();
-  await attendreDialogueCourbe();
+  await demanderCourbe();
   assert.equal(await choix.isDisabled(), true);
   assert.deepEqual(await etat(), avant);
   await dialogue.locator("[data-planche-saisie-annuler]").click();
   await statut.getByText("Pose annulée").waitFor();
   assert.deepEqual(await etat(), avant);
 
-  await poser.click();
-  await attendreDialogueCourbe();
+  await demanderCourbe();
+  await declarerDialogue();
   await dialogue.locator('[data-saisie-champ="largeur"]').fill("1,05");
   await dialogue.locator('[data-saisie-champ="epaisseur"]').fill("0,04");
   await dialogue.locator('[data-saisie-champ="confirme"]').check();
@@ -95,8 +133,8 @@ export async function verifierEtudeEscalierV2({ page }) {
 
   // Un tronçon reste facultatif. Un retrait qui ne peut pas porter le pied ne crée même pas l'escalier.
   const demanderGarde = async (retrait) => {
-    await poser.click();
-    await attendreDialogueCourbe();
+    await demanderCourbe();
+    await declarerDialogue();
     const rive = dialogue.locator('[data-saisie-champ="gardeRive"]');
     assert.equal(await rive.inputValue(), "aucune");
     await rive.selectOption("principale-g");
@@ -143,8 +181,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   }, { esc:e11.occurrence, id:e11.gardeEtude.occurrence });
   assert.equal(rail.racine, false);
   assert(rail.faces > 0);
-  await carte.getByRole("tab", { name:"Rouvrir" }).click();
-  await section.getByRole("button", { name:"Lire l’escalier natif sélectionné" }).click();
+  await rouvrirEscalierSelectionne(page, carte, e11.occurrence);
   await statut.getByText(/main courante d’étude, sans remplissage/).waitFor();
   await vue.focus();
   await page.keyboard.press("Control+z");

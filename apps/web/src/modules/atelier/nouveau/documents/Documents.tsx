@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   csvTableau,
   ECHELLES,
+  empreinteAvecSousSections,
   empreinteFeuille,
   empreinteVue,
   FORMATS,
@@ -528,7 +529,8 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreinteFeuille(etat, p, projet);
   const { valeur: feuille, enCours } = useGeneration<FeuilleComposee>(`${def.id}:${empreinte}:${revision}:${externes ? "x" : "-"}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
-  const svg = useMemo(() => (feuille ? svgFeuille(feuille) : ""), [feuille]);
+  // Aperçu à l'écran : les cellules nommées par l'auteur y portent translate="no" ; les fichiers restent inchangés.
+  const svg = useMemo(() => (feuille ? svgFeuille(feuille, { apercu: true }) : ""), [feuille]);
   const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinte, revision);
   const [form, setForm] = useState(() => ({ titre: p.titre, numero: p.numero, format: p.format, orientation: p.orientation, jeu: p.jeu ?? "", indice: p.indice ?? "", auteur: p.auteur ?? "", date: p.date ?? "" }));
   const [local, setLocal] = useState<string | null>(null);
@@ -555,8 +557,14 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
     const type = tableauAPlacer as TypeTableau;
     if (!type) return;
     const z = zoneUtile(p);
-    const g = grilleTableau(genererTableau(etat, type), z.y1 - z.y0);
-    const taille = { largeur: g.largeur, hauteur: (g.lignes.length + 1) * g.hauteurLigne + 8 };
+    const t = genererTableau(etat, type);
+    const g = grilleTableau(t, z.y1 - z.y0);
+    // Les sous-sections (LOD-4c) sont dessinées sous le tableau : 3 mm d'écart, titre, en-tête et lignes.
+    const sous = (t.sousSections ?? []).map((s) => grilleTableau(s, z.y1 - z.y0));
+    const taille = {
+      largeur: Math.max(g.largeur, ...sous.map((s) => s.largeur)),
+      hauteur: (g.lignes.length + 1) * g.hauteurLigne + 8 + sous.reduce((h, s) => h + 3 + 6 + (s.lignes.length + 1) * s.hauteurLigne, 0),
+    };
     const occupees = [...(feuille?.vues ?? []).map((v) => ({ x0: v.cadre.x0 - 4, y0: v.cadre.y0 - 12, x1: v.cadre.x1 + 4, y1: v.cadre.y1 + 4 })), ...(feuille?.tableaux ?? []).map((t) => ({ x0: t.cadre.x0 - 4, y0: t.cadre.y0 - 4, x1: t.cadre.x1 + 4, y1: t.cadre.y1 + 4 }))];
     const pos = positionLibre(p, occupees, taille);
     // Centre renvoyé par positionLibre → coin haut gauche ; à défaut, en haut à gauche (lignes en trop signalées).
@@ -906,15 +914,28 @@ function CentreVue({ x, y, vueId, libelle, onValider }: { x: number; y: number; 
 
 // --- Tableau -------------------------------------------------------------------------------------------------------
 
+/** Lecture propre à une sous-section connue : phrase d'aide et ligne de regroupement (dalle avant ses contours). */
+const LECTURE_SOUS_SECTIONS: Record<string, { note: string; regroupement: (l: (string | number | null)[]) => boolean; donnees: readonly number[] }> = {
+  // Niveau et dalle sont nommés par l'auteur ; le contour est un rang et une empreinte : jamais traduits.
+  "Trous de dalle": { note: "Une ligne par dalle, puis une ligne par contour.", regroupement: (l) => l[2] === "", donnees: [0, 1, 2] },
+};
+
 function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; etat: ModeleAtelier; base: string; onProduit: () => void }) {
   const t = useMemo(() => genererTableau(etat, type), [etat, type]);
   const lignes = csvTableau(t).split("\r\n").length - 2;
+  const sousSections = t.sousSections ?? [];
+  const cellule = (donnees: readonly number[]) => (v: string | number | null, j: number) => (
+    <td key={j} className={v === null ? "ne" : undefined} translate={typeof v === "string" && donnees.includes(j) ? "no" : undefined}>{v === null ? "non évaluée" : typeof v === "number" ? fmt(v) : v}</td>
+  );
   return (
     <div className="docs-detail" data-detail="tableau">
       <header className="docs-entete">
         <div>
           <h2>{t.titre}</h2>
           <p className="docs-meta">{t.lignes.length} ligne(s) · empreinte <code>{t.empreinte}</code> · une valeur absente du modèle est « non évaluée »</p>
+          {sousSections.length > 0 && (
+            <p className="docs-meta" data-empreinte-sous-sections>{sousSections.length === 1 ? "1 sous-section rendue" : `${sousSections.length} sous-sections rendues`}, empreinte avec sous-sections <code>{empreinteAvecSousSections(t)}</code></p>
+          )}
         </div>
         <div className="doc-telechargements">
           <a className="doc-bouton" href={`${base}/tableaux/${type}.csv`} download data-format="csv" onClick={onProduit}>CSV</a>
@@ -938,6 +959,30 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
         </table>
         {lignes > 500 && <p className="docs-note">Aperçu limité aux 500 premières lignes ; le CSV les contient toutes.</p>}
       </div>
+      {sousSections.map((s, k) => {
+        const lecture = LECTURE_SOUS_SECTIONS[s.titre];
+        return (
+          <section key={s.titre} className="docs-sous-section" aria-labelledby={`sous-section-${type}-${k}`} data-sous-section={s.titre}>
+            <h3 id={`sous-section-${type}-${k}`}>{s.titre}</h3>
+            <p className="docs-note">Détail de lecture, hors total et hors CSV.{lecture ? ` ${lecture.note}` : ""}</p>
+            <div className="docs-tableau" role="region" aria-label={`Tableau défilant : ${s.titre}`} tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>{s.colonnes.map((c, i) => <th key={c} scope="col">{c}{s.unites[i] ? ` (${s.unites[i]})` : ""}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {s.lignes.map((l, i) => <tr key={i} className={lecture?.regroupement(l) ? "docs-regroupement" : undefined}>{l.map(cellule(lecture?.donnees ?? []))}</tr>)}
+                </tbody>
+                {s.total && (
+                  <tfoot>
+                    <tr>{s.total.map((v, j) => <td key={j}>{v === null ? "" : typeof v === "number" ? fmt(v) : v}</td>)}</tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -378,6 +378,9 @@ const commandes: EntreeSandbox[] = [
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
   c("renommer", "navigateur", "cursor-text", "F2", "panneau-navigateur"),
+  // F05.2 (revue F2 de #866, décision du coordinateur 21.12) : Remonter d'un niveau, porte Modification, lettre M
+  // (registre des lettres : « M = Remonter d'un niveau, F05 lot 2 »), sans nouvelle porte (règle 21a).
+  c("remonter-navigateur", "navigateur", "corner-left-up", "Ctrl+Maj+Espace, Maj+Q, M", "panneau-navigateur"),
   // Vue (O-5).
   c("isoler", "vue", "focus-2", "Alt+Maj+I", "actions"),
   c("masquer-reste", "vue", "eye-off", "Alt+Maj+R", "outils"),
@@ -438,6 +441,10 @@ const commandes: EntreeSandbox[] = [
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
+  c("disperser-faces", "dynamique", "chart-dots-3", "Ctrl+Maj+Espace, Maj+Q, I", "panneau-dynamique", true),
+  c("varier-hasard", "dynamique", "arrows-random", "Ctrl+Maj+Espace, Maj+Q, V", "panneau-dynamique", true),
+  c("ajuster-face-dynamique", "dynamique", "adjustments-alt", "Ctrl+Maj+Espace, Maj+Q, A", "panneau-dynamique", true),
+  c("varier-loi", "dynamique", "math-integral", "Ctrl+Maj+Espace, Maj+Q, Y", "panneau-dynamique", true),
   c("composant-dynamique", "dynamique", "math-function", "Maj+F7", "panneau-dynamique", true),
   c("redessiner-composant", "dynamique", "refresh", "Maj+F11", "panneau-dynamique", true),
   // Extension « Emplacement » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.

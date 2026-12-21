@@ -1,9 +1,15 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
+
+
+## GDE-L04 · reprise (21.12.2026)
+
+- Pile GDE linéaire refondue : L05-R4 (C) et L04-R4, raccord L05, L08-R4 (G2) posés ; témoins de l'ancienne recette `.mjs` reportés en DB-3. Reste : L09-R3 (réserve serveur visible/opacité), L04-R5. [Fiche](GDE-L04-GABARITS.md)
 
 ## Point de reprise
 
+- K1 (20.12.2026) : fiche de clôture du contrat GeoData → Atelier / Planche `K1-CLOTURE.md` et garde `scripts/validation/k1-cloture.test.mjs` (raccordée à test:scripts). Aucun changement de produit.
 - B4-c (20.12.2026) : cycle global B4 clos côté navigateur et paquets (aucun code changé) ; prochaine action : constater DB-3 en CI (`--db3-actif`) et rejouer `p2-noyau-exact.mjs` et `studio-exact.mjs` sur la tête intégrée.
 - A9 (20.12.2026) : décision « garder » la visionneuse Planche autonome, fiche `A9-VISIONNEUSE.md` et garde `visionneuse-a9.test.ts`. Réexamen si matières/GLB demandés, si three retrouve WebGL 1, ou si le plafond de 20 480 octets est dépassé.
 - Chantier : moteur-3d
@@ -11,7 +17,29 @@ Mis à jour : 2026-12-20 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint A14.3 · schémas appelés par un paquet (21.12.2026)
+
+- Patch sur `claude/project-thread-6oy8qh-f18-angles@7990a7cc` (protocole 1.15). Reporté sur `claude/project-thread-1sgn9b-f18-angles`
+  après le report de main (protocole 1.15 gardé, deux ajouts de `DEMANDES_EXTENSION`).
+- Prochaine action : CI de la PR groupée F18.6 + A14.3, puis fusion. [Fiche](../../../analyses/missions/voie-a-lot-14-mission.md)
+
 ## Checkpoint GDE-L09.0 (20.12.2026)
+
+## Checkpoint GDE-L05 · exports du diagramme (21.12.2026)
+
+- Base GDE `4b94e4c7`. Fichiers partagés en commits séparés : `index.ts` du modèle, migration 0078 et `schema-ecart.test.ts`, `diagrammes.ts` et `consultation.ts` (extractions), `index.ts` des routes, `en.json`, `ci.yml`.
+- Rejouer T07 depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs` ; T04 = suite DB-3 `apps/api/src/routes/geodata-diagrammes-exports.test.ts` (scénarios dans `geodata-diagrammes-exports.scenarios.ts`), jouée par le job API DB-3 de la CI.
+- GDE-L05-R3 (relecture favorable, P2) : calcul hors transaction et débit par compte, purge des exports expirés, calques DXF uniques ; T04 complété, à jouer par l'intégration.
+- GDE-L05-R4 sur `b0d49d53`. T07 vérifié en français et en anglais avec retrait du reçu et nouvelle vérification. Les feuilles L04 sont refusées au verdict et à la remise. Conserver ce refus tant que le plan composé ne restitue pas l’orientation, la position de la légende et les courbes. Rejouer T04 en DB-3, notamment les filtres et les deux portées des trois formats. [Fiche](GDE-L05-EXPORTS.md)
+- Prochaine action : gabarits L04 branchés sur `composerPlanDiagramme` quand L04 sera intégré. [Fiche](GDE-L05-EXPORTS.md)
+
+## Checkpoint GDE-L04b · repli SVG du fond 2D sans WebGL (21.12.2026)
+
+- Base GDE L04 `ae0d5613`, livré en patch, option A. Sans WebGL, `Dessin` rend `FondDiagrammeSvg` (lecture `GET /diagrammes/fond`) et ne charge jamais MapLibre ; raster, volume et relief sont déclarés « non évalués ». [Fiche](GDE-L04b-REPLI-SVG.md)
+- L04b-R (21.12.2026, base `a5deb7f1`) : filtre du calque appliqué par le serveur avant la borne ; calque refusé déclaré `refuse` à sa place, sans révéler son existence ni faire tomber la demande.
+- Prochaine action : jouer en intégration la suite DB-3 `geodata-diagrammes.test.ts` (scénario GDE-L04b) et la recette `geodata-gde-sans-webgl.mjs`, non jouées ici ; relever l'écart si la maquette L04 est retrouvée.
+
+## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)
 
 - Branche locale `claude/project-thread-gde-l09-0` sur `main@465f026c`, livrée en `git format-patch`. Documentaire et garde : `GDE-L09-0-SOURCES.md`, `GDE-L09-0-SOURCES.tsv`, `scripts/validation/gde-l09-0-sources.test.mjs`, ligne `test:scripts`.
 - Prochaine action : L09 (après L04) active d'abord les familles raccordées (situation, topographie, ensoleillement et ombres, superposition). Les modules G1 non raccordés demandent une route avant toute activation.
@@ -27,6 +55,12 @@ Mis à jour : 2026-12-20 (UTC).
 
 - Branche locale `claude/project-thread-a15-0` sur `main@497478f6`, livrée en `git format-patch`. Documentaire et garde seulement : `A15-AGENT-SPATIAL.md`, `A15-CARTOGRAPHIE.tsv`, `scripts/validation/a15-cartographie.test.mjs`, ligne `test:scripts` de `package.json` (à fusionner avec celle de V01 si V01 passe avant).
 - Prochaine action : décisions D1 à D4 de la fiche, puis A15.1 (premier outil de consultation spatiale).
+
+## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)
+
+- Base GDE `e83d2ac1`, après L01-R2 et L02-R. Le fragment L06 de `DiagrammeEtude.tsx` et `diagramme-etude.css` précède L03/L04 dans les fichiers communs. Les traductions sont livrées séparément. [Ordre d’application](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896433128)
+- L’aperçu consomme une lecture de la révision exacte et des géométries déjà attestées dans le repère local. Le volet conserve le plan courant quand le repère, la source ou WebGL2 sont indisponibles. Le raccord au producteur attend la qualification et l’intégration de K1-R. Une trace SVG ou une tuile ne fournit aucune cote Z.
+- Rejouer depuis `apps/web` avec `CHROMIUM_PATH=/usr/bin/chromium node e2e/gde-axonometrie.mjs`. La recette passe par l’hôte Études avec un témoin synthétique et joue le repli, la révocation et la libération sur le SHA appliqué. L’intégration conserve le verdict du cycle complet. L07 réutilise ces calques et leur rang pour l’espacement de présentation.
 
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 

@@ -843,6 +843,7 @@ import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieO
 import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, valeursCarteVoisins } from "./ombre-voisins-ui";
 import { type ResultatOmbreVoisins, comparerSeuilVoisins } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
+import { v3 } from "@parcours/sandbox-planche-model";
 import { ancrePas, bornerPas, designationFaces, facesDesignees, pasDepuisRayon } from "./heures-ensoleillement-ui";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { typesDeLaSelection } from "@parcours/sandbox-planche-model";
@@ -902,7 +903,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, COMMANDES_VISITE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, type IdCommandeJalon, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet, ciblesRangement } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, COMMANDES_VISITE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, type IdCommandeJalon, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet, ciblesRangement } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { creerPlanAtelierBois, dresserCommandeBois, entreeCommande, pdfCommandeBois, svgPercagesPanneau, type ParametresOutilAgencement, type ParametresOutilCaisson, type ParametresOutilPercagesBois } from "@parcours/sandbox-planche-model";
 import { apercuCharpenteCourant, trouverToitureCharpente, type EtatCharpente, type ParametresCharpente } from "@parcours/sandbox-planche-model";
@@ -923,9 +924,16 @@ import type { PropsImpression } from "./vue-impression-3d";
 import type { CibleImpression, MaillageImpression } from "@parcours/sandbox-planche-model";
 import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
 import { motifResteSolide } from "./motif-solide";
+import { PanneauVariation, type MarqueVariation, type ModeVariation } from "./panneau-variation";
+import { RubriqueVariationLoi, type CiblePointageLoi, type ImageProjeteeLoi } from "./rubrique-variation-loi";
+import { definirPoseDynamique, evaluerParametres, contexteFormule, type FaceAjustement, type MotifPoseDynamique } from "@parcours/sandbox-planche-model";
+import { CurseurDynamique } from "./curseur-dynamique";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
+import { lancerSchemaParametrique,type IssueSchema } from "./schema-parametrique-execution";
+import { type SchemaParametrique } from "@parcours/sandbox-planche-model";
+import { lignesApercuSchema } from "./schema-parametrique-apercu";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
@@ -1081,12 +1089,13 @@ import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
 import { creerIdentitePlancheEscaliers } from "./escaliers-droit-confirmation-hote";
+import { ACTION_FORME_NATIF, ACTION_EDITER_FORME_NATIF, poserOuModifierFormeNative } from "./escaliers-formes-natives";
 import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 import { prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
 import type { CibleBimEscalier } from "./escaliers-v2-bim-actions";
-import { lireEscalierNatifParOccurrence, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
+import { lireEscalierNatifParOccurrence, percerTremieLiee, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
 import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
@@ -1511,6 +1520,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [programmeC3, setProgrammeC3] = useState<CommandeProgramme | null>(null);
   const [logementC3, setLogementC3] = useState<CommandeLogement | null>(null);
   const [panneau, setPanneauEtat] = useState<Panneau | null>(null);
+  const [modeVariation, setModeVariation] = useState<ModeVariation | null>(null);
+  const [marquesVariation, setMarquesVariation] = useState<readonly MarqueVariation[]>([]);
+  const [lignesLoi, setLignesLoi] = useState<readonly (readonly Vec3[])[]>([]);
+  const [pointsLoi, setPointsLoi] = useState<readonly Vec3[]>([]);
+  const [imageLoi, setImageLoi] = useState<ImageProjeteeLoi | undefined>(undefined);
+  const montrerLoi = useCallback((lignes: readonly (readonly Vec3[])[], points: readonly Vec3[], image?: ImageProjeteeLoi) => {
+    setLignesLoi(lignes);
+    setPointsLoi(points);
+    setImageLoi(image);
+  }, []);
+  const ciblePointageLoiRef = useRef<CiblePointageLoi | null>(null);
+  const demanderPointageLoi = useCallback((c: CiblePointageLoi | null) => { ciblePointageLoiRef.current = c; }, []);
+  const captureAjustementRef=useRef(false);
+  const pointerAjustementRef=useRef<(ev:EvenementOutil)=>boolean>(()=>false);
+  const [ajustement,setAjustement]=useState<{modele:Modele;source:string;mode:"face"|"entre";faces:readonly FaceAjustement[];erreur:MotifPoseDynamique|null}|null>(null);
+  const pointerLoiRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  useEffect(() => { if (panneau !== "dynamique") setModeVariation(null); }, [panneau]);
+
   const panneauRef = useRef<Panneau | null>(null);
   const [propositionsLocales] = useState(creerSessionPropositionsLocales);
   /** Panneau d'une extension installée (lot 4) : exclusif des panneaux de la Planche, dans la même colonne. */
@@ -2999,21 +3026,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     },
     [operer, o],
   );
-  /** Objets O-5 : Isoler / Quitter l'isolement — la vue seule change, l'état de masquage du modèle est intact. */
-  const basculerIsolement = useCallback(() => {
-    const m = histRef.current.present.modele;
-    let suivant: { chemin: readonly string[]; ids: readonly string[] } | null = null;
-    if (!isolementRef.current) {
-      const ids = selectionRef.current.filter((id) => genreAnnotation(id) === null);
-      if (ids.length === 0) return;
-      suivant = { chemin: [...cheminRef.current], ids };
-    }
+  /** Objets O-5 : même moteur pour la sélection et une occurrence du Navigateur ; la vue seule change. */
+  const appliquerIsolement = useCallback((suivant: { chemin: readonly string[]; ids: readonly string[] } | null) => {
     isolementRef.current = suivant;
     setIsolementEtat(suivant);
-    vueRef.current?.majModele(m);
+    vueRef.current?.majModele(histRef.current.present.modele);
     setMessage(t(suivant ? "planche.isolement.fait" : "planche.isolement.fin"));
     rafraichir();
   }, [rafraichir]);
+  const basculerIsolement = useCallback(() => {
+    if (isolementRef.current) return appliquerIsolement(null);
+    const ids = selectionRef.current.filter((id) => genreAnnotation(id) === null);
+    if (ids.length) appliquerIsolement({ chemin: [...cheminRef.current], ids });
+  }, [appliquerIsolement]);
+  const isolerLigneNavigateur = useCallback((id: string, chemin: readonly string[]) => {
+    const actuel = isolementRef.current;
+    const deja = actuel?.ids.length === 1 && actuel.ids[0] === id
+      && actuel.chemin.length === chemin.length && actuel.chemin.every((n, i) => n === chemin[i]);
+    appliquerIsolement(deja ? null : { chemin, ids: [id] });
+  }, [appliquerIsolement]);
   const basculerMasquerReste = useCallback(() => {
     majOptions({ masquerReste: !(vueRef.current?.lireOptions().masquerReste ?? false) });
   }, [majOptions]);
@@ -3052,6 +3083,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (r.instances > 1) setRangementPartage({ demande, avant: m });
     else confirmerRangement(demande, m);
   }, [confirmerRangement, readOnly]);
+  const remonterLigneNavigateur = useCallback((chemin: readonly string[]) => {
+    const garde = disponibiliteRemonteeNavigateur(histRef.current.present.modele, chemin, readOnly);
+    if (!garde.disponible) {
+      if (garde.motif !== null) setMessage(t(garde.motif));
+      return;
+    }
+    deplacerObjets({ ids: [chemin.at(-1)!], source: chemin.slice(0, -1), cible: chemin.slice(0, -2) });
+  }, [deplacerObjets, readOnly]);
   const ouvrirDeplacer = useCallback(() => {
     if (readOnly || !selectionRef.current.length) return;
     const d = { ids: [...selectionRef.current], source: [...cheminRef.current] };
@@ -4103,6 +4142,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             if (ev.genre === "clic") validerEditionRef.current();
             return;
           }
+          if (pointerAjustementRef.current(ev)) return;
+          if (pointerLoiRef.current(ev)) return;
           if (choisirDepartCalepinageRef.current(ev)) return;
           if (evenementCalageRef.current(ev)) return;
           if (choisirPointNuageRef.current(ev)) return;
@@ -4111,7 +4152,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           envoyer(ev);
         },
         // La capture a son propre clic de dessin ; elle ne change pas l'identité de l'outil choisi.
-        outilCamera: () => (!captureEscalierRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
+        outilCamera: () => (!captureEscalierRef.current && !captureAjustementRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
         loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
@@ -11908,6 +11949,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         else if (i.genre === "panne") texte = t("extensions.avis.panne");
         else if (i.genre === "demarrage") texte = i.erreur.genre === "import" ? t("extensions.avis.demarrage.import") : phrase(t("extensions.avis.demarrage", { detail: i.erreur.texte }));
         else if (i.nom === "operation_refusee") texte = t(readOnly ? "extensions.avis.lecture" : "extensions.avis.refusee", { commande });
+        // (1.15) Schéma paramétrique refusé (CG-7) : le motif nommé est montré tel quel.
+        else if (i.nom === "schema_refuse") texte = t("extensions.avis.schema", { motif: i.detail || i.nom });
         else texte = phrase(t("extensions.avis.erreur", { commande, detail: i.detail || i.nom }));
         poserAvisExtension(nom, `${texte} ${suite}`, "arret");
       });
@@ -12011,7 +12054,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (action === "regenerer-escalier" && p.fiche.id === "escaliers" && panneauId === "escaliers" && selectionRef.current.length === 1
       && lireEscalierNatifParOccurrence(histRef.current.present.modele, selectionRef.current[0]!))
       return traduireReponseEscalierPourCarte({ ok:false, erreur:"action_refusee", detail:"Utilisez la modification de l’escalier natif." }, LANGUE_INTERFACE);
-    if (action === ACTION_ESCALIER_DROIT_NATIF || action === ACTION_POSER_ETUDE_ESCALIER || action === ACTION_LIRE_ETUDE_ESCALIER || action === ACTION_MODIFIER_DROIT_NATIF) {
+    if (action === ACTION_ESCALIER_DROIT_NATIF || action === ACTION_POSER_ETUDE_ESCALIER || action === ACTION_LIRE_ETUDE_ESCALIER || action === ACTION_MODIFIER_DROIT_NATIF
+      || action === ACTION_FORME_NATIF || action === ACTION_EDITER_FORME_NATIF) {
       const ouvert = panneauExtensionRef.current;
       const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
       if (p.fiche.id !== "escaliers" || panneauId !== "escaliers" || !canal || ouvert?.extension !== p.fiche.id || ouvert.panneau !== panneauId) return Promise.resolve({ ok: false, erreur: "action_refusee", detail: "" });
@@ -12040,12 +12084,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       poseEscalierHoteEnCours.current = true;
       const cadreOrigine = racineRef.current?.querySelector<HTMLIFrameElement>("[data-planche-panneau-cadre]");
       const etude = action === ACTION_POSER_ETUDE_ESCALIER;
-      const edition = action === ACTION_MODIFIER_DROIT_NATIF;
-      return (edition ? modifierEscalierDroitDepuisCarte : etude ? poserEtudeEscalierDepuisCarte : poserEscalierDroitDepuisCarte)({
+      const formeNative = action === ACTION_FORME_NATIF || action === ACTION_EDITER_FORME_NATIF;
+      const edition = action === ACTION_MODIFIER_DROIT_NATIF || action === ACTION_EDITER_FORME_NATIF;
+      return (formeNative ? (o: Parameters<typeof poserOuModifierFormeNative>[0]) => poserOuModifierFormeNative(o, edition)
+        : edition ? modifierEscalierDroitDepuisCarte : etude ? poserEtudeEscalierDepuisCarte : poserEscalierDroitDepuisCarte)({
         paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE, selection: () => selectionRef.current,
         dialoguer: (demande, recapitulatifEscalier, apercuEscalier) => new Promise<ValeursSaisie | null>((resolve) => {
           const cle = ++cleExtensions.current;
-          const captureEscalier: SaisieOuverte["captureEscalier"] = etude || edition || recapitulatifEscalier ? undefined : {
+          const captureEscalier: SaisieOuverte["captureEscalier"] = etude || edition || formeNative || recapitulatifEscalier ? undefined : {
             choisir: (depart, arrivee) => new Promise((resolve) => {
               const avant = lire();
               const altitude = (id: string) => {
@@ -12081,7 +12127,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
         appliquerSiCourant: (attendu, modele, occurrence) => operer(
           edition ? t("planche.escalier.modifier") : etude ? (LANGUE_INTERFACE === "en" ? "Place a native stair study" : "Implanter une étude d’escalier native")
-            : (LANGUE_INTERFACE === "en" ? "Place a native straight stair" : "Implanter un escalier droit natif"),
+            : (LANGUE_INTERFACE === "en" ? (formeNative ? "Place a native stair" : "Place a native straight stair") : (formeNative ? "Implanter un escalier natif" : "Implanter un escalier droit natif")),
           () => {
             const courant = lire();
             return courant.planche === attendu.planche && courant.revision === attendu.revision && courant.modele === attendu.modele
@@ -12130,11 +12176,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!cible) return null;
     const correspond = (c: CibleBimEscalier | null) => c !== null && c.planche === cible.planche && c.occurrence === cible.occurrence
       && c.modele === cible.modele && c.revision === cible.revision;
-    const dialoguer = (titre: string, libelle: string) => new Promise<boolean>((resolve) => {
+    const dialoguer = (titre: string, libelle: string, contour?: readonly Vec3[]) => new Promise<boolean>((resolve) => {
       const cle = ++cleExtensions.current;
       const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande: {
         titre, champs: [{ genre: "case", id: "confirme", libelle, valeur: false }],
-      }, repondre: (v) => { setSaisiesExtensions((file) => retirerSaisie(file, cle)); resolve(v?.confirme === true); } };
+      }, ...(contour ? { apercuEscalier: { faces: [{exterieur:contour,trous:[]}], courant:()=>correspond(lire()) } } : {}),
+      repondre: (v) => { if(contour)vueRef.current?.poserApercuEscalier(null); setSaisiesExtensions((file) => retirerSaisie(file, cle)); resolve(v?.confirme === true); } };
       setSaisiesExtensions((file) => [...file, saisie]);
     });
     const preuveToujoursActive = async () => correspond(lire()) && await prouverCarteEscalierActive(p, lirePreuveEscaliersOfficiels) && correspond(lire());
@@ -12147,15 +12194,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           vueRef.current.cadrer(boite, margesVue(racineRef.current));
           return true;
         } } : {}),
-        demanderConfirmationPercement: async ({ dalle }) => await dialoguer("Confirmer le percement de la trémie",
-          `Percer la dalle d’arrivée (${dalle}).`) && await preuveToujoursActive(),
+        // F07.4 P2 : même réédition native que « Modifier » du panneau, pour l’objet et la révision de la carte.
+        modifierFormeNative: async (c) => correspond(lire()) && (await appelerPanneauExtension(p, "escaliers", panneauExtensionOuvert.titre,
+          ACTION_EDITER_FORME_NATIF, { occurrence: c.occurrence, revision: c.revision })).ok,
+        demanderConfirmationPercement: async ({ dalle, contour }) => await dialoguer("Confirmer le percement de la trémie",
+          `Percer la dalle d’arrivée (${dalle}).`, contour) && await preuveToujoursActive(),
         percerTremieNativement: (c, p0) => operer(t("planche.escalier.percer.operation"), (m) => {
           if (m !== c.modele || !correspond(lire()) || readOnlyRef.current) return null;
-          const valid = proposerTremieEscalierBim(m, c.occurrence);
+          const objet = lireEscalierNatifParOccurrence(m, c.occurrence);
+          // La proposition F07.4 vient du contrôleur natif ; identité du modèle vérifiée ci-dessus.
+          const valid = objet?.genre === "v2-etude" && objet.objet.version === 2 && objet.geometrie === "intacte" && objet.objet.id === p0.escalier
+            ? p0 : proposerTremieEscalierBim(m, c.occurrence);
           if (valid.etat !== "a-confirmer" || valid.dalle !== p0.dalle || valid.escalier !== p0.escalier) return null;
           const d = m.annotations?.dalles?.[valid.dalle];
           if (!d) return null;
-          const r = modifierDalle(m, d.id, { tremies: [...d.tremies, valid.contour] });
+          // La trémie est liée à l'escalier qui la demande (réédition, suppression) ; sans lien, rien n'est percé.
+          const r = percerTremieLiee(m, d.id, valid.contour, c.occurrence);
           return r.ok ? { modele: r.modele, selection: [c.occurrence] } : null;
         }),
         enregistrerFichierConfirme: async ({ nom, contenu }) => {
@@ -12292,12 +12346,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return definitionDynamique ? redessinerDynamique(m, definitionDynamique).erreurs : [];
   }, [definitionDynamique, cleGroupeDynamique, hist.present.modele]);
   const disponibiliteCommandeDynamique = (id: IdCommandeDynamique) => {
-    const d = id === "redessiner-composant" ? composantSelectionne() : null;
+    const d = id === "redessiner-composant" || (id === "ajuster-face-dynamique" && dansRef.current===undefined) ? composantSelectionne() : null;
     const groupe = id === "redessiner-composant" && d === null && groupeSelectionne() !== null;
     return disponibiliteDynamique(id, { dynamique: groupe || (d !== null && hist.present.modele.definitions[d]?.dynamique !== undefined), lecture: readOnly });
   };
   const executerDynamique = (id: IdCommandeDynamique) => {
     if (!disponibiliteCommandeDynamique(id).disponible) return;
+    if (id === "disperser-faces" || id === "varier-hasard" || id === "varier-loi") {
+      setModeVariation(id === "disperser-faces" ? "disperser" : id === "varier-loi" ? "loi" : "varier");
+      setPanneau("dynamique");
+      return;
+    }
+    setModeVariation(null);
+    if (id === "ajuster-face-dynamique") {
+      const source=selectionRef.current[0],m=histRef.current.present.modele;
+      if(!source||selectionRef.current.length!==1||dansRef.current!==undefined||!m.racine.occurrences[source]||m.racine.occurrences[source]?.verrouille)return;
+      setAjustement({modele:m,source,mode:"face",faces:[],erreur:null});
+      setPanneau("dynamique");
+      return;
+    }
     if (id === "composant-dynamique") {
       setPanneau("dynamique");
       return;
@@ -12316,8 +12383,63 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const choisirOptionDynamique = (nom: string, valeur: string) => {
     const d = composantSelectionne();
-    if (d) operer(t("planche.dynamique.options"), (m) => ({ modele: definirParametre(m, d, nom, valeur).modele }));
+    if (d) operer(t("planche.dynamique.options"), (m) => {
+      const r=definirParametre(m,d,nom,valeur);
+      const e=r.erreurs[0];
+      return {modele:r.modele,...(e?{message:t(`planche.dynamique.erreur.${e.cle}` as CleMessage,e.args)}:{})};
+    });
   };
+  const ajustementActif=!!ajustement&&!readOnly&&ajustement.modele===hist.present.modele&&panneau==="dynamique"
+    &&dans===undefined&&selectionRef.current.length===1&&selectionRef.current[0]===ajustement.source;
+  captureAjustementRef.current=ajustementActif;
+  const apercuAjuste=useMemo(()=>{
+    if(!ajustementActif||!ajustement)return null;
+    const [a,b]=ajustement.faces;if(!a)return null;
+    if(ajustement.mode==="face")return definirPoseDynamique(ajustement.modele,ajustement.source,{type:"face",face:a});
+    return b?definirPoseDynamique(ajustement.modele,ajustement.source,{type:"entre",premiere:a,seconde:b}):null;
+  },[ajustement,ajustementActif]);
+  useEffect(()=>{
+    if(ajustement&&!ajustementActif)setAjustement(null);
+  },[ajustement,ajustementActif]);
+  useEffect(()=>{
+    if(apercuAjuste?.ok){
+      vueRef.current?.majModele(apercuAjuste.modele);
+      return ()=>vueRef.current?.majModele(histRef.current.present.modele);
+    }
+  },[apercuAjuste]);
+  pointerAjustementRef.current=(ev)=>{
+    if(!ajustementActif||!ajustement)return false;
+    if(ev.genre==="echap"){setAjustement(null);return true;}
+    if(ev.genre!=="clic")return ev.genre==="appui"||ev.genre==="relache"||ev.genre==="glisser";
+    if(ajustement.faces.length>=(ajustement.mode==="face"?1:2))return true;
+    const selectionVisible=contexte();
+    const el=viser(ajustement.modele,ev.rayon,ev.tolerance,()=>false,selectionVisible.etatTravaux,selectionVisible.etage);
+    const occ=el?cibleDans(el,undefined):null;
+    if(!el||el.genre!=="face"||(occ?.genre==="occurrence"&&occ.id===ajustement.source)){
+      setAjustement({...ajustement,erreur:"face-invalide"});return true;
+    }
+    setAjustement({...ajustement,faces:[...ajustement.faces,{contour:el.exterieur}],erreur:null});
+    return true;
+  };
+  const poserAjustement=()=>{
+    if(!ajustementActif||!ajustement||histRef.current.present.modele!==ajustement.modele||!apercuAjuste?.ok)return;
+    poserHistorique(enregistrer(histRef.current,apercuAjuste.modele,t("planche.ajuster-dynamique.titre")));
+    setAjustement(null);rafraichir();
+  };
+  const definitionVueOption=!ajustementActif&&panneau==="dynamique"&&!readOnly?definitionDynamique:null;
+  const modeleVueOption=hist.present.modele;
+  const dynamiqueVueOption=definitionVueOption?modeleVueOption.definitions[definitionVueOption]?.dynamique:undefined;
+  const valeursVueOption=useMemo(()=>definitionVueOption&&dynamiqueVueOption
+    ?evaluerParametres(dynamiqueVueOption,contexteFormule(modeleVueOption,definitionVueOption)).valeurs:{},
+    [definitionVueOption,dynamiqueVueOption,modeleVueOption]);
+  const bornesVueOption=dynamiqueVueOption?.parametres.filter(p=>p.option?.plage&&typeof valeursVueOption[p.nom]==="number")??[];
+  const prevoirOptionVue=(nom:string,v:number|null)=>{
+    if(!definitionVueOption||histRef.current.present.modele!==modeleVueOption)return;
+    if(v===null){vueRef.current?.majModele(modeleVueOption);return;}
+    const r=definirParametre(modeleVueOption,definitionVueOption,nom,String(v));
+    vueRef.current?.majModele(r.erreurs.length?modeleVueOption:r.modele);
+  };
+  const erreurAjuste=ajustement?.erreur??(apercuAjuste&&!apercuAjuste.ok?apercuAjuste.raison:null);
   /** Lot L17 : pièce de profilé sélectionnée seule dans le contexte ouvert (bloc d'édition sous l'Info entité). */
   const pieceSelectionnee = (): string | null => {
     const sel = selectionRef.current;
@@ -12596,11 +12718,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       : diviserCourbeSelection();
     if (execute) noterRecenteRef.current(`commande:${id}`);
   };
-  const executerNavigateur = (id: IdCommandeNavigateur) => (id === "groupe-vide" ? creerGroupeVide() : id === "deplacer-vers" ? ouvrirDeplacer() : ouvrirRenommage());
+  /** F05.2 : chemin complet de l'objet seul sélectionné dans le contexte ouvert (null sinon). */
+  const cheminSelectionUnique = (): string[] | null => (selectionRef.current.length === 1 ? [...cheminRef.current, selectionRef.current[0]!] : null);
+  const executerNavigateur = (id: IdCommandeNavigateur) => {
+    if (id === "remonter-navigateur") {
+      const c = cheminSelectionUnique();
+      if (c) remonterLigneNavigateur(c);
+      return;
+    }
+    return id === "groupe-vide" ? creerGroupeVide() : id === "deplacer-vers" ? ouvrirDeplacer() : ouvrirRenommage();
+  };
   /** Commandes du Navigateur avec leur disponibilité : barre du Navigateur et « Outils ▾ ». */
   const commandesNavigateur = () =>
     COMMANDES_NAVIGATEUR.map((c) => {
-      const d = disponibiliteNavigateur(c.id, etatSelectionObjets());
+      const s = disponibiliteNavigateur(c.id, etatSelectionObjets());
+      const ch = c.id === "remonter-navigateur" && s.disponible ? cheminSelectionUnique() : null;
+      const d = ch ? disponibiliteRemonteeNavigateur(hist.present.modele, ch, readOnly) : s;
       return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerNavigateur(c.id) };
     });
   executerNavigateurRef.current = executerNavigateur;
@@ -12682,7 +12815,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setConstatsIfc(constats);
     if (id === "controler-ifc" || constats.some((c) => c.niveau === "bloquant")) return;
     const maintenant = new Date();
-    const x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc });
+    let x: ReturnType<typeof exporterIfcStructure>;
+    try {
+      x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc });
+    } catch (erreur) {
+      const doublon = erreur instanceof Error && /^GlobalId IFC dupliqué : ([0-9A-Za-z_$]{22})$/.exec(erreur.message);
+      if (!doublon) throw erreur;
+      setNoteIfc(null);
+      return setErreurIfc(t("planche.ifc.erreur.globalid-duplique", { globalId: doublon[1]! }));
+    }
     const donnees = formatIfc === "ifczip" ? await ifczip(x, maintenant) : x.contenu;
     // Relu avant tout téléchargement : étages, objets, triangles, GlobalId et géoréférencement comparés.
     const r = relireIfcStructure(x, schemaIfc, typeof donnees === "string" ? donnees : await deplierSiZip(donnees));
@@ -15264,6 +15405,57 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
     setSurbrillanceAgent(r.ok?{base,lignes:lignesPropositionAgent(base,r.modele,r.bilan,cible)}:null);
   },[]);
+  pointerLoiRef.current = (ev) => {
+    const cible = ciblePointageLoiRef.current;
+    if (!cible || panneau !== "dynamique" || modeVariation !== "loi" || readOnly) return false;
+    if (ev.genre !== "clic") return ev.genre === "appui" || ev.genre === "relache" || ev.genre === "glisser";
+    const M = dansRef.current ? matriceChemin(histRef.current.present.modele, cheminRef.current) ?? IDENTITE : IDENTITE;
+    const I = inverserMatrice(M);
+    if (!I) return true;
+    const o = appliquerMatrice(I, ev.rayon.origine);
+    const d = sub(appliquerMatrice(I, ajouterV(ev.rayon.origine, ev.rayon.direction)), o);
+    const { origine, normale } = cible.plan;
+    const prod = (a: Vec3, b: Vec3) => a.x*b.x + a.y*b.y + a.z*b.z;
+    const denom = prod(d, normale);
+    if (Math.abs(denom) < 1e-10) return true;
+    const k = prod(sub(origine, o), normale) / denom;
+    if (k >= 0 && Number.isFinite(k)) cible.recevoir(ajouterV(o, echelleV(d, k)));
+    return true;
+  };
+  const [brouillonSchema,setBrouillonSchema]=useState<SchemaParametrique|null>(null);
+  const [calculSchema,setCalculSchema]=useState(false);
+  const [raisonSchema,setRaisonSchema]=useState<Extract<IssueSchema,{ok:false}>["raison"]|null>(null);
+  const [resultatSchema,setResultatSchema]=useState<{base:Modele;produit:Modele;schema:SchemaParametrique;selection:string}|null>(null);
+  const selectionSchema=JSON.stringify(vue.selection??selectionRef.current);
+  useEffect(()=>{
+    setResultatSchema(null);setRaisonSchema(null);setCalculSchema(false);
+    if(panneau!=="scripts"||!brouillonSchema||dans)return;
+    let actif=true;
+    let arreter:(()=>void)|undefined;
+    const base=hist.present.modele;
+    const selection=[...selectionRef.current];
+    setCalculSchema(true);
+    const timer=window.setTimeout(()=>{
+      const l=lancerSchemaParametrique(base,brouillonSchema,{courant:()=>histRef.current.present.modele,selection});
+      arreter=l.arreter;
+      void l.issue.then(r=>{
+        if(!actif)return;
+        setCalculSchema(false);
+        if(!r.ok){setRaisonSchema(r.raison);return;}
+        if(JSON.stringify(selectionRef.current)!==selectionSchema){setRaisonSchema("perime");return;}
+        setResultatSchema({base,produit:r.modele,schema:brouillonSchema,selection:selectionSchema});
+      });
+    },120);
+    return ()=>{actif=false;window.clearTimeout(timer);arreter?.();};
+  },[panneau,brouillonSchema,hist.present.modele,selectionSchema,dans]);
+  const lignesSchema=useMemo(()=>panneau==="scripts"&&resultatSchema&&resultatSchema.base===hist.present.modele?
+    lignesApercuSchema(resultatSchema.produit,resultatSchema.schema.id):null,[panneau,resultatSchema,hist.present.modele]);
+  const poserSchema=(schema:SchemaParametrique)=>{
+    const r=resultatSchema;
+    if(readOnly||dans||!r||r.schema!==schema||r.base!==histRef.current.present.modele||r.selection!==JSON.stringify(selectionRef.current))return false;
+    appliquer({etat:null,modele:r.produit,selection:[]},t("planche.schemas.operation"));
+    return true;
+  };
   // Aperçu dans la vue : nouvelles arêtes en bleu, refus en rouge (repère du contexte ouvert).
   useEffect(() => {
     const v = vueRef.current;
@@ -15288,6 +15480,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         } catch { /* L’export affichera son motif si un patron a été endommagé. */ }
       }
     }
+    if(ajustementActif&&ajustement){
+      const lignes=ajustement.faces.filter(f=>f.contour.length).map(f=>[...f.contour,f.contour[0]!]);
+      return v.poserApercuConge(lignes.length?(erreurAjuste?{bleu:[],rouge:lignes}:{bleu:lignes,rouge:[]}):null);
+    }
+    if (panneau === "dynamique" && modeVariation) {
+      const m = hist.present.modele;
+      const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
+      const bleu: Vec3[][] = modeVariation === "loi" ? lignesLoi.map((l) => l.map((p) => appliquerMatrice(M, p))) : [], rouge: Vec3[][] = [];
+      const marques = modeVariation === "loi" ? pointsLoi.map((position) => ({ position, retiree: true })) : marquesVariation;
+      for (const { position: p, retiree } of marques) {
+        const r = 0.08;
+        const q = (x: number, y: number, z: number) => appliquerMatrice(M, v3(p.x + x, p.y + y, p.z + z));
+        (retiree ? rouge : bleu).push([q(-r,0,0),q(r,0,0)], [q(0,-r,0),q(0,r,0)], [q(0,0,-r),q(0,0,r)]);
+      }
+      const image = modeVariation === "loi" && imageLoi ? { canvas: imageLoi.canvas, coins: imageLoi.coins.map((p) => appliquerMatrice(M, p)) } : undefined;
+      return v.poserApercuConge(bleu.length || rouge.length || image ? { bleu, rouge, ...(image ? { image } : {}) } : null);
+    }
+    if(panneau==="scripts")return v.poserApercuConge(lignesSchema?{bleu:lignesSchema,rouge:[]}:null);
     if (panneau !== "conge" || modeConge === "aucun") return v.poserApercuConge(null);
     const m = hist.present.modele;
     const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
@@ -15312,7 +15522,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
     }
     v.poserApercuConge({ bleu, rouge });
-  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin, surbrillanceAgent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin, surbrillanceAgent, ajustementActif, ajustement, erreurAjuste, modeVariation, marquesVariation, lignesLoi, pointsLoi, imageLoi, hist.present.modele, lignesSchema]); // eslint-disable-line react-hooks/exhaustive-deps
   const executerConge = () => {
     if (panneau === "conge") return setPanneau(null);
     setPanneau("conge");
@@ -18193,6 +18403,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       <BoutonAgents picto={COMMANDES_AGENTS[0]!.picto} ouvert={panneau === "agents"} onBasculer={() => setPanneau(panneau === "agents" ? null : "agents")} />
       {panneau === "agents" && (
         <PanneauAgents key={indexPlanches.courante} plancheId={indexPlanches.courante} nomPlanche={nomCourant}
+          lectureAssistant={readOnly || sessionUi !== null || dans !== undefined || etatSauvegarde !== "enregistre"}
           versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null}
           incarnationVue={etatServeur.genre==="enregistre"?etatServeur.incarnation??null:null} lireVue={lireVuePourAgent}
           propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent,reconcilier:reconcilierPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
@@ -20128,11 +20339,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 executer={executerScripts}
                 disponibilite={disponibiliteCommandeScripts}
                 onArreter={() => executionScript.current?.arreter()}
+                schemas={{schemas:hist.present.modele.annotations?.schemasParametriques??{},lecture:readOnly||!!dans,
+                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema}}
                 prise={{ active: priseGestes !== null, disponible: !readOnly && !scriptEnCours, note: notePrise, basculer: basculerPrise }}
                 macros={{ choisir: changerMacro, lancer: lancerMacro, disponible: disponibiliteMacroLocale }}
               />
             )}
-            {panneau === "dynamique" && (
+            {panneau === "dynamique" && modeVariation && <PanneauVariation
+              key={modeVariation} mode={modeVariation} modele={hist.present.modele} dans={dans} ids={selectionRef.current}
+              cleContexte={JSON.stringify(chemin)} lecture={readOnly} afficher={setMarquesVariation}
+              retour={() => setModeVariation(null)}
+              rubriqueLoi={modeVariation === "loi" && <RubriqueVariationLoi
+                modele={hist.present.modele} ids={selectionRef.current} dans={dans} contexteAvant={JSON.stringify(chemin)} lecture={readOnly}
+                retour={() => setModeVariation(null)} montrer={montrerLoi} pointer={demanderPointageLoi}
+                appliquer={(a) => operer(t("planche.varier.loi"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
+              />}
+              appliquerResultat={(a) => operer(t(modeVariation === "disperser" ? "planche.varier.disperser" : "planche.varier.varier"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
+            />}
+            {panneau === "dynamique" && !modeVariation && (
               <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: SEPARATEUR_DECIMAL }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
             )}
             {panneau === "echange-import" && <PanneauImportEchange rapport={rapportImport?.rapport ?? null} arbre={rapportImport?.arbre ?? []} objet={objetIfcChoisi} separateur={SEPARATEUR_DECIMAL} archive={archiveImport} />}
@@ -20749,6 +20973,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 modele={hist.present.modele}
                 selection={vue.selection ?? selectionRef.current}
                 dans={dans}
+                cheminContexte={chemin}
+                isolement={isolement}
                 lecture={readOnly}
                 onSelectionner={(id, d, ch) => {
                   if (d !== dansRef.current || (ch ?? []).join("/") !== cheminRef.current.join("/")) poserDans(d, ch);
@@ -20760,8 +20986,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   setSelection([]);
                   rafraichir();
                 }}
-                onCibler={(id) => {
-                  const b = boiteOccurrence(histRef.current.present.modele, id);
+                onCibler={(id, ch) => {
+                  const b = boiteOccurrence(histRef.current.present.modele, id, ch);
                   if (b) vueRef.current?.cadrer(b, margesVue(racineRef.current));
                 }}
                 onMasquer={(id, d, masquee) => operer(t(masquee ? "planche.menu.masquer" : "planche.menu.afficher"), (m) => ({ modele: masquerEntites(m, [id], d !== undefined ? { dans: d } : {}, masquee).modele }))}
@@ -20771,6 +20997,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onRenommer={(id, d, nom) => operer(t("planche.menu.renommer"), (m) => ({ modele: renommerOccurrence(m, id, nom, d !== undefined ? { dans: d } : {}).modele }))}
                 onFinRenommage={() => setRenommage(null)}
                 onDeplacer={(id, source, cible) => deplacerObjets({ ids: [id], source, cible })}
+                onDemarrerRenommage={(ch) => setRenommage(ch)}
+                onRemonter={remonterLigneNavigateur}
+                onIsoler={isolerLigneNavigateur}
               />
             )}
           </div>
@@ -20830,6 +21059,33 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {depliage && depliageCourant && <DialogueDeplier cible={depliage.cible} depart={departDepliage}
         apercu={developpement?.ok ? developpement.apercu : null} refus={developpement && !developpement.ok ? developpement.raison : null}
         choisir={setDepartDepliage} poser={poserDepliage} fermer={fermerDepliage} />}
+      {ajustementActif&&ajustement&&<section role="dialog" aria-label={t("planche.ajuster-dynamique.titre")}
+        className="planche-controle" data-planche-ajuster-dynamique style={{position:"absolute",left:"1rem",bottom:"4rem",zIndex:8,padding:".75rem",background:"var(--couleur-fond, Canvas)",border:"1px solid currentColor",borderRadius:8,maxWidth:"min(23rem, calc(100% - 2rem))"}}>
+        <h3>{t("planche.ajuster-dynamique.titre")}</h3>
+        <label>{t("planche.ajuster-dynamique.mode")}{" "}<select data-ajustement-mode value={ajustement.mode} onChange={e=>setAjustement({...ajustement,mode:e.currentTarget.value==="entre"?"entre":"face",faces:[],erreur:null})}>
+          <option value="face">{t("planche.ajuster-dynamique.face")}</option><option value="entre">{t("planche.ajuster-dynamique.entre")}</option>
+        </select></label>
+        <p>{t(ajustement.mode==="entre"&&ajustement.faces.length===1?"planche.ajuster-dynamique.seconde":"planche.ajuster-dynamique.choisir")}</p>
+        {apercuAjuste?.ok&&<output data-ajustement-largeur={apercuAjuste.largeur}>
+          {formaterLongueurUnite(apercuAjuste.largeur,uniteProjet,SEPARATEUR_DECIMAL)}
+          {apercuAjuste.hauteur!==undefined?` × ${formaterLongueurUnite(apercuAjuste.hauteur,uniteProjet,SEPARATEUR_DECIMAL)}`:""}
+        </output>}
+        {erreurAjuste&&<p role="alert" data-ajustement-refus>{t(`planche.ajuster-dynamique.err.${erreurAjuste}`)}
+          {apercuAjuste&&!apercuAjuste.ok&&apercuAjuste.erreurs?.[0]?` ${t(`planche.dynamique.erreur.${apercuAjuste.erreurs[0].cle}` as CleMessage,apercuAjuste.erreurs[0].args)}`:""}
+        </p>}
+        <button type="button" data-ajustement-valider disabled={!apercuAjuste?.ok} onClick={poserAjustement}>{t("planche.ajuster-dynamique.poser")}</button>{" "}
+        <button type="button" data-ajustement-reprendre onClick={()=>setAjustement({...ajustement,faces:[],erreur:null})}>{t("planche.ajuster-dynamique.reprendre")}</button>{" "}
+        <button type="button" data-ajustement-annuler onClick={()=>setAjustement(null)}>{t("planche.ajuster-dynamique.annuler")}</button>
+      </section>}
+      {definitionVueOption&&bornesVueOption.length>0&&<section data-planche-dynamique-curseurs-vue className="planche-controle"
+        aria-label={t("planche.ajuster-dynamique.regler-vue")}
+        style={{position:"absolute",left:"1rem",bottom:"4rem",zIndex:7,padding:".5rem",background:"var(--couleur-fond, Canvas)",border:"1px solid currentColor",borderRadius:8,maxHeight:"12rem",overflowY:"auto"}}>
+        {bornesVueOption.map(p=><label key={`${definitionVueOption}/${p.nom}`}>{p.option!.libelle||p.nom}{" "}
+          <CurseurDynamique nom={p.nom} valeur={valeursVueOption[p.nom] as number} plage={p.option!.plage!} lecture={false}
+            prevoir={v=>prevoirOptionVue(p.nom,v)} valider={v=>choisirOptionDynamique(p.nom,String(v))}
+            afficher={v=>String(v).replace(".",SEPARATEUR_DECIMAL)}/>
+        </label>)}
+      </section>}
       {exportGabarit && hist.present.modele.definitions[exportGabarit.definition] && <DialogueExporterGabarit modele={hist.present.modele} definition={exportGabarit.definition} chemin={exportGabarit.chemin} nom={exportGabarit.nom} separateur={SEPARATEUR_DECIMAL} onExporter={exporterGabarit} onAnnuler={() => setExportGabarit(null)} />}
       {dialogueDeplacer && (
         <DialogueDeplacer

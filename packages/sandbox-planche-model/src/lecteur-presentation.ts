@@ -5,6 +5,7 @@
  * courant, la coupe d'un passage d'étage, les chiffres de la page d'arrivée, la navigation au clavier et la version
  * (complète ou allégée) à charger.
  */
+import { destinationC2 } from "./navigation-c2.js";
 import { FORMAT_SCENE_PRESENTATION, type EtiquetteScene, type PlanScene } from "./scene-presentation.js";
 import { type PlanDeVol, cameraALaProgression, instantsDesStations, planALaProgression, progressionVoisine } from "./plan-de-vol.js";
 import type { Vec3 } from "./vecteur.js";
@@ -65,12 +66,7 @@ export function progressionDuPlan(s: SceneLecteur, i: number): number {
  * bas, Page bas et Espace = plan suivant ; flèches gauche / haut, Page haut = précédent ; Début = 0 ; Fin = 1.
  */
 export function toucheLecteur(s: SceneLecteur, t: number, cle: string): number | null {
-  if (cle === "Home") return 0;
-  if (cle === "End") return 1;
-  if (s.plans.length === 0) return null;
-  if (cle === "ArrowRight" || cle === "ArrowDown" || cle === "PageDown" || cle === " ") return progressionVoisine(s.vol, t, 1);
-  if (cle === "ArrowLeft" || cle === "ArrowUp" || cle === "PageUp") return progressionVoisine(s.vol, t, -1);
-  return null;
+  return destinationC2(cle, 0, 1, (sens) => s.plans.length === 0 ? null : progressionVoisine(s.vol, t, sens));
 }
 
 /** Molette ou doigt : déplacement de la visée (pixels → progression), borné à [0, 1]. */

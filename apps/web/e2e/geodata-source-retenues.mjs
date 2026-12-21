@@ -108,7 +108,9 @@ try {
     assert.doesNotMatch(meta, /Dénominateur/, "L’effectif n’a pas de dénominateur déclaré");
     const graphique = diagramme.locator('[data-gd-graphique="barres-horizontales"]');
     assert.ok((await graphique.locator("title").allTextContents()).some((t) => /:\s*0(?:[,.]0+)?$/.test(t)), "Le zéro publié est représenté");
-    assert.ok((await graphique.locator(".gd-txt-nd").allTextContents()).includes("n. d."), "L’absence reste distincte du zéro");
+    // L12a-R : l'absence porte le libellé motivé « Non évaluée » (plus « n. d. »), jamais zéro.
+    const absences = await graphique.locator(".gd-txt-nd").allTextContents();
+    assert.ok(absences.includes("Non évaluée") && !absences.includes("n. d."), "L’absence reste distincte du zéro, libellée « Non évaluée »");
     await page.screenshot({ path: join(OUT, "source-retenues-diagramme.png") });
   }
   // Cas amorcé : la version retenue est publiée et rendable, la Carte doit être exercée (pas de réussite annoncée sans elle).
