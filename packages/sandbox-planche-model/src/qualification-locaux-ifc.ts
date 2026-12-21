@@ -80,11 +80,16 @@ function lireEspaces(contenu: string) {
   const proprietes = new Map<number, EntiteIfcStep[]>();
   const projets: EntiteIfcStep[] = [];
   let lireAgregationEtage: ReturnType<typeof creerLecteurQualificationIfc>["lireAgregationEtage"] | undefined;
+  const exclus = fichier.ambiguites?.espacesExclus;
+  const presents = new Set<string>();
   let nombre = 0;
   for (const e of entites.values()) {
     const id = candidatGlobalIdStep(e);
     if (id !== null) parGuid.set(id, parGuid.has(id) ? null : e);
-    if (e.type === "IFCSPACE") nombre++;
+    if (e.type === "IFCSPACE") {
+      nombre++;
+      if (id !== null) presents.add(id);
+    }
     if (e.type === "IFCPROJECT") projets.push(e);
     if (e.type === "IFCRELDEFINESBYPROPERTIES") {
       const groupe = entites.get(refDe(e.args[5]) ?? -1);
@@ -121,10 +126,21 @@ function lireEspaces(contenu: string) {
     return triplet(origine, "IFCCARTESIANPOINT", 0, 0, 0) && ((z === null && x === null)
       || (triplet(z, "IFCDIRECTION", 0, 0, 1) && triplet(x, "IFCDIRECTION", 1, 0, 0)));
   }
-  function etage(e: EntiteIfcStep, guid: string) {
+  // Un GUID ambigu d’une autre classe ne justifie pas l’absence d’un espace.
+  function exhaustif(attendus: ReadonlySet<string>) {
+    if (presents.size !== nombre) return false;
+    const observes = new Set(presents);
+    for (const guid of exclus ?? []) observes.add(guid);
+    return observes.size === attendus.size && [...attendus].every(guid => observes.has(guid));
+  }
+  function etage(e: EntiteIfcStep, guid: string, motifs?: string[]) {
     lireAgregationEtage ??= creerLecteurQualificationIfc(contenu, lireIfcStructure).lireAgregationEtage;
     const lien = lireAgregationEtage({ referenceStep: e.id });
-    if (!lien.ok || !lien.placement.ok || lien.etage.globalId !== guid) return undefined;
+    if (!lien.ok) {
+      if (lien.motif === "definition-step-dupliquee") motifs?.push(lien.motif);
+      return undefined;
+    }
+    if (!lien.placement.ok || lien.etage.globalId !== guid) return undefined;
     const parent = entites.get(lien.etage.referenceStep);
     if (!parent) return undefined;
     const placement = entites.get(refDe(e.args[5]) ?? -1);
@@ -141,7 +157,7 @@ function lireEspaces(contenu: string) {
     if (quantite) return prop?.type === "IFCQUANTITYAREA" && prop.args[2] === null ? prop.args[3] : undefined;
     return prop?.type === "IFCPROPERTYSINGLEVALUE" && prop.args[3] === null ? prop.args[2] : undefined;
   }
-  return { schema, metrique, nombre, espace, etage, champ };
+  return { schema, metrique, nombre, exclus, exhaustif, espace, etage, champ };
 }
 
 // L'écrivain Planche extrude les produits mais n'écrit ni géométrie ni quantité pour les locaux.
@@ -171,7 +187,7 @@ function relirePlanche({ modele, version, emission }: EtatLocauxIfc) {
     // Même tolérance que mesurerLocal. Plusieurs niveaux candidats rendent le lien ambigu.
     const z = mesure.altitude;
     const candidat = z === null ? undefined : unique(niveaux.filter(n => Math.abs(n.altitude - z) <= 1e-3));
-    const etage = candidat && espace && step.etage(espace, guidIfc(`niveau|${candidat.id}`));
+    const etage = candidat && espace && step.etage(espace, guidIfc(`niveau|${candidat.id}`), motifs);
     const niveauId = candidat && etage && nombreDe(etage.args[9]) === coordonneeIfcPlanche(candidat.altitude)
       ? candidat.id : null;
     if (niveauId === null) motifs.push("niveau-non-resolu");
@@ -208,15 +224,17 @@ function relireSource(source: SourceLocauxIfc, modele: Modele, aucunLocal: boole
   const ids = new Set(source.espaces.map(e => e.id));
   const guids = new Set(source.espaces.map(e => e.globalId));
   if (!source.piece.trim() || !source.version.trim() || !step?.metrique || step.schema !== "IFC4X3_ADD2"
-    || step.nombre !== source.espaces.length || ids.size !== step.nombre || guids.size !== step.nombre) return null;
+    || ids.size !== source.espaces.length || guids.size !== source.espaces.length || !step.exhaustif(guids)) return null;
   if (!importConcordant(source.contenu, modele, source)) return null;
   const espaces = source.espaces.map(s => {
     const motifs = [aucunLocal ? "local-non-importe" : "lien-local-non-atteste",
       "numero-non-atteste", "hauteur-non-declaree", "hauteur-non-mesuree"];
-    const e = step.espace(s.globalId);
+    const exclu = step.exclus?.has(s.globalId);
+    if (exclu) motifs.push("definition-step-dupliquee");
+    const e = exclu ? undefined : step.espace(s.globalId);
     const declaree = e ? nombreDe(step.champ(e, "Fadi_Piece", "AireDeclaree")) : null;
     const aire = e ? nombreDe(step.champ(e, "Qto_SpaceBaseQuantities", "NetFloorArea", true)) : null;
-    const concordant = e && step.etage(e, s.niveauGlobalId)
+    const concordant = e && step.etage(e, s.niveauGlobalId, motifs)
       && texteDe(step.champ(e, "Fadi_Identite", "Identifiant")) === s.id
       && texteDe(e.args[2]) === (s.code ?? s.nom) && texteDe(e.args[7]) === s.nom
       && texteDe(e.args[4]) === (s.classe === "espace" ? "Espace déclaré" : null)
@@ -274,5 +292,6 @@ export function qualifierLocauxIfc(demande: EtatLocauxIfc & {
   if (!memeSource || (demande.source && !source) || source?.espaces.some(e => e.motifs.includes("source-ifc-non-concordante"))) {
     motifs.push("source-ifc-non-concordante");
   }
+  if (source?.espaces.some(e => e.motifs.includes("definition-step-dupliquee"))) motifs.push("definition-step-dupliquee");
   return { schema, version, motifs, locaux, source, acceptationP118: "NE" as const };
 }
