@@ -693,6 +693,7 @@ const commandes: EntreeSandbox[] = [
   // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
   // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
+  c("controle-fluides", "reseau", "report-search", "Ctrl+Maj+Espace, Maj+B, Maj+3", "outils", true),
   c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (F22) sous Échanges (Maj+I) : G met à plat, Maj+G exporte le gabarit (SVG, DXF), D déplie le volume.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),

@@ -959,6 +959,7 @@ import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
+import { ControleFluides, NomenclatureFluides } from "./controle-fluides";
 import { ID_CONDUIT, suivreConduits, apercuConduit, appliquerCommandeFluide, fluidesDuModele, dessinConduit, type EtatConduit } from "@parcours/sandbox-planche-model";
 import { PanneauFluides } from "./panneau-fluides";
 import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type SolaireVue, type TrameVue } from "./panneau-reseaux";
@@ -2409,6 +2410,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         );
       }
       if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
+      if (id === ID_CONDUIT) ouvrirControle(0);
       if (id === ID_CONDUIT && outilRef.current === id) {
         setPanneau("reseaux-electriques");
         setReseauOnglet("fluides");
@@ -13287,6 +13289,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [outilId, etatConduit?.element, etatConduit?.arrivee]);
   const [reseauChoisi, setReseauChoisi] = useState<string | null>(null);
   const [reseauErreur, setReseauErreur] = useState<string | null>(null);
+  const [demandeControle, ouvrirControle] = useState(0);
+  const controleActif = panneau === "reseaux-electriques" && reseauOnglet === "fluides" && demandeControle > 0;
+  useEffect(() => {
+    if (!controleActif) ouvrirControle(0);
+  }, [controleActif]);
+  const executerControleFluides = () => {
+    setPanneau("reseaux-electriques");
+    setReseauOnglet("fluides");
+    setReseauMode(null);
+    setReseauErreur(null);
+    ouvrirControle(n => n + 1);
+  };
   const executerReseaux = () => {
     if (panneau === "reseaux-electriques") return setPanneau(null);
     setPanneau("reseaux-electriques");
@@ -13711,6 +13725,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   /** Entrée du registre dont l'en-tête du panneau montre le raccourci (mode pose du panneau Réseaux : l'outil ou la trame). */
   const entreePanneauTete = (p: string) =>
+    p === "reseaux-electriques" && controleActif ? entreeSandbox("commande", "controle-fluides") :
     p === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? entreeSandbox("outil", ID_CONDUIT) :
     p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "solaire" ? entreeSandbox("outil", ID_PANNEAUX_SOLAIRES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
   // --- Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032) -------------------------------------------------
@@ -16191,7 +16206,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     else if (c.famille === "fabrication") executerFabrication(c.id as IdCommandeFabrication);
     else if (c.famille === "session") executerSession();
     else if (c.famille === "matiere") executerMatiere(c.id as IdCommandeMatiere);
-    else if (c.famille === "reseau") (c.id === "trame-luminaires" ? executerTrame() : executerReseaux());
+    else if (c.famille === "reseau") (c.id === "controle-fluides" ? executerControleFluides() : c.id === "trame-luminaires" ? executerTrame() : executerReseaux());
     else if (c.famille === "agent" && (c.id === "agents" || c.id === "propositions" || c.id === "blender")) {
       setPanneau(panneauRef.current === c.id ? null : c.id);
     }
@@ -16371,7 +16386,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
         ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette" || c.id === "calepiner" || c.id === "caler-texture" || c.id === "matiere-parametrique" || c.id === "decliner-coloris") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
-        ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => (c.id === "trame-luminaires" ? executerTrame() : executerReseaux()) })),
+        ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => (c.id === "controle-fluides" ? executerControleFluides() : c.id === "trame-luminaires" ? executerTrame() : executerReseaux()) })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === c.id ? null : c.id) })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
         ...COMMANDES_RESERVATION.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: motifReservation(), executer: () => reserverRef.current() })),
@@ -18023,8 +18038,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
             <h3>
-              {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={panneau === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? entreeSandbox("outil",ID_CONDUIT)!.pictogramme : pictoPanneau(panneau)} />}
-              {panneau === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? t("planche.fluides.titre") : panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
+              {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={controleActif ? entreeSandbox("commande", "controle-fluides")!.pictogramme : panneau === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? entreeSandbox("outil",ID_CONDUIT)!.pictogramme : pictoPanneau(panneau)} />}
+              {controleActif ? t("planche.fluides.controle.commande") :
+                panneau === "reseaux-electriques" && reseauOnglet === "nomenclature" && hist.present.modele.annotations?.fluides?.conduits.length ? t("planche.reseaux.onglet.nomenclature") :
+                panneau === "reseaux-electriques" && etatConduit && reseauOnglet === "fluides" ? t("planche.fluides.titre") : panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
@@ -18200,6 +18217,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 lignes={bilanCircuits(hist.present.modele)}
                 appareils={Object.values(hist.present.modele.annotations?.appareils ?? {})}
                 onglet={reseauOnglet}
+                controleFluides={<ControleFluides modele={hist.present.modele} demande={demandeControle}
+                  cadrer={points => {
+                    const v = vueRef.current;
+                    if (!v || !points.length) return;
+                    // Les points sans cote gardent le plan de la caméra, sans écrire de Z.
+                    const plan = v.etatCamera().cible.z;
+                    const min = { x: Infinity, y: Infinity, z: Infinity };
+                    const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+                    for (const p of points) {
+                      min.x = Math.min(min.x, p.x); min.y = Math.min(min.y, p.y); min.z = Math.min(min.z, p.z ?? plan);
+                      max.x = Math.max(max.x, p.x); max.y = Math.max(max.y, p.y); max.z = Math.max(max.z, p.z ?? plan);
+                    }
+                    v.cadrer({ min, max }, margesVue(racineRef.current));
+                  }} />}
+                nomenclatureFluides={hist.present.modele.annotations?.fluides?.conduits.length
+                  ? <NomenclatureFluides f={hist.present.modele.annotations.fluides} /> : null}
                 fluides={<PanneauFluides f={fluidesDuModele(hist.present.modele)} e={etatConduit}
                   ap={etatConduit ? apercuConduit(etatConduit, contexte()) : null} lecture={readOnly}
                   activer={() => choisirOutil(ID_CONDUIT)}
@@ -18243,7 +18276,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 nomenclature={reseauOnglet === "nomenclature" ? { appareils: nomenclatureAppareils(hist.present.modele), cables: nomenclatureCables(hist.present.modele) } : { appareils: [], cables: [] }}
                 onExporterNomenclature={() => {
                   telechargerFichier(new Blob([csvNomenclatureElectrique(hist.present.modele)], { type: "text/csv;charset=utf-8" }), "nomenclature-electrique.csv");
-                  setMessage(t("planche.reseaux.nomenclature.exporte"));
+                  setMessage(t(hist.present.modele.annotations?.fluides?.conduits.length ? "planche.fluides.controle.exporte" : "planche.reseaux.nomenclature.exporte"));
                 }}
               />
             )}
