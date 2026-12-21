@@ -67,13 +67,14 @@ describe("Échanges exacts des escaliers natifs d’étude", () => {
     expect(lireDocumentEscalierEtude(" ".repeat(20_000))).toBeNull();
   });
 
-  it.each(types)("constate que l’export natif $type actuel n’identifie pas la représentation comme IfcStair", (p) => {
+  it.each(types)("l’export général écrit l’escalier natif $type en IfcStair d’un seul tenant, sans volées (G2 P2)", (p) => {
     const r = fixture(p).poser(1,2,0);
     const bim = rubriqueBim(r.modele, r.occurrence)!;
     const x = exporterIfcStructure(r.modele, { schema: "IFC4", nom: "Etude", maintenant: new Date(0), georef: false, reference: null });
     const o = lireIfcStructure(x.contenu).objets[0]!;
-    expect(bim).toMatchObject({ classe: "IfcBuildingElementProxy", origine: "generique" });
-    expect(o).toMatchObject({ classe: "IfcBuildingElementProxy", globalId: bim.globalId });
+    expect(bim).toMatchObject({ classe: "IfcStair", origine: "escalier" });
+    expect(o).toMatchObject({ classe: "IfcStair", globalId: bim.globalId });
+    expect(lireIfcStructure(x.contenu).objets.filter((v) => v.classe === "IfcStairFlight")).toHaveLength(0);
     expect(o.triangles.length).toBeGreaterThan(0);
   });
 });

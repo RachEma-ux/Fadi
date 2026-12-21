@@ -25,7 +25,8 @@ it("F07.4 : la carte officielle n'engage la forme qu'avec la preuve et le même 
     return { confirme:true };
   };
   const o={paquet:p,canalOfficiel,langue:"fr",donnees:{conception:{type:"l",depart:a.id,arrivee:b.id,largeur:"1",nombre:"16",
-    giron:"0,24",epaisseurMarche:"0,12",implantationX:"2",implantationY:"4",sens:"gauche"}},
+    giron:"0,24",epaisseurMarche:"0,12",implantationX:"2",implantationY:"4",sens:"gauche",
+    materiau:"beton",exposition:"interieur",implantationAngle:"0"}},
     lire:()=>({planche,revision,canalActif:canalOfficiel,modele,lectureSeule:false,racine:true}), selection:()=>[],
     lirePreuve:async()=>preuve, dialoguer,
     appliquerSiCourant:(_e:unknown,m:Modele)=>{prises=[...prises,m];return true;},
@@ -36,6 +37,16 @@ it("F07.4 : la carte officielle n'engage la forme qu'avec la preuve et le même 
   await expect(poserOuModifierFormeNative(o,false)).resolves.toMatchObject({ok:false});
   expect(prises).toHaveLength(0);
   changer=false;
+  // Matière, exposition et orientation laissées vides : jamais complétées (« autre », « intérieur », 0 rad), pose refusée.
+  const conception=o.donnees.conception as Record<string,string>;
+  for(const [vide,motif] of [["materiau",/Famille de matière non évaluée/],["exposition",/Exposition non évaluée/],["implantationAngle",/Orientation de pose non évaluée/]] as const){
+    const sans={...o,donnees:{conception:{...conception,[vide]:""}}};
+    const r=await poserOuModifierFormeNative(sans,false);
+    expect(r).toMatchObject({ok:false,erreur:"pose_native_indisponible"});
+    expect((r as {detail:string}).detail).toMatch(motif);
+    expect(prises).toHaveLength(0);
+  }
+  // Un zéro explicite d'orientation (« 0 ») est une saisie : la pose ci-dessous est acceptée.
   await expect(poserOuModifierFormeNative(o,false)).resolves.toMatchObject({ok:true});
   expect(prises).toHaveLength(1);
   expect(Object.values(prises[0]!.annotations!.escaliersV2!)[0]).toMatchObject({version:2,parametres:{type:"l"}});
