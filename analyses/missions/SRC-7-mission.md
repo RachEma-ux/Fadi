@@ -36,3 +36,7 @@ Tableau des 29 critères avec preuve ; recettes geodata*.mjs inchangées vertes 
 2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-7-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-7-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
 3. Remettre le plan au coordinateur (message au coordinateur) et attendre son visa.
 4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.
+
+## Visa de démarrage, 20 décembre 2026
+
+Le plan a été visé dans #825. La base de la branche est `main@cc22d74c007633980b75650f89bc0805ed58c3b4`. Les relecteurs sont A et C. Le coordinateur a confirmé les fichiers de continuité GeoData, la tranche `complements` et l’inscription unique dans `E2E_DEFAUT`. L’intégration confirme le créneau de CI avant le push et pose le trailer de son fil. La remise est prévue à 23 h 30 Zurich. Les capacités SRC-4c sont relevées sur la tête effectivement intégrée. Chaque défaut applicatif découvert est documenté pour arbitrage. [Visa](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7893698795)
