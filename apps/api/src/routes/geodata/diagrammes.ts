@@ -6,6 +6,7 @@ import {
   lireDroits, validerComposition, verifierUsage, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
+import { crsDiagramme } from "../../lib/geodata/crs-diagramme.js";
 import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
@@ -54,8 +55,9 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
     exiger((k.style.mode === "raster") === (r.type_geometrie === "raster"));
     if (k.filtre) exiger(r.proprietes_exposees?.includes(k.filtre.propriete));
     if (k.style.mode === "thematique") exiger(r.indicateurs.includes(k.style.indicateurId));
-    const crs = ["CRS84","WGS 84 (CRS84)","WGS 84 (CRS84, RFC 7946)"].includes(r.crs_source)
-      ? "OGC:CRS84" : r.crs_source;
+    // Chaîne de l'import (« EPSG:4326 (GeoTIFF) » pour un raster…) ramenée au code du contrat ; inconnu = refusé.
+    const crs = crsDiagramme(r.crs_source);
+    exiger(crs);
     const source: SourceDiagramme = {
       coucheId: k.coucheId, versionId: k.versionId, empreinte: r.empreinte, analytique: false,
       spatial: { crsSource: crs, unite: crs === "EPSG:3857" ? "m" : "deg",
