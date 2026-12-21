@@ -166,7 +166,8 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
     - la clé d'aperçu porte l'empreinte des traits externes (avant : leur seule présence, des traits relus ne
       régénéraient pas l'aperçu).
 - **Changement de comportement voulu.** Avec Worker, il n'y a plus de repli silencieux sur le fil principal (règle de
-  B3-b et B8.1, point (a) du visa). Sans Worker, les mêmes traitements s'exécutent directement.
+  B3-b et B8.1, point (a) du visa). Sans Worker module (détecté au départ, B8.2c-R), les mêmes traitements s'exécutent
+  directement.
 - **B8.2d (fait, visé le 21.12.2026).** La comparaison avec une version (`ComparaisonVue`) passe par le même client :
   - la vue de la version est générée par le Worker des documents sur son propre canal (`atelier.documents.comparaison`),
     sans jamais écarter l'aperçu courant ;
@@ -179,6 +180,32 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
   - Preuves : essai B8.2d de `generation-hors-fil.test.ts` (canaux indépendants, même clé sans recalcul, autre version
     remplacée, vue identique au code pur) ; la recette `atelier-documents-hors-fil.mjs` compare le résultat
     (traits retirés et ajoutés) à la comparaison directe, avec une version interceptée.
+- **B8.2c-R (fait, relecture du 21.12.2026).**
+  - **Détection au départ** (`lib/calcul/worker-module.ts`, `workerModuleDisponible`) : un essai de construction unique,
+    mémorisé pour la page, dit si le navigateur sait lancer un Worker module. L'essai lit un script vide (adresse `blob:`
+    locale) et arrête aussitôt le Worker. Un navigateur qui ne lit pas l'option `type` ou qui refuse la construction
+    reçoit « non ». Le client de génération fait cet essai une fois ; sur « non », toutes les demandes vont d'emblée à
+    l'exécution directe, aucun Worker n'est construit. Ce n'est pas un repli après panne : sur « oui », une panne reste
+    dite, jamais rejouée sur le fil principal.
+  - **Valeur retenue gelée en développement** : la valeur venue du Worker et retenue par canal est gelée en profondeur
+    (`Object.freeze`, `import.meta.env.DEV`) ; une modification par un appelant échoue au lieu d'altérer le résultat
+    redonné à la même clé. En exécution directe, la valeur peut partager des objets avec le modèle et n'est pas gelée.
+  - **Navigateurs pris en charge pour la génération hors du fil principal** (Worker module) :
+
+    | Navigateur | Version minimale | Sinon |
+    |---|---|---|
+    | Chrome, Edge (Chromium) | 80 | exécution directe |
+    | Safari (macOS, iOS, iPadOS) | 15 | exécution directe |
+    | Firefox | 114 | exécution directe |
+    | Sans Worker (essais Node, environnement restreint) | — | exécution directe |
+
+    Ces seuils sont ceux de la prise en charge publiée des Workers modules ; la détection ne lit jamais la version du
+    navigateur, elle essaie. Le dépôt ne fixe ni `browserslist` ni cible de construction Vite : la cible par défaut de
+    Vite 6 (`modules`, Chrome 87, Edge 88, Firefox 78, Safari 14) charge l'application sur des navigateurs plus anciens
+    que ces seuils ; entre les deux (Firefox 78 à 113, Safari 14), la génération s'exécute directement.
+  - Preuves : `worker-module.test.ts` (type lu, type ignoré, construction refusée, sans Worker) ; essais B8.2c-R de
+    `generation-hors-fil.test.ts` (aucun Worker construit sans Worker module, une seule détection par client, valeur
+    gelée en développement et redonnée telle quelle, rien de gelé hors développement ni en exécution directe).
 - **Preuves.**
   - `generation-caracterisation.test.ts` : empreintes SHA-256 du résultat et du SVG de trois vues et d'une feuille du
     P.118 natif, figées et vertes sur la base avant le lot.

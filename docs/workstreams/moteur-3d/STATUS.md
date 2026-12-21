@@ -13,6 +13,7 @@ Mis à jour : 2026-12-20 (UTC).
 - **B8.1-c proposé, non fusionné** (branche `claude/project-thread-83373l-b81c`) : transfert d'une charge par l'hôte commun, grilles typées GeoData. Preuves : `hote-worker.test.ts` (3 essais de transfert), essais de caractérisation (mêmes octets), recette `geodata-champ-hors-fil.mjs`, banc en constat.
 - **B8.2c proposé, non fusionné** (sur B8.1-c) : génération des documents de l'Atelier sur le protocole commun. Preuves : `generation-caracterisation.test.ts` (4, figés avant le lot), `generation-hors-fil.test.ts` (8), `frontiere-calcul.test.ts` (2), `b8-candidats.test.ts` ; recette `atelier-documents-hors-fil.mjs` non jouée par l'auteur (pas de Chromium), à attester par l'intégration ; banc `b82c-banc-documents.json` en constat.
 - **B8.2d proposé, non fusionné** (sur B8.2c) : vue de la version comparée générée par le même client, canal propre. Preuves : essai B8.2d de `generation-hors-fil.test.ts`, section comparaison de la recette `atelier-documents-hors-fil.mjs` (non jouée par l'auteur).
+- **B8.2c-R proposé, non fusionné** (sur B8.2d) : détection du Worker module au départ (exécution directe d'emblée sinon, jamais un repli après panne), valeur retenue gelée en développement, navigateurs pris en charge listés ([fiche §7](ce-08/B8-CADRAGE.md)). Preuves : `worker-module.test.ts` (4), essais B8.2c-R de `generation-hors-fil.test.ts` (4).
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 

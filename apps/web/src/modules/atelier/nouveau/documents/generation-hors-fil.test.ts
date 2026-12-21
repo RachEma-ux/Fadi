@@ -214,3 +214,46 @@ describe("B8.2c : génération des documents de l'Atelier hors du fil principal"
     expect(motifReponseFeuille({ feuille: { ...f, primitives: [{}] }, ms: 1 })).toBe("primitives invalides");
   });
 });
+
+describe("B8.2c-R : détection du Worker module au départ, valeur retenue gelée", () => {
+  it("sans Worker module détecté, aucun Worker n'est construit : exécution directe dès la première demande", async () => {
+    let construits = 0;
+    const creer = () => { construits++; return new FauxWorker("reel") as unknown as Worker; };
+    // Détection par défaut (ici, pas de Worker dans l'environnement d'essai) puis détection explicite.
+    for (const calcul of [creerCalculGeneration({ creer }), creerCalculGeneration({ creer, workerDisponible: () => false })]) {
+      const v = await calcul.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE });
+      expect(sha(v)).toBe(sha(genererVue(ETAT, paramsVue("v-plan"), "v-plan")));
+      expect(calcul.diagnostic.creations).toBe(0);
+    }
+    expect(construits).toBe(0);
+  });
+
+  it("la détection n'a lieu qu'une fois par client", async () => {
+    let essais = 0;
+    const crees: FauxWorker[] = [];
+    const calcul = creerCalculGeneration({ creer: () => { const w = new FauxWorker("reel"); crees.push(w); return w as unknown as Worker; }, workerDisponible: () => { essais++; return true; } });
+    await calcul.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE });
+    await calcul.vue(cleVue("v-coupe"), demandeVue("v-coupe"), { projetId: PROJET_ID, canal: CANAL_VUE });
+    expect(essais).toBe(1);
+    expect(crees.length).toBe(1);
+    calcul.arreter();
+  });
+
+  it("en développement, la valeur venue du Worker et retenue par canal est gelée ; la même clé la redonne telle quelle", async () => {
+    const calcul = creerCalculGeneration({ creer: () => new FauxWorker("reel") as unknown as Worker, workerDisponible: () => true, figer: true });
+    const v = await calcul.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE });
+    expect(Object.isFrozen(v)).toBe(true);
+    expect(Object.isFrozen(v.primitives)).toBe(true);
+    expect(() => { (v as { empreinte: string }).empreinte = "x"; }).toThrow(TypeError);
+    expect(await calcul.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE })).toBe(v);
+    calcul.arreter();
+  });
+
+  it("hors développement, ou en exécution directe (valeur partagée avec le modèle), rien n'est gelé", async () => {
+    const parWorker = creerCalculGeneration({ creer: () => new FauxWorker("reel") as unknown as Worker, workerDisponible: () => true, figer: false });
+    expect(Object.isFrozen(await parWorker.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE }))).toBe(false);
+    parWorker.arreter();
+    const direct = creerCalculGeneration({ workerDisponible: () => false, figer: true });
+    expect(Object.isFrozen(await direct.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE }))).toBe(false);
+  });
+});

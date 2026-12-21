@@ -6,18 +6,23 @@
  * - Délai par demande (`DELAI_GENERATION_MS`) ; une panne arrête le Worker (`interrompu`), recréé à la demande suivante ;
  *   après trois échecs consécutifs, la génération est `indisponible` pour la session.
  * - Avec Worker, jamais de repli sur le fil principal (règle de B3-b et B8.1) : une panne est dite dans l'aperçu. Sans
- *   Worker (essais, navigateur ancien) : les mêmes traitements, directement.
+ *   Worker module (essais, navigateur qui ne sait pas en lancer, détecté au départ par `workerModuleDisponible`,
+ *   B8.2c-R) : les mêmes traitements, directement, dès la première demande.
  * - Canal : l'aperçu d'une vue et la composition d'une feuille ont chacun le leur ; une génération plus récente écarte la
  *   précédente (`remplacee`, jamais affichée) sans arrêter le Worker. Une demande sans canal (taille d'une vue à placer)
  *   n'écarte rien.
  * - Clé de calcul (`CleCalcul`) par demande : la même clé que le dernier résultat rendu sur le canal redonne ce résultat
- *   sans recalcul (une seule valeur retenue par canal, aucune table de cache).
+ *   sans recalcul (une seule valeur retenue par canal, aucune table de cache). En développement, une valeur venue du Worker
+ *   est gelée (`Object.freeze` en profondeur) : un appelant qui la modifierait échoue au lieu d'altérer le résultat
+ *   suivant. En exécution directe, la valeur peut partager des objets avec le modèle : elle n'est pas gelée, pour ne
+ *   jamais geler le modèle lui-même.
  * - Réponse validée avant usage (EX-063).
  */
 import { empreinteDe, type FeuilleComposee, type ModeleAtelier, type OptionsGeneration, type ParamsFeuille, type ParamsVue, type Projet, type VueGeneree } from "@parcours/atelier-model";
 import { serialiserCleCalcul, type CleCalcul } from "../../../../lib/calcul/cle-calcul";
 import { estEcartee, HoteWorker, type ErreurHote } from "../../../../lib/calcul/hote-worker";
 import { executerDirectement } from "../../../../lib/calcul/protocole-worker";
+import { workerModuleDisponible } from "../../../../lib/calcul/worker-module";
 import {
   motifReponseFeuille, motifReponseVue, NATURE_FEUILLE, NATURE_VUE, TRAITEMENTS_GENERATION, VERSION_GENERATION,
   type DemandeFeuille, type DemandeVue, type ReponseFeuille, type ReponseVue,
@@ -75,13 +80,25 @@ export interface CalculGeneration {
   readonly diagnostic: { readonly creations: number; readonly calculs: number };
 }
 
-export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponible?: () => boolean } = {}): CalculGeneration {
-  const sansWorker = o.workerDisponible ? !o.workerDisponible() : typeof Worker === "undefined";
+/** Gel en profondeur d'une valeur retenue (développement seulement). */
+function figer<T>(v: T): T {
+  if (v !== null && typeof v === "object" && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Object.keys(v)) figer((v as Record<string, unknown>)[k]);
+  }
+  return v;
+}
+
+export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponible?: () => boolean; figer?: boolean } = {}): CalculGeneration {
+  // Détection au départ, une fois : sans Worker module, toutes les demandes vont d'emblée à l'exécution directe.
+  const workerDisponible = o.workerDisponible ?? workerModuleDisponible;
+  const sansWorker = !workerDisponible();
+  const gel = !sansWorker && (o.figer ?? import.meta.env.DEV);
   const hote = new HoteWorker({
     creer: o.creer ?? (() => new Worker(new URL("./generation.worker.ts", import.meta.url), { type: "module", name: "fadi-documents" })),
     delaiMs: DELAI_GENERATION_MS,
     valider: (nature, valeur) => (nature === NATURE_VUE ? motifReponseVue(valeur) : nature === NATURE_FEUILLE ? motifReponseFeuille(valeur) : "nature inattendue"),
-    ...(o.workerDisponible ? { workerDisponible: o.workerDisponible } : {}),
+    workerDisponible: () => !sansWorker,
     // Sans Worker seulement : avec Worker, une panne est dite, jamais rejouée sur le fil principal.
     ...(sansWorker ? { direct: executerDirectement(TRAITEMENTS_GENERATION) } : {}),
   });
@@ -94,7 +111,7 @@ export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponibl
     if (derniere?.cle === cleTexte) return derniere.valeur as T;
     calculs++;
     const r = await hote.demander<never>(nature, charge, { ...(c.canal !== undefined ? { canal: c.canal } : {}), ...(c.signal ? { signal: c.signal } : {}) });
-    const valeur = lire(r);
+    const valeur = gel ? figer(lire(r)) : lire(r);
     if (c.canal !== undefined) derniers.set(c.canal, { cle: cleTexte, valeur });
     return valeur;
   }
