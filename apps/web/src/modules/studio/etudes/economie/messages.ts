@@ -627,4 +627,10 @@ export const MESSAGES_PUBLIER = {
   approuvee: "Approuvée",
   retiree: "Retirée",
   motif: "Motif :",
+  // ECO-A17 : sources de la publication (maquette visée).
+  sourcesPublication: "Sources de la publication",
+  sourcesPublicationInfo: "Les sources sont figées à la publication. Leurs droits d’usage sont relus à chaque ouverture ; la publication reste consultable telle qu’elle a été publiée.",
+  sourcesPublicationAucune: "Aucune source dans cette publication.",
+  sourcePublicationIndisponible: "Source devenue indisponible depuis la publication : {0}. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+  colDroitsRelus: "Droits d’usage (relus à l’ouverture)",
 } as const;

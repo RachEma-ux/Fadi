@@ -177,13 +177,23 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState<AvisEcriture | null>(null);
-  const [famillesRefusees, setFamillesRefusees] = useState<readonly FamillePortfolio[]>([]);
+  // Refus `source_indisponible` : le motif est figé une fois les familles relues après le refus (revue #881, P3-1),
+  // pour une seule annonce, jamais calculée sur l'état d'avant le refus.
+  const [refusSource, setRefusSource] = useState<{
+    cible: number; familles: readonly FamillePortfolio[]; motif: "famille" | "source" | null;
+  } | null>(null);
+  const generationCourante = useRef(generation);
+  generationCourante.current = generation;
   const sessionsEdition = useRef(0);
   const requete = useRef<AbortController | null>(null);
   const demande = useRef<{ contenu: string; id: string } | null>(null);
   const relire = () => changerGeneration(n => n + 1);
 
   const catalogue = useRelecture<VuePortfolio>(chemin, generation);
+  useEffect(() => {
+    if (!refusSource || refusSource.motif !== null || catalogue.etat !== "charge" || generation < refusSource.cible) return;
+    setRefusSource({ ...refusSource, motif: motifRefusPortfolio(refusSource.familles, catalogue.donnees.familles) });
+  }, [refusSource, catalogue, generation]);
   const vue = catalogue.etat === "charge" ? catalogue.donnees : null;
   const droitEcriture = !!vue?.peutEnregistrer && vue.etat === "disponible"
     && FAMILLES.some(({ id }) => vue.familles[id].qualifiee);
@@ -259,7 +269,7 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
       if (erreur instanceof ApiError && erreur.code === "version_concurrente") {
         setAvis("conflit");
       } else if (erreur instanceof ApiError && erreur.code === "source_indisponible") {
-        setFamillesRefusees([...new Set(sources.map(ref => ref.famille))]);
+        setRefusSource({ cible: generationCourante.current + 1, familles: [...new Set(sources.map(ref => ref.famille))], motif: null });
         setAvis("refus-source");
         relire();
       } else if (erreur instanceof ApiError && [401, 403, 404, 409, 423].includes(erreur.status)) {
@@ -340,9 +350,9 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
         </section>
       )}
       {avis === "refus" && <p role="alert">{M.refusEnregistrement}</p>}
-      {avis === "refus-source" && (
-        <p role="alert" data-portfolio-refus-source={motifRefusPortfolio(famillesRefusees, familles)}>
-          {motifRefusPortfolio(famillesRefusees, familles) === "famille" ? M.refusFamille : M.refusSource}
+      {avis === "refus-source" && refusSource?.motif && (
+        <p role="alert" data-portfolio-refus-source={refusSource.motif}>
+          {refusSource.motif === "famille" ? M.refusFamille : M.refusSource}
         </p>
       )}
     </>

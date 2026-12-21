@@ -143,11 +143,19 @@ studio06PublicationsRouter.get("/:id/publications", async (req, res) => {
     SELECT e.revision, v.document FROM studio06_etudes e
       JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision WHERE e.id = $1`, [id]);
   const etudeTete = tete ? lireEtudeEconomique(tete.document) : null;
+  // Garde par ligne (relecture L08c, P3) : des clés illisibles ne rendent que la situation de cette ligne inconnue (null),
+  // jamais toute la liste en erreur.
+  const situation = (p: { revision: number; cles: PublicationEconomique["cles"] }) => {
+    if (!tete || !etudeTete?.ok) return null;
+    try {
+      return situationPublication({ cles: p.cles, etudeRevision: p.revision }, etudeTete.etude, tete.revision);
+    } catch {
+      return null;
+    }
+  };
   res.json({ publications: publications.map((p) => ({
     id: String(p.id), revision: p.revision, empreinte: p.empreinte, scenarios: p.scenarios, publieLe: p.publie_le,
-    situation: tete && etudeTete?.ok
-      ? situationPublication({ cles: p.cles, etudeRevision: p.revision }, etudeTete.etude, tete.revision)
-      : null,
+    situation: situation(p),
   })) });
 });
 

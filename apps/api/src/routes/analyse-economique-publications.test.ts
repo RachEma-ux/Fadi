@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { contenuCanonique, FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique, type RapportEconomique } from "@parcours/domain-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
+import { transaction } from "../lib/geodata/acces.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { empreinteSha256 } from "./analyse-economique-publications.js";
@@ -11,13 +12,48 @@ import { empreinteSha256 } from "./analyse-economique-publications.js";
 const app = createApp();
 const etudes = "/studio06/api/etudes";
 
+// Fixtures synthétiques du registre GeoData (ECO-A17, publications) : aucune donnée réelle.
+const SOURCE = "gdsrc_studio06_publication";
+const V1 = "gdver_studio06_pub_v1";
+const V2 = "gdver_studio06_pub_v2";
+const C1 = "gdcouche_studio06_pub_v1";
+const C2 = "gdcouche_studio06_pub_v2";
+
+async function nettoyer() {
+  await pool.query("DELETE FROM geodata_source_retenues");
+  await pool.query("DELETE FROM geodata_couches WHERE id = ANY($1)", [[C1, C2]]);
+  await pool.query("DELETE FROM geodata_versions WHERE source_id = $1", [SOURCE]);
+  await pool.query("DELETE FROM geodata_sources WHERE id = $1", [SOURCE]);
+}
+
+async function version(id: string, coucheId: string, droits: Record<string, string>) {
+  await transaction(async (client) => {
+    await client.query(
+      `INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture, espace_id)
+        VALUES ($1, $1, 'Témoin ECO-A17', 'Producteur témoin', 'Témoin', 'Territoire témoin', NULL) ON CONFLICT (id) DO NOTHING`,
+      [SOURCE],
+    );
+    await client.query(
+      `INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique, espace_id, periode)
+        VALUES ($1, $2, $1, encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'Licence témoin', 'Attribution témoin', $3, 'EPSG:4326', true, NULL, '2026')`,
+      [id, SOURCE, JSON.stringify(droits)],
+    );
+    await client.query("INSERT INTO geodata_couches (id, version_id, titre, type_geometrie) VALUES ($1, $2, $3, 'polygone')", [coucheId, id, "Couche " + id]);
+    await client.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = '2026-12-01T00:00:00Z' WHERE id = $1", [id]);
+  });
+  const [{ empreinte }] = (await pool.query<{ empreinte: string }>("SELECT empreinte FROM geodata_versions WHERE id = $1", [id])).rows as [{ empreinte: string }];
+  return empreinte;
+}
+
 beforeEach(async () => {
   await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+  await nettoyer();
 });
 
 afterAll(async () => {
   try {
     await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+    await nettoyer();
   } finally {
     await pool.end();
   }
@@ -31,12 +67,12 @@ async function compte(nom: string) {
 
 // Document de recette : aucune valeur réelle, devise de test ISO « XTS ».
 const hyp = (valeur: number, unite: string) => ({ etat: "hypothese", valeur, unite, justification: "Valeur de test", auteur: "valeur-recue" });
-function etude(prix: number): EtudeEconomique {
+function etude(prix: number, sources: EtudeEconomique["sources"] = []): EtudeEconomique {
   return {
     format: FORMAT_ETUDE_ECONOMIQUE, question: "Publier une étude de recette", responsable: "valeur-recue", perimetre: "Recette", usage: null,
     rattachement: { type: "autonome" },
     conventions: { devise: "XTS", dateReference: "2026-12-21", taxes: "hors-taxes", montants: "courants", definitionSurface: null, pas: null, horizon: null },
-    sources: [],
+    sources,
     scenarios: [{
       id: "A", nom: "A", revision: 1, programme: null, hypotheses: [],
       postes: [{ id: "p1", libelle: "Poste", categorie: "investissement", couverture: { relation: "autonome" },
@@ -104,6 +140,18 @@ describe("Studio 06 · publications figées (ECO-L08b, DB-3)", () => {
     expect(p2.body.empreinte).not.toBe(p1.body.empreinte);
     expect((await a.get(`${chemin}/${p2.body.id}`)).body.publication.rapport.scenarios[0].resultat.valorisation.totaux.investissement).toBe(10);
     expect((await a.get(chemin)).body.publications.map((p: { revision: number }) => p.revision)).toEqual([2, 1]);
+
+    // Garde par ligne (relecture L08c, P3) : une ligne aux clés illisibles ne fait pas tomber la liste.
+    await pool.query(`INSERT INTO studio06_publications (etude_id, revision, requete_id, empreinte, scenarios, cles, rapport)
+      SELECT etude_id, revision, $2, empreinte, scenarios, array_to_json(array_fill(NULL::int, ARRAY[cardinality(scenarios)]))::jsonb, rapport
+        FROM studio06_publications WHERE id = $1`, [p1.body.id, randomUUID()]);
+    const liste = await a.get(chemin);
+    expect(liste.status).toBe(200);
+    expect(liste.body.publications.map((p: { revision: number; situation: unknown }) => [p.revision, p.situation])).toEqual([
+      [1, null],
+      [2, { etat: "a-jour" }],
+      [1, { etat: "revision-posterieure", scenariosModifies: ["A"], scenariosRetires: [] }],
+    ]);
   });
 
   it("refuse avec les codes du modèle et refuse une révision inconnue", async () => {
@@ -125,5 +173,52 @@ describe("Studio 06 · publications figées (ECO-L08b, DB-3)", () => {
     }
     expect((await a.post(chemin).send(demande(9))).status).toBe(404);
     expect((await a.post(`${etudes}/abc/publications`).send(demande(1))).status).toBe(404);
+  });
+
+  it("relit les droits des sources à la publication et à chaque lecture : source retirée (ECO-A17)", async () => {
+    const tout = { consultation: "autorise", stockage: "autorise", calcul: "autorise" };
+    const e1 = await version(V1, C1, tout);
+    const e2 = await version(V2, C2, { ...tout, calcul: "refuse" });
+    const a = await compte("eco-a17-publication");
+    const b = await compte("eco-a17-autre");
+    expect((await a.put("/geodata/api/source/retenues").send({ revision: 0, selection: [
+      { type: "couche", coucheId: C1, versionId: V1 }, { type: "couche", coucheId: C2, versionId: V2 },
+    ] })).status).toBe(200);
+
+    // Calcul refusé par les conditions de la source : l'étude s'enregistre, sa publication est refusée.
+    const sansCalcul = await a.post(etudes).send({ creationId: randomUUID(), etude: etude(3, [{ id: V2, revision: e2 }]) });
+    expect(sansCalcul.status).toBe(201);
+    const refusCalcul = await a.post(`${etudes}/${sansCalcul.body.id}/publications`).send(demande(1));
+    expect([refusCalcul.status, refusCalcul.body.error, refusCalcul.body.sources])
+      .toEqual([422, "source_reference_unavailable", [{ id: V2, motif: "usage_refuse", usage: "calcul" }]]);
+    expect((await a.get(`${etudes}/${sansCalcul.body.id}/publications`)).body.publications).toEqual([]);
+
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude(3, [{ id: V1, revision: e1 }]) });
+    expect(cree.status).toBe(201);
+    const chemin = `${etudes}/${cree.body.id}/publications`;
+    const publiee = await a.post(chemin).send(demande(1));
+    expect(publiee.status).toBe(201);
+    const avant = await a.get(`${chemin}/${publiee.body.id}`);
+    expect(avant.body.publication.rapport.sources).toEqual([{ id: V1, revision: e1 }]);
+    expect(avant.body.sources).toEqual([expect.objectContaining({
+      id: V1, revision: e1, titre: "Couche " + V1, licence: "Licence témoin", attribution: "Attribution témoin", disponible: true, motif: null,
+    })]);
+    // Les droits ne sont jamais copiés dans le rapport figé.
+    expect(JSON.stringify(avant.body.publication)).not.toContain("\"droits\"");
+
+    // Version retirée après la publication (INV-07) : la publication reste servie, figée et intacte,
+    // la source y est relue indisponible avec son motif ; une nouvelle publication est refusée.
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [V1]);
+    const apres = await a.get(`${chemin}/${publiee.body.id}`);
+    expect(apres.status).toBe(200);
+    expect(apres.body.publication).toEqual(avant.body.publication);
+    expect(apres.body.sources).toEqual([expect.objectContaining({ id: V1, revision: e1, disponible: false, motif: "version_retiree" })]);
+    const refus = await a.post(chemin).send(demande(1, { conclusion: "Après retrait." }));
+    expect([refus.status, refus.body.error, refus.body.sources])
+      .toEqual([422, "source_reference_unavailable", [{ id: V1, motif: "version_retiree", usage: null }]]);
+    expect((await a.get(chemin)).body.publications.map((p: { id: string }) => p.id)).toEqual([publiee.body.id]);
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio06_publications WHERE etude_id = $1", [cree.body.id])).rows[0].n).toBe(1);
+    // Un autre compte ne lit ni la publication ni l'état de ses sources.
+    expect((await b.get(`${chemin}/${publiee.body.id}`)).status).toBe(404);
   });
 });

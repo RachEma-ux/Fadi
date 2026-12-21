@@ -4,6 +4,8 @@ const traces = {
   "arrow-right": ["M5 12l14 0", "M13 18l6 -6", "M13 6l6 6"],
   "chevron-down": ["M6 9l6 6l6 -6"],
   // L08c (Studio 06 : publication et transmission), tracés Tabler.
+  // ECO-A17 : source de publication devenue indisponible.
+  "alert-triangle": ["M12 9v4", "M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0", "M12 16h.01"],
   "arrow-back-up": ["M9 14l-4 -4l4 -4", "M5 10h11a4 4 0 1 1 0 8h-1"],
   "file-certificate": ["M14 3v4a1 1 0 0 0 1 1h4", "M5 8v-3a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-5", "M3 14a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M4.5 17l-1.5 5l3 -1.5l3 1.5l-1.5 -5"],
   "file-check": ["M14 3v4a1 1 0 0 0 1 1h4", "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2", "M9 15l2 2l4 -4"],

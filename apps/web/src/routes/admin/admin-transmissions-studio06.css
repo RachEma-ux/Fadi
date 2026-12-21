@@ -30,3 +30,8 @@
   .admin-t06-table td { border: 0; padding: 2px 0; display: flex; gap: 8px; }
   .admin-t06-etiquette { display: inline-block; min-width: 96px; color: #4f666d; font-size: 12px; }
 }
+/* Suite de la liste (pages de 200, maquette visée). */
+.admin-t06-suite { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
+.admin-t06-suite p { margin: 0; color: #4f666d; }
+.admin-t06-suite button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 0 12px; }
+.admin-t06-suite p[role="alert"] { color: inherit; }

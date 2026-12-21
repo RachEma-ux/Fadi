@@ -35,13 +35,27 @@ describe("L08c : logique de l'onglet Publier", () => {
   it("ne garde du détail que la révision, la date, la conclusion et la situation", () => {
     const brut = { id: "4", publieLe: "2026-12-21T09:00:00Z", situation: { etat: "a-jour" },
       publication: { etudeRevision: 2, rapport: { question: "Q", conclusion: "Conclusion", totaux: { montant: 1 } } } };
-    expect(lireDetail(brut)).toEqual({ id: "4", revision: 2, publieLe: "2026-12-21T09:00:00Z", conclusion: "Conclusion", situation: { etat: "a-jour" }, suspendue: false });
+    expect(lireDetail(brut)).toEqual({ id: "4", revision: 2, publieLe: "2026-12-21T09:00:00Z", conclusion: "Conclusion", situation: { etat: "a-jour" }, suspendue: false, sources: [] });
     // Revue D #881 : source retirée, références seules ; la publication reste lisible, suspendue, sans conclusion.
     const suspendue = lireDetail({ ...brut, publication: { etudeRevision: 2 }, usage: { etat: "suspendu", motif: "source_indisponible", sources: ["v"] } });
     expect(suspendue).toMatchObject({ revision: 2, conclusion: null, suspendue: true });
     expect(lireDetail({ ...brut, publication: { etudeRevision: 2 } })).toBeNull();
     expect(lireDetail({ ...brut, publication: { etudeRevision: 2, rapport: { conclusion: "" } } })?.conclusion).toBeNull();
     expect(lireDetail({ ...brut, publication: { rapport: {} } })).toBeNull();
+  });
+
+  it("lit les sources du détail telles que le serveur les relit, en écartant une entrée illisible (ECO-A17)", () => {
+    const brut = { id: "4", publieLe: "2026-12-21T09:00:00Z", publication: { etudeRevision: 2, rapport: {} }, sources: [
+      { id: "gdver_a", revision: "e1", titre: "Source A", fournisseur: "F", version: null, periode: "2025", licence: "L", attribution: null,
+        droits: { consultation: "autorise", calcul: "refuse", export: "autre" }, disponible: false, motif: "version_retiree", usage: null },
+      { id: "", revision: "e2" },
+      "x",
+    ] };
+    expect(lireDetail(brut)?.sources).toEqual([
+      { id: "gdver_a", revision: "e1", titre: "Source A", fournisseur: "F", version: null, periode: "2025", licence: "L", attribution: null,
+        droits: { consultation: "autorise", calcul: "refuse" }, disponible: false, motif: "version_retiree", usage: null },
+    ]);
+    expect(lireDetail({ ...brut, sources: "x" })?.sources).toEqual([]);
   });
 
   it("relit les transmissions et le projet, en écartant un état inconnu", () => {
