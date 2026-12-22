@@ -777,6 +777,7 @@ export interface Annotations {
   /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
   readonly schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  readonly fluides?: import("./fluides.js").Fluides;
   readonly classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
@@ -835,6 +836,7 @@ export interface AnnotationsMutables {
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  fluides?: import("./fluides.js").Fluides;
   classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 

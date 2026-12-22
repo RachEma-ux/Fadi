@@ -127,3 +127,26 @@ describe("Bibliothèque d'éléments — relecture, versions, pose", () => {
     expect(poseDeElement(porte)).toEqual({ outil: "baie", genre: "porte", largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1 });
   });
 });
+
+describe("F21.5 · équipements sourcés", () => {
+  const entete = "identifiant;genre;nom;version;source;largeur;hauteur;profondeur;ports";
+  const p = { id: "A", x: 0, y: -0.2, z: 0.3 };
+  const lire = (ports: unknown, profondeur = "0,4") =>
+    lireFichierBibliotheque(entete + '\nobjet;Équipement;Essai;1;Fichier test;0,3;0,5;' + profondeur + ';"' + JSON.stringify(ports).replace(/"/g, '""') + '"');
+  it("relit la provenance, les dimensions et les coordonnées locales sans conversion implicite", () => {
+    const r = lire([p]);
+    if (!r.ok) throw new Error(r.detail);
+    expect(r.refus).toEqual([]);
+    const e = r.elements[0]!;
+    expect(e).toMatchObject({ genre: "equipement", source: "Fichier test", parametres: { profondeur: 0.4, ports: [p] } });
+    expect(lireElementBibliotheque(e)).toEqual(e);
+    expect(poseDeElement(e)).toEqual({ outil: "equipement", element: e });
+    expect(lireElementBibliotheque({ ...e, parametres: { ...e.parametres, ports: [p, p] } })).toBeNull();
+  });
+  it("refuse les ports absents, répétés, incomplets ou non numériques", () => {
+    for (const liste of [[], [p, p], [{ ...p, z: null }], [{ ...p, x: "1" }], [{ ...p, id: "" }], [{}]]) {
+      expect(lire(liste)).toMatchObject({ ok: true, elements: [], refus: [{ ligne: 2, motif: "ports" }] });
+    }
+    expect(lire([p], "")).toMatchObject({ ok: true, elements: [], refus: [{ motif: "profondeur" }] });
+  });
+});

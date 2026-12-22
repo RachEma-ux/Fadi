@@ -13,14 +13,15 @@
  * Fichier attendu : une ligne d'en-tête, puis une ligne par élément ; séparateur « ; » (virgule décimale admise) ou « , » ;
  * colonnes (ordre libre, accents et casse indifférents) : identifiant, genre, nom, version, source, puis épaisseur,
  * hauteur, référence (murs), largeur, hauteur, allège, vantaux (baies), ou appareil, largeur, hauteur (appareils électriques,
- * F21 lot 1 : genre de l'appareil et dimensions de la plaque, jamais de hauteur de pose). Longueurs en mètres.
+ * F21 lot 1). Pour un équipement, largeur, hauteur, profondeur et ports (liste JSON de {id,x,y,z} locaux
+ * dans une cellule CSV entre guillemets doubles, chaque guillemet interne doublé). Longueurs en mètres.
  */
 import type { GenreBaie } from "./annotations.js";
 import { GENRES_BAIE, REFERENCES_MUR, type ReferenceMur } from "./murs.js";
 import { GENRES_APPAREIL, type GenreAppareil } from "./reseaux-electriques.js";
 
 /** (F21, lot 1) « appareil » : appareil électrique (prise, interrupteur…), dimensions de sa plaque seulement. */
-export const GENRES_ELEMENT = ["mur", ...GENRES_BAIE, "appareil"] as const;
+export const GENRES_ELEMENT = ["mur", ...GENRES_BAIE, "appareil", "equipement"] as const;
 export type GenreElement = (typeof GENRES_ELEMENT)[number];
 
 /** Bornes de forme (choix Fadi, pas des seuils de construction) : taille du fichier et des textes. */
@@ -45,6 +46,34 @@ export interface ParametresElementAppareil {
   readonly hauteur: number;
 }
 
+/** Coordonnées locales des ports dans le fichier source, en mètres. */
+export interface PortElementFluide {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+export interface ParametresElementEquipement {
+  readonly largeur: number;
+  readonly profondeur: number;
+  readonly hauteur: number;
+  readonly ports: readonly PortElementFluide[];
+}
+
+function lirePorts(v: unknown): PortElementFluide[] | null {
+  if (!Array.isArray(v) || !v.length) return null;
+  const ids = new Set<string>();
+  const ports: PortElementFluide[] = [];
+  for (const p of v) {
+    if (!p || typeof p !== "object" || Object.keys(p).some(k => !["id", "x", "y", "z"].includes(k))) return null;
+    const { id, x, y, z } = p;
+    if (typeof id !== "string" || !id.trim() || ids.has(id.trim()) || ![x, y, z].every(Number.isFinite)) return null;
+    ids.add(id.trim());
+    ports.push({ id: id.trim(), x, y, z });
+  }
+  return ports;
+}
+
 interface ElementCommun {
   readonly id: string;
   readonly version: number;
@@ -54,6 +83,7 @@ interface ElementCommun {
 export type ElementBibliotheque =
   | (ElementCommun & { readonly genre: "mur"; readonly parametres: ParametresElementMur })
   | (ElementCommun & { readonly genre: GenreBaie; readonly parametres: ParametresElementBaie })
+  | (ElementCommun & { readonly genre: "equipement"; readonly parametres: ParametresElementEquipement })
   | (ElementCommun & { readonly genre: "appareil"; readonly parametres: ParametresElementAppareil });
 
 export type MotifRefusElement =
@@ -69,6 +99,8 @@ export type MotifRefusElement =
   | "allege"
   | "vantaux"
   | "appareil"
+  | "profondeur"
+  | "ports"
   | "champ-hors-genre"
   | "colonnes"
   | "doublon";
@@ -83,11 +115,12 @@ export type LectureFichierBibliotheque =
   | { readonly ok: true; readonly elements: readonly ElementBibliotheque[]; readonly refus: readonly RefusLigne[] }
   | { readonly ok: false; readonly erreur: "vide" | "en-tete" | "trop-de-lignes"; readonly detail: string };
 
-const COLONNES = ["identifiant", "genre", "nom", "version", "source", "epaisseur", "hauteur", "reference", "largeur", "allege", "vantaux", "appareil"] as const;
+const COLONNES = ["identifiant", "genre", "nom", "version", "source", "epaisseur", "hauteur", "reference", "largeur", "allege", "vantaux", "appareil", "profondeur", "ports"] as const;
 type Colonne = (typeof COLONNES)[number];
 const OBLIGATOIRES: readonly Colonne[] = ["identifiant", "genre", "nom", "version", "source"];
 const CHAMPS_MUR: readonly Colonne[] = ["epaisseur", "hauteur", "reference"];
 const CHAMPS_BAIE: readonly Colonne[] = ["largeur", "hauteur", "allege", "vantaux"];
+const CHAMPS_EQUIPEMENT: readonly Colonne[] = ["largeur", "hauteur", "profondeur", "ports"];
 const CHAMPS_APPAREIL: readonly Colonne[] = ["appareil", "largeur", "hauteur"];
 
 /** Minuscules, sans accents ni espaces de bord : « Fenêtre » → « fenetre », « Allège » → « allege ». */
@@ -156,6 +189,13 @@ export function lireElementBibliotheque(v: unknown): ElementBibliotheque | null 
     if (Object.keys(p).some((k) => !["epaisseur", "hauteur", "reference"].includes(k))) return null;
     return { ...commun, genre, parametres: { epaisseur, hauteur, reference: reference as ReferenceMur } };
   }
+  if (genre === "equipement") {
+    const { largeur, hauteur, profondeur } = p;
+    const ports = lirePorts(p.ports);
+    if (!ports || !estLongueur(largeur) || !estLongueur(hauteur) || !estLongueur(profondeur)) return null;
+    if (Object.keys(p).some(k => !CHAMPS_EQUIPEMENT.includes(k as Colonne))) return null;
+    return { ...commun, genre, parametres: { largeur, hauteur, profondeur, ports } };
+  }
   if (genre === "appareil") {
     const { appareil, largeur, hauteur } = p;
     if (typeof appareil !== "string" || !(GENRES_APPAREIL as readonly string[]).includes(appareil) || !estLongueur(largeur) || !estLongueur(hauteur)) return null;
@@ -179,8 +219,8 @@ function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): Element
   const version = nombre(v("version"));
   if (version === null || !estVersion(version)) return "version";
   if (!estTexte(v("source"), BORNES_BIBLIOTHEQUE.source)) return "source";
-  const propres = genre === "mur" ? CHAMPS_MUR : genre === "appareil" ? CHAMPS_APPAREIL : CHAMPS_BAIE;
-  for (const c of [...CHAMPS_MUR, ...CHAMPS_BAIE, ...CHAMPS_APPAREIL]) if (!propres.includes(c) && v(c) !== "") return "champ-hors-genre";
+  const propres = genre === "mur" ? CHAMPS_MUR : genre === "appareil" ? CHAMPS_APPAREIL : genre === "equipement" ? CHAMPS_EQUIPEMENT : CHAMPS_BAIE;
+  for (const c of [...CHAMPS_MUR, ...CHAMPS_BAIE, ...CHAMPS_APPAREIL, ...CHAMPS_EQUIPEMENT]) if (!propres.includes(c) && v(c) !== "") return "champ-hors-genre";
   const commun = { id, version, nom: v("nom"), source: v("source") };
   const longueur = (c: Colonne): number | null => {
     const n = nombre(v(c));
@@ -209,6 +249,15 @@ function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): Element
   if (largeur === null) return "largeur";
   const hauteur = longueur("hauteur");
   if (hauteur === null) return "hauteur";
+  if (genre === "equipement") {
+    const profondeur = longueur("profondeur");
+    if (profondeur === null) return "profondeur";
+    // Colonne CSV contenant une liste JSON. Aucun port ni position par défaut.
+    let ports: PortElementFluide[] | null;
+    try { ports = lirePorts(JSON.parse(v("ports"))); } catch { return "ports"; }
+    if (!ports) return "ports";
+    return { ...commun, genre, parametres: { largeur, hauteur, profondeur, ports } };
+  }
   const allege = nombre(v("allege"));
   if (allege === null || allege < 0) return "allege";
   const vantaux = nombre(v("vantaux"));
@@ -282,10 +331,12 @@ export function elementsAJour(elements: readonly ElementBibliotheque[]): readonl
 export type PoseElement =
   | { readonly outil: "mur"; readonly epaisseur: number; readonly hauteur: number; readonly reference: ReferenceMur }
   | { readonly outil: "baie"; readonly genre: GenreBaie; readonly largeur: number; readonly hauteur: number; readonly allege: number; readonly vantaux: 1 | 2 }
+  | { readonly outil: "equipement"; readonly element: Extract<ElementBibliotheque, { genre: "equipement" }> }
   | { readonly outil: "appareil-electrique"; readonly genre: GenreAppareil; readonly largeur: number; readonly hauteur: number };
 
 export function poseDeElement(e: ElementBibliotheque): PoseElement {
   if (e.genre === "mur") return { outil: "mur", ...e.parametres };
+  if (e.genre === "equipement") return { outil: "equipement", element: e };
   if (e.genre === "appareil") return { outil: "appareil-electrique", genre: e.parametres.appareil, largeur: e.parametres.largeur, hauteur: e.parametres.hauteur };
   return { outil: "baie", genre: e.genre, ...e.parametres };
 }
