@@ -12820,19 +12820,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Aide « ? » : barre d'état (ordinateur) ou rangée de saisie du volet (téléphone). */
   const aideBouton = <button type="button" className="lien" onClick={() => setPanneau(panneau === "instructeur" ? null : "instructeur")} title={t("bas.aide")} aria-label={t("bas.aide")}><Pictogramme picto={pictoPanneau("instructeur")} /></button>;
-  /** Langue et périphérique : barre d'état (ordinateur) ou barre du haut (téléphone). */
-  const choix = (
-    <>
-      <ChoixLangue className="canevas-langue" />
-      <ChoixPeripherique ui={ui} />
-    </>
-  );
   /**
-   * Ordinateur : langue et périphérique en icônes (globe, souris) à gauche de la barre d'état, comme SketchUp ; la liste
-   * native reste dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
+   * Langue et périphérique en icônes (globe, souris), à gauche de la barre d'état (ordinateur) ou de la rangée de saisie
+   * (téléphone) ; la liste native reste dessous, transparente, et s'ouvre au clic (clavier et lecteur d'écran inchangés).
    */
   const canevasBas = (
     <span className="canevas-bas">
+      {etroit && aideBouton}
       <span className="planche-choix-icone" title={t("bas.langue")} data-planche-choix="langue">
         <IconeSandbox nom="langue" />
         <ChoixLangue className="canevas-langue" />
@@ -21833,7 +21827,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <div className="planche-saisie">
-      {etroit && <span className="canevas-bas">{aideBouton}{choix}</span>}
+      {etroit && canevasBas}
       <div ref={modificateursRef} onKeyDown={naviguerModificateurs} className="planche-modificateurs" role="toolbar" aria-label={t("planche.modificateurs")} data-planche-modificateurs>
         <button
           type="button"

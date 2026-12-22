@@ -25,7 +25,7 @@ import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/m
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
 import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
-import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, segmentsTriade } from "./triade";
+import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, placerTriadeSansColonne, segmentsTriade } from "./triade";
 
 /** Réserves de la triade (px) : menu ☰ en haut, rail d'outils à gauche, colonne à droite, pied en bas. */
 const RESERVES_TRIADE = { haut: 56, bas: 104, gauche: 72, droite: 72 };
@@ -3304,6 +3304,11 @@ export class VuePlanche {
    */
   private placerEtiquettesLocaux(): void {
     if (!this.etiquettesLocaux.length) return;
+    // Un étage est pris : ses poignées occupent la place des libellés, qui reviennent quand on le lâche.
+    if (this.eclate?.pris) {
+      for (const e of this.etiquettesLocaux) e.el.style.display = "none";
+      return;
+    }
     // Premier rangement encore à faire : rien n'est jugé visible, aucune étiquette ne traverse une toiture un instant.
     const jugeable = this.occultationsCalculees > 0;
     const selection = new Set(this.cleSelection ? this.cleSelection.split("|") : []);
@@ -3816,12 +3821,18 @@ export class VuePlanche {
     });
   }
 
+  /** Place occupée par la triade (px, zone de la vue) ; `null` si elle est masquée. */
+  boiteTriade(): { x: number; y: number; taille: number } | null {
+    const s = this.triadeSvg;
+    return this.triade.prefs.visible ? { x: parseFloat(s.style.left) || 0, y: parseFloat(s.style.top) || 0, taille: Number(s.getAttribute("width")) } : null;
+  }
+
   private majTriade(): void {
     const { prefs, libelle } = this.triade;
     const svg = this.triadeSvg;
     svg.style.display = prefs.visible ? "" : "none";
     if (!prefs.visible) return;
-    const ancree = this.ancreTriade && prefs.coin === "haut-droite" ? placerTriadeAncree(this.ancreTriade, this.largeur) : null;
+    const ancree = prefs.coin !== "haut-droite" ? null : this.ancreTriade ? placerTriadeAncree(this.ancreTriade, this.largeur) : this.largeur <= 760 ? placerTriadeSansColonne(this.largeur) : null;
     const p = ancree ?? placerTriade(prefs.coin, this.largeur, this.hauteur, RESERVES_TRIADE);
     // Même dessin (viewBox inchangée), simplement réduit quand la triade est ancrée près du bord.
     svg.setAttribute("width", String(ancree?.taille ?? TAILLE_TRIADE));

@@ -581,6 +581,11 @@
   background: #fff;
   touch-action: manipulation;
   user-select: none;
+  /* Le voile bleu du navigateur ferait croire la touche encore enfoncée ; seul l'appui en cours la teinte. */
+  -webkit-tap-highlight-color: transparent;
+}
+.sandbox-planche .planche-modificateurs button:active {
+  background: color-mix(in srgb, var(--atelier-encre) 8%, #fff);
 }
 .sandbox-planche .planche-modificateurs button[aria-pressed="true"] {
   background: #1a5fd6;
@@ -858,10 +863,6 @@
     align-items: center;
     gap: 4px;
   }
-  .sandbox-planche .planche-saisie .canevas-bas select {
-    min-height: 44px;
-    max-width: 6rem;
-  }
   .sandbox-planche .planche-saisie .canevas-bas .lien {
     min-width: 44px;
     min-height: 44px;
@@ -922,6 +923,17 @@
   }
   .sandbox-planche .planche-saisie {
     gap: 3px;
+  }
+  .sandbox-planche .planche-saisie .canevas-bas {
+    flex: none;
+    gap: 3px;
+  }
+  .sandbox-planche .planche-saisie .planche-choix-icone {
+    width: 36px;
+    height: 36px;
+    box-sizing: border-box;
+    border: 1px solid var(--atelier-ligne, #dce5df);
+    border-radius: 6px;
   }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
@@ -3579,6 +3591,44 @@
   color: #b54708;
 }
 
+/* Langue et périphérique en icônes, sur ordinateur et sur téléphone. */
+.sandbox-planche .planche-choix-icone {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--atelier-encre);
+}
+@media (hover: hover) {
+  .sandbox-planche .planche-choix-icone:hover {
+    background: color-mix(in srgb, var(--atelier-encre) 8%, transparent);
+  }
+}
+.sandbox-planche .planche-choix-icone:focus-within {
+  outline: 2px solid var(--atelier-accent);
+  outline-offset: 1px;
+}
+.sandbox-planche .planche-choix-icone > svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+/* La liste native couvre l'icône, invisible : un clic l'ouvre, le clavier et le lecteur d'écran la trouvent. */
+.sandbox-planche .planche-choix-icone > label {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+.sandbox-planche .planche-choix-icone select {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 /* Pied de page façon SketchUp (ordinateur, page et fenêtre détachée) : UNE bande pleine largeur collée au bord bas,
    sans carte ni ombre — à gauche aide, langue (globe) et périphérique (souris) en icônes, puis la consigne, qui garde la
    priorité de place ; le contexte des repères tient sur une ligne et se raccourcit le premier ; « Mesures » et son champ à
@@ -3637,41 +3687,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-  }
-  .sandbox-planche .planche-choix-icone {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 4px;
-    color: var(--atelier-encre);
-  }
-  .sandbox-planche .planche-choix-icone:hover {
-    background: color-mix(in srgb, var(--atelier-encre) 8%, transparent);
-  }
-  .sandbox-planche .planche-choix-icone:focus-within {
-    outline: 2px solid var(--atelier-accent);
-    outline-offset: 1px;
-  }
-  .sandbox-planche .planche-choix-icone > svg {
-    width: 20px;
-    height: 20px;
-    pointer-events: none;
-  }
-  /* La liste native couvre l'icône, invisible : un clic l'ouvre, le clavier et le lecteur d'écran la trouvent. */
-  .sandbox-planche .planche-choix-icone > label {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-  }
-  .sandbox-planche .planche-choix-icone select {
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    opacity: 0;
-    cursor: pointer;
   }
   .sandbox-planche .planche-bas .planche-etat {
     flex: 1 1 auto;
