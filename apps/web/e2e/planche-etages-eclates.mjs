@@ -4,8 +4,8 @@
  * 390 px ; fichier .planche de synthèse, sans donnée de projet.
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -37,10 +37,11 @@ function immeuble() {
     m = ajouterRectangle(m, { x: 1, y: 1, z: 3 * i }, { x: 4, y: 0, z: 0 }, { x: 0, y: 4, z: 0 }).modele;
     m = ok(creerLocal(m, Object.keys(m.racine.faces).find((k) => !avant.has(k)), { numero: `${i}01`, nom: "Pièce" })).modele;
   }
-  murs(3, 6, niveaux[1], [[0, 7], [10, 7]]);
+  murs(3, 5.8, niveaux[1], [[0, 7], [10, 7]]);
   return modifierAnnotations(m, (a) => {
     a.cotes["entre"] = { id: "entre", genre: "lineaire", a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 6 }, position: { x: -2, y: 0, z: 0 } };
     a.cotes["etage"] = { id: "etage", genre: "lineaire", a: { x: 0, y: 0, z: 3 }, b: { x: 0, y: 0, z: 5.8 }, position: { x: -1, y: 0, z: 3 } };
+    a.scenes["vue"] = { id: "vue", nom: "Vue", position: { x: 30, y: -30, z: 25 }, cible: { x: 5, y: 3, z: 4 }, champDeVision: 35, projection: "perspective" };
   }).modele;
 }
 const fichier = (modele) => {
@@ -64,18 +65,33 @@ async function ouvrir(largeur, tactile) {
   page.setDefaultTimeout(30000);
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  await inscrireDansLaPage(page, `etages-eclates-${largeur}-${Date.now()}@example.com`, "planche-etages-eclates-ci-123", base);
+  await inscrireDansLaPage(page, `etages-eclates-${randomUUID()}@example.com`, randomBytes(18).toString("base64url"), base);
   await page.waitForURL(/\/(accueil|projets)$/);
   await page.goto(`${base}/sandbox`);
   await page.locator("[data-planche-vue] canvas").waitFor({ timeout: 60000 });
   await page.waitForFunction(() => !!window.fadiPlanche);
   return { c, page, erreurs };
 }
+/** La vue a rendu la géométrie courante et jugé ses étiquettes : cadrage, pastilles et poignées sont à leur place. */
+const posee = (page) => page.locator('[data-planche-etiquettes="a-jour"]').waitFor({ state: "attached" });
 async function charger(page) {
   await page.locator("[data-planche-natif-fichier]").setInputFiles(fichier(modele));
   await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.niveaux ?? {}).length === 3);
-  await page.waitForTimeout(500);
+  await posee(page);
   for (const x of await page.locator("section.planche-panneau .canevas-fermer").all()) await x.click().catch(() => undefined);
+}
+/** Première image du .zip « série d'images des scènes » (rangée sans compression). */
+async function imageDeSerie(page, nom) {
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.keyboard.press("Shift+T");
+  const [zip] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Shift+E")]);
+  const o = readFileSync(await zip.path());
+  assert.equal(o.readUInt32LE(0), 0x04034b50);
+  const debut = 30 + o.readUInt16LE(26) + o.readUInt16LE(28);
+  const png = o.subarray(debut, debut + o.readUInt32LE(18));
+  writeFileSync(`${out}/${nom}.png`, png);
+  return createHash("sha256").update(png).digest("hex");
 }
 const resume = (page) => page.locator("[data-etages-resume]").innerText();
 const valeurs = async (page) => ((await page.locator("[data-etage-valeurs]").getAttribute("data-etage-valeurs")) ?? "").split(";").map(Number);
@@ -96,6 +112,11 @@ async function souris() {
   await page.locator("[data-etages-fermer]").click();
   await charger(page);
   const avant = await lire(page);
+  // Les tirets des axes gardent le pas de la caméra d'avant l'export : masqués, il ne reste que le modèle à comparer.
+  await page.locator("[data-planche-menu-bandeau=affichage]").click();
+  await page.locator("[data-planche-menu-bandeau-entree=axes]").click();
+  await page.keyboard.press("Escape");
+  const serie = await imageDeSerie(page, "4-serie-avant");
   const cotes = async () => (await page.locator(".planche-etiquette-cote").allTextContents()).sort().join(" | ");
   const reelles = await cotes();
   check(`${l} : deux cotes lues avant d'éclater, 2,80 m et 6 m`, /2,8/.test(reelles) && /6/.test(reelles), reelles);
@@ -107,7 +128,7 @@ async function souris() {
   await entrees.first().click();
   const pastilles = page.locator("[data-etage-pastille]");
   await pastilles.first().waitFor();
-  await page.waitForTimeout(800);
+  await posee(page);
   const noms = await pastilles.locator("b").allInnerTexts();
   check(`${l} : une pastille par étage, du haut vers le bas`, noms.join() === "R+2,R+1,RDC", noms.join());
   check(`${l} : écart de départ = hauteur d'étage déclarée (3 m)`, Number(await page.locator("[data-etages-ecart]").getAttribute("data-etages-ecart")) === 3);
@@ -115,7 +136,7 @@ async function souris() {
 
   const haut = await viserHaut(page);
   await page.mouse.click(haut.x, haut.y);
-  await page.waitForTimeout(300);
+  await page.locator("[data-etage-pastille][aria-pressed=true]").waitFor();
   check(`${l} : cliquer l'étage lui-même le prend`, (await pris(page)) === "R+2", await pris(page));
   await pastilles.nth(1).click();
   const plat = page.locator("[data-etage-poignee=plat]");
@@ -180,6 +201,9 @@ async function souris() {
   await page.waitForFunction(() => document.querySelector("[data-etages-resume]")?.getAttribute("data-etages-resume") === "image");
   check(`${l} : l'image exportée est annoncée éclatée`, /L'image montre la vue éclatée/.test(await resume(page)));
 
+  check(`${l} : la série d'images des scènes suit le modèle, image identique à celle d'avant`, (await imageDeSerie(page, "5-serie-vue-eclatee")) === serie);
+  check(`${l} : la vue éclatée est toujours là après cet export`, (await pastilles.count()) === 3 && (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) !== avant);
+
   await page.locator("[data-etages-rassembler]").click();
   await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
   check(`${l} : « Rassembler » remet tout, le modèle affiché est le modèle`, (await page.evaluate(() => JSON.stringify(window.fadiPlanche.modeleAffiche()))) === avant && (await lire(page)) === avant);
@@ -213,18 +237,18 @@ async function doigt() {
   await page.locator("[data-planche-vues-entree=eclater-axonometrie]").tap();
   const pastilles = page.locator("[data-etage-pastille]");
   await pastilles.first().waitFor();
-  await page.waitForTimeout(800);
+  await posee(page);
   for (let i = 0; i < 3; i++) check(`${l} : pastille ${i + 1} libre sous le doigt`, await libre(pastilles.nth(i)));
   await etages.scrollIntoViewIfNeeded();
   check(`${l} : vue éclatée, « Vues » et « Étages » restent à portée`, (await libre(vues)) && (await libre(etages)));
   const haut = await viserHaut(page);
   await page.touchscreen.tap(haut.x, haut.y);
-  await page.waitForTimeout(300);
+  await page.locator("[data-etage-pastille][aria-pressed=true]").waitFor();
   check(`${l} : toucher l'étage lui-même le prend`, (await pris(page)) === "R+2", await pris(page));
   await pastilles.nth(1).tap();
   const plat = page.locator("[data-etage-poignee=plat]");
   await plat.waitFor();
-  await page.waitForTimeout(300);
+  await posee(page);
   check(`${l} : un étage pris, la colonne s'efface et les poignées sont libres`, !(await page.locator(".planche-colonne").isVisible()) && (await libre(plat)) && (await libre(page.locator("[data-etage-poignee=hauteur]"))));
   const b = await plat.boundingBox();
   const cdp = await c.newCDPSession(page);

@@ -4,7 +4,7 @@
  * Planche, ni dans une scène) avec son propre « Annuler ». Un glisser déplace des maillages déjà construits ; le modèle
  * d'affichage n'est refait qu'au relâcher.
  */
-import { type AnalyseEtages, type EtatEtagesEclates, GROUPE_TRAVERSANTS, type ModeTraversants, type Pictogramme as PictogrammeSandbox, type Vec3, decalagesEtages, texteAltitude } from "@parcours/sandbox-planche-model";
+import { type AnalyseEtages, type EtatEtagesEclates, GROUPE_TRAVERSANTS, type ModeTraversants, type Pictogramme as PictogrammeSandbox, type Vec3, decalagesEtages, groupeDeLaCote, texteAltitude } from "@parcours/sandbox-planche-model";
 import { type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -305,7 +305,7 @@ export function BandeauEtages({ vue, analyse, eclatee, onRegler, onPrendre, onAn
         : pris
           ? t("planche.etages-eclates.resume.pris", { etage: nomDe(analyse, pris) })
           : t("planche.etages-eclates.resume", { etages: String(analyse.etages.length), ecart: nombre(e.ecart) });
-  const entre = [...analyse.cotes.values()].filter((x) => x === "entre").length;
+  const entre = [...analyse.cotes.keys()].filter((c) => groupeDeLaCote(analyse, e, c) === "entre").length;
   // Course du curseur : jusqu'à trois fois la hauteur d'étage déclarée, ou l'écart courant s'il est plus grand.
   const maximum = Math.max(3 * (analyse.ecartInitial ?? e.ecart), e.ecart, 0.1);
   const poserCurseur = () => {

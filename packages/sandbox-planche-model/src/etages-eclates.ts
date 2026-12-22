@@ -8,7 +8,7 @@
  */
 import { pointsCote } from "./cotes.js";
 import { type Contexte, type Id, type Modele, type Sommet, composer, translation } from "./geometrie-libre.js";
-import type { Annotations, Cote } from "./annotations.js";
+import type { Annotations, Cote, TexteAnnotation } from "./annotations.js";
 import { tableauLocaux } from "./locaux.js";
 import { ErreurL8, boiteMonde } from "./modelisation-l8.js";
 import { niveauxTries } from "./niveaux.js";
@@ -31,6 +31,9 @@ export interface EtatEtagesEclates {
   readonly traversants: ModeTraversants;
 }
 
+/** Ce qui porte un point coté : un objet, ou les étages possibles d'un point (`null` = aucun, il reste en place). */
+export type PorteurDePoint = { readonly objet: Id } | { readonly etages: readonly (Id | null)[] };
+
 export interface EtageEclate {
   readonly id: Id;
   readonly nom: string;
@@ -43,13 +46,13 @@ export interface AnalyseEtages {
   readonly etages: readonly EtageEclate[];
   /** Étage de chaque objet de la racine rattaché à un niveau déclaré. */
   readonly objets: ReadonlyMap<Id, Id>;
-  /** Objets qui couvrent en entier au moins deux étages déclarés. */
+  /** Objets sur plusieurs étages : ils occupent plus de la moitié de la hauteur d'au moins deux étages déclarés. */
   readonly traversants: ReadonlySet<Id>;
   /** Étage des sommets de la géométrie nue qui porte des locaux d'un seul étage. */
   readonly sommets: ReadonlyMap<Id, Id>;
   readonly locaux: ReadonlyMap<Id, Id>;
-  /** Étage de chaque cote ; `entre` = entre deux étages (masquée) ; absente = hors des étages, elle reste en place. */
-  readonly cotes: ReadonlyMap<Id, Id | "entre">;
+  /** Porteur de chaque point coté ; le groupe de la cote dépend du réglage (`groupeDeLaCote`). */
+  readonly cotes: ReadonlyMap<Id, readonly PorteurDePoint[]>;
   /** Objets et tracés sans étage : ils restent en place. */
   readonly sansEtage: number;
   /** Plus grande hauteur d'étage déclarée ; `null` = aucune, l'écart est à saisir. */
@@ -79,6 +82,12 @@ function morceaux(c: Contexte): (s: Id) => Id {
   return racine;
 }
 
+/** Étages possibles d'un point, du bas vers le haut : une altitude partagée (plancher haut de l'un, sol de l'autre) en donne deux. */
+function etagesALAltitude(m: Modele, z: number): readonly (Id | null)[] {
+  const ids = [...niveauxTries(m)].sort((a, b) => a.altitude - b.altitude).filter((n) => z >= n.altitude - TOL_ALTITUDE && z <= n.altitude + n.hauteur + TOL_ALTITUDE).map((n) => n.id);
+  return ids.length ? ids : [null];
+}
+
 /** Lecture des étages d'un modèle : à refaire seulement quand le modèle change. */
 export function analyserEtages(m: Modele): AnalyseEtages {
   const niveaux = [...niveauxTries(m)].sort((a, b) => a.altitude - b.altitude);
@@ -94,7 +103,8 @@ export function analyserEtages(m: Modele): AnalyseEtages {
     if (!b) continue;
     xmin = Math.min(xmin, b.min.x);
     xmax = Math.max(xmax, b.max.x);
-    const couverts = niveaux.filter((n) => n.hauteur > 0 && b.min.z <= n.altitude + TOL_ALTITUDE && b.max.z >= n.altitude + n.hauteur - TOL_ALTITUDE);
+    // Un mur arrêté sous la dalle du haut est bien sur deux étages ; une volée qui dépasse d'une épaisseur de dalle n'en a qu'un.
+    const couverts = niveaux.filter((n) => Math.min(b.max.z, n.altitude + n.hauteur) - Math.max(b.min.z, n.altitude) > n.hauteur / 2);
     if (couverts.length >= 2 && objets.has(o.id)) traversants.add(o.id);
   }
   // Sols des locaux : le morceau de géométrie nue qui les porte suit l'étage, s'il n'en porte qu'un.
@@ -121,22 +131,18 @@ export function analyserEtages(m: Modele): AnalyseEtages {
     const e = f && sommets.get(f.exterieur[0]!);
     if (e) locaux.set(l.local.id, e);
   }
-  // Étages possibles d'un point : une altitude partagée (plancher haut de l'un, sol de l'autre) en donne deux.
-  const etagesDe = (z: number): Id[] => niveaux.filter((n) => z >= n.altitude - TOL_ALTITUDE && z <= n.altitude + n.hauteur + TOL_ALTITUDE).map((n) => n.id);
-  const cotes = new Map<Id, Id | "entre">();
+  const cotes = new Map<Id, readonly PorteurDePoint[]>();
   for (const c of Object.values(m.annotations?.cotes ?? {})) {
     const p = pointsCote(m, c);
     const objet = "chemin" in c ? c.chemin?.[0] : undefined;
     const ids = c.genre === "lineaire" || c.genre === "pente" ? c.sommets : c.genre === "niveau" && c.sommet ? [c.sommet] : undefined;
     const points = c.genre === "angulaire" ? [c.centre, c.a, c.b] : [p.a, p.b];
-    const possibles = points.map((q, i) => {
+    cotes.set(c.id, points.map((q, i): PorteurDePoint => {
       const s = ids?.[i] ?? ids?.[0];
-      const sur = p.association !== "associee" || !s ? undefined : objet !== undefined ? objets.get(objet) : sommets.get(s);
-      return sur ? [sur] : etagesDe(q.z);
-    });
-    if (possibles.every((e) => e.length === 0)) continue;
-    const communs = possibles[0]!.filter((e) => possibles.every((q) => q.includes(e)));
-    cotes.set(c.id, communs[communs.length - 1] ?? "entre");
+      // Cote associée : ce qu'elle mesure la porte, étage ou non ; son altitude ne décide que d'une cote libre.
+      if (p.association !== "associee" || !s) return { etages: etagesALAltitude(m, q.z) };
+      return objet !== undefined ? { objet } : { etages: [sommets.get(s) ?? null] };
+    }));
   }
   const compte = (n: Id): number => [...objets.values()].filter((x) => x === n).length;
   const avecLocaux = new Set(locaux.values());
@@ -157,6 +163,21 @@ export function analyserEtages(m: Modele): AnalyseEtages {
 /** Groupe d'un objet de la racine dans la vue ; `null` = sans étage, il reste en place. */
 export const groupeDeLObjet = (a: AnalyseEtages, etat: EtatEtagesEclates, objet: Id): string | null =>
   etat.traversants === "a-part" && a.traversants.has(objet) ? GROUPE_TRAVERSANTS : (a.objets.get(objet) ?? null);
+
+/** Groupe d'une cote : celui de ce qu'elle mesure ; `entre` = deux groupes différents (masquée) ; `null` = elle reste en place. */
+export function groupeDeLaCote(a: AnalyseEtages, etat: EtatEtagesEclates, cote: Id): string | "entre" | null {
+  const points = (a.cotes.get(cote) ?? []).map((p): readonly (string | null)[] => ("objet" in p ? [groupeDeLObjet(a, etat, p.objet)] : p.etages));
+  const communs = (points[0] ?? [null]).filter((g) => points.every((q) => q.includes(g)));
+  return communs.length ? communs[communs.length - 1]! : "entre";
+}
+
+/** Groupe d'un texte à repère : celui de ce qu'il commente ; sans entité, l'étage de son ancre. */
+export function groupeDuTexte(m: Modele, a: AnalyseEtages, etat: EtatEtagesEclates, t: Extract<TexteAnnotation, { genre: "repere" }>): string | null {
+  const o = t.chemin?.[0] ?? t.entite;
+  if (o !== undefined && m.racine.occurrences[o]) return groupeDeLObjet(a, etat, o);
+  const s = o === undefined ? undefined : m.racine.faces[o]?.exterieur[0] ?? m.racine.aretes[o]?.a;
+  return s !== undefined ? a.sommets.get(s) ?? null : etagesALAltitude(m, t.ancre.z).at(-1) ?? null;
+}
 
 /** Place d'un groupe avant tout déplacement : k × écart pour le k-ième étage, à côté du dessin pour les ouvrages à part. */
 export function placeDuGroupe(a: AnalyseEtages, ecart: number, groupe: string): Vec3 {
@@ -201,10 +222,7 @@ export function modeleEtagesEclates(m: Modele, a: AnalyseEtages, etat: EtatEtage
   const decalages = decalagesEtages(a, etat);
   const objet = (id: Id): Vec3 | undefined => decalages.get(groupeDeLObjet(a, etat, id) ?? "");
   const etage = (id: Id | undefined): Vec3 | undefined => (id === undefined ? undefined : decalages.get(id));
-  const deZ = (z: number): Vec3 | undefined => {
-    const n = [...niveauxTries(m)].sort((p, q) => q.altitude - p.altitude).find((x) => z >= x.altitude - TOL_ALTITUDE && z <= x.altitude + x.hauteur + TOL_ALTITUDE);
-    return etage(n?.id);
-  };
+  const deZ = (z: number): Vec3 | undefined => etage(etagesALAltitude(m, z).at(-1) ?? undefined);
   const occurrences = table(m.racine.occurrences, (o) => {
     const d = objet(o.id);
     return nul(d) ? o : { ...o, transformation: composer(translation(d!), o.transformation) };
@@ -221,16 +239,14 @@ export function modeleEtagesEclates(m: Modele, a: AnalyseEtages, etat: EtatEtage
   const annotations: Annotations | undefined = an && {
     ...an,
     cotes: table(an.cotes, (c) => {
-      const e = a.cotes.get(c.id);
-      if (e === "entre") return null;
-      const d = etage(e);
+      const g = groupeDeLaCote(a, etat, c.id);
+      if (g === "entre") return null;
+      const d = decalages.get(g ?? "");
       return nul(d) ? c : decalerCote(m, c, d!);
     }),
     textes: table(an.textes, (t) => {
       if (t.genre !== "repere") return t;
-      // Un texte suit l'objet qu'il commente ; sans objet, l'étage de son ancre.
-      const o = t.chemin?.[0] ?? t.entite;
-      const d = o !== undefined && m.racine.occurrences[o] ? objet(o) : deZ(t.ancre.z);
+      const d = decalages.get(groupeDuTexte(m, a, etat, t) ?? "");
       return nul(d) ? t : { ...t, ancre: plus(t.ancre, d!), position: plus(t.position, d!) };
     }),
     // Altitudes d'affichage : une baie se cale sur le sol fini de son niveau, un local retrouve le sien par l'altitude.
@@ -243,7 +259,7 @@ export function modeleEtagesEclates(m: Modele, a: AnalyseEtages, etat: EtatEtage
       return nul(d) ? w : { ...w, axe: w.axe.map((p) => plus(p, d!)) };
     }) } : {}),
     ...(an.reserves ? { reserves: table(an.reserves, (r) => {
-      const d = r.objet !== null && a.objets.has(r.objet) ? objet(r.objet) : deZ(r.point.z);
+      const d = r.objet !== null && m.racine.occurrences[r.objet] ? objet(r.objet) : deZ(r.point.z);
       return nul(d) ? r : { ...r, point: plus(r.point, d!) };
     }) } : {}),
   };

@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -606,6 +606,8 @@ export class VuePlanche {
   /** Contour en plan (enveloppe convexe) et altitudes de chaque groupe affiché, sans les ouvrages en voile. */
   private boitesEclate = new Map<string, EnveloppeEtage>();
   private glisseEclate: ReadonlyMap<string, Vec3> = new Map();
+  /** Réglages à remettre après un export rassemblé. */
+  private eclatSuspendu: { vue: VueEtagesEclates | null } | null = null;
   private readonly groupeTraceEclate = new THREE.Group();
   private geometrieComplete: GeometrieVisible | null = null;
   private appuiEclate: Point2 | null = null;
@@ -1723,8 +1725,23 @@ export class VuePlanche {
 
   /** Montre les étages éclatés (ou rassemble tout avec `null`) ; le modèle reçu n'est jamais modifié. */
   poserEtagesEclates(vue: VueEtagesEclates | null): void {
+    if (this.eclatSuspendu) {
+      this.eclatSuspendu.vue = vue;
+      return;
+    }
     this.eclate = vue;
     if (this.modeleSource) this.majModele(this.modeleSource);
+  }
+
+  /** Rassemble le temps d'un export qui suit le modèle ; la fonction rendue remet la vue, avec ses derniers réglages. */
+  suspendreEtagesEclates(): () => void {
+    const suspendu = { vue: this.eclate };
+    if (suspendu.vue) this.poserEtagesEclates(null);
+    this.eclatSuspendu = suspendu;
+    return () => {
+      this.eclatSuspendu = null;
+      if (suspendu.vue) this.poserEtagesEclates(suspendu.vue);
+    };
   }
 
   private analyserEclate(m: Modele): AnalyseEtages {
@@ -2718,7 +2735,7 @@ export class VuePlanche {
       if (!d) continue;
       const vraie = reel.annotations?.cotes[c.id];
       const lue = reel === modele || !vraie ? d : dessinerCote(reel, vraie, pas, this.precisionCotes, this.separateurCotes) ?? d;
-      const groupe = etages?.cotes.get(c.id);
+      const groupe = etages ? groupeDeLaCote(etages, eclate!.etat, c.id) ?? undefined : undefined;
       const debut = this.groupeAnnotations.children.length;
       const couleur = cs(c.id, d.orpheline ? "#b3261e" : "#333333");
       for (const l of d.lignes) this.groupeAnnotations.add(d.orpheline ? tirets(couleur, [...l], 5) : plein(couleur, [...l]));
@@ -2738,7 +2755,7 @@ export class VuePlanche {
         if (t.entite && !affiche!.entite(t.chemin, t.entite)) continue;
         const trait = plein(cs(t.id, "#333333"), [t.ancre, t.position]);
         this.groupeAnnotations.add(trait);
-        const groupe = etages && t.entite ? groupeDeLObjet(etages, eclate!.etat, t.chemin?.[0] ?? t.entite) : null;
+        const groupe = etages ? groupeDuTexte(reel, etages, eclate!.etat, t) : null;
         suivre(this.groupeAnnotations.children.length - 1, groupe);
         // Texte libre, sans composant : toujours montré.
         etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`, t.entite ? { point: t.ancre, boite: boiteOccurrence(modele, t.entite), trait, choisie: seule && sel.has(t.id) } : undefined, groupe ?? undefined);

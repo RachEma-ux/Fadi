@@ -4161,7 +4161,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
   }, [detache]);
 
-  // --- Vue three.js : créée une fois, détruite au démontage.
+  // --- Vue three.js : créée une fois, détruite au démontage. `envoyer` et `rafraichir` changent avec la lecture seule (vue
+  // éclatée, consultation) : lus par référence, ils ne recréent pas la vue, qui garde caméra et réglages d'affichage.
+  const envoyerVueRef = useRef(envoyer);
+  envoyerVueRef.current = envoyer;
+  const rafraichirVueRef = useRef(rafraichir);
+  rafraichirVueRef.current = rafraichir;
   useEffect(() => {
     const hote = hoteRef.current;
     if (!hote) return;
@@ -4196,7 +4201,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (choisirPointNuageRef.current(ev)) return;
           if (pointerDepliageRef.current(ev)) return;
           if (choisirCoupeRef.current(ev)) return;
-          envoyer(ev);
+          envoyerVueRef.current(ev);
         },
         // La capture a son propre clic de dessin ; elle ne change pas l'identité de l'outil choisi.
         outilCamera: () => (!captureEscalierRef.current && !captureAjustementRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : etagesEclatesRef.current || eclatementRef.current ? "orbite" : null),
@@ -4233,7 +4238,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     v.poserRepereTravail(histContexteRef.current.courant.repere);
     v.poserTriade(etatUi.get().triade, t("planche.reperes.triade", { repere: t(etatUi.get().triade.represente === "modele" ? "planche.reperes.affichage.represente.modele" : "planche.reperes.affichage.represente.travail") }));
     v.majModele(histRef.current.present.modele);
-    rafraichir();
+    rafraichirVueRef.current();
     fenetreRecette().fadiPlanche = {
       modele: () => histRef.current.present.modele,
       outil: () => outilRef.current,
@@ -4283,7 +4288,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
       choisir: (ids) => {
         setSelection(ids);
-        rafraichir();
+        rafraichirVueRef.current();
       },
       projectionRendue: () => vueRef.current?.cameraRendueType() ?? null,
       modeleAffiche: () => vueRef.current?.modeleAffiche() ?? null,
@@ -4296,7 +4301,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       vueRef.current = null;
       delete fenetreRecette().fadiPlanche;
     };
-  }, [envoyer, rafraichir, setTexte]);
+  }, [setTexte]);
   // Cas 2, lot 1 : format des cotes dans la vue (précision de l'Info modèle, séparateur décimal de la Planche), déclaré après la
   // création de la vue pour que la précision enregistrée s'applique dès l'ouverture.
   useEffect(() => {
@@ -6393,6 +6398,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const entrees: { nom: string; donnees: Uint8Array }[] = [];
     const pris = new Set<string>();
     let echec: string | null = null;
+    // Les scènes suivent le modèle, jamais les étages éclatés de l'écran.
+    const remettreEclate = v.suspendreEtagesEclates();
     try {
       for (const s of scenesCochees) {
         const annee = s.soleil?.annee ?? o0.annee;
@@ -6420,6 +6427,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
     } finally {
       // La vue revient à la caméra et au soleil d'avant : le modèle n'est pas modifié.
+      remettreEclate();
       v.appliquerScene(cam);
       v.majOptions(o0);
     }

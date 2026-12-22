@@ -1,7 +1,8 @@
 /** Étages éclatés : chaque étage suit avec ses sols, ses locaux et ses cotes ; le modèle enregistré ne bouge pas. */
 import { describe, expect, it } from "vitest";
-import { GROUPE_TRAVERSANTS, type EtatEtagesEclates, analyserEtages, decalagesEtages, groupeDeLObjet, modeleEtagesEclates, placeDuGroupe } from "./etages-eclates.js";
+import { GROUPE_TRAVERSANTS, type EtatEtagesEclates, analyserEtages, decalagesEtages, groupeDeLObjet, groupeDeLaCote, modeleEtagesEclates, placeDuGroupe } from "./etages-eclates.js";
 import { type Modele, ajouterRectangle, grouper, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
+import { pointsCote } from "./cotes.js";
 import { geometrieVisible } from "./inference.js";
 import { creerLocal, tableauLocaux } from "./locaux.js";
 import { ErreurL8, boiteMonde } from "./modelisation-l8.js";
@@ -104,8 +105,9 @@ describe("étages éclatés", () => {
 
   it("une rampe ou une volée d'un seul étage suit le sien ; plus haute qu'un étage entier de plus, elle est sur plusieurs étages", () => {
     const { m: m0 } = immeuble();
-    const volee = boite(m0, 12, 0, 3, "n0");
-    const deux = boite(volee.m, 16, 0, 6, "n0");
+    // La volée arrive sur la dalle du haut ; le mur double hauteur s'arrête sous la sienne.
+    const volee = boite(m0, 12, 0, 3.2, "n0");
+    const deux = boite(volee.m, 16, 0, 5.8, "n0");
     const a = analyserEtages(deux.m);
     expect(a.traversants.has(volee.id)).toBe(false);
     expect(groupeDeLObjet(a, ETAT, volee.id)).toBe("n0");
@@ -123,13 +125,37 @@ describe("étages éclatés", () => {
       a.cotes["c5"] = { id: "c5", genre: "lineaire", a: v3(0, 0, -5), b: v3(1, 0, -5), position: v3(0, -1, -5) };
     }).modele;
     const a = analyserEtages(m);
-    expect(Object.fromEntries(a.cotes)).toEqual({ c1: "n1", c2: "entre", c3: "n0", c4: "n2" });
+    expect(Object.fromEntries([...a.cotes.keys()].map((c) => [c, groupeDeLaCote(a, ETAT, c)]))).toEqual({ c1: "n1", c2: "entre", c3: "n0", c4: "n2", c5: null });
     const c = modeleEtagesEclates(m, a, ETAT).modele.annotations!.cotes;
     expect(c["c1"]).toMatchObject({ a: v3(0, 0, 6), b: v3(1, 0, 6), position: v3(0, -1, 6) });
     expect(c["c2"]).toBeUndefined();
     expect(c["c3"]).toEqual(m.annotations!.cotes["c3"]);
     expect(c["c4"]).toMatchObject({ point: v3(0, 0, 12) });
     expect(c["c5"]).toEqual(m.annotations!.cotes["c5"]);
+  });
+
+  it("une cote associée suit l'objet qu'elle mesure, quelle que soit son altitude, et garde sa vraie valeur", () => {
+    const { m: m0, o, peau, libre } = immeuble();
+    // Arête verticale de l'objet, cotée par ses deux sommets.
+    const cote = (m: Modele, objet: string) => {
+      const d = m.definitions[m.racine.occurrences[objet]!.definition]!.contenu;
+      const arete = Object.values(d.aretes).find((x) => d.sommets[x.a]!.position.z !== d.sommets[x.b]!.position.z)!;
+      return { id: objet, genre: "lineaire" as const, chemin: [objet], sommets: [arete.a, arete.b] as const, a: v3(0, 0, 0), b: v3(0, 0, 1), position: v3(0, 0, 0) };
+    };
+    const m = modifierAnnotations(m0, (x) => { for (const id of [o[1]!, peau, libre]) x.cotes[id] = cote(m0, id); }).modele;
+    const a = analyserEtages(m);
+    for (const etat of [ETAT, { ...ETAT, traversants: "a-part" as const, deplacements: { n1: v3(10, 0, 0) } }]) {
+      const vue = modeleEtagesEclates(m, a, etat).modele;
+      for (const id of [o[1]!, peau, libre]) {
+        const [vraie, montree] = [pointsCote(m, m.annotations!.cotes[id]!), pointsCote(vue, vue.annotations!.cotes[id]!)];
+        expect(vraie.association, id).toBe("associee");
+        const [b0, b1] = [boiteMonde(m, id)!.min, boiteMonde(vue, id)!.min];
+        for (const k of ["a", "b"] as const) for (const axe of ["x", "y", "z"] as const) expect(montree[k][axe] - vraie[k][axe], `${id} ${k}.${axe}`).toBeCloseTo(b1[axe] - b0[axe], 9);
+      }
+    }
+    // Sans étage, elle reste en place avec son objet ; mise à part, elle part avec l'ouvrage.
+    expect(groupeDeLaCote(a, ETAT, libre)).toBeNull();
+    expect(groupeDeLaCote(a, { ...ETAT, traversants: "a-part" }, peau)).toBe(GROUPE_TRAVERSANTS);
   });
 
   it("un texte à repère suit l'objet qu'il commente, même posé à l'altitude de l'étage du dessus", () => {
