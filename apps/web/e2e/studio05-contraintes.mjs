@@ -66,6 +66,8 @@ async function services(page, journal) {
     "/geodata/api/catalogue": { couches: COUCHES, suivant: null },
   };
   for (const [p, json] of Object.entries(lectures)) await page.route(chemin(p), (r) => r.fulfill({ json }));
+  // Scénarios de site (L11), lus à l'ouverture d'une étude : servis vides, sinon le 401 du vrai serveur ferme la session.
+  await page.route((url) => /^\/studio05\/api\/scenarios\/sources\/0[01]$/.test(url.pathname), (r) => r.fulfill({ json: { sources: [] } }));
   await page.route((url) => /^\/projects(?:\/|$)/.test(url.pathname), (r) => {
     if (r.request().resourceType() === "document") return r.fallback();
     journal.projets.push(r.request().url());

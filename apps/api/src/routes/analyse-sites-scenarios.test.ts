@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const query = vi.hoisted(() => vi.fn());
 vi.mock("../db/client.js", () => ({ pool: { query, connect: async () => ({ query, release() {} }) } }));
 vi.mock("../middleware/require-auth.js", () => ({ requireAuth: (_req: unknown, _res: unknown, next: () => void) => next() }));
-import { scenariosEtudesStudio05, sourcesScenariosStudio05 } from "./studio05-scenarios.js";
+import { scenariosEtudesStudio05, sourcesScenariosStudio05 } from "./analyse-sites-scenarios.js";
 
 const app = express();
 app.use(express.json(), (req, _res, next) => { req.user = { id: "owner" } as NonNullable<typeof req.user>; next(); });
