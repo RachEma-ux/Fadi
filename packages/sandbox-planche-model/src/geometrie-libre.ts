@@ -1269,6 +1269,11 @@ function comparerEntree(id: Id, f: Aplati | undefined, e: Aplati, crees: Id[], m
 const enregistrements = (c: Contexte): readonly Readonly<Record<Id, unknown>>[] => [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences];
 const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
 const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "classementMetre"] as const;
+// Toute famille d'annotations est rangée ici ou dans `aplatir` exclue d'office (imagesVariation, absente du rapport
+// depuis toujours) : une famille ajoutée au type sans y être rangée ne compile pas.
+type FamilleRangee = (typeof NOMS_ANNOTATIONS)[number] | (typeof UNIQUES_ANNOTATIONS)[number] | "imagesVariation";
+const _famillesRangees: [Exclude<keyof Annotations, FamilleRangee>] extends [never] ? true : never = true;
+void _famillesRangees;
 const ENREGISTREMENT_VIDE: Readonly<Record<Id, unknown>> = Object.freeze({});
 const enregistrementAnnotation = (a: Annotations | undefined, n: (typeof NOMS_ANNOTATIONS)[number]): Readonly<Record<Id, unknown>> =>
   (a as unknown as Readonly<Record<string, Readonly<Record<Id, unknown>> | undefined>> | undefined)?.[n] ?? ENREGISTREMENT_VIDE;
@@ -1394,7 +1399,7 @@ function differences(avant: Modele, apres: Modele): Rapport {
 }
 
 /** Pour les tests : le calcul complet, référence du calcul par segments. */
-export const differencesPourTest = { parSegments: differences, completes: differencesCompletes };
+export const differencesPourTest = { parSegments: differences, completes: differencesCompletes, familles: { enregistrements: NOMS_ANNOTATIONS, uniques: UNIQUES_ANNOTATIONS } };
 
 function operer<X>(m: Modele, dans: Id | undefined, fn: (t: Travail, c: Ctx) => X): Resultat & { extra: X } {
   const t = new Travail(m);
