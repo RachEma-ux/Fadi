@@ -21,12 +21,18 @@ interface Props {
 }
 type Grandeur = LigneProgramme["grandeur"];
 const libelles = {hauteur:"Hauteur sous plafond (m)",hauteurLibre:"Hauteur libre (m)",surface:"Surface (m²)",volume:"Volume (m³)"};
+const noms = {hauteur:"Hauteur sous plafond",hauteurLibre:"Hauteur libre",surface:"Surface",volume:"Volume"};
 const unites = {hauteur:"m",hauteurLibre:"m",surface:"m²",volume:"m³"};
 const sensCritere = {minimum:t("planche.c3.minimum"),maximum:t("planche.c3.maximum"),egal:t("planche.c3.egal")};
 const resultat:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Critère non satisfait", "non-evalue":"Non évalué"};
 const resultatCsv:Record<EtatControleLocal,string> = {satisfait:t("planche.c3.resultat.satisfait"),ecart:t("planche.c3.resultat.ecart"),"non-evalue":t("planche.c3.absent")};
-const nombre = (n:number|null|undefined)=>n==null?"Non évaluée":n.toLocaleString(LOCALE,{maximumSignificantDigits:15});
+const mesure = (n:number|null|undefined)=>n==null?"Non évaluée":metres(n);
+/** Mesure ou seuil avec son unité ; un seuil saisi n'est jamais arrondi. */
+const avecUnite = (n:number|null|undefined,g:Grandeur,decimales=3)=>n==null?"Non évaluée":`${metres(n,decimales)} ${unites[g]}`;
+const seuil = (e:LigneProgramme)=>avecUnite(e.critere.valeur,e.grandeur,15);
 
+/** Dans l'onglet Hauteurs, l'intitulé vient de Fadi et se traduit ; celui d'une fiche programme est saisi, il reste tel quel. */
+const intituleDeFadi = (e:LigneProgramme)=>e.fiche==="hauteurs" && e.libelle===libelles[e.grandeur];
 const sansAccents = (s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 /** « Poutre P1 » dit déjà que c'est une poutre : la nature n'est écrite devant le nom que si elle y manque. */
 function Sous({ligne}:{ligne:MesureLocal}) {
@@ -36,13 +42,13 @@ function Sous({ligne}:{ligne:MesureLocal}) {
   const dit = sansAccents(nom).split(/[^a-z0-9]+/).includes(sansAccents(nature));
   return <>{!dit && `${nature} · `}<span translate="no">{nom}</span></>;
 }
-const metres = (n:number)=>n.toLocaleString(LOCALE,{minimumFractionDigits:2,maximumFractionDigits:3});
+const metres = (n:number,decimales=3)=>n.toLocaleString(LOCALE,{minimumFractionDigits:2,maximumFractionDigits:decimales});
 const signe = (n:number)=>(n>0?"+":n<0?"−":"")+metres(Math.abs(n));
 /** Ce qui limite la hauteur d'un local, ou pourquoi elle n'est pas évaluée (l'objet en cause est nommé à part, jamais traduit). */
 export const obstacleDe = ({plusBasse:b}:MesureLocal)=>b.etat==="evaluee"?t(`planche.c3.obstacle.${b.nature}`):"";
 export const motifDe = ({plusBasse:b}:MesureLocal)=>b.etat==="evaluee"?"":t(`planche.c3.motif.${b.motif}`);
 
-function RelevePlusBasses({locaux,choisi,choisir,montrer,exporter,fluides,lu,calcul}:{lu:(l:MesureLocal)=>boolean;calcul:string;fluides:boolean;locaux:readonly MesureLocal[];choisi:string;choisir:(id:string)=>void;montrer:Props["montrer"];exporter:(()=>void)|undefined}) {
+function RelevePlusBasses({locaux,choisi,choisir,montrer,exporter,fluides,lu}:{lu:(l:MesureLocal)=>boolean;fluides:boolean;locaux:readonly MesureLocal[];choisi:string;choisir:(id:string)=>void;montrer:Props["montrer"];exporter:(()=>void)|undefined}) {
   const ligneChoisie = locaux.find(l=>l.local.id===choisi && lu(l));
   const bas = ligneChoisie?.plusBasse;
   const marque = useMemo(()=>{
@@ -129,10 +135,10 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     {gardes && entrees.map((e,i)=>{
       const b = gardes[i]!;
       return <article key={e.cle}>
-        <strong>{b.numero ?? "Local absent"} · <span translate="no">{e.libelle}</span></strong>
-        <p>{libelles[e.grandeur]} · {nombre(b.mesure)} {sensCritere[e.critere.sens]} {nombre(e.critere.valeur)} · {resultat[b.etat]}</p>
+        <strong>{b.numero ?? "Local absent"} · {intituleDeFadi(e)?<span>{e.libelle}</span>:<span translate="no">{e.libelle}</span>}</strong>
+        <p>{!intituleDeFadi(e) && <><span>{noms[e.grandeur]}</span> · </>}<span>{avecUnite(b.mesure,e.grandeur)}</span> · {sensCritere[e.critere.sens]} {seuil(e)} · <span>{resultat[b.etat]}</span></p>
         {b.marge!==null && <p data-c3-marge={b.marge}>{t("planche.c3.hauteurs.marge",{marge:signe(b.marge)})}{b.sousSeuil!==null && b.sousSeuil>0 &&
-          ` · ${t("planche.c3.hauteurs.sous-seuil",{surface:metres(b.sousSeuil),seuil:metres(e.critere.valeur!)})}`}</p>}
+          ` · ${t("planche.c3.hauteurs.sous-seuil",{surface:metres(b.sousSeuil),seuil:metres(e.critere.valeur!,15)})}`}</p>}
         {b.reserve && <p data-c3-reserve>{t(`planche.c3.reserve.${b.reserve}`)}</p>}
         <p translate="no">{e.critere.source}</p>
         <button disabled={lecture} onClick={()=>enregistrer(e.cle,null)}>Supprimer</button>
@@ -147,8 +153,8 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
       {locaux.map(({local:l})=><option key={l.id} value={l.id} translate="no">{l.numero} · {l.nom}</option>)}
     </select></label>
     {hauteurs ? <>
-      <div>Hauteur sous plafond (m)<span>{nombre(ligne?.hauteur)}{ligne?.origineHauteur && ` · ${t(ligne.origineHauteur==="mesuree"?"planche.c3.hauteurs.au-centre":"planche.c3.hauteurs.declaree")}`}</span></div>
-      <div>Hauteur libre (m)<span>{ligne && !lu(ligne)?calcul:nombre(ligne?.hauteurLibre)}</span></div>
+      <div>Hauteur sous plafond (m)<span>{mesure(ligne?.hauteur)}{ligne?.origineHauteur && ` · ${t(ligne.origineHauteur==="mesuree"?"planche.c3.hauteurs.au-centre":"planche.c3.hauteurs.declaree")}`}</span></div>
+      <div>Hauteur libre (m)<span>{ligne && !lu(ligne)?calcul:mesure(ligne?.hauteurLibre)}</span></div>
     </> : <label>Exigence du programme<input value={libelle} onChange={e=>nommer(e.target.value)}/></label>}
     <label>Grandeur à contrôler<select value={grandeur} onChange={e=>mesurer(e.target.value as Grandeur)}>
       {grandeurs.map(g=><option key={g} value={g}>{libelles[g]}</option>)}
@@ -159,7 +165,7 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     </select></label>
     <label>{t("planche.c3.valeur",{unite:unites[grandeur]})}<input inputMode="decimal" value={texte} onChange={e=>saisir(e.target.value)}/></label>
     <label>Source du critère<input value={source} onChange={e=>citer(e.target.value)} placeholder={hauteurs?"Pièce et référence":"Fiche programme et version"}/></label>
-    <div>Mesure / résultat<span>{ligne && !lu(ligne)?calcul:nombre(ligne?.[grandeur])} · {essai?resultat[essai.etat]:exigence?calcul:"critère à compléter"}</span></div>
+    <div>Mesure / résultat<span>{ligne && !lu(ligne)?calcul:avecUnite(ligne?.[grandeur],grandeur)} · {essai?resultat[essai.etat]:exigence?calcul:"critère à compléter"}</span></div>
     {essai?.reserve && <p data-c3-reserve>{t(`planche.c3.reserve.${essai.reserve}`)}</p>}
     <p>Une mesure ou une source manquante laisse le contrôle non évalué.</p>
     <button data-c3-enregistrer disabled={lecture || !exigence} onClick={()=>exigence && enregistrer("exigence-"+crypto.randomUUID(),exigence)}>
@@ -177,12 +183,12 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     ...(lues.length<locaux.length?[t(locaux.length-lues.length>1?"planche.c3.hauteurs.resume.non-evalues":"planche.c3.hauteurs.resume.non-evalue",{nombre:String(locaux.length-lues.length)})]:[]),
   ].join(", ");
   const resumeControle = seul && !gardes ? calcul : !seul ? t("planche.c3.hauteurs.resume.sans-critere")
-    : entrees.length===1 ? `${bilansGardes[0]!.numero ?? "—"} · ${sensCritere[seul.critere.sens]} ${metres(seul.critere.valeur!)} m · ${resultatCsv[bilansGardes[0]!.etat]}`
+    : entrees.length===1 ? `${bilansGardes[0]!.numero ?? "—"} · ${sensCritere[seul.critere.sens]} ${seuil(seul)} · ${resultatCsv[bilansGardes[0]!.etat]}`
     : t("planche.c3.hauteurs.resume.criteres",{nombre:String(entrees.length),ecarts:String(compte("ecart")),inconnus:String(compte("non-evalue"))});
   return <section>
     <h3>Hauteurs libres</h3>
     <SectionPliable nom="hauteurs-releve" titre={t("planche.c3.hauteurs.releve")} resume={<span>{resumeReleve}</span>}>
-      <RelevePlusBasses fluides={Object.keys(modele.annotations ?? {}).includes("fluides")} lu={lu} calcul={calcul} locaux={locaux} choisi={local} choisir={choisir} montrer={montrer} exporter={exporterReleve}/>
+      <RelevePlusBasses fluides={Object.keys(modele.annotations ?? {}).includes("fluides")} lu={lu} locaux={locaux} choisi={local} choisir={choisir} montrer={montrer} exporter={exporterReleve}/>
     </SectionPliable>
     <SectionPliable nom="hauteurs-controle" titre={t("planche.c3.hauteurs.controle")} resume={<span>{resumeControle}</span>} alerte={compte("ecart")>0}>{controle}</SectionPliable>
   </section>;
