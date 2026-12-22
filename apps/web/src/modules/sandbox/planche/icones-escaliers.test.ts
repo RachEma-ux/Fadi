@@ -50,7 +50,7 @@ describe("icônes de la carte BIM Escaliers et des actions de pose", () => {
   });
 
   it("la carte hôte dessine l'icône de chaque commande, du percement et des formats", () => {
-    expect(carte).toContain("<IconeEscalier nom={ICONE_COMMANDE_BIM[c.id]} />{c.libelle}");
+    expect(carte).toContain("<IconeEscalier nom={ICONE_COMMANDE_BIM[c.id]} /><span>{c.libelle}");
     expect(carte).toContain("<IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM[f]} />{f.toUpperCase()}");
     expect(carte).toContain("<IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM.percer} />");
     expect(carte).toContain("<IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM.couper} />");

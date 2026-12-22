@@ -1607,6 +1607,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     panneauExtensionRef.current = x;
     setPanneauExtensionEtat(x);
   }, [propositionsLocales]);
+  /** Escalier dont la carte attend le clavier ; la demande est tenue une seule fois, par la carte prête de cet escalier. */
+  const carteEscalierDemandee = useRef<string | null>(null);
+  const [demandeCarteEscalier, setDemandeCarteEscalier] = useState(0);
+  // Une nouvelle demande change la fonction : la carte déjà ouverte la relit.
+  const tenirCarteEscalier = useCallback((occurrence: string) => {
+    if (carteEscalierDemandee.current !== occurrence) return false;
+    carteEscalierDemandee.current = null;
+    return true;
+  }, [demandeCarteEscalier]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Ce que l'extension envoie à la page de son panneau ouvert. */
   const canalPanneauRef = useRef<((donnees: unknown) => void) | null>(null);
   const brancherPanneau = useCallback((recevoir: (donnees: unknown) => void) => {
@@ -12597,6 +12606,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Panneaux des extensions installées, à la suite de ceux de la Planche dans la colonne. */
   const panneauxInstalles = paquetsInstalles.flatMap((p) => p.fiche.panneaux.map((x) => ({ paquet: p, id: x.id, cle: clePanneauExtension(p.fiche.id, x.id), titre: texteFiche(x.titre), image: imageIcone(p, x.icone) })));
   const panneauExtensionOuvert = panneauExtension ? (panneauxInstalles.find((x) => x.paquet.fiche.id === panneauExtension.extension && x.id === panneauExtension.panneau) ?? null) : null;
+  /** Maj+B, Maj+6 : ouvre le panneau Escaliers sur l'escalier choisi et donne le clavier à sa carte. */
+  const activerCarteEscalier = () => {
+    const [occurrence] = selectionRef.current;
+    if (dansRef.current !== undefined || selectionRef.current.length !== 1 || !occurrence || !lireEscalierNatifParOccurrence(histRef.current.present.modele, occurrence))
+      return setMessage(t("planche.carte-escalier.motif.selection"));
+    if (!paquetsRef.current.some((p) => p.fiche.id === "escaliers")) return setMessage(t("planche.carte-escalier.motif.extension"));
+    carteEscalierDemandee.current = occurrence;
+    setDemandeCarteEscalier((n) => n + 1);
+    if (panneauExtensionRef.current?.extension !== "escaliers" || panneauExtensionRef.current.panneau !== "escaliers") setPanneauExtension({ extension: "escaliers", panneau: "escaliers" });
+  };
   // Carte BIM dans le seul panneau Escaliers. Elle ne reçoit aucun message ni donnée du Worker.
   const rendreCarteEscalierBim = () => {
     const p = panneauExtensionOuvert?.paquet;
@@ -12626,7 +12645,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     });
     const preuveToujoursActive = async () => correspond(lire()) && await prouverCarteEscalierActive(p, lirePreuveEscaliersOfficiels) && correspond(lire());
     return <CarteEscalierBimHote key={`${cible.planche}:${cible.occurrence}:${cible.revision}`} paquet={p} cible={cible}
-      lireCible={lire} lirePreuve={lirePreuveEscaliersOfficiels} langue={LANGUE_INTERFACE} services={{
+      lireCible={lire} lirePreuve={lirePreuveEscaliersOfficiels} langue={LANGUE_INTERFACE} tenirActivation={tenirCarteEscalier} rendreLaMain={() => hoteRef.current?.focus()}
+      sequenceEnCours={() => deuxTempsRef.current} toucheGardee={() => { frappeRef.current = consommerFrappe(frappeRef.current); }} services={{
         ...(webgl === "ok" && vueRef.current ? { cadrerDansVueNative: () => {
           const boite = boiteSelection();
           if (!boite || !vueRef.current) return false;
@@ -17732,6 +17752,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     else if (c.famille === "murs-scan") executerMursScan();
     else if (c.famille === "conge") executerConge();
     else if (c.famille === "menuiserie") executerMenuiseries();
+    else if (c.famille === "carte-escalier") activerCarteEscalier();
     else if (c.famille === "metre") executerMetres(c.id === "metre-classe" ? "metre-classe" : "metres");
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);

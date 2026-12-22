@@ -1730,10 +1730,11 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes, classifications: l.classifications };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-site" | "georef-absent" | "georef-calcul" | "nord-non-evalue" | "projection-impossible" | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "escaliers-modifies" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
+export type CleControleIfc = "georef-declare" | "georef-site" | "georef-absent" | "georef-calcul" | "nord-non-evalue" | "projection-impossible" | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "escaliers-modifies" | "foulees-vides" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
-  readonly niveau: "ok" | "attention" | "bloquant";
+  /** « information » : un état normal à connaître, sans couleur ni icône d'alerte. */
+  readonly niveau: "ok" | "information" | "attention" | "bloquant";
   readonly nombre?: number;
   readonly noms?: string;
   /** (F16, lot 5) Objets distincts en écart aux exigences BIM. */
@@ -1746,6 +1747,8 @@ export interface ConstatIfc {
   readonly pieces?: readonly { readonly motif: MotifEscalierModifie | "identite-reservee"; readonly nom: string }[];
   /** Pièces d'escalier concernées sans escalier connu : « nombre » ne compte que des escaliers. */
   readonly isolees?: number;
+  /** Volées décomposées dont des valeurs de foulée sont écrites vides : une ligne par volée et par motif. */
+  readonly volees?: readonly { readonly motif: MotifFouleeIfc; readonly nom: string }[];
 }
 
 /** Système vertical et statuts effectifs : ceux de l'altitude d'abord, sinon le système vertical du point de base déclaré. */
@@ -1814,6 +1817,10 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
       isolees: escaliers.filter((p) => p.escalier === null).length,
       pieces: escaliers.map((p) => ({ motif: p.motif, nom: p.nomPiece || p.nomEscalier || p.piece || p.escalier || "" })) });
   }
+  // Valeurs de foulée laissées vides à l'export, avec leur motif (« information » : un balancé a normalement un giron variable).
+  const presents = new Set(maillages.map((x) => x.id));
+  const volees = [...decompositionsGenerales(m)].filter(([id]) => presents.has(id)).flatMap(([, e]) => e.parties).filter((p) => p.mesure?.motifs.length);
+  if (volees.length > 0) r.push({ cle: "foulees-vides", niveau: "information", nombre: volees.length, volees: volees.flatMap((p) => p.mesure!.motifs.map((motif) => ({ motif, nom: p.nom }))) });
   // (F16, lot 2) Propriétés non évaluées : écrites sans valeur ; quantités non évaluées : omises. Nommées « objet : nom ».
   const rp2 = releveProprietesIfc(m, maillages.filter((x) => x.id !== "racine").map((x) => ({ id: x.id, nom: x.nom })));
   const ne2 = rp2.nonEvaluees;

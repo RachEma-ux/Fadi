@@ -105,6 +105,9 @@ try {
         };
         const basculer = async (nom, dans = carte) => { await section(nom, dans).locator("summary").focus(); await page.keyboard.press("Enter"); };
 
+        // Nom du bouton tel qu'il est annoncé : la touche affichée (`<kbd>`) est décorative.
+        const nomDuBouton = (bouton) => bouton.evaluate((e) => [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE || n.getAttribute("aria-hidden") !== "true").map((n) => n.textContent).join("").trim());
+
         // Plans et coupes : plan, foulée et repères ; la coupe attend un plan choisi.
         await carte.locator('[data-commande-bim="plans-coupes"]').click();
         const f10 = carte.locator("[data-escalier-bim-f10]");
@@ -115,7 +118,7 @@ try {
         await basculer("coupe");
         await verifier("coupe", true, T.choix);
         const couper = f10.locator("[data-escalier-bim-couper]");
-        assert.equal((await couper.textContent()).trim(), T.couper);
+        assert.equal(await nomDuBouton(couper), T.couper);
         assert.equal(await couper.isDisabled(), true, "aucun plan de coupe choisi d'avance");
         await f10.locator("[data-escalier-bim-choix-coupe]").selectOption("c2");
         await couper.click();
@@ -143,7 +146,7 @@ try {
         await verifier("obstacle", false, T.aucun);
         await basculer("obstacle");
         const controler = bloc.locator("[data-escalier-bim-controler-obstacle]");
-        assert.equal((await controler.textContent()).trim(), T.controler);
+        assert.equal(await nomDuBouton(controler), T.controler);
         assert.equal(await controler.isDisabled(), true, "aucun objet choisi d'avance");
         const essai = async (id, rang, rapport, texte) => {
           await bloc.locator("[data-escalier-bim-choix-obstacle]").selectOption(id);

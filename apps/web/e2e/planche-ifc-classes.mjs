@@ -171,7 +171,7 @@ await page.screenshot({ path: `${OUT}/01-classes.png` });
 await deuxTemps("Shift+K");
 await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "") !== "");
 const generique = (await exp.locator("[data-planche-ifc-constat='generiques']").textContent()) ?? "";
-check("Maj+K : l'objet générique est nommé, écrit en IfcBuildingElementProxy", generique.includes("1 objet(s) générique(s), écrit(s) en IfcBuildingElementProxy (Géométrie libre)"), generique);
+check("Maj+K : l'objet générique est nommé, écrit en IfcBuildingElementProxy", generique.includes("1 objet générique, écrit en IfcBuildingElementProxy (Géométrie libre)"), generique);
 await deuxTemps("Shift+U");
 const [ifc] = await attendre(1);
 const texte = ifc ? ifc.octets.toString("utf8") : "";
