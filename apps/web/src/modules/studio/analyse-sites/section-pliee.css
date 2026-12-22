@@ -1,6 +1,7 @@
 /* Sections pliables des cartes d’Analyser (maquette validée le 22.12.2026). */
 .analyse-sites .as-sections-pliees {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .5rem;
 }
 

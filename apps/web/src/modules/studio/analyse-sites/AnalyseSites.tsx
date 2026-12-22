@@ -13,6 +13,8 @@ import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
 import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
+import { ComparerEtude } from "./ComparerEtude";
+import { useComparaisonRevision } from "./comparaison-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
@@ -53,7 +55,8 @@ const initial = {
   phase: "Opportunité",
   scenario: "A",
 };
-const criteres = ["Exposition", "Accessibilité", "Paysage", "Terrassement"];
+// Les anciens formats /1 et /2 exigent encore ces champs. Ils ne déclarent aucun paramètre ASP-L12.
+const poidsBrouillonHistorique = [35, 30, 20, 15];
 function nouvelleSessionPalette(couleurs: CouleursPresentation, revision: number) {
   return creerPalettePresentation("studio05-brouillon", String(revision), couleurs, {
     id: "ouverture",
@@ -142,8 +145,6 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const famille = familleChoisie ?? 8;
   const [mode, setMode] = useState<string>("Environnemental"),
     [vue, setVue] = useState<string>("Perspective");
-  const [poids, setPoids] = useState([35, 30, 20, 15]),
-    [contraintes, setContraintes] = useState(true);
   const [liaisons, setLiaisons] = useState<ReferencesEtude>({ references: [], sources: [] });
   const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
@@ -172,6 +173,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const relireRecitEtude = useMemo(() => relireRecit(undefined, { etude: idEtude }), [idEtude]);
   useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
   useEffect(() => { setDerniereMesure(null); }, [idEtude]);
+  const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
@@ -193,8 +195,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     cadre,
     revision,
     references: liaisons.references,
-    poids,
-    contraintes,
+    poids: reprise?.poids ?? poidsBrouillonHistorique,
+    contraintes: reprise?.contraintes ?? true,
     mode,
     vue,
     couleurs,
@@ -288,7 +290,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
     });
-    setReprise({ ...configurationTravailEtude(c), references });
+    const {
+      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, ...configuration
+    } = configurationTravailEtude(c) as BrouillonEtude & { comparaison?: unknown; schemaBrouillon?: unknown };
+    setReprise({ ...configuration, references });
     setCadre(c.cadre);
     setForm(c.formulaire ?? c.cadre);
     setFamille(c.famille);
@@ -296,8 +301,6 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setReferenceSite(c.referenceSite);
     setRevision(c.revision);
     setLiaisons({ references, sources: sources ?? [] });
-    setPoids(c.poids);
-    setContraintes(c.contraintes);
     setMode(c.mode);
     setVue(c.vue);
     setCouleurs(c.couleurs);
@@ -305,6 +308,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setRecit(c.recit);
     setImportation(null);
   }
+
   const choix = (
     titre: string,
     valeur: string,
@@ -585,48 +589,11 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           </div>
         )}
         {onglet === "comparer" && (
-          <>
-            <h1>Trois variantes. Les mêmes questions.</h1>
-            <div className="as-cards">
-              {[
-                "A — Volume compact",
-                "B — Barre orientée",
-                "C — Programme mixte",
-              ].map((s) => (
-                <article key={s}>
-                  <h3>{s}</h3>
-                  <p>Résultats à qualifier</p>
-                </article>
-              ))}
-            </div>
-            <h2>Critères de comparaison</h2>
-            {criteres.map((c, i) => (
-              <label key={c}>
-                {c} · {poids[i]}
-                <input
-                  type="range"
-                  value={poids[i]}
-                  min={0}
-                  max={100}
-                  onChange={(e) =>
-                    setPoids((p) =>
-                      p.map((x, j) => (j === i ? Number(e.target.value) : x)),
-                    )
-                  }
-                />
-              </label>
-            ))}
-            <p>Total : {poids.reduce((a, b) => a + b, 0)} points</p>
-            <label>
-              <input
-                type="checkbox"
-                checked={contraintes}
-                onChange={(e) => setContraintes(e.target.checked)}
-              />{" "}
-              Afficher les contraintes impératives
-            </label>
-            {contraintes && <p>Conformité à vérifier</p>}
-          </>
+          <ComparerEtude
+            lecture={lectureComparaison}
+            historique={versionLiee?.historique}
+            revisionLue={versionLiee && versionLiee.revision !== revision ? versionLiee.revision : undefined}
+          />
         )}
         {onglet === "presenter" && (
           <PresenterEtude

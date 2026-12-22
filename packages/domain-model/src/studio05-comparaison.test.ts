@@ -1,0 +1,496 @@
+import { expect, it } from "vitest";
+import {
+  evaluerComparaison,
+  IntentionComparaisonSchema,
+  PreuvesComparaisonSchema,
+  type IntentionComparaison,
+  type PreuvesComparaison,
+} from "./studio05-comparaison.js";
+
+const ref = (id: string, revision = "r1") => ({ id, revision });
+const reperes = { bas: 0, haut: 100, unite: "m", sens: "maximiser" } as const;
+
+const variantes = ["a", "b"].map(id => ({
+  scenario: ref(`scenario-${id}`),
+  definition: ref(`definition-scenario-${id}`),
+}));
+const criteres = ["premier", "second"].map(id => ({
+  id,
+  definition: ref(`definition-${id}`),
+  repere: reperes,
+}));
+const contrainteDocumentaire = {
+  id: "condition-synthetique",
+  definition: ref("definition-condition"),
+  controle: { type: "documentaire" },
+} as const;
+
+function profil(id: string, premier: number, second: number) {
+  return { id, poids: [{ critereId: "premier", points: premier }, { critereId: "second", points: second }] };
+}
+
+function intention(changements: Partial<IntentionComparaison> = {}): IntentionComparaison {
+  return {
+    format: "studio.comparison-intent/1",
+    variantes,
+    criteres,
+    contraintes: [],
+    profils: [profil("p1", 80, 20), profil("p2", 20, 80)],
+    ...changements,
+  };
+}
+
+type VarianteQualifiee = Extract<PreuvesComparaison[number], { etat: "qualifiee" }>;
+type CritereQualifie = Extract<VarianteQualifiee["criteres"][number], { etat: "qualifiee" }>;
+
+function mesure(id: string, critere: typeof criteres[number], valeur: number): CritereQualifie {
+  const sources = [ref("source-synthetique"), ref("source-annexe-synthetique")];
+  return {
+    critereId: critere.id,
+    definition: critere.definition,
+    etat: "qualifiee",
+    valeur,
+    unite: "m",
+    preuve: {
+      resultat: ref(`resultat-${id}-${critere.id}`),
+      sources,
+      qualite: ref("qualification-synthetique"),
+      droits: [ref("autorisation-synthetique")],
+    },
+    base: {
+      perimetre: ref("perimetre-evaluation-commun"),
+      repere: ref("repere-commun"),
+      periode: ref("periode-commune"),
+      methode: ref("methode-commune"),
+      parametres: { option: true, seuil: 2 },
+      resolution: { pas: 1, unite: "m" },
+      couverture: { emprise: ref("emprise-commune"), proportion: 1 },
+      sources,
+      nature: "observed",
+    },
+  };
+}
+
+function preuves(
+  valeursA: readonly [number, number] = [80, 20],
+  valeursB: readonly [number, number] = [20, 80],
+): [VarianteQualifiee, VarianteQualifiee] {
+  const preuveVariante = (indice: 0 | 1, valeurs: readonly [number, number]): VarianteQualifiee => ({
+    ...variantes[indice]!,
+    etat: "qualifiee",
+    titre: `Variante synthétique ${indice + 1}`,
+    criteres: criteres.map((critere, index) =>
+      mesure(variantes[indice]!.scenario.id, critere, valeurs[index]!)),
+    contraintes: [],
+  });
+  return [preuveVariante(0, valeursA), preuveVariante(1, valeursB)];
+}
+
+function changerMesure(
+  donnees: [VarianteQualifiee, VarianteQualifiee],
+  variante: 0 | 1,
+  changement: (critere: CritereQualifie) => VarianteQualifiee["criteres"][number],
+): PreuvesComparaison {
+  return donnees.map((donnee, index) => index === variante
+    ? { ...donnee, criteres: donnee.criteres.map(critere =>
+      critere.critereId === "premier" && critere.etat === "qualifiee" ? changement(critere) : critere) }
+    : donnee);
+}
+
+it("admet seulement les entrées déclaratives, avec des poids absents distincts de zéro", () => {
+  const declare = intention({ profils: [{ id: "p1", poids: [{ critereId: "premier", points: 0 }] }] });
+  expect(IntentionComparaisonSchema.parse(declare)).toEqual(declare);
+  expect(IntentionComparaisonSchema.safeParse({ ...declare, preuves: preuves() }).success).toBe(false);
+  expect(IntentionComparaisonSchema.safeParse({
+    ...declare,
+    variantes: [{ ...variantes[0], titre: "Titre transmis" }, variantes[1]],
+  }).success).toBe(false);
+  for (const points of [-1, 0.5, 101, Infinity, NaN]) {
+    expect(IntentionComparaisonSchema.safeParse({ ...declare, profils: [profil("p1", points, 0)] }).success).toBe(false);
+  }
+});
+
+it.each([
+  { bas: 10, haut: 10 },
+  { bas: 10, haut: 0 },
+  { bas: 0, haut: Infinity },
+  { bas: -Infinity, haut: 0 },
+  { bas: NaN, haut: 0 },
+])("rejette les repères non ordonnés ou non finis $bas à $haut", bornes => {
+  const invalide = intention({ criteres: [{ ...criteres[0]!, repere: { ...reperes, ...bornes } }] });
+  expect(IntentionComparaisonSchema.safeParse(invalide).success).toBe(false);
+});
+
+const score = (resultat: ReturnType<typeof evaluerComparaison>, profilId: string, indice: 0 | 1) =>
+  resultat.profils.find(profil => profil.id === profilId)?.scores.find(
+    ligne => ligne.scenario.id === variantes[indice]!.scenario.id,
+  );
+
+it("distingue poids absent, zéro explicite, total nul et total libre au-dessus de 100", () => {
+  const donnees = changerMesure(preuves(), 0, critere => ({
+    critereId: critere.critereId, definition: critere.definition,
+    etat: "non_evaluee", motif: "preuve_absente",
+  }));
+  const incomplet = evaluerComparaison(intention({
+    profils: [{ id: "p1", poids: [{ critereId: "second", points: 100 }] }],
+  }), donnees);
+  expect(incomplet.profils[0]).toMatchObject({ etat: "non_evaluee", motif: "poids_absent", total: 100 });
+  const vide = evaluerComparaison(intention({ profils: [{ id: "p1", poids: [] }] }), donnees);
+  expect(vide.profils[0]).toMatchObject({ etat: "non_evaluee", motif: "poids_absent", total: null });
+
+  const explicite = evaluerComparaison(intention({ profils: [profil("p1", 0, 100)] }), donnees);
+  expect(explicite.profils[0]).toMatchObject({ etat: "evaluee", total: 100 });
+  expect(score(explicite, "p1", 0)).toMatchObject({ etat: "evaluee", score: 0.2 });
+
+  const nul = evaluerComparaison(intention({ profils: [profil("p1", 0, 0)] }), preuves());
+  expect(nul.profils[0]).toMatchObject({ etat: "non_evaluee", motif: "total_nul", total: 0, classement: [] });
+
+  const libre = evaluerComparaison(intention({ profils: [profil("p1", 60, 60)] }), preuves());
+  expect(libre.profils[0]).toMatchObject({ etat: "evaluee", total: 120 });
+  expect(score(libre, "p1", 0)).toMatchObject({ etat: "evaluee", score: 0.5 });
+});
+
+it("garde un zéro mesuré et distingue l’absence de critère déclaré", () => {
+  const evaluation = evaluerComparaison(intention({ profils: [profil("p1", 100, 0)] }), preuves([0, 20]));
+  expect(evaluation.variantes[0]?.criteres.find(critere => critere.critereId === "premier")).toMatchObject({
+    etat: "evaluee", normalisee: 0,
+  });
+  expect(score(evaluation, "p1", 0)).toMatchObject({ etat: "evaluee", score: 0 });
+  const vide = evaluerComparaison(intention({ criteres: [], profils: [{ id: "p1", poids: [] }] }), []);
+  expect(vide.profils[0]).toMatchObject({ etat: "non_evaluee", motif: "aucun_critere_declare", classement: [] });
+});
+
+const basesIncomparables: Array<[string, (base: CritereQualifie["base"]) => CritereQualifie["base"]]> = [
+  ["périmètre révisé", base => ({ ...base, perimetre: ref(base.perimetre.id, "r2") })],
+  ["repère", base => ({ ...base, repere: ref("repere-different") })],
+  ["période", base => ({ ...base, periode: ref("periode-differente") })],
+  ["révision de méthode", base => ({ ...base, methode: ref(base.methode.id, "r2") })],
+  ["paramètres", base => ({ ...base, parametres: { ...base.parametres, seuil: 3 } })],
+  ["résolution", base => ({ ...base, resolution: { pas: 2, unite: "m" } })],
+  ["couverture", base => ({ ...base, couverture: { ...base.couverture, proportion: 0.5 } })],
+  ["emprise couverte", base => ({ ...base, couverture: { ...base.couverture, emprise: ref("emprise-distincte") } })],
+  ["source révisée", base => ({ ...base, sources: [ref(base.sources[0]!.id, "r2"), base.sources[1]!] })],
+];
+
+it.each(basesIncomparables)("identifie une base incomparable pour %s", (_nom, changerBase) => {
+  const donnees = changerMesure(preuves(), 1, critere => {
+    const base = changerBase(critere.base);
+    return { ...critere, base, preuve: { ...critere.preuve, sources: base.sources } };
+  });
+  const resultat = evaluerComparaison(intention(), donnees);
+  expect(resultat.variantes.flatMap(variante => variante.criteres)).toContainEqual(
+    expect.objectContaining({ critereId: "premier", etat: "non_evaluee", motif: "base_incomparable" }),
+  );
+  expect(resultat.profils[0]).toMatchObject({ etat: "non_evaluee", classement: [] });
+});
+
+function troisiemeVariante(): VarianteQualifiee {
+  const scenario = ref("scenario-c");
+  return {
+    scenario, definition: ref("definition-scenario-c"), etat: "qualifiee", titre: "Variante synthétique 3",
+    criteres: criteres.map(critere => mesure(scenario.id, critere, 100)),
+    contraintes: [],
+  };
+}
+
+function changerPerimetre(variante: VarianteQualifiee, id: string): VarianteQualifiee {
+  return {
+    ...variante,
+    criteres: variante.criteres.map(critere => critere.etat === "qualifiee" && critere.critereId === id
+      ? { ...critere, base: { ...critere.base, perimetre: ref(`perimetre-alternatif-${id}`) } }
+      : critere),
+  };
+}
+
+it("classe les variantes qui partagent la base, même si une troisième variante qualifiée s’en écarte", () => {
+  const [a, b] = preuves();
+  const c = changerPerimetre(troisiemeVariante(), "premier");
+  const choix = { scenario: c.scenario, definition: c.definition };
+  const resultat = evaluerComparaison(intention({ variantes: [...variantes, choix] }), [a, b, c]);
+  expect(resultat.profils[0]).toMatchObject({
+    etat: "evaluee",
+    classement: [{ rang: 1, scenarios: [a.scenario] }, { rang: 2, scenarios: [b.scenario] }],
+  });
+  expect(resultat.profils[0]?.scores.find(ligne => ligne.scenario.id === c.scenario.id))
+    .toMatchObject({ etat: "non_evaluee", motif: "critere_non_evalue" });
+  expect(resultat.variantes.find(variante => variante.scenario.id === c.scenario.id)).toMatchObject({
+    etat: "admissible",
+    criteres: expect.arrayContaining([expect.objectContaining({
+      critereId: "premier", etat: "non_evaluee", motif: "base_incomparable", valeur: 100, unite: "m",
+      preuve: { ...mesure(c.scenario.id, criteres[0]!, 100).preuve },
+    })]),
+  });
+});
+
+it("ne fabrique pas de classement multicritère si les paires comparables diffèrent", () => {
+  const [a, b] = preuves();
+  const c = changerPerimetre(troisiemeVariante(), "premier");
+  const choix = { scenario: c.scenario, definition: c.definition };
+  const definition = intention({ variantes: [...variantes, choix], profils: [profil("ensemble", 50, 50)] });
+  const donnees = [a, changerPerimetre(b, "second"), c];
+  const multicritere = evaluerComparaison(definition, donnees);
+  expect(multicritere.profils[0]).toMatchObject({
+    etat: "non_evaluee", motif: "variantes_insuffisantes", classement: [],
+  });
+
+  const parCritere = evaluerComparaison({
+    ...definition,
+    profils: [profil("premier-seul", 100, 0), profil("second-seul", 0, 100)],
+  }, donnees);
+  expect(parCritere.profils.map(profil => profil.classement.flatMap(groupe => groupe.scenarios))).toEqual([
+    [a.scenario, b.scenario], [c.scenario, a.scenario],
+  ]);
+  expect(parCritere.sensibilite).toMatchObject({ etat: "non_evaluee", motif: "variantes_insuffisantes" });
+});
+
+it("ne substitue pas une mesure qui appartient à une autre révision de définition", () => {
+  const donnees = changerMesure(preuves(), 0, critere => ({
+    ...critere, definition: ref(critere.definition.id, "r2"),
+  }));
+  const resultat = evaluerComparaison(intention(), donnees);
+  expect(resultat.variantes.find(variante => variante.scenario.id === variantes[0]!.scenario.id)?.criteres)
+    .toContainEqual(expect.objectContaining({ critereId: "premier", etat: "non_evaluee", motif: "revision_incompatible" }));
+});
+
+it("ne réutilise pas un résultat d’une révision de scénario différente", () => {
+  const [a, b] = preuves();
+  const resultat = evaluerComparaison(intention(), [{ ...a, scenario: ref(a.scenario.id, "r2") }, b]);
+  expect(resultat.variantes.find(variante => variante.scenario.id === a.scenario.id)).toMatchObject({
+    scenario: a.scenario,
+    etat: "non_evaluee",
+    motif: "definition_introuvable",
+  });
+});
+
+it.each([
+  ["valeur inférieure au repère bas", { valeur: -1 }, "hors_domaine"],
+  ["valeur supérieure au repère haut", { valeur: 101 }, "hors_domaine"],
+] as const)("motive une normalisation indisponible pour %s", (_nom, modification, motif) => {
+  const donnees = changerMesure(preuves(), 0, critere => ({ ...critere, ...modification }));
+  const resultat = evaluerComparaison(intention(), donnees);
+  expect(resultat.variantes.find(variante => variante.scenario.id === variantes[0]!.scenario.id)?.criteres)
+    .toContainEqual(expect.objectContaining({ critereId: "premier", etat: "non_evaluee", motif }));
+});
+
+it("distingue unités différentes entre variantes et unité commune incompatible avec les repères", () => {
+  const definition = intention();
+  const [a, b] = preuves();
+  const enCentimetres = (variante: VarianteQualifiee): VarianteQualifiee => ({
+    ...variante,
+    criteres: variante.criteres.map(critere => critere.etat === "qualifiee" && critere.critereId === "premier"
+      ? { ...critere, unite: "cm" } : critere),
+  });
+  const bases = evaluerComparaison(definition, [enCentimetres(a), b]);
+  const normalisation = evaluerComparaison(definition, [enCentimetres(a), enCentimetres(b)]);
+  for (const [resultat, motif] of [[bases, "base_incomparable"], [normalisation, "unite_incompatible"]] as const) {
+    for (const variante of resultat.variantes) {
+      expect(variante.criteres.find(critere => critere.critereId === "premier")).toMatchObject({
+        etat: "non_evaluee", motif,
+      });
+    }
+  }
+});
+
+it("applique les repères déclarés et le sens décroissant, sans valeur de repli", () => {
+  const [premier, second] = criteres;
+  const definition = intention({
+    criteres: [{ ...premier!, repere: { bas: 20, haut: 80, unite: "m", sens: "minimiser" } }, second!],
+    profils: [profil("p1", 100, 0)],
+  });
+  const resultat = evaluerComparaison(definition, preuves());
+  expect(score(resultat, "p1", 0)).toMatchObject({ etat: "evaluee", score: 0 });
+  expect(score(resultat, "p1", 1)).toMatchObject({ etat: "evaluee", score: 1 });
+
+  const sansRepere = evaluerComparaison({
+    ...definition,
+    criteres: [{ id: premier!.id, definition: premier!.definition }, second!],
+  }, preuves());
+  expect(sansRepere.variantes[0]?.criteres.find(critere => critere.critereId === "premier"))
+    .toMatchObject({ etat: "non_evaluee", motif: "repere_absent" });
+});
+
+it("normalise le centre de deux repères finis même si leur différence dépasse la plage des nombres", () => {
+  const definition = intention({
+    criteres: [
+      { ...criteres[0]!, repere: { ...reperes, bas: -Number.MAX_VALUE, haut: Number.MAX_VALUE } },
+      criteres[1]!,
+    ],
+    profils: [profil("p1", 100, 0)],
+  });
+  const resultat = evaluerComparaison(definition, preuves([0, 20], [Number.MAX_VALUE, 80]));
+  expect(score(resultat, "p1", 0)).toMatchObject({ etat: "evaluee", score: 0.5 });
+  expect(score(resultat, "p1", 1)).toMatchObject({ etat: "evaluee", score: 1 });
+});
+
+it.each(["source_non_integree", "droit_indisponible", "resultat_introuvable"] as const)(
+  "conserve le motif autorisé %s sans produire ni valeur ni preuve affichable",
+  motif => {
+    const donnees = changerMesure(preuves(), 0, critere => ({
+      critereId: critere.critereId, definition: critere.definition, etat: "non_evaluee", motif,
+    }));
+    const resultat = evaluerComparaison(intention(), donnees);
+    const premiere = resultat.variantes.find(variante => variante.scenario.id === variantes[0]!.scenario.id);
+    const critere = premiere?.criteres.find(critere => critere.critereId === "premier");
+    expect(critere).toMatchObject({ etat: "non_evaluee", motif });
+    expect(critere).not.toHaveProperty("normalisee");
+    expect(critere).not.toHaveProperty("preuve");
+  },
+);
+
+const pieceContrainte = {
+  resultat: ref("resultat-condition"),
+  sources: [ref("source-condition")],
+  qualite: ref("qualification-condition"),
+  droits: [ref("autorisation-condition")],
+};
+const portee = ref("perimetre-evaluation-commun");
+const decisionSatisfaite = {
+  contrainteId: contrainteDocumentaire.id,
+  definition: contrainteDocumentaire.definition,
+  etat: "satisfaite",
+  preuve: pieceContrainte,
+  portee,
+} as const;
+
+it("suspend une variante dont la contrainte requise n’a pas été évaluée", () => {
+  const definition = intention({ contraintes: [contrainteDocumentaire] });
+  const [a, b] = preuves();
+  const resultat = evaluerComparaison(definition, [a, { ...b, contraintes: [{ ...decisionSatisfaite }] }]);
+  expect(resultat.variantes.find(variante => variante.scenario.id === a.scenario.id))
+    .toMatchObject({ etat: "non_evaluee", motif: "contrainte_non_evaluee" });
+  expect(score(resultat, "p1", 0)).not.toHaveProperty("score");
+  expect(resultat.variantes.find(variante => variante.scenario.id === b.scenario.id)).toMatchObject({ etat: "admissible" });
+});
+
+it("exclut une variante malgré son score théorique maximal et des poids nuls pour le second critère", () => {
+  const [a, b] = preuves([100, 100], [20, 20]);
+  const definition = intention({ contraintes: [contrainteDocumentaire], profils: [profil("p1", 100, 0)] });
+  const resultat = evaluerComparaison(definition, [
+    { ...a, contraintes: [{ ...decisionSatisfaite, etat: "echouee" }] },
+    { ...b, contraintes: [{ ...decisionSatisfaite }] },
+  ]);
+  expect(resultat.variantes.find(variante => variante.scenario.id === a.scenario.id))
+    .toMatchObject({ etat: "ecartee", motif: "contrainte_echouee" });
+  expect(score(resultat, "p1", 0)).not.toHaveProperty("score");
+  expect(resultat.profils[0]?.classement.flatMap(groupe => groupe.scenarios)).not.toContainEqual(a.scenario);
+});
+
+it("distingue le sans objet motivé par une preuve de l’inapplicabilité non établie", () => {
+  const [a, b] = preuves();
+  const definition = intention({ contraintes: [contrainteDocumentaire] });
+  const sansObjet = { ...decisionSatisfaite, etat: "sans_objet" } as const;
+  const sansJustificatif = {
+    contrainteId: sansObjet.contrainteId, definition: sansObjet.definition, etat: sansObjet.etat, portee,
+  };
+  expect(PreuvesComparaisonSchema.safeParse([{ ...a, contraintes: [sansJustificatif] }]).success).toBe(false);
+  const resultat = evaluerComparaison(definition, [
+    { ...a, contraintes: [sansObjet] },
+    { ...b, contraintes: [{
+      contrainteId: contrainteDocumentaire.id,
+      definition: contrainteDocumentaire.definition,
+      etat: "non_evaluee",
+      motif: "preuve_inapplicabilite_absente",
+    }] },
+  ]);
+  expect(resultat.variantes.find(variante => variante.scenario.id === a.scenario.id)).toMatchObject({ etat: "admissible" });
+  expect(resultat.variantes.find(variante => variante.scenario.id === b.scenario.id)).toMatchObject({
+    etat: "non_evaluee",
+    motif: "contrainte_non_evaluee",
+    contraintes: [expect.objectContaining({ motif: "preuve_inapplicabilite_absente" })],
+  });
+});
+
+it("évalue une contrainte dure numérique dans son unité, y compris au seuil déclaré", () => {
+  const [a, b] = preuves();
+  const contrainte = { ...contrainteDocumentaire, controle: { type: "seuil", comparateur: ">=", unite: "m", seuil: 10 } } as const;
+  const definition = intention({ contraintes: [contrainte] });
+  const resultat = evaluerComparaison(definition, [
+    { ...a, contraintes: [{ ...decisionSatisfaite, etat: "mesuree", valeur: 10, unite: "m" }] },
+    { ...b, contraintes: [{ ...decisionSatisfaite, etat: "mesuree", valeur: 9, unite: "m" }] },
+  ]);
+  expect(resultat.variantes.find(variante => variante.scenario.id === a.scenario.id)).toMatchObject({ etat: "admissible" });
+  expect(resultat.variantes.find(variante => variante.scenario.id === b.scenario.id))
+    .toMatchObject({ etat: "ecartee", motif: "contrainte_echouee" });
+});
+
+it("regroupe les ex æquo au même rang, sans départage par l’ordre d’affichage", () => {
+  const resultat = evaluerComparaison(intention({ profils: [profil("uniforme", 50, 50)] }), preuves());
+  expect(resultat.profils[0]?.classement).toHaveLength(1);
+  expect(resultat.profils[0]?.classement[0]).toMatchObject({
+    rang: 1,
+    scenarios: expect.arrayContaining(variantes.map(variante => variante.scenario)),
+  });
+  expect(score(resultat, "uniforme", 0)).toMatchObject({ etat: "evaluee", score: 0.5 });
+  expect(score(resultat, "uniforme", 1)).toMatchObject({ etat: "evaluee", score: 0.5 });
+});
+
+it("conserve un ex æquo de décimales qui divergerait à l’addition en virgule flottante", () => {
+  const definition = intention({
+    criteres: criteres.map(critere => ({ ...critere, repere: { ...reperes, haut: 1 } })),
+    profils: [profil("uniforme", 50, 50)],
+  });
+  const resultat = evaluerComparaison(definition, preuves([0.1, 0.2], [0.3, 0]));
+  expect(resultat.profils[0]?.classement).toMatchObject([{
+    rang: 1, scenarios: expect.arrayContaining(variantes.map(variante => variante.scenario)),
+  }]);
+  expect(score(resultat, "uniforme", 0)).toMatchObject({ etat: "evaluee", score: 0.15 });
+  expect(score(resultat, "uniforme", 1)).toMatchObject({ etat: "evaluee", score: 0.15 });
+});
+
+it("explique la bascule de classement entre deux profils appliqués aux mêmes preuves", () => {
+  const resultat = evaluerComparaison(intention(), preuves());
+  expect(score(resultat, "p1", 0)).toMatchObject({ etat: "evaluee", score: expect.closeTo(0.68, 12) });
+  expect(score(resultat, "p2", 0)).toMatchObject({ etat: "evaluee", score: expect.closeTo(0.32, 12) });
+  expect(resultat.profils.map(profil => profil.classement[0]?.scenarios)).toEqual([
+    [variantes[0]!.scenario],
+    [variantes[1]!.scenario],
+  ]);
+  expect(resultat.sensibilite).toMatchObject({
+    etat: "evaluee",
+    profils: ["p1", "p2"],
+    paires: [{
+      scenarios: variantes.map(variante => variante.scenario),
+      ordreInitial: 1,
+      ordreVarie: -1,
+      changement: "bascule",
+      contributions: expect.arrayContaining([
+        { critereId: "premier", ecartInitial: expect.closeTo(0.48, 12), ecartVarie: expect.closeTo(0.12, 12) },
+        { critereId: "second", ecartInitial: expect.closeTo(-0.12, 12), ecartVarie: expect.closeTo(-0.48, 12) },
+      ]),
+    }],
+  });
+});
+
+it("conserve scores, rangs et sensibilité quand l’affichage ou l’ordre des preuves change", () => {
+  const definition = intention();
+  const donnees = preuves();
+  const initial = evaluerComparaison(definition, donnees);
+  const permute = evaluerComparaison({
+    ...definition,
+    variantes: [...definition.variantes].reverse(),
+    criteres: [...definition.criteres].reverse(),
+    profils: definition.profils.map(profil => ({ ...profil, poids: [...profil.poids].reverse() })),
+  }, [...donnees].reverse().map(variante => ({
+    ...variante,
+    criteres: [...variante.criteres].reverse().map(critere => critere.etat === "qualifiee" ? {
+      ...critere,
+      base: {
+        ...critere.base, parametres: { seuil: 2, option: true }, sources: [...critere.base.sources].reverse(),
+      },
+      preuve: { ...critere.preuve, sources: [...critere.preuve.sources].reverse() },
+    } : critere),
+  })));
+  expect(permute.profils.map(profil => ({ id: profil.id, classement: profil.classement })))
+    .toEqual(initial.profils.map(profil => ({ id: profil.id, classement: profil.classement })));
+  for (const id of ["p1", "p2"]) {
+    for (const variante of [0, 1] as const) {
+      const avant = score(initial, id, variante);
+      const apres = score(permute, id, variante);
+      if (avant?.etat !== "evaluee" || apres?.etat !== "evaluee") {
+        throw new Error(`La variante ${variante + 1} doit avoir un score dans le profil ${id}`);
+      }
+      expect(apres.score).toBe(avant.score);
+    }
+  }
+  expect(permute.sensibilite).toEqual(initial.sensibilite);
+});

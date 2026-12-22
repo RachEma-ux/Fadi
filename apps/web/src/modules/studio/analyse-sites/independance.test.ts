@@ -134,3 +134,18 @@ it("limite L11 au client API partagé, aux sources de scénarios et aux reçus d
   expect(scenarios).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(scenarios).not.toMatch(/["'`]\/projects(?:\/|["'`])|\/sandbox\/planches/);
 });
+
+it("borne Comparer à la restitution en mémoire et à la lecture de la révision Studio 05", () => {
+  const panneau = lire("./ComparerEtude.tsx");
+  const client = lire("./comparaison-client.ts");
+
+  expect(panneau).not.toMatch(/\b(?:apiRequest|evaluerComparaison)\b/);
+  expect(client).toMatch(/import\s*\{[^}]*\bapiRequest\b[^}]*\}\s*from\s*"\.\.\/\.\.\/\.\.\/lib\/api"/);
+  expect(client).toContain("/studio05/api/studies");
+  expect(client).toContain("/versions/");
+  expect(client).toContain('cache: "no-store"');
+  expect(client).toMatch(/\bsignal\b/);
+  expect(client).not.toMatch(/\b(?:evaluerComparaison|POST|PUT|DELETE|PATCH)\b/);
+  expect(panneau + client).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(panneau + client).not.toMatch(/\/projects|\/geodata\/api|\/sites\/api/);
+});

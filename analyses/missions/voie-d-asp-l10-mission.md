@@ -9,7 +9,7 @@ Base `bf7e4ca348740098600a806cd604ba8151f66eea`. Dépendances L02 (`23651f83`), 
 - La lecture fournit une couche et sa version exactes, la zone d’étude et sa révision, la famille et une date civile. Le serveur vérifie la zone active de l’espace personnel authentifié, les droits actuels de consultation et de calcul, la version publiée, qualifiée et non synthétique. Les lectures s’effectuent dans le même instantané en lecture seule.
 - Seuls les attributs exposés entrent dans la qualification. Le filtre spatial retient un recouvrement surfacique. Les bornes civiles de validité sont inclusives. Le stock fixe la limite de 500 candidats afin qu’un périmètre trop large soit refusé dans son ensemble.
 - Un refus ne révèle pas les ressources d’un autre espace. Une révision modifiée donne lieu au conflit qualifié après contrôle d’accès. Un périmètre licite sans document applicable produit une liste vide. Les méthodes de simulation hydrologique restent indisponibles.
-- La phase suivante monte le panneau sur le raccord `011cdf75` et traduit les libellés au créneau du catalogue. Le libellé validé de chargement est « Chargement des constats ».
+- Le panneau `ContraintesSite.tsx` est monté dans Analyser et ses libellés sont traduits dans le catalogue. Le libellé validé de chargement est « Chargement des constats ».
 
 ## Fichiers et validation
 

@@ -227,3 +227,128 @@ export const MESSAGES_LIVRER = {
   refusGenerique: "Demande refusée.",
   refusRedaction: "Conclusion ou limites trop longues (2 000 caractères, 20 limites au plus).",
 } as const;
+
+/** ASP-L12 : onglet Comparer. Traduits dans en.json. */
+export const MComparaison = {
+  titre: "Trois variantes. Les mêmes questions.",
+  introduction: "La comparaison exige une révision et des preuves comparables pour les variantes.",
+  lienPreuves: "Consulter les preuves",
+  variantes: "Variantes à comparer",
+  nonEvalue: "Non évalué",
+  parametres: "Paramètres de comparaison",
+  poids: {
+    jeu1: "Premier jeu de poids",
+    jeu2: "Second jeu de poids",
+    absents: "Jeu de poids non déclaré."
+  },
+  total: {
+    absent: "Total non évalué. Aucun poids saisi.",
+    nul: "Total 0 point. Score non évalué.",
+    declare: "Total {0} points."
+  },
+  reperes: {
+    titre: "Repères de normalisation",
+    absents: "Repères non confirmés.",
+    declares: "Repères déclarés : {0}",
+    bas: "Repère bas",
+    haut: "Repère haut",
+    maximiser: "Maximiser",
+    minimiser: "Minimiser"
+  },
+  preuves: {
+    titre: "Les preuves avant le classement",
+    baseDetail: "Détails de la base commune",
+    evaluees: "Évalués : {0}",
+    nonEvaluees: "Non évalués : {0}",
+    resultatsQualifies: "Résultats qualifiés : {0}",
+    baseAbsente: "Base commune non établie. Les résultats qualifiés et révisionnés des variantes manquent.",
+    geometrie: "Géométrie, périmètre et repère",
+    periode: "Période et fuseau",
+    methode: "Méthode, version et paramètres",
+    resolution: "Résolution et couverture",
+    provenance: "Source, version et droits",
+    aucuneReference: "Aucune référence qualifiée.",
+    matrice: "Matrice des preuves des variantes",
+    critere: "Critère",
+    motif: "Motif",
+    critereSansTitre: "Critère sans intitulé ({0})",
+    normalisee: "Valeur normalisée : {0}",
+    intitulesIndisponibles: "Les intitulés des critères sont indisponibles."
+  },
+  contraintes: {
+    titre: "Contraintes dures",
+    echouees: "Non satisfaites : {0}",
+    nonEvaluees: "Non évaluées : {0}",
+    satisfaites: "Satisfaites : {0}",
+    sansObjet: "Sans objet : {0}",
+    aide: "Une contrainte dure non satisfaite écarte la variante. Une contrainte requise non évaluée suspend son classement. Une règle déclarée sans objet exige une preuve d’inapplicabilité.",
+    absentes: "Aucune contrainte applicable et vérifiée n’est disponible."
+  },
+  sensibilite: {
+    titre: "Sensibilité du classement",
+    aide: "Les deux jeux de poids déclarés partagent les mêmes preuves, repères et contraintes.",
+    preuvesAbsentes: "Sensibilité non évaluée. Il faut deux variantes admissibles sur une même base qualifiée.",
+    ecartInitial: "Écart au premier jeu : {0}",
+    ecartVarie: "Écart au second jeu : {0}",
+    changements: {
+      stable: "Ordre inchangé",
+      bascule: "Ordre inversé",
+      egalite_atteinte: "Égalité atteinte",
+      egalite_quittee: "Fin de l’égalité"
+    }
+  },
+  harmonie: {
+    titre: "Explications Harmonie",
+    preuvesTitre: "Preuves",
+    preuvesAbsentes: "Aucun résultat qualifié à lier à une variante.",
+    arbitragesTitre: "Arbitrages",
+    arbitragesAbsents: "Les avantages et compromis restent à évaluer sur une même base.",
+    limitesTitre: "Limites",
+    limitesAbsentes: "Le classement reste non évalué. Une note de comparaison ne suffit pas à conclure à la conformité.",
+    limite: "Une note de comparaison ne suffit pas à conclure à la conformité."
+  },
+  variante: "Variante {0}",
+  revisionLue: "Révision lue {0}",
+  aucunScenario: "Aucune variante définie.",
+  aucunCritere: "Aucun critère de comparaison déclaré.",
+  droitsIndisponibles: "Comparaison non évaluée : droits indisponibles.",
+  horsClassement: "Hors classement",
+  admissible: "Variante admissible",
+  apercuIndisponible: "Aperçu géométrique indisponible.",
+  chargement: "Lecture de la comparaison en cours.",
+  erreurLecture: "La comparaison de cette révision n’a pas pu être lue.",
+  score: "Score : {0}",
+  rang: "Rang : {0}",
+  controle: {
+    satisfaite: "Contrainte satisfaite.",
+    echouee: "Contrainte non satisfaite.",
+    sans_objet: "Contrainte sans objet."
+  },
+  motifs: {
+    definition_introuvable: "Définition de variante indisponible.",
+    resultat_introuvable: "Résultat qualifié indisponible.",
+    preuve_absente: "Aucune preuve disponible.",
+    droit_indisponible: "Droit de lecture indisponible.",
+    revision_incompatible: "La révision de la preuve ne correspond pas à la déclaration.",
+    source_non_integree: "Source non intégrée.",
+    methode_indisponible: "Méthode indisponible.",
+    couverture_insuffisante: "Couverture insuffisante.",
+    denominateur_invalide: "Dénominateur invalide.",
+    donnee_non_qualifiee: "Donnée non qualifiée.",
+    preuve_inapplicabilite_absente: "Aucune preuve d’inapplicabilité.",
+    repere_absent: "Repères de normalisation absents.",
+    unite_incompatible: "Unité incompatible.",
+    base_incomparable: "Bases incomparables.",
+    hors_domaine: "Valeur hors du domaine de normalisation.",
+    contrainte_echouee: "Une contrainte requise n’est pas satisfaite.",
+    contrainte_non_evaluee: "Une contrainte requise reste non évaluée.",
+    aucun_critere_declare: "Aucun critère de comparaison déclaré.",
+    poids_absent: "Un ou plusieurs poids manquent.",
+    total_nul: "Le total des poids déclarés est nul.",
+    variantes_insuffisantes: "Il faut au moins deux variantes admissibles et comparables.",
+    critere_non_evalue: "Un critère de poids positif reste non évalué.",
+    controle_incompatible: "Contrôle incompatible avec la contrainte.",
+    profils_insuffisants: "Sensibilité non évaluée. Deux jeux de poids déclarés sont nécessaires.",
+    classement_indisponible: "Sensibilité non évaluée. Un classement est indisponible."
+  }
+} as const;
