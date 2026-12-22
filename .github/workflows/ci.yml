@@ -1202,6 +1202,11 @@ jobs:
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Mission #682, lot 17 — exemple P.118, zone privée et plan natif relus à l'identique (apps/web/e2e/p118-diagramme-source-native-http.mts)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node --import tsx apps/web/e2e/p118-diagramme-source-native-http.mts 2>&1 | tee -a e2e.log
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
       - name: Recette Sites de projet — GeoData, Planche, étape 01 (apps/web/e2e/sites-projet.mjs)
@@ -1526,6 +1531,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-metres node apps/web/e2e/planche-metres.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'existant F11.R — Locaux, Débit, Surfaces par niveau (apps/web/e2e/planche-f11-r.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f11-r node apps/web/e2e/planche-f11-r.mjs 2>&1 | tee -a e2e.log
       - name: Recette du chiffrage de la Planche (F11.6b–c) — FR/EN, bureau et mobile, partage explicite
         if: ${{ matrix.shard == 'planche' }}
         run: |

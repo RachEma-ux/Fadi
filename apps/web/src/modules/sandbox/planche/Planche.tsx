@@ -7,6 +7,7 @@
  * `vue()`. Brouillon LOCAL (C6) : aucun envoi au serveur, aucune commande ; annuler / rétablir local.
  */
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { distanceDevance } from "../../../lib/moteur-3d/picking";
 import { createPortal } from "react-dom";
 import {
   EXTRUSION_TEXTE_3D,
@@ -2275,6 +2276,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ...(etageRef.current ? { etage: etageRef.current } : {}),
       selection: selectionRef.current,
       separateurDecimal: SEPARATEUR_DECIMAL,
+      distanceDevance,
       entitesDansCadre: (de, a, genre) => vueRef.current?.entitesDansCadre(de, a, genre) ?? [],
       // (F02, lot 2) Étirer par fenêtre : un sommet est pris si sa projection tombe dans la fenêtre tracée.
       projeterEcran: (p) => vueRef.current?.versEcran(p) ?? null,
@@ -7988,6 +7990,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     geometrie: t("planche.metres.geometrie"),
     total: t("planche.metres.total"),
     nonEvalue: t("planche.metres.non-evalue"),
+    volumePartiel: (evalues: number, nombre: number, exclus: readonly string[]) => t("planche.metres.motif.partiel", {
+      evalues: String(evalues), nombre: String(nombre), noms: exclus.map(nom=>nom||t("planche.metres.geometrie")).join(", "),
+    }),
   });
   const copierMetres = () => {
     if (!metreCourant) return;
