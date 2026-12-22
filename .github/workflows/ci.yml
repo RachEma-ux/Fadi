@@ -1759,6 +1759,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-charpente-bois node apps/web/e2e/planche-charpente-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des assemblages bois (F08.10) — Maj+B 9, 1280 et 390 px, français et anglais, débit et CSV (apps/web/e2e/planche-assemblages-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-assemblages-bois node apps/web/e2e/planche-assemblages-bois.mjs 2>&1 | tee -a e2e.log
       - name: Recette trouver les pièces (F11.5) — aperçu des contours fermés par niveau, extrémités ouvertes, création des locaux cochés en un pas (apps/web/e2e/planche-trouver-pieces.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |

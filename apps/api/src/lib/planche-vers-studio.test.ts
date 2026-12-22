@@ -554,7 +554,7 @@ describe("convertirPlanche", () => {
     }
     const libre = pret(convertirPlanche(base, "pl-a")).commandes.length;
     // Menuiserie et pièces dépliées : données connues, sans position.
-    for (const cle of ["bois", "bois-percages", "fabrication"]) expect(pose({ [cle]: { format: "x" } }, null).commandes.length, cle).toBe(libre + 1);
+    for (const cle of ["bois", "bois-assemblages", "bois-percages", "fabrication"]) expect(pose({ [cle]: { format: "x" } }, null).commandes.length, cle).toBe(libre + 1);
   });
 
   describe("dans un dessin qui a contenu un site, seul le bâtiment prouvé part d'office", () => {

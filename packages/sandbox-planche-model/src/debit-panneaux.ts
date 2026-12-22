@@ -8,6 +8,7 @@
  * n'est supposé : ni chute, ni surcote, ni prix. Les totaux par matière donnent la surface des **cotes de débit** ; le
  * format brut et la source de la matière sont saisis par l'utilisateur, sinon « non évalué ».
  */
+import { ajoutDebitBois, signatureAssemblages } from "./assemblages-bois-calcul.js";
 import { type Contexte, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer } from "./geometrie-libre.js";
 import { type CotePanneau, type MetadonneesPanneau, COTES_PANNEAU, coteDebit } from "./panneaux-bois.js";
 import { type Vec3, dot, len, v3 } from "./vecteur.js";
@@ -24,6 +25,9 @@ export interface PiecePanneau {
   /** Nom de l'occurrence, sinon de sa définition. */
   readonly designation: string;
   readonly panneau: MetadonneesPanneau;
+  /** (F08.10) Tenons et queues ajoutés aux cotes de débit (m) ; empreinte des usinages, `null` sans assemblage. */
+  readonly ajout: { readonly longueur: number; readonly largeur: number };
+  readonly usinages: string | null;
   /** Matière de l'occurrence, ou héritée du parent le plus proche ; `null` = aucune. */
   readonly materiau: Id | null;
   /** Centre de la face du dessus (monde), pour les étiquettes. */
@@ -104,7 +108,7 @@ export function panneauxDuModele(m: Modele, o: { readonly portee: "tout" | "sele
       if (d.panneau) {
         const p = d.panneau;
         const centre = appliquer(W, appliquer(p.repere ?? IDENTITE, v3(p.longueur / 2, p.largeur / 2, p.epaisseur)));
-        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, designation: (occ.nom ?? "").trim() || d.nom, panneau: p, materiau: mat, centre, miseAEchelle: !orthonorme(W) });
+        r.push({ occurrence: occ.id, chemin: ch, repere: occ.repere ?? null, designation: (occ.nom ?? "").trim() || d.nom, panneau: p, ajout: ajoutDebitBois(d), usinages: signatureAssemblages(d), materiau: mat, centre, miseAEchelle: !orthonorme(W) });
       } else parcourir(d.contenu, W, ch, mat, profondeur + 1);
     }
   };
@@ -120,7 +124,7 @@ export function listeDebitPanneaux(m: Modele, o: { readonly portee: "tout" | "se
   const groupes = new Map<string, PiecePanneau[]>();
   for (const p of panneauxDuModele(m, o)) {
     const pn = p.panneau;
-    const cle = JSON.stringify([p.materiau, arrondi(pn.longueur), arrondi(pn.largeur), arrondi(pn.epaisseur), cleChants(pn), pn.fil, pn.filVerrouille, p.miseAEchelle]);
+    const cle = JSON.stringify([p.materiau, arrondi(pn.longueur), arrondi(pn.largeur), arrondi(pn.epaisseur), cleChants(pn), pn.fil, pn.filVerrouille, p.miseAEchelle, ...(p.usinages ? [p.usinages] : [])]);
     const g = groupes.get(cle);
     if (g) g.push(p);
     else groupes.set(cle, [p]);
@@ -139,7 +143,7 @@ export function listeDebitPanneaux(m: Modele, o: { readonly portee: "tout" | "se
       longueur: pn.longueur,
       largeur: pn.largeur,
       epaisseur: pn.epaisseur,
-      debit: coteDebit(pn),
+      debit: { longueur: coteDebit(pn).longueur + p0.ajout.longueur, largeur: coteDebit(pn).largeur + p0.ajout.largeur },
       materiau: p0.materiau,
       chants: pn.chants,
       fil: pn.fil,

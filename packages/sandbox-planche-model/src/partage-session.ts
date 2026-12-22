@@ -62,7 +62,7 @@ const FICHE: ReadonlySet<ChampFiche> = new Set<ChampFiche>(["projet", "numero", 
 
 /** Données de Fadi posées sur les objets et les composants (fabrication, bois, coupes, IFC lu, outils livrés avec la Planche). */
 const DONNEES_OBJET = new Set([
-  "bois", "bois-percages", "fabrication", "ifc", "f10-faces-coupe", "f10-grille-niveaux", "controles", "coordination-structure",
+  "bois", "bois-assemblages", "bois-percages", "fabrication", "ifc", "f10-faces-coupe", "f10-grille-niveaux", "controles", "coordination-structure",
   "escaliers", "parois", "plans", "releve-exactitude", "securite-accessibilite", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes",
 ]);
 /** Données qui situent le terrain, de même portée que l'Emplacement : elles partent avec lui. */

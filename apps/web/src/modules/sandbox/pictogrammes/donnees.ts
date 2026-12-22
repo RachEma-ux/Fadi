@@ -8,6 +8,7 @@ export const VERSION_TABLER = "3.49.0";
 export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "fadi:aligner": {"trait":[["path",{"d":"M12 3v18"}],["path",{"d":"M4 5h8v5H4z"}],["path",{"d":"M12 14h8v5h-8z"}],["path",{"d":"M3 16h5"}],["path",{"d":"M6 14l2 2l-2 2"}]]},
   "fadi:allonger": {"trait":[["path",{"d":"M3 9h10v6H3z"}],["path",{"d":"M13 9h1"}],["path",{"d":"M16 9h1"}],["path",{"d":"M13 15h1"}],["path",{"d":"M16 15h1"}],["path",{"d":"M17 12h4"}],["path",{"d":"M19 10l2 2l-2 2"}]]},
+  "fadi:assemblage-bois": {"trait":[["path",{"d":"M3 4h6v5H7v6h2v5H3z"}],["path",{"d":"M21 7h-6v3h-4v4h4v3h6"}]]},
   "fadi:axes-affichage": {"trait":[["path",{"d":"M4 20h13"}],["path",{"d":"M4 20v-13"}],["path",{"d":"M4 20l5.5 -5.5"}],["path",{"d":"M15 18l2 2l-2 2"}],["path",{"d":"M2 9l2 -2l2 2"}],["path",{"d":"M12 7c2 -2.5 7 -2.5 9 0c-2 2.5 -7 2.5 -9 0"}],["path",{"d":"M16.5 7h.01"}]]},
   "fadi:boite-en-caisson": {"trait":[["path",{"d":"M3 7l6-3l6 3v7l-6 3l-6-3z"}],["path",{"d":"M3 7l6 3l6-3M9 10v7"}],["path",{"d":"M13 19h8m-3-3l3 3l-3 3"}]]},
   "fadi:caisson": {"trait":[["path",{"d":"M4 4h16v16H4z"}],["path",{"d":"M7 7h10v10H7z"}],["path",{"d":"M7 12h10"}],["path",{"d":"M12 12v5"}]]},

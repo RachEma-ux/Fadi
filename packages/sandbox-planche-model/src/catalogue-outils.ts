@@ -1349,6 +1349,18 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
+    id: "assemblage-bois", libelle: "Assemblage bois", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [
+      e("Click the first part, the one whose end is joined.", "Cliquez la première pièce, celle dont le bout s'assemble.", null, null, "aucune"),
+      e("Click the second part, the one that receives it.", "Cliquez la seconde pièce, celle qui reçoit.", null, null, "aucune"),
+    ],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les deux pièces sont usinées en un seul pas ; l'assemblage reste modifiable depuis la liste de débit.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 10", statutReleve: "fadi",
+  },
+
+  {
     id: "epaissir",
     libelle: "Épaissir",
     libelleSketchUp: "Thicken",

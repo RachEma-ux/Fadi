@@ -1,0 +1,228 @@
+/* F08.10 : outil Assemblage bois et onglet Assemblages du débit. Le corps défile seul : le bouton Confirmer, sous lui, ne
+   cache jamais la fin d'une section ouverte. */
+.sandbox-planche .planche-assemblage {
+  position: absolute;
+  top: calc(var(--bandeau-h, 0px) + 0.5rem);
+  right: calc(var(--colonne-r, 3.25rem) + 1rem);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  width: 23rem;
+  max-height: calc(100% - var(--bandeau-h, 0px) - var(--pied-h, 2.5rem) - 1rem);
+  box-sizing: border-box;
+  color: var(--ink);
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+  pointer-events: auto;
+}
+.sandbox-planche .planche-assemblage > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0 0 0.6rem;
+}
+.sandbox-planche .planche-assemblage > header b {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.sandbox-planche .planche-assemblage > header button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.sandbox-planche .planche-assemblage-corps {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 0.6rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sandbox-planche .planche-assemblage-types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.sandbox-planche .planche-assemblage-types button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 7px;
+  color: inherit;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-assemblage-types button[aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.sandbox-planche .planche-assemblage-types svg {
+  flex: none;
+}
+.sandbox-planche .planche-assemblage-schema {
+  display: block;
+  height: 8rem;
+  margin: 0 auto 0.25rem;
+}
+/* Bois de principe, tiré des couleurs du thème : dessus, côté et bout de chaque pièce, creux et traits. */
+.sandbox-planche .planche-assemblage-schema {
+  --bois: var(--atelier-accent);
+  --a0: color-mix(in srgb, var(--bois) 35%, var(--surface));
+  --a1: color-mix(in srgb, var(--bois) 60%, var(--surface));
+  --a2: color-mix(in srgb, var(--bois) 80%, var(--surface));
+  --b0: color-mix(in srgb, var(--bois) 70%, var(--surface));
+  --b1: color-mix(in srgb, var(--bois) 85%, var(--ink));
+  --b2: color-mix(in srgb, var(--bois) 70%, var(--ink));
+  --creux: color-mix(in srgb, var(--bois) 20%, var(--ink));
+  --trait: color-mix(in srgb, var(--bois) 35%, var(--ink));
+}
+.sandbox-planche .planche-assemblage-champ {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 4px 0;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-assemblage-saisie {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+.sandbox-planche .planche-assemblage-saisie input {
+  width: 4.6rem;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  box-sizing: border-box;
+  font: inherit;
+  text-align: right;
+  border: 1px solid color-mix(in srgb, var(--atelier-ligne) 60%, var(--atelier-doux));
+  border-radius: 6px;
+}
+.sandbox-planche .planche-assemblage-saisie i {
+  flex: none;
+  min-width: 1.75rem;
+  font-style: normal;
+}
+.sandbox-planche .planche-assemblage > footer {
+  flex: none;
+  padding: 0.4rem 0.6rem;
+  background: inherit;
+  border-top: 1px solid var(--atelier-ligne);
+  border-radius: 0 0 8px 8px;
+}
+.sandbox-planche .planche-assemblage > footer p {
+  margin: 0.25rem 0 0;
+}
+.sandbox-planche .planche-assemblage-confirmer {
+  width: 100%;
+  min-height: 44px;
+  color: var(--surface);
+  font-weight: 600;
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-assemblage-confirmer:disabled {
+  color: var(--atelier-doux);
+  background: var(--atelier-ligne);
+  border-color: var(--atelier-ligne);
+}
+
+/* Le résumé peut passer à la ligne, jamais l'icône sans son texte. */
+.sandbox-planche .planche-assemblage .planche-section-resume,
+.sandbox-planche .planche-assemblages .planche-section-resume {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  white-space: normal;
+}
+.sandbox-planche .planche-assemblage .planche-section-resume > span,
+.sandbox-planche .planche-assemblages .planche-section-resume > span {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.sandbox-planche .planche-assemblage dl,
+.sandbox-planche .planche-assemblages dl {
+  display: grid;
+  grid-template-columns: fit-content(58%) minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  margin: 0.25rem 0;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-assemblage dd,
+.sandbox-planche .planche-assemblages dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-assemblage .button-secondary,
+.sandbox-planche .planche-assemblages .button-secondary {
+  min-height: 44px;
+}
+.sandbox-planche .planche-assemblages-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+@media (max-width: 760px) {
+  .sandbox-planche .planche-assemblage {
+    top: auto;
+    right: 0.5rem;
+    bottom: calc(var(--volet-h, 10rem) + 0.5rem);
+    left: calc(var(--colonne-l) + 1.25rem);
+    width: auto;
+    max-height: 62vh;
+  }
+  /* Les deux pièces d'abord : le panneau se réduit pour laisser le dessin libre sous le doigt. */
+  .sandbox-planche .planche-assemblage[data-attente] details:not([data-section-pliable="pieces"]),
+  .sandbox-planche .planche-assemblage[data-attente] .planche-assemblage-confirmer {
+    display: none;
+  }
+}
+
+/* Message d'un assemblage retiré : la carte du fil, avec une fermeture de 44 px. */
+.sandbox-planche .planche-assemblage-avis {
+  align-items: center;
+}
+.sandbox-planche .planche-assemblage-avis span {
+  white-space: normal;
+}
+.sandbox-planche .planche-assemblage-avis button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Trois onglets au débit : au téléphone, ils tiennent sans faire défiler le panneau de côté. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-debit-onglets {
+    flex-wrap: wrap;
+  }
+  .sandbox-planche .planche-debit-onglets button {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 2px;
+    font-size: 0.75rem;
+  }
+}
