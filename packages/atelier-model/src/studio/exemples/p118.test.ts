@@ -56,7 +56,8 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
         hauteursDeclarees: 20, hauteursNonEvaluees: 0, materiauxNonEvalues: 20,
       });
       expect(c.rapport.refus.filter((r) => r.famille === "columns")).toEqual([]);
-      expect(de(c, "studio.structure.element")).toEqual([]);
+      // Aucun corps de poteau : les seuls éléments structurels créés sont les dalles (LOD-S2).
+      expect(de(c, "studio.structure.element").filter((x) => (x.params as Brut).type !== "slab")).toEqual([]);
     }
   });
 
@@ -201,7 +202,11 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
       expect(c.comptes.textes + refus("texts")).toBe(n.texts.length);
       const trous = (n.paths as Brut[]).reduce((s, p) => s + (p.holes?.length ?? 0), 0);
       expect(doc.objects.filter((o) => o.type === "polyline").length).toBe(c.comptes.polylignes);
-      expect(c.comptes.polylignes + refus("paths") + refus("paths · holes")).toBe(n.paths.length + trous);
+      // Une dalle reprise porte son contour et ses vides en un seul objet (LOD-S2) : ni polyligne, ni perte.
+      const dalles = archi.filter((x) => x.type === "slab");
+      expect(dalles.length).toBe(c.comptes.dalles);
+      const videsDalles = dalles.reduce((s, d) => s + (d.type === "slab" ? d.holes?.length ?? 0 : 0), 0);
+      expect(c.comptes.polylignes + c.comptes.dalles + videsDalles + refus("paths") + refus("paths · holes")).toBe(n.paths.length + trous);
       expect((doc.layers ?? []).length).toBe(c.comptes.calques);
       expect(c.comptes.calques).toBe(Object.keys(n.layers).length + (c.comptes.nomsLocaux ? 1 : 0));
     }
@@ -309,7 +314,9 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
 
   it("rapport exhaustif : union des clés du jeu P.118 − clés consommées − clés déclarées absentes = ∅", () => {
     const objets = (n: Brut, f: FamilleP118): Brut[] => f === "niveau" ? [n] : f === "layers" ? Object.values(n.layers ?? {}) as Brut[]
-      : f === "paths · holes" ? (n.paths as Brut[]).flatMap((p) => p.holes ?? []) : (n[f] ?? []) as Brut[];
+      : f === "paths · holes" ? (n.paths as Brut[]).flatMap((p) => p.holes ?? [])
+      : f === "paths" ? (n.paths as Brut[]).filter((p) => p.role !== "floor-slab") : f === "paths · floor-slab" ? (n.paths as Brut[]).filter((p) => p.role === "floor-slab")
+      : (n[f] ?? []) as Brut[];
     expect(conversion.version).toBe(VERSION_CONVERSION_P118);
     for (const c of conversion.niveaux) {
       const n = NIVEAUX[c.niveauId]!;
@@ -340,7 +347,8 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
 
   it("nom d'un tracé hors local déclaré absent ; kind inattendu refusé ; étiquette d'un local jamais dans un trou", () => {
     const rdc = conversion.niveaux.find((c) => c.niveauId === "rdc")!;
-    const horsLocaux = (NIVEAUX["rdc"]!.paths as Brut[]).filter((p) => p.name && !(p.role === "room" && p.closed !== false)).length;
+    // Le nom d'une dalle reprise devient sa propriété « Nom » (LOD-S2) : il n'est plus déclaré absent.
+    const horsLocaux = (NIVEAUX["rdc"]!.paths as Brut[]).filter((p) => p.name && !(p.role === "room" && p.closed !== false) && p.role !== "floor-slab").length;
     expect(rdc.rapport.absents.find((a) => a.famille === "paths · name (hors locaux)")?.nombre).toBe(horsLocaux);
     const carre = [[0, 0], [10, 0], [10, 10], [0, 10]];
     const c = convertirNiveauP118({

@@ -99,17 +99,26 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
   for (const niveau of niveaux) {
     let d = newStudioDocument("q11-p118-" + niveau.niveauId);
     for (const lot of lotsDeCommandes(niveau.commandes)) d = applyStudioCommands(d, lot);
-    const ref = d.architecture ?? [];
+    // Murs et baies : identité et métré relus. Dalles percées (LOD-S2) : non relues en objet natif, conservées comme
+    // non natives avec leur motif (profil à vides), jamais perdues en silence.
+    const ref = (d.architecture ?? []).filter((x) => x.type === "wall" || x.type === "opening");
+    const dalles = (d.architecture ?? []).filter((x) => x.type === "slab");
+    expect(dalles.length + ref.length, niveau.niveauId).toBe((d.architecture ?? []).length);
     const meta = { studyName: "P.118 Q11", variantName: niveau.nom, timestamp: "2026-12-20T00:00:00Z" };
     const original = exportStudioIfc(d, meta);
     if (niveau.niveauId === "rdc") expect(createHash("sha256").update(original).digest("hex"))
-      .toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
+      .toBe("411b12272a895daf401a5c56e112c97d6cf87f8ed5da20e4c19ce002c6f4d932");
     const quantites = new Map(studioQuantitesArchitecture(ref).map(x => [x.id, x]));
     let donnees = original;
     const idIfc = (data: string) => idsIfc(data).map(x => JSON.stringify(x)).sort();
     const identites = idIfc(original);
     for (let cycle = 1; cycle <= 2; cycle++) {
       const lecture = lireIfcStudio(donnees);
+      const conservees = lecture.commandes.filter((c) => c.toolId === "studio.nonnatif.conserver").map((c) => c.params as { origine: { entite: string; nom: string }; raison: string; detail?: string });
+      for (const dalle of dalles) {
+        const attendu = dalle.type === "slab" && dalle.holes?.length ? { raison: "representation-non-interpretable", detail: "IfcArbitraryProfileDefWithVoids" } : {};
+        if (cycle === 1) expect(conservees.find((c) => c.origine.entite === "IfcSlab" && c.origine.nom === dalle.id), dalle.id).toMatchObject(attendu);
+      }
       let copie = newStudioDocument(d.id);
       for (const lot of lotsDeCommandes(lecture.commandes)) copie = applyStudioCommands(copie, lot);
       // Sauvegarde/relecture réelle du format document, avant le second export.
@@ -162,7 +171,7 @@ function temoinRdcQ11() {
   let doc = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(rdc.commandes)) doc = applyStudioCommands(doc, lot);
   const ifc = exportStudioIfc(doc, meta);
-  expect(createHash("sha256").update(ifc).digest("hex")).toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
+  expect(createHash("sha256").update(ifc).digest("hex")).toBe("411b12272a895daf401a5c56e112c97d6cf87f8ed5da20e4c19ce002c6f4d932");
   return { ifc, doc, meta };
 }
 
@@ -211,11 +220,15 @@ it("accepte une unité explicite SI mètre cohérente avec la mesure du corps", 
 
 it("ne rétrograde pas un IFC Studio privé du lien projet vers son marqueur", () => {
   const { ifc, doc } = temoinRdcQ11();
-  const partiel = ifc.split("\n").filter(l => !l.startsWith("#2392=")).join("\n");
+  // Lien projet → marqueur, repéré par son GlobalId (stable) et non par son numéro d'entité (les dalles LOD-S2 l'ont décalé).
+  const lien = "IFCRELDEFINESBYPROPERTIES('0PwfDBjPSdCjan79uc6sWb'";
+  expect(ifc.split("\n").filter(l => l.includes(lien))).toHaveLength(1);
+  const partiel = ifc.split("\n").filter(l => !l.includes(lien)).join("\n");
   const r = lireIfcStudio(partiel, { document: doc });
   let retour = doc;
   for (const lot of lotsDeCommandes(r.commandes)) retour = applyStudioCommands(retour, lot);
-  expect(doc.architecture).toHaveLength(77);
+  expect(doc.architecture?.filter(o => o.type === "wall" || o.type === "opening")).toHaveLength(77);
+  expect(doc.architecture?.filter(o => o.type === "slab")).toHaveLength(1);
   expect(retour.architecture).toEqual(doc.architecture);
   expect(studioQuantitesArchitecture(retour.architecture ?? [])).toEqual(studioQuantitesArchitecture(doc.architecture ?? []));
   expect(retour.nonNatifs?.filter(o => o.origine.entite === "IfcOpeningElement")).toHaveLength(38);
@@ -266,7 +279,9 @@ it("RDC sans #61 : indique exactement la relation native manquante avant recharg
   let copie = newStudioDocument("q11-sans-lien");
   for (const lot of lotsDeCommandes(lireIfcStudio(sansLien).commandes)) copie = applyStudioCommands(copie, lot);
   expect(copie.architecture).toHaveLength(76);
-  expect(copie.nonNatifs).toHaveLength(2);
+  // La dalle percée (LOD-S2) est conservée non native avec son motif ; les deux autres sont celles de la relation absente.
+  expect(copie.nonNatifs?.filter(o => o.origine.entite !== "IfcSlab")).toHaveLength(2);
+  expect(copie.nonNatifs?.filter(o => o.origine.entite === "IfcSlab").map(o => o.detail)).toEqual(["IfcArbitraryProfileDefWithVoids"]);
   expect(copie.nonNatifs?.find(o => o.origine.entite === "IfcOpeningElement")?.detail)
     .toBe("Relation IfcRelVoidsElement absente ou ambiguë.");
 });
