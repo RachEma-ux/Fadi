@@ -22,7 +22,7 @@ export interface SourcesCartouche {
   projet?: { code: string; name: string } | null;
   etude?: { name: string } | null;
   variante?: { name: string } | null;
-  revision?: { id: string; createdAt?: string | null; authorId?: string | null } | null;
+  revision?: { id: string; rang?: number | null; createdAt?: string | null; authorId?: string | null } | null;
   utilisateur?: { id: string; displayName: string | null } | null;
 }
 
@@ -44,8 +44,8 @@ export function cartoucheInitial(s: SourcesCartouche): StudioSheetTitleBlock {
     study: s.etude?.name ?? "",
     variant: s.variante?.name ?? "",
     title: "",
-    // Forme courte (8 derniers caractères, comme l'historique) : la partie qui distingue les révisions reste lisible.
-    revisionId: s.revision?.id ? s.revision.id.slice(-8) : "",
+    // Le numéro de la révision dans sa variante, comme à l'écran ; sans historique lu, la fin de son identifiant.
+    revisionId: s.revision?.rang ? String(s.revision.rang) : s.revision?.id ? s.revision.id.slice(-8) : "",
     revisionDate: dateRevision(s.revision?.createdAt),
     author: auteur,
   };

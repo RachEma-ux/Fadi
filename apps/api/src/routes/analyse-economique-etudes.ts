@@ -26,6 +26,7 @@ import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
+import { identiteDeProjet } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import * as schemaDb from "../db/schema.js";
 
@@ -275,7 +276,7 @@ async function lireRevision(res: Response, utilisateur: string, id: string, vers
   res.json({
     id: ligne.id, revision: ligne.revision, tete: ligne.tete, enregistreLe: ligne.enregistre_le, etude: lu.etude, revisions, sources,
     // L08c : projet de rattachement (code et nom) relu sous les droits ci-dessus, pour l'afficher sans lire /projects.
-    projet: ligne.projet_id === null ? null : { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom },
+    projet: ligne.projet_id === null ? null : await identiteDeProjet(utilisateur, { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom }),
   });
 }
 

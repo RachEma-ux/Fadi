@@ -26,6 +26,7 @@ import { compterFiltres, FILTRE_LIBELLE, FILTRES, filtrerFils, type FiltreObserv
 import "./commentaires.css";
 import { CommunicationPanel } from "../../collaboration/communication/CommunicationPanel";
 import { accord } from "@parcours/atelier-model";
+import { NomRevision } from "../variante/NomRevision";
 
 export interface PanneauCommentairesProps {
   projectId: string;
@@ -183,7 +184,7 @@ function Commentaire(props: PanneauCommentairesProps & { c: StudioComment; equip
     <p className="studio-commentaire-entete">
       <strong>{c.mine ? "Vous" : <span translate="no">{c.authorEmail}</span>}</strong>
       <span translate="no">{date(c.createdAt)}</span>
-      {c.revisionId && c.revisionId !== props.revisionId && <span>Révision <span translate="no" title={c.revisionId}>{c.revisionId.slice(-8)}</span></span>}
+      {c.revisionId && c.revisionId !== props.revisionId && <span>Révision <NomRevision projectId={props.projectId} studyId={props.studyId} variantId={props.variantId} id={c.revisionId} /></span>}
       {!c.parentId && <span data-studio-audience-etat={audience}>{audience === "projet" ? "Visible par les lecteurs" : "Équipe"}</span>}
     </p>
     {c.deletedAt ? <p className="studio-commentaire-supprime">Commentaire supprimé par son auteur.</p> : <p className="studio-commentaire-texte" translate="no">{c.body}</p>}

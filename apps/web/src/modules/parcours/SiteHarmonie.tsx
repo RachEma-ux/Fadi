@@ -18,6 +18,7 @@ import { api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInp
 import { AvisChamp, lienAvis } from "../../lib/avis-champ";
 import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
+import { POSITION_MASQUEE } from "../../lib/access";
 import { MapTilerCard } from "./MapTilerCard";
 
 /** Les données du site telles que le formulaire les saisit (côté d'approche en texte, vide = non documenté). */
@@ -134,6 +135,7 @@ export function SiteDataFold({
   onToggle: (open: boolean) => void;
 }) {
   const site = step.site!;
+  const masquee = site.positionMasquee === true;
   const ids = site.parcel.vertexIds;
   const n = site.parcel.vertexCount;
   // La réponse d'un enregistrement ne remplace pas ce qui a été saisi depuis (`lib/saisie-gardee.ts`).
@@ -197,19 +199,25 @@ export function SiteDataFold({
       <div className="h7-fold-body">
         <div className="h7-facts">
           <div>
-            Parcelle{site.parcel.parcelNumber ? <strong translate="no">{site.parcel.parcelNumber}</strong> : <strong>À renseigner</strong>}
+            Parcelle{masquee ? <strong>Non montrée</strong> : site.parcel.parcelNumber ? <strong translate="no">{site.parcel.parcelNumber}</strong> : <strong>À renseigner</strong>}
           </div>
           <div>
             Contour calculé<strong>{fmtFr(site.parcel.area)} m²</strong>
           </div>
           <div>
-            Contenance source<strong>{fmtFr(site.parcel.officialArea, 0)} m²</strong>
+            Contenance source<strong>{site.parcel.officialArea === null ? "À renseigner" : `${fmtFr(site.parcel.officialArea, 0)} m²`}</strong>
           </div>
           <div>
-            Géolocalisation<strong>{site.geo.center ? `${fmtFr(site.geo.center.lon, 6)} / ${fmtFr(site.geo.center.lat, 6)}` : "À renseigner"}</strong>
+            Géolocalisation<strong>{site.geo.center ? `${fmtFr(site.geo.center.lon, 6)} / ${fmtFr(site.geo.center.lat, 6)}` : masquee ? "Non montrée" : "À renseigner"}</strong>
           </div>
         </div>
-        <p className="h7-muted">{site.geo.source}. Coordonnées affichées : longitude / latitude. Ni visite ni lecture satellite automatique.</p>
+        {masquee ? (
+          <p className="h7-callout" data-position-masquee>
+            {POSITION_MASQUEE} <span>Le numéro de parcelle, la commune, la source et les observations du site ne sont pas affichés non plus. Le contour, les surfaces et le projet restent visibles.</span>
+          </p>
+        ) : (
+          <p className="h7-muted">{site.geo.source}. Coordonnées affichées : longitude / latitude. Ni visite ni lecture satellite automatique.</p>
+        )}
         <form className="h7-form" onSubmit={saveSite}>
           <div className="h7-champ">
             <label>
@@ -277,6 +285,7 @@ export function SiteDataFold({
             </label>
             {avis("backContext")}
           </div>
+          {!masquee && (<>
           <div className="h7-champ">
             <label>
               Source / date / portée
@@ -291,6 +300,7 @@ export function SiteDataFold({
             </label>
             {avis("note")}
           </div>
+          </>)}
           <p className="h7-callout">
             Un scénario saisi n’est pas une observation. Ni bruit, ni vents, ni sol, ni risque d’inondation ne sont déduits d’une simple image. L’eau éventuelle ne justifie aucun bassin automatique.
           </p>
@@ -301,6 +311,7 @@ export function SiteDataFold({
           </div>
           {error && !repereDemande && <p className="h7-error" role="alert">{error}</p>}
         </form>
+        {!masquee && (<>
         <MapTilerCard projectId={projectId} step={step} active={active} />
         <details className="h7-fold">
           <summary>Repère géographique du centre — si la conversion manque</summary>
@@ -337,6 +348,7 @@ export function SiteDataFold({
           </div>
         </details>
         <SiteProjetBloc projectId={projectId} />
+        </>)}
       </div>
     </details>
   );

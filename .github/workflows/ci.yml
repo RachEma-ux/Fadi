@@ -1221,6 +1221,14 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sections-pliables node apps/web/e2e/parcours-sections-pliables.mjs 2>&1 | tee -a e2e.log
+      # Position du terrain : cinq comptes lisent toutes les routes du projet (tirées du code du serveur) ; un compte sans
+      # droit d'export et l'accès support ne la reçoivent pas, et le navigateur l'oublie quand le droit est retiré.
+      # E2E_DEFAUT reprend cet appel.
+      - name: Recette Position et membres — cinq comptes, toutes les lectures (apps/web/e2e/position-membres.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/position-membres node apps/web/e2e/position-membres.mjs 2>&1 | tee -a e2e.log
       # Gestion des comptes (#253, phases 1 à 4, D-7) : API réelle en fadi_app, courriels par Mailpit, horloge simulée par
       # la base jetable ; politique de mot de passe, sessions, TOTP, admin, accès support, invitations, suspension,
       # mot de passe oublié, export et suppression (anonymisation à 30 jours), garde-fou de quota.
@@ -1777,6 +1785,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-charpente-bois node apps/web/e2e/planche-charpente-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des assemblages bois (F08.10) — Maj+B 9, 1280 et 390 px, français et anglais, débit et CSV (apps/web/e2e/planche-assemblages-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-assemblages-bois node apps/web/e2e/planche-assemblages-bois.mjs 2>&1 | tee -a e2e.log
       - name: Recette trouver les pièces (F11.5) — aperçu des contours fermés par niveau, extrémités ouvertes, création des locaux cochés en un pas (apps/web/e2e/planche-trouver-pieces.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |

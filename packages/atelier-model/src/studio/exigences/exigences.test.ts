@@ -225,6 +225,14 @@ describe("Exigences versionnées (E.1-02, E.1-04, E.1-06)", () => {
 describe("Écarts calculés, jamais réécrits (E.1-03, E.1-05)", () => {
   const doc = () => applyStudioCommands(base(), unchecked([definir({ cibleId: "f1", nom: "Uw", valeur: 1.3, unite: "W/m2.K" }), definir({ cibleId: "m1", nom: "Indice", unite: "dB" })]));
 
+  it("« Nombre » suit les totaux : un local n'est pas un ouvrage bâti ; un calque de locaux compte les siens", () => {
+    const contour = (id: string, layerId: string, x: number) => ({ id, type: "polyline" as const, layerId, closed: true, points: [{ x, y: 0 }, { x: x + 2, y: 0 }, { x: x + 2, y: 2 }, { x, y: 2 }] });
+    const local = (id: string, layerId: string, x: number) => ({ ...contour(id, layerId, x), local: { numero: "01", nom: "Séjour", usage: null, base: 0, hauteur: null, origineHauteur: null, surfaceSource: null, vides: [] } });
+    const doc = { ...newStudioDocument("d"), layers: ["bati", "pieces"].map((id) => ({ id, name: id, visible: true, locked: false })), objects: [contour("a", "bati", 0), local("l1", "bati", 5), local("l2", "pieces", 9)] } as unknown as StudioDocument;
+    const nombre = (calqueId?: string) => mesurerMetrique({ type: "nombre", ...(calqueId ? { calqueId } : {}) }, quantitesStudio(doc), doc).valeur;
+    expect([nombre(), nombre("bati"), nombre("pieces")]).toEqual([1, 1, 1]);
+  });
+
   it("satisfaite / non satisfaite / non évaluée, avec la mesure et l'écart signé", () => {
     const q = quantitesStudio(doc());
     const netMur = mesurerMetrique({ type: "objet", objetId: "m1", grandeur: "volume-net" }, q, doc());

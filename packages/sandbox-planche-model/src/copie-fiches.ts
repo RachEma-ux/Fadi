@@ -35,6 +35,8 @@ export interface SuiviCopies {
   readonly occurrences: Readonly<Record<Id, Id>>;
   /** Copies laissées sans fiche, toutes ensemble, parce que le dessin serait devenu trop lourd. */
   readonly tropLourd?: CopiesTropLourdes;
+  /** Copies d'un ouvrage restées sans fiche une à une : la Planche ne les referait pas à l'identique. Absent : aucune. */
+  readonly sansFiche?: number;
 }
 /** `copies` demandées d'un coup (« x3 » : trois, quel que soit le nombre d'ouvrages copiés) ; `possibles` : combien garderaient leur fiche. */
 export interface CopiesTropLourdes { readonly copies: number; readonly possibles: number }
@@ -421,6 +423,17 @@ export function suivreCopiesEtMurs(avant: Modele, apres: Modele, coupe: Modele |
   const nouveaux = nouveauxObjets(avant, apres), tropLourd = nouveaux.length ? peser(apres, coupe, nouveaux) : null;
   // Toutes ou aucune : une copie n'est jamais faite à moitié.
   if (tropLourd) return { ...suivreMursDeplacesAvecOccurrences(apres), tropLourd };
+  const suivi = donnerFiches(apres, coupe, nouveaux), sansFiche = nouveaux.length ? copiesSansFiche(apres, coupe, nouveaux, suivi) : 0;
+  return sansFiche ? { ...suivi, sansFiche } : suivi;
+}
+
+/** Une copie partage encore l'objet de son original : elle est comptée si lui avait une fiche et si elle n'en a pas. Un étage lié suit son étage, sans fiche à lui. */
+function copiesSansFiche(apres: Modele, coupe: Modele | null, nouveaux: readonly Occurrence[], suivi: SuiviCopies): number {
+  const sources = originaux(apres, coupe, new Set(nouveaux.map((o) => o.definition))), fichees = occurrencesFichees(suivi.modele);
+  return nouveaux.filter((o) => sources.has(o.definition) && !o.copieDe && !fichees.has(suivi.occurrences[o.id] ?? o.id)).length;
+}
+
+function donnerFiches(apres: Modele, coupe: Modele | null, nouveaux: readonly Occurrence[]): SuiviCopies {
   const copies = nouveaux.length ? copiesProuvees(apres, coupe, nouveaux) : [];
   if (!copies.length) return suivreMursDeplacesAvecOccurrences(apres);
   const occurrences: Record<Id, Id> = {};

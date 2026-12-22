@@ -59,6 +59,11 @@ export const definirNiveau: Gestionnaire = (state, params, path) => {
     editable(state, o, `${path} (occurrence ${o.id} du niveau ${n.id})`);
     return { ...o, placement: { ...o.placement, origin: { ...o.placement.origin, z: pur(o.placement.origin.z + dz) } } };
   });
+  state.objects = state.objects.map((o) => {
+    if (o.type !== "polyline" || o.niveauId !== n.id || !o.local) return o;
+    editable(state, o, `${path} (local ${o.id} du niveau ${n.id})`);
+    return { ...o, local: { ...o.local, base: pur(o.local.base + dz) } };
+  });
   state.subdivisions = state.subdivisions.map((s) => {
     if (s.niveauId !== n.id) return s;
     editable(state, s, `${path} (forme ${s.id} du niveau ${n.id})`);
@@ -141,6 +146,12 @@ export function avecBatiment(base: Gestionnaire): Gestionnaire {
       state.occurrences = state.occurrences.map((o) => {
         if (o.niveauId === undefined || !niveauxRetires.has(o.niveauId)) return o;
         editable(state, o, `${path} (occurrence ${o.id} détachée)`);
+        const { niveauId: _n, ...reste } = o;
+        return reste;
+      });
+      state.objects = state.objects.map((o) => {
+        if (o.type !== "polyline" || o.niveauId === undefined || !niveauxRetires.has(o.niveauId)) return o;
+        editable(state, o, `${path} (local ${o.id} détaché)`);
         const { niveauId: _n, ...reste } = o;
         return reste;
       });

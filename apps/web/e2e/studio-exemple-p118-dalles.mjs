@@ -18,6 +18,7 @@ import { chromium } from "playwright";
 import { mkdir, readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "";
@@ -205,6 +206,7 @@ try {
     }
     const choisir = p.locator(`[data-studio-architecture-choisir="${rdcAtt.id}"]`);
     if (!(await choisir.isVisible())) await p.locator("[data-studio-replier-panneaux], [data-studio-onglet-panneaux]").first().click().catch(() => undefined);
+    await deplierObjet(choisir);
     await choisir.scrollIntoViewIfNeeded().catch(() => undefined);
     await choisir.click();
     const fiche = p.locator("[data-studio-dalle-fiche]");

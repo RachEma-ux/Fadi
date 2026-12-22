@@ -22,6 +22,8 @@ import type { ControleApprobation } from "../../../lib/api";
 import { LIBELLE_EVENEMENT_AUTO, refusServeur } from "../../../lib/auto-controle";
 import { AvisAutoControle, MarqueAutoControle } from "../../../components/AutoControle";
 import { accord } from "@parcours/atelier-model";
+import { NomsRevisions, useNommeRevision, useNomsRevisions } from "../variante/NomRevision";
+import { useNomVariante } from "../variante/nom-variante";
 
 export interface PanneauPublicationsProps {
   projectId: string;
@@ -43,7 +45,9 @@ export function PanneauPublications({ projectId, studyId, variants, canWrite }: 
   const client = useQueryClient();
   const liste = useQuery({ queryKey: cle, queryFn: () => api.studioPublications(projectId, studyId), retry: (n, e) => !refused(e) && n < 1 });
   const relire = () => client.invalidateQueries({ queryKey: cle });
+  const nommer = useNomsRevisions(projectId, studyId, [...variants.map((v) => v.id), ...(liste.data?.publications ?? []).flatMap((p) => [p.variantId, ...(p.manifest?.sources ?? []).map((s) => s.variantId)])]);
   return (
+    <NomsRevisions.Provider value={nommer}>
     <section className="studio-publications" aria-labelledby="studio-publications-titre" data-studio-publications>
       <h2 id="studio-publications-titre">Publications</h2>
       <p className="studio-publications-sub">Une publication porte sur une révision précise d’une variante, figée dans un manifeste. Propriétaire et éditeurs soumettent ; le propriétaire et les approbateurs désignés approuvent ou refusent ; le propriétaire et les diffuseurs désignés diffusent et retirent ; un lecteur consulte. Le journal dit au titre de quoi chaque étape a été permise. Une publication approuvée se diffuse tant que son manifeste n’a pas changé. Rien n’est supprimé : retrait et remplacement sont journalisés.</p>
@@ -58,10 +62,13 @@ export function PanneauPublications({ projectId, studyId, variants, canWrite }: 
         </ul>
       )}
     </section>
+    </NomsRevisions.Provider>
   );
 }
 
 function PreparerPublication({ projectId, studyId, variants, surCree }: { projectId: string; studyId: string; variants: StudioVariantSummary[]; surCree: () => Promise<unknown> }) {
+  const nommer = useNommeRevision();
+  const nommerVariante = useNomVariante(projectId, studyId);
   const [variantId, setVariantId] = useState(variants[0]?.id ?? "");
   const [titre, setTitre] = useState("");
   const [coordonnees, setCoordonnees] = useState<string[]>([]);
@@ -88,7 +95,7 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
       demande.current = null; setTitre(""); setCoordonnees([]); setContenu("complet"); setDossierId(""); setUsage("");
       await surCree();
     } catch (err) {
-      setErreur(err instanceof ApiError ? messageRefus(err.status, err.body) : "Préparation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
+      setErreur(err instanceof ApiError ? messageRefus(err.status, err.body, nommer) : "Préparation non confirmée. Réessayez : la même demande sera rejouée sans doublon.");
     } finally { setEnCours(false); }
   }
   if (!variants.length) return null;
@@ -97,7 +104,7 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
       <h3>Préparer une publication</h3>
       <label htmlFor="studio-publication-variante">Variante</label>
       <select id="studio-publication-variante" value={variantId} onChange={(e) => setVariantId(e.target.value)} data-studio-publication-variante>
-        {variants.map((v) => <option key={v.id} value={v.id} translate="no">{`${v.name} · ${court(v.headRevisionId)}`}</option>)}
+        {variants.map((v) => <option key={v.id} value={v.id} title={v.headRevisionId} translate="no">{`${nommerVariante(v.id, v.name)} · ${nommer(v.headRevisionId)}`}</option>)}
       </select>
       <label htmlFor="studio-publication-titre">Titre (facultatif)</label>
       <input id="studio-publication-titre" maxLength={200} value={titre} onChange={(e) => setTitre(e.target.value)} />
@@ -125,7 +132,7 @@ function PreparerPublication({ projectId, studyId, variants, surCree }: { projec
           {variants.filter((v) => v.id !== variantId).map((v) => (
             <label key={v.id}>
               <input type="checkbox" checked={coordonnees.includes(v.id)} onChange={(e) => setCoordonnees(e.target.checked ? [...coordonnees, v.id] : coordonnees.filter((x) => x !== v.id))} data-studio-publication-coordonnee={v.id} />
-              <span translate="no">{`${v.name} · ${court(v.headRevisionId)}`}</span>
+              <span translate="no" title={v.headRevisionId}>{`${nommerVariante(v.id, v.name)} · ${nommer(v.headRevisionId)}`}</span>
             </label>
           ))}
         </fieldset>
@@ -143,6 +150,8 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
   // EX-016 : actualisation du manifeste en cours et son dernier refus (état « en calcul » / « échec » du contenu).
+  const nommer = useNommeRevision();
+  const nommerVariante = useNomVariante(projectId, studyId);
   const [actualisation, setActualisation] = useState(false);
   const [echecActualisation, setEchecActualisation] = useState<string | null>(null);
   const [journal, setJournal] = useState(false);
@@ -170,12 +179,12 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
     } catch (err) {
       const refus = err instanceof ApiError ? refusServeur(err.status, err.body) : null;
       if (refus) { setControleRefus(refus); setAction(null); }
-      const message = err instanceof ApiError ? messageRefus(err.status, err.body) : "Action non confirmée : rechargez la liste avant de réessayer.";
+      const message = err instanceof ApiError ? messageRefus(err.status, err.body, nommer) : "Action non confirmée : rechargez la liste avant de réessayer.";
       if (action === "actualiser") setEchecActualisation(message);
       setErreur(message);
     } finally { setEnCours(false); setActualisation(false); }
   }
-  const fraicheur = etatPublication({ ...p, enCours: actualisation, echec: echecActualisation });
+  const fraicheur = etatPublication({ ...p, enCours: actualisation, echec: echecActualisation }, nommer);
   return (
     <li className="studio-publication" data-studio-publication={p.id} data-contenu={p.contenu ?? "complet"} data-statut={p.status} data-travail={p.workStatus} data-diffusion={p.diffusionStatus} data-actualite={p.freshness} data-documents={p.documentsCheck ?? "non-verifiee"}>
       <div className="studio-publication-tete">
@@ -191,12 +200,12 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
         {p.approval && p.approvedSelfControl && <MarqueAutoControle data="data-studio-publication-auto-controle" />}
       </div>
       <dl className="studio-publication-faits">
-        <dt>Variante</dt><dd translate="no">{p.variantName}</dd>
-        <dt>Révision</dt><dd translate="no" data-studio-publication-revision>{court(p.revisionId)}</dd>
+        <dt>Variante</dt><dd translate="no">{nommerVariante(p.variantId, p.variantName)}</dd>
+        <dt>Révision</dt><dd translate="no" title={p.revisionId} data-studio-publication-revision>{nommer(p.revisionId)}</dd>
         <dt>Empreinte</dt><dd translate="no" title={p.documentHash}>{empreinteCourte(p.documentHash)}</dd>
         <dt>Préparée par</dt><dd translate="no">{`${p.createdBy.email} · ${date(p.createdAt)}`}</dd>
         <dt>Manifeste</dt><dd translate="no" data-studio-publication-manifeste title={p.manifestHash ?? ""}>{p.manifestHash ? empreinteCourte(p.manifestHash) : "—"}</dd>
-        {p.manifest && p.manifest.sources.length > 1 && <><dt>Sources</dt><dd translate="no">{p.manifest.sources.map((s) => court(s.revisionId)).join(" · ")}</dd></>}
+        {p.manifest && p.manifest.sources.length > 1 && <><dt>Sources</dt><dd translate="no" title={p.manifest.sources.map((s) => s.revisionId).join(" ")}>{p.manifest.sources.map((s) => nommer(s.revisionId)).join(" ; ")}</dd></>}
         {p.manifest?.usage && <><dt>Usage</dt><dd translate="no" data-studio-publication-usage-lu>{p.manifest.usage}</dd></>}
         {p.approval && <><dt>Approuvée par</dt><dd translate="no">{`${p.approval.by?.email ?? "—"} · ${date(p.approval.at)}${p.approval.manifestHash ? ` · ${empreinteCourte(p.approval.manifestHash)}` : ""}`}</dd></>}
         {p.approval?.delegationId && <><dt>Délégation</dt><dd data-studio-publication-approbation-delegation><span>Approuvée par délégation</span> <span translate="no">{court(p.approval.delegationId)}</span></dd></>}
@@ -209,7 +218,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
           <p>{`Dossier « ${p.manifest.dossier.titre} » : ${accord(p.manifest.dossier.pieces.length, "pièce")}, ${p.manifest.dossier.pieces.length < 2 ? "" : "chacune "}avec sa source.`}</p>
           <ol>{p.manifest.dossier.pieces.map((x) => <li key={x.documentId} data-nature={x.nature} data-origine={x.origine} data-presentation={x.presentation}>
             {`${x.nature === "feuille" ? "Feuille (dessin 2D)" : "Vue de coupe (dérivée de la maquette)"} · ${x.presentation === "extrait-synchronise" ? "extrait synchronisé" : "document indépendant"} · `}
-            <span translate="no">{x.sources.map((s) => court(s.revisionId)).join(", ")}</span>
+            <span translate="no" title={x.sources.map((s) => s.revisionId).join(" ")}>{x.sources.map((s) => nommer(s.revisionId)).join(" ; ")}</span>
           </li>)}</ol>
         </div>
       )}
@@ -217,8 +226,8 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
         <div className="studio-publication-paquet" data-studio-publication-controles>
           <p>{`Règles : ${p.manifest.controles.regles.length} · rapports de contrôle : ${p.manifest.controles.rapports.length} · observations bloquantes : ${p.manifest.controles.observations.length}`}</p>
           <ul>
-            {p.manifest.controles.rapports.map((r) => <li key={r.controleId} data-studio-publication-rapport={r.conclusion ?? r.execution}>
-              {`Contrôle de la révision ${court(r.revisionId)} : ${r.conclusion ? LIBELLE_CONCLUSION[r.conclusion] ?? r.conclusion : LIBELLE_EXECUTION[r.execution] ?? r.execution}`}
+            {p.manifest.controles.rapports.map((r) => <li key={r.controleId} title={r.revisionId} data-studio-publication-rapport={r.conclusion ?? r.execution}>
+              {`Contrôle de la révision ${nommer(r.revisionId)} : ${r.conclusion ? LIBELLE_CONCLUSION[r.conclusion] ?? r.conclusion : LIBELLE_EXECUTION[r.execution] ?? r.execution}`}
             </li>)}
             {p.manifest.controles.observations.map((o) => <li key={o.issueId} data-studio-publication-observation={o.resolution}>
               {`Observation bloquante ${court(o.issueId)} : ${o.resolution === "resolue" ? "résolue" : o.resolution === "derogee" ? "dérogée par décision" : "ni résolue ni dérogée — publication bloquée"}`}
@@ -228,7 +237,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
       )}
       {p.freshness === "perimee" && p.drift.length > 0 && (
         <ul className="studio-publication-ecarts" data-studio-publication-ecarts>
-          {p.drift.map((e, i) => <li key={i}>{libelleEcart(e)}</li>)}
+          {p.drift.map((e, i) => <li key={i} title={e.type === "source" ? [e.revisionFigee, e.revisionCourante].filter(Boolean).join(" ") : undefined}>{libelleEcart(e, nommer)}</li>)}
         </ul>
       )}
       {p.diffusion && (
@@ -250,7 +259,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
       {action && (
         <form className="studio-publication-confirmer" onSubmit={(e) => void confirmer(e)}>
           {(action === "approuver" || action === "refuser") && p.delegation && <p data-studio-publication-delegation><span>Vous agissez par délégation de</span> <span translate="no">{`${p.delegation.delegator.email} · ${p.delegation.reason} · ${date(p.delegation.endsAt)}`}</span></p>}
-          {action === "approuver" && <p data-studio-publication-examine>{`Vous approuvez le manifeste ${empreinteCourte(p.manifestHash ?? "")} : révision ${court(p.revisionId)} (empreinte ${empreinteCourte(p.documentHash)}).`}</p>}
+          {action === "approuver" && <p title={p.revisionId} data-studio-publication-examine>{`Vous approuvez le manifeste ${empreinteCourte(p.manifestHash ?? "")} : révision ${nommer(p.revisionId)} (empreinte ${empreinteCourte(p.documentHash)}).`}</p>}
           {action === "approuver" && controle?.autorise && <AvisAutoControle controle={controle} confirme={confirmeAuto} surConfirme={setConfirmeAuto} id={`studio-publication-auto-case-${p.id}`} />}
           {action === "diffuser" && <p>{p.contenu === "dessin-2d" ? "La diffusion fige un paquet SVG, DXF et feuille PDF de la révision approuvée (dessin 2D, sans IFC)." : p.contenu === "dossier-conception" ? "La diffusion fige le PDF et le JSON du dossier de conception approuvé." : "La diffusion fige un paquet SVG, DXF, IFC et feuille PDF de la révision approuvée."}</p>}
           {action === "actualiser" && <p>Le manifeste est reconstruit depuis les révisions courantes ; l’approbation précédente ne vaut plus et le dossier repasse en brouillon.</p>}
@@ -267,7 +276,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
           {detail.data.events.map((ev) => (
             <li key={ev.id}>
               <strong data-studio-publication-evenement={ev.action} {...(ev.selfControl ? { "data-auto-controle": "" } : {})}>{ev.action === "approuver" && ev.selfControl ? LIBELLE_EVENEMENT_AUTO : LIBELLE_EVENEMENT[ev.action]}</strong>{" "}
-              <span translate="no">{`${ev.author.email} · ${date(ev.createdAt)} · ${court(ev.revisionId)}`}</span>
+              <span translate="no" title={ev.revisionId}>{`${ev.author.email} · ${date(ev.createdAt)} · ${nommer(ev.revisionId)}`}</span>
               {ev.relatedPublicationId && <span translate="no">{` → ${court(ev.relatedPublicationId)}`}</span>}
               {ev.delegationId && <span data-studio-publication-journal-delegation> (par délégation)</span>}
               {libelleAutorite(ev.authority) && <small data-studio-publication-autorite={ev.authority!.base === "role-projet" || ev.authority!.base === "role-metier" ? ev.authority!.role : ev.authority!.base}>{` · ${libelleAutorite(ev.authority)}`}</small>}

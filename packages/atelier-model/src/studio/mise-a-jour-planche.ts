@@ -8,6 +8,8 @@
  */
 import { studioRelations } from "./cmd/effets.js";
 import { validateStudioDocument, type StudioDocument } from "./document-2d.js";
+import { nomLocal } from "./locaux-importes.js";
+import type { StudioLocal } from "./objets/local.js";
 import { studioEmpreinteFusion, studioFusionnerVariantes, type StudioApercuFusion, type StudioConflitFusion, type StudioCoteFusion, type StudioEtatChangementFusion } from "./fusion-variantes.js";
 
 /** Objet nommé pour l'utilisateur : nature, nom s'il en a un, mur qui le porte, niveau. Jamais un identifiant seul. */
@@ -54,8 +56,14 @@ const egal = (a: unknown, b: unknown): boolean => {
 const idDe = (cle: string): string => cle.slice(cle.indexOf(":") + 1);
 /** Un ouvrage change de nom, de classe ou de type : chacun se dit à part, avec l'ancien et le nouveau. */
 const declarations = (studio: unknown, planche: unknown): StudioProprieteMaj[] => {
-  const lire = (x: unknown, k: string) => simple(estObjet(x) ? x[k] ?? null : null), l = ["nom", "classe", "type"].map((k) => ({ nom: `ouvrage-${k}`, studio: lire(studio, k), planche: lire(planche, k) }));
+  const lire = (x: unknown, k: string) => simple(estObjet(x) ? x[k] ?? null : null), l = ["nom", "classe", "origineClasse", "type"].map((k) => ({ nom: `ouvrage-${k}`, studio: lire(studio, k), planche: lire(planche, k) }));
   return l.filter((p) => p.studio !== p.planche);
+};
+/** Un local : ce qui change dans sa déclaration se dit à part ; un contour importé avant IP-4b en reçoit une. */
+const CHAMPS_LOCAL = ["numero", "nom", "usage", "hauteur", "surfaceSource", "vides", "base"] as const;
+const declarationLocal = (studio: unknown, planche: unknown): StudioProprieteMaj[] => {
+  if (!estObjet(studio) || !estObjet(planche)) return [{ nom: "local", studio: undefined, planche: undefined }];
+  return CHAMPS_LOCAL.filter((k) => !egal(studio[k], planche[k]) || (k === "hauteur" && studio.origineHauteur !== planche.origineHauteur)).map((k) => ({ nom: `local-${k}`, studio: simple(studio[k]), planche: simple(planche[k]) }));
 };
 const simple = (v: unknown): string | number | boolean | null | undefined => (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : undefined);
 
@@ -84,9 +92,11 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: Stu
   const document = rendreLiens(a.document, S, C, B, cible), D = elements(document);
 
   const decrire = (cle: string): StudioObjetMaj => {
-    const x = C.get(cle) ?? S.get(cle) ?? B.get(cle) ?? {}, id = idDe(cle), tous = [C, S, B];
+    const brut = C.get(cle) ?? S.get(cle) ?? B.get(cle) ?? {}, venu = S.get(cle);
+    // Contour importé avant IP-4b : il se nomme déjà comme le local qu'il devient.
+    const x = estObjet(venu?.local) && !estObjet(brut.local) ? { ...brut, local: venu.local, ...(venu.niveauId !== undefined ? { niveauId: venu.niveauId } : {}) } : brut, id = idDe(cle), tous = [C, S, B];
     const trouver = (k: string) => tous.map((m) => m.get(k)).find((v) => v !== undefined);
-    const nomDe = (i: string, o: Item | undefined): string | null => noms[i] ?? (estObjet(o?.ouvrage) && typeof o.ouvrage.nom === "string" ? o.ouvrage.nom : typeof o?.name === "string" ? o.name : typeof o?.nom === "string" ? o.nom : null);
+    const nomDe = (i: string, o: Item | undefined): string | null => noms[i] ?? (estObjet(o?.local) ? nomLocal(o.local as unknown as StudioLocal) : estObjet(o?.ouvrage) && typeof o.ouvrage.nom === "string" ? o.ouvrage.nom : typeof o?.name === "string" ? o.name : typeof o?.nom === "string" ? o.nom : null);
     const visee = estObjet(x.target) && typeof x.target.id === "string" ? x.target.id : typeof x.cibleId === "string" ? x.cibleId : null;
     const porteur = typeof x.hostId === "string" ? `architecture:${x.hostId}` : visee === null ? null : tous.flatMap((m) => [...m.keys()]).find((k) => idDe(k) === visee) ?? null;
     const lieu = porteur ? trouver(porteur) : x, niveau = typeof lieu?.niveauId === "string" ? trouver(`niveaux:${lieu.niveauId}`) : undefined;
@@ -102,7 +112,7 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: Stu
       const x = avant.get(cle), y = apres.get(cle);
       if (x === undefined || y === undefined) { if (garder(cle, null)) out.push({ ...decrire(cle), etat: x === undefined ? "ajoute" : "supprime", proprietes: [] }); continue; }
       const proprietes = [...new Set([...Object.keys(x), ...Object.keys(y)])].sort().filter((p) => !egal(x[p], y[p]) && !enCause.has(`${cle}/${p}`) && garder(cle, p))
-        .flatMap((nom) => (nom === "ouvrage" ? declarations(C.get(cle)?.ouvrage, S.get(cle)?.ouvrage) : [{ nom, studio: simple(C.get(cle)?.[nom]), planche: simple(S.get(cle)?.[nom]) }]));
+        .flatMap((nom) => (nom === "ouvrage" ? declarations(C.get(cle)?.ouvrage, S.get(cle)?.ouvrage) : nom === "local" ? declarationLocal(C.get(cle)?.local, S.get(cle)?.local) : [{ nom, studio: simple(C.get(cle)?.[nom]), planche: simple(S.get(cle)?.[nom]) }]));
       if (proprietes.length) out.push({ ...decrire(cle), etat: "modifie", proprietes });
     }
     return out;
@@ -120,19 +130,27 @@ function typeDe(cle: string, x: Item): string {
   const famille = cle.slice(0, cle.indexOf(":"));
   if (x.type === "opening") return x.kind === "porte" || x.kind === "fenetre" ? x.kind : "baie";
   if (x.type === "surface-subdivision" && estObjet(x.ouvrage)) return "ouvrage";
+  if (x.type === "polyline" && estObjet(x.local)) return "local";
   return typeof x.type === "string" ? x.type : famille;
 }
 
 /**
  * Lien rompu qui n'appelle aucun choix : un calque ou un niveau encore employé reste (retiré de la Planche) ou revient
  * (supprimé dans Studio, demandé par un ouvrage nouveau de la Planche) ; la couleur d'un objet supprimé dans Studio reste
- * dehors.
+ * dehors. Un calque retiré de la Planche, dont Studio n'a changé que l'affichage ou le verrou, part avec elle (calques
+ * « Locaux … » d'avant IP-4b, allumés pour les voir).
  */
 function coteEvident(c: StudioConflitFusion, B: Map<string, Item>, S: Map<string, Item>, C: Map<string, Item>): StudioCoteFusion | null {
-  const r = c.reference;
+  const r = c.reference, cle = c.cles[0]!;
+  if (c.type === "suppression-modification" && c.supprimeDans === "source" && cle.startsWith("layers:") && egal({ ...B.get(cle), visible: 0, locked: 0 }, { ...C.get(cle), visible: 0, locked: 0 })) return calqueQuitte(idDe(cle), B, S, C) ? "source" : "cible";
   if (c.type !== "reference-cassee" || !r) return null;
   if (r.nature === "calque" || r.nature === "niveau") return !S.has(r.vers) ? "cible" : !B.has(r.de) && !C.has(r.de) ? "source" : null;
   return r.nature === "apparence" && !C.has(r.vers) ? "cible" : null;
+}
+
+/** Tout ce que la variante a sur ce calque le quitte avec la mise à jour : retiré de la Planche, ou rangé ailleurs par elle. */
+function calqueQuitte(id: string, B: Map<string, Item>, S: Map<string, Item>, C: Map<string, Item>): boolean {
+  return [...C].every(([cle, x]) => x.layerId !== id || (B.get(cle)?.layerId === id && (S.has(cle) ? S.get(cle)!.layerId !== id : egal(B.get(cle), x))));
 }
 
 /** Un ouvrage gardé contre un retrait de la Planche garde les baies, couleurs et propriétés retirées avec lui. */

@@ -276,7 +276,11 @@ export * from "./charpente-bois.js";
 export { apercuCharpenteCourant, MOTIFS_CHARPENTE, type EtatCharpente } from "./outils/charpente-bois.js";
 export * from "./quincaillerie-percages-bois.js";
 export * from "./quincaillerie-percages-natif.js";
+export * from "./assemblages-bois-calcul.js";
+export * from "./assemblages-bois.js";
+export * from "./debit-assemblages-bois.js";
 export * from "./commande-bois.js";
+export { CONSIGNES_ASSEMBLAGE_BOIS, lectureAssemblageBois, type EtatAssemblageBois, type ParametresOutilAssemblageBois } from "./outils/assemblage-bois.js";
 export type { ParametresOutilPercagesBois } from "./outils/percages-bois.js";
 
 export * from "./agents-script-propose.js";
@@ -303,4 +307,6 @@ export * from "./planche-c3-c5-coordination.js";
 export * from "./planche-c3-c5-revue.js";
 export * from "./visibilite-etiquettes.js";
 export * from "./copie-sans-position.js";
+export * from "./reliefs-possibles.js";
+export * from "./images-sans-metadonnees.js";
 export * from "./presentation-sans-position.js";
