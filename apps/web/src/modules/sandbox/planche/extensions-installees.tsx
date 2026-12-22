@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { PlanFoulee } from "./plan-foulee-escalier";
 import type { ApercuConfirmationEscalier } from "./escaliers-droit-raccord-hote";
 import type { ImplantationEscalier } from "./capture-escalier-natif";
@@ -219,7 +220,7 @@ export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
                   ))}
                 </select>
               ) : (
-                <input
+                <ChampNombre
                   type="text"
                   inputMode={c.genre === "nombre" ? "decimal" : undefined}
                   autoComplete="off"

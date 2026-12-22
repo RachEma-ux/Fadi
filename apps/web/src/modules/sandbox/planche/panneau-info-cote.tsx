@@ -3,6 +3,7 @@
  * pleine, association aux sommets, direction mesurée, valeur pilotante, texte forcé, style, plage gardée et cotes
  * orphelines. Composant React pur : il reçoit le modèle et des rappels ; la Planche applique les opérations.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import { type Cote, type DirectionCote, type Id, type Modele, controlerCotes, formaterPlage, lirePlage, pointsCote, reglagesDe, texteCote, valeurCote, valeurPleine } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -71,7 +72,7 @@ export function PanneauInfoCote({ modele, id, lecture, separateur, precision, ac
           </dd>
           <dt><label htmlFor="planche-cote-pilote">{t("planche.cote.pilote")}</label></dt>
           <dd>
-            <input
+            <ChampNombre
               id="planche-cote-pilote"
               inputMode="decimal"
               value={valeur}

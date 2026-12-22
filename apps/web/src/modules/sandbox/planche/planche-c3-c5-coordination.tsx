@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -59,7 +60,7 @@ function Visa({modele,reference,positions,reperer,choisir,demande,traitee}:Props
     </select></label>
     <div>Version et empreinte<span translate="no">{reference?reference.version+" / "+reference.fichier.empreinte:absent}</span></div>
     <div>Placement local (m)<span>{reference?[reference.placement.x,reference.placement.y,reference.placement.z].join(" / "):absent}</span></div>
-    <label>Tolérance (m)<input inputMode="decimal" value={texte} onChange={e=>{effacer();saisir(e.target.value);}}/></label>
+    <label>Tolérance (m)<ChampNombre inputMode="decimal" value={texte} onChange={e=>{effacer();saisir(e.target.value);}}/></label>
     <label>Source de la tolérance<input value={source} onChange={e=>{effacer();citer(e.target.value);}}/></label>
     <div>Écart maximal (m)<span>{piece?.max??absent}</span></div>
     <div>Points hors tolérance<span>{piece?.horsTolerance?.length??absent}</span></div>

@@ -322,7 +322,7 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
       data-planche-matieres-modifier={id}
       onSubmit={(ev) => {
         ev.preventDefault();
-        const o = Number(opacite.replace(",", "."));
+        const o = opacite.trim() ? Number(opacite.replace(",", ".")) : Number.NaN;
         onEnregistrer({ nom, couleur, motif: motif === "" ? null : motif, opacite: Number.isFinite(o) ? o / 100 : Number.NaN });
       }}
     >

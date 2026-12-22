@@ -4,6 +4,7 @@
  * associée (pas des assises sur le plan, mm papier). Aucune valeur n'est proposée : un champ vide reste vide. L'image est
  * fabriquée ici, montrée en vignette et sur les faces sélectionnées (aperçu) ; rien n'entre dans le modèle avant l'accord.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useMemo, useState } from "react";
 import {
   APPAREILS_PARAMETRIQUES,
@@ -151,7 +152,7 @@ export function OngletParametrique({ modele, lecture, edition, selectionFaces, o
   const champ = (cle: "longueur" | "hauteur" | "largeur" | "joint" | "decalage" | "angle" | "assises" | "longueurMin" | "longueurMax" | "graine" | "pasPapier", libelle: string, unite: string, large = false) => (
     <label className="planche-parametrique-champ">
       {libelle}
-      <input inputMode={cle === "decalage" || cle === "assises" ? "text" : "decimal"} className={large ? "large" : undefined} value={s[cle]} disabled={lecture} onChange={(e) => maj({ [cle]: e.target.value } as Partial<SaisieParametrique>)} data-planche-parametrique-champ={cle} aria-invalid={erreur === cle || (cle === "longueurMin" && erreur === "bornes") || (cle === "pasPapier" && erreur === "pas-papier") || undefined} />
+      <ChampNombre inputMode={cle === "decalage" || cle === "assises" ? "text" : "decimal"} className={large ? "large" : undefined} value={s[cle]} disabled={lecture} onChange={(e) => maj({ [cle]: e.target.value } as Partial<SaisieParametrique>)} data-planche-parametrique-champ={cle} aria-invalid={erreur === cle || (cle === "longueurMin" && erreur === "bornes") || (cle === "pasPapier" && erreur === "pas-papier") || undefined} />
       {unite && <span>{unite}</span>}
     </label>
   );

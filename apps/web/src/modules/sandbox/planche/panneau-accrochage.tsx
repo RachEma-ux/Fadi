@@ -7,6 +7,7 @@
  * Composants React purs : ils reçoivent le modèle et des rappels ; la Planche applique les opérations (un pas
  * d'historique chacune). Aucune valeur réglementaire n'est fournie : sans valeur saisie, rien n'est évalué.
  */
+import { ChampNombre } from "./champ-nombre";
 import { SectionInfo } from "./section-info";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
@@ -91,7 +92,7 @@ export function PanneauAccrochage({ force, presqueMm, onPresque, executer, dispo
       <label className="planche-accrochage-champ">
         {t("planche.accrochage.presque.seuil")}
         <span>
-          <input inputMode="decimal" value={texte} onKeyDown={arreter} onChange={(e) => setTexte(e.target.value)} onBlur={() => { const v = lireNombre(texte); if (v !== null && v >= 0) onPresque(v); else setTexte(String(presqueMm)); }} data-planche-accrochage-presque /> mm
+          <ChampNombre inputMode="decimal" value={texte} onKeyDown={arreter} onChange={(e) => setTexte(e.target.value)} onBlur={() => { const v = lireNombre(texte); if (v !== null && v >= 0) onPresque(v); else setTexte(String(presqueMm)); }} data-planche-accrochage-presque /> mm
         </span>
       </label>
       <p className="inspecteur-aide">{t("planche.accrochage.presque.aide")}</p>
@@ -160,7 +161,7 @@ export function PanneauMetreMesure({ derniere, zeroNgf, unite, separateur, guide
       <h4>{t("planche.metre.reseau")}</h4>
       <label className="planche-accrochage-champ">
         {t("planche.metre.entraxe")}
-        <input inputMode="decimal" value={reglages.entraxe} placeholder={guidePas === null ? "" : nb(guidePas, separateur, 2)} onKeyDown={arreter} onChange={(e) => onReglages({ ...reglages, entraxe: e.target.value })} data-planche-metre-entraxe />
+        <ChampNombre inputMode="decimal" value={reglages.entraxe} placeholder={guidePas === null ? "" : nb(guidePas, separateur, 2)} onKeyDown={arreter} onChange={(e) => onReglages({ ...reglages, entraxe: e.target.value })} data-planche-metre-entraxe />
       </label>
       <label className="planche-accrochage-champ">
         {t("planche.metre.nombre")}
@@ -180,7 +181,7 @@ export function PanneauMetreMesure({ derniere, zeroNgf, unite, separateur, guide
       </label>
       <label className="planche-accrochage-champ">
         {t("planche.metre.valeur")}
-        <input inputMode="decimal" value={reglages.valeur} onKeyDown={arreter} onChange={(e) => onReglages({ ...reglages, valeur: e.target.value })} data-planche-metre-valeur />
+        <ChampNombre inputMode="decimal" value={reglages.valeur} onKeyDown={arreter} onChange={(e) => onReglages({ ...reglages, valeur: e.target.value })} data-planche-metre-valeur />
       </label>
       <dl className="planche-accrochage-genres">
         <div className="planche-accrochage-ligne">
@@ -273,7 +274,7 @@ export function SectionParametres({ modele, lecture, separateur, onParametre, on
       {avis && <p className="inspecteur-aide" role="status" data-planche-parametres-avis>{enGras(avis)}</p>}
       <div className="planche-debit-barre">
         <input value={nom} disabled={lecture} placeholder={t("planche.parametres.nom")} aria-label={t("planche.parametres.nom")} onKeyDown={arreter} onChange={(e) => setNom(e.target.value)} data-planche-parametre-nom />
-        <input value={valeur} disabled={lecture} inputMode="decimal" placeholder={t("planche.parametres.valeur")} aria-label={t("planche.parametres.valeur")} onKeyDown={arreter} onChange={(e) => setValeur(e.target.value)} data-planche-parametre-valeur />
+        <ChampNombre value={valeur} disabled={lecture} inputMode="decimal" placeholder={t("planche.parametres.valeur")} aria-label={t("planche.parametres.valeur")} onKeyDown={arreter} onChange={(e) => setValeur(e.target.value)} data-planche-parametre-valeur />
       </div>
       <div className="planche-debit-barre">
         <button type="button" disabled={lecture || nom.trim() === "" || lireNombre(valeur) === null} onClick={() => { onParametre({ nom: nom.trim(), valeur: lireNombre(valeur)! }); setNom(""); setValeur(""); setChoisi(null); }} data-planche-parametre-ajouter>{t("planche.parametres.ajouter")}</button>
@@ -389,11 +390,11 @@ export function SectionRemiseEchelle({ mesureeDefaut, separateur, mesuree, reell
     <SectionInfo nom="echelle" titre={t("planche.echelle.titre")} resume={reelle.trim() ? t("planche.info.resume.echelle", { mesuree: mesuree.trim() || (mesureeDefaut === null ? "?" : nb(mesureeDefaut, separateur, 2)), reelle: reelle.trim() }) : t("planche.info.resume.echelle-vide")}>
       <dt>{t("planche.echelle.mesuree")}</dt>
       <dd>
-        <input inputMode="decimal" value={mesuree} placeholder={mesureeDefaut === null ? "" : nb(mesureeDefaut, separateur, 2)} aria-label={t("planche.echelle.mesuree")} onKeyDown={arreter} onChange={(e) => onMesuree(e.target.value)} data-planche-echelle-mesuree />
+        <ChampNombre inputMode="decimal" value={mesuree} placeholder={mesureeDefaut === null ? "" : nb(mesureeDefaut, separateur, 2)} aria-label={t("planche.echelle.mesuree")} onKeyDown={arreter} onChange={(e) => onMesuree(e.target.value)} data-planche-echelle-mesuree />
       </dd>
       <dt>{t("planche.echelle.reelle")}</dt>
       <dd>
-        <input inputMode="decimal" value={reelle} aria-label={t("planche.echelle.reelle")} onKeyDown={arreter} onChange={(e) => onReelle(e.target.value)} data-planche-echelle-reelle />
+        <ChampNombre inputMode="decimal" value={reelle} aria-label={t("planche.echelle.reelle")} onKeyDown={arreter} onChange={(e) => onReelle(e.target.value)} data-planche-echelle-reelle />
       </dd>
       <dd className="planche-info-large">
         <BoutonCommande id="remettre-echelle" disponibilite={disponibilite} executer={executer} plein />

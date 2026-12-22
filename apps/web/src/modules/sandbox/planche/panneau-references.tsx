@@ -4,6 +4,7 @@
  * jamais fusionnées), placement (modifiable déverrouillée), opacité, unité des fichiers OBJ / STL, contrôle de
  * récolement avec la tolérance déclarée ; barre : charger, recharger, verrouiller, masquer, contrôler, supprimer.
  */
+import { ChampNombre } from "./champ-nombre";
 import type { PlacementReference, Reference, ResultatRecolement } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { NOMBRES } from "../../../lib/i18n";
@@ -163,7 +164,7 @@ export function PanneauReferences({
             {(["x", "y", "z", "rotation"] as const).map((k) => (
               <label key={k}>
                 <span>{k === "rotation" ? t("planche.references.rotation") : `${k.toUpperCase()} (m)`}</span>
-                <input value={champs[k]} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerPlacement(); }} onBlur={enregistrerPlacement} onChange={(e) => setChamps({ ...champs, [k]: e.target.value })} data-planche-reference-placement={k} />
+                <ChampNombre value={champs[k]} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerPlacement(); }} onBlur={enregistrerPlacement} onChange={(e) => setChamps({ ...champs, [k]: e.target.value })} data-planche-reference-placement={k} />
               </label>
             ))}
           </fieldset>
@@ -214,7 +215,7 @@ export function PanneauReferences({
       <div className="planche-fonds-auteur">
         <label>
           <span>{t("planche.references.tolerance")}</span>
-          <input value={tolerance} inputMode="decimal" disabled={lecture || !choisie} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerTolerance(); }} onBlur={enregistrerTolerance} onChange={(e) => setTolerance(e.target.value)} data-planche-reference-tolerance /> cm
+          <ChampNombre value={tolerance} inputMode="decimal" disabled={lecture || !choisie} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerTolerance(); }} onBlur={enregistrerTolerance} onChange={(e) => setTolerance(e.target.value)} data-planche-reference-tolerance /> cm
         </label>
         {bouton("controler-recolement", "est-principal")}
       </div>

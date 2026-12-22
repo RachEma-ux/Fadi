@@ -3,6 +3,7 @@
  * et `f22-lot1b-exporter.png`, point 29 validé le 29.11.2026) : rubrique « Découpe » de l'Info entité d'un gabarit et
  * fenêtre « Exporter le gabarit ». Aucun nouveau panneau.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CLASSES_DECOUPE, COULEURS_DECOUPE_DEFAUT, EPAISSEUR_TRAIT_DEFAUT, type ClasseDecoupe, type FormatGabarit, type Id, type Modele, type OptionsExportGabarit, comptesGabarit, nomFichierGabarit, plisGabarit, relireApercuPatron, tailleGabarit } from "@parcours/sandbox-planche-model";
 import { t, tn, type CleMessage } from "../messages";
@@ -121,7 +122,7 @@ export function DialogueExporterGabarit({ modele, definition, chemin, nom, separ
         ))}
         <label className="planche-fab-ligne">
           <span>{t("planche.fabrication.export.epaisseur")}</span>
-          <input className="planche-fab-champ" value={`${epaisseur}`} inputMode="decimal" onChange={(e) => setEpaisseur(e.target.value)} data-planche-gabarit-epaisseur />
+          <ChampNombre className="planche-fab-champ" value={`${epaisseur}`} inputMode="decimal" onChange={(e) => setEpaisseur(e.target.value)} data-planche-gabarit-epaisseur />
         </label>
         <label className="planche-fab-option">
           <span>

@@ -138,6 +138,17 @@ export class Traducteur {
     return null;
   }
 
+  /**
+   * Phrases mises bout à bout (« Cliquez le début de la pièce. Choisissez d'abord une section… ») : traduites une à une,
+   * seulement si toutes sont connues ; jamais une ligne à moitié en français.
+   */
+  private phrases(t: string): string | null {
+    const ps = t.split(/(?<=[.!?]) (?=[A-ZÀ-Ý])/);
+    if (ps.length < 2) return null;
+    const tr = ps.map((p) => this.coeur(p) ?? this.morceaux(p));
+    return tr.every((p) => p !== null) ? tr.join(" ") : null;
+  }
+
   /** Texte composé (« Mur (M) — aide », « 01 · Titre · Terminée ») : chaque morceau traduit s'il est connu. */
   private morceaux(t: string, niveau = 0, profondeur = 0): string | null {
     for (let k = niveau; k < SEPARATEURS.length; k++) {
@@ -177,7 +188,7 @@ export class Traducteur {
     if (c !== undefined) return c ?? decimales(texte);
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;
     const coeur = normaliser(m[2]!);
-    const tr = /[A-Za-zÀ-ÿ]/.test(coeur) && !estCite(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
+    const tr = /[A-Za-zÀ-ÿ]/.test(coeur) && !estCite(coeur) ? (this.coeur(coeur) ?? this.phrases(coeur) ?? this.morceau(coeur, 0, 0)) : null;
     const res = tr === null ? null : `${m[1]}${tr}${m[3]}`;
     if (this.cache.size > 20000) this.cache.clear();
     this.cache.set(texte, res);

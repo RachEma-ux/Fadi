@@ -4,6 +4,7 @@
  * l'origine du dessin, systèmes déclarés, rotation du projet ; H est le niveau de référence (étape 1), jamais saisi deux
  * fois. Contrôle d'aller-retour sur un point de contrôle. Aucune projection n'est calculée ni supposée.
  */
+import { ChampNombre } from "./champ-nombre";
 import { type ChampPointDeBase, type PointDeBase, type StatutValeur, controleAllerRetour, lireNombreSaisi, lirePointDeBase, texteCoordonnee } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -95,7 +96,7 @@ export function SectionPointDeBase({
         {(["e", "n", "h"] as const).map((c) => (
           <label key={c} className="planche-debit-champ">
             <span>{t(`planche.point-de-base.controle.${c}`)}</span>
-            <input value={controle[c]} inputMode="decimal" onKeyDown={arreter} onChange={(ev) => setControle({ ...controle, [c]: ev.target.value })} data-planche-point-de-base-controle={c} />
+            <ChampNombre value={controle[c]} inputMode="decimal" onKeyDown={arreter} onChange={(ev) => setControle({ ...controle, [c]: ev.target.value })} data-planche-point-de-base-controle={c} />
           </label>
         ))}
       </div>
@@ -121,7 +122,7 @@ export function SectionPointDeBase({
     return (
       <label key={c} className="planche-debit-champ">
         <span>{t(`planche.point-de-base.${c}`)}</span>
-        <input value={saisie[c]} disabled={lecture} placeholder={exemple} inputMode={c === "systeme" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrer(); }} onChange={(ev) => setSaisie({ ...saisie, [c]: ev.target.value, ...(c === "rotation" ? { rotationStatut: "" } : {}) })} data-planche-point-de-base-champ={c} />
+        <ChampNombre value={saisie[c]} disabled={lecture} placeholder={exemple} inputMode={c === "systeme" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrer(); }} onChange={(ev) => setSaisie({ ...saisie, [c]: ev.target.value, ...(c === "rotation" ? { rotationStatut: "" } : {}) })} data-planche-point-de-base-champ={c} />
       </label>
     );
   }

@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ActionPatron, ApercuDepliage, MotifDepliage } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -123,7 +124,7 @@ function Reglage({ initial, faces, focus, modifier }: {
       <label>{t("planche.patron.cote")}{" "}<select data-patron-cote value={c} onChange={e=>setC(e.currentTarget.value)}>
         {faces.map((id,i)=><option key={id} value={id}>{t("planche.patron.cote-n",{n:String(i+1)})}</option>)}
       </select></label>
-      <label>{t("planche.patron.largeur")}{" "}<input data-patron-largeur inputMode="decimal" value={d}
+      <label>{t("planche.patron.largeur")}{" "}<ChampNombre data-patron-largeur inputMode="decimal" value={d}
         onChange={e=>setD(e.currentTarget.value)} /></label>
     </>}
     <button data-patron-appliquer type="button" disabled={!!f&&(!Number.isFinite(n)||n<=0)}

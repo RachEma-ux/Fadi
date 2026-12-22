@@ -3,6 +3,7 @@
  * `analyses/familles/F17-Analyses/maquettes/f17-lot7/` a à d, validation 107). Sections du panneau Locaux (pas de nouveau
  * panneau) et boîte d'export. Le calcul est dans `zones-thermiques.ts` (paquet du modèle) ; ici, l'affichage seul.
  */
+import { ChampNombre } from "./champ-nombre";
 import type { ApercuGbxml, Construction, GenreParoi, Id, MesureLocal, MesureZoneThermique, Paroi } from "@parcours/sandbox-planche-model";
 import { GENRES_PAROI } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
@@ -310,7 +311,7 @@ export function SectionConstructions({
             <div className="planche-debit-reglages">
               <label className="planche-debit-champ">
                 <span>{t("planche.zones.lambda.champ", { matiere: cible })}</span>
-                <input value={valeur} disabled={lecture} inputMode="decimal" placeholder={t("planche.zones.lambda.unite")} onKeyDown={arreter} onChange={(e) => setValeur(e.target.value)} data-planche-lambda-valeur />
+                <ChampNombre value={valeur} disabled={lecture} inputMode="decimal" placeholder={t("planche.zones.lambda.unite")} onKeyDown={arreter} onChange={(e) => setValeur(e.target.value)} data-planche-lambda-valeur />
               </label>
               <label className="planche-debit-champ">
                 <span>{t("planche.zones.source.champ")}</span>

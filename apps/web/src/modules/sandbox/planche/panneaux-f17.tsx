@@ -12,6 +12,7 @@
  * l'Emplacement, période, modèle du diffus, albédo sourcé, calcul annulable, statistiques par face, hypothèses, CSV).
  * Aucun calcul ici : tout vient du modèle pur (`etude-solaire.ts`, `soleil-l5.ts`, `analyse-solaire.ts`, `ensoleillement.ts`).
  */
+import { ChampNombre } from "./champ-nombre";
 import { classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
@@ -418,7 +419,7 @@ export function SectionHeuresEnsoleillement(p: {
           </details>
           <label className="planche-f17-champ">
             {t("planche.f17.heures.seuil")}
-            <input type="text" inputMode="decimal" value={p.seuil} placeholder={t("planche.f17.heures.seuil-aucun")} onChange={(e) => p.onSeuil(e.target.value, p.source)} data-planche-heures-seuil />
+            <ChampNombre type="text" inputMode="decimal" value={p.seuil} placeholder={t("planche.f17.heures.seuil-aucun")} onChange={(e) => p.onSeuil(e.target.value, p.source)} data-planche-heures-seuil />
           </label>
           <label className="planche-f17-champ">
             {t("planche.f17.heures.source")}
@@ -876,7 +877,7 @@ export function SectionOmbreVoisins(p: {
           <Ligne libelle={t("planche.f17.heures.conformite")} attribut="data-planche-voisins-conformite">{t("planche.f17.heures.conformite-valeur")}</Ligne>
           <label className="planche-f17-champ">
             {t("planche.f17.voisins.seuil")}
-            <input type="text" inputMode="decimal" value={p.seuil} placeholder={t("planche.f17.heures.seuil-aucun")} onChange={(e) => p.onSeuil(e.target.value, p.source)} data-planche-voisins-seuil />
+            <ChampNombre type="text" inputMode="decimal" value={p.seuil} placeholder={t("planche.f17.heures.seuil-aucun")} onChange={(e) => p.onSeuil(e.target.value, p.source)} data-planche-voisins-seuil />
           </label>
           <label className="planche-f17-champ">
             {t("planche.f17.heures.source")}
@@ -977,7 +978,7 @@ export function SectionIrradiation(p: {
           )}
           <label className="planche-f17-champ">
             {t("planche.f17.irradiation.ecart-admis")}
-            <input type="text" inputMode="decimal" value={p.ecartMax} onChange={(e) => p.onEcartMax(e.target.value)} data-planche-irradiation-ecart-max />
+            <ChampNombre type="text" inputMode="decimal" value={p.ecartMax} onChange={(e) => p.onEcartMax(e.target.value)} data-planche-irradiation-ecart-max />
           </label>
           <label className="planche-f17-champ">
             {t("planche.f17.irradiation.source")}
@@ -1003,7 +1004,7 @@ export function SectionIrradiation(p: {
           </label>
           <label className="planche-f17-champ">
             {t("planche.f17.irradiation.albedo")}
-            <input type="text" inputMode="decimal" value={p.albedo} placeholder={t("planche.f17.irradiation.albedo-placeholder")} onChange={(e) => p.onAlbedo(e.target.value, p.albedoSource)} data-planche-irradiation-albedo />
+            <ChampNombre type="text" inputMode="decimal" value={p.albedo} placeholder={t("planche.f17.irradiation.albedo-placeholder")} onChange={(e) => p.onAlbedo(e.target.value, p.albedoSource)} data-planche-irradiation-albedo />
           </label>
           <label className="planche-f17-champ">
             {t("planche.f17.irradiation.albedo-source")}

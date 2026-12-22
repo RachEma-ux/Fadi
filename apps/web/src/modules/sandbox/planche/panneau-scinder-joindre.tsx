@@ -4,6 +4,7 @@
  * baies, cotes à réparer, geste) est calculé par la Planche sur le modèle courant, sans rien modifier ; Scinder et Joindre
  * font un seul pas d'historique.
  */
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
 
@@ -47,7 +48,7 @@ export function PanneauScinderMur(p: PropsPanneauScinder) {
       <p className="inspecteur-aide">{t("planche.scinder-mur.intro")}</p>
       <label className="planche-scinder-distance">
         {t("planche.scinder-mur.distance")}{" "}
-        <input value={p.distance} inputMode="decimal" disabled={p.lecture} aria-invalid={p.erreur !== null} onKeyDown={(e) => { arreter(e); if (e.key === "Enter" && p.apercu) p.onScinder(); }} onChange={(e) => p.onDistance(e.target.value)} data-planche-scinder-distance />{" "}
+        <ChampNombre value={p.distance} inputMode="decimal" disabled={p.lecture} aria-invalid={p.erreur !== null} onKeyDown={(e) => { arreter(e); if (e.key === "Enter" && p.apercu) p.onScinder(); }} onChange={(e) => p.onDistance(e.target.value)} data-planche-scinder-distance />{" "}
         <small>{t("planche.scinder-mur.longueur", { longueur: m(p.mur.longueur) })}</small>
       </label>
       <table className="planche-scinder-table">

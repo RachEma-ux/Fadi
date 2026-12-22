@@ -5,6 +5,7 @@
  * poids en plus), en un pas. Les curseurs partent du neutre, qui ne change rien : aucune valeur n'est proposée.
  */
 
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import {
   BORNES_COLORIS,
@@ -97,7 +98,7 @@ export function DeclinerColoris({ modele, source, selectionFaces, onApercu, onCr
             data-planche-coloris-curseur={k}
           />
           <label className="planche-coloris-valeur">
-            <input
+            <ChampNombre
               inputMode="decimal"
               value={champs[k]}
               onChange={(e) => saisir(k, e.target.value)}

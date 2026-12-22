@@ -3,6 +3,7 @@
  * `cas-4/maquettes/c1-suite-4a-reduire.png` et `c1-suite-4b-refus.png`). Présentation seulement : l'aperçu est calculé
  * hors du fil principal par la Planche, sans rien modifier ; « Réduire » fait un seul pas d'historique.
  */
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -46,7 +47,7 @@ const entier = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 function Saisie({ valeur, unite, cle, lecture, onChange, onValider }: { valeur: string; unite: string; cle: string; lecture: boolean; onChange: (x: string) => void; onValider: () => void }) {
   return (
     <td className="planche-reduire-saisie">
-      <input value={valeur} inputMode="decimal" disabled={lecture} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onValider(); }} onChange={(e) => onChange(e.target.value)} data-planche-reduire-saisie={cle} /> {unite}
+      <ChampNombre value={valeur} inputMode="decimal" disabled={lecture} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onValider(); }} onChange={(e) => onChange(e.target.value)} data-planche-reduire-saisie={cle} /> {unite}
     </td>
   );
 }

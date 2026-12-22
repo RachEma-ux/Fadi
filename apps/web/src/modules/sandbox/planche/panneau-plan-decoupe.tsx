@@ -5,6 +5,7 @@
  * formats, pièces placées, chute) ; pièces du format affiché ; pied de règle. Le plan dans la vue montre le format
  * affiché : pièces repérées et cotées, chute hachurée, coupes numérotées dans l'ordre, fil du format. Aucun prix.
  */
+import { ChampNombre } from "./champ-nombre";
 import { type DecoupeMatiere, type FormatDecoupe, type Id, type LignePanneau, groupesPiecesFormat, mmAuDixieme, PIECES_DECOUPE_MAX, suitesCoupes } from "@parcours/sandbox-planche-model";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
@@ -89,7 +90,7 @@ export function PanneauPlanDecoupe({
         </label>
         <label className="planche-debit-champ">
           <span>{t("planche.decoupe.trait")}</span>
-          <input value={reglages.trait} inputMode="decimal" size={5} onKeyDown={arreter} onChange={(e) => onReglages({ ...reglages, trait: e.target.value })} data-planche-decoupe-trait />
+          <ChampNombre value={reglages.trait} inputMode="decimal" size={5} onKeyDown={arreter} onChange={(e) => onReglages({ ...reglages, trait: e.target.value })} data-planche-decoupe-trait />
           <span>{t("planche.decoupe.trait.unite")}</span>
         </label>
         <label className="planche-debit-champ">

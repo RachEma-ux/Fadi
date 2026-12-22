@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 import { useMemo, useState } from "react";
 import { lireAccessibilite, lireNombreSaisi, releverUnites, saisirAccessibilite, tableauLocaux, verifierChemin,
@@ -49,7 +50,7 @@ export function LogementC3({modele,lecture,appliquer,commande,ouvrir}:Props) {
       {locaux.map(l=><option key={l.id} value={l.id} translate="no">{l.numero} · {l.nom}</option>)}
     </select></label>;
   const champ = (titre:string,v:string,changer:(v:string)=>void,decimal=false)=>
-    <label>{titre}<input value={v} inputMode={decimal?"decimal":"text"} onChange={e=>changer(e.target.value)}/></label>;
+    <label>{titre}<ChampNombre value={v} inputMode={decimal?"decimal":"text"} onChange={e=>changer(e.target.value)}/></label>;
   function enregistrer(cle:string,e:EntreeAccessibilite|null) {
     if (lecture) return false;
     const m = saisirAccessibilite(modele,cle,e);

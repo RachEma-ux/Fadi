@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { analyserSaisie, formaterLongueurUnite, saisieDuProjet, type MesureJeu, type Modele, type MotifJeu, type PositionJeu, type SegmentJeu, type UniteSaisie } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../messages";
@@ -54,7 +55,7 @@ export function JeuxVoisinsVue({modele,mesures,lecture,unite,separateur,ecrireVu
       {mesure && <form onSubmit={e=>{e.preventDefault();projeter();}}>
         <label className="planche-debit-champ">
           <span>{t("planche.jeux-voisins.saisie",{axe:mesure.direction.toUpperCase()})}</span>
-          <input autoFocus inputMode="decimal" data-planche-jeu-saisie value={texte} onChange={e=>{setTexte(e.target.value);setApercu(null);setMotif(null);}}/>
+          <ChampNombre autoFocus inputMode="decimal" data-planche-jeu-saisie value={texte} onChange={e=>{setTexte(e.target.value);setApercu(null);setMotif(null);}}/>
         </label>
         <button type="submit" data-planche-jeu-prevoir>{t("planche.jeux-voisins.prevoir")}</button>
         <button type="button" disabled={!apercu||lecture} data-planche-jeu-confirmer onClick={()=>{

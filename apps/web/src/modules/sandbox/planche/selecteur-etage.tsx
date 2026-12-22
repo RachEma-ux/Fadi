@@ -6,6 +6,7 @@
  * dans la colonne « Coupe » du panneau Niveaux ; une valeur refusée est signalée sous le champ. Échap (dans le sélecteur
  * ou dans le dessin, sans opération en cours) ferme le sélecteur et rend tous les étages.
  */
+import { ChampNombre } from "./champ-nombre";
 import { type Id, type Niveau, type Pictogramme as PictogrammeSandbox, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -74,7 +75,7 @@ export function SelecteurEtage({
       {courant && (
         <label className="planche-etage-coupe">
           <span>{t("planche.etage.coupe.avant")}</span>
-          <input value={texte} disabled={lecture} inputMode="decimal" aria-invalid={erreurCoupe} onKeyDown={(e) => { if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-etage-coupe />
+          <ChampNombre value={texte} disabled={lecture} inputMode="decimal" aria-invalid={erreurCoupe} onKeyDown={(e) => { if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-etage-coupe />
           <span>{t("planche.etage.coupe.apres")}</span>
         </label>
       )}

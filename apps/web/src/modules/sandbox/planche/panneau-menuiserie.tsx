@@ -5,6 +5,7 @@
  * sur les couches du mur), Régénérer et Retirer la menuiserie. Une menuiserie modifiée à la main n'est plus suivie : ses
  * champs sont figés et c'est dit.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import { type MenuiserieGeneree, type Modele, type PoseMenuiserie, baieDeMenuiserie, menuiserieIntacte, nusDesCouches, repereMenuiserie } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -17,7 +18,7 @@ function Champ({ valeur, nom, fige, onValider }: { valeur: string; nom: ChampMen
     if (texte !== valeur) onValider(texte);
   };
   return (
-    <input
+    <ChampNombre
       className="planche-garde-corps-champ"
       value={texte}
       inputMode="decimal"

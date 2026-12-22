@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   appliquer, appliquerDispersionNative, appliquerVariationOccurrences, contexte, dispersionNative, positionsFace,
@@ -108,7 +109,7 @@ function PanneauVariationHistorique({ mode, modele, dans, ids, cleContexte, lect
       setMessage(t("planche.varier.err.appliquer"));
     }
   };
-  const champ = (k: Chiffre) => <label key={k}>{t(etiquettes[k])}{" "}<input data-varier-champ={k} inputMode="decimal" maxLength={18} onKeyDown={(e) => e.stopPropagation()} value={champs[k]} onChange={(e) => setChamps({ ...champs, [k]: e.currentTarget.value })} /></label>;
+  const champ = (k: Chiffre) => <label key={k}>{t(etiquettes[k])}{" "}<ChampNombre data-varier-champ={k} inputMode="decimal" maxLength={18} onKeyDown={(e) => e.stopPropagation()} value={champs[k]} onChange={(e) => setChamps({ ...champs, [k]: e.currentTarget.value })} /></label>;
   const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
   return <section className="planche-controle" data-planche-variation={mode}>
     <h4>{t(titre)}</h4>

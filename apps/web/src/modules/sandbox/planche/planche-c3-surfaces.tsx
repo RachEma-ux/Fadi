@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { UrbanismeC3 } from "./planche-c3-urbanisme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 import { useMemo, useState } from "react";
@@ -123,7 +124,7 @@ export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId}:{p
         <option value="">Choisir une catégorie</option>
         {bilan.categories.map(c=><option translate="no" key={c.categorie} value={c.categorie}>{c.categorie}</option>)}
       </select></label>
-      <label>Surface citée (m²)<input inputMode="decimal" value={surface} onChange={e=>saisir(e.target.value)}/></label>
+      <label>Surface citée (m²)<ChampNombre inputMode="decimal" value={surface} onChange={e=>saisir(e.target.value)}/></label>
       <p>Maquette (m²) <strong>{afficher(total)}</strong></p>
       <p>Écart (m²) <strong>{total===null || mesure===null || mesure<0 ? "Non évalué" : afficher(total-mesure)}</strong></p>
       <p>Sans règle sourcée ou sans mesure, la comparaison reste non évaluée.</p>
@@ -139,7 +140,7 @@ export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId}:{p
         <option value="">{locaux.length?"Choisir un local":"Aucun local disponible"}</option>
         {locaux.map(({local:l})=><option translate="no" value={l.id} key={l.id}>{l.numero} · {l.nom}</option>)}
       </select></label>
-      <label>Part de la surface à retenir (%)<input inputMode="decimal" value={part} onChange={e=>doser(e.target.value)}/></label>
+      <label>Part de la surface à retenir (%)<ChampNombre inputMode="decimal" value={part} onChange={e=>doser(e.target.value)}/></label>
       <p>Précisez les locaux et leur part pour chaque catégorie. Aucune règle n’est fournie par défaut.</p>
       <button disabled={lecture || !cat || !regle.trim() || !locaux.some(l=>l.local.id===local) || taux===null || taux<0 || taux>100}
         onClick={()=>{if (taux!==null) enregistrer(saisirSurface(modele,existante?.cle ?? "surface-"+crypto.randomUUID(),{genre:"part",local,categorie:cat,source:regle,pourcentage:taux}));}}>

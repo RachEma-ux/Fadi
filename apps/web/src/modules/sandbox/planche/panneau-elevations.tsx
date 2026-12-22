@@ -4,6 +4,7 @@
  * le panneau montre leur ordre, le côté vu, la profondeur des objets montrés (saisie, 0,05 m par défaut), la référence
  * des hauteurs, l'échelle et le compte des objets numérotés et sans numéro ; « Poser sur une feuille » ajoute la vue.
  */
+import { ChampNombre } from "./champ-nombre";
 import { ECHELLES_SERIE, type ElevationProjetee, type Feuille } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
@@ -112,7 +113,7 @@ export function PanneauElevations(p: PropsPanneauElevations) {
         <span>{t("planche.elevations.objets")}</span>
         <span className="planche-elevations-profondeur">
           {t("planche.elevations.objets.avant")}
-          <input value={p.profondeur} disabled={p.lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => p.onProfondeur(e.target.value)} data-planche-elevation-champ="profondeur" />
+          <ChampNombre value={p.profondeur} disabled={p.lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => p.onProfondeur(e.target.value)} data-planche-elevation-champ="profondeur" />
           {t("planche.elevations.objets.apres")}
         </span>
       </label>

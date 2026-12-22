@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 import { useState, type FormEvent } from "react";
 import { empreintePlanche, lireNombreSaisi, lireUrbanisme, saisirUrbanisme,
@@ -12,7 +13,7 @@ const nombre = (v:number|null)=>v===null?"Non évaluée":v.toLocaleString(NOMBRE
 const nombreBloc = (v:number|null)=>v===null?"Non évaluée":v.toLocaleString(LOCALE,{maximumSignificantDigits:15});
 const symboles = {minimum:t("planche.c3.minimum"),maximum:t("planche.c3.maximum"),egal:t("planche.c3.egal")};
 const champ = (nom:string,label:string,decimal=false,obligatoire=true)=>
-  <label>{label}<input name={nom} inputMode={decimal?"decimal":"text"} required={obligatoire}/></label>;
+  <label>{label}<ChampNombre name={nom} inputMode={decimal?"decimal":"text"} required={obligatoire}/></label>;
 
 export function CapacitesC3({modele}:{modele:Modele}) {
   const d = lireUrbanisme(modele);

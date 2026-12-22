@@ -19,6 +19,15 @@ it("traduit toutes les variantes réelles de la note de l’outil Panneau", () =
   }
 });
 
+it("traduit une consigne de plusieurs phrases, toutes ou aucune", () => {
+  const t = new Traducteur(dico);
+  const debut = "Cliquez le début de la pièce.";
+  expect(t.traduire(`${debut} Choisissez d'abord une section dans le panneau Profilés : ligne de catalogue, dimensions saisies ou face.`))
+    .toBe("Click the start of the member. First choose a section in the Profiles panel: catalogue row, entered dimensions or face.");
+  expect(t.traduire(`${debut} Section : Rectangle 100 × 200.`)).toBe("Click the start of the member. Section : Rectangle 100 × 200.");
+  expect(t.traduire(`${debut} Phrase inconnue du dictionnaire.`)).toBe(`${debut} Phrase inconnue du dictionnaire.`);
+});
+
 describe("traduction de l'interface (D-163)", () => {
   const t = new Traducteur({
     Annuler: "Undo",

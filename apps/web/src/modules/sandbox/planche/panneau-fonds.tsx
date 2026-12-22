@@ -4,6 +4,7 @@
  * points (pixel, position saisie, résidu), longueur saisie, opacité, barre : importer, caler, verrouiller, supprimer le
  * point ou le fond. L'outil Calage pose les points sur le fond.
  */
+import { ChampNombre } from "./champ-nombre";
 import { type ComparaisonFiche, type FicheCalage, type Fond, type MethodeCalage, type PositionPlan, METHODES_CALAGE, PPP_PAR_DEFAUT_DOUTEUX, echelleParResolution, residusCalage } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import { NOMBRES } from "../../../lib/i18n";
@@ -208,7 +209,7 @@ export function PanneauFonds({
           {choisi.methode === "longueur" && (
             <label className="planche-fonds-longueur">
               <span>{t("planche.fonds.longueur")}</span>
-              <input value={longueur} disabled={verrou} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerLongueur(); }} onBlur={enregistrerLongueur} onChange={(e) => setLongueur(e.target.value)} data-planche-fonds-longueur /> m
+              <ChampNombre value={longueur} disabled={verrou} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerLongueur(); }} onBlur={enregistrerLongueur} onChange={(e) => setLongueur(e.target.value)} data-planche-fonds-longueur /> m
             </label>
           )}
           {choisi.methode === "resolution" && (() => {
@@ -220,12 +221,12 @@ export function PanneauFonds({
               <div className="planche-fonds-resolution" data-planche-fonds-resolution>
                 <label className="planche-fonds-longueur">
                   <span>{t("planche.fonds.resolution")}</span>
-                  <input value={ppp} disabled={verrou} inputMode="decimal" onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrerResolution("ppp"); }} onBlur={() => enregistrerResolution("ppp")} onChange={(ev) => setPpp(ev.target.value)} data-planche-fonds-ppp /> {t("planche.fonds.ppp")}
+                  <ChampNombre value={ppp} disabled={verrou} inputMode="decimal" onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrerResolution("ppp"); }} onBlur={() => enregistrerResolution("ppp")} onChange={(ev) => setPpp(ev.target.value)} data-planche-fonds-ppp /> {t("planche.fonds.ppp")}
                   <small className="inspecteur-aide">{t(lue !== null ? "planche.fonds.resolution.lue" : "planche.fonds.resolution.non-lue")}</small>
                 </label>
                 <label className="planche-fonds-longueur">
                   <span>{t("planche.fonds.echelle-dessin")}</span>
-                  1 : <input value={echelleDessin} disabled={verrou} inputMode="decimal" onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrerResolution("echelle"); }} onBlur={() => enregistrerResolution("echelle")} onChange={(ev) => setEchelleDessin(ev.target.value)} data-planche-fonds-echelle-dessin />
+                  1 : <ChampNombre value={echelleDessin} disabled={verrou} inputMode="decimal" onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrerResolution("echelle"); }} onBlur={() => enregistrerResolution("echelle")} onChange={(ev) => setEchelleDessin(ev.target.value)} data-planche-fonds-echelle-dessin />
                   <small className="inspecteur-aide">{t("planche.fonds.echelle-dessin.saisie")}</small>
                 </label>
                 <p data-planche-fonds-pixel-vaut>{t("planche.fonds.pixel-vaut")} <b>{pixelOriginal !== null ? `${nombre(pixelOriginal * 1000, 2)} mm` : t("planche.fonds.non-evalue")}</b></p>

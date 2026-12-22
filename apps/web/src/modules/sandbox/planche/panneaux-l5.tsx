@@ -9,6 +9,7 @@
  * - diagramme de la course solaire et des masques depuis un point (n° 110).
  * Interface ≠ base de données : aucune valeur n'est fournie par le code ; une valeur absente est « non évaluée ».
  */
+import { ChampNombre } from "./champ-nombre";
 import { type Id, type Modele, type PointDeBase, type ResultatCourseSolaire, type QualiteAltitude, type StatutValeur, encombrement, estStatutValeur, lireAltitude, STATUTS_VALEUR, SYSTEME_VERTICAL_MAX, type desaccordVertical, systemeVerticalPlanche, texteAltitudeZero, texteHeure, versNGF } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -74,7 +75,7 @@ export function SectionZeroProjet({ session = false, desaccord = null, reference
               {texte}
             </button>
           ) : (
-            <input
+            <ChampNombre
               autoFocus
               value={saisie}
               inputMode="decimal"

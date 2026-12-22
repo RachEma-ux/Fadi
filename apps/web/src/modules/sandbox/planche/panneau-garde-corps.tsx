@@ -4,6 +4,7 @@
  * (lu, jamais saisi), hauteur, poteaux, barreaux, main courante, niveau. Chaque valeur modifiée régénère le garde-corps en
  * un pas ; Régénérer relit le chemin ; Modifier le chemin reprend l'outil. Un garde-corps modifié à la main est figé.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import { calculEscalier, calculGardeCorps, gardeCorpsIntact, lireChemin, repereGardeCorps, repereRampe, type GardeCorps, type Modele } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -27,7 +28,7 @@ function Champ({ valeur, nom, fige, onValider }: { valeur: string; nom: ChampGar
     if (texte !== valeur) onValider(texte);
   };
   return (
-    <input
+    <ChampNombre
       className="planche-garde-corps-champ"
       value={texte}
       inputMode="decimal"

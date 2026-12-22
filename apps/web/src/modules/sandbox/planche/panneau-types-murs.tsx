@@ -7,6 +7,7 @@
  * (F12, lot 1d, maquette f12-lot1d validée le 6.12.2026) Matière de chaque couche, choisie parmi celles de la Planche ;
  * une matière changée reconstruit les murs du type comme une épaisseur.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useState } from "react";
 import { COUCHES_MUR_MAX, COULEUR_MATERIAU_DEFAUT, NOM_TYPE_MUR_MAX, copieCouche, lireNombreSaisi, type CoucheMur, type Modele } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -175,7 +176,7 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
                       <input value={c.nom} disabled={fige} aria-label={t("planche.types-murs.couche.nom", { n: String(k + 1) })} onKeyDown={arreter} onChange={(e) => changerCouche(k, { nom: e.target.value })} data-planche-types-murs-couche-nom={k + 1} />
                     </td>
                     <td>
-                      <input className="planche-types-murs-epaisseur" value={c.epaisseur} inputMode="decimal" disabled={fige} aria-invalid={lue === null || lue <= 0} aria-label={t("planche.types-murs.couche.epaisseur", { n: String(k + 1) })} onKeyDown={arreter} onChange={(e) => changerCouche(k, { epaisseur: e.target.value })} data-planche-types-murs-couche-epaisseur={k + 1} />
+                      <ChampNombre className="planche-types-murs-epaisseur" value={c.epaisseur} inputMode="decimal" disabled={fige} aria-invalid={lue === null || lue <= 0} aria-label={t("planche.types-murs.couche.epaisseur", { n: String(k + 1) })} onKeyDown={arreter} onChange={(e) => changerCouche(k, { epaisseur: e.target.value })} data-planche-types-murs-couche-epaisseur={k + 1} />
                       {changee && <span className="planche-types-murs-etait" data-planche-types-murs-etait={k + 1}>{t("planche.types-murs.etait", { valeur: m(ancienne.epaisseur) })}</span>}
                     </td>
                     <td className="planche-types-murs-matiere">

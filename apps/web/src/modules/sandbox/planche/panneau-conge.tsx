@@ -3,6 +3,7 @@
  * `cas-4/maquettes/c1-suite-6a-conge.png` et `c1-suite-6b-conge-2d.png`, point 43 validé par Roch le 29.11.2026).
  * Présentation seulement : l'aperçu est calculé par la Planche sans rien modifier ; « Appliquer » fait un seul pas.
  */
+import { ChampNombre } from "./champ-nombre";
 import { t, type CleMessage } from "../messages";
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -69,7 +70,7 @@ export function PanneauConge(p: PropsPanneauConge) {
   const s = p.saisie;
   const conge = s.genre === "conge";
   const champ = (cle: "rayon" | "d1" | "d2", actif: boolean) => (
-    <input
+    <ChampNombre
       value={actif ? s[cle] : "—"}
       inputMode="decimal"
       disabled={p.lecture || !actif}

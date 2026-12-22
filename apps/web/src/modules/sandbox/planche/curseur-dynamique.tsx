@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useEffect,useRef,useState } from "react";
 import { estPlageOptionDynamique,positionOptionDynamique,type PlageOptionDynamique } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -46,9 +47,9 @@ export function ReglagePlage({plage,valider,lecture}:{plage:PlageOptionDynamique
   const ok=estPlageOptionDynamique(candidat);
   return <fieldset data-planche-dynamique-plage disabled={lecture}>
     <legend>{t("planche.ajuster-dynamique.plage")}</legend>
-    <label>{t("planche.ajuster-dynamique.minimum")} <input data-plage-min inputMode="decimal" value={min} onChange={e=>setMin(e.currentTarget.value)} onKeyDown={e=>e.stopPropagation()}/></label>
-    <label>{t("planche.ajuster-dynamique.maximum")} <input data-plage-max inputMode="decimal" value={max} onChange={e=>setMax(e.currentTarget.value)} onKeyDown={e=>e.stopPropagation()}/></label>
-    <label>{t("planche.ajuster-dynamique.pas")} <input data-plage-pas inputMode="decimal" value={pas} onChange={e=>setPas(e.currentTarget.value)} onKeyDown={e=>e.stopPropagation()}/></label>
+    <label>{t("planche.ajuster-dynamique.minimum")} <ChampNombre data-plage-min inputMode="decimal" value={min} onChange={e=>setMin(e.currentTarget.value)} onKeyDown={e=>e.stopPropagation()}/></label>
+    <label>{t("planche.ajuster-dynamique.maximum")} <ChampNombre data-plage-max inputMode="decimal" value={max} onChange={e=>setMax(e.currentTarget.value)} onKeyDown={e=>e.stopPropagation()}/></label>
+    <label>{t("planche.ajuster-dynamique.pas")} <ChampNombre data-plage-pas inputMode="decimal" value={pas} onChange={e=>setPas(e.currentTarget.value)} onKeyDown={e=>e.stopPropagation()}/></label>
     <button type="button" data-plage-appliquer disabled={!vide&&!ok} onClick={()=>valider(vide?null:candidat)}>{t("planche.ajuster-dynamique.appliquer-plage")}</button>
   </fieldset>;
 }

@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
@@ -201,7 +202,7 @@ function Reglages({ onChange, actif }: { onChange: () => void; actif: boolean })
         <option value="">{tr("choisir")}</option>
         {d.services.map(s => <option value={s.id} key={s.id}>{s.destinataire}</option>)}
       </select></label>
-      <label>{tr("plafond")}<input required inputMode="decimal" value={plafond} onChange={e => setPlafond(e.target.value)} /></label>
+      <label>{tr("plafond")}<ChampNombre required inputMode="decimal" value={plafond} onChange={e => setPlafond(e.target.value)} /></label>
       <label>{tr("devise")}<input required maxLength={3} autoCapitalize="characters" value={devise} onChange={e => setDevise(e.target.value.toUpperCase())} /></label>
       <label>{tr("retention")}<input required inputMode="numeric" placeholder={tr("non-declaree")} value={retention} onChange={e => setRetention(e.target.value)} /></label>
       <div className="planche-assistant-actions"><button disabled={!valide}>{tr("sauver")}</button>{d.reglages && <button type="button" onClick={() => void sauver(true)}>{tr("effacer")}</button>}</div>

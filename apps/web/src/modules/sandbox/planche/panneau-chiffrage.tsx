@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import {
   coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE,
@@ -242,7 +243,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
             </>}
           </fieldset>;
         })}
-        <label>{mot("coefficient")}<input inputMode="decimal" disabled={charge} value={valeurCoef} maxLength={25} onChange={e => { effacerApercu(); setValeurCoef(e.target.value); }} /></label>
+        <label>{mot("coefficient")}<ChampNombre inputMode="decimal" disabled={charge} value={valeurCoef} maxLength={25} onChange={e => { effacerApercu(); setValeurCoef(e.target.value); }} /></label>
         <label>{mot("motif")}<input disabled={charge} value={motifCoef} maxLength={240} onChange={e => { effacerApercu(); setMotifCoef(e.target.value); }} /></label>
         {coefficient && !coefficientChiffrageValide(coefficient) && <p>{mot("coefficient-invalide")}</p>}
         <button type="button" disabled={charge || !brouillon || a.some(x => !x.unite)} onClick={() => { if (!brouillon) return; void action(async () => {

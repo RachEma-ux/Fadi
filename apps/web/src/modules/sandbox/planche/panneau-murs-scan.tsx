@@ -3,6 +3,7 @@
  * `cas-4/maquettes/c1-suite-5b-scan.png`). Présentation seulement : la détection est faite hors du fil principal par la
  * Planche ; chaque proposition est acceptée, rejetée ou passée une à une (Entrée, Suppr, Tab), rien n'est appliqué en bloc.
  */
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -45,7 +46,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
   if (p.fond === null) return <div className="planche-controle planche-scinder" data-planche-murs-scan="aucun"><p className="inspecteur-aide">{t("planche.murs-scan.aucun-fond")}</p></div>;
   const n = (x: number, d = 2) => x.toFixed(d).replace(".", p.separateur);
   const champ = (cle: "epaisseurMin" | "epaisseurMax" | "longueur", valeur: string) => (
-    <input value={valeur} inputMode="decimal" disabled={p.lecture} onKeyDown={arreter} onChange={(e) => p.onReglage(cle, e.target.value)} data-planche-murs-scan-saisie={cle} />
+    <ChampNombre value={valeur} inputMode="decimal" disabled={p.lecture} onKeyDown={arreter} onChange={(e) => p.onReglage(cle, e.target.value)} data-planche-murs-scan-saisie={cle} />
   );
   const lignes = p.lignes ?? [];
   const courante = lignes.findIndex((l) => l.etat === "en-cours");

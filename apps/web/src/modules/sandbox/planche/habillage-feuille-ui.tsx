@@ -1,4 +1,5 @@
 /** F10.C2.2 : outils et sélection d’habillage dans le panneau Feuilles, pas dans le modèle 3D. */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import {
   CADRE, HABILLAGE_TEXTE_MAX, HAUTEURS_ISO_3098, POINTS_HABILLAGE_MAX, TEXTES_DEFAUT,
@@ -128,8 +129,8 @@ export function HabillageFeuilleUi({ etat:e, habillages, fermer }: { readonly et
     </div>
     {e.dessine && <>
       <p role="status">{t("planche.feuilles.habillage.points", { n:String(e.points.length) })}</p>
-      <label className="planche-feuilles-champ">{t("planche.feuilles.habillage.x")} <input inputMode="decimal" value={e.xTexte} onChange={v => e.setX(v.target.value)} /></label>
-      <label className="planche-feuilles-champ">{t("planche.feuilles.habillage.y")} <input inputMode="decimal" value={e.yTexte} onChange={v => e.setY(v.target.value)} /></label>
+      <label className="planche-feuilles-champ">{t("planche.feuilles.habillage.x")} <ChampNombre inputMode="decimal" value={e.xTexte} onChange={v => e.setX(v.target.value)} /></label>
+      <label className="planche-feuilles-champ">{t("planche.feuilles.habillage.y")} <ChampNombre inputMode="decimal" value={e.yTexte} onChange={v => e.setY(v.target.value)} /></label>
       <button type="button" onClick={() => e.ajouter({x:saisie(e.xTexte),y:saisie(e.yTexte)})}>{t("planche.feuilles.habillage.ajouter-point")}</button>
     </>}
     {e.refus && <p role="alert">{t("planche.feuilles.habillage.refus")}</p>}
