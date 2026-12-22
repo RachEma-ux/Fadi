@@ -5,7 +5,7 @@
  * moteur inactif, l'état de la file locale pendant une mise à jour, et le relevé PERF-01 à PERF-10 (sans seuil).
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { STUDIO_TOOLS } from "@parcours/atelier-model";
+import { STUDIO_TOOLS, accord } from "@parcours/atelier-model";
 import { LOCALE } from "../../../lib/i18n";
 import { LIBELLES_ETATS, LIBELLES_PHASES, MESSAGES_ERREUR_MOTEUR, type EtatMoteur } from "./gestionnaire-ressources";
 import { abonnerHorsConnexion, lireHorsConnexion, preparer, verifier } from "./hors-connexion-studio";
@@ -101,7 +101,7 @@ export function PanneauRessources() {
       </div>
       <p role="status" className="studio-dialogue-aide" data-studio-hors-ligne-etat={hc.enCours}>
         {hc.enCours === "verification" ? T.verification : hc.enCours === "preparation" ? T.preparation : raison
-          ?? (indisponibles && indisponibles.length === 0 ? T.toutDisponible : indisponibles ? gabarit(T.indisponibles, indisponibles.length) : "")}
+          ?? (indisponibles && indisponibles.length === 0 ? T.toutDisponible : indisponibles ? gabarit(T.indisponibles, accord(indisponibles.length, "outil indisponible", "outils indisponibles")) : "")}
       </p>
       {indisponibles && indisponibles.length > 0 && (
         <ul className="studio-ressources-indisponibles" data-studio-indisponibles-hors-ligne={indisponibles.length}>
@@ -110,7 +110,7 @@ export function PanneauRessources() {
       )}
       {hc.preparation && hc.preparation.raison === "evalue" && (
         <p className="studio-dialogue-aide" data-studio-preparation-ranges={hc.preparation.ranges.length} data-studio-preparation-echecs={hc.preparation.echecs.length}>
-          {gabarit(T.ranges, hc.preparation.ranges.length, hc.preparation.echecs.length)}
+          {gabarit(T.ranges, accord(hc.preparation.ranges.length, "fichier rangé", "fichiers rangés"), accord(hc.preparation.echecs.length, "échec"))}
         </p>
       )}
       <p className="studio-dialogue-aide" data-studio-file-locale={hc.fileLocale ?? "non-evalue"} data-studio-persistance={hc.persistance}>

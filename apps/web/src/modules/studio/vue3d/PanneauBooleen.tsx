@@ -8,7 +8,7 @@
  * exact » modifie le brouillon (commande `studio.solide.booleen`) ; le serveur recalcule à l'enregistrement.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { studioEmpreinteContenu, type StudioCommand, type StudioDocument, type StudioOperandeExact } from "@parcours/atelier-model";
+import { studioEmpreinteContenu, type StudioCommand, type StudioDocument, type StudioOperandeExact, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import { demandeBooleen, engagement, etatApresIssue, etatCourant, MESSAGES_BOOLEEN, tacheBooleen, type EtatBooleen } from "../exact/booleen-session";
@@ -91,7 +91,7 @@ export function PanneauBooleen({ doc, revision, modifiable, surCommandes, surSel
       <h3 id="studio-booleen-titre"><Icon name="studio-solid-boolean" size={18} /> Booléen exact</h3>
       <p className="studio-hint">Union, différence ou intersection de deux solides, calculée par le noyau exact (OCCT). Les deux solides sont conservés dans le résultat ; rien n’est engagé sans votre accord.</p>
       <p role="status" data-studio-exact-statut-noyau>{noyau.suivi?.wasm
-        ? `Noyau exact : ${LIBELLES_NOYAU[noyau.etat]} · ${noyau.suivi.instances} instance(s) · ${nombre(noyau.suivi.wasm.encode / 1_048_576)} Mo reçus`
+        ? `Noyau exact : ${LIBELLES_NOYAU[noyau.etat]} · ${accord(noyau.suivi.instances, "instance")} · ${nombre(noyau.suivi.wasm.encode / 1_048_576)} Mo reçus`
         : `Noyau exact : ${LIBELLES_NOYAU[noyau.etat]}`}</p>
       <fieldset disabled={!modifiable || etat.etape === "calcul"}>
         <legend>Opération et solides</legend>
@@ -118,7 +118,7 @@ export function PanneauBooleen({ doc, revision, modifiable, surCommandes, surSel
       </p>}
       {etat.etape === "calcul" && <p role="status" data-studio-exact-calcul>Calcul exact en cours…</p>}
       {etat.etape === "pret" && <div data-studio-exact-resultat data-studio-exact-volume={etat.resultat.volume} data-studio-exact-empreinte={etat.resultat.empreinte}>
-        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, ${etat.resultat.faces} face(s), ${etat.resultat.solides} solide(s).`}</p>
+        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, ${accord(etat.resultat.faces, "face")}, ${accord(etat.resultat.solides, "solide")}.`}</p>
         <p className={etat.comparaison.conforme ? "studio-info" : "studio-alert"} data-studio-exact-verdict={verdict}>{etat.comparaison.conforme
           ? MESSAGES_BOOLEEN.apercuConfirme
           : `${MESSAGES_BOOLEEN.apercuRefuse} Écart : ${nombre(etat.comparaison.ecart)} m³ (tolérance ${nombre(etat.comparaison.limite)} m³).`}</p>

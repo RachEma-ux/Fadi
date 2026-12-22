@@ -25,6 +25,7 @@ import { ObservationCommentaire, type ContexteObservation } from "./Observation"
 import { compterFiltres, FILTRE_LIBELLE, FILTRES, filtrerFils, type FiltreObservations } from "./observations";
 import "./commentaires.css";
 import { CommunicationPanel } from "../../collaboration/communication/CommunicationPanel";
+import { accord } from "@parcours/atelier-model";
 
 export interface PanneauCommentairesProps {
   projectId: string;
@@ -71,7 +72,7 @@ export function PanneauCommentaires(props: PanneauCommentairesProps) {
     if (!c.objectIds.length) return;
     const { presents, absents } = objetsPresents(c, props.dessin);
     props.surSelection(presents);
-    setInfo(absents ? `${absents} objet(s) cité(s) absent(s) du dessin affiché.` : "");
+    setInfo(absents ? accord(absents, "objet cité absent du dessin affiché.", "objets cités absents du dessin affiché.") : "");
   }
 
   return <section className="studio-revisions studio-commentaires" aria-labelledby="studio-commentaires-titre" data-studio-commentaires>
@@ -143,8 +144,8 @@ function NouveauCommentaire(props: PanneauCommentairesProps & { parentId?: strin
   return <form className="studio-commentaires-form" onKeyDown={raccourci} onSubmit={(e) => void envoyer(e)} data-studio-commenter={props.parentId ? "reponse" : "nouveau"}>
     <label htmlFor={id}>{props.parentId ? "Votre réponse" : "Nouveau commentaire"}</label>
     <textarea id={id} required maxLength={4000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
-    {!props.parentId && citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={ancrer} onChange={(e) => setAncrer(e.target.checked)} data-studio-ancrer /> {`Citer la sélection (${citables.length} objet(s))`}</label>}
-    {!props.parentId && ancrer && nonEnregistres.length > 0 && <p className="studio-info">{`${nonEnregistres.length} objet(s) non enregistré(s) ne peuvent pas être cités.`}</p>}
+    {!props.parentId && citables.length > 0 && <label className="studio-commentaires-ancre"><input type="checkbox" checked={ancrer} onChange={(e) => setAncrer(e.target.checked)} data-studio-ancrer /> {`Citer la sélection (${accord(citables.length, "objet")})`}</label>}
+    {!props.parentId && ancrer && nonEnregistres.length > 0 && <p className="studio-info">{accord(nonEnregistres.length, "objet non enregistré ne peut pas être cité.", "objets non enregistrés ne peuvent pas être cités.")}</p>}
     {!props.parentId && props.equipe && <label className="studio-commentaires-ancre"><input type="checkbox" checked={lecteurs} onChange={(e) => setLecteurs(e.target.checked)} data-studio-audience {...propsRaccourci("visible-lecteurs")} /><IconeCollaboration commande="visible-lecteurs" /> Visible par les lecteurs <RaccourciCollaboration commande="visible-lecteurs" /></label>}
     {error && <p role="alert">{error}</p>}
     <div className="studio-commentaires-actions">

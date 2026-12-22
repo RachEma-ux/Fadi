@@ -134,9 +134,9 @@ describe("Boîte « Importer DXF »", () => {
     expect(html).toContain('data-studio-import-non-pris="0"');
     expect(html).toContain('data-studio-import-unite="mm"');
     expect(html).not.toContain("data-studio-import-non-pris-type");
-    expect(html).toContain("Courbes : 1 cercle(s), 0 arc(s), 0 polyligne(s).");
+    expect(html).toContain("Courbes : 1 cercle, 0 arc, 0 polyligne.");
     expect(html).toContain("Unité du fichier ($INSUNITS = 4) : mm · 1 unité = 0,001 m");
-    expect(html).toContain("4 objet(s) à ajouter : 2 ligne(s), 1 rectangle(s), 0 segment(s) de polyligne.");
+    expect(html).toContain("4 objets à ajouter : 2 lignes, 1 rectangle, 0 segment de polyligne.");
     expect(html).not.toContain("data-studio-import-choix-unite");
     expect(html).toContain('<span translate="no">plan.dxf</span>');
   });

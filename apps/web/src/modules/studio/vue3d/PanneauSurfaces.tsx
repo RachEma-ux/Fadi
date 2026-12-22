@@ -12,7 +12,7 @@
  * Liste des surfaces (sélection, suppression par `studio.solide.supprimer`) dès qu'il y en a une.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { studioEmpreinteContenu, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
+import { studioEmpreinteContenu, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import {
@@ -180,7 +180,7 @@ export function PanneauSurfaces({ doc, outil, revision, modifiable, selection, l
       </fieldset>
       {etat.etape === "calcul" && <p role="status" data-studio-exact-calcul>Calcul exact en cours…</p>}
       {etat.etape === "pret" && <div data-studio-exact-resultat data-studio-exact-volume={etat.resultat.volume} data-studio-exact-empreinte={etat.resultat.empreinte}>
-        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, aire ${nombre(etat.resultat.aire)} m², ${etat.resultat.faces} face(s), ${etat.resultat.solides} solide(s).`}</p>
+        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, aire ${nombre(etat.resultat.aire)} m², ${accord(etat.resultat.faces, "face")}, ${accord(etat.resultat.solides, "solide")}.`}</p>
         <button type="button" onClick={engager} disabled={!modifiable} data-studio-exact-engager><Icon name="studio-surface-thicken" size={18} /> Engager le résultat exact</button>
       </div>}
       {etat.etape === "perime" && <p className="studio-alert" role="alert" data-studio-exact-perime>{etat.message}</p>}

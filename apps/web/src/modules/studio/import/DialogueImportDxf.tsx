@@ -14,7 +14,7 @@
  * « Exporter la provenance » enregistre celle de toutes les sources du dessin (`studio-provenance/1`).
  */
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { studioExportProvenance, studioSourceDxfLue, type StudioCommand, type StudioDocument, type StudioDxfResultat, type StudioDxfUnite } from "@parcours/atelier-model";
+import { studioExportProvenance, studioSourceDxfLue, type StudioCommand, type StudioDocument, type StudioDxfResultat, type StudioDxfUnite, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
@@ -169,23 +169,23 @@ export function Rapport({ nom, resultat, unite, surUnite, enCours = false }: { n
         <option value="">Choisir…</option>
         {UNITES_PROPOSEES.map((u) => <option key={u.valeur} value={u.valeur}>{u.libelle}</option>)}
       </select></label>}
-      <p data-studio-import-decompte>{`${r.entites.total} objet(s) à ajouter : ${r.entites.lignes} ligne(s), ${r.entites.rectangles} rectangle(s), ${r.entites.segments} segment(s) de polyligne.`}</p>
-      {r.entites.cercles + r.entites.arcs + r.entites.polylignes > 0 && <p data-studio-import-courbes>{`Courbes : ${r.entites.cercles} cercle(s), ${r.entites.arcs} arc(s), ${r.entites.polylignes} polyligne(s).`}</p>}
+      <p data-studio-import-decompte>{`${accord(r.entites.total, "objet")} à ajouter : ${accord(r.entites.lignes, "ligne")}, ${accord(r.entites.rectangles, "rectangle")}, ${accord(r.entites.segments, "segment de polyligne", "segments de polyligne")}.`}</p>
+      {r.entites.cercles + r.entites.arcs + r.entites.polylignes > 0 && <p data-studio-import-courbes>Courbes : {accord(r.entites.cercles, "cercle")}, {accord(r.entites.arcs, "arc")}, {accord(r.entites.polylignes, "polyligne")}.</p>}
       {r.bornes && <p data-studio-import-bornes>{`Étendue : X de ${metres(r.bornes.min.x, LOCALE)} à ${metres(r.bornes.max.x, LOCALE)} m, Y de ${metres(r.bornes.min.y, LOCALE)} à ${metres(r.bornes.max.y, LOCALE)} m (repère local).`}</p>}
-      {r.nonNatifs !== undefined && r.nonNatifs > 0 && <p data-studio-import-non-natifs={r.nonNatifs}>{`${r.nonNatifs} entité(s) conservée(s) comme éléments non natifs (non éditables, exclues des métrés).`}</p>}
+      {r.nonNatifs !== undefined && r.nonNatifs > 0 && <p data-studio-import-non-natifs={r.nonNatifs}>{`${accord(r.nonNatifs, "entité conservée", "entités conservées")} comme éléments non natifs (non éditables, exclues des métrés).`}</p>}
       <p data-studio-import-reperes={`${r.reperes.source.repere}>${r.reperes.cible.repere}`}>{r.reperes.echelle === null
         ? "Repères : repère général (WCS) du fichier vers le repère local du document (m) ; conversion en attente de l’unité."
         : `Repères : repère général (WCS) du fichier vers le repère local du document (m) · facteur ${metres(r.reperes.echelle, LOCALE)} · aucune translation ni rotation · Z ignoré.`}</p>
-      {r.zIgnores > 0 && <p>{`${r.zIgnores} entité(s) avec une cote Z non nulle : projetée(s) sur le plan, Z ignoré.`}</p>}
+      {r.zIgnores > 0 && <p>{accord(r.zIgnores, "entité avec une cote Z non nulle : projetée sur le plan, Z ignoré.", "entités avec une cote Z non nulle : projetées sur le plan, Z ignoré.")}</p>}
       {nonPris === 0
         ? <p data-studio-import-tout-pris>Toutes les entités lues sont prises.</p>
-        : <><p>{`Non pris : ${nonPris} élément(s), listés par type.`}</p>
+        : <><p>{`Non pris : ${accord(nonPris, "élément")}, listés par type.`}</p>
           <ul className="studio-import-non-pris">{r.nonPris.map((x) => {
             const t = typeNonPris(x.type);
             return <li key={x.type} data-studio-import-non-pris-type={x.type} data-studio-import-non-pris-nombre={x.nombre}><span translate="no">{t.base}</span>{t.precision && <> (<span>{t.precision}</span>)</>} : <span translate="no">{x.nombre}</span></li>;
           })}</ul></>}
       {r.calques.length > 0 && <><p>Calques</p><ul className="studio-import-calques">{r.calques.map((c) => (
-        <li key={c.nom} data-studio-import-calque={c.cible}><span translate="no">{c.nom}</span> → <span>{CIBLES_CALQUE[c.cible]}</span>{` (${c.objets} objet(s))`}{c.nomRaccourci && <span> — nom raccourci</span>}</li>
+        <li key={c.nom} data-studio-import-calque={c.cible}><span translate="no">{c.nom}</span> → <span>{CIBLES_CALQUE[c.cible]}</span>{` (${accord(c.objets, "objet")})`}{c.nomRaccourci && <span> — nom raccourci</span>}</li>
       ))}</ul></>}
     </section>
   );

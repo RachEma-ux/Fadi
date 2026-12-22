@@ -13,6 +13,7 @@ import { cheminComparaisonStudio, cheminEtudeStudio, valeurCoteStudio, type Cote
 import { StudioRefus } from "../studio-ecrans";
 import { superposition, type TraceSuperposition } from "./superposition";
 import "./comparaison.css";
+import { accord } from "@parcours/atelier-model";
 
 const refused = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 const retry = (n: number, e: unknown) => !refused(e) && n < 1;
@@ -113,11 +114,11 @@ function Resume({ titre, c, attr }: { titre: string; c: StudioCompteDifferences;
   return (
     <p className="studio-comparaison-resume" data-studio-resume={attr}>
       <strong>{titre}</strong>
-      <span data-etat="ajoute">{`${c.ajoute} ajouté(s)`}</span>
-      <span data-etat="supprime">{`${c.supprime} supprimé(s)`}</span>
-      <span data-etat="modifie">{`${c.modifie} modifié(s)`}</span>
-      <span>{`${c.identique} identique(s)`}</span>
-      {c.deplace > 0 && <span>{`dont ${c.deplace} déplacé(s)`}</span>}
+      <span data-etat="ajoute">{accord(c.ajoute, "ajouté")}</span>
+      <span data-etat="supprime">{accord(c.supprime, "supprimé")}</span>
+      <span data-etat="modifie">{accord(c.modifie, "modifié")}</span>
+      <span>{accord(c.identique, "identique")}</span>
+      {c.deplace > 0 && <span>{`dont ${accord(c.deplace, "déplacé")}`}</span>}
     </p>
   );
 }
