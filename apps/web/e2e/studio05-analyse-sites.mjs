@@ -308,24 +308,24 @@ try {
   };
   const textesComparaison = {
     fr: {
-      titre: "Trois variantes. Les mêmes questions.",
+      titre: "Des variantes. Les mêmes questions.",
       lirePreuves: "Consulter les preuves",
       preuves: "Les preuves avant le classement",
       base: "Détails de la base commune",
       variantesVides: "Aucune variante définie.",
       criteresVides: "Aucun critère de comparaison déclaré.",
       poidsAbsents: "Jeu de poids non déclaré.",
-      baseAbsente: "Base commune non établie. Les résultats qualifiés et révisionnés des variantes manquent.",
+      baseAbsente: "Base commune non établie",
     },
     en: {
-      titre: "Three variants. The same questions.",
+      titre: "Different variants. The same questions.",
       lirePreuves: "Review the evidence",
       preuves: "Evidence before ranking",
       base: "Common basis details",
       variantesVides: "No scenario defined.",
       criteresVides: "No comparison criterion declared.",
       poidsAbsents: "Weight set not declared.",
-      baseAbsente: "Common basis not established. Qualified, versioned scenario results are missing.",
+      baseAbsente: "Common basis not established",
     },
   };
   for (const langue of ["fr", "en"]) {
@@ -370,6 +370,8 @@ try {
         const ligne = i => sections.nth(i).locator(".as-section-ligne");
         assert.equal(await ligne(0).textContent(), textes.poidsAbsents);
         assert.equal(await ligne(2).textContent(), textes.baseAbsente);
+        assert.equal(await sections.locator(".as-section-ligne").evaluateAll(lignes =>
+          lignes.filter(ligne => ligne.scrollWidth > ligne.clientWidth).length), 0, "Aucun résumé coupé.");
         await photo(onglet, "1-vide-plie", langue, width);
         assert.equal(await panneau.locator("input, select, textarea").count(), 0);
         assert.equal(await panneau.getByText(/^Total\s*:?\s*\d+\s+points?\.?$/i).count(), 0);
@@ -561,10 +563,14 @@ try {
     assert.equal(await panneau.locator("details[open]").count(), 0);
     assert.deepEqual(await sections.locator(".as-section-ligne").allTextContents(), [
       "Total 60 points.", "Repères déclarés : 1", "Évalués : 2", "Résultats qualifiés : 2",
-      "Aucune contrainte applicable et vérifiée n’est disponible.",
-      "Sensibilité non évaluée. Deux jeux de poids déclarés sont nécessaires.",
-      "Une note de comparaison ne suffit pas à conclure à la conformité.",
+      "Aucune contrainte vérifiée", "Sensibilité non évaluée", "Classement, pas conformité",
     ]);
+    assert.deepEqual(await sections.locator(".as-section-ligne").evaluateAll(lignes =>
+      lignes.filter(ligne => ligne.scrollWidth > ligne.clientWidth).map(ligne => ligne.textContent)), [],
+    "Aucun résumé coupé à 390 px.");
+    assert.equal(await scores.getByText("Admissibilité : Non évaluée", { exact: true }).count(), 2);
+    assert.equal(await panneau.getByText("Variante admissible", { exact: true }).count(), 0,
+      "Aucune admissibilité affirmée sans contrainte vérifiée.");
     const photos = async nom => {
       if (!OUT) return;
       for (const width of [1280, 390]) await photo(lectureComparaisonPage, nom, "fr", width);
@@ -582,6 +588,18 @@ try {
     await lectureComparaisonPage.keyboard.press("ArrowRight");
     await lectureComparaisonPage.waitForFunction(() =>
       document.querySelector("#preuves-comparaison .as-comparaison-table-scroll")?.scrollLeft > 0);
+    // La colonne Motif, hors champ à l'ouverture, s'atteint entière au clavier.
+    const motifVisible = () => matrice.evaluate(element => {
+      const cadre = element.getBoundingClientRect();
+      const colonne = element.querySelector("thead th:last-child").getBoundingClientRect();
+      return colonne.left >= cadre.left && colonne.right <= cadre.right + 1;
+    });
+    for (let i = 0; i < 20 && !(await motifVisible()); i++) {
+      await lectureComparaisonPage.keyboard.press("ArrowRight");
+      await lectureComparaisonPage.waitForTimeout(100);
+    }
+    assert.equal(await motifVisible(), true, "Motif s'atteint au clavier.");
+    if (OUT) await matrice.screenshot({ path: `${OUT}/4-motif-atteint-fr-390.png` });
     const baseCommune = preuve.locator("summary").filter({ hasText: /^Détails de la base commune/ });
     await baseCommune.click();
     await preuve.getByText(/perimetre-commun-synthetique-l12/).first().waitFor();
@@ -600,7 +618,7 @@ try {
     await attendreNom(historiqueL03.configuration.cadre.nom);
     assert.deepEqual(await comparerRevision(1), historiqueL03);
     assert.equal(await panneau.getByTestId("studio05-comparer-revision").count(), 0);
-    await preuve.getByText("Base commune non établie. Les résultats qualifiés et révisionnés des variantes manquent.", { exact: true }).first().waitFor();
+    await preuve.getByText("Base commune non établie", { exact: true }).waitFor();
     await verifierOccultation();
 
     await onglet("Cadrer").click();

@@ -230,7 +230,7 @@ export const MESSAGES_LIVRER = {
 
 /** ASP-L12 : onglet Comparer. Traduits dans en.json. */
 export const MComparaison = {
-  titre: "Trois variantes. Les mêmes questions.",
+  titre: "Des variantes. Les mêmes questions.",
   introduction: "La comparaison exige une révision et des preuves comparables pour les variantes.",
   lienPreuves: "Consulter les preuves",
   variantes: "Variantes à comparer",
@@ -261,6 +261,7 @@ export const MComparaison = {
     evaluees: "Évalués : {0}",
     nonEvaluees: "Non évalués : {0}",
     resultatsQualifies: "Résultats qualifiés : {0}",
+    resumeBaseAbsente: "Base commune non établie",
     baseAbsente: "Base commune non établie. Les résultats qualifiés et révisionnés des variantes manquent.",
     geometrie: "Géométrie, périmètre et repère",
     periode: "Période et fuseau",
@@ -282,11 +283,13 @@ export const MComparaison = {
     satisfaites: "Satisfaites : {0}",
     sansObjet: "Sans objet : {0}",
     aide: "Une contrainte dure non satisfaite écarte la variante. Une contrainte requise non évaluée suspend son classement. Une règle déclarée sans objet exige une preuve d’inapplicabilité.",
+    resumeAbsentes: "Aucune contrainte vérifiée",
     absentes: "Aucune contrainte applicable et vérifiée n’est disponible."
   },
   sensibilite: {
     titre: "Sensibilité du classement",
     aide: "Les deux jeux de poids déclarés partagent les mêmes preuves, repères et contraintes.",
+    resumeNonEvaluee: "Sensibilité non évaluée",
     preuvesAbsentes: "Sensibilité non évaluée. Il faut deux variantes admissibles sur une même base qualifiée.",
     ecartInitial: "Écart au premier jeu : {0}",
     ecartVarie: "Écart au second jeu : {0}",
@@ -304,6 +307,8 @@ export const MComparaison = {
     arbitragesTitre: "Arbitrages",
     arbitragesAbsents: "Les avantages et compromis restent à évaluer sur une même base.",
     limitesTitre: "Limites",
+    resumeNonEvalue: "Classement non évalué",
+    resume: "Classement, pas conformité",
     limitesAbsentes: "Le classement reste non évalué. Une note de comparaison ne suffit pas à conclure à la conformité.",
     limite: "Une note de comparaison ne suffit pas à conclure à la conformité."
   },
@@ -314,6 +319,7 @@ export const MComparaison = {
   droitsIndisponibles: "Comparaison non évaluée : droits indisponibles.",
   horsClassement: "Hors classement",
   admissible: "Variante admissible",
+  admissibiliteNonEvaluee: "Admissibilité : Non évaluée",
   apercuIndisponible: "Aperçu géométrique indisponible.",
   chargement: "Lecture de la comparaison en cours.",
   erreurLecture: "La comparaison de cette révision n’a pas pu être lue.",

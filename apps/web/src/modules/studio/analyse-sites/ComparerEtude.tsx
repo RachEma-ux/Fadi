@@ -50,7 +50,7 @@ function resumeTotal(total: number | null | undefined): string {
     : total === 0 ? M.total.nul : texte(M.total.declare, entier.format(total));
 }
 
-/** Ce qui manque ou échoue vient en premier : le résumé se lit sans déplier et peut être coupé en fin de ligne. */
+/** Ce qui manque ou échoue vient en premier : le résumé se lit sans déplier, sur une ligne à 390 px. */
 function resumePreuves(colonnes: Colonne[], criteres: readonly Critere[]): string {
   const mesures = colonnes.flatMap(colonne => criteres.map(critere => retrouverMesure(colonne, critere)));
   if (mesures.length === 0) return criteres.length === 0 ? M.aucunCritere : M.aucunScenario;
@@ -64,13 +64,22 @@ function resumeContraintes(colonnes: Colonne[]): string {
   return comptes([
     [M.contraintes.echouees, compter("echouee")], [M.contraintes.nonEvaluees, compter("non_evaluee")],
     [M.contraintes.satisfaites, compter("satisfaite")], [M.contraintes.sansObjet, compter("sans_objet")],
-  ]) || M.contraintes.absentes;
+  ]) || M.contraintes.resumeAbsentes;
 }
 
 function resumeSensibilite(sensibilite: ComparaisonEvaluee["sensibilite"] | undefined): string {
-  if (!sensibilite) return M.sensibilite.preuvesAbsentes;
-  if (sensibilite.etat === "non_evaluee") return raison(sensibilite.motif);
+  if (sensibilite?.etat !== "evaluee") return M.sensibilite.resumeNonEvaluee;
   return [...new Set(sensibilite.paires.map(paire => M.sensibilite.changements[paire.changement]))].join(" · ");
+}
+
+/**
+ * Le modèle classe une variante sans contrainte déclarée. L'écran n'affirme l'admissibilité que sur une contrainte
+ * vérifiée : satisfaite, ou sans objet avec sa preuve d'inapplicabilité.
+ */
+function admissibilite(analyse: VarianteEvaluee | undefined): string {
+  if (analyse?.etat === "ecartee") return M.horsClassement;
+  const verifiee = analyse?.contraintes.some(({ etat }) => etat === "satisfaite" || etat === "sans_objet");
+  return analyse?.etat === "admissible" && verifiee ? M.admissible : M.admissibiliteNonEvaluee;
 }
 
 function NomVariante({ colonne }: { colonne: Colonne }) {
@@ -184,8 +193,7 @@ function Cartes({ colonnes, profil }: { colonnes: Colonne[]; profil: ProfilEvalu
               {analyse?.titre && <span className="as-comparaison-lettre" aria-hidden="true">{emplacement}</span>}
               <NomVariante colonne={colonne} />
             </h2>
-            <p>{analyse?.etat === "admissible" ? M.admissible
-              : analyse?.etat === "ecartee" ? M.horsClassement : M.nonEvalue}</p>
+            <p>{admissibilite(analyse)}</p>
             {motif && <p>{raison(motif)}</p>}
             {score?.etat === "evaluee" && <p>{texte(M.score, pourcentage.format(score.score))}</p>}
             {score?.etat === "non_evaluee" && score.motif !== motif && <p>{raison(score.motif)}</p>}
@@ -303,7 +311,8 @@ export function ComparerEtude({ lecture, historique = false, revisionLue }: {
   const totalProfil = (id: string | undefined) => evaluation?.profils.find(p => p.id === id)?.total;
   const resultats = evaluation?.variantes.some(v => v.criteres.some(c => "base" in c));
   const reperes = criteres.filter(critere => critere.repere).length;
-  const limites = evaluation?.profils.some(profil => profil.classement.length) ? M.harmonie.limite : M.harmonie.limitesAbsentes;
+  const classe = evaluation?.profils.some(profil => profil.classement.length) ?? false;
+  const limites = classe ? M.harmonie.limite : M.harmonie.limitesAbsentes;
   const visible = lecture.etat === "absente" || lecture.etat === "scellee";
 
   return (
@@ -334,7 +343,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue }: {
             <Reperes criteres={criteres} />
           </SectionPliee>
           <section id="preuves-comparaison" tabIndex={-1} className="as-sections-pliees" aria-label={M.preuves.titre}>
-            <SectionPliee titre={M.preuves.titre} resume={resultats ? resumePreuves(colonnes, criteres) : M.preuves.baseAbsente}>
+            <SectionPliee titre={M.preuves.titre} resume={resultats ? resumePreuves(colonnes, criteres) : M.preuves.resumeBaseAbsente}>
               {!resultats && <p>{M.preuves.baseAbsente}</p>}
               {criteres.length === 0 ? <p>{M.aucunCritere}</p> : <p>{M.preuves.intitulesIndisponibles}</p>}
               {criteres.length > 0 && colonnes.length > 0 && <Matrice colonnes={colonnes} criteres={criteres} />}
@@ -349,7 +358,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue }: {
               <Sensibilite sensibilite={evaluation?.sensibilite} colonnes={colonnes} criteres={criteres} />
             </SectionPliee>
           </div>
-          <SectionPliee titre={M.harmonie.titre} resume={limites}>
+          <SectionPliee titre={M.harmonie.titre} resume={classe ? M.harmonie.resume : M.harmonie.resumeNonEvalue}>
             <dl className="as-comparaison-harmonie">
               <dt>{M.harmonie.preuvesTitre}</dt>
               <dd>{resultats

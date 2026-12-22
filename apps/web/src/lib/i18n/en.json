@@ -1386,7 +1386,6 @@
 "{0} segments rattachés à la révision {1}": "{0} segments attached to revision {1}",
 "Scénarios de site": "Site scenarios",
 "Examiner les sources": "Examine sources",
-"Trois variantes. Les mêmes questions.": "Three variants. The same questions.",
 "A — Volume compact": "A — Compact volume",
 "B — Barre orientée": "B — Oriented bar",
 "C — Programme mixte": "C — Mixed programme",
@@ -19405,5 +19404,12 @@
 "Non satisfaites : {0}": "Not satisfied: {0}",
 "Non évaluées : {0}": "Not evaluated: {0}",
 "Satisfaites : {0}": "Satisfied: {0}",
-"Sans objet : {0}": "Not applicable: {0}"
+"Sans objet : {0}": "Not applicable: {0}",
+"Des variantes. Les mêmes questions.": "Different variants. The same questions.",
+"Admissibilité : Non évaluée": "Admissibility: Not evaluated",
+"Base commune non établie": "Common basis not established",
+"Aucune contrainte vérifiée": "No verified constraint",
+"Sensibilité non évaluée": "Sensitivity not evaluated",
+"Classement non évalué": "Ranking not evaluated",
+"Classement, pas conformité": "Ranking, not compliance"
 }
