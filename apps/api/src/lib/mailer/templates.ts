@@ -49,7 +49,7 @@ const EFFACEMENT_EN = [
   "- contents shown in other people’s projects (drawings, maps, presentations, sites);",
   "- studies from Studios 05 and 06, except those kept below.",
   "Will remain:",
-  "- comments, revisions and decisions in other people’s projects, under the name “Compte supprimé” (deleted account);",
+  "- comments, revisions and decisions in other people’s projects, under the name “Deleted account”;",
   "- studies published or decided in another person’s project, with their sources, without an author name;",
   "- drawings transmitted to another person’s project, with their archive;",
   "- drawing sessions in other people’s projects, with everyone’s strokes;",
@@ -222,10 +222,11 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 
 export function renderMail(template: MailTemplate, data: Data, locale: MailLocale): RenderedMail {
   const copy = COPY[locale][template];
-  const lines = copy.lines(data);
+  // En français, l'espace devant « ; : ! ? » et à l'intérieur des guillemets est insécable : le signe ne passe pas seul à la ligne.
+  const lines = copy.lines(data).map((l) => (locale === "fr" ? l.replace(/ (?=[;:!?»])/g, "\u00a0").replace(/« /g, "«\u00a0") : l));
   const link = copy.link?.(data);
   const footer = locale === "fr" ? "— Fadi (message automatique, ne pas répondre)" : "— Fadi (automated message, do not reply)";
-  const text = [...lines, ...(link ? ["", `${copy.action} : ${link}`] : []), "", footer].join("\n");
+  const text = [...lines, ...(link ? ["", `${copy.action}${locale === "fr" ? "\u00a0:" : ":"} ${link}`] : []), "", footer].join("\n");
   const html = [
     '<!doctype html><html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#1a1a1a">',
     ...lines.map((l) => `<p>${escapeHtml(l)}</p>`),

@@ -86,6 +86,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "account.deletion.requested": "Suppression du compte programmée",
   "account.deletion.cancelled": "Suppression du compte annulée",
   "account.anonymized": "Compte anonymisé",
+  "account.work_erased": "Travail d’un compte fermé effacé",
   "admin.user.role_changed": "Rôle de plateforme modifié",
   "admin.user.suspended": "Compte suspendu",
   "admin.user.reactivated": "Compte réactivé",

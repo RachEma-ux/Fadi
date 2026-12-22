@@ -6,10 +6,13 @@
 -- posée qu'une fois ce courriel remis au serveur d'envoi ; la file étant purgée, ce n'est pas une clé étrangère.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS effacement_annonce_le timestamptz;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS effacement_avis_id text;
+-- `effacement_fait_le` : le travail a été effacé. Vide sur un compte fermé et prévenu : l'effacement promis reste à faire, à sa
+-- date (« Anonymiser maintenant » sur une suppression demandée par la personne).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS effacement_fait_le timestamptz;
 
--- Compte fermé dont l'effacement a été annoncé : seul cas où les gardes ci-dessous admettent une suppression de plus.
+-- Compte fermé dont l'effacement a été annoncé et n'est pas encore fait : seul cas où les gardes ci-dessous admettent une suppression de plus.
 CREATE OR REPLACE FUNCTION compte_a_effacer(compte text) RETURNS boolean LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = compte AND u.status = 'closed' AND u.effacement_annonce_le >= u.deletion_requested_at);
+  SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = compte AND u.status = 'closed' AND u.effacement_annonce_le >= u.deletion_requested_at AND u.effacement_fait_le IS NULL);
 $$;
 
 -- Étude publiée dans un projet qui existe encore : elle reste à ce projet, avec ses sources et ses décisions.

@@ -43,6 +43,7 @@ export function ComptesFermes() {
             {r.tablesNonLues > 0 && <p role="alert">{r.tablesNonLues > 1 ? `Relevé incomplet : ${nombre(r.tablesNonLues)} tables n’ont pas pu être lues.` : "Relevé incomplet : une table n’a pas pu être lue."}</p>}
             <h3>{`Encore en base : ${pluriel(somme(r.aEffacer), "ligne", "lignes")}`}</h3>
             <ul>{A_EFFACER.map(([cle, titre]) => <li key={cle}>{`${titre} : ${nombre(r.aEffacer[cle])}`}</li>)}</ul>
+            {r.effacementsProgrammes > 0 && <p data-effacements-programmes>{`Effacement programmé à la date annoncée : ${pluriel(r.effacementsProgrammes, "compte fermé", "comptes fermés")}.`}</p>}
             <h3>{`Gardé : ${pluriel(somme(r.garde), "ligne", "lignes")}`}</h3>
             <ul>{GARDE.map(([cle, titre]) => <li key={cle}>{`${titre} : ${nombre(r.garde[cle])}`}</li>)}</ul>
             <p><small className="h7-muted">{`Nombres relevés le ${new Date(r.releveLe).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}.`}</small></p>

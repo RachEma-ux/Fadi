@@ -245,7 +245,11 @@ function Corbeille() {
         <ConfirmDialog title="Anonymiser maintenant ce compte ?" confirmLabel="Anonymiser définitivement" danger busy={act.isPending} confirmDisabled={!emailOk}
           onClose={() => setAction(null)} onConfirm={() => { if (!emailOk) return; if (online) act.mutate(action); else setMsg({ ok: false, text: OFFLINE }); }}>
           <p data-anonymize-consequence>{`Les données personnelles de ${action.item.email} seront anonymisées tout de suite, sans attendre l’échéance prévue : adresse et nom remplacés, mot de passe, double authentification, sessions et liens supprimés, projets non partagés supprimés. Les commentaires et révisions restent attribués à « Compte supprimé ».`}</p>
-          <p data-anonymize-travail>Ses Planches, sites, cartes et études ne sont pas effacés : ils restent en base, sans son nom. Pour les effacer, attendez l’échéance.</p>
+          <p data-anonymize-travail>{action.item.effacementMaintenu
+            ? `Ses Planches, sites, cartes et études restent en base, sans son nom, puis sont effacés le ${date(action.item.anonymisationAt)}, comme annoncé à la personne.`
+            : action.item.effacementComplet || action.item.avisEnAttente
+              ? "Ses Planches, sites, cartes et études ne sont pas effacés : ils restent en base, sans son nom. Pour les effacer, attendez l’échéance."
+              : "Ses Planches, sites, cartes et études ne sont pas effacés : ils restent en base, sans son nom."}</p>
           <p><strong>Cette action est irréversible : aucune restauration ne sera possible.</strong></p>
           <label className="account-form">Pour confirmer, saisissez l’adresse du compte
             <input type="email" name="confirmEmail" autoComplete="off" spellCheck={false} value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} />

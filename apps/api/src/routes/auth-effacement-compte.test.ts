@@ -304,10 +304,10 @@ describe("suppression d'un compte", () => {
     const journal = console.log;
     const courriels: string[] = [];
     try {
-      const [admin, a, b, c] = [await compte("eff-r"), await compte("eff-s"), await compte("eff-t"), await compte("eff-u")];
+      const [admin, a, b, c, d, e] = [await compte("eff-r"), await compte("eff-s"), await compte("eff-t"), await compte("eff-u"), await compte("eff-v"), await compte("eff-w")];
       await pool.query("UPDATE users SET platform_role = 'admin', totp_enabled_at = now() WHERE id = $1", [admin.id]);
       await pool.query("UPDATE sessions SET mfa_verified_at = now() WHERE user_id = $1", [admin.id]);
-      for (const x of [a, b, c]) await pool.query("INSERT INTO studio_tool_preferences (user_id) VALUES ($1)", [x.id]);
+      for (const x of [a, b, c, d, e]) await pool.query("INSERT INTO studio_tool_preferences (user_id) VALUES ($1)", [x.id]);
       const reste = async (x: Compte) => (await un("SELECT count(*)::int AS n FROM studio_tool_preferences WHERE user_id = $1", [x.id])).n;
       const corbeille = async (x: Compte) => (await admin.client.get("/admin/trash")).body.items.find((i: { id: string }) => i.id === x.id);
 
@@ -326,8 +326,8 @@ describe("suppression d'un compte", () => {
       console.log = journal;
       const avis = courriels.map((l) => JSON.parse(l)).find((m) => m.to === a.email && m.subject.includes("Suppression"));
       expect(avis.text).toContain("Un administrateur de Fadi a programmé la suppression de votre compte");
-      expect(avis.text).toContain("- sites de projet, zones, cartes et sources importées ;");
-      expect(avis.text).toMatch(/Annuler la suppression : http/);
+      expect(avis.text).toContain("- sites de projet, zones, cartes et sources importées\u00a0;");
+      expect(avis.text).toMatch(/Annuler la suppression\u00a0: http/);
       expect(await corbeille(a)).toMatchObject({ effacementComplet: true, avisEnAttente: false });
 
       // Un avis parti deux jours après la demande reporte l'échéance d'autant.
@@ -337,8 +337,24 @@ describe("suppression d'un compte", () => {
       // « Anonymiser maintenant » : l'ancien traitement, même pour une personne prévenue.
       expect((await admin.client.post(`/admin/users/${c.id}/anonymize`).send({ confirmEmail: c.email })).status).toBe(200);
       expect(await reste(c)).toBe(1);
-      expect(await runDeletionJob(new Date(Date.now() + 31 * JOUR))).toEqual({ anonymised: 2, blocked: 0 });
-      expect([await reste(a), await reste(b)]).toEqual([0, 1]);
+      // Demandée par la personne elle-même : l'effacement promis garde sa date, sur le travail resté en base.
+      await programmer(d);
+      await programmer(e, {});
+      expect([await corbeille(d), await corbeille(e), await corbeille(a)].map((i) => i.effacementMaintenu)).toEqual([true, false, false]);
+      for (const x of [d, e]) expect((await admin.client.post(`/admin/users/${x.id}/anonymize`).send({ confirmEmail: x.email })).status).toBe(200);
+      expect([await reste(d), await reste(e)]).toEqual([1, 1]);
+      expect(await un("SELECT status, display_name FROM users WHERE id = $1", [d.id])).toEqual({ status: "closed", display_name: "Compte supprimé" });
+      expect((await releverComptesFermes()).effacementsProgrammes).toBe(1);
+      expect(await runDeletionJob(new Date(Date.now() + 29 * JOUR))).toEqual({ anonymised: 1, blocked: 0 });
+      expect(await reste(d)).toBe(1);
+      expect(await runDeletionJob(new Date(Date.now() + 31 * JOUR))).toEqual({ anonymised: 1, blocked: 0, erased: 1 });
+      expect(await runDeletionJob(new Date(Date.now() + 62 * JOUR))).toEqual({ anonymised: 0, blocked: 0 });
+      expect([await reste(a), await reste(b), await reste(c), await reste(d), await reste(e)]).toEqual([0, 1, 1, 0, 1]);
+      expect(await un("SELECT count(*)::int AS n FROM admin.audit_log WHERE action = 'account.work_erased' AND target_id = $1", [d.id])).toEqual({ n: 1 });
+      // Effacement fait, ou jamais dû : les gardes de la base sont refermées pour tous.
+      expect(await un("SELECT count(*)::int AS n FROM users WHERE compte_a_effacer(id)")).toEqual({ n: 0 });
+      // Un avis qui partirait après la fermeture ne rouvre rien.
+      expect((await pool.query("SELECT effacement_annonce_le, effacement_avis_id FROM users WHERE id = $1", [c.id])).rows).toEqual([{ effacement_annonce_le: null, effacement_avis_id: null }]);
     } finally {
       console.log = journal;
       for (const [nom, v] of [["FADI_ADMIN_ENABLED", env.admin], ["MAIL_TRANSPORT", env.transport], ["MAIL_ALLOW_RESERVED_DOMAINS", env.reserves]] as const) { if (v === undefined) delete process.env[nom]; else process.env[nom] = v; }
@@ -450,7 +466,7 @@ describe("/admin/trash/closed", () => {
       const r = await a.client.get("/admin/trash/closed");
       expect(r.status).toBe(200);
       expect(r.body.tablesNonLues).toBe(0);
-      expect(Object.keys(r.body).sort()).toEqual(["aEffacer", "comptesFermes", "garde", "releveLe", "suppressionsEnAttente", "tablesNonLues"]);
+      expect(Object.keys(r.body).sort()).toEqual(["aEffacer", "comptesFermes", "effacementsProgrammes", "garde", "releveLe", "suppressionsEnAttente", "tablesNonLues"]);
       expect(JSON.stringify(r.body)).not.toContain(a.email);
       expect((await a.client.get("/admin/trash")).body.closedAccounts).toBe(r.body.comptesFermes);
     } finally {

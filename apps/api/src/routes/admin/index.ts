@@ -61,7 +61,7 @@ import { adminNuanciersRouter } from "./nuanciers.js";
 import { adminClassificationsRouter } from "./classifications.js";
 import { adminExigencesRouter } from "./exigences.js";
 import { adminFournisseursCarteRouter } from "./fournisseurs-carte.js";
-import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, effacementCompletLe, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
+import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, effacementCompletLe, effacementMaintenu, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
 export const adminRouter = Router();
 // Pas de `requireAuth` (401) : une personne anonyme reçoit le même 404 que tout non-administrateur.
@@ -330,6 +330,8 @@ adminRouter.get("/trash", async (_req, res) => {
         requestedBy: kind ? { kind, actorId: r!.actorId, actorEmail: r!.actorId ? actors.get(r!.actorId) ?? null : null } : null,
         sharedProjects: shared.get(u.id) ?? 0,
         effacementComplet: effacementCompletLe(u) !== null,
+        // Demandé par la personne : « Anonymiser maintenant » garde l'effacement promis, à cette même date.
+        effacementMaintenu: effacementMaintenu(u),
         // Courriel d'avis encore en file : son départ décidera du traitement.
         avisEnAttente: !!u.effacementAvisId && avis.has(u.effacementAvisId),
       };

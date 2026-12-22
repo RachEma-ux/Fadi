@@ -7,7 +7,7 @@
  * Un travailleur dans le processus API envoie la file : 3 tentatives, attente croissante, puis la charge (qui peut
  * porter un lien à jeton) est effacée.
  */
-import { and, asc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { mailOutbox, users } from "../../db/schema.js";
 import { audit } from "../audit.js";
@@ -109,7 +109,7 @@ export async function processMailOutbox(limit = 100): Promise<number> {
           .where(and(eq(mailOutbox.id, row.id), eq(mailOutbox.status, "pending"))).returning({ id: mailOutbox.id });
         // Suppression programmée par un administrateur : la personne est prévenue à partir de maintenant (migration 0134).
         if (marques.length && row.template === "deletion_scheduled") await tx.update(users).set({ effacementAnnonceLe: envoyeLe })
-          .where(and(eq(users.effacementAvisId, row.id), isNotNull(users.deletionRequestedAt)));
+          .where(and(eq(users.effacementAvisId, row.id), isNotNull(users.deletionRequestedAt), ne(users.status, "closed")));
       });
     },
     marquerEchec: async (row, err) => {
