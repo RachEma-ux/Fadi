@@ -12,11 +12,11 @@ La navigation et le cadrage sont exécutés par Chromium. Le scénario de catalo
 
 ## Prochaine action
 
-ASP-L08 (trajets et services) après ASP-L07. Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
+Importer en préproduction des couches au profil ASP-L08 pour la recette authentifiée. Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
 
 ## Tests et preuves
 
-Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs.
+Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs. ASP-L08 : ASP-L08/STATUS.md et apps/web/e2e/studio05-mobilite.mjs.
 
 ## Risques et blocages
 

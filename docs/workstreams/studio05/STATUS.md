@@ -12,6 +12,8 @@ Quarante-deux écrans Chromium contrôlés sur six formats. Origine, Fin et flè
 
 ASP-L07 (trajectoires solaires et masques) livré sur la base 9b04bffb : familles 09 et 10, site retenu ou saisie libre, exposition et irradiation non évaluées. Voir ASP-L07/STATUS.md.
 
+ASP-L08 (mobilité et services) livré sur ASP-L07 : familles 07 et 08, route GeoData sans migration, capacité et isochrones non évaluées. Voir ASP-L08/STATUS.md.
+
 ## Points ouverts
 
 La comparaison pixel à pixel et les validations sur matériel mobile sont ouvertes.
