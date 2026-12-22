@@ -49,8 +49,7 @@ const icone = (page, id) => page.locator(`[data-planche-panneau-icone=${id}]`);
     vus.add(o.panneau);
     ouverts++;
     if (!o.dedans) { fautes.push(`${nom} : focus hors du panneau ${o.panneau}`); await page.locator("[data-planche-panneau] .canevas-fermer").first().click(); return; }
-    // Un champ qui prend le focus rend d'abord la main au panneau.
-    if (o.champ) { await page.keyboard.press("Escape"); await pause(page); }
+    // Même depuis un champ, tant que rien n'y est saisi, un seul Échap suffit.
     await page.keyboard.press("Escape");
     await pause(page);
     const f = await etat(page);

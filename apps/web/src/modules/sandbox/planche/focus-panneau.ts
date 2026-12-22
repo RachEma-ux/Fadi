@@ -24,8 +24,8 @@ export interface OptionsFocusPanneau {
  * Accès au clavier des panneaux de la Planche, une seule règle pour tous :
  * - le focus entre dans le panneau que la personne ouvre (colonne, menu, raccourci), pas dans celui qu'un geste dans le
  *   dessin ouvre ni pendant un tracé ; à la fermeture il revient d'où il vient ;
- * - Échap ferme le panneau seulement si le focus y est ; ailleurs il garde son rôle dans le dessin. Dans un champ, Échap rend
- *   d'abord la main au panneau ;
+ * - Échap ferme le panneau seulement si le focus y est ; ailleurs il garde son rôle dans le dessin. Un champ
+ *   touché répond d'abord et rend la main au panneau ; un champ intact ferme le panneau tout de suite ;
  * - au toucher, l'ouverture ne pose jamais le focus dans un champ : le clavier de l'écran ne monte pas ;
  * - une saisie en cours n'est pas perdue sans être dite : le premier Échap prévient, le second ferme.
  * Rend le gestionnaire `onKeyDown` à poser sur la racine.
@@ -115,8 +115,19 @@ export function useFocusPanneaux({ racine, panneau, enCours, modele, fermer, pre
     if (imbrique && imbrique !== p && p.contains(imbrique)) return;
     e.preventDefault();
     e.stopPropagation();
-    if (champTexte(cible)) return;
-    const enSaisie = [...saisis.current].some(([c, v]) => c.isConnected && p.contains(c) && !["", v.avant].includes((c as HTMLInputElement).value) && v.modele === lire.current());
+    const laissee = (c: Element) => {
+      const v = saisis.current.get(c);
+      return v !== undefined && c.isConnected && p.contains(c) && !["", v.avant].includes((c as HTMLInputElement).value) && v.modele === lire.current();
+    };
+    const enSaisie = [...saisis.current.keys()].some(laissee);
+    if (champTexte(cible)) {
+      // Le champ répond d'abord : s'il s'est refermé, a rendu sa valeur ou garde une saisie, le panneau reste ouvert.
+      const champ = cible as HTMLInputElement, valeur = champ.value;
+      setTimeout(() => {
+        if (!enSaisie && champ.isConnected && champ.value === valeur && p.isConnected) fermer();
+      });
+      return;
+    }
     if (enSaisie && !prevenu.current) {
       prevenu.current = true;
       prevenir();
