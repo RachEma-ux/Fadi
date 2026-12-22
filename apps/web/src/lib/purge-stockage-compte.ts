@@ -9,7 +9,7 @@
  *
  * Toute nouvelle clé qui porte des données de compte ou de projet doit être ajoutée ici (test associé).
  */
-import { CLE_LOCALE_MAPTILER, CLE_SESSION_MAPTILER } from "@parcours/geodata-model";
+import { CLE_LOCALE_MAPTILER, CLE_SESSION_MAPTILER, CLE_VUES_SESSION } from "@parcours/geodata-model";
 
 /**
  * Clé MapTiler que l'utilisateur a demandé de conserver, mise de côté pour son compte pendant qu'il n'est pas connecté
@@ -33,6 +33,8 @@ export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
   // d'abord mise de côté pour son compte (`oublierStockageCompte`), puis rendue à son retour (`rendreCleMaptiler`).
   CLE_LOCALE_MAPTILER,
   CLE_SESSION_MAPTILER,
+  // GeoData : dernières vues de l'onglet, donc des positions (D-GD-61).
+  CLE_VUES_SESSION,
 ]);
 
 /** Événement émis après la purge : les modules déjà chargés (Atelier) vident leur état en mémoire. */
