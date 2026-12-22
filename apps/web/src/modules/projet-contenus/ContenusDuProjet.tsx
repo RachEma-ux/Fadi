@@ -2,7 +2,9 @@
  * « Contenus du projet » (page d'un projet ; maquette `analyses/projet-contenus/`) : ouvrir la Planche, la carte, le site,
  * la présentation et l'étude rattachés, sans les chercher dans chaque module.
  *
- * Un contenu rattaché reste privé : celui d'un autre n'est que compté. Détacher ne supprime rien.
+ * Rattacher et montrer sont deux gestes : un contenu rattaché reste privé tant que son auteur ne le montre pas aux
+ * membres, et le panneau dit avant l'accord ce qui sera visible. Détacher ne supprime rien. Le contenu privé d'un autre
+ * n'est que compté.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -10,8 +12,8 @@ import { Link } from "react-router-dom";
 import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
-import { detacher, GENRES, lireCandidats, lireContenus, rattacher, type Contenu, type GenreRattachable } from "./client";
-import { adresse, DETACHES, detail, etatDe, ICONES, LIBELLES, resume, textePrive, VIDES } from "./textes";
+import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type Contenu, type Genre, type GenreRattachable } from "./client";
+import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, resume, textePrive, VIDES } from "./textes";
 import "./projet-contenus.css";
 
 const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : null);
@@ -22,6 +24,7 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
   const client = useQueryClient();
   const cle = ["projet-contenus", projectId];
   const q = useQuery({ queryKey: cle, queryFn: () => lireContenus(projectId), refetchOnMount: "always" });
+  const [ouvert, setOuvert] = useState<string | null>(null);
   const [choix, setChoix] = useState(false);
   const [detache, setDetache] = useState<Contenu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -59,8 +62,12 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
     const prives = c.prives[g];
     return [
       ...liste.map((x) => (
-        <Ligne key={x.id} projectId={projectId} contenu={x} occupe={occupe}
-          onDetacher={() => void agir(() => detacher(projectId, x.id), () => setDetache(x))} />
+        <Ligne key={x.id} projectId={projectId} contenu={x} peutEcrire={peutEcrire} occupe={occupe} panneau={ouvert === x.id}
+          onMontrer={() => { setErreur(null); setOuvert(x.id); }}
+          onAnnuler={() => setOuvert(null)}
+          onConfirmer={() => void agir(() => montrer(projectId, x.id, true), () => setOuvert(null))}
+          onCacher={() => void agir(() => montrer(projectId, x.id, false))}
+          onDetacher={() => void agir(() => detacher(projectId, x.id), () => { setOuvert(null); setDetache(x); })} />
       )),
       ...(prives ? [
         <li key={`prive-${g}`} className="pc-ligne" data-contenu-prive={g}>
@@ -101,9 +108,11 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
   );
 }
 
-function Ligne({ projectId, contenu: x, occupe, onDetacher }: {
-  projectId: string; contenu: Contenu; occupe: boolean; onDetacher(): void;
+function Ligne({ projectId, contenu: x, peutEcrire, occupe, panneau, onMontrer, onAnnuler, onConfirmer, onCacher, onDetacher }: {
+  projectId: string; contenu: Contenu; peutEcrire: boolean; occupe: boolean; panneau: boolean;
+  onMontrer(): void; onAnnuler(): void; onConfirmer(): void; onCacher(): void; onDetacher(): void;
 }) {
+  const montrable = x.genre !== "site" && x.genre !== "etude";
   const texte = x.mien ? detail(x, jour(x.date)) : "";
   return (
     <li className="pc-ligne" data-contenu={x.genre} data-contenu-id={x.id}>
@@ -112,13 +121,64 @@ function Ligne({ projectId, contenu: x, occupe, onDetacher }: {
         <span className="pc-genre">{LIBELLES[x.genre]}</span>
         {x.nom && <strong translate="no">{x.nom}</strong>}
         {texte && <span className="pc-genre">{texte}</span>}
-        <span className="pc-etat" data-contenu-etat><Icon name="lock" size={15} /><span>{etatDe(x)}</span></span>
+        {(x.mien || !x.refus) && <span className={`pc-etat${x.montre ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre ? "members" : "lock"} size={15} /><span>{etatDe(x)}</span></span>}
+        {x.refus && <span className="pc-refus" role="status" data-contenu-refus><span>{x.mien ? "Les membres ne peuvent pas l’ouvrir." : "Cette Planche ne peut pas être ouverte."}</span> <span>{x.refus.message}</span></span>}
       </div>
       <div className="pc-actions">
-        {x.present && <Link className="pc-bouton pc-principal" to={adresse(projectId, x)} data-contenu-ouvrir>Ouvrir <Icon name="arrow-right" size={16} /></Link>}
+        {x.present && (x.mien || !x.refus) && <Link className="pc-bouton pc-principal" to={adresse(projectId, x)} data-contenu-ouvrir>Ouvrir <Icon name="arrow-right" size={16} /></Link>}
+        {x.mien && montrable && x.montre && <button type="button" className="pc-bouton" disabled={occupe} onClick={onCacher} data-contenu-cacher><Icon name="lock" size={16} />Ne plus montrer</button>}
+        {x.mien && montrable && !x.montre && x.present && peutEcrire && !panneau && <button type="button" className="pc-bouton" disabled={occupe} onClick={onMontrer} data-contenu-montrer><Icon name="members" size={16} />Montrer aux membres</button>}
         {x.mien && x.genre !== "etude" && <button type="button" className="pc-bouton" disabled={occupe} onClick={onDetacher} data-contenu-detacher><Icon name="detach" size={16} />Détacher</button>}
       </div>
+      {panneau && !x.montre && montrable && <Accord projectId={projectId} contenu={x} occupe={occupe} onConfirmer={onConfirmer} onAnnuler={onAnnuler} />}
     </li>
+  );
+}
+
+const ACCORDS: Record<Exclude<Genre, "site" | "etude">, { titre: string; visibles: string[]; caches: string[] }> = {
+  planche: {
+    titre: "Montrer cette Planche aux membres ?",
+    visibles: ["Le nom, le dessin, les cotes et les textes, en lecture seule, dans sa dernière version enregistrée."],
+    caches: ["Jamais montrés : l’Emplacement (latitude, longitude, altitude, lieu), les photos situées et le site de projet.", "Aucune modification possible par un membre."],
+  },
+  carte: {
+    titre: "Montrer cette carte aux membres ?",
+    visibles: ["Le nom et les couches publiques, avec leurs versions."],
+    caches: ["Jamais montrés : le cadrage enregistré, vos sites privés, vos zones d’étude et vos couches privées. La carte s’ouvre sur le Maroc entier."],
+  },
+  presentation: {
+    titre: "Montrer cette présentation aux membres ?",
+    visibles: ["Le nom, les scènes et les sons de la présentation, tels que vous les avez publiés."],
+    caches: ["Aucune modification possible par un membre."],
+  },
+};
+
+/** Ce que les membres verront, avant l'accord ; un empêchement ou une couche qui révèle le lieu y est dit. */
+function Accord({ projectId, contenu, occupe, onConfirmer, onAnnuler }: { projectId: string; contenu: Contenu; occupe: boolean; onConfirmer(): void; onAnnuler(): void }) {
+  const q = useQuery({ queryKey: ["projet-contenus", projectId, "apercu", contenu.id], queryFn: () => lireApercu(projectId, contenu.id), gcTime: 0, staleTime: 0 });
+  const a = ACCORDS[contenu.genre as keyof typeof ACCORDS];
+  const refus = q.data?.empechement ?? null;
+  return (
+    <div className="pc-accord" data-contenu-accord={contenu.genre}>
+      <h3>{a.titre}</h3>
+      <ul>
+        {a.visibles.map((x) => <li key={x} className="pc-oui"><Icon name="check" size={16} /><span>{x}</span></li>)}
+        {a.caches.map((x) => <li key={x} className="pc-non"><Icon name="close" size={16} /><span>{x}</span></li>)}
+      </ul>
+      {contenu.genre === "planche" && <p>Relisez les textes du dessin : une adresse écrite à la main reste visible. Valable pour les membres actuels et futurs.</p>}
+      {q.data && q.data.situees.length > 0 && (
+        <div className="pc-alerte" role="status" data-contenu-situees>
+          <strong>Ces couches publiques se limitent aux abords d’un lieu : elles révèlent la position du site.</strong>
+          <ul>{q.data.situees.map((s) => <li key={s.titre}><span translate="no">{s.titre}</span> <span>{`(${etendue(s.km)})`}</span></li>)}</ul>
+        </div>
+      )}
+      {refus && <p className="pc-erreur" role="alert" data-contenu-empechement>{refus.message}</p>}
+      {q.isError && <p className="pc-erreur" role="alert">{messageDe(q.error)}</p>}
+      <div className="pc-actions">
+        <button type="button" className="pc-bouton pc-principal" disabled={occupe || !q.data || refus !== null} onClick={onConfirmer} data-contenu-accorder><Icon name="members" size={16} />Montrer aux membres</button>
+        <button type="button" className="pc-bouton" onClick={onAnnuler}>Annuler</button>
+      </div>
+    </div>
   );
 }
 

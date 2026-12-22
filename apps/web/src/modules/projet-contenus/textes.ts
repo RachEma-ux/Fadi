@@ -37,7 +37,7 @@ export function resume(c: ContenusDuProjet): string[] {
     const montres = c.contenus.filter((x) => x.montre).length;
     return [...parGenre(c.contenus), " · ", montres ? compte(montres, ["montré aux membres", "montrés aux membres"]) : "aucun montré aux membres", ...suitePrives];
   }
-  const ouvrables = c.contenus;
+  const ouvrables = c.contenus.filter((x) => !x.refus);
   if (ouvrables.length) return [compte(ouvrables.length, ["contenu à ouvrir", "contenus à ouvrir"]), " : ", ...parGenre(ouvrables), ...suitePrives];
   return prives || c.contenus.length ? ["Aucun contenu à ouvrir", ...suitePrives] : ["Aucun contenu rattaché"];
 }
@@ -73,3 +73,6 @@ export function adresse(projet: string, c: Contenu): string {
     case "etude": return `/studio/analyse-economique?etude=${id}`;
   }
 }
+
+/** Étendue d'une couche signalée, en km ; `null` : emprise inconnue. */
+export const etendue = (km: number | null) => (km === null ? "emprise inconnue" : km < 1 ? "moins de 1 km" : `environ ${Math.round(km)} km`);

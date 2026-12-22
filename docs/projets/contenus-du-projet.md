@@ -1,0 +1,32 @@
+# Contenus du projet
+
+Page d'un projet, section « Contenus du projet » : ouvrir la Planche, la carte GeoData, le site de projet, la
+présentation et l'étude économique rattachés au projet, et en montrer une partie aux membres.
+
+## Règles
+
+- **Rattacher n'est pas montrer.** Un contenu rattaché reste privé. Les autres membres n'en lisent que le nombre, par genre.
+- **Détacher ne supprime rien.** Le contenu reste chez son auteur.
+- **La position ne sort jamais.** Une Planche montrée est une copie composée de ce qui est permis
+  (`copieSansPosition`) : ni Emplacement, ni point de base, ni terrain, parcelle, photos ou références. Si une position ne
+  sait pas être retirée, la lecture est refusée avec un motif qui ne répète pas la donnée. Une carte montrée n'est que
+  l'adresse de ses couches publiques, sans cadrage. Le site et l'étude ne sont jamais montrés.
+- **Une couche publique peut révéler un lieu.** Celle dont l'emprise fait moins de 25 km est nommée à l'auteur avant qu'il
+  accepte ; Fadi ne la retire pas de lui-même.
+- **« Ne plus montrer » et « Détacher »** valent dès la lecture suivante au serveur : une Planche ou une présentation
+  ouverte vérifie toutes les 20 s et au retour dans l'onglet. Rien n'est gardé dans le navigateur du membre.
+
+Code : `apps/api/src/routes/projet-contenus.ts`, `apps/api/src/lib/projet-contenus/`,
+`packages/sandbox-planche-model/src/copie-sans-position.ts`, `apps/web/src/modules/projet-contenus/`. Table
+`projets_contenus` (migration 0128) ; GeoData n'en sait rien. Recette : `apps/web/e2e/projet-contenus.mjs`.
+
+## Limites connues
+
+- Une carte déjà ouverte par un membre dans GeoData y reste : elle ne contient que des couches publiques. Seule sa
+  réouverture depuis le projet est refusée.
+- Une texture trop lourde pour être rangée dans la Planche s'affiche au membre dans la couleur unie de sa matière.
+- Une adresse postale écrite à la main dans un texte n'est pas reconnue : l'auteur en est averti avant de montrer.
+
+## À faire
+
+- Montrer aux membres une **publication figée** d'une étude Studio 06 (décision du 22 décembre 2026 : lot suivant).

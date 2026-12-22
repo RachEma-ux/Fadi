@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { NON_PERSISTED_QUERIES } from "../../lib/query-persister";
 import type { Contenu, ContenusDuProjet } from "./client";
-import { adresse, detail, resume } from "./textes";
+import { adresse, detail, etendue, resume } from "./textes";
 
-const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, montre: false, present: true, ...x });
+const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, montre: false, present: true, refus: null, ...x });
 const page = (contenus: Contenu[], prives: Partial<ContenusDuProjet["prives"]> = {}): ContenusDuProjet => ({ role: "lecteur", membres: 1, contenus, prives: { planche: 0, carte: 0, site: 0, presentation: 0, etude: 0, ...prives } });
 const texte = (x: ContenusDuProjet) => resume(x).join("");
 
@@ -12,6 +12,7 @@ describe("contenus du projet : textes et adresses", () => {
     const autre = { mien: false, montre: true, cible: null };
     expect(texte(page([c(autre), c({ ...autre, genre: "carte" })], { site: 1, etude: 2 }))).toBe("2 contenus à ouvrir : 1 Planche, 1 carte · 3 contenus privés");
     expect(texte(page([], { site: 1 }))).toBe("Aucun contenu à ouvrir · 1 contenu privé");
+    expect(texte(page([c({ ...autre, refus: { motif: "x", message: "y" } })]))).toBe("Aucun contenu à ouvrir");
     expect(texte(page([]))).toBe("Aucun contenu rattaché");
   });
 
@@ -28,6 +29,7 @@ describe("contenus du projet : textes et adresses", () => {
 
   it("dit ce qui n'est pas connu", () => {
     expect(detail({ genre: "site", nombre: 0 }, null)).toBe("altitude non évaluée");
+    expect(etendue(null)).toBe("emprise inconnue");
   });
 
   it("ne garde aucune lecture dans le navigateur", () => {

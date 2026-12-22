@@ -2,6 +2,7 @@
  * Contenus du projet : client de `/projects/:id/contenus`. Rien de ce qu'il lit n'est gardé dans le navigateur
  * (`NON_PERSISTED_QUERIES`) : un contenu qu'on ne montre plus ne doit pas y survivre.
  */
+import type { PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { apiRequest } from "../../lib/api";
 
 export const GENRES = ["planche", "carte", "site", "presentation", "etude"] as const;
@@ -20,6 +21,7 @@ export interface Contenu {
   readonly mien: boolean;
   readonly montre: boolean;
   readonly present: boolean;
+  readonly refus: { readonly motif: string; readonly message: string } | null;
 }
 export interface ContenusDuProjet {
   readonly role: string;
@@ -29,6 +31,11 @@ export interface ContenusDuProjet {
   readonly prives: Readonly<Record<Genre, number>>;
 }
 export interface Candidat { readonly cible: string; readonly nom: string; readonly date: string | null; readonly nombre: number | null }
+export interface ApercuMembre {
+  readonly empechement: { readonly code: string; readonly message: string } | null;
+  readonly situees: readonly { readonly titre: string; readonly km: number | null }[];
+  readonly privees: number;
+}
 
 const racine = (projet: string) => `/projects/${encodeURIComponent(projet)}/contenus`;
 const un = (projet: string, id: string) => `${racine(projet)}/${encodeURIComponent(id)}`;
@@ -37,3 +44,10 @@ export const lireContenus = (projet: string) => apiRequest<ContenusDuProjet>(rac
 export const lireCandidats = (projet: string, genre: GenreRattachable) => apiRequest<{ candidats: Candidat[] }>(`${racine(projet)}/candidats?genre=${genre}`).then((r) => r.candidats);
 export const rattacher = (projet: string, genre: Genre, cible: string) => apiRequest<void>(racine(projet), { method: "POST", body: JSON.stringify({ genre, cible }) });
 export const detacher = (projet: string, id: string) => apiRequest<void>(un(projet, id), { method: "DELETE" });
+export const lireApercu = (projet: string, id: string) => apiRequest<ApercuMembre>(`${un(projet, id)}/apercu`);
+export const montrer = (projet: string, id: string, oui: boolean) => apiRequest<void>(`${un(projet, id)}/montre`, { method: "PUT", body: JSON.stringify({ montre: oui }) });
+
+export const lireEtat = (projet: string, id: string) => apiRequest<void>(`${un(projet, id)}/etat`).then(() => true);
+export const lirePlancheMontree = (projet: string, id: string) => apiRequest<{ nom: string; version: number; modifieLe: string; modele: unknown }>(`${un(projet, id)}/planche`);
+export const lireCarteMontree = (projet: string, id: string) => apiRequest<{ nom: string; fragment: string }>(`${un(projet, id)}/carte`);
+export const lirePresentationMontree = (projet: string, id: string) => apiRequest<{ nom: string; creeLe: string; publication: PublicationPresentation }>(`${un(projet, id)}/presentation`);

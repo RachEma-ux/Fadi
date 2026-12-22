@@ -67,6 +67,14 @@ export async function listerLiens(projet: string): Promise<LienContenu[]> {
       WHERE c.projet_id = $1 ORDER BY c.rattache_le, c.id`, [projet]);
 }
 
+export async function lireLien(projet: string, id: string): Promise<LienContenu | null> {
+  const [l] = await requete<LienContenu & QueryResultRow>(
+    `SELECT c.id, c.auteur_id AS auteur, c.genre, c.cible, c.montre_le IS NOT NULL AS montre
+       FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id AND a.user_id = c.auteur_id
+      WHERE c.projet_id = $1 AND c.id = $2`, [projet, id]);
+  return l ?? null;
+}
+
 export async function rattacher(projet: string, auteur: string, genre: GenreRattachable, cible: string): Promise<void> {
   await pool.query(
     `INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, $4, $5)
@@ -75,6 +83,12 @@ export async function rattacher(projet: string, auteur: string, genre: GenreRatt
 
 export async function detacher(projet: string, auteur: string, id: string): Promise<boolean> {
   return ((await pool.query("DELETE FROM projets_contenus WHERE projet_id = $1 AND auteur_id = $2 AND id = $3", [projet, auteur, id])).rowCount ?? 0) > 0;
+}
+
+export async function montrer(projet: string, auteur: string, id: string, oui: boolean): Promise<boolean> {
+  return ((await pool.query(
+    `UPDATE projets_contenus SET montre_le = CASE WHEN $4 THEN coalesce(montre_le, now()) END
+      WHERE projet_id = $1 AND auteur_id = $2 AND id = $3`, [projet, auteur, id, oui])).rowCount ?? 0) > 0;
 }
 
 // ————————————————————————————————————————————————————————————— Site de projet et étude économique (liens existants)
@@ -108,4 +122,36 @@ export async function etudesDuProjet(projet: string): Promise<EtudeDuProjet[]> {
 export async function nombreDeMembres(projet: string): Promise<number> {
   const [l] = await requete<{ n: number }>("SELECT count(*)::int AS n FROM project_effective_access WHERE project_id = $1 AND role <> 'proprietaire'", [projet]);
   return l?.n ?? 0;
+}
+
+// ————————————————————————————————————————————————————————————— Contenus montrés
+
+export interface PlancheRangee { readonly nom: string; readonly version: number; readonly modifieLe: Date; readonly modele: unknown }
+export async function lirePlanche(auteur: string, cible: string): Promise<PlancheRangee | null> {
+  const [l] = await requete<PlancheRangee & QueryResultRow>(
+    `SELECT nom, version, modifie_le AS "modifieLe", modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [auteur, cible]);
+  return l ?? null;
+}
+
+export async function lireComposition(auteur: string, cible: string): Promise<{ nom: string; composition: unknown } | null> {
+  const [l] = await requete<{ nom: string; composition: unknown }>(
+    "SELECT nom, composition FROM geodata_cartes WHERE proprietaire_id = $1 AND id = $2 AND etat = 'active'", [auteur, cible]);
+  return l ?? null;
+}
+
+/** Couche publique : version publiée du catalogue commun, lisible de tout compte. Emprise en degrés, ou `null`. */
+export interface CouchePublique {
+  readonly id: string;
+  readonly version: string;
+  readonly titre: string;
+  readonly ouest: number | null;
+  readonly sud: number | null;
+  readonly est: number | null;
+  readonly nord: number | null;
+}
+export async function couchesPubliques(ids: readonly string[]): Promise<CouchePublique[]> {
+  return requete<CouchePublique & QueryResultRow>(
+    `SELECT c.id, c.version_id AS version, c.titre, ST_XMin(c.emprise) AS ouest, ST_YMin(c.emprise) AS sud, ST_XMax(c.emprise) AS est, ST_YMax(c.emprise) AS nord
+       FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id
+      WHERE c.id = ANY($1) AND v.espace_id IS NULL AND v.etat = 'publiee' AND v.droits->>'consultation' = 'autorise'`, [ids]);
 }

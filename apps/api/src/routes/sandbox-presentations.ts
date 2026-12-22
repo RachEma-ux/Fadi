@@ -104,6 +104,31 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
   res.json({ presentation: presentation(r.rows[0]) });
 });
 
+interface LigneCopie { nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }
+const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: PublicationPresentation } => ({
+  nom: l.nom,
+  creeLe: l.cree_le.toISOString(),
+  publication: {
+    format: FORMAT_PUBLICATION,
+    nom: l.nom,
+    scenes: { complete: l.scene_complete.toString("base64"), allegee: l.scene_allegee.toString("base64") },
+    ambiance: l.reglages.ambiance,
+    sons: l.reglages.sons,
+    soleil: l.reglages.soleil,
+  },
+});
+
+/** Copie encore active d'un compte, lue pour les membres du projet auxquels il la montre ; `null` si elle ne l'est plus. */
+export async function lirePublicationMontree(auteur: string, jeton: string) {
+  const r = await pool.query<LigneCopie>(
+    `SELECT nom, cree_le, scene_complete, scene_allegee, reglages FROM sandbox_presentations
+      WHERE jeton = $1 AND proprietaire_id = $2 AND revoque_le IS NULL
+        AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)`,
+    [jeton, auteur],
+  );
+  return r.rows[0] ? copieLue(r.rows[0]) : null;
+}
+
 /** Lecture par le lien : compte connecté, puis propriétaire ou membre d'une organisation du propriétaire. */
 export const presentationLectureRouter = Router();
 presentationLectureRouter.use(prive);
@@ -112,7 +137,7 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   const jeton = String(req.params["jeton"]);
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Présentation indisponible." });
   if (!JETON.test(jeton)) return indisponible();
-  const r = await pool.query<{ nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }>(
+  const r = await pool.query<LigneCopie>(
     `SELECT s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages FROM sandbox_presentations s
       WHERE s.jeton = $1 AND ${ACTIVE}
         AND (s.proprietaire_id = $2 OR EXISTS (
@@ -123,13 +148,5 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   const l = r.rows[0];
   if (!l) return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
-  const publication: PublicationPresentation = {
-    format: FORMAT_PUBLICATION,
-    nom: l.nom,
-    scenes: { complete: l.scene_complete.toString("base64"), allegee: l.scene_allegee.toString("base64") },
-    ambiance: l.reglages.ambiance,
-    sons: l.reglages.sons,
-    soleil: l.reglages.soleil,
-  };
-  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), publication });
+  res.json(copieLue(l));
 });
