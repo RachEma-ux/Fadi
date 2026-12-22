@@ -40,7 +40,12 @@ export function SoleilSite({ selectionContexte, exposition }: { selectionContext
 
   return (
     <article className="as-soleil" aria-label={M.emplacement}>
-      <h3>{M.emplacement}</h3>
+      {/* Règle du 22.12.2026 : la carte est une section pliée par défaut ; un site illisible l'ouvre. */}
+      <SectionPliee titre={M.emplacement} entier data-analyser-section="emplacement"
+        ouvrirSi={!!site && (lecture.etat === "erreur" || lecture.etat === "revision")}
+        resume={!site ? M.saisieLibre : lecture.etat === "chargement" ? M.chargement : lecture.etat === "erreur" ? M.siteIndisponible
+          : lecture.etat === "revision" ? M.revisionModifiee : lecture.valeur.position
+            ? <><span translate="no">{lecture.valeur.fiche.nom}</span></> : M.positionNonEvaluee}>
       {!site && <><p>{M.saisieLibre}</p><ParametresSoleil exposition={exposition} /></>}
       {site && lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
       {site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
@@ -48,6 +53,7 @@ export function SoleilSite({ selectionContexte, exposition }: { selectionContext
       {site && lecture.etat === "prete" && (lecture.valeur.position
         ? <ParametresSoleil key={site.id + ":" + site.revision} site={lecture.valeur} exposition={exposition} />
         : <p role="status">{M.positionNonEvaluee}</p>)}
+      </SectionPliee>
     </article>
   );
 }
@@ -126,8 +132,10 @@ function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exp
     definirMinute(minuteCurseur(proche.utc, fuseau.trim()));
   }
   const position = heure?.position ?? null;
+  // Consigne du 22.12.2026 : le site par son nom, jamais par son identifiant.
+  const coordonnees = `${degres(latitude)} ; ${degres(longitude)}${nord === null ? " · " + M.nordAbsent : ""}`;
   const resumeEmplacement = !lieuValide ? M.nonEvalue
-    : `${site ? `${site.id} / ${site.revision} · ` : ""}${degres(latitude)} ; ${degres(longitude)}${nord === null ? " · " + M.nordAbsent : ""}`;
+    : site ? <><span translate="no">{site.fiche.nom}</span> · {coordonnees}</> : coordonnees;
   const resumeDate = `${date} · ${texteMinute(minute)} · ${fuseauSaisi ? fuseau.trim() : M.fuseauNonEvalueCourt}`;
   const motifNonEvalue = !lieuValide ? M.controlesNonEvalues : !fuseauSaisi ? M.fuseauNonEvalue : M.instantNonEvalue;
   const resumeCourse = position ? `${M.hauteurCourte} ${degres(position.hauteur)}° · ${M.azimutCourt} ${degres(position.azimut)}°` : M.nonEvalue;
