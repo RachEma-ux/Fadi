@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   bilanFluides, conduitsNonEvalues, controleFluides, entreeSandbox, fluidesDuModele, nomObjet, nomPortFluide, positionBout, rangsFluides, traceConduit,
-  type Fluides, type Modele, type PointFluide, type ReseauFluide, type SectionFluide,
+  type BoutFluide, type Fluides, type Modele, type PointFluide, type ReseauFluide, type SectionFluide,
 } from "@parcours/sandbox-planche-model";
-import { LANGUE_INTERFACE, t } from "../messages";
+import { NOMBRES } from "../../../lib/i18n";
+import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionPliable } from "./section-pliable";
 
-const nombre = (n: number) => n.toLocaleString(LANGUE_INTERFACE, { maximumSignificantDigits: 15 });
-function section(s: SectionFluide) {
+const nombre = (n: number) => n.toLocaleString(NOMBRES, { maximumSignificantDigits: 15 });
+export function section(s: SectionFluide) {
   if (s.forme === "tuyau" && s.diametre !== null) return t("planche.fluides.controle.diametre") + " " + nombre(s.diametre) + " mm";
   if (s.forme === "gaine" && s.largeur !== null && s.hauteur !== null)
     return t("planche.fluides.controle.gaine", { largeur: nombre(s.largeur), hauteur: nombre(s.hauteur) });
   return t("planche.fluides.sansSection");
 }
 
+export function nomBout(f: Fluides, rangs: ReturnType<typeof rangsFluides>, b: BoutFluide) {
+  return "port" in b
+    ? t("planche.fluides.nom.equipement", { n: String(rangs.equipements.get(b.equipement) ?? ""), port: nomPortFluide(f, b.equipement, b.port) })
+    : t("planche.fluides.nom.raccord", { n: String(rangs.raccords.get(b.piquage) ?? "") });
+}
+
 function longueur(m: number | null) {
-  return m === null ? t("planche.fluides.sansPente") : m.toLocaleString(LANGUE_INTERFACE, { maximumFractionDigits: 3 }) + " m";
+  return m === null ? t("planche.fluides.sansPente") : m.toLocaleString(NOMBRES, { maximumFractionDigits: 3 }) + " m";
 }
 
 const resumeReseau = (n: number, total: number | null) =>
@@ -29,6 +36,9 @@ function NomReseau({ r }: { r: ReseauFluide }) {
 const LIBELLES = {
   "port-libre": "planche.fluides.controle.libre",
   "sections-differentes": "planche.fluides.controle.ecart",
+  "altitudes-differentes": "planche.fluides.controle.altitudes",
+  "altitude-inconnue": "planche.fluides.controle.altitudeAbsente",
+  "raccord-incomplet": "planche.fluides.controle.incomplet",
   "section-inconnue": "planche.fluides.controle.absente",
   "pente-inconnue": "planche.fluides.controle.penteAbsente",
   "contre-pente": "planche.fluides.controle.pente",
@@ -40,7 +50,7 @@ const LIBELLES = {
 } as const;
 type ConstatControle = ReturnType<typeof controleFluides>[number];
 /** Écarts constatés, signalés section pliée ; un contrôle qui n'a pas pu se faire n'est pas un écart. */
-const ECARTS: ReadonlySet<ConstatControle["genre"]> = new Set(["sections-differentes", "contre-pente", "traversee"]);
+const ECARTS: ReadonlySet<ConstatControle["genre"]> = new Set(["sections-differentes", "altitudes-differentes", "raccord-incomplet", "contre-pente", "traversee"]);
 
 function Constat({ c, modele, f, rangs, cadrer }: {
   c: ConstatControle; modele: Modele; f: Fluides; rangs: ReturnType<typeof rangsFluides>; cadrer: (points: readonly Point[]) => void;
@@ -52,9 +62,17 @@ function Constat({ c, modele, f, rangs, cadrer }: {
     const b = c.bout;
     const p = positionBout(f, b);
     if (p) points = [p];
-    titre = "port" in b
-      ? t("planche.fluides.nom.equipement", { n: String(rangs.equipements.get(b.equipement) ?? ""), port: nomPortFluide(f, b.equipement, b.port) })
-      : t("planche.fluides.nom.raccord", { n: String(rangs.raccords.get(b.piquage) ?? "") });
+    titre = nomBout(f, rangs, b);
+    if (c.genre === "section-inconnue") {
+      if (p && "section" in p && !p.section) details.push(t("planche.fluides.controle.sectionPort"));
+      if (c.sections.some(s => Object.values(s).includes(null))) details.push(t("planche.fluides.sansSection"));
+    }
+    if ("altitudes" in c) details.push(...c.altitudes.map(a => t("planche.fluides.controle.cote", {
+      nom: a.conduit === null ? t("planche.fluides.controle.port") : t("planche.fluides.nom.conduit", { n: String(rangs.conduits.get(a.conduit) ?? "") }),
+      valeur: a.z === null ? t("planche.fluides.controle.coteInconnue") : longueur(a.z),
+    })));
+    if (c.genre === "raccord-incomplet") details.push(t(c.conduits === 0 ? "planche.fluides.controle.incomplet0"
+      : c.conduits === 1 ? "planche.fluides.controle.incomplet1" : "planche.fluides.controle.incomplet2"));
     if (c.genre === "sections-differentes") details.push(...new Set(c.sections.map(section)));
   } else if ("conduit" in c) {
     const conduit = f.conduits.find(x => x.id === c.conduit)!;
@@ -66,8 +84,10 @@ function Constat({ c, modele, f, rangs, cadrer }: {
       const nom = nomObjet(modele, c.porteur);
       details.push(nom ? <span translate="no">{nom}</span> : t("planche.fluides.nom.porteur"));
     }
-    if (c.genre === "contre-pente" && conduit.pente !== null) details.push("+" + nombre(conduit.pente) + " %");
-  } else details.push(t("planche.fluides.controle.traversee"));
+    if (c.genre === "contre-pente" && conduit.pente !== null) details.push(t("planche.fluides.controle.monte", {
+      depart: nomBout(f, rangs, conduit.depart), arrivee: nomBout(f, rangs, conduit.arrivee), pente: nombre(conduit.pente),
+    }));
+  } else details.push(t(c.genre === "coordination-absente" ? "planche.fluides.controle.sansTraversee" : "planche.fluides.controle.traverseesPartielles"));
   return <article data-constat={c.genre}>
     <div>{titre && <strong>{titre}</strong>}
       {points.length > 0 && <button type="button" onClick={() => cadrer(points)}>

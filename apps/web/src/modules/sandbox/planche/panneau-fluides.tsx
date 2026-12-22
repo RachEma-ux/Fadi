@@ -1,9 +1,13 @@
-import { useState } from "react";
-import { bilanFluides, nomPortFluide, rangsFluides, entreeOutil, ID_CONDUIT, type apercuConduit, type EtatConduit, type Fluides, type ReseauFluide } from "@parcours/sandbox-planche-model";
+import { useState, type ReactNode } from "react";
+import { bilanFluides, nomPortFluide, positionBout, rangsFluides, traceConduit, entreeOutil, ID_CONDUIT, type apercuConduit, type EtatConduit, type Fluides, type PointFluide, type ReseauFluide } from "@parcours/sandbox-planche-model";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
-import { t, LANGUE_INTERFACE } from "../messages";
+import { NOMBRES } from "../../../lib/i18n";
+import { t } from "../messages";
+import { nomBout, section as libelleSection } from "./controle-fluides";
+import { SectionPliable } from "./section-pliable";
 import "./panneau-fluides.css";
 
+type SorteFluide = "conduit" | "equipement" | "raccord";
 interface Props {
   f: Fluides;
   e: EtatConduit | null;
@@ -13,9 +17,55 @@ interface Props {
   activer: () => void;
   creer: (r: Omit<ReseauFluide,"id">) => string | null;
   supprimer: (id:string) => void;
+  retirer: (sorte:SorteFluide, id:string, nom:string) => void;
+  cadrer: (points:readonly PointFluide[]) => void;
 }
-const format = (v:number) => v.toLocaleString(LANGUE_INTERFACE,{maximumFractionDigits:4})+" m";
-export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprimer}:Props) {
+const format = (v:number) => v.toLocaleString(NOMBRES,{maximumFractionDigits:4})+" m";
+const RE_COULEUR = /^#[0-9a-f]{6}$/i;
+
+/** Éléments posés et leur suppression. Un équipement ou un raccord encore relié ne se retire pas : le motif est écrit. */
+function ElementsPoses({f,lecture,retirer,cadrer}:Pick<Props,"f"|"lecture"|"retirer"|"cadrer">) {
+  const rangs=rangsFluides(f);
+  const relie=(id:string)=>f.conduits.some(c=>[c.depart,c.arrivee].some(b=>("port" in b?b.equipement:b.piquage)===id));
+  const ligne=(sorte:SorteFluide,id:string,nom:string,points:readonly PointFluide[],detail:ReactNode,bloque=false)=><article key={id} data-fluide-pose={sorte}>
+    <strong>{nom}</strong>
+    {detail}
+    {bloque&&<p>{t("planche.fluides.retirer.relie")}</p>}
+    <div>
+      <button type="button" onClick={()=>cadrer(points)}><Pictogramme picto={{source:"tabler",nom:"focus-2",teinte:"camera"}}/>{t("planche.fluides.controle.voir")}</button>
+      <button type="button" disabled={lecture||bloque} aria-label={t("planche.fluides.retirer.nom",{nom})} onClick={()=>retirer(sorte,id,nom)}><IconeSandbox nom="menuSupprimer"/>{t("planche.fluides.supprimer")}</button>
+    </div>
+  </article>;
+  const parNumero=(m:ReadonlyMap<string,number>)=>[...m].sort((a,b)=>a[1]-b[1]);
+  return <>
+    {f.conduits.length>0&&<SectionPliable nom="fluides-conduits" titre={t("planche.fluides.poses.conduits")} resume={String(f.conduits.length)}>
+      {parNumero(rangs.conduits).map(([id,n])=>{
+        const c=f.conduits.find(x=>x.id===id)!;
+        return ligne("conduit",id,t("planche.fluides.nom.conduit",{n:String(n)}),traceConduit(f,c).chemin,<>
+          <p translate="no">{f.reseaux.find(x=>x.id===c.reseau)?.nom}</p>
+          <p>{t("planche.fluides.poses.trajet",{depart:nomBout(f,rangs,c.depart),arrivee:nomBout(f,rangs,c.arrivee)})}</p>
+          <p>{libelleSection(c.section)}</p>
+        </>);
+      })}
+    </SectionPliable>}
+    {f.equipements.length>0&&<SectionPliable nom="fluides-equipements" titre={t("planche.fluides.poses.equipements")} resume={String(f.equipements.length)}>
+      {parNumero(rangs.equipements).map(([id,n])=>{
+        const eq=f.equipements.find(x=>x.id===id)!;
+        return ligne("equipement",id,t("planche.fluides.nom.equipementSeul",{n:String(n)}),eq.ports,
+          <p>{t("planche.fluides.poses.ports",{ports:eq.ports.map(p=>nomPortFluide(f,id,p.id)).join(", ")})}</p>,relie(id));
+      })}
+    </SectionPliable>}
+    {f.piquages.length>0&&<SectionPliable nom="fluides-raccords" titre={t("planche.fluides.poses.raccords")} resume={String(f.piquages.length)}>
+      {parNumero(rangs.raccords).map(([id,n])=>{
+        const p=positionBout(f,{piquage:id});
+        return ligne("raccord",id,t("planche.fluides.nom.raccord",{n:String(n)}),p?[p]:[],null,relie(id));
+      })}
+    </SectionPliable>}
+  </>;
+}
+
+export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprimer,retirer,cadrer}:Props) {
+  const [teinte,setTeinte]=useState("");
   const [creation,ouvrir]=useState(false);
   const [erreur,signaler]=useState(false);
   const r=f.reseaux.find(x=>x.id===e?.reseau);
@@ -50,7 +100,7 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
         <p>{t("planche.fluides.conduits")} {conduits.length} / {t("planche.fluides.longueur")} {total===null?t("planche.fluides.sansPente"):format(total)}</p>
       </article>}
       {!creation?<div>
-        <button type="button" disabled={lecture} onClick={()=>{ouvrir(true);signaler(false);}}><IconeSandbox nom="couleurAjouter"/>{t("planche.fluides.creer")}</button>
+        <button type="button" disabled={lecture} onClick={()=>{ouvrir(true);signaler(false);setTeinte("");}}><IconeSandbox nom="couleurAjouter"/>{t("planche.fluides.creer")}</button>
         {r && <button type="button" disabled={lecture||!!conduits.length} onClick={()=>supprimer(r.id)}><IconeSandbox nom="menuSupprimer"/>{t("planche.fluides.supprimer")}</button>}
       </div>:<form onSubmit={ev=>{
         ev.preventDefault();
@@ -58,11 +108,15 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
         const data=new FormData(ev.currentTarget);
         const lire=(k:string)=>String(data.get(k)??"").trim();
         const nom=lire("nom"),nature=lire("nature"),couleur=lire("couleur"),sens=lire("ecoulement");
-        const id=nom&&nature&&/^#[0-9a-f]{6}$/i.test(couleur)&&sens&&creer({nom,nature,couleur,ecoulement:sens==="oui"});
+        const id=nom&&nature&&RE_COULEUR.test(couleur)&&sens&&creer({nom,nature,couleur,ecoulement:sens==="oui"});
         if(!id){signaler(true);return;}
         ouvrir(false);configurer("reseau",id);
       }}>
-        {(["nom","nature","couleur"] as const).map(n=><label key={n}>{t(`planche.fluides.${n}`)}<input name={n} required/></label>)}
+        {(["nom","nature"] as const).map(n=><label key={n}>{t(`planche.fluides.${n}`)}<input name={n} required/></label>)}
+        <div className="fadi-fluides-couleur">
+          <label>{t("planche.fluides.couleur")}<input name="couleur" required value={teinte} onChange={ev=>setTeinte(ev.target.value)}/></label>
+          <input type="color" aria-label={t("planche.fluides.couleurChoisir")} value={RE_COULEUR.test(teinte)?teinte.toLowerCase():"#000000"} onChange={ev=>setTeinte(ev.target.value)}/>
+        </div>
         <label>{t("planche.fluides.ecoulement")}<select required name="ecoulement"><option value="">{t("planche.fluides.choisir")}</option><option value="oui">{t("planche.fluides.oui")}</option><option value="non">{t("planche.fluides.non")}</option></select></label>
         {erreur&&<p role="alert">{t("planche.fluides.invalide")}</p>}
         <button disabled={lecture}><IconeSandbox nom="coche"/>{t("planche.fluides.creer")}</button>
@@ -73,7 +127,8 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
       <div><label>{t("planche.fluides.depart")}<output>{bout(e.depart)}</output></label><label>{t("planche.fluides.arrivee")}<output>{bout(e.arrivee)}</output></label></div>
       <div><label>{t("planche.fluides.forme")}<select disabled={lecture} value={e.forme} onChange={ev=>configurer("forme",ev.target.value)}><option value="tuyau">{t("planche.fluides.tuyau")}</option><option value="gaine">{t("planche.fluides.gaine")}</option></select></label>
       <label>{t(e.forme==="tuyau"?"planche.fluides.diametre":"planche.fluides.section")}<input name="section" disabled={lecture} value={e.section} onChange={ev=>configurer("section",ev.target.value)}/></label></div>
-      <div>{(["altitude","pente"] as const).map(k=><label key={k}>{t(`planche.fluides.${k}`)}<input disabled={lecture} name={k} value={e[k]} onChange={ev=>configurer(k,ev.target.value)}/></label>)}</div>
+      <div>{(["altitude","pente"] as const).map(k=><label key={k}>{t(`planche.fluides.${k}`)}<input disabled={lecture} name={k} value={e[k]} aria-describedby={k==="pente"?"fadi-fluides-pente":undefined} onChange={ev=>configurer(k,ev.target.value)}/></label>)}</div>
+      <p id="fadi-fluides-pente">{t("planche.fluides.penteSens")}</p>
       {(e.erreur||typeof ap==="string")&&<p role="alert">{e.erreur??(typeof ap==="string"?ap:null)}</p>}
       {vue&&<article>
         <strong>{t("planche.fluides.coupe")}</strong>
@@ -90,5 +145,6 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
       <div><button type="button" onClick={()=>configurer("annuler","")}><IconeSandbox nom="fermer"/>{t("planche.fluides.annuler")}</button>
       <button className="button-primary" type="button" disabled={lecture||!vue||creation} onClick={()=>configurer("valider","")}><IconeSandbox nom="coche"/>{t("planche.fluides.valider")}</button></div>
     </>}
+    {!e?.element&&<ElementsPoses f={f} lecture={lecture} retirer={retirer} cadrer={cadrer}/>}
   </section>;
 }

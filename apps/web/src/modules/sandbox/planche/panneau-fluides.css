@@ -12,3 +12,7 @@
 .fadi-fluides article > svg { width:100%; display:block; }
 .fadi-fluides i { display:inline-block; width:.8rem; height:.8rem; border-radius:2px; }
 .fadi-fluides p { margin:.25rem 0; }
+.fadi-fluides .fadi-fluides-couleur { display:flex; gap:.5rem; align-items:end; }
+.fadi-fluides .fadi-fluides-couleur input[type="color"] { flex:none; width:2.75rem; height:2.75rem; padding:.2rem; }
+/* Sur le bouton foncé, l'icône prend la couleur du texte : la teinte de sa famille y serait presque invisible. */
+.sandbox-planche .planche-reseaux-boutons button.primaire .sandbox-picto[data-teinte] { color:inherit; }

@@ -23,9 +23,14 @@ export interface PortFluide extends PointFluide {
   readonly section: SectionFluide | null;
 }
 
-export interface EquipementFluide {
-  readonly niveau?: string;
+/** Numéro d'usage (« Conduit 3 »), écrit à la première commande et jamais réattribué. Absent des dessins antérieurs. */
+interface ElementNumerote {
   readonly id: string;
+  readonly numero?: number;
+}
+
+export interface EquipementFluide extends ElementNumerote {
+  readonly niveau?: string;
   readonly origine:
     | { readonly genre: "equipement"; readonly element: string; readonly version: number; readonly source: string }
     | { readonly genre: "composant"; readonly instance: string };
@@ -38,9 +43,8 @@ export type BoutFluide =
   | { readonly equipement: string; readonly port: string }
   | { readonly piquage: string };
 
-export interface ConduitFluide {
+export interface ConduitFluide extends ElementNumerote {
   readonly balise?: string;
-  readonly id: string;
   readonly reseau: string;
   readonly depart: BoutFluide;
   readonly arrivee: BoutFluide;
@@ -51,8 +55,7 @@ export interface ConduitFluide {
   readonly pente: number | null;
 }
 
-export interface PiquageFluide extends PointFluide {
-  readonly id: string;
+export interface PiquageFluide extends PointFluide, ElementNumerote {
   /** Ancrages du segment initial, indépendants de sa subdivision en tronçons. */
   readonly suivi?: { readonly a: BoutFluide | PointFluide; readonly b: BoutFluide | PointFluide; readonly fraction: number };
 }
@@ -62,11 +65,14 @@ export interface Fluides {
   readonly equipements: readonly EquipementFluide[];
   readonly piquages: readonly PiquageFluide[];
   readonly conduits: readonly ConduitFluide[];
+  /** Plus grand numéro donné par sorte, gardé après une suppression pour ne jamais le redonner. */
+  readonly derniersNumeros?: { readonly equipements: number; readonly conduits: number; readonly piquages: number };
 }
 
 export type ConstatFluide =
   | { readonly genre: "port-libre"; readonly equipement: string; readonly port: string }
   | { readonly genre: "sections-differentes"; readonly bout: BoutFluide }
+  | { readonly genre: "raccord-incomplet"; readonly bout: { readonly piquage: string }; readonly conduits: number }
   | { readonly genre: "contre-pente"; readonly conduit: string }
   | { readonly genre: "traversee"; readonly conduit: string; readonly porteur: string };
 
@@ -146,6 +152,13 @@ function calculerBilan(f: Fluides, traversees: readonly { conduit: string; porte
   ids(f.equipements);
   ids(f.piquages);
   const conduits = ids(f.conduits);
+  for (const sorte of SORTES) {
+    const elements: readonly ElementNumerote[] = f[sorte];
+    const numeros = elements.flatMap(e => e.numero === undefined ? [] : [e.numero]);
+    const dernier = f.derniersNumeros?.[sorte] ?? 0;
+    valide(new Set(numeros).size === numeros.length && numeros.every(n => Number.isSafeInteger(n) && n > 0));
+    valide(Number.isSafeInteger(dernier) && dernier >= 0);
+  }
   for (const r of f.reseaux) valide(r.nom.trim() && r.nature.trim() && r.couleur.trim() && typeof r.ecoulement === "boolean");
   const noeuds = new Map<string, { bout: BoutFluide; point: PointFluide; sections: SectionFluide[]; liaisons: string[] }>();
   for (const e of f.equipements) {
@@ -195,17 +208,24 @@ function calculerBilan(f: Fluides, traversees: readonly { conduit: string; porte
     lignes.set(cle, { reseau: r.id, section: c.section, nombre: (precedent?.nombre ?? 0) + 1, longueur, coudes: (precedent?.coudes ?? 0) + axe.coudes });
   }
   const tes = new Map<string, number>();
+  const incomplets: { reseau: string | null; piquage: string }[] = [];
   for (const { bout, point, sections, liaisons } of noeuds.values()) {
     valide(Number.isFinite(point.x) && Number.isFinite(point.y));
     if ("port" in bout) {
       if (!liaisons.length) constats.push({ genre: "port-libre", ...bout });
     } else {
       const reseau = liaisons[0];
-      valide(reseau && liaisons.length === 3 && liaisons.every(id => id === reseau));
-      const ids = piquages.get(reseau) ?? [];
-      ids.push(bout.piquage);
-      piquages.set(reseau, ids);
-      tes.set(reseau, (tes.get(reseau) ?? 0) + 1);
+      valide(liaisons.length <= 3 && liaisons.every(id => id === reseau));
+      // Un conduit supprimé laisse son raccord en place : il est signalé, jamais retiré ni compté comme té.
+      if (!reseau || liaisons.length < 3) {
+        constats.push({ genre: "raccord-incomplet", bout, conduits: liaisons.length });
+        incomplets.push({ reseau: reseau ?? null, piquage: bout.piquage });
+      } else {
+        const ids = piquages.get(reseau) ?? [];
+        ids.push(bout.piquage);
+        piquages.set(reseau, ids);
+        tes.set(reseau, (tes.get(reseau) ?? 0) + 1);
+      }
     }
     const connues = new Set(sections.map(s => {
       const cle = cleSection(s);
@@ -217,21 +237,60 @@ function calculerBilan(f: Fluides, traversees: readonly { conduit: string; porte
     valide(conduits.has(t.conduit) && t.porteur.trim());
     constats.push({ genre: "traversee", conduit: t.conduit, porteur: t.porteur });
   }
-  return { reperes, piquages, lignes: [...lignes.values()], tes, constats, coordinationEvaluee: traversees !== null };
+  return { reperes, piquages, incomplets, lignes: [...lignes.values()], tes, constats, coordinationEvaluee: traversees !== null };
 }
 
-/** Rangs d'usage (« Équipement 1 », « Conduit 3 », « Raccord 2 ») : ordre de création, lu dans le numéro de l'identifiant,
- * donc le même à chaque affichage et dans le CSV. Couper un conduit donne un rang neuf au tronçon aval seulement. */
+const SORTES = ["equipements", "conduits", "piquages"] as const;
+
+/** Numéros d'usage (« Équipement 1 », « Conduit 3 », « Raccord 2 ») : celui gardé par l'élément. Un dessin antérieur, sans
+ * numéro écrit, suit l'ordre de création lu dans l'identifiant, à la suite du plus grand numéro déjà donné. Couper un
+ * conduit donne un numéro neuf au tronçon aval seulement. */
 export function rangsFluides(f: Fluides) {
-  const numero = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
-  const rangs = (elements: readonly { readonly id: string }[]) => {
-    const tries = elements.map(e => e.id).sort((a, b) => {
-      const na = numero(a), nb = numero(b);
+  const creation = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
+  const rangs = (sorte: (typeof SORTES)[number]) => {
+    const elements: readonly ElementNumerote[] = f[sorte];
+    const numeros = new Map(elements.flatMap(e => e.numero === undefined ? [] : [[e.id, e.numero] as const]));
+    let dernier = Math.max(f.derniersNumeros?.[sorte] ?? 0, ...numeros.values());
+    const neufs = elements.filter(e => e.numero === undefined).map(e => e.id).sort((a, b) => {
+      const na = creation(a), nb = creation(b);
       return na === nb ? (a < b ? -1 : a > b ? 1 : 0) : na - nb;
     });
-    return new Map(tries.map((id, i) => [id, i + 1]));
+    for (const id of neufs) numeros.set(id, ++dernier);
+    return numeros;
   };
-  return { equipements: rangs(f.equipements), conduits: rangs(f.conduits), raccords: rangs(f.piquages) };
+  return { equipements: rangs("equipements"), conduits: rangs("conduits"), raccords: rangs("piquages") };
+}
+
+/** Écrit les numéros d'usage dans le dessin, pour qu'une suppression ne renomme rien et ne libère aucun numéro. */
+export function numeroterFluides(f: Fluides): Fluides {
+  const { equipements, conduits, raccords } = rangsFluides(f);
+  const poser = <T extends ElementNumerote>(elements: readonly T[], rangs: ReadonlyMap<string, number>) =>
+    elements.map(e => e.numero === undefined ? { ...e, numero: rangs.get(e.id)! } : e);
+  const dernier = (sorte: (typeof SORTES)[number], rangs: ReadonlyMap<string, number>) =>
+    Math.max(f.derniersNumeros?.[sorte] ?? 0, ...rangs.values());
+  return {
+    ...f,
+    equipements: poser(f.equipements, equipements), conduits: poser(f.conduits, conduits), piquages: poser(f.piquages, raccords),
+    derniersNumeros: { equipements: dernier("equipements", equipements), conduits: dernier("conduits", conduits), piquages: dernier("piquages", raccords) },
+  };
+}
+
+/** Retire un nœud sans conduit (équipement ou raccord). Les raccords qui suivaient sa position gardent un point fixe. */
+export function retirerNoeud(f: Fluides, id: string): Fluides | null {
+  const vise = (b: BoutFluide) => ("port" in b ? b.equipement : b.piquage) === id;
+  if (![...f.equipements, ...f.piquages].some(e => e.id === id) || f.conduits.some(c => vise(c.depart) || vise(c.arrivee))) return null;
+  const fixer = (b: BoutFluide | PointFluide): BoutFluide | PointFluide => {
+    if ("x" in b || !vise(b)) return b;
+    const p = "port" in b ? f.equipements.find(e => e.id === id)?.ports.find(p => p.id === b.port) : f.piquages.find(p => p.id === id);
+    valide(p);
+    return { x: p.x, y: p.y };
+  };
+  return {
+    ...f,
+    equipements: f.equipements.filter(e => e.id !== id),
+    piquages: f.piquages.filter(p => p.id !== id)
+      .map(p => p.suivi ? { ...p, suivi: { ...p.suivi, a: fixer(p.suivi.a), b: fixer(p.suivi.b) } } : p),
+  };
 }
 
 /** Repère d'un port tel qu'il s'affiche : une lettre seule en capitale, sauf si elle se confondrait avec un autre port. */
@@ -243,7 +302,7 @@ export function nomPortFluide(f: Fluides, equipement: string, port: string): str
 
 /** Lignes de la section Fluides dans le CSV à sept colonnes de la nomenclature F21.3. */
 export function lignesCsvFluides(f: Fluides): string[] {
-  const { lignes, tes, reperes, piquages } = calculerBilan(f, null);
+  const { lignes, tes, reperes, piquages, incomplets } = calculerBilan(f, null);
   const rangs = rangsFluides(f);
   // Deux réseaux homonymes se distinguent par leur rang de création, jamais par un identifiant technique.
   const noms = new Map(f.reseaux.map(r => {
@@ -265,6 +324,9 @@ export function lignesCsvFluides(f: Fluides): string[] {
   }
   for (const [id, nombre] of tes) {
     resultat.push([texte("Fluides"), texte(noms.get(id)!), texte("Té"), texte(piquages.get(id)!.map(p => "Raccord " + rangs.raccords.get(p)).join(", ")), nombre, "", texte("piquage")].join(";"));
+  }
+  for (const { reseau, piquage } of incomplets) {
+    resultat.push([texte("Fluides"), texte(reseau === null ? "sans réseau" : noms.get(reseau)!), texte("Raccord incomplet"), texte("Raccord " + rangs.raccords.get(piquage)), 1, "", texte("piquage")].join(";"));
   }
   return resultat;
 }
@@ -297,7 +359,8 @@ export function piquerConduit(
   const amont = axeFluide([...chemin.slice(0, segment + 1), p], coteDepart(f, c), c.pente);
   const jonction = { piquage: idPiquage };
   const avant = { ...c, arrivee: jonction, coins: c.coins.slice(0, segment) };
-  const apres = { ...c, id: idSuite, depart: jonction, coins: c.coins.slice(segment), altitude: amont.chemin.at(-1)!.z };
+  const { numero: _numero, ...sansNumero } = c;
+  const apres = { ...sansNumero, id: idSuite, depart: jonction, coins: c.coins.slice(segment), altitude: amont.chemin.at(-1)!.z };
   const ajout = versTe
     ? { ...branche, reseau: c.reseau, depart: branche.arrivee, arrivee: jonction }
     : { ...branche, reseau: c.reseau, depart: jonction };

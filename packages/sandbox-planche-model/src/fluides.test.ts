@@ -154,3 +154,93 @@ it("numérote dans l'ordre de création, quel que soit le rangement, et garde un
   expect([...rangsFluides(f).conduits]).toEqual([["fluide3", 1], ["fluide9", 2], ["fluide12", 3]]);
   expect(["a", "b", "B", "eau"].map(p => nomPortFluide(f, "A", p))).toEqual(["A", "b", "B", "eau"]);
 });
+
+describe("suppression et numéros gardés", () => {
+  const reussir = (r: ReturnType<typeof appliquerCommandeFluide>) => {
+    if (!r.ok) throw new Error("commande refusée");
+    return r;
+  };
+  const fluides = (m: ReturnType<typeof modeleVide>) => m.annotations!.fluides!;
+  const poser = () => {
+    const r = reussir(appliquerCommandeFluide(modeleVide(), { action: "reseau", valeur: { nom: "R", nature: "Essai", couleur: "#123456", ecoulement: true } }));
+    const e = reussir(appliquerCommandeFluide(r.modele, { action: "equipement", valeur: {
+      origine: { genre: "equipement", element: "fixture", version: 1, source: "Essai" }, ports: modele.equipements[0]!.ports } }));
+    const p = (port: string) => ({ equipement: e.id, port });
+    const c = reussir(appliquerCommandeFluide(e.modele, { action: "conduit", valeur: { reseau: r.id, section, depart: p("a"), arrivee: p("b"), coins: [], altitude: 0, pente: 0 } }));
+    const t = reussir(appliquerCommandeFluide(c.modele, { action: "vers-te", cible: c.id, segment: 0, fraction: 0.5,
+      valeur: { reseau: r.id, section, depart: p("c"), coins: [], altitude: 0, pente: 0 } }));
+    return { modele: t.modele, reseau: r.id, equipement: e.id, p };
+  };
+  const numeros = (m: ReturnType<typeof modeleVide>) => fluides(m).conduits.map(c => c.numero).sort();
+
+  it("ne renomme aucun conduit restant et ne redonne jamais un numéro, même le dernier", () => {
+    const { modele: m, reseau, p } = poser();
+    expect(numeros(m)).toEqual([1, 2, 3]);
+    const retirer = (x: typeof m, n: number) => reussir(appliquerCommandeFluide(x, { action: "supprimer-conduit", id: fluides(x).conduits.find(c => c.numero === n)!.id })).modele;
+    const sans2 = retirer(m, 2);
+    expect(numeros(sans2)).toEqual([1, 3]);
+    const sans23 = retirer(sans2, 3);
+    const neuf = reussir(appliquerCommandeFluide(sans23, { action: "conduit", valeur: { reseau, section, depart: p("c"), arrivee: p("b"), coins: [], altitude: 0, pente: 0 } })).modele;
+    expect(numeros(neuf)).toEqual([1, 4]);
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(neuf)))!;
+    expect([...rangsFluides(fluides(relu)).conduits.values()].sort()).toEqual([1, 4]);
+    const retour = appliquerDeltaPlanche(sans2, differencePlanche(sans2, m)!);
+    expect(fluides(retour)).toEqual(fluides(m));
+  });
+
+  it("garde les noms d'un dessin antérieur sans numéro écrit", () => {
+    const m = modifierAnnotations(modeleVide(), a => {
+      a.fluides = { ...modele, conduits: ["fluide3", "fluide9", "fluide12"].map(id => ({ ...conduit, id })) };
+    }).modele;
+    const r = reussir(appliquerCommandeFluide(m, { action: "supprimer-conduit", id: "fluide9" })).modele;
+    expect(fluides(r).conduits.map(c => [c.id, c.numero])).toEqual([["fluide3", 1], ["fluide12", 3]]);
+  });
+
+  it("signale le raccord qui perd son conduit, sans le retirer ni le compter comme té", () => {
+    let m = poser().modele;
+    for (const reste of [2, 1, 0]) {
+      m = reussir(appliquerCommandeFluide(m, { action: "supprimer-conduit", id: fluides(m).conduits[0]!.id })).modele;
+      expect(fluides(m).piquages).toHaveLength(1);
+      expect(controleFluides(m)).toContainEqual(expect.objectContaining({ genre: "raccord-incomplet", conduits: reste }));
+      expect(bilanFluides(fluides(m), null).tes.size).toBe(0);
+      expect(lignesCsvFluides(fluides(m)).some(l => l.includes('"Raccord incomplet";"Raccord 1";1;'))).toBe(true);
+      const r = appliquerCommandeFluide(m, { action: "supprimer-raccord", id: fluides(m).piquages[0]!.id });
+      expect(r.ok).toBe(reste === 0);
+    }
+  });
+
+  it("ne retire un équipement que sans conduit et fixe les raccords qui suivaient ses ports", () => {
+    const { modele: m, equipement } = poser();
+    expect(appliquerCommandeFluide(m, { action: "supprimer-equipement", id: equipement }).ok).toBe(false);
+    expect(appliquerCommandeFluide(m, { action: "supprimer-equipement", id: fluides(m).piquages[0]!.id }).ok).toBe(false);
+    let seul = m;
+    for (const c of fluides(m).conduits) seul = reussir(appliquerCommandeFluide(seul, { action: "supprimer-conduit", id: c.id })).modele;
+    const vide = reussir(appliquerCommandeFluide(seul, { action: "supprimer-equipement", id: equipement })).modele;
+    expect(fluides(vide).equipements).toEqual([]);
+    expect(fluides(vide).piquages[0]).toMatchObject({ x: 2, y: 0, suivi: { a: { x: 0, y: 0 }, b: { x: 4, y: 0 } } });
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(vide)))).not.toBeNull();
+  });
+});
+
+describe("altitudes aux raccords", () => {
+  const avec = (ports: PortFluide[], c: Partial<ConduitFluide>) => modifierAnnotations(modeleVide(), a => {
+    a.fluides = { ...modele, equipements: [{ ...modele.equipements[0]!, ports }], conduits: [{ ...conduit, ...c }] };
+  }).modele;
+  const cotes = (m: ReturnType<typeof modeleVide>) => controleFluides(m).filter(c => "altitudes" in c);
+
+  it("signale un conduit qui n'arrive pas à la hauteur de son port, avec les deux cotes", () => {
+    const m = avec([{ ...port("a", 0, 0), z: 0 }, { ...port("b", 10, 0), z: 1 }], { altitude: null, pente: -2 });
+    expect(cotes(m)).toEqual([{ genre: "altitudes-differentes", bout: bout("b"), altitudes: [{ conduit: null, z: 1 }, { conduit: "c", z: expect.closeTo(-0.2) }] }]);
+  });
+  it("se tait quand les cotes concordent au millimètre et dit non évalué quand l'une manque", () => {
+    expect(cotes(avec([{ ...port("a", 0, 0), z: 0 }, { ...port("b", 10, 0), z: -0.2 }], { altitude: null, pente: -2 }))).toEqual([]);
+    expect(cotes(avec([{ ...port("a", 0, 0), z: 0 }, port("b", 10, 0)], { altitude: null, pente: -2 })).map(c => c.genre)).toEqual(["altitude-inconnue"]);
+  });
+  it("compare la branche au conduit principal d'un té", () => {
+    const f = piquerConduit({ ...modele, equipements: [{ ...modele.equipements[0]!, ports: [port("a", 0, 0), port("b", 4, 0), port("c", 2, 3)].map(p => ({ ...p, z: p.id === "c" ? 2 : 0 })) }] },
+      "c", 0, 0.5, "t", "d", { id: "e", section, arrivee: bout("c"), coins: [], altitude: null, pente: 0 }, true);
+    const m = modifierAnnotations(modeleVide(), a => { a.fluides = f; }).modele;
+    expect(cotes(m)).toEqual([{ genre: "altitudes-differentes", bout: { piquage: "t" },
+      altitudes: [{ conduit: "c", z: 0 }, { conduit: "d", z: 0 }, { conduit: "e", z: 2 }] }]);
+  });
+});

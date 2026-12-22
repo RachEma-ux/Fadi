@@ -151,7 +151,15 @@ export function porteursDeclares(m: Modele): Set<string> {
   return ids;
 }
 
+/** Altitude constatée à un raccord : celle du port (`conduit` nul), ou celle d'un conduit qui y arrive ou en part. */
+export interface AltitudeRaccord { conduit: string | null; z: number | null }
+
+/** Écart d'altitude retenu, en mètres : le millimètre, précision des cotes affichées. */
+const ECART_ALTITUDE = 0.001;
+
 type Controle =
+  | { genre: "altitudes-differentes" | "altitude-inconnue"; bout: BoutFluide; altitudes: AltitudeRaccord[] }
+  | { genre: "raccord-incomplet"; bout: BoutFluide; conduits: number }
   | { genre: "port-libre"; bout: BoutFluide }
   | { genre: "sections-differentes" | "section-inconnue"; bout: BoutFluide; sections: SectionFluide[] }
   | { genre: "contre-pente" | "pente-inconnue" | "geometrie-incomplete"; conduit: string }
@@ -174,17 +182,22 @@ export function controleFluides(m: Modele) {
   const coordination = f.conduits.length ? coordinationFluides(m, porteursDeclares(m)) : null;
   const bilan = bilanFluides(f, coordination?.traversees ?? null);
   const constats: Controle[] = [];
-  const raccords = new Map<string, { bout: BoutFluide; sections: SectionFluide[] }>();
+  const raccords = new Map<string, { bout: BoutFluide; sections: SectionFluide[]; altitudes: AltitudeRaccord[] }>();
   const cle = (b: BoutFluide) => "port" in b ? JSON.stringify([b.equipement,b.port]) : JSON.stringify([b.piquage]);
   const ecoulement = new Set(f.reseaux.filter(r => r.ecoulement).map(r => r.id));
   for (const c of f.conduits) {
-    for (const bout of [c.depart, c.arrivee]) {
+    const { chemin } = traceConduit(f, c);
+    for (const [bout, point] of [[c.depart, chemin[0]!], [c.arrivee, chemin.at(-1)!]] as const) {
       const id = cle(bout);
       if (!raccords.has(id)) {
         const p = positionBout(f, bout);
-        raccords.set(id, { bout, sections: p && "section" in p && p.section ? [p.section] : [] });
+        raccords.set(id, {
+          bout, sections: p && "section" in p && p.section ? [p.section] : [],
+          altitudes: p && "section" in p ? [{ conduit: null, z: p.z ?? null }] : [],
+        });
       }
       raccords.get(id)!.sections.push(c.section);
+      raccords.get(id)!.altitudes.push({ conduit: c.id, z: point.z });
     }
     if (ecoulement.has(c.reseau) && c.pente === null) constats.push({ genre: "pente-inconnue", conduit: c.id });
   }
@@ -195,7 +208,10 @@ export function controleFluides(m: Modele) {
       constats.push({ ...constat, sections: raccords.get(id)!.sections.filter(dimensionsConnues) });
     } else constats.push(constat);
   }
-  for (const { bout, sections } of raccords.values()) {
+  for (const { bout, sections, altitudes } of raccords.values()) {
+    const cotes = altitudes.flatMap(a => a.z === null ? [] : [a.z]);
+    if (cotes.length > 1 && Math.max(...cotes) - Math.min(...cotes) > ECART_ALTITUDE) constats.push({ genre: "altitudes-differentes", bout, altitudes });
+    if (altitudes.length > 1 && cotes.length < altitudes.length) constats.push({ genre: "altitude-inconnue", bout, altitudes });
     if (sections.length < 2 || !sections.every(dimensionsConnues)) {
       constats.push({ genre: "section-inconnue", bout, sections });
     }

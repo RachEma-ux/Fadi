@@ -19,7 +19,7 @@ const t = new Traducteur(dico as Record<string, string>);
 const MODELE = join(__dirname, "..", "..", "..", "..", "..", "packages", "sandbox-planche-model", "src");
 
 /** Mots identiques dans les deux langues (« Arc », « Zoom ») : ni traduits ni fautifs. */
-const MEMES = new Set(["Lasso", "Rectangle", "Arc", "Intersection", "Union", "Axes", "Zoom", "Dimensions", "Angle", "Segments", "Distance", "35.00 deg."]);
+const MEMES = new Set(["Lasso", "Rectangle", "Arc", "Intersection", "Union", "Axes", "Zoom", "Dimensions", "Angle", "Segments", "Distance", "35.00 deg.", "Section (mm)"]);
 
 const traduit = (fr: string) => {
   const exemple = fr.replace(/\{\d+\}/g, "3");

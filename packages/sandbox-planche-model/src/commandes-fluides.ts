@@ -1,13 +1,13 @@
 /** F21.5 · chaque commande validée produit un unique pas du modèle. */
 import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
-import { estFluides, piquerConduit, type ConduitFluide, type EquipementFluide, type Fluides, type ReseauFluide } from "./fluides.js";
+import { estFluides, numeroterFluides, piquerConduit, retirerNoeud, type ConduitFluide, type EquipementFluide, type Fluides, type ReseauFluide } from "./fluides.js";
 
 export function fluidesDuModele(m: Modele): Fluides {
   return m.annotations?.fluides ?? { reseaux: [], equipements: [], conduits: [], piquages: [] };
 }
 
 export type CommandeFluide =
-  | { readonly action: "supprimer-reseau"; readonly id: string }
+  | { readonly action: "supprimer-reseau" | "supprimer-conduit" | "supprimer-equipement" | "supprimer-raccord"; readonly id: string }
   | { readonly action: "vers-te"; readonly cible: string; readonly segment: number; readonly fraction: number;
       readonly valeur: Omit<ConduitFluide, "id" | "arrivee"> }
   | { readonly action: "reseau"; readonly valeur: Omit<ReseauFluide, "id"> }
@@ -17,7 +17,8 @@ export type CommandeFluide =
       readonly valeur: Omit<ConduitFluide, "id" | "depart" | "reseau"> };
 
 export function appliquerCommandeFluide(m: Modele, commande: CommandeFluide) {
-  const f = fluidesDuModele(m);
+  // Les numéros sont écrits avant la commande : une suppression ne renomme aucun élément restant.
+  const f = numeroterFluides(fluidesDuModele(m));
   const resultat = modifierAnnotations(m, (annotations, nouvel) => {
     const id = nouvel("fluide");
     let suite: Fluides;
@@ -26,6 +27,18 @@ export function appliquerCommandeFluide(m: Modele, commande: CommandeFluide) {
         if (f.conduits.some(c => c.reseau === commande.id) || !f.reseaux.some(r => r.id === commande.id)) return null;
         suite = { ...f, reseaux: f.reseaux.filter(r => r.id !== commande.id) };
         break;
+      case "supprimer-conduit":
+        if (!f.conduits.some(c => c.id === commande.id)) return null;
+        suite = { ...f, conduits: f.conduits.filter(c => c.id !== commande.id) };
+        break;
+      case "supprimer-equipement":
+      case "supprimer-raccord": {
+        const elements: readonly { readonly id: string }[] = commande.action === "supprimer-equipement" ? f.equipements : f.piquages;
+        const reste = elements.some(e => e.id === commande.id) ? retirerNoeud(f, commande.id) : null;
+        if (!reste) return null;
+        suite = reste;
+        break;
+      }
       case "reseau":
         suite = { ...f, reseaux: [...f.reseaux, { ...commande.valeur, id }] };
         break;
@@ -64,7 +77,7 @@ export function appliquerCommandeFluide(m: Modele, commande: CommandeFluide) {
         break;
     }
     if (!estFluides(suite)) return null;
-    annotations.fluides = suite;
+    annotations.fluides = numeroterFluides(suite);
     return id;
   });
   return resultat.extra === null

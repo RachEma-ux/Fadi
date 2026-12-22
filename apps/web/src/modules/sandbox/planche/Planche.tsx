@@ -14688,6 +14688,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (!controleActif) ouvrirControle(0);
   }, [controleActif]);
+  const cadrerFluides = (points: readonly { x: number; y: number; z?: number | null }[]) => {
+    const v = vueRef.current;
+    if (!v || !points.length) return;
+    // Les points sans cote gardent le plan de la caméra, sans écrire de Z.
+    const plan = v.etatCamera().cible.z;
+    const min = { x: Infinity, y: Infinity, z: Infinity };
+    const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+    for (const p of points) {
+      min.x = Math.min(min.x, p.x); min.y = Math.min(min.y, p.y); min.z = Math.min(min.z, p.z ?? plan);
+      max.x = Math.max(max.x, p.x); max.y = Math.max(max.y, p.y); max.z = Math.max(max.z, p.z ?? plan);
+    }
+    v.cadrer({ min, max }, margesVue(racineRef.current));
+  };
   const executerControleFluides = () => {
     setPanneau("reseaux-electriques");
     setReseauOnglet("fluides");
@@ -19829,19 +19842,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 appareils={Object.values(hist.present.modele.annotations?.appareils ?? {})}
                 onglet={reseauOnglet}
                 controleFluides={<ControleFluides modele={hist.present.modele} demande={demandeControle}
-                  cadrer={points => {
-                    const v = vueRef.current;
-                    if (!v || !points.length) return;
-                    // Les points sans cote gardent le plan de la caméra, sans écrire de Z.
-                    const plan = v.etatCamera().cible.z;
-                    const min = { x: Infinity, y: Infinity, z: Infinity };
-                    const max = { x: -Infinity, y: -Infinity, z: -Infinity };
-                    for (const p of points) {
-                      min.x = Math.min(min.x, p.x); min.y = Math.min(min.y, p.y); min.z = Math.min(min.z, p.z ?? plan);
-                      max.x = Math.max(max.x, p.x); max.y = Math.max(max.y, p.y); max.z = Math.max(max.z, p.z ?? plan);
-                    }
-                    v.cadrer({ min, max }, margesVue(racineRef.current));
-                  }} />}
+                  cadrer={cadrerFluides} />}
                 nomenclatureFluides={hist.present.modele.annotations?.fluides?.conduits.length
                   ? <NomenclatureFluides f={hist.present.modele.annotations.fluides} m={hist.present.modele} /> : null}
                 fluides={<PanneauFluides f={fluidesDuModele(hist.present.modele)} e={etatConduit}
@@ -19861,6 +19862,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     const message = t("planche.fluides.supprimer");
                     operer(message, () => ({modele:r.modele, message}));
                     configurerOutil("reseau","");
+                  }}
+                  cadrer={cadrerFluides}
+                  retirer={(sorte, id, nom) => {
+                    const r = appliquerCommandeFluide(histRef.current.present.modele, {action:`supprimer-${sorte}`, id});
+                    if (!r.ok) return;
+                    const message = t("planche.fluides.retirer.nom", { nom });
+                    operer(message, () => ({modele:r.modele, message}));
+                    if (etatConduit) configurerOutil("annuler","");
                   }}
                 />}
                 choisi={reseauChoisi && hist.present.modele.annotations?.circuits?.[reseauChoisi] ? reseauChoisi : null}

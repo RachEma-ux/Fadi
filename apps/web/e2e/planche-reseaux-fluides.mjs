@@ -118,6 +118,7 @@ try {
     await saisir("pente","0");
     assert.equal(await pas(),avant);
     assert.equal(await panel.locator("article svg[role=img]").count(),1);
+    assert.match(await panel.innerText(),/Positive si le conduit monte du départ vers l’arrivée|Positive if the conduit rises from start to end/);
     assert.match(await panel.locator("article").first().innerText(),/^\s*R Essai/);
     assert.match(await panel.innerText(),/(Équipement|Equipment) 1, port A[\s\S]*(Équipement|Equipment) 1, port B/);
     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth));
@@ -131,21 +132,21 @@ try {
     const droit=await etat();
     assert.equal(droit.conduits[0].pente,0);
     assert.equal(droit.conduits[0].section.diametre,42);
-    assert(await panel.getByRole("button",{name:langue==="fr"?"Supprimer":"Delete"}).isDisabled());
+    assert(await panel.getByRole("button",{name:langue==="fr"?"Supprimer":"Delete",exact:true}).first().isDisabled());
     await page.waitForFunction(()=>window.fadiPlanche.reseaux().conduits>0);
     await fermer();
     await viser(c);
     await viser({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
     await valider.waitFor({timeout:5000});
     await saisir("section","56");
-    await saisir("pente","1");
+    await saisir("pente","1,5");
     await valider.click();
     const te=await etat();
     assert.equal(await pas(),avant+2);
     assert.equal(te.conduits.length,3);
     assert.equal(te.conduits[2].depart.port,"c");
     assert.equal(te.conduits[2].arrivee.piquage,te.piquages[0].id);
-    assert.equal(te.conduits[2].pente,1);
+    assert.equal(te.conduits[2].pente,1.5);
     const controle=page.locator("[data-controle-fluides]");
     await porte("Shift+Digit3");
     await page.waitForFunction(()=>document.activeElement?.hasAttribute("data-controle-fluides"),null,{timeout:5000});
@@ -163,6 +164,10 @@ try {
     const ecart=controle.locator("[data-constat=sections-differentes]");
     assert.match(await ecart.innerText(),langue==="fr"?/Raccord 1.*Diamètre 42 mm.*Diamètre 56 mm/s:/Fitting 1.*Diameter 42 mm.*Diameter 56 mm/s);
     assert.doesNotMatch(await controle.innerText(),/[Ø×]/);
+    // Le sens du tracé est rappelé dans le constat ; une altitude absente reste « non évaluée », jamais zéro.
+    assert.match(await controle.locator("[data-constat=contre-pente]").innerText(),langue==="fr"?/Monte depuis Équipement 1, port C vers Raccord 1 : \+1,5 %/:/Rises from Equipment 1, port C to Fitting 1: \+1\.5%/);
+    assert.match(await controle.locator("[data-constat=altitude-inconnue]").first().innerText(),/altitude inconnue|unknown elevation/);
+    assert.equal(await controle.locator("[data-constat=altitudes-differentes]").count(),0);
     assert.equal((await ecart.locator("button").innerText()).trim(),langue==="fr"?"Voir":"View");
     assert.match(await controle.innerText(),/Contre-pente|Adverse slope/);
     assert.equal(await controle.locator("button:not(:has(svg))").count(),0);
@@ -194,7 +199,32 @@ try {
     assert(lignes.some(l=>l.includes(`56 mm";"${reperes(56)}";1;`)));
     assert(lignes.some(l=>l.includes(`"Té";"Raccord 1";1;`)));
     assert.equal(await pas(),avant+2);
+    // Suppression : les autres conduits gardent leur numéro, le raccord est signalé, « Annuler » rend tout.
+    await porte("Shift+Digit2");
+    const poses=panel.locator("[data-section-pliable=fluides-conduits]"),supprimer=(n)=>panel.getByRole("button",{name:(langue==="fr"?"Supprimer : ":"Delete: ")+n});
+    await poses.locator("summary").click();
+    assert.match(await poses.innerText(),/Conduit 1[\s\S]*Conduit 2[\s\S]*Conduit 3/);
+    const equipements=panel.locator("[data-section-pliable=fluides-equipements]");
+    await equipements.locator("summary").click();
+    assert(await equipements.locator("[data-fluide-pose] button").last().isDisabled());
+    assert.match(await equipements.innerText(),/Supprimez d’abord ses conduits|Delete its conduits first/);
+    const hauteurs=await panel.locator("[data-fluide-pose] button").evaluateAll(b=>b.map(n=>n.getBoundingClientRect().height));
+    assert(hauteurs.every(h=>h>=44),JSON.stringify(hauteurs));
+    if(process.env.OUT){await poses.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.OUT+"/poses-"+width+".png"});}
+    await supprimer("Conduit 2").click();
+    assert.deepEqual((await etat()).conduits.map(c=>c.numero).sort(),[1,3]);
+    assert.doesNotMatch(await poses.innerText(),/Conduit 2/);
+    assert.match(await poses.innerText(),/Conduit 1[\s\S]*Conduit 3/);
+    assert.equal((await etat()).piquages.length,1);
+    assert.equal(await pas(),avant+3);
+    await porte("Shift+Digit3");
+    const orphelin=page.locator("[data-section-pliable=fluides-raccord-incomplet]");
+    await orphelin.locator("summary").click();
+    assert.match(await orphelin.innerText(),langue==="fr"?/Raccord 1[\s\S]*Deux conduits reliés sur trois/:/Fitting 1[\s\S]*Two conduits of three/);
+    if(process.env.OUT){await orphelin.scrollIntoViewIfNeeded();await page.screenshot({path:process.env.OUT+"/raccord-incomplet-"+width+".png"});}
     await vue.focus();
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await etat(),te);
     await page.keyboard.press("Control+z");
     assert.deepEqual(await etat(),droit);
     await porte("Shift+Digit3");
