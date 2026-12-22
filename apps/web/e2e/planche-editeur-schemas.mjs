@@ -139,14 +139,17 @@ try{
   const selection=()=>p.evaluate(()=>window.fadiPlanche.selection());
   for(const onglet of [p.locator("[data-planche-schema-onglet]"),p.locator(".planche-schema-onglets button").first()]){
     await p.locator("[data-planche-vue]").focus();
+    await p.keyboard.press("p");
     await p.keyboard.press("Control+a");
-    const [m0,s0,o0]=[await modele(),await selection(),await p.evaluate(()=>window.fadiPlanche.outil())];
+    const outil=()=>p.evaluate(()=>window.fadiPlanche.outil()+JSON.stringify(window.fadiPlanche.etatOutil()));
+    const [m0,s0,o0]=[await modele(),await selection(),await outil()];
     assert(s0.length>0);
     await onglet.click();
     await p.keyboard.press("Delete");await p.keyboard.press("Backspace");await p.keyboard.press("l");
+    await p.keyboard.press("Shift+L");
     assert.deepEqual(await modele(),m0,"Suppr depuis un onglet n'efface rien");
     assert.deepEqual(await selection(),s0,"La sélection reste");
-    assert.equal(await p.evaluate(()=>window.fadiPlanche.outil()),o0,"L'outil reste");
+    assert.equal(await outil(),o0,"L'outil et son mode restent");
     // Le menu par familles, lui, reçoit ses lettres même quand l'onglet a le focus.
     await p.keyboard.press("Control+Shift+Space");
     await p.locator("[data-planche-deux-temps]").waitFor();
