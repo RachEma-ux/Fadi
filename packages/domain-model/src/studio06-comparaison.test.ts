@@ -6,6 +6,7 @@ import {
   FORMAT_ETUDE_ECONOMIQUE, lireEtudeEconomique, type EtudeEconomique, type PosteEconomique, type ScenarioEconomique,
   type Sensibilite, type ValeurEconomique,
 } from "./studio06-etude.js";
+import { diagnosticVide } from "./studio06-diagnostic.js";
 
 // Valeurs artificielles de test (devise de test ISO XTS) : aucune n'est un prix, un taux ou un ratio réel.
 const hyp = (valeur: number, unite: string): ValeurEconomique =>
@@ -28,6 +29,68 @@ const etude = (scenarios: ScenarioEconomique[], sensibilites?: Sensibilite[], de
 const plage = (extra: Partial<Sensibilite> = {}): Sensibilite => ({
   scenario: "A", poste: "p1", valeur: "prixUnitaire", unite: "XTS/m2", basse: 1800, haute: 2200, justification: "Écart entre deux devis de test", auteur: "recette", ...extra,
 });
+
+/** Étude où chaque champ facultatif est renseigné : la comparaison doit voir chacun. Valeurs de test. */
+const complete = (): EtudeEconomique => ({
+  format: FORMAT_ETUDE_ECONOMIQUE, question: "Comparer deux programmes", responsable: "recette", perimetre: "Test", usage: "Arbitrage",
+  rattachement: { type: "projet", projectId: "projet-test" },
+  conventions: { devise: "XTS", dateReference: "2026-12-20", taxes: "hors-taxes", montants: "courants", definitionSurface: "SIA 416", pas: "annee", horizon: 3 },
+  sources: [{ id: "s1", revision: "v1", titre: "Source de test" }],
+  scenarios: [{
+    id: "A", nom: "Variante A", revision: 2, programme: { id: "prog", revision: "r1", titre: "Programme de test" },
+    postes: [
+      unitaire("p1", 1200, 2000, {
+        perimetre: "Lot 1", echeancier: [{ periode: 0, part: 0.5 }, { periode: 1, part: 0.5 }],
+        metre: { origine: "planche.f11", modele: { origine: "planche", id: "m1", revision: 3 }, ligne: "l1", grandeur: "faces" },
+      }),
+      forfait("p2", { etat: "observee", valeur: 5000, unite: "XTS", source: { id: "s1", revision: "v1" }, periode: "2026" }, { categorie: "ajustement", sens: "entree" }),
+      forfait("p3", hyp(100, "XTS"), { couverture: { relation: "inclus-dans", poste: "p2" } }),
+    ],
+    hypotheses: [{ id: "h1", enonce: "Taux de test", valeur: hyp(5, "%") }],
+    actualisation: { tauxPourcent: 3, justification: "Taux de test", auteur: "recette" },
+  }],
+  sensibilites: [plage({ basse: 1500, haute: 2500 })],
+  diagnostic: {
+    territoires: [
+      { id: "t1", nom: "Territoire de test", role: "zone-projet", decoupage: "Découpage de test" },
+      { id: "t2", nom: "Sous-territoire de test", role: "unite-statistique", decoupage: "Découpage de test", inclusDans: "t1" },
+    ],
+    indicateurs: [
+      { id: "i1", definition: "Ménages", territoire: "t1", periode: "2026", nature: "effectif", valeur: hyp(100, "menages") },
+      { id: "i2", definition: "Ménages", territoire: "t2", periode: "2026", nature: "part", valeur: hyp(40, "%"), denominateur: "i1" },
+    ],
+    agregations: [{ id: "g1", nom: "Ensemble", methode: "somme", indicateurs: ["i1", "i2"], transformation: { enonce: "Aucune", justification: "Test", auteur: "recette" } }],
+    demandes: [{ id: "d1", scenario: "A", base: { type: "indicateur", id: "i1" }, etapes: [{ id: "e1", nature: "besoin", enonce: "Besoin de test", taux: hyp(20, "%") }] }],
+  },
+});
+type Chemin = (string | number)[];
+/** Chemins de toutes les feuilles (texte, nombre, booléen, null) d'un document. */
+const feuilles = (v: unknown, chemin: Chemin = []): Chemin[] =>
+  v !== null && typeof v === "object"
+    ? Object.entries(v).flatMap(([k, x]) => feuilles(x, [...chemin, Array.isArray(v) ? Number(k) : k]))
+    : [chemin];
+/** Valeurs permises des listes fermées du document : une autre valeur de la même liste reste un document valide. */
+const AUTRES_VALEURS = [
+  "toutes-taxes-comprises", "hors-taxes", "date-reference", "courants", "mois", "annee", "exploitation", "investissement", "recette",
+  "sortie", "entree", "atelier", "planche", "aretes", "faces", "volume", "montant", "quantite", "prixUnitaire", "zone-chalandise",
+  "zone-projet", "moyenne-ponderee", "somme", "taux", "effectif", "acces", "besoin", "XXX", "2027-01-01",
+];
+/**
+ * Copie valide du document dont une seule feuille change (texte allongé, nombre + 1 ou divisé, autre valeur d'une
+ * liste fermée), ou `null` si aucune autre valeur de cette feuille ne garde un document valide (discriminant).
+ */
+const modifier = (e: EtudeEconomique, chemin: Chemin): EtudeEconomique | null => {
+  const v = chemin.reduce<unknown>((o, k) => (o as Record<string | number, unknown>)[k], e);
+  const candidats = typeof v === "string" ? [`${v}-autre`, ...AUTRES_VALEURS.filter((x) => x !== v)]
+    : typeof v === "number" ? [v + 1, v / 2] : typeof v === "boolean" ? [!v] : ["autre"];
+  for (const candidat of candidats) {
+    const copie = structuredClone(e) as unknown as Record<string | number, unknown>;
+    const parent = chemin.slice(0, -1).reduce<Record<string | number, unknown>>((o, k) => o[k] as Record<string | number, unknown>, copie);
+    parent[chemin.at(-1)!] = candidat;
+    if (lireEtudeEconomique(copie).ok) return copie as unknown as EtudeEconomique;
+  }
+  return null;
+};
 
 describe("comparaison de deux scénarios (ECO-L06)", () => {
   const A = scenario("A", [unitaire("p1", 1200, 2000), forfait("p2", manquante)]);
@@ -195,8 +258,8 @@ describe("comparaison de deux révisions d'une étude (Studio 06 · révisions)"
   it("autres parties du document : cadre, scénarios hors postes, diagnostic, plages", () => {
     const r = etude([A4, B]);
     expect(comparerRevisions(r, r).autres).toEqual([]);
-    // Le compteur de révision d'un scénario suit chaque modification : seul, il ne change rien.
-    expect(comparerRevisions(r, etude([{ ...A4, revision: 9 }, B])).autres).toEqual([]);
+    // Le compteur de révision d'un scénario, seul : différence du document que rien d'autre ne dit.
+    expect(comparerRevisions(r, etude([{ ...A4, revision: 9 }, B])).autres).toEqual(["document"]);
     expect(comparerRevisions(r, { ...r, question: "Autre question" }).autres).toEqual(["cadre"]);
     expect(comparerRevisions(r, { ...r, perimetre: "Autre périmètre", usage: "Arbitrage" }).autres).toEqual(["cadre"]);
     const renomme = comparerRevisions(r, etude([{ ...A4, nom: "Variante nord" }, B]));
@@ -208,6 +271,56 @@ describe("comparaison de deux révisions d'une étude (Studio 06 · révisions)"
     expect(comparerRevisions(r, { ...r, diagnostic: vide }).autres).toEqual([]);
     const declare = { ...vide, territoires: [{ id: "t1", nom: "Territoire de test" }] } as unknown as EtudeEconomique["diagnostic"];
     expect(comparerRevisions(r, { ...r, diagnostic: declare }).autres).toEqual(["diagnostic"]);
+  });
+
+  it("« identiques » seulement si les deux documents entiers sont égaux : chaque champ modifié l'un après l'autre est dit", () => {
+    const r = complete();
+    expect(lireEtudeEconomique(r).ok).toBe(true);
+    const c0 = comparerRevisions(r, structuredClone(r));
+    expect([c0.identiques, c0.autres]).toEqual([true, []]);
+    const chemins = feuilles(r);
+    expect(chemins.length).toBeGreaterThan(80);
+    const sansAutreValeur: string[] = [];
+    for (const chemin of chemins) {
+      const apres = modifier(r, chemin);
+      if (apres === null) { sansAutreValeur.push(chemin.join(".")); continue; }
+      const c = comparerRevisions(r, apres);
+      const dit = c.conventions.length + c.postesChanges + c.autres.length + c.sources.ajoutees.length + c.sources.retirees.length
+        + c.sources.changees.length + c.scenarios.filter((s) => s.etat !== "compare").length;
+      expect([chemin.join("."), c.identiques, dit > 0]).toEqual([chemin.join("."), false, true]);
+    }
+    // Seuls les discriminants et les constantes (format, origine du métré) n'ont aucune autre valeur valide seule ;
+    // un changement d'état (hypothèse devenue prix sourcé) est essayé à part ci-dessous.
+    expect(sansAutreValeur.length).toBe(18);
+    expect(sansAutreValeur.filter((c) => !/(^format|\.(type|mode|etat|relation)|metre\.origine)$/.test(c))).toEqual([]);
+    // Absent et vide valent pareil pour le diagnostic et les plages (études antérieures à ces champs).
+    const { diagnostic: _d, sensibilites: _s, ...ancienne } = { ...r, diagnostic: diagnosticVide(), sensibilites: [] };
+    expect(comparerRevisions(ancienne as EtudeEconomique, { ...r, diagnostic: diagnosticVide(), sensibilites: [] }).identiques).toBe(true);
+  });
+
+  it("changements sans effet sur les montants : libellé, périmètre, justification, métré, prix sourcé de même montant", () => {
+    const r = complete();
+    const sc = (f: (p: PosteEconomique) => PosteEconomique) => ({ ...r, scenarios: r.scenarios.map((s) => ({ ...s, postes: s.postes.map((p) => (p.id === "p1" ? f(p) : p)) })) });
+    const valeur = r.scenarios[0]!.postes[0]!.valorisation;
+    if (valeur.mode !== "unitaire" || valeur.prixUnitaire.etat !== "hypothese") throw new Error("p1 unitaire en hypothèse");
+    const prix = valeur.prixUnitaire;
+    for (const [nom, apres] of [
+      ["libellé", sc((p) => ({ ...p, libelle: "Autre libellé" }))],
+      ["périmètre", sc((p) => ({ ...p, perimetre: "Autre périmètre" }))],
+      ["justification", sc((p) => ({ ...p, valorisation: { ...valeur, prixUnitaire: { ...prix, justification: "Autre justification" } } }))],
+      ["lien de métré", sc(({ metre: _m, ...p }) => p)],
+      ["prix sourcé", sc((p) => ({ ...p, valorisation: { ...valeur, prixUnitaire: { etat: "observee", valeur: prix.valeur, unite: prix.unite, source: { id: "s1", revision: "v1" } } } }))],
+    ] as const) {
+      const c = comparerRevisions(r, apres);
+      expect([nom, c.identiques, c.autres.includes("postes") || c.postesChanges > 0]).toEqual([nom, false, true]);
+    }
+    const libelle = comparerRevisions(r, sc((p) => ({ ...p, libelle: "Autre libellé" })));
+    expect([libelle.autres, libelle.postesChanges, libelle.postesInchanges]).toEqual([["postes"], 0, 2]);
+    const titre = comparerRevisions(r, { ...r, sources: r.sources.map((s) => ({ ...s, titre: "Autre titre" })) });
+    expect([titre.autres, titre.sources.changees]).toEqual([["sources"], []]);
+    // Le compteur de révision d'un scénario, seul, est une différence du document : jamais « identiques ».
+    const compteur = comparerRevisions(r, { ...r, scenarios: r.scenarios.map((s) => ({ ...s, revision: s.revision + 1 })) });
+    expect([compteur.identiques, compteur.autres]).toEqual([false, ["document"]]);
   });
 
   it("comparerScenariosEntre sur une même étude rend exactement comparerScenarios", () => {

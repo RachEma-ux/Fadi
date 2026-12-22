@@ -74,6 +74,39 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
     expect(meme({})).toBe("Identique à la révision actuelle");
   });
 
+  it("changements sans effet sur les montants : jamais « Identique », toujours « Autres changements »", () => {
+    const sourcee = etude([scenario("A", [unitaire("p1", 1200, 420), forfait("p2", 310000)])]);
+    const r: EtudeEconomique = {
+      ...sourcee, sources: [{ id: "s1", revision: "v1", titre: "Source de test" }],
+      scenarios: sourcee.scenarios.map((s) => ({ ...s, postes: s.postes.map((p) => (p.id === "p1" ? {
+        ...p, perimetre: "Lot 1", metre: { origine: "planche.f11" as const, modele: { origine: "planche" as const, id: "m1", revision: 3 }, ligne: "l1", grandeur: "faces" as const },
+      } : p)) })),
+    };
+    const p1 = (f: (p: PosteEconomique) => PosteEconomique): EtudeEconomique =>
+      ({ ...r, scenarios: r.scenarios.map((s) => ({ ...s, postes: s.postes.map((p) => (p.id === "p1" ? f(p) : p)) })) });
+    const v = r.scenarios[0]!.postes[0]!.valorisation;
+    if (v.mode !== "unitaire" || v.prixUnitaire.etat !== "hypothese") throw new Error("p1 unitaire en hypothèse");
+    const prix = v.prixUnitaire;
+    const postes = "Autres changements : libellés, périmètres ou justifications des postes";
+    const cas: [string, EtudeEconomique, string][] = [
+      ["libellé", p1((p) => ({ ...p, libelle: "Autre libellé" })), postes],
+      ["périmètre", p1((p) => ({ ...p, perimetre: "Lot 2" })), postes],
+      ["justification", p1((p) => ({ ...p, valorisation: { ...v, prixUnitaire: { ...prix, justification: "Autre justification" } } })), postes],
+      ["lien de métré", p1(({ metre: _m, ...p }) => p), postes],
+      ["titre de source", { ...r, sources: [{ id: "s1", revision: "v1", titre: "Autre titre" }] }, "Autres changements : fiches des sources"],
+      ["compteur", { ...r, scenarios: r.scenarios.map((s) => ({ ...s, revision: 2 })) },
+        "Aucun écart sur les conventions, les sources et les postes · Autres changements : autres éléments du document"],
+    ];
+    for (const [nom, apres, attendu] of cas) {
+      expect([nom, resumeComparaison(comparerRevisions(r, apres), "fr")]).toEqual([nom, attendu]);
+    }
+    // Hypothèse remplacée par un prix sourcé de même montant : l'origine du prix change, jamais « Identique ».
+    const sourcePrix = p1((p) => ({ ...p, valorisation: { ...v, prixUnitaire: { etat: "observee", valeur: prix.valeur, unite: prix.unite, source: { id: "s1", revision: "v1" } } } }));
+    expect(resumeComparaison(comparerRevisions(r, sourcePrix), "fr")).not.toBe(TEXTES_REVISION_STUDIO06.fr.identique);
+    expect(resumeComparaison(comparerRevisions(r, p1((p) => ({ ...p, libelle: "Other label" }))), "en"))
+      .toBe("Other changes: item labels, scopes or justifications");
+  });
+
   it("hors taxes contre toutes taxes comprises, montants courants contre constants, autre date : aucun écart chiffré", () => {
     for (const conventions of [{ taxes: "toutes-taxes-comprises" }, { montants: "date-reference" }, { dateReference: "2027-06-30" }] as const) {
       const c = comparerRevisions(ancienne, { ...actuelle, conventions: { ...actuelle.conventions, ...conventions } });

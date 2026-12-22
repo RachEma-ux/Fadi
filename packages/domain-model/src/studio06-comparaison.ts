@@ -175,14 +175,23 @@ export interface ComparaisonRevisions {
    * chiffré entre deux révisions qui ne mesurent pas la même chose ; l'écran dit « Non comparable » avec la raison.
    */
   nonComparable: ConventionMontant[];
-  /** Autres parties du document qui changent, hors conventions, sources et postes. */
+  /**
+   * Autres parties du document qui changent, hors conventions, sources et postes comparés. Toute différence que
+   * rien d'autre ne dit (champ d'un poste ou d'une source sans effet sur les montants, compteur, champ inconnu de
+   * l'écran) y figure : « document » en dernier recours.
+   */
   autres: PartieEtude[];
+  /** Vrai seulement si les deux documents entiers sont égaux (absent et vide valent pareil pour diagnostic et plages). */
+  identiques: boolean;
 }
 
 export const CONVENTIONS_MONTANT = ["devise", "dateReference", "taxes", "montants"] as const;
 export type ConventionMontant = (typeof CONVENTIONS_MONTANT)[number];
-/** Parties d'une étude comparées en bloc : cadre (question, périmètre, usage, rattachement), scénarios hors postes, diagnostic, plages. */
-export type PartieEtude = "cadre" | "scenarios" | "diagnostic" | "sensibilites";
+/**
+ * Parties d'une étude comparées en bloc : cadre (question, périmètre, usage, responsable, rattachement), scénarios
+ * hors postes, autres champs des postes et des sources, diagnostic, plages, et le reste du document.
+ */
+export type PartieEtude = "cadre" | "scenarios" | "postes" | "sources" | "diagnostic" | "sensibilites" | "document";
 
 const CLES_CONVENTIONS: (keyof ConventionsEconomiques)[] = ["devise", "dateReference", "taxes", "montants", "definitionSurface", "pas", "horizon"];
 
@@ -211,6 +220,8 @@ export function comparerRevisions(ancienne: EtudeEconomique, actuelle: EtudeEcon
   const ids = [...ancienne.scenarios.map((s) => s.id), ...actuelle.scenarios.map((s) => s.id).filter((id) => !ancienne.scenarios.some((s) => s.id === id))];
   let postesChanges = 0;
   let postesInchanges = 0;
+  // Postes présents des deux côtés qui diffèrent sans aucune origine d'écart (libellé, périmètre, justification, lien de métré…).
+  let postesAutres = 0;
   const scenarios: ScenarioEntreRevisions[] = ids.map((id) => {
     const a = ancienne.scenarios.find((s) => s.id === id);
     const b = actuelle.scenarios.find((s) => s.id === id);
@@ -227,26 +238,39 @@ export function comparerRevisions(ancienne: EtudeEconomique, actuelle: EtudeEcon
     // Conventions de montant différentes : le changement du poste est dit, son écart n'est pas chiffré.
     const comparaison = { ...brute, postes: chiffrable ? retenus : retenus.map((p) => ({ ...p, ecart: null })) };
     const changes = new Set(comparaison.postes.map((p) => p.poste));
-    const inchanges = a.postes.filter((p) => !changes.has(p.id) && b.postes.some((q) => q.id === p.id)).length;
+    const sansOrigine = a.postes.filter((p) => !changes.has(p.id) && b.postes.some((q) => q.id === p.id));
+    const inchanges = sansOrigine.filter((p) => identique(p.id)).length;
+    postesAutres += sansOrigine.length - inchanges;
     postesChanges += comparaison.postes.length;
     postesInchanges += inchanges;
     const ecarts = comparaison.postes.map((p) => p.ecart);
     const ecartTotal = !chiffrable || ecarts.some((e) => e === null) ? null : ecarts.reduce<number>((t, e) => t + e!, 0);
     return { id, nom: b.nom, etat: "compare", comparaison, inchanges, ecartTotal };
   });
-  const cadre = (e: EtudeEconomique) => canonique({ question: e.question, perimetre: e.perimetre, usage: e.usage, rattachement: e.rattachement });
+  const cadre = (e: EtudeEconomique) =>
+    canonique({ question: e.question, perimetre: e.perimetre, usage: e.usage, responsable: e.responsable, rattachement: e.rattachement });
   // Hors postes (comparés poste par poste) et hors compteur de révision du scénario, qui suit chaque modification.
   const horsPostes = (e: EtudeEconomique) => canonique(e.scenarios.map(({ revision: _r, postes: _p, ...reste }) => reste));
-  const autres = ([
+  // Une source de même version dont un autre champ change (titre, droits, disponibilité…).
+  const sourcesAutres = actuelle.sources.some((s) => { const a = avant.get(s.id); return a !== undefined && a.revision === s.revision && canonique(a) !== canonique(s); });
+  // Une étude antérieure au diagnostic ou aux plages (champ absent) équivaut à un diagnostic vide, à aucune plage.
+  const entier = (e: EtudeEconomique) => canonique({ ...e, diagnostic: e.diagnostic ?? diagnosticVide(), sensibilites: e.sensibilites ?? [] });
+  const identiques = entier(ancienne) === entier(actuelle);
+  const parties = ([
     ["cadre", cadre(ancienne) !== cadre(actuelle)],
     ["scenarios", horsPostes(ancienne) !== horsPostes(actuelle)],
-    // Une étude antérieure au diagnostic (champ absent) équivaut à un diagnostic vide.
+    ["postes", postesAutres > 0],
+    ["sources", sourcesAutres],
     ["diagnostic", canonique(ancienne.diagnostic ?? diagnosticVide()) !== canonique(actuelle.diagnostic ?? diagnosticVide())],
     ["sensibilites", canonique(ancienne.sensibilites ?? []) !== canonique(actuelle.sensibilites ?? [])],
-  ] as const).filter(([, change]) => change).map(([partie]) => partie);
+  ] as const).filter(([, change]) => change).map(([partie]): PartieEtude => partie);
+  // Dernier recours : les documents diffèrent et rien d'autre ne le dit (ordre, compteur, champ inconnu de l'écran).
+  const ditAilleurs = parties.length > 0 || conventions.length > 0 || postesChanges > 0 || sources.ajoutees.length > 0
+    || sources.retirees.length > 0 || sources.changees.length > 0 || scenarios.some((s) => s.etat !== "compare");
+  const autres = identiques || ditAilleurs ? parties : [...parties, "document" as const];
   return {
     conventions, sources, memeDevise, devise: chiffrable ? actuelle.conventions.devise : null, scenarios, postesChanges, postesInchanges,
-    nonComparable, autres,
+    nonComparable, autres, identiques,
   };
 }
 

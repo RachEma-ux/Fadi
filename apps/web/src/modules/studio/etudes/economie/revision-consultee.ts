@@ -51,10 +51,9 @@ export function resumeScenarios(etude: EtudeEconomique, langue: Langue): string 
   return gabarit(TEXTES_REVISION_STUDIO06[langue].scenarios, etude.scenarios.length, postes);
 }
 
-/** Vrai si les deux révisions ne diffèrent en rien : conventions, sources, postes, cadre, scénarios, diagnostic, plages. */
+/** Vrai seulement si les deux documents entiers sont égaux ; toute autre différence, même inconnue de l'écran, est dite. */
 export function revisionsIdentiques(c: ComparaisonRevisions): boolean {
-  return c.postesChanges === 0 && c.conventions.length === 0 && c.sources.ajoutees.length === 0 && c.sources.retirees.length === 0
-    && c.sources.changees.length === 0 && c.scenarios.every((s) => s.etat === "compare") && c.autres.length === 0;
+  return c.identiques;
 }
 
 /** Écart entre deux révisions : « Non comparable » si leurs conventions de montant diffèrent, jamais un chiffre. */
@@ -88,7 +87,8 @@ export function resumeComparaison(c: ComparaisonRevisions, langue: Langue): stri
   if (raison !== null) parties.push(raison);
   const chiffre = c.postesChanges > 0 || c.conventions.length > 0 || c.sources.ajoutees.length + c.sources.retirees.length + c.sources.changees.length > 0
     || c.scenarios.some((s) => s.etat !== "compare");
-  if (!chiffre) parties.push(T.aucunEcart);
+  // « Aucun écart sur … les sources et les postes » serait faux si un autre champ d'un poste ou d'une source change.
+  if (!chiffre) { if (!c.autres.includes("postes") && !c.autres.includes("sources")) parties.push(T.aucunEcart); }
   else {
     parties.push(gabarit(T.changes, c.postesChanges, c.postesInchanges));
     const compares = c.scenarios.filter((s) => s.etat === "compare");
