@@ -33,15 +33,16 @@
  */
 import { pontAgents } from "../lib/sandbox-agents-pont.js";
 import express, { Router, type Request, type Response } from "express";
-import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, limiteDessin, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
+import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, limiteDessin, lireInfosPlancheCompte, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
 import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
-import { corpsPlanche, limiteCorpsPlanche } from "../lib/corps-planche.js";
-import { cadence } from "../lib/rendre-la-main.js";
+import { CORPS_LEGER, corpsPlanche, limiteCorpsPlanche } from "../lib/corps-planche.js";
+import { LECTURE_MUETTE_MS, placeEnvoi } from "../lib/dessin-garde.js";
+import { lireDessin } from "../lib/dessin-a-part.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
 /** Limite du dessin d'une Planche du compte (`limiteDessin`) ; Planche absente : la limite commune. */
@@ -86,6 +87,12 @@ sandboxPlanchesRouter.get("/:id", async (req, res) => {
   const id = String(req.params["id"]);
   if (!IDENTIFIANT_PLANCHE.test(id)) return introuvable(res);
   // Le dessin part tel que la base le garde : un dessin lourd n'est ni relu ni réécrit par le serveur.
+  // Seul un dessin lourd prend une place d'envoi : non lu par le client, il occuperait la mémoire du serveur.
+  const taille = (await pool.query<{ taille: number }>("SELECT taille FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id])).rows[0]?.taille ?? 0;
+  if (taille > CORPS_LEGER) {
+    if (!placeEnvoi(req.user!.id, res)) return void res.status(429).set("Retry-After", "5").json({ error: "envois_en_cours", message: "Le serveur est très sollicité. Réessayez dans un instant." });
+    res.setTimeout(LECTURE_MUETTE_MS, () => res.destroy());
+  }
   const r = await pool.query<LignePlanche & { modele: string }>(`SELECT ${COLONNES}, modele::text AS modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [req.user!.id, id]);
   const l = r.rows[0];
   if (!l) return introuvable(res);
@@ -95,18 +102,14 @@ sandboxPlanchesRouter.get("/:id", async (req, res) => {
 sandboxPlanchesRouter.put("/:id", async (req, res) => {
   const id = String(req.params["id"]);
   if (!IDENTIFIANT_PLANCHE.test(id)) return void res.status(400).json({ error: "invalid_input", message: "Identifiant de Planche invalide.", champs: ["id"] });
-  // Dessin lourd : la main est rendue aux autres demandes entre le contrôle et l'écriture.
-  const rendreLaMain = cadence();
-  const lu = lireEnregistrementPlanche(req.body);
-  await rendreLaMain();
+  const lu = await lireDessin(req, { genre: "enregistrement" });
   if (!lu.ok) return void res.status(400).json({ error: "invalid_input", message: lu.champ === "modele" ? "Dessin illisible." : `Champ invalide : ${lu.champ}.`, champs: [lu.champ] });
-  const e = lu.enregistrement;
+  const e = lu, { texte, octets } = lu.dessin;
   if (e.operations.length) {
     const installees = paquetsDuCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id)).map((p) => p.fiche);
     const refus = jugerOperationsDeclarees(e.operations, installees);
     if (refus) return void res.status(422).json({ error: "operation_refusee", message: "Opération d'extension refusée.", operation: refus });
   }
-  const texte = JSON.stringify(e.modele);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -117,6 +120,12 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
     if (versionServeur !== e.versionBase) {
       await client.query("ROLLBACK");
       return void res.status(409).json({ error: "conflit", message: "La Planche a changé sur le serveur.", serveur: avant ? fiche(avant) : null });
+    }
+    // Le dessin écrit est pesé ici, jamais l'envoi seul : au-delà de la limite, rien n'est écrit. Un dessin déjà gardé plus
+    // lourd (limite abaissée depuis) peut rester à sa taille ou diminuer, pas grossir.
+    if (octets > limiteDessin(avant?.taille)) {
+      await client.query("ROLLBACK");
+      return void res.status(413).json({ error: "payload_too_large", message: "Ce dessin est trop lourd pour être gardé sur le compte." });
     }
     // Même nom et même dessin que la version du serveur (réouverture de la Planche) : rien n'est écrit, la version reste.
     if (avant) {
@@ -140,7 +149,7 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
             SET nom = EXCLUDED.nom, modele = EXCLUDED.modele, version = sandbox_planches.version + 1, taille = EXCLUDED.taille,
                 operations = EXCLUDED.operations, modifie_le = now()
        RETURNING ${COLONNES}`,
-      [req.user!.id, id, e.nom, texte, Buffer.byteLength(texte), JSON.stringify(e.operations)],
+      [req.user!.id, id, e.nom, texte, octets, JSON.stringify(e.operations)],
     );
     await client.query("COMMIT");
     const l = r.rows[0]!;
@@ -239,14 +248,13 @@ sandboxPlanchesRouter.put("/:id/jalons/:jalon", async (req, res) => {
   const { registre } = await etatVersions(req.user!.id, id);
   const jalon = registre.jalons.find((j) => j.id === jalonId);
   if (!jalon) return void res.status(404).json({ error: "not_found", message: "Jalon absent du registre." });
-  const contenu = (req.body as Record<string, unknown> | null)?.["contenu"];
-  if (typeof contenu === "string" && Buffer.byteLength(contenu) > (await limiteDe(req, id))) return void res.status(413).json({ error: "payload_too_large", message: "Ce jalon est trop lourd pour être gardé sur le compte." });
-  const modele = typeof contenu === "string" ? lireContenuJalon(jalon, contenu) : null;
-  if (typeof contenu !== "string" || !modele || !lireModelePlanche(modele)) return void res.status(400).json({ error: "invalid_input", message: "Contenu du jalon refusé (empreinte ou dessin).", champs: ["contenu"] });
+  const { octets, contenu } = await lireDessin(req, { genre: "jalon", jalon });
+  if (octets > (await limiteDe(req, id))) return void res.status(413).json({ error: "payload_too_large", message: "Ce jalon est trop lourd pour être gardé sur le compte." });
+  if (contenu === null) return void res.status(400).json({ error: "invalid_input", message: "Contenu du jalon refusé (empreinte ou dessin).", champs: ["contenu"] });
   const r = await pool.query(
     `INSERT INTO sandbox_planches_jalons (proprietaire_id, planche_id, jalon_id, empreinte, contenu, taille) VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (proprietaire_id, planche_id, jalon_id) DO NOTHING`,
-    [req.user!.id, id, jalonId, jalon.empreinte, contenu, Buffer.byteLength(contenu)],
+    [req.user!.id, id, jalonId, jalon.empreinte, contenu, octets],
   );
   res.status(r.rowCount === 1 ? 201 : 200).json({ jalon: jalonId, empreinte: jalon.empreinte });
 });

@@ -20931,5 +20931,10 @@
 "Contraintes dures : aucune saisie": "Hard constraints: none entered",
 "Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}",
   "Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
-  "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
+  "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
+  "Vos enregistrements précédents ne sont pas finis. Rien n'a été enregistré : réessayez dans un instant.": "Your previous saves are not finished. Nothing was saved: try again in a moment.",
+  "Ce dessin est trop lourd pour être gardé sur le compte.": "This drawing is too large to be kept on the account.",
+  "Ce dessin est trop lourd pour être partagé.": "This drawing is too large to be shared.",
+  "Ce dessin est trop lourd pour une session de dessin.": "This drawing is too large for a drawing session.",
+  "Ce projet a été supprimé pendant la copie. Rien n'a été copié.": "This project was deleted during the copy. Nothing was copied."
 }

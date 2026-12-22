@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { estCatalogueNonCharge } from "./lib/catalogues.js";
+import { DessinOccupe } from "./lib/dessin-a-part.js";
 import { connexionsEpuisees, EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
@@ -234,6 +235,12 @@ export function createApp() {
     if (err instanceof EtudeOccupee || verrouOccupe(err)) {
       res.setHeader("Retry-After", "5");
       res.status(503).json({ error: "etude_occupee", erreur: "etude-occupee", message: "Une autre écriture est en cours sur ce projet. Rien n'a été enregistré : réessayez dans un instant." });
+      return;
+    }
+    // Trop de dessins lourds de Planche à la fois : attente bornée, rien n'est écrit.
+    if (err instanceof DessinOccupe) {
+      res.setHeader("Retry-After", "5");
+      res.status(503).json({ error: "serveur_occupe", message: "Le serveur est très sollicité. Réessayez dans un instant." });
       return;
     }
     // Toutes les connexions à la base sont prises : serveur momentanément indisponible, pas une panne de l'application.

@@ -196,6 +196,22 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     await pool.query("UPDATE sandbox_planches SET taille = $1 WHERE id = 'lourde'", [18 * 1024 * 1024]);
     expect((await envoyer(8_900_000, 1)).status).toBe(200);
     expect((await a.delete("/sandbox/planches/lourde?version=2")).status).toBe(204);
+    // C'est le dessin écrit qui est pesé, pas l'envoi : sans guillemets à doubler, la limite est la même.
+    // Un dessin déjà gardé plus lourd peut rester ou diminuer.
+    const ecrire = (n: number, versionBase: number) => a.put("/sandbox/planches/pesee").send({ nom: "Pesée", modele: { ...releve(0), definitions: { releve: { ...releve(0).definitions["releve"], description: "x".repeat(n) } } }, versionBase, operations: [] });
+    const taille = async () => (await pool.query<{ taille: number }>("SELECT taille FROM sandbox_planches WHERE id = 'pesee'")).rows[0]?.taille;
+    const Mio = 1024 * 1024;
+    expect((await ecrire(16 * Mio + 1000, 0)).status).toBe(413);
+    expect(await taille()).toBeUndefined();
+    expect((await ecrire(16 * Mio - 5000, 0)).status).toBe(200);
+    expect((await ecrire(16 * Mio + 1000, 1)).status).toBe(413);
+    expect(await taille()).toBeLessThanOrEqual(16 * Mio);
+    await pool.query("UPDATE sandbox_planches SET taille = $1 WHERE id = 'pesee'", [17 * Mio]);
+    expect((await ecrire(17 * Mio + 1000, 1)).status).toBe(413);
+    expect((await ecrire(16 * Mio + 2000, 1)).status).toBe(200);
+    expect((await ecrire(16 * Mio + 5000, 2)).status).toBe(413);
+    expect((await ecrire(1000, 2)).status).toBe(200);
+    expect((await a.delete("/sandbox/planches/pesee?version=3")).status).toBe(204);
     // Un autre compte ne voit rien.
     expect((await b.get("/sandbox/planches/p1/versions")).status).toBe(404);
     expect((await b.get("/sandbox/planches/p1/jalons/j-1")).status).toBe(404);

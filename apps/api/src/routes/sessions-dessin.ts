@@ -29,9 +29,10 @@ import { Router, type Request, type Response } from "express";
 import express from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
-import { deltaPartage, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, lireModelePlanche, memePositionPartagee, modelePartage, operationsAnnulees, poseHorsAnnonce, POSITIONS_ANNONCEES, lirePositionAnnoncee, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { deltaPartage, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, limiteDessin, memePositionPartagee, modelePartage, operationsAnnulees, poseHorsAnnonce, POSITIONS_ANNONCEES, lirePositionAnnoncee, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
-import { cadence } from "../lib/rendre-la-main.js";
+import { lireDessin } from "../lib/dessin-a-part.js";
+import { departSession, envoyerAvecDessin } from "../lib/dessin-garde.js";
 import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { accessAllows, loadProjectAccess, projectOr404 } from "../lib/owned-project.js";
@@ -56,7 +57,7 @@ sessionsDessinRouter.use(express.json({ limit: "8mb" }));
 const identifiant = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.:-]+$/);
 const plancheId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const droitSchema = z.enum(["dessine", "lecture"]);
-const ouverture = z.object({ plancheId, nom: z.string().trim().max(120), modele: z.unknown(), requestId: identifiant, zero: ZERO_SESSION.optional(), position: z.enum(POSITIONS_ANNONCEES).nullish() }).strict();
+const ouverture = z.object({ plancheId, nom: z.string().trim().max(120), requestId: identifiant, zero: ZERO_SESSION.optional(), position: z.enum(POSITIONS_ANNONCEES).nullish() }).strict();
 const invitation = z.object({ userId: identifiant, droit: droitSchema.optional() }).strict();
 const changementDroit = z.object({ droit: droitSchema }).strict();
 const reservation = z.object({ genre: z.enum(["objet", "balise"]), cible: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
@@ -143,30 +144,14 @@ async function reservationsDe(q: Pick<PoolClient, "query"> | typeof pool, sessio
   return r.rows.map((l) => ({ genre: l.genre, cible: l.cible, auteurId: l.auteur_id, auteur: noms.get(l.auteur_id) ?? "", depuis: l.cree_le.toISOString() }));
 }
 
-/**
- * Dessin de départ des dernières sessions actives, tel que la session le partage. Écrit à l'ouverture, il ne change plus :
- * le garder évite de relire un dessin lourd à chaque opération, ce qui retenait le serveur. Borné en nombre et en durée.
- */
-const DEPARTS_GARDES = 2, DEPART_GARDE_MS = 10 * 60_000;
-const departs = new Map<string, { readonly modele: Modele; readonly oubli: NodeJS.Timeout }>();
-async function dessinDeDepart(c: Pick<PoolClient, "query">, s: LigneSession, position: ReturnType<typeof lirePositionAnnoncee>): Promise<Modele> {
-  const cle = `${s.id}\n${position ?? ""}`, garde = departs.get(cle);
-  const modele = garde?.modele ?? modelePartage((await c.query<{ modele_base: Modele }>("SELECT modele_base FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]!.modele_base, position);
-  clearTimeout(garde?.oubli);
-  departs.delete(cle);
-  departs.set(cle, { modele, oubli: setTimeout(() => departs.delete(cle), DEPART_GARDE_MS).unref() });
-  for (const [k, d] of departs) {
-    if (departs.size <= DEPARTS_GARDES) break;
-    clearTimeout(d.oubli);
-    departs.delete(k);
-  }
-  return modele;
-}
+/** Dessin de départ de la session, tel qu'elle le partage (préparé une fois, `dessin-garde.ts`). */
+const departDe = (q: Pick<PoolClient, "query"> | typeof pool, s: Pick<LigneSession, "id" | "position">) =>
+  departSession(s.id, s.position, async () => (await q.query<{ texte: string }>("SELECT modele_base::text AS texte FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]?.texte);
 
 /** Dessin enregistré de la session (départ et toutes ses opérations). */
-async function dessinEnregistre(c: Pick<PoolClient, "query">, sessionId: string): Promise<Modele> {
-  let m = (await c.query<{ modele_base: Modele }>("SELECT modele_base FROM sandbox_sessions_dessin WHERE id = $1", [sessionId])).rows[0]!.modele_base;
-  for (const o of (await c.query<{ delta: DeltaPlanche }>("SELECT delta FROM sandbox_sessions_dessin_operations WHERE session_id = $1 ORDER BY seq", [sessionId])).rows) m = appliquerDeltaPlanche(m, o.delta);
+async function dessinEnregistre(c: Pick<PoolClient, "query">, s: LigneSession): Promise<Modele> {
+  let m = (await departDe(c, s)).modele();
+  for (const o of (await c.query<{ delta: DeltaPlanche }>("SELECT delta FROM sandbox_sessions_dessin_operations WHERE session_id = $1 ORDER BY seq", [s.id])).rows) m = appliquerDeltaPlanche(m, o.delta);
   return m;
 }
 
@@ -178,22 +163,22 @@ sessionsDessinRouter.get("/", route(async (_req, res, projectId, userId) => {
 }));
 
 sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
-  const corps = ouverture.safeParse(req.body);
+  // Le dessin est lu et ramené à ce que la session partage. Refus par défaut : sans annonce (hôte muet ou d'une version
+  // antérieure), la position n'est pas partagée, et seuls les champs déclarés sans position sont gardés.
+  const { reste, dessin } = await lireDessin(req, { genre: "session" });
+  const corps = ouverture.safeParse(reste);
   if (!corps.success) throw new Refus(422, "invalid_body", "Planche, nom, dessin, identifiant de requête et, s’il est transmis, ±0,00 (altitude, système vertical, statut) attendus.");
   if (!(await peutEcrire(projectId, userId))) throw new Refus(403, "forbidden", "Ouvrir une session de dessin demande le droit de modifier ce projet.");
-  const rendreLaMain = cadence(), lu = lireModelePlanche(corps.data.modele);
-  if (!lu) throw new Refus(400, "invalid_input", "Dessin illisible.", { champs: ["modele"] });
-  await rendreLaMain();
-  // Refus par défaut : sans annonce (hôte muet ou d'une version antérieure), la position n'est pas partagée, et seuls
-  // les champs déclarés sans position sont gardés, quel que soit le client.
-  const position = lirePositionAnnoncee(corps.data.position), modele = modelePartage(lu, position);
+  if (!dessin) throw new Refus(400, "invalid_input", "Dessin illisible.", { champs: ["modele"] });
+  if (dessin.octets > limiteDessin()) throw new Refus(413, "payload_too_large", "Ce dessin est trop lourd pour une session de dessin.");
+  const position = lirePositionAnnoncee(corps.data.position);
   const s = await enTransaction(async (c) => {
     const deja = (await c.query<LigneSession>(`SELECT ${COLONNES} FROM sandbox_sessions_dessin WHERE hote_id = $1 AND request_id = $2`, [userId, corps.data.requestId])).rows[0];
     if (deja) return { ligne: deja, rejoue: true };
     const id = newId("sd").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
     const ligne = (await c.query<LigneSession>(
       `INSERT INTO sandbox_sessions_dessin (id, projet_id, planche_id, nom, hote_id, modele_base, request_id, zero, position) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb, $9) RETURNING ${COLONNES}`,
-      [id, projectId, corps.data.plancheId, corps.data.nom || "Session de dessin", userId, JSON.stringify(modele), corps.data.requestId, corps.data.zero ? JSON.stringify(corps.data.zero) : null, position])).rows[0]!;
+      [id, projectId, corps.data.plancheId, corps.data.nom || "Session de dessin", userId, dessin.texte, corps.data.requestId, corps.data.zero ? JSON.stringify(corps.data.zero) : null, position])).rows[0]!;
     await c.query("INSERT INTO sandbox_sessions_dessin_participants (session_id, user_id, droit) VALUES ($1, $2, 'dessine')", [id, userId]);
     return { ligne, rejoue: false };
   });
@@ -209,20 +194,23 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
     "SELECT seq, auteur_id, libelle, delta, annule, cree_le, proposition_agent_id FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND seq > $2 ORDER BY seq", [s.id, depuis ?? 0]);
   const noms = await nomsDe([...new Set(ops.rows.map((o) => o.auteur_id))]);
   // Dessin de départ et ±0,00 (figé, `null` = non transmis) : à l'entrée dans la session seulement.
-  const depart = depuis === null ? (await pool.query<{ modele_base: Modele; zero: unknown }>("SELECT modele_base, zero FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]! : undefined;
+  const depart = depuis === null ? await departDe(pool, s) : null;
+  const zero = depart ? (await pool.query<{ zero: unknown }>("SELECT zero FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]!.zero : null;
   const connectes = new Set(hubDessin()?.connectes(s.id) ?? []);
   const position = lirePositionAnnoncee(s.position);
-  res.json({
+  const reponse = {
     session: fiche(s),
     participants: (await participantsDe(s.id)).map((p) => ({ ...p, connecte: connectes.has(p.userId) })),
     droit: await droitDansSession(s.id, userId) ?? "lecture",
     // Son propre compte, connu dès l'entrée : l'invité n'attend pas le canal pour savoir qu'il n'est pas l'hôte.
     moi: userId,
-    // `modelePartage` et `deltaPartage` à la lecture aussi : une session ouverte avant cette règle la suit.
-    ...(depart ? { modeleBase: modelePartage(depart.modele_base, position), zero: depart.zero, position } : {}),
+    // `modelePartage` (`departSession`) et `deltaPartage` à la lecture aussi : une session ouverte avant cette règle la suit.
+    ...(depart ? { zero, position } : {}),
     reservations: await reservationsDe(pool, s.id),
     operations: ops.rows.map((o) => ({ seq: o.seq, auteurId: o.auteur_id, auteur: o.proposition_agent_id ? "Agent" : (noms.get(o.auteur_id) ?? ""), libelle: o.libelle, delta: deltaPartage(o.delta, position), annule: o.annule, creeLe: o.cree_le.toISOString() })),
-  });
+  };
+  if (depart) envoyerAvecDessin(res, reponse, "modeleBase", depart.octets);
+  else res.json(reponse);
 }));
 
 sessionsDessinRouter.post("/:id/participants", route(async (req, res, projectId, userId) => {
@@ -295,7 +283,7 @@ sessionsDessinRouter.post("/:id/reservations", route(async (req, res, projectId,
       if (deja.auteurId !== userId) throw new Refus(409, "deja_reservee", "Déjà réservé par un autre participant.", { reservation: deja });
       return { cree: false };
     }
-    if (!cibleReservable(await dessinEnregistre(c, s.id), genre, cible)) throw new Refus(404, "cible_introuvable", "Objet ou balise introuvable dans le dessin enregistré.");
+    if (!cibleReservable(await dessinEnregistre(c, s), genre, cible)) throw new Refus(404, "cible_introuvable", "Objet ou balise introuvable dans le dessin enregistré.");
     const n = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM sandbox_sessions_dessin_reservations WHERE session_id = $1", [s.id])).rows[0]!.n;
     if (n >= BORNES_DESSIN.reservations) throw new Refus(409, "limite", `${BORNES_DESSIN.reservations} réservations au plus par session.`);
     await c.query("INSERT INTO sandbox_sessions_dessin_reservations (session_id, genre, cible, auteur_id) VALUES ($1, $2, $3, $4)", [s.id, genre, cible, userId]);
@@ -350,7 +338,7 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
       const annulations = (await c.query<{ seq: number; annule: number | null }>("SELECT seq, annule FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND annule IS NOT NULL", [s.id])).rows;
       if (operationsAnnulees(annulations).has(corps.data.annule)) throw new Refus(409, "deja_annulee", "Cette opération est déjà annulée.");
     }
-    const base = await dessinDeDepart(c, s, position);
+    const base = (await departDe(c, s)).modele();
     const ops = (await c.query<{ seq: number; delta: DeltaPlanche }>("SELECT seq, delta FROM sandbox_sessions_dessin_operations WHERE session_id = $1 ORDER BY seq", [s.id])).rows
       .map((o) => ({ seq: o.seq, delta: deltaPartage(o.delta, position) }));
     let modeleBase: Modele = base;

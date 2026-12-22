@@ -27,8 +27,10 @@
  */
 import { randomBytes } from "node:crypto";
 import { Router, type Response } from "express";
-import { lireModelePlanche, sansRetoursC5 } from "@parcours/sandbox-planche-model";
+import { limiteDessin } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { lireDessin } from "../lib/dessin-a-part.js";
+import { dessinFige, envoyerAvecDessin } from "../lib/dessin-garde.js";
 import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
@@ -85,22 +87,21 @@ sandboxConsultationsRouter.get("/", async (req, res) => {
 });
 
 sandboxConsultationsRouter.post("/", async (req, res) => {
-  const b = (req.body ?? {}) as Record<string, unknown>;
+  const { reste: b, dessin } = await lireDessin(req, { genre: "consultation" });
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });
   const nom = typeof b["nom"] === "string" ? b["nom"].trim() : "";
   if (nom.length < 1 || nom.length > 120) return invalide("nom", "Nom : 1 à 120 caractères.");
   if (typeof b["mesure"] !== "boolean") return invalide("mesure", "Mesure : permise ou non.");
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !jourValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
-  const dessin = lireModelePlanche(b["modele"]);
-  const modele = dessin && sansRetoursC5(dessin);
-  if (!modele) return invalide("modele", "Dessin illisible.");
+  if (dessin && dessin.octets > limiteDessin()) return void res.status(413).json({ error: "payload_too_large", message: "Ce dessin est trop lourd pour être partagé." });
+  if (!dessin) return invalide("modele", "Dessin illisible.");
   const actifs = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_consultations WHERE proprietaire_id = $1 AND ${ACTIF}`, [req.user!.id]);
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LigneConsultation>(
     `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, nom, JSON.stringify(modele), b["mesure"], echeance],
+    [jeton, req.user!.id, nom, dessin.texte, b["mesure"], echeance],
   );
   res.status(201).json({ lien: lien(r.rows[0]!) });
 });
@@ -121,20 +122,18 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   const jeton = String(req.params["jeton"]);
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton)) return indisponible();
-  const r = await pool.query<{ nom: string; cree_le: Date; mesure: boolean; modele: unknown }>(
-    `SELECT nom, cree_le, mesure, modele FROM sandbox_consultations
+  const r = await pool.query<{ nom: string; cree_le: Date; mesure: boolean }>(
+    `SELECT nom, cree_le, mesure FROM sandbox_consultations
       WHERE jeton = $1 AND ${ACTIF}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)`,
     [jeton],
   );
   const l = r.rows[0];
   if (!l) return indisponible();
-  // Les anciennes copies peuvent avoir été créées avant le filtrage au dépôt.
-  const dessin=lireModelePlanche(l.modele);
-  const modele=dessin && sansRetoursC5(dessin);
-  if(!modele)return indisponible();
+  const dessin = await dessinFige(jeton, async () => (await pool.query<{ texte: string }>("SELECT modele::text AS texte FROM sandbox_consultations WHERE jeton = $1", [jeton])).rows[0]?.texte);
+  if (!dessin) return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
-  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure, modele });
+  envoyerAvecDessin(res, { nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }, "modele", dessin.octets);
 });
 
 /**

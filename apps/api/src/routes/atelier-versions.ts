@@ -241,7 +241,7 @@ atelierVersionsRouter.post("/variantes", uneCopieParCompte, async (req, res) => 
   // étude lourde refuserait pendant des dizaines de secondes l'enregistrement de tous ceux qui y travaillent.
   const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
     const source = (await tx.select().from(projects).where(eq(projects.id, project.id)))[0];
-    if (!source) return null;
+    if (!source) return "supprimee" as const;
     const archive = await exportProjectArchive(tx, source, now);
     if (!archive.modele) return null;
     const copie = await importProjectArchive(tx, req.user!.id, { ...archive, project: { ...archive.project, name: `${source.name} · variante ${p.data.nom}`, exampleMode: source.exampleMode ? "editable" : null } }, now);
@@ -250,10 +250,11 @@ atelierVersionsRouter.post("/variantes", uneCopieParCompte, async (req, res) => 
   }, { isolationLevel: "repeatable read" }).catch(async (err: unknown) => {
     // Étude supprimée pendant sa copie : la copie entière est annulée. Toute autre erreur garde son traitement.
     if (await loadProjectAccess(project.id, req.user!.id)) throw err;
-    return null;
+    return "supprimee" as const;
   }));
   if (!faite) return;
   const created = faite.copie;
+  if (created === "supprimee") return void res.status(404).json({ error: "not_found", erreur: "projet-supprime", message: "Ce projet a été supprimé pendant la copie. Rien n'a été copié." });
   if (!created) return void res.status(404).json({ erreur: "aucun-modele", message: "Ce projet n'a pas encore de modèle typé." });
   res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: created.forkRevision });
 });
