@@ -1,3 +1,4 @@
+import { lireVisibilite } from "./visibilite.js";
 import { describe, expect, it, vi } from "vitest";
 import { lireDroits } from "@parcours/geodata-model";
 import { placerContexte, type DemandePlacement } from "./contexte-3d.js";
@@ -207,4 +208,126 @@ it("G10-f · conserve la même archive du relevé pendant la lecture du terrain"
   expect((await resultat).valeur?.z).toBe(0);
   expect(query).toHaveBeenCalledTimes(2);
   for (const appel of query.mock.calls) expect(appel[1].slice(-2)).toEqual(["mesures.json", "e".repeat(64)]);
+});
+
+describe("G14 · placement réel et lectures concurrentes simulées", () => {
+  function scene(cas: string, contact?: { zero: number; altitude: number; ecartSommet?: number }) {
+    const { d, reponse } = banc();
+    const { releve, controles, ...repere } = d.repere;
+    const ancre = geo(0, 0);
+    const verticale = cas.startsWith("verticale");
+    const horizontal = cas === "horizontal";
+    const descente = cas === "descente";
+    const pic = cas === "pic" || cas === "suspendu" || cas === "plein";
+    const x = descente ? 2 : 1;
+    const local = (x: number, y: number) => ({ repere: "local", x, y });
+    const volumes = cas === "pic" || (!pic && !descente) ? [] : [{
+      id: "sommet", bas: descente ? 5.15 : cas === "plein" ? 0 : 10.5, haut: descente ? 5.25 : 11,
+      contour: [local(x - 0.05, -0.05), local(x + 0.05, -0.05), local(x + 0.05, 0.05), local(x - 0.05, 0.05)],
+    }];
+    if (cas === "verticale avant" || cas === "verticale après") {
+      const avant = cas === "verticale avant";
+      volumes.push({ id: "prisme", bas: avant ? 5.5 : 2, haut: avant ? 6 : 4,
+        contour: [local(-1, -1), local(1, -1), local(1, 1), local(-1, 1)] });
+    }
+    // Cotes locales saisies au dixième, indépendantes de la soustraction du MNT.
+    const sol = contact?.ecartSommet !== undefined;
+    if (contact && contact.ecartSommet !== undefined) {
+      volumes.push({ id: "sol", bas: 100 - contact.zero, haut: (1052 - 10 * contact.zero) / 10 + contact.ecartSommet,
+        contour: [local(1.95, -0.05), local(2.05, -0.05), local(2.05, 0.05), local(1.95, 0.05)] });
+    }
+    const dossier = { ...releve, controles: controles.map(c => ({ ...c, cible: local(-c.cible.y, c.cible.x) })),
+      version: "M1", etatTerrain: archive,
+      fichierTerrain: { chemin: "donnees/mnt.tif", empreinte: archive },
+      visibilite: { objet: { ...d.objet, ancre }, terrain: { ...terrain, pas: 1, finProfil: geo(0.00018, 0) },
+        repere: { ...repere, nord: 0, zero: contact?.zero ?? 100 }, hauteurObservateurM: 1.6,
+        cible: verticale ? { ...local(0, 0), z: cas === "verticale haut" ? 10 : cas === "verticale sol" ? 5 : 2.6 }
+          : contact ? { ...local(horizontal ? 3 : 4, 0), z: sol ? (1038 - 10 * contact.zero) / 10 : (horizontal ? 106.6 : 103.6) - contact.zero }
+          : { ...local(descente ? 5 : 3, 0), z: descente ? 2.6 : 6.6 }, porteeM: 10, volumes,
+        couverture: { centre: ancre, rayonM: 15, exhaustive: true, sansLacune: true, reliefInclus: true, reference: "test" } } };
+    let profils = 0, objets = 0;
+    let inventaires = [dossier];
+    profil.mockImplementation(() => {
+      if (++profils === 2) {
+        if (cas === "retrait P2") inventaires = [];
+        if (cas === "doublon P2") inventaires.push(dossier);
+      }
+      return { ...reponse, lonLat: Array.from({ length: 21 }, (_, i) => [i / 111319.49079327358, 0]),
+        profil: { points: Array.from({ length: 21 }, (_, chainage) => ({
+          chainage, altitude: (contact || descente) && chainage > 0
+            ? (chainage === (horizontal ? 1 : 2) ? contact?.altitude ?? 105.2 : 100)
+            : pic && chainage === 1 ? 111 : 105,
+          source: terrain.versionId, interpolee: false,
+      })) } };
+    });
+    const objet = { ...preuve, edition_mesure: cas === "divergence" ? "M2" : "M1" };
+    const query = async (sql: string) => {
+      if (sql.includes("SELECT r.chemin")) return { rows: inventaires.map(i => ({ ...i, preuves: [objet] })) };
+      if (++objets === 4 && cas === "remplacement O4") inventaires = [];
+      return { rows: [objet] };
+    };
+    return lireVisibilite({ query } as unknown as Executeur, null, { lon: 0, lat: 0, versionId: terrain.versionId });
+  }
+  it.each(["retrait P2", "doublon P2", "remplacement O4"])("invalide la révision après %s", async cas => {
+    expect(await scene(cas)).toMatchObject({ motif: "revision", valeur: null });
+  });
+  it("refuse le pic connu malgré les trois attestations", async () => {
+    expect((await scene("plat")).valeur?.ciel.valeur?.fraction).toBe(1);
+    expect(await scene("pic")).toMatchObject({ motif: "relief", valeur: null });
+  });
+  it.each(["suspendu", "descente"])("refuse une visée sous le terrain malgré le prisme (%s)", async cas => {
+    const resultat = await scene(cas);
+    expect(resultat.valeur?.visee.valeur?.libre).not.toBe(true);
+    expect(resultat).toMatchObject({ motif: "relief", valeur: null });
+  });
+  it.each(["verticale vide", "verticale après"])("refuse une traversée du sol avant tout obstacle (%s)", async cas => {
+    const r = await scene(cas);
+    expect(r.valeur?.visee.valeur).toBeUndefined();
+    expect(r).toMatchObject({ motif: "relief", valeur: null });
+  });
+  it.each(["verticale haut", "verticale sol"])("respecte le segment ouvert (%s)", async cas => {
+    expect((await scene(cas)).valeur?.visee.valeur?.libre).toBe(true);
+  });
+  it("conserve le prisme rencontré avant le sol à la verticale", async () => {
+    const visee = (await scene("verticale avant")).valeur?.visee.valeur;
+    expect(visee?.obstacle).toBe("prisme");
+    expect(visee?.distanceM).toBeCloseTo(0.6);
+  });
+  it.each([0, 100, 105, -100, 1000])("refuse le contact horizontal au mètre 1 avec un zéro de %i m", async zero => {
+    const r = await scene("horizontal", { zero, altitude: 106.6 });
+    expect(r).toMatchObject({ motif: "relief", valeur: null });
+  });
+  // Visée de 5 m (4 m horizontaux, dénivelé −3 m), epsilon de 5 × 10⁻⁹ m.
+  it.each([0, 100, 105, -100, 1000])("conserve la bande de contact avec un zéro vertical de %i m", async zero => {
+    for (const altitude of [105.1, 105.1 - 4.9e-9, 105.1 + 4.9e-9, 105.100001]) {
+      const r = await scene("contact", { zero, altitude });
+      expect(r, String(altitude)).toMatchObject({ motif: "relief", valeur: null });
+    }
+    for (const altitude of [105.1 - 5.1e-9, 105.099999]) {
+      const r = await scene("contact", { zero, altitude });
+      const visee = r.valeur?.visee;
+      expect(visee?.valeur?.libre, String(altitude)).toBe(true);
+      if (visee?.valeur) expect(visee.provenance.epsilonM).toBeCloseTo(5e-9, 18);
+    }
+  });
+  it.each([0, -100, 100, 105, 1000])("borne le contact au sommet du sol avec un zéro de %i m", async zero => {
+    for (const ecartSommet of [0, 0.000001, -0.000001]) {
+      const r = await scene("sol", { zero, altitude: 105.2, ecartSommet });
+      if (ecartSommet < 0) {
+        expect(r).toMatchObject({ motif: "relief", valeur: null });
+      } else {
+        const visee = r.valeur?.visee.valeur;
+        expect(visee?.obstacle).toBe("sol");
+        expect(visee?.distanceM).toBeCloseTo(Math.hypot(4, 2.8) * (1.4 - ecartSommet) / 2.8, 9);
+      }
+    }
+  });
+  it("conserve le premier obstacle attesté du prisme plein", async () => {
+    const visee = (await scene("plein")).valeur?.visee.valeur;
+    expect(visee?.libre).toBe(false);
+    expect(visee?.distanceM).toBeCloseTo(0.95);
+  });
+  it("refuse les droits de M2 pour une provenance M1", async () => {
+    expect((await scene("divergence")).valeur).toBeNull();
+  });
 });

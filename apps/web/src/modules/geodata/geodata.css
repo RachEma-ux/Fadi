@@ -786,3 +786,11 @@
 .geodata-page .gd-diagramme-retour{margin:0 0 6px}
 .geodata-page .gd-diagramme-retour button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .geodata-page .gd-diagramme-retour svg{flex-shrink:0}
+.geodata-page .gd-visibilite{overflow-wrap:anywhere}
+.geodata-page .gd-visibilite h3,.geodata-page .gd-visibilite h4{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
+.geodata-page .gd-visibilite summary{cursor:pointer;min-height:44px}
+.geodata-page .gd-visibilite summary h3{display:inline-flex;margin:6px 8px 0 0}
+.geodata-page .gd-visibilite p{margin:5px 0}
+.geodata-page .gd-visibilite [data-gd-preuves]{padding:0 8px 8px;background:var(--gd-fond);border:1px solid var(--gd-ligne);border-radius:8px}
+.geodata-page .gd-vue-visibilite{display:block;max-height:210px;background:var(--gd-fond);margin-top:8px}
+.geodata-page .gd-visibilite [data-gd-ciel]{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
