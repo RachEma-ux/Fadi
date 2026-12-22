@@ -3,7 +3,7 @@ import {
   coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE, surfaceAncienneRegle,
   type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage,
 } from "@parcours/sandbox-planche-model";
-import { NOMBRES } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { requeteChiffrage } from "./chiffrage-client";
 import { SectionPliable } from "./section-pliable";
@@ -22,6 +22,8 @@ const mot = (k: string, valeurs?: Record<string, string>) => t(cle(k), valeurs);
 const unite = (v: string) => v === "pièce" ? mot("piece") : v;
 const porteeNom = (p: PorteeChiffrage) => mot("portee." + p);
 const couverture = (evalues: number, nombre: number) => mot(evalues === 1 ? "couverture-singulier" : "couverture", { evalues: String(evalues), nombre: String(nombre) });
+/** Date déclarée du bordereau (AAAA-MM-JJ), écrite dans le format de la langue. */
+const jour = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(LOCALE);
 const montant = (valeur: string | null, devise: string) => valeur === null ? mot("non-evalue") : `${formatMontantChiffrage(valeur, NOMBRES)} ${devise}`;
 
 class RefusChiffrage extends Error {
@@ -50,7 +52,7 @@ const estAnnule = (e: unknown) => e instanceof DOMException && e.name === "Abort
 function Calcul({ vue }: { readonly vue: Vue }) {
   const r = vue.calcul;
   return <>
-    <p>{mot("revision", { n: vue.bordereau, date: vue.date, devise: vue.devise })}</p>
+    <p>{mot("revision", { n: vue.bordereau, date: jour(vue.date), devise: vue.devise })}</p>
     <p className="chiffrage-avis">{couverture(r.evalues, r.nombre)}</p>
     {surfaceAncienneRegle(vue.portee, vue.regleSurface, r.postes) && <p className="chiffrage-avis" role="note" data-chiffrage-regle-surface="">{mot("regle-surface")}</p>}
     <dl className="chiffrage-total">
@@ -211,13 +213,13 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
         <button type="submit" disabled={!fichier || !date || devise.length !== 3 || charge}>{mot("charger-csv")}</button>
       </form></SectionPliable>}
       <SectionPliable key={`bordereau-${projet}`} nom="bordereau" titre={mot("bordereau")} alerte={projetLu === projet && !revision}
-        resume={abrege(revisionLue ? mot("revision", { n: revisionLue.revision, date: revisionLue.date, devise: revisionLue.devise }) : mot(sansBordereau ? "sans-bordereau" : "a-choisir"))}
+        resume={abrege(revisionLue ? mot("revision", { n: revisionLue.revision, date: jour(revisionLue.date), devise: revisionLue.devise }) : mot(sansBordereau ? "sans-bordereau" : "a-choisir"))}
         resultat={(projetLu === projet && !revision && !sansBordereau) || undefined}>
         <label>{mot("bordereau")}<select data-chiffrage-bordereau="" value={revision} disabled={charge} onChange={e => { effacerApercu(); setAffectations({}); setDetail(null); choisirRevision(e.target.value); }}>
-          <option value="">{mot("choisir-bordereau")}</option>{bordereaux.map(b => <option key={b.revision} value={b.revision}>{mot("revision", { n: b.revision, date: b.date, devise: b.devise })}</option>)}
+          <option value="">{mot("choisir-bordereau")}</option>{bordereaux.map(b => <option key={b.revision} value={b.revision}>{mot("revision", { n: b.revision, date: jour(b.date), devise: b.devise })}</option>)}
         </select></label>
         {!bordereaux.length && <p>{mot("sans-bordereau")}</p>}
-        {detail && <p>{mot("source", { date: detail.date, devise: detail.devise })}</p>}
+        {detail && <p>{mot("source", { date: jour(detail.date), devise: detail.devise })}</p>}
       </SectionPliable>
       {source ? <>
         <SectionPliable key={`quantites-${projet}`} nom="quantites" titre={mot("quantites")} alerte={refusMesure !== null} resume={resumeQuantites}
