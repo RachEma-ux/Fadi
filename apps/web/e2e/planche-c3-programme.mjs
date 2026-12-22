@@ -146,6 +146,9 @@ try {
     const marque = page.locator("[data-planche-marque-hauteur]");
     assert.match(await resume("hauteurs-controle").innerText(),langue==="fr"?/102 · au moins 2[,.]20 m · Critère non satisfait/:/102 · at least 2[,.]20 m · Criterion not met/);
     await capture("hauteurs");
+    const controle = panneau.locator("[data-section-pliable='hauteurs-controle']");
+    assert.deepEqual(await controle.locator("h4").allInnerTexts(),langue==="fr"?["Critères enregistrés","Ajouter un critère"]:["Saved criteria","Add a criterion"]);
+    assert.match(await controle.locator("div:has(> span)").last().innerText(),langue==="fr"?/critère à compléter/:/criterion to complete/);
     await panneau.locator("[data-section-pliable='hauteurs-controle']").evaluate(e=>e.scrollIntoView({block:"start"}));
     await page.screenshot({ path:`${OUT}/controle-${width}-${langue}.png` });
     const [csv] = await Promise.all([page.waitForEvent("download"),panneau.locator("[data-c3-hauteurs-csv]").click()]);

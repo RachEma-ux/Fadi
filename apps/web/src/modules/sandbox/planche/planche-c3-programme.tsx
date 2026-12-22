@@ -117,7 +117,24 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     obstacle:obstacleDe,motif:motifDe,nonEvalue:t("planche.c3.absent"),
     etats:resultatCsv,
   }),t("planche.c3.hauteurs.fichier")));
+  const enregistres = <>
+    {entrees.length>0 && <h4>{hauteurs?"Critères enregistrés":"Exigences enregistrées"}</h4>}
+    {entrees.map((e,i)=>{
+      const b = bilans[i]!;
+      return <article key={e.cle}>
+        <strong>{b.numero ?? "Local absent"} · <span translate="no">{e.libelle}</span></strong>
+        <p>{libelles[e.grandeur]} · {nombre(b.mesure)} {sensCritere[e.critere.sens]} {nombre(e.critere.valeur)} · {resultat[b.etat]}</p>
+        {b.marge!==null && <p data-c3-marge={b.marge}>{t("planche.c3.hauteurs.marge",{marge:signe(b.marge)})}{b.sousSeuil!==null && b.sousSeuil>0 &&
+          ` · ${t("planche.c3.hauteurs.sous-seuil",{surface:metres(b.sousSeuil),seuil:metres(e.critere.valeur!)})}`}</p>}
+        {b.reserve && <p data-c3-reserve>{t(`planche.c3.reserve.${b.reserve}`)}</p>}
+        <p translate="no">{e.critere.source}</p>
+        <button disabled={lecture} onClick={()=>enregistrer(e.cle,null)}>Supprimer</button>
+      </article>;
+    })}
+  </>;
   const controle = <>
+    {enregistres}
+    <h4>{hauteurs?"Ajouter un critère":"Ajouter une exigence"}</h4>
     <label>Local<select value={local} onChange={e=>choisir(e.target.value)}>
       <option value="">Choisir un local</option>
       {locaux.map(({local:l})=><option key={l.id} value={l.id} translate="no">{l.numero} · {l.nom}</option>)}
@@ -135,24 +152,12 @@ function Fiche({modele,lecture,commande,appliquer,montrer,exporter}:Props) {
     </select></label>
     <label>{t("planche.c3.valeur",{unite:unites[grandeur]})}<input inputMode="decimal" value={texte} onChange={e=>saisir(e.target.value)}/></label>
     <label>Source du critère<input value={source} onChange={e=>citer(e.target.value)} placeholder={hauteurs?"Pièce et référence":"Fiche programme et version"}/></label>
-    <div>Mesure / résultat<span>{nombre(ligne?.[grandeur])} · {resultat[bilans[entrees.length]?.etat ?? "non-evalue"]}</span></div>
+    <div>Mesure / résultat<span>{nombre(ligne?.[grandeur])} · {exigence?resultat[bilans[entrees.length]!.etat]:"critère à compléter"}</span></div>
     {bilans[entrees.length]?.reserve && <p data-c3-reserve>{t(`planche.c3.reserve.${bilans[entrees.length]!.reserve!}`)}</p>}
     <p>Une mesure ou une source manquante laisse le contrôle non évalué.</p>
     <button data-c3-enregistrer disabled={lecture || !exigence} onClick={()=>exigence && enregistrer("exigence-"+crypto.randomUUID(),exigence)}>
       {hauteurs?"Contrôler les hauteurs":"Ajouter l’exigence"}</button>
     {erreur && <p role="alert">Enregistrement impossible</p>}
-    {entrees.map((e,i)=>{
-      const b = bilans[i]!;
-      return <article key={e.cle}>
-        <strong>{b.numero ?? "Local absent"} · <span translate="no">{e.libelle}</span></strong>
-        <p>{libelles[e.grandeur]} · {nombre(b.mesure)} {sensCritere[e.critere.sens]} {nombre(e.critere.valeur)} · {resultat[b.etat]}</p>
-        {b.marge!==null && <p data-c3-marge={b.marge}>{t("planche.c3.hauteurs.marge",{marge:signe(b.marge)})}{b.sousSeuil!==null && b.sousSeuil>0 &&
-          ` · ${t("planche.c3.hauteurs.sous-seuil",{surface:metres(b.sousSeuil),seuil:metres(e.critere.valeur!)})}`}</p>}
-        {b.reserve && <p data-c3-reserve>{t(`planche.c3.reserve.${b.reserve}`)}</p>}
-        <p translate="no">{e.critere.source}</p>
-        <button disabled={lecture} onClick={()=>enregistrer(e.cle,null)}>Supprimer</button>
-      </article>;
-    })}
   </>;
   if (!hauteurs) return <section><h3>Fiche programme du local</h3>{controle}</section>;
   const lues = locaux.flatMap(l=>l.plusBasse.etat==="evaluee"?[l.plusBasse.hauteur]:[]);
