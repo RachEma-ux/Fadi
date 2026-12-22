@@ -1,6 +1,6 @@
 import { chiffrer, surfaceAncienneRegle, type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage, type PrixChiffrage } from "./chiffrage.js";
 
-type Comparaison = { readonly montant: string | null; readonly motif: "couverture" | "calcul" | null };
+type Comparaison = { readonly montant: string | null; readonly motif: "couverture" | "calcul" | "regle-surface" | null };
 // Identité native : ne rapproche jamais ce qui porte simplement un même nom ou index.
 function indexCouverture(lignes: readonly LigneChiffrable[]) {
   const cles = new Map<string, LigneChiffrable>(), ids = new Map<string, string>();

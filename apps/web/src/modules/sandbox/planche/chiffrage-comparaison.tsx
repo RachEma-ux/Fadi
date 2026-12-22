@@ -7,7 +7,7 @@ import { requeteChiffrage } from "./chiffrage-client";
 export type SourceComparaisonChiffrage = { planche: string; version: number; incarnation: string };
 type Projet = { id: string; code: string; name: string; role: string };
 type Estimatif = { id: string; portee: PorteeChiffrage; bordereau: string };
-type Comparaison = { devise: string; colonnes: { variante: string | null; montant: string | null; motif: "couverture" | "calcul" | null }[] };
+type Comparaison = { devise: string; colonnes: { variante: string | null; montant: string | null; motif: "couverture" | "calcul" | "regle-surface" | null }[] };
 type Etat<T> = { cle: string; valeur: T };
 const attendre = async <T,>(url: string, signal: AbortSignal, corps?: unknown): Promise<T> => {
   const r = await requeteChiffrage(url, corps === undefined ? { signal } : {

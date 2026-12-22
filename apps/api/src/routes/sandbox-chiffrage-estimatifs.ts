@@ -6,7 +6,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   affectationsMetreClasse, chiffrer, coutVarianteChiffrage, csvChiffragePublication, IDENTIFIANT_PLANCHE, lignesChiffrables, lireModelePlanche,
-  modeleDeVariante, PORTEES_CHIFFRAGE, REGLE_SURFACE, variantesDuModele,
+  modeleDeVariante, PORTEES_CHIFFRAGE, REGLE_SURFACE, surfaceAncienneRegle, variantesDuModele,
   type EstimationChiffrage, type PorteeChiffrage, type PrixChiffrage,
 } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
@@ -265,9 +265,11 @@ sandboxChiffrageEstimatifsRouter.post("/comparer", async (req, res) => {
     const valide = recalcule && recalcule.total !== null && recalcule.nombre === recalcule.evalues &&
       recalcule.nombre === reference!.length &&
       isDeepStrictEqual(recalcule, { ...m.calcul, postes: p.postes.map(l => l.poste) });
+    // Un estimatif d'avant la règle ne se recalcule plus à l'identique : le dire, plutôt que d'accuser sa couverture.
+    const ancienneRegle = surfaceAncienneRegle(m.portee, m.regleSurface, p.postes.map(l => l.poste));
     const colonnes = variantes.map(variante => ({
       variante, ...(valide ? coutVarianteChiffrage(reference!, lignesChiffrables(modeleDeVariante(source.modele, variante), m.portee), prix.prix, affectations, facteur)
-        : { montant: null, motif: "couverture" }),
+        : { montant: null, motif: ancienneRegle ? "regle-surface" : "couverture" }),
     }));
     return { comparaison: { devise: m.devise, colonnes } } as const;
   });

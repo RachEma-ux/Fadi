@@ -55,3 +55,15 @@ P. 118 du dépôt, dessin d'origine puis export et réimport (`planche-surfaces-
 | Divers | 835 | non évaluée | non évaluée | | 2 514,19 m² |
 
 La somme reste lisible sous le nom « Surface de toutes les faces », jamais reliée à un prix. Les estimatifs enregistrés gardent leurs chiffres ; sans `regleSurface`, un estimatif qui a des m² signale que la règle a changé. La publication du métré classé reste fermée. Un panneau bois F08 porte désormais le motif « aucune surface définie ».
+
+### Relecture du 22 décembre, corrections
+
+- Deux corps d'une dalle importée qui se recouvrent, ou le même corps écrit deux fois : surface « non évaluée », motif « des corps de l'objet se recouvrent ». La preuve est faite face contre face sur le dessus (`facesDisjointes`) ; des corps jointifs ou séparés restent mesurés. Même règle pour les faces d'un objet plan.
+- Toiture en pente : sa forme se juge sans sa position (`formeToitureConservee`). Déplacée, tournée, en miroir, rangée dans un groupe ou copiée, elle garde sa surface ; agrandie ou modifiée à la main, elle ne l'a plus.
+- Dalle ou toiture importée en pente, à ressaut ou à plusieurs niveaux : son propre motif, sans dire qu'elle a été modifiée. Copie dont l'original a été refait : le motif le dit.
+- Comparaison des coûts depuis un estimatif d'avant la règle : « L'estimatif suit une règle de surface antérieure », à la place de « couverture non comparable ».
+
+**Limites connues.**
+
+- Acrotère de P. 118 : le fichier l'écrit `IfcSlab` de type `ROOF`, comme la toiture. Seul son nom le distingue, et un nom ne prouve rien : son dessus (16,295 m²) compte donc parmi les dalles et toitures (673,000 m² pour la toiture seule). Pour le chiffrer à part, lui donner sa propre catégorie dans le classement.
+- Menuiserie dessinée dans la Planche : 1,25 m² au dessin, « non évaluée » après export et réimport, parce que la Planche l'écrit en `IfcBuildingElementProxy`. L'égalité des portes et fenêtres de P. 118 vient de l'export de l'Atelier.
