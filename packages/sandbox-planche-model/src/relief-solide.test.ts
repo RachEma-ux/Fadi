@@ -75,4 +75,14 @@ describe("G21-a · solide du relief", () => {
     const enc = encombrementImpression([r.maillage], [300, 300, 300], 100);
     expect(enc.ok).toBe(true);
   });
+
+  it("nord tourné de 45° : emprise mesurée sur les côtés de la grille (repère de la pièce), pas sur la boîte tournée", () => {
+    const t = (x: number, y: number) => ({ x: (x - y) / Math.SQRT2, y: (x + y) / Math.SQRT2 });
+    const grille: GrilleRelief = [0, 1, 2].map((i) => [0, 1, 2].map((j) => ({ ...t(j * 50, i * 50), z: 3 })));
+    const s = solideDuRelief(grille, 1);
+    if (!s.ok) throw new Error(s.motif);
+    expect(s.empriseM[0]).toBeCloseTo(100);
+    expect(s.empriseM[1]).toBeCloseTo(100);
+    expect(maillageFerme(s.maillage.positions, s.maillage.triangles)).toBe(true);
+  });
 });

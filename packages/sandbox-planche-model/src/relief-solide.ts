@@ -31,8 +31,13 @@ export function solideDuRelief(grille: GrilleRelief, socleM: number): SolideReli
   const { manquants, total } = lacunesRelief(grille);
   if (manquants > 0) return { ok: false, motif: "lacunes", manquants, total };
   if (!fini(socleM) || socleM <= 0) return { ok: false, motif: "socle" };
-  const pts = grille.flat() as { x: number; y: number; z: number }[];
-  if (!pts.every((p) => fini(p.x) && fini(p.y) && fini(p.z))) return { ok: false, motif: "grille" };
+  const bruts = grille.flat() as { x: number; y: number; z: number }[];
+  if (!bruts.every((p) => fini(p.x) && fini(p.y) && fini(p.z))) return { ok: false, motif: "grille" };
+  // Repère de la pièce : le premier rang de la grille est posé sur l'axe X (nord tourné compris), pour que l'emprise,
+  // la taille imprimée et la paroi se mesurent sur les vrais côtés de la grille, et non sur une boîte tournée.
+  const o = bruts[0]!, f = bruts[colonnes - 1]!;
+  const angle = Math.atan2(f.y - o.y, f.x - o.x), cos = Math.cos(-angle), sin = Math.sin(-angle);
+  const pts = bruts.map((p) => ({ x: (p.x - o.x) * cos - (p.y - o.y) * sin, y: (p.x - o.x) * sin + (p.y - o.y) * cos, z: p.z }));
   const xmin = Math.min(...pts.map((p) => p.x)), ymin = Math.min(...pts.map((p) => p.y));
   const zmin = Math.min(...pts.map((p) => p.z)), zmax = Math.max(...pts.map((p) => p.z));
   const xmax = Math.max(...pts.map((p) => p.x)), ymax = Math.max(...pts.map((p) => p.y));
