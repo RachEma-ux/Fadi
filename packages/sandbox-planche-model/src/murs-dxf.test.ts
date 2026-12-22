@@ -289,6 +289,21 @@ describe("M3-r1 · recherche", () => {
       expect(p[0]!.baies.map((b) => Math.round(b.largeur * 1000) / 1000)).toEqual([1, 1]);
     }
   });
+  it("mur rond fermé en fines facettes : la recherche se termine, et les murs droits du même calque sortent", () => {
+    for (const n of [400, 3000]) {
+      const cercle = (rayon: number) =>
+        Array.from({ length: n }, (_, k) => {
+          const [a, b] = [(2 * Math.PI * k) / n, (2 * Math.PI * (k + 1)) / n];
+          return ligne([30 + rayon * Math.cos(a), 30 + rayon * Math.sin(a), 30 + rayon * Math.cos(b), 30 + rayon * Math.sin(b)]);
+        });
+      const droits = [ligne([0, 0, 6, 0]), ligne([0, 0.2, 6, 0.2]), ligne([0, 5, 0, 9]), ligne([0.2, 5, 0.2, 9])];
+      const debut = performance.now();
+      const p = detecter(lire(dxf([...cercle(10), ...cercle(10.2), ...droits])), ["MUR"]);
+      expect(performance.now() - debut, `${n} facettes`).toBeLessThan(5_000);
+      expect(p.filter((m) => Math.abs(m.longueur - 6) < 1e-6)).toHaveLength(1);
+      expect(p.filter((m) => Math.abs(m.longueur - 4) < 1e-6)).toHaveLength(1);
+    }
+  }, 30_000);
   it("loin de l'origine : mêmes murs, mêmes cotes", () => {
     const X = 2_600_000;
     const Y = 1_200_000;

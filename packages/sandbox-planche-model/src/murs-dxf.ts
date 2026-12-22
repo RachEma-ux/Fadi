@@ -587,11 +587,15 @@ export function detecterMursDxf(
   /**
    * Premier tronçon du mur auquel `i` appartient, orienté comme `i`. Autour de 180°, deux tronçons du même mur peuvent être
    * de sens opposés : `ordre` les compare mal, et le mur se construit seulement vers l'avant.
+   * Seuls comptent les tronçons alignés sur `i` lui-même, chacun une fois : de proche en proche, les facettes d'un mur rond
+   * fermé ramèneraient au départ sans fin.
    */
   const debutDuMur = (i: number): { i: number; w: Troncon } => {
     let d = { i, w: troncons[i]! };
+    const restants = new Set(alignes(d.w).map((x) => x.i));
     for (;;) {
-      const avant = alignes(d.w).filter((x) => x.i !== d.i && x.debut < d.w.s0 - 1e-6).sort((a, b) => b.debut - a.debut)[0];
+      restants.delete(d.i);
+      const avant = alignes(d.w).filter((x) => restants.has(x.i) && x.debut < d.w.s0 - 1e-6).sort((a, b) => b.debut - a.debut)[0];
       if (!avant) return d;
       const x = troncons[avant.i]!;
       d = { i: avant.i, w: dot(x.u, d.w.u) < 0 ? retourne(x) : x };
