@@ -50,6 +50,7 @@ import { estReglagesPresentation, type ReglagesPresentation } from "./presentati
 import { estEnsembleExigences, type EnsembleExigences } from "./exigences-bim.js";
 import { estClassementMetre, type ClassementMetre } from "./metre-classe.js";
 import { estDonneesZones, type DonneesZonesThermiques } from "./zones-thermiques.js";
+import { estFluides, type Fluides } from "./fluides.js";
 import type { Annotations, Balise, CorrespondanceImport, Cote, Extrusion, Guide, LienPiece, Local, Feuille, Materiau, MotifHachure, Mur, Niveau, PlanDeCoupe, ReglagesPlanche, Repere, Scene, TexteAnnotation } from "./annotations.js";
 import type { Arete, Contexte, Courbe, Definition, Face, Id, Modele, Occurrence, Sommet } from "./geometrie-libre.js";
 import { estClasseIfcDefinition, estClassifications, estIdentiteIfc, estJeuxProprietesIfc, estStatutTravaux } from "./geometrie-libre.js";
@@ -111,6 +112,7 @@ export interface DeltaAnnotations {
   readonly exigencesBim?: EnsembleExigences | null;
   readonly schemasParametriques?: SchemasParametriques | null;
   readonly zonesThermiques?: DonneesZonesThermiques | null;
+  readonly fluides?: Fluides | null;
   readonly classementMetre?: ClassementMetre | null;
 }
 
@@ -221,6 +223,10 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.zonesThermiques = ab.zonesThermiques ?? null;
     a = true;
   }
+  if (!memeValeur(aa.fluides, ab.fluides)) {
+    an.fluides = ab.fluides ?? null;
+    a = true;
+  }
   if (!memeValeur(aa.classementMetre, ab.classementMetre)) {
     an.classementMetre = ab.classementMetre ?? null;
     a = true;
@@ -306,6 +312,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (delta.annotations.zonesThermiques !== undefined) {
       if (delta.annotations.zonesThermiques === null) delete an["zonesThermiques"];
       else an["zonesThermiques"] = delta.annotations.zonesThermiques;
+    }
+    if (delta.annotations.fluides !== undefined) {
+      if (delta.annotations.fluides === null) delete an["fluides"];
+      else an["fluides"] = delta.annotations.fluides;
     }
     if (delta.annotations.classementMetre !== undefined) {
       if (delta.annotations.classementMetre === null) delete an["classementMetre"];
@@ -498,6 +508,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["schemasParametriques"] !== undefined && !estSchemasParametriques(an["schemasParametriques"])) return null;
     if (an["classementMetre"] !== undefined && !estClassementMetre(an["classementMetre"])) return null;
     if (an["zonesThermiques"] !== undefined && !estDonneesZones(an["zonesThermiques"])) return null;
+    if (an["fluides"] !== undefined && !estFluides(an["fluides"])) return null;
     if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && sansCleReservee(an["reglages"]["donneesExtensions"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
   return brut as unknown as Modele;
@@ -533,6 +544,8 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
         if (!(t === null || estClassementMetre(t))) return false;
       } else if (k === "zonesThermiques") {
         if (!(t === null || estDonneesZones(t))) return false;
+      } else if (k === "fluides") {
+        if (!(t === null || estFluides(t))) return false;
       } else return false;
     }
   }

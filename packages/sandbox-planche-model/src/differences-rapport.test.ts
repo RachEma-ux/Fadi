@@ -38,6 +38,7 @@ function aplatirReference(m: Modele): Map<Id, string> {
     if (a.exigencesBim) r.set("exigencesBim", JSON.stringify(a.exigencesBim));
     if (a.schemasParametriques) r.set("schemasParametriques", JSON.stringify(a.schemasParametriques));
     if (a.zonesThermiques) r.set("zonesThermiques", JSON.stringify(a.zonesThermiques));
+    if (a.fluides) r.set("fluides", JSON.stringify(a.fluides));
     if (a.classementMetre) r.set("classementMetre", JSON.stringify(a.classementMetre));
   }
   return r;

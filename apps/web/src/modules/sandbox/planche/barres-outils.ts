@@ -48,7 +48,7 @@ export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, rea
     mesurer: ["metre", "cotation", "rapporteur", "texte", "lire-pente"],
   },
   volumes: {
-    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps", "rampe", "menuiserie", "sol-plinthes", "profil-chemin", "appareil-electrique", "tracer-cables", "panneaux-solaires", "panneau", "caisson", "boite-en-caisson", "facades-tiroirs", "lineaire-niche", "quincaillerie-percages", "charpente-bois"],
+    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps", "rampe", "menuiserie", "sol-plinthes", "profil-chemin", "appareil-electrique", "tracer-cables", "conduit-fluide", "panneaux-solaires", "panneau", "caisson", "boite-en-caisson", "facades-tiroirs", "lineaire-niche", "quincaillerie-percages", "charpente-bois"],
     modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "decalage", "peinture", "gomme", "onglet", "coupe-profil", "allonger-piece", "aligner-face", "rendre-coplanaire", "etirer", "copier-chemin", "projeter-face", "deformer", "plier"],
     mesurer: ["metre", "cotation", "plan-de-coupe", "texte", "lire-pente"],
   },
@@ -145,6 +145,7 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   "profil-chemin": "volumes",
   "appareil-electrique": "volumes",
   "tracer-cables": "volumes",
+  "conduit-fluide": "volumes",
   "panneaux-solaires": "volumes",
   reserve: "annotations",
   calage: "annotations",

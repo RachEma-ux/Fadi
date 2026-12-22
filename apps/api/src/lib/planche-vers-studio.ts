@@ -317,7 +317,7 @@ export const CODES_OBJETS = {
 const FAMILLES_LUES = new Set(["materiaux", "scenes", "reglages", "niveaux", "locaux", "murs", "dalles", "guides", "cotes", "textes"]);
 const nombreDe = (v: unknown): number => (v === null || v === undefined ? 0 : Array.isArray(v) ? v.length : typeof v === "object" ? Object.keys(v).length : 1);
 /** Familles qui portent une position ou le contexte du site : nommées ensemble, jamais détaillées. */
-const FAMILLES_UNIQUES = new Set(["repere", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "zonesThermiques", "classementMetre", "schemasParametriques"]);
+const FAMILLES_UNIQUES = new Set(["repere", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "zonesThermiques", "fluides", "classementMetre", "schemasParametriques"]);
 
 /**
  * Conversion d'une Planche lue (`lireModelePlanche`). `marque` : fin des identifiants Studio, tirée de l'identifiant de

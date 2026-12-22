@@ -1,3 +1,4 @@
+import { machineConduit } from "./conduit-fluide.js";
 /** Machines des outils de sélection et de tracé linéaire (lot 2) : Sélection, Lasso, Gomme, Ligne, Main levée ; Courbe de Bézier et Courbe par points (F03) ; Mur (cas 4, étape 4) ; Réserve (étape 7b). */
 import type { MachineOutil } from "./machine.js";
 import { machineGomme } from "./gomme.js";
@@ -23,4 +24,4 @@ import { machineReserve } from "./reserve.js";
 import { machineCalage } from "./calage.js";
 import { machineSelection } from "./selection.js";
 
-export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineCourbeBezier, machineCourbePoints, machineModifierCourbe, machineMur, machineBaie, machineDalle, machineToiture, machineEscalier, machineGardeCorps, machineRampe, machineMenuiserie, machineSolPlinthes, machineProfilChemin, machineAppareilElectrique, machineTracerCables, machinePanneauxSolaires, machineReserve, machineCalage];
+export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineCourbeBezier, machineCourbePoints, machineModifierCourbe, machineMur, machineBaie, machineDalle, machineToiture, machineEscalier, machineGardeCorps, machineRampe, machineMenuiserie, machineSolPlinthes, machineProfilChemin, machineAppareilElectrique, machineTracerCables, machineConduit, machinePanneauxSolaires, machineReserve, machineCalage];

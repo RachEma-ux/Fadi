@@ -7,26 +7,37 @@
  */
 import * as THREE from "three";
 
-function libererMateriau(m: THREE.Material): void {
-  for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+interface OptionsLiberation {
+  /** Traiter aussi les descendants de chaque objet libéré. */
+  descendants?: boolean;
+  /** Libérer les textures lorsque les matériaux en sont propriétaires. */
+  textures?: boolean;
+}
+
+function libererMateriau(m: THREE.Material, textures: boolean): void {
+  if (textures)
+    for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
   m.dispose();
 }
 
-/** Libère la géométrie, les matériaux et leurs textures de l'objet et de tous ses descendants. */
-export function libererObjet(racine: THREE.Object3D): void {
-  racine.traverse((o) => {
+/** Libère les ressources d'un objet. Par défaut, la libération inclut les descendants et leurs textures. */
+export function libererObjet(racine: THREE.Object3D, options: OptionsLiberation = {}): void {
+  const textures = options.textures !== false;
+  const liberer = (o: THREE.Object3D) => {
     const porteur = o as THREE.Object3D & { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
     porteur.geometry?.dispose();
     const m = porteur.material;
-    if (Array.isArray(m)) m.forEach(libererMateriau); else if (m) libererMateriau(m);
-  });
+    if (Array.isArray(m)) m.forEach((x) => libererMateriau(x, textures)); else if (m) libererMateriau(m, textures);
+  };
+  if (options.descendants === false) liberer(racine);
+  else racine.traverse(liberer);
 }
 
 /** Retire et libère tous les enfants du groupe (le groupe lui-même reste dans la scène). */
-export function vider(groupe: THREE.Object3D): void {
+export function vider(groupe: THREE.Object3D, options: OptionsLiberation = {}): void {
   for (const enfant of [...groupe.children]) {
     groupe.remove(enfant);
-    libererObjet(enfant);
+    libererObjet(enfant, options);
   }
 }
 
@@ -65,3 +76,49 @@ export function libererTexturesPartagees(textures: readonly THREE.Texture[]): vo
 
 export interface CompteGpu { geometries: number; textures: number }
 export const compteGpu = (r: { info: { memory: CompteGpu } }): CompteGpu => ({ geometries: r.info.memory.geometries, textures: r.info.memory.textures });
+
+
+/** Propriété déclarée par les hôtes. Les textures d'un matériau ne sont pas suivies implicitement. */
+export interface RessourceGpuPossedee { dispose(): void }
+
+/**
+ * Durée de vie des ressources explicitement possédées par plusieurs groupes d'un hôte.
+ * Les ressources empruntées (matériaux du cache, textures d'un fond, LUT du moteur) ne sont pas inscrites.
+ */
+export class ProprietairesGpu {
+  private readonly parProprietaire = new Map<object, Set<RessourceGpuPossedee>>();
+  private readonly references = new Map<RessourceGpuPossedee, number>();
+
+  declarer(proprietaire: object, ressources: Iterable<RessourceGpuPossedee>): void {
+    const suivantes = new Set(ressources);
+    const precedentes = this.parProprietaire.get(proprietaire) ?? new Set<RessourceGpuPossedee>();
+    // Enregistrer les nouvelles références avant de relâcher les anciennes ; garder les ressources communes.
+    for (const r of suivantes) if (!precedentes.has(r)) this.references.set(r, (this.references.get(r) ?? 0) + 1);
+    if (suivantes.size) this.parProprietaire.set(proprietaire, suivantes);
+    else this.parProprietaire.delete(proprietaire);
+    for (const r of precedentes) if (!suivantes.has(r)) {
+      const n = this.references.get(r)! - 1;
+      if (n) this.references.set(r, n);
+      else {
+        this.references.delete(r);
+        r.dispose();
+      }
+    }
+  }
+
+  relacher(proprietaire: object): void {
+    this.declarer(proprietaire, []);
+  }
+
+  fermer(): void {
+    for (const p of this.parProprietaire.keys()) this.relacher(p);
+  }
+}
+
+/** Retire des enfants d'un groupe dont chaque ressource est déclarée dans le registre de l'hôte. */
+export function viderGroupePossede(groupe: THREE.Object3D, ressources: ProprietairesGpu): void {
+  for (const enfant of [...groupe.children]) {
+    groupe.remove(enfant);
+    ressources.relacher(enfant);
+  }
+}

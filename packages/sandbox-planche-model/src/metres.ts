@@ -20,6 +20,7 @@
 import { definitionsNativesMurs } from "./provenance-mur.js";
 import { estClasseMur } from "./surface-mur.js";
 import { lecteurSurfaces, type SupportFaces, type SurfaceDefinie } from "./surface-definition.js";
+import { preparerEmpreinte } from "./qualification-baies-ifc.js";
 import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
@@ -29,11 +30,13 @@ const PROFONDEUR_MAX = 32;
 /** F23.2 : garde de calcul des métrés demandés par un agent, en unités de parcours. */
 export const BUDGET_METRE_AGENT = 100_000;
 type MotifMetreBorne = "budget_metres_depasse" | "profondeur_metres_depassee";
-type BudgetMetre = { unites: number };
+/** F11.4 : garde du métré classé calculé à l'écran, environ cinq fois P. 118 complet. */
+export const BUDGET_METRE_CLASSE = 1_000_000;
+type BudgetMetre = { unites: number; readonly limite?: number };
 const EPUISE = Symbol("budget des métrés");
 const PROFOND = Symbol("profondeur des métrés");
 function engager(budget: BudgetMetre, unites: number): void {
-  if (unites > BUDGET_METRE_AGENT - budget.unites) throw EPUISE;
+  if (unites > (budget.limite ?? BUDGET_METRE_AGENT) - budget.unites) throw EPUISE;
   budget.unites += unites;
 }
 
@@ -620,9 +623,68 @@ const joindreMatieres = (a: MatiereMetree, b: MatiereMetree): MatiereMetree =>
   a === undefined ? b : b === undefined ? a :
     a === "absente-ou-mixte" || b === "absente-ou-mixte" || a.id !== b.id ? "absente-ou-mixte" : a;
 
+/** Poses gardées par contenu ; un composant posé plus souvent se mesure de nouveau. */
+const POSES_GARDEES = 512;
+interface MesureGardee { readonly acc: Readonly<Accumulateur>; readonly unites: number }
+/**
+ * Mesure de la géométrie propre d'un contenu dans un repère du monde. Un contenu n'est jamais modifié sur place : tant
+ * que lui et sa pose restent, la mesure ne peut pas changer. Matière, balise et provenance n'en font pas partie.
+ */
+const mesuresGardees = new WeakMap<Contexte, Map<string, MesureGardee>>();
+
+function mesureClassee(c: Contexte, W: Matrice4, budget: BudgetMetre): { readonly acc: Accumulateur; readonly nouvelles: number } {
+  const poses = mesuresGardees.get(c) ?? new Map<string, MesureGardee>();
+  const pose = W.join(",");
+  const gardee = poses.get(pose);
+  if (gardee) {
+    engager(budget, gardee.unites);
+    return { acc: { ...gardee.acc }, nouvelles: 0 };
+  }
+  // Même garde, unité par unité, que sans mesure gardée : un contenu démesuré s'arrête en cours de route.
+  const propre: BudgetMetre = { unites: 0, limite: (budget.limite ?? BUDGET_METRE_AGENT) - budget.unites };
+  const acc = vide();
+  mesurerGeometrie(c, W, acc, propre, true);
+  engager(budget, propre.unites);
+  if (poses.size >= POSES_GARDEES) poses.clear();
+  poses.set(pose, { acc: { ...acc }, unites: propre.unites });
+  mesuresGardees.set(c, poses);
+  return { acc, nouvelles: propre.unites };
+}
+
+/** Unités mesurées entre deux pauses de `preparerMesuresClassees`. */
+const UNITES_PAR_PAQUET = 1_000;
+const UNITES_PAR_EMPREINTE = 100;
+/**
+ * Mesure d'avance, par paquets, ce que `inventorierOccurrencesMetrees` lira. Ne rend aucune valeur : l'inventaire fait
+ * ensuite le même calcul, plus vite. Un modèle déjà mesuré se parcourt sans pause ; au-delà des gardes, la préparation
+ * s'arrête et l'inventaire donne le motif.
+ */
+export function* preparerMesuresClassees(m: Modele, limite: number = BUDGET_METRE_CLASSE): Generator<void, void, void> {
+  const budget: BudgetMetre = { unites: 0, limite };
+  let paquet = 0;
+  function* visiter(c: Contexte, W: Matrice4, profondeur: number): Generator<void, void, void> {
+    if (profondeur > PROFONDEUR_MAX) throw PROFOND;
+    engager(budget, 1);
+    if (profondeur > 0) {
+      paquet += mesureClassee(c, W, budget).nouvelles;
+      if (paquet >= UNITES_PAR_PAQUET) { paquet = 0; yield; }
+    }
+    for (const o of Object.values(c.occurrences)) {
+      // La surface d'une baie importée dépend de l'empreinte de sa forme, presque aussi longue à calculer que sa mesure.
+      if (o.ifc?.baie?.pose && preparerEmpreinte(m, o.definition)) paquet += UNITES_PAR_EMPREINTE;
+      if (Object.hasOwn(m.definitions, o.definition)) yield* visiter(m.definitions[o.definition]!.contenu, composer(W, o.transformation), profondeur + 1);
+    }
+  }
+  try {
+    yield* visiter(m.racine, IDENTITE, 0);
+  } catch (e) {
+    if (e !== EPUISE && e !== PROFOND) throw e;
+  }
+}
+
 /** Nouveau lecteur, sans modifier le métré historique : une visite, mêmes trous et mêmes transformations monde. */
-export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): InventaireOccurrencesMetrees {
-  const budget: BudgetMetre = { unites: 0 };
+export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre, limite: number = BUDGET_METRE_CLASSE): InventaireOccurrencesMetrees {
+  const budget: BudgetMetre = { unites: 0, limite };
   const objets: MesureOccurrenceClassee[] = [];
   const chemin = portee.portee === "selection" ? (portee.chemin ?? []) : [];
   const ouvert = contexteEtHeritage(m, chemin);
@@ -653,10 +715,9 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     acc: Accumulateur; aAretes: boolean; mm: MatiereMetree; surfaceMurNonQualifiee: boolean; provenanceNonProuvee: boolean; support: SupportFaces | null | undefined;
   } {
     if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
-    const acc = vide();
     engager(budget, 1);
     let aAretes = Object.keys(c.aretes).length > 0;
-    mesurerGeometrie(c, W, acc, budget, true);
+    const { acc } = mesureClassee(c, W, budget);
     let surfaceMurNonQualifiee = dansMur;
     let provenanceNonProuvee = false;
     // Seul contexte qui porte des faces ; null dès qu'il y en a deux, absent s'il n'y en a pas.

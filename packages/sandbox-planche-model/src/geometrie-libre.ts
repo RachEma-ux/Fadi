@@ -79,6 +79,7 @@ import {
 } from "./profiles.js";
 import type { MetadonneesPanneau } from "./panneaux-bois.js";
 import type { MetadonneesCalepinage } from "./calepinage.js";
+import { indexBoucles, indexPolygones } from "./recherche-faces.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -886,7 +887,7 @@ class Travail {
   constructor(private readonly modele: Modele, conserverProvenances = true) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, profilsChemin: { ...(a.profilsChemin ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, imagesVariation: { ...(a.imagesVariation ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.parcoursVisite ? { parcoursVisite: a.parcoursVisite } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, profilsChemin: { ...(a.profilsChemin ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, imagesVariation: { ...(a.imagesVariation ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.parcoursVisite ? { parcoursVisite: a.parcoursVisite } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.fluides ? { fluides: a.fluides } : {}), ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -1232,7 +1233,7 @@ class Travail {
       ...(a.parcoursVisite ? { parcoursVisite: a.parcoursVisite } : {}),
       ...(a.presentation ? { presentation: a.presentation } : {}),
       ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}),
-      ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
+      ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.fluides ? { fluides: a.fluides } : {}),
       ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}),
     });
     return suivreAnnotations(this.modele, this.suivreMetre(Object.freeze({ ...base, annotations })));
@@ -1323,6 +1324,7 @@ function aplatir(m: Modele): Map<Id, Aplati> {
     if (a.exigencesBim) r.set("exigencesBim", { v: a.exigencesBim });
     if (a.schemasParametriques) r.set("schemasParametriques", { v: a.schemasParametriques });
     if (a.zonesThermiques) r.set("zonesThermiques", { v: a.zonesThermiques });
+    if (a.fluides) r.set("fluides", { v: a.fluides });
     if (a.classementMetre) r.set("classementMetre", { v: a.classementMetre });
   }
   return r;
@@ -1361,7 +1363,7 @@ function comparerEntree(id: Id, f: Aplati | undefined, e: Aplati, crees: Id[], m
 // Enregistrements d'un contexte, dans l'ordre d'`aplatir`.
 const enregistrements = (c: Contexte): readonly Readonly<Record<Id, unknown>>[] => [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences];
 const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "profilsChemin", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
-const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "classementMetre"] as const;
+const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "fluides", "classementMetre"] as const;
 // Toute famille d'annotations est rangée ici ou dans `aplatir` exclue d'office (imagesVariation, absente du rapport
 // depuis toujours) : une famille ajoutée au type sans y être rangée ne compile pas.
 type FamilleRangee = (typeof NOMS_ANNOTATIONS)[number] | (typeof UNIQUES_ANNOTATIONS)[number] | "imagesVariation";
@@ -1813,11 +1815,13 @@ function reconstruirePlan(
   const positifs = info.filter((x) => x.aire > 1e-12);
   const negatifs = info.filter((x) => x.aire < -1e-12);
   const regions = positifs.map((x) => ({ ext: x.cy, extP: x.pts, aireExt: x.aire, trous: [] as Id[][], trousP: [] as P2[][] }));
+  const regionsAutour = indexPolygones(regions.map((r) => r.extP));
   for (const n of negatifs) {
     const pt = n.pts[0] as P2;
     const cn = comp.get(n.cy[0] as Id);
     let meilleure: (typeof regions)[number] | undefined;
-    for (const r of regions) {
+    for (const ri of regionsAutour(pt)) {
+      const r = regions[ri] as (typeof regions)[number];
       if (comp.get(r.ext[0] as Id) === cn) continue;
       if (!dansPolygone2(pt, r.extP)) continue;
       if (!meilleure || r.aireExt < meilleure.aireExt) meilleure = r;
@@ -1862,8 +1866,9 @@ function reconstruirePlan(
     faites.add(ri);
   };
   // 1) boucles identiques à une ancienne face : objet conservé tel quel
+  const anciennesDe = indexBoucles(anc, (a) => a.f.exterieur);
   regions.forEach((r, ri) => {
-    for (const a of anc) {
+    for (const a of anciennesDe(r.ext)) {
       if (prises.has(a.f.id)) continue;
       if (!egalBoucle(r.ext, a.f.exterieur) || r.trous.length !== a.f.trous.length) continue;
       if (!r.trous.every((tr) => a.f.trous.some((ta) => egalBoucle(tr, ta)))) continue;

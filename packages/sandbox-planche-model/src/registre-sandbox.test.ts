@@ -11,9 +11,17 @@ import { BARRE_GAUCHE_SANDBOX, PICTOGRAMMES_PARTAGES, RACCOURCI_RECHERCHE, RACCO
 const catalogue = REGISTRE_SANDBOX.filter((e) => !e.horsCatalogue);
 
 describe("registre du Sandbox — contenu", () => {
-  it("119 entrées du catalogue : 85 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face, Déformer et Plier, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, Rampe, Menuiserie, Sol et plinthes et Profil le long d'un chemin, F07 ; Panneau, Caisson et Boîte en caisson, F08 ; Pinceau de propriétés, F16 ; Poser un appareil électrique et Tracer les câbles et Panneaux solaires, F21), 21 commandes (Remonter, F05.2, compris), 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
-    expect(catalogue).toHaveLength(119);
-    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(85);
+  it("A13 · réserve Maj+J dans Matières et rendu et un pictogramme Tabler propre", () => {
+    const profils = entreeCommande("profils-rendu");
+    expect(profils.raccourci).toBe("Ctrl+Maj+Espace, Maj+M, Maj+J");
+    expect(profils.emplacement).toBe("outils");
+    expect(clePictogramme(profils.pictogramme)).toBe("tabler:filters");
+    expect(extensionDe("commande", profils.id)?.id).toBe("profils-rendu");
+  });
+
+  it("120 entrées du catalogue : 86 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face, Déformer et Plier, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, Rampe, Menuiserie, Sol et plinthes et Profil le long d'un chemin, F07 ; Panneau, Caisson et Boîte en caisson, F08 ; Pinceau de propriétés, F16 ; Poser un appareil électrique et Tracer les câbles et Panneaux solaires, Tracer un conduit, F21), 21 commandes (Remonter, F05.2, compris), 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
+    expect(catalogue).toHaveLength(120);
+    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(86);
     expect(catalogue.filter((e) => e.nature === "commande")).toHaveLength(21);
     expect(catalogue.filter((e) => e.nature === "panneau")).toHaveLength(13);
     expect(entreeSandbox("panneau", "objets")).toBeUndefined();

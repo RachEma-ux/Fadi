@@ -209,6 +209,10 @@ await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annot
 check("D5 : jeu de trois feuilles, seules les nouvelles sont cochées en un pas", (await pas()) === pas0 + 1 &&
   (await panneau.locator("[data-planche-feuille-cocher]:checked").count()) === 3 &&
   !(await panneau.locator(`[data-planche-feuille='${f3.id}'] [data-planche-feuille-cocher]`).isChecked()));
+const pdfD5 = await telecharger(() => commande("exporter-jeu-pdf").click());
+check("D5 : fichier PDF vectoriel de trois pages, sans embarquer les anciennes feuilles",
+  pdfD5.texte.startsWith("%PDF-1.6") && /\/Count\s+3\b/.test(pdfD5.texte) && pdfD5.texte.includes("/MediaBox [0 0 1190.5512 841.8898]"),
+  pdfD5.nom);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

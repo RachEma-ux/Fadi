@@ -16,6 +16,8 @@ import { Lecteur3D } from "../../../../lib/moteur-3d/lecteur";
 import { MoteurAbandonne } from "../../../../lib/moteur-3d/initialisation";
 import { geometrieDuLot, regrouperEnLots } from "../../../../lib/moteur-3d/lots";
 import { lirePointDeVue, placerPointDeVue, projeterSurEcran, type PointDeVue } from "../../../../lib/moteur-3d/cameras";
+import { idImpact, tablePicking, type TablePicking } from "../../../../lib/moteur-3d/picking";
+import { ProprietairesGpu } from "../../../../lib/moteur-3d/ressources-gpu";
 
 export type VueTechnique = "perspective" | "dessus" | "coupe-ns" | "coupe-eo" | "facade-sud" | "facade-nord" | "facade-est" | "facade-ouest";
 export type Presentation = "batiment" | "niveau" | "eclate" | "eclate-horizontal" | "eclate-classes" | "eclate-groupes";
@@ -59,9 +61,8 @@ interface Lot {
   /** Arêtes cachées (mode filaire) : mêmes arêtes, dessinées en tirets derrière les faces. */
   cachees: THREE.LineSegments | null;
   materiauFaces: THREE.Material;
-  /** Premier triangle de chaque objet (croissant) et son identifiant. */
-  debuts: number[];
-  ids: string[];
+  /** Table attachée au tampon de ce lot : chaque entrée représente une occurrence de l'Atelier. */
+  picking: TablePicking;
   /** Classe des objets du lot (éclaté par classe). */
   classe: string;
   /** Groupe des objets du lot (éclaté par groupe, D-087) ; vide : sans groupe. */
@@ -144,6 +145,8 @@ export class Scene3D {
   private controles!: OrbitControls;
   private groupes = new Map<string, THREE.Group>();
   private lots: Lot[] = [];
+  private readonly ressourcesLots = new ProprietairesGpu();
+  private revisionLots = 0;
   private selection = new THREE.Group();
   private apercu = new THREE.Group();
   private materiaux = new Map<string, THREE.MeshStandardMaterial>();
@@ -283,14 +286,11 @@ export class Scene3D {
   majModele(etat: ModeleAtelier): void {
     if (etat === this.etat) return;
     this.etat = etat;
-    for (const l of this.lots) {
-      l.maillage.geometry.dispose();
-      l.aretes?.geometry.dispose();
-      l.cachees?.geometry.dispose();
-    }
+    this.ressourcesLots.fermer();
     for (const g of this.groupes.values()) this.scene.remove(g);
     this.groupes.clear();
     this.lots = [];
+    const revisionPicking = String(++this.revisionLots);
     const cleNiveaux = JSON.stringify(etat.niveaux);
     const tous: Maillage[] = [];
     const cles = new Map<Maillage, string>();
@@ -331,7 +331,12 @@ export class Scene3D {
         cachees.renderOrder = 3;
         groupe.add(cachees);
       }
-      this.lots.push({ maillage: mesh, aretes, cachees, materiauFaces: mesh.material as THREE.Material, debuts: lot.debuts, ids: lot.ids, classe: cle.split("|")[3]!, groupe: cle.split("|")[4] ?? "" });
+      const entree: Lot = { maillage: mesh, aretes, cachees, materiauFaces: mesh.material as THREE.Material,
+        picking: tablePicking(revisionPicking, lot.maillages.map((m) => ({ id: m.objetId, triangles: m.indices.length / 3 }))),
+        classe: cle.split("|")[3]!, groupe: cle.split("|")[4] ?? "" };
+      // Matériaux d'arêtes/faces empruntés à la scène ; seules ces géométries appartiennent au lot.
+      this.ressourcesLots.declarer(entree, [geo, ...(aretes ? [aretes.geometry] : []), ...(cachees ? [cachees.geometry] : [])]);
+      this.lots.push(entree);
     }
     this.maillagesCourants = tous;
     this.cleChapeaux = "";
@@ -830,18 +835,13 @@ export class Scene3D {
     for (const h of hits) {
       const lot = this.lots.find((l) => l.maillage === h.object);
       if (!lot || h.faceIndex === undefined || h.faceIndex === null) continue;
-      let lo = 0;
-      let hi = lot.debuts.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (lot.debuts[mid]! <= h.faceIndex) lo = mid;
-        else hi = mid - 1;
-      }
+      const objetId = idImpact({ distance: h.distance, table: lot.picking, triangle: h.faceIndex });
+      if (objetId === null) continue;
       const point = h.point.clone();
       if (h.object.parent) point.sub(h.object.parent.position);
       point.sub(h.object.position); // éclaté par classe ou par groupe : décalage propre au lot
       this.dernierToucher = { h, monde: h.point.clone() };
-      return { objetId: lot.ids[lo]!, point };
+      return { objetId, point };
     }
     this.dernierToucher = null;
     return null;
@@ -1140,11 +1140,7 @@ export class Scene3D {
     if (sceneActive === this) sceneActive = null;
     this.canvas.removeEventListener("wheel", this.surMoletteTrackpad, { capture: true });
     this.controles?.dispose();
-    for (const l of this.lots) {
-      l.maillage.geometry.dispose();
-      l.aretes?.geometry.dispose();
-      l.cachees?.geometry.dispose();
-    }
+    this.ressourcesLots.fermer();
     for (const m of this.materiaux.values()) m.dispose();
     this.matProfondeur.dispose();
     this.matAretesVues.dispose();

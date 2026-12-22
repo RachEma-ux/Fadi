@@ -48,7 +48,7 @@ const SECTIONS: Readonly<Record<keyof Annotations, true>> = {
   dalles: true, toitures: true, escaliers: true, escaliersV2: true, gardeCorps: true, rampes: true, menuiseriesGenerees: true,
   solsPlinthes: true, profilsChemin: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, fonds: true,
   imagesVariation: true, textures: true, references: true, circuits: true, appareils: true, cables: true, enveloppe: true,
-  planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true,
+  planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true, fluides: true,
   schemasParametriques: true, classementMetre: true,
 };
 type ReglageFiltre = "pointDeBase" | "emplacement" | "ficheProjet" | "donneesExtensions";

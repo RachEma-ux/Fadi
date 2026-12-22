@@ -20,6 +20,8 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /preferences/notifications": controle("code name", "identitesDeProjets"),
   "PUT /preferences/notifications": controle("code name", "identitesDeProjets"),
   "PUT /preferences/notifications/projets/:projectId": controle("code name", "identitesDeProjets"),
+  "GET /sandbox/presentations": "présentations du compte ; du projet, un seul oui ou non (« dansProjet »), sans dire lequel",
+  "POST /sandbox/presentations/:jeton/audience": "présentation du compte ; du projet, un seul oui ou non (« dansProjet »)",
   "GET /studio/api/planches/mises-a-jour": "ne rend que les fiches des Planches du compte",
   "POST /studio/api/planches/:id/mise-a-jour/apercu": EXPORT,
   "POST /studio/api/planches/:id/mise-a-jour": EXPORT,

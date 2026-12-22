@@ -503,6 +503,45 @@ async function libelles(largeur) {
   await c.close();
 }
 
+/** Profil de rendu : au téléphone, sa pastille reste au-dessus du bandeau des étages, replié ou déplié. */
+async function profil(largeur) {
+  const { c, page, erreurs } = await ouvrir(largeur, true);
+  const l = `${largeur} px`;
+  await charger(page);
+  await page.locator("[data-planche-menu-ouvrir]").tap();
+  await page.locator('[data-planche-menu-item="extensions"]').tap();
+  await page.locator('[data-planche-extension-interrupteur="profils-rendu"]').tap();
+  await page.locator('[data-planche-extension-interrupteur="profils-rendu"][aria-checked="true"]').waitFor();
+  await page.locator("[data-planche-extensions-fermer]").tap();
+  const pastille = page.locator("[data-planche-profils] > button");
+  await pastille.waitFor();
+  check(`${l} : la pastille du profil ne couvre ni le bouton Agents ni les outils`, (await libre(pastille)) && (await libre(page.locator("[data-planche-bouton-agents]"))) && (await libre(page.locator(".planche-outils button").last())));
+  await page.locator("[data-planche-vues]").tap();
+  await page.locator("[data-planche-vues-entree=eclater-axonometrie]").tap();
+  await page.locator("[data-etage-pastille]").first().waitFor();
+  await posee(page);
+  const audessus = () => page.waitForFunction(() => {
+    const [p, b] = ["[data-planche-profils] > button", "[data-planche-etages-bandeau]"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return p.height >= 44 && p.bottom <= b.top;
+  }, null, { timeout: 5000 }).then(() => true, () => false);
+  check(`${l} : étages éclatés, la pastille du profil est au-dessus du bandeau et libre sous le doigt`, (await audessus()) && (await libre(pastille)));
+  const etages = page.locator("[data-etage-pastille]");
+  for (let i = 0; i < 3; i++) check(`${l} : avec la pastille du profil, étage ${i + 1} libre sous le doigt`, await libre(etages.nth(i)));
+  await page.screenshot({ path: `${out}/4-profil-${largeur}.png` });
+  await page.locator("[data-etages-deplier]").tap();
+  check(`${l} : bandeau déplié, la pastille du profil suit`, (await audessus()) && (await libre(pastille)));
+  await page.locator("[data-etages-deplier]").tap();
+  await pastille.tap();
+  await page.locator("[data-planche-profils] [role=dialog] input[type=radio]").nth(2).check();
+  await page.locator('[data-planche-profil="architectural"]').waitFor();
+  await page.locator("[data-planche-profils] [role=dialog] header button").tap();
+  check(`${l} : le profil se change sans quitter la vue éclatée`, (await libre(pastille)) && (await page.locator("[data-planche-etages-bandeau]").isVisible()));
+  await page.locator("[data-etages-rassembler]").tap();
+  await page.waitForFunction(() => !document.querySelector("[data-planche-etages-bandeau]"));
+  check(`${l} : profil et étages, aucune erreur de page`, erreurs.length === 0, erreurs.join(" | "));
+  await c.close();
+}
+
 try {
   mkdirSync(out, { recursive: true });
   await ouverture(1280);
@@ -511,6 +550,7 @@ try {
   await doigt(390);
   await doigt(360);
   await libelles(390);
+  await profil(390);
 } finally {
   await browser.close();
 }

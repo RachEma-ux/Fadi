@@ -121,6 +121,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "profil-chemin": "fadi:profil-chemin",
   "appareil-electrique": "plug",
   "tracer-cables": "plug-connected",
+  "conduit-fluide": "pipeline",
   "panneaux-solaires": "solar-panel",
   calage: "target-arrow",
   onglet: "fadi:onglet",
@@ -245,6 +246,7 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F21, lot 2 (maquette f21-lot2a, validation n° 102) : tracer les câbles, porte Bâtiment, Maj+J (lettre convenue au lot 0).
   "tracer-cables": "Ctrl+Maj+Espace, Maj+B, Maj+J",
+  "conduit-fluide": "Ctrl+Maj+Espace, Maj+B, Maj+2",
   // Famille F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : panneaux solaires, porte Bâtiment, Maj+P (lettre convenue au lot 0).
   "panneaux-solaires": "Ctrl+Maj+Espace, Maj+B, Maj+P",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
@@ -700,17 +702,28 @@ const commandes: EntreeSandbox[] = [
   c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),
   c("recalculer-plan-de-vol", "plan-de-vol", "route-scan", "Ctrl+Maj+Espace, Maj+M, Maj+C", "panneau-plan-de-vol", true),
   c("accepter-plan-de-vol", "plan-de-vol", "route-square", "Ctrl+Maj+Espace, Maj+M, Maj+F", "panneau-plan-de-vol", true),
+  // Designer de présentation (voie A, lot A16a, plan et maquette visés le 20.12.2026) : boutons du panneau Plan de vol.
+  // Lettres A à Z de la porte Maj+M toutes prises ou accordées au registre portes-lettres : chiffres 1 à 4.
+  c("ajouter-scene-vol", "plan-de-vol", "video-plus", "Ctrl+Maj+Espace, Maj+M, 1", "panneau-plan-de-vol", true),
+  c("retirer-plan-vol", "plan-de-vol", "trash", "Ctrl+Maj+Espace, Maj+M, 2", "panneau-plan-de-vol", true),
+  c("monter-plan-vol", "plan-de-vol", "arrow-up", "Ctrl+Maj+Espace, Maj+M, 3", "panneau-plan-de-vol", true),
+  c("descendre-plan-vol", "plan-de-vol", "arrow-down", "Ctrl+Maj+Espace, Maj+M, 4", "panneau-plan-de-vol", true),
   // Étape 2 du volet P (point 58) : préparer la scène de présentation (versions complète et allégée), la télécharger.
   c("scene-presentation", "scene-presentation", "cube-spark", "Ctrl+Maj+Espace, Maj+M, G", "outils", true),
   c("telecharger-scene", "scene-presentation", "download", "Ctrl+Maj+Espace, Maj+M, Maj+G", "panneau-scene-presentation", true),
   // Étape 3 du volet P (point 59) : lire la présentation, lecteur plein écran sur la scène préparée.
   c("lire-presentation", "lecteur", "device-tv", "Ctrl+Maj+Espace, Maj+M, A", "outils", true),
+  // A13 : sélecteur de profils de rendu dans la vue, lettre réservée dans la porte Matières et rendu.
+  c("profils-rendu", "matiere", "filters", "Ctrl+Maj+Espace, Maj+M, Maj+J", "outils", true),
   // Étape 5 du volet P (point 61) : publier la présentation (lien réservé aux organisations du propriétaire, ou fichier
   // hors ligne), copier le lien, révoquer.
   c("publier-presentation", "publication", "world-share", "Ctrl+Maj+Espace, Maj+M, U", "outils", true),
   c("envoyer-publication", "publication", "cloud-upload", "Ctrl+Maj+Espace, Maj+M, Maj+U", "panneau-publication", true),
   c("copier-lien-presentation", "publication", "clipboard-copy", "Ctrl+Maj+Espace, Maj+M, Maj+L", "panneau-publication", true),
   c("revoquer-presentation", "publication", "share-off", "Ctrl+Maj+Espace, Maj+M, Maj+X", "panneau-publication", true),
+  // Lot A17 (publication interactive, privée par défaut) : changer l'audience d'un lien actif sans le révoquer.
+  c("restreindre-presentation", "publication", "user-shield", "Ctrl+Maj+Espace, Maj+M, 5", "panneau-publication", true),
+  c("ouvrir-presentation-organisations", "publication", "users-group", "Ctrl+Maj+Espace, Maj+M, 6", "panneau-publication", true),
   // Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026), famille Bâtiment (Maj+B) : murs, portes et
   // fenêtres lus en base, posés par les outils Mur et Baie. L comme « liste » / « library ».
   c("bibliotheque", "bibliotheque", "books", "Ctrl+Maj+Espace, Maj+B, L", "outils", true),
@@ -749,6 +762,7 @@ const commandes: EntreeSandbox[] = [
   // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
   // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
+  c("controle-fluides", "reseau", "clipboard-search", "Ctrl+Maj+Espace, Maj+B, Maj+3", "outils", true),
   c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (F22) sous Échanges (Maj+I) : G met à plat, Maj+G exporte le gabarit (SVG, DXF), D déplie le volume.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
