@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
   IDENTIFIANT_PLANCHE, empreintePlanche, lireDemandeProposition, lireModelePlanche,
-  simulerSelectionC5, type PropositionEnAttente,
+  appliquerSelectionC5, type EnsembleC5, type PropositionEnAttente,
 } from "@parcours/sandbox-planche-model";
 
 const version = z.number().int().positive().safe();
@@ -18,6 +18,7 @@ type Reservation = { donnees: PropositionEnAttente; courante(): boolean };
 export interface Fraction {
   id: string; jeton_id: string; incarnation: string; expiration: Date; demande: unknown;
   version: number; base: string; restants: number[]; empreinte: string;
+  ensembles: EnsembleC5[];
 }
 const echec = (motif: "indisponible"|"perimee"|"portee"|"limite"|"doublon") => ({ok:false as const,motif});
 
@@ -79,7 +80,10 @@ export async function deciderC5(c: Db, compte: string, d: Decision, r: Reservati
     return echec("indisponible");
   const restants = f?.restants ?? demande.proposition.actions.map((_,i)=>i);
   if (d.indices.some(i=>!restants.includes(i))) return echec("doublon");
-  const simulation = simulerSelectionC5(m,{...demande,versionBase:p.version},restants,d.indices);
+  // La preuve a été faite au dépôt ; elle couvre tout ordre de décisions sur ce dessin (`prouverC5`).
+  const preuve = f ? f.ensembles : r!.donnees.preuve?.etat === "separable" ? r!.donnees.preuve.ensembles : null;
+  if (!preuve || d.indices.some(i=>!preuve.some(e=>e.indice===i))) return echec("portee");
+  const simulation = appliquerSelectionC5(m,{...demande,versionBase:p.version},restants,d.indices);
   if (!simulation) return echec("portee");
   const {suite,retenus} = simulation;
   const modele = d.choix === "accepter" ? simulation.modele : m;
@@ -95,9 +99,9 @@ export async function deciderC5(c: Db, compte: string, d: Decision, r: Reservati
   }
   if (!f) await c.query(
     `INSERT INTO sandbox_agents_fractionnements
-      (proprietaire_id,planche_id,id,incarnation,jeton_id,empreinte,demande,expiration,version,base,restants)
-      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)`,
-    [...cle,p.incarnation,jeton,d.empreinte,JSON.stringify(demande),expiration,p.version,sortie,suite]);
+      (proprietaire_id,planche_id,id,incarnation,jeton_id,empreinte,demande,expiration,version,base,restants,ensembles)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12::jsonb)`,
+    [...cle,p.incarnation,jeton,d.empreinte,JSON.stringify(demande),expiration,p.version,sortie,suite,JSON.stringify(preuve)]);
   else await c.query("UPDATE sandbox_agents_fractionnements SET version=$4,base=$5,restants=$6 WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3",
     [...cle,p.version,sortie,suite]);
   await c.query(`INSERT INTO sandbox_agents_decisions (proposition,decision,choix,avant,apres,entree,sortie,restants)
@@ -113,4 +117,22 @@ export async function verdictFractionC5(c:Db,id:string){
     "SELECT bool_or(choix='accepter') AS oui,bool_or(choix='refuser') AS non FROM sandbox_agents_decisions WHERE proposition=$1",[id])).rows[0];
   if(!bilan?.oui&&!bilan?.non)throw Error("Décisions absentes");
   return bilan.oui ? bilan.non ? "partielle" as const : "appliquee" as const : "refusee" as const;
+}
+
+/**
+ * Retire le reste d'une proposition décidée en partie, même si le dessin a changé depuis : rien n'est appliqué, seul le
+ * reste est noté refusé. Sans cela, un reste périmé demeurait affiché jusqu'à son échéance.
+ */
+export async function refuserResteC5(c: Db, compte: string, planche: string, id: string, empreinte: string): Promise<boolean> {
+  await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[compte]);
+  const f = (await c.query<Fraction>(
+    "SELECT * FROM sandbox_agents_fractionnements WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3 AND empreinte=$4 FOR UPDATE",
+    [compte,planche,id,empreinte])).rows[0];
+  if (!f?.restants.length) return false;
+  const decision = randomUUID();
+  await c.query("UPDATE sandbox_agents_fractionnements SET restants='{}' WHERE id=$1",[id]);
+  await c.query(`INSERT INTO sandbox_agents_decisions (proposition,decision,choix,avant,apres,entree,sortie,restants)
+                 VALUES ($1,$2,'refuser',$3,$3,$4,$4,'{}')`,[id,decision,f.version,f.base]);
+  await c.query("INSERT INTO sandbox_agents_actions_decidees (proposition,decision,indice) SELECT $1,$2,unnest($3::int[])",[id,decision,f.restants]);
+  return true;
 }

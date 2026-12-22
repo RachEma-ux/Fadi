@@ -1040,7 +1040,7 @@ import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
 import { adoptionC5 } from "./planche-c3-c5-adoption";
 import { apiAgentsPlanche,RefusAgents,type ChoixC5,type PropositionAgentAppliquee,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
-import { designerObjets,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent,simulerSelectionC5 } from "@parcours/sandbox-planche-model";
+import { designerObjets,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent,appliquerSelectionC5 } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
@@ -2028,8 +2028,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return s;
   });
   /** Envoie au serveur le dessin `modele` que la Planche `id` vient d'écrire ici, avec les opérations d'extension qu'il contient. */
-  const envoyerServeurRef = useRef<(id: string, modele: Modele) => void>(() => undefined);
-  envoyerServeurRef.current = (id, modele) => {
+  const envoyerServeurRef = useRef<(id: string, modele: Modele) => Promise<void>>(async () => undefined);
+  envoyerServeurRef.current = async (id, modele) => {
     if (readOnly) return;
     const h = histRef.current;
     const ops: OperationDeclaree[] = [];
@@ -2039,7 +2039,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (o && !pasAcceptes.current.get(x)?.has(id)) { ops.push(...o); pas.push(x); }
     }
     const accepte = () => { for (const x of pas) pasAcceptes.current.set(x, new Set([...(pasAcceptes.current.get(x) ?? []), id])); };
-    void synchro.enregistre(id, nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom), modele, ops.slice(-BORNES_PLANCHE_SERVEUR.operations), accepte);
+    await synchro.enregistre(id, nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom), modele, ops.slice(-BORNES_PLANCHE_SERVEUR.operations), accepte);
   };
   const [essaiLecture, setEssaiLecture] = useState(0);
   // Navigateur neuf : le compte a déjà cette Planche, elle remplace ici la feuille vide jamais touchée, sans rien écrire
@@ -16930,6 +16930,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!sessionUiRef.current) void chargerHorsSession();
     else void chargerMembresSession(sessionUiRef.current.projet.id);
   };
+  /** Ce qui empêche d'enregistrer la Planche, dans les mots de la barre d'état ; `null` : elle l'est, ou n'a jamais eu à l'être. */
+  const motifEnregistrement = (e: EtatServeur): string | null =>
+    e.genre === "attente" ? t("planche.session.hors-ligne") : e.genre === "conflit" || e.genre === "refus" ? t(`planche.serveur.${e.genre}`) :
+      e.genre === "limite" ? t("planche.serveur.limite", { max: String(BORNES_PLANCHE_SERVEUR.planches) }) : null;
   const ouvrirSession = async () => {
     const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
     if (!projet || sesOccupe) return;
@@ -16937,7 +16941,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSesErreur(null);
     try {
       const nom = nomAffiche(plancheDe(indexRef.current));
-      const edition=editionAgentsRef.current;
+      // Le dernier trait n'est peut-être pas encore parti : l'enregistrer d'abord, sinon le serveur croirait la Planche
+      // changée par quelqu'un d'autre. Un trait posé pendant l'attente est attendu à son tour.
+      const planche = indexRef.current.courante;
+      for (let essai = 0; essai < 5; essai++) {
+        const envoye = histRef.current.present.modele;
+        await envoyerServeurRef.current(planche, envoye);
+        if (envoye === histRef.current.present.modele) break;
+      }
+      if (planche !== indexRef.current.courante) return;
+      const edition = synchro.etat(planche);
+      const motif = motifEnregistrement(edition);
+      if (motif) return setSesErreur(motif);
       const r = await apiSession.ouvrir(projet.id, {
         ...(edition.genre==="enregistre"?{version:edition.version,incarnation:edition.incarnation}:{}), plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir") });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
@@ -17035,7 +17050,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const version=selection?p.version:p.demande.versionBase;
     if(selection){
       if(!version||!selectionDisponible(p)||!p.ensembles)return "perimee";
-      if(!simulerSelectionC5(base,{...p.demande,versionBase:version},p.ensembles.map(e=>e.indice),[selection.indice]))return "portee";
+      // La preuve est celle du serveur ; ici, seule la part retenue est jouée.
+      if(!appliquerSelectionC5(base,{...p.demande,versionBase:version},p.ensembles.map(e=>e.indice),[selection.indice]))return "portee";
     }else{
       const simulation=script
         ? await lancerScriptProposeApresAccord(base,p.demande,{courant:()=>histRef.current.present.modele,accord:actuelle}).issue

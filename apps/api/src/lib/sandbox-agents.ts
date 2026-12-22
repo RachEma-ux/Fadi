@@ -13,13 +13,14 @@ import { verdictFractionC5 } from "./planche-c3-c5-decisions.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
-  ensemblesIndependantsC5,catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
+  bilanEnsemblesC5,preuveImmediateC5,type PropositionEnAttente,catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   type ClePropositionAgent,
   dansPorteeJeton, emprisesPourAgent, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { newId } from "./ids.js";
+import { prouverIsole } from "./agents-preuve/preuve-isolee.js";
 import { pontAgents, reponsePontSchema, type ClePont, type TypePont } from "./sandbox-agents-pont.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -264,6 +265,32 @@ async function donnerBaseProposition(cle:ClePropositionAgent){
     [cle.compte,cle.planche,cle.jeton]);
   return r.rows[0]??null;
 }
+/** Même contrôle des droits, sans lire le dessin : la liste est relue toutes les huit secondes. */
+async function editionProposition(cle:ClePropositionAgent){
+  const r=await pool.query<{version:number;nom_jeton:string;incarnation:string}>(
+    `SELECT p.version,p.incarnation,j.nom AS nom_jeton
+       FROM sandbox_planches p JOIN sandbox_agents_jetons j ON j.proprietaire_id=p.proprietaire_id
+       JOIN users u ON u.id=p.proprietaire_id
+      WHERE p.proprietaire_id=$1 AND p.id=$2 AND j.id=$3 AND (j.planche_id IS NULL OR j.planche_id=p.id)
+        AND j.revoque_le IS NULL AND j.expire_le>now() AND u.status='active'`,
+    [cle.compte,cle.planche,cle.jeton]);
+  return r.rows[0]??null;
+}
+/**
+ * Dépose la proposition, puis prouve ses parties une seule fois, hors du fil des requêtes. Le dessin n'est relu qu'à son
+ * tour, dans l'édition visée : une Planche qui a changé entre-temps rend la proposition périmée, il n'y a rien à prouver.
+ */
+function deposerProposition(d:Omit<PropositionEnAttente,"id"|"expiration"|"preuve">):PropositionEnAttente|null{
+  const preuve=preuveImmediateC5(d.demande);
+  const p=propositionsAgents.ajouter({...d,...(preuve?{preuve}:{})});
+  if(p&&!preuve)void prouverIsole(p.compte,async()=>{
+    const r=await pool.query<{modele:string}>(
+      "SELECT modele::text AS modele FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2 AND version=$3 AND incarnation=$4",
+      [p.compte,p.planche,p.demande.versionBase,p.incarnation]);
+    return r.rows[0]?{modele:r.rows[0].modele,demande:p.demande}:null;
+  }).then(x=>propositionsAgents.noterPreuve(p.id,x));
+  return p;
+}
 async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,script=false,incarnationAttendue?:string):Promise<ResultatOutilMcpPlanche>{
   const absent={contenu:{error:"not_found"},erreur:true};
   if(!dansPorteeJeton(ctx.portee,planche))return absent;
@@ -281,12 +308,12 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
     const demande=lireDemandeScriptAgent(brut);
     if(!demande||demande.versionBase!==b.version||!ciblesPorteeProposition(m,demande.portee))
       return {contenu:{etat:"refusee",motif:!demande?"invalide":demande.versionBase!==b.version?"perimee":"portee"},erreur:false};
-    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,
+    p=deposerProposition({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,
       base:empreintePlanche(m),demande,bilan:{crees:[],modifies:[],effaces:[]}});
   }else{
     const a=simulerPropositionAgent(m,b.version,brut);
     if(!a.ok)return {contenu:{etat:"refusee",motif:a.raison},erreur:false};
-    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,base:a.base,demande:a.demande,bilan:a.bilan});
+    p=deposerProposition({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,base:a.base,demande:a.demande,bilan:a.bilan});
   }
 
   return {contenu:p?{etat:"attente",propositionId:p.id,expiration:p.expiration}:{etat:"indisponible"},erreur:false};
@@ -299,30 +326,25 @@ export async function listerPropositionsAgent(compte:string,planche:string){
   const liste=[];
   for(const d of ds){
     if(deja.has(d.id))continue;
-    const b=await donnerBaseProposition(d);
+    const b=await editionProposition(d);
     if(!b)continue;
     const perimee=b.version!==d.demande.versionBase||b.incarnation!==d.incarnation;
-    const m=!perimee&&!d.indeterminee&&d.demande.proposition.actions.length>1?lireModelePlanche(b.modele):null;
-    const ensembles=m&&empreintePlanche(m)===d.base?
-      ensemblesIndependantsC5(m,d.demande,d.demande.proposition.actions.map((_,i)=>i)):null;
+    const {preuve}=d;
     liste.push({id:d.id,nomJeton:d.nomJeton,empreinte:d.empreinte,expiration:d.expiration,base:d.base,
-      demande:d.demande,bilan:d.bilan,...(ensembles?{ensembles,version:b.version,incarnation:b.incarnation}:{}),
+      demande:d.demande,bilan:d.bilan,preuve:preuve?.etat??"en-cours",
+      ...(!perimee&&!d.indeterminee&&preuve?.etat==="separable"?{ensembles:preuve.ensembles,version:b.version,incarnation:b.incarnation}:{}),
       ...(d.indeterminee?{indeterminee:true as const,perimee:false}:{perimee})});
   }
   for(const f of fractions.rows){
     if(!f.restants.length||!f.jeton_id)continue;
-    const b=await donnerBaseProposition({compte,planche,jeton:f.jeton_id});
+    const b=await editionProposition({compte,planche,jeton:f.jeton_id});
     const demande=lireDemandeProposition(f.demande);
     if(!b||b.incarnation!==f.incarnation||!demande||sha(JSON.stringify(demande))!==f.empreinte)continue;
-    const m=lireModelePlanche(b.modele);
-    const courant={...demande,versionBase:f.version};
-    const valide=m&&b.version===f.version&&empreintePlanche(m)===f.base;
-    const ensembles=valide?ensemblesIndependantsC5(m,courant,f.restants):null;
-    const reste=ensembles&&m?simulerPropositionAgent(m,f.version,{...courant,proposition:{...demande.proposition,
-      actions:demande.proposition.actions.filter((_,i)=>f.restants.includes(i))}}):null;
+    // Une version identique est le même dessin : la preuve du dépôt tient, rien n'est rejoué.
+    const perimee=b.version!==f.version;
     liste.push({id:f.id,nomJeton:b.nom_jeton,empreinte:f.empreinte,expiration:f.expiration.getTime(),base:f.base,
-      demande,version:f.version,incarnation:b.incarnation,fractionnee:true,perimee:!reste?.ok,
-      bilan:reste?.ok?reste.bilan:{crees:[],modifies:[],effaces:[]},...(reste?.ok?{ensembles}:{})});
+      demande,version:f.version,incarnation:b.incarnation,fractionnee:true,preuve:"separable" as const,perimee,
+      bilan:bilanEnsemblesC5(f.ensembles,f.restants),...(perimee?{}:{ensembles:f.ensembles.filter(e=>f.restants.includes(e.indice))})});
   }
   return liste;
 }
@@ -340,12 +362,12 @@ export async function rejouerPropositionAgent(compte:string,planche:string,id:st
   if(!demande)return false;
   if(demande.script!==undefined){
     if(!ciblesPorteeProposition(m,demande.portee))return false;
-    return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,
+    return !!deposerProposition({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,
       base:empreintePlanche(m),demande,bilan:{crees:[],modifies:[],effaces:[]}});
   }
   const a=simulerPropositionAgent(m,b.version,demande);
   if(!a.ok)return false;
-  return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,base:a.base,
+  return !!deposerProposition({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,base:a.base,
     demande:a.demande,bilan:a.bilan});
 }
 

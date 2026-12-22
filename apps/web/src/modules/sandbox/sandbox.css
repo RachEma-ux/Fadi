@@ -8658,6 +8658,10 @@
   font-weight: 600;
   cursor: pointer;
 }
+.sandbox-planche .planche-agents-corps .planche-agents-propositions button,
+.sandbox-planche .planche-agents-corps .planche-agents-propositions select {
+  min-height: 44px;
+}
 .sandbox-planche .planche-agents-corps .planche-agents-principal,
 .sandbox-planche .planche-agents-corps .planche-agents-principal:hover:not(:disabled) {
   background: var(--atelier-encre);

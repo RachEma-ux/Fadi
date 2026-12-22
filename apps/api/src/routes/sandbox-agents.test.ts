@@ -568,6 +568,15 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
   });
 });
 
+/** La preuve des parties est jouée hors du fil des requêtes : la liste dit quand elle est faite. */
+async function prouvee(liste:()=>Promise<{preuve:string;id:string;empreinte:string;ensembles?:unknown}[]>){
+  for(let i=0;i<200;i++){
+    const p=(await liste())[0]!;
+    if(p.preuve!=="en-cours")return p;
+    await new Promise(r=>setTimeout(r,50));
+  }
+  throw new Error("Preuve non rendue");
+}
 describe("F23 · décisions par indices de la proposition d’origine",()=>{
   async function preparer(){
     const a=await compte("decisions@example.com");
@@ -579,7 +588,7 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
       proposition:{contrat:"planche-actions/1",nom:"Essai",actions:ids.map(id=>({action:"deplacer",params:{elements:[id],vecteur:[0,0,1]}}))}};
     await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
     const liste=async()=>(await a.get("/sandbox/agents/propositions/maison")).body.propositions;
-    const p=(await liste())[0];
+    const p=await prouvee(liste);
     expect(p.ensembles).toHaveLength(3);
     const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
     const d={...ref,decision:crypto.randomUUID(),versionBase:1,version:1,choix:"refuser",indices:[1]};
@@ -609,6 +618,23 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
     await a.post(relire).send({...suite,indices:[0]}).expect(409);
     await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`).send({}).expect(200);
     await a.post(relire).send(suite).expect(409);
+  });
+  it("retire un reste périmé et garde la trace de ce qui a été décidé",async()=>{
+    const {a,d,ref,liste,modele}=await preparer();
+    await a.post(decision).send({...d,choix:"accepter"}).expect(200);
+    await a.put("/sandbox/planches/maison").send({nom:"Essai",modele,versionBase:2,operations:[]}).expect(200);
+    const [reste]=await liste();
+    expect(reste).toMatchObject({fractionnee:true,perimee:true});
+    expect(reste).not.toHaveProperty("ensembles");
+    const refuser=`/sandbox/agents/propositions/maison/${ref.id}/refuser`;
+    const autre=await compte("reste-autre@example.com");
+    await autre.post(refuser).send({empreinte:ref.empreinte}).expect(404);
+    await a.post(refuser).send({empreinte:ref.empreinte}).expect(200);
+    await a.post(refuser).send({empreinte:ref.empreinte}).expect(409);
+    expect(await liste()).toEqual([]);
+    const journal=(await a.get("/sandbox/agents/propositions/maison/journal").expect(200)).body.propositions;
+    expect(journal).toMatchObject([{id:ref.id,partielle:{acceptes:1,refuses:2}}]);
+    expect((await a.get("/sandbox/planches/maison").expect(200)).body.version).toBe(3);
   });
   it("ne poursuit pas une proposition après révocation ou depuis un autre compte",async()=>{
     const {a,j,d}=await preparer();
@@ -640,7 +666,7 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
       expect(await retard).toBe(409);
       const suite=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
       expect(suite.structuredContent.etat).toBe("attente");
-      const p=(await liste())[0];
+      const p=await prouvee(liste);
       courant={...d,decision:crypto.randomUUID(),id:p.id,empreinte:p.empreinte};
     }
   });
@@ -656,7 +682,7 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
       const version=fin.body.version;
       const suite=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot:{...lot,versionBase:version}});
       expect(suite.structuredContent.etat).toBe("attente");
-      const p=(await liste())[0];
+      const p=await prouvee(liste);
       courant={...d,versionBase:version,version,decision:crypto.randomUUID(),id:p.id,empreinte:p.empreinte};
     }
   });

@@ -61,7 +61,7 @@ describe("mémoire d'un site importé", () => {
     expect(planche).toContain("if (!_options.distant) h = suivreSiteHistorique(avantHist, h);");
     expect([...planche.matchAll(/distant:\s*true/g)]).toHaveLength(3);
     // Serveur : l'écran enregistre son dessin (déjà suivi), l'agent enregistre le résultat de la simulation, une
-    // décision partielle aussi (`simulerSelectionC5` n'appelle que `simulerPropositionAgent`). Le témoin
+    // décision partielle aussi (`appliquerSelectionC5` n'appelle que `simulerPropositionAgent`). Le témoin
     // DB-3 des scénarios de Studio 05 pose une Planche de départ en base jetable, sans site importé : rien à suivre.
     expect(compter("apps/api/src", /(INSERT INTO|UPDATE) sandbox_planches\b/g)).toEqual({
       "apps/api/src/routes/sandbox-planches.ts": 1, "apps/api/src/routes/sandbox-agents.ts": 1,

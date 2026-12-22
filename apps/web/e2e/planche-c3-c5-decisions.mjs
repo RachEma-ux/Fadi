@@ -24,7 +24,7 @@ const {outputFiles}=await build({
     const indexRef={current:{courante:"p"}},histRef={current:{present:{modele:"initial"}}},panneauRef={current:"agents"};
     const editionAgentsRef={current:{genre:"enregistre",version:1,incarnation:"a"}};
     const nomAffiche=()=>"Essai",plancheDe=()=>null,BORNES_PLANCHE_SERVEUR={nom:80};
-    const empreintePropositionPlanche=m=>m,empreinteDessin=async m=>m,simulerSelectionC5=()=>true;
+    const empreintePropositionPlanche=m=>m,empreinteDessin=async m=>m,appliquerSelectionC5=()=>true;
     const lireSuivi=async()=>({versions:{p:editionAgentsRef.current.version},empreintes:{p:"initial"}});
     const synchro={adopterSi:async(id,v,poser)=>poser()},lireModelePlanche=m=>m;
     const enregistrer=(h,m)=>m,t=k=>k,ecrireSuivi=async()=>{},setEtatsServeur=()=>{};
@@ -97,7 +97,7 @@ try{
       const p={id:"essai",incarnation:"a",base:"initial",expiration:Date.now()+600000,empreinte:"a".repeat(64),nomJeton:"Essai",version:1,fractionnee:restants.length<2,
         demande:{versionBase:1,portee:{genre:"selection",ids:["f1","f2"]},proposition:{nom:"Déplacer",hypotheses:[]}},
         bilan:{crees:[],modifies:["f1","f2"],effaces:[]},
-        ...(disponible?{ensembles:restants.map(indice=>({indice,elements:["f"+(indice+1)]}))}:{})};
+        preuve:disponible?"separable":"en-cours",...(disponible?{ensembles:restants.map(indice=>({indice,elements:["f"+(indice+1)]}))}:{})};
       const propositions=restants.length?[p]:[];
       if((cas==="409"||combine||successives)&&lectures.length)propositions.push({...p,id:"autre",empreinte:"b".repeat(64),fractionnee:false,
         ensembles:[{indice:0,elements:["f1"]},{indice:1,elements:["f2"]}],demande:{...p.demande,proposition:{...p.demande.proposition,nom:"Autre"}}});
@@ -109,7 +109,7 @@ try{
     const couche=page.locator("[data-c5-couche]"),choix=couche.locator("select"),boutons=couche.locator("button");
     await ouvrir("");
     assert(await choix.isDisabled());
-    await couche.getByText(langue==="fr"?"Décision partielle non disponible côté serveur":"Partial decision unavailable on the server").waitFor();
+    await couche.getByText(langue==="fr"?"Vérification des parties en cours. La proposition entière peut déjà être acceptée.":"Checking whether the parts can be decided separately. The whole proposal can already be accepted.").waitFor();
     await page.waitForFunction(()=>window.couche==="essai");
     await boutons.first().click();
     await page.waitForFunction(()=>window.couche===null);
@@ -122,6 +122,7 @@ try{
     disponible=true;
     await ouvrir("?conflit");
     assert(await choix.isDisabled());
+    assert.equal(await page.locator("[data-c5-preuve]").count(),0,"Un seul motif : le dessin a changé");
     await ouvrir("");
     assert(await boutons.nth(1).isDisabled());
     assert.equal((await choix.locator("option[value='1']").innerText()).trim(),langue==="fr"?"Ensemble 2 : Face 2":"Set 2: Face 2");
@@ -158,7 +159,7 @@ try{
     }
     await choix.locator("option[value='1']").waitFor({state:"detached"});
     assert(await page.locator("[data-planche-agent-proposition-accepter]").isDisabled());
-    assert(await page.locator("[data-planche-agent-proposition-refuser]").isDisabled());
+    assert.equal(await page.locator("[data-planche-agent-proposition-refuser]").innerText(),langue==="fr"?"Refuser le reste":"Decline the rest");
     await choix.selectOption("0");
     await boutons.nth(1).click();
     const reprendre=page.locator("[data-planche-agent-proposition-reconcilier]");
