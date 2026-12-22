@@ -105,12 +105,26 @@
 
 @media(max-width:900px){.studio-panneaux{width:280px}}
 @media(max-width:540px){
-  .studio-barre-espace{flex-wrap:wrap;padding:4px}
-  .studio-barre-espace .studio-domaines{flex:1 1 100%;overflow:visible}
+  /* Une seule rangée, cibles de 44 px dans les deux sens ; le domaine prend la place qui reste. */
+  .studio-barre-espace{position:relative;padding:4px;gap:4px}
+  .studio-barre-espace .studio-domaines{flex:1 1 0;min-width:50px;overflow:visible}
+  .studio-barre-espace .studio-domaines ol{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:45;margin:0;padding:6px;background:#fff;border:1px solid #c9d8db;border-radius:10px;box-shadow:0 12px 30px #0d262c2e}
   .studio-barre-espace-vide{display:none}
-  .studio-actions-espace button[data-studio-action-libelle]>span{display:none}
-  .studio-actions-espace{flex-wrap:nowrap;overflow-x:auto}
-  :is(.studio-shell,.studio-workspace) .studio-barre-espace button{min-height:44px}
+  .studio-actions-espace{gap:2px;flex:none}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace button{min-height:44px;min-width:44px}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-actions-espace button{padding:0;justify-content:center}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-planches button{padding:0 6px}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-domaines-menu{padding:4px 6px;gap:4px;overflow:hidden}
+  .studio-domaines-menu>span:not([aria-hidden]){flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+  .studio-espace-plus-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:45;width:260px;max-width:100%;max-height:60vh;overflow:auto;box-sizing:border-box;display:grid;gap:2px;padding:6px;background:#fff;border:1px solid #c9d8db;border-radius:10px;box-shadow:0 12px 30px #0d262c2e}
+  .studio-espace-plus-menu[hidden]{display:none}
+  :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-espace-plus-menu button{width:100%;justify-content:flex-start;gap:10px;padding:4px 10px;font-size:13px}
+  .studio-espace-plus-menu button>span{display:inline}
+  .studio-espace-plus-menu .tr-flottant{position:static;width:auto}
+  /* Le fil ne garde que l'étude et sa phase : variante et révision sont dans la barre d'état. */
+  .studio-fil:has([data-studio-fil-variante]){flex-wrap:nowrap}
+  .studio-fil:has([data-studio-fil-variante])>:is([data-studio-fil-accueil],[data-studio-fil-variante]),.studio-fil:has([data-studio-fil-variante]) [data-studio-fil-parents],.studio-fil:has([data-studio-fil-variante]) .studio-fil-separateur{display:none}
+  .studio-fil-etude{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .studio-corps{flex-direction:column}
   .studio-canevas-vues{flex-direction:column}
   .studio-palette{display:block}

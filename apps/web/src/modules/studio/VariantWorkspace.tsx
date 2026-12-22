@@ -132,6 +132,7 @@ import { ActionsEspace, BarreEtat, PanneauLateral } from "./espace/EspaceStudio"
 import { memoriserContexte } from "./accueil/dernier-contexte";
 import "./studio.css";
 import "./planche2d/planche2d.css";
+import { NomRevision } from "./variante/NomRevision";
 
 /** Clé de version de la projection du plan 2D du brouillon (lot C.2) : révision de session et empreinte du contenu lu (les aperçus de geste, transitoires, ne sont pas versionnés). */
 function versionPlan(doc: StudioDocument): string {
@@ -1012,6 +1013,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   </aside> : null;
   const barreEtat = context && drawing ? <BarreEtat aide={hint} coordonnees={plan2d ? survol?.point ?? null : null} accrochages={accrochagesActifs} pas={pas} pasAffiche={pasAffiche}
     planche={libelleModePlanche(affichage)} sousTitre={SOUS_TITRE_PLANCHE[affichage]} enAttente={commands.length} horsHistorique={brouillon ? pasHorsHistorique(brouillon) : 0} etat={etat} lectureSeule={!context.canWrite} revision={context.revision.id}
+    nomRevision={autonome ? undefined : <NomRevision projectId={projectId} studyId={studyId} variantId={variantId} id={context.revision.id} />} variante={telephone && !autonome ? context.variant.name : undefined}
     connexion={!historical && !autonome ? <EtatConnexionStudio etat={enr.horsLigne} /> : undefined} /> : null;
   /**
    * Session en direct : afficher la révision qu'elle montre, sur demande explicite. Tête de la variante : relue sur place
@@ -1047,14 +1049,16 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
           actions de l'espace et commentaires. */}
       <div className="studio-barre-espace" data-studio-barre-espace>
         <NavigationDomaines actif={domaineActif} adresse={adresseDuDomaine} surChoix={choisirDomaine} compacte={telephone} />
-        {domaineActif === "dessin" && <SelecteurPlanche active={plancheActive} surChoix={choisirPlanche} />}
+        {domaineActif === "dessin" && <SelecteurPlanche active={plancheActive} surChoix={choisirPlanche} compacte={telephone} />}
         <span className="studio-barre-espace-vide" />
-        {context && drawing && <ActionsEspace disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)} />}
-        {context && drawing && !autonome && <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}
-          surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />}
+        {context && drawing && <ActionsEspace disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)}
+          compacte={telephone}>{!autonome && <>
+            <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}
+          surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />
+            <button type="button" className="studio-bouton-commentaires" aria-pressed={commentaires} aria-label="Commentaires" title="Commentaires" onClick={basculerCommentaires} data-studio-basculer-commentaires><Icon name="studio-comments" size={18} />{telephone && <span>Commentaires</span>}</button>
+          </>}</ActionsEspace>}
         {pleinEcran && <button type="button" className="studio-bouton-commentaires" aria-label="Quitter le plein écran" title="Quitter le plein écran" aria-keyshortcuts="Control+Shift+F Escape"
           onClick={() => void document.exitFullscreen()} data-studio-quitter-plein-ecran><Icon name="studio-fullscreen" size={18} /></button>}
-        {context && drawing && !autonome && <button type="button" className="studio-bouton-commentaires" aria-pressed={commentaires} aria-label="Commentaires" title="Commentaires" onClick={basculerCommentaires} data-studio-basculer-commentaires><Icon name="studio-comments" size={18} /></button>}
       </div>
       <AlerteStudio error={error} blocked={blocked && !enr.horsLigne.conflit} surRecharger={() => void enr.rechargerServeur()} />
       {context && drawing && !autonome && <BandeauSession emplacement="bandeau" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}

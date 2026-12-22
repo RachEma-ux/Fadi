@@ -87,12 +87,13 @@ export function SectionDomaine({ id, actif, children }: { id: DomaineStudio; act
 /**
  * Mode des planches : Planche 2D, Planche 3D ou Double vue (les deux côte à côte). Trois boutons enfoncés ou non ; le
  * raccourci de la bascule « Vue 3D » (Maj+D) n'est annoncé que sur le bouton qu'il activerait (2D ↔ 3D).
+ * Au téléphone (`compacte`), la Double vue ne tient pas dans la rangée : montrée seulement si elle est déjà ouverte.
  */
-export function SelecteurPlanche({ active, surChoix }: { active: ModePlanche; surChoix: (p: ModePlanche) => void }) {
+export function SelecteurPlanche({ active, surChoix, compacte = false }: { active: ModePlanche; surChoix: (p: ModePlanche) => void; compacte?: boolean }) {
   const bascule = COMMANDES_EDITEUR.find((c) => c.id === "vue-3d")!;
   const cibleMajD: ModePlanche = montre3d(active) ? "2d" : "3d";
   return <span className="studio-planches" role="group" aria-label="Planches" data-studio-planches>
-    {MODES_PLANCHE.map((p) => {
+    {MODES_PLANCHE.filter((p) => !compacte || !p.extension || p.id === active).map((p) => {
       const presse = p.id === active;
       const annonce = p.id === cibleMajD;
       // Une extension proposée (Double vue) est étiquetée comme telle, à l'écran et dans son nom accessible.
