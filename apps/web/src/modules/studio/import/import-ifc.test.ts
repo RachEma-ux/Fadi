@@ -43,7 +43,7 @@ describe("Boîte « Importer IFC » (TEST-028)", () => {
     expect(html).toContain('data-studio-import-ifc-non-natifs="3"');
     expect(html).toContain('data-studio-import-ifc-pertes="5"');
     expect(html).toContain("Unité du fichier : MILLI METRE · 1 unité = 0,001 m");
-    expect(html).toContain("5 objet(s) natif(s) à ajouter : 2 mur(s), 2 ouverture(s) dont 1 porte(s) et 1 fenêtre(s), 1 prisme(s) libre(s).");
+    expect(html).toContain("5 objet(s) natif(s) à ajouter : 2 mur(s), 2 ouverture(s) dont 1 porte(s) et 1 fenêtre(s), 0 dalle(s), 1 prisme(s) libre(s).");
     expect(html).toContain('<li data-studio-import-ifc-non-natif="IfcSpace" data-nombre="1"><span translate="no">IfcSpace</span>');
     expect(html).toContain('data-studio-import-ifc-perte="IfcSlab" data-motif="prisme-libre"');
   });
@@ -110,7 +110,7 @@ describe("Traductions anglaises (import IFC, éléments non natifs, modèles ext
       "Importer IFC", "Modèles externes", "Fichier IFC", "Schéma :", "Unité du fichier : {0} · 1 unité = {1} m", "Comparaison avec la révision", "Format", "Fichier", "Unité lue", "Schéma", "SHA-256", "Lecture de l’IFC en cours", "Rapport d’import et de pertes", "Aucun élément non natif.", "Aucune perte relevée.",
       "IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».",
       "Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.",
-      "{0} objet(s) natif(s) à ajouter : {1} mur(s), {2} ouverture(s) dont {3} porte(s) et {4} fenêtre(s), {5} prisme(s) libre(s).", "{0} niveau(x) lu(s).",
+      "{0} objet(s) natif(s) à ajouter : {1} mur(s), {2} ouverture(s) dont {3} porte(s) et {4} fenêtre(s), {5} dalle(s), {6} prisme(s) libre(s).", "{0} niveau(x) lu(s).",
       "Éléments non natifs conservés : {0}, listés par type (non éditables, exclus des métrés).", "Pertes : {0} information(s) non reprise(s), par type.",
       "Transformation déclarée appliquée : translation ({0} ; {1} ; {2}) m, rotation {3}°.", "calque implicite",
       "Import IFC ajouté au brouillon : {0} objet(s) natif(s), {1} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.",

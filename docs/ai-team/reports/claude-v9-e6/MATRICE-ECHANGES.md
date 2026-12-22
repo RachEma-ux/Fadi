@@ -358,7 +358,7 @@ Entrées : 49 — livrées : 35, non livrées : 14, renoncées : 0.
 - Entité IfcWall, IfcWallStandardCase : partielle — Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire ; sinon prisme libre, perte comptée.
 - Entité IfcOpeningElement, IfcRelVoidsElement : portée — Ouverture du mur importé : position, largeur, hauteur et allège lues de son corps.
 - Entité IfcDoor, IfcWindow, IfcRelFillsElement : partielle — Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée).
-- Entité IfcSlab : partielle — Prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée).
+- Entité IfcSlab : partielle — Dalle écrite par Studio (jeu Fadi_StudioSlab attesté et concordant avec le corps) : même identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante, non native avec son motif. Dalle d’un autre logiciel : prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée).
 - Entité IfcBuildingStorey : partielle — Calque nommé d’après le niveau ; ses éléments y sont rangés ; l’élévation est portée par les placements.
 - Entité IfcSpace, IfcColumn, IfcBeam, IfcBuildingElementProxy… : absente — Conservés comme éléments non natifs : type, GlobalId, nom, raison, empreinte lue ; non éditables, exclus des métrés.
 - Entité IfcPropertySet, IfcRelAssociatesMaterial, IfcRelDefinesByType, IfcMapConversion, IfcSite, IfcBuilding… : absente — Comptés par type dans le rapport de pertes.

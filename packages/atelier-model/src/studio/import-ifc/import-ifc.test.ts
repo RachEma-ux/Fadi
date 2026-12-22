@@ -48,7 +48,7 @@ describe("lireIfcStudio — IFC2X3 en millimètres (fixture écrite à la main)"
     expect(r.statut).toBe("pret");
     expect(r.rapport.schema).toBe("IFC2X3");
     expect(r.rapport.unite).toEqual({ origine: "fichier", nom: "MILLI METRE", facteur: 0.001 });
-    expect(r.rapport.entites).toEqual({ murs: 2, ouvertures: 2, portes: 1, fenetres: 1, prismes: 1, total: 5 });
+    expect(r.rapport.entites).toEqual({ murs: 2, ouvertures: 2, portes: 1, fenetres: 1, dalles: 0, prismes: 1, total: 5 });
     expect(r.rapport.niveaux).toBe(2);
     expect(r.rapport.bornes).toEqual({ min: { x: 0, y: 0 }, max: { x: 5, y: 4 } });
     expect(r.rapport.transformation).toBeNull();
