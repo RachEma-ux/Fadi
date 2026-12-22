@@ -1,0 +1,137 @@
+/**
+ * T12-2 · jeux de contexte : demandes refusées avant toute lecture, filtre de compte, compte d'une couche OpenStreetMap
+ * depuis le cache des mailles (sans fournisseur) et droit de gérer les gabarits. Aucune base : la connexion est simulée
+ * et ne rend aucune ligne. Les tables (contraintes, cascades, 409 sur révision) sont jouées en base jetable en CI.
+ */
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { COUCHES_OSM_EMPRISE, LIMITES_LECTURE_EMPRISE, maillesDeEmprise, type ObjetOsm } from "@parcours/geodata-model";
+import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.js";
+
+const { query } = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
+
+const { compterObjets, jeuxContexteRouter, lireFiltreRequete } = await import("./jeux-contexte.js");
+
+let base = "";
+let fermer = () => {};
+beforeAll(async () => {
+  const serveur = express().use(express.json()).use((req, _res, next) => {
+    (req as unknown as { user: { id: string } }).user = { id: "a" };
+    next();
+  }).use(jeuxContexteRouter).listen(0, "127.0.0.1");
+  await once(serveur, "listening");
+  base = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}`;
+  fermer = () => serveur.close();
+});
+afterAll(() => fermer());
+beforeEach(() => {
+  query.mockReset();
+  query.mockResolvedValue({ rows: [], rowCount: 0 });
+});
+
+const envoyer = (methode: string, chemin: string, corps?: unknown) => fetch(`${base}${chemin}`, corps === undefined ? { method: methode }
+  : { method: methode, headers: { "content-type": "application/json" }, body: JSON.stringify(corps) });
+
+describe("T12-2 · filtre de compte", () => {
+  it("lit propriété et valeurs ensemble, ou aucun filtre", () => {
+    expect(lireFiltreRequete(undefined, undefined)).toBeNull();
+    expect(lireFiltreRequete("highway", "primary, secondary")).toEqual({ propriete: "highway", valeurs: ["primary", "secondary"] });
+  });
+  it("refuse un filtre incomplet ou trop long", () => {
+    expect(lireFiltreRequete("highway", undefined)).toBeUndefined();
+    expect(lireFiltreRequete(undefined, "primary")).toBeUndefined();
+    expect(lireFiltreRequete("highway", ", ,")).toBeUndefined();
+    expect(lireFiltreRequete(" ", "primary")).toBeUndefined();
+    expect(lireFiltreRequete("highway", Array.from({ length: 21 }, (_, i) => `v${i}`).join(","))).toBeUndefined();
+    expect(lireFiltreRequete("highway", "x".repeat(65))).toBeUndefined();
+  });
+});
+
+describe("T12-2 · compte d'une couche OpenStreetMap depuis le cache", () => {
+  const voirie = COUCHES_OSM_EMPRISE.voirie;
+  const emprise = [6.631, 46.511, 6.638, 46.518] as const;
+  const T = new Date("2026-12-22T04:00:00Z");
+  const route = (code: string, highway: string): ObjetOsm => ({
+    code, geometrie: { type: "LineString", coordinates: [[6.632, 46.512], [6.633, 46.513]] }, proprietes: { highway },
+  });
+  const stock = (objets: readonly ObjetOsm[], lues = true): StockageOsm & { appels: number } => {
+    const s = {
+      appels: 0,
+      async lire(_c: unknown, mailles: readonly string[]): Promise<MailleStockee[]> {
+        s.appels += 1;
+        return lues ? mailles.map((m, i) => ({ maille: m, etat: "lue" as const, motif: null, baseOsm: "2026-12-20", lueLe: T.toISOString(),
+          tenteeLe: T.toISOString(), nbObjets: i === 0 ? objets.length : 0, ecartes: 0, objets: i === 0 ? objets : [] })) : [];
+      },
+      ecrireLue: vi.fn(), ecrireNonEvaluee: vi.fn(), requetesDepuis: vi.fn(), noterRequete: vi.fn(),
+    };
+    return s as unknown as StockageOsm & { appels: number };
+  };
+
+  it("compte les objets, avec et sans filtre, sans base ni fournisseur", async () => {
+    expect(maillesDeEmprise(emprise, 16)?.length).toBeGreaterThan(0);
+    const s = stock([route("w1", "primary"), route("w2", "residential"), route("w3", "primary")]);
+    expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, s, T)).toEqual({ etat: "compte", nombre: 3, auDela: false });
+    expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, { propriete: "highway", valeurs: ["primary"] }, s, T))
+      .toEqual({ etat: "compte", nombre: 2, auDela: false });
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("s'arrête à la limite et signale le dépassement", async () => {
+    const n = LIMITES_LECTURE_EMPRISE.objetsMax + 1;
+    const s = stock(Array.from({ length: n }, (_, i) => route(`w${String(i).padStart(5, "0")}`, "service")));
+    expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, s, T))
+      .toEqual({ etat: "compte", nombre: LIMITES_LECTURE_EMPRISE.objetsMax, auDela: true });
+  });
+  it("rend « non évalué » quand une maille n'est pas lue, jamais zéro", async () => {
+    expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, stock([], false), T))
+      .toEqual({ etat: "non-evalue", motif: "maille-non-lue" });
+  });
+  it("refuse une propriété non exposée et une autre version (même 404)", async () => {
+    const s = stock([route("w1", "primary")]);
+    expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, { propriete: "surface", valeurs: ["asphalt"] }, s, T)).toBe("filtre-refuse");
+    expect(await compterObjets("a", voirie.id, "autre-version", emprise, null, s, T)).toBeNull();
+  });
+});
+
+describe("T12-2 · demandes refusées avant toute lecture", () => {
+  it("compte : version, emprise et filtre contrôlés (400)", async () => {
+    for (const q of ["", "?version=v", "?bbox=0,0,0.001,0.001", "?version=v&bbox=0,0,1,1", "?version=v&bbox=0,0,0.001,0.001&autre=1",
+      "?version=v&bbox=0,0,0.001,0.001&propriete=highway", "?version=v&bbox=0,0,0.001,0.001&valeurs=primary"]) {
+      expect((await fetch(`${base}/couches/c1/objets-emprise/compte${q}`)).status, q).toBe(400);
+    }
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("compte : propriété non exposée par une couche OpenStreetMap (400)", async () => {
+    const v = COUCHES_OSM_EMPRISE.voirie;
+    const r = await fetch(`${base}/couches/${v.id}/objets-emprise/compte?version=${v.versionId}&bbox=6.631,46.511,6.638,46.518&propriete=surface&valeurs=asphalt`);
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ champs: ["propriete"] });
+  });
+  it("jeux : révision attendue obligatoire, saisie invalide refusée, identifiant illisible = 404", async () => {
+    expect((await envoyer("PUT", "/contexte/jeux/j1", { nom: "x" })).status).toBe(400);
+    expect((await envoyer("PUT", "/contexte/jeux/j1", { revisionAttendue: 0 })).status).toBe(400);
+    const r = await envoyer("POST", "/contexte/jeux", { nom: "Voirie", gabaritId: null, centre: { repere: "cadastral", longitude: 6.6, latitude: 46.5 },
+      origineCentre: "vue", coteM: 300, couches: [] });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ motifs: ["saisie-invalide"] });
+    expect((await envoyer("GET", "/contexte/jeux/j%201")).status).toBe(404);
+    expect((await envoyer("DELETE", "/contexte/jeux/j%201")).status).toBe(404);
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("jeux : côté au-delà de la limite du serveur refusé avec son motif", async () => {
+    const r = await envoyer("POST", "/contexte/jeux", { nom: "Trop grand", gabaritId: null, centre: { repere: "geographic", longitude: 6.6, latitude: 46.5 },
+      origineCentre: "vue", coteM: 50_000, couches: [] });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ motifs: ["cote-au-dela-de-la-limite"] });
+  });
+  it("gabarits : écriture refusée sans la capacité de les gérer (403, journalisée)", async () => {
+    for (const [m, c] of [["POST", "/contexte/gabarits"], ["PUT", "/contexte/gabarits/g1"]] as const) {
+      query.mockClear();
+      const r = await envoyer(m, c, { nom: "Voirie" });
+      expect(r.status, c).toBe(403);
+      expect(query.mock.calls.some(([sql]) => String(sql).includes("geodata_journal"))).toBe(true);
+    }
+  });
+});
