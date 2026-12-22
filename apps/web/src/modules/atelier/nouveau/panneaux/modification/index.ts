@@ -3,5 +3,6 @@ import type { Classe } from "@parcours/atelier-model";
 import { MODIFICATIONS_BOIS } from "./bois";
 import type { Modification } from "./modele";
 import { MODIFICATIONS_STRUCTURE } from "./structure";
+import { MODIFICATIONS_TOLERIE } from "./tolerie";
 
-export const MODIFICATIONS: Partial<Record<Classe, Modification>> = { ...MODIFICATIONS_STRUCTURE, ...MODIFICATIONS_BOIS } as unknown as Partial<Record<Classe, Modification>>;
+export const MODIFICATIONS: Partial<Record<Classe, Modification>> = { ...MODIFICATIONS_STRUCTURE, ...MODIFICATIONS_BOIS, ...MODIFICATIONS_TOLERIE } as unknown as Partial<Record<Classe, Modification>>;

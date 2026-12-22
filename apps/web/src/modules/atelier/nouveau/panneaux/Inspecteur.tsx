@@ -146,7 +146,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
   const verrouObjet = raisonVerrou(etat, o);
   const desactive = readOnly || verrouille || !!verrouObjet;
   // Représentation importée (R16) : paramètres en lecture seule ; calque, phase et transformations restent possibles.
-  const FIGES = ["tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
+  const FIGES = ["segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
   const parametresFiges = desactive || o.classe === "objet-importe" || o.classe === "solide-exact" || o.classe === "piece-mecanique" || o.classe === "liaison" || FIGES.includes(o.classe);
 
   return (
@@ -255,7 +255,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
       {o.classe === "liaison" && <FicheLiaison o={o as Occurrence<"liaison">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "trame" && <FicheTrame key={`trame-${o.id}`} o={o as Occurrence<"trame">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "ossature" && <FicheOssature key={`oss-${o.id}`} o={o as Occurrence<"ossature">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
-      {o.classe === "tole" && <FicheTole o={o as Occurrence<"tole">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
+      {o.classe === "tole" && <FicheTole o={o as Occurrence<"tole">} etat={etat} />}
       {(o.classe === "segment-reseau" || o.classe === "raccord-reseau" || o.classe === "vanne" || o.classe === "equipement-reseau") && <FicheReseau o={o as Occurrence<"segment-reseau">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "support-reseau" && <FicheSupportReseau o={o as Occurrence<"support-reseau">} etat={etat} />}
       {(o.classe === "plafond" || o.classe === "coque" || o.classe === "rampe" || o.classe === "echelle" || o.classe === "mur-rideau" || o.classe === "terrain" || o.classe === "reservation" || o.classe === "installation-chantier") && <FicheBatimentP2 o={o} etat={etat} />}
