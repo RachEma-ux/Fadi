@@ -5,6 +5,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { cycleDeclare, cycleRadial, M } from "./planche-escaliers-documents.mjs";
 import { relire } from "./planche-escaliers-persistance.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 const { ajouterNiveau, guidIfc, modeleVide, modifierSolFini, poserEscalier, v3 } = M;
 
 
@@ -46,6 +47,21 @@ try {
     assert.deepEqual(await relire(page, base + "/sandbox/planches/lod-escaliers"), document);
   };
   await verifierRevision();
+  // E-16 (#890, e2e p2 du 22.12) : le témoin de doublon pose un GlobalId directement dans le modèle vivant. Une écriture
+  // serveur différée (après rechargement) qui tombe dans cette fenêtre enregistre fidèlement ce modèle modifié : la
+  // révision avance alors sans que l'export refusé y soit pour rien. On n'ouvre la fenêtre qu'une fois la synchronisation
+  // au repos et sans envoi depuis 1,5 s, et on vérifie qu'aucune écriture n'a eu lieu pendant la fenêtre.
+  const envois = [];
+  page.on("request", (r) => { if (r.method() === "PUT" && r.url().includes("/sandbox/planches/")) envois.push(Date.now()); });
+  const synchroCalme = async () => {
+    await attendreSynchroAuRepos(page);
+    for (;;) {
+      const reste = 1500 - (Date.now() - (envois.at(-1) ?? 0));
+      if (reste <= 0) break;
+      await page.waitForTimeout(reste);
+    }
+    await attendreSynchroAuRepos(page);
+  };
   for (const langue of ["fr","en"]) for (const width of [1280, 390]) {
     await page.evaluate(l => localStorage.setItem("fadi.langue",l), langue);
     await page.setViewportSize({ width, height: 900 });
@@ -95,6 +111,8 @@ try {
       // Aucun escalier natif V2 n'est plus écrit d'un seul tenant ici : la note « sans volées » n'apparaît pas.
       assert.equal(await panneau.locator("[data-planche-ifc-escaliers-note]").count(), 0);
       const avant = fichiers.length;
+      await synchroCalme();
+      const envoisAvant = envois.length;
       await page.evaluate(({ occurrence, globalId }) => {
         window.fadiPlanche.modele().racine.occurrences[occurrence].ifc = { classe: "IfcStair", globalId };
       }, { occurrence, globalId });
@@ -107,6 +125,8 @@ try {
       assert.deepEqual(erreurs,[]);
       assert.equal(fichiers.length,avant);
       await page.evaluate(id => { delete window.fadiPlanche.modele().racine.occurrences[id].ifc; }, occurrence);
+      // L'export refusé n'écrit rien sur le serveur : aucun envoi pendant la fenêtre du témoin.
+      assert.equal(envois.length, envoisAvant, "aucune écriture serveur pendant l'export refusé");
       await verifierRevision();
       console.log("✓",langue,width,schema,format,attendu);
     }
