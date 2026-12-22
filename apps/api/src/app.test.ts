@@ -17,6 +17,7 @@ import { pool } from "./db/client.js";
 import { georeferenceFromParcel } from "./lib/site-context.js";
 import { base32Decode, hotp, stepAt } from "./lib/security/totp.js";
 import { inscrire } from "./test-helpers/inscription.js";
+import { supprimerProjetConfirme } from "./test-helpers/suppression.js";
 import { REGISTER_ANSWER } from "./routes/auth.js";
 import { resetMailRuntime } from "./lib/mailer/index.js";
 import { deposerExtensionsDuDepot } from "./lib/extensions-depot-db.js";
@@ -2047,7 +2048,7 @@ describe("Partage du projet — membres, rôles vérifiés côté serveur", () =
     expect(journal.journal.find((e: { label: string }) => e.label === "Étape 02 · proposition H01-B retenue")).toBeDefined();
   }, 30000);
 
-  it("transfers ownership to a member: the new owner shares and deletes, the former owner stays as editor, strangers and non-members are refused", async () => {
+  it("transfers ownership to a member: the new owner shares but cannot delete what another member worked on, the former owner stays as editor, strangers and non-members are refused", async () => {
     const owner = await registerAndLogin("transfer-owner@example.com");
     const next = await registerAndLogin("transfer-next@example.com");
     const stranger = await registerAndLogin("transfer-stranger@example.com");
@@ -2080,7 +2081,9 @@ describe("Partage du projet — membres, rôles vérifiés côté serveur", () =
     expect((await partager(owner, pid, "transfer-stranger@example.com", "lecteur")).status).toBe(403);
     expect((await owner.delete(`/projects/${pid}`)).status).toBe(403);
     expect((await partager(next, pid, "transfer-stranger@example.com", "lecteur")).status).toBe(201);
-    expect((await next.delete(`/projects/${pid}`)).status).toBe(204);
+    // L'ancien propriétaire y a travaillé : le projet se clôt ou se transmet, il ne se supprime plus.
+    expect((await next.get(`/projects/${pid}/suppression`)).body).toMatchObject({ possible: false, blocages: expect.arrayContaining([expect.objectContaining({ code: "autre_editeur" })]) });
+    expect((await supprimerProjetConfirme(next, pid)).status).toBe(409);
   });
 });
 

@@ -1583,7 +1583,8 @@ export const api = {
   createProject: (code: string, name: string) =>
     request<Project>("/projects", { method: "POST", body: JSON.stringify({ code, name }) }),
   getProject: (id: string) => request<Project>(`/projects/${id}`),
-  deleteProject: (id: string) => request<void>(`/projects/${id}`, { method: "DELETE" }),
+  deleteProject: (id: string, confirmation: { code: string; empreinte: string }) =>
+    request<void>(`/projects/${id}`, { method: "DELETE", body: JSON.stringify(confirmation) }),
 
   // R2 : planning métier authentifié et versionné. Aucune date fictive n'est enregistrée.
   getProjectPlanning: (projectId: string) => request<ProjectPlanning>(`/projects/${encodeURIComponent(projectId)}/planning`),

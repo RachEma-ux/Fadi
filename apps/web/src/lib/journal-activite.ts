@@ -164,6 +164,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "person.contact_erased": "Contact sans compte effacé",
   "project.closed": "Projet clos",
   "project.reopened": "Projet rouvert",
+  "project.deleted": "Projet supprimé",
   // Studio 05, publication et remise (ASP-L14).
   "studio05.study.attached": "Étude de site rattachée au projet",
   "studio05.publication.created": "Révision d’une étude de site publiée pour le projet",
@@ -255,6 +256,9 @@ export const DETAIL_LABEL: Readonly<Record<string, string>> = {
   accessExpiresAt: "échéance d’accès", invitationExpiresAt: "échéance de l’invitation", statusBefore: "statut avant", statusAfter: "statut après",
   wasActive: "déjà active", link: "liaison",
   selfControl: "auto-contrôle", revisionsAuteur: "révisions produites par l’approbateur", soumisParLui: "soumis par l’approbateur",
+  fichiers: "fichiers", documents: "documents", versionsAtelier: "versions de l’Atelier", etudesStudio: "études Studio 01 à 04", etudesSite: "études de site",
+  etudesEconomiques: "études économiques", invitations: "invitations", planches: "Planches gardées", cartes: "cartes gardées", presentations: "présentations gardées",
+  liensPublics: "liens publics ouverts", membres: "membres",
   type: "type", mode: "mode d’accès", actif: "actif", revision: "révision", nature: "nature du secret", resultat: "résultat de l’essai",
 };
 

@@ -9,6 +9,7 @@ import { espacePersonnel, transaction } from "../lib/geodata/acces.js";
 import { conserverContours } from "../lib/studio05-contours.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { supprimerProjetConfirme } from "../test-helpers/suppression.js";
 
 const app = createApp();
 const etudes = "/studio05/api/studies";
@@ -677,7 +678,7 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
       expect(projet.status).toBe(201);
       expect((await client.put(`${etudes}/${duProjet.body.id}/rattachement`).send({ projectId: projet.body.id })).status).toBe(200);
       expect(await copies(variante)).toEqual([1, 1]);
-      expect((await client.delete(`/projects/${projet.body.id}`)).status).toBe(204);
+      expect((await supprimerProjetConfirme(client, projet.body.id)).status).toBe(204);
       const { rows } = await pool.query("SELECT etude_id::text AS id FROM studio05_contours WHERE zone_id = $1", [variante.id]);
       expect(rows).toEqual([{ id: String(autonome.body.id) }]);
 

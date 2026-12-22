@@ -7,6 +7,7 @@ import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partager } from "../test-helpers/partage.js";
+import { supprimerProjetConfirme } from "../test-helpers/suppression.js";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -99,7 +100,7 @@ describe("F11.6a : bordereaux immuables de la Planche", () => {
     ]) await expect(pool.query(instruction, [rev])).rejects.toThrow();
     await expect(pool.query(`INSERT INTO sandbox_chiffrage_bordereaux (projet_id, date_source, devise, csv_original, sha256, nombre_lignes)
       VALUES ($1, '2026-12-19', 'CHF', $2, $3, 1)`, [p.id, Buffer.from(CSV), "a".repeat(64)])).rejects.toThrow();
-    const retire = await p.a.delete(`/projects/${p.id}`);
+    const retire = await supprimerProjetConfirme(p.a, p.id);
     expect([200, 204]).toContain(retire.status);
     expect((await pool.query("SELECT revision FROM sandbox_chiffrage_prix WHERE revision = $1", [rev])).rows).toEqual([]);
   });

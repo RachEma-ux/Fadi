@@ -103,6 +103,8 @@ export type AuditAction =
   | "person.contact_erased"
   | "project.closed"
   | "project.reopened"
+  // Projet supprimé par son propriétaire : cible = l'ancien identifiant ; métadonnées = nombres seulement.
+  | "project.deleted"
   // Studio 05, publication et remise (ASP-L14) : cible = le projet ; métadonnées = identifiants (étude, révision,
   // publication, décision), empreinte et états avant / après — jamais de texte de rapport.
   | "studio05.study.attached"

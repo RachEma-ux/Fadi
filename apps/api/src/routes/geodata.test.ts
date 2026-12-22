@@ -27,6 +27,7 @@ import { lireApercuVariantes, sqlApercuCouche } from "../lib/studio05-apercu-var
 import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05 } from "../lib/studio05-comparaison.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { supprimerProjetConfirme } from "../test-helpers/suppression.js";
 
 const app = createApp();
 // `users` en CASCADE vide aussi toutes les tables geodata_* (espaces → sources → versions → couches…), liste fermée de la garde inchangée.
@@ -826,7 +827,7 @@ describe("GEO 03 — un projet sans rapport n'affecte rien", () => {
     expect(carte.status).toBe(201);
     const p = await alice.client.post("/projects").send({ code: "GD.1", name: "Sans rapport" });
     expect(p.status).toBe(201);
-    expect((await alice.client.delete(`/projects/${p.body.id}`)).status).toBeLessThan(300);
+    expect((await supprimerProjetConfirme(alice.client, p.body.id)).status).toBeLessThan(300);
     const relue = await alice.client.get(`${API}/cartes/${carte.body.id}`);
     expect(relue.status).toBe(200);
     expect(relue.body.revision).toBe(1);

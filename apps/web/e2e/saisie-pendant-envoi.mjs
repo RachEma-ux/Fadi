@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { supprimerProjet } from "./lib-suppression.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/saisie";
@@ -352,7 +353,7 @@ async function passage(largeur, langue) {
   } finally {
     for (const z of (await api("GET", "/geodata/api/zones").catch(() => null))?.body?.zones ?? []) await api("DELETE", `/geodata/api/zones/${z.id}`).catch(() => undefined);
     for (const c of (await api("GET", "/geodata/api/collections").catch(() => null))?.body?.collections ?? []) await api("DELETE", `/geodata/api/collections/${c.id}`).catch(() => undefined);
-    for (const p of projets) await api("DELETE", `/projects/${p}`).catch(() => undefined);
+    for (const p of projets) await supprimerProjet(api, p).catch(() => undefined);
     await ctx.close();
   }
 }

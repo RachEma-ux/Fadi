@@ -114,6 +114,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/archive",
       "POST /projects/:projectId/copies",
       "GET /projects/:projectId",
+      "GET /projects/:projectId/suppression",
       "DELETE /projects/:projectId",
     ],
     champs: mots(`
@@ -122,6 +123,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       ownerEmail ownerId owningOrganization parcel parcelFootprint parcelId parcelTransmission parcelsInitialized
       perimeter portees positionMasquee programmeState quality restored satelliteObserved siteContext siteObservations
       sourceAttachment sourceExampleId state studio supportExpiresAt trust validation warnings youAreMember
+      possible blocages effaces fichiers versionsAtelier etudesStudio etudesSite etudesEconomiques gardes planches cartes
+      presentations liensPublics membres
     `),
     libres: mots("sourceAttachment"),
   },

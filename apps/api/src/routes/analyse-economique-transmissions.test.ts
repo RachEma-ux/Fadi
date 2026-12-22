@@ -11,6 +11,7 @@ import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partagerEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { supprimerProjetConfirme } from "../test-helpers/suppression.js";
 
 const app = createApp();
 const etudes = "/studio06/api/etudes";
@@ -144,7 +145,7 @@ describe("Studio 06 · relecture serveur (ECO-L08b-4, DB-3)", () => {
     // Hors purge, l'étude reste protégée : elle s'archive, elle ne s'efface pas.
     await expect(pool.query("DELETE FROM studio06_etudes WHERE id = $1", [cree.body.id])).rejects.toThrow();
 
-    expect((await a.delete(`/projects/${pa}`)).status).toBe(204);
+    expect((await supprimerProjetConfirme(a, pa)).status).toBe(204);
     const compter = async (table: string, colonne: string, id: string) =>
       Number((await pool.query(`SELECT count(*) AS n FROM ${table} WHERE ${colonne} = $1`, [id])).rows[0].n);
     expect(await compter("studio06_etudes", "id", String(cree.body.id))).toBe(0);

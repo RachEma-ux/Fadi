@@ -14,6 +14,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { appelPlaywright, inviterEtAccepter } from './lib-invitations.mjs';
 import { inscrire } from "./lib-inscription.mjs";
+import { supprimerProjet } from './lib-suppression.mjs';
 
 const BASE = (process.env.BASE_URL ?? 'http://localhost:3001').replace(/\/$/, '');
 let failures = 0;
@@ -402,13 +403,13 @@ if (chromium && /<div id="root"/.test(shell)) {
 }
 
 // --- Jamais de suppression : le projet portant des publications diffusées ou retirées est conservé ----------------
-const del = await owner('DELETE', `/projects/${projectId}`);
+const del = await supprimerProjet(owner, projectId);
 check('suppression du projet refusée après diffusion (409 publications_diffusees)', del.status === 409 && del.body?.error === 'publications_diffusees' && typeof del.body?.message === 'string', short(del.body));
 check('projet, publications et journal intacts après le refus', (await owner('GET', `/projects/${projectId}`)).status === 200 && (await owner('GET', `${pubs}/${id3}`)).body?.events?.length === 6);
 const spare = await owner('POST', '/projects', { code: `PUBX_${randomUUID().slice(0, 8)}`, name: 'Projet sans publication diffusée' });
 const spareStudy = await owner('POST', `/projects/${spare.body?.id}/studio/studies`, { name: 'Brouillon' });
 await owner('POST', `/projects/${spare.body?.id}/studio/studies/${spareStudy.body?.study?.id}/variants/${spareStudy.body?.variant?.id}/publications`, { title: 'En travail seulement' });
-check('projet sans publication diffusée : suppression permise (204)', (await owner('DELETE', `/projects/${spare.body?.id}`)).status === 204);
+check('projet sans publication diffusée : suppression permise (204)', (await supprimerProjet(owner, spare.body?.id)).status === 204);
 
 console.log(failures ? `\n${failures} échec(s).` : '\nRecette des publications Studio : tout est conforme.');
 process.exit(failures ? 1 : 0);

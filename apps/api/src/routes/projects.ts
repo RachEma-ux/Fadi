@@ -6,6 +6,7 @@ import { ARCHIVE_IMPORT_LIMIT, ArchiveError, archiveFileName, normalizeImportedP
 import { db } from "../db/client.js";
 import { projectEffectiveAccess, projects, projectSteps, projectSupportGrants, stepFiles, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { clientIp } from "../lib/audit.js";
 import { newId } from "../lib/ids.js";
 import { ensureOwnerParticipation } from "../lib/project-access-db.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS, exampleBaseDocuments } from "../data/parcours.js";
@@ -45,13 +46,9 @@ import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
 import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
-import { lockProject } from "../lib/step-rows.js";
-import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
-import { projectHasSharedReviewPackages, REVUES_PARTAGEES_MESSAGE } from "../lib/reviews-core.js";
 import { owningOrganizationOf } from "../lib/project-organizations.js";
-import { purgerEtudesStudio05 } from "../lib/studio05-purge.js";
-import { purgerEtudesStudio06 } from "../lib/studio06-purge.js";
+import { lireControleSuppression, supprimerProjet } from "../lib/projet-suppression.js";
 
 export const projectsRouter = Router();
 projectsRouter.use(requireAuth);
@@ -295,24 +292,26 @@ projectsRouter.get("/:projectId", async (req, res) => {
   });
 });
 
+// Ce que la suppression effacerait, ce qu'elle garderait, et ce qui l'empêche : lu avant toute confirmation.
+projectsRouter.get("/:projectId/suppression", async (req, res) => {
+  const project = await projectOr404(req, res, "owner");
+  if (!project) return;
+  res.json(await lireControleSuppression(project));
+});
+
+const suppressionSchema = z.object({ code: z.string().max(200), empreinte: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
+
 projectsRouter.delete("/:projectId", async (req, res) => {
   const project = await projectOr404(req, res, "owner");
   if (!project) return;
-  // Publications Studio diffusées ou retirées : jamais supprimées (E.4-06) ; vérifié sous le verrou du projet.
-  const refused = await db.transaction(async (tx) => {
-    await lockProject(tx, project.id);
-    if (await projectHasIssuedStudioPublications(tx, project.id)) return "publications_diffusees" as const;
-    // Revue externe (phase 4) : un paquet partagé (clos ou remplacé compris) est une trace de revue conservée.
-    if (await projectHasSharedReviewPackages(tx, project.id)) return "revues_partagees" as const;
-    await tx.delete(projects).where(eq(projects.id, project.id));
-    // ASP-L14a : les études de site rattachées au projet partent avec lui (migration 0116).
-    await purgerEtudesStudio05(tx, [project.id]);
-    // ECO-L08b-4 : les études économiques rattachées au projet partent avec lui (migration 0115).
-    await purgerEtudesStudio06(tx, [project.id]);
-    return null;
-  });
-  if (refused === "publications_diffusees") { res.status(409).json({ error: "publications_diffusees", message: PUBLICATIONS_DIFFUSEES_MESSAGE }); return; }
-  if (refused) { res.status(409).json({ error: "revues_partagees", message: REVUES_PARTAGEES_MESSAGE }); return; }
+  const parsed = suppressionSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "invalid_input", message: "La suppression demande le code du projet et la liste vue." }); return; }
+  const refus = await supprimerProjet({ projetId: project.id, demandeur: req.user!.id, ...parsed.data, ip: clientIp(req) });
+  if (refus) {
+    const { statut, ...corps } = refus;
+    res.status(statut).json(corps);
+    return;
+  }
   // Volumes des publications parties avec le projet : nettoyés peu après, hors de la requête (BD-1.3), dans leur propre
   // transaction. Un échec ne supprime rien et n'annule pas la suppression ; la boucle horaire et `npm run db:volumes-gc` reprennent.
   nettoyageVolumes.demander();

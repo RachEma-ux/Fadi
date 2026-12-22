@@ -17,6 +17,7 @@ import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { exportAccordeEnBase, partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { supprimerProjetConfirme } from "../test-helpers/suppression.js";
 
 const app = createApp();
 const etudes = "/studio05/api/studies";
@@ -158,7 +159,7 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
     // Sans projet supprimé, la garde refuse toujours l'effacement direct.
     await expect(pool.query("DELETE FROM studio05_etudes WHERE id = $1", [rattachee])).rejects.toThrow();
 
-    expect((await a.client.delete(`/projects/${pa}`)).status).toBe(204);
+    expect((await supprimerProjetConfirme(a.client, pa)).status).toBe(204);
     const restantes = await pool.query("SELECT id FROM studio05_etudes ORDER BY id");
     expect(restantes.rows.map((r) => String(r.id))).toEqual([libre]);
     expect((await pool.query("SELECT count(*)::int AS n FROM studio05_etudes_versions WHERE etude_id = $1", [rattachee])).rows[0].n).toBe(0);
@@ -303,7 +304,7 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     const id = await etude(a.client, "Étude purgée");
     expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
     expect((await a.client.post(`${etudes}/${id}/publications`).send(demande(1))).status).toBe(201);
-    expect((await a.client.delete(`/projects/${pa}`)).status).toBe(204);
+    expect((await supprimerProjetConfirme(a.client, pa)).status).toBe(204);
     expect((await pool.query("SELECT count(*)::int AS n FROM studio05_publications")).rows[0].n).toBe(0);
   });
 });
