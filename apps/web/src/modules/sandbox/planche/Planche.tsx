@@ -297,6 +297,7 @@ import {
   REGLAGES_DEFAUT,
   matriceMonde,
   type ComposantDynamique,
+  type ResultatDynamique,
   definirDynamique,
   definirParametre,
   definirParametreGroupe,
@@ -934,6 +935,7 @@ import { PanneauVariation, type MarqueVariation, type ModeVariation } from "./pa
 import { RubriqueVariationLoi, type CiblePointageLoi, type ImageProjeteeLoi } from "./rubrique-variation-loi";
 import { definirPoseDynamique, evaluerParametres, contexteFormule, type FaceAjustement, type MotifPoseDynamique } from "@parcours/sandbox-planche-model";
 import { CurseurDynamique } from "./curseur-dynamique";
+import { noteDynamique } from "./note-dynamique";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
@@ -12730,24 +12732,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     const d = composantSelectionne();
-    if (d) operer(nomOperation("planche.dynamique.redessiner"), (m) => ({ modele: redessinerDynamique(m, d).modele, message: t("planche.dynamique.note.redessine") }));
+    if (d) operer(nomOperation("planche.dynamique.redessiner"), (m) => { const r = redessinerDynamique(m, d); return { modele: r.modele, message: noteDynamique(r.erreurs) ?? t("planche.dynamique.note.redessine") }; });
     const g = d === null ? groupeSelectionne() : null;
     if (g) operer(nomOperation("planche.dynamique.redessiner"), (m) => ({ modele: g.definitions.reduce((x, def) => redessinerDynamique(x, def).modele, m), message: t("planche.dynamique.note.redessine") }));
   };
+  /** (DC-0) Le message dit ce que le geste n'a pas pu faire, ou la taille affichée qu'il a reprise. */
+  const avecNoteDynamique = (r: ResultatDynamique) => {
+    const message = noteDynamique(r.erreurs);
+    return { modele: r.modele, ...(message ? { message } : {}) };
+  };
   /** (F18, lot 1, maquette 1b) Une option commune changée pour tous les composants sélectionnés, en un seul pas. */
   const choisirOptionGroupe = (definitions: readonly string[], nom: string, valeur: string) =>
-    operer(nomOperation("planche.dynamique.groupe.options"), (m) => ({ modele: definirParametreGroupe(m, definitions, nom, valeur).modele }));
+    operer(nomOperation("planche.dynamique.groupe.options"), (m) => avecNoteDynamique(definirParametreGroupe(m, definitions, nom, valeur)));
   const definirComposantDynamique = (dyn: ComposantDynamique | null) => {
     const d = composantSelectionne();
-    if (d) operer(nomOperation("planche.dynamique.ouvrir"), (m) => ({ modele: definirDynamique(m, d, dyn).modele }));
+    if (d) operer(nomOperation("planche.dynamique.ouvrir"), (m) => avecNoteDynamique(definirDynamique(m, d, dyn)));
   };
   const choisirOptionDynamique = (nom: string, valeur: string) => {
     const d = composantSelectionne();
-    if (d) operer(nomOperation("planche.dynamique.options"), (m) => {
-      const r=definirParametre(m,d,nom,valeur);
-      const e=r.erreurs[0];
-      return {modele:r.modele,...(e?{message:t(`planche.dynamique.erreur.${e.cle}` as CleMessage,e.args)}:{})};
-    });
+    if (d) operer(nomOperation("planche.dynamique.options"), (m) => avecNoteDynamique(definirParametre(m, d, nom, valeur)));
   };
   const ajustementActif=!!ajustement&&!readOnly&&ajustement.modele===hist.present.modele&&panneau==="dynamique"
     &&dans===undefined&&selectionRef.current.length===1&&selectionRef.current[0]===ajustement.source;

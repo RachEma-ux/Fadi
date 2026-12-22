@@ -53,3 +53,22 @@ comme choix Fadi déclarés (statut « fadi » à l'Instructeur), révisables pa
 - La recette `apps/web/e2e/planche-f18-dynamiques.mjs` est déclarée dans la tranche `p2` de la CI. La préproduction
   dérive cette liste de la CI ; aucune entrée manuelle n’est requise dans le déployeur.
 - Écart accepté à la maquette 1c : le changement de valeur est formulé « passe de 0,60 m à 0,70 m ».
+
+## 6. Longueur reçue : recalcul au lieu d'étirement (DC-0, 22 décembre 2026)
+
+- Un composant reçoit une longueur s'il a un paramètre saisi `LenX`, `LenY` ou `LenZ` (pas une formule) qu'une de ses
+  formules lit. C'est la convention d'« Ajuster à la face ».
+- Une règle LenX, LenY ou LenZ du parent écrit cette longueur dans l'enfant, le redessine, puis descend. L'outil Échelle,
+  la répétition d'un geste et `mettreAEchelle` des scripts font de même. L'échelle revient à 1 sur cet axe, le miroir
+  reste, et l'ancrage du geste garde son rang dans la boîte de l'objet.
+- Une définition employée ailleurs n'est jamais changée : l'instance est détachée et nommée « Étagère 6,00 m ». Le nom suit
+  la dimension tant que personne ne le change. Les copies de même taille partagent leur définition ; deux tailles font deux
+  lignes de nomenclature.
+- Sans ce paramètre, l'objet est étiré comme avant et un avis nomme l'axe. Une longueur hors de la liste ou des bornes de
+  l'option est refusée, jamais arrondie.
+- Limites d'un geste : 8 niveaux, 2 000 redessins, aucun composant qui se contient lui-même. Au-delà, rien n'est modifié.
+- Dessin d'avant ce lot : rien ne change à l'ouverture. À la modification suivante du composant, la taille affichée devient
+  sa valeur (sauf sur la longueur saisie dans ce même geste), un message le dit et l'annulation défait les deux.
+- Non repris : « Remettre à l'échelle un import » garde l'échelle brute ; une échelle oblique aux axes de l'objet l'étire,
+  avec un avis.
+- Recette : `apps/web/e2e/planche-dynamique-longueur.mjs`, tranche `p2`.

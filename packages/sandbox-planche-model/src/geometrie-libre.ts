@@ -360,6 +360,13 @@ export interface ComposantDynamique {
    * `ALTER("Nom", v1, v2…)`, plusieurs actions séparées par « ; ». Absent = le composant ne réagit pas au clic.
    */
   readonly surClic?: string;
+  /**
+   * (DC-0) Définition détachée par le moteur pour une autre taille : nom d'origine et dimension qui le suit. Le nom suit
+   * la dimension tant que personne ne l'a changé à la main.
+   */
+  readonly nomme?: { readonly origine: string; readonly suffixe: string };
+  /** (DC-0) Taille propre à certaines copies d'un objet : définition d'où elle vient, et empreinte de celle-ci. */
+  readonly variante?: { readonly source: Id; readonly empreinte: string };
 }
 
 /** (Lot L11) Métadonnées d'une pièce de profilé, portées par sa définition (composant). */
@@ -1174,7 +1181,7 @@ function reporterDynamique<D extends MetadonneesDefinition>(d: D, map: ReadonlyM
   if (!dyn) return d;
   const neuf = (id: Id): Id => map.get(id) ?? id;
   const copies = dyn.copies ? Object.fromEntries(Object.entries(dyn.copies).map(([o, ids]) => [neuf(o), ids.map(neuf)])) : undefined;
-  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}) } };
+  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}), ...(dyn.nomme ? { nomme: dyn.nomme } : {}) } };
 }
 
 function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
@@ -1395,6 +1402,9 @@ function differencesParSegments(avant: Modele, apres: Modele): Rapport | null {
 function differences(avant: Modele, apres: Modele): Rapport {
   return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
 }
+
+/** (DC-0) Rapport entre deux modèles, pour une opération composée hors du noyau. */
+export const rapportEntre = (avant: Modele, apres: Modele): Rapport => differences(avant, apres);
 
 /** Pour les tests : le calcul complet, référence du calcul par segments. */
 export const differencesPourTest = { parSegments: differences, completes: differencesCompletes };
@@ -4367,6 +4377,21 @@ export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   t.rendreUnique(occurrence);
   const modele = t.fermer();
   return { modele, rapport: differences(m, modele) };
+}
+
+/**
+ * (DC-0) Copie d'une définition sous un nouvel identifiant, sans toucher aux occurrences : l'appelant y rattache les
+ * siennes dans le même pas (une définition sans occurrence est purgée à l'opération suivante).
+ */
+export function dupliquerDefinition(m: Modele, source: Id): { readonly modele: Modele; readonly definition: Id } {
+  const t = new Travail(m);
+  const d = t.definitions.get(source);
+  if (!d) throw new Error(`Définition inconnue : ${source}`);
+  const map = new Map<Id, Id>();
+  const contenu = versContexte(cloner(t, d.contenu, map));
+  const id = t.id("d");
+  const copie: Definition = Object.freeze({ id, nom: d.nom, genre: d.genre, contenu, ...metaDe(reporterDynamique(d, map)) });
+  return { modele: { ...m, prochainId: t.prochain, definitions: { ...m.definitions, [id]: copie } }, definition: id };
 }
 
 /**

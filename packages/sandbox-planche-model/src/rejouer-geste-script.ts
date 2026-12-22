@@ -1,6 +1,7 @@
 /** F20.3 — relais des descripteurs F20.1 dans les scripts personnels, pas dans le SDK. */
+import { mettreAEchelleDynamique } from "./echelle-dynamique.js";
 import { ajouterRectangle, ajouterSegment, baliserEntites, contexte, copier, deplacer, effacerAretes, effacerEntites, entitesConnectees,
-  etirerFace, instancesEditees, mettreAEchelle, peindreFaces, peindreOccurrences, pousserTirer, pousserTirerFaces, tourner, tuberFace,
+  etirerFace, instancesEditees, peindreFaces, peindreOccurrences, pousserTirer, pousserTirerFaces, tourner, tuberFace,
   type Id, type Modele, type Reseau } from "./geometrie-libre.js";
 import { operationRejouable, type AncrageTrace, type OperationRejouable } from "./operations-rejouables.js";
 import { centreSelectionRejouable } from "./outils/commun-modif.js";
@@ -124,7 +125,7 @@ export function rejouerGesteScript(m: Modele, g: OperationRejouable, selection: 
     case "echelle": {
       const p = accepte("quelconque") ? centre() : null;
       if (!p) return refus("geste-selection");
-      if (g.genre === "echelle") return termine(mettreAEchelle(m, ids, add(p, g.ancreRelative), g.facteurs, { ...o, axePiece: g.axes === "piece" }));
+      if (g.genre === "echelle") return termine(mettreAEchelleDynamique(m, ids, add(p, g.ancreRelative), g.facteurs, { ...o, axePiece: g.axes === "piece" }));
       const copies = g.reseau && "copies" in g.reseau ? g.reseau.copies : undefined;
       return termine(tourner(m, ids, add(p, g.pivotRelatif), g.axe, g.angle, { ...o, copie: g.copie, ...(copies ? { copies } : {}) }), g.copie ? "copies" : "tout");
     }
