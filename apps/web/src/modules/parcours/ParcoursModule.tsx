@@ -31,6 +31,7 @@ import { PortfolioProjet } from "./PortfolioProjet";
 import { ecartObservations, observationsDe, type ObservationsSaisies } from "./SiteHarmonie";
 import { StepForm, toInputValue, type EnvoyerChamp } from "./StepForm";
 import { useReachable } from "../../components/SyncIndicator";
+import { accord } from "@parcours/atelier-model";
 
 // Le moteur de l'Atelier (scripts, markup, feuille de style) n'est chargé qu'à la première ouverture des étapes 10 / 11 ou de l'Atelier.
 const AtelierNouveau = lazy(() => import("../atelier/nouveau/AtelierNouveau").then((m) => ({ default: m.AtelierNouveau })));
@@ -345,7 +346,7 @@ function StepDetail({
 
       {paused.length > 0 && (
         <p className="offline-banner offline-banner-inline" role="status">
-          {paused.length} envoi(s) de cette étape en attente {reachable ? "du réseau" : "du serveur (injoignable pour l’instant)"} : enregistré(s) sur cet appareil, transmis dès que le serveur répond (même après rechargement).
+          {accord(paused.length, "envoi de cette étape en attente", "envois de cette étape en attente")} {reachable ? "du réseau" : "du serveur (injoignable pour l’instant)"} : {paused.length < 2 ? "enregistré sur cet appareil, transmis dès que le serveur répond (même après rechargement)." : "enregistrés sur cet appareil, transmis dès que le serveur répond (même après rechargement)."}
         </p>
       )}
       {/* Référence de l'exemple : `bookBlock` (réponses en lecture) à la place du formulaire ; les étapes outillées (01, 10, 11) gardent leur outil. */}

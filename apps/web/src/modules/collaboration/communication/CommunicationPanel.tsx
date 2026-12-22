@@ -26,6 +26,7 @@ import { DialogueEpingle, EpingleMessage, LocalisationMessage, PhotosMessage, ty
 import { compresserPhoto } from "../../../lib/com-photos";
 import { localStore } from "../../../lib/local-store";
 import { etatEnvoi, LIBELLE_ETAT, libelleJournal, mentionsSansAcces, nouvelIdRequete, raisonBlocage, URGENT_HORS_LIGNE } from "./etats";
+import { accord } from "@parcours/atelier-model";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const AUDIENCE_COURTE: Record<ComAudience, string> = { participants: "Participants", equipe: "Équipe", projet: "Tout le projet" };
@@ -97,7 +98,7 @@ export function CommunicationPanel({ projectId, contexte }: { projectId: string;
               {" "}<span className="h7-chip" data-audience={c.audience}>{AUDIENCE_COURTE[c.audience]}</span>
               {" "}<span className="h7-chip">{MODE_LIBELLE[c.mode]}</span>
               {c.context?.label && <small className="h7-muted"> · <span translate="no">{c.context.label}</span>{c.context.revision ? ` · révision ${c.context.revision}` : ""}</small>}
-              {c.nonLus > 0 && <span className="com-non-lus" data-com-non-lus={c.nonLus}>{` ${c.nonLus} non lu(s)`}</span>}
+              {c.nonLus > 0 && <span className="com-non-lus" data-com-non-lus={c.nonLus}>{` ${accord(c.nonLus, "non lu", "non lus")}`}</span>}
             </li>
           ))}
         </ul>
@@ -245,7 +246,7 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
         }}
       >
         <h3 translate="no">{c.title}</h3>
-        <p className="com-audience" data-com-audience={c.audience}><b>{c.audienceLabel}</b>{` · ${c.destinataires} destinataire(s)`}</p>
+        <p className="com-audience" data-com-audience={c.audience}><b>{c.audienceLabel}</b>{` · ${accord(c.destinataires, "destinataire")}`}</p>
         {c.context?.label && <p className="h7-muted">Contexte : <span translate="no">{c.context.label}</span>{c.context.revision ? ` · révision ${c.context.revision}` : ""}</p>}
         <p className="h7-muted">Animation : <span translate="no">{c.steward.email}</span></p>
         {c.peut.gerer && (
@@ -277,7 +278,7 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
         )}
       </header>
 
-      {c.anterieurs > 0 && <p className="h7-muted" data-com-anterieurs={c.anterieurs}>{`${c.anterieurs} message(s) plus ancien(s) non affiché(s) : seuls les plus récents sont présentés.`}</p>}
+      {c.anterieurs > 0 && <p className="h7-muted" data-com-anterieurs={c.anterieurs}>{`${accord(c.anterieurs, "message plus ancien non affiché", "messages plus anciens non affichés")} : seuls les plus récents sont présentés.`}</p>}
       <ol className="com-messages">
         {c.messages.map((m) => (
           <li key={m.id} className={`com-message com-nature-${m.nature}${m.urgent ? " com-urgent" : ""}`} data-com-message={m.id} tabIndex={-1} onKeyDown={(e) => messageCommande(m, e)}>
@@ -512,7 +513,7 @@ function Redaction({ projectId, conversation: c, membres }: { projectId: string;
         </button>
         {etat && <span className="h7-muted com-etat" data-com-etat={etat}>{LIBELLE_ETAT[etat]}</span>}
       </div>
-      {enFile.length > 0 && <p className="h7-muted" data-com-file={enFile.length}>{`${enFile.length} message(s) en attente d’envoi sur cet appareil : ils partiront au retour de la connexion (aucun n’est encore remis).`}</p>}
+      {enFile.length > 0 && <p className="h7-muted" data-com-file={enFile.length}>{enFile.length < 2 ? `${accord(enFile.length, "message en attente d’envoi", "messages en attente d’envoi")} sur cet appareil : il partira au retour de la connexion (il n’est pas encore remis).` : `${accord(enFile.length, "message en attente d’envoi", "messages en attente d’envoi")} sur cet appareil : ils partiront au retour de la connexion (aucun n’est encore remis).`}</p>}
       {sansAcces.length > 0 && <p className="h7-muted" role="status">Envoyé. La mention n’a rien ouvert à : <span translate="no">{sansAcces.join(", ")}</span>.</p>}
       {bloque && (
         <div className="h7-error" role="alert">
@@ -595,12 +596,12 @@ function DialoguePartage({ projectId, c, selection, conversations, onFin }: { pr
         <select value={cibleId} onChange={(e) => { setCibleId(e.target.value); setApercu(null); }}>{cibles.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>
       </label>
       <label>Note (facultative)<textarea rows={2} value={note} maxLength={2000} onChange={(e) => { setNote(e.target.value); setApercu(null); }} /></label>
-      <p className="h7-muted">{`${selection.length} extrait(s) choisi(s). Seuls ces extraits seront partagés ; la conversation d’origine n’est pas nommée.`}</p>
+      <p className="h7-muted">{`${accord(selection.length, "extrait choisi", "extraits choisis")}. Seuls les extraits choisis seront partagés ; la conversation d’origine n’est pas nommée.`}</p>
       {apercu && (
         <div className="com-apercu" data-com-apercu>
           <p><b>{apercu.cible.audienceLabel}</b></p>
           <p>Destinataires : <span translate="no">{apercu.destinataires.join(", ")}</span></p>
-          <ul>{apercu.contenu.map((x) => <li key={x.id}><span translate="no">{`« ${x.texte} » — ${x.auteur}`}</span>{x.photos.length > 0 ? ` · ${x.photos.length} photo(s) recopiée(s)` : ""}</li>)}</ul>
+          <ul>{apercu.contenu.map((x) => <li key={x.id}><span translate="no">{`« ${x.texte} » — ${x.auteur}`}</span>{x.photos.length > 0 ? ` · ${accord(x.photos.length, "photo recopiée", "photos recopiées")}` : ""}</li>)}</ul>
         </div>
       )}
       {error && <p className="h7-error" role="alert">{error}</p>}

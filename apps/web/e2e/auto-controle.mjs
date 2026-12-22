@@ -141,7 +141,7 @@ try {
   await carte.locator('[data-studio-publication-action="approuver"]').click();
   const avert = carte.locator("[data-auto-controle-avertissement]");
   check("approbation : avertissement « auto-contrôle » affiché avant de confirmer", await avert.waitFor({ timeout: 10_000 }).then(() => true, () => false));
-  check("avertissement : motifs relevés (1 révision, soumis)", (await avert.textContent())?.includes("Vous avez produit 1 révision(s) de ce dossier et vous l’avez soumis : cette approbation sera marquée auto-contrôle."), await avert.textContent());
+  check("avertissement : motifs relevés (1 révision, soumis)", (await avert.textContent())?.includes("Vous avez produit 1 révision de ce dossier et vous l’avez soumis : cette approbation sera marquée auto-contrôle."), await avert.textContent());
   const confirmer = carte.locator(".studio-publication-confirmer button", { hasText: "Confirmer" });
   check("« Confirmer » inactif tant que l'auto-contrôle n'est pas confirmé", await confirmer.isDisabled());
   await carte.locator("[data-auto-controle-confirmer]").check();

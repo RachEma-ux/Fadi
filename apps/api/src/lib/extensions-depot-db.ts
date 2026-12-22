@@ -21,6 +21,7 @@ import { addonPackages, addonPackagesRetirees } from "../db/schema.js";
 import { paquetsDeLignes } from "./addon-paquets.js";
 import { audit } from "./audit.js";
 import { canonique, extensionsDuDepot, type PaquetDepot } from "./extensions-depot.js";
+import { accord } from "@parcours/atelier-model";
 
 export interface BilanDepot {
   readonly ajoutees: readonly string[];
@@ -94,7 +95,7 @@ export async function lancerDepotExtensions(env: Record<string, string | undefin
     etat = {
       etat: "termine",
       bilan,
-      message: `Extensions du dépôt : ${lecture.paquets.length} lue(s) ; ajoutées : ${liste(bilan.ajoutees)} ; remplacées : ${liste(bilan.remplacees)} ; inchangées : ${bilan.inchangees.length} ; retirées par l'administration : ${liste(bilan.retirees)}${ecartes.length ? ` ; ÉCARTÉES : ${ecartes.join(" ; ")}` : ""}.`,
+      message: `Extensions du dépôt : ${accord(lecture.paquets.length, "lue")} ; ajoutées : ${liste(bilan.ajoutees)} ; remplacées : ${liste(bilan.remplacees)} ; inchangées : ${bilan.inchangees.length} ; retirées par l'administration : ${liste(bilan.retirees)}${ecartes.length ? ` ; ÉCARTÉES : ${ecartes.join(" ; ")}` : ""}.`,
     };
   } catch (e) {
     etat = { etat: "echec", message: `Extensions du dépôt : échec du dépôt en base — ${(e as Error).message}` };

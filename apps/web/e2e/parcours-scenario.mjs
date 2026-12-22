@@ -5,7 +5,7 @@
  *
  *   1. nouveau projet → vue d'ensemble (0 / 21 terminées) ;
  *   2. étape 02 : retenir la proposition A, remplacer par B, adapter C avec
- *      motif → compteur « choix retenu(s) » ;
+ *      motif → compteur « choix retenus » ;
  *   3. étape 06 : répartition programmatique (type, fourchette, ratio) ;
  *   4. étape 14 : f1=1000 et f9=400 → « Chiffrage incomplet » ; tous les
  *      postes → Investissement / Financement / Solde ; rechargement →
@@ -169,7 +169,7 @@ const parcelleHarmonie = async (p = page) => {
 };
 await page.goto(`${projectUrl}?module=parcours&etape=1`);
 let h01 = await parcelleHarmonie();
-check("étape 01 vierge : panneau Harmonie dans la colonne gauche de l'outil Parcelle (après « Construction »), « Harmonie · Site et paysage · 0 choix retenu(s) », 3 propositions de site", (await page.evaluate(() => { const d = document.querySelector(".parcelle-tool iframe").contentDocument; return d.getElementById("fold-construction")?.nextElementSibling?.id; })) === "fadi-harmonie-slot" && (await h01.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 0 choix retenu(s)") && (await h01.locator(".h7-proposal").count()) === 3);
+check("étape 01 vierge : panneau Harmonie dans la colonne gauche de l'outil Parcelle (après « Construction »), « Harmonie · Site et paysage · 0 choix retenu », 3 propositions de site", (await page.evaluate(() => { const d = document.querySelector(".parcelle-tool iframe").contentDocument; return d.getElementById("fold-construction")?.nextElementSibling?.id; })) === "fadi-harmonie-slot" && (await h01.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 0 choix retenu") && (await h01.locator(".h7-proposal").count()) === 3);
 check("étape 01 vierge : aucun schéma sans contour (« Aucune parcelle rectangulaire de remplacement »)", (await h01.locator(".h7-site-hero .h7-callout").textContent()).includes("Aucune parcelle rectangulaire de remplacement"));
 check("étape 01 vierge : proposition de départ A (approche non documentée)", (await h01.locator(".h7-group").textContent()).startsWith("A · Proposition de départ"));
 await page.screenshot({ path: `${OUT}/new-01-desktop.png`, fullPage: true });
@@ -179,15 +179,15 @@ await page.waitForSelector(".overview-step");
 // 2. Étape 02 — Harmonie
 await page.locator(".overview-step").nth(1).click();
 await page.waitForSelector(".h7-panel");
-check("étape 02 : panneau Harmonie « 0 choix retenu(s) »", (await page.locator(".h7-panel > summary").textContent()).includes("0 choix retenu(s)"));
+check("étape 02 : panneau Harmonie « 0 choix retenu »", (await page.locator(".h7-panel > summary").textContent()).includes("0 choix retenu"));
 check("étape 02 : 3 propositions", (await page.locator(".h7-proposal").count()) === 3);
 check("étape 02 : 12 rubriques du formulaire", (await page.locator(".biz-field").count()) === 12);
 await page.locator(".h7-proposal").nth(0).locator('button:has-text("Retenir")').first().click();
-await page.waitForFunction(() => document.querySelector(".h7-panel > summary")?.textContent?.includes("1 choix retenu(s)"));
+await page.waitForFunction(() => document.querySelector(".h7-panel > summary")?.textContent?.includes("1 choix retenu"));
 check("retenir A → 1 choix retenu", true);
 await page.locator(".h7-proposal").nth(1).locator('button:has-text("Retenir")').first().click();
 await page.waitForFunction(() => document.querySelectorAll(".h7-proposal")[0]?.querySelector(".h7-chip")?.textContent === "Écartée avec motif");
-check("retenir B → A écartée (« Écartée avec motif »), toujours 1 choix retenu", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu(s)"));
+check("retenir B → A écartée (« Écartée avec motif »), toujours 1 choix retenu", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu"));
 // Adapter C sans motif suffisant → refus serveur affiché
 const cardC = page.locator(".h7-proposal").nth(2);
 await cardC.locator('button:has-text("Adapter / motiver")').click();
@@ -387,7 +387,7 @@ check("vue d'ensemble : 1 / 21 étapes terminées", (await page.locator(".parcou
 await page.goto(`${projectUrl}?module=parcours&etape=12`);
 await page.waitForSelector(".h7-proposal");
 await page.locator(".h7-proposal").nth(0).locator('button:has-text("Retenir")').first().click();
-await page.waitForFunction(() => document.querySelector(".h7-panel > summary")?.textContent?.includes("1 choix retenu(s)"));
+await page.waitForFunction(() => document.querySelector(".h7-panel > summary")?.textContent?.includes("1 choix retenu"));
 await page.goto(`${projectUrl}?module=parcours&etape=19`);
 await page.waitForSelector(".decision-grid");
 await page.waitForFunction(() => document.querySelector('.decision-grid button[aria-pressed="true"]')?.textContent === "À reprendre", null, { timeout: 10000 }).catch(() => {}); // cache restauré périmé puis relu
@@ -465,7 +465,7 @@ await measure("ouverture de l'étape 02 de l'exemple (réponses renseignées, pa
   await page.waitForSelector(".reference-answers");
   await page.waitForSelector(".h7-panel-reference");
 });
-check("exemple étape 02 : bandeau « Parcours du projet · ÉTAPE 02 / 21 · Comprendre le site » avec « ◈ Harmonie de l’étape », « ← », « ⌂ » ; « Harmonie · Site constructible · 1 choix retenu(s) »", (await page.locator(".atelier-stage-header .top-stage").textContent()) === "ÉTAPE 02 / 21 · Comprendre le site" && (await page.locator("#h7-shortcut").count()) === 1 && (await page.locator(".h7-panel > summary").textContent()).includes("Site constructible · 1 choix retenu(s)"));
+check("exemple étape 02 : bandeau « Parcours du projet · ÉTAPE 02 / 21 · Comprendre le site » avec « ◈ Harmonie de l’étape », « ← », « ⌂ » ; « Harmonie · Site constructible · 1 choix retenu »", (await page.locator(".atelier-stage-header .top-stage").textContent()) === "ÉTAPE 02 / 21 · Comprendre le site" && (await page.locator("#h7-shortcut").count()) === 1 && (await page.locator(".h7-panel > summary").textContent()).includes("Site constructible · 1 choix retenu"));
 check("exemple étape 02 (référence) : « Réponses renseignées · 02 », 12 rubriques en lecture, f1 nommant sa nature (`bookBlock` du prototype)", (await page.locator(".reference-answers h2").textContent()) === "Réponses renseignées · 02" && (await page.locator(".reference-answers .ex81-answers > div").count()) === 12 && (await page.locator(".reference-answers dd").first().textContent()).startsWith("[DONNÉE / CALCUL DU FICHIER SOURCE]") && (await page.locator("#biz-f1").count()) === 0);
 await page.locator("#h7-shortcut").click();
 await page.waitForFunction(() => document.querySelector(".h7-panel-reference")?.open, null, { timeout: 5000 });
@@ -775,10 +775,10 @@ check("étape 10 : données mobilisées « Modèle courant : 6 niveaux · … zo
 // L'exemple (`makeProject` du prototype) a adapté chaque local avec sa réponse retenue et le parti C : compteur = parti + locaux.
 const localCount = await page.locator(".h7-locals .h7-proposal").count();
 const localChip = await localCard.locator(".h7-chip").first().textContent();
-check("étape 10 : chaque local porte la réponse adaptée par l'exemple (« Adaptée et retenue »), compteur « 1 + N choix retenu(s) »", /Adaptée et retenue/.test(localChip) && (await page.locator(".h7-panel > summary").textContent()).includes(`${1 + localCount} choix retenu(s)`), `${localChip} · ${localCount} locaux`);
+check("étape 10 : chaque local porte la réponse adaptée par l'exemple (« Adaptée et retenue »), compteur « 1 + N choix retenus »", /Adaptée et retenue/.test(localChip) && (await page.locator(".h7-panel > summary").textContent()).includes(`${1 + localCount === 1 ? "1 choix retenu" : `${1 + localCount} choix retenus`}`), `${localChip} · ${localCount} locaux`);
 await localCard.locator('button:has-text("Confirmer ce choix")').first().click();
 await page.waitForFunction(() => /^Retenue/.test(document.querySelector(".h7-locals .h7-proposal .h7-chip")?.textContent || ""), null, { timeout: 10000 });
-check("étape 10 : local confirmé (« Retenue »), indépendant du parti retenu → compteur inchangé", (await page.locator(".h7-panel > summary").textContent()).includes(`${1 + localCount} choix retenu(s)`));
+check("étape 10 : local confirmé (« Retenue »), indépendant du parti retenu → compteur inchangé", (await page.locator(".h7-panel > summary").textContent()).includes(`${1 + localCount === 1 ? "1 choix retenu" : `${1 + localCount} choix retenus`}`));
 await page.screenshot({ path: `${OUT}/10-desktop.png`, fullPage: true });
 
 // 6b'. Bilan Harmonie du bâtiment conçu (flow-v62) : pli, bilan en ligne, plans, transmission, revue, rapport, références directionnelles
@@ -878,7 +878,7 @@ check("étape 01 : « Mes parcelles » liste 118_officiel.kmz · P.118 · El Man
 check("étape 01 : parcelle liée au modèle", (await page.locator(".parcelle-status").textContent()).includes("Parcelle liée au modèle"));
 await h01ref.locator(".h7-panel > summary").click();
 await page.waitForTimeout(500);
-check("étape 01 (référence) : panneau de l'exemple dans la colonne de l'outil — « Harmonie · Site et paysage · 1 choix retenu(s) », schéma A, légende 15 / 50 / 25 / 10 %, tableau des zones, « Données de site déjà renseignées » (H-CONTEXTE…), carte MapTiler facultative", (await h01ref.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 1 choix retenu(s)") && (await h01ref.locator(".h7-site-svg svg").count()) === 1 && /15 %.*50 %.*25 %.*10 %/s.test((await h01ref.locator(".h7-zones").textContent()).replace(/[\u202f\u00a0]/g, " ")) && (await h01ref.locator(".ex81-table").first().locator("tbody tr").count()) === 4 && /H-CONTEXTE/.test(await h01ref.locator(".ex81-fold").first().textContent()) && (await h01ref.locator('.h7-maptiler button:has-text("Afficher le fond MapTiler")').count()) === 1);
+check("étape 01 (référence) : panneau de l'exemple dans la colonne de l'outil — « Harmonie · Site et paysage · 1 choix retenu », schéma A, légende 15 / 50 / 25 / 10 %, tableau des zones, « Données de site déjà renseignées » (H-CONTEXTE…), carte MapTiler facultative", (await h01ref.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 1 choix retenu") && (await h01ref.locator(".h7-site-svg svg").count()) === 1 && /15 %.*50 %.*25 %.*10 %/s.test((await h01ref.locator(".h7-zones").textContent()).replace(/[\u202f\u00a0]/g, " ")) && (await h01ref.locator(".ex81-table").first().locator("tbody tr").count()) === 4 && /H-CONTEXTE/.test(await h01ref.locator(".ex81-fold").first().textContent()) && (await h01ref.locator('.h7-maptiler button:has-text("Afficher le fond MapTiler")').count()) === 1);
 await page.screenshot({ path: `${OUT}/01-desktop.png`, fullPage: true });
 // La variante (copie modifiable) : mêmes outils, panneau Harmonie généré (données du site, « Voir le schéma », MapTiler, arbitrages).
 const variantPid = variantUrl.split("/").pop();
@@ -886,7 +886,7 @@ await page.goto(`${variantUrl}?module=parcours&etape=1`);
 h01 = await parcelleHarmonie();
 await page.waitForTimeout(800);
 await h01.locator(".h7-panel").evaluate((d) => { d.open = true; });
-check("variante étape 01 : « Harmonie · Site et paysage · 1 choix retenu(s) », schéma A, « Pourquoi ici » calculé sur la parcelle (approche B.265 → B.266, contexte arrière végétation)", (await h01.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 1 choix retenu(s)") && (await h01.locator(".h7-site-svg svg").count()) === 1 && (await h01.locator(".h7-proposal").nth(0).locator("dd").nth(0).textContent()).includes("Approche étudiée depuis B.265 → B.266, hypothétique."));
+check("variante étape 01 : « Harmonie · Site et paysage · 1 choix retenu », schéma A, « Pourquoi ici » calculé sur la parcelle (approche B.265 → B.266, contexte arrière végétation)", (await h01.locator(".h7-panel > summary").textContent()).includes("Site et paysage · 1 choix retenu") && (await h01.locator(".h7-site-svg svg").count()) === 1 && (await h01.locator(".h7-proposal").nth(0).locator("dd").nth(0).textContent()).includes("Approche étudiée depuis B.265 → B.266, hypothétique."));
 // Modifier une borne dans l'outil : l'outil enregistre, Fadi transmet → conflit (bâtiment déjà dessiné), modèle non déplacé
 await page.evaluate(() => document.querySelector(".parcelle-tool iframe").contentWindow.ParcelPanels.reveal("fold-vertices"));
 const borneX = parcelFrame.locator("#points-body tr").nth(0).locator('input[data-field="x"]');
@@ -944,7 +944,7 @@ await page.goto(`${variantUrl}?module=parcours&etape=2`);
 await page.waitForSelector(".h7-panel");
 await page.waitForFunction(() => /à réexaminer/.test(document.querySelector(".h7-panel > summary")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
 await page.evaluate(() => { document.querySelector(".h7-panel").open = true; });
-check("variante étape 02 : « … · 1 choix retenu(s) · à réexaminer » après modification des données du site", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu(s) · à réexaminer"));
+check("variante étape 02 : « … · 1 choix retenu · à réexaminer » après modification des données du site", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu · à réexaminer"));
 check("variante étape 02 : encart « Données pertinentes modifiées. »", /Données pertinentes modifiées\. Les choix sont conservés, mais doivent être réexaminés\./.test(await page.locator(".h7-stale").textContent()));
 const staleCard = page.locator(".h7-proposal.stale").first();
 check("variante étape 02 : chip « À réexaminer · choix conservé » sur le choix de l'exemple", (await staleCard.locator(".h7-chip").first().textContent()) === "À réexaminer · choix conservé");
@@ -960,7 +960,7 @@ await page.waitForFunction(() => !document.querySelector(".h7-stale"), null, { t
 check("variante étape 02 : « Actualiser les propositions » → encart retiré, toast du prototype, choix toujours à réexaminer", (await page.locator(".h7-toast").textContent().catch(() => "")) === "Propositions actualisées ; les choix antérieurs sont conservés pour réexamen." && (await page.locator(".h7-proposal.stale").count()) === 1);
 await page.locator(".h7-proposal.stale").first().locator('button:has-text("Confirmer ce choix")').click();
 await page.waitForFunction(() => document.querySelectorAll(".h7-proposal.stale").length === 0, null, { timeout: 10000 });
-check("variante étape 02 : « Confirmer ce choix » → « Retenue », plus rien à réexaminer", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu(s)") && !(await page.locator(".h7-panel > summary").textContent()).includes("à réexaminer"));
+check("variante étape 02 : « Confirmer ce choix » → « Retenue », plus rien à réexaminer", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu") && !(await page.locator(".h7-panel > summary").textContent()).includes("à réexaminer"));
 const [stageReport] = await Promise.all([page.waitForEvent("download"), page.locator('.h7-head a:has-text("Rapport de cette étape")').click()]);
 const stageReportHtml = await (await import("node:fs/promises")).readFile(await stageReport.path(), "utf8");
 check("variante étape 02 : « Rapport de cette étape » → Harmonie_Etape_02_V7.html, cartes et choix à transmettre", stageReport.suggestedFilename() === "Harmonie_Etape_02_V7.html" && stageReportHtml.includes("PARCOURS V7 · DIMENSION HARMONIE PAR ÉTAPE") && stageReportHtml.includes("<h3>Choix à transmettre</h3>") && /<title>Harmonie · ma variante de l’exemple résolu · 02 · /.test(stageReportHtml));
@@ -1172,7 +1172,7 @@ check("étape 08 : « Répondre » → réponse en fil sous le commentaire d'ori
 await page.goto(`${exampleUrl}?module=collaboration`);
 await page.waitForSelector(".journal-table tbody tr", { timeout: 30000 });
 const collabKpis = (await page.locator(".collaboration-module .biz-kpis").textContent()).replace(/\s+/g, " ");
-check("collaboration : propriétaire = vous, « Votre rôle · propriétaire », partage « 0 membre(s) », hors-ligne « Atelier, saisies, lecture », révision du modèle et dernière écriture", collabKpis.includes(email) && collabKpis.includes("c'est vous") && /Votre rôlepropriétaire/.test(collabKpis) && /Partage0 membre\(s\)/.test(collabKpis) && /Hors-ligneAtelier, saisies, lecture/.test(collabKpis) && /Révision \d+dernière écriture/.test(collabKpis), collabKpis);
+check("collaboration : propriétaire = vous, « Votre rôle · propriétaire », partage « 0 membre », hors-ligne « Atelier, saisies, lecture », révision du modèle et dernière écriture", collabKpis.includes(email) && collabKpis.includes("c'est vous") && /Votre rôlepropriétaire/.test(collabKpis) && /Partage0 membre(?!s)/.test(collabKpis) && /Hors-ligneAtelier, saisies, lecture/.test(collabKpis) && /Révision \d+dernière écriture/.test(collabKpis), collabKpis);
 check("collaboration : le commentaire de l'étape 08 et sa réponse apparaissent, avec le lien « étape 08 »", (await page.locator("li.comment").count()) === 2 && (await page.locator(".comment-reply").count()) === 1 && (await page.locator('.comment a:has-text("étape 08")').count()) === 1);
 const journalKinds = new Set(await page.locator(".journal-table tbody tr").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-kind"))));
 check("collaboration : journal des révisions relu des données (projet, Harmonie, programme, modèle, parcelle, revue, documents, commentaire), du plus récent au plus ancien", ["projet", "harmonie", "programme", "modele", "parcelle", "revue", "document", "commentaire"].every((k) => journalKinds.has(k)) && (await page.locator(".journal-table tbody tr").first().getAttribute("data-kind")) === "commentaire");
@@ -1199,7 +1199,7 @@ check("hors-ligne : l'en-tête du projet passe « Hors-ligne »", /^Hors-ligne/.
 await drawWall(0.45);
 await page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "hors-ligne" && /1 modification\(s\) enregistrée\(s\) localement/.test(document.querySelector(".barre-sync").textContent), null, { timeout: 10000 }).catch(() => {});
 const fileHorsLigne = await lotsLocaux();
-check("hors-ligne : mur enregistré localement dans l’Atelier et IndexedDB, en-tête « Hors-ligne · 1 modification(s) en attente »", /Hors-ligne · 1 modification\(s\) enregistrée\(s\) localement/.test(await page.locator(".barre-sync").textContent()) && fileHorsLigne.some((l) => /^Mur 2,00 m · local$/.test(l)) && (await page.locator('.sync-indicator[data-pending="1"]').textContent()).trim() === "Hors-ligne · 1 modification(s) en attente", JSON.stringify(fileHorsLigne));
+check("hors-ligne : mur enregistré localement dans l’Atelier et IndexedDB, en-tête « Hors-ligne · 1 modification en attente »", /Hors-ligne · 1 modification\(s\) enregistrée\(s\) localement/.test(await page.locator(".barre-sync").textContent()) && fileHorsLigne.some((l) => /^Mur 2,00 m · local$/.test(l)) && (await page.locator('.sync-indicator[data-pending="1"]').textContent()).trim() === "Hors-ligne · 1 modification en attente", JSON.stringify(fileHorsLigne));
 await ctx.setOffline(false);
 await page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout: 20000 }).catch(() => {});
 await waitRevisionAbove(atelierPid, wallsBeforeOffline.revision);
@@ -1269,7 +1269,7 @@ await ctx.setOffline(true);
 await page.locator("#biz-f1").fill("Demande locale (saisie hors-ligne)");
 await page.locator("#biz-f1").blur();
 await page.waitForSelector(".offline-banner-inline", { timeout: 10000 });
-check("hors-ligne : une saisie d'étape est mise en attente (« 1 envoi(s) de cette étape en attente du réseau »), comptée dans l'en-tête", /^1 envoi\(s\) de cette étape en attente du réseau/.test(await page.locator(".offline-banner-inline").textContent()) && (await page.locator('.sync-indicator[data-pending="1"]').textContent()).trim() === "Hors-ligne · 1 modification(s) en attente");
+check("hors-ligne : une saisie d'étape est mise en attente (« 1 envoi de cette étape en attente du réseau »), comptée dans l'en-tête", /^1 envoi de cette étape en attente du réseau/.test(await page.locator(".offline-banner-inline").textContent()) && (await page.locator('.sync-indicator[data-pending="1"]').textContent()).trim() === "Hors-ligne · 1 modification en attente");
 await page.waitForTimeout(2500); // la mutation en pause est persistée avec le cache
 await page.reload();
 await page.waitForSelector("#biz-f1", { timeout: 20000 });
@@ -1282,7 +1282,7 @@ await ctx.setOffline(false);
 await page.waitForSelector(".conflict-banner", { timeout: 20000 });
 await page.waitForFunction(() => document.querySelector("#biz-f1")?.value === "Demande locale (autre appareil)", null, { timeout: 10000 }).catch(() => {});
 const conflictText = (await page.locator(".conflict-banner").textContent()).replace(/\s+/g, " ");
-check("retour du réseau : la saisie rejouée est refusée (409) — bandeau « écriture(s) à examiner », valeur courante du serveur affichée, rien d'écrasé", /1 écriture\(s\) à examiner/.test(conflictText) && /Étape 03 · saisie/.test(conflictText) && /modifié depuis votre lecture/.test(conflictText) && (await page.inputValue("#biz-f1")) === "Demande locale (autre appareil)" && /1 conflit\(s\) à examiner/.test(await page.locator(".sync-indicator").textContent()), conflictText.slice(0, 200));
+check("retour du réseau : la saisie rejouée est refusée (409) — bandeau « écriture à examiner », valeur courante du serveur affichée, rien d'écrasé", /1 écriture à examiner/.test(conflictText) && /Étape 03 · saisie/.test(conflictText) && /modifié depuis votre lecture/.test(conflictText) && (await page.inputValue("#biz-f1")) === "Demande locale (autre appareil)" && /1 conflit\(s\) à examiner/.test(await page.locator(".sync-indicator").textContent()), conflictText.slice(0, 200));
 const conflictRow = (await page.locator(".conflict-table tbody tr").first().allTextContents()).join(" ").replace(/\s+/g, " ");
 check("résolution assistée : les deux versions côte à côte (champ, valeur du serveur, votre saisie)", /Demande locale \(autre appareil\)/.test(conflictRow) && /Demande locale \(saisie hors-ligne\)/.test(conflictRow) && (await page.locator(".conflict-table tbody tr td").first().textContent()) !== "f1", conflictRow);
 await page.locator(".conflict-banner").screenshot({ path: `${OUT}/conflit-saisie-desktop.png` });
@@ -1340,7 +1340,7 @@ await page.locator("#biz-f1").fill("Demande locale (serveur injoignable)");
 await page.locator("#biz-f1").blur();
 await page.waitForSelector(".offline-banner-inline", { timeout: 15000 });
 await page.waitForFunction(() => /Serveur injoignable/.test(document.querySelector(".sync-indicator")?.textContent || ""), null, { timeout: 15000 });
-check("serveur injoignable (navigateur en ligne) : la saisie est mise en attente (« en attente du serveur (injoignable pour l’instant) »), en-tête « Serveur injoignable · 1 modification(s) en attente » avec « Réessayer »", /en attente du serveur \(injoignable pour l’instant\)/.test(await page.locator(".offline-banner-inline").textContent()) && (await page.locator('.sync-indicator[data-pending="1"][data-reachable="0"]').textContent()).replace(/Réessayer\s*$/, "").trim() === "Serveur injoignable · 1 modification(s) en attente" && (await page.locator('.sync-indicator button:has-text("Réessayer")').count()) === 1);
+check("serveur injoignable (navigateur en ligne) : la saisie est mise en attente (« en attente du serveur (injoignable pour l’instant) »), en-tête « Serveur injoignable · 1 modification en attente » avec « Réessayer »", /en attente du serveur \(injoignable pour l’instant\)/.test(await page.locator(".offline-banner-inline").textContent()) && (await page.locator('.sync-indicator[data-pending="1"][data-reachable="0"]').textContent()).replace(/Réessayer\s*$/, "").trim() === "Serveur injoignable · 1 modification en attente" && (await page.locator('.sync-indicator button:has-text("Réessayer")').count()) === 1);
 await page.unroute(API_PATH);
 // La sonde /health s'espace de 3 s à 30 s (`lib/reachability.ts`) : la reprise peut attendre jusqu'à la sonde suivante ;
 // sur un banc de CI chargé, deux ou trois sondes peuvent être nécessaires.
@@ -1478,7 +1478,7 @@ check("partage : après acceptation, entrée dans le projet", page2.url().includ
 await page.reload();
 await page.waitForSelector(`.members-table tr[data-member="${readerEmail}"]`, { timeout: 10000 });
 check("collaboration : membre invité listé comme lecteur, invité par le propriétaire", (await page.locator(`.members-table tr[data-member="${readerEmail}"] select`).inputValue()) === "lecteur" && new RegExp(`invité par ${email}`).test(await page.locator(`.members-table tr[data-member="${readerEmail}"]`).textContent()));
-await page.waitForFunction(() => /1 membre\(s\)/.test(document.querySelector(".biz-kpis")?.textContent || ""), null, { timeout: 10000 });
+await page.waitForFunction(() => /1 membre(?!s)/.test(document.querySelector(".biz-kpis")?.textContent || ""), null, { timeout: 10000 });
 await page.screenshot({ path: `${OUT}/collaboration-partage-desktop.png`, fullPage: true });
 // Le lecteur : projet partagé listé, bandeau de lecture seule, formulaires et arbitrages inactifs, commentaire possible, Atelier en lecture seule.
 await page2.goto(`${BASE}/projets`);

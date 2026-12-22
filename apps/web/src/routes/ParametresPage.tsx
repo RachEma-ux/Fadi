@@ -27,6 +27,7 @@ import { NOTIFICATION_KIND_DESCRIPTION, NOTIFICATION_KIND_LABEL, NOTIFICATION_KI
 import { NOTIFICATION_PREFERENCES_KEY } from "../components/NotificationBell";
 import { MonCompte } from "./MonCompte";
 import { FournisseursCarte } from "./FournisseursCarte";
+import { accord } from "@parcours/atelier-model";
 
 type KeyState = "absente" | "session" | "locale";
 
@@ -206,7 +207,7 @@ function LocalDataSettings() {
               <ul className="settings-pending">
                 {Object.entries(summary.pendingByProject).map(([projectId, count]) => (
                   <li key={projectId}>
-                    <Link to={`/projets/${projectId}?module=atelier`}>Ouvrir l’Atelier du projet</Link> — {count} écriture(s), rejouée(s) à l’ouverture
+                    <Link to={`/projets/${projectId}?module=atelier`}>Ouvrir l’Atelier du projet</Link> — {accord(count, "écriture, rejouée à l’ouverture", "écritures, rejouées à l’ouverture")}
                   </li>
                 ))}
               </ul>
@@ -223,7 +224,7 @@ function LocalDataSettings() {
         </div>
         <div>
           <dt>Écrans mis en cache</dt>
-          <dd>{summary ? (summary.available ? `${summary.cachedQueries} lecture(s)` : "stockage local indisponible (navigation privée ou quota)") : "…"}</dd>
+          <dd>{summary ? (summary.available ? accord(summary.cachedQueries, "lecture") : "stockage local indisponible (navigation privée ou quota)") : "…"}</dd>
         </div>
         <div data-quarantaine-locale={quarantaine?.length ?? ""}>
           <dt>Données sans propriétaire en quarantaine</dt>
