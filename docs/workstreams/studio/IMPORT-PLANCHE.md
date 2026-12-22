@@ -182,7 +182,8 @@ le SVG, le DXF, l'IFC et le PDF sont identiques avant et après. Essai : `planch
 
 La conversion et la comparaison de « Mettre à jour » (`lib/planche-calculs.ts`) tournent sur place jusqu'à 64 000
 caractères, puis dans un processus à part, avec la file et les bornes des fichiers IFC et STEP (`lib/lecture-a-part.ts`) :
-les autres comptes n'attendent pas. Les demandes d'un même compte se suivent. Au-delà de 30 s ou de la mémoire admise, la
+les autres comptes n'attendent pas. Un compte ne tient qu'une place, fichier ou Planche ; ses demandes se suivent, trois au
+plus, et une demande abandonnée libère la sienne aussitôt. Au-delà de 30 s ou de la mémoire admise, la
 Planche est dite trop grande ; si trop de fichiers attendent, l'écran propose de réessayer. La mise à jour se compare
 avant la transaction, sur la révision acceptée ; sous le verrou, une révision remplacée est refusée comme avant.
 
