@@ -18,7 +18,7 @@ Importer en préproduction des couches au profil ASP-L08 pour la recette authent
 
 ## Tests et preuves
 
-Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (panneau et routeur montés) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs. ASP-L08 : ASP-L08/STATUS.md et apps/web/e2e/studio05-mobilite.mjs.
+Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (panneau et routeur montés) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs. ASP-L08 : ASP-L08/STATUS.md et apps/web/e2e/studio05-mobilite.mjs. ASP-L11 : ASP-L11/STATUS.md et apps/web/e2e/studio05-scenarios.mjs.
 
 ## Risques et blocages
 
