@@ -30,6 +30,19 @@ jobs:
             exit 1
           fi
           echo "Secret B0E_POSTGRES_PASSWORD présent (16 caractères au moins)."
+      - name: Vérifier les outils du runner avant le service jetable
+        shell: bash
+        run: |
+          set -euo pipefail
+          manquants=()
+          for outil in docker gdalinfo gdal_translate ps ss tar gzip; do
+            command -v "$outil" >/dev/null || manquants+=("$outil")
+          done
+          if (( ${#manquants[@]} )); then
+            echo "::error title=B0e::Outils absents du runner : ${manquants[*]}."
+            exit 1
+          fi
+          gdalinfo --version
 
   b0e-banc-isole:
     needs: b0e-secret

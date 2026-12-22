@@ -1,7 +1,7 @@
 /**
  * Exports du terrain (plan v1.0, lot TER-04, Issue #381) : demandés par un compte (droits « export » et
  * « téléchargement » de la version, budget de pixels), **préparés en tâche de fond** par le travailleur terrain, puis
- * téléchargeables par le seul demandeur jusqu'à expiration (24 h).
+ * téléchargeables par le seul demandeur jusqu'à expiration (durée réglable).
  *
  *  - `geotiff` : fenêtre de l'**original numérique** (jamais d'un aperçu ni d'une tuile colorée), valeurs, repère et NoData
  *    conservés ; référence verticale ajoutée au repère (repère composé) quand elle est déclarée par un code, et écrite
