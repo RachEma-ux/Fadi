@@ -188,6 +188,25 @@ describe("Étude exemple Studio P.118 (base simulée)", () => {
     expect(banc.ecritures).toBe(ecritures);
   });
 
+  it("installation v4 complète (LOD-S2, sans niveaux) : rendue telle quelle, aucun niveau ajouté en silence (LOD-S3)", async () => {
+    expect(conversion.version).toBe(5);
+    const ancien = { version: 4, empreinte: "abcdef012345" };
+    const ancienPrefixe = `${STUDIO_EXEMPLE_P118.requete}.v${ancien.version}.${ancien.empreinte}`;
+    const niveau = conversion.niveaux[0]!;
+    const rapport = { ...ancien, niveaux: [{ niveauId: niveau.niveauId, nom: niveau.nom, variantId: null, elevation: niveau.elevation, rapport: { absents: [] } }] };
+    const creation = await createStudioStudy("p", "proprietaire", STUDIO_EXEMPLE_P118.nom, ancienPrefixe, {
+      ecriture: "installation-exemple",
+      exampleInstall: { ...ancien, exampleId: STUDIO_EXEMPLE_P118.exampleId, prefixe: ancienPrefixe, complete: true, rapport },
+    });
+    const ecritures = banc.ecritures;
+    const installation = await installerExempleStudio("p", "proprietaire");
+    expect(installation).toMatchObject({ created: false, etude: { study: { id: creation.study.id } }, rapport: ancien });
+    const contexte = await readStudioContext(db, { projectId: "p", studyId: creation.study.id, variantId: creation.variant.id }, "lecteur");
+    expect(contexte.revision.document).toEqual(creation.revision.document);
+    expect(contexte.revision.document.niveaux ?? []).toEqual([]);
+    expect(banc.ecritures).toBe(ecritures);
+  });
+
   it("installation partielle d'une autre version de la conversion : non reprise (409 exemple_version_changee)", async () => {
     banc.panneSur = studioVariants;
     await expect(installerExempleStudio("p", "proprietaire")).rejects.toThrow("panne simulée");
