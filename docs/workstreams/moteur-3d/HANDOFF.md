@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 
 ## GDE-L04 · reprise (21.12.2026)
@@ -16,6 +16,13 @@ Mis à jour : 2026-12-21 (UTC).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Checkpoint stock A7, A8, A13, A16a et A17 (22.12.2026)
+
+- Branche `claude/project-thread-6w26s6`, base groupe B `0022fc346`. Fusion d'essai avec Position (#915) sans conflit.
+- Fusion avec les sections pliées : conflit dans `panneau-publication.tsx`, garder les sections de la présente branche ;
+  retirer la règle propre à l'en-tête du panneau Publier dès que l'en-tête commun des panneaux est là.
+- Prochaine action : CI, dont DB-3 (`sandbox-presentations`), puis reste de la mission #682 (lots 03, 11, 12, 13, 16, 17).
 
 ## Checkpoint GDE-L13a · démonstrateur P.118 (21.12.2026)
 
