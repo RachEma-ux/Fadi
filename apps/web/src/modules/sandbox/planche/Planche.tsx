@@ -1281,9 +1281,9 @@ export interface PropsPlanche {
   readOnly?: boolean;
 }
 
-/** Boutons du tracé en cours au téléphone (Terminer, Retirer un point…) : des gestes, pas des réglages ; ils restent quand la barre se plie. */
 /** Tablette : le bandeau des étages éclatés est en haut de la vue (même condition que sandbox.css). */
 const bandeauEtagesEnHaut = () => window.matchMedia("(min-width: 761px) and (hover: none) and (pointer: coarse)").matches;
+/** Boutons du tracé en cours au téléphone (Terminer, Retirer un point…) : des gestes, pas des réglages ; ils restent quand la barre se plie. */
 const ACTIONS_TRACE: ReadonlySet<string> = new Set(["trace", "edition"]);
 /** Locale française du champ Mesures : virgule décimale, point-virgule de liste (proposition P-3, cahier §5.3). */
 const SEPARATEUR_DECIMAL = "," as const;
