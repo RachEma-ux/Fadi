@@ -19,6 +19,7 @@
  */
 import { and, eq, ne, sql } from "drizzle-orm";
 import { people, projectParticipations, projectRoleAssignments, projects, type ParticipationStatus, type ProjectBusinessRole } from "../db/schema.js";
+import { fermerDiffusions } from "./fin-participation.js";
 import { newId } from "./ids.js";
 import { mergedShareRole, shareBusinessRole, shareExportFlag, shareRoleFromRoles, type ShareRole } from "./project-access.js";
 import type { Tx } from "./step-rows.js";
@@ -136,15 +137,17 @@ export async function grantShare(tx: Tx, input: GrantShareInput): Promise<{ befo
 
 /**
  * Retire le partage (retrait par le propriétaire, départ du membre) — effet de l'ancien miroir sur une ligne supprimée :
- * la participation en cours est terminée et datée (aucun retour ne la rouvre). Renvoie le partage retiré, ou null.
+ * la participation en cours est terminée et datée (aucun retour ne la rouvre), les paquets diffusés à ce compte se
+ * referment. `actorId` : auteur du retrait (à défaut, le compte lui-même). Renvoie le partage retiré, ou null.
  */
-export async function revokeShare(tx: Tx, projectId: string, userId: string): Promise<ShareRow | null> {
+export async function revokeShare(tx: Tx, projectId: string, userId: string, actorId: string | null = null): Promise<ShareRow | null> {
   const before = await shareOf(tx, projectId, userId, { lock: true });
   if (!before) return null;
   await tx.update(projectParticipations)
     .set({ status: "terminee", endsOn: sql`greatest(current_date, coalesce(${projectParticipations.startsOn}, current_date))`, updatedAt: new Date() })
     .where(and(eq(projectParticipations.projectId, projectId), ne(projectParticipations.status, "terminee"),
       sql`${projectParticipations.personId} IN (SELECT id FROM people WHERE user_id = ${userId})`));
+  await fermerDiffusions(tx, projectId, userId, actorId);
   return before;
 }
 

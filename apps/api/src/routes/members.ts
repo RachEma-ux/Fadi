@@ -469,15 +469,13 @@ membersRouter.delete("/:userId", async (req, res) => {
     // Ordre des verrous des écritures Studio (le projet, puis la ligne du membre) : le projet d'abord, sinon la libération
     // de la réservation (UPDATE projects) pourrait s'interbloquer avec une écriture concurrente du membre.
     await lockProject(tx, project.id);
-    // Retrait ou départ : la participation qui porte le partage est terminée et datée (lot OP-PONT, ancien miroir).
-    const gone = await revokeShare(tx, project.id, userId);
+    // Retrait ou départ : la participation qui porte le partage est terminée et datée, les paquets diffusés refermés
+    // (lot OP-PONT, ancien miroir).
+    const gone = await revokeShare(tx, project.id, userId, req.user!.id);
     const rows = gone ? [gone] : [];
     if (gone) {
       // Fin de participation (écart E6) : réservation d'édition et verrous fins libérés dans la même transaction.
       const released = await libererReservations(tx, project.id, userId, req.user!.id);
-      // Les paquets diffusés à cette personne se referment : un retour dans le projet demande une nouvelle diffusion.
-      await tx.execute(sql`UPDATE sandbox_diffusions_c5 d SET revoque_le = clock_timestamp(), revoque_par = ${req.user!.id}
-        FROM sandbox_emissions e WHERE e.id = d.emission AND e.projet_id = ${project.id} AND d.destinataire = ${userId} AND d.revoque_le IS NULL`);
       await audit(tx, {
         actorId: req.user!.id, action: userId === req.user!.id ? "project.member.left" : "project.member.removed", target: { type: "project", id: project.id },
         metadata: { memberId: userId, roleBefore: gone.role, canExportBefore: memberExports(gone.role, gone.canExport), releasedEditingLock: released.reservationEdition, releasedFineLocks: released.verrous }, ip: clientIp(req),

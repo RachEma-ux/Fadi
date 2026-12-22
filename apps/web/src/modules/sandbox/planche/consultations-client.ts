@@ -16,6 +16,8 @@ export interface LienConsultation {
   readonly echeance: string | null;
   readonly mesure: boolean;
   readonly revoqueLe: string | null;
+  /** Fin de la copie hors réseau ; absente : aucune copie permise. */
+  readonly copieJusqua?: string | null;
 }
 
 export interface ConsultationPublique {

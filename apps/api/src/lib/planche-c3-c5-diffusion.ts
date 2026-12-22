@@ -57,6 +57,8 @@ export async function diffusionC5(c:PoolClient,tx:Tx,projet:string,user:string,p
       acces:lignes.rows.map(x=>({...x,mien:x.destinataire===user}))};
   }
   if(op.action==="revoquer"||op.action==="lire"){
+    // Même ordre que la suspension d'un compte : la ligne du compte, puis ses diffusions.
+    if(op.action==="lire")await c.query("SELECT 1 FROM users WHERE id=$1 FOR SHARE",[user]);
     const a=(await c.query<Acces>(`SELECT id,destinataire,diffuseur,revoque_le AS revoque
       FROM sandbox_diffusions_c5 WHERE emission=$1 AND id=$2 FOR UPDATE`,[p.id,op.acces])).rows[0];
     if(!a)throw absent();

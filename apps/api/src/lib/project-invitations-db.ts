@@ -30,6 +30,7 @@ import {
   studioStudies, studioVariants, users, type ProposedRole,
 } from "../db/schema.js";
 import { audit } from "./audit.js";
+import { fermerDiffusions } from "./fin-participation.js";
 import { newId } from "./ids.js";
 import { randomToken, sha256Hex } from "./security/tokens.js";
 import { invitationRefusal, INVITATION_REFUSAL_MESSAGE, participationRefusal, type InvitationRefusal, type ParticipationRefusal } from "./security/invitation-rules.js";
@@ -306,6 +307,8 @@ export async function activateProjectParticipation(tx: Tx, inv: InvitationRow, u
         } else if (current.id !== t.id && t.status === "contact") {
           await tx.update(projectParticipations).set({ status: "terminee", endsOn: sql`greatest(current_date, coalesce(${projectParticipations.startsOn}, current_date))`, updatedAt: new Date() })
             .where(eq(projectParticipations.id, t.id));
+          // Même règle que toute fin de participation : le membre repart sans les paquets diffusés avant.
+          await fermerDiffusions(tx, inv.projectId, userId, inv.invitedBy);
           await audit(tx, { actorId: userId, action: "participation.status_changed", target, metadata: { participationId: t.id, memberId: userId, statusBefore: "contact", statusAfter: "terminee", reason: "remplacee", replacedBy: current.id }, ip });
         }
       }

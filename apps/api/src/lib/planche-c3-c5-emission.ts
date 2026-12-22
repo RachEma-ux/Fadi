@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE, lireContenuJalon, lireRegistreCompte, lireZip, preparerEmissionC5,
-  LIMITE_ARCHIVE_C5, tailleArchiveC5Valide, SORTIES_LOT } from "@parcours/sandbox-planche-model";
+  LIMITE_ARCHIVE_C5, tailleArchiveC5Valide, SORTIES_LOT, texteSitue } from "@parcours/sandbox-planche-model";
 import { lockAccessRows } from "./access-locks.js";
 import { lockProject, type Tx } from "./step-rows.js";
 import * as schemaDb from "../db/schema.js";
@@ -41,6 +41,15 @@ function verifierOctets(p:Piece & {archive:Buffer}){
   if(!tailleArchiveC5Valide(p.archive.length))throw new Refus(413,"taille");
   const manifeste=lireZip(p.archive)?.find(f=>f.nom==="manifeste.txt");
   if(!manifeste||sha(manifeste.donnees)!==p.manifeste||sha(p.archive)!==p.sha256)throw new Refus(409,"empreinte");
+}
+/** Fichiers du paquet, sans les rapports ni le manifeste : ce que chacun contient, sa taille, son empreinte. */
+export function compositionPaquet(archive:Buffer){
+  const entrees=lireZip(archive)??[];
+  return entrees.filter(f=>f.nom!=="manifeste.txt"&&!f.nom.startsWith("rapports/")).map(f=>{
+    const rapport=entrees.find(r=>r.nom===`rapports/${f.nom}.txt`);
+    const contenu=rapport&&/^Contenu : (.+)$/m.exec(new TextDecoder().decode(rapport.donnees))?.[1];
+    return {nom:texteSitue(f.nom)?null:f.nom,contenu:contenu&&!texteSitue(contenu)?contenu:null,taille:f.donnees.length,sha256:sha(f.donnees)};
+  });
 }
 async function soumettre(c:PoolClient,projet:string,user:string,body:unknown){
   const entree=z.object({archive:z.instanceof(Buffer),demande:partage}).safeParse(body);
@@ -91,7 +100,7 @@ async function validite(tx:Tx,projet:string,p:Piece,ecriture:boolean){
 }
 const complete=(p:Piece,valides:Record<Etape,boolean>)=>ordre.every(etape=>valides[etape]&&p.decisions.some(d=>d.etape===etape&&d.accord));
 const publiee=async(tx:Tx,projet:string,p:Piece)=>complete(p,await validite(tx,projet,p,true));
-async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"liste"|"partage"|"decision"|"archive"|"diffusion",id:string,body:unknown){
+async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"liste"|"partage"|"decision"|"archive"|"contenu"|"diffusion",id:string,body:unknown){
   if(action==="partage"||action==="decision"||action==="diffusion"||action==="archive"){
     await lockProject(db,projet);
     await lockAccessRows(db,projet,user);
@@ -127,6 +136,13 @@ async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"list
     const r=await diffusionC5(c,db,projet,user,p,droits,publie,body);
     // Le suivi dit aussi où en sont les trois signatures : l'écran nomme celle qui manque et qui peut la donner.
     return "publicationValide" in r?{...r,decisions:p.decisions,valides}:r;
+  }
+  if(action==="contenu"){
+    // Qui signe lit la composition du paquet avant de signer, sans droit d'export : ni l'archive ni ses fichiers ne
+    // sortent, et un nom qui porte une position est tu.
+    if(!droits.approuver&&!droits.publier)throw new Refus(403,"droits");
+    verifierOctets(p);
+    return {manifeste:p.manifeste,sha256:p.sha256,fichiers:compositionPaquet(p.archive)};
   }
   if(action==="archive"){
     if(!droits.exporter)throw new Refus(403,"droits");
@@ -183,14 +199,14 @@ emissionsC5.post(route,(req,res,next)=>{
     next();
   });
 });
-for(const action of ["liste","partage","decision","archive","diffusion"] as const){
-  const chemin=route+(action==="diffusion"?"/:piece/diffusion":action==="decision"?"/:piece/decisions":action==="archive"?"/:piece/archive":"");
-  const methode=action==="liste"||action==="archive"?"get":"post";
+for(const action of ["liste","partage","decision","archive","contenu","diffusion"] as const){
+  const chemin=route+(action==="diffusion"?"/:piece/diffusion":action==="decision"?"/:piece/decisions":action==="archive"||action==="contenu"?`/:piece/${action}`:"");
+  const methode=action==="liste"||action==="archive"||action==="contenu"?"get":"post";
   emissionsC5[methode](chemin,async(req,res,next)=>{
     const c=await pool.connect();
     try{
       const resultat=await drizzle(c,{schema:schemaDb}).transaction(tx=>traiter(c,tx,String(req.params["projet"]),req.user!.id,action,String(req.params["piece"]),req.body));
-      if(action==="diffusion")res.set("Cache-Control","private, no-store");
+      if(action==="diffusion"||action==="contenu")res.set("Cache-Control","private, no-store");
       if(Buffer.isBuffer(resultat))res.type("application/zip").attachment("emission.zip").send(resultat);
       else res.json(resultat);
     }catch(e){

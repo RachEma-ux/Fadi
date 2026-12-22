@@ -10,9 +10,11 @@ import {lockProject} from "../lib/step-rows.js";
 import {diffusionC5} from "../lib/planche-c3-c5-diffusion.js";
 import { creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
-import { pool } from "../db/client.js";
+import { db, pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
-import { partager } from "../test-helpers/partage.js";
+import { partager, retirerPartageEnBase } from "../test-helpers/partage.js";
+import { fermerDiffusions } from "../lib/fin-participation.js";
+import { activateProjectParticipation } from "../lib/project-invitations-db.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
 const app = createApp();
@@ -108,7 +110,7 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     // Le banc direct de la fonction, puis la route réelle : révoquer ferme aussi l'adresse de l'archive.
     const tiers=await compte("c5-tiers@example.com");
     expect((await partager(a,projet,"c5-tiers@example.com","editeur")).status).toBe(201);
-    const membres=(await pool.query("SELECT user_id FROM project_effective_access WHERE project_id=$1 AND user_id<>$2 ORDER BY user_id",[projet,auteur])).rows;
+    const membres=(await pool.query("SELECT user_id FROM project_effective_access WHERE project_id=$1 AND user_id<>$2 AND can_export ORDER BY user_id",[projet,auteur])).rows;
     const comptes:string[]=membres.map(m=>m.user_id);
     expect(comptes).toHaveLength(2);
     const executer=async(user:string,operation:unknown)=>{
@@ -122,6 +124,19 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
       }finally{c.release();}
     };
     await b.get(piece+"/archive").expect(403,{error:"diffusion"});
+    await b.get(piece+"/contenu").expect(403,{error:"droits"});
+    // Qui signe sans droit d'export lit la composition du paquet, jamais l'archive.
+    const signataire=await compte("c5-signataire@example.com");
+    expect((await partager(a,projet,"c5-signataire@example.com","lecteur")).status).toBe(201);
+    const signe=(await signataire.get("/auth/me").expect(200)).body.id;
+    await pool.query(`INSERT INTO project_role_assignments(id,participation_id,role,scope_type,origin)
+      SELECT 'pra_signe',pp.id,'approbateur','projet','attribution' FROM project_participations pp JOIN people pe ON pe.id=pp.person_id
+      WHERE pp.project_id=$1 AND pe.user_id=$2`,[projet,signe]);
+    await signataire.get(piece+"/archive").expect(403,{error:"droits"});
+    const composition=(await signataire.get(piece+"/contenu").expect(200)).body;
+    expect(composition).toMatchObject(preuves);
+    expect(composition.fichiers).toHaveLength(2);
+    for(const f of composition.fichiers)expect(f).toEqual({nom:expect.any(String),contenu:expect.any(String),taille:expect.any(Number),sha256:expect.stringMatching(/^[0-9a-f]{64}$/)});
     await expect(executer(auteur,{action:"diffuser",comptes:[...comptes,"absent"]})).rejects.toThrow("droits");
     await expect(executer(auteur,{action:"verifier",comptes})).resolves.toHaveProperty("comptes.length",2);
     const envois=await Promise.allSettled(comptes.map(()=>executer(auteur,{action:"diffuser",comptes})));
@@ -160,6 +175,47 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     await depot(b,demande).expect(403);
     const lu=await a.get(piece+"/archive").buffer(true).parse((res,done)=>{const chunks:Buffer[]=[];res.on("data",(b:Buffer)=>chunks.push(b));res.on("end",()=>done(null,Buffer.concat(chunks)));}).expect(200);
     expect(lu.body).toEqual(archive);
+  });
+
+  type Banc={a:Awaited<ReturnType<typeof compte>>;b:Awaited<ReturnType<typeof compte>>;projet:string;auteur:string;membre:string};
+  const statut=async({a,projet,membre}:Banc,change:string)=>{
+    const id=(await pool.query("SELECT pp.id FROM project_participations pp JOIN people pe ON pe.id=pp.person_id WHERE pp.project_id=$1 AND pe.user_id=$2 AND pp.status<>'terminee'",[projet,membre])).rows[0].id;
+    expect((await a.post(`/projects/${projet}/participants/${id}/status`).send({change})).status).toBe(200);
+  };
+  const FINS:readonly [string,boolean,(x:Banc)=>Promise<unknown>][]=[
+    ["retrait du membre",true,({a,projet,membre})=>a.delete(`/projects/${projet}/members/${membre}`).expect(204)],
+    ["départ du membre",true,({b,projet,membre})=>b.delete(`/projects/${projet}/members/${membre}`).expect(204)],
+    ["fin par statut",true,x=>statut(x,"terminer")],
+    ["retrait du partage",true,({projet,membre})=>retirerPartageEnBase(projet,membre)],
+    ["fiche rapprochée du compte",false,async({projet,auteur,membre})=>{
+      await pool.query("INSERT INTO people(id,display_name) VALUES ('per_fiche','Fiche')");
+      await pool.query("INSERT INTO project_participations(id,project_id,person_id,status) VALUES ('ppa_fiche',$1,'per_fiche','contact')",[projet]);
+      const invitation={projectId:projet,participationId:"ppa_fiche",projectRole:"editeur",proposedRoles:null,invitedBy:auteur,accessExpiresAt:null};
+      await db.transaction(tx=>activateProjectParticipation(tx,invitation as unknown as Parameters<typeof activateProjectParticipation>[1],membre,null));
+    }],
+    ["suspension puis réactivation",false,async x=>{await statut(x,"suspendre");await statut(x,"reactiver");}],
+    ["suspension du compte",false,({auteur,membre})=>db.transaction(tx=>fermerDiffusions(tx,null,membre,auteur))],
+  ];
+  it.each(FINS)("C5 referme la diffusion : %s",async(_nom,inviter,finir)=>{
+    const a=await compte("c5-fin-a@example.com"),b=await compte("c5-fin-b@example.com");
+    const id=async(client:typeof a)=>(await client.get("/auth/me").expect(200)).body.id as string;
+    const auteur=await id(a),membre=await id(b);
+    const projets:string[]=[];
+    for(const code of ["P.F1","P.F2"])projets.push((await a.post("/projects").send({code,name:"Fin"})).body.id);
+    const h="a".repeat(64),emissions:string[]=[];
+    for(const p of projets){
+      expect((await partager(a,p,"c5-fin-b@example.com","editeur")).status).toBe(201);
+      const e=(await pool.query(`INSERT INTO sandbox_emissions(id,projet_id,proprietaire_id,planche_id,incarnation,jalon_id,nom,indice,contenu_sha,manifeste_sha,archive_sha,archive,partage_le)
+        VALUES (gen_random_uuid(),$1,$2,'p1',gen_random_uuid(),'j1','Jeu.zip','A',$3,$3,$3,'x',now()) RETURNING id`,[p,auteur,h])).rows[0].id;
+      await pool.query("INSERT INTO sandbox_diffusions_c5(id,emission,diffuseur,destinataire) VALUES (gen_random_uuid(),$1,$2,$3)",[e,auteur,membre]);
+      emissions.push(e);
+    }
+    const actives=async()=>(await pool.query("SELECT emission FROM sandbox_diffusions_c5 WHERE revoque_le IS NULL AND destinataire=$1 ORDER BY emission",[membre])).rows.map(r=>r.emission);
+    expect(await actives()).toEqual([...emissions].sort());
+    await finir({a,b,projet:projets[0]!,auteur,membre});
+    if(inviter)expect((await partager(a,projets[0]!,"c5-fin-b@example.com","editeur")).status).toBe(201);
+    // L'autre projet n'est touché que par la suspension du compte entier.
+    expect(await actives()).toEqual(_nom==="suspension du compte"?[]:[emissions[1]]);
   });
 
   it("exige un compte", async () => {

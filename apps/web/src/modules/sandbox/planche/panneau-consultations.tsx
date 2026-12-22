@@ -11,6 +11,7 @@ import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_CONSULTATION, type Disponibilite, type IdCommandeConsultation } from "./commandes-objets";
 import { adresseLien, lienActif, type LienConsultation } from "./consultations-client";
+import { AvisCopieLongue } from "./avis-copie-longue";
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -98,7 +99,7 @@ export function PanneauConsultations({
               const est = l.jeton === choisi?.jeton;
               return (
                 <tr key={l.jeton} className={est ? "est-choisi" : ""} onClick={() => onChoisir(l.jeton)} data-planche-consultation={l.jeton} data-etat={l.revoqueLe ? "revoque" : actif ? "actif" : "echu"}>
-                  <td><button type="button" onClick={() => onChoisir(l.jeton)} aria-pressed={est}>{versionFigee(l.creeLe)}</button></td>
+                  <td><button type="button" onClick={() => onChoisir(l.jeton)} aria-pressed={est}>{versionFigee(l.creeLe)}</button>{actif && <AvisCopieLongue lien={l} />}</td>
                   <td>{dateCourte(l.echeance)}</td>
                   <td className="planche-consultations-actions">
                     {actif && est ? (

@@ -145,9 +145,20 @@ check("lien révoqué : « Lien indisponible »", ((await p2.locator("h1").textC
 
 // --- Ouverture au clavier ------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-panneau='consultations'] .canevas-fermer").evaluate((b) => b.click());
+// Un lien antérieur au plafond de 30 jours : la réponse du serveur porte une copie hors réseau de 90 jours.
+await page.route("**/sandbox/consultations", async (r) => {
+  if (r.request().method() !== "GET") return r.fallback();
+  const reponse = await r.fetch(), corps = await reponse.json();
+  for (const l of corps.liens) if (l.jeton === jeton2) l.copieJusqua = new Date(Date.parse(l.creeLe) + 90 * 86400000).toISOString();
+  return r.fulfill({ response: reponse, json: corps });
+});
 await vue.focus();
 await page.keyboard.press("Control+Alt+Digit7");
 await panneau.waitFor();
+const longue = page.locator("[data-planche-copie-longue]");
+await longue.waitFor();
+check("ancien lien : l'écran dit que sa copie garde son échéance", (await longue.count()) === 1 && /30 jours/.test((await longue.textContent()) ?? ""));
+await page.unroute("**/sandbox/consultations");
 check("Ctrl+Alt+7 ouvre le panneau ; pas de bouton dans la colonne", (await page.evaluate(() => window.fadiPlanche.panneau())) === "consultations" && (await page.locator("[data-planche-panneau-icone='consultations']").count()) === 0);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

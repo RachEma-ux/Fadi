@@ -54,9 +54,10 @@ interface LigneConsultation {
   echeance: string | null;
   mesure: boolean;
   revoque_le: Date | null;
+  copie_jusqua: Date | null;
 }
-const lien = (l: LigneConsultation) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, mesure: l.mesure, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null });
-const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, mesure, revoque_le";
+const lien = (l: LigneConsultation) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, mesure: l.mesure, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, copieJusqua: l.copie_jusqua ? l.copie_jusqua.toISOString() : null });
+const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, mesure, revoque_le, copie_jusqua";
 
 /** Date « AAAA-MM-JJ » réelle (pas de 31 février). */
 function jourValide(v: string): boolean {

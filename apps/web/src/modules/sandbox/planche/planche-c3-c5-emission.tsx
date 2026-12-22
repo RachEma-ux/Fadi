@@ -1,8 +1,9 @@
 import { useEffect,useId,useRef,useState } from "react";
-import { afficherRaccourci } from "./outils-planche";
+import { attributsRaccourci } from "./outils-planche";
 import { entreeCommande, preparerEmissionC5, type Jalon, type JeuJalonC5 } from "@parcours/sandbox-planche-model";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ApiSessionsDessin, type ProjetDessin } from "./session-dessin";
+import { CompositionPaquet } from "./composition-paquet";
 import { Signature } from "./signatures-emission";
 import "./planche-c3-consultation.css";
 import { chargerJalon } from "./versions-stockage";
@@ -40,7 +41,7 @@ type Props={
   demande?:{id:"preparer-jalon"|"partager-jalon"|"publier-jalon";n:number}|null;
   traitee?:()=>void;
 };
-const raccourciDe=(id:string)=>afficherRaccourci(entreeCommande(id).raccourci??"");
+const raccourciDe=(id:string)=>attributsRaccourci(entreeCommande(id).raccourci);
 const picto=(id:string)=><Pictogramme picto={entreeCommande(id).pictogramme}/>;
 const decisions:Record<EtapeC5,string>={verifier:"Vérification",approuver:"Approbation",publier:"Publication"};
 const commandes:Record<EtapeC5,string>={verifier:"Confirmer la vérification",approuver:"Approuver la pièce",publier:"Publier le jalon"};
@@ -145,7 +146,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       <option value="">Choisir un repère</option><option value="local">Repère local</option><option value="geo">Géoréférencé</option>
     </select></label><p>Le repère est choisi pour ce jalon uniquement.</p></>}
     {options.sorties.includes("png")&&<div role="status"><strong>Vue nécessaire pour le PNG</strong><p>{motifs.vue}</p></div>}
-    <button type="button" data-preparer-jalon data-planche-commande="preparer-jalon" title={raccourciDe("preparer-jalon")} disabled={!preparable}
+    <button type="button" data-preparer-jalon data-planche-commande="preparer-jalon" {...raccourciDe("preparer-jalon")} disabled={!preparable}
       onClick={()=>void agir(construire)}>{picto("preparer-jalon")}Préparer l'archive</button>
     <details><summary>Contrôle du manifeste</summary>
       <p>Chaque fichier doit correspondre à son nom et à son empreinte SHA-256. Une archive de plus de 5 Mio ne peut pas être publiée. Si une pièce manque ou diffère, la préparation du jeu entier s'arrête.</p>
@@ -168,7 +169,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
     </select></label>
     {projet&&<>
       <button type="button" disabled={occupe} onClick={()=>void agir(()=>actualiser(projet,id))}><IconeSandbox nom="menuHistorique"/>Actualiser les pièces</button>
-      <button type="button" data-partager-jalon data-planche-commande="partager-jalon" title={raccourciDe("partager-jalon")} disabled={!partageable}
+      <button type="button" data-partager-jalon data-planche-commande="partager-jalon" {...raccourciDe("partager-jalon")} disabled={!partageable}
         onClick={()=>void agir(partager)}>{picto("partager-jalon")}Partager le jeu avec le projet</button>
       <label>Pièce à publier<select data-piece-emission disabled={occupe||!liste} value={id} onChange={e=>{selectionner(e.target.value);signaler("");}}>
         <option value="">Choisir une pièce partagée</option>
@@ -181,6 +182,8 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       const blob=await apiEmissionC5.archive(projet,piece);
       if(actif.current)telecharger(blob,piece.nom);
     })}><IconeSandbox nom="menuExporter"/>Télécharger la pièce figée</button>}
+    {piece&&(liste?.droits.approuver||liste?.droits.publier)&&<CompositionPaquet piece={piece.id} exporter={liste.droits.exporter} occupe={occupe}
+      lire={rendre=>void agir(async()=>{const f=await apiEmissionC5.contenu(projet,piece);if(actif.current)rendre(f);})}/>}
     <h4>Décisions sur cette pièce</h4>
     <dl>{ordre.map(etape=>{
       const d=piece?.decisions.find(x=>x.etape===etape);
@@ -197,7 +200,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       <button type="button" disabled={occupe||!liste?.droits[suivante]} onClick={()=>void agir(()=>decider(true))}><IconeSandbox nom="coche"/>{commandes[suivante]}</button>
       <button type="button" disabled={occupe||!liste?.droits[suivante]} onClick={()=>void agir(()=>decider(false))}><IconeSandbox nom="fermer"/>Refuser cette pièce</button>
     </>}
-    <button type="button" data-publier-jalon data-planche-commande="publier-jalon" title={raccourciDe("publier-jalon")} aria-describedby={sansVerification?motifPublication:undefined} disabled={!publiable} onClick={()=>void agir(()=>decider(true))}>
+    <button type="button" data-publier-jalon data-planche-commande="publier-jalon" {...raccourciDe("publier-jalon")} aria-describedby={sansVerification?motifPublication:undefined} disabled={!publiable} onClick={()=>void agir(()=>decider(true))}>
       {suivante==="publier"&&liste?.droits.publier?picto("publier-jalon"):<IconeSandbox nom="verrou"/>}Publier le jalon</button>
     <p>La vérification et l'approbation doivent viser le même jalon et le même manifeste.</p>
     <p>Vérifier, approuver et publier sont trois gestes distincts. Un paquet modifié est une nouvelle pièce, à vérifier de nouveau.</p>

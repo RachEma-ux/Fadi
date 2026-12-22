@@ -25,10 +25,17 @@ ce que les trois personnes signent, les modifier après la vérification annuler
 ## Qui reçoit l'archive
 
 - Le déposant et le propriétaire du projet gardent toujours l'accès à leur paquet.
-- Une personne qui peut approuver ou publier lit le paquet qu'elle doit signer.
+- Une personne qui peut approuver ou publier lit le paquet qu'elle doit signer. Sans droit d'export, elle en lit la
+  composition à l'écran (fichiers, contenu, taille, empreinte) et ne télécharge ni l'archive ni ses fichiers ; l'écran le
+  lui dit. Un nom de fichier qui porte une position est tu.
 - Tout autre membre ne le reçoit que par une **diffusion active à son nom**. Chaque remise est comptée.
-- Révoquer une diffusion ferme aussi l'adresse de l'archive : le serveur répond 410. Un membre retiré du projet perd ses
-  diffusions ; invité de nouveau, il lui en faut une nouvelle.
+- Révoquer une diffusion ferme aussi l'adresse de l'archive : le serveur répond 410. **Toute fin de participation**
+  referme les diffusions du membre, dans la même transaction et par une seule fonction (`fermerDiffusions`) : retrait ou
+  départ, fin par statut, retrait du partage, fiche rapprochée d'un compte. Invité de nouveau, il lui faut une nouvelle
+  diffusion.
+- **Une suspension** (du membre dans le projet, ou de son compte) les referme aussi. Une réactivation ne les rend pas : une
+  personne qui peut publier diffuse de nouveau. Une échéance d'accès, elle, ne fait qu'interrompre : la prolonger est déjà
+  un geste du propriétaire, et la diffusion reprend.
 - Ce qui est déjà téléchargé ne se reprend pas, et un membre qui a le droit d'export garde la Planche elle-même. L'écran le
   dit.
 
@@ -37,6 +44,9 @@ ce que les trois personnes signent, les modifier après la vérification annuler
 La personne qui crée le lien déclare une durée, 30 jours au plus. L'échéance du lien passe avant cette durée. La copie ne
 contient ni la position du site ni les rubriques autres que les surfaces. Hors réseau, une révocation ne peut pas
 l'atteindre : elle l'efface au retour du réseau.
+
+Un lien créé avant le plafond de 30 jours garde son échéance. La liste des liens le dit à son propriétaire, avec la date de
+fin et le moyen de l'arrêter.
 
 ## Fichiers BCF reçus
 

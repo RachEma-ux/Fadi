@@ -44,9 +44,9 @@ try{
     const erreurs=[],appels=[];
     page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
-    let contenu,piece,archive,droit=true,verifie=false,substitution=false;
+    let contenu,piece,archive,droit=true,verifie=false,substitution=false,exporter=true;
     const projet="/sandbox/planches/emissions/projets/projet";
-    const droits=()=>({deposer:true,verifier:verifie,approuver:true,publier:droit,exporter:true});
+    const droits=()=>({deposer:true,verifier:verifie,approuver:true,publier:droit,exporter});
     const actions=[];
     await page.route("**/*",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
@@ -69,6 +69,8 @@ try{
         piece.valides={...piece.valides,[d.etape]:true};
         return route.fulfill({json:{id:"piece"}});
       }
+      if(path===projet+"/piece/contenu")return route.fulfill({json:{sha256:piece.sha256,manifeste:piece.manifeste,fichiers:[
+        {nom:"Essai-plan.pdf",contenu:"1 feuilles",taille:820000,sha256:"c".repeat(64)},{nom:null,contenu:null,taille:1400,sha256:"d".repeat(64)}]}});
       if(path===projet+"/piece/archive")return route.fulfill({contentType:"application/zip",body:substitution?Buffer.from("autre"):archive});
       appels.push([req.method(),path]);
       if(path==="/sandbox/planches/p/jalons/j1")return route.fulfill({json:{contenu}});
@@ -150,6 +152,19 @@ try{
     const figer=commande("Télécharger la pièce figée","Download frozen file");
     const [relue]=await Promise.all([page.waitForEvent("download"),figer.click()]);
     assert.deepEqual(await readFile(await relue.path()),archive);
+    // Un signataire sans droit d'export lit la composition ; il ne télécharge pas la pièce.
+    exporter=false;
+    await commande("Actualiser les pièces","Refresh files").click();
+    await page.getByText(langue==="fr"?/avant de signer/:/before signing/).waitFor();
+    assert(await figer.isDisabled());
+    await page.locator("[data-composition-paquet]").click();
+    const composition=page.locator("[data-composition-fichiers]");
+    await composition.getByText("Essai-plan.pdf").waitFor();
+    await composition.getByText(langue==="fr"?/Nom masqué/:/Name hidden/).waitFor();
+    if(process.env.CAPTURES)await page.screenshot({path:`${process.env.CAPTURES}/composition-${width}-${langue}.png`,fullPage:true});
+    exporter=true;
+    await commande("Actualiser les pièces","Refresh files").click();
+    assert.equal(await page.locator("[data-preparer-jalon]").getAttribute("aria-keyshortcuts"),"Control+Shift+Space Shift+I Y");
     substitution=true;
     await figer.click();
     await page.getByRole("alert").filter({hasText:langue==="fr"?/empreintes/:/hashes/}).waitFor();

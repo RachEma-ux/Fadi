@@ -140,6 +140,12 @@ export function afficherRaccourci(r: string, langue: Langue = LANGUE_INTERFACE):
     .join(", ");
 }
 
+/** Raccourci d'un bouton : montré dans l'infobulle et dit aux aides techniques (`aria-keyshortcuts`). */
+export const attributsRaccourci = (raccourci: string | null | undefined) => raccourci ? {
+  title: afficherRaccourci(raccourci),
+  "aria-keyshortcuts": raccourci.replace(/Maj/g, "Shift").replace(/Espace/g, "Space").replace(/Ctrl/g, "Control").replace(/, /g, " "),
+} : {};
+
 /** Titre d'un bouton d'outil : « Nom (raccourci) » (relevé, ou couche Fadi), suivi du motif d'indisponibilité. */
 export function titreOutil(o: Outil, raison: string | null): string {
   const r = raccourciOutil(o);
