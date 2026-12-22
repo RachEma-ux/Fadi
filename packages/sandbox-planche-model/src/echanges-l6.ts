@@ -55,6 +55,14 @@ export interface LigneRapport {
   readonly refuses: number | null;
 }
 
+export type PositionSiteExport = "non-saisie" | "non-ecrite" | "non-transmise";
+/** Textes du rapport ; l'écran a les siens, traduits. */
+const POSITIONS_SITE: Readonly<Record<PositionSiteExport, string>> = {
+  "non-saisie": "non saisie dans la Planche ; IfcSite n'en porte aucune",
+  "non-ecrite": "saisie dans la Planche, non écrite par cet export ; seul l'export IFC structuré, géoréférencé, l'écrit",
+  "non-transmise": "gardée par l'hôte de la session, non écrite",
+};
+
 export interface RapportEchange {
   readonly sens: "import" | "export" | "collage";
   readonly format: string;
@@ -70,6 +78,8 @@ export interface RapportEchange {
   /** Mètres par unité du fichier, choisis à l'import parce que le fichier ne les donne pas. */
   readonly uniteChoisie?: number;
   readonly repere?: string;
+  /** Ce que l'export IFC général ne dit pas de la position du site, `IfcSite` n'en portant aucune. */
+  readonly positionSite?: PositionSiteExport;
   /** (Cas 2, lot 7, n° 109, n° 40) Fiche du projet et révision reprises dans le rapport d'export. */
   readonly projet?: readonly (readonly [string, string])[];
   readonly revision?: string;
@@ -119,6 +129,7 @@ export function texteRapport(r: RapportEchange): string {
     ...(r.unite ? [`${r.sens === "import" ? "Unité lue" : "Unité écrite"} : ${r.unite}`] : []),
     ...(r.uniteChoisie !== undefined ? [`Unité choisie, non lue dans le fichier : 1 unité du fichier = ${String(r.uniteChoisie).replace(".", ",")} m`] : []),
     ...(r.repere ? [`${r.sens === "import" ? "Repère de la référence" : "Repère écrit"} : ${r.repere}`] : []),
+    ...(r.positionSite ? [`Position du site : ${POSITIONS_SITE[r.positionSite]}`] : []),
     ...(r.revision ? [`Révision : ${r.revision}`] : []),
     ...(r.projet?.length ? ["", "Projet :", ...r.projet.map(([l, v]) => `  ${l} : ${v}`)] : []),
     "",
@@ -371,7 +382,7 @@ export function rapportExport(
   r: Pick<ExportMaillage, "objets" | "omis" | "nonEtanches" | "nonMesurables"> & { readonly matieres?: number; readonly matieresOmises?: number; readonly composants?: number },
   omisObjets: number,
   date: string,
-  ecrit: { readonly unite: string; readonly repere: string },
+  ecrit: { readonly unite: string; readonly repere: string; readonly positionSite?: PositionSiteExport },
   piece?: { readonly projet: readonly (readonly [string, string])[]; readonly revision: string | null },
 ): RapportEchange {
   return {
@@ -382,6 +393,7 @@ export function rapportExport(
     date,
     unite: ecrit.unite,
     repere: ecrit.repere,
+    ...(ecrit.positionSite ? { positionSite: ecrit.positionSite } : {}),
     lignes: [
       ligne("objets", r.objets, omisObjets, 0, 0),
       // F15, lot 4b (glTF) : matières et composants écrits, matières des seuls versos omises.

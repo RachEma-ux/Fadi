@@ -105,6 +105,9 @@ export interface GeoreferencementIfc {
   readonly statutNord: StatutValeur | null;
 }
 
+/** `coordonnees-absentes` : Est ou Nord manque ; `repere-du-contexte` : le repère auquel ils se rapportent manque, est illisible ou n'est pas l'origine du projet. */
+export type MotifGeorefNonEvalue = "coordonnees-absentes" | "repere-du-contexte";
+
 /** Jeu de propriétés du site qui porte la qualité de la position, lisible sans Fadi. */
 const JEU_GEOREF = "Fadi_Georeferencement";
 const STATUTS_IFC = { declaree: "déclaré", estimee: "estimé" } as const;
@@ -142,6 +145,8 @@ export interface LectureIfcStructure extends ToituresLues {
   readonly etagesNonEvalues?: readonly EtageNonEvalueIfc[];
   readonly axes: readonly AxeIfc[];
   readonly georef: GeoreferencementIfc | null;
+  /** Le fichier annonce un géoréférencement qui ne se lit pas en entier : il n'est ni complété ni posé. */
+  readonly georefNonEvalue?: MotifGeorefNonEvalue;
   readonly objets: readonly ObjetIfcStructure[];
   /** Objets dont la géométrie n'a pas pu être lue (codage non pris en charge), par classe. */
   readonly nonLus: Readonly<Record<string, number>>;
@@ -736,8 +741,20 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   const statuts = { statutAltitude: statutLu(texteDe(qualite?.get("statutaltitude"))), statutNord: statutLu(texteDe(qualite?.get("statutnord"))) };
   const hauteurLue = (h: number | null, carte: number | null) =>
     h !== null && carte === null && echelle !== 1 ? { h: null, hSansUnite: h } : { h: h === null ? null : h * (carte ?? 1) };
+  // Est et Nord situent l'origine du contexte du modèle : un repère absent, illisible ou décalé ne vaut pas l'origine du projet.
+  const contexteALOrigine = (c: EntiteIfcStep | undefined): boolean => {
+    const parent = c?.type === "IFCGEOMETRICREPRESENTATIONSUBCONTEXT" ? get(refDe(c.args[6])) : c;
+    const wcs = parent?.type === "IFCGEOMETRICREPRESENTATIONCONTEXT" ? get(refDe(parent.args[4])) : undefined;
+    if (wcs?.type !== "IFCAXIS2PLACEMENT3D" && wcs?.type !== "IFCAXIS2PLACEMENT2D") return false;
+    const origine = get(refDe(wcs.args[0])), xyz = listeDe(origine?.args[0]).map(nombreDe);
+    if (origine?.type !== "IFCCARTESIANPOINT" || xyz.length < 2 || xyz.some((v) => v === null)) return false;
+    return wcs.args.slice(1).every((a) => a === null || get(refDe(a))?.type === "IFCDIRECTION") && placementAxes(wcs.id).every((v, i) => Math.abs(v - IDENT[i]!) < 1e-9);
+  };
+  let georefNonEvalue: MotifGeorefNonEvalue | null = null;
   const [est, nord] = [nombreDe(conv?.args[2]), nombreDe(conv?.args[3])];
-  if (conv && est !== null && nord !== null) {
+  if (conv && (est === null || nord === null)) georefNonEvalue = "coordonnees-absentes";
+  else if (conv && !contexteALOrigine(get(refDe(conv.args[0])))) georefNonEvalue = "repere-du-contexte";
+  else if (conv && est !== null && nord !== null) {
     const crs = get(refDe(conv.args[1]));
     // MapUnit absent : la norme dit « unité du projet », mais des fichiers en millimètres y écrivent des mètres. E, N et
     // Scale restent lus tels quels, comme jusqu'ici ; l'altitude, elle, n'est pas évaluée si le projet n'est pas en mètres.
@@ -758,7 +775,11 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   } else if (!conv) {
     const mc = jeu("ePset_MapConversion");
     const crs = jeu("ePset_ProjectedCRS");
-    if (mc && nombreDe(mc.get("eastings")) !== null && nombreDe(mc.get("northings")) !== null) {
+    // IFC2X3 : le jeu ne nomme pas de contexte, celui du projet s'applique.
+    const contexte = refsDe(parType("IFCPROJECT")[0]?.args[7]).map((id) => get(id)).find((c) => c?.type === "IFCGEOMETRICREPRESENTATIONCONTEXT") ?? parType("IFCGEOMETRICREPRESENTATIONCONTEXT")[0];
+    if (mc && (nombreDe(mc.get("eastings")) === null || nombreDe(mc.get("northings")) === null)) georefNonEvalue = "coordonnees-absentes";
+    else if (mc && !contexteALOrigine(contexte)) georefNonEvalue = "repere-du-contexte";
+    else if (mc) {
       georef = {
         systeme: texteDe(crs?.get("name")) ?? "",
         e: nombreDe(mc.get("eastings"))!,
@@ -773,7 +794,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
   }
 
-  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
+  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), axes, georef, ...(georefNonEvalue ? { georefNonEvalue } : {}), objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */

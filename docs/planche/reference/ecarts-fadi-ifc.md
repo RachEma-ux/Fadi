@@ -72,6 +72,10 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   autres. Le laissent encore de côté : sols et plinthes, revêtements, zones thermiques, visite, plan de vol,
   présentation, appareils électriques.
 - Trame (IfcGrid) : chaque axe devient un guide en ligne et un texte avec son étiquette, posé au début de l'axe.
+- Géoréférencement incomplet : sans Est, sans Nord, ou quand le repère du contexte manque, est illisible ou n'est pas
+  l'origine du projet, rien n'est posé et l'écran dit « non évalué » avec la raison. Aucune valeur absente ne vaut 0.
+- Export général : `IfcSite` part sans latitude, longitude ni altitude. L'écran et le rapport disent si la position n'est
+  pas saisie, ou si elle l'est et n'est pas écrite. L'export structuré dit après coup pourquoi il n'est pas géoréférencé.
 - Géoréférencement lu (IfcMapConversion ou ePset d'IFC2X3) : posé en point de base sur demande, jamais à la place d'un
   point de base existant ; H n'est pas reporté (le niveau de référence reste celui de la Planche).
 - Le fichier reçu est archivé tel quel en base (`sandbox_references_fichiers`, format `ifc` ou `ifczip`) avant la pose.

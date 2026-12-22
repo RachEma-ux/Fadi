@@ -229,6 +229,7 @@ export function PanneauExportEchange({
         <dl className="planche-accrochage-genres" data-planche-echange-ecrit>
           <div className="planche-accrochage-ligne"><dt>{t("planche.echange.unite-ecrite")}</dt><dd data-planche-echange-unite>{ecrit.unite}</dd></div>
           <div className="planche-accrochage-ligne"><dt>{t("planche.echange.repere-ecrit")}</dt><dd data-planche-echange-repere>{gltf ? t("planche.echange.gltf.repere", { repere: ecrit.repere }) : ecrit.repere}</dd></div>
+          {prevu?.positionSite && <div className="planche-accrochage-ligne"><dt>{t("planche.echange.position")}</dt><dd data-planche-echange-position={prevu.positionSite}>{t(`planche.echange.position.${prevu.positionSite}`)}</dd></div>}
           {ecrit.origine && <div className="planche-accrochage-ligne"><dt>{t("planche.echange.origine")}</dt><dd>{ecrit.origine}</dd></div>}
           {gltf && (
             <>

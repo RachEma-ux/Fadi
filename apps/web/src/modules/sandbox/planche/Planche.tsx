@@ -776,6 +776,7 @@ import {
   verrouillerReference,
   ErreurImport,
   type UniteNonLueIfc,
+  type PositionSiteExport,
   type ResultatRecolement,
   type ResultatReference,
   secondTemps,
@@ -10880,8 +10881,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           ? { unite, repere: t("planche.echange.repere.travail"), origine: `${texteCoordonnee(o.x)} ; ${texteCoordonnee(o.y)} ; ${texteCoordonnee(o.z)}` }
           : { unite, repere: t(choix === "source" ? "planche.echange.repere.source" : "planche.echange.repere.modele"), origine: null };
     const fichier = `${nom}.${formatExport}`;
+    // IfcSite part sans latitude, longitude ni altitude : c'est dit. En coordonnées projetées, le repère écrit situe déjà le dessin.
+    const positionSite: PositionSiteExport | null = formatExport !== "ifc" || (choix === "projete" && pb) ? null : pb || m.annotations?.reglages?.emplacement ? "non-ecrite" : estInvite(sessionUiRef.current) ? "non-transmise" : "non-saisie";
     const repereRapport = ecrit.origine ? `${ecrit.repere} (origine ${ecrit.origine})` : ecrit.repere;
-    return { nonAffiches, motif: null, ecrit, gltf, prevu: rapportExport(formatExport, fichier, r, p.omis, horodatage(), { unite: ecrit.unite, repere: g ? `${repereRapport}, tourné Y vers le haut (glTF)` : repereRapport }, pieceEmise(m)), contenu, fichier } as const;
+    return { nonAffiches, motif: null, ecrit, gltf, prevu: rapportExport(formatExport, fichier, r, p.omis, horodatage(), { unite: ecrit.unite, repere: g ? `${repereRapport}, tourné Y vers le haut (glTF)` : repereRapport, ...(positionSite ? { positionSite } : {}) }, pieceEmise(m)), contenu, fichier } as const;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele, formatExport, ui.coordonneesExport, inclureMasques, balisesIncluses, histContexte, referenceNiveaux, nomCourant]);
   const exporterEchange = () => {
@@ -13239,7 +13242,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}${x.georef ? "" : ` ${georefIfcTexte.possible ? t("planche.ifc.note.sans-position") : georefIfcTexte.texte}`}`);
   };
   const annoncerLocauxIfc = (lu: Omit<FichierIfcLu, "octets">, choix: ChoixImportIfc) =>
     setLocauxIfc({ bilan: lu.lecture.espaces > 0 ? apercuLocauxIfc(histRef.current.present.modele, lu, choix) : null, importes: false });
@@ -13324,6 +13327,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         etages: luIfc.lecture.etages.map((e) => ({ nom: e.nom, altitude: texteAltitude(e.altitude, SEPARATEUR_DECIMAL).replace(/^[+±]/, "") })),
         etagesNonEvalues: luIfc.lecture.etagesNonEvalues ?? [],
         axes: luIfc.lecture.axes.map((a) => a.etiquette).filter(Boolean),
+        georefNonEvalue: luIfc.lecture.georefNonEvalue ?? null,
         georef: luIfc.lecture.georef ? t("planche.ifc.import.georef-detail", { systeme: luIfc.lecture.georef.systeme, e: texteCoordonnee(luIfc.lecture.georef.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(luIfc.lecture.georef.n, SEPARATEUR_DECIMAL), h: texteHauteurIfc(luIfc.lecture.georef, SEPARATEUR_DECIMAL) }) : null,
         nonLus: luIfc.lecture.nonLus,
         partiels: luIfc.lecture.partiels,

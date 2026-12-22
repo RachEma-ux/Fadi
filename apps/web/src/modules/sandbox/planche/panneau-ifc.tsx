@@ -4,7 +4,7 @@
  * - « IFC structuré » : schéma, classes écrites, géoréférencement, .ifc ou .ifczip, contrôle avant émission, export relu ;
  * - « Import IFC structuré » : fichier lu, étages en niveaux, trame en repères, géoréférencement en point de base.
  */
-import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageNonEvalueIfc, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
+import type { BilanLocauxIfc, ConstatIfc, DecoupeNonFaiteIfc, EtageNonEvalueIfc, MotifGeorefNonEvalue, SchemaIfc, UniteNonLueIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { LOCALE } from "../../../lib/i18n";
@@ -183,6 +183,7 @@ export interface ResumeImportIfc {
   readonly axes: readonly string[];
   /** Texte du géoréférencement lu ; `null` = absent. */
   readonly georef: string | null;
+  readonly georefNonEvalue: MotifGeorefNonEvalue | null;
   readonly nonLus: Readonly<Record<string, number>>;
   /** Objets importés en partie (une partie de leur géométrie non lue). */
   readonly partiels: Readonly<Record<string, number>>;
@@ -376,7 +377,7 @@ export function PanneauImportIfc({
             <label>
               <input type="checkbox" checked={choix.georef && !pointDeBaseExistant && lu.georef !== null} disabled={pointDeBaseExistant || lu.georef === null} onKeyDown={arreter} onChange={(e) => onChoix({ ...choix, georef: e.target.checked })} data-planche-import-ifc-choix="georef" /> {t("planche.ifc.import.georef")}
             </label>
-            <small>{lu.georef ?? t("planche.ifc.import.georef-aucun")}</small>
+            <small data-planche-import-ifc-georef={lu.georefNonEvalue ?? ""}>{lu.georef ?? t(lu.georefNonEvalue ? `planche.ifc.import.georef-non-evalue.${lu.georefNonEvalue}` : "planche.ifc.import.georef-aucun")}</small>
           </div>
           <dl className="planche-dxf-calques" data-planche-import-ifc-classes={Object.keys(lu.classes).length}>
             {Object.entries(lu.classes).map(([k, v]) => [nomClasseIfc(k), k, v] as const).sort((a, b) => a[0].localeCompare(b[0], LOCALE)).map(([nom, k, v]) => (

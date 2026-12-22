@@ -7,7 +7,7 @@ import { DemandeUniteIfc, compteIfc, motifRefusLocal, nomClasseIfc, PanneauImpor
 const rien = () => undefined;
 const lu: ResumeImportIfc = {
   nom: "exemple.ifc", schema: "IFC4", objets: 1420, etages: [{ nom: "Sous-sol", altitude: "−3,00" }, { nom: "Étage 1", altitude: "3,50" }],
-  etagesNonEvalues: [], axes: ["A"], georef: null, nonLus: {}, partiels: {}, vides: [], classes: { IfcWall: 1300, IfcColumn: 120 }, sansForme: { IfcRoof: 2 },
+  etagesNonEvalues: [], axes: ["A"], georef: null, georefNonEvalue: null, nonLus: {}, partiels: {}, vides: [], classes: { IfcWall: 1300, IfcColumn: 120 }, sansForme: { IfcRoof: 2 },
   locaux: { nombre: 0, bilan: null, importes: false },
 };
 const html = (r: Partial<ResumeImportIfc>) => renderToStaticMarkup(<PanneauImportIfc {...({

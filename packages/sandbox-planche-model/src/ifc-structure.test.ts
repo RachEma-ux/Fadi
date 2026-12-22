@@ -167,6 +167,27 @@ END-ISO-10303-21;
     expect(pointDeBaseDepuisIfc(lire(".MILLI.", "$", "0.", "0.001"))).not.toHaveProperty("echelle");
   });
 
+  it.each(["IFC4", "IFC2X3"] as const)("%s : sans Est, sans Nord ou sans repère lisible, le géoréférencement n'est pas évalué ; rien ne vaut 0", (schema) => {
+    const m = modifierAnnotations(boite(modeleVide(), 0, 0).m, (an) => { an.reglages = { ...REGLAGES_DEFAUT, pointDeBase: { systeme: "EPSG:2056", e: 2600120, n: 1199870, systemeVertical: "LN02", rotation: 0 } }; }).modele;
+    const { contenu } = exporterIfcStructure(m, { schema, georef: true, nom: "Essai", reference: 432.15, maintenant: new Date(0) });
+    const lu = (de: RegExp | string, par: string) => {
+      const t = contenu.replace(de, () => par);
+      if (t === contenu) throw new Error(`Variante sans effet : ${String(de)}`);
+      const l = lireIfcStructure(t);
+      return [l.georef === null, l.georefNonEvalue];
+    };
+    expect(lireIfcStructure(contenu)).toMatchObject({ georef: { e: 2600120, n: 1199870 } });
+    expect(lireIfcStructure(contenu)).not.toHaveProperty("georefNonEvalue");
+    const [e, n] = [/2600120\.0*/.exec(contenu)![0], /1199870\.0*/.exec(contenu)![0]];
+    const mesure = (v: string) => (schema === "IFC4" ? v : `IFCLENGTHMEASURE(${v})`);
+    expect([lu(mesure(e), "$"), lu(mesure(n), "$")]).toEqual([[true, "coordonnees-absentes"], [true, "coordonnees-absentes"]]);
+    const contexte = /(IFCGEOMETRICREPRESENTATIONCONTEXT\(\$,'Model',3,1\.E-05,)#\d+/;
+    const debut = contexte.exec(contenu)![1]!;
+    const decale = contenu.replace(contexte, () => `${debut}#90001`).replace("ENDSEC;\nEND-ISO", "#90001=IFCAXIS2PLACEMENT3D(#90002,$,$);\n#90002=IFCCARTESIANPOINT((10.,0.,0.));\nENDSEC;\nEND-ISO");
+    expect([lu(contexte, `${debut}$`), lu(contexte, `${debut}#99999`)]).toEqual([[true, "repere-du-contexte"], [true, "repere-du-contexte"]]);
+    expect(lireIfcStructure(decale)).toMatchObject({ georef: null, georefNonEvalue: "repere-du-contexte" });
+  });
+
   it.each(["IFC4", "IFC2X3"] as const)("export %s : l'unité de la carte est toujours écrite, en mètres", (schema) => {
     const m = modele(), x = exporterIfcStructure(m, { schema, georef: true, nom: "Essai", maintenant: DATE, reference: 432.15 });
     expect(x.georef).not.toBeNull();
