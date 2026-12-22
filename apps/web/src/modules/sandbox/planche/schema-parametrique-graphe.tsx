@@ -23,9 +23,12 @@ const PICTO_ARRETER_LIEN = picto("x");
 export const RAYON_TOUCHER_PX = 22;
 /** À la souris, le pointeur est précis : 7 px autour du trait ou du port, à l'écran. */
 export const RAYON_SOURIS_PX = 7;
-/** Touches qui ne quittent jamais le bloc d'édition du graphe : Suppr, Retour arrière et toute lettre sans modificateur. */
+/**
+ * Touches qui ne quittent jamais le bloc d'édition du graphe : Suppr, Retour arrière et toute lettre sans modificateur ; Maj
+ * aussi, sinon une majuscule gardée ici passerait pour « Maj frappée seule » et changerait le mode de l'outil.
+ */
 export const toucheRetenueSchema = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) =>
-  e.key === "Delete" || e.key === "Backspace" || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey);
+  e.key === "Delete" || e.key === "Backspace" || e.key === "Shift" || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey);
 /** Même règle à l'écran, sauf menu par familles ouvert (Ctrl+Maj+Espace) : ses lettres et ses chiffres doivent lui arriver. */
 export const retientToucheSchema = (e: Parameters<typeof toucheRetenueSchema>[0] & { readonly target: EventTarget }) =>
   toucheRetenueSchema(e) && !(e.target as Node).ownerDocument?.querySelector("[data-planche-deux-temps]");

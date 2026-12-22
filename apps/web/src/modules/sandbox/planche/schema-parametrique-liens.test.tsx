@@ -253,6 +253,7 @@ describe("M1-r1 · liens du graphe", () => {
     expect(toucheRetenueSchema(k("Backspace"))).toBe(true);
     expect(toucheRetenueSchema(k("r"))).toBe(true);
     expect(toucheRetenueSchema(k("R"))).toBe(true);
+    expect(toucheRetenueSchema(k("Shift"))).toBe(true);
     expect(toucheRetenueSchema(k("z", { ctrlKey: true }))).toBe(false);
     expect(toucheRetenueSchema(k("Tab"))).toBe(false);
     expect(toucheRetenueSchema(k("Escape"))).toBe(false);
