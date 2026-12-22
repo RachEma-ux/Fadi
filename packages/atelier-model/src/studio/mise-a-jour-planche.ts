@@ -52,6 +52,11 @@ const egal = (a: unknown, b: unknown): boolean => {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => egal(a[k], b[k]));
 };
 const idDe = (cle: string): string => cle.slice(cle.indexOf(":") + 1);
+/** Un ouvrage change de nom, de classe ou de type : chacun se dit à part, avec l'ancien et le nouveau. */
+const declarations = (studio: unknown, planche: unknown): StudioProprieteMaj[] => {
+  const lire = (x: unknown, k: string) => simple(estObjet(x) ? x[k] ?? null : null), l = ["nom", "classe", "type"].map((k) => ({ nom: `ouvrage-${k}`, studio: lire(studio, k), planche: lire(planche, k) }));
+  return l.filter((p) => p.studio !== p.planche);
+};
 const simple = (v: unknown): string | number | boolean | null | undefined => (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : undefined);
 
 /**
@@ -97,7 +102,7 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: Stu
       const x = avant.get(cle), y = apres.get(cle);
       if (x === undefined || y === undefined) { if (garder(cle, null)) out.push({ ...decrire(cle), etat: x === undefined ? "ajoute" : "supprime", proprietes: [] }); continue; }
       const proprietes = [...new Set([...Object.keys(x), ...Object.keys(y)])].sort().filter((p) => !egal(x[p], y[p]) && !enCause.has(`${cle}/${p}`) && garder(cle, p))
-        .map((nom) => ({ nom, studio: simple(C.get(cle)?.[nom]), planche: simple(S.get(cle)?.[nom]) }));
+        .flatMap((nom) => (nom === "ouvrage" ? declarations(C.get(cle)?.ouvrage, S.get(cle)?.ouvrage) : [{ nom, studio: simple(C.get(cle)?.[nom]), planche: simple(S.get(cle)?.[nom]) }]));
       if (proprietes.length) out.push({ ...decrire(cle), etat: "modifie", proprietes });
     }
     return out;

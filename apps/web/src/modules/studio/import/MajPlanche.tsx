@@ -12,6 +12,7 @@ import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
   accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
 } from "./maj-planche-client";
+import { entreGuillemets, libelleClasse } from "../ouvrages/ouvrages-ui";
 import { ElementsSansClasse } from "./ElementsSansClasse";
 import "./import-dxf.css";
 import "./import-planche.css";
@@ -61,6 +62,9 @@ export function MajPlanche({ portee, plancheId, brouillonNonEnregistre, surEcrit
 }
 
 const Objet = ({ o }: { o: StudioObjetMaj }) => <>{nommer(o).map((m, i) => <span key={i} translate={m.donnee ? "no" : undefined}>{m.texte}</span>)}</>;
+/** Ancien et nouveau nom, classe ou type d'un ouvrage : le nom et le type sont ceux du projet, la classe a un libellé. */
+const Declaration = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] }) => p === "ouvrage-classe" ? <span>{libelleClasse(typeof v === "string" ? v : null)}</span>
+  : typeof v === "string" ? <span translate="no">{entreGuillemets(v)}</span> : <span>non déclaré</span>;
 const Valeur = ({ p, v }: { p: string; v: Parameters<typeof valeurDe>[1] }) => { const t = valeurDe(p, v); return t === null ? null : <span translate="no">{` ${t}`}</span>; };
 
 export function ApercuMajPlanche({ a, prendre = [], inactif = false, surChoix, aVerifier = false, surAVerifier }: { a: ApercuMaj; prendre?: readonly string[]; inactif?: boolean; surChoix: (d: StudioDesaccordMaj, planche: boolean) => void; aVerifier?: boolean; surAVerifier?: (oui: boolean) => void }) {
@@ -98,7 +102,7 @@ function Liste({ l, studio = false }: { l: readonly StudioChangementMaj[]; studi
   const lignes = [...groupes.values()], reste = lignes.length - LIGNES_MAX;
   return <ul>{lignes.slice(0, LIGNES_MAX).map(({ c, n }) => <li key={c.cle} data-studio-maj-objet={c.cle}>
     {n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={c} />{" : "}{c.etat !== "modifie" ? <span>{etatDe(c, studio)}</span>
-      : c.proprietes.map((p, i) => <Fragment key={p.nom}>{i > 0 && ", "}<span>{nomPropriete(p.nom)}</span><Valeur p={p.nom} v={studio ? p.studio : p.planche} /></Fragment>)}
+      : c.proprietes.map((p, i) => <Fragment key={p.nom}>{i > 0 && ", "}<span>{nomPropriete(p.nom)}</span>{p.nom.startsWith("ouvrage-") ? <>{" "}<Declaration p={p.nom} v={p.studio} />{!studio && <> <span>devient</span> <Declaration p={p.nom} v={p.planche} /></>}</> : <Valeur p={p.nom} v={studio ? p.studio : p.planche} />}</Fragment>)}
   </li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(LOCALE)} autres`}</li>}</ul>;
 }
 

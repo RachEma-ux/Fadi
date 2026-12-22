@@ -305,10 +305,20 @@ try {
   await fiche.waitFor();
   await page.locator("[data-studio-vue3d-decompte]").first().waitFor();
   check("8b. « Montrer » : vue 3D et fiche de l’ouvrage", (await page.locator("[data-studio-vue3d-decompte]").count()) > 0 && (await fiche.locator('[data-studio-ouvrage-superposition="entier"]').count()) === 1, (await fiche.innerText()).replace(/\s+/g, " ").slice(0, 160));
+  // Le début de la fiche est dans la partie visible de son panneau, même quand il était défilé.
+  const debutVu = () => fiche.evaluate((e) => {
+    let p = e.parentElement;
+    while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+    const t = e.querySelector("h3").getBoundingClientRect(), r = p && p !== document.documentElement ? p.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    return { vu: t.top >= Math.max(0, r.top) - 1 && t.bottom <= Math.min(innerHeight, r.bottom) + 1, haut: Math.round(t.top), panneau: [Math.round(r.top), Math.round(r.bottom)], defile: p?.scrollTop ?? null, classe: p?.className ?? null };
+  });
+  const vu1 = await debutVu();
+  check("8b bis. la fiche s’ouvre par son début, dans la partie visible à 1280", vu1.vu, JSON.stringify(vu1));
   const premier = await fiche.getAttribute("data-studio-ouvrage");
   await fiche.locator("[data-studio-ouvrage-montrer]").click();
   await page.waitForFunction((id) => document.querySelector("[data-studio-ouvrage]")?.getAttribute("data-studio-ouvrage") !== id, premier);
-  check("8c. « Montrer l’autre ouvrage » : sa fiche remplace la première", true);
+  const vu2 = await debutVu();
+  check("8c. « Montrer l’autre ouvrage » : sa fiche remplace la première, par son début", vu2.vu, JSON.stringify(vu2));
   await photo(page, "ouvrage-fiche-1280");
   check("6b. la Planche est inchangée", JSON.stringify((await api("get", "/sandbox/planches/maison")).body) === avant);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

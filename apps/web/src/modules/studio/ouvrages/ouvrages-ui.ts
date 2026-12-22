@@ -8,10 +8,17 @@ import { LOCALE } from "../../../lib/i18n";
 const CLASSES: Readonly<Record<string, string>> = {
   IfcRailing: "Garde-corps", IfcCovering: "Revêtement", IfcPlate: "Panneau", IfcMember: "Élément linéaire", IfcBuildingElementProxy: "Objet générique", IfcColumn: "Poteau", IfcBeam: "Poutre",
   IfcFooting: "Fondation", IfcSlab: "Dalle", IfcWall: "Mur", IfcRoof: "Toiture", IfcStair: "Escalier", IfcRamp: "Rampe", IfcCurtainWall: "Façade rideau",
+  IfcWallStandardCase: "Mur", IfcDoor: "Porte", IfcWindow: "Fenêtre", IfcStairFlight: "Volée d’escalier", IfcRampFlight: "Volée de rampe", IfcPile: "Pieu", IfcChimney: "Cheminée", IfcShadingDevice: "Brise-soleil",
+  IfcBuildingElementPart: "Partie d’ouvrage", IfcElementAssembly: "Assemblage", IfcFurnishingElement: "Ameublement", IfcFurniture: "Meuble", IfcTransportElement: "Appareil de transport",
 };
 export const CLASSE_NON_DECLAREE = "Classe non déclarée";
-/** Une classe sans libellé reste écrite telle que déclarée (« IfcTransportElement »). */
-export const libelleClasse = (classe: string | null): string => (classe === null ? CLASSE_NON_DECLAREE : CLASSES[classe] ?? classe);
+export const CLASSE_SANS_LIBELLE = "Classe sans libellé";
+export const libelleClasse = (classe: string | null): string => (classe === null ? CLASSE_NON_DECLAREE : CLASSES[classe] ?? CLASSE_SANS_LIBELLE);
+/** Code tel que la Planche le déclare, à montrer dans les détails quand la classe n'a pas de libellé ; `null` : inutile. */
+export const codeClasse = (classe: string | null): string | null => (classe === null || CLASSES[classe] ? null : classe);
+
+/** Un nom du projet entre les guillemets de la langue affichée ; le nom, lui, ne se traduit jamais (`translate="no"`). */
+export const entreGuillemets = (nom: string): string => (LOCALE.startsWith("en") ? `“${nom}”` : `« ${nom} »`);
 
 const nombre = (v: number, d: number) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 export const m3 = (v: number): string => `${nombre(v, 3)} m³`;

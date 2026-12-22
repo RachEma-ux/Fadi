@@ -7,7 +7,7 @@
  * Un ajustement à revoir dont la cible n'existe plus a sa propre ligne. Pur : ni React, ni DOM.
  */
 import type { AjustementQuantiteEnregistre, QuantitesAjusteesEnregistrees, TotalAjusteEnregistre, ValeurAjusteeEnregistree } from "@parcours/atelier-model";
-import { libelleClasse } from "../ouvrages/ouvrages-ui";
+import { codeClasse, libelleClasse } from "../ouvrages/ouvrages-ui";
 import { LIBELLE_GRANDEUR, LIBELLE_MOTIF, LIBELLE_NATURE, NON_EVALUE, SYMBOLE_UNITE } from "./quantites-vue";
 
 export const BOM = "﻿";
@@ -110,9 +110,9 @@ export function csvQuantites(q: MetreExporte, { decimal }: OptionsCsvQuantites):
     const rangee = (calqueNom: string, masque: string, objet: string, nature: string, volume: number, remarque: string) => lignes.push([calqueNom, masque, objet, "ouvrage", nature, LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, n(volume), "", n(volume), "", "", "", remarque, "", "", "", ""]);
     for (const o of q.ouvrages.ouvrages) {
       const c = calque.get(o.calqueId);
-      rangee(c ? nomCalque(c) : o.calqueId, c?.masque ? "oui" : "non", o.objetId, libelleClasse(o.classe), o.volume, [o.nom, o.type === null ? "" : `type déclaré : ${o.type}`, o.estime ? "estimé" : "", "compté à part"].filter(Boolean).join(", "));
+      rangee(c ? nomCalque(c) : o.calqueId, c?.masque ? "oui" : "non", o.objetId, libelleClasse(o.classe), o.volume, [o.nom, codeClasse(o.classe) === null ? "" : `code : ${codeClasse(o.classe)}`, o.type === null ? "" : `type déclaré : ${o.type}`, o.estime ? "estimé" : "", "compté à part"].filter(Boolean).join(", "));
     }
-    for (const g of q.ouvrages.groupes) if (g.volume !== null) rangee("", "", "TOTAL DES OUVRAGES", libelleClasse(g.classe), g.volume, `compté à part${g.estimes ? `, estimé : ${g.estimes} sur ${g.nombre}` : ""}`);
+    for (const g of q.ouvrages.groupes) if (g.volume !== null) rangee("", "", "TOTAL DES OUVRAGES", libelleClasse(g.classe), g.volume, `${codeClasse(g.classe) === null ? "" : `code : ${codeClasse(g.classe)}, `}compté à part${g.estimes ? `, estimé : ${g.estimes} sur ${g.nombre}` : ""}`);
     for (const s of q.ouvrages.superpositions) rangee("", "", "SUPERPOSITION", "", s.volume, `${noms.get(s.a)} et ${noms.get(s.b)} : volume commun, compté deux fois, non corrigé`);
     if (q.ouvrages.nonEvaluees) lignes.push(["", "", "SUPERPOSITION", "ouvrage", "", LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, NON_EVALUE, "", NON_EVALUE, "", "", "", `${q.ouvrages.nonEvaluees} paire(s) au-delà du plafond de calcul`, "", "", "", ""]);
   }

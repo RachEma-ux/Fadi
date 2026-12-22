@@ -76,6 +76,11 @@ describe("IP-4a : quantités des ouvrages, à part", () => {
     const e = (nom: string, type: string | null = null) => studioOuvrageEstime({ nom, type });
     expect([e("Trappe", "Trappe (estimé)"), e("Hauteur estimée"), e("Volumes ESTIMÉS"), e("Estimation à faire"), e("Trappe", "à dimensionner"), e("Sous-estimément")]).toEqual([true, true, true, false, false, false]);
   });
+  it("« non estimé » et « sous-estimé » ne sont pas « estimé »", () => {
+    const e = (nom: string, type: string | null = null) => studioOuvrageEstime({ nom, type });
+    for (const t of ["Trappe non estimée", "Trappe (non estimé)", "NON ESTIMÉ", "Non-estimé", "pas encore estimé", "volume jamais estimé", "n’est plus estimé", "Sous-estimé", "surestimée", "ni mesuré ni estimé"]) expect([t, e(t), e("Trappe", t)]).toEqual([t, false, false]);
+    for (const t of ["Trappe (estimé)", "non porteur, estimé", "Poteau non porteur (estimé)", "Non estimé en plan, estimé en coupe", "estimé"]) expect([t, e(t), e("Trappe", t)]).toEqual([t, true, true]);
+  });
   it("une modification d'ouvrage périme le métré", () => {
     const s = d.subdivisions![0]!, apres = applyStudioCommands(d, [{ toolId: "studio.surface.modifier", params: { ...s, sommets: s.sommets.map((p) => ({ ...p, z: p.z * 2 })) } }]);
     expect(quantitesStudio(apres).ouvrages!.ouvrages[0]!.volume).toBeCloseTo(2, 9);

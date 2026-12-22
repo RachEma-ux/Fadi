@@ -26,7 +26,14 @@ export interface GroupeOuvrages {
 export interface QuantitesOuvrages extends StudioRechercheSuperpositions { ouvrages: QuantiteOuvrage[]; groupes: GroupeOuvrages[] }
 
 /** La source écrit-elle que l'objet est estimé ? Lecture du mot, sans autre interprétation. */
-export const studioOuvrageEstime = (o: { nom: string; type: string | null }): boolean => /estimée?s?(?![\p{L}])/iu.test(`${o.nom} ${o.type ?? ""}`.normalize("NFC"));
+export function studioOuvrageEstime(o: { nom: string; type: string | null }): boolean {
+  const lire = (texte: string): boolean => [...texte.normalize("NFC").matchAll(/estimée?s?(?!\p{L})/giu)].some((mot) => {
+    const avant = texte.normalize("NFC").slice(0, mot.index);
+    // « sous-estimé », « surestimé », « non-estimé » sont d'autres mots ; « non estimé », « pas encore estimé » disent l'inverse.
+    return !/[\p{L}\p{Pd}]$/u.test(avant) && !/(?:^|[^\p{L}])(?:non|pas|jamais|ni|n['’]est plus|sans être)(?:\s+(?:encore|été|être|toujours))*\s+$/iu.test(avant);
+  });
+  return lire(o.nom) || (o.type !== null && lire(o.type));
+}
 
 /** Métré des ouvrages du document ; `null` s'il n'en a aucun. */
 export function studioQuantitesOuvrages(doc: Pick<StudioDocument, "subdivisions">): QuantitesOuvrages | null {

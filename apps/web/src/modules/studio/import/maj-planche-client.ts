@@ -6,6 +6,7 @@
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj, StudioProprieteMaj } from "@parcours/atelier-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
+import { entreGuillemets } from "../ouvrages/ouvrages-ui";
 
 export interface PorteeVariante { projectId: string; studyId: string; variantId: string }
 /** `interrompu` : une partie de la Planche est dans la variante, sans ligne « Source ». */
@@ -74,14 +75,14 @@ export function nommer(o: StudioObjetMaj): Morceau[] {
   const objet = (type: string, nom: string | null, debut: boolean): Morceau[] => {
     const n = natureDe(type)[0], mot = debut ? majuscule(n) : n;
     if (!nom || nom.toLocaleLowerCase("fr") === n) return [{ texte: mot }];
-    return nom.toLocaleLowerCase("fr").startsWith(n) ? [{ texte: nom, donnee: true }] : [{ texte: mot }, { texte: ` « ${nom} »`, donnee: true }];
+    return nom.toLocaleLowerCase("fr").startsWith(n) ? [{ texte: nom, donnee: true }] : [{ texte: mot }, { texte: ` ${entreGuillemets(nom)}`, donnee: true }];
   };
   return [...objet(o.type, o.nom, true), ...(o.hote ? [{ texte: ", " }, ...objet(o.hote.type, o.hote.nom, false)] : []), ...(o.niveau ? [{ texte: `, ${o.niveau}`, donnee: true }] : [])];
 }
 
 const PROPRIETES: Readonly<Record<string, string>> = {
   thickness: "épaisseur", width: "largeur", depth: "profondeur", height: "hauteur", sill: "allège", base: "niveau de pose", position: "position", cote: "cote", axis: "tracé", contour: "contour", holes: "vides",
-  points: "tracé", sommets: "forme", faces: "forme", ouvrage: "nom, classe ou type déclaré", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
+  points: "tracé", sommets: "forme", faces: "forme", "ouvrage-nom": "nom déclaré", "ouvrage-classe": "classe déclarée", "ouvrage-type": "type déclaré", ouvrage: "nom, classe ou type déclaré", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
   locked: "verrouillage", justification: "côté de référence", kind: "genre", hostId: "mur porteur", rotation: "rotation",
 };
 export const nomPropriete = (p: string): string => PROPRIETES[p] ?? "autre réglage";

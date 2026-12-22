@@ -55,6 +55,8 @@ describe("convertirPlanche", () => {
     void sans;
     const r = pret(convertirPlanche(m, "pl-a")), doc = ouvrir(r);
     expect(["ouvrages", "ouvrages-sans-classe", "ouvrages-superposes"].map((c) => nombre(r.bilan.repris, c) + nombre(r.bilan.converti, c))).toEqual([3, 2, 1]);
+    // La tôle ouverte reste une forme : le bilan en dit la raison.
+    expect(["sans-volume", "declaration-refusee"].map((c) => nombre(r.bilan.converti, c))).toEqual([1, 0]);
     expect(doc.subdivisions!.map((s) => s.ouvrage?.classe)).toEqual(["IfcRailing", null, null, undefined]);
     const q = studioQuantitesOuvrages(doc)!;
     expect(q.ouvrages.map((o) => [o.nom, Math.round(o.volume * 1e6) / 1e6])).toEqual([["Garde-corps A", 1], ["Garde-corps B", 2], ["Garde-corps B bis", 2]]);

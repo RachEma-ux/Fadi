@@ -6,7 +6,7 @@
 import { useState } from "react";
 import type { GroupeOuvrages, QuantitesOuvrages, StudioSuperposition } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { compteOuvrages, compteSuperpositions, libelleClasse, m3, nonEvaluees, seuilsSuperposition } from "../ouvrages/ouvrages-ui";
+import { codeClasse, compteOuvrages, compteSuperpositions, libelleClasse, m3, nonEvaluees, seuilsSuperposition } from "../ouvrages/ouvrages-ui";
 import "../import/import-planche.css";
 import "../ouvrages/ouvrages.css";
 
@@ -16,7 +16,7 @@ const Volume = ({ v, estimes }: { v: number; estimes: number }) => <b data-volum
 function Groupe({ g }: { g: GroupeOuvrages }) {
   return <>
     <li data-studio-ouvrages-classe={g.classe ?? ""} data-nombre={g.nombre}>
-      <span><b>{libelleClasse(g.classe)}</b><small><span>{compteOuvrages(g.nombre)}</span>{g.volume !== null && g.estimes > 0 && <><span>, </span><span>{g.estimes > 1 ? `dont ${g.estimes} estimés` : "dont 1 estimé"}</span></>}</small></span>
+      <span><b>{libelleClasse(g.classe)}</b><small>{codeClasse(g.classe) !== null && <><span translate="no">{codeClasse(g.classe)}</span>, </>}<span>{compteOuvrages(g.nombre)}</span>{g.volume !== null && g.estimes > 0 && <><span>, </span><span>{g.estimes > 1 ? `dont ${g.estimes} estimés` : "dont 1 estimé"}</span></>}</small></span>
       {g.volume === null ? <span>sans total<small>types différents</small></span> : <Volume v={g.volume} estimes={g.estimes} />}
     </li>
     {g.volume === null && <>

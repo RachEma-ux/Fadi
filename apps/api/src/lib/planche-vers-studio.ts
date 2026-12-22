@@ -429,6 +429,8 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
     const lignes: Element["lignes"] = !ouvrage
       ? [["converti", dalle ? "formes-dalles" : escaliers.has(occ) || /^escalier\b/i.test(g.nom) ? "formes-escaliers" : toitures.has(occ) ? "formes-toitures" : (classe && NATURES[classe]) || "formes-autres"]]
       : dalle ? [["converti", "ouvrages-dalles"]] : [["repris", "ouvrages"], ...(classe ? [] : ([["repris", "ouvrages-sans-classe"]] satisfies Element["lignes"]))];
+    // Pourquoi cette forme n'est pas un ouvrage : Studio ne compte qu'un volume fermé, au nom et à la classe lisibles.
+    if (!ouvrage) lignes.push(["converti", (studioVolumeSubdivision(c.params as unknown as StudioSurfaceSubdivision) ?? 0) > 0 ? "declaration-refusee" : "sans-volume"]);
     const element: Element = { commandes: [c], prouve: prouve(o), nom, lignes };
     elements.push(element);
     if (ouvrage) {
@@ -523,15 +525,18 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   const compter = (l: readonly Element[], c: typeof comptes) => { for (const e of l) for (const [section, code, ecart] of e.lignes) c[section].ajouter(code, 1, ecart); };
   const matieres = (l: readonly Element[]) => new Set(l.flatMap((e) => matieresPosees.get(e) ?? []));
   compter(office, comptes);
-  const superposes = (l: readonly Element[]) => studioSuperpositions(l.flatMap((e) => ouvrages.get(e) ?? [])).superpositions.length, enOffice = superposes(office);
-  repris.ajouter("ouvrages-superposes", enOffice);
+  const superposes = (l: readonly Element[]) => studioSuperpositions(l.flatMap((e) => ouvrages.get(e) ?? [])), enOffice = superposes(office);
+  repris.ajouter("ouvrages-superposes", enOffice.superpositions.length);
+  repris.ajouter("superpositions-non-evaluees", enOffice.nonEvaluees);
   repris.ajouter("couleurs", matieres(office).size);
   converti.ajouter("couleurs-principales", principales);
   const compris = aVerifier.filter((e) => e.nom !== undefined);
   if (!compris.length) return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes) };
   const enPlus = { repris: new Compte(), converti: new Compte(), absent: new Compte() };
   compter(aVerifier, enPlus);
-  enPlus.repris.ajouter("ouvrages-superposes", superposes(elements) - enOffice);
+  const avecTout = superposes(elements);
+  enPlus.repris.ajouter("ouvrages-superposes", avecTout.superpositions.length - enOffice.superpositions.length);
+  enPlus.repris.ajouter("superpositions-non-evaluees", avecTout.nonEvaluees - enOffice.nonEvaluees);
   enPlus.repris.ajouter("couleurs", matieres(elements).size - matieres(office).size);
   return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes), aVerifier: {
     nombre: compris.length, volumes: compris.filter((e) => e.commandes.some((c) => c.toolId === "studio.subdivision.creer")).length, objets: compterObjets(reste),
