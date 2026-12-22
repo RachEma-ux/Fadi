@@ -596,9 +596,12 @@ try {
       code: jeu.attendus.communeIntersectee.code, methode: "Recette", versionMethode: "v1", titre: "Population", unite: "hab", valeur: 1, source: "Recette", position: centre }) };
     const refus = await appel("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 · valeur inventée", mode: "rectangle",
       carte: carteDe(false), traces, annotations: [invente] });
+    // Relecture E-27 de 832e9bcb (P3) : le 404 peut venir d'un autre motif que l'indicateur non déclaré ; aucun repère
+    // « mesuré » accepté ne l'accompagne sur ce jeu, le motif n'est donc pas distingué.
     assert.equal(refus.statut, 404, "valeur mesurée sans indicateur déclaré : refusée (404)");
-    return { relu: 1, refusValeurInventee: refus.statut, sourceDuServeur: option.preuve.source,
-      nonEvalue: ["statuts estimé, mesuré, calculé sur P.118 : aucune version du jeu ne déclare d'indicateur de repère"] };
+    return { relu: 1, refusValeurInventee: `${refus.statut}, refusé, motif non distingué`, sourceDuServeur: option.preuve.source,
+      nonEvalue: ["statuts estimé, mesuré, calculé sur P.118 : aucune version du jeu ne déclare d'indicateur de repère",
+        "refus de la valeur inventée : 404 sans motif distingué (aucun repère mesuré accepté pour comparer)"] };
   });
 
   // L09 : catalogue thématique sur la sélection P.118 (archive L09.0 de référence, empreinte contrôlée par la chaîne).

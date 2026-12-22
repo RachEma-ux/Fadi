@@ -9,8 +9,9 @@ import { Worker } from "node:worker_threads";
 import type { DemandeTriangulation, ReponseTriangulation } from "./triangulation.worker.js";
 
 /**
- * `delai` : le calcul a eu le délai entier sans finir ; `memoire` : arrêté à la limite de mémoire ; `indisponible` : le
- * calcul n'a pas pu commencer ou n'a pas eu le délai entier (file pleine, attente dans la file, travailleur absent).
+ * `delai` : le calcul, commencé sans attendre derrière un autre, n'a pas fini à l'échéance ; `memoire` : arrêté à la
+ * limite de mémoire ; `indisponible` : le calcul n'a pas pu commencer, ou a attendu derrière un autre calcul (file
+ * pleine, attente dans la file, travailleur absent).
  */
 export type IssueTriangulation = ReponseTriangulation | { readonly ok: false; readonly cause: "delai" | "memoire" | "indisponible" };
 
@@ -21,7 +22,11 @@ export type IssueTriangulation = ReponseTriangulation | { readonly ok: false; re
 export const DELAI_TRIANGULATION_MS = 3_000;
 const POSTES = 1, FILE_MAX = 50, REPOS_MS = 60_000, MEMOIRE_MO = 512;
 
-interface Tache { readonly demande: DemandeTriangulation; readonly delai: number; readonly echeance: number; readonly finir: (i: IssueTriangulation) => void }
+/** `attendue` : à son arrivée, un autre calcul occupait le poste ou la file n'était pas vide. */
+interface Tache {
+  readonly demande: DemandeTriangulation; readonly echeance: number; readonly attendue: boolean;
+  readonly finir: (i: IssueTriangulation) => void;
+}
 interface Poste { worker: Worker | null; libre: boolean; repos?: NodeJS.Timeout }
 const postes: Poste[] = Array.from({ length: POSTES }, () => ({ worker: null, libre: true }));
 const file: Tache[] = [];
@@ -53,11 +58,11 @@ async function jouer(poste: Poste, t: Tache): Promise<IssueTriangulation> {
     const lu = (r: ReponseTriangulation) => finir(r);
     const erreur = (e: NodeJS.ErrnoException) => finir({ ok: false, cause: e.code === "ERR_WORKER_OUT_OF_MEMORY" ? "memoire" : "indisponible" });
     const sortie = () => finir({ ok: false, cause: "indisponible" });
-    // Relecture E-27 de 662ed7c1 (P2) : « délai » seulement si le calcul a eu le délai entier ; commencé tard (après
-    // une attente dans la file), il est rendu « indisponible », sans rien dire du calque.
-    const debut = Date.now();
-    const minuterie = setTimeout(() => finir({ ok: false, cause: Date.now() - debut >= t.delai ? "delai" : "indisponible" }),
-      Math.max(0, t.echeance - debut));
+    // Relecture E-27 de 662ed7c1 puis de 832e9bcb (P2) : « délai » seulement si la tâche n'a attendu derrière aucun
+    // autre calcul ; sinon « indisponible », sans rien dire du calque. Un fait noté à l'arrivée, pas une comparaison de
+    // durées (qui se jouait à une milliseconde près).
+    const minuterie = setTimeout(() => finir({ ok: false, cause: t.attendue ? "indisponible" : "delai" }),
+      Math.max(0, t.echeance - Date.now()));
     worker.once("message", lu).once("error", erreur).once("exit", sortie);
     worker.postMessage(t.demande);
   });
@@ -96,6 +101,7 @@ export function triangulerIsole(demande: DemandeTriangulation, delai: number = D
   if (file.length >= FILE_MAX) return Promise.resolve({ ok: false, cause: "indisponible" });
   return new Promise((finir) => {
     const echeance = Date.now() + delai;
+    const attendue = file.length > 0 || !postes.some((p) => p.libre);
     // Une tâche dont l'échéance tombe dans la file est rendue à l'échéance, sans attendre son tour.
     const garde = setTimeout(() => {
       const i = file.findIndex((t) => t.finir === rendre);
@@ -104,7 +110,7 @@ export function triangulerIsole(demande: DemandeTriangulation, delai: number = D
     garde.unref();
     let rendu = false;
     function rendre(i: IssueTriangulation) { if (rendu) return; rendu = true; clearTimeout(garde); finir(i); }
-    file.push({ demande, delai, echeance, finir: rendre });
+    file.push({ demande, echeance, attendue, finir: rendre });
     avancer();
   });
 }
