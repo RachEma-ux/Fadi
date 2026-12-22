@@ -101,6 +101,8 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   const reseau = !offreSeule && methode !== "directe";
   const positionSite = site && lecture.etat === "prete" ? lecture.valeur.position : null;
   const departSiteIndisponible = !offreSeule && !reseau && !!site && !positionSite;
+  // Relecture (P2) : sur réseau, le nœud de départ est contrôlé par le serveur contre le site du contexte de l'étude.
+  const reseauSansSite = reseau && (!site || !positionSite);
 
   function effacer() { active.current?.abort(); definirAttente(false); definirResultat(null); }
 
@@ -111,7 +113,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
     const texte = (k: string) => String(f.get(k) ?? "").trim();
     const commun = { equipements: texte("equipements"), code: texte("code") };
     const corps = offreSeule ? { ...commun, methode: "offre" }
-      : reseau ? { ...commun, methode, reseau: texte("reseau"), depart: texte("depart"), mode: texte("mode") }
+      : reseau ? { ...commun, methode, reseau: texte("reseau"), depart: texte("depart"), mode: texte("mode"), site: { id: site!.id, revision: Number(site!.revision) } }
       : { ...commun, methode, lon: positionSite ? positionSite.longitude : Number(f.get("lon")), lat: positionSite ? positionSite.latitude : Number(f.get("lat")) };
     const requete = new AbortController();
     active.current = requete;
@@ -180,10 +182,11 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             )}
           </fieldset>
           {reseau && !reseaux.length && <p role="status">{M.aucunReseau}</p>}
-          {!offreSeule && !reseau && site && lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
-          {!offreSeule && !reseau && site && lecture.etat === "revision" && <p role="alert">{M.revisionModifiee}</p>}
-          {!offreSeule && !reseau && site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
-          {!offreSeule && !reseau && site && lecture.etat === "prete" && !positionSite && <p role="status">{M.positionNonEvaluee}</p>}
+          {!offreSeule && site && lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
+          {!offreSeule && site && lecture.etat === "revision" && <p role="alert">{M.revisionModifiee}</p>}
+          {!offreSeule && site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
+          {!offreSeule && site && lecture.etat === "prete" && !positionSite && <p role="status">{M.positionNonEvaluee}</p>}
+          {reseau && !site && <p role="status">{M.reseauSansSite}</p>}
           {!offreSeule && !reseau && positionSite && site && (
             <p>
               <strong>{M.departSite}</strong>{" "}
@@ -200,7 +203,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
               <label>{M.latitude}<input name="lat" required type="number" min="-90" max="90" step="any" /></label>
             </fieldset>
           )}
-          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible}>{offreSeule ? M.consulter : M.calculer}</button>
+          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible || reseauSansSite}>{offreSeule ? M.consulter : M.calculer}</button>
         </form>
       )}
       </SectionPliee>

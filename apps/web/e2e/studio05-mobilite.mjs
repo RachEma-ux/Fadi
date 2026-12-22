@@ -38,6 +38,7 @@ try {
       if (params.code === "refuse") return r.fulfill({ status: 403, json: { motif: "usage-refuse" } });
       if (params.methode === "offre") return r.fulfill({ json: { methode: "offre", versionMethode: 1, offre, sources } });
       if (params.methode === "directe") return r.fulfill({ json: { methode: "directe", versionMethode: 1, offre, sources, valeur: 155.4, unite: "m" } });
+      if (params.depart === "B") return r.fulfill({ json: { methode: params.methode, versionMethode: 1, offre, sources, mode: params.mode, motif: "depart-non-autorise" } });
       if (params.mode === "pmr") return r.fulfill({ json: { methode: params.methode, versionMethode: 1, offre, sources, mode: "pmr", motif: "sans-chemin" } });
       return r.fulfill({ json: { methode: params.methode, versionMethode: 1, offre, mode: params.mode, valeur: 750, unite: "s",
         sources: [...sources, { source: "Réseau piéton", producteur: "Producteur de recette", version: "v-reseau-2", periode: "2024", empreinte: "def456" }] } });
@@ -101,27 +102,15 @@ try {
     await trajet.getByText("abc123", { exact: true }).waitFor();
     await capture("mobilite-directe");
 
-    // Temps sur réseau : seul le réseau à durée publiée est proposé ; mode PMR explicite ; résultat obsolète retiré.
+    // Sur réseau sans site du contexte : départ non évalué, calcul impossible (le serveur contrôle le nœud contre le site).
     await trajet.getByLabel("Méthode de déplacement").selectOption("temps-reseau");
-    assert.equal(await trajet.locator("output").count(), 0);
-    assert.deepEqual(await trajet.getByLabel("Réseau orienté").locator("option").allTextContents(), ["Choisir un réseau", "Réseau piéton horaire · 2025"]);
-    await trajet.getByLabel("Réseau orienté").selectOption("reseau-temps");
-    await trajet.getByLabel("Nœud de départ du site").fill("A");
-    await trajet.getByLabel("Mode de déplacement").selectOption("pmr");
-    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
-    await trajet.getByText("Aucun chemin dans le réseau documenté pour ce mode.", { exact: true }).waitFor();
-    assert.deepEqual(params, { equipements: "equip", code: "001", methode: "temps-reseau", reseau: "reseau-temps", depart: "A", mode: "pmr" });
-    await trajet.getByLabel("Mode de déplacement").selectOption("marche");
-    assert.equal(await trajet.getByText("Aucun chemin dans le réseau documenté pour ce mode.").count(), 0);
-    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
-    await trajet.locator("output").filter({ hasText: /^12 min 30 s$/ }).waitFor();
-    await trajet.getByText("def456", { exact: true }).waitFor();
-    await capture("mobilite-reseau");
-
+    await trajet.getByText("Départ sur réseau : site du contexte de l’étude requis (nœud contrôlé par le serveur). Non évalué.", { exact: true }).waitFor();
+    assert.equal(await trajet.getByRole("button", { name: "Calculer le trajet" }).isDisabled(), true);
     // Distance sur réseau : la seconde page du catalogue est lue.
     await trajet.getByLabel("Méthode de déplacement").selectOption("distance-reseau");
     assert.deepEqual(await trajet.getByLabel("Réseau orienté").locator("option").allTextContents(),
       ["Choisir un réseau", "Réseau piéton horaire · 2025", "Réseau piéton · 2025"]);
+    await trajet.getByLabel("Méthode de déplacement").selectOption("directe");
 
     // Site retenu dans le contexte de l'étude : départ de la distance directe lu sur le site, révision exacte.
     await ouvrir(/Parcelles et repères/);
@@ -138,6 +127,30 @@ try {
     await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();
     assert.deepEqual(params, { equipements: "equip", code: "001", methode: "directe", lon: 6.6323, lat: 46.5197 });
     await capture("mobilite-site");
+
+    // Temps sur réseau : seul le réseau à durée publiée est proposé ; mode PMR explicite ; résultat obsolète retiré.
+    await trajet.getByLabel("Méthode de déplacement").selectOption("temps-reseau");
+    assert.equal(await trajet.locator("output").count(), 0);
+    assert.deepEqual(await trajet.getByLabel("Réseau orienté").locator("option").allTextContents(), ["Choisir un réseau", "Réseau piéton horaire · 2025"]);
+    await trajet.getByLabel("Réseau orienté").selectOption("reseau-temps");
+    await trajet.getByLabel("Nœud de départ du site").fill("A");
+    await trajet.getByLabel("Mode de déplacement").selectOption("pmr");
+    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
+    await trajet.getByText("Aucun chemin dans le réseau documenté pour ce mode.", { exact: true }).waitFor();
+    assert.deepEqual(params, { equipements: "equip", code: "001", methode: "temps-reseau", reseau: "reseau-temps", depart: "A", mode: "pmr", site: { id: "site-mobilite", revision: 3 } });
+    await trajet.getByLabel("Mode de déplacement").selectOption("marche");
+    assert.equal(await trajet.getByText("Aucun chemin dans le réseau documenté pour ce mode.").count(), 0);
+    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
+    await trajet.locator("output").filter({ hasText: /^12 min 30 s$/ }).waitFor();
+    await trajet.getByText("def456", { exact: true }).waitFor();
+    await capture("mobilite-reseau");
+    // Nœud de départ refusé par le serveur : motif affiché, aucune valeur.
+    await trajet.getByLabel("Nœud de départ du site").fill("B");
+    await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
+    await trajet.getByText("Le nœud de départ n’est pas le nœud du réseau le plus proche du site.", { exact: true }).waitFor();
+    assert.equal(await trajet.locator("output").count(), 0);
+    await trajet.getByLabel("Méthode de déplacement").selectOption("directe");
+
 
     // Famille 08 : offre documentée, champ absent « Non documenté », capacité non évaluée ; droit de calcul refusé.
     await ouvrir(/Équipements et services/);

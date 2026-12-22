@@ -2,7 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, requete } from "../../lib/geodata/acces.js";
-import { calculerTrajet, champsEquipement, champsReseau, limiteArcs } from "../../lib/geodata/mobilite.js";
+import { calculerTrajet, champsEquipement, champsReseau, limiteArcs, SQL_ARCS, SQL_EQUIPEMENT, SQL_NOEUD_DEPART } from "../../lib/geodata/trajets-acces.js";
+import { lireSite } from "../../lib/sites/depot.js";
 import { coucheConsultable } from "./consultation.js";
 
 export const mobiliteRouter = Router();
@@ -11,7 +12,8 @@ const commun = { equipements: id, code: id };
 const entree = z.discriminatedUnion("methode", [
   z.object({ ...commun, methode: z.literal("offre") }),
   z.object({ ...commun, methode: z.literal("directe"), lon: z.number().min(-180).max(180), lat: z.number().min(-90).max(90) }),
-  z.object({ ...commun, methode: z.enum(["distance-reseau", "temps-reseau"]), reseau: id, depart: id, mode: z.enum(["marche", "velo", "voiture", "pmr"]) }),
+  z.object({ ...commun, methode: z.enum(["distance-reseau", "temps-reseau"]), reseau: id, depart: id, mode: z.enum(["marche", "velo", "voiture", "pmr"]),
+    site: z.object({ id, revision: z.number().int().positive() }) }),
 ]);
 function qualifiee(c: Record<string, unknown>, champs: readonly string[], type: string) {
   const exposes = c.proprietes_exposees;
@@ -32,9 +34,7 @@ mobiliteRouter.post("/studio05/mobilite", async (req, res) => {
   const calculPermis = (c: Record<string, unknown>) => verifierUsage(lireDroits(c.droits), "calcul").ok;
   if (!calculPermis(equip)) { res.status(403).json({ motif: "usage-refuse" }); return; }
   if (!qualifiee(equip, champsEquipement, "point")) { res.json({ motif: "source-inadaptee" }); return; }
-  const [e] = await requete(`SELECT nom, proprietes, CASE WHEN $3::float8 IS NOT NULL THEN
-    ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint($3,$4),4326)::geography) END AS distance
-    FROM geodata_objets WHERE couche_id=$1 AND code=$2 AND GeometryType(geom)='POINT' AND NOT ST_IsEmpty(geom)`,
+  const [e] = await requete(SQL_EQUIPEMENT,
     [p.equipements, p.code, p.methode === "directe" ? p.lon : null, p.methode === "directe" ? p.lat : null]);
   if (!e) return introuvable(res);
   const props = e.proprietes as Record<string, unknown>;
@@ -55,9 +55,17 @@ mobiliteRouter.post("/studio05/mobilite", async (req, res) => {
   if (!qualifiee(reseau, requis, "ligne")) { res.json({ ...base, motif: "source-inadaptee" }); return; }
   const arrivee = expose("noeud_acces");
   if (typeof arrivee !== "string" || expose("couche_reseau") !== p.reseau) { res.json({ ...base, motif: "acces-non-reference" }); return; }
-  const arcs = await requete(`SELECT proprietes->>'noeud_depart' AS noeud_depart, proprietes->>'noeud_arrivee' AS noeud_arrivee,
-     proprietes->>'mode' AS mode, CASE WHEN GeometryType(geom)='LINESTRING' AND NOT ST_IsEmpty(geom) THEN proprietes->'duree_s' END AS duree_s,
-     CASE WHEN GeometryType(geom)='LINESTRING' THEN ST_Length(geom::geography) END AS metres
-     FROM geodata_objets WHERE couche_id=$1 AND proprietes->>'mode'=$2 LIMIT $3`, [p.reseau, p.mode, limiteArcs + 1]);
+  // Relecture (P2) : le nœud de départ n'est pas libre. Il doit être un nœud du réseau pour ce mode, et le nœud de ce
+  // réseau le plus proche de la position du site du contexte de l'étude (site lisible par le compte, révision exacte).
+  const site = await lireSite(req.user!.id, p.site.id);
+  if (!site) return introuvable(res);
+  if (site.revision !== p.site.revision) { res.json({ ...base, motif: "revision-site" }); return; }
+  if (!site.position) { res.json({ ...base, motif: "position-site-non-evaluee" }); return; }
+  const noeuds = await requete(SQL_NOEUD_DEPART,
+    [p.reseau, p.mode, site.position.longitude, site.position.latitude, p.depart]);
+  const proche = noeuds[0];
+  if (!proche || !proche.depart_present) { res.json({ ...base, mode: p.mode, motif: "depart-hors-reseau" }); return; }
+  if (proche.noeud !== p.depart) { res.json({ ...base, mode: p.mode, motif: "depart-non-autorise" }); return; }
+  const arcs = await requete(SQL_ARCS, [p.reseau, p.mode, limiteArcs + 1]);
   res.json({ ...base, mode: p.mode, ...calculerTrajet(arcs, p.depart, arrivee, p.mode, p.methode) });
 });
