@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
+import { imageDessinee, lireImagePng } from "./lib-image-png.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -168,6 +169,8 @@ async function axe(nom, selecteur, p = page) {
   note("stl", "Exporter la Planche en STL : solid ASCII, 2 facets par face libre", /\.stl$/.test(stl.suggestedFilename()) && /^solid /.test(stlTexte) && (stlTexte.match(/facet normal/g) ?? []).length === 2 * nbFaces, `${stl.suggestedFilename()} ; ${(stlTexte.match(/facet normal/g) ?? []).length} facets`);
   const [png] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), menu("telecharger-png")]);
   note("png", "Télécharger la vue : un fichier .png", /\.png$/.test(png.suggestedFilename()), png.suggestedFilename());
+  const pixels = await lireImagePng(page, await (await import("node:fs/promises")).readFile(await png.path()));
+  note("png", "L'image téléchargée montre le dessin (jamais une image transparente)", imageDessinee(pixels), JSON.stringify(pixels));
   // Supprimer la variante (ouverte d'abord).
   const idV = variante.id;
   await page.locator("[data-planche-menu-ouvrir]").click(); await page.locator(`[data-planche-ouvrir="${idV}"]`).click();

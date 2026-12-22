@@ -323,7 +323,9 @@ export class VuePlanche {
 
   /** Image PNG de la vue (menu principal, lot 7) : rendu puis lecture immédiate du tampon. */
   capture(): Promise<Blob | null> {
-    this.rendre();
+    // Rendu synchrone : différé à l'image suivante, il laissait lire un tampon WebGL déjà vidé (image transparente).
+    this.camera.updateMatrixWorld();
+    this.moteur.render(this.scene, this.camera);
     return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
   }
 

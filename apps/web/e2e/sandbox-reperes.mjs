@@ -16,6 +16,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { imageDessinee, lireImagePng } from "./lib-image-png.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -168,6 +169,8 @@ try {
   await page.check("[data-reperes-triade-export]");
   const avec = await png();
   check("PNG : triade exclue par défaut (deux exports identiques), incluse sur option (image différente)", Buffer.compare(sans1, sans2) === 0 && Buffer.compare(sans1, avec) !== 0, `${sans1.length} / ${sans2.length} / ${avec.length}`);
+  const [pixelsSans, pixelsAvec] = [await lireImagePng(page, sans1), await lireImagePng(page, avec)];
+  check("PNG : l'image exportée montre le dessin, sans la triade comme avec elle (jamais une image transparente)", imageDessinee(pixelsSans) && imageDessinee(pixelsAvec), JSON.stringify({ sans: pixelsSans, avec: pixelsAvec }));
   await page.uncheck("[data-reperes-triade-export]");
   await page.selectOption("[data-reperes-triade-represente]", "modele");
   check("triade : représente le repère du modèle sur option", (await triade.getAttribute("data-represente")) === "modele");
