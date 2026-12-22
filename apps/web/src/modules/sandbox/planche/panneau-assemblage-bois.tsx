@@ -131,7 +131,7 @@ export function PanneauAssemblageBois({ saisie, onSaisie, lecture, modele, erreu
       </div>
       <footer>
         <button type="button" className="planche-assemblage-confirmer" disabled={!pret} onClick={onConfirmer} data-assemblage-confirmer>{t("planche.assemblageBois.confirmer")}</button>
-        <p className="inspecteur-aide" role="status">{t(moteur === "chargement" ? "planche.solides.chargement" : !A || !B ? "planche.assemblageBois.aide.pieces" : refus ? "planche.assemblageBois.aide.refus" : k?.ok ? "planche.assemblageBois.aide.pret" : "planche.assemblageBois.aide.cotes")}</p>
+        <p className="inspecteur-aide" role="status">{t(moteur === "chargement" ? "planche.solides.chargement" : refus ? "planche.assemblageBois.aide.refus" : !A || !B ? "planche.assemblageBois.aide.pieces" : k?.ok ? "planche.assemblageBois.aide.pret" : "planche.assemblageBois.aide.cotes")}</p>
       </footer>
     </aside>
   );

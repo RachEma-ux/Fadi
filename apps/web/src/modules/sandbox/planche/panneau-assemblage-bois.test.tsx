@@ -46,6 +46,13 @@ describe("Assemblage bois, écran (F08.10)", () => {
     for (const f of ["assemblage-bois.css", "schema-assemblage-bois.tsx"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|:\s*(white|black)\b/i);
   });
 
+  it("refus avant le choix des deux pièces : le pied renvoie à Contrôles, où il est écrit", () => {
+    const html = renderToStaticMarkup(<PanneauAssemblageBois saisie={saisieAssemblageVide()} onSaisie={rien} lecture={{ chemin: [], calcul: null } as unknown as Parameters<typeof PanneauAssemblageBois>[0]["lecture"]}
+      modele={modeleVide()} erreur="Les deux pièces doivent être dans le même groupe." moteur="pret" fige={false} onInverser={rien} onConfirmer={rien} onFermer={rien} />);
+    expect(html).toMatch(/data-assemblage-controles[^>]*>Les deux pièces doivent être dans le même groupe\./);
+    expect(html.slice(html.indexOf("<footer"))).toContain("Lisez Contrôles");
+  });
+
   it("refus par une cote : la mesure est dans le message", () => {
     expect(texteRefusAssemblage({ ok: false, motif: "mince", mesure: 0.00005 })).toBe("Il ne resterait que 0,05 mm de bois à côté de l'usinage : gardez-en plus de 0,1 mm.");
   });

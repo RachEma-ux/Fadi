@@ -102,8 +102,7 @@ export const MACHINE_ASSEMBLAGE_BOIS: MachineOutil<EtatAssemblageBois> = {
     const l = lectureAssemblageBois(e, ctx.modele, ctx.parametresAssemblageBois);
     const M = l.chemin.length ? matriceChemin(ctx.modele, l.chemin) ?? IDENTITE : IDENTITE;
     const k = l.calcul;
-    // Une cote pas encore saisie n'est pas une erreur ; un refus du calcul se lit tout de suite.
-    const erreur = e.erreur ?? (k && !k.ok && k.motif !== "valeurs" ? texteRefusAssemblage(k) : null);
-    return vue(CONSIGNES_ASSEMBLAGE_BOIS[!l.a ? 0 : !l.b ? 1 : 2], null, null, k?.ok ? { faces: [], lignes: [...k.a, ...k.b].flatMap((u) => aretes(u, M)) } : APERCU_VIDE, ctx, erreur);
+    // Un refus se lit dans « Contrôles » : la barre du bas garde la consigne, sur une ligne, que la fenêtre ne recouvre pas.
+    return vue(CONSIGNES_ASSEMBLAGE_BOIS[!l.a ? 0 : !l.b ? 1 : 2], null, null, k?.ok ? { faces: [], lignes: [...k.a, ...k.b].flatMap((u) => aretes(u, M)) } : APERCU_VIDE, ctx, null);
   },
 };

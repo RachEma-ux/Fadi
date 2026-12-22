@@ -22,8 +22,8 @@ mkdirSync(OUT, { recursive: true });
 const modele = JSON.parse(readFileSync(new URL("./donnees/planche-assemblages-bois.json", import.meta.url), "utf8"));
 const graine = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: "2026-12-22T00:00:00.000Z", modele });
 const TEXTES = {
-  fr: { titre: "Assemblage bois", mince: "Il ne resterait que 0,05 mm de bois à côté de l'usinage", jeu: "0,2 mm par face", resistance: "Non évalué", cotes: "12 × 48 × 40 mm", debit: "640 mm au lieu de 600 mm", retire: /Assemblage A1 retiré/ },
-  en: { titre: "Wood joint", mince: "Only 0.05 mm of wood would remain beside the machining", jeu: "0.2 mm per face", resistance: "Not evaluated", cotes: "12 × 48 × 40 mm", debit: "640 mm instead of 600 mm", retire: /Joint A1 removed/ },
+  fr: { titre: "Assemblage bois", consigne: "Saisissez les cotes", mince: "Il ne resterait que 0,05 mm de bois à côté de l'usinage", jeu: "0,2 mm par face", resistance: "Non évalué", cotes: "12 × 48 × 40 mm", debit: "640 mm au lieu de 600 mm", retire: /Assemblage A1 retiré/ },
+  en: { titre: "Wood joint", consigne: "Enter the dimensions", mince: "Only 0.05 mm of wood would remain beside the machining", jeu: "0.2 mm per face", resistance: "Not evaluated", cotes: "12 × 48 × 40 mm", debit: "640 mm instead of 600 mm", retire: /Joint A1 removed/ },
 };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
@@ -139,6 +139,13 @@ async function parcours(langue, largeur) {
     await page.waitForFunction((x) => document.querySelector("[data-assemblage-controles]")?.textContent.includes(x), T.mince);
     assert.ok(await confirmer.isDisabled(), `${nom} : Confirmer inactif`);
     await panneau.locator('[data-section-pliable="controles"] > summary').scrollIntoViewIfNeeded();
+    // Le refus se lit dans Contrôles ; la barre du bas garde la consigne, que la fenêtre ne recouvre pas.
+    const bas = await page.evaluate(() => {
+      const c = document.querySelector(".planche-bas .planche-consigne"), b = c.getBoundingClientRect();
+      return { texte: document.querySelector(".planche-bas").innerText, haut: b.top, hauteur: b.height, fenetre: document.querySelector("[data-planche-assemblage-bois]").getBoundingClientRect().bottom };
+    });
+    assert.ok(bas.hauteur > 0 && !bas.texte.includes(T.mince) && bas.texte.includes(T.consigne), `${nom} : consigne attendue en bas : ${JSON.stringify(bas)}`);
+    assert.ok(bas.fenetre <= bas.haut + 0.5, `${nom} : la fenêtre recouvre la consigne : ${JSON.stringify(bas)}`);
     await capture("2-refus-mesure");
     await remplir({ largeur: "48" });
     await page.waitForFunction(() => !document.querySelector("[data-assemblage-confirmer]").disabled);
