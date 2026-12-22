@@ -130,7 +130,9 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
       <section aria-labelledby="nav-site">
         <h3 id="nav-site">Site</h3>
         <p className="nav-site" id="atelier-site-info">
-          {etat.site.parcelle
+          {etat.site.parcelle?.crs === "repère local"
+            ? `Position non montrée par le propriétaire.${etat.site.parcelle.aire ? ` Parcelle ${etat.site.parcelle.aire.value.toFixed(2).replace(".", ",")} m².` : ""}`
+            : etat.site.parcelle
             ? `${etat.site.parcelle.crs}${etat.site.parcelle.aire ? ` · parcelle ${etat.site.parcelle.aire.value.toFixed(2).replace(".", ",")} m²` : ""} · origine locale ${etat.site.parcelle.origineLocale.x.toFixed(2).replace(".", ",")} ; ${etat.site.parcelle.origineLocale.y.toFixed(2).replace(".", ",")}`
             : "Aucune parcelle transmise : repère local libre (étape 01 pour la rattacher au cadastre)."}
         </p>

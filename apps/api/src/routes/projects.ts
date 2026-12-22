@@ -11,6 +11,8 @@ import { ensureOwnerParticipation } from "../lib/project-access-db.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS, exampleBaseDocuments } from "../data/parcours.js";
 import { activeLock, projectOr404 } from "../lib/owned-project.js";
 import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
+import { FORMES } from "../lib/position-formes.js";
+import { positionReservee, sansPosition } from "../lib/position-projet.js";
 import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { StudioArchiveError } from "../lib/studio-archive.js";
 import { seesTeam } from "../lib/audience.js";
@@ -56,6 +58,8 @@ export const projectsRouter = Router();
 projectsRouter.use(requireAuth);
 // Accès support (D-2) : lecture seule, sans export, chaque lecture journalisée — avant tout sous-routeur.
 projectsRouter.use(supportReadOnlyGuard);
+// Position du terrain : retirée des réponses servies à un compte sans droit d'export, sur toutes les routes du projet.
+projectsRouter.use("/:projectId", positionReservee);
 // L'historique de la plateforme doit précéder la route dynamique /:projectId.
 projectsRouter.use(historyRouter);
 
@@ -84,6 +88,9 @@ async function baseDocumentsOf(project: { id: string; sourceExampleId: string | 
   return files.length ? { caption: base.caption, files } : null;
 }
 
+/** Projet sans la position de son terrain, pour un compte qui n'a pas le droit d'export. */
+const sansProjet = (p: typeof projects.$inferSelect) => sansPosition(p, [], FORMES["projects.ts"]) as typeof p & { positionMasquee: true };
+
 /** Vos projets, puis ceux qui vous sont partagés (avec votre rôle et l'adresse du propriétaire). */
 projectsRouter.get("/", async (req, res) => {
   const owned = await db
@@ -93,7 +100,7 @@ projectsRouter.get("/", async (req, res) => {
     .orderBy(asc(projects.createdAt));
   const shared = await db
     // Phase 2 (Issue #262) : la seule source de l'accès (participation active portant un rôle de projet).
-    .select({ project: projects, role: projectEffectiveAccess.role, ownerEmail: users.email })
+    .select({ project: projects, role: projectEffectiveAccess.role, canExport: projectEffectiveAccess.canExport, ownerEmail: users.email })
     .from(projectEffectiveAccess)
     .innerJoin(projects, eq(projects.id, projectEffectiveAccess.projectId))
     .innerJoin(users, eq(users.id, projects.ownerId))
@@ -111,8 +118,8 @@ projectsRouter.get("/", async (req, res) => {
   const seen = new Set([...owned.map((p) => p.id), ...shared.map((r) => r.project.id)]);
   res.json([
     ...owned.map((p) => ({ ...p, editingLock: activeLock(p), role: "proprietaire" as const, ownerEmail: req.user!.email })),
-    ...shared.map((r) => ({ ...r.project, editingLock: activeLock(r.project), role: r.role, ownerEmail: r.ownerEmail })),
-    ...support.filter((r) => !seen.has(r.project.id)).map((r) => ({ ...r.project, editingLock: activeLock(r.project), role: "support" as const, ownerEmail: r.ownerEmail, supportExpiresAt: r.supportExpiresAt.toISOString() })),
+    ...shared.map((r) => ({ ...(r.role === "editeur" || r.canExport ? r.project : sansProjet(r.project)), editingLock: activeLock(r.project), role: r.role, ownerEmail: r.ownerEmail })),
+    ...support.filter((r) => !seen.has(r.project.id)).map((r) => ({ ...sansProjet(r.project), editingLock: activeLock(r.project), role: "support" as const, ownerEmail: r.ownerEmail, supportExpiresAt: r.supportExpiresAt.toISOString() })),
   ]);
 });
 
