@@ -5392,6 +5392,12 @@
   font-size: 0.8rem;
   color: rgba(27, 77, 66, 0.75);
 }
+/* Écran étroit : le raccourci couperait le titre en trois lignes ; il reste dans les menus. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-panneau-raccourci {
+    display: none;
+  }
+}
 /* Cas 4, étape 6 : feuilles (liste, aperçu de la feuille, champs, fenêtre de vue). */
 @media (min-width: 64rem) {
   .sandbox-planche .planche-panneau[data-planche-panneau="feuilles"] {
@@ -8916,6 +8922,24 @@
   font-family: ui-monospace, monospace;
   font-size: 0.75rem;
   color: var(--atelier-doux);
+}
+/* Téléphone : la plage à côté de la vignette, le texte dessous sur toute la largeur du panneau. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-plan-de-vol-liste button {
+    grid-template-columns: auto auto 1fr;
+    gap: 4px 10px;
+  }
+  .sandbox-planche .planche-plan-de-vol-texte {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .sandbox-planche .planche-plan-de-vol-plage {
+    text-align: right;
+  }
+  .sandbox-planche .planche-plan-de-vol-entree {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 .sandbox-planche .planche-plan-de-vol-avertissement {
   color: var(--danger, #a12626);
