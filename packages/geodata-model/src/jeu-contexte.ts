@@ -160,8 +160,14 @@ export const schemaCoucheJeu = z.strictObject({
   coucheId: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
   versionId: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
   plafond,
-  /** Classes retenues (filtre par classe, par exemple de voirie) ; `null` = toutes. */
-  filtre: z.array(z.string().trim().min(1).max(64)).min(1).max(20).nullable().default(null),
+  /**
+   * Filtre par classe : seuls les objets dont la propriété exposée `propriete` vaut l'une des `valeurs` (par exemple
+   * `highway` : `primary`, `secondary`) ; `null` = tous. Le serveur refuse une propriété que la couche n'expose pas.
+   */
+  filtre: z.strictObject({
+    propriete: z.string().trim().min(1).max(64),
+    valeurs: z.array(z.string().trim().min(1).max(64)).min(1).max(20),
+  }).nullable().default(null),
 });
 export const schemaJeuContexte = z.strictObject({
   nom,
