@@ -10627,6 +10627,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const diagnosticC24 = useMemo(() => contourC24?.planche === indexPlanches.courante
     ? diagnostiquerContoursC24(hist.present.modele,contourC24.plan) : null,
     [hist.present.modele, indexPlanches.courante, contourC24]);
+  // Point le plus bas d'un local gardé dans la vue après la fermeture du panneau (téléphone) : retiré au geste suivant.
+  const garderMarqueHauteurRef = useRef(false);
+  const modeleMarqueRef = useRef(hist.present.modele);
+  useEffect(() => {
+    const change = modeleMarqueRef.current !== hist.present.modele;
+    modeleMarqueRef.current = hist.present.modele;
+    if (!garderMarqueHauteurRef.current || (panneau === null && !change)) return;
+    garderMarqueHauteurRef.current = false;
+    if (panneau !== "locaux") vueRef.current?.poserMarqueHauteur(null);
+  }, [panneau, hist.present.modele]);
   const planDiagnosticActif = panneau === "info-entite" && diagnosticC24?.planId === planChoisi();
   useEffect(() => {
     const vue = vueRef.current;
@@ -20657,7 +20667,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <ProgrammeC3 key={indexPlanches.courante} commande={programmeC3} ouvrir={setProgrammeC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t(programmeC3 === "hauteurs-libres" ? "planche.locaux.hauteurs-libres" : "planche.locaux.fiche-programme");
                 if (!readOnly) operer(message, () => ({ modele, message }));
-              }} />
+              }}
+                exporter={(csv, nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)}
+                montrer={(marque, cadrer) => {
+                  if (!marque && garderMarqueHauteurRef.current) return;
+                  vueRef.current?.poserMarqueHauteur(marque);
+                  if (!marque || !cadrer) return;
+                  // Au téléphone le panneau couvre la vue : il se ferme, la marque reste jusqu'au prochain panneau ou changement.
+                  if (window.innerWidth < 600) {
+                    garderMarqueHauteurRef.current = true;
+                    setPanneau(null);
+                  }
+                  const { x, y, z } = marque.point;
+                  const r = 1.5;
+                  vueRef.current?.cadrer({ min: { x: x - r, y: y - r, z: z - r }, max: { x: x + r, y: y + r, z: z + r } }, margesVue(racineRef.current));
+                  setMessage(marque.titre);
+                  rafraichir();
+                }} />
             )}
             {panneau === "locaux" && surfacesC3 !== null && (
               <SurfacesC3 key={indexPlanches.courante} plancheId={indexPlanches.courante} onglet={surfacesC3} ouvrir={setSurfacesC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {

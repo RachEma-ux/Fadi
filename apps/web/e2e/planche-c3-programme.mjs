@@ -5,12 +5,18 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+
+const OUT = process.env.OUT ?? "/tmp/planche-c3-programme";
+mkdirSync(OUT, { recursive: true });
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
   stdin: { resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), loader: "tsx", contents: `
     import { createRoot } from "react-dom/client";
     import SandboxPlanche from "./modules/sandbox/SandboxPlanche";
+    import "./style.css";
     import "./modules/sandbox/sandbox.css";
     import { LANGUE } from "./lib/i18n";
     import { Traducteur } from "./lib/i18n/traduire";
@@ -18,8 +24,43 @@ const { outputFiles } = await build({
     import en from "./lib/i18n/en.json";
     if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
     import { useState } from "react";
-    import { ajouterRectangle, creerLocal, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+    import { ajouterFaceContour, ajouterNiveau, ajouterRectangle, boiteOccurrence, creerLocal, deplacer, grouper, modeleVide,
+      modifierDefinition, modifierFauxPlafond, modifierSolFini, pousserTirer, rattacherOccurrencesNiveau, v3 } from "@parcours/sandbox-planche-model";
     import { ProgrammeC3 } from "./modules/sandbox/planche/planche-c3-programme";
+    // Cinq locaux d'essai : poutre, gaine, table sans classe, rampant et local sans rien au-dessus.
+    window.maisonHauteurs = () => {
+      const ok = r => { if (!r.ok) throw new Error(JSON.stringify(r)); return r; };
+      const rdc = ok(ajouterNiveau(modeleVide(), { nom:"RDC", altitude:0, hauteur:2.85 }));
+      const r1 = ok(ajouterNiveau(rdc.modele, { nom:"R+1", altitude:2.85, hauteur:2.85 }));
+      let m = ok(modifierSolFini(r1.modele, rdc.id, 0)).modele;
+      const neuves = (a,b) => Object.keys(b.racine.faces).filter(f => !a.racine.faces[f]);
+      const grouperNeuves = (avant, apres, nom, classe) => {
+        const g = grouper(apres, neuves(avant,apres));
+        m = modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence].definition, { nom, ...(classe ? { classeIfc:{ classe } } : {}) }).modele;
+        return g.occurrence;
+      };
+      const boite = (nom, x, y, z, l, p, h, classe) => {
+        const r = ajouterRectangle(m, v3(x,y,50), v3(l,0,0), v3(0,p,0)).modele;
+        const id = grouperNeuves(m, pousserTirer(r, neuves(m,r)[0], h).modele, nom, classe);
+        m = deplacer(m, [id], v3(0,0,z-boiteOccurrence(m,id).min.z)).modele;
+        return id;
+      };
+      for (const [numero,nom,x,l] of [["101","Séjour",0,5],["102","Cuisine",5.2,3],["103","Bureau",8.4,3],["104","Chambre",11.6,4],["105","Local technique",15.8,2]]) {
+        const r = ajouterRectangle(m, v3(x,0,0), v3(l,0,0), v3(0,4,0)).modele;
+        const c = ok(creerLocal(r, neuves(m,r)[0], { numero, nom }));
+        m = ok(modifierFauxPlafond(c.modele, c.id, 0)).modele;
+      }
+      const dalle = boite("Dalle R+1", -0.2, -0.2, 2.6, 11.7, 4.4, 0.25, "IfcSlab");
+      m = rattacherOccurrencesNiveau(m, [dalle], r1.id).modele;
+      boite("Poutre P1", 0, 3.2, 2.3, 5, 0.3, 0.3, "IfcBeam");
+      boite("Gaine VMC", 5.2, 1, 2.12, 3, 0.4, 0.3, "IfcDuctSegment");
+      const plateau = boite("Plateau", 9, 1, 0.72, 1.6, 0.8, 0.03);
+      const pied = boite("Pied", 9.7, 1.3, 0, 0.2, 0.2, 0.72);
+      const table = grouper(m, [plateau, pied]);
+      m = modifierDefinition(table.modele, table.modele.racine.occurrences[table.occurrence].definition, { nom:"Table" }).modele;
+      grouperNeuves(m, ajouterFaceContour(m, [v3(11.6,0,1.4),v3(15.6,0,3),v3(15.6,4,3),v3(11.6,4,1.4)], v3(-1.6,0,4)).modele, "Toit", "IfcRoof");
+      return JSON.stringify(m);
+    };
     function Essai() {
       const [m,set] = useState(()=>{
         const sol = ajouterRectangle(modeleVide(), v3(0,0,0), v3(5,0,0), v3(0,4,0)).modele;
@@ -37,8 +78,8 @@ const { outputFiles } = await build({
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] });
 try {
-  for (const [width, langue] of [[1280,"fr"], [390,"en"]]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+  for (const [width, langue] of [[1280,"fr"], [390,"en"], ...(process.env.QUATRE_VUES ? [[1280,"en"], [390,"fr"]] : [])]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2 });
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
     await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
@@ -53,18 +94,85 @@ try {
     await page.goto("http://localhost/");
     await page.waitForFunction(()=>!!window.fadiPlanche);
     const panneau = page.locator(".c3-programme");
+    const deplier = nom=>panneau.locator(`[data-section-pliable='${nom}']:not([open]) > summary`).click();
     for (const [lettre,index] of [["W",0],["B",1]]) {
       await page.locator("[data-planche-vue]").focus();
       for (const touche of ["Control+Shift+Space","Shift+B","Shift+"+lettre]) await page.keyboard.press(touche);
       await panneau.waitFor();
       assert.equal(await panneau.locator("nav button").nth(index).getAttribute("aria-pressed"),"true");
-      assert.ok(await panneau.locator("section button").first().isDisabled());
+      assert.ok(await panneau.locator("[data-c3-enregistrer]").isDisabled());
     }
+    // La vraie Planche, avec un dessin importé : hauteur la plus basse, obstacle, lieu dans la vue, relevé CSV.
+    const enregistreA = new Date().toISOString();
+    const modele = JSON.stringify({ format:"sandbox-planche-brouillon/1", enregistreA, modele:JSON.parse(await page.evaluate(()=>window.maisonHauteurs())) });
+    await page.locator("[data-planche-vue]").focus();
+    await page.keyboard.press("Alt+F1");
+    const [choix] = await Promise.all([page.waitForEvent("filechooser"),page.locator("[data-planche-natif-importer]").click()]);
+    await choix.setFiles({ name:"hauteurs.planche", mimeType:"application/json", buffer:Buffer.from(JSON.stringify({ format:"fadi-planche/1", nom:"Hauteurs",
+      exporteLe:enregistreA, empreinte:createHash("sha256").update(modele).digest("hex"), modele })) });
+    await page.waitForFunction(()=>Object.keys(window.fadiPlanche.modele().annotations?.locaux ?? {}).length===5);
+    await page.locator("[data-planche-panneau='natif-image'] .canevas-fermer").first().evaluate(b=>b.click());
+    await page.locator("[data-planche-vue]").focus();
+    for (const touche of ["Control+Shift+Space","Shift+B","Shift+W"]) await page.keyboard.press(touche);
+    const ligne = n=>panneau.locator(`[data-c3-hauteur-local='${n}']`);
+    // Les deux sections sont pliées au départ, avec leur résumé.
+    const resume = nom=>panneau.locator(`[data-section-pliable='${nom}'] > summary`);
+    await resume("hauteurs-releve").waitFor();
+    assert.equal(await panneau.locator("[data-section-pliable][open]").count(),0);
+    assert.match(await resume("hauteurs-releve").innerText(),langue==="fr"?/5 locaux, le plus bas 1[,.]40 m, 2 non évalués/:/5 rooms, lowest 1[,.]40 m, 2 not evaluated/);
+    assert.match(await resume("hauteurs-controle").innerText(),langue==="fr"?/aucun critère saisi/:/no criterion entered/);
+    assert.ok(await resume("hauteurs-releve").locator(".planche-section-resume").evaluate(e=>e.scrollWidth<=e.clientWidth),"résumé coupé");
+    await page.screenshot({ path:`${OUT}/plie-${width}-${langue}.png` });
+    await deplier("hauteurs-releve");
+    await deplier("hauteurs-controle");
+    await ligne("105").waitFor();
+    const lu = async n=>(await ligne(n).innerText()).replace(/\s+/g," ");
+    assert.match(await lu("101"),langue==="fr"?/2[,.]30 m Poutre P1/:/2[,.]30 m beam · Poutre P1/);
+    assert.match(await lu("102"),langue==="fr"?/2[,.]12 m Gaine VMC/:/2[,.]12 m duct · Gaine VMC/);
+    assert.match(await lu("103"),langue==="fr"?/Non évalué : objet posé au sol sans classe · Table/:/Not evaluated: unclassified object standing on the floor · Table/);
+    assert.match(await lu("104"),langue==="fr"?/1[,.]40 m rampant · Toit/:/1[,.]40 m sloping roof · Toit/);
+    assert.match(await lu("105"),langue==="fr"?/Non évalué : aucune dalle rattachée/:/Not evaluated: no slab attached/);
+    await ligne("102").locator("button").click();
+    await panneau.locator("section select").nth(2).selectOption("minimum");
+    await panneau.locator("section input").nth(0).fill("2,2");
+    await panneau.locator("section input").nth(1).fill("Texte d’essai, art. 4");
+    await panneau.locator("[data-c3-enregistrer]").click();
+    await panneau.locator("[data-c3-marge]").waitFor();
+    assert.match(await panneau.locator("[data-c3-marge]").innerText(),langue==="fr"?/Marge −0[,.]08 m · 1[,.]20 m² sous 2[,.]20 m/:/Margin −0[,.]08 m · 1[,.]20 m² under 2[,.]20 m/);
+    const capture = async nom=>{
+      await panneau.locator("[data-c3-hauteurs]").evaluate(e=>e.scrollIntoView({block:"start"}));
+      await page.screenshot({ path:`${OUT}/${nom}-${width}-${langue}.png` });
+    };
+    const marque = page.locator("[data-planche-marque-hauteur]");
+    assert.match(await resume("hauteurs-controle").innerText(),langue==="fr"?/102 · au moins 2[,.]20 m · Critère non satisfait/:/102 · at least 2[,.]20 m · Criterion not met/);
+    await capture("hauteurs");
+    await panneau.locator("[data-section-pliable='hauteurs-controle']").evaluate(e=>e.scrollIntoView({block:"start"}));
+    await page.screenshot({ path:`${OUT}/controle-${width}-${langue}.png` });
+    const [csv] = await Promise.all([page.waitForEvent("download"),panneau.locator("[data-c3-hauteurs-csv]").click()]);
+    const texte = readFileSync(await csv.path(),"utf8");
+    assert.match(texte,/102;Cuisine;RDC;2,12;/);
+    assert.match(texte,/;2,2;-0,08;1,2;/);
+    await ligne("103").locator("button").click();
+    assert.match(await marque.innerText(),langue==="fr"?/À vérifier/:/To check/);
+    await capture("a-verifier");
+    await ligne("102").locator("button").click();
+    await panneau.locator("[data-c3-hauteur-aller]").click();
+    assert.match(await marque.innerText(),langue==="fr"?/2[,.]12 m · gaine/:/2[,.]12 m · duct/);
+    // La marque se voit : ni sous le panneau, ni hors de la vue. Au téléphone le panneau s'est fermé.
+    if (width<600) await panneau.waitFor({state:"detached"});
+    await page.waitForFunction(()=>{
+      const r = document.querySelector("[data-planche-marque-hauteur]").getBoundingClientRect();
+      const p = document.querySelector(".c3-programme")?.getBoundingClientRect();
+      const v = document.querySelector("[data-planche-vue]").getBoundingClientRect();
+      return r.width>0 && r.left>=v.left && r.right<=v.right && r.top>=v.top && r.bottom<=v.bottom && (!p || r.right<=p.left || r.left>=p.right || r.top>=p.bottom);
+    });
+    await page.screenshot({ path:`${OUT}/point-${width}-${langue}.png` });
     await page.goto("http://localhost/essai");
     const section = panneau.locator("section");
+    await deplier("hauteurs-controle");
     const choisir = (i,valeur)=>section.locator("select").nth(i).selectOption(valeur);
     const saisir = (i,valeur)=>section.locator("input").nth(i).fill(valeur);
-    const bouton = section.locator("button").first();
+    const bouton = section.locator("[data-c3-enregistrer]");
     await choisir(0,{index:1});
     await choisir(1,"hauteur");
     await choisir(2,"minimum");
@@ -87,6 +195,7 @@ try {
     await section.locator("article button").click();
     assert.equal(await section.locator("article").count(),0);
     await panneau.locator("nav button").first().click();
+    await deplier("hauteurs-controle");
     assert.equal(await section.locator("article").count(),1);
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"OK");

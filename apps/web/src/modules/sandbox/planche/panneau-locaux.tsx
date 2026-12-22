@@ -12,6 +12,7 @@
 import type { ErreurLocal, Id, Local, MesureLocal, SaisieLocal } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
+import { motifDe, obstacleDe } from "./planche-c3-programme";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_BARRE_LOCAUX, COMMANDES_LOCAUX, type Disponibilite, type IdCommandeLocal } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -120,7 +121,7 @@ export function PanneauLocaux({
                   </>
                 )}
                 <td className="planche-locaux-n"><CelluleFauxPlafond local={l.local} lecture={lecture} onFauxPlafond={onFauxPlafond} /></td>
-                <td className="planche-locaux-n" data-planche-local-hauteur-libre={l.hauteurLibre === null ? "non-evaluee" : l.hauteurLibre}>{l.hauteurLibre === null ? t("planche.locaux.non-evaluee") : `${deux(l.hauteurLibre)} m`}</td>
+                <td className="planche-locaux-n" title={obstacleDe(l) || motifDe(l)} data-planche-local-hauteur-libre={l.hauteurLibre === null ? "non-evaluee" : l.hauteurLibre}>{l.hauteurLibre === null ? t("planche.locaux.non-evaluee") : `${deux(l.hauteurLibre)} m`}</td>
                 {zoneDe && (() => {
                   const z = zoneDe(l.local.id);
                   return <td translate="no" data-planche-local-zone={z?.nom ?? ""}>{z ? <><span className="planche-zones-pastille" style={{ background: z.couleur }} aria-hidden="true" />{z.nom}</> : "—"}</td>;
