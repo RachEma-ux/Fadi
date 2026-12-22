@@ -7,6 +7,8 @@ import { ErreurGeoData } from "../client";
  */
 export type CorpsRevision = Readonly<Record<string, unknown>> & { readonly precedent?: { readonly id: string; readonly revision: number } | undefined };
 export interface EnvoiEnAttente { readonly cle: string; readonly corps: CorpsRevision; /** État de l'écran à l'envoi. */ readonly signature: string }
+/** Ce que l'écran veut enregistrer : son état, et le diagramme visé (absent pour une création). */
+export interface Intention { readonly signature: string; readonly diagramme: string | undefined }
 export interface AccesRevisions<R> {
   envoyer(corps: CorpsRevision, cle: string): Promise<R>;
   /** La demande a-t-elle été enregistrée ? Lue sur le serveur, jamais supposée. */
@@ -22,16 +24,17 @@ export class EnregistrementIncertain extends Error {
 
 /**
  * Envoie la révision. Après une réponse perdue : le même état repart avec la même clé ; un état modifié depuis devient la
- * révision suivante de ce qui a été enregistré, jamais un second diagramme ni un conflit avec soi-même.
+ * révision suivante de ce qui a été enregistré, jamais un second diagramme ni un conflit avec soi-même. Une demande
+ * perdue ne sert qu'au diagramme qu'elle visait : elle n'est jamais reprise pour un autre, ni pour une copie.
  */
 export async function envoyerRevision<R extends { id: string; revision: number }>(acces: AccesRevisions<R>, attente: EnvoiEnAttente | undefined,
-  signature: string, corps: () => Promise<CorpsRevision | null>, nouvelleCle: () => string = () => crypto.randomUUID()): Promise<R | null> {
+  { signature, diagramme }: Intention, corps: () => Promise<CorpsRevision | null>, nouvelleCle: () => string = () => crypto.randomUUID()): Promise<R | null> {
   const poster = async (envoi: EnvoiEnAttente) => {
     try { return await acces.envoyer(envoi.corps, envoi.cle); }
     catch (e) { throw reponsePerdue(e) ? new EnregistrementIncertain(envoi, e) : e; }
   };
   if (attente?.signature === signature) return poster(attente);
-  const dejaLa = attente && await acces.enregistree(attente) ? await poster(attente) : null;
+  const dejaLa = attente && attente.corps.precedent?.id === diagramme && await acces.enregistree(attente) ? await poster(attente) : null;
   const suivant = await corps();
   if (!suivant) return null;
   return poster({ cle: nouvelleCle(), signature,

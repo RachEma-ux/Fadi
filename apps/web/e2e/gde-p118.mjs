@@ -805,6 +805,68 @@ try {
     return { reprise: "création, révision et publication retrouvées après une réponse perdue" };
   });
 
+  // Une réponse perdue ne sert qu'au diagramme qu'elle visait : ni un autre diagramme ouvert ensuite, ni une copie.
+  await lot("L06 réponse perdue, autre diagramme", async () => {
+    const perdue = async (r) => { if (r.request().method() !== "POST") return r.fallback(); await r.fetch(); return r.abort(); };
+    const carte = await troisCalques();
+    let d;
+    const nommer = (nom) => d.getByLabel("Nom du diagramme").fill(nom);
+    const enregistrer = () => d.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
+    const enregistre = async () => { await enregistrer(); await d.getByText("Brouillon enregistré", { exact: true }).waitFor(); };
+    const perdre = async () => {
+      await page.route("**/geodata/api/diagrammes", perdue);
+      await enregistrer();
+      await d.getByRole("status").filter({ hasText: "Résultat inconnu" }).waitFor();
+      await page.unroute("**/geodata/api/diagrammes", perdue);
+    };
+    const revisions = async () => {
+      const bouton = d.getByRole("button", { name: "Révisions", exact: true });
+      if (await bouton.getAttribute("aria-pressed") !== "true") await bouton.click();
+      await deplierSection(d, "revisions");
+    };
+    const rouvrir = async (nom) => {
+      await revisions();
+      await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
+      await d.locator(".gd-choix-revision").filter({ hasText: nom }).first().click();
+      const confirmer = d.getByRole("button", { name: "Confirmer le rechargement", exact: true });
+      const ouverte = d.getByText("Révision ouverte", { exact: true });
+      await confirmer.or(ouverte).first().waitFor();
+      if (await confirmer.isVisible()) await confirmer.click();
+      await ouverte.waitFor();
+      assert.equal(await d.getByLabel("Nom du diagramme").inputValue(), nom);
+    };
+    try {
+      for (const nom of ["Témoin Alpha", "Témoin Beta"]) {
+        await page.goto("about:blank");
+        d = await ouvrirDiagramme(carte);
+        await nommer(nom);
+        await enregistre();
+      }
+      const lire = async (nom) => (await revisionsDe(nom)).map((r) => [r.id, r.revision]);
+      const [[alpha]] = await lire("Témoin Alpha"), [[beta]] = await lire("Témoin Beta");
+      assert.notEqual(alpha, beta, "deux diagrammes distincts");
+      await rouvrir("Témoin Alpha");
+      await nommer("Témoin Alpha modifié");
+      await perdre();
+      await rouvrir("Témoin Beta");
+      await nommer("Témoin Beta modifié");
+      await enregistre();
+      assert.deepEqual(await lire("Témoin Beta modifié"), [[beta, 2]], "la révision suivante de Beta, pas d'Alpha");
+      await nommer("Témoin Beta encore");
+      await perdre();
+      await revisions();
+      await d.getByRole("button", { name: "Nouveau brouillon", exact: true }).click();
+      await nommer("Témoin copie");
+      await enregistre();
+      const [[copie, premiere], ...autres] = await lire("Témoin copie");
+      assert.deepEqual([premiere, autres.length, [alpha, beta].includes(copie)], [1, 0, false], "une copie reste une copie");
+      assert.deepEqual([await lire("Témoin Alpha modifié"), await lire("Témoin Beta encore")], [[[alpha, 2]], [[beta, 3]]], "révisions sans réponse gardées chez leur diagramme");
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+    return { autreDiagramme: "révision suivante chez le bon diagramme", copie: "nouveau diagramme, révision 1" };
+  });
+
   // GDE-L13 (D1) : mesures de l'axonométrie avant et après éclatement, réglé dans l'écran. Aucun seuil : une mesure absente
   //                reste `null`, seules des égalités vraies par construction (géométrie inchangée) sont exigées.
   await lot("L13 mesures", async () => {

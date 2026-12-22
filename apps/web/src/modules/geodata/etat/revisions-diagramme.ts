@@ -127,6 +127,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   const modifie=detache||nom!==(lecture?.nom??zone.nom) || canonique(h.present)!==canonique(lecture?extraire(lecture):initial(composition));
   function installer(v:Lecture){
     if(v.zoneId!==zone.id||Number(v.revisionZone)!==zone.revision)throw new Error();
+    envoiEnAttente.current=undefined;
     marquer(false);ouvrir(v);nommer(v.nom);setH(pile(extraire(v)));signaler(undefined);comparer(undefined);bloquer(false);invalider(undefined);
   }
   async function executer(action:()=>Promise<void>,ecriture=false){
@@ -177,10 +178,11 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
       return precedent?revisions.some(r=>r.id===precedent.id&&r.revision===precedent.revision+1):!!demande;
     },
   };
-  // Une demande sans réponse reste en attente ; toute réponse nette, succès ou refus, la clôt.
-  async function envoyer(signature:string,corps:Parameters<typeof envoyerRevision>[3]){
+  // Une demande sans réponse reste en attente ; toute réponse nette, succès ou refus, la clôt, et l'ouverture d'un autre
+  // diagramme ou d'un nouveau brouillon l'oublie : la révision enregistrée se retrouve alors dans la liste.
+  async function envoyer(signature:string,precedent:Reference|undefined,corps:Parameters<typeof envoyerRevision>[3]){
     try{
-      const v=await envoyerRevision(acces,envoiEnAttente.current,signature,corps);
+      const v=await envoyerRevision(acces,envoiEnAttente.current,{signature,diagramme:precedent?.id},corps);
       if(v)envoiEnAttente.current=undefined;
       return v;
     }catch(e){
@@ -203,7 +205,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
       return;
     }
     const precedent=lecture&&!copie?{id:lecture.id,revision:lecture.revision}:undefined;
-    const v=await envoyer(signatureEnvoi("brouillon",copie,envoye,nom,zone.revision,precedent??null),
+    const v=await envoyer(signatureEnvoi("brouillon",copie,envoye,nom,zone.revision,precedent??null),precedent,
       async()=>({...envoye,nom,zoneId:zone.id,revisionZone:zone.revision,...(precedent?{precedent}:{})}));
     if(!v)return;
     installer(v);
@@ -217,7 +219,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     let carte:string|undefined,idCarte:string|undefined;
     const precedent=lecture?{id:lecture.id,revision:lecture.revision}:undefined;
     try{
-      const v=await envoyer(signatureEnvoi("vue-3d",base,recitDe(h.present)??null,nom,zone.revision,precedent??null),async()=>{
+      const v=await envoyer(signatureEnvoi("vue-3d",base,recitDe(h.present)??null,nom,zone.revision,precedent??null),precedent,async()=>{
       // Carte neuve à chaque préparation : celle d'un diagramme enregistré porte sa preuve. Seule la carte d'un essai qui
       // n'a rien enregistré est reprise.
       const reference=await carteDeReference(api,nom,base.carte,lireMemoire(memoire),
@@ -276,6 +278,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
         ? editerDiagramme(h.present,{carte:composition,...notes})
         : {mode:h.present.mode,traces:h.present.traces,carte:composition,...notes}
       : h.present;
+    envoiEnAttente.current=undefined;
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");
   }

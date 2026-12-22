@@ -13,7 +13,8 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 - **GDE-L06, vue 3D préparée depuis l'écran (22 décembre 2026)** — chaque préparation enregistre une carte neuve ; la
   carte d'un diagramme publié refuse toute modification (`409 carte_figee` : contenu, nom, archivage), quel que soit
   l'écran. Réponse perdue : « Résultat inconnu », liste relue, puis même demande renvoyée avec la même clé
-  (`Idempotency-Key`, sans migration) ; ni doublon, ni conflit avec soi. **Vérifié localement** : `gde-p118` sur base
+  (`Idempotency-Key`, sans migration) ; ni doublon, ni conflit avec soi ; ouvrir un
+  autre diagramme ou un nouveau brouillon oublie la demande perdue, qui ne sert jamais à un autre diagramme. **Vérifié localement** : `gde-p118` sur base
   jetable, essais « L06 publication figée » et « L06 réponse perdue » rouges sur eaaae595 et verts ensuite ; scénarios
   des diagrammes sur PostgreSQL ; recettes des diagrammes. **Non joué ici** : suites DB-3 (CI). Limite : si le nom change
   entre deux essais, la carte du premier essai reste dans la liste des cartes.
