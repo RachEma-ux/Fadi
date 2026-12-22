@@ -19,6 +19,7 @@ import { ecrireVersion } from "../lib/geodata/versions.js";
 import { chargerTerritoires } from "../lib/geodata/territoires.js";
 import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
+import { sqlBordVariante } from "../lib/geodata/contrainte-variante.js";
 import { calculerRatioVariante } from "./geodata/ratio-variante.js";
 import { lireApercuVariantes, sqlApercuCouche } from "../lib/studio05-apercu-variantes.js";
 import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
@@ -395,6 +396,31 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
       ["satisfaite", "echouee"], ["seuil_indistinct", "echouee"], ["echouee", "satisfaite"],
     ]);
     expect(await transaction(ex => relireComparaisonStudio05(ex, auteur.id, sceau, "consultation", admise))).toEqual(sceau);
+  });
+
+  it("Comparer, étape 8 : un objet non mesurable n'empêche rien au-delà de 3,6e-7 degré, de chaque côté", async () => {
+    const auteur = await compte("gd-voisinage@example.com");
+    // Longitude -20 : l'index, en simple précision, y voit bien plus loin que 3,6e-7 degré.
+    const [x0, x1, y0, y1] = [-20, -19.999, 33, 33.001];
+    const { body: zone } = await auteur.client.post(API + "/zones").send({ nature: "zone", nom: "Variante",
+      geometrie: { type: "Polygon", coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] } }).expect(201);
+    const { body: { espace } } = await auteur.client.get(API + "/espace").expect(200);
+    const v = await publierReference({ cle: "voisinage", publier: false, polygones: [[[[0, 0], [1, 0], [1, 1], [0, 0]]]] });
+    const COTE = 1e-4;
+    /** Nœud papillon, jamais mesurable, dont l'enveloppe est à `ecart` d'un côté de la variante. */
+    const refuses = async (cote: "est" | "ouest" | "nord" | "sud", ecart: number) => {
+      const x = cote === "est" ? x1 + ecart : cote === "ouest" ? x0 - ecart - COTE : x0;
+      const y = cote === "nord" ? y1 + ecart : cote === "sud" ? y0 - ecart - COTE : y0;
+      await pool.query("UPDATE geodata_objets SET geom = ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) WHERE couche_id = $2", [
+        JSON.stringify({ type: "Polygon", coordinates: [[[x, y], [x + COTE, y + COTE], [x + COTE, y], [x, y + COTE], [x, y]]] }), v.coucheId]);
+      const { rows: [bord] } = await pool.query<{ refuses: number }>(sqlBordVariante, [espace.id, zone.id, zone.revision, v.coucheId]);
+      return bord!.refuses;
+    };
+    for (const cote of ["est", "ouest", "nord", "sud"] as const) {
+      const lus: number[] = [];
+      for (const ecart of [1e-7, 3.5e-7, 3.7e-7, 2e-6]) lus.push(await refuses(cote, ecart));
+      expect(lus, cote).toEqual([1, 1, 0, 0]);
+    }
   });
 
   it("Comparer, aperçu : même cadre pour toutes, en mètres relatifs, sans aucune coordonnée", async () => {

@@ -51,5 +51,7 @@ describe("seuil-emprise-couche-sur-variante/1", () => {
     expect(d.ecartBordDegres).toBe(ECART);
     for (const texte of [d.recouvrementNul, d.recouvrementTotal]) expect(texte).toContain("1,8e-7 degré");
     expect(sqlBordVariante).toContain(`ST_Expand(v.g, ${2 * ECART})`);
+    // Quatre bornes exactes en plus de l'index : `&&` seul verrait des objets plus lointains que ne le dit la définition.
+    expect(sqlBordVariante.match(new RegExp(`[+-] ${2 * ECART}\\b`, "g"))).toHaveLength(4);
   });
 });

@@ -9,13 +9,13 @@ import { definitionRatioVariante, polygoneGeographique } from "./ratio-variante.
 export const definitionContrainteVariante = {
   id: METHODE_SEUIL_VARIANTE.id, version: 1, unite: "%",
   mesure: `${definitionRatioVariante.id}, révision ${definitionRatioVariante.version}`,
-  controle: "seuil saisi par la personne, « au plus » ou « au moins » ; tout autre comparateur est refusé et aucun seuil n'est fourni",
+  controle: "seuil saisi par la personne, « au plus » ou « au moins » ; tout autre comparateur laisse la contrainte non évaluée ; aucun seuil n'est fourni",
   comparaison: "la contrainte est respectée ou non quand l'écart entre la part mesurée et le seuil dépasse la précision de la mesure ; sinon elle est non évaluée, sauf si la part est établie",
   partEtablie: "une part établie à 0 % ou à 100 % tranche la contrainte sans tenir compte de la précision ; la valeur enregistrée reste la mesure",
   recouvrementNul: "la part est établie à 0 % quand tous les morceaux de la couche sont à plus de 1,8e-7 degré de la variante : l'arrondi des sommets ne peut pas cacher un recouvrement",
   recouvrementTotal: "la part est établie à 100 % quand la variante est contenue dans l'union des morceaux de la couche, à plus de 1,8e-7 degré de son bord, trous et interstices compris",
   conditions: "rien n'est établi si un objet de la couche dont l'enveloppe est à 3,6e-7 degré ou moins de celle de la variante n'est pas mesurable, ni si la part établie s'écarte de la mesure de plus que sa précision",
-  contact: "à 1,8e-7 degré ou moins de la couche, ou de son bord pour une variante contenue, la part n'est pas établie : la contrainte reste non évaluée si le seuil est à portée de la précision de la mesure, et la mesure tranche sinon",
+  contact: "quand la variante n'est pas contenue dans la couche mais en est à 1,8e-7 degré ou moins, ou quand elle y est contenue à 1,8e-7 degré ou moins de son bord, la part n'est pas établie : la contrainte reste non évaluée si le seuil est à portée de la précision de la mesure, et la mesure tranche sinon",
   repere: "distances et inclusion jugées en longitude et latitude, côtés droits en degrés",
   effet: "une contrainte non respectée écarte la variante ; une contrainte non évaluée suspend son classement",
   limites: [
@@ -26,18 +26,24 @@ export const definitionContrainteVariante = {
 } as const;
 
 const ECART = definitionContrainteVariante.ecartBordDegres;
+/** Écart d'enveloppes au-delà duquel un objet n'est pas un voisin (`conditions`). */
+const VOISINAGE = 2 * ECART;
 
 /** Comparateurs que la définition couvre. */
 export const comparateurAdmis = (comparateur: string): boolean => comparateur === "<=" || comparateur === ">=";
 
 // $1 espace, $2-$3 variante et révision, $4 couche. L'enveloppe est élargie pour voir les morceaux voisins sans contact.
+// `&&` compare des enveloppes arrondies vers l'extérieur : il sert l'index, et les quatre bornes exactes tranchent.
 export const sqlBordVariante = `
 WITH variante AS MATERIALIZED (
   SELECT ${polygoneGeographique("geom")} AS g
   FROM geodata_zones WHERE id=$2 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$3
 ), voisins AS MATERIALIZED (
   SELECT ${polygoneGeographique("o.geom")} AS g
-  FROM geodata_objets o JOIN variante v ON o.geom && ST_Expand(v.g, ${2 * ECART}) WHERE o.couche_id=$4
+  FROM geodata_objets o JOIN variante v ON o.geom && ST_Expand(v.g, ${VOISINAGE})
+    AND ST_XMin(o.geom) <= ST_XMax(v.g) + ${VOISINAGE} AND ST_XMax(o.geom) >= ST_XMin(v.g) - ${VOISINAGE}
+    AND ST_YMin(o.geom) <= ST_YMax(v.g) + ${VOISINAGE} AND ST_YMax(o.geom) >= ST_YMin(v.g) - ${VOISINAGE}
+  WHERE o.couche_id=$4
 ), couche AS (
   SELECT count(*) FILTER (WHERE n.g IS NULL)::integer AS refuses, min(ST_Distance(n.g, v.g)) AS distance, ST_Union(n.g) AS g
   FROM voisins n CROSS JOIN variante v
