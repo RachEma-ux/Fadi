@@ -141,7 +141,7 @@ mod = (await modele()).modele;
 const regleId = Object.values(mod.definitions).find((d) => d.classe === "regle")?.id;
 const pbs = Object.values(mod.problemes).filter((p) => p.type === "regle" && p.objetId);
 check(`règle sur la classe mur : ${attendus.length} mur(s) plus mince(s) que ${seuil} m signalé(s) comme problèmes « regle » rattachés à l'objet, aucun corrigé`, !!regleId && pbs.length === attendus.length && attendus.every((w) => pbs.some((p) => p.objetId === w.id)) && classe(mod, "mur").every((w, i) => w.params.epaisseur.value === epaisseurs[i]), `${pbs.length} problèmes pour ${attendus.length} murs (épaisseurs ${[...new Set(epaisseurs)].join(", ")})`);
-check("la règle est listée avec son bilan", new RegExp(`(^|\\D)${murs.length} ${murs.length < 2 ? "objet" : "objets"}, ${attendus.length} non ${attendus.length < 2 ? "tenu" : "tenus"}($|[^s])`).test((await page.locator(`[data-regle-id="${regleId}"]`).textContent()) ?? ""));
+check("la règle est listée avec son bilan", new RegExp(`(^|\\D)${murs.length} ${murs.length < 2 ? "objet" : "objets"}, ${attendus.length} non ${attendus.length < 2 ? "tenu" : "tenus"}($|[^s])`).test((await page.locator(`[data-regle-id="${regleId}"] .nav-detail`).textContent()) ?? ""));
 const cible = attendus[0];
 if (cible) {
   await api("post", `/projects/${pid}/atelier/commands`, { requestId: `p2a-ep-${Date.now()}`, baseRevision: (await modele()).revision, contract: "atelier-commands/3", label: "Épaissir", commands: [{ type: "mur.modifier", params: { id: cible.id, params: { epaisseur: { value: seuil, unit: "m" } } } }] });
