@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, api, ROLE_LABEL } from "../lib/api";
 import { Icon } from "../components/Icon";
 import { ImportProjectButton } from "../modules/projets-sources/ImportProjectButton";
-import { InvitationsRecues } from "../modules/collaboration/InvitationsRecues";
+import { InvitationsRecues, RECEIVED_INVITATIONS_KEY } from "../modules/collaboration/InvitationsRecues";
 import { IMPORT_PROGRESS_TEXT, useImportExample } from "../lib/use-import-example";
 import { dispositionProjets, voletDeLAncre, type VoletProjets } from "./projets-disposition";
 
@@ -24,28 +24,32 @@ function Rubrique({ volet, titreId, titre, resume, repliable, className, childre
   const { hash, key } = useLocation();
   const vise = voletDeLAncre(hash) === volet;
   const [ouvert, setOuvert] = useState(vise);
-  const element = useRef<HTMLDetailsElement>(null);
+  const element = useRef<HTMLElement>(null);
+  // Les projets et les invitations se posent au-dessus : la rubrique visée est ramenée à l'écran une fois, après eux.
+  const enLecture = useIsFetching({ predicate: (x) => x.queryKey[0] === "projects" || x.queryKey[0] === RECEIVED_INVITATIONS_KEY[0] }) > 0;
+  const amenee = useRef<string | null>(null);
   useEffect(() => {
-    if (!vise || !repliable) return;
-    setOuvert(true);
+    if (vise) setOuvert(true);
+  }, [vise, key]);
+  useEffect(() => {
+    if (!vise || amenee.current === key) return;
+    if (!enLecture) amenee.current = key;
     element.current?.scrollIntoView({ block: "start" });
-  }, [vise, repliable, key]);
+  }, [vise, enLecture, repliable, key]);
 
   if (!repliable) {
     return (
-      <section aria-labelledby={titreId} className={className}>
+      <section ref={element} aria-labelledby={titreId} className={className}>
         <h2 id={titreId}>{titre}</h2>
         {children}
       </section>
     );
   }
   return (
-    <details ref={element} className={`${className} projects-fold`} data-projets-volet={volet} open={ouvert} onToggle={(e) => setOuvert(e.currentTarget.open)}>
+    <details ref={element as RefObject<HTMLDetailsElement>} className={`${className} projects-fold`} data-projets-volet={volet} open={ouvert} onToggle={(e) => setOuvert(e.currentTarget.open)}>
       <summary>
-        <span>
-          <h2 id={titreId}>{titre}</h2>
-          <small>{resume}</small>
-        </span>
+        <h2 id={titreId}>{titre}</h2>
+        <small>{resume}</small>
         <Icon name="chevron-down" size={20} />
       </summary>
       <div className="projects-fold-body">{children}</div>
@@ -130,7 +134,7 @@ export function ProjectsPage() {
   const [searchParams] = useSearchParams();
   const q = searchParams.get("q")?.trim() ?? "";
   const { projetsEnTete, montrerPropres, trouves, propres, partages } = useMemo(
-    () => dispositionProjets(projectsQuery.data ?? [], q),
+    () => dispositionProjets(projectsQuery.data, q),
     [projectsQuery.data, q],
   );
 
@@ -209,13 +213,13 @@ export function ProjectsPage() {
       </div>
 
       {/* Tant que la liste n'est pas lue, rien n'est posé au-dessus d'elle : les projets ne sautent pas sous le doigt. */}
-      {!projetsEnTete && !projectsQuery.isLoading && departs}
+      {!projetsEnTete && departs}
 
       {montrerPropres && (
         <section aria-labelledby="project-list-heading">
           <h2 id="project-list-heading">{q ? `Résultats pour « ${searchParams.get("q")} »` : "Vos projets"}</h2>
-          {projectsQuery.isLoading && <p role="status">Chargement…</p>}
-          {projectsQuery.isError && <p role="alert">Impossible de charger vos projets.</p>}
+          {projectsQuery.isPending && <p role="status">{projectsQuery.fetchStatus === "paused" ? "En attente de connexion" : "Chargement…"}</p>}
+          {projectsQuery.isError && <p role="alert">Impossible de charger vos projets. <button type="button" onClick={() => void projectsQuery.refetch()}>Réessayer</button></p>}
           {projectsQuery.data && trouves.length === 0 && (
             <p>{q ? "Aucun projet ne correspond à cette recherche." : "Aucun projet pour l'instant."}</p>
           )}
@@ -240,7 +244,7 @@ export function ProjectsPage() {
       {/* Projets que d'autres comptes vous ont partagés : le rôle (lecteur / éditeur) est décidé par le serveur. */}
       {partages.length > 0 && (
         <section aria-labelledby="shared-list-heading" className="shared-projects">
-          <h2 id="shared-list-heading">Projets partagés avec vous</h2>
+          <h2 id="shared-list-heading">{montrerPropres || !q ? "Projets partagés avec vous" : `Résultats pour « ${searchParams.get("q")} »`}</h2>
           <ul className="project-list">
             {partages.map((p) => (
               <li key={p.id} data-role={p.role}>
@@ -256,7 +260,7 @@ export function ProjectsPage() {
         </section>
       )}
 
-      {projetsEnTete && departs}
+      {projetsEnTete && !projectsQuery.isLoading && departs}
     </main>
   );
 }

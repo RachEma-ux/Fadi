@@ -26,8 +26,13 @@ describe("disposition de la page Projets", () => {
   });
 
   it("recherche : le titre du résultat reste affiché et les projets restent en tête, même sans résultat", () => {
-    expect(dispositionProjets([partage], " IMM ")).toMatchObject({ montrerPropres: true, partages: [partage] });
+    expect(dispositionProjets([partage], " IMM ")).toMatchObject({ montrerPropres: false, partages: [partage] });
+    expect(dispositionProjets([propre, partage], "i")).toMatchObject({ montrerPropres: true, propres: [propre], partages: [partage] });
     expect(dispositionProjets([propre], "absent")).toMatchObject({ projetsEnTete: true, montrerPropres: true, trouves: [] });
+  });
+
+  it("liste pas encore lue : elle ne passe pas pour un compte sans projet", () => {
+    expect(dispositionProjets(undefined, "")).toMatchObject({ projetsEnTete: true, montrerPropres: true, trouves: [] });
   });
 
   it("une ancre de l'application ouvre son volet", () => {

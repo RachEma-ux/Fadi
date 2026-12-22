@@ -1350,9 +1350,11 @@ h3 {
   margin: 18px 0 0;
 }
 .projects-fold > summary {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
   align-items: center;
-  gap: 12px;
+  align-content: center;
   min-height: 60px;
   padding: 14px 18px;
   cursor: pointer;
@@ -1361,17 +1363,16 @@ h3 {
 .projects-fold > summary::-webkit-details-marker {
   display: none;
 }
-.projects-fold > summary > span {
-  flex: 1;
-  min-width: 0;
-}
 .projects-fold > summary h2 {
   font-size: 17px;
   margin: 0;
 }
 .projects-fold > summary small {
-  display: block;
+  grid-row: 2;
   font-size: 13px;
+}
+.projects-fold > summary svg {
+  grid-area: 1 / 2 / 3 / 3;
 }
 .projects-fold[open] > summary svg {
   transform: rotate(180deg);
