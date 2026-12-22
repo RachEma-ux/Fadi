@@ -91,6 +91,17 @@ async function passage(largeur, langue) {
     check(`${nom} · chaque en-tête : bouton de 44 px au moins, aria-expanded et corps relié par aria-controls`,
       lues.every(([, o, aria, h, cache]) => h >= 44 && aria === (o === "oui" ? "true" : "false") && cache === (o !== "oui")), JSON.stringify(lues));
 
+    // En-tête : ni le titre ni la phase ne passent sous « Harmonie de l'étape » (texte réel, pas la boîte).
+    const chevauchement = await page.evaluate(() => {
+      const bouton = document.querySelector("#h7-shortcut").getBoundingClientRect();
+      return [...document.querySelectorAll(".atelier-stage-title, .atelier-stage-header .top-stage")].flatMap((el) => {
+        const plage = document.createRange();
+        plage.selectNodeContents(el);
+        return [...plage.getClientRects()].filter((r) => r.right > bouton.left - 4).map((r) => `${el.textContent} : ${Math.round(r.right)} > ${Math.round(bouton.left)}`);
+      });
+    });
+    check(`${nom} · en-tête : titre et phase à côté du bouton Harmonie, jamais dessous`, chevauchement.length === 0, chevauchement.join(" ; "));
+
     // Résumés d'une ligne, traduits.
     const q = await resume("questionnaire");
     const total = Number((t.questionnaire.exec(q) ?? [])[1]);

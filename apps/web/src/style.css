@@ -1728,7 +1728,9 @@ h3 {
     font-size: 20px;
   }
   .atelier-stage-header .top-stage {
+    /* La phase passe à la ligne : sur une seule ligne, elle glisse sous « Harmonie de l’étape ». */
     font-size: 11px;
+    white-space: normal;
   }
   .atelier-stage-actions {
     gap: 7px;
