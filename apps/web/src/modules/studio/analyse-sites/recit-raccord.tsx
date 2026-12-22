@@ -11,7 +11,7 @@ import { MESSAGES_RATIOS as MR } from "./messages-ratios";
 import { remplir, MESSAGES_RECIT as R, type MotifRecit } from "./messages-recit";
 import type { RecitEtudeProps, RelectureRecit, VueCouranteRecit } from "./RecitEtude";
 import { lireSituation } from "./situation-etude";
-import { zoneRetenue } from "./diagramme-etude-client";
+import { diagrammeDeLaZone, VUE_DIAGRAMME, zoneRetenue } from "./diagramme-etude-client";
 
 /** Dernière mesure enregistrée dans Analyser (ASP-L15d) : elle devient la vue courante citable. */
 export interface MesureRecit {
@@ -20,14 +20,16 @@ export interface MesureRecit {
 }
 
 /**
- * La vue courante cite le diagramme publié choisi dans Vues quand la vue est Plan 2D (GDE-L12b), sinon la dernière
- * mesure enregistrée, sinon la zone d'étude retenue et relisible ; sans aucune, il n'y a rien à ajouter.
+ * La vue courante cite le diagramme publié choisi dans Vues quand la vue est Plan 2D et que la zone retenue est la
+ * sienne (GDE-L12b, r2), sinon la dernière mesure enregistrée, sinon la zone d'étude retenue et relisible ; sans aucune, il n'y a rien à ajouter.
  */
 export function vueCouranteRecit(selection: SelectionContexteStudio05 | null, indisponible: boolean,
   mode: string, vue: string, mesure: MesureRecit | null = null,
   diagramme: ReferenceDiagrammeEtude | null | undefined = null): VueCouranteRecit {
   const affichage = { mode: mode as CarteRecit["mode"], vue: vue as CarteRecit["vue"] };
-  if (diagramme && vue === "Plan 2D") {
+  const zone = zoneRetenue(selection, indisponible);
+  // Un diagramme hors de la zone retenue n'est pas cité (GDE-L12b-r2).
+  if (diagramme && vue === VUE_DIAGRAMME && diagrammeDeLaZone(diagramme, zone)) {
     return {
       etat: "disponible", ...affichage,
       reference: { genre: "diagramme", diagramme },
@@ -41,7 +43,6 @@ export function vueCouranteRecit(selection: SelectionContexteStudio05 | null, in
       libelle: remplir(R.genres.resultat, mesure.resultat.revision),
     };
   }
-  const zone = zoneRetenue(selection, indisponible);
   if (!zone) return { etat: "sans_reference" };
   return {
     etat: "disponible", reference: { genre: "situation", zone }, ...affichage,

@@ -11,7 +11,7 @@ const reference = { format: "geospatial-diagram/1", id: "d-1", revision: 2, zone
 describe("D6 · entrée publique GeoData, rendu du diagramme en lecture seule", () => {
   it("n'expose que le composant d'aperçu", () => {
     expect(Object.keys(entree)).toEqual(["ApercuDiagramme"]);
-    expect(readdirSync(ici).sort()).toEqual(["diagramme.test.ts", "diagramme.tsx"]);
+    expect(readdirSync(ici).sort()).toEqual(["diagramme-legende.test.ts", "diagramme.test.ts", "diagramme.tsx"]);
   });
   it("est la seule interface publique de GeoData déclarée dans la table des frontières", () => {
     const geodata = (frontieres.web.interfacesPubliques.liste as string[]).filter(i => i === "modules/geodata" || i.startsWith("modules/geodata/"));

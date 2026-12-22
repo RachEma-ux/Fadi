@@ -6,13 +6,14 @@ import { Link } from "react-router-dom";
 import type { ReferenceDiagrammeEtude } from "@parcours/domain-model";
 import { ApercuDiagramme, type EtatApercuDiagramme, type MotifDiagrammeIndisponible } from "../../geodata/public/diagramme";
 import { vues } from "./choix";
-import { lireDiagrammesPublies, memeDiagramme, type DiagrammePublie, type ListeDiagrammes, type ZoneRetenue } from "./diagramme-etude-client";
+import {
+  diagrammeDeLaZone, lireDiagrammesPublies, memeDiagramme, VUE_DIAGRAMME, type DiagrammePublie, type ListeDiagrammes, type ZoneRetenue } from "./diagramme-etude-client";
 import { IconeRecit } from "./IconeRecit";
 import { MESSAGES_PRESENTER as M, MESSAGES_VUES as V, MOTIFS_VUES_PROPRES } from "./messages";
 import { MOTIFS_RECIT, remplir } from "./messages-recit";
 import { adresseAnalyse } from "./navigation";
 
-export const VUE_DIAGRAMME = "Plan 2D";
+export { VUE_DIAGRAMME };
 
 export interface DiagrammeVues {
   zone: ZoneRetenue | null;
@@ -113,7 +114,13 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
   const { zone, choisi, choisir } = diagramme;
   const liste = useDiagrammesPublies(zone);
   const idListe = useId();
-  const [etatChoisi, recevoirEtat] = useState<EtatApercuDiagramme["etat"]>("lecture");
+  // GDE-L12b-r2 : hors de sa zone (zone changée ou retirée dans Cadrer), le diagramme choisi n'est plus rendu ;
+  // revenu dans sa zone, il est relu à neuf (la clé couvre la zone).
+  const horsZone = !!choisi && !diagrammeDeLaZone(choisi, zone);
+  const cleRendu = choisi && !horsZone ? JSON.stringify([choisi, zone]) : "";
+  const [etatRecu, recevoirEtat] = useState<{ cle: string; etat: EtatApercuDiagramme["etat"] }>();
+  const etatChoisi: EtatApercuDiagramme["etat"] = horsZone ? "indisponible"
+    : etatRecu?.cle === cleRendu ? etatRecu.etat : "lecture";
   const publies: DiagrammePublie[] = liste?.etat === "prete" ? liste.diagrammes : [];
   const courant = choisi && publies.find(d => memeDiagramme(d.reference, choisi));
   const proposable = !!choisi || publies.length > 0;
@@ -169,8 +176,12 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
           </select>
         </>}
         {choisi && <>
-          <Diagramme key={JSON.stringify(choisi)} reference={choisi} publieLe={courant?.publieLe ?? null}
-            surEtat={e => recevoirEtat(e.etat)} />
+          {horsZone
+            ? <p className="as-presenter-avis" role="alert">
+              <IconeRecit nom="alert-triangle" /> <strong>{V.diagrammeIndisponible}</strong><br />{MOTIFS_VUES_PROPRES.zone}
+            </p>
+            : <Diagramme key={cleRendu} reference={choisi} publieLe={courant?.publieLe ?? null}
+              surEtat={e => recevoirEtat({ cle: cleRendu, etat: e.etat })} />}
           <div className="as-presenter-actions">
             <Link to="/geodata" className="as-presenter-action"><IconeRecit nom="external-link" /> {V.ouvrirDansGeoData}</Link>
             <button type="button" onClick={() => choisir(undefined)}><IconeRecit nom="unlink" /> {V.retirer}</button>

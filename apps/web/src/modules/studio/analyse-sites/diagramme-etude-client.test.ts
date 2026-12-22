@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { datePublication, lireDiagrammesPublies, memeDiagramme, zoneRetenue } from "./diagramme-etude-client";
+import {
+  datePublication, diagrammeDeLaZone, lireDiagrammesPublies, memeDiagramme, vueApresChoix, zoneRetenue,
+} from "./diagramme-etude-client";
 import { motifVues, VuesRepresentation } from "./PresenterVues";
 import { MOTIFS_RECIT } from "./messages-recit";
 import { MOTIFS_VUES_PROPRES } from "./messages";
@@ -120,5 +122,74 @@ describe("GDE-L12b · Présenter › Vues, rendu initial", () => {
     const html = rendre({ zone: null, choisi: undefined, choisir: rien });
     expect(html).toMatch(/<details class="as-presenter-pli" data-presenter-pli="preferences"><summary><strong>Mode et vue souhaités<\/strong><span>Territorial \/ SIG · Plan 2D<\/span><\/summary>/);
     expect(html).not.toMatch(/<details[^>]* open/);
+  });
+});
+
+describe("GDE-L12b-r2 · le diagramme suit la zone retenue", () => {
+  const rendre = (zone: { id: string; revision: number } | null) => renderToStaticMarkup(createElement(MemoryRouter, null,
+    createElement(VuesRepresentation, { mode: "Territorial / SIG", vue: "Plan 2D", diagramme: { zone, choisi: ref("d-1", 3), choisir: () => {} } })));
+  const autreZone = { site: selection.site, zones: [{ role: "zone-etude" as const, zone: { id: "z-9", revision: "1" } }] };
+
+  it("n'est de la zone que pour le même identifiant et la même révision", () => {
+    expect(diagrammeDeLaZone(ref("d-1", 3), { id: "z-1", revision: 2 })).toBe(true);
+    expect(diagrammeDeLaZone(ref("d-1", 3), { id: "z-1", revision: 3 })).toBe(false);
+    expect(diagrammeDeLaZone(ref("d-1", 3), { id: "z-9", revision: 2 })).toBe(false);
+    expect(diagrammeDeLaZone(ref("d-1", 3), null)).toBe(false);
+    expect(diagrammeDeLaZone(undefined, { id: "z-1", revision: 2 })).toBe(false);
+  });
+
+  it("après un changement de zone, redevient indisponible avec son motif, sans rendu D6 ni provenance", () => {
+    for (const zone of [{ id: "z-9", revision: 1 }, { id: "z-1", revision: 3 }, null]) {
+      const html = rendre(zone);
+      expect(html).toContain('data-presenter-diagramme="indisponible"');
+      expect(html).toContain(MOTIFS_VUES_PROPRES.zone);
+      expect(html).not.toContain("data-gd-diagramme-public");
+      expect(html).not.toContain("Vérification du diagramme");
+      expect(html).not.toContain("Lecture seule");
+      // L'auteur garde ses deux gestes : retirer, ou revenir à la zone du diagramme.
+      expect(html).toContain("Retirer de la représentation");
+    }
+  });
+
+  it("revenu dans sa zone, il est relu par D6", () => {
+    const html = rendre({ id: "z-1", revision: 2 });
+    expect(html).toContain('data-presenter-diagramme="lecture"');
+    expect(html).toContain('<figure data-gd-diagramme-public="lecture" aria-busy="true"></figure>');
+    expect(html).not.toContain(MOTIFS_VUES_PROPRES.zone);
+  });
+
+  it("n'est pas cité au Récit hors de sa zone : la vue courante revient à la zone retenue", () => {
+    expect(vueCouranteRecit(autreZone, false, "Territorial / SIG", "Plan 2D", null, ref("d-1", 3)))
+      .toMatchObject({ reference: { genre: "situation", zone: { id: "z-9", revision: 1 } } });
+    expect(vueCouranteRecit(selection, true, "Territorial / SIG", "Plan 2D", null, ref("d-1", 3)))
+      .toEqual({ etat: "sans_reference" });
+  });
+});
+
+describe("GDE-L12b-r2 · retirer le diagramme rend la vue de l'auteur", () => {
+  it("choisir porte la vue sur Plan 2D en retenant la vue d'avant ; retirer la rend", () => {
+    const choisi = vueApresChoix({ vue: "Axonométrie", avant: null }, ref("d-1", 3));
+    expect(choisi).toEqual({ vue: "Plan 2D", avant: "Axonométrie" });
+    expect(vueApresChoix(choisi, undefined)).toEqual({ vue: "Axonométrie", avant: null });
+  });
+  it("changer de diagramme garde la toute première vue de l'auteur", () => {
+    const premier = vueApresChoix({ vue: "Perspective", avant: null }, ref("d-1", 3));
+    const second = vueApresChoix(premier, ref("d-2", 1));
+    expect(second).toEqual({ vue: "Plan 2D", avant: "Perspective" });
+    expect(vueApresChoix(second, undefined).vue).toBe("Perspective");
+  });
+  it("une vue choisie ensuite par l'auteur n'est pas écrasée au retrait", () => {
+    const choisi = vueApresChoix({ vue: "Perspective", avant: null }, ref("d-1", 3));
+    expect(vueApresChoix({ ...choisi, vue: "Coupe" }, undefined)).toEqual({ vue: "Coupe", avant: null });
+  });
+  it("sans vue retenue (étude importée), retirer laisse la vue telle quelle", () => {
+    expect(vueApresChoix({ vue: "Plan 2D", avant: null }, undefined)).toEqual({ vue: "Plan 2D", avant: null });
+  });
+  it("AnalyseSites passe par cette transition et l'oublie à l'import", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("AnalyseSites.tsx", import.meta.url), "utf8");
+    expect(source).toMatch(/vueApresChoix\(\{ vue, avant: vueAvantDiagramme\.current \}, reference\)/);
+    expect(source).toMatch(/setDiagramme\(diagrammeLu\);[\s\S]{0,120}vueAvantDiagramme\.current = null;/);
+    expect(source).not.toMatch(/setVue\(VUE_DIAGRAMME\)/);
   });
 });

@@ -5,6 +5,9 @@ import {
 } from "@parcours/domain-model";
 import { apiRequest } from "../../../lib/api";
 
+/** Vue de Présenter où le diagramme publié est rendu. */
+export const VUE_DIAGRAMME = "Plan 2D";
+
 export interface ZoneRetenue {
   id: string;
   revision: number;
@@ -40,6 +43,29 @@ export function datePublication(iso: unknown): string | null {
 export const memeDiagramme = (a: ReferenceDiagrammeEtude | undefined, b: ReferenceDiagrammeEtude | undefined) =>
   !!a && !!b && a.id === b.id && a.revision === b.revision && a.empreinte === b.empreinte &&
   a.zone.id === b.zone.id && a.zone.revision === b.zone.revision;
+
+/**
+ * Le diagramme choisi n'est rendu, ni cité au Récit, que pour la zone qu'il porte : après un changement de zone
+ * (ou sans zone retenue), il redevient indisponible, motif « zone », jusqu'au retour de sa zone ou à son retrait.
+ */
+export const diagrammeDeLaZone = (choisi: ReferenceDiagrammeEtude | null | undefined, zone: ZoneRetenue | null) =>
+  !!choisi && !!zone && choisi.zone.id === zone.id && choisi.zone.revision === zone.revision;
+
+export interface VueChoisie {
+  vue: string;
+  /** Vue de l'auteur avant qu'un diagramme ne la porte sur Plan 2D ; null sans diagramme choisi. */
+  avant: string | null;
+}
+
+/**
+ * Choisir un diagramme porte la vue sur Plan 2D en retenant celle de l'auteur ; le retirer la rend, sauf si
+ * l'auteur a lui-même changé de vue entre-temps : sa vue la plus récente est gardée.
+ */
+export function vueApresChoix(courante: VueChoisie, reference: ReferenceDiagrammeEtude | undefined): VueChoisie {
+  if (reference) return { vue: VUE_DIAGRAMME, avant: courante.avant ?? courante.vue };
+  if (courante.avant !== null && courante.vue === VUE_DIAGRAMME) return { vue: courante.avant, avant: null };
+  return { vue: courante.vue, avant: null };
+}
 
 type Lire = (chemin: string, options: { cache: "no-store"; signal?: AbortSignal }) => Promise<unknown>;
 

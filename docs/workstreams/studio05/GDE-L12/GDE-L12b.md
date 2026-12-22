@@ -30,3 +30,16 @@ l'étude, sans migration ; D2, le diagramme n'est lisible que par son auteur (re
 ## Reste
 
 - GDE-L12c : remise K5 au Portfolio (partie 2 de la recette).
+
+## Correctif r2 (22.12.2026, trois P2 de la relecture)
+
+- **Zone changée** : le diagramme choisi n'est rendu, ni cité au Récit, que pour la zone qu'il porte
+  (`diagrammeDeLaZone`). Zone changée ou retirée dans Cadrer : la représentation le montre indisponible, motif
+  « zone », sans rendu D6 ni provenance ; l'auteur peut le retirer. Revenu dans sa zone, il est relu à neuf (la clé
+  du rendu couvre la zone). La référence reste gardée avec l'étude tant que l'auteur ne la retire pas.
+- **Retrait** : choisir un diagramme retient la vue de l'auteur avant de passer en Plan 2D ; le retirer la rend
+  (`vueApresChoix`), sauf si l'auteur a changé de vue entre-temps. À l'import d'une étude, la vue importée fait foi.
+- **Légende D6** : témoin de la propriété `legende`, avec et sans elle (`public/diagramme-legende.test.ts`) : sans
+  elle, ni calcul ni balisage de légende ; avec elle, l'appelant reçoit le contenu GeoData et le compte d'entrées.
+- Témoins : `diagramme-etude-client.test.ts` (zone, Récit, transition de vue), `diagramme-legende.test.ts` ; recette
+  `studio-gde.mjs` : l'étude est enregistrée en Axonométrie et le retrait doit la rendre, octet pour octet.

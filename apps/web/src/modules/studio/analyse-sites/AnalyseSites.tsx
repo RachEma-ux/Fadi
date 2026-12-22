@@ -28,8 +28,7 @@ import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
 import { enregistrerMesureEtude, relireRecit, vueCouranteRecit, type MesureRecit } from "./recit-raccord";
-import { zoneRetenue } from "./diagramme-etude-client";
-import { VUE_DIAGRAMME } from "./PresenterVues";
+import { vueApresChoix, zoneRetenue } from "./diagramme-etude-client";
 
 import {
   configurationTravailEtude,
@@ -156,6 +155,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const [recit, setRecit] = useState<EntreeRecit[]>([]);
   // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
   const [diagramme, setDiagramme] = useState<ReferenceDiagrammeEtude>();
+  // GDE-L12b-r2 : vue de l'auteur avant que le diagramme ne la porte sur Plan 2D, rendue au retrait.
+  const vueAvantDiagramme = useRef<string | null>(null);
   // Le lecteur du Récit montre le mode et la vue de chaque carte, puis rétablit ceux de l'étude à la fermeture.
   const vueAvantRecit = useRef<{ mode: string; vue: string } | null>(null);
   const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
@@ -294,6 +295,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     const { diagramme: diagrammeLu, ...travail } = configurationTravailEtude(c);
     setReprise({ ...travail, references });
     setDiagramme(diagrammeLu);
+    // La vue importée est celle de l'étude : un retrait ultérieur la garde.
+    vueAvantDiagramme.current = null;
     setCadre(c.cadre);
     setForm(c.formulaire ?? c.cadre);
     setFamille(c.famille);
@@ -643,8 +646,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               zone: zoneRetenue(contexte.selection, contexte.indisponible),
               choisi: diagramme,
               choisir: reference => {
+                const suite = vueApresChoix({ vue, avant: vueAvantDiagramme.current }, reference);
+                vueAvantDiagramme.current = suite.avant;
                 setDiagramme(reference);
-                if (reference) setVue(VUE_DIAGRAMME);
+                setVue(suite.vue);
               },
             }}
           />

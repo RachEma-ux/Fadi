@@ -101,7 +101,7 @@ async function ouvrirEtude(page, module, t, journal) {
   journal.etude = {
     ...ETUDE, sources: [],
     configuration: {
-      ...brouillon, schema: "studio05-brouillon/2", mode: "Territorial / SIG", vue: "Plan 2D",
+      ...brouillon, schema: "studio05-brouillon/2", mode: "Territorial / SIG", vue: "Axonométrie",
       cadre: { ...brouillon.cadre, nom: "Étude de recette L12b" }, references: [],
       contexteSite: {
         format: "fadi.site-context/1", site: { id: "s-recette", revision: "1" },
@@ -172,6 +172,8 @@ async function passage(t, options) {
   await ouvrirEtude(page, module, t, journal);
   const avant = await brouillonExporte(page, module, t);
   assert.ok(!("diagramme" in JSON.parse(avant)), "aucun diagramme avant le choix");
+  // r2 : l'étude est enregistrée en Axonométrie ; le choix la porte sur Plan 2D, le retrait doit la rendre.
+  assert.equal(JSON.parse(avant).vue, "Axonométrie");
 
   // Vues : seules les révisions publiées pour la révision retenue de la zone sont proposées.
   let vues = await ouvrirPresenter(module, t, t.vues);
@@ -200,8 +202,9 @@ async function passage(t, options) {
   assert.equal(await carte.getByRole("link", { name: t.ouvrirGeoData }).getAttribute("href"), "/geodata");
   const avecDiagramme = JSON.parse(await brouillonExporte(page, module, t));
   assert.deepEqual(avecDiagramme.diagramme, DIAG_OK, "la référence est gardée avec l'étude");
+  assert.equal(avecDiagramme.vue, "Plan 2D", "le diagramme porte la vue sur Plan 2D");
 
-  // Retirer : le brouillon redevient celui d'avant le choix, octet pour octet.
+  // Retirer : le brouillon redevient celui d'avant le choix, octet pour octet, vue de l'auteur comprise (r2).
   vues = await ouvrirPresenter(module, t, t.vues);
   await toucher(vues.getByRole("button", { name: t.retirer }));
   await vues.locator('[data-presenter-diagramme="aucun"]').waitFor();
