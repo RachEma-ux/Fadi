@@ -74,7 +74,7 @@ export function DialogueImportIfc({ doc, modifiable, surAjouter, surFermer }: Di
   return (
     <Dialogue titre="Importer IFC" id="studio-import-ifc-titre" classe="studio-import-dxf" surFermer={surFermer}>
       <div data-studio-import-ifc aria-busy={enCours || undefined}>
-        <p className="studio-dialogue-aide">IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».</p>
+        <p className="studio-dialogue-aide">IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles Studio reconnues aussi, les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».</p>
         <label>Fichier IFC<input type="file" accept=".ifc,application/x-step,model/ifc" disabled={!modifiable} onChange={choisir} data-studio-import-ifc-fichier /></label>
         {erreurFichier && <p role="alert" data-studio-import-ifc-erreur>{erreurFichier}</p>}
         {enCours && <div className="studio-import-en-cours" role="status" data-studio-import-ifc-en-cours data-studio-import-etape={etape}>
