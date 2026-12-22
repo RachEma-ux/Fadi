@@ -163,7 +163,7 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["walls[0].height : hauteur strictement positive attendue", "walls[0].height: enter a height greater than 0"],
     ["walls[0].axis : angle trop aigu au sommet 2 de l’axe : l’onglet dépasserait 4 fois l’épaisseur (limite d’onglet technique, celle du SVG) ; scindez le mur", "walls[0].axis: angle too sharp at vertex 2 of the axis: the mitre would exceed 4 times the thickness (technical mitre limit, the same as SVG); split the wall"],
     ["contraintes : sur-contrainte : c1 est redondante ou contradictoire avec c2, c3 (aucun degré de liberté propre)", "constraints: over-constrained: c1 is redundant or contradicts c2, c3 (no degree of freedom of its own); remove one of them"],
-    ["walls[0].height : hauteur de 1 000 000 m au plus", "walls[0].height : enter a height of 1 000 000 m at most"],
+    ["walls[0].height : hauteur de 1 000 000 m au plus", "walls[0].height : enter a height of 1,000,000 m at most"],
     ["contraintes[0].cibles : 1 ou 2 cibles attendues pour « distance »", "contraintes[0].cibles : choose 1 or 2 targets for “distance”"],
     ["le mur m1 porte 1 ouverture (o1) : supprimez-la d’abord, ou utilisez « Supprimer le mur et ses ouvertures » (cascade explicite)", "wall m1 carries 1 opening (o1): delete it first, or use “Delete the wall and its openings” (explicit cascade)"],
     ["le composant c1 a encore 2 occurrences (a, b) : supprimez-les d’abord, ou choisissez-les avec lui", "component c1 still has 2 instances (a, b): delete them first, or select them with the component"],

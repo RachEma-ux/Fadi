@@ -8,6 +8,8 @@
  *   (espace fine ou insécable entre chiffres, jamais l'espace ordinaire) en virgule : « 1 000 » devient « 1,000 ». Un
  *   nombre à forme anglaise certaine (« 1,000.0 », « 1,234,567 ») n'est jamais touché ; « 1,234 » ne se devine pas et
  *   serait lu comme français (« 1.234 ») : le contrôle `nombres-interface.test.ts` garantit qu'aucun n'arrive ici.
+ * - Le texte anglais du dictionnaire écrit ses milliers avec une espace fine (`catalogue-nombres.test.ts`) : ils passent
+ *   à la virgule à la lecture du dictionnaire (« 20 000 points at most » s'affiche « 20,000 points at most »).
  * - Une valeur entre guillemets (« », “ ”, " ") est un nom saisi : elle ne se traduit jamais, ni capturée par un motif,
  *   ni seule, ni comme morceau d'un texte composé (point 3 de la Planche en anglais).
  * - Aucune mémoire des textes produits : l'idempotence est tenue par `dom.ts`, nœud par nœud ; le traducteur ne retient
@@ -40,7 +42,9 @@ const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * Nombres français écrits à l'anglaise : virgule décimale en point, puis groupes de milliers (espace fine ou insécable
  * entre groupes de trois chiffres) séparés par une virgule. L'espace ordinaire ne groupe jamais (« Tél. 022 123 456 »,
- * « HEA 200 300 » restent tels quels) ; un nombre collé à une lettre (code « B265 268 ») non plus.
+ * « HEA 200 300 » restent tels quels) ; un nombre collé à une lettre (code « B265 268 »), qui commence par zéro, suivi ou
+ * précédé d'un autre groupe de chiffres (téléphone « 022 123 45 67 »), ou annoncé comme une référence (« n° 12 345 »,
+ * « réf. 12 345 »), non plus.
  */
 /**
  * Nombre déjà écrit à l'anglaise, sans doute possible : groupes de milliers puis point décimal (« 1,000.0 »), ou au moins
@@ -48,14 +52,21 @@ const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * et c'est le contrôle `nombres-interface.test.ts` qui garantit qu'aucun nombre à l'anglaise n'arrive ici.
  */
 const ANGLAIS_SUR = /^\d{1,3}(?:,\d{3})+\.\d+$|^\d{1,3}(?:,\d{3}){2,}$/;
-const decimalesBrutes = (s: string) => s.replace(/(?<![\d.,])\d+(?:[.,]\d+)+/g, (n: string) => (ANGLAIS_SUR.test(n) ? n : n.replace(/(\d),(\d)/g, "$1.$2")))
-  .replace(/(?<![\p{L}\d.,])(\d{1,3})((?:[\u202f\u00a0]\d{3})+)(?![\d\p{L}])/gu, (_x, tete: string, groupes: string) => tete + groupes.replace(/[\u202f\u00a0]/g, ","));
+const MILLIERS = /(?<![\p{L}\d.,]|\d[\u202f\u00a0])([1-9]\d{0,2})((?:[\u202f\u00a0]\d{3})+)(?![\d\p{L}]|[\u202f\u00a0]\d)/gu;
+/** Mot qui annonce une référence, juste avant le nombre : ses chiffres ne sont pas une quantité. */
+const REFERENCE = /(?<!\p{L})(?:n[°ºo]|no\.|nos|r[ée]f\.?|r[ée]f[ée]rences?|references?|identifiant|identifier|id|t[ée]l\.?|t[ée]l[ée]phone|phone)[\s\u00a0\u202f]*:?[\s\u00a0\u202f]*$/iu;
+const milliersBruts = (s: string) => s.replace(MILLIERS, (x: string, tete: string, groupes: string, pos: number, tout: string) =>
+  REFERENCE.test(tout.slice(Math.max(0, pos - 20), pos)) ? x : tete + groupes.replace(/[\u202f\u00a0]/g, ","));
+const decimalesBrutes = (s: string) => milliersBruts(s.replace(/(?<![\d.,])\d+(?:[.,]\d+)+/g, (n: string) => (ANGLAIS_SUR.test(n) ? n : n.replace(/(\d),(\d)/g, "$1.$2"))));
 /**
  * Nom saisi entre guillemets typographiques (« », “ ”, ‘ ’) : ses chiffres restent tels quels (une balise « 12,5 » ne
  * devient pas « 12.5 »). Les guillemets droits n'en sont pas : ils marquent aussi les pouces (« 12" »).
  */
 const NOM_CITE = /(«[^«»]*»|“[^“”]*”|‘[^‘’]*’)/;
-const decimales = (s: string) => (NOM_CITE.test(s) ? s.split(NOM_CITE).map((p, i) => (i % 2 ? p : decimalesBrutes(p))).join("") : decimalesBrutes(s));
+const horsNoms = (f: (s: string) => string) => (s: string) => (NOM_CITE.test(s) ? s.split(NOM_CITE).map((p, i) => (i % 2 ? p : f(p))).join("") : f(s));
+const decimales = horsNoms(decimalesBrutes);
+/** Texte anglais du dictionnaire : seuls ses milliers changent (« 2,3 » y est une liste de facteurs, pas un décimal). */
+const milliers = horsNoms(milliersBruts);
 
 /** Espaces ramenés à une espace ordinaire, sauf l'espace fine ou insécable entre deux chiffres (séparateur de milliers). */
 const normaliser = (s: string) => s.replace(/\s+/g, (w: string, i: number, tout: string) =>
@@ -76,11 +87,20 @@ export class Traducteur {
    * l'anglais par construction : le laisser tel quel ne laisse jamais de français à l'écran.
    */
   private readonly anglais: ReadonlySet<string>;
+  /**
+   * Passages anglais du dictionnaire qui portent un millier (« 20,000 points at most ») : un texte qui en contient un est
+   * déjà traduit (relu dans la page, recopié dans une infobulle), ses nombres ne se relisent pas comme français.
+   */
+  private readonly dejaEcrits: string[] = [];
 
   constructor(dico: Dictionnaire, anglais: ReadonlySet<string> = new Set()) {
     this.anglais = anglais;
-    for (const [fr, en] of Object.entries(dico)) {
-      if (!en) continue;
+    for (const [fr, brut] of Object.entries(dico)) {
+      if (!brut) continue;
+      const en = milliers(brut);
+      if (en !== brut) {
+        for (const p of en.split(/\{\d+\}/)) if (/\d,\d{3}/.test(p) && p.replace(/[^A-Za-z]/g, "").length >= 5) this.dejaEcrits.push(p.trim());
+      }
       if (/\{\d+\}/.test(fr)) {
         const parts = fr.split(/\{\d+\}/);
         const lettres = parts.join("").replace(/[^A-Za-zÀ-ÿ]/g, "");
@@ -175,6 +195,7 @@ export class Traducteur {
     if (catalogueAnglais && this.anglais.size && this.anglais.has(texte.trim())) return decimales(texte);
     const c = this.cache.get(texte);
     if (c !== undefined) return c ?? decimales(texte);
+    if (/\d,\d{3}/.test(texte) && this.dejaEcrits.some((p) => texte.includes(p))) return texte;
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;
     const coeur = normaliser(m[2]!);
     const tr = /[A-Za-zÀ-ÿ]/.test(coeur) && !estCite(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
