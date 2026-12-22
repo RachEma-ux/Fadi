@@ -12,7 +12,7 @@ export type PorteeChiffrage = typeof PORTEES_CHIFFRAGE[number];
 export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres" | "metre-classe";
 export interface GrandeurChiffrage { readonly unite: string; readonly quantite: string | null }
 /** Motifs qui expliquent une quantité absente ; un chevauchement ou une grandeur absente se dit par `motif`. */
-const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non-prouvee", "definition-absente", "geometrie-modifiee", "vides-non-lus",
+export const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non-prouvee", "definition-absente", "geometrie-modifiee", "vides-non-lus",
   "orientation-incoherente", "relation-coques-non-qualifiee"] as const;
 type MotifQuantiteContractuelle = typeof MOTIFS_CONTRACTUELS[number];
 const motifsContractuels = (motifs: readonly (MotifQuantiteClassee | undefined)[]): MotifQuantiteContractuelle[] =>
@@ -63,11 +63,13 @@ const g = (unite: string, quantite: number | null): GrandeurChiffrage => ({ unit
 /** Une publication enregistrée garde ses chiffres ; elle le signale quand sa surface suivait une autre règle. */
 export const surfaceAncienneRegle = (portee: PorteeChiffrage, regleSurface: number | undefined, postes: readonly Pick<PosteChiffre, "unite" | "quantite">[]): boolean =>
   (portee === "metres" || portee === "metre-classe") && regleSurface !== REGLE_SURFACE && postes.some(p => p.unite === "m²" && p.quantite !== null);
-/** null = budget dépassé (jamais de liste tronquée pouvant passer pour un total complet). */
-export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): readonly LigneChiffrable[] | null {
+/**
+ * null = budget dépassé (jamais de liste tronquée pouvant passer pour un total complet).
+ * `limiteClasse` : garde du seul métré classé ; l'API ne l'élargit que dans un processus séparé.
+ */
+export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limiteClasse: number = BUDGET_METRE_AGENT): readonly LigneChiffrable[] | null {
   if (portee === "metre-classe") {
-    // Le chiffrage se calcule dans l'API : il garde la garde de l'agent tant qu'il n'a pas son processus séparé.
-    const resultat = calculerMetreClasse(modele, { portee: "tout" }, BUDGET_METRE_AGENT);
+    const resultat = calculerMetreClasse(modele, { portee: "tout" }, limiteClasse);
     if (!resultat.ok) return null;
     const lignes: LigneChiffrable[] = [];
     for (const lot of resultat.lots) for (const l of lot.lignes) {

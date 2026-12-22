@@ -11,6 +11,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
 import { loadProjectAccess, projectAccessRefusal, projectOr404 } from "../lib/owned-project.js";
+import { lignesMetreClasseHorsFil } from "../lib/metre-classe-calcul.js";
 import { lockProject } from "../lib/step-rows.js";
 
 const revision = z.string().refine(v => /^[1-9][0-9]{0,18}$/.test(v) && BigInt(v) <= 9223372036854775807n);
@@ -63,7 +64,30 @@ async function plancheExacte(q: Execute, acteur: string, c: z.infer<typeof sourc
   return { modele } as const;
 }
 
-async function mesurer(q: Execute, acteur: string, c: Contexte, verrouiller: boolean) {
+/**
+ * Métré classé : la Planche exacte est lue en texte, sans verrou ni transaction, puis mesurée dans un processus séparé
+ * avec la garde de l'écran. Sa publication est fermée (`publication_classee_desactivee`) : rien d'autre ne le demande.
+ */
+async function mesurerClasse(q: Execute, acteur: string, c: Contexte, signal: AbortSignal | undefined) {
+  const r = await q.execute<{ version: number; incarnation: string; modele: string }>(sql`
+    SELECT version, incarnation, modele::text AS modele FROM sandbox_planches WHERE proprietaire_id = ${acteur} AND id = ${c.planche}`);
+  const source = r.rows[0];
+  if (!source) return { erreur: { status: 404, error: "not_found" } } as const;
+  if (source.version !== c.version || source.incarnation !== c.incarnation) return { erreur: { status: 409, error: "planche_changee" } } as const;
+  const mesure = await lignesMetreClasseHorsFil(acteur, source.modele, signal ? { signal } : {});
+  if (!mesure.ok) return { erreur: { status: mesure.motif === "portee_indisponible" ? 422 : 503, error: mesure.motif } } as const;
+  return { lignes: mesure.lignes } as const;
+}
+
+/** Annulé quand le client ferme sa demande avant la réponse : un calcul que personne n'attend rend sa place. */
+function abandon(res: Response): AbortSignal {
+  const c = new AbortController();
+  res.once("close", () => { if (!res.writableFinished) c.abort(); });
+  return c.signal;
+}
+
+async function mesurer(q: Execute, acteur: string, c: Contexte, verrouiller: boolean, signal?: AbortSignal) {
+  if (c.portee === "metre-classe" && !verrouiller) return mesurerClasse(q, acteur, c, signal);
   const source = await plancheExacte(q, acteur, c, verrouiller);
   if (source.erreur) return { erreur: source.erreur } as const;
   const lignes = lignesChiffrables(source.modele, c.portee);
@@ -80,10 +104,10 @@ async function chargerPrix(q: Execute, projetId: string, bordereau: string) {
   return r.rows[0];
 }
 
-async function calculer(q: Execute, acteur: string, projetId: string, b: Brouillon, verrouiller: boolean) {
+async function calculer(q: Execute, acteur: string, projetId: string, b: Brouillon, verrouiller: boolean, signal?: AbortSignal) {
   const prix = await chargerPrix(q, projetId, b.bordereau);
   if (!prix) return { erreur: { status: 404, error: "not_found" } } as const;
-  const mesure = await mesurer(q, acteur, b, verrouiller);
+  const mesure = await mesurer(q, acteur, b, verrouiller, signal);
   if (mesure.erreur) return { erreur: mesure.erreur } as const;
   const choix = b.portee === "metre-classe"
     ? affectationsMetreClasse(mesure.lignes, b.affectations.map(a => a.id))
@@ -105,7 +129,7 @@ sandboxChiffrageEstimatifsRouter.post("/lignes", async (req, res) => {
   if (!(await projectOr404(req, res, "read"))) return;
   const c = contexte.safeParse(req.body);
   if (!c.success) return invalide(res);
-  const r = await mesurer(db, req.user!.id, c.data, false);
+  const r = await mesurer(db, req.user!.id, c.data, false, abandon(res));
   if ("erreur" in r && r.erreur) return void res.status(r.erreur.status).json({ error: r.erreur.error });
   return void res.json({ lignes: r.lignes.map(({ chemins: _chemins, ...l }) => l) });
 });
@@ -115,7 +139,7 @@ sandboxChiffrageEstimatifsRouter.post("/apercu", async (req, res) => {
   if (!access) return;
   const b = brouillon.safeParse(req.body);
   if (!b.success) return invalide(res);
-  const r = await calculer(db, req.user!.id, access.id, b.data, false);
+  const r = await calculer(db, req.user!.id, access.id, b.data, false, abandon(res));
   if ("erreur" in r && r.erreur) return void res.status(r.erreur.status).json({ error: r.erreur.error });
   return void res.json(r);
 });

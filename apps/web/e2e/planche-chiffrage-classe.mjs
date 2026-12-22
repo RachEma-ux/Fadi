@@ -39,6 +39,10 @@ try {
   const page = await context.newPage(), erreurs = [];
   page.on("pageerror", e => erreurs.push(e.message));
   let controle = 0, apercuCharge = null, previsualisations = 0, publication = 0;
+  // Le métré se calcule à part sur le serveur : d'abord occupé, puis trop long, puis rendu quand la recette le permet.
+  const refus = ["chiffrage_occupe", "chiffrage_delai"];
+  let rendre = () => {};
+  const attendu = new Promise(ok => { rendre = ok; });
   const racine = "/projects/f114-estimation/sandbox/chiffrage";
   await page.route("**/*", route => route.abort("blockedbyclient"));
   await page.route(BASE + "/**", async route => {
@@ -54,7 +58,10 @@ try {
     if (path === racine + "/estimatifs/lignes") {
       const p = r.postDataJSON();
       if (p.portee !== "metre-classe") return json({ lignes: [] });
-      assert.deepEqual(p, exact); controle++;
+      assert.deepEqual(p, exact);
+      if (refus.length) return json({ error: refus.shift() }, 503);
+      controle++;
+      await attendu;
       return json({ lignes: classees.map(({ chemins, ...l }) => l) });
     }
     if (path === racine + "/estimatifs/apercu") {
@@ -86,6 +93,22 @@ try {
   await panneau.locator("[data-chiffrage-bordereau]").selectOption("12");
   await panneau.locator("[data-chiffrage-portee]").selectOption("metre-classe");
   const groupes = panneau.locator("[data-chiffrage-classe]");
+  const refusee = panneau.locator("[data-chiffrage-mesure='refusee']");
+  for (const [motif, texte] of [
+    ["occupe", langue === "en" ? "The server is busy. Try again in a moment." : "Le serveur est occupé. Réessayez dans un instant."],
+    ["delai", langue === "en" ? "The quantity calculation exceeded the server limit." : "Le calcul du métré a dépassé la limite du serveur."],
+  ]) {
+    await panneau.getByRole("alert").getByText(texte, { exact: true }).waitFor();
+    assert.match(await refusee.textContent(), langue === "en" ? /Quantities: not evaluated\./ : /Quantités : non évaluées\./);
+    assert.equal(await groupes.count(), 0);
+    await refusee.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(OUT, `${langue}-${largeur}-${motif}.png`) });
+    await refusee.getByRole("button").click();
+  }
+  await panneau.locator("[data-chiffrage-mesure='encours']").waitFor();
+  assert.equal(await groupes.count(), 0);
+  await page.screenshot({ path: resolve(OUT, `${langue}-${largeur}-calcul.png`) });
+  rendre();
   await groupes.last().waitFor();
   assert.equal(await groupes.count(), 2);
   assert.deepEqual(await groupes.locator('legend[translate="no"]').allTextContents(), ["Dalle", "Dalle"]);
