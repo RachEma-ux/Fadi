@@ -8,6 +8,7 @@
  */
 import { Router, type Request } from "express";
 import { lireDroits, validerGeoJSON, verifierUsage } from "@parcours/geodata-model";
+import { couvertureZone, SQL_COUVERTURE_ZONE, UNITES_RENDUES_MAX, VERSION_METHODE_ANALYSE } from "../../lib/geodata/superficie-zone.js";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
 import { idDeDemande, newId } from "../../lib/ids.js";
 import { coucheConsultable } from "./consultation.js";
@@ -17,8 +18,7 @@ export const etudesRouter = Router();
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
 
 export const METHODE_ANALYSE = "geodata-analyse-superficie";
-export const VERSION_METHODE_ANALYSE = "1";
-export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées). Résultat géométrique : ni population, ni estimation statistique.";
+export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées). Couverture : aire de l'union des intersections, une surface superposée n'y compte qu'une fois. Résultat géométrique : ni population, ni estimation statistique.";
 
 type NatureZone = "zone" | "annotation";
 
@@ -124,6 +124,7 @@ async function vueAnalyse(espaceId: string, a: Record<string, unknown>) {
   const motifs: string[] = [];
   if (etat && etat["zone_revision_courante"] !== a["zone_revision"]) motifs.push("La zone a été modifiée depuis le calcul.");
   if (etat?.["version_plus_recente"]) motifs.push("Une version plus récente de la source est publiée.");
+  if (a["version_methode"] !== VERSION_METHODE_ANALYSE) motifs.push("La méthode a été corrigée : une surface superposée comptait plusieurs fois dans la couverture.");
   if (etat?.["version_etat"] === "retiree") motifs.push("La version utilisée a été retirée.");
   return {
     id: a["id"], zoneId: a["zone_id"], zoneRevision: a["zone_revision"], coucheId: a["couche_id"], versionId: a["version_id"],
@@ -179,14 +180,13 @@ etudesRouter.post("/analyses", async (req, res) => {
     const unites = (await client.query(
       `SELECT o.code, o.nom, ST_Area(ST_Intersection(o.geom, z.geom)::geography) AS aire_intersection, ST_Area(o.geom::geography) AS aire_unite
          FROM geodata_objets o, geodata_zones z WHERE z.id = $2 AND o.couche_id = $1 AND ST_Intersects(o.geom, z.geom)
-        ORDER BY aire_intersection DESC, o.code LIMIT 5000`, [coucheId, zoneId])).rows;
+        ORDER BY aire_intersection DESC, o.code LIMIT ${UNITES_RENDUES_MAX}`, [coucheId, zoneId])).rows;
     const aireZone = Number(z.aire);
-    const couverte = unites.reduce((s, u) => s + Number(u.aire_intersection), 0);
+    const couverture = couvertureZone(aireZone, (await client.query(SQL_COUVERTURE_ZONE, [coucheId, zoneId])).rows[0]);
     const resultat = {
       aireZoneM2: aireZone,
-      unitesIntersectees: unites.length,
       // Part de la zone couverte par la couche : si la zone sort de la couverture, la part manquante est déclarée.
-      aireHorsCouvertureM2: Math.max(0, aireZone - couverte),
+      ...couverture,
       unites: unites.map((u) => ({
         code: u.code, nom: u.nom, aireIntersectionM2: Number(u.aire_intersection), aireUniteM2: Number(u.aire_unite),
         partDeLaZone: aireZone > 0 ? Number(u.aire_intersection) / aireZone : null, partDeLUnite: Number(u.aire_unite) > 0 ? Number(u.aire_intersection) / Number(u.aire_unite) : null,

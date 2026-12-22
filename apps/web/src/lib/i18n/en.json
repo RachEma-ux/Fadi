@@ -15190,6 +15190,8 @@
 "Géométrie réparée à l'import (consignée dans la fiche de la version).": "Geometry repaired at import (recorded in the version record).",
 "Géométrie « {0} » non prise en charge.": "Geometry “{0}” not supported.",
 "Hors de la couverture de la couche : {0}": "Outside the layer's coverage: {0}",
+"Unités superposées sur {0} : cette surface ne compte qu'une fois dans la couverture.": "Units overlap over {0}: this area counts only once in the coverage.",
+"La méthode a été corrigée : une surface superposée comptait plusieurs fois dans la couverture.": "The method has been corrected: an overlapping area was counted several times in the coverage.",
 "Image PNG de la carte (légende, échelle, attributions) et fiche de sources HTML. Les droits de chaque couche et du fond sont vérifiés par le serveur avant tout export.": "PNG image of the map (legend, scale, attributions) and HTML source sheet. The rights of each layer and of the basemap are checked by the server before any export.",
 "Import du {0}": "Import of {0}",
 "Import déjà confirmé, annulé ou expiré.": "Import already confirmed, cancelled or expired.",
