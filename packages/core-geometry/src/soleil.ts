@@ -116,7 +116,10 @@ export function positionSoleil(d: DemandeSoleil): PositionSoleil {
   const zenith = Math.acos(cosZ);
   const denominateur = Math.cos(lat) * Math.sin(zenith);
   let azimut: number;
-  if (Math.abs(denominateur) < 1e-12) azimut = d.latitude >= 0 ? 180 : 0;
+  // Aux pôles, limite le long du méridien de référence : à midi le soleil
+  // est au sud au pôle Nord et au nord au pôle Sud.
+  if (Math.abs(d.latitude) === 90) azimut = modulo(d.latitude > 0 ? 180 + angleHoraire : -angleHoraire, 360);
+  else if (Math.abs(denominateur) < 1e-12) azimut = d.latitude >= 0 ? 180 : 0;
   else {
     const a = deg(Math.acos(Math.max(-1, Math.min(1, (Math.sin(lat) * Math.cos(zenith) - Math.sin(dec)) / denominateur))));
     azimut = angleHoraire > 0 ? modulo(a + 180, 360) : modulo(540 - a, 360);
@@ -141,6 +144,14 @@ export interface MaillageMasques {
  * (balcon, avancée) ne masque que son intervalle : le soleil peut passer dessous.
  */
 export interface SilhouetteMasques {
+  /** Intersection verticale exacte, même sans tranche échantillonnée. */
+  readonly zenithMasque?: boolean;
+  /** Les tranches du diagramme ne suffisent pas à trancher une tangence. */
+  readonly porteurs?: {
+    readonly nord: number;
+    readonly normales: readonly Vec3[];
+    readonly obstacles: SilhouetteMasques["intervalles"];
+  };
   readonly pas: number;
   readonly hauteurs: readonly number[];
   readonly intervalles: readonly (readonly (readonly [number, number])[])[];
@@ -182,10 +193,14 @@ function surTriangle(q: Vec3, p: readonly number[], a: number, b: number, c: num
  */
 export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasques[], nord = 0, pas = PAS_SILHOUETTE): SilhouetteMasques {
   const n = Math.round(360 / pas);
+  let zenithMasque = false;
+  const normales: Vec3[] = [];
   const bruts: [number, number][][] = Array.from({ length: n }, () => []);
   const tranche = (azDessin: number) => Math.min(n - 1, Math.floor(modulo(azDessin - nord, 360) / pas));
   // Face où le point est posé (une fenêtre dans un mur) : elle ne se masque pas par ses arêtes mais par son plan, qui
   // cache tout le demi-espace situé derrière elle (normale sortante, sens des triangles).
+  // Tracé historique des tranches du diagramme uniquement. Le jugement
+  // géométrique de chaque rayon est effectué dans estMasque.
   const derriere = (nx: number, ny: number, nz: number) => {
     for (let k = 0; k < n; k++) {
       const a = (((k + 0.5) * pas + nord) * Math.PI) / 180; // azimut du dessin du milieu de la tranche
@@ -200,7 +215,10 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
       const ids = [m.triangles[t]! * 3, m.triangles[t + 1]! * 3, m.triangles[t + 2]! * 3] as const;
       const porteur = surTriangle(point, p, ids[0], ids[1], ids[2]);
       if (porteur) {
-        derriere(porteur.x, porteur.y, porteur.z);
+        // Au zénith, le produit scalaire avec la normale vaut sa composante Z.
+        // Un rayon tangent (Z nul) ne pénètre pas dans le demi-espace masqué.
+        zenithMasque ||= porteur.z < 0;
+        normales.push(porteur);
         continue;
       }
       // Intervalle de hauteur du triangle dans chaque tranche : la coupe d'un triangle plan par le demi-plan vertical
@@ -247,6 +265,7 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
       }
       // Triangle au-dessus du point (auvent, plafond) : il couvre le zénith, son intérieur monte jusqu'à 90°.
       const zenith = dessus(point, p, ids[0], ids[1], ids[2]);
+      zenithMasque ||= zenith;
       for (const [k, [lo, hi]] of bornes) {
         const haut = zenith ? 90 : hi;
         if (haut > 0) bruts[k]!.push([Math.max(0, lo), haut]);
@@ -254,7 +273,7 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
     }
   }
   // Réunion des intervalles de chaque tranche.
-  const intervalles = bruts.map((liste) => {
+  const reunir = (liste: [number, number][]) => {
     const tries = [...liste].sort((x, y) => x[0] - y[0]);
     const sortie: [number, number][] = [];
     for (const [lo, hi] of tries) {
@@ -263,20 +282,33 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
       else sortie.push([lo, hi]);
     }
     return sortie;
-  });
-  return { pas, hauteurs: intervalles.map((l) => (l.length ? l[l.length - 1]![1] : 0)), intervalles };
+  };
+  // Garder les obstacles distincts pour ne pas réintroduire la discrétisation
+  // des faces porteuses lors du test du rayon exact.
+  const porteurs = normales.length ? { nord, normales, obstacles: bruts.map(reunir) } : undefined;
+  for (const { x, y, z } of normales) derriere(x, y, z);
+  const intervalles = bruts.map(reunir);
+  return { pas, zenithMasque, ...(porteurs ? { porteurs } : {}), hauteurs: intervalles.map((l) => (l.length ? l[l.length - 1]![1] : 0)), intervalles };
 }
 
 /** La verticale du point traverse le triangle au-dessus de lui. */
 function dessus(q: Vec3, p: readonly number[], a: number, b: number, c: number): boolean {
-  const x1 = p[a]!, y1 = p[a + 1]!, x2 = p[b]!, y2 = p[b + 1]!, x3 = p[c]!, y3 = p[c + 1]!;
-  const d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
-  if (Math.abs(d) < 1e-12) return false;
-  const l1 = ((y2 - y3) * (q.x - x3) + (x3 - x2) * (q.y - y3)) / d;
-  const l2 = ((y3 - y1) * (q.x - x3) + (x1 - x3) * (q.y - y3)) / d;
-  const l3 = 1 - l1 - l2;
-  if (l1 < 0 || l2 < 0 || l3 < 0) return false;
-  return l1 * p[a + 2]! + l2 * p[b + 2]! + l3 * p[c + 2]! > q.z + ECART_POINT;
+  // Ordre canonique et trois aires orientées calculées séparément.
+  // Le poids d’un point sur une arête ne dépend pas de 1 - l1 - l2.
+  if (a > b) [a, b] = [b, a];
+  if (b > c) [b, c] = [c, b];
+  if (a > b) [a, b] = [b, a];
+  const aire = (i: number, j: number) => {
+    const u = (p[i]! - q.x) * (p[j + 1]! - q.y);
+    const v = (p[i + 1]! - q.y) * (p[j]! - q.x);
+    // Borne relative à l’arrondi des produits, sans marge en mètres.
+    return Math.abs(u - v) <= 4 * Number.EPSILON * (Math.abs(u) + Math.abs(v)) ? 0 : u - v;
+  };
+  const wa = aire(b, c), wb = aire(c, a), wc = aire(a, b);
+  if (Math.min(wa, wb, wc) < 0 && Math.max(wa, wb, wc) > 0) return false;
+  const total = wa + wb + wc;
+  if (total === 0) return false;
+  return (wa * (p[a + 2]! - q.z) + wb * (p[b + 2]! - q.z) + wc * (p[c + 2]! - q.z)) / total > ECART_POINT;
 }
 
 /** Hauteur du masque à un azimut vrai (contour : la plus haute hauteur couverte). */
@@ -284,7 +316,16 @@ export const hauteurMasque = (s: SilhouetteMasques, azimut: number): number => s
 
 /** Le soleil à (azimut vrai, hauteur) est-il caché ? Il l'est s'il tombe dans un intervalle couvert de sa tranche. */
 export function estMasque(s: SilhouetteMasques, azimut: number, hauteur: number): boolean {
-  const liste = s.intervalles[Math.min(s.intervalles.length - 1, Math.floor(modulo(azimut, 360) / s.pas))] ?? [];
+  // À la verticale, toutes les tranches désignent le même rayon, même sur une arête.
+  if (hauteur === 90) return s.zenithMasque ?? s.intervalles.some(tranche => tranche.some(([, hi]) => hi === 90));
+  if (s.porteurs && hauteur >= 0 && hauteur < 90) {
+    const a = (azimut + s.porteurs.nord) * RAD, h = hauteur * RAD;
+    const x = Math.sin(a) * Math.cos(h), y = Math.cos(a) * Math.cos(h), z = Math.sin(h);
+    // Vecteurs unitaires : marge d’arrondi du produit scalaire à la tangence.
+    if (s.porteurs.normales.some(n => n.x * x + n.y * y + n.z * z < -8 * Number.EPSILON)) return true;
+  }
+  const obstacles = s.porteurs?.obstacles ?? s.intervalles;
+  const liste = obstacles[Math.min(obstacles.length - 1, Math.floor(modulo(azimut, 360) / s.pas))] ?? [];
   return liste.some(([lo, hi]) => hauteur >= lo && hauteur < hi);
 }
 
