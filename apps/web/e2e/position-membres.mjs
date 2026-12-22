@@ -111,7 +111,7 @@ const NON_ATTEINTES = [
   [/\/atelier\/(planches|solides-exacts|publications|references-externes|scripts)\//, "aucun élément de ce genre dans le projet synthétique"],
   [/\/documents\/(plan|surfaces|programme|fiches|dossier-exemple|atelier|dessins)/, "document sans contenu dans ce projet ; tous demandent le droit d'export"],
   [/\/contenus\/:id\//, "mesuré par la recette projet-contenus.mjs"],
-  [/^\/(sandbox|studio05|studio06)\//, "réservé à un module inactif ou à l'administrateur ; ne cite aucun projet"],
+  [/^\/(sandbox|studio05|studio06)\//, "réservé à un module inactif ou à l'administrateur ; les noms de projet y sont contrôlés, essai position-lectures"],
 ];
 const chemins = lecturesProjet().flatMap((modele) => {
   const etapes = modele.includes(":stepNumber") ? (/site-projet/.test(modele) ? [1] : /files/.test(modele) ? [11] : [1, 10, 21]) : [0];
@@ -133,6 +133,7 @@ const portees = (texte) => {
   return MARQUES.map((m) => m.exec(sansHeures)?.[0]).filter((x) => x !== undefined);
 };
 
+for (const c of [proprio, editeur, avecExport, lecteur, support]) await c.appel("PUT", `/preferences/notifications/projets/${projet}`, { muet: true });
 const lues = {};
 for (const [nom, c] of Object.entries({ proprietaire: proprio, editeur, avecExport, lecteur, support })) {
   lues[nom] = [];
@@ -149,6 +150,30 @@ for (const nom of ["lecteur", "support"]) {
   const f = lues[nom].filter((x) => x.marques.length);
   check(`${nom} : aucune position dans ${lues[nom].length} lectures`, f.length === 0, f.map((x) => `${x.modele} ${[...new Set(x.marques)].join(",")}`));
 }
+check("lecteur : le nom du projet mis en sourdine est contrôlé, celui du propriétaire reste",
+  lues.lecteur.some((x) => x.modele === "/preferences/notifications" && x.texte.includes(projet)) && portees(lues.proprietaire.find((x) => x.modele === "/preferences/notifications")?.texte ?? "").length > 0);
+
+// --- Un projet lu depuis un autre : reprise, version nommée, variante. La copie serait au compte, hors de toute garde -------
+for (const [nom, c, attendu] of [["lecteur", lecteur, 403], ["avecExport", avecExport, 200]]) {
+  const cible = idDe((await c.appel("POST", "/projects", { code: `CIB-${nom.slice(0, 3)}-${T}`, name: `Cible ${nom}` })).body, "id"), R = `/projects/${cible}/atelier/reprise`;
+  const options = { familles: ["architecture"], site: true, sources: true, hypotheses: true };
+  for (const [quoi, source] of [["modèle courant", { projectId: projet }], ["version nommée", { projectId: projet, versionId: VALEURS.versionId }]]) {
+    const vue = await c.appel("POST", `${R}/apercu`, { source, options });
+    check(`${nom} : aperçu d'une reprise (${quoi}), réponse ${attendu}`, vue.status === attendu && (attendu === 200 || portees(vue.texte).length === 0), [vue.status, vue.texte.slice(0, 200)]);
+    const rev = (await c.appel("GET", `/projects/${cible}/atelier/model`)).body?.revision ?? 0;
+    const prise = await c.appel("POST", R, { source, options, requestId: crypto.randomUUID(), baseRevision: rev, empreinteSource: vue.body?.rapport?.source?.empreinte ?? "aucune" });
+    if (attendu === 403) check(`${nom} : reprise refusée (${quoi})`, prise.status === 403, [prise.status, prise.texte.slice(0, 200)]);
+  }
+  const site = portees((await c.appel("GET", `/projects/${cible}/atelier/model`)).texte);
+  check(`${nom} : le projet cible ${attendu === 200 ? "reçoit le site (témoin)" : "ne reçoit aucune position"}`, attendu === 200 ? site.length > 0 : site.length === 0, site);
+}
+await partagerEnBase(sql, VALEURS.varianteId, lecteur.id, "editeur", "Propriétaire");
+for (const quoi of ["fusion", "mise-a-jour"]) {
+  const U = `${P}/atelier/variantes/${VALEURS.varianteId}/${quoi}`, vue = await lecteur.appel("GET", U), fait = await lecteur.appel("POST", U, { baseRevision: 0 });
+  check(`lecteur, éditeur d'une variante : ${quoi} avec le tronc refusée sans export du tronc`, vue.status === 403 && fait.status === 403, [vue.status, fait.status]);
+  check(`propriétaire : ${quoi} reste ouverte`, (await proprio.appel("GET", U)).status === 200);
+}
+await sql.query("UPDATE project_participations SET status = 'terminee', ends_on = current_date WHERE project_id = $1 AND person_id = (SELECT id FROM people WHERE user_id = $2)", [VALEURS.varianteId, lecteur.id]);
 /**
  * Champs que le propriétaire reçoit et que le lecteur ne reçoit pas du tout : un champ oublié viderait un écran. Un champ
  * retiré à dessein reste présent, vide ou nul, et l'écran le dit.

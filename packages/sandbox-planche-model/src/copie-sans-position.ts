@@ -135,20 +135,34 @@ export function imageSansMetadonnees(image: string): string | null {
 
 // ————————————————————————————————————————————————————————————— Ce qui ne sait pas être retiré
 
+/**
+ * Coordonnée projetée : 6 ou 7 chiffres, d'un seul tenant ou par milliers (espace, apostrophe, point suivi d'une virgule).
+ * Suivie d'une monnaie ou d'une unité de mesure, c'est un prix ou une quantité.
+ */
+const ENTIER = String.raw`(?:\d{6,7}|\d{3}[ '’]\d{3}|\d[ '’]\d{3}[ '’]\d{3}|\d{3}\.\d{3}(?=,\d)|\d\.\d{3}\.\d{3})`;
+const DECIMALES = String.raw`[.,]\d+(?!\d)`;
+const PAS_UNE_QUANTITE = String.raw`(?!\s*(?:DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|m[²³]|m[23]\b|ha\b|kg\b|k?Wh?\b|%))`;
+const PROJETEE = String.raw`(?<![\d.,])${ENTIER}(?:${DECIMALES}|(?![.,]?\d|[ '’]\d{3}(?!\d)))${PAS_UNE_QUANTITE}`;
+const AXE = String.raw`(?:(?:[YENX]|Est|Nord|Ouest|Sud)\s*[:=]?\s*)`;
+
 const COORDONNEES: readonly RegExp[] = [
   /\bEPSG\b/i,
   /\b(NGF|NGM|EGM ?\d*|WGS ?84|Lambert|Merchich|UTM)\b/i,
   /\b(lat|latitude|lon|lng|longitude)\b\.?\s*[:=]?\s*[-−+]?\d/i,
-  /\d{1,3}\s*°\s*\d{1,2}(?:[.,]\d+)?\s*['’′]/,
+  /\d{1,3}\s*(?:°|º|deg\b\.?|degrés?(?!\p{L}))\s*\d{1,2}(?:[.,]\d+)?\s*(?:['’′]|min)/iu,
   /[-−]?\d{1,3}[.,]\d{4,}\s*°?\s*[NSEOW]?[\s,;/|]+[-−]?\d{1,3}[.,]\d{4,}/i,
-  /\b\d{6,7}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{6,7}(?:[.,]\d+)?\b/i,
+  new RegExp(String.raw`${PROJETEE}\s*(?:m\b)?\s*[,;/|]\s*${AXE}?${PROJETEE}`, "i"),
+  new RegExp(String.raw`(?<![\d.,])(?:\d{6,7}|${ENTIER}${DECIMALES})\s*(?:m\b)?\s+${AXE}?(?:\d{6,7}(?!\d)|${ENTIER}${DECIMALES})${PAS_UNE_QUANTITE}`, "i"),
+  new RegExp(String.raw`\b(?:[XYEN]\s*[:=]?|[xyen]\s*[:=]|(?:[Ee]st|[Nn]ord|[Oo]uest|[Ss]ud|EST|NORD|OUEST|SUD|[Aa]bscisse|[Oo]rdonnée)\s*[:=]?)\s*${PROJETEE}`),
   /\b(geo:|maps\.|goo\.gl|openstreetmap|plus\.codes)/i,
-  /\d{1,3}[.,]\d+\s*°?\s*[NS]\b.{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
-  /\d{1,3}(?:['’]\d{3}){1,2}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{1,3}(?:['’]\d{3}){1,2}\b/i,
-  /\b[XYEN]\s*[:=]?\s*\d{6,7}(?:[.,]\d+)?\b/,
+  /\d{1,3}[.,]\d+\s*°?\s*[NS](?![A-Za-z]).{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
+  /\b[NS]\s*\d{1,2}(?:[.,]\d{2,}|[ °]\s?\d{1,2}\b).{0,14}?[EWO]\s*\d{1,3}(?:[.,]\d{2,}|[ °]\s?\d{1,2}\b)/,
+  /\b\d{1,2}[ °:]\d{1,2}(?:[ :'’′]\d{1,2})?(?:[.,]\d+)?["”″]?\s*[NS]\b[\s,;/]*\d{1,3}[ °:]\d{1,2}(?:[ :'’′]\d{1,2})?(?:[.,]\d+)?["”″]?\s*[EWO]\b/,
   /\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/,
+  // Un titre foncier ou une réquisition d'immatriculation désigne un terrain à lui seul.
+  /(?:\bT\.? ?F\.?|\b[Tt]itres? [Ff]onciers?|\bTITRE FONCIER|\b[Rr]équisition)(?: d.immatriculation)?\s*(?:[Nn](?:°|º|o|uméro)?\.?\s*)?[:#]?\s*[A-Z]?\d(?:[ .]?\d){2,}/,
 ];
-/** Un texte porte-t-il des coordonnées, un système de repérage ou un lien de carte ? */
+/** Un texte porte-t-il des coordonnées, un système de repérage, un lien de carte ou un titre foncier ? */
 export function texteSitue(t: string): boolean {
   // Une suite de blancs vaut un blanc : sinon le temps de lecture croît avec le cube de sa longueur.
   const serre = t.replace(/\s+/g, " ");

@@ -16,6 +16,7 @@ import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite } from "@parcou
 import { imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
+import { requeteDeProjet } from "./requete-projet.js";
 
 type Origine = readonly [number, number];
 type Json = Record<string, unknown>;
@@ -94,12 +95,18 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
         const o = proche(v[0]!, v[1]!, connues);
         if (o) return [v[0]! - o[0], v[1]! - o[1], ...v.slice(2)];
         if (projete(v[0]!, v[1]!)) return null;
+      } else if (v.length > 3 && v.length % 2 === 0 && v.every(estNombre)) {
+        // Suite plate `[x1, y1, x2, y2…]` ou emprise `[minx, miny, maxx, maxy]`.
+        const o = proche(v[0]!, v[1]!, connues);
+        if (o) return v.map((n, i) => n - o[i % 2]!);
+        if (projete(v[0]!, v[1]!)) return null;
       }
       return v.map((x) => visiter(x, connues, cle, date));
     }
     if (!estObjet(v)) return v;
     if (typeof v["toJSON"] === "function") return visiter((v["toJSON"] as () => unknown)(), connues, cle, date);
 
+    if (v["genre"] === "parcelle-juridique") return null;
     // Fichier de l'outil Parcelle, gardé tel quel dans le modèle : il n'est fait que de coordonnées.
     if (Array.isArray(v["points"]) && "crs" in v) return null;
     const origine = v["origineLocale"];
@@ -126,6 +133,8 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     // Une parcelle porte souvent son numéro dans son nom, et une pièce du site son lieu.
     if ("parcelNumber" in v && "boundaryCount" in v) copie["name"] = "Parcelle";
     if (cle === "parcelles" && "nom" in v) copie["nom"] = "Parcelle";
+    // Le nom d'une zone d'étude est libre et porte souvent un numéro de parcelle, qui ne se reconnaît pas ; sa surface reste.
+    if (cle === "zoneEtude" && "nom" in v) copie["nom"] = NOM_MASQUE;
     if (v["kind"] === "parcelle" && "label" in v) Object.assign(copie, { label: "Parcelle", detail: null });
     if ("siteObservations" in v || ("approachStatus" in objet(v["observations"]) && "parcel" in v)) copie["positionMasquee"] = true;
     return copie;
@@ -259,7 +268,8 @@ export async function positionReservee(req: Request, res: Response, next: NextFu
     const route = routeDeclaree(req.method, cheminDe(req));
     garderEnvois(res, route?.document, route && !route.forme.refuse ? (corps) => sansPosition(corps, acces.origines, route.forme) : null);
   }
-  next();
+  if (compte && projet) requeteDeProjet.run({ projet, compte }, () => next());
+  else next();
 }
 
 /** Projet dont parle un objet d'une réponse hors projet : `projectId`, `project.id`, ou un couple code et nom. */
@@ -268,8 +278,12 @@ function projetCite(o: Json, cle: string): string | null {
   return typeof id === "string" && id !== "" ? id : null;
 }
 
-/** Nom d'un projet pour un compte qui le lit : tel quel s'il voit la position, contrôlé sinon. */
-export const nomDeProjetPour = async (projet: string, compte: string, nom: string): Promise<string> => ((await ouvertsA(compte, new Set([projet]))).size ? nom : nomSansPosition(nom));
+/** Noms de projets, par identifiant, pour un compte qui les lit : tels quels s'il voit la position, contrôlés sinon. */
+export async function nomsDeProjetsPour(compte: string, projets: readonly (readonly [string, string | null])[]): Promise<Map<string, string>> {
+  const ouverts = await ouvertsA(compte, new Set(projets.map(([id]) => id)));
+  return new Map(projets.flatMap(([id, nom]) => (nom === null ? [] : [[id, ouverts.has(id) ? nom : nomSansPosition(nom)] as const])));
+}
+export const nomDeProjetPour = async (projet: string, compte: string, nom: string): Promise<string> => (await nomsDeProjetsPour(compte, [[projet, nom]])).get(projet)!;
 
 /** Manifeste relu champ par champ : une référence d'une autre forme n'est jamais recopiée. */
 function manifesteDe(brut: unknown) {
@@ -293,6 +307,7 @@ export function publicationSansSite<T extends { readonly rapport: object }>(publ
     rapport: {
       ...rapport,
       ...("referenceSite" in rapport ? { referenceSite: manifesteDe(rapport["referenceSite"]) } : {}), ...("contexteSite" in rapport ? { contexteSite: null } : {}),
+      ...(estObjet(rapport["zoneEtude"]) ? { zoneEtude: { nom: NOM_MASQUE, surfaceM2: rapport["zoneEtude"]["surfaceM2"] ?? null } } : {}),
       ...(estObjet(rapport["cadre"]) ? { cadre: { ...rapport["cadre"], territoire: POSITION_MASQUEE } } : {}),
     },
   };

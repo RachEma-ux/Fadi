@@ -3,6 +3,7 @@ import { CAPACITE_DU_BESOIN, capaciteDansPortee, type AttributionPortee, type Ci
 import type { Request, Response } from "express";
 import { db } from "../db/client.js";
 import { projectEffectiveAccess, projectSupportGrants, projects, users, type EditingLock } from "../db/schema.js";
+import { requeteDeProjet } from "./requete-projet.js";
 
 /**
  * Accès à un projet, vérifié côté serveur à chaque route — jamais seulement
@@ -133,8 +134,20 @@ export function lockedMessage(lock: EditingLock): string {
  * terminée, sans rôle de projet ou un simple contact ne donne rien. `project_members` n'est pas lu ici : depuis le lot
  * OP-PONT, ce n'est plus qu'une vue de compatibilité dérivée des participations (le partage s'écrit dans
  * `project-access-db.ts`).
+ *
+ * `usage: "existence"` : l'appelant ne sert que l'existence, le rôle ou le nom contrôlé d'un autre projet, jamais son contenu.
  */
-export async function loadProjectAccess(projectId: string, userId: string, executor: Pick<typeof db, "select"> = db): Promise<AccessibleProject | null> {
+export async function loadProjectAccess(projectId: string, userId: string, executor: Pick<typeof db, "select"> = db, usage: "contenu" | "existence" = "contenu"): Promise<AccessibleProject | null> {
+  const acces = await lireAcces(projectId, userId, executor), requete = requeteDeProjet.getStore();
+  // Depuis la requête d'un projet, le contenu d'un AUTRE projet du même compte demande l'export de cet autre projet.
+  if (acces && usage === "contenu" && requete && requete.compte === userId && requete.projet !== projectId && !accessAllows(acces, "export")) return null;
+  return acces;
+}
+
+/** Refus d'une opération qui ferait passer le contenu d'un projet dans un autre sans l'export de sa source. */
+export const EXPORT_DE_LA_SOURCE = { erreur: "export-requis", message: "Cette opération lit le contenu d’un autre projet : elle demande le droit d’export sur ce projet." } as const;
+
+async function lireAcces(projectId: string, userId: string, executor: Pick<typeof db, "select">): Promise<AccessibleProject | null> {
   const rows = await executor
     .select({
       project: projects, role: projectEffectiveAccess.role, canExport: projectEffectiveAccess.canExport, canApprove: projectEffectiveAccess.canApprove, canPublish: projectEffectiveAccess.canPublish,

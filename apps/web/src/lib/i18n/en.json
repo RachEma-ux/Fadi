@@ -19574,6 +19574,8 @@
 "Contenu à rattacher invalide.": "Invalid content to attach.",
 "Le dessin rangé de cette Planche est illisible.": "The stored drawing cannot be read.",
 "documents qui lui sont remis": "documents given to them",
+" : droit d’export requis": " : export rights required",
+"Cette opération lit le contenu d’un autre projet : elle demande le droit d’export sur ce projet.": "This operation reads the content of another project: it requires export rights on that project.",
 "Ce contenu peut porter la position du terrain, que le propriétaire ne montre pas : il demande le droit d’export.": "This content may carry the site location, which the owner does not show: it requires export rights.",
 "Ce fichier n’est pas montré : la position du terrain peut s’y trouver et ne sait pas en être retirée. Il demande le droit d’export.": "This file is not shown: the site location may be in it and cannot be removed. It requires export rights.",
 "Cette personne ne voit pas la position du terrain, que le dessin porte : accordez-lui l’export pour l’inviter.": "This person does not see the site location, which the drawing carries: grant them export to invite them.",

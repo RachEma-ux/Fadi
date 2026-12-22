@@ -39,7 +39,7 @@ import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { lireSourcesEtude } from "../lib/studio06-sources.js";
-import { publicationPour } from "../lib/position-projet.js";
+import { nomDeProjetPour, nomsDeProjetsPour, publicationPour } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { projetPermis } from "./analyse-economique-etudes.js";
 import { empreinteSha256, etudeDuCompte } from "./analyse-economique-publications.js";
@@ -208,7 +208,7 @@ studio06TransmissionsRouter.get("/:id/publications/:pid/transmissions", async (r
   const [projet] = await requete<{ id: string; code: string; nom: string }>(`
     SELECT pr.id, pr.code, pr.name AS nom FROM studio06_etudes e JOIN projects pr ON pr.id = e.projet_id WHERE e.id = $1`, [id]);
   res.json({
-    projet: projet ?? null,
+    projet: projet ? { ...projet, nom: await nomDeProjetPour(projet.id, req.user!.id, projet.nom) } : null,
     transmissions: lignes.map((d) => ({ id: String(d.id), etat: d.etat, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif })),
   });
 });
@@ -250,8 +250,9 @@ studio06DecisionsRouter.get("/", async (req, res) => {
   [etat ?? null, avant ?? null, PAGE_DECISIONS + 1]);
   const lignes = page.slice(0, PAGE_DECISIONS);
   const suite = page.length > PAGE_DECISIONS ? String(lignes[lignes.length - 1]!.id) : null;
+  const noms = await nomsDeProjetsPour(req.user!.id, lignes.map((d) => [d.projet_id, d.projet_nom]));
   res.json({ suite, decisions: lignes.map((d) => ({
-    id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: d.projet_nom, etude: String(d.etude_id), publication: String(d.publication_id),
+    id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: noms.get(d.projet_id) ?? null, etude: String(d.etude_id), publication: String(d.publication_id),
     revision: d.revision, empreinte: d.empreinte, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
     propre: d.demandeur_id === req.user!.id,
   })) });
@@ -286,7 +287,7 @@ studio06DecisionsRouter.get("/:did", async (req, res) => {
   const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte }));
   res.json({
     sourceIndisponible,
-    id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: d.projet_nom, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
+    id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: d.projet_nom === null ? null : await nomDeProjetPour(d.projet_id, req.user!.id, d.projet_nom), creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
     etude: String(d.etude_id), publicationId: String(d.publication_id), revision: d.revision, empreinte: d.empreinte,
     etudes: d.etudes, conclusions, etudeArchivee: archivee, propre: d.demandeur_id === req.user!.id,
     publication: lisible?.publication ?? null,

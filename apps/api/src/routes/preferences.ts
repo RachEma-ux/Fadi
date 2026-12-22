@@ -24,7 +24,8 @@ import { z } from "zod";
 import { db } from "../db/client.js";
 import { projects, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { loadProjectAccess } from "../lib/owned-project.js";
+import { accessAllows, loadProjectAccess } from "../lib/owned-project.js";
+import { nomSansPosition } from "../lib/position-projet.js";
 import { basculerProjet, fusionner, lirePreferences, NOTIFICATION_KINDS, notificationPreferencesPatchSchema, type NotificationPreferences } from "../lib/notification-preferences.js";
 
 export const preferencesRouter = Router();
@@ -90,7 +91,10 @@ export async function lirePreferencesNotification(userId: string): Promise<Notif
 async function vuePreferences(userId: string, p: NotificationPreferences) {
   const lignes = p.projetsMuets.length ? await db.select({ id: projects.id, code: projects.code, name: projects.name }).from(projects).where(inArray(projects.id, p.projetsMuets)) : [];
   const accessibles: { id: string; code: string; name: string }[] = [];
-  for (const l of lignes) if (await loadProjectAccess(l.id, userId)) accessibles.push(l);
+  for (const l of lignes) {
+    const acces = await loadProjectAccess(l.id, userId);
+    if (acces) accessibles.push({ ...l, name: accessAllows(acces, "export") ? l.name : nomSansPosition(l.name) });
+  }
   const ordre = new Map(p.projetsMuets.map((id, i) => [id, i]));
   return { ...p, types: [...NOTIFICATION_KINDS], projets: accessibles.sort((a, b) => (ordre.get(a.id) ?? 0) - (ordre.get(b.id) ?? 0)) };
 }

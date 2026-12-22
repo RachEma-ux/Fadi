@@ -74,9 +74,22 @@ describe("copie d'une Planche sans position", () => {
     for (const t of ["Séjour 24,50 m²", "+3,20", "Escalier 17 x 28", "21.12.2026", "Angle 90°", "3.20, 4.50", "Budget 1'200'000 DH", "N 12", "Classe C25/30", "Lot 118"]) expect(texteSitue(t), t).toBe(false);
   });
 
+  it("reconnaît une coordonnée écrite par milliers, par axe, en degrés, et un titre foncier", () => {
+    const M = [" ", "\u00a0", "\u202f", "'", "’"];
+    for (const m of M) for (const t of [`111${m}111,25 / 222${m}222,75`, `111${m}111,25 222${m}222,75`, `E 111${m}111,25 N 222${m}222,75`, `X = 1${m}111${m}111`, `B1 : 111${m}111.25 m ; 222${m}222.75 m`, `111${m}111 / 222${m}222`]) expect(texteSitue(t), t).toBe(true);
+    for (const t of ["111.111,25 222.222,75", "Est 111111 Nord 222222", "est : 111 111 nord : 222 222", "x=111111,25", "y: 222222", "Abscisse 111 111", "N30 45.918 W20 7.4", "30.7654N20.1234W", "30 45 55 N 20 7 24 W",
+      "30°45.918' N", "30 degrés 45 minutes", "TF 12345/45", "T.F. n° 12 345 / C", "Titre foncier n° 118/45", "réquisition 4567/12"]) expect(texteSitue(t), t).toBe(true);
+  });
+
+  it("laisse les surfaces, les prix, les dimensions, les dates et les téléphones", () => {
+    for (const t of ["Surface 1 345,55 m²", "111 111,25 m² / 222 222,75 m²", "Entre 111 111,25 et 222 222,75 DH", "250 000 / 300 000 DH", "250000 / 300000 MAD", "1 200 000 DH, 1 500 000 DH", "Total 1 234 567,89 €", "Prix : 850 000", "Budget 1.200.000 DH",
+      "Trame 120 240 360 480", "Poutre 200 x 500", "Dalle 0,20 ; 24,50 ; 118,75", "Longueurs 12,345 24,567", "Coupe N 12", "Façade Nord 24,50 m", "Façade Est : 3 niveaux", "Le 22.12.2026 à 10:30", "10:30 / 12:45", "06 12 34 56 78", "+212 522 123 456 / 522 123 457",
+      "Réf. 2026-000118", "120 000 kg / 150 000 kg", "Étude 118", "Tf 12", "Angle 45°"]) expect(texteSitue(t), t).toBe(false);
+  });
+
   it("un long blanc dans un texte ne ralentit pas la lecture, et ne cache pas une coordonnée", () => {
     const blanc = " \t\n".repeat(40_000);
-    for (const t of [`1.23456${blanc}x`, `123456${blanc}x`, `lat${blanc}x`, `12${blanc}x`]) expect(texteSitue(t)).toBe(false);
+    for (const t of [`1.23456${blanc}x`, `123456${blanc}x`, `lat${blanc}x`, `12${blanc}x`, "1 23".repeat(50_000), "TF ".repeat(50_000), `N 12 ${"x".repeat(100_000)}`]) expect(texteSitue(t)).toBe(false);
     expect(texteSitue(`33.76540${blanc}-7.12340`)).toBe(true);
     expect(texteSitue(`lat${blanc}33`)).toBe(true);
   }, 2_000);

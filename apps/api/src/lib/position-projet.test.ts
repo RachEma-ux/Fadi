@@ -24,14 +24,14 @@ describe("réponse sans la position du terrain", () => {
   ])("publication figée, %s : l'original reste intact et l'empreinte est dite contrôlée", (_cas, referenceSite, attendue) => {
     const publication = {
       empreinte: "e", rapport: {
-        cadre: { nom: "Étude", territoire: "Lieu-Fictif" }, referenceSite, contexteSite: { perimetres: [POINT] },
+        cadre: { nom: "Étude", territoire: "Lieu-Fictif" }, referenceSite, contexteSite: { perimetres: [POINT] }, zoneEtude: { nom: "Zone B265-B268", surfaceM2: 1200, perimetre: [POINT] },
         recit: [{ texte: "Vu à 30.7654321, -20.1234567" }], conclusion: "Favorable.",
       },
     };
     const avant = structuredClone(publication);
     expect(publicationSansSite(publication)).toEqual({
       empreinte: "e", positionRetiree: true, empreinteControlee: true,
-      rapport: { cadre: { nom: "Étude", territoire: POSITION_MASQUEE }, referenceSite: attendue, contexteSite: null, recit: [{ texte: POSITION_MASQUEE }], conclusion: "Favorable." },
+      rapport: { cadre: { nom: "Étude", territoire: POSITION_MASQUEE }, referenceSite: attendue, contexteSite: null, zoneEtude: { nom: NOM_MASQUE, surfaceM2: 1200 }, recit: [{ texte: POSITION_MASQUEE }], conclusion: "Favorable." },
     });
     expect(publication).toEqual(avant);
   });
@@ -49,6 +49,12 @@ describe("réponse sans la position du terrain", () => {
     expect(JSON.stringify(sansPosition(modele, []))).not.toMatch(/1111|2222|EPSG/);
   });
 
+  it("zone d'étude : son nom n'est jamais servi, sa surface reste ; le périmètre de la parcelle juridique est refusé", () => {
+    const corps = { elements: [{ titre: "Étude", zoneEtude: { nom: "Zone calme", surfaceM2: 1200 }, perimetres: [{ genre: "parcelle-juridique", surfaceM2: 1345 }, { genre: "zone", surfaceM2: 9 }] }] };
+    const champs = new Set("elements titre zoneEtude surfaceM2 perimetres genre".split(" "));
+    expect(filtrer(corps, [], { champs })).toEqual({ elements: [{ titre: "Étude", zoneEtude: { nom: NOM_MASQUE, surfaceM2: 1200 }, perimetres: [null, { genre: "zone", surfaceM2: 9 }] }] });
+  });
+
   it("un champ non déclaré est retiré, même au fond d'une réponse connue", () => {
     expect(sansPosition({ name: "Villa", futur: "X", site: { anneau: [[-20.1, 30.7]], territoire: "Lieu", area: 12 } }, [])).toEqual({ name: "Villa", site: { area: 12 } });
   });
@@ -61,6 +67,8 @@ describe("réponse sans la position du terrain", () => {
     expect(sansPosition({ q: cadastral(5, 6) }, [])).toEqual({ q: { ...cadastral(0, 0), crs: "repère local" } });
     expect(sansPosition({ a: { x: 111111.25, y: 222222.75 }, b: [111111.25, 222222.75], q: { x: "111111,25", y: "222222.75" } }, [])).toEqual({ a: { x: null, y: null }, b: null, q: { x: null, y: null } });
     expect(sansPosition({ q: { x: "111111,25", y: "222222.75" } }, [O])).toEqual({ q: { x: -20, y: -15 } });
+    expect(sansPosition({ b: [111111.25, 222222.75, 111151.25, 222252.75] }, [])).toEqual({ b: null });
+    expect(sansPosition({ b: [111111.25, 222222.75, 111151.25, 222252.75], a: [1, 2, 3, 4] }, [O])).toEqual({ b: [-20, -15, 20, 15], a: [1, 2, 3, 4] });
   });
 
   it("étape 01 et projet : ni point, ni numéro, ni commune, ni source, ni altimétrie ; la réponse le dit", () => {
