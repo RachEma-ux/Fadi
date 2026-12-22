@@ -24,6 +24,7 @@ import {
   type SceauComparaisonStudio05,
 } from "../lib/studio05-comparaison.js";
 import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
+import { conserverContours } from "../lib/studio05-contours.js";
 import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
@@ -233,6 +234,10 @@ async function ecrireRevision(
      VALUES ($1, $2, $3, $4::jsonb, $5)`,
     [id, revision, requestId, JSON.stringify(stockage), contenu.sources.length],
   );
+  if (intention) {
+    await conserverContours(ex, utilisateur, id,
+      intention.variantes.map(({ scenario }) => ({ id: scenario.id, revision: Number(scenario.revision) })));
+  }
   if (contenu.sources.length === 0) return;
   await ex.query(
     `INSERT INTO studio05_etudes_sources (etude_id, revision, position, version_id, empreinte)
@@ -450,7 +455,7 @@ studio05Router.get("/:id/versions/:revision/apercu-variantes", async (req, res) 
     if (lecture.statut === 404) return null;
     const comparaison = lecture.statut === 200 && "comparaison" in lecture.ligne ? lecture.ligne.comparaison : undefined;
     if (lecture.statut !== 200 || !comparaison || !("format" in comparaison)) return { etat: "indisponible" };
-    return lireApercuVariantes(ex, utilisateur, zoneEtudeStudio05(lecture.ligne.configuration), comparaison.intention);
+    return lireApercuVariantes(ex, utilisateur, id, zoneEtudeStudio05(lecture.ligne.configuration), comparaison.intention);
   });
   if (!apercu) return introuvable(res);
   res.json(apercu);

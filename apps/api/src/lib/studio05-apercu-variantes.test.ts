@@ -33,7 +33,7 @@ function base({ actives = [{ id: "etude", revision: 2 }, { id: "va", revision: 1
       : sql.startsWith("SELECT 1 FROM geodata_couches") && publiees.includes(String(valeurs[0])) ? [{}] : [],
   }));
 }
-const lire = (voulue = intention("a")) => lireApercuVariantes(ex, "moi", etude, voulue);
+const lire = (voulue = intention("a")) => lireApercuVariantes(ex, "moi", "7", etude, voulue);
 const lectures = () => query.mock.calls.filter(([sql]) => sql === sqlApercuCouche);
 
 beforeEach(() => {
@@ -96,7 +96,7 @@ it("distingue une zone révisée d'une zone retirée, et n'ouvre rien sans zone 
   expect(await lire()).toMatchObject({ variantes: [{ etat: "indisponible" }] });
   base({ lue: { ...zones, trop_etendue: true } });
   expect(await lire()).toEqual({ etat: "indisponible", motif: "trop_etendue" });
-  expect(await lireApercuVariantes(ex, "moi", null, intention("a"))).toEqual({ etat: "indisponible" });
+  expect(await lireApercuVariantes(ex, "moi", "7", null, intention("a"))).toEqual({ etat: "indisponible" });
 });
 
 it("remplace une erreur PostGIS, qui peut citer un point, par un message neutre", async () => {

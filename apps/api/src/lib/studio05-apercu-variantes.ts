@@ -6,6 +6,7 @@ import { lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { coucheConsultable } from "../routes/geodata/consultation.js";
 import { requete, type Executeur } from "./geodata/acces.js";
 import { definitionRatioVariante, polygoneGeographique } from "./geodata/ratio-variante.js";
+import { revisionDeZone, type ZoneCitee as Zone } from "./studio05-contours.js";
 
 /**
  * Aperçu géométrique des variantes d'une comparaison enregistrée. L'appelant a déjà relu la comparaison avec les droits du
@@ -13,7 +14,6 @@ import { definitionRatioVariante, polygoneGeographique } from "./geodata/ratio-v
  * en mètres par rapport au centre du cadre, et une erreur SQL est remplacée par un message neutre avant tout journal.
  */
 type Trace = [number, number][];
-interface Zone { id: string; revision: number }
 
 const { largeur: LARGEUR, hauteur: HAUTEUR, marge: MARGE, varianteMinimale: MINIMUM } = CADRE_APERCU;
 /** Côté du cadre au-delà duquel une seule échelle ne vaut plus pour tout le dessin. */
@@ -36,14 +36,17 @@ const cadrer = (nom: string, boite: string) => `${nom}_boite AS (SELECT ${boite}
   FROM ${nom}_centre
 )`;
 
-// $1 espace, $2-$3 zone d'étude et révision, $4-$5 variantes et révisions. Rien n'est réparé.
+// $1 espace, $2-$3 zone d'étude et révision, $4-$5 variantes et révisions, $6 étude. Rien n'est réparé.
 const sqlCadre = `
 WITH etude AS MATERIALIZED (
   SELECT ${polygoneGeographique("geom")} AS g FROM geodata_zones
   WHERE id = $2 AND espace_id = $1 AND nature = 'zone' AND etat = 'active' AND revision = $3
 ), variantes AS MATERIALIZED (
-  SELECT z.id, ${polygoneGeographique("z.geom")} AS g
-  FROM unnest($4::text[], $5::integer[]) AS d(id, revision) JOIN geodata_zones z ON z.id = d.id AND z.revision = d.revision
+  SELECT z.id, ${polygoneGeographique("c.geom")} AS g
+  FROM unnest($4::text[], $5::integer[]) AS d(id, revision) JOIN geodata_zones z ON z.id = d.id
+    -- Contour courant s'il est à la révision citée, sinon la copie faite avec la comparaison.
+    CROSS JOIN LATERAL (SELECT CASE WHEN z.revision = d.revision THEN z.geom ELSE (SELECT k.geom FROM studio05_contours k
+      WHERE k.etude_id = $6::bigint AND k.zone_id = z.id AND k.revision = d.revision) END AS geom) c
   WHERE z.espace_id = $1 AND z.nature = 'zone' AND z.etat = 'active'
 ), ${cadrer("large", "(SELECT ST_Extent(g) FROM (SELECT g FROM etude UNION ALL SELECT g FROM variantes) toutes)")},
 ${cadrer("serre", "(SELECT ST_Extent(g) FROM variantes)")}, choix AS (
@@ -68,14 +71,14 @@ SELECT (SELECT g IS NOT NULL FROM etude) AS etude_lue,
   (SELECT ${enMetres("ST_Multi(ST_CollectionExtract(ST_Intersection(ST_Boundary(e.g), c.fenetre), 2))")} FROM etude e CROSS JOIN cadre c) AS etude,
   (SELECT json_object_agg(v.id, ${enMetres("ST_Multi(v.g)")}) FROM variantes v CROSS JOIN cadre c WHERE v.g IS NOT NULL) AS variantes`;
 
-// $6 couche. Le plafond se juge sur le seul compte des objets et des sommets ; `CASE` garantit qu'une couche trop détaillée
+// $7 couche. Le plafond se juge sur le seul compte des objets et des sommets ; `CASE` garantit qu'une couche trop détaillée
 // n'est ni validée, ni projetée, ni découpée. Un objet non mesurable suspend le dessin de la couche.
 export const sqlApercuCouche = `${sqlCadre}, voulu AS MATERIALIZED (
   SELECT ST_Intersection(e.g, c.fenetre) AS g FROM etude e CROSS JOIN cadre c
 ), candidats AS MATERIALIZED (
-  SELECT o.geom FROM geodata_objets o JOIN voulu w ON o.geom && w.g WHERE o.couche_id = $6 LIMIT ${OBJETS_MAX + 1}
+  SELECT o.geom FROM geodata_objets o JOIN voulu w ON o.geom && w.g WHERE o.couche_id = $7 LIMIT ${OBJETS_MAX + 1}
 ), source AS MATERIALIZED (
-  SELECT v.emprise_couverte AS emprise FROM geodata_couches l JOIN geodata_versions v ON v.id = l.version_id WHERE l.id = $6
+  SELECT v.emprise_couverte AS emprise FROM geodata_couches l JOIN geodata_versions v ON v.id = l.version_id WHERE l.id = $7
 ), compte AS MATERIALIZED (
   SELECT count(*) > ${OBJETS_MAX} OR coalesce(sum(ST_NPoints(geom)), 0) > ${SOMMETS_SOURCE_MAX}
     OR coalesce((SELECT ST_NPoints(emprise) FROM source), 0) > ${SOMMETS_SOURCE_MAX} AS trop FROM candidats
@@ -136,7 +139,7 @@ async function encorePubliee(ex: Executeur, coucheId: string, empreinte: string)
 }
 
 export async function lireApercuVariantes(
-  ex: Executeur, utilisateur: string, zoneEtude: Zone | null, intention: IntentionComparaison,
+  ex: Executeur, utilisateur: string, etudeId: string, zoneEtude: Zone | null, intention: IntentionComparaison,
 ): Promise<ApercuVariantes> {
   const [espace] = await requete<{ id: string }>(
     "SELECT id FROM geodata_espaces WHERE proprietaire_id = $1 AND type = 'personnel' AND etat = 'actif'", [utilisateur], ex);
@@ -144,14 +147,14 @@ export async function lireApercuVariantes(
   await ex.query("SET LOCAL statement_timeout = '10s'");
 
   const choix = intention.variantes.map(({ scenario }) => ({ scenario, id: scenario.id, revision: Number(scenario.revision) }));
-  if (!choix.every(({ revision }) => Number.isInteger(revision) && revision > 0 && revision < 2 ** 31)) return { etat: "indisponible" };
+  if (!choix.every(({ revision }) => revisionDeZone(revision))) return { etat: "indisponible" };
   const actives = await requete<{ id: string; revision: number }>(
     "SELECT id, revision FROM geodata_zones WHERE id = ANY($1) AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
     [[zoneEtude.id, ...choix.map(({ id }) => id)], espace.id], ex);
   const revisee = ({ id, revision }: Zone) => actives.some(zone => zone.id === id && zone.revision !== revision);
   if (revisee(zoneEtude)) return { etat: "indisponible", motif: "zone_etude_non_conservee" };
 
-  const entrees = [espace.id, zoneEtude.id, zoneEtude.revision, choix.map(({ id }) => id), choix.map(({ revision }) => revision)];
+  const entrees = [espace.id, zoneEtude.id, zoneEtude.revision, choix.map(({ id }) => id), choix.map(({ revision }) => revision), etudeId];
   const zones = await lireGeometrie<LigneZones>(ex, sqlApercuZones, entrees);
   if (!zones?.etude_lue || !zones.largeur) return { etat: "indisponible" };
   if (zones.trop_etendue) return { etat: "indisponible", motif: "trop_etendue" };

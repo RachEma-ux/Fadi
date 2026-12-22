@@ -55,3 +55,10 @@ Contrôle des types, tests unitaires du modèle, de l’API et du web, et recett
 - **Base commune lisible.** « Détails de la base commune » nomme la zone d’étude, la méthode, le système de surface, la couche, sa source et sa licence. Une donnée absente est « Non déclaré » ; un nom que le compte ne peut plus lire est « Nom indisponible ». Les identifiants et les empreintes restent dans l’export de l’étude.
 - **Sans contrainte saisie**, la carte écrit « Contraintes dures : aucune saisie ». « Admissibilité : Non évaluée » ne reste que pour une contrainte saisie et non tranchée.
 - **Dessin et mesure.** Un essai PostGIS recalcule la part couverte sur les seules géométries envoyées au dessin et la compare à la mesure, dans l’écart du pas de dessin. La recette relit la même part sur les tracés affichés.
+
+## Contours conservés (22.12, lot A, migration 0133)
+
+- **Copie.** Enregistrer une comparaison copie, dans la même transaction, le contour de chaque variante encore à la révision citée. L’aperçu redessine ainsi une variante renommée ou redessinée depuis. Une copie ne se modifie pas.
+- **Effacement.** Les copies partent avec l’étude, avec la zone, et dès l’archivage de la zone. Une zone dont l’archivage est en cours n’est pas copiée.
+- **Droits.** Seul l’aperçu, réservé à l’auteur de l’étude, lit les copies ; il rend des mètres relatifs au cadre. Rien n’en sort dans l’étude, son export ou une publication.
+- **Limites.** Les comparaisons déjà enregistrées ne sont pas reprises. Une zone d’étude révisée rend toujours indisponible tout le contexte de l’étude, comparaison comprise : son contour n’est donc pas copié. Aucune mesure ne se refait sur une ancienne révision.

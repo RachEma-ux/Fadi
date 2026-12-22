@@ -121,6 +121,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
   // ASP-L15a (migration 0119) : résultats figés et leurs représentations.
   "public.studio05_representations", "public.studio05_resultats",
+  // ASP, Comparer, lot A (migration 0133) : contours copiés avec une comparaison enregistrée.
+  "public.studio05_contours",
   // ASP-L14b (migration 0117) : publications figées ; ASP-L14c (0118) : décisions K5.
   "public.studio05_publications", "public.studio05_decisions_k5",
   // ASP-L11 (migration 0125) : reçus figés des scénarios Sandbox et Dessin rattachés à une révision d’étude.

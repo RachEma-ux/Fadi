@@ -443,7 +443,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
       criteres: coucheIds.map((id, i) => ({ id: `c${i}`, intitule: "Critère", definition: definitionDeCritere({ id, empreinte }) })),
     });
     const lire = (zone: { id: string; revision: number }, voulue: IntentionComparaison, utilisateur = auteur.id) =>
-      transaction(ex => lireApercuVariantes(ex, utilisateur, zone, voulue));
+      transaction(ex => lireApercuVariantes(ex, utilisateur, "0", zone, voulue));
     const apercu = await lire(etude, intention([ouest, est]));
     if (apercu.etat !== "dessine") throw new Error("Aperçu attendu.");
     const [a, b] = apercu.variantes;
@@ -545,7 +545,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const { rows: [pesee] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [lourde.versionId]);
     await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [lourde.versionId]);
     const espace = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1", [auteur.id])).rows[0].id;
-    const { rows: [brute] } = await pool.query(sqlApercuCouche, [espace, etude.id, etude.revision, [ouest.id], [ouest.revision], lourde.coucheId]);
+    const { rows: [brute] } = await pool.query(sqlApercuCouche, [espace, etude.id, etude.revision, [ouest.id], [ouest.revision], "0", lourde.coucheId]);
     expect(brute).toEqual({ trop: true, refuses: null, traces: null, entiere: null });
     const chargee = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
       { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: lourde.coucheId, empreinte: pesee.empreinte }) },

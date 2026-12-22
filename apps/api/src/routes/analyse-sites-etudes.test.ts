@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { SiteContextSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { choixDeVariante, SiteContextSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
 import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -544,6 +544,120 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
       expect(retiree.body.error).toBe("source_reference_unavailable");
       expect(retiree.body).not.toHaveProperty("comparaison");
     }
+  });
+
+  describe("contours conservés avec une comparaison", () => {
+    const carre = (x: number, y: number, cote: number) => ({
+      type: "Polygon", coordinates: [[[x, y], [x + cote, y], [x + cote, y + cote], [x, y + cote], [x, y]]],
+    });
+    type Zone = { id: string; revision: number };
+    async function preparer(nom: string) {
+      const client = await compte(nom);
+      const site = await creerSiteContexte(client, "Site des contours");
+      const poser = async (nomZone: string, geometrie: object): Promise<Zone> => {
+        const { status, body } = await client.post(routeZones).send({ nature: "zone", nom: nomZone, provenance: "dessin", geometrie });
+        expect(status).toBe(201);
+        return { id: body.id, revision: body.revision };
+      };
+      const reviser = async (zone: Zone, contenu: object): Promise<Zone> => {
+        const { status, body } = await client.put(routeZones + "/" + zone.id).send({ revisionAttendue: zone.revision, ...contenu });
+        expect(status).toBe(200);
+        return { id: body.id, revision: body.revision };
+      };
+      const demande = (etude: Zone, variantes: Zone[]) => ({
+        creationId: randomUUID(), configuration: configuration("Contours"),
+        selectionContexte: { site, zones: [{ role: "zone-etude", zone: { id: etude.id, revision: String(etude.revision) } }] },
+        comparaison: { ...comparaisonVide, format: "studio.comparison-intent/2", variantes: variantes.map(choixDeVariante) },
+      });
+      const apercu = async (id: string) => {
+        const lu = await client.get(`${etudes}/${id}/versions/1/apercu-variantes`);
+        expect(lu.status).toBe(200);
+        return lu.body;
+      };
+      return { client, poser, reviser, demande, apercu };
+    }
+    const copies = async (zone: Zone) =>
+      (await pool.query("SELECT revision FROM studio05_contours WHERE zone_id = $1 ORDER BY etude_id, revision", [zone.id])).rows.map((r) => r.revision);
+
+    it("redessine l'ancienne révision après un changement de nom ou de tracé, puis l'efface avec la zone", async () => {
+      const { client, poser, reviser, demande, apercu } = await preparer("asp-contours");
+      const etude = await poser("Zone d'étude", carre(1, 2, 0.01));
+      const [ouest, est] = [await poser("Ouest", carre(1.001, 2.001, 0.003)), await poser("Est", carre(1.006, 2.001, 0.003))];
+      const corps = demande(etude, [ouest, est]);
+      const cree = await client.post(etudes).send(corps);
+      expect(cree.status).toBe(201);
+      expect((await client.post(etudes).send(corps)).status).toBe(200);
+      const { id } = cree.body;
+      expect([await copies(etude), await copies(ouest), await copies(est)]).toEqual([[], [1], [1]]);
+
+      const dessin = await apercu(id);
+      expect(dessin.variantes.map((v: { etat: string }) => v.etat)).toEqual(["dessinee", "dessinee"]);
+      const renommee = await reviser(ouest, { nom: "Ouest renommée" });
+      expect(await apercu(id)).toEqual(dessin);
+      const redessinee = await reviser(renommee, { geometrie: carre(1.001, 2.001, 0.001) });
+      expect(await apercu(id)).toEqual(dessin);
+
+      // Une autre étude cite la révision courante : son dessin est le nouveau, l'ancien ne change pas.
+      const autre = await client.post(etudes).send(demande(etude, [redessinee, est]));
+      expect(autre.status).toBe(201);
+      expect(await copies(ouest)).toEqual([1, 3]);
+      expect(await apercu(autre.body.id)).not.toEqual(dessin);
+      expect(await apercu(id)).toEqual(dessin);
+      await expect(pool.query("UPDATE studio05_contours SET revision = 9 WHERE zone_id = $1", [ouest.id])).rejects.toThrow();
+      expect(await copies(ouest)).toEqual([1, 3]);
+
+      const tiers = await compte("asp-contours-tiers");
+      expect((await tiers.get(`${etudes}/${id}/versions/1/apercu-variantes`)).status).toBe(404);
+      const revision = await client.get(`${etudes}/${id}/versions/1`);
+      expect(revision.status).toBe(200);
+      expect(JSON.stringify(revision.body)).not.toMatch(/traces|coordinates/);
+
+      // Archivage : les copies partent de toutes les études, les autres zones restent dessinées.
+      expect((await client.post(`${routeZones}/${ouest.id}/archiver`).send({})).status).toBe(200);
+      expect([await copies(ouest), await copies(est)]).toEqual([[], [1, 1]]);
+      expect((await apercu(id)).variantes.map((v: { etat: string }) => v.etat)).toEqual(["indisponible", "dessinee"]);
+      // Zone d'étude révisée : règle antérieure, tout le contexte est indisponible, comparaison comprise.
+      await reviser(etude, { nom: "Zone d'étude renommée" });
+      expect(await apercu(id)).toEqual({ etat: "indisponible" });
+    });
+
+    it("dit qu'un contour n'est pas conservé pour une comparaison d'avant les copies, sans rien reprendre", async () => {
+      const { client, poser, reviser, demande, apercu } = await preparer("asp-contours-avant");
+      const [etude, variante] = [await poser("Zone d'étude", carre(1, 2, 0.01)), await poser("Variante", carre(1.001, 2.001, 0.003))];
+      const { id } = (await client.post(etudes).send(demande(etude, [variante]))).body;
+      await pool.query("DELETE FROM studio05_contours WHERE etude_id = $1", [id]);
+      expect((await apercu(id)).variantes[0].etat).toBe("dessinee");
+      const revisee = await reviser(variante, { nom: "Variante renommée" });
+      expect((await apercu(id)).variantes[0].etat).toBe("non_conservee");
+      expect((await client.post(etudes).send(demande(etude, [variante]))).status).toBe(201);
+      expect([await copies(variante), revisee.revision]).toEqual([[], 2]);
+    });
+
+    it("ne copie pas une zone dont l'archivage est en cours, ni celle d'un autre compte", async () => {
+      const { client, poser, demande } = await preparer("asp-contours-course");
+      const { poser: poserAilleurs } = await preparer("asp-contours-ailleurs");
+      const [etude, variante] = [await poser("Zone d'étude", carre(1, 2, 0.01)), await poser("Variante", carre(1.001, 2.001, 0.003))];
+      const etrangere = await poserAilleurs("Zone d'autrui", carre(1.006, 2.001, 0.003));
+      const archivage = await pool.connect();
+      let enregistrement: Promise<{ status: number }> | undefined;
+      try {
+        await archivage.query("BEGIN");
+        const { rows: [moi] } = await archivage.query("SELECT pg_backend_pid() AS pid");
+        await archivage.query("UPDATE geodata_zones SET etat = 'archivee', revision = revision + 1 WHERE id = $1", [variante.id]);
+        enregistrement = client.post(etudes).send(demande(etude, [variante, etrangere])).then((r) => r);
+        const fin = Date.now() + 10_000;
+        let attend = 0;
+        while (!attend && Date.now() < fin) attend = Number((await pool.query(
+          "SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND $1::integer = ANY(pg_blocking_pids(pid))", [moi.pid])).rows[0].n);
+        expect(attend).toBe(1);
+        await archivage.query("COMMIT");
+      } finally {
+        await archivage.query("ROLLBACK");
+        archivage.release();
+      }
+      expect((await enregistrement!).status).toBe(201);
+      expect([await copies(variante), await copies(etrangere)]).toEqual([[], []]);
+    });
   });
 
   it("hérite de l'intention de la révision /2 attendue et conserve l'historique après un retrait explicite", async () => {
