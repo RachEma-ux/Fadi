@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { comparerRevisions, valoriserScenario, type EtudeEconomique, type PosteEconomique, type ValeurEconomique } from "@parcours/domain-model";
-import { LANGUE } from "../../../../lib/i18n";
+import { LANGUE, traduireTexteInterface } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { dateEnregistrement, type IssueReprise } from "./CadrerEtude";
@@ -32,6 +32,21 @@ export type Consultation =
   | { etat: "erreur"; revision: number }
   | { etat: "ouverte"; lue: RevisionLue };
 
+/**
+ * Texte de l'interface écrit en français ailleurs (motif d'une source, poste hors total) : dans la révision consultée,
+ * posée hors traduction pour que les nombres gardent le format de la langue, il est traduit ici.
+ */
+function TexteInterface({ texte }: { texte: string }) {
+  const [rendu, setRendu] = useState(texte);
+  useEffect(() => {
+    let actif = true;
+    setRendu(texte);
+    void traduireTexteInterface(texte).then((t) => { if (actif) setRendu(t); });
+    return () => { actif = false; };
+  }, [texte]);
+  return <>{rendu}</>;
+}
+
 /** Montant d'un poste tel qu'il est enregistré : quantité × prix, ou forfait ; rien n'est calculé ici. */
 function valeurPoste(p: PosteEconomique): string {
   const v = p.valorisation;
@@ -40,7 +55,7 @@ function valeurPoste(p: PosteEconomique): string {
 }
 
 function ScenariosDeLaRevision({ etude }: { etude: EtudeEconomique }) {
-  if (etude.scenarios.length === 0) return <p>{M.aucunScenario}</p>;
+  if (etude.scenarios.length === 0) return <p>{T.aucunScenario}</p>;
   const devise = etude.conventions.devise;
   return (
     <>
@@ -59,7 +74,7 @@ function ScenariosDeLaRevision({ etude }: { etude: EtudeEconomique }) {
                     <span translate="no">{valeurPoste(p)}</span>
                     {a?.etat === "valorise" && devise !== null
                       ? <span translate="no">{nombre(a.montant)} {devise}</span>
-                      : a?.etat === "hors-total" ? <span className="studio-economie-motif">{a.texte}</span>
+                      : a?.etat === "hors-total" ? <span className="studio-economie-motif"><TexteInterface texte={a.texte} /></span>
                       : <span translate="no" className="studio-economie-motif">{T.nonEvalue}</span>}
                   </li>
                 );
@@ -78,12 +93,12 @@ function Comparaison({ lue }: { lue: RevisionLue }) {
   return (
     <>
       <ul className="studio-economie-revision-lignes" data-studio-revision-conventions>
-        {c.conventions.length === 0 ? <li>{M.conventionsIdentiques}</li> : c.conventions.map((e) => (
+        {c.conventions.length === 0 ? <li>{T.conventionsIdentiques}</li> : c.conventions.map((e) => (
           <li key={e.cle} translate="no">{gabarit(T.convention, T.conventions[e.cle], valeurConvention(e.cle, e.de, LANGUE), valeurConvention(e.cle, e.a, LANGUE))}</li>
         ))}
       </ul>
       <ul className="studio-economie-revision-lignes" data-studio-revision-sources-ecarts>
-        {c.sources.ajoutees.length + c.sources.retirees.length + c.sources.changees.length === 0 ? <li>{M.sourcesIdentiques}</li> : (
+        {c.sources.ajoutees.length + c.sources.retirees.length + c.sources.changees.length === 0 ? <li>{T.sourcesIdentiques}</li> : (
           <>
             {c.sources.ajoutees.map((s) => <li key={`a-${s.id}`} translate="no">{gabarit(T.sourceAjoutee, s.titre ?? s.id)}</li>)}
             {c.sources.retirees.map((s) => <li key={`r-${s.id}`} translate="no">{gabarit(T.sourceRetiree, s.titre ?? s.id)}</li>)}
@@ -144,32 +159,33 @@ export function RevisionConsultee({ consultation, fermer, actions }: {
     <section className="studio-economie-bloc studio-economie-revision" aria-labelledby="studio-revision-titre" data-studio-revision-consultee={lue.revision} data-etat="ouverte">
       <h2 id="studio-revision-titre" translate="no">{gabarit(T.titre, lue.revision, dateEnregistrement(lue.enregistreLe))}</h2>
       <p className="studio-economie-motif" translate="no">{gabarit(T.sousTitre, lue.actuelle.revision)}</p>
-      <div className="studio-economie-revision-sections">
-        <SectionPliee titre={M.sectionCadre} resume={resumeCadre(e, lue.projet, LANGUE)}>
+      {/* Hors traduction : titres, résumés et textes sont déjà dans la langue (nombres et dates compris). */}
+      <div className="studio-economie-revision-sections" translate="no">
+        <SectionPliee titre={T.sections.cadre} resume={resumeCadre(e, lue.projet, LANGUE)}>
           <dl className="studio-economie-revision-dl" data-studio-revision-cadre>
-            <div><dt>{M.question}</dt><dd translate="no">{e.question}</dd></div>
-            <div><dt>{M.perimetre}</dt><dd translate="no">{e.perimetre}</dd></div>
+            <div><dt>{T.question}</dt><dd>{e.question}</dd></div>
+            <div><dt>{T.perimetre}</dt><dd>{e.perimetre}</dd></div>
             {conventions.map((k) => (
               <div key={k}><dt translate="no">{T.conventions[k]}</dt><dd translate="no">{valeurConvention(k, e.conventions[k], LANGUE)}</dd></div>
             ))}
           </dl>
         </SectionPliee>
-        <SectionPliee titre={M.sectionSources} resume={resumeSources(lue.sources, LANGUE)}>
-          {lue.sources.length === 0 ? <p>{M.aucuneSource}</p> : (
+        <SectionPliee titre={T.sections.sources} resume={resumeSources(lue.sources, LANGUE)}>
+          {lue.sources.length === 0 ? <p>{T.aucuneSource}</p> : (
             <ul className="studio-economie-revision-lignes" data-studio-revision-sources>
               {lue.sources.map((s) => (
                 <li key={s.id} data-disponible={s.disponible ? "oui" : "non"}>
                   <span translate="no">{s.titre ?? s.id} · {s.revision}</span>
-                  {!s.disponible && <span className="studio-economie-motif">{motifSource(s)}</span>}
+                  {!s.disponible && <span className="studio-economie-motif"><TexteInterface texte={motifSource(s)} /></span>}
                 </li>
               ))}
             </ul>
           )}
         </SectionPliee>
-        <SectionPliee titre={M.sectionScenarios} resume={resumeScenarios(e, LANGUE)}>
+        <SectionPliee titre={T.sections.scenarios} resume={resumeScenarios(e, LANGUE)}>
           <ScenariosDeLaRevision etude={e} />
         </SectionPliee>
-        <SectionPliee titre={M.sectionComparaison} resume={resumeComparaison(comparerRevisions(e, lue.actuelle.etude), LANGUE)}>
+        <SectionPliee titre={T.sections.comparaison} resume={resumeComparaison(comparerRevisions(e, lue.actuelle.etude), LANGUE)}>
           <Comparaison lue={lue} />
         </SectionPliee>
       </div>
