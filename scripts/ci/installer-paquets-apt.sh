@@ -22,7 +22,8 @@ APT_REPLI=${APT_REPLI:-http://archive.ubuntu.com/ubuntu/}
 DEBUT=$(date +%s)
 mkdir -p "$DOSSIER/partial"
 
-reste() { echo $(( BUDGET_S - ($(date +%s) - DEBUT) )); }
+FIN=$(( DEBUT + BUDGET_S ))
+reste() { echo $(( FIN - $(date +%s) )); }
 arret() {
   echo "::error title=Paquets apt::$1 (${PAQUETS[*]}, $(( $(date +%s) - DEBUT )) s). Arrêt net plutôt qu'une attente sans fin : relancer le job ; si cela se répète, le miroir Ubuntu est en cause, pas les essais."
   exit 1
@@ -49,7 +50,7 @@ if compgen -G "$DOSSIER/*.deb" > /dev/null && [ -s "$DOSSIER/SHA256SUMS" ] \
   fi
   echo "::warning::Paquets du cache refusés par dpkg (voir ci-dessous) : téléchargement."
   tail -n 20 /tmp/installer-paquets-dpkg.log || true
-  sudo apt-get -f install -y -q > /dev/null 2>&1 || true
+  sudo timeout 60 apt-get -f install -y -q > /dev/null 2>&1 || true
 elif compgen -G "$DOSSIER/*.deb" > /dev/null; then
   echo "::warning::Paquets du cache non conformes à leurs sommes de contrôle : écartés, téléchargement."
 fi
@@ -58,29 +59,31 @@ sudo rm -f "$DOSSIER"/*.deb "$DOSSIER/SHA256SUMS" 2>/dev/null || true
 # 2. Réseau, miroir du runner puis APT_REPLI. Délai court par connexion, deux reprises par fichier.
 OPTIONS=(-o APT::Keep-Downloaded-Packages=true -o Binary::apt::APT::Keep-Downloaded-Packages=true -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=2 -o DPkg::Lock::Timeout=60)
 essai() {
-  local r
+  local r plafond=$1
   r=$(reste); [ "$r" -gt 20 ] || return 1
+  FIN=$(( $(date +%s) + (r < plafond ? r : plafond) )); r=$(reste)
   sudo timeout "$r" apt-get "${OPTIONS[@]}" update -q --error-on=any || return 1
   # Téléchargement dans le dossier du cache, puis installation sans réseau depuis ce même dossier.
-  r=$(reste); [ "$r" -gt 10 ] || return 1
+  r=$(reste); [ "$r" -gt 5 ] || return 1
   sudo timeout "$r" apt-get "${OPTIONS[@]}" -o Dir::Cache::archives="$DOSSIER" install -y -q --download-only --no-install-recommends "${PAQUETS[@]}" || return 1
   r=$(reste); [ "$r" -gt 5 ] || return 1
   sudo timeout "$r" apt-get "${OPTIONS[@]}" -o Dir::Cache::archives="$DOSSIER" install -y -q --no-download --no-install-recommends "${PAQUETS[@]}" || return 1
   installes
 }
-if essai; then
+if essai $(( BUDGET_S / 2 )); then
   origine="miroir du runner"
 else
   echo "::warning::Miroir du runner trop lent ou en échec après $(( $(date +%s) - DEBUT )) s : repli sur ${APT_REPLI}."
   # Toute source Ubuntu autre que security.ubuntu.com passe sur le miroir de repli (APT_REPLI).
   [ -f /etc/apt/sources.list.d/ubuntu.sources ] && sudo sed -i -E "/security\.ubuntu\.com/! s#^URIs:.*#URIs: ${APT_REPLI}#" /etc/apt/sources.list.d/ubuntu.sources
   [ -f /etc/apt/sources.list ] && sudo sed -i -E "/security\.ubuntu\.com/! s#^(deb(-src)? (\[[^]]*\] )?)https?://[^ ]+#\1${APT_REPLI}#" /etc/apt/sources.list
-  essai || arret "Paquets non installés en ${BUDGET_S} s, miroir du runner puis ${APT_REPLI}"
+  FIN=$(( DEBUT + BUDGET_S )); essai "$BUDGET_S" || arret "Paquets non installés en ${BUDGET_S} s, miroir du runner puis ${APT_REPLI}"
   origine="miroir de repli (${APT_REPLI})"
 fi
 echo "Paquets installés depuis le $origine en $(( $(date +%s) - DEBUT )) s."
 # Le dossier ne garde que les .deb (lisibles par le cache de la CI) : ni verrou ni téléchargements partiels d'apt.
 sudo rm -rf "$DOSSIER/partial" "$DOSSIER/lock"
 sudo chown -R "$(id -u):$(id -g)" "$DOSSIER"
-(cd "$DOSSIER" && sha256sum -- *.deb > SHA256SUMS)
+# Aucun .deb quand les paquets étaient déjà installés : rien à garder, le cache n'est pas écrit (SHA256SUMS absent).
+if compgen -G "$DOSSIER/*.deb" > /dev/null; then (cd "$DOSSIER" && sha256sum -- *.deb > SHA256SUMS); fi
 echo "$(find "$DOSSIER" -name '*.deb' | wc -l) paquet(s) gardés pour le cache dans $DOSSIER."
