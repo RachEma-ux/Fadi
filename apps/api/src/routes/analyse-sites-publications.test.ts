@@ -178,7 +178,74 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
 const demande = (revision: number, conclusion: string | null = "Conclusion de recette.") =>
   ({ requestId: randomUUID(), revision, conclusion, limites: ["Limite déclarée."] });
 
+/** Site de recette (parcelle cadastrale) et zone GeoData de l'auteur, retenue comme zone d'étude. */
+async function siteEtZone(client: Client, nomZone = "Zone d'étude de recette") {
+  const site = await client.post("/sites/api/sites").send({
+    fiche: { nom: "Site de recette" },
+    parcelle: { vertices: [[400000, 300000], [400020, 300000], [400020, 300010], [400000, 300010]], crs: "EPSG:26191", units: "m", officialArea: 180 },
+  });
+  expect(site.status).toBe(201);
+  const zone = await client.post("/geodata/api/zones").send({
+    nature: "zone", nom: nomZone, provenance: "dessin",
+    geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.01, 2], [1.01, 2.01], [1, 2.01], [1, 2]]] },
+  });
+  expect(zone.status).toBe(201);
+  return {
+    site: { id: String(site.body.id), revision: String(site.body.revision) },
+    zone: { id: String(zone.body.id), revision: String(zone.body.revision) },
+    aireM2: zone.body.aireM2 as number,
+  };
+}
+
 describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
+  it("publie la zone d'étude par son nom et sa surface seulement, montrés avant l'envoi ; une zone de contexte reste refusée avec son motif", async () => {
+    const a = await compte("asp-zone-etude");
+    const pa = await projet(a.client, "P.151");
+    const { site, zone } = await siteEtZone(a.client, "Zone nord");
+    const cree = await a.client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Étude avec zone"), selectionContexte: { site, zones: [{ role: "zone-etude", zone }] },
+    });
+    expect(cree.status).toBe(201);
+    const id = String(cree.body.id);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    // Renommée après l'enregistrement (migration 0136) : la révision enregistrée se publie, nom courant figé.
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision), nom: "Zone nord renommée" })).status).toBe(200);
+    const apercu = await a.client.get(`${etudes}/${id}/apercu-publication/1`);
+    expect(apercu.status).toBe(200);
+    expect(apercu.body).toMatchObject({ publiable: true, zoneEtude: { nom: "Zone nord renommée" } });
+    expect(Number.isSafeInteger(apercu.body.zoneEtude.surfaceM2)).toBe(true);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const rapport = (await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).body.publication.rapport;
+    expect(rapport.zoneEtude).toEqual(apercu.body.zoneEtude);
+    const texte = JSON.stringify(rapport);
+    for (const interdit of [zone.id, "1.01", "2.01", "400020", '"coordinates"']) expect(texte).not.toContain(interdit);
+    // Contour changé : plus publiable (dit avant l'envoi) ; la publication figée ne change pas.
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision) + 1,
+      geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.02, 2], [1.02, 2.01], [1, 2.01], [1, 2]]] } })).status).toBe(200);
+    expect((await a.client.get(`${etudes}/${id}/apercu-publication/1`)).body.publiable).toBe(false);
+    expect((await a.client.post(`${etudes}/${id}/publications`).send(demande(1))).status).toBe(422);
+    expect((await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).body.publication.rapport).toEqual(rapport);
+
+    // Zone de contexte : motif juste, le même avant et à l'envoi.
+    const autre = await siteEtZone(a.client, "Zone de contexte");
+    const ctx = await a.client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Contexte"), selectionContexte: { site: autre.site, zones: [{ role: "contexte", zone: autre.zone }] },
+    });
+    expect(ctx.status).toBe(201);
+    expect((await a.client.put(`${etudes}/${ctx.body.id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const motif = await a.client.get(`${etudes}/${ctx.body.id}/apercu-publication/1`);
+    expect(motif.body).toMatchObject({ publiable: false, motif: "zone_non_publiable" });
+    const refus = await a.client.post(`${etudes}/${ctx.body.id}/publications`).send(demande(1));
+    expect([refus.status, refus.body.error, refus.body.message]).toEqual([422, "zone_non_publiable", motif.body.message]);
+    // Sans zone : publiable ; une révision absente ou une étude d'un autre compte reste introuvable.
+    const sans = await etude(a.client, "Étude sans zone");
+    expect((await a.client.get(`${etudes}/${sans}/apercu-publication/1`)).body).toEqual({ publiable: true });
+    expect((await a.client.get(`${etudes}/${sans}/apercu-publication/2`)).status).toBe(404);
+    const b = await compte("asp-zone-etude-autre");
+    expect((await b.client.get(`${etudes}/${id}/apercu-publication/1`)).status).toBe(404);
+  });
+
   it("publie une révision exportable d'une étude rattachée, la rejoue, et ne la modifie jamais", async () => {
     const a = await compte("asp-l14b-auteur");
     const pa = await projet(a.client, "P.146");
@@ -351,8 +418,11 @@ describe("Studio 05 · récit cité dans la publication (ASP-L14b2, DB-3)", () =
     expect(rapport.limites.obligatoires.map((l: { code: string }) => l.code)).toEqual(["recit-cartes-importees", "resultats-non-cites"]);
     expect(JSON.stringify(rapport)).not.toContain("Sources et qualité");
 
-    // La zone a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
-    await pool.query("UPDATE geodata_zones SET revision = 3 WHERE id = 'z-l14b2'");
+    // Renommée seulement : la même révision se publie encore (migration 0136).
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1, nom = 'Zone renommée' WHERE id = 'z-l14b2'");
+    expect((await a.client.post(base).send(demande(2))).status).toBe(201);
+    // Son contour a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1, geom = ST_Translate(geom, 0.0001, 0) WHERE id = 'z-l14b2'");
     const perimee = await a.client.post(base).send(demande(2));
     expect([perimee.status, perimee.body.cartes]).toEqual([422, [{ carte: "c1", genre: "situation", motif: "zone_divergente" }]]);
     expect((await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport.recit).toEqual([situation]);
@@ -597,7 +667,9 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
     expect(pub.status).toBe(201);
     const base = `${etudes}/${id}/publications/${pub.body.id}/transmissions`;
-    const zone = (pas: number) => pool.query("UPDATE geodata_zones SET revision = revision + $2 WHERE id = $1", [zoneId, pas]);
+    // Contour déplacé (pas = 1) puis remis (pas = -1) : seul un changement de contour compte (migration 0136).
+    const zone = (pas: number) => pool.query(
+      "UPDATE geodata_zones SET revision = revision + $2, geom = ST_Translate(geom, 0.0001 * $2, 0) WHERE id = $1", [zoneId, pas]);
     const prix = (fiche: boolean) => fiche
       ? sourceSuspendue(versionId, true)
       : pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [versionId.replace(/-v1$/, "")]);
@@ -644,6 +716,13 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await refuse();
     await zone(-1);
     expect(await recevoir(pa, a.id)).toEqual(recus);
+    // Zone renommée dans GeoData (vraie route) : la publication approuvée reste au Portfolio, le K5 reste servi.
+    const courante = (await pool.query("SELECT revision FROM geodata_zones WHERE id = $1", [zoneId])).rows[0].revision as number;
+    const renommee = await a.client.put(`/geodata/api/zones/${zoneId}`).send({ revisionAttendue: courante, nom: "Zone renommée" });
+    expect(renommee.status).toBe(200);
+    expect((await k5()).status).toBe(200);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    expect((await detail()).body.referencesCourantes).toBe("lisibles");
     // Couche d'une source suspendue.
     await prix(true);
     await refuse();

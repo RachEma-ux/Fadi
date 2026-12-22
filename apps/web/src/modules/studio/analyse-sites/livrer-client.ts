@@ -41,7 +41,22 @@ export interface RapportLu {
   readonly obligatoires: readonly LimiteRapport[];
   readonly declarees: readonly string[];
   readonly conclusion: string | null;
+  /** Zone d'étude figée (nom, surface au m²) ; absente sans zone d'étude GeoData. */
+  readonly zoneEtude: ZoneEtudeLue | null;
 }
+
+export interface ZoneEtudeLue { readonly nom: string; readonly surfaceM2: number | null }
+const lireZoneEtude = (v: unknown): ZoneEtudeLue | null | undefined => v === undefined ? null
+  : objet(v) && texte(v.nom) && (v.surfaceM2 === null || (typeof v.surfaceM2 === "number" && Number.isSafeInteger(v.surfaceM2) && v.surfaceM2 >= 0))
+    ? { nom: v.nom, surfaceM2: v.surfaceM2 as number | null } : undefined;
+
+/** Ligne affichée de la zone d'étude : nom et surface (nombre en LOCALE), jamais sa forme ni sa position. */
+/** Surface d'interface, écrite à la française (le traducteur la convertit) : règle du coordinateur, 22.12.2026. */
+export const surfaceZoneEtude = (z: ZoneEtudeLue) => z.surfaceM2 === null
+  ? M.surfaceNonEvaluee : M.surfaceM2.replace("{0}", z.surfaceM2.toLocaleString("fr-FR"));
+/** Texte du document exporté (non traduit) : nom et surface dans la langue du document. */
+export const texteZoneEtude = (z: ZoneEtudeLue, locale: string) => (z.surfaceM2 === null
+  ? M.zoneEtudeNonEvaluee.replace("{0}", z.nom) : M.zoneEtude.replace("{0}", z.nom).replace("{1}", z.surfaceM2.toLocaleString(locale)));
 
 export interface PublicationLue {
   readonly id: string;
@@ -115,6 +130,8 @@ export function lirePublication(v: unknown): PublicationLue | null {
   const obligatoires = r.limites.obligatoires.map((l: unknown) => objet(l) && texte(l.code) && texte(l.texte) ? { code: l.code, texte: l.texte } : null);
   const declarees = r.limites.declarees.filter(chaine);
   const recit = lireRecit(r.recit);
+  const zoneEtude = lireZoneEtude(r.zoneEtude);
+  if (zoneEtude === undefined) return null;
   if (sources.some((s) => s === null) || obligatoires.some((l) => l === null) || declarees.length !== r.limites.declarees.length
     || recit === null || !(r.conclusion === null || texte(r.conclusion))) return null;
   return {
@@ -123,6 +140,7 @@ export function lirePublication(v: unknown): PublicationLue | null {
       etudeRevision: p.etudeRevision, projet: p.projet, empreinte: p.empreinte,
       cadre: { nom: c.nom as string, question: c.question as string, territoire: c.territoire as string, phase: c.phase as string, scenario: c.scenario as string },
       sources: sources as RapportLu["sources"], recit, obligatoires: obligatoires as LimiteRapport[], declarees, conclusion: r.conclusion as string | null,
+      zoneEtude,
     },
   };
 }
@@ -157,6 +175,7 @@ export function messageRefus(code: string): string {
     attachment_immutable: M.refusRattachementFige,
     source_reference_unavailable: M.refusSource,
     recit_reference_unavailable: M.refusRecit,
+    zone_non_publiable: M.refusZone,
     invalid_stored_configuration: M.refusConfiguration,
     publish_not_allowed: M.refusDiffusion,
     transmission_pending: M.refusRemiseVivante,
@@ -165,6 +184,18 @@ export function messageRefus(code: string): string {
     request_conflict: M.refusDemande,
   };
   return messages[code] ?? M.refusGenerique;
+}
+
+/** Aperçu de publication d'une révision (lu avant l'envoi) ; `null` si la réponse est mal formée. */
+export type ApercuPublication = { readonly publiable: true; readonly zoneEtude: ZoneEtudeLue | null }
+  | { readonly publiable: false; readonly motif: string };
+export function lireApercuPublication(v: unknown): ApercuPublication | null {
+  if (!objet(v) || typeof v.publiable !== "boolean") return null;
+  if (v.publiable) {
+    const zoneEtude = lireZoneEtude(v.zoneEtude);
+    return zoneEtude === undefined ? null : { publiable: true, zoneEtude };
+  }
+  return texte(v.motif) ? { publiable: false, motif: v.motif } : null;
 }
 
 /** Motifs des cartes du récit qui ne se relisent pas (422 recit_reference_unavailable). */
@@ -180,10 +211,13 @@ const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ECHAPPEMENTS[c]!);
  * Export HTML autonome d'une publication figée : aucune ressource externe, aucun script. Le texte est échappé ; le
  * fichier reste sur l'appareil et n'est pas une remise (la mention le dit).
  */
+/** Document HTML exporté : écrit en français, nombres compris, quelle que soit la langue de l'interface (relecture du 22.12.2026). */
 export function htmlPublication(p: PublicationLue, projet: string): string {
   const r = p.rapport;
   const e = echapper;
-  const liste = (items: readonly string[]) => items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(M.aucune)}</p>`;
+  // Liste vide : la phrase s'accorde avec la rubrique (« Aucune source retenue. », récit « Aucun. », limites « Aucune. »).
+  const liste = (items: readonly string[], vide: string = M.aucune) =>
+    items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(vide)}</p>`;
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>${e(r.cadre.nom || M.sansTitre)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}</style>
@@ -192,11 +226,12 @@ export function htmlPublication(p: PublicationLue, projet: string): string {
 <h1>${e(r.cadre.nom || M.sansTitre)}</h1>
 <p>${e(r.cadre.question)}</p>
 <p>${e([r.cadre.territoire, r.cadre.phase, r.cadre.scenario].filter(Boolean).join(" · "))}</p>
+${r.zoneEtude ? `<p>${e(texteZoneEtude(r.zoneEtude, "fr-FR"))}</p>` : ""}
 <p><small>${e(M.projet)} ${e(projet)} · ${e(M.empreinte)} <code>${e(r.empreinte)}</code></small></p>
 <h2>${e(M.sources)}</h2>
-${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`))}
+${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`), M.aucuneSourceRetenue)}
 <h2>${e(M.recit)}</h2>
-${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}`))}
+${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}`), M.aucun)}
 <h2>${e(M.limites)}</h2>
 ${liste([...r.obligatoires.map((l) => e(l.texte)), ...r.declarees.map(e)])}
 <h2>${e(M.conclusion)}</h2>

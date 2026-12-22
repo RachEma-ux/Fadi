@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Executeur } from "./acces.js";
+import { contourDeRevisionSql } from "./zone-contour.js";
 
 /** GDE-L02, méthode 2D locale. Domaine volontairement borné, sans franchissement de l'antiméridien. */
 export class RefusDecoupage extends Error {}
@@ -89,7 +90,7 @@ export async function perimetre(db: Executeur, espace: string, id: string, revis
       AND NOT ST_IsEmpty(geom) AND ST_NPoints(geom)<=10000
       AND ST_XMin(geom)>=-180 AND ST_XMax(geom)<=180 AND ST_YMin(geom)>=-85 AND ST_YMax(geom)<=85
       AND ST_XMax(geom)-ST_XMin(geom)<=2 AND ST_YMax(geom)-ST_YMin(geom)<=2 AS valide
-    FROM geodata_zones WHERE espace_id=$1 AND id=$2 AND revision=$3 AND etat='active'
+    FROM geodata_zones z WHERE espace_id=$1 AND id=$2 AND ${contourDeRevisionSql("z","$3")} AND etat='active'
       AND nature='zone' AND crs='EPSG:4326' FOR SHARE`, [espace,id,revision]);
   exiger(z);
   exiger(z.valide && !z.geometrie_reparee, "geometrie");

@@ -62,3 +62,10 @@ Correctif commun L07+L08 du 22.12.2026 : sections pliées par défaut (maquette 
 ## ASP-L12 (22.12.2026)
 
 Comparaison de scénarios portée sur la pile, sections pliées par défaut. Preuves : [ASP-L12/STATUS.md](ASP-L12/STATUS.md).
+
+## Zone d'étude publiée (22.12.2026, branche claude/project-thread-jhk8tw-zone-etude)
+- Une étude se publie avec sa zone d'étude GeoData : nom figé et surface arrondie au m², ni forme ni position
+  (détail : `ZONE-ETUDE/STATUS.md`). Migration 0136 (`revision_contour`) : seul un changement de contour retire une
+  référence citée. Diagrammes cités : « un diagramme réservé à l'auteur » pour tout autre lecteur.
+- Preuves locales : essai sur base locale A, B, C ; recettes `studio05-zone-etude.mjs` (application réelle, FR et EN,
+  1280 et 390, en CI) et `parcours-portfolio.mjs` (ligne de zone, diagrammes réservés) vertes. DB-3 : CI seulement.
