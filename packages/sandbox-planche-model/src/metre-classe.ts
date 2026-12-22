@@ -236,7 +236,9 @@ export type RapportMetreClasse =
   | {
     readonly ok: true;
     readonly lots: readonly { readonly lot: string; readonly lignes: readonly LigneMetreClasse[]; readonly sousTotaux: readonly CouvertureMetreClasse[] }[];
-    readonly nonClasses: { readonly chemins: readonly (readonly Id[])[]; readonly parUnite: readonly CouvertureMetreClasse[] };
+    readonly nonClasses: { readonly chemins: readonly (readonly Id[])[]; readonly parUnite: readonly CouvertureMetreClasse[];
+      /** Objets non classés dont la surface manque faute de provenance prouvée ; absent quand il n'y en a pas. */
+      readonly sansProvenance?: number };
     readonly orphelins: readonly (readonly Id[])[];
     readonly geometrieNue: boolean;
   };
@@ -301,8 +303,10 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
     const mesures = (u === "u" ? nonClasses : racinesNC).map(o => quantite(o, u, u !== "u" && contientClasse.has(cleChemin(o.chemin))));
     return mesures.some(o => o.quantite !== null) ? [couverture(u, mesures)] : [];
   });
+  const sansProvenance = racinesNC.filter(o => o.nombreFaces > 0 &&
+    quantite(o, "m²", contientClasse.has(cleChemin(o.chemin))).motif === "provenance-non-prouvee").length;
   return {
-    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite },
+    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite, ...(sansProvenance ? { sansProvenance } : {}) },
     orphelins: portee.portee === "tout" ? d.affectations.filter(a => a.orpheline || !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
     geometrieNue: inv.geometrieNue,
   };

@@ -14,6 +14,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-profil-chemin node apps/web/e2e/planche-profil-chemin.mjs
  */
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -34,7 +35,7 @@ const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
-await inscrireDansLaPage(page, `profil-chemin-${Date.now()}@example.com`, "planche-profil-chemin-ci-123", BASE);
+await inscrireDansLaPage(page, `profil-chemin-${Date.now()}@example.com`, `Ab1-${randomBytes(12).toString("hex")}`, BASE);
 await page.waitForURL(/\/(accueil|projets)$/);
 await page.goto(`${BASE}/sandbox`);
 await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
@@ -174,6 +175,12 @@ check(
     (await panneau.getAttribute("data-planche-profil-chemin-etat")) === "intact",
   textePanneau,
 );
+const tete = await page.locator("[data-planche-panneau='profil-chemin']").evaluate((p) => {
+  const boite = (e) => e.getBoundingClientRect();
+  const t = p.querySelector(":scope > .canevas-panneau-tete"), croix = t.querySelector(".canevas-fermer");
+  return { marge: parseFloat(getComputedStyle(t).paddingLeft), titre: boite(t.querySelector("h3")).left - boite(t).left, icone: boite(t).right - boite(croix.querySelector("svg")).right, cible: Math.min(boite(croix).width, boite(croix).height) };
+});
+check("en-tête commun : titre et croix sur la marge du contenu, cible de 44 px", Math.abs(tete.titre - tete.marge) <= 1 && Math.abs(tete.icone - tete.marge) <= 1 && tete.cible >= 44, JSON.stringify(tete));
 await page.screenshot({ path: `${OUT}/3-rouvert.png` });
 
 const pas2 = await pas();
@@ -185,8 +192,11 @@ const [p1b] = await profils();
 check("hauteur de la 2e section changée : régénéré en un pas, même identifiant", (await pas()) === pas2 + 1 && p1b.id === p1.id && p1b.sections[0].hauteur === 0.3);
 
 // --- Après rechargement : aucune section courante, le chemin et l'élément répété se modifient encore ------------------------------------
-await page.waitForFunction(() => document.querySelector("[data-planche-brouillon][data-sauvegarde]")?.getAttribute("data-sauvegarde") === "enregistre");
+// L'envoi au serveur doit être terminé aussi : recharger pendant l'envoi ouvre le choix entre deux versions.
+await page.waitForTimeout(400);
+await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
 await page.reload();
+await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
 await page.waitForFunction((id) => window.fadiPlanche?.modele().annotations?.profilsChemin?.[id]?.sections[1].hauteur === 1, p1.id);
 const rouvrir = async (p) => {
   await vue.focus();

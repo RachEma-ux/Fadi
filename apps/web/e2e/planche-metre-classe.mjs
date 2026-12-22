@@ -110,6 +110,15 @@ try {
     const csv = readFileSync(await fichier.path(), "utf8");
     assert.match(csv, /"Catégorie";"Mobilier";"M1";"Tables";"m²";"[0-9]+,[0-9]+";"2";"2";/);
     assert.match(csv, /"Non classés"/);
+    // La surface dit son nom exact, à l'écran et dans le fichier.
+    await panneau.locator("[data-metre-classe-ligne='M1'] [data-metre-classe-surface]").getByText(lib("Surface de toutes les faces", "Area of all faces"), { exact: true }).waitFor();
+    assert.match(csv, /"Surface de toutes les faces"/);
+    // Deux anciens groupes sans provenance : le motif, leur nombre et le geste, au résumé comme dans le fichier.
+    const provenance = panneau.locator("[data-metre-classe-provenance='2']");
+    await provenance.waitFor();
+    assert.match(await provenance.textContent() ?? "", lib(/Surface non évaluée : provenance non prouvée.*Éclater le groupe/s, /Area not assessed: unproven provenance.*Explode the group/s));
+    await panneau.getByText(lib(/2 sans surface/, /2 without area/)).first().waitFor();
+    assert.match(csv, /"Quantité non classée";"";"";"";"m²";"";"2";"0";"Non évaluée";"Surface non évaluée : provenance non prouvée"/);
     await page.screenshot({ path: resolve(OUT, `${langue}-${largeur}.png`) });
     // L'esquisse reste au même état quand on ne fait que surligner ou changer la couleur de vue.
     assert.equal(await page.evaluate(() => window.fadiPlanche.modele().annotations.classementMetre.affectations.length), 2);

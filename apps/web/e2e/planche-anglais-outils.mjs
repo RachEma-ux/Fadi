@@ -131,6 +131,7 @@ try {
     await page.waitForFunction(() => window.fadiPlanche.outil() === "selection", null, { timeout: 5000 });
     await tete(page, l.nom, "instructeur");
     await tete(page, l.nom, "info-entite");
+    await tete(page, l.nom, "niveaux");
     await tete(page, l.nom, "agents", page.locator("[data-planche-bouton-agents]"));
     if (!l.isMobile) await detachee(page);
     await ctx.close();

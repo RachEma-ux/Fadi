@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { lignesChiffrables } from "./chiffrage.js";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
-import { ajouterRectangle, deplacer, deplacerVersContexte, effacerEntites, grouperVide, modeleVide, type Modele } from "./geometrie-libre.js";
-import { ecrireClassementMetre, preparerReglesMetre } from "./metre-classe.js";
+import { ajouterRectangle, deplacer, deplacerVersContexte, eclater, effacerEntites, grouper, grouperVide, modeleVide, type Modele } from "./geometrie-libre.js";
+import { calculerMetreClasse, ecrireClassementMetre, preparerReglesMetre } from "./metre-classe.js";
 import { poserPanneau } from "./panneaux-bois.js";
 import { poserToiture, toitureDeOccurrence } from "./toitures.js";
 import { v3 } from "./vecteur.js";
@@ -55,4 +55,19 @@ it("limite connue : panneau bois F08 neuf sans provenance de métré, surface no
   for (const m of reprises(r.modele, classe)) expect(lignesChiffrables(m, "metre-classe")).toMatchObject([
     { grandeurs: [{ unite: "m²", quantite: null }], motifsQuantite: ["provenance-non-prouvee"] },
   ]);
+});
+
+it("ancien groupe sans provenance : éclaté puis regroupé, sa surface revient et l'objet se reclasse", () => {
+  const face = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 3, 0)).modele;
+  const g = grouper(face, Object.keys(face.racine.faces), { nom: "Terrasse" });
+  const { provenanceMetre: _retiree, ...definition } = g.modele.definitions[g.definition]!;
+  const ancien: Modele = { ...g.modele, definitions: { ...g.modele.definitions, [g.definition]: definition } };
+  const avant = calculerMetreClasse(ancien, { portee: "tout" });
+  expect(avant).toMatchObject({ ok: true, nonClasses: { sansProvenance: 1 } });
+  const nu = eclater(ancien, g.occurrence).modele;
+  const refait = grouper(nu, [...Object.keys(nu.racine.faces), ...Object.keys(nu.racine.aretes)], { nom: "Terrasse" });
+  const apres = calculerMetreClasse(refait.modele, { portee: "tout" });
+  if (!apres.ok) throw Error(apres.motif);
+  expect(apres.nonClasses.sansProvenance).toBeUndefined();
+  expect(apres.nonClasses.parUnite).toContainEqual({ unite: "m²", quantite: "6", objets: 1, evalues: 1 });
 });
