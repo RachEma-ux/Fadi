@@ -19,6 +19,12 @@ export const SCHEMA_OUVERTURE = {
   properties: {
     id, type: { const: "opening" }, hostId: id, position: nonNegative, width: positive, height: positive, sill: nonNegative,
     kind: { enum: ["porte", "fenetre", "baie"] },
+    swing: {
+      oneOf: [
+        { type: "object", additionalProperties: false, required: ["leaves", "hinge", "side"], properties: { leaves: { const: 1 }, hinge: { enum: ["start", "end"] }, side: { enum: ["left", "right"] } } },
+        { type: "object", additionalProperties: false, required: ["leaves", "side"], properties: { leaves: { const: 2 }, side: { enum: ["left", "right"] } } },
+      ],
+    },
   },
 } as const;
 

@@ -1,7 +1,7 @@
 import { array, discriminator, fail, finite, identifier, layerRef, point, record, same } from "../noyau/validation.js";
 import { geometrieMur, ouverturesSeChevauchent, placerOuverture, STUDIO_LIMITES_MUR, type GeometrieMur, type OuverturePlacee } from "./geometrie.js";
 import { niveauRef, validerDalle, validerPoteau, validerPoutre } from "./structure.js";
-import { STUDIO_OPENING_KINDS, STUDIO_WALL_JUSTIFICATIONS, type StudioArchitectureItem, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioWall, type StudioWallJustification } from "./types.js";
+import { STUDIO_OPENING_KINDS, STUDIO_WALL_JUSTIFICATIONS, type StudioArchitectureItem, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioOpeningSwing, type StudioWall, type StudioWallJustification } from "./types.js";
 
 /**
  * Validation des objets architecturaux : champ par champ (valeurs saisies seulement, aucun défaut), puis compatibilité
@@ -49,8 +49,17 @@ export function validerMur(value: unknown, path: string): StudioWall {
   return w;
 }
 
+/** Vantaux : un seul avec sa charnière, ou deux sans ; le côté d'ouverture est toujours dit. */
+function validerVantaux(value: unknown, path: string): StudioOpeningSwing {
+  const v = record(value, ["leaves", "side"], path, ["hinge"]);
+  if (v.side !== "left" && v.side !== "right") return fail(`${path}.side`, "côté d’ouverture left ou right attendu");
+  if (v.leaves === 2 && !Object.hasOwn(v, "hinge")) return { leaves: 2, side: v.side };
+  if (v.leaves === 1 && (v.hinge === "start" || v.hinge === "end")) return { leaves: 1, hinge: v.hinge, side: v.side };
+  return fail(path, "un vantail avec sa charnière (start ou end), ou deux vantaux sans charnière attendus");
+}
+
 export function validerOuverture(value: unknown, path: string): StudioOpening {
-  const o = record(value, ["id", "type", "hostId", "position", "width", "height", "sill"], path, ["kind"]);
+  const o = record(value, ["id", "type", "hostId", "position", "width", "height", "sill"], path, ["kind", "swing"]);
   if (o.type !== "opening") fail(`${path}.type`, "ouverture attendue");
   const kind = Object.hasOwn(o, "kind") ? o.kind : undefined;
   if (kind !== undefined && (typeof kind !== "string" || !STUDIO_OPENING_KINDS.includes(kind as StudioOpeningKind))) fail(`${path}.kind`, "type déclaré porte, fenetre ou baie attendu (ou absent)");
@@ -61,6 +70,7 @@ export function validerOuverture(value: unknown, path: string): StudioOpening {
     height: positif(o.height, `${path}.height`, "hauteur"),
     sill: positifOuNul(o.sill, `${path}.sill`, "allège"),
     ...(kind !== undefined ? { kind: kind as StudioOpeningKind } : {}),
+    ...(Object.hasOwn(o, "swing") ? { swing: validerVantaux(o.swing, `${path}.swing`) } : {}),
   };
 }
 

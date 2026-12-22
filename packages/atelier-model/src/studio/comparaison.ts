@@ -270,7 +270,7 @@ const canon = (v: unknown): string => {
   return JSON.stringify(v) ?? "null";
 };
 /** Attributs déclarés (hors géométrie) par type d'élément ; le reste, hors `id`, `type` et `layerId`, est la géométrie. */
-const ATTRIBUTS: Record<string, readonly string[]> = { opening: ["kind"], "non-native": ["origine", "raison", "detail"], niveau: ["nom"], composant: ["nom"] };
+const ATTRIBUTS: Record<string, readonly string[]> = { opening: ["kind", "swing"], "non-native": ["origine", "raison", "detail"], niveau: ["nom"], composant: ["nom"] };
 function partager(o: Record<string, unknown>): { geometrie: string; attributs: string } {
   const attrs = ATTRIBUTS[String(o.type)] ?? [];
   const g: Record<string, unknown> = {}, a: Record<string, unknown> = {};

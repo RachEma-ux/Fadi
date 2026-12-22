@@ -1,6 +1,6 @@
 /**
  * Rendu en plan des objets architecturaux (A.4) sur la planche 2D : parties pleines du mur (interrompues par ses
- * ouvertures, `studioPlanArchitecture`) et ouvertures (montants et vide). Chaque mur et chaque ouverture est un élément
+ * ouvertures, `studioPlanArchitecture`) et ouvertures (montants, vide, vantaux déclarés et leur arc). Chaque mur et chaque ouverture est un élément
  * désignable portant son identifiant (`data-studio-architecture`), le même que dans la vue 3D. Un document dont
  * l'architecture serait incohérente n'est pas dessiné (le modèle l'aurait refusé).
  */
@@ -11,6 +11,15 @@ import { proprietesNom, type NomsObjets } from "../../noms-objets";
 import "./architecture.css";
 
 const points = (pts: readonly StudioPoint[]) => pts.map((p) => `${p.x},${p.y}`).join(" ");
+
+/** Flèche dans l'épaisseur du mur, du bord de début au bord de fin de l'ouverture : le sens de l'axe. */
+function flecheAxe([debut, fin]: readonly [StudioPoint, StudioPoint][]): string {
+  if (!debut || !fin) return "";
+  const milieu = ([a, b]: readonly [StudioPoint, StudioPoint]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), m = milieu(debut), n = milieu(fin), l = Math.hypot(n.x - m.x, n.y - m.y);
+  const u = { x: (n.x - m.x) / l, y: (n.y - m.y) / l }, t = Math.min(l / 4, Math.hypot(debut[1].x - debut[0].x, debut[1].y - debut[0].y) / 2);
+  const p = (s: number, e: number) => `${m.x + u.x * s - u.y * e},${m.y + u.y * s + u.x * e}`;
+  return `M${p(l * 0.1, 0)}L${p(l * 0.9, 0)}M${p(l * 0.9 - t, t * 0.8)}L${p(l * 0.9, 0)}L${p(l * 0.9 - t, -t * 0.8)}`;
+}
 
 export interface PropsArchitecture2D {
   doc: StudioDocument;
@@ -42,7 +51,9 @@ export function Architecture2D({ doc, noms, selection, surSelection, versPlanche
     {plan.murs.filter((m) => estVisible(doc, m.mur.layerId)).map((m) => element(m.mur.id, m.mur.layerId, "wall",
       <>{m.morceaux.map((q, i) => <polygon key={i} points={points(q)} />)}</>))}
     {plan.ouvertures.filter((o) => estVisible(doc, o.layerId)).map((o) => element(o.id, o.layerId, "opening",
-      <><polygon className="studio-architecture-vide" points={points(o.contour)} />{o.montants.map(([a, b], i) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}</>))}
+      <><polygon className="studio-architecture-vide" points={points(o.contour)} />{o.montants.map(([a, b], i) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}
+        {o.vantaux?.map((v, i) => <path key={`v${i}`} data-studio-vantail={i} d={`M${v.charniere.x},${v.charniere.y}L${v.ouvert.x},${v.ouvert.y}A${v.rayon},${v.rayon} 0 0 ${v.trigonometrique ? 0 : 1} ${v.ferme.x},${v.ferme.y}`} />)}
+        {selection.has(o.id) && <path className="studio-architecture-sens" data-studio-sens-axe="" d={flecheAxe(o.montants)} />}</>))}
     {(plan.echelles ?? []).filter((e) => estVisible(doc, e.echelle.layerId)).map((e) => element(e.echelle.id, e.echelle.layerId, "ladder",
       <>{[...e.montants, e.echelons].map((q, i) => <polygon key={i} points={points(q)} />)}</>))}
     {/* Lot W3-B : poteaux, poutres et dalles, par leur emprise (une dalle sous les autres, translucide). */}

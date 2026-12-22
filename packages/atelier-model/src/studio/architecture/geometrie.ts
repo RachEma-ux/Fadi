@@ -262,6 +262,33 @@ export function contourOuverture(w: StudioWall, p: OuverturePlacee): StudioPoint
   return [at(s.a, s.d, p.s0, s.n, c.droite), at(s.a, s.d, p.s1, s.n, c.droite), at(s.a, s.d, p.s1, s.n, c.gauche), at(s.a, s.d, p.s0, s.n, c.gauche)];
 }
 
+/** Vantail en plan : de la charnière à son bout quand il est ouvert à angle droit, et l'arc que ce bout parcourt. */
+export interface VantailEnPlan {
+  charniere: StudioPoint;
+  /** Bout du vantail fermé, sur la face du mur. */
+  ferme: StudioPoint;
+  /** Bout du vantail ouvert à angle droit. */
+  ouvert: StudioPoint;
+  rayon: number;
+  /** L'arc va de `ferme` à `ouvert` dans le sens trigonométrique. */
+  trigonometrique: boolean;
+}
+
+/** Vantaux déclarés d'une ouverture, sur la face du mur du côté où ils s'ouvrent ; aucun si rien n'est déclaré. */
+export function vantauxOuverture(w: StudioWall, p: OuverturePlacee): VantailEnPlan[] {
+  const v = p.ouverture.swing;
+  if (!v) return [];
+  const c = lateraux(w), s = p.segment, gauche = v.side === "left", face = gauche ? c.gauche : c.droite, milieu = (p.s0 + p.s1) / 2;
+  const bords: [charniere: number, bout: number][] = v.leaves === 2 ? [[p.s0, milieu], [p.s1, milieu]] : v.hinge === "start" ? [[p.s0, p.s1]] : [[p.s1, p.s0]];
+  return bords.map(([charniere, bout]) => {
+    const rayon = Math.abs(bout - charniere);
+    return {
+      charniere: at(s.a, s.d, charniere, s.n, face), ferme: at(s.a, s.d, bout, s.n, face),
+      ouvert: at(s.a, s.d, charniere, s.n, face + (gauche ? rayon : -rayon)), rayon, trigonometrique: bout > charniere === gauche,
+    };
+  });
+}
+
 /** Morceau de volume : quadrilatère en plan extrudé de `zMin` à `zMax` (cotes absolues). */
 export interface MorceauVolume {
   plan: StudioPoint[];

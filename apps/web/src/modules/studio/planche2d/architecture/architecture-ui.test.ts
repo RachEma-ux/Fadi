@@ -13,14 +13,14 @@ import type { ContexteClic } from "../outils/type";
 import { Architecture2D } from "../rendus/architecture";
 import { commandesDeplacement, selectionParRectangle, toutSelectionnable } from "../selection";
 import {
-  commandeEchelle, commandeModifierArchitecture, commandeMur, contoursEchelles, contoursMurs, commandeOuverture, editionDe, ERREUR_PARAMETRES_ECHELLE, ERREUR_PARAMETRES_MUR, ERREUR_PARAMETRES_OUVERTURE, murSousPoint, PARAMETRES_ARCHITECTURE_VIDES, radiansOrientation,
+  commandeEchelle, commandeModifierArchitecture, commandeMur, contoursEchelles, contoursMurs, commandeOuverture, editionDe, ERREUR_PARAMETRES_ECHELLE, ERREUR_PARAMETRES_MUR, ERREUR_PARAMETRES_OUVERTURE, ERREUR_VANTAUX, murSousPoint, PARAMETRES_ARCHITECTURE_VIDES, radiansOrientation, VANTAUX_NON_DECLARES,
   type ParametresArchitecture,
 } from "./architecture-ui";
 import { PanneauArchitecture } from "./PanneauArchitecture";
 import { nomsObjets } from "../../noms-objets";
 
 const pp = (x: number, y: number): PointPose => ({ point: { x, y }, accroche: null });
-const PARAMS: ParametresArchitecture = { mur: { epaisseur: 0.2, hauteur: 3, base: 0, justification: "center" }, ouverture: { largeur: 1, hauteur: 2.1, allege: 0, type: "" }, echelle: { largeur: 0.5, hauteur: 3, base: 0, echelons: 9, section: 0.04, orientation: 90 } };
+const PARAMS: ParametresArchitecture = { mur: { epaisseur: 0.2, hauteur: 3, base: 0, justification: "center" }, ouverture: { largeur: 1, hauteur: 2.1, allege: 0, type: "", vantaux: VANTAUX_NON_DECLARES }, echelle: { largeur: 0.5, hauteur: 3, base: 0, echelons: 9, section: 0.04, orientation: 90 } };
 const ctx = (architecture: ParametresArchitecture | undefined, document?: StudioDocument): ContexteClic => {
   let n = 0;
   return { nouvelId: () => `id-${++n}`, layerId: undefined, decalageCote: 0.5, tolerance: 0.1, architecture, document };
@@ -61,11 +61,22 @@ describe("REC-A-03 depuis le panneau : modification de l'ouverture, même identi
     const d = appliquer(newStudioDocument("d"), commandeMur({ nouvelId: () => "m1", layerId: undefined }, [{ x: 0, y: 0 }, { x: 6, y: 0 }], PARAMS.mur));
     return appliquer(d, commandeOuverture({ nouvelId: () => "o1", layerId: undefined }, "m1", 2.5, PARAMS.ouverture));
   };
+  it("vantaux : saisie complète exigée, jamais complétée ; repris à l’édition, retirés quand ils ne sont plus déclarés", () => {
+    const vantaux = { nombre: "1", charniere: "end", cote: "right" } as const;
+    for (const v of [{ ...vantaux, charniere: "" }, { ...vantaux, cote: "" }, { ...vantaux, nombre: "2", cote: "" }] as const)
+      expect(commandeOuverture({ nouvelId: () => "o", layerId: undefined }, "m1", 1, { ...PARAMS.ouverture, vantaux: v })).toEqual({ erreur: ERREUR_VANTAUX });
+    const d = doc0(), avec = appliquer(d, commandeModifierArchitecture(d.architecture![1]!, { ...editionDe(d.architecture![1]!), vantaux } as never, lireSommets)), o = avec.architecture![1] as StudioOpening;
+    expect(o.swing).toEqual({ leaves: 1, hinge: "end", side: "right" });
+    expect(editionDe(o)).toMatchObject({ vantaux });
+    const plan = renderToStaticMarkup(createElement("svg", null, createElement(Architecture2D, { doc: avec, noms: nomsObjets(avec), selection: new Set<string>(), surSelection: () => {}, versPlanche: false })));
+    expect(plan).toMatch(/data-studio-vantail="0" d="M3\.5,-0\.1L3\.5,-1\.1A1,1 0 0 0 2\.5,-0\.1"/);
+    expect(appliquer(avec, commandeModifierArchitecture(o, { ...editionDe(o), vantaux: VANTAUX_NON_DECLARES } as never, lireSommets)).architecture![1]).not.toHaveProperty("swing");
+  });
   it("élargie de 1 m à 1,20 m : volume net 3,180 → 3,096 m³ affiché dans le panneau", () => {
     const d1 = doc0();
     const o = d1.architecture![1]!;
     const e = editionDe(o);
-    expect(e).toEqual({ type: "opening", position: 2.5, largeur: 1, hauteur: 2.1, allege: 0, genre: "" });
+    expect(e).toEqual({ type: "opening", position: 2.5, largeur: 1, hauteur: 2.1, allege: 0, genre: "", vantaux: VANTAUX_NON_DECLARES });
     const d2 = appliquer(d1, commandeModifierArchitecture(o, { ...e, largeur: 1.2 } as typeof e, lireSommets));
     const panneau = (doc: StudioDocument) => renderToStaticMarkup(createElement(PanneauArchitecture, {
       doc, outil: "studio.dessin.selection", selection: "m1", modifiable: true, parametres: PARAMS, surParametres: () => {}, contexte: () => ({ nouvelId: () => "x", layerId: undefined }),

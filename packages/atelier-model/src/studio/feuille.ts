@@ -1,7 +1,7 @@
 import { decouper, EPAISSEUR_MM, GRIS_TRAIT, grisRemplissage, type Bornes, type Primitive, type Trait } from "../documents/dessin.js";
 import { pdfPage } from "../documents/rendu-pdf.js";
 import type { Vec } from "../geometrie.js";
-import { studioShapeBoundPoints, studioShapeOutline } from "./courbes.js";
+import { studioArcPoints, studioShapeBoundPoints, studioShapeOutline } from "./courbes.js";
 import { STUDIO_DEFAULT_LAYER_ID, StudioValidationError, validateStudioDocument, type StudioDimension, type StudioDocument, type StudioShape } from "./document-2d.js";
 import { formatStudioLength, STUDIO_EXPORT_TO_RESOLVE } from "./export.js";
 import { coteAngulairePoints, dessinerCoteAngulaire } from "./objets/cote-angulaire.js";
@@ -259,7 +259,7 @@ export function composerFeuilleStudio(input: StudioDocument, options: StudioShee
   const pts: Vec[] = [
     ...shapes.flatMap(shapePoints), ...dims.flatMap((g) => [g.a, g.b, ...g.ext.flat()]),
     ...angulaires.flatMap((g) => [g.dimension.vertex, ...coteAngulairePoints(g), ...g.extensions.flat()]), ...textes.flatMap((t) => studioTextBox(t)),
-    ...murs.flatMap((m) => m.emprise), ...echelles.flatMap((e) => e.emprise),
+    ...murs.flatMap((m) => m.emprise), ...ouvertures.flatMap((o) => (o.vantaux ?? []).flatMap((v) => [v.ouvert, v.ferme])), ...echelles.flatMap((e) => e.emprise),
   ];
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pts) {
@@ -337,6 +337,12 @@ export function composerFeuilleStudio(input: StudioDocument, options: StudioShee
       for (const o of ouvertures) {
         if (layerOf(o) !== layer.id) continue;
         for (const [a, b] of o.montants) raw.push({ type: "ligne", a: map(a), b: map(b), trait: "vue", objetId: o.id });
+        // Vantaux déclarés : le vantail ouvert et l'arc de son bout, en trait fin.
+        for (const v of o.vantaux ?? []) {
+          raw.push({ type: "ligne", a: map(v.charniere), b: map(v.ouvert), trait: "vue", objetId: o.id });
+          const depart = v.trigonometrique ? v.ferme : v.ouvert;
+          raw.push({ type: "poly", points: studioArcPoints(v.charniere, v.rayon, Math.atan2(depart.y - v.charniere.y, depart.x - v.charniere.x), Math.PI / 2).map(map), ferme: false, trait: "annotation", remplissage: null, objetId: o.id });
+        }
       }
       // Échelles d'accès (EX-027) : montants et échelons en trait de vue (aucune coupe supposée).
       for (const e of echelles) {

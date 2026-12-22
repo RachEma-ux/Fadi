@@ -2,7 +2,7 @@ import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 import { ref, refs, studioStepReal, studioStepString, type IfcConstruit, type IfcContexte } from "../exporteurs/ifc-step.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { lateraux } from "./geometrie.js";
-import type { StudioArchitectureItem, StudioLadder, StudioStructuralElement } from "./types.js";
+import type { StudioArchitectureItem, StudioLadder, StudioOpeningSwing, StudioStructuralElement } from "./types.js";
 import { axePoutre, metreStructurel } from "./structure.js";
 import { geometrieEchelle } from "./echelle.js";
 import { studioSignedArea } from "../courbes.js";
@@ -17,6 +17,9 @@ import { lireArchitecture } from "./validation.js";
  *   sur sa hauteur à partir de l'allège) relié au mur par `IfcRelVoidsElement` ; **seulement** si l'utilisateur a
  *   déclaré son type, un `IfcDoor` (porte) ou un `IfcWindow` (fenêtre) le remplit (`IfcRelFillsElement`), sans corps
  *   propre ; une baie, ou une ouverture sans type déclaré, reste un `IfcOpeningElement` seul.
+ * Vantaux déclarés d'une porte : `OperationType`. La norme fait ouvrir une porte vers le +Y de son placement, et compte sa
+ * charnière à gauche ou à droite en regardant vers ce +Y : une porte qui ouvre à droite de l'axe du mur est donc placée
+ * depuis son bord de fin, tournée d'un demi-tour. Une fenêtre garde ses vantaux dans son jeu de propriétés seulement.
  * Jeux de propriétés : `Fadi_StudioWall` et `Fadi_StudioOpening` (valeurs saisies seulement).
  *
  * Placements : l'ouverture et son remplissage sont placés **relativement au mur** (`PlacementRelTo` = placement du mur),
@@ -32,6 +35,10 @@ import { lireArchitecture } from "./validation.js";
 
 /** Débord technique du corps d'une ouverture au-delà de chaque face du mur (m), pour le découpage booléen. */
 export const STUDIO_IFC_DEBORD_OUVERTURE = 0.001;
+
+/** `IfcDoorTypeOperationEnum` (IFC4X3) des vantaux d'une porte, vue vers le côté où elle s'ouvre. */
+export const operationPorteIfc = (v: StudioOpeningSwing): string =>
+  v.leaves === 2 ? "DOUBLE_PANEL_SINGLE_SWING" : (v.hinge === "start") === (v.side === "left") ? "SINGLE_SWING_LEFT" : "SINGLE_SWING_RIGHT";
 
 export interface IfcOutilsProprietes {
   pset(id: string, name: string, target: number, props: number[]): void;
@@ -180,12 +187,15 @@ export function studioIfcArchitecture(items: readonly StudioArchitectureItem[], 
         p.prop("StudioId", p.label(x.id)), p.prop("HostId", p.label(mur.id)), p.prop("Position", p.length(x.position)),
         p.prop("Width", p.length(x.width)), p.prop("Height", p.length(x.height)), p.prop("Sill", p.length(x.sill)),
         ...(x.kind ? [p.prop("DeclaredKind", p.label(x.kind))] : []),
+        ...(x.swing ? [p.prop("SwingLeaves", p.label(String(x.swing.leaves))), ...(x.swing.leaves === 1 ? [p.prop("SwingHinge", p.label(x.swing.hinge))] : []), p.prop("SwingSide", p.label(x.swing.side))] : []),
       ]);
       res.entites.set(x.id, opening);
       res.ouvertures++;
       if (x.kind === "porte" || x.kind === "fenetre") {
         const entite = x.kind === "porte" ? "IFCDOOR" : "IFCWINDOW";
-        const remplissage = s.add(`${entite}(${c.gid(`${x.kind}|${x.id}`)},$,${studioStepString(x.id)},$,$,${ref(relatif(ox, oy, oz, g.d.x, g.d.y))},$,${studioStepString(x.id)},${studioStepReal(x.height)},${studioStepReal(x.width)},.NOTDEFINED.,$,$)`);
+        const porte = x.kind === "porte" ? x.swing : undefined, tournee = porte?.side === "right";
+        const pose = tournee ? relatif(g.a.x + g.d.x * o.s1, g.a.y + g.d.y * o.s1, oz, -g.d.x, -g.d.y) : relatif(ox, oy, oz, g.d.x, g.d.y);
+        const remplissage = s.add(`${entite}(${c.gid(`${x.kind}|${x.id}`)},$,${studioStepString(x.id)},$,$,${ref(pose)},$,${studioStepString(x.id)},${studioStepReal(x.height)},${studioStepReal(x.width)},.NOTDEFINED.,${porte ? `.${operationPorteIfc(porte)}.` : "$"},$)`);
         s.add(`IFCRELFILLSELEMENT(${c.gid(`rel-fills|${x.id}`)},$,$,$,${ref(opening)},${ref(remplissage)})`);
         res.remplissages.push(remplissage);
         if (mur.niveauId !== undefined) res.niveauxRemplissages.set(remplissage, mur.niveauId);

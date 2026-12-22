@@ -84,7 +84,7 @@ const PROPRIETES: Readonly<Record<string, string>> = {
   thickness: "épaisseur", width: "largeur", depth: "profondeur", height: "hauteur", sill: "allège", base: "niveau de pose", position: "position", cote: "cote", axis: "tracé", contour: "contour", holes: "vides",
   points: "tracé", sommets: "forme", faces: "forme", "ouvrage-nom": "nom déclaré", "ouvrage-classe": "classe", "ouvrage-origineClasse": "origine de la classe", "ouvrage-type": "type déclaré", ouvrage: "nom, classe ou type déclaré", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
   local: "déclaration du local", "local-numero": "numéro", "local-nom": "nom", "local-usage": "usage", "local-hauteur": "hauteur", "local-origineHauteur": "origine de la hauteur", "local-surfaceSource": "surface dans la Planche", "local-vides": "vides", "local-base": "niveau de pose",
-  locked: "verrouillage", justification: "côté de référence", kind: "genre", hostId: "mur porteur", rotation: "rotation",
+  locked: "verrouillage", justification: "côté de référence", kind: "genre", swing: "vantaux et sens d’ouverture", hostId: "mur porteur", rotation: "rotation",
 };
 export const nomPropriete = (p: string): string => PROPRIETES[p] ?? "autre réglage";
 const LONGUEURS = new Set(["thickness", "width", "depth", "height", "sill", "base", "position", "cote", "local-hauteur", "local-base"]);

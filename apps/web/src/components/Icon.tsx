@@ -129,6 +129,8 @@ export type IconName =
   | "studio-opening"
   | "studio-architecture-edit"
   | "studio-architecture-delete"
+  | "studio-swing-hinge"
+  | "studio-swing-side"
   | "studio-ladder"
   | "studio-room"
   | "studio-level"
@@ -337,6 +339,9 @@ const PATHS: Record<IconName, string> = {
   "studio-opening": "M2 8h7v8H2ZM15 8h7v8h-7ZM9 6v12M15 6v12M10.5 12h3",
   "studio-architecture-edit": "M2 13h11v6H2ZM6 13l-4 4M10 13l-6 6M14 14l7-7 2 2-7 7h-2Z",
   "studio-architecture-delete": "M2 9h6v6H2ZM12 9h6v6h-6ZM8 7v10M12 7v10M15 3l6 6M21 3l-6 6",
+  // Vantaux : charnière d'un bord à l'autre (deux vantaux en V inversé, un seul plein) ; côté d'un bord du mur à l'autre.
+  "studio-swing-hinge": "M3 19V8M21 19V8M3 8a11 11 0 0 1 9 6M21 8a11 11 0 0 0-9 6M2 21h20M8 3h8M10 1 8 3l2 2M14 1l2 2-2 2",
+  "studio-swing-side": "M2 12h4M16 12h6M6 12V3a9 9 0 0 1 9 9M6 12v9a9 9 0 0 0 9-9M20 6v12M18.5 7.5 20 6l1.5 1.5M18.5 16.5 20 18l1.5-1.5",
   // Échelle d’accès (EX-027) : deux montants verticaux et quatre échelons (distincte de la transformation Échelle).
   "studio-ladder": "M7 2v20M17 2v20M7 6h10M7 10h10M7 14h10M7 18h10",
   // Lot W3-B : niveau (deux planchers superposés et repère de cote) ; composant (cube et ses arêtes cachées) ;

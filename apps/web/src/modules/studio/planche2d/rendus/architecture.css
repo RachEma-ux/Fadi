@@ -2,8 +2,10 @@
 .studio-architecture>*{vector-effect:non-scaling-stroke;stroke-width:2px}
 .studio-architecture-wall polygon{fill:#d8d2c4;stroke:#3e3a33}
 .studio-architecture-opening line{stroke:#3e3a33}
+.studio-architecture-opening path{fill:none;stroke:#3e3a33;stroke-width:1px}
 .studio-architecture-opening .studio-architecture-vide{fill:#fff;fill-opacity:.01;stroke:#8a6a3a;stroke-dasharray:.08 .06;stroke-width:1px}
 .studio-architecture.selected polygon,.studio-architecture.selected line,.studio-architecture.selected path{stroke:#c3722f;stroke-width:2.5px}
+.studio-architecture.selected .studio-architecture-sens{stroke:#1a6268;stroke-width:2px}
 .studio-architecture.verrouille>*{stroke:#9fb0b5}
 /* Dans un dessin, un contour CSS se mesure en mètres du plan : le focus se dit par le trait de l'objet, fin à tout zoom. */
 .studio-sheet svg :focus-visible{outline:none}

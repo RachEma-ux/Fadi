@@ -80,7 +80,7 @@ const ESSAIS: Record<string, (d: StudioDocument) => StudioCommand[]> = {
   // Maillage de contrôle d'une surface de subdivision saisi au clavier (sommets, faces, niveau).
   "studio.subdivision.creer": () => ok(commandeSubdivision("1 1 1; 1 -1 -1; -1 1 -1; -1 -1 1", "1 2 3; 1 4 2; 1 3 4; 2 4 3", 1, "sd1")),
   "studio.architecture.mur": () => ok(commandeMur(creation, lireSommets("0 8; 5 8")!, mur)),
-  "studio.architecture.ouverture": () => ok(commandeOuverture(creation, "m1", 2, { largeur: 1, hauteur: 2.1, allege: 0, type: "porte" })),
+  "studio.architecture.ouverture": () => ok(commandeOuverture(creation, "m1", 2, { largeur: 1, hauteur: 2.1, allege: 0, type: "porte", vantaux: { nombre: "1", charniere: "start", cote: "left" } })),
   "studio.architecture.echelle-acces": () => ok(commandeEchelle(creation, { x: 1, y: 9 }, { largeur: 0.5, hauteur: 3, base: 0, echelons: 9, section: 0.04, orientation: 0 })),
   "studio.architecture.modifier": (d) => { const m = d.architecture![0]!; return ok(commandeModifierArchitecture(m, { ...editionDe(m), hauteur: 2.8 } as never, lireSommets)); },
   // Lot W3-B : panneau « Bâtiment » (valeurs de test synthétiques).

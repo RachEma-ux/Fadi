@@ -14,7 +14,7 @@ const RESULTAT: ImportPret = {
   bilan: {
     repris: [{ code: "niveaux", nombre: 1 }, { code: "murs", nombre: 217 }, { code: "portes", nombre: 84 }, { code: "fenetres", nombre: 126 }],
     converti: [{ code: "murs-ecart", nombre: 2, ecart: 0.5 }, { code: "formes-escaliers", nombre: 44 }],
-    absent: [{ code: "sens-ouverture", nombre: 210 }, { code: "famille:nouvelle", nombre: 3 }, { code: "emplacement", nombre: 1 }],
+    absent: [{ code: "reperes-baies", nombre: 210 }, { code: "famille:nouvelle", nombre: 3 }, { code: "emplacement", nombre: 1 }],
   },
 };
 
@@ -28,7 +28,7 @@ describe("Importer depuis la Planche", () => {
   });
 
   it("bilan : trois sections pliées, un résumé d'une ligne, l'écart affiché, un code inconnu compté", () => {
-    expect(resumes(RESULTAT.bilan)).toEqual({ repris: ["1 niveau", "217 murs", "210 ouvertures"], converti: ["2 ouvrages au volume changé", "44 objets deviennent des formes visibles en 3D, sans quantités"], absent: ["210 sens d’ouverture", "autres détails listés", "emplacement"] });
+    expect(resumes(RESULTAT.bilan)).toEqual({ repris: ["1 niveau", "217 murs", "210 ouvertures"], converti: ["2 ouvrages au volume changé", "44 objets deviennent des formes visibles en 3D, sans quantités"], absent: ["210 repères de baies", "autres détails listés", "emplacement"] });
     const html = renderToStaticMarkup(createElement(BilanPlanche, { bilan: RESULTAT.bilan }));
     expect(html.match(/<details/g)).toHaveLength(3);
     expect(html).not.toMatch(/<details[^>]* open/);
