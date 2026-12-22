@@ -188,6 +188,8 @@ export function Etudes(p: {
   const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
+  /** Réponse d'un calcul, lue sous le bouton de la zone ou de l'analyse qui l'a demandé. */
+  const [reponse, setReponse] = useState<({ id: string } & ReponseCalcul) | null>(null);
   const creation = useUnSeulEnvoi();
   const recalcul = useUnSeulEnvoi();
   const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(message(e))); };
@@ -268,11 +270,12 @@ export function Etudes(p: {
               {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
                 onClick={() => p.onFiltrerZone?.(p.zoneFiltre === z.id ? null : z.id)} data-gd-filtrer-zone={z.id}>{p.zoneFiltre === z.id ? "Retirer le filtre de zone" : "Filtrer par cette zone"}</button>}
               {z.nature === "zone" && p.couchesPolygones.length > 0 && <button type="button" disabled={enCours === z.id} onClick={async () => {
-                setEnCours(z.id); setErreur(null);
-                try { await api.analyser(z.id, couche); chargerAnalyses(); } catch (e) { setErreur(message(e)); } finally { setEnCours(null); }
-              }} data-gd-analyser={z.id}>{enCours === z.id ? "Analyse en cours…" : "Analyser"}</button>}
+                setEnCours(z.id); setErreur(null); setReponse(null);
+                try { await api.analyser(z.id, couche); chargerAnalyses(); setReponse({ id: z.id, refus: null }); } catch (e) { setReponse({ id: z.id, refus: message(e) }); } finally { setEnCours(null); }
+              }} data-gd-analyser={z.id}>Analyser</button>}
               <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(message(e)); } }}>Archiver</button>
             </div>
+            <AvisCalcul enCours={enCours === z.id} reponse={reponse?.id === z.id ? reponse : null} />
           </li>
         ))}
       </ul>
@@ -280,7 +283,10 @@ export function Etudes(p: {
       {p.couchesPolygones.length === 0 && <p className="gd-discret">Ajoutez une couche de polygones à la carte pour analyser une zone.</p>}
       <h3>Analyses</h3>
       {analyses.length === 0 && <p className="gd-etat">Aucune analyse.</p>}
-      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} onRecalculer={async () => { try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); } catch (e) { setErreur(message(e)); } }} />)}
+      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} enCours={enCours === a.id} reponse={reponse?.id === a.id ? reponse : null} onRecalculer={async () => {
+        setEnCours(a.id); setReponse(null);
+        try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); setReponse({ id: a.id, refus: null }); } catch (e) { setReponse({ id: a.id, refus: message(e) }); } finally { setEnCours(null); }
+      }} />)}
     </div>
   );
 }
@@ -301,7 +307,17 @@ function DiagrammeAdresseAvis({ d, s }: { d: DiagrammeOuvert; s: SituationDiagra
   </div>;
 }
 
-function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; onRecalculer(): void }) {
+interface ReponseCalcul { readonly refus: string | null }
+
+/** Attente puis réponse d'un calcul, sous le bouton qui l'a demandé : au téléphone, le haut du panneau est hors de l'écran. */
+function AvisCalcul({ enCours, reponse }: { enCours: boolean; reponse: ReponseCalcul | null }) {
+  if (enCours) return <p role="status" data-gd-calcul="en-cours">Calcul en cours…</p>;
+  if (!reponse) return null;
+  return reponse.refus ? <p role="alert" className="gd-alerte" data-gd-calcul="refus">{reponse.refus}</p>
+    : <p role="status" data-gd-calcul="fait">Nouveau résultat ajouté en tête des analyses.</p>;
+}
+
+function Analyse({ a, zones, enCours, reponse, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; enCours: boolean; reponse: ReponseCalcul | null; onRecalculer(): void }) {
   const r = a.resultat;
   const pct = (x: number | null) => (x === null ? "—" : `${formatNombre(x * 100, 1)} %`);
   return (
@@ -309,7 +325,8 @@ function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue
       <h4 translate="no">{`${zones.find((z) => z.id === a.zoneId)?.nom ?? "Zone archivée"} × ${r.couche.titre}`}</h4>
       <p className="gd-discret">{`Calculée le ${heureSuisse(a.creeLe)} (heure suisse) · méthode ${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
       <p translate="no" className="gd-discret">{`Version : ${r.version.libelle}`}</p>
-      {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" onClick={onRecalculer}>Recalculer (nouveau résultat)</button></div>}
+      {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" disabled={enCours} onClick={onRecalculer} data-gd-recalculer>Recalculer (nouveau résultat)</button>
+        <AvisCalcul enCours={enCours} reponse={reponse} /></div>}
       <p>{r.unitesIntersectees > 1 ? `Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${r.unitesIntersectees} unités intersectées` : r.unitesIntersectees === 1 ? `Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · une unité intersectée` : `Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · aucune unité intersectée`}</p>
       {r.aireHorsCouvertureM2 === null && <p className="gd-alerte" data-gd-couverture="non-evaluee">Hors de la couverture de la couche : non évalué. Le calcul dépasse le délai accordé ; réduisez la zone ou choisissez une couche moins détaillée.</p>}
       {r.aireHorsCouvertureM2 !== null && r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
