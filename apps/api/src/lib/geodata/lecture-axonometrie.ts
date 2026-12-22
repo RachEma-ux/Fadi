@@ -8,7 +8,8 @@ import { categoriesDeCouche } from "../../routes/geodata/consultation.js";
 import type { Executeur } from "./acces.js";
 import type { SourceGlbDiagramme } from "./glb-diagramme.js";
 import { BUDGET_GDE } from "./intersection-gde.js";
-import { triangulerWkb } from "./triangulation-wkb.js";
+import { triangulerIsole } from "./triangulation-isolee.js";
+import { lirePolygonesWkb, sommetsDesPolygones, SOMMETS_PAR_OBJET, type Surface } from "./triangulation-wkb.js";
 
 export interface ResultatGeometriqueRelu {
   readonly reference: ResultatAnalytiqueDiagramme;
@@ -23,7 +24,14 @@ export const MOTIFS_GEOMETRIE = {
   preuve: "La géométrie 3D qualifiée est indisponible.",
   surface: "Ce calque ne contient pas de surfaces qualifiées pour la vue 3D.",
   triangulation: "Les surfaces de ce calque ne peuvent pas être triangulées dans les limites de l’aperçu.",
+  // Relecture E-27 de 10983732 : le refus nomme sa vraie cause.
+  decoupage: "Les surfaces de ce calque ne se découpent pas en triangles fidèles à leur contour.",
+  sommets: "Les surfaces de ce calque dépassent le nombre de sommets admis par l’aperçu.",
+  delai: "Le calcul des surfaces de ce calque a dépassé le délai de l’aperçu.",
+  indisponible: "Le calcul des surfaces est indisponible pour le moment. Réessayez.",
 } as const;
+
+
 
 const objetsLocaux = z.array(z.object({
   coucheId: z.string().min(1), code: z.string().min(1), dimension: z.int().min(0).max(2),
@@ -31,21 +39,41 @@ const objetsLocaux = z.array(z.object({
 })).max(BUDGET_GDE.objets);
 type ObjetLocal = z.infer<typeof objetsLocaux>[number];
 
+type CauseRefus = "sommets" | "decoupage" | "delai" | "indisponible";
+type Triangulation = { surfaces: Surface[]; triangles: number };
+
+/**
+ * Triangulations gardées pour un même résultat L02 (référence canonique, empreinte comprise) et un même calque : les
+ * WKB d'une version relue ne changent pas. Retrait de la plus ancienne insertion à partir de 16 entrées.
+ */
+const cacheTriangulations = new Map<string, Triangulation>();
+const CACHE_MAX = 16;
+
+/** Sommets lus avant le calcul ; `null` si un WKB est illisible. */
+function compterSommets(objets: readonly ObjetLocal[]): { total: number; max: number } | null {
+  let total = 0, max = 0;
+  for (const o of objets) {
+    const polygones = lirePolygonesWkb(o.wkbLocal);
+    if (!polygones?.length) return null;
+    const n = sommetsDesPolygones(polygones);
+    total += n; max = Math.max(max, n);
+  }
+  return { total, max };
+}
+
 /**
  * Triangulation en TypeScript (règle 7 : `ST_TriangulatePolygon` exige GEOS 3.11, absent de l'image PostGIS de la CI),
- * dans la limite de triangles restante ; `null` si un objet échoue ou si la limite est dépassée.
+ * hors du fil des requêtes, dans la limite de triangles restante ; sinon la cause du refus.
  */
-function trianguler(objets: readonly ObjetLocal[], limite: number) {
-  const surfaces: { positions: number[]; triangles: number[] }[] = [];
-  let triangles = 0;
-  for (const o of objets) {
-    const s = triangulerWkb(o.wkbLocal);
-    if (!s || !s.triangles.length) return null;
-    triangles += s.triangles.length / 3;
-    if (triangles > limite) return null;
-    surfaces.push(s);
-  }
-  return { surfaces, triangles };
+async function trianguler(cle: string, objets: readonly ObjetLocal[], limite: number): Promise<Triangulation | CauseRefus> {
+  const garde = cacheTriangulations.get(cle);
+  if (garde) return garde.triangles > limite ? "sommets" : garde;
+  const issue = await triangulerIsole({ wkb: objets.map(o => o.wkbLocal), limiteTriangles: limite });
+  if (!issue.ok) return issue.cause === "triangulation" ? "decoupage" : issue.cause === "limite" ? "sommets" : issue.cause;
+  if (cacheTriangulations.size >= CACHE_MAX) cacheTriangulations.delete(cacheTriangulations.keys().next().value!);
+  const t = { surfaces: issue.surfaces, triangles: issue.triangles };
+  cacheTriangulations.set(cle, t);
+  return t;
 }
 
 async function couleurs(db: Executeur, k: CoucheComposee, codes: readonly string[]) {
@@ -96,6 +124,7 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
   const sources: SourceGlbDiagramme[] = [];
   const refus: RefusGeometrieDiagramme[] = [];
   let trianglesRestants = Math.floor(BUDGET_GDE.sommets / 3);
+  let sommetsRestants = BUDGET_GDE.sommets;
   for (const k of calques) {
     const metadata = rows.find(r => r.couche_id === k.coucheId && r.version_id === k.versionId);
     const justificatif = contexte.couches.find(c => c.coucheId === k.coucheId && c.versionId === k.versionId);
@@ -112,8 +141,12 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
     }
     const couleur = await couleurs(db, k, stock.map(o => o.code));
     if (!couleur) { qualifier(MOTIFS_GEOMETRIE.surface); continue; }
-    const triangulation = trianguler(stock, trianglesRestants);
-    if (!triangulation) { qualifier(MOTIFS_GEOMETRIE.triangulation); continue; }
+    const sommets = compterSommets(stock);
+    if (!sommets) { qualifier(MOTIFS_GEOMETRIE.decoupage); continue; }
+    if (sommets.max > SOMMETS_PAR_OBJET || sommets.total > sommetsRestants) { qualifier(MOTIFS_GEOMETRIE.sommets); continue; }
+    sommetsRestants -= sommets.total;
+    const triangulation = await trianguler(`${canonique(resultat.reference)}|${k.coucheId}`, stock, trianglesRestants);
+    if (typeof triangulation === "string") { qualifier(MOTIFS_GEOMETRIE[triangulation]); continue; }
     trianglesRestants -= triangulation.triangles;
     const { id, version, empreinte } = resultat.reference;
     maillages.push({

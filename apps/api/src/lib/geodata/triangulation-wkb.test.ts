@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { airePolygone, lirePolygonesWkb, triangulerPolygone, triangulerWkb, type Polygone } from "./triangulation-wkb.js";
+import { airePolygone, lirePolygonesWkb, SOMMETS_PAR_OBJET, sommetsDesPolygones, triangulerPolygone, triangulerWkb, type Polygone } from "./triangulation-wkb.js";
+import { triangulerIsole } from "./triangulation-isolee.js";
 
 type P = [number, number];
 const ferme = (a: P[]): P[] => [...a, a[0]!];
@@ -57,7 +58,7 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
     }
   });
 
-  it("ne pose aucun triangle dans un trou ni hors du contour", () => {
+  it("ne pose aucun triangle dans un trou ni hors du contour (centres vérifiés par le test)", () => {
     const p: Polygone = { exterieur: ferme(carre), trous: [ferme(trou)] };
     const s = triangulerPolygone(p)!;
     for (let i = 0; i < s.triangles.length; i += 3) {
@@ -73,4 +74,51 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
     assert.equal(triangulerPolygone({ exterieur: ferme([[0, 0], [10, 10], [10, 0], [0, 10]]), trous: [] }), null);
     assert.equal(triangulerPolygone({ exterieur: ferme([[0, 0], [5, 0], [10, 0]]), trous: [] }), null);
   });
+
+  // Relecture E-27 de 10983732, P2-2 : formes valides pour PostGIS (ST_IsValid vrai), rendues null par le découpage
+  // précédent. Rouges sur 10983732, vertes avec earcut ; le contrôle d'aire reste en place.
+  it("triangule un trou qui touche un coin du contour, un sommet d'un côté, ou un autre trou", () => {
+    const grand: P[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const cas: [string, Polygone, number][] = [
+      ["trou sur un coin du contour", { exterieur: ferme(grand), trous: [ferme([[0, 0], [4, 2], [2, 4]])] }, 100 - 6],
+      ["trou sur un sommet présent dans un côté",
+        { exterieur: ferme([[0, 0], [5, 0], [10, 0], [10, 10], [0, 10]]), trous: [ferme([[5, 0], [7, 3], [3, 3]])] }, 100 - 6],
+      ["trou dont un sommet touche le côté d'un autre trou",
+        { exterieur: ferme(grand), trous: [ferme([[2, 2], [5, 2], [5, 5], [2, 5]]), ferme([[5, 3], [8, 2], [8, 6]])] }, 100 - 9 - 6],
+    ];
+    for (const [nom, p, aire] of cas) {
+      for (const sens of [false, true]) {
+        const q: Polygone = sens ? { exterieur: [...p.exterieur].reverse(), trous: p.trous.map(t => [...t].reverse()) } : p;
+        const s = triangulerPolygone(q);
+        assert.ok(s, `${nom}${sens ? " (sens inverse)" : ""}`);
+        assert.ok(Math.abs(aireTriangles(s) - aire) < 1e-9, `${nom} : ${aireTriangles(s)} ≠ ${aire}`);
+      }
+    }
+  });
+
+  it("compte les sommets avant tout calcul (anneaux ouverts)", () => {
+    assert.equal(sommetsDesPolygones(lirePolygonesWkb(wkb([[ferme(carre), ferme(trou)]]))!), 8);
+  });
+
+  it("calcule hors du fil des requêtes, garde le contour au plafond de sommets sous la seconde", async () => {
+    // Contour en étoile de SOMMETS_PAR_OBJET sommets, tous alternés : cas défavorable d'earcut, au plafond de la borne.
+    const n = SOMMETS_PAR_OBJET;
+    const etoile: P[] = Array.from({ length: n }, (_, i) => {
+      const a = (2 * Math.PI * i) / n, r = i % 2 ? 1000 : 900;
+      return [r * Math.cos(a), r * Math.sin(a)];
+    });
+    const hex = wkb([[ferme(etoile)]]);
+    const debut = performance.now();
+    const surface = triangulerWkb(hex);
+    const duree = performance.now() - debut;
+    assert.ok(surface && surface.triangles.length / 3 === n - 2, "triangles");
+    assert.ok(duree < 1000, `plafond calculé en ${Math.round(duree)} ms`);
+    // Le travailleur rend le même découpage ; un délai trop court est dit « délai », jamais « découpage ».
+    const isole = await triangulerIsole({ wkb: [hex], limiteTriangles: n });
+    assert.ok(isole.ok && isole.triangles === n - 2);
+    const court = await triangulerIsole({ wkb: [hex], limiteTriangles: n }, 1);
+    assert.deepEqual(court, { ok: false, cause: "delai" });
+    assert.deepEqual(await triangulerIsole({ wkb: [hex], limiteTriangles: 10 }), { ok: false, cause: "limite" });
+    assert.deepEqual(await triangulerIsole({ wkb: [wkb([[ferme([[0, 0], [10, 10], [10, 0], [0, 10]])]])], limiteTriangles: 10 }), { ok: false, cause: "triangulation" });
+  }, 60_000);
 });

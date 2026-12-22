@@ -1,12 +1,15 @@
 /**
  * GDE-L11 (règle 7) : triangulation des surfaces L02 côté serveur, en TypeScript, indépendante de la version de la
  * base. `ST_TriangulatePolygon` exige GEOS 3.11 ; l'image PostGIS de la CI et de docker-compose (16-3.4) embarque GEOS
- * 3.9 et répondait 500. Lit le WKB local (2D, Polygon ou MultiPolygon, ordre NDR ou XDR), découpe chaque polygone en
- * oreilles avec ses trous (formes concaves comprises), puis contrôle le résultat : la somme des aires des triangles égale
- * l'aire du polygone, et aucun triangle ne sort du contour ni n'entre dans un trou. Tout écart rend `null` (refus motivé
- * par l'appelant), jamais un maillage approximatif.
+ * 3.9 et répondait 500. Lit le WKB local (2D, Polygon ou MultiPolygon, ordre NDR ou XDR) et découpe chaque polygone
+ * avec ses trous par earcut (découpage éprouvé, trous qui touchent le contour ou un autre trou compris). earcut ne
+ * signale pas un contour invalide : le résultat est contrôlé ici par la somme des aires des triangles, qui doit égaler
+ * l'aire du polygone (contour moins trous) à 1e-9 près. C'est un indice fort, pas une preuve qu'aucun triangle ne
+ * déborde : un débord exactement compensé par un manque échapperait au contrôle. Le contrôle reste linéaire (un
+ * contrôle par triangle contre tout le contour était quadratique : 9 min au plafond de sommets). Tout écart rend
+ * `null` (refus motivé par l'appelant), jamais un maillage approximatif. Les sommets se comptent avant tout calcul.
  */
-import { triangulerFace } from "@parcours/sandbox-planche-model";
+import earcut from "earcut";
 
 type Point = readonly [number, number];
 type Anneau = readonly Point[];
@@ -81,24 +84,28 @@ const aireSignee = (a: readonly Point[]) => {
   }
   return s / 2;
 };
-/** Point strictement dans un anneau (pair-impair). */
-function dansAnneau(p: Point, a: readonly Point[]): boolean {
-  let dedans = false;
-  for (let i = 0, j = a.length - 1; i < a.length; j = i++) {
-    const [xi, yi] = a[i]!, [xj, yj] = a[j]!;
-    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) dedans = !dedans;
-  }
-  return dedans;
-}
-
 /** Aire d'un polygone : contour moins trous (valeurs absolues). */
 export function airePolygone(p: Polygone): number {
   return Math.abs(aireSignee(ouvert(p.exterieur))) - p.trous.reduce((s, t) => s + Math.abs(aireSignee(ouvert(t))), 0);
 }
 
 /**
+ * Bornes lues AVANT le calcul (relecture E-27 de 10983732, P2-1) : sommets d'un objet et sommets de tous les calques
+ * d'une lecture (budget GDE). La borne par objet tient le calcul d'un seul contour sous la seconde avec earcut, même
+ * pour un contour défavorable (étoile, tous les sommets alternés) : mesuré 0,23 s à 20 000 sommets, 1,5 s à 50 000,
+ * 10,6 s à 100 000 ; un contour courant de 100 000 sommets prend 0,5 s. Les plus grands contours réels relus (régions
+ * HCP, 5 903 sommets) passent largement. Au-delà, refus motivé « sommets ».
+ */
+export const SOMMETS_PAR_OBJET = 20_000;
+
+/** Nombre de sommets (anneaux ouverts), lu avant tout calcul pour borner la triangulation. */
+export function sommetsDesPolygones(polygones: readonly Polygone[]): number {
+  return polygones.reduce((n, p) => n + [p.exterieur, ...p.trous].reduce((m, a) => m + ouvert(a).length, 0), 0);
+}
+
+/**
  * Triangule un polygone : positions (x, y) et triplets d'indices. `null` si le découpage échoue, si l'aire des
- * triangles s'écarte de celle du polygone, ou si un triangle sort du contour ou entre dans un trou.
+ * triangles s'écarte de celle du polygone.
  */
 export function triangulerPolygone(p: Polygone): Surface | null {
   const exterieur = ouvert(p.exterieur);
@@ -106,19 +113,20 @@ export function triangulerPolygone(p: Polygone): Surface | null {
   if (exterieur.length < 3) return null;
   const tous = [exterieur, ...trous].flat();
   if (tous.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) return null;
-  const v = (q: Point) => ({ x: q[0], y: q[1], z: 0 });
-  const indices = triangulerFace(exterieur.map(v), trous.map(t => t.map(v)), { x: 0, y: 0, z: 1 }, { strict: true });
+  // Coordonnées recentrées pour le découpage (précision des grandes coordonnées) ; positions rendues telles quelles.
+  const [ox, oy] = exterieur[0]!;
+  const plat = tous.flatMap(([x, y]) => [x - ox, y - oy]);
+  const debutsTrous: number[] = [];
+  let n = exterieur.length;
+  for (const t of trous) { debutsTrous.push(n); n += t.length; }
+  const indices = earcut(plat, debutsTrous, 2);
   if (!indices.length || indices.length % 3) return null;
   const aire = airePolygone(p);
   if (!(aire > 0)) return null;
   let somme = 0;
   for (let i = 0; i < indices.length; i += 3) {
     const [a, b, c] = [tous[indices[i]!]!, tous[indices[i + 1]!]!, tous[indices[i + 2]!]!];
-    const t = Math.abs(aireSignee([a, b, c]));
-    somme += t;
-    // Centre du triangle : dans le contour, hors des trous ; un triangle hors du contour est refusé.
-    const g: Point = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
-    if (t > 0 && (!dansAnneau(g, exterieur) || trous.some(h => dansAnneau(g, h)))) return null;
+    somme += Math.abs(aireSignee([a, b, c]));
   }
   if (Math.abs(somme - aire) > 1e-9 * Math.max(1, aire)) return null;
   return { positions: tous.flatMap(([x, y]) => [x, y]), triangles: indices };
@@ -133,8 +141,9 @@ export function triangulerWkb(hex: string): Surface | null {
     const s = triangulerPolygone(p);
     if (!s) return null;
     const decalage = surface.positions.length / 2;
-    surface.positions.push(...s.positions);
-    surface.triangles.push(...s.triangles.map(i => i + decalage));
+    // Boucles, pas de décomposition : des centaines de milliers d'arguments dépassent la pile.
+    for (const v of s.positions) surface.positions.push(v);
+    for (const i of s.triangles) surface.triangles.push(i + decalage);
   }
   return surface;
 }
