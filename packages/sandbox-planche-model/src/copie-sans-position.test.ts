@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copieSansPosition, texteSitue } from "./copie-sans-position.js";
-import { modeleVide } from "./geometrie-libre.js";
+import { ajouterRectangle, eclater, grouper, modeleVide, type Modele } from "./geometrie-libre.js";
+import { v3 } from "./vecteur.js";
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const p = (x: number, y: number, z = 0) => ({ x, y, z });
@@ -67,6 +68,25 @@ describe("copie d'une Planche sans position", () => {
     Object.assign(m.racine.occurrences.terrain, { donnees: { "terrain-site": { cotes: ["n"], pas: 5, zero: 42.84 } } });
     const r = copieSansPosition(m);
     expect(r.ok && r.modele.annotations?.cotes).toEqual({});
+  });
+
+  it("le terrain éclaté, regroupé, ou marqué sur sa définition, reste chez son auteur ; le bâtiment sort", () => {
+    const carre = (d: number) => ajouterRectangle(modeleVide(), v3(d, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele.racine;
+    const base = {
+      ...modeleVide(), prochainId: 500, racine: { ...modeleVide().racine, occurrences: { m: occ("m", "dm"), t: occ("t", "dt", { donnees: { "terrain-site": {} } }) } },
+      definitions: { dm: { id: "dm", nom: "Mur", genre: "groupe", contenu: carre(1) }, dt: { id: "dt", nom: "Relief", genre: "groupe", contenu: carre(77.125) } },
+    } as unknown as Modele;
+    const eclate = eclater(base, "t").modele, regroupe = grouper(eclate, Object.keys(eclate.racine.faces), { nom: "Forme" }).modele;
+    const surDefinition = { ...base, racine: { ...base.racine, occurrences: { m: base.racine.occurrences["m"]!, t: occ("t", "dt") } }, definitions: { ...base.definitions, dt: { ...base.definitions["dt"]!, donnees: { "limite-cadastrale": {} } } } } as Modele;
+    expect(Object.keys(eclate.racine.faces)).toHaveLength(1);
+    expect(Object.keys(regroupe.racine.occurrences)).toHaveLength(2);
+    for (const [cas, m] of Object.entries({ base, eclate, regroupe, surDefinition })) {
+      expect(JSON.stringify(m), cas).toContain("77.125");
+      const r = copieSansPosition(m);
+      if (!r.ok) throw new Error(r.motif);
+      expect(JSON.stringify(r.modele), cas).not.toContain("77.125");
+      expect(Object.keys(r.modele.racine.occurrences), cas).toEqual(["m"]);
+    }
   });
 
   it("reconnaît les coordonnées sans prendre les textes ordinaires pour telles", () => {

@@ -16,6 +16,7 @@ import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
 import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
+import { motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
 import { terrainSiteDe } from "./terrain-site.js";
 import type { ImageTexture } from "./textures.js";
 
@@ -65,26 +66,39 @@ const parId = <T extends { readonly id: Id }>(r: Readonly<Record<Id, T>> | undef
   return sortie;
 };
 
-/** Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite). */
-export const estObjetSitue = (o: Occurrence): boolean => Object.keys(o.donnees ?? {}).some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite";
+/** Ce qui vient du site dans un dessin : ses objets, et les faces et arêtes nues d'un contexte (`null` : la racine). */
+export interface Situes { readonly objet: (o: Occurrence) => boolean; readonly libre: (d: Definition | null) => boolean }
+const duSite = (origines: readonly OrigineSuivie[]): boolean => origines.some((o) => motifOrigine(o) === "site");
+/** Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite), ou qui en garde l'origine : éclaté, regroupé, rangé ailleurs. */
+export function situesDe(m: Modele): Situes {
+  const designes = objetsDuSiteDesignes(m);
+  return {
+    objet: (o) => {
+      const d = m.definitions[o.definition];
+      return [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite" || duSite(originesObjet(o, d, designes));
+    },
+    libre: (d) => duSite(originesLibres(m, d)),
+  };
+}
 
-const copierContexte = (c: Contexte): Contexte => ({
-  sommets: parId(c.sommets, (s) => garder(s, ["id", "position"])),
-  aretes: parId(c.aretes, (a) => garder(a, ["id", "a", "b", "adoucie", "masquee", "courbe", "balise"])),
-  faces: parId(c.faces, (f) => garder(f, ["id", "exterieur", "trous", "normale", "materiauRecto", "materiauVerso", "masquee", "balise", "calage"])),
-  courbes: parId(c.courbes, (k) => garder(k, ["id", "genre", "aretes", "centre", "rayon", "normale"])),
-  occurrences: parId(c.occurrences, (o) => (estObjetSitue(o) ? null : garder(o, ["id", "definition", "transformation", "materiau", "balise", "nom", "masquee", "verrouille"]))),
+/** `nu` : les faces et arêtes propres au contexte viennent du site ; seuls ses objets sont gardés. */
+const copierContexte = (c: Contexte, situes: Situes, nu: boolean): Contexte => ({
+  sommets: nu ? {} : parId(c.sommets, (s) => garder(s, ["id", "position"])),
+  aretes: nu ? {} : parId(c.aretes, (a) => garder(a, ["id", "a", "b", "adoucie", "masquee", "courbe", "balise"])),
+  faces: nu ? {} : parId(c.faces, (f) => garder(f, ["id", "exterieur", "trous", "normale", "materiauRecto", "materiauVerso", "masquee", "balise", "calage"])),
+  courbes: nu ? {} : parId(c.courbes, (k) => garder(k, ["id", "genre", "aretes", "centre", "rayon", "normale"])),
+  occurrences: parId(c.occurrences, (o) => (situes.objet(o) ? null : garder(o, ["id", "definition", "transformation", "materiau", "balise", "nom", "masquee", "verrouille"]))),
 });
 
 /** Définitions encore posées depuis la racine : celle d'un objet retiré part avec lui. */
-function definitionsPosees(racine: Contexte, toutes: Readonly<Record<Id, Definition>>): Record<Id, Definition> {
+function definitionsPosees(racine: Contexte, toutes: Readonly<Record<Id, Definition>>, situes: Situes): Record<Id, Definition> {
   const posees: Record<Id, Definition> = {};
   const aVoir: Contexte[] = [racine];
   for (let c = aVoir.pop(); c; c = aVoir.pop()) {
     for (const { definition } of Object.values(c.occurrences)) {
       const d = toutes[definition];
       if (!d || posees[definition]) continue;
-      posees[definition] = { ...garder(d, ["id", "nom", "genre", "faceCamera"]), contenu: copierContexte(d.contenu) };
+      posees[definition] = { ...garder(d, ["id", "nom", "genre", "faceCamera"]), contenu: copierContexte(d.contenu, situes, situes.libre(d)) };
       aVoir.push(posees[definition].contenu);
     }
   }
@@ -277,8 +291,9 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
   const source = lireModelePlanche(brut);
   if (!source) return { ok: false, motif: "illisible" };
   const a = source.annotations;
-  const racine = copierContexte(source.racine);
-  const definitions = definitionsPosees(racine, source.definitions);
+  const situes = situesDe(source);
+  const racine = copierContexte(source.racine, situes, situes.libre(null));
+  const definitions = definitionsPosees(racine, source.definitions, situes);
   const materiauxSource = Object.values(a?.materiaux ?? {});
   const images: Record<Id, ImageTexture> = {};
   for (const m of materiauxSource) {
