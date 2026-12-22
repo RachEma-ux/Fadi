@@ -54,4 +54,18 @@ API réelle, base jetable, `GEODATA_AMORCAGE=1`, `DATABASE_URL` (lecture SQL de 
   `resoudrePlan`, `node --check`, égalité `E2E_DEFAUT` = CI sans les recettes de `E2E_HORS` (script de `tests/run.sh`).
 - **Non jouée par l'auteur** : la recette elle-même, faute de PostgreSQL et de Chromium sur le poste. Elle est à attester
   par l'intégration.
-- **L10a** n'est pas sur cette base : la recette le marquera `non-integre` jusqu'à son report.
+- **L10a** n'était pas sur la base d'origine : la recette le marquait `non-integre` jusqu'à son report.
+
+## Report sur main (22.12.2026)
+
+- Les six commits L13a sont reportés sans réécriture sur `origin/main` `e3747d47` augmenté de GDE-L11 (export GLB,
+  migrations 0079 à 0081). Conflits résolus en gardant les deux côtés : `E2E_HORS` (`deploy/preprod/fadi-preprod`,
+  `tests/run.sh`, où `geodata-gde-catalogue`, `planche-site-dispersion` et `atelier-sous-sections` étaient entrés entre-temps)
+  et les points de reprise du chantier.
+- Sur cette base, `gabarits-plan.ts` (L04) et `timeline-diagramme.ts` (L10a) sont présents : la recette les vérifie au lieu
+  de les marquer `non-integre`. Les fonctions qu'elle charge (`gabaritsPlan`, `resoudrePlan`, `lireTimeline`,
+  `chapitresTimeline`, `etatTimeline`, `lireDefinitionDiagramme`, `calqueDxf`), la route `diagrammes/terrains` et l'écran
+  « Mise en page » (`.gd-gabarit`, « Indisponible ») existent sur main.
+- Contrôles hors navigateur refaits : empreintes du manifeste et des trois fiches (zone et calques), `node --check`,
+  `E2E_HORS` égal à la liste de `tests/run.sh` et inclus dans la CI. La recette reste à jouer par l'intégration.
+- L06 à L09, L10b et L11 restent `a-completer` : leur vérification sur P.118 est la suite de L13 (L13b).
