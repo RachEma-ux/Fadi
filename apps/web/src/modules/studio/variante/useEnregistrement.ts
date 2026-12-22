@@ -31,7 +31,7 @@ import { readLastUser, useAuth } from "../../../lib/auth-context";
 import { isNetworkError } from "../../../lib/reachability";
 import { accuserLot, commandesNonEnvoyees, nomsDesCommandes, separerLourdes, enveloppeSuivante, envoiPartiel, planEnvoi, type PlanEnvoi } from "../import/envoi";
 import { appliquerBrouillon, avecPlancher, commandesEnAttente, creerBrouillon, type Brouillon } from "../planche2d/brouillon";
-import { navigateurEnLigne, useConnexion, useRetourEnLigne } from "../hors-ligne/connexion";
+import { enLigne, navigateurEnLigne, useConnexion, useRetourEnLigne } from "../hors-ligne/connexion";
 import { cleVariante, identifiantsCites, reporterSurTete, restaurerBrouillon, versHorsLigne, type ApercuHorsLigne, type ConflitHorsLigne, type RejetHorsLigne } from "../hors-ligne/persistance";
 import { invalidationsApresEngagement, lectureApplicable } from "./revision-courante";
 import { ecrireBrouillonHorsLigne, memoriserContexte, retirerBrouillonHorsLigne } from "../hors-ligne/stockage";
@@ -88,6 +88,8 @@ export function useEnregistrement(o: OptionsEnregistrement) {
   // Contexte rendu par le dernier lot confirmé : base du brouillon si un lot suivant est refusé.
   const dernierAccuse = useRef<StudioContext | null>(null);
   const saving = useRef(false);
+  /** Retour en ligne survenu pendant un envoi : l'enveloppe encore en attente à la fin de cet envoi repart. */
+  const retourPendantEnvoi = useRef(false);
   const local = useRef(false);
   /** Jeton de la ligne IndexedDB tel que cet onglet l'a lu ou écrit en dernier. */
   const stamp = useRef<string | null>(null);
@@ -176,7 +178,12 @@ export function useEnregistrement(o: OptionsEnregistrement) {
     }
   }
   // Retour du réseau : les enveloppes conservées repartent, mêmes requestId (le serveur reconnaît un rejeu).
-  useRetourEnLigne(() => { setDepuisCache(null); if (envelope.current && !saving.current) setRejouer(n => n + 1); });
+  // Le réseau revient parfois pendant que l'envoi échoué finit d'être conservé : ce retour est noté, la fin de l'envoi le reprend.
+  useRetourEnLigne(() => {
+    setDepuisCache(null);
+    if (saving.current) retourPendantEnvoi.current = true;
+    else if (envelope.current) setRejouer(n => n + 1);
+  });
   useEffect(() => {
     if (rejouer > 0 && envelope.current && o.context && o.brouillon && !saving.current && !horsJeu.current) void save();
   }, [rejouer]);
@@ -205,7 +212,7 @@ export function useEnregistrement(o: OptionsEnregistrement) {
         o.surRebase(context, separe);
       }
     }
-    saving.current = true;
+    saving.current = true; retourPendantEnvoi.current = false;
     setPending(true); setError(""); setInfo("");
     // Un nouvel essai après une erreur réseau rejoue le même lot (même requestId) : jamais de double effet. Au-delà de
     // 500 commandes, les lots partent dans l'ordre, chacun sur la révision produite par le précédent.
@@ -322,7 +329,13 @@ export function useEnregistrement(o: OptionsEnregistrement) {
         setError(!navigateurEnLigne() && local.current ? messageAttente(envelope.current ? envelope.current.lots.length - envelope.current.envoyes : 0) : "Confirmation serveur indisponible. Réessayez la même sauvegarde avant de continuer.");
       }
     }
-    finally { saving.current = false; if (o.alive.current) setPending(false); }
+    finally {
+      saving.current = false;
+      if (o.alive.current) {
+        setPending(false);
+        if (retourPendantEnvoi.current && envelope.current && enLigne()) setRejouer(n => n + 1);
+      }
+    }
   }
 
   /**
