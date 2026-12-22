@@ -96,7 +96,7 @@ const niveaux = Object.values((await modele()).annotations?.niveaux ?? {});
 const rdc = niveaux.find((n) => n.nom === "RDC");
 const r1 = niveaux.find((n) => n.nom === "R+1");
 const entetes = await niveauxP.locator("thead th").evaluateAll((l) => l.map((x) => x.textContent.trim()));
-check("colonnes Brut, Sol fini, Fini, Fini NGF, Hauteur d'étage", entetes.slice(0, 6).join("|") === "Niveau|Brut|Sol fini|Fini|Fini NGF|Hauteur d'étage", entetes.join("|"));
+check("colonnes Brut, Sol fini, Fini, Fini absolu, Hauteur d'étage", entetes.slice(0, 6).join("|") === "Niveau|Brut|Sol fini|Fini|Fini absolu|Hauteur d'étage", entetes.join("|"));
 check("sans sol fini saisi : fini et fini NGF « non évalué »", (await niveauxP.locator(`[data-planche-niveau='${rdc.id}'] [data-planche-niveau-fini]`).getAttribute("data-planche-niveau-fini")) === "non-evalue" && (await niveauxP.locator(`[data-planche-niveau='${rdc.id}'] [data-planche-niveau-fini-ngf]`).getAttribute("data-planche-niveau-fini-ngf")) === "non-evaluee");
 
 // --- Dalle de R+1 : rectangle au niveau de travail R+1, poussé de 0,25 m vers le bas, groupé -------------------------

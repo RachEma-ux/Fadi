@@ -276,7 +276,7 @@ export const machineCotation: MachineOutil<EtatCotation> = {
         lignes.push([etat.diametre.centre, curseur]);
       } else if (etat.genre === "niveau" && etat.a) {
         lignes.push([etat.a, { x: curseur.x, y: curseur.y, z: etat.a.z }]);
-        etiquettes.push({ point: curseur, texte: etat.reference === "ngf" ? "NGF" : "±0,00" });
+        etiquettes.push({ point: curseur, texte: etat.reference === "ngf" ? "Altitude absolue" : "±0,00" });
       } else if (etat.a && etat.b) {
         lignes.push([etat.a, etat.b], [etat.a, curseur], [etat.b, curseur]);
         const h = Math.hypot(etat.b.x - etat.a.x, etat.b.y - etat.a.y);

@@ -285,7 +285,7 @@ function InfoNiveau({ modele, occ, lecture, separateur, reference, systemeVertic
       {n && (
         <>
           <dt>{t("planche.info.altitude-niveau")}</dt>
-          <dd data-planche-info-niveau-altitude>{`${texteAltitude(n.altitude, separateur)} m${ngf === null ? "" : ` · ${ngf.toFixed(2).replace(".", separateur)} m ${systemeVertical || "NGF"}`}`}</dd>
+          <dd data-planche-info-niveau-altitude>{`${texteAltitude(n.altitude, separateur)} m${ngf === null ? "" : ` · ${ngf.toFixed(2).replace(".", separateur)} m ${systemeVertical || t("planche.l5.systeme-non-evalue")}`}`}</dd>
         </>
       )}
       {/* Cas 4, étape 2 : position projetée de l'origine de l'objet (point de base déclaré ; H avec le niveau de référence). */}

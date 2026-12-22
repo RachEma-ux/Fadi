@@ -876,7 +876,7 @@ import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
-import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique, type Pas } from "./historique";
+import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
 import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
@@ -2622,15 +2622,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [choisirOutil, readOnly]);
   retourOutilRef.current = retourOutil;
 
+  /** Écrit le ±0,00 dans l'index des Planches, sans historique (posé plus bas). */
+  const ecrireZeroRef = useRef<(z: Partial<EtatZero>) => void>(() => {});
   const annulerPas = useCallback(() => {
     if (consultationRef.current) return setMessage(t("planche.lecture.message"));
-    if (annulerSessionRef.current(false)) return;
+    const zero = histRef.current.present.zero;
+    // Le ±0,00 seul n'est pas une opération de session : il s'annule ici.
+    if (!(zero && histRef.current.present.modele === histRef.current.passe.at(-1)?.modele) && annulerSessionRef.current(false)) return;
     const op = operationAAnnuler(histRef.current);
     const h = annuler(histRef.current);
     if (!h) {
       setMessage(t("planche.rien.annuler"));
       return;
     }
+    if (zero) ecrireZeroRef.current(zero.avant);
     poserHistorique(h, { sourceGeste: "annuler", libelle: t("planche.annule", { operation: op ?? "" }) });
     const perime = abandonnerOperation();
     setSelection([]);
@@ -2641,13 +2646,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   const retablirPas = useCallback(() => {
     if (consultationRef.current) return setMessage(t("planche.lecture.message"));
-    if (annulerSessionRef.current(true)) return;
+    const suivant = histRef.current.futur[0];
+    if (!(suivant?.zero && suivant.modele === histRef.current.present.modele) && annulerSessionRef.current(true)) return;
     const op = operationARetablir(histRef.current);
     const h = retablir(histRef.current);
     if (!h) {
       setMessage(t("planche.rien.retablir"));
       return;
     }
+    if (h.present.zero) ecrireZeroRef.current(h.present.zero.apres);
     poserHistorique(h, { sourceGeste: "retablir", libelle: t("planche.retabli", { operation: op ?? "" }) });
     const perime = abandonnerOperation();
     setSelection([]);
@@ -4557,7 +4564,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         try {
           noter(t("planche.sb.journal.renommee", { nom }));
           await enregistrerJournal(indexRef.current.courante, journalRef.current).catch(() => undefined);
-          await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, altitudeRef: altitude, modifieA: new Date().toISOString() }));
+          await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, modifieA: new Date().toISOString() }));
+          if (altitude !== plancheDe(indexRef.current).altitudeRef) changerZero({ altitudeRef: altitude });
           versionsCompteRef.current?.signaler(indexRef.current.courante);
           // Le nouveau nom part aussi sur le serveur.
           envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
@@ -7137,10 +7145,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Système vertical et statut du ±0,00 : le point de base garde la même valeur, il n'en a pas une à lui. */
   const poserQualiteZero = (q: QualiteAltitude) => {
     if (readOnly) return;
-    enregistrerAltitudeRef({ altitudeQualite: q });
-    if (!pointDeBase || (pointDeBase.systemeVertical ?? "") === q.systemeVertical) return;
-    const { systemeVertical: _ancien, ...reste } = pointDeBase;
-    poserPointDeBase({ ...reste, ...(q.systemeVertical ? { systemeVertical: q.systemeVertical } : {}) });
+    // En désaccord, le champ du système est vide : choisir un statut n'efface aucun des deux systèmes.
+    const systemeVertical = q.systemeVertical || (desaccordVerticalZero?.zero ?? "");
+    changerZero({ altitudeQualite: { ...q, systemeVertical } }, { aligner: true });
   };
   // Menu « Sites » (27 novembre 2026) : site de projet de la base dédiée, rattaché à la Planche courante. Sauvegarder y
   // écrit l'Emplacement (position, nord, altitude, lieu, source « Emplacement de la Planche ») ; Ouvrir et Importer posent
@@ -7241,10 +7248,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       .finally(() => setGeodataChargement(false));
   };
   const appliquerEmplacementGeoData = (g: EmplacementGeoDataLu) => {
+    const pasAvant = histRef.current.present;
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
     // un ±0,00 déjà déclaré n'est jamais remplacé en silence.
-    if (g.emplacement.altitude !== undefined && plancheDe(indexRef.current).altitudeRef == null) poserReferenceNiveaux(String(g.emplacement.altitude));
+    if (g.emplacement.altitude !== undefined && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
   };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;
@@ -7433,10 +7441,38 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const valeur = brut === "" ? null : Number(brut);
     if (valeur !== null && !Number.isFinite(valeur)) return setErreurNiveau("reference");
     setErreurNiveau(null);
-    enregistrerAltitudeRef({ altitudeRef: valeur });
+    changerZero({ altitudeRef: valeur });
   };
-  const enregistrerAltitudeRef = (changes: Partial<Pick<InfoPlanche, "altitudeRef" | "altitudeQualite">>) => {
-    const idx = avecInfo(indexRef.current, indexRef.current.courante, { ...changes, modifieA: new Date().toISOString() });
+  const zeroCourant = (): EtatZero => {
+    const { altitudeRef, altitudeQualite = null } = plancheDe(indexRef.current);
+    return { altitudeRef, altitudeQualite };
+  };
+  /**
+   * Change le ±0,00 (valeur, système, statut) en un pas d'historique. Le système vertical du point de base suit dans ce
+   * même pas : Annuler et Rétablir rendent toujours les deux ensemble. `joindre` : le pas de l'opération en cours.
+   */
+  const changerZero = (changes: Partial<Pick<InfoPlanche, "altitudeRef" | "altitudeQualite">>, { aligner = false, joindre = false } = {}) => {
+    const avant = zeroCourant();
+    ecrireZeroRef.current(changes);
+    const apres = zeroCourant();
+    const h = histRef.current;
+    if (joindre) return poserHistorique(joindreZero(h, avant, apres), { sansJournal: true });
+    const systeme = apres.altitudeQualite?.systemeVertical ?? "";
+    const point = h.present.modele.annotations?.reglages?.pointDeBase;
+    // Un système propre au seul point de base (projet ancien) reste tant que celui du ±0,00 n'a pas été saisi ou retiré.
+    const suit = !!point && (point.systemeVertical ?? "") !== systeme && (aligner || (avant.altitudeQualite?.systemeVertical ?? "") !== systeme);
+    const modele = !suit ? h.present.modele : modifierAnnotations(h.present.modele, (a) => {
+      const { systemeVertical: _ancien, ...reste } = point;
+      a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), pointDeBase: { ...reste, ...(systeme ? { systemeVertical: systeme } : {}) } };
+    }).modele;
+    poserHistorique(enregistrerZero(h, modele, t("planche.l5.zero.titre"), avant, apres), { sourceGeste: "local" });
+    rafraichir();
+  };
+  ecrireZeroRef.current = (changes: Partial<EtatZero>) => {
+    const { altitudeQualite, ...reste } = changes;
+    // Qualité retirée = écrite vide ; absente des changements, elle suit la règle de l'index (statut d'une autre valeur).
+    const qualite = altitudeQualite === undefined ? {} : { altitudeQualite: altitudeQualite ?? { systemeVertical: "", statut: null } };
+    const idx = avecInfo(indexRef.current, indexRef.current.courante, { ...reste, ...qualite, modifieA: new Date().toISOString() });
     indexRef.current = idx;
     setIndexPlanches(idx);
     void enregistrerIndex(idx).catch(() => undefined);
@@ -16768,6 +16804,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
     const libelle = t(retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee", { operation: origine });
     if (!suivi.annuler(o, libelle)) { setMessage(t("planche.session.attente")); return true; }
+    // Le ±0,00 n'est pas dans l'opération partagée : celui du pas annulé ou rétabli revient avec elle.
+    const { passe, present } = histRef.current;
+    const pas = [...passe, present].reverse().find((p) => p.zero && p.operation === origine && memeZero(retablir ? p.zero.avant : p.zero.apres, zeroCourant()));
+    if (pas?.zero) ecrireZeroRef.current(retablir ? pas.zero.apres : pas.zero.avant);
     abandonnerOperation();
     setMessage(libelle);
     return true;

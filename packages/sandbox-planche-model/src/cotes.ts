@@ -105,7 +105,7 @@ export function directionMesuree(a: Vec3, b: Vec3, direction: DirectionCote | un
 
 /**
  * Valeur mesurée : mètres (linéaire, diamètre, niveau), pourcentage (pente), degrés (angulaire). `null` = non évaluable
- * (pente verticale, altitude NGF non déclarée).
+ * (pente verticale, altitude du ±0,00 non déclarée).
  */
 export function valeurCote(m: Modele, c: Cote): number | null {
   const p = pointsCote(m, c);
@@ -197,9 +197,11 @@ export function formaterLongueurCote(v: number, format: FormatCote, precision: n
   return { texte: arrondie ? `≈ ${texte}` : texte, plein: valeurPleine(v, sep), arrondie, affichee };
 }
 
-/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData), sinon « NGF ». */
-function systemeCote(c: Cote): string {
-  return c.genre === "niveau" && typeof c.systeme === "string" && c.systeme.trim() ? c.systeme.trim() : "NGF";
+/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData), sinon celui du point de base quand la
+ * cote lit le ±0,00 du projet ; aucun = « système non évalué », jamais supposé. */
+function systemeCote(m: Modele, c: Cote): string {
+  if (c.genre !== "niveau") return "";
+  return c.systeme?.trim() || (c.altitudeZero === undefined ? reglagesDe(m).pointDeBase?.systemeVertical?.trim() : "") || "(système non évalué)";
 }
 
 /** Texte d'une cote (texte forcé prioritaire) et valeur pleine. */
@@ -210,9 +212,8 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
   const v = valeurCote(m, c);
   let base: ValeurAffichee;
   if (v === null) {
-    const sys = c.genre === "niveau" ? systemeCote(c) : "";
-    const nonEval = c.genre === "niveau" ? `${sys} ?` : "—";
-    base = { texte: nonEval, plein: c.genre === "niveau" ? `altitude ${sys} non déclarée (Emplacement)` : "non évaluable", arrondie: false, affichee: NaN };
+    const niveau = c.genre === "niveau";
+    base = { texte: niveau ? "altitude non évaluée" : "—", plein: niveau ? "altitude du ±0,00 non déclarée (Emplacement)" : "non évaluable", arrondie: false, affichee: NaN };
   } else if (c.genre === "pente") {
     const t = nombre(Math.round(v), 0, sep);
     const arr = Math.abs(Math.round(v) - v) > 1e-7;
@@ -225,7 +226,7 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
     const f = formaterLongueurCote(Math.abs(v), st.format, precision, sep);
     const signe = Math.abs(f.affichee) < 1e-12 ? "±" : v > 0 ? "+" : "−";
     const sans = f.texte.replace(/^≈ /, "");
-    const sys = c.reference === "ngf" ? ` ${systemeCote(c)}` : "";
+    const sys = c.reference === "ngf" ? ` ${systemeCote(m, c)}` : "";
     base = { ...f, texte: `${f.arrondie ? "≈ " : ""}${signe}${sans}${sys}`, plein: `${v < 0 ? "−" : ""}${f.plein}${sys}` };
   } else if (c.genre === "diametre") {
     const f = formaterLongueurCote(v, st.format, precision, sep);
