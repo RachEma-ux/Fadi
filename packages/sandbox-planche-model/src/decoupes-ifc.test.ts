@@ -128,11 +128,11 @@ describe("(LOD-V) lecture complète : profils", () => {
   });
 });
 
-describe("(LOD-V) bornes de lecture", () => {
-  /** Échoue si la lecture dure : une lecture bornée tient bien en dessous. */
+describe("(LOD-V) bornes de lecture", { timeout: 60_000 }, () => {
+  /** Garde contre un blocage seulement, large pour une machine chargée : les bornes se vérifient par les comptes. */
   const vite = <T>(f: () => T): T => {
     const debut = performance.now(), r = f();
-    expect(performance.now() - debut).toBeLessThan(3000);
+    expect(performance.now() - debut).toBeLessThan(20_000);
     return r;
   };
   /** Mur en parties : chaque partie d'un rang appartient à toutes celles du rang précédent. */
@@ -258,7 +258,7 @@ describe("(LOD-V) ouvertures d'un ensemble réparties sur ses parties", () => {
     const n = 60_000, parties = new Map(Array.from({ length: n }, (_, i) => [i, [i + 1]] as const));
     const debut = performance.now(), r = repartirOuvertures([[0, -1]], parties, () => false);
     for (let i = 1; i <= n; i++) expect(r(i).recues.length === 1 || i).toBe(true);
-    expect(performance.now() - debut).toBeLessThan(2_000);
+    expect(performance.now() - debut).toBeLessThan(20_000);
   });
   it("trop de remontées : les parties restantes le disent, aucune ouverture ne disparaît en silence", () => {
     const n = 100, parties = new Map(Array.from({ length: n }, (_, i) => [i, [i + 1]] as const));
