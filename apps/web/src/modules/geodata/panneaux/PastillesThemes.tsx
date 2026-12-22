@@ -7,7 +7,7 @@
  * ce bouton, Alt+T, Échap ou un clic en dehors, pour ne jamais masquer durablement la carte.
  */
 import { type ReactNode, useEffect, useRef } from "react";
-import { formatNombre } from "@parcours/geodata-model";
+import { formatNombre, accord } from "@parcours/geodata-model";
 
 export interface PastilleTheme {
   readonly cle: string;
@@ -45,7 +45,7 @@ export function PastillesThemes(p: { pastilles: readonly PastilleTheme[]; ouvert
         {p.ouverte && <div id="gd-themes-liste" className="gd-themes-liste" data-gd-themes-liste>
           {p.pastilles.map((t) => (
             <button key={t.cle} type="button" className={`gd-pastille-theme gd-theme-${t.etat}`} aria-pressed={t.etat === "affiche" ? true : t.etat === "partiel" ? "mixed" : false}
-              title={t.etat === "absent" ? `Afficher le thème « ${t.libelle} » (${t.couches} couche(s))` : `Masquer le thème « ${t.libelle} »`} onClick={() => p.onTheme(t.cle)} data-gd-pastille-theme={t.cle}>
+              title={t.etat === "absent" ? `Afficher le thème « ${t.libelle} » (${accord(t.couches, "couche")})` : `Masquer le thème « ${t.libelle} »`} onClick={() => p.onTheme(t.cle)} data-gd-pastille-theme={t.cle}>
               <span translate="no">{t.libelle}</span>
               <span className="gd-pastille-badge" data-gd-pastille-badge>{t.etat !== "absent" && t.objets !== null ? formatNombre(t.objets, 0) : `${t.couches}`}</span>
             </button>
