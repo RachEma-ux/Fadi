@@ -15,6 +15,7 @@ import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { catalogueThematiqueRouter } from "./catalogue-thematique.js";
 import { champsRouter } from "./champs.js";
+import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
 import { consultationRouter } from "./consultation.js";
 import { disponibiliteRouter } from "./disponibilite.js";
@@ -71,6 +72,7 @@ geodataRouter.use(disponibiliteRouter);
 geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
+geodataRouter.use(contraintesSiteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);

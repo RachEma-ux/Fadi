@@ -6,6 +6,6 @@ Une borne de fin renseignée et masquée rend la validité indéterminée. Le co
 
 GeoData porte le profil documentaire. Les 51 tests unitaires et HTTP simulés, les quatre contrôles GEO‑04 et les deux contrôles BD‑2.5 passent sans base. La recette PostGIS couvre le filtre de fin masquée et reste réservée à la cible DB‑3 attestée en CI.
 
-Le fragment utilise le schéma GeoData existant. Le montage du routeur, le panneau et ses traductions relèvent du fragment d’intégration visé. Une source documentaire réelle exploitable reste à qualifier dans l’environnement cible. Les essais utilisent des données synthétiques.
+Le fragment utilise le schéma GeoData existant. Le routeur est monté, le panneau et ses traductions sont livrés (22.12), avec la recette Chromium `studio05-contraintes.mjs` en CI. Une source documentaire réelle exploitable reste à qualifier dans l’environnement cible. Les essais utilisent des données synthétiques.
 
 [Mission du fragment](../../../../analyses/missions/voie-d-asp-l10-mission.md) · [Handoff](HANDOFF.md) · [Visa](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7901536938)

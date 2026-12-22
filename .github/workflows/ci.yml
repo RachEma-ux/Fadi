@@ -2393,6 +2393,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-environnement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Eau et risques, Règles et contraintes » (ASP-L10) — zone retenue, une lecture par action, contrainte dure déclarée, scénario source, liste vide non probante, refus 400, 404, 409 et 422, réponse tardive, en français et en anglais (apps/web/e2e/studio05-contraintes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-contraintes.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

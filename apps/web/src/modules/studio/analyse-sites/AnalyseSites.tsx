@@ -24,6 +24,7 @@ import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
 import { ChampEnvironnement } from "./ChampEnvironnement";
+import { ContraintesSite } from "./ContraintesSite";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
@@ -553,7 +554,15 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                 />
               )}
               {famille === 10 && <ChampEnvironnement />}
-              {(famille > 5 && famille !== 10) && (
+              {(famille === 11 || famille === 12) && (
+                <ContraintesSite
+                  key={famille}
+                  famille={famille === 11 ? "eau-risques" : "regles"}
+                  selection={contexte.selection}
+                  contexteIndisponible={contexte.indisponible}
+                />
+              )}
+              {((famille > 5 && famille < 10) || famille > 12) && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>
