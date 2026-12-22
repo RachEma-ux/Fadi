@@ -10,7 +10,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Commande, ModeleAtelier, ParametreScript, ScriptAtelier } from "@parcours/atelier-model";
+import { accord, type Commande, type ModeleAtelier, type ParametreScript, type ScriptAtelier } from "@parcours/atelier-model";
 import { api, type AtelierProposition, type AtelierScript } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { EditeurScript } from "./EditeurScript";
@@ -53,7 +53,7 @@ function Apercu({ effets, documents, commandes }: { effets: AtelierProposition["
         </details>
       )}
       <details className="auto-sequence">
-        <summary>Séquence de {commandes.length} commande(s)</summary>
+        <summary>{`Séquence de ${accord(commandes.length, "commande")}`}</summary>
         <ol>
           {commandes.slice(0, 200).map((c, i) => (
             <li key={i}>
@@ -149,7 +149,7 @@ export function Automatisation({ projectId, client, etat, revision, niveauId, re
             <ol className="auto-iterations" aria-label="Essais">
               {proposition.iterations.map((it) => (
                 <li key={it.numero}>
-                  Essai {it.numero} : {it.commandes} commande(s), {it.resultat === "valide" ? "valide" : `refusé — ${it.erreur ?? ""}`}
+                  {`Essai ${it.numero} : ${accord(it.commandes, "commande")}`}{it.resultat === "valide" ? ", valide" : `, refusé — ${it.erreur ?? ""}`}
                 </li>
               ))}
             </ol>

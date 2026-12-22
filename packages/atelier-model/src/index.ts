@@ -97,6 +97,7 @@ export * from "./echanges/import-ifc.js";
 export * from "./echanges/import-dxf.js";
 export * from "./echanges/bcf.js";
 export * from "./versions.js";
+export { accord } from "./accord.js";
 export * from "./automatisation/scripts.js";
 export * from "./automatisation/assistant.js";
 export * from "./automatisation/gabarits.js";

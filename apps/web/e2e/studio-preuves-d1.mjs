@@ -695,7 +695,7 @@ try {
       teteA.parentRevisionId === teteAvant && (await A.api("GET", chemin)).revision.id === teteA.id && (await enAttente(B.page)) === 1);
     const nDialogues = B.dialogues.length;
     await B.page.locator("[data-studio-reporter]").click();
-    await B.page.locator(".studio-info").filter({ hasText: "reportée(s) sur la nouvelle version courante" }).waitFor();
+    await B.page.locator(".studio-info").filter({ hasText: "sur la nouvelle version courante" }).waitFor();
     check("E2E-03 : report du conflit — confirmation explicite nommant le mur modifié des deux côtés", B.dialogues.length === nDialogues + 1 && B.dialogues.at(-1).includes(idMur), B.dialogues.at(-1));
     await enregistrer(B.page);
     const teteB = (await A.api("GET", chemin)).revision;

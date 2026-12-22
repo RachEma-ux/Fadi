@@ -24,6 +24,7 @@
  * qu'après la confirmation d'au moins un lot par le serveur. Annuler ne porte que sur le brouillon : les changements
  * d'autrui, présents sous les pas reportés, ne s'annulent jamais d'ici.
  */
+import { accord } from "@parcours/atelier-model";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type StudioContext } from "../../../lib/api";
@@ -296,9 +297,11 @@ export function useEnregistrement(o: OptionsEnregistrement) {
           for (const queryKey of invalidationsApresEngagement(plan.envoyes, projectId, studyId, variantId)) void client.invalidateQueries({ queryKey });
           const conflitServeur = e.status === 409;
           setBlocked(conflitServeur || e.status === 403 || e.status === 401);
+          const lots = `${plan.envoyes} ${plan.envoyes < 2 ? "lot" : "lots"} sur ${plan.lots.length} ${plan.envoyes < 2 ? "enregistré" : "enregistrés"}`;
+          const nonEnvoyees = reste.length < 2 ? `${reste.length} commande non envoyée reste` : `Les ${reste.length} commandes non envoyées restent`;
           setError(conflitServeur
-            ? `Enregistrement partiel : ${plan.envoyes} lot(s) sur ${plan.lots.length} enregistré(s), puis une autre révision est devenue la version courante. Les ${reste.length} commande(s) non envoyée(s) restent dans ce brouillon, sur votre dernière révision enregistrée ; recharger la version serveur les perdra.`
-            : `Enregistrement partiel : ${plan.envoyes} lot(s) sur ${plan.lots.length} enregistré(s), la suite est refusée. Les ${reste.length} commande(s) non envoyée(s) restent en attente dans le brouillon, sur la dernière révision enregistrée.`);
+            ? `Enregistrement partiel : ${lots}, puis une autre révision est devenue la version courante. ${nonEnvoyees} dans ce brouillon, sur votre dernière révision enregistrée ; recharger la version serveur ${reste.length < 2 ? "la" : "les"} perdra.`
+            : `Enregistrement partiel : ${lots}, la suite est refusée. ${nonEnvoyees} en attente dans le brouillon, sur la dernière révision enregistrée.`);
           return;
         }
         // Plus d'enveloppe en attente : tous les pas redeviennent annulables.
@@ -376,7 +379,7 @@ export function useEnregistrement(o: OptionsEnregistrement) {
     o.surRebase(tete, r.brouillon);
     setConflit(null); setBlocked(false); setError("");
     void client.invalidateQueries({ queryKey: ["studio-revisions", projectId, studyId, variantId] });
-    setInfo(`${commandesEnAttente(r.brouillon).length} commande(s) reportée(s) sur la nouvelle version courante. Vérifiez le dessin, puis enregistrez.`);
+    setInfo(`${accord(commandesEnAttente(r.brouillon).length, "commande reportée", "commandes reportées")} sur la nouvelle version courante. Vérifiez le dessin, puis enregistrez.`);
   }
 
   /**
