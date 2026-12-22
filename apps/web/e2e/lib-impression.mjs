@@ -1,6 +1,7 @@
 /**
  * Impression des tableaux de la Planche dans une recette : la vraie fenêtre s'ouvre et se referme, mais son `print()` est
- * remplacé par un relevé du document (Chromium sans écran n'a pas de boîte d'impression).
+ * remplacé par un relevé du document (Chromium sans écran n'a pas de boîte d'impression), puis « afterprint » est annoncé
+ * comme à la fin d'une vraie impression : c'est lui qui referme la fenêtre.
  */
 
 /** À appeler une fois la page chargée, avant le premier clic sur Imprimer. */
@@ -27,6 +28,7 @@ export async function releverImpressions(page) {
             // « table-footer-group » se répète au bas de chaque page imprimée.
             affichagePied: pied && f.getComputedStyle(pied).display,
           });
+          f.dispatchEvent(new f.Event("afterprint"));
         };
       }
       return f;
