@@ -54,7 +54,10 @@ const consigner = (lot, etat, preuves = {}) => {
   console.log(`${etat === "verifie" ? "✓" : etat === "echec" ? "✗" : "·"} ${lot} : ${etat}`);
 };
 async function lot(nom, fn) {
-  try { consigner(nom, "verifie", await fn()); } catch (e) { consigner(nom, "echec", { erreur: String(e?.message ?? e).slice(0, 600) }); }
+  // Le rapport est public : seule la première ligne du message d'échec, sans nombre décimal (aucune position recopiée).
+  try { consigner(nom, "verifie", await fn()); } catch (e) {
+    consigner(nom, "echec", { erreur: String(e?.message ?? e).split("\n")[0].replace(/-?\d+\.\d+/g, "…").slice(0, 300) });
+  }
 }
 function ecrireRapport() {
   rapport.fin = new Date().toISOString();
@@ -170,7 +173,7 @@ try {
   consigner("Zone P.118", "verifie", { zoneId: zone.id, revision: zone.revision, aireM2: zone.aireM2, aireLambertM2: parcelle.areaLambert, ecartRelatif: ecart });
 
   // ── L02 : découpage analytique PostGIS de la zone par les communes, résultat immuable et relu ──
-  let decoupage;
+  let decoupage, definitionL02;
   await lot("L02 découpage", async () => {
     const communes = couches.get("hcp-rgph2024-population-communes");
     const compo = { ...COMPOSITION_INITIALE, couches: [{ coucheId: communes.coucheId, versionId: communes.versionId, visible: true, opacite: 1, filtre: null, style: { mode: "categories" } }] };
@@ -190,9 +193,15 @@ try {
     assert.ok(codes.includes(jeu.attendus.communeIntersectee.code), `commune attendue absente : ${codes.join(", ")}`);
     assert.ok(Math.abs(premier.resultat.aireZoneM2 - parcelle.areaLambert) / parcelle.areaLambert <= jeu.zone.aireToleranceRelative);
     assert.ok(premier.resultat.aireCouverteM2 > 0 && premier.resultat.aireCouverteM2 <= premier.resultat.aireZoneM2 * (1 + 1e-9));
-    assert.deepEqual(await ok("POST", "decoupages/relire", { ...d, resultats: [premier.reference] }), premier, "relecture identique");
-    assert.deepEqual(await ok("POST", "decoupages", d), premier, "même entrée, même résultat");
+    // Empreintes comparées, jamais les résultats : un écart ne recopie pas la projection centrée sur la zone dans le rapport.
+    // JSON canonique (clés triées) : la base rend les objets jsonb avec un autre ordre de clés.
+    const canon = (v) => Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v && typeof v === "object"
+      ? `{${Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",")}}` : JSON.stringify(v);
+    const empreinte = (r) => sha(canon(r));
+    assert.equal(empreinte(await ok("POST", "decoupages/relire", { ...d, resultats: [premier.reference] })), empreinte(premier), "relecture identique");
+    assert.equal(empreinte(await ok("POST", "decoupages", d)), empreinte(premier), "même entrée, même résultat");
     decoupage = premier.reference;
+    definitionL02 = { definition: { ...d, resultats: [premier.reference] }, carte: compo };
     return { reference: premier.reference, codes, aireZoneM2: premier.resultat.aireZoneM2, aireCouverteM2: premier.resultat.aireCouverteM2 };
   });
 
@@ -232,7 +241,15 @@ try {
     const refus = await appel("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "écriture concurrente", mode: "rectangle",
       carte: carteDe(true), traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })), precedent: { id: publie.id, revision: publie.revision } });
     assert.notEqual(refus.statut, 200, "une publication n'est jamais modifiée");
+    // Les calques sont lus (nom et version de chaque couche) avant la capture : l'état de lecture n'est pas figé.
+    await page.waitForFunction(() => !document.querySelector("dialog[open]")?.textContent?.includes("Vérification des sources"));
+    assert.equal(await d.getByText(/gdcou_|gdver_/).count(), 0, "aucun identifiant technique à l'écran");
     if (OUT) await capturer(page, join(OUT, "gde-p118-fr1280-diagramme.png"));
+    // Onglet Calques : nom et version de chaque couche, jamais l'identifiant technique.
+    await d.getByRole("button", { name: "Calques", exact: true }).click();
+    await d.evaluate((el) => { el.scrollTop = 0; el.querySelectorAll("aside, .geodata-page").forEach((x) => { x.scrollTop = 0; }); });
+    assert.equal(await d.getByText(/gdcou_|gdver_/).count(), 0, "aucun identifiant technique dans Calques");
+    if (OUT) await capturer(page, join(OUT, "gde-p118-fr1280-calques.png"));
     return { diagrammeId: publie.id, revision: publie.revision, ordreAffiche: ordre, refusEcriture: refus.statut };
   });
 
@@ -310,6 +327,49 @@ try {
     return { refusRaster: refuse.id, autorise: svg.id, empreinteSvg: sha(octetsSvg), attributions: svg.attributions, octets: { svg: octetsSvg.length, pdf: pdf.length, dxf: dxf.length } };
   });
 
+  // GDE-L11 : export GLB de la révision P.118 sans calque matriciel, relu (nœuds par calque, identifiants de version),
+  // deux remises identiques ; la révision publiée avec l'altitude matricielle est refusée avec le motif de ce calque.
+  await lot("L11 export GLB", async () => {
+    assert.ok(diagramme && definitionL02, "révision L03 et résultat L02 requis");
+    const fichier = async (r) => Buffer.from((await ok("GET", r.fichier.replace("/geodata/api/", ""))).octets);
+    // Le GLB se tire des surfaces L02 : diagramme analytique portant le résultat épinglé du découpage de P.118.
+    // Gabarit Superposition (seul gabarit analytique enregistrable) : même découpage L02, calculé par la route, épinglé.
+    // Superposition : au moins deux calques visibles, ici les provinces et les communes, tous deux analytiques.
+    const deux = ["hcp-rgph2024-population-provinces", "hcp-rgph2024-population-communes"].map((f) => couches.get(f));
+    const compo = { ...COMPOSITION_INITIALE, couches: deux.map((c) => ({ coucheId: c.coucheId, versionId: c.versionId, visible: true, opacite: 1, filtre: null, style: { mode: "categories" } })) };
+    const carte = await ok("POST", "cartes", { nom: "GDE P.118 · GLB", composition: compo });
+    const base = definitionL02.definition, source0 = base.sources[0];
+    const demande = { ...base, id: "p118-l11", gabarit: { id: "superposition", version: "1" }, resultats: [],
+      demande: { ...base.demande, composition: { carteId: carte.id, revision: carte.revision } },
+      sources: deux.map((c) => ({ ...source0, coucheId: c.coucheId, versionId: c.versionId, empreinte: c.empreinte })),
+      presentation: { ...base.presentation, carte: compo } };
+    const calcul = await ok("POST", "decoupages", demande);
+    const analytique = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 · GLB", mode: "rectangle",
+      carte: compo, definition: { ...demande, resultats: [calcul.reference] },
+      feuille: { gabarit: "superposition", version: "1", orientation: "portrait", legende: "dessous", terrain: null },
+      traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })) });
+    const chemin = `diagrammes/${analytique.id}/${analytique.revision}/exports`;
+    const glb = await ok("POST", chemin, { format: "glb", espacementM: 0 });
+    assert.equal(glb.etat, "autorise", JSON.stringify(glb.refus));
+    const octets = await fichier(glb);
+    assert.equal(octets.readUInt32LE(0), 0x46546c67, "en-tête glTF");
+    assert.equal(octets.readUInt32LE(4), 2, "glTF 2.0");
+    assert.equal(octets.readUInt32LE(8), octets.length, "longueur déclarée");
+    const longueurJson = octets.readUInt32LE(12);
+    assert.equal(octets.readUInt32LE(16), 0x4e4f534a, "bloc JSON");
+    const gltf = JSON.parse(octets.subarray(20, 20 + longueurJson).toString("utf8").trimEnd());
+    const calques = gltf.nodes.filter((n) => n.extras?.coucheId && n.extras?.rang !== undefined);
+    assert.deepEqual(calques.map((n) => [n.extras.coucheId, n.extras.versionId]).sort(), deux.map((c) => [c.coucheId, c.versionId]).sort(), "un nœud par calque, version figée");
+    assert.ok(gltf.nodes.some((n) => n.name === analytique.id), "racine nommée par le diagramme");
+    assert.equal(sha(await fichier(await ok("POST", chemin, { format: "glb", espacementM: 0 }))), sha(octets), "deux remises, même fichier");
+    // La révision publiée de L03 (avec l'altitude matricielle, sans résultat L02) n'a pas de GLB : refus motivé, aucun fichier.
+    const refuse = await ok("POST", `diagrammes/${diagramme.id}/${diagramme.revision}/exports`, { format: "glb", espacementM: 0 });
+    assert.equal(refuse.etat, "refuse");
+    assert.equal(refuse.fichier, null);
+    assert.ok(refuse.refus.length > 0 && refuse.refus.every((x) => x.motif), "refus motivé");
+    return { autorise: glb.id, empreinteGlb: sha(octets), octets: octets.length, calques: calques.length, refusRaster: refuse.id };
+  });
+
   // ── L04 : gabarits de plan sur P.118 (sans le raster). Attendu calculé par le modèle pur sur les preuves réelles des
   //    versions (repère, empreinte, qualification) et les terrains publiés pour la zone ; l'API et l'interface doivent
   //    rendre exactement ce verdict. Une famille sans source qualifiée reste « Indisponible ». ──
@@ -372,6 +432,12 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     const d = await ouvrirDiagramme();
     await page.waitForFunction(() => document.documentElement.lang === "en");
+    await d.getByRole("button", { name: "Layers", exact: true }).click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]")?.textContent?.includes("Checking sources"));
+    await d.evaluate((el) => { el.scrollTop = 0; el.querySelectorAll("aside, .geodata-page").forEach((x) => { x.scrollTop = 0; }); });
+    assert.equal(await d.getByText(/gdcou_|gdver_/).count(), 0, "aucun identifiant technique dans Layers");
+    await d.locator("aside").first().scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-en390-calques.png"));
     await d.getByRole("button", { name: "Revisions", exact: true }).click();
     await d.getByRole("button", { name: "Reopen", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: "Frozen publication" }).first().click();

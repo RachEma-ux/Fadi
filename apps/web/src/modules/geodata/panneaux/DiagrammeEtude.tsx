@@ -1,3 +1,5 @@
+import { libelleVersion, nomCouche } from "../etat/libelles-couche";
+import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
@@ -121,7 +123,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
   const etaitEn3D = useRef(false);
   const [modeApercu, choisirApercu] = useState<"plan" | "axonometrie">("plan");
   const [tentative3D, retenter3D] = useState(0);
-  const [lectureServeur, recevoirServeur] = useState<{ cle: string; resultat: LectureAxonometrieRecue }>();
+  const [lectureServeur, recevoirServeur] = useState<{ cle: string; resultat: LectureAxonometrieRecue | EchecAxonometrie }>();
   const [preparer3D, installerAdaptateur] = useState<typeof import("../etat/adaptateur-axonometrie")["preparerAxonometrie"]>();
   const [Vue3D, installerVue3D] = useState<typeof import("./DiagrammeAxonometrie")["DiagrammeAxonometrie"]>();
   const [echec3D, signalerEchec] = useState<keyof typeof axono.rendu>();
@@ -139,13 +141,15 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
     const controle = new AbortController();
     chargerAxonometrie(diagrammeId, revision3D, controle.signal).then(
       resultat => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat }); },
-      () => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat: { etat: "indisponible", refus: [] } }); },
+      erreur => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat: echecAxonometrie(erreur) }); },
     );
     return () => controle.abort();
   }, [cle3D, chargerAxonometrie, diagrammeId, revision3D]);
   const resultat3D = lectureServeur?.cle === cle3D ? lectureServeur?.resultat : undefined;
   const refus3D = resultat3D?.etat === "indisponible" ? resultat3D.refus[0] : undefined;
-  const motif3D = refus3D?.motif;
+  // Une panne ou une actualisation requise dit son vrai motif (relecture P2-2), jamais « géométrie indisponible ».
+  const echecLecture3D = resultat3D?.etat === "echec" ? resultat3D : undefined;
+  const motif3D = echecLecture3D?.motif ?? refus3D?.motif;
   const lecture3D = lectureAxonometrie ?? (resultat3D?.etat === "disponible" ? resultat3D.lecture : undefined);
   const axonometrie = useMemo(() => {
     if (!lu || !lecture3D || !preparer3D) return undefined;
@@ -309,9 +313,11 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
               <button type="button" aria-pressed={!!afficher3D}
                 onClick={() => changerApercu("axonometrie")}><IconeTabler nom="stack-2" /> {axono.axonometrie}</button>
             </div>
-            {etat3D && <p role="status" className="gd-diagramme-avis">
+            {etat3D && <p role="status" className="gd-diagramme-avis" data-gd-echec-3d={echecLecture3D ? "" : undefined}>
               {refus3D?.coucheId && motif3D === etat3D && <span translate="no">{refus3D.titre}</span>}
               {etat3D}
+              {echecLecture3D?.reessayer && motif3D === etat3D && <button type="button" onClick={() => retenter3D(n => n + 1)}>
+                <IconeTabler nom="loader-2" /> Réessayer</button>}
             </p>}
             {plan.actif && !afficher3D && <h3><IconeTabler nom={plan.actif.icone}/>{plan.actif.titre}</h3>}
             <div className="gd-feuille" data-orientation={!afficher3D && valide ? etat.feuille?.orientation:undefined}
@@ -391,7 +397,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
           })}
           {lignes.map((k, i) => {
             const source = lu?.couches.get(k.coucheId);
-            return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={source?.titre ?? k.coucheId} {...k}
+            return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={nomCouche(source?.titre, k.coucheId, !!lu)} {...k}
               indice={i} total={lignes.length} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
               opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>
@@ -401,7 +407,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
               {source&&lu?.filtres.get(k.coucheId)?.length===0&&<p>Aucun objet pour ce filtre</p>}
               {source && <div translate="no">{source.version.source.titre} / {source.version.attribution} / {source.version.licence}</div>}
               {!lu ? <span>{erreur || "Vérification des sources"}</span> : <>
-                <span>{source ? "Version figée" : "Version demandée"}</span> <span translate="no">{source?.version.libelle && source.version.libelle !== k.versionId ? source.version.libelle + " / " : ""}{k.versionId}</span>
+                <span>{source ? "Version figée" : "Version demandée"}</span> {source?.version.libelle?.trim() && source.version.libelle.trim() !== k.versionId
+                  ? <span translate="no">{source.version.libelle}</span> : <span>{libelleVersion(source?.version.libelle, k.versionId)}</span>}
               </>}
             </Reglage>;
           })}

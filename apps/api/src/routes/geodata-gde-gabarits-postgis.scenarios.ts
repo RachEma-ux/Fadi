@@ -16,7 +16,7 @@ import { join } from "node:path";
 import express from "express";
 import { fromFile } from "geotiff";
 import type { Pool } from "pg";
-import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, validerDeclarationTerrain } from "@parcours/geodata-model";
+import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, lireDroits, validerDeclarationTerrain, verifierUsage } from "@parcours/geodata-model";
 import { lireConteneurGlb } from "@parcours/sandbox-planche-model";
 import { transaction, VERSION_CONSULTABLE } from "../lib/geodata/acces.js";
 import { decouperGDE, METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
@@ -41,7 +41,7 @@ type Jeu = {
   analytique: Record<string, any>; troisieme: string; remplacement: string;
 };
 
-async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promise<void>) {
+async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promise<void>, droits: Record<string, string> = DROITS_IMPORT_PERSONNEL) {
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
@@ -64,7 +64,7 @@ async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promis
     await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture)
       VALUES ($1,$1,'T03','T03','T03','T03')`, [source]);
     await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
-      VALUES ($1,$2,'T03',repeat('a',64),'T03','T03',$3,'CRS84','preparation','qualifiee')`, [versionId, source, DROITS_IMPORT_PERSONNEL]);
+      VALUES ($1,$2,'T03',repeat('a',64),'T03','T03',$3,'CRS84','preparation','qualifiee')`, [versionId, source, droits]);
     await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets)
       VALUES ($1,$2,'T03','polygone',1),($3,$2,'T03 B','polygone',1)`, [coucheId, versionId, autre]);
     await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom) VALUES
@@ -213,6 +213,35 @@ export const scenariosGabarits: Scenario[] = [
     assert.equal(retire.status, 409);
     assert.equal((await retire.json() as { error: string }).error, "relancer");
   }) },
+  // Relecture E-27 (P2-1) : le GLB d'un calque dont le droit d'export est refusé n'est jamais produit, ni à la demande
+  // (verdict « refuse », motif du calque, aucun fichier) ni à la remise d'un ticket autorisé (409 « relancer » avec le
+  // refus recalculé). Rouge si la branche GLB passe avant la boucle des droits.
+  { nom: "T11-b — GLB refusé par le droit d'export du calque, à la demande et à la remise", executer: pool => contexte(pool, async (appel, j) => {
+    const { definition } = await definitionSuperposition(pool, j);
+    const plan = await appel("", { ...j.analytique, definition });
+    assert.equal(plan.status, 200, JSON.stringify(plan));
+    const chemin = `/${plan.id}/1`;
+    const motif = verifierUsage(lireDroits({ ...DROITS_IMPORT_PERSONNEL, export: "refuse" }), "export");
+    assert.equal(motif.ok, false);
+    const visibles = (j.analytique.carte.couches as { coucheId: string; visible: boolean }[]).filter(k => k.visible).map(k => k.coucheId);
+    const refus = await appel(chemin + "/exports", { format: "glb", espacementM: 0 });
+    assert.equal(refus.status, 201, JSON.stringify(refus));
+    assert.equal(refus.etat, "refuse");
+    assert.equal(refus.fichier, null);
+    assert.deepEqual(refus.refus.map((x: { coucheId: string }) => x.coucheId).sort(), [...visibles].sort());
+    assert(refus.refus.every((x: { motif: string }) => !motif.ok && x.motif === motif.motif), JSON.stringify(refus.refus));
+    const enBase = await pool.query("SELECT format, etat, empreinte FROM geodata_exports_diagramme WHERE id = $1", [refus.id]);
+    assert.deepEqual(enBase.rows, [{ format: "glb", etat: "refuse", empreinte: null }]);
+    assert.equal((await appel(`/exports/${refus.id}/fichier`)).status, 404, "un verdict refusé n'a pas de fichier");
+    // Ticket autorisé forgé (empreinte quelconque) : la remise recalcule les droits et refuse.
+    const ticket = randomUUID();
+    await pool.query(`INSERT INTO geodata_exports_diagramme
+      (id,espace_id,demandeur_id,diagramme_id,diagramme_revision,format,etat,empreinte,cree_le,expire_le,espacement_m)
+      VALUES ($1,$2,$3,$4,1,'glb','autorise',$5,now(),now()+interval '1 day',0)`, [ticket, j.espace, j.a, plan.id, "a".repeat(64)]);
+    const remise = await appel(`/exports/${ticket}/fichier`);
+    assert.deepEqual([remise.status, remise.error], [409, "relancer"], JSON.stringify(remise));
+    assert.deepEqual(remise.refus.map((x: { coucheId: string }) => x.coucheId).sort(), [...visibles].sort());
+  }, { ...DROITS_IMPORT_PERSONNEL, export: "refuse" }) },
   { nom: "T07 — Superposition enregistrée, publiée et relue ; zone polaire refusée « repere » sans persistance", executer: pool => contexte(pool, async (appel, j) => {
     const duo = await appel("", j.superposition);
     assert.equal(duo.status, 200, JSON.stringify(duo));

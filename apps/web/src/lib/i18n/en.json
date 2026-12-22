@@ -19113,5 +19113,13 @@
 "Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.": "Height read from the height attribute in metres only; levels are never converted into a height.",
 "Voirie et bâti seront posés en un groupe, annulable en une étape.": "Streets and buildings will be placed as one group, undoable in one step.",
 "Voirie et bâti posés.": "Streets and buildings placed.",
-"{0} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)": "{0} line layer(s) set aside: not qualified as streets (highway tag)"
+"{0} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)": "{0} line layer(s) set aside: not qualified as streets (highway tag)",
+"Nom indisponible": "Name unavailable",
+"Lecture de la couche": "Reading the layer",
+"Libellé de version indisponible": "Version label unavailable",
+"Lecture impossible pour le moment. Réessayez.": "Reading is not possible right now. Try again.",
+"La zone a changé depuis cette révision : actualisez le diagramme.": "The zone has changed since this revision: refresh the diagram.",
+"Une nouvelle édition d'une source est parue : actualisez le diagramme.": "A new edition of a source has been released: refresh the diagram.",
+"La composition a changé depuis cette révision : actualisez le diagramme.": "The composition has changed since this revision: refresh the diagram.",
+"Lecture refusée par le serveur.": "Reading refused by the server."
 }
