@@ -183,7 +183,7 @@ export interface LectureIfc {
   /** Le fichier ne donne pas son unité de longueur et aucune n'a été choisie : rien ne se pose. */
   readonly uniteNonLue?: UniteNonLueIfc;
   /** L'unité vient de l'utilisateur, pas du fichier. */
-  readonly uniteChoisie?: true;
+  readonly uniteChoisie?: UniteNonLueIfc;
 }
 
 /** Classes courantes, pour écrire la classe comme la norme (IFCWALLSTANDARDCASE → IfcWallStandardCase). */
@@ -589,7 +589,7 @@ function echelleIfc(e: Map<number, EntiteStep>): number | null {
       const valeur = mesure?.args[0];
       const n = typeof valeur === "number" ? valeur : valeur && typeof valeur === "object" && "type" in valeur && typeof valeur.valeur === "number" ? valeur.valeur : Number.NaN;
       const base = L.get(mesure?.args[1]);
-      if (!Number.isFinite(n) || !base || base.type !== "IFCSIUNIT") throw new ErreurImport("unite", `Unité de longueur IFC convertie illisible : ${String(u.args[2] ?? "")}`);
+      if (!Number.isFinite(n) || n <= 0 || !base || base.type !== "IFCSIUNIT") throw new ErreurImport("unite", `Unité de longueur IFC convertie illisible : ${String(u.args[2] ?? "")}`);
       return n * facteurSi(base);
     }
   }
@@ -657,7 +657,16 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
   const e = lireEntitesStep(texte);
   const L = new Lecteur(e);
   // L'unité choisie sert quand le fichier ne dit pas la sienne, ou la dit de façon illisible.
-  const lue = o.metresParUnite ?? echelleIfc(e);
+  const uniteDuFichier = (): number | null => {
+    try {
+      return echelleIfc(e);
+    } catch (err) {
+      if (o.metresParUnite !== undefined && err instanceof ErreurImport) return Number.NaN;
+      throw err;
+    }
+  };
+  const duFichier = uniteDuFichier();
+  const lue = o.metresParUnite ?? duFichier;
   L.echelle = lue ?? 1;
   // Étages : contenance spatiale, puis agrégation (une volée hérite de l'étage de son escalier).
   const etageDe = new Map<number, number>();
@@ -819,5 +828,5 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
     });
   }
-  return { objets, etages: [...etages.values()], lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}) };
+  return { objets, etages: [...etages.values()], lues, ouvertures, ouverturesPercees: percees.size, decoupesNonFaites, echelle: L.echelle, ...(lue === null ? { uniteNonLue: "absente" as const } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: duFichier === null ? "absente" as const : "illisible" as const } : {}) };
 }

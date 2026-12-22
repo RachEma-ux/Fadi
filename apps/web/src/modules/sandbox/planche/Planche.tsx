@@ -776,6 +776,7 @@ import {
   verrouillerReference,
   ErreurImport,
   type UniteNonLueIfc,
+  tailleEnsemble,
   type PositionSiteExport,
   type ResultatRecolement,
   type ResultatReference,
@@ -976,7 +977,7 @@ import { PanneauConsultations } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
 import { PanneauFeuillesDxf, PanneauStatutTravaux, type ContenuDxf } from "./panneau-dxf";
-import { compteIfc, PanneauIfcStructure, DemandeUniteIfc, PanneauImportIfc, type FormatFichierIfc } from "./panneau-ifc";
+import { compteIfc, PanneauIfcStructure, DemandeUniteIfc, type DemandeUnite, PanneauImportIfc, type FormatFichierIfc } from "./panneau-ifc";
 import type { PieceGltf } from "@parcours/sandbox-planche-model";
 import { PanneauFabricant, type ResumeFabricant } from "./panneau-fabricant";
 import { PanneauKml, type ResumeKml } from "./panneau-kml";
@@ -1662,13 +1663,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [noteGabarit, setNoteGabarit] = useState<string | null>(null);
   const fichierGabaritRef = useRef<HTMLInputElement | null>(null);
   // Cas 2, lot 6 : échanges (rapport du dernier import, export préparé, fichier natif et image, collage d'un tracé).
-  const [demandeUniteIfc, setDemandeUniteIfc] = useState<{ readonly panneau: Panneau; readonly nom: string; readonly motif: UniteNonLueIfc; readonly choisie: number | null; readonly choisir: (metres: number) => void } | null>(null);
-  const demanderUniteIfc = useCallback((ou: Panneau, nom: string, motif: UniteNonLueIfc, choisir: (metres: number) => void, choisie: number | null = null) => {
-    setDemandeUniteIfc({ panneau: ou, nom, motif, choisie, choisir });
+  const [demandeUniteIfc, setDemandeUniteIfc] = useState<(DemandeUnite & { readonly panneau: Panneau }) | null>(null);
+  /** Demande l'unité dans le panneau `ou` ; rien n'est importé avant le bouton « Importer ». */
+  const demanderUniteIfc = useCallback((ou: Panneau, nom: string, motif: UniteNonLueIfc, taille: DemandeUnite["taille"], importer: (metres: number) => void) => {
+    setDemandeUniteIfc({ panneau: ou, nom, motif, taille, choisie: null, choisir: (choisie) => setDemandeUniteIfc((d) => d && { ...d, choisie }), importer });
     setPanneau(ou);
   }, []);
   const [rapportImport, setRapportImport] = useState<{ readonly rapport: RapportEchange; readonly arbre: readonly BrancheEtage[] } | null>(null);
-  const [archiveImport, setArchiveImport] = useState<string | null>(null);
+  const [archiveImport, setArchiveImport] = useState<{ readonly texte: string; readonly empreinte: string | null } | null>(null);
   const [formatExport, setFormatExport] = useState<FormatEchange | "glb">("ifc");
   const [inclureMasques, setInclureMasques] = useState(false);
   const [balisesIncluses, setBalisesIncluses] = useState<ReadonlySet<string>>(new Set());
@@ -4611,8 +4613,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const archiverEchange = async (nom: string, contenu: string | Uint8Array, rapport: RapportEchange) => {
       const a = typeof contenu === "string" ? await archiverFichierExtension("planche-echange", { nom, texte: contenu }) : await archiverFichierExtension("planche-echange", { nom, texte: "" }, contenu);
       const b = a.ok ? await archiverFichierExtension("planche-echange", { nom: `${nom}.rapport.txt`, texte: texteRapport(rapport) }) : a;
-      if (a.ok && b.ok) setArchiveImport(t("planche.echange.archive.ok", { empreinte: empreinteCourte(a.archive.empreinte) }));
-      else setArchiveImport(t("planche.echange.archive.refus", { motif: t(`planche.pieces.motif.${(!a.ok ? a : b as { motif: string }).motif}` as "planche.pieces.motif.reseau") }));
+      if (a.ok && b.ok) setArchiveImport({ texte: t("planche.echange.archive.ok"), empreinte: empreinteCourte(a.archive.empreinte) });
+      else setArchiveImport({ texte: t("planche.echange.archive.refus", { motif: t(`planche.pieces.motif.${(!a.ok ? a : b as { motif: string }).motif}` as "planche.pieces.motif.reseau") }), empreinte: null });
     };
     /** Écrit la Planche courante sans attendre l'enregistrement automatique. */
     const ecrireCourante = async () => {
@@ -4840,16 +4842,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             // Cas 2, lot 6 (n° 2, 22, 91) : lecture complète, objets posés à leur place, rangés par étage et par classe.
             const texte = await fichier.text();
             const booleens = await booleensPourIfc(texte);
-            const demander = (motif: UniteNonLueIfc) => demanderUniteIfc("echange-import", fichier.name, motif, (u) => void importer(format, fichier, unite, u));
+            const demander = (motif: UniteNonLueIfc, brut: ReturnType<typeof lireIfcComplet>) =>
+              demanderUniteIfc("echange-import", fichier.name, motif, tailleEnsemble(brut.objets.flatMap((o) => o.triangles.flatMap((x) => x.map((p) => [p.x, p.y, p.z])))), (u) => void importer(format, fichier, unite, u));
             setDemandeUniteIfc(null);
             let lu: ReturnType<typeof lireIfcComplet>;
             try {
               lu = lireIfcComplet(texte, { ...(booleens ? { booleens } : {}), ...(uniteIfc !== undefined ? { metresParUnite: uniteIfc } : {}) });
             } catch (e) {
-              if (e instanceof ErreurImport && e.code === "unite") return demander("illisible");
+              if (e instanceof ErreurImport && e.code === "unite") return demander("illisible", lireIfcComplet(texte, { ...(booleens ? { booleens } : {}), metresParUnite: 1 }));
               throw e;
             }
-            if (lu.objets.length > 0 && lu.uniteNonLue) return demander(lu.uniteNonLue);
+            if (lu.objets.length > 0 && lu.uniteNonLue) return demander(lu.uniteNonLue, lu);
             if (lu.objets.length === 0) throw new ErreurImport("vide", "Aucun objet avec une représentation dans ce fichier IFC.");
             const r = importerIfc(histRef.current.present.modele, lu, fichier.name, date);
             if (r.occurrence !== null) {
@@ -8929,7 +8932,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   useEffect(() => setDemandeUniteIfc(null), [indexPlanches.courante]);
   // Un IFC sans unité de longueur lisible : l'écran le dit et demande l'unité ; rien n'est importé avant le choix.
-  const uniteIfcADemander = (ou: Panneau) => demandeUniteIfc?.panneau === ou && <DemandeUniteIfc nom={demandeUniteIfc.nom} motif={demandeUniteIfc.motif} choisie={demandeUniteIfc.choisie} onChoisir={demandeUniteIfc.choisir} />;
+  const uniteIfcADemander = (ou: Panneau) => demandeUniteIfc?.panneau === ou && <DemandeUniteIfc {...demandeUniteIfc} />;
   const chargerFichierReference = async (f: File, uniteChoisie?: number, mode = modeImportReference.current) => {
     setDemandeUniteIfc(null);
     setErreurReference(null);
@@ -8940,12 +8943,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const planche = indexRef.current.courante;
     let octets: Uint8Array;
     let lu: ReturnType<typeof lireMaillages>;
+    const demander = (motif: UniteNonLueIfc, brut: ReturnType<typeof lireMaillages>) => demanderUniteIfc("references", f.name, motif, tailleEnsemble(brut.maillages.map((x) => x.positions)), (u) => void chargerFichierReference(f, u, mode));
     try {
       octets = new Uint8Array(await f.arrayBuffer());
       lu = lireMaillages(format, octets, uniteChoisie);
-      if (format === "ifc" && lu.echelleFichier === null) return demanderUniteIfc("references", f.name, "absente", (u) => void chargerFichierReference(f, u, mode));
+      if (format === "ifc" && lu.echelleFichier === null) return demander("absente", lu);
     } catch (e) {
-      if (e instanceof ErreurImport && e.code === "unite") return demanderUniteIfc("references", f.name, "illisible", (u) => void chargerFichierReference(f, u, mode));
+      // L'unité déclarée ne se lit pas : la géométrie est relue telle quelle, pour en donner la taille.
+      if (e instanceof ErreurImport && e.code === "unite") return demander("illisible", lireMaillages("ifc", octets!, 1));
       return setErreurReference(t("planche.references.erreur.lecture"));
     }
     const { positions, triangles } = positionsReference(lu.maillages);
@@ -13265,7 +13270,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return setErreurImportIfc(t("planche.ifc.import.vide"));
       }
       const motif = uniteChoisie?.motif ?? lecture.uniteNonLue;
-      if (motif) demanderUniteIfc("import-ifc", f.name, motif, (metres) => void lireFichierIfc(f, { metres, motif }), uniteChoisie?.metres ?? null);
+      if (motif) setDemandeUniteIfc({ panneau: "import-ifc", nom: f.name, motif, choisie: uniteChoisie?.metres ?? null, choisir: (metres) => void lireFichierIfc(f, { metres, motif }), importer: null, taille: tailleEnsemble(lecture.objets.map((o) => o.positions.map((v) => v / (uniteChoisie?.metres ?? 1)))) });
       if (lecture.uniteNonLue) return setLuIfc(null);
       const choix = { niveaux: lecture.etages.length > 0, trame: lecture.axes.length > 0, georef: false };
       annoncerLocauxIfc({ texte, lecture }, choix);

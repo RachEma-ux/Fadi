@@ -169,6 +169,17 @@ export function lireIfc(texte: string, metresParUnite?: number): LectureMaillage
   return { maillages, echelleFichier };
 }
 
+/** Dimensions (x, y, z) de l'ensemble des points donnés, dans leur unité ; `null` sans point. */
+export function tailleEnsemble(listes: Iterable<readonly number[]>): readonly [number, number, number] | null {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const l of listes) for (let i = 0; i < l.length; i++) {
+    const v = l[i]!, a = i % 3;
+    if (v < min[a]!) min[a] = v;
+    if (v > max[a]!) max[a] = v;
+  }
+  return max[0]! < min[0]! ? null : [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!];
+}
+
 /** Lecture selon le format : texte ou octets (STL binaire). */
 export function lireMaillages(format: FormatImport, donnees: string | Uint8Array, metresParUnite?: number): LectureMaillages {
   const texte = (): string => (typeof donnees === "string" ? donnees : new TextDecoder().decode(donnees));

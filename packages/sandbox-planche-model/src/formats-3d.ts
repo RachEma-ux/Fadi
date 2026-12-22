@@ -921,10 +921,12 @@ export function poserScene(m: Modele, s: SceneConstruite, echelle: number, consi
 
 /**
  * Maillages d'une référence (relecture du fichier archivé à l'ouverture) : OBJ, STL, IFC par leur lecteur, formats des
- * fabricants par la scène ramenée à Z vertical (`axe` de la fiche). Positions dans l'unité du fichier.
+ * fabricants par la scène ramenée à Z vertical (`axe` de la fiche). Positions dans l'unité du fichier ; l'échelle est
+ * celle de la fiche, si bien qu'un IFC dont l'unité a été choisie à l'écran se relit sans que la sienne soit exigée.
  */
-export function maillagesReference(format: FormatFabricant | "obj" | "stl" | "ifc", octets: Uint8Array, axe: AxeHaut = "z"): { readonly maillages: readonly MaillageLu[]; readonly echelleFichier: number | null } {
-  if (format === "obj" || format === "stl" || format === "ifc") return lireMaillages(format, format === "stl" ? octets : new TextDecoder().decode(octets));
+export function maillagesReference(format: FormatFabricant | "obj" | "stl" | "ifc", octets: Uint8Array, axe: AxeHaut = "z"): { readonly maillages: readonly MaillageLu[] } {
+  if (format === "ifc") return { maillages: lireMaillages("ifc", new TextDecoder().decode(octets), 1).maillages };
+  if (format === "obj" || format === "stl") return { maillages: lireMaillages(format, format === "stl" ? octets : new TextDecoder().decode(octets)).maillages };
   const l = lireScene(format, octets);
-  return { maillages: maillagesDeScene(l, axe), echelleFichier: l.uniteFichier };
+  return { maillages: maillagesDeScene(l, axe) };
 }

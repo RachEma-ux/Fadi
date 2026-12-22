@@ -31,7 +31,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
-import { VidesNonPerces } from "./panneau-ifc";
+import { nomClasseIfc, nomUnite, VidesNonPerces } from "./panneau-ifc";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const v = (x: number | null) => (x === null ? "" : String(x));
@@ -77,22 +77,23 @@ export function PanneauImportEchange({
   arbre: readonly BrancheEtage[];
   objet: { readonly nom: string; readonly donnees: DonneesIfc } | null;
   separateur: "." | ",";
-  archive: string | null;
+  archive: { readonly texte: string; readonly empreinte: string | null } | null;
 }) {
   const [ouverts, setOuverts] = useState<ReadonlySet<string>>(new Set());
   if (!rapport) return <p className="inspecteur-aide">{t("planche.echange.import.vide")}</p>;
   const basculer = (k: string) => setOuverts((o) => (o.has(k) ? new Set([...o].filter((x) => x !== k)) : new Set([...o, k])));
+  const classesNonLues = [...new Set(rapport.nonLues.map((n) => n.classe))].join(", ");
   const fichierOuvert = !ouverts.has("§fichier");
   return (
     <div className="planche-accrochage planche-echange" data-planche-echange-import>
       <h4>{t("planche.echange.rapport")}</h4>
       <TableauRapport lignes={rapport.lignes} attribut="data-planche-rapport-import" />
       {rapport.nonLues.length > 0 && (
-        <p className="planche-echange-avertissement" role="note" data-planche-echange-non-lues>
-          {t(rapport.nonLues.length === 1 ? "planche.echange.non-lues.un" : "planche.echange.non-lues", { n: String(rapport.nonLues.length), classes: [...new Set(rapport.nonLues.map((n) => n.classe))].join(", "), objets: rapport.nonLues.map((n) => n.objet).join(", ") })}
+        <p className="planche-echange-avertissement" role="note" title={classesNonLues} data-planche-echange-non-lues>
+          {t(rapport.nonLues.length === 1 ? "planche.echange.non-lues.un" : "planche.echange.non-lues", { n: String(rapport.nonLues.length), objets: rapport.nonLues.map((n) => n.objet).join(", ") })}
         </p>
       )}
-      {rapport.uniteChoisie !== undefined && <p className="inspecteur-aide" data-planche-echange-unite-choisie>{t("planche.echange.unite-choisie", { metres: rapport.uniteChoisie.toLocaleString("fr-FR", { maximumFractionDigits: 6 }) })}</p>}
+      {rapport.uniteChoisie !== undefined && <p className="inspecteur-aide" data-planche-echange-unite-choisie>{t(rapport.uniteChoisie.motif === "absente" ? "planche.echange.unite-choisie.absente" : "planche.echange.unite-choisie.illisible", { unite: nomUnite(rapport.uniteChoisie.metres) })}</p>}
       <VidesNonPerces liste={rapport.vides ?? []} />
       {arbre.length > 0 && (
         <>
@@ -112,7 +113,7 @@ export function PanneauImportEchange({
                         {ouverts.has(k) && (
                           <ul>
                             {b.classes.map((c) => (
-                              <li key={c.classe} translate="no">{c.classe} <small>{c.objets}</small></li>
+                              <li key={c.classe} title={c.classe}>{nomClasseIfc(c.classe)} <small>{c.objets}</small></li>
                             ))}
                           </ul>
                         )}
@@ -130,8 +131,8 @@ export function PanneauImportEchange({
           <h4>{t("planche.echange.objet")}</h4>
           <dl className="planche-accrochage-genres" data-planche-echange-objet>
             <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.nom")}</dt><dd>{objet.nom}</dd></div>
-            <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.classe")}</dt><dd translate="no">{objet.donnees.classe}</dd></div>
-            <div className="planche-accrochage-ligne"><dt>GlobalId</dt><dd translate="no" data-planche-echange-globalid>{objet.donnees.globalId ?? t("planche.echange.non-evalue")}</dd></div>
+            <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.classe")}</dt><dd title={objet.donnees.classe}>{nomClasseIfc(objet.donnees.classe)}</dd></div>
+            <div className="planche-accrochage-ligne"><dt title="GlobalId">{t("planche.echange.objet.identifiant")}</dt><dd translate="no" data-planche-echange-globalid>{objet.donnees.globalId ?? t("planche.echange.non-evalue")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.proprietes")}</dt><dd translate="no">{Object.entries(objet.donnees.proprietes).map(([k, p]) => `${k} · ${Object.keys(p).length}`).join(" ; ") || t("planche.echange.non-evalue")}</dd></div>
           </dl>
           {Object.entries(objet.donnees.proprietes).map(([k, p]) => (
@@ -147,7 +148,7 @@ export function PanneauImportEchange({
         </>
       )}
       <p className="inspecteur-aide">{t("planche.echange.import.note")}</p>
-      {archive && <p className="inspecteur-aide" role="status" data-planche-echange-archive>{archive}</p>}
+      {archive && <p className="inspecteur-aide" role="status" title={archive.empreinte ?? undefined} data-planche-echange-archive>{archive.texte}</p>}
     </div>
   );
 }

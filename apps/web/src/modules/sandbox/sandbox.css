@@ -5383,6 +5383,32 @@
 .sandbox-planche .planche-panneau[data-planche-panneau="import-ifc"] .canevas-fermer {
   flex: none;
 }
+/* Imports IFC : le titre s'aligne sur le contenu, il ne touche pas le bord. */
+.sandbox-planche .planche-panneau[data-planche-panneau="echange-import"] .canevas-panneau-tete,
+.sandbox-planche .planche-panneau[data-planche-panneau="import-ifc"] .canevas-panneau-tete {
+  padding-left: 0.6rem;
+}
+/* IFC sans unité : liste et bouton au doigt, taille obtenue mise en avant. */
+.sandbox-planche .planche-ifc-unite-choix {
+  display: grid;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-ifc-unite-choix select {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--flottant-fond);
+  color: inherit;
+}
+.sandbox-planche .planche-ifc-unite-taille {
+  margin: 0.6rem 0;
+  font-weight: 600;
+}
+.sandbox-planche .planche-ifc-unite button {
+  min-height: 44px;
+}
 .sandbox-planche .planche-panneau-raccourci {
   margin-left: auto;
   margin-right: 0.4rem;

@@ -61,13 +61,19 @@ describe("Import IFC : ce qui est lu se comprend", () => {
   });
 
   it("un fichier sans unité : elle est demandée, sans valeur proposée ; une fois choisie, l'écran le garde écrit", () => {
-    const demande = renderToStaticMarkup(<DemandeUniteIfc nom="recu.ifc" motif="absente" choisie={null} onChoisir={rien} />);
+    const demande = renderToStaticMarkup(<DemandeUniteIfc nom="recu.ifc" motif="absente" taille={[12400, 8200, 6000]} choisie={null} choisir={rien} importer={rien} />);
     expect(texte(demande)).toContain("recu.ifc ne donne pas l’unité de ses longueurs. Choisissez-la : rien n’est importé avant.");
     expect(demande).toContain('role="alert"');
     expect(demande).toMatch(/<option value="" disabled="" selected="">Choisir l’unité…/);
     expect(texte(demande)).toMatch(/mètre centimètre millimètre pouce pied/);
-    const choisie = renderToStaticMarkup(<DemandeUniteIfc nom="recu.ifc" motif="illisible" choisie={0.3048} onChoisir={rien} />);
-    expect(texte(choisie)).toContain("recu.ifc donne une unité de longueur illisible. Vous l’avez choisie.");
-    expect(choisie).toMatch(/value="0.3048" selected="">pied/);
+    const choisie = renderToStaticMarkup(<DemandeUniteIfc nom="recu.ifc" motif="illisible" taille={[12400, 8200, 6000]} choisie={0.001} choisir={rien} importer={rien} />);
+    expect(texte(choisie)).toContain("recu.ifc donne une unité de longueur illisible. Vous l’avez choisie : vérifiez la taille obtenue.");
+    expect(choisie).toMatch(/value="0.001" selected="">millimètre/);
+    expect(demande).not.toContain("Ensemble");
+    expect(demande).toMatch(/<button[^>]*disabled=""[^>]*>Importer/);
+    expect(texte(choisie)).toContain("Ensemble : 12,40 × 8,20 × 6,00 m");
+    const trop = renderToStaticMarkup(<DemandeUniteIfc nom="recu.ifc" motif="absente" taille={[12.4, 8.2, 6]} choisie={0.001} choisir={rien} importer={null} />);
+    expect(texte(trop)).toContain("Ensemble : 0,0124 × 0,0082 × 0,0060 m");
+    expect(trop).not.toContain("<button");
   });
 });

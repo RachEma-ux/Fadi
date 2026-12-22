@@ -305,23 +305,49 @@ function LocauxIfc({ locaux: { nombre, bilan, importes } }: { locaux: ResumeImpo
   );
 }
 
+/** Nom d'une unité de longueur choisie à l'écran. */
+export const nomUnite = (metres: number): string => {
+  const u = UNITES_FABRICANT.find((x) => x.metres === metres);
+  return u ? t(`planche.fabricant.unite.${u.id}` as CleMessage).toLocaleLowerCase(LOCALE) : `${metres.toLocaleString(FRANCAIS, { maximumFractionDigits: 6 })} m`;
+};
+/** Demande d'unité : `taille` est celle de l'ensemble dans l'unité du fichier ; `importer` manque quand le panneau a déjà son bouton. */
+export interface DemandeUnite {
+  readonly nom: string;
+  readonly motif: UniteNonLueIfc;
+  readonly taille: readonly [number, number, number] | null;
+  readonly choisie: number | null;
+  readonly choisir: (metres: number) => void;
+  readonly importer: ((metres: number) => void) | null;
+}
+/** Dimensions en mètres ; au-dessous du centimètre, le millimètre reste lisible. */
+function texteTaille(taille: readonly number[], metres: number): string {
+  const t0 = taille.map((v) => v * metres), decimales = Math.max(...t0) < 0.1 ? 4 : 2;
+  return t0.map((v) => v.toLocaleString(FRANCAIS, { minimumFractionDigits: decimales, maximumFractionDigits: decimales })).join(" × ");
+}
+
 /**
  * Un IFC qui ne donne pas son unité de longueur : l'écran le dit et la demande. Aucune n'est proposée d'avance, et rien
- * n'est importé avant le choix.
+ * n'est importé avant le choix ; la taille obtenue fait voir une mauvaise unité.
  */
-export function DemandeUniteIfc({ nom, motif, choisie, onChoisir }: { nom: string; motif: UniteNonLueIfc; choisie: number | null; onChoisir: (metres: number) => void }) {
+export function DemandeUniteIfc({ nom, motif, taille, choisie, choisir, importer }: DemandeUnite) {
   return (
     <div className="planche-ifc-unite" data-planche-ifc-unite={choisie ?? ""}>
       <p className={choisie === null ? "planche-message" : "inspecteur-aide"} role={choisie === null ? "alert" : undefined}>
         <span translate="no">{nom}</span>{t(motif === "absente" ? "planche.ifc.unite.absente" : "planche.ifc.unite.illisible")} {t(choisie === null ? "planche.ifc.unite.demander" : "planche.ifc.unite.choisie")}
       </p>
-      <label className="planche-fonds-longueur">
+      <label className="planche-ifc-unite-choix">
         <span>{t("planche.fabricant.unite")}</span>
-        <select value={choisie === null ? "" : String(choisie)} onKeyDown={arreter} onChange={(e) => onChoisir(Number(e.target.value))} data-planche-ifc-unite-choix>
+        <select value={choisie === null ? "" : String(choisie)} onKeyDown={arreter} onChange={(e) => choisir(Number(e.target.value))} data-planche-ifc-unite-choix>
           {choisie === null && <option value="" disabled>{t("planche.fabricant.fbx.choisir-unite")}</option>}
           {UNITES_FABRICANT.map((u) => <option key={u.id} value={String(u.metres)}>{t(`planche.fabricant.unite.${u.id}` as CleMessage)}</option>)}
         </select>
       </label>
+      {choisie !== null && taille && <p className="planche-ifc-unite-taille" role="status" data-planche-ifc-unite-taille>{t("planche.ifc.unite.taille", { taille: texteTaille(taille, choisie) })}</p>}
+      {importer && (
+        <div className="planche-debit-barre">
+          <button type="button" className="est-principal" disabled={choisie === null} onClick={() => choisie !== null && importer(choisie)} data-planche-ifc-unite-importer>{t("planche.ifc.unite.importer")}</button>
+        </div>
+      )}
     </div>
   );
 }

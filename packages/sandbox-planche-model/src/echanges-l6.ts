@@ -19,7 +19,7 @@ import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, ty
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
 import type { DecoupeNonFaiteIfc, MotifDecoupeIfc } from "./decoupes-ifc.js";
-import { exigerUniteIfc } from "./echanges-import.js";
+import { exigerUniteIfc, type UniteNonLueIfc } from "./echanges-import.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
 import type { OrigineIfc } from "./origine-ifc.js";
 import { scellerImportIfc } from "./preuve-ouvrage.js";
@@ -55,6 +55,9 @@ export interface LigneRapport {
   readonly refuses: number | null;
 }
 
+const UNITES_NOMMEES: readonly (readonly [number, string])[] = [[1, "mètre"], [0.01, "centimètre"], [0.001, "millimètre"], [0.0254, "pouce"], [0.3048, "pied"]];
+const uniteEnToutesLettres = (metres: number): string => UNITES_NOMMEES.find(([m]) => m === metres)?.[1] ?? `${String(metres).replace(".", ",")} m`;
+
 export type PositionSiteExport = "non-saisie" | "non-ecrite" | "non-transmise";
 /** Textes du rapport ; l'écran a les siens, traduits. */
 const POSITIONS_SITE: Readonly<Record<PositionSiteExport, string>> = {
@@ -76,7 +79,7 @@ export interface RapportEchange {
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   /** Mètres par unité du fichier, choisis à l'import parce que le fichier ne les donne pas. */
-  readonly uniteChoisie?: number;
+  readonly uniteChoisie?: { readonly metres: number; readonly motif: UniteNonLueIfc };
   readonly repere?: string;
   /** Ce que l'export IFC général ne dit pas de la position du site, `IfcSite` n'en portant aucune. */
   readonly positionSite?: PositionSiteExport;
@@ -127,7 +130,7 @@ export function texteRapport(r: RapportEchange): string {
     `Fichier : ${r.fichier}`,
     `Date : ${r.date}`,
     ...(r.unite ? [`${r.sens === "import" ? "Unité lue" : "Unité écrite"} : ${r.unite}`] : []),
-    ...(r.uniteChoisie !== undefined ? [`Unité choisie, non lue dans le fichier : 1 unité du fichier = ${String(r.uniteChoisie).replace(".", ",")} m`] : []),
+    ...(r.uniteChoisie ? [`Unité choisie : ${uniteEnToutesLettres(r.uniteChoisie.metres)}, ${r.uniteChoisie.motif} ${r.uniteChoisie.motif === "absente" ? "du" : "dans le"} fichier`] : []),
     ...(r.repere ? [`${r.sens === "import" ? "Repère de la référence" : "Repère écrit"} : ${r.repere}`] : []),
     ...(r.positionSite ? [`Position du site : ${POSITIONS_SITE[r.positionSite]}`] : []),
     ...(r.revision ? [`Révision : ${r.revision}`] : []),
@@ -323,7 +326,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
       ligne("non-lues", null, null, null, nonLues.length),
     ],
     nonLues,
-    ...(lu.uniteChoisie ? { uniteChoisie: lu.echelle } : {}),
+    ...(lu.uniteChoisie ? { uniteChoisie: { metres: lu.echelle, motif: lu.uniteChoisie } } : {}),
     ...(lu.decoupesNonFaites.length ? { vides: lu.decoupesNonFaites } : {}),
   };
   return { modele: courant, rapport, arbre, occurrence };

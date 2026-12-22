@@ -240,7 +240,7 @@ check("Ctrl+Maj+Espace puis U ouvre « IFC structuré », IFC4 par défaut", (aw
 const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
 check("classes écrites : 2 niveaux, IfcSlab, IfcWall, classe importée", classes.includes("2 niveau(x)") && classes.includes("IfcSlab") && classes.includes("IfcWall") && classes.includes("2 objet(s) réexporté(s)"), classes);
 const georefTexte = ((await exp.locator("[data-planche-ifc-georef-texte]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
-check("géoréférencement : EPSG:2056 · E 2 600 120,000 · H 432,15 m avec son système vertical", georefTexte.includes("E 2 600 120,000") && georefTexte.includes("H 432,15 m (LN02") && (await exp.locator("[data-planche-ifc-georef]").isChecked()), georefTexte);
+check("géoréférencement : EPSG:2056 · E 2 600 120,000 · H 432,15 m avec son système vertical", georefTexte.includes("E 2 600 120,000") && georefTexte.includes("H\u00a0432,15\u00a0m (LN02") && (await exp.locator("[data-planche-ifc-georef]").isChecked()), georefTexte);
 await deuxTemps("Shift+K");
 await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "") !== "");
 const constats = (await exp.locator("[data-planche-ifc-constats]").getAttribute("data-planche-ifc-constats")) ?? "";
@@ -416,7 +416,7 @@ check("import structuré : l'unité manquante est dite et demandée, sans valeur
 await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/unite-demandee.png` });
 await choixUnite.selectOption("0.001");
 await page.waitForFunction(() => document.querySelector("[data-planche-import-ifc]")?.getAttribute("data-planche-import-ifc") === "2");
-check("unité choisie : le fichier est relu en millimètres (Etage 1 à 3,00 m) et le choix reste écrit", ((await imp.locator("[data-planche-import-ifc-etages]").textContent()) ?? "").replace(/\u00a0/g, " ").includes("Etage 1 : 3,00 m") && ((await demande.textContent()) ?? "").includes("Vous l’avez choisie"));
+check("unité choisie : le fichier est relu en millimètres (Etage 1 à 3,00 m) et le choix reste écrit", ((await imp.locator("[data-planche-import-ifc-etages]").textContent()) ?? "").replace(/\u00a0/g, " ").includes("Etage 1 : 3,00 m") && ((await demande.textContent()) ?? "").includes("Vous l’avez choisie") && /Ensemble : [\d,]+ × [\d,]+ × [\d,]+ m/.test(((await demande.textContent()) ?? "").replace(/[\u00a0\u202f]/g, " ")));
 await choixUnite.selectOption("0.01");
 await page.waitForFunction(() => (document.querySelector("[data-planche-import-ifc-etages]")?.textContent ?? "").includes("30,00"));
 check("l'unité se change avant d'importer (centimètres : Etage 1 à 30,00 m)", (await nombreObjets()) === avantUnite && !(await imp.locator("[data-planche-commande='importer-ifc']").isDisabled()));
@@ -430,9 +430,18 @@ const [choixGeneral] = await Promise.all([page.waitForEvent("filechooser"), page
 await choixGeneral.setFiles(`${OUT}/sans-unite.ifc`);
 await page.waitForFunction(() => window.fadiPlanche.panneau() === "echange-import" && document.querySelector("[data-planche-ifc-unite]"));
 check("import général : même demande, rien n'est posé avant le choix", (await nombreObjets()) === avantUnite && (await choixUnite.inputValue()) === "");
+const taille = async () => ((await demande.locator("[data-planche-ifc-unite-taille]").textContent()) ?? "").replace(/[\u00a0\u202f]/g, " ");
+const importerUnite = demande.locator("[data-planche-ifc-unite-importer]");
+check("import général : Importer grisé tant que l'unité manque", await importerUnite.isDisabled());
+await choixUnite.selectOption("1");
+const enMetres = await taille();
 await choixUnite.selectOption("0.001");
+const enMillimetres = await taille();
+check("la taille de l'ensemble suit l'unité et rien n'est encore posé", /^Ensemble : [\d ]+,00 × /.test(enMetres) && enMillimetres !== enMetres && (await nombreObjets()) === avantUnite, `${enMetres} | ${enMillimetres}`);
+await page.locator('[data-planche-panneau="echange-import"]').screenshot({ path: `${OUT}/unite-generale.png` });
+await importerUnite.click();
 await page.locator("[data-planche-echange-unite-choisie]").waitFor();
-check("import général : posé à l'unité choisie, et le rapport le dit", (await nombreObjets()) > avantUnite && (await demande.count()) === 0 && ((await page.locator("[data-planche-echange-unite-choisie]").textContent()) ?? "").includes("Unité choisie, non lue dans le fichier : 1 unité du fichier = 0,001 m"));
+check("import général : posé à l'unité choisie, et le rapport le dit", (await nombreObjets()) > avantUnite && (await demande.count()) === 0 && ((await page.locator("[data-planche-echange-unite-choisie]").textContent()) ?? "").includes("Unité choisie : millimètre, absente du fichier"));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
