@@ -7,6 +7,7 @@ export interface SerieRecensement {
   readonly lignes: readonly { code: string; population: number | null }[];
 }
 
+/** `effectif` exige toutes les valeurs ; `connu` est la somme des seules valeurs publiées. */
 function total(serie: SerieRecensement) {
   const codes = new Set<string>();
   let somme = 0;
@@ -22,7 +23,7 @@ function total(serie: SerieRecensement) {
       throw new Error("Effectif de population invalide");
     somme += population;
   }
-  return { versionId: serie.versionId, unites: codes.size, absences, effectif: absences || !codes.size ? null : somme };
+  return { versionId: serie.versionId, unites: codes.size, absences, effectif: absences || !codes.size ? null : somme, connu: somme };
 }
 
 export function rapprocherPopulationLegale(series: Record<"royaume" | "regions" | "provinces" | "communes", SerieRecensement>) {

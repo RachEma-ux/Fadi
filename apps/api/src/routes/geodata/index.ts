@@ -43,6 +43,7 @@ import { gardeSitesPrives, sitesRouter } from "./sites.js";
 import { registreSourcesRouter } from "./registre-sources.js";
 import { sourceRetenuesRouter } from "./source-retenues.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
+import { statistiquesTerritorialesRouter } from "./statistiques-territoriales.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
 import { mobiliteRouter } from "./mobilite.js";
@@ -98,6 +99,8 @@ geodataRouter.use(fournisseursRouter);
 geodataRouter.use(champsRouter);
 geodataRouter.use(contraintesSiteRouter);
 geodataRouter.use(territoiresRouter);
+// B4 : densité, part du pays, évolution et contrôle des totaux, pour la fiche du territoire.
+geodataRouter.use(statistiquesTerritorialesRouter);
 geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);

@@ -161,6 +161,9 @@
 .geodata-page .gd-dimensions .gd-champ{flex:1 1 120px;min-width:0}
 .geodata-page .gd-theme{border-bottom:1px solid #eef3f3;padding:4px 0}
 .geodata-page .gd-theme>summary{cursor:pointer;font-weight:600;padding:4px 0}
+/* Statistiques du recensement (B4) : pliée par défaut, titre et résumé d'une ligne, cible de 44 px. */
+.geodata-page .gd-statistiques>summary{min-height:44px;box-sizing:border-box;padding:12px 0}
+.geodata-page .gd-statistiques-resume{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .geodata-page .gd-fiche-entete{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .geodata-page .gd-fiche-titre{min-width:0}
 .geodata-page .gd-fiche-imprimer{flex:none}

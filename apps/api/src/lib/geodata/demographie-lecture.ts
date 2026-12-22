@@ -1,4 +1,4 @@
-import type { Executeur } from "./acces.js";
+import { VERSION_CONSULTABLE, type Executeur } from "./acces.js";
 import { bilanCellules, rapprocherPopulationLegale, type SerieRecensement } from "./demographie.js";
 import { decompresser, valeurAuPoint } from "./raster.js";
 
@@ -26,8 +26,24 @@ interface Preuve {
   cle: string; version: string; empreinte: string; attribution: string; licence: string; periode: string;
 }
 
-export async function lireRecensement(ex: Executeur, versions: Record<Niveau, string>) {
-  const demandes = Object.entries(niveaux).map(([niveau, cle]) => ({ niveau, cle, version: versions[niveau as Niveau] }));
+/** Version en vigueur de chaque niveau : la dernière publiée et consultable. Son admission au calcul est contrôlée
+ * ensuite par la lecture, sans repli sur une version plus ancienne. */
+export async function versionsRecensement(ex: Executeur, espaceId: string): Promise<Partial<Record<Niveau, string>>> {
+  const { rows } = await ex.query<{ cle: string; version: string }>(`
+    SELECT DISTINCT ON (s.cle) s.cle, v.id AS version
+    FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
+    WHERE s.cle = ANY($2::text[]) AND s.espace_id IS NULL AND v.espace_id IS NULL AND ${VERSION_CONSULTABLE("v", "$1")}
+    ORDER BY s.cle, v.publiee_le DESC NULLS LAST, v.id DESC`, [espaceId, Object.values(niveaux)]);
+  const parCle = new Map(rows.map(r => [r.cle, r.version]));
+  return Object.fromEntries(Object.entries(niveaux).flatMap(([n, cle]) => parCle.has(cle) ? [[n, parCle.get(cle)!]] : []));
+}
+
+/** Séries de population légale des niveaux demandés. Un niveau absent, non admissible ou ambigu n'est pas rendu. */
+export async function lireSeriesRecensement(ex: Executeur, versions: Partial<Record<Niveau, string>>) {
+  const demandes = Object.entries(niveaux).flatMap(([niveau, cle]) => {
+    const version = versions[niveau as Niveau];
+    return version ? [{ niveau, cle, version }] : [];
+  });
   const { rows } = await ex.query<Preuve & {
     niveau: Niveau; indicateur: string; lignes: SerieRecensement["lignes"];
   }>(`
@@ -45,13 +61,24 @@ export async function lireRecensement(ex: Executeur, versions: Record<Niveau, st
       AND EXISTS (SELECT 1 FROM geodata_fichiers t WHERE t.retire_le IS NULL
         AND t.chemin = v.controles->'tableau'->>'fichier' AND t.empreinte = v.controles->'tableau'->>'empreinte')
     GROUP BY d.niveau, s.cle, v.id, i.id ORDER BY d.niveau`, [JSON.stringify(demandes)]);
-  if (rows.length !== demandes.length || new Set(rows.map(r => r.niveau)).size !== demandes.length) return null;
-  const series = Object.fromEntries(rows.map(r => [r.niveau,
-    { versionId: r.version, periode: r.periode, lignes: r.lignes }])) as Record<Niveau, SerieRecensement>;
-  return {
-    ...rapprocherPopulationLegale(series),
-    sources: rows.map(({ lignes, ...preuve }) => preuve),
-  };
+  const uniques = rows.filter(r => rows.filter(x => x.niveau === r.niveau).length === 1);
+  const series: Partial<Record<Niveau, SerieRecensement>> = Object.fromEntries(uniques.map(r => [r.niveau,
+    { versionId: r.version, periode: r.periode, lignes: r.lignes }]));
+  return { series, sources: uniques.map(({ lignes, ...preuve }) => preuve) };
+}
+
+const complete = (s: Partial<Record<Niveau, SerieRecensement>>): s is Record<Niveau, SerieRecensement> =>
+  (Object.keys(niveaux) as Niveau[]).every(n => s[n]);
+
+/** Les quatre niveaux rapprochés, ou `null` si l'un manque. */
+export function rapprocherSeries(series: Partial<Record<Niveau, SerieRecensement>>) {
+  return complete(series) ? rapprocherPopulationLegale(series) : null;
+}
+
+export async function lireRecensement(ex: Executeur, versions: Record<Niveau, string>) {
+  const { series, sources } = await lireSeriesRecensement(ex, versions);
+  const rapprochement = rapprocherSeries(series);
+  return rapprochement && { ...rapprochement, sources };
 }
 
 /** Lecture distincte du recensement. Le masque et le pas sont ceux de la grille en base. */

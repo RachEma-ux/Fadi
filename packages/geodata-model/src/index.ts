@@ -2,6 +2,7 @@ export * from "./coordonnees.js";
 export * from "./mesures.js";
 export * from "./valeurs.js";
 export * from "./statistiques-territoriales.js";
+export * from "./statistiques-fiche.js";
 export * from "./classification.js";
 export * from "./legende-lue.js";
 export * from "./site.js";

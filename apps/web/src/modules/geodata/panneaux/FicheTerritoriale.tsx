@@ -11,6 +11,7 @@ import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
 import { SectionPrixFiche } from "./PrixImmobiliers";
+import { SectionStatistiques } from "./StatistiquesTerritoriales";
 
 type IndicateurFiche = FicheRecue["indicateurs"][number];
 
@@ -500,6 +501,7 @@ export function FicheObjet(p: {
           </details>
         ))}
       </Rubrique>
+      <SectionStatistiques fiche={f} />
       <SectionPrixFiche fiche={f} />
       {p.subdivisions && p.indicateurActif && <SyntheseEntite fiche={f} s={p.subdivisions} cle={p.indicateurActif} />}
       {p.subdivisions && p.onFiche && <SubdivisionsDe parent={f.code} s={p.subdivisions} onFiche={p.onFiche} />}
