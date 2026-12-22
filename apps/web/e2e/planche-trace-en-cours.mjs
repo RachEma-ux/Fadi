@@ -155,6 +155,81 @@ try {
   const a0 = await aretes();
   await bureau.pointer(0.4, 0.7);
   check("Ligne reprise après l'orbite : le segment part du point posé avant", (await aretes()) === a0 + 1);
+
+  // --- Autre Planche : un tracé commencé ailleurs ne s'y pose pas, et l'écran le dit
+  const nouvelle = async (nom) => {
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    await page.locator("[data-planche-menu-item='nouvelle']").click();
+    await page.locator("[data-planche-volet-nom]").fill(nom);
+    await page.locator("[data-planche-volet-valider]").click();
+    await page.waitForFunction((n) => document.querySelector("[data-sandbox-fil-planche]")?.textContent?.includes(n), nom);
+    await page.waitForTimeout(800);
+  };
+  const etat = async () => ((await page.locator("[data-planche-etat]").textContent()) ?? "").trim();
+  for (const [nom, orbite] of [["Planche B", false], ["Planche C", true]]) {
+    await choisirMur();
+    await bureau.pointer(0.3, 0.6);
+    await bureau.pointer(0.45, 0.6);
+    await bureau.pointer(0.56, 0.5);
+    if (orbite) await bureau.outil("o", "orbite");
+    await nouvelle(nom);
+    const dit = await etat();
+    check(`${orbite ? "Tracé en attente" : "Mur commencé"}, puis nouvelle Planche : l'abandon est dit, plus rien n'est en attente`, dit.includes("Tracé Mur abandonné : il avait commencé ailleurs") && !dit.includes("Tracé en attente"), dit);
+    const p = await bureau.pas();
+    await bureau.outil("r", "rectangle");
+    check(`${nom} : choisir un autre outil n'y pose aucun mur`, (await bureau.murs()).length === 0 && (await bureau.pas()) === p);
+  }
+
+  // --- Échap ne crée rien, même après deux outils de vue
+  await choisirMur();
+  await bureau.pointer(0.3, 0.6);
+  await bureau.pointer(0.45, 0.6);
+  await bureau.outil("Shift+W", "zoom-fenetre");
+  await bureau.outil("o", "orbite");
+  const pe = await bureau.pas();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  const revenu = await page.evaluate(() => ({ outil: window.fadiPlanche.outil(), points: window.fadiPlanche.etatOutil()?.points?.length }));
+  check("Zoom fenêtre, orbite, Échap : retour au mur et à ses points, rien n'est posé", revenu.outil === "mur" && revenu.points === 2 && (await bureau.pas()) === pe && (await bureau.murs()).length === 0, JSON.stringify(revenu));
+  await page.keyboard.press("Escape");
+  await bureau.outil("Space", "selection");
+  check("Échap encore : le tracé est annulé, rien n'est posé", (await bureau.pas()) === pe && (await bureau.murs()).length === 0);
+
+  // --- Étage : le mur commencé au RDC reste au RDC
+  const niveaux = page.locator("[data-planche-niveaux]");
+  await page.locator("[data-planche-panneau-icone='niveaux']").click();
+  await niveaux.waitFor();
+  for (const [champ, valeur] of [["nom", "RDC"], ["altitude", "0"], ["hauteur", "2,85"]]) await niveaux.locator(`[data-planche-niveau-champ='${champ}']`).fill(valeur);
+  await niveaux.locator("[data-planche-commande='ajouter-niveau']").click();
+  await niveaux.locator("[data-planche-niveau]").first().waitFor();
+  await niveaux.locator("[data-planche-commande='ajouter-niveau']").click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-planche-niveau]").length === 2);
+  const liste = await page.evaluate(() => Object.values(window.fadiPlanche.modele().annotations.niveaux));
+  const rdc = liste.find((n) => n.nom === "RDC").id, r1 = liste.find((n) => n.nom !== "RDC").id;
+  const travailler = async (id) => {
+    await niveaux.locator(`[data-planche-niveau='${id}']`).click();
+    await niveaux.locator("[data-planche-commande='travailler-niveau']").click();
+    await page.waitForTimeout(400);
+  };
+  for (const [cas, orbite] of [["en attente", true], ["l'outil encore actif", false]]) {
+    await travailler(rdc);
+    const avant = await page.evaluate(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}));
+    const p = await bureau.pas();
+    const dy = orbite ? 0 : 0.12;
+    await choisirMur();
+    await bureau.pointer(0.35, 0.6 + dy);
+    await bureau.pointer(0.45, 0.6 + dy);
+    await bureau.pointer(0.52, 0.5 + dy);
+    if (orbite) await bureau.outil("o", "orbite");
+    await travailler(r1);
+    const dit = await etat();
+    await bureau.outil("Space", "selection");
+    const pose = await page.evaluate((a) => {
+      const m = window.fadiPlanche.modele();
+      return Object.entries(m.annotations?.murs ?? {}).filter(([id]) => !a.includes(id)).map(([, x]) => ({ niveau: m.racine.occurrences[x.occurrence]?.niveau, z: (x.axe ?? x.points)[0].z, points: (x.axe ?? x.points).length }));
+    }, avant);
+    check(`Étage changé, tracé ${cas} : le mur est posé au RDC, en un pas, et l'écran le dit`, pose.length === 1 && pose[0].niveau === rdc && Math.abs(pose[0].z) < 1e-9 && pose[0].points === 3 && (await bureau.pas()) === p + 1 && dit.includes("posé à l'étage où il avait commencé"), JSON.stringify({ pose, dit }));
+  }
   check("À la souris, pas de bouton « Terminer »", (await page.locator("[data-planche-terminer]").count()) === 0);
   await page.context().close();
 

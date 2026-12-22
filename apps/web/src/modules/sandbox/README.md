@@ -199,7 +199,9 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
 - **Tracé en cours gardé quand on change d'outil** (22 décembre 2026) : `suiteEnCours` (`outils/suite.ts`) lit l'état des
   outils en plusieurs points. Un outil de vue (orbite, main, zoom) met le tracé en attente, ses points restent dessinés et
   le même outil le reprend au même point. Un autre outil le termine comme Entrée (mur, garde-corps, rampe dès deux points ;
-  dalle, toiture dès trois ; courbes libres), en un pas d'historique. Échap et Annuler abandonnent, comme avant. Au doigt,
+  dalle, toiture dès trois ; courbes libres), en un pas d'historique. Échap et Annuler abandonnent, comme avant ; depuis un outil de vue,
+  Échap ramène au tracé sans rien poser. Un étage choisi pose d'abord le tracé à l'étage où il a commencé ; une autre Planche,
+  un autre groupe ou un outil pris en lecture seule l'abandonnent, avec un message (`lieuSuite`, `poserTraceAvantEtage`). Au doigt,
   bouton « Terminer ». Recette `apps/web/e2e/planche-trace-en-cours.mjs`.
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;

@@ -1564,6 +1564,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [message, setMessage] = useState<string | null>(null);
   /** Refus d'ouvrir une Planche : au téléphone, il se lit en entier à la place de la consigne. */
   const [refusOuverture, setRefusOuverture] = useState<string | null>(null);
+  /** Sort d'un tracé que l'on n'a pas terminé soi-même (Planche ou étage changé) : gardé à côté du message suivant. */
+  const [avisTrace, setAvisTrace] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
   const annulerImportRef = useRef<(() => void) | null>(null);
@@ -2367,7 +2369,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   );
 
   /** Tracé en plusieurs points mis en attente par un outil de vue (orbite, main, zoom). */
+  const niveauTravailRef = useRef<string | null>(null);
   const suiteEnPauseRef = useRef<{ readonly id: string; readonly etat: unknown; readonly lieu: string } | null>(null);
+  /** Planche, contexte ouvert, étage de travail et consultation où un tracé a commencé : il ne se reprend ni ne se termine ailleurs. */
+  const lieuSuite = () => JSON.stringify([indexRef.current.courante, dansRef.current ?? null, niveauTravailRef.current, consultationRef.current !== null]);
   /** Recalcule la vue de l'outil actif (machine, sinon catalogue) et met les surcouches à jour. */
   const rafraichir = useCallback(() => {
     const m = machineParId(outilRef.current);
@@ -2379,10 +2384,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     // Tracé en attente pendant un outil de vue : ses points restent dessinés, la consigne dit comment le reprendre (seule au
     // téléphone, où une ligne suffit à peine).
-    const attente = estOutilCamera(outilRef.current) ? suiteEnPauseRef.current : null;
+    const gardee = estOutilCamera(outilRef.current) ? suiteEnPauseRef.current : null;
+    const attente = gardee?.lieu === lieuSuite() ? gardee : null;
     let surcouche = m ? v : null;
+    if (gardee && readOnlyRef.current) v = { ...v, consigne: t("planche.suite.attente.lecture", { outil: libelleOutil(gardee.id) }) };
+    else if (attente) v = { ...v, consigne: `${t("planche.suite.attente", { outil: libelleOutil(attente.id) })} ${etroitRef.current ? "" : v.consigne}`.trim() };
     if (attente) {
-      v = { ...v, consigne: `${t("planche.suite.attente", { outil: libelleOutil(attente.id) })} ${etroitRef.current ? "" : v.consigne}`.trim() };
       try {
         surcouche = machineParId(attente.id)?.vue(attente.etat, contexte()) ?? null;
       } catch {
@@ -2430,7 +2437,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [dans]);
 
   /** Niveaux d'étage (cas 4) : niveau de travail, auquel les objets créés à la racine sont rattachés. État d'interface. */
-  const niveauTravailRef = useRef<string | null>(null);
   const revisionEscaliersRef = useRef(0);
   const [identitePlancheEscaliers] = useState(creerIdentitePlancheEscaliers);
   const poseEscalierHoteEnCours = useRef(false);
@@ -2699,7 +2705,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         change = true;
       }
       // Un survol ou le simple relâchement d'une touche (Ctrl après Ctrl + Z) n'efface pas le message en cours.
-      if (ev.genre !== "survol" && !(ev.genre === "touche" && ev.etat === "relachee")) setMessage(null);
+      if (ev.genre !== "survol" && !(ev.genre === "touche" && ev.etat === "relachee")) {
+        setMessage(null);
+        setAvisTrace(null);
+      }
       rafraichir();
       // Outil demandé par la machine (Diviser rend la main à Sélection) : appliqué après la transition.
       if (tr.outil !== undefined && tr.outil !== outilRef.current) {
@@ -2786,15 +2795,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const transmettreOutilRef = useRef<(cle: string, nom: EvenementOutilExtension, donnees: Readonly<Record<string, unknown>>) => void>(() => undefined);
   /** Outil d'extension mis en pause par un outil de caméra : son état est gardé pour la reprise. */
   const outilEnPauseRef = useRef<{ readonly cle: string; readonly etat: unknown } | null>(null);
-  /** Planche, contexte ouvert et consultation où un tracé a commencé : il ne se reprend ni ne se termine ailleurs. */
-  const lieuSuite = () => JSON.stringify([indexRef.current.courante, dansRef.current ?? null, consultationRef.current !== null]);
   /**
    * Termine, comme Entrée, le tracé `etat` de l'outil `id` que l'on quitte : ses segments restent, en un pas d'historique.
    * Rend le message à afficher si des points n'ont pas pu être gardés.
    */
   const terminerSuite = (id: string, etat: unknown): string | null => {
     const suite = suiteEnCours(id, etat);
-    if (!suite || readOnly) return null;
+    if (!suite) return null;
+    if (readOnly) return t("planche.suite.abandonnee.lecture", { outil: libelleOutil(id) });
     let tr: Transition<unknown> | undefined;
     try {
       tr = suite.terminable ? machineParId(id)?.traiter(etat, { genre: "touche", touche: "Entree", etat: "enfoncee" }, contexte()) : undefined;
@@ -2816,7 +2824,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    */
   const passerSuite = (id: string): { reprise: unknown; avis: string | null } => {
     const quitte = outilRef.current;
-    const attente = suiteEnPauseRef.current?.lieu === lieuSuite() ? suiteEnPauseRef.current : null;
+    const gardee = suiteEnPauseRef.current;
+    const attente = gardee?.lieu === lieuSuite() ? gardee : null;
     if (estOutilCamera(id)) {
       if (!estOutilCamera(quitte)) suiteEnPauseRef.current = suiteEnCours(quitte, etatMachineRef.current) ? { id: quitte, etat: sansVisee(etatMachineRef.current), lieu: lieuSuite() } : null;
       return { reprise: null, avis: null };
@@ -2824,10 +2833,28 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     suiteEnPauseRef.current = null;
     if (!estOutilCamera(quitte)) return { reprise: null, avis: terminerSuite(quitte, etatMachineRef.current) };
     if (attente?.id === id) return { reprise: attente.etat, avis: null };
+    if (gardee && !attente) return { reprise: null, avis: t("planche.suite.abandonnee", { outil: libelleOutil(gardee.id) }) };
     return { reprise: null, avis: attente ? terminerSuite(attente.id, attente.etat) : null };
   };
   const passerSuiteRef = useRef(passerSuite);
   passerSuiteRef.current = passerSuite;
+  /**
+   * Avant de changer d'étage de travail : le tracé en cours, ou en attente, se pose à l'étage où il a commencé, jamais sur
+   * le suivant. Abandonné, avec un message, s'il manque des points.
+   */
+  const poserTraceAvantEtage = (suivant: string | null) => {
+    if (suivant === niveauTravailRef.current) return;
+    const quitte = outilRef.current;
+    const gardee = estOutilCamera(quitte) ? suiteEnPauseRef.current : { id: quitte, etat: etatMachineRef.current, lieu: lieuSuite() };
+    const suite = gardee && suiteEnCours(gardee.id, gardee.etat);
+    if (!gardee || !suite) return;
+    suiteEnPauseRef.current = null;
+    if (!estOutilCamera(quitte)) etatMachineRef.current = machineParId(quitte)?.initial() ?? null;
+    const outil = libelleOutil(gardee.id);
+    const refus = suite.terminable && gardee.lieu === lieuSuite() ? terminerSuite(gardee.id, gardee.etat) : t("planche.suite.abandonnee", { outil });
+    setTexte(null);
+    setAvisTrace(refus ?? t("planche.suite.posee-etage", { outil }));
+  };
   const demandeOutilRef = useRef<(id: string, options?: { garderPrecedent?: boolean }) => void>(() => undefined);
   const retourOutilRef = useRef<() => void>(() => undefined);
   const choisirOutil = useCallback(
@@ -2836,6 +2863,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Vue éclatée : seuls la sélection et les outils de caméra restent ; tout autre outil lirait la géométrie écartée.
       if ((etagesEclatesRef.current || eclatementRef.current) && id !== "selection" && id !== "zoom-etendu" && !estOutilCamera(id)) return refuserVueEclatee();
       setAttenteNomJalon(false);
+      setAvisTrace(null);
       // Outil d'une extension installée (lot 6) : il n'est pas au catalogue, sa machine fait le lien avec l'extension.
       if (lireCleOutilExtension(id)) {
         if (!outilExtensionDeclareRef.current(id)) return;
@@ -2948,6 +2976,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Retour à l'outil précédent s'il est disponible, sinon Sélection. */
   const retourOutil = useCallback(() => {
     const precedent = precedentRef.current;
+    // Tracé en attente : quitter l'outil de vue y ramène, même après plusieurs outils de vue ; rien ne se pose.
+    const attente = estOutilCamera(outilRef.current) && !readOnly ? suiteEnPauseRef.current : null;
+    if (attente) return choisirOutil(attente.id);
     // Retour à l'outil d'extension mis en pause par un outil de caméra.
     if (precedent !== outilRef.current && lireCleOutilExtension(precedent) && outilExtensionDeclareRef.current(precedent)) return choisirOutil(precedent);
     const o = outilParId(precedent);
@@ -8002,6 +8033,27 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNiveauTravailEtat(null);
     niveauTravailRef.current = null;
   }, [indexPlanches.courante]);
+  // Les points d'un tracé appartiennent à leur Planche, leur groupe et leur étage : en changer l'abandonne, et le dit. (Un étage
+  // choisi pose d'abord le tracé : `poserTraceAvantEtage` ; il ne reste ici que l'étage effacé ou annulé.)
+  const placeTrace = JSON.stringify([indexPlanches.courante, dans ?? null, niveauTravailValide]);
+  const placeTraceRef = useRef(placeTrace);
+  useEffect(() => {
+    // `rafraichir` change aussi avec la lecture seule : seule la place compte.
+    if (placeTraceRef.current === placeTrace) return;
+    placeTraceRef.current = placeTrace;
+    const quitte = outilRef.current;
+    const perdu = suiteEnPauseRef.current?.id ?? (suiteEnCours(quitte, etatMachineRef.current) ? quitte : null);
+    if (!perdu) return;
+    suiteEnPauseRef.current = null;
+    if (!estOutilCamera(quitte)) etatMachineRef.current = machineParId(quitte)?.initial() ?? null;
+    setTexte(null);
+    setAvisTrace(t("planche.suite.abandonnee", { outil: libelleOutil(perdu) }));
+    rafraichir();
+  }, [placeTrace, rafraichir]);
+  // La lecture seule passe et revient (session hors connexion, consultation) : le tracé en attente reste, la consigne le dit.
+  useEffect(() => {
+    if (suiteEnPauseRef.current) rafraichir();
+  }, [readOnly, rafraichir]);
   // Le plan de travail suit l'altitude du niveau de travail, quelle qu'en soit la cause : modification, Annuler, Rétablir.
   const niveauDeTravail = niveaux.find((n) => n.id === niveauTravailValide) ?? null;
   const altitudeSuivieRef = useRef<{ id: string; altitude: number } | null>(null);
@@ -10582,6 +10634,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const choisirEtage = (id: string | null, silencieux = false) => {
     if (id !== null && etagesEclatesRef.current) return refuserVueEclatee();
     const n = id ? niveaux.find((x) => x.id === id) : undefined;
+    poserTraceAvantEtage(n ? n.id : null);
     etageRef.current = n ? n.id : null;
     setEtageChoisiEtat(etageRef.current);
     if (n) {
@@ -10800,6 +10853,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (id === "travailler-niveau") {
+      poserTraceAvantEtage(niveauTravailValide === n.id ? null : n.id);
       if (niveauTravailValide === n.id) {
         setNiveauTravailEtat(null);
         niveauTravailRef.current = null;
@@ -13404,7 +13458,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     : traceGeste.genre === "deplacer"
       ? t("planche.f20.operation-deplacement", { delta: [traceGeste.delta.x, traceGeste.delta.y, traceGeste.delta.z].map((n) => new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 }).format(n)).join(" ; ") })
       : t("planche.f20.operation-decrite");
-  const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
+  const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? ([avisTrace, vue.note ?? message].filter(Boolean).join(" ") || null);
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
   const avisCopiesVu = avisCopies && avisCopies.modele === hist.present.modele && avisCopies.outil === outilId && (!avisCopies.formes || avisCopies.selection === selectionRef.current) ? avisCopies : null;
   const avisCopiesOuvert = avisCopiesVu !== null;

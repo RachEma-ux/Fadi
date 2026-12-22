@@ -289,10 +289,21 @@ for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.key
 check("les deux dalles sont de retour chez chacun", (await posees(hote)) === 2 && (await posees(lea)) === 2, `${await posees(hote)} / ${await posees(lea)}`);
 
 // --- Droit de dessiner retiré, puis session arrêtée -----------------------------------------------------------------------
+await dalle(lea, 2, -5, 2, 2, false);
+await lea.vue.focus();
+await lea.page.keyboard.press("o");
+await lea.page.waitForFunction(() => window.fadiPlanche.outil() === "orbite");
 await commandeSession(hote);
 await hote.page.locator(`[data-planche-session-changer-droit='${optionLea}']`).click();
 await lea.page.waitForFunction(() => document.querySelector("[data-planche-session-bandeau]")?.textContent?.includes("lecture seule"), null, { timeout: 15000 }).catch(() => {});
 check("Léa mise en lecture : sa Planche passe en lecture seule", (await lea.page.locator("[data-planche-session-bandeau]").textContent())?.includes("lecture seule") ?? false);
+const etatLea = async () => ((await lea.page.locator("[data-planche-etat]").textContent()) ?? "").trim();
+check("Léa en lecture : son tracé en attente reste, et la consigne dit pourquoi il attend", (await etatLea()).includes("en attente : la Planche est en lecture."), await etatLea());
+const dallesLea = await dalles(lea);
+await lea.vue.focus();
+await lea.page.keyboard.press("Space");
+await lea.page.waitForTimeout(400);
+check("Léa prend Sélection : le tracé est abandonné, l'écran le dit, rien n'est posé", (await etatLea()).includes("abandonné : la Planche est en lecture.") && (await dalles(lea)) === dallesLea, await etatLea());
 await hote.page.screenshot({ path: `${OUT}/a-plusieurs-6b-panneau.png` });
 await hote.page.locator("[data-planche-session-arreter]").click();
 // Attendre l'état observable des deux côtés : l'hôte retire son bandeau à la réponse de l'arrêt, Léa à la diffusion.
