@@ -3,6 +3,9 @@
  * source (D-163). En anglais, la traduction de l'affichage les convertit ; un nombre déjà écrit à l'anglaise y serait relu
  * comme français (« 1,234 » deviendrait « 1.234 »). `LOCALE` reste réservé aux dates.
  *
+ * Un nombre écrit dans un fichier produit (CSV, HTML, Markdown) suit la langue du fichier : sa ligne porte la marque
+ * `nombres-fichier`.
+ *
  * Second lot (Planche et Studio) : tout nombre affiché passe en `NOMBRES`. Le contrôle repère aussi `undefined`, l'appel
  * sans argument, une variable, « en » et `LOCALE` transmis à une fonction. EXCEPTIONS : appels admis, chacun avec son
  * motif (relevé docs/workstreams/geodata/I18N-NOMBRES.md). La liste ne peut que rétrécir.
@@ -31,8 +34,6 @@ const EXCEPTIONS: Readonly<Record<string, { n: number; motif: string }>> = {
   "modules/studio/exemple/RapportExempleP118.tsx": { n: 2, motif: AILLEURS },
   "modules/studio/planche2d/architecture/PanneauArchitecture.tsx": { n: 3, motif: AILLEURS },
   "modules/sandbox/planche/panneau-debit.tsx": { n: 4, motif: PILE },
-  "modules/sandbox/planche/panneau-nomenclatures.tsx": { n: 2, motif: PILE },
-  "routes/addons/AdministrationBibliothequeMatieres.tsx": { n: 1, motif: PILE },
   "modules/sandbox/consultation/VueConsultation.tsx": { n: 1, motif: `${PARAMETRE} (par défaut NOMBRES)` },
   "modules/studio/dossier/dossier-ui.ts": { n: 1, motif: PARAMETRE },
   "modules/studio/exigences/exigences-ui.ts": { n: 1, motif: PARAMETRE },
@@ -84,6 +85,8 @@ function estDate(ligne: string, avant: string): boolean {
 
 /** Premier argument admis : le paramètre régional des nombres, ou le français écrit en clair. */
 const ADMIS = /^\s*(NOMBRES|"fr-FR"|"fr-CH"|"fr"|'fr-FR'|'fr-CH'|'fr')\s*[,)]/;
+/** Contenu d'un fichier produit (CSV, HTML, Markdown), jamais relu par la traduction de l'affichage : admis, marqué. */
+const MARQUE_FICHIER = "nombres-fichier";
 /** API des dates, des tris et du texte : `LOCALE` y est juste. */
 const API_LOCALE = new Set(["toLocaleDateString", "toLocaleTimeString", "DateTimeFormat", "localeCompare", "Collator", "RelativeTimeFormat", "PluralRules", "ListFormat", "DisplayNames", "Segmenter", "toLocaleLowerCase", "toLocaleUpperCase", "toLocaleString", "NumberFormat"]);
 
@@ -96,6 +99,7 @@ const API_LOCALE = new Set(["toLocaleDateString", "toLocaleTimeString", "DateTim
 export function appelsNombresLangue(texte: string): number {
   let n = 0;
   for (const ligne of texte.split("\n")) {
+    if (ligne.includes(MARQUE_FICHIER)) continue;
     for (const m of ligne.matchAll(/\.toLocaleString\(|NumberFormat\(/g)) {
       const apres = ligne.slice(m.index + m[0].length);
       if (ADMIS.test(apres)) continue;
@@ -123,6 +127,8 @@ describe("nombres d'interface en français (NOMBRES), dates seules en LOCALE", (
     expect(appelsNombresLangue("const a = metres(v, NOMBRES);")).toBe(0);
     expect(appelsNombresLangue("const d = x.toLocaleDateString(LOCALE); a.localeCompare(b, LOCALE);")).toBe(0);
     expect(appelsNombresLangue("const a = n.toLocaleString(\"fr-CH\");")).toBe(0);
+    expect(appelsNombresLangue(`const f = new Intl.NumberFormat(L === "fr" ? "fr-CH" : "en-GB", {});`)).toBe(1);
+    expect(appelsNombresLangue(`const c = new Intl.NumberFormat(L === "fr" ? "fr-CH" : "en-GB", {}); // nombres-fichier : CSV`)).toBe(0);
   });
   it("chaque exception porte son motif", () => {
     for (const e of Object.values(EXCEPTIONS)) expect(e.motif.length).toBeGreaterThan(3);
