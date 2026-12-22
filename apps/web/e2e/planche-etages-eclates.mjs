@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const out = process.env.OUT ?? "atelier-captures/planche-etages-eclates";
@@ -60,7 +61,7 @@ const libre = (l) => l.evaluate((e) => {
 });
 
 async function ouvrir(largeur, tactile) {
-  const c = await browser.newContext({ locale: "fr-CH", viewport: { width: largeur, height: tactile ? 844 : 900 }, hasTouch: tactile, isMobile: tactile, acceptDownloads: true });
+  const c = await sectionsOuvertes(browser.newContext({ locale: "fr-CH", viewport: { width: largeur, height: tactile ? 844 : 900 }, hasTouch: tactile, isMobile: tactile, acceptDownloads: true }));
   const page = await c.newPage();
   page.setDefaultTimeout(30000);
   const erreurs = [];
