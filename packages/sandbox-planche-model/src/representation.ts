@@ -5,7 +5,7 @@
  * objets non solides et les faces libres sont triangulés face par face, sans volume (« non évalué »).
  */
 import { appliquer, composer, contexte, estSolide, matriceMonde, positionsFace, transformerNormale, type Arete, type Contexte, type Face, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
-import { maillageDuSolide, motifNonSolide, translaterMaillage, triangulerFace, volumeDuMaillage } from "./maillage.js";
+import { maillageDuSolideControle, motifNonSolide, translaterMaillage, triangulerFaceControlee, volumeDuMaillage } from "./maillage.js";
 import { normalize, v3, type Vec3 } from "./vecteur.js";
 
 export interface MaillagePlanche {
@@ -20,15 +20,18 @@ export interface MaillagePlanche {
   readonly positions: readonly number[];
   /** Indices de sommets, 3 par triangle. */
   readonly triangles: readonly number[];
+  /** Faces sans triangulation exacte (contour croisé ou dégénéré) : triangles d'affichage seulement, volume non évalué. */
+  readonly facesNonTriangulees?: number;
 }
 
-function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, positions: number[], triangles: number[], profondeur = 0, facesParTriangle?: Id[]): void {
-  if (profondeur > 32) return;
+function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, positions: number[], triangles: number[], profondeur = 0, facesParTriangle?: Id[]): number {
+  if (profondeur > 32) return 0;
+  let inexactes = 0;
   // Occurrences imbriquées (un groupe qui contient un composant…) : descendues avec leur transformation composée.
   for (const o of Object.values(c.occurrences)) {
     if (o.masquee) continue;
     const d = m.definitions[o.definition];
-    if (d) triangulerContexte(m, d.contenu, M ? composer(M, o.transformation) : o.transformation, positions, triangles, profondeur + 1, facesParTriangle);
+    if (d) inexactes += triangulerContexte(m, d.contenu, M ? composer(M, o.transformation) : o.transformation, positions, triangles, profondeur + 1, facesParTriangle);
   }
   for (const f of Object.values(c.faces)) {
     if (f.masquee) continue;
@@ -40,12 +43,14 @@ function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, position
     const tous = [...exterieur, ...trous.flat()];
     const base = positions.length / 3;
     for (const q of tous) positions.push(q.x, q.y, q.z);
-    const tri = triangulerFace(exterieur, trous, n);
+    const { triangles: tri, exacte } = triangulerFaceControlee(exterieur, trous, n);
+    if (!exacte) inexactes++;
     for (let i = 0; i < tri.length; i += 3) {
       triangles.push(base + (tri[i] as number), base + (tri[i + 1] as number), base + (tri[i + 2] as number));
       facesParTriangle?.push(f.id);
     }
   }
+  return inexactes;
 }
 
 /** Maillages des objets de la racine (masqués exclus) puis de la géométrie libre, dans un ordre stable (identifiants). */
@@ -58,24 +63,25 @@ export function maillagesPlanche(m: Modele): MaillagePlanche[] {
     const def = m.definitions[o.definition];
     if (!def) continue;
     const nom = o.nom ?? def.nom;
-    const solide = !motifNonSolide(m, o.id) && estSolide(m, o.id);
-    if (solide) {
-      const mesh = maillageDuSolide(m, o.id);
-      sortie.push({ id: o.id, nom, genre: def.genre, solide: true, volume: volumeDuMaillage(mesh), positions: mesh.positions, triangles: mesh.triangles });
+    if (!motifNonSolide(m, o.id) && estSolide(m, o.id)) {
+      const { maillage: mesh, facesNonTriangulees } = maillageDuSolideControle(m, o.id);
+      const n = facesNonTriangulees.length;
+      sortie.push({ id: o.id, nom, genre: def.genre, solide: n === 0, volume: n ? null : volumeDuMaillage(mesh), positions: mesh.positions, triangles: mesh.triangles, ...(n ? { facesNonTriangulees: n } : {}) });
     } else {
       const positions: number[] = [];
       const triangles: number[] = [];
-      triangulerContexte(m, contexte(m, o.id), matriceMonde(m, o.id), positions, triangles);
-      if (triangles.length) sortie.push({ id: o.id, nom, genre: def.genre, solide: false, volume: null, positions, triangles });
+      const inexactes = triangulerContexte(m, contexte(m, o.id), matriceMonde(m, o.id), positions, triangles);
+      if (triangles.length) sortie.push({ id: o.id, nom, genre: def.genre, solide: false, volume: null, positions, triangles, ...(inexactes ? { facesNonTriangulees: inexactes } : {}) });
     }
   }
   const positions: number[] = [];
   const triangles: number[] = [];
+  let inexactes = 0;
   for (const f of Object.values(m.racine.faces)) if (!f.masquee) {
-    triangulerContexte(m, { ...m.racine, occurrences: {} }, null, positions, triangles);
+    inexactes = triangulerContexte(m, { ...m.racine, occurrences: {} }, null, positions, triangles);
     break;
   }
-  if (triangles.length) sortie.push({ id: "racine", nom: "Géométrie libre", genre: "racine", solide: false, volume: null, positions, triangles });
+  if (triangles.length) sortie.push({ id: "racine", nom: "Géométrie libre", genre: "racine", solide: false, volume: null, positions, triangles, ...(inexactes ? { facesNonTriangulees: inexactes } : {}) });
   return sortie;
 }
 
@@ -165,21 +171,23 @@ export function donneesPourImpression(m: Modele, cibles: "tout" | readonly Cible
       const id = chemin.at(-1) ?? "racine";
       const solide = chemin.length > 0 && retenues.length === Object.keys(c.faces).length && !motifNonSolide(m, id) && estSolide(m, id);
       if (solide) {
-        const mesh = maillageDuSolide(m, id, M);
-        // maillageDuSolide numérote selon Object.values(c.faces), pas selon les IDs ni leur tri.
+        const { maillage: mesh, facesNonTriangulees } = maillageDuSolideControle(m, id, M);
+        const n = facesNonTriangulees.length;
+        // maillageDuSolideControle numérote selon Object.values(c.faces), pas selon les IDs ni leur tri.
         const nomsFaces = Object.values(c.faces).map((f) => f.id);
         const facesParTriangle = (mesh.facesParTriangle ?? []).map((index) => nomsFaces[index]!);
         const calcule = volumePourImpression(mesh);
-        const volume = Number.isFinite(calcule) ? calcule : null;
+        const volume = !n && Number.isFinite(calcule) ? calcule : null;
         maillage = {
           id, chemin, nom, genre, solide: volume !== null && volume > 0, volume,
           ...(volume === 0 ? { volumeNul: true as const } : {}),
           positions: mesh.positions, triangles: mesh.triangles, facesParTriangle,
+          ...(n ? { facesNonTriangulees: n } : {}),
         };
       } else {
         const positions: number[] = [], triangles: number[] = [], facesParTriangle: Id[] = [];
-        triangulerContexte(m, { ...c, occurrences: {}, faces: Object.fromEntries(retenues.map((f) => [f.id, f])) }, M, positions, triangles, 0, facesParTriangle);
-        if (triangles.length) maillage = { id, chemin, nom, genre, solide: false, volume: null, positions, triangles, facesParTriangle };
+        const inexactes = triangulerContexte(m, { ...c, occurrences: {}, faces: Object.fromEntries(retenues.map((f) => [f.id, f])) }, M, positions, triangles, 0, facesParTriangle);
+        if (triangles.length) maillage = { id, chemin, nom, genre, solide: false, volume: null, positions, triangles, facesParTriangle, ...(inexactes ? { facesNonTriangulees: inexactes } : {}) };
       }
     }
     if (maillage) resultat.push(maillage);
