@@ -166,9 +166,10 @@ try {
   await rectangle(0.6, 0.6);
   const bandeau = page.locator("[data-planche-serveur-refus]");
   await bandeau.waitFor();
+  check("bandeau fermé : une ligne dit que le dessin n'est pas sur le serveur", (await bandeau.locator(".planche-serveur-resume > span").textContent()) === "Non enregistré sur le serveur : dessin refusé");
+  await bandeau.locator("[data-planche-serveur-details]").click();
   const tb = ((await bandeau.textContent()) ?? "").replace(/\s+/g, " ");
   check("bandeau : l'opération et le motif sont nommés", (await bandeau.getAttribute("role")) === "alert" && tb.includes("Le serveur a refusé ce dessin : l'opération « Escalier droit » vient d'une extension qui n'est pas installée pour votre compte. Il reste enregistré dans ce navigateur ; annulez cette opération ou exportez le dessin."), tb);
-  await bandeau.locator("[data-planche-serveur-details]").click();
   const detail = (await bandeau.locator("[data-planche-serveur-detail]").textContent()) ?? "";
   check("Détails : extension, opération, règle de relecture", detail.includes("Extension « escaliers », opération « Escalier droit ».") && detail.includes("Rien n'a été écrit sur le serveur."), detail);
   await page.screenshot({ path: `${OUT}/4-refus.png` });
@@ -205,6 +206,24 @@ try {
   await choixLourd.setFiles({ name: "lourd.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...leger, nom: "Relevé lourd", empreinte: sha(texteLourd), modele: texteLourd }), "utf8") });
   const bandeauTaille = page.locator("[data-planche-serveur-refus='taille']");
   await bandeauTaille.waitFor();
+  const resume = (await bandeauTaille.locator(".planche-serveur-resume > span").textContent()) ?? "";
+  check("bandeau fermé : le poids et la limite se lisent sans l'ouvrir", /^Non enregistré sur le serveur : 9(,\d+)? Mo sur 8$/.test(resume), resume);
+  // Une bande dans la mise en page : elle ne recouvre ni un panneau, ni un bouton, au bureau comme au téléphone.
+  const taillePage = page.viewportSize();
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(500);
+    const place = await bandeauTaille.evaluate((e) => {
+      const r = e.getBoundingClientRect(), ligne = e.querySelector(".planche-serveur-resume > span");
+      const croise = (b) => b.width > 0 && b.height > 0 && b.left < r.right - 1 && b.right > r.left + 1 && b.top < r.bottom - 1 && b.bottom > r.top + 1;
+      const recouverts = [...document.querySelectorAll(".planche-panneau, .planche-outils, .planche-colonne, .planche-bas, .planche-saisie, .planche-bouton-agents")].filter((x) => croise(x.getBoundingClientRect())).map((x) => x.className);
+      return { recouverts, hauteur: Math.round(r.height), entier: ligne.scrollWidth <= ligne.clientWidth, dessus: e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) };
+    });
+    check(`bandeau fermé à ${width} px : une ligne entière, qui ne recouvre ni panneau ni barre`, place.recouverts.length === 0 && place.hauteur <= 56 && place.entier && place.dessus, JSON.stringify(place));
+    await page.screenshot({ path: `${OUT}/8-trop-lourd-${width}.png` });
+  }
+  await page.setViewportSize(taillePage);
+  await bandeauTaille.locator("[data-planche-serveur-details]").click();
   const tt = ((await bandeauTaille.textContent()) ?? "").replace(/\s+/g, " ");
   check("dessin de plus de 8 Mo : sa taille, la limite, où il reste et comment le garder", /Ce dessin pèse 9(,\d+)? Mo et le serveur en accepte 8 : il n'y est pas enregistré\. Rien n'est perdu : il reste ouvert dans cet onglet et enregistré dans ce navigateur\. Gardez-en une copie avec « Exporter la Planche \(\.planche\) » ; en navigation privée, c'est la seule qui reste\./.test(tt), tt);
   await page.screenshot({ path: `${OUT}/8-trop-lourd.png` });

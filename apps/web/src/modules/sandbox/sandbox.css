@@ -308,15 +308,62 @@
   }
 }
 /* Lot 7 (maquettes validées le 29.11.2026) : refus du serveur avec « Détails », dialogue de conflit à trois choix. */
+/* Avis durables : une bande de la mise en page, qui ne recouvre rien, même dépliée. Ordinateur : entre le bandeau et la vue
+   (ligne « avis », de hauteur nulle sans avis). Téléphone : en tête du pied, au-dessus duquel panneaux et colonnes
+   s'arrêtent déjà (`--pied-h`, `--volet-h`). */
+.sandbox-planche .planche-avis {
+  min-width: 0;
+}
+.sandbox-planche .planche-avis > .planche-sauvegarde-erreur {
+  position: static;
+  transform: none;
+  max-width: none;
+  padding: 0.2rem 0.6rem;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
 .sandbox-planche .planche-serveur-refus {
   flex-direction: column;
   align-items: stretch;
 }
 .sandbox-planche .planche-serveur-refus p {
+  margin: 0;
+}
+.sandbox-planche .planche-serveur-refus .planche-serveur-resume {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  margin: 0;
+}
+.sandbox-planche .planche-serveur-resume > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-avis .planche-serveur-resume button {
+  flex: none;
+}
+.sandbox-planche .planche-serveur-explication {
+  display: grid;
+  gap: 0.4rem;
+  max-height: min(45vh, 20rem);
+  max-width: 60rem;
+  margin-inline: auto;
+  padding-block-end: 0.3rem;
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-pied > .planche-avis {
+    flex: none;
+  }
+  .sandbox-planche .planche-avis > .planche-sauvegarde-erreur {
+    border-width: 1px 0 0;
+  }
+  .sandbox-planche .planche-avis .planche-serveur-resume button {
+    min-height: 44px;
+  }
 }
 .sandbox-planche .planche-serveur-doux {
   color: var(--atelier-doux);
@@ -3775,6 +3822,11 @@
     justify-self: end;
     margin: 0 calc(var(--colonne-l) + 1rem) 0 0.5rem;
   }
+  .sandbox-planche .planche > .planche-avis {
+    grid-area: avis;
+    position: relative;
+    z-index: 39;
+  }
   .sandbox-planche .planche-pied > .planche-bas,
   .sandbox-planche .planche-pied > .planche-saisie {
     order: 1;
@@ -3978,8 +4030,8 @@
 @media (min-width: 761px) {
   .sandbox-planche .planche {
     --bandeau-h: 48px;
-    grid-template-rows: var(--bandeau-h) minmax(0, 1fr);
-    grid-template-areas: "bandeau" "vue";
+    grid-template-rows: var(--bandeau-h) auto minmax(0, 1fr);
+    grid-template-areas: "bandeau" "avis" "vue";
   }
   .sandbox-planche .planche > .planche-bandeau {
     grid-area: bandeau;
