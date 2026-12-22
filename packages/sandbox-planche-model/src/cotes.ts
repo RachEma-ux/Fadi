@@ -197,11 +197,10 @@ export function formaterLongueurCote(v: number, format: FormatCote, precision: n
   return { texte: arrondie ? `≈ ${texte}` : texte, plein: valeurPleine(v, sep), arrondie, affichee };
 }
 
-/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData), sinon celui du point de base quand la
- * cote lit le ±0,00 du projet ; aucun = « système non évalué », jamais supposé. */
-function systemeCote(m: Modele, c: Cote): string {
-  if (c.genre !== "niveau") return "";
-  return c.systeme?.trim() || (c.altitudeZero === undefined ? reglagesDe(m).pointDeBase?.systemeVertical?.trim() : "") || "(système non évalué)";
+/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData). Une cote posée à la main lit l'altitude
+ * de l'Emplacement, qui n'a pas de système : « système non évalué », jamais celui d'une autre valeur. */
+function systemeCote(c: Cote): string {
+  return (c.genre === "niveau" && c.systeme?.trim()) || "(système non évalué)";
 }
 
 /** Texte d'une cote (texte forcé prioritaire) et valeur pleine. */
@@ -226,7 +225,7 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
     const f = formaterLongueurCote(Math.abs(v), st.format, precision, sep);
     const signe = Math.abs(f.affichee) < 1e-12 ? "±" : v > 0 ? "+" : "−";
     const sans = f.texte.replace(/^≈ /, "");
-    const sys = c.reference === "ngf" ? ` ${systemeCote(m, c)}` : "";
+    const sys = c.reference === "ngf" ? ` ${systemeCote(c)}` : "";
     base = { ...f, texte: `${f.arrondie ? "≈ " : ""}${signe}${sans}${sys}`, plein: `${v < 0 ? "−" : ""}${f.plein}${sys}` };
   } else if (c.genre === "diametre") {
     const f = formaterLongueurCote(v, st.format, precision, sep);

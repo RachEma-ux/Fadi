@@ -93,6 +93,12 @@ const commandeSession = async (q) => {
 // --- Une dalle dessinée par l'hôte, puis la session ---------------------------------------------------------------------
 await dalle(hote, 0, 0, 6, 4);
 await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1);
+// ±0,00 déclaré avant la session : il y sera en lecture seule (il n'est pas transmis aux participants).
+const referenceZero = (q) => q.page.locator("[data-planche-niveaux-reference]");
+await hote.page.locator("[data-planche-panneau-icone='niveaux']").click();
+await referenceZero(hote).fill("42,84");
+await referenceZero(hote).press("Enter");
+await hote.page.locator("[data-planche-brouillon][data-sauvegarde='enregistre']").waitFor({ state: "attached" });
 await commandeSession(hote);
 check("commande Maj+B, M : panneau « Session de dessin »", (await hote.page.evaluate(() => window.fadiPlanche.panneau())) === "session-dessin");
 await hote.page.locator("[data-planche-session='hors-session']").waitFor();
@@ -115,6 +121,15 @@ await lea.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().ann
 check("Léa rejoint : le dessin de la session s'ouvre chez elle", (await dalles(lea)) === 1);
 await hote.page.waitForFunction(() => document.querySelector("[data-planche-session-bandeau]")?.getAttribute("data-planche-session-presents") === "2");
 check("présence : deux participants connectés chez l'hôte", true);
+for (const [q, nom] of [[hote, "hote"], [lea, "invitee"]]) {
+  await q.page.locator("[data-planche-panneau-icone='niveaux']").click();
+  await referenceZero(q).waitFor();
+  const aide = await q.page.locator(".planche-niveaux-reference-aide").innerText();
+  check(`session : ±0,00 en lecture seule avec son motif (${nom})`, (await referenceZero(q).isDisabled()) && aide.includes("Quittez la session partagée pour modifier le ±0,00.") && (await referenceZero(q).inputValue()) === (q === hote ? "42,84" : ""), `${await referenceZero(q).inputValue()} · ${aide}`);
+  await q.page.locator("[data-planche-panneau='niveaux']").screenshot({ path: `${OUT}/zero-session-${nom}.png` });
+}
+await commandeSession(hote);
+await lea.page.locator("[data-planche-panneau-icone='niveaux']").click();
 await lea.page.keyboard.press("Escape");
 
 // --- Curseur nommé, saisie de Mesures et tracé en cours de Léa, chez l'hôte -------------------------------------------

@@ -200,7 +200,7 @@ await page.screenshot({ path: `${OUT}/02-export.png` });
 await page.locator("[data-planche-menu-ouvrir]").click();
 await page.locator('[data-planche-menu-item="extensions"]').click();
 await page.locator('[data-planche-extensions] [data-planche-extension-interrupteur="emplacement"]').click();
-await page.waitForTimeout(600);
+await page.locator("[data-planche-panneau-icone='emplacement']").waitFor({ state: "attached" });
 await page.keyboard.press("Escape");
 await page.keyboard.press("Escape");
 await page.locator("[data-planche-panneau-icone='emplacement']").click();
@@ -226,7 +226,7 @@ const datumAnnule = await exporterDatum();
 check("saisie du système annulée : l'IFC reste géoréférencé en LN02, sans désaccord", datumAnnule === "LN02|false", datumAnnule);
 await page.locator("[data-planche-retablir]").click();
 await verticalDuPoint("EGM2008");
-await page.waitForTimeout(1500); // enregistrement différé du brouillon, avant le rechargement
+await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
 await page.reload({ waitUntil: "load" });
 await page.waitForFunction(() => Object.keys(window.fadiPlanche?.modele().racine.occurrences ?? {}).length === 2);
 const datumRetabli = await exporterDatum();

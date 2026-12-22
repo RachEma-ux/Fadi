@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { modeleVide, modifierAnnotations, REGLAGES_DEFAUT, type Modele } from "@parcours/sandbox-planche-model";
+import { modeleVide, modifierAnnotations, qualiteChoisie, REGLAGES_DEFAUT, type Modele } from "@parcours/sandbox-planche-model";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, retablir, type EtatZero } from "./historique";
-import { EtiquetteVise } from "./panneaux-l5";
+import { EtiquetteVise, SectionZeroProjet } from "./panneaux-l5";
 
 const zero = (altitudeRef: number | null, systemeVertical = "", statut: "declaree" | "estimee" | null = null): EtatZero =>
   ({ altitudeRef, altitudeQualite: systemeVertical || statut ? { systemeVertical, statut } : null });
@@ -41,4 +41,18 @@ it("altitude sans système déclaré : « non évalué », jamais « NGF »", ()
   expect(html).toContain("45,84 (système non évalué)");
   expect(html).not.toContain("NGF");
   expect(renderToStaticMarkup(<EtiquetteVise z={3} reference={42.84} systemeVertical="EGM2008" />)).toContain("45,84 EGM2008");
+});
+
+it("en désaccord, choisir un statut ne tranche pas ; saisir un système, si", () => {
+  const desaccord = { zero: "EGM2008", point: "NGM" };
+  expect(qualiteChoisie({ systemeVertical: "", statut: "estimee" }, desaccord)).toEqual({ qualite: { systemeVertical: "EGM2008", statut: "estimee" }, aligner: false });
+  expect(qualiteChoisie({ systemeVertical: "NGM", statut: null }, desaccord)).toEqual({ qualite: { systemeVertical: "NGM", statut: null }, aligner: true });
+  expect(qualiteChoisie({ systemeVertical: "", statut: null }, null)).toEqual({ qualite: { systemeVertical: "", statut: null }, aligner: true });
+});
+
+it("session partagée : le ±0,00 est en lecture seule, avec son motif", () => {
+  const rendu = (session: boolean) => renderToStaticMarkup(<SectionZeroProjet session={session} lecture={session} reference={42.84} qualite={null} erreur={false} onReference={() => {}} onQualite={() => {}} />);
+  expect(rendu(true)).toContain("Quittez la session partagée pour modifier le ±0,00.");
+  expect(rendu(true).match(/ disabled=""/g)).toHaveLength(3);
+  expect(rendu(false)).not.toContain("session partagée");
 });
