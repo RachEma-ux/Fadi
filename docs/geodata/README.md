@@ -97,6 +97,12 @@ publiées sont servies. Publication et retour arrière : `sudo fadi-preprod terr
 `sudo fadi-preprod terrain worker --continu 30` (traitements et exports en boucle, conteneur détaché unique arrêté par
 `sudo fadi-preprod terrain worker --arreter`, TER-D20). Drapeau : `GEODATA_TERRAIN_ENABLED=false` ferme les services.
 
+Le travailleur valide `GEODATA_TERRAIN_EXPORT_DUREE_HEURES` au démarrage de `--exports` ou `--continu`. En préproduction,
+`PREPROD_GEODATA_TERRAIN_EXPORT_DUREE_HEURES` est transmis au seul `terrain-worker`. Le défaut est de 24 h si la variable
+est absente. Une valeur renseignée doit être un entier décimal positif dans la borne `integer` de PostgreSQL. Une valeur
+vide ou invalide arrête le démarrage. La durée commence à la publication du fichier et l’échéance `expireLe` est conservée
+en base. Un export déjà prêt garde son échéance.
+
 Fond mondial à la demande (TER-09, `docs/workstreams/geodata/terrain/TER-09.md`) : fiches **distantes**
 `gedtm30-v1-2-mondial` (MNT) et `copernicus-glo30-mondial` (MNS, dalles 1° × 1°), lues par plages HTTP dans l'emprise
 affichée seulement, par le seul service `terrain-distant` (réseaux `front` + `internal`, aucune base, cache

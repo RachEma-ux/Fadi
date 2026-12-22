@@ -106,8 +106,21 @@ export const TENTATIVES_EXPORT_MAX = 3;
 /** Bail d'une prise (comme les acquisitions, C43) ; renouvelé au tiers tant que l'instance travaille. */
 export const BAIL_EXPORT_MS = 30 * 60 * 1000;
 
+const DUREE_EXPORT_DEFAUT_HEURES = 24;
+
+/** Durée de disponibilité à compter de la publication du fichier. */
+export function lireDureeExportsTerrainHeures(valeur: string | undefined): number {
+  if (valeur === undefined) return DUREE_EXPORT_DEFAUT_HEURES;
+  const heures = Number(valeur);
+  if (!/^\d+$/.test(valeur) || heures < 1 || heures > 2_147_483_647) {
+    throw new Error("GEODATA_TERRAIN_EXPORT_DUREE_HEURES invalide : entier décimal de 1 à 2147483647 attendu.");
+  }
+  return heures;
+}
+
 export interface OptionsExport {
   readonly bailMs?: number;
+  readonly dureeHeures?: number;
   /** Connexion distincte qui renouvelle le bail pendant le travail ; absente : bail non renouvelé (tests). */
   readonly renouvellement?: Pick<Pool, "query">;
 }
@@ -171,6 +184,7 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
  */
 export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain, o: OptionsExport = {}): Promise<boolean> {
   const bailMs = o.bailMs ?? BAIL_EXPORT_MS;
+  const dureeHeures = o.dureeHeures ?? DUREE_EXPORT_DEFAUT_HEURES;
   const jeton = randomUUID();
   const prise = await enTransaction(c, async () => {
     const [t] = (await c.query<ExportPris>(SQL_PRENDRE_EXPORT)).rows;
@@ -203,8 +217,8 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain, 
     await mkdir(stockage.chemin(dossier), { recursive: true });
     const nom = await fabriquer(c, stockage, t, dossier);
     const f = await empreinteFichier(stockage.chemin(`${dossier}/${nom}`));
-    const maj = await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $3, nom_fichier = $4, taille = $5, empreinte = $6, pret_le = now(), expire_le = now() + interval '24 hours', bail_expire_le = NULL, bail_jeton = NULL WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
-      [t.id, jeton, `${dossier}/${nom}`, nom, f.taille, f.empreinte]);
+    const maj = await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $3, nom_fichier = $4, taille = $5, empreinte = $6, pret_le = now(), expire_le = now() + make_interval(hours => $7::integer), bail_expire_le = NULL, bail_jeton = NULL WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
+      [t.id, jeton, `${dossier}/${nom}`, nom, f.taille, f.empreinte, dureeHeures]);
     // Bail repris par une autre instance (celle-ci jugée arrêtée) : elle seule écrit l'issue ; ces octets-là partent.
     if (!maj.rowCount) await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
   } catch (e) {

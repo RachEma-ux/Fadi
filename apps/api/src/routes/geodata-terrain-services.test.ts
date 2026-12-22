@@ -9,7 +9,7 @@ import request from "supertest";
 import { createHash } from "node:crypto";
 import { placerContexte, type DemandePlacement } from "../lib/geodata/contexte-3d.js";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
@@ -21,7 +21,7 @@ import { empreinteFichier, StockageTerrain } from "../lib/geodata/terrain/stocka
 import { importerTerrain } from "../lib/geodata/terrain/import.js";
 import { deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.js";
 import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services.js";
-import { reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { BAIL_EXPORT_MS, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { ecrireFixture, ficheSynthetique, type OptionsFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
 import { newId } from "../lib/ids.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -405,6 +405,112 @@ describe("services numériques du terrain (TER-04)", () => {
     } finally {
       process.env["GEODATA_TERRAIN_DIR"] = racine;
     }
+  });
+
+  it("exports (B6d) : au redémarrage, conserve le prêt et le bail actif, reprend le bail échu et nettoie l’orphelin", async () => {
+    const demandeur = await compte("reprise-terrain@example.test");
+    const tiers = await compte("tiers-reprise-terrain@example.test");
+    const versionId = await jeu("test-export-redemarrage", A);
+    const sw = await lonLat(2662503, 1210488), ne = await lonLat(2662517, 1210497);
+    const demander = async (): Promise<string> => {
+      const r = await demandeur.post(`${API}/exports`).send({ versionId, format: "courbes-geojson", emprise: [...sw, ...ne], equidistance: 20 });
+      expect(r.status).toBe(202);
+      return r.body.id as string;
+    };
+    const lire = async (id: string) => (await pool.query<{
+      ligne: string; etat: string; cle: string | null; taille: number | null; empreinte: string | null;
+      echeance: string; duree_secondes: number | null; tentatives: number; bail_jeton: string | null; bail_expire_le: string | null;
+    }>(`SELECT to_jsonb(e)::text AS ligne, etat, cle_stockage AS cle, taille::float8 AS taille, empreinte, expire_le::text AS echeance,
+               extract(epoch FROM expire_le - pret_le)::float8 AS duree_secondes, tentatives, bail_jeton, bail_expire_le::text
+          FROM geodata_terrain_exports e WHERE id = $1`, [id])).rows[0];
+
+    const pret = await demander();
+    const avantArret = await pool.connect();
+    let pidAvant: number;
+    try {
+      pidAvant = (await avantArret.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
+      expect(await traiterUnExport(avantArret, stockage)).toBe(true);
+    } finally {
+      // La garde DB-3 détruit la connexion en la rendant. L'argument explicite aussi l'arrêt pour pg.
+      avantArret.release(true);
+    }
+
+    const pretAvant = await lire(pret);
+    expect(pretAvant).toMatchObject({ etat: "pret", tentatives: 1, bail_jeton: null, bail_expire_le: null, duree_secondes: 24 * 3600 });
+    const clePrete = pretAvant!.cle!;
+    expect(clePrete.startsWith(`exports/${pret}/1/`)).toBe(true);
+    const integritePrete = await empreinteFichier(stockage.chemin(clePrete));
+    expect(integritePrete).toEqual({ taille: pretAvant!.taille, empreinte: pretAvant!.empreinte });
+    const octetsPrets = readFileSync(stockage.chemin(clePrete));
+
+    const actif = await demander(), echu = await demander();
+    const bailSecondes = BAIL_EXPORT_MS / 1000;
+    for (const [id, secondes] of [[actif, bailSecondes], [echu, -bailSecondes]] as const) {
+      expect((await pool.query(`UPDATE geodata_terrain_exports SET tentatives = 1, bail_jeton = $2,
+        bail_expire_le = now() + make_interval(secs => $3::float8) WHERE id = $1`, [id, `prise:${id}`, secondes])).rowCount).toBe(1);
+    }
+    const actifAvant = await lire(actif);
+    expect(actifAvant).toMatchObject({ etat: "en_attente", tentatives: 1, bail_jeton: `prise:${actif}` });
+    expect(await lire(echu)).toMatchObject({ etat: "en_attente", tentatives: 1, bail_jeton: `prise:${echu}` });
+    const orphelin = newId("gdte");
+    const partiel = (id: string) => `exports/${id}/1/partiel.geojson`;
+    for (const id of [actif, echu, orphelin]) {
+      const fichier = stockage.chemin(partiel(id));
+      mkdirSync(dirname(fichier), { recursive: true });
+      writeFileSync(fichier, "{");
+    }
+    expect(await lire(orphelin)).toBeUndefined();
+
+    const restaure = new StockageTerrain(join(racine, "volume-redemarre"));
+    await restaure.preparer();
+    cpSync(join(racine, "exports"), join(restaure.racine, "exports"), { recursive: true });
+    expect((await restaure.repertoiresExports()).sort()).toEqual([pret, actif, echu, orphelin].sort());
+    const fichierActif = restaure.chemin(partiel(actif));
+    const octetsActifs = readFileSync(fichierActif);
+
+    const reprise = await pool.connect();
+    try {
+      expect((await reprise.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid).not.toBe(pidAvant);
+      expect(await reconcilierExports(reprise, restaure)).toBe(2);
+      expect((await restaure.repertoiresExports()).sort()).toEqual([pret, actif].sort());
+      expect(await lire(echu)).toMatchObject({ etat: "en_attente", tentatives: 1, cle: null, bail_jeton: null, bail_expire_le: null });
+      expect(await lire(orphelin)).toBeUndefined();
+      expect(await reconcilierExports(reprise, restaure)).toBe(0);
+
+      expect(await traiterUnExport(reprise, restaure, { dureeHeures: 6 })).toBe(true);
+      expect(await traiterUnExport(reprise, restaure, { dureeHeures: 6 })).toBe(false);
+      expect(await reconcilierExports(reprise, restaure)).toBe(0);
+    } finally { reprise.release(); }
+
+    expect((await lire(pret))?.ligne).toBe(pretAvant!.ligne);
+    expect(await empreinteFichier(restaure.chemin(clePrete))).toEqual(integritePrete);
+    expect(readFileSync(restaure.chemin(clePrete))).toEqual(octetsPrets);
+    expect((await lire(actif))?.ligne).toBe(actifAvant!.ligne);
+    expect(readFileSync(fichierActif)).toEqual(octetsActifs);
+
+    const refait = await lire(echu);
+    expect(refait).toMatchObject({ etat: "pret", tentatives: 2, bail_jeton: null, bail_expire_le: null, duree_secondes: 6 * 3600, ...integritePrete });
+    expect(refait!.cle!.startsWith(`exports/${echu}/2/`)).toBe(true);
+    expect(await restaure.entreesExport(echu)).toEqual(["2"]);
+    expect(await empreinteFichier(restaure.chemin(refait!.cle!))).toEqual(integritePrete);
+
+    process.env["GEODATA_TERRAIN_DIR"] = restaure.racine;
+    try {
+      for (const id of [pret, echu]) {
+        const chemin = `${API}/exports/${id}`;
+        const statut = await demandeur.get(chemin);
+        expect(statut.status).toBe(200);
+        const echeanceAttendue = (id === pret ? pretAvant : refait)!.echeance;
+        expect(statut.body).toMatchObject({ etat: "pret", versionId, ...integritePrete, expireLe: new Date(echeanceAttendue).toISOString() });
+        expect((await tiers.get(chemin)).status).toBe(404);
+        expect((await tiers.get(`${chemin}/fichier`)).status).toBe(404);
+        const fichier = await demandeur.get(`${chemin}/fichier`).buffer(true).parse(binaire);
+        expect(fichier.status).toBe(200);
+        expect(fichier.headers["cache-control"]).toBe("private, no-store");
+        expect(fichier.body).toEqual(octetsPrets);
+      }
+      expect((await demandeur.get(`${API}/exports/${actif}/fichier`)).status).toBe(409);
+    } finally { process.env["GEODATA_TERRAIN_DIR"] = racine; }
   });
 
   it("exports (B5) : prise sous bail, écriture finale dont l'accusé se perd, relecture, plafond de prises ; aucune transaction pendant la préparation", async () => {

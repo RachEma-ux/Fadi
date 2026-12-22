@@ -8,11 +8,12 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { validerDeclarationTerrain } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -118,6 +119,69 @@ describe("TER-09 : fond mondial à la demande", () => {
     // Relancé : rien de nouveau (même en-tête, même fiche).
     const c = await pool.connect();
     try { expect((await importerTerrainDistant(c, ficheDistanteTest(), { deposePar: null, transport: origine.transport })).deja).toBe(true); } finally { c.release(); }
+  });
+
+  it("reconstruit l’index des blocs existants au redémarrage et sert la version épinglée sans consulter l’origine", async () => {
+    const id = await mondial();
+    const lecteur = await compte("lecteur-reprise-cache@example.test");
+    const lirePins = async () => (await pool.query(
+      "SELECT url, dalle, etag, last_modified, taille, empreinte_entete, premier_acces FROM geodata_terrain_sources_distantes WHERE terrain_version_id = $1 ORDER BY url",
+      [id],
+    )).rows;
+    const pins = await lirePins();
+    expect(pins).toHaveLength(1);
+    expect(pins[0]).toMatchObject({ dalle: "N47E008", etag: "\"a1\"", empreinte_entete: expect.stringMatching(/^[0-9a-f]{64}$/) });
+
+    const adresse = `${API}/point?lon=${8 + 30.5 / 120}&lat=${48 - 60.5 / 120}&produit=MNT`;
+    const avant = await lecteur.get(adresse);
+    expect(avant.status).toBe(200);
+    expect(avant.body).toMatchObject({ disponible: true, source: { versionId: id, niveau: "mondial" } });
+    expect(avant.body.altitude).toBeCloseTo(550, 4);
+    expect(service.etat().compteurs.depuisOrigine).toBeGreaterThan(0);
+
+    const dossier = service.dossier;
+    const inventaire = () => readdirSync(dossier, { recursive: true, encoding: "utf8" })
+      .filter((nom) => /^b\d+$/.test(basename(nom))).sort()
+      .map((nom) => ({ nom, taille: statSync(join(dossier, nom)).size }));
+    const blocs = inventaire();
+    const cache = service.etat().cache;
+    expect(cache.blocs).toBeGreaterThan(0);
+    expect(cache.octets).toBeGreaterThan(0);
+    expect(blocs).toHaveLength(cache.blocs);
+    expect(blocs.reduce((total, bloc) => total + bloc.taille, 0)).toBe(cache.octets);
+    const cheminBloc = join(dossier, blocs[0]!.nom);
+    const cheminMeta = join(dirname(cheminBloc), "meta.json");
+    const meta = readFileSync(cheminMeta);
+    expect(JSON.parse(meta.toString("utf8"))).toMatchObject({
+      url: pins[0].url, dalle: pins[0].dalle, etag: pins[0].etag, lastModified: pins[0].last_modified, taille: Number(pins[0].taille),
+    });
+    const part = `${cheminBloc}.${process.pid}.${randomUUID()}.part`;
+    writeFileSync(part, Buffer.from([0]));
+    expect(existsSync(part)).toBe(true);
+
+    const ancienService = service;
+    const requetes = origine.etat.requetes;
+    origine.etat.mode = "panne";
+    await arreterService();
+    await demarrerService();
+    expect(service).not.toBe(ancienService);
+    // Le nouvel index est complet avant la première lecture. Les dates de fichiers ne sont pas comparées.
+    expect(service.etat().compteurs.lectures).toBe(0);
+    expect(service.etat().cache).toEqual(cache);
+    expect(inventaire()).toEqual(blocs);
+    expect(existsSync(part)).toBe(false);
+    expect(readFileSync(cheminMeta)).toEqual(meta);
+    expect(origine.etat.requetes).toBe(requetes);
+
+    invaliderCaches();
+    const apres = await lecteur.get(adresse);
+    expect(apres.status).toBe(200);
+    expect(apres.body).toEqual(avant.body);
+    expect(service.etat().compteurs.depuisCache).toBeGreaterThan(0);
+    expect(service.etat().compteurs.depuisOrigine).toBe(0);
+    expect(origine.etat.requetes).toBe(requetes);
+    expect(readFileSync(cheminMeta)).toEqual(meta);
+    expect(await lirePins()).toEqual(pins);
   });
 
   it("zone hors Benslimane servie : point, profil, statistiques, tuiles, courbes ; métadonnées et attribution", async () => {

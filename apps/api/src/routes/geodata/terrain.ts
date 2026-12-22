@@ -201,7 +201,7 @@ terrainRouter.post("/terrain/exports", service(async (req, res) => {
   const c = await pool.connect();
   try {
     const r = await demanderExport(c, b.versionId, req.user!.id, b.format, b.emprise, b.equidistance);
-    res.status(202).json({ id: r.id, etat: "en_attente", equidistance: r.equidistance, message: "Export préparé en tâche de fond par le travailleur terrain ; disponible 24 h pour vous seul." });
+    res.status(202).json({ id: r.id, etat: "en_attente", equidistance: r.equidistance, message: "Export préparé en tâche de fond par le travailleur terrain pour vous seul." });
   } finally {
     c.release();
   }
