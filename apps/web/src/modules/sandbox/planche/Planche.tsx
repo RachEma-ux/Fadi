@@ -982,7 +982,7 @@ import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { COMMANDE_PROFILS_RENDU, SelecteurProfilsRendu } from "./selecteur-profils-rendu";
-import type { ProfilRendu } from "../../../lib/moteur-3d/profils";
+import { apparenceProfilPlanche, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
 import { type PresentationPubliee, ErreurPresentation, adressePresentation, changerAudiencePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
@@ -1884,6 +1884,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const profilsDisponibles = !masquees.has("commande:profils-rendu");
   const [profilRendu, setProfilRendu] = useState<ProfilRendu>("technique");
   const [profilsOuverts, setProfilsOuverts] = useState(false);
+  const [avisProfil, setAvisProfil] = useState<string | null>(null);
+  useEffect(() => {
+    if (!avisProfil) return;
+    const fin = setTimeout(() => setAvisProfil(null), 8000);
+    return () => clearTimeout(fin);
+  }, [avisProfil]);
   const origineProfils = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (profilsDisponibles) return;
@@ -13879,7 +13885,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const signalementsVol = useMemo(() => {
     if (!planVol) return [];
     const m = hist.present.modele;
-    const deux = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+    const deux = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 1 });
     return planVol.plans.flatMap((_, i) => {
       const c = champSceneDifferent(m, planVol, i);
       return c === null ? [] : [t("planche.vol.champ-different", { n: String(i + 1), scene: deux(c), vol: deux(planVol.champDeVision) })];
@@ -17874,6 +17880,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setProfilsOuverts(false);
     executerLecteur("cinematique");
   };
+  /**
+   * Style choisi par la personne (menu Affichage, panneaux Styles et Affichage). Un profil impose ses propres réglages de
+   * faces : en choisir un autre ramène à Technique, et le dit, sinon le choix resterait sans effet à l'écran.
+   */
+  const choisirStyle = (o: Partial<OptionsAffichage>) => {
+    const impose = profilsDisponibles ? apparenceProfilPlanche(profilRendu, analyseQualifiee) : null;
+    majOptions(o);
+    if (!impose || !Object.keys(o).some((cle) => cle in impose)) return;
+    setProfilRendu("technique");
+    setAvisProfil(t("planche.profils.style-choisi", { profil: t(`planche.profils.${profilRendu}`) }));
+  };
 
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
@@ -18408,7 +18425,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const nbSelection = selectionRef.current.length;
   const occsSelection = selectionDe("occurrences").length;
   const cmd = (id: string, libelle: string, onClick: () => void, extra: { raccourci?: string; disabled?: boolean; coche?: boolean } = {}): EntreeMenuBandeau => ({ genre: "commande", id, libelle, onClick, ...extra });
-  const caseAffichage = (id: string, libelle: string, cle: "aretes" | "aretesArriere" | "rayonsX" | "sol" | "axes" | "guides" | "plansDeCoupe" | "couleurParBalise" | "objetsMasques"): EntreeMenuBandeau => ({ genre: "case", id, libelle, coche: options[cle], onClick: () => majOptions({ [cle]: !options[cle] }) });
+  const caseAffichage = (id: string, libelle: string, cle: "aretes" | "aretesArriere" | "rayonsX" | "sol" | "axes" | "guides" | "plansDeCoupe" | "couleurParBalise" | "objetsMasques"): EntreeMenuBandeau => ({ genre: "case", id, libelle, coche: options[cle], onClick: () => choisirStyle({ [cle]: !options[cle] }) });
   const scenesModele = Object.values(hist.present.modele.annotations?.scenes ?? {});
   const outilZoomEtendu = outilParId("zoom-etendu");
   const fermerVuesTelephone = useCallback(() => setVuesTelephone(null), []);
@@ -18446,7 +18463,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       libelle: t("planche.menus.affichage"),
       entrees: [
         { genre: "titre", libelle: t("planche.styles.mode") },
-        ...(["ombre", "monochrome", "filaire", "lignes-cachees"] as const).map((m): EntreeMenuBandeau => ({ genre: "radio", id: `mode-${m}`, libelle: t(`planche.styles.mode.${m}`), coche: options.modeFace === m, onClick: () => majOptions({ modeFace: m }) })),
+        ...(["ombre", "monochrome", "filaire", "lignes-cachees"] as const).map((m): EntreeMenuBandeau => ({ genre: "radio", id: `mode-${m}`, libelle: t(`planche.styles.mode.${m}`), coche: options.modeFace === m, onClick: () => choisirStyle({ modeFace: m }) })),
         { genre: "separateur" },
         caseAffichage("aretes", t("planche.styles.aretes"), "aretes"),
         caseAffichage("aretes-arriere", t("planche.styles.aretes-arriere"), "aretesArriere"),
@@ -18578,7 +18595,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     <div ref={racineRef} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-vue-eclatee={etagesEclates ? (etagesEclates.pris ? "pris" : "") : undefined} data-outil-actif={outilId} data-planche-detache={detache}>
       <div className="planche-vue-cadre" data-planche-cadre>
         {profilsDisponibles && !lecteurPres && (
-          <SelecteurProfilsRendu ouvert={profilsOuverts} profil={profilRendu} planDeVol={disponibiliteCommandeLecteur().disponible}
+          <SelecteurProfilsRendu ouvert={profilsOuverts} profil={profilRendu} planDeVol={disponibiliteCommandeLecteur().disponible} avis={avisProfil}
             onOuvrir={ouvrirProfilsRendu} onFermer={() => setProfilsOuverts(false)} onChoisir={choisirProfilRendu}
             origineFocus={() => origineProfils.current?.isConnected ? origineProfils.current : hoteRef.current} />
         )}
@@ -21289,7 +21306,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 }}
               />
             )}
-            {panneau === "styles" && <PanneauStyles options={options} onOptions={majOptions} />}
+            {panneau === "styles" && <PanneauStyles options={options} onOptions={choisirStyle} />}
             {panneau === "ombres" && (
               <PanneauOmbres
                 options={options}
@@ -21533,7 +21550,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <>
                 <PanneauAffichage
                   options={options}
-                  onOptions={majOptions}
+                  onOptions={choisirStyle}
                   onReafficher={reafficher}
                   onSupprimerGuides={() => operer(nomOperation("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
                   lecture={readOnly}

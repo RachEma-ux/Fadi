@@ -61,14 +61,14 @@ function ListeAjoutScenes({ titre, lignes, onAjouter, onFermer }: { titre: strin
       <ul aria-label={t("planche.vol.ajout.liste")}>
         {lignes.map((l) =>
           l.genre === "dossier" ? (
-            <li key={`d:${l.id}`} className="planche-plan-de-vol-ajout-dossier" data-planche-vol-ajout-dossier={l.id}>
+            <li key={`d:${l.id}`} className="planche-plan-de-vol-ajout-dossier" translate="no" data-planche-vol-ajout-dossier={l.id}>
               {l.libelle}
             </li>
           ) : (
             <li key={`s:${l.id}`}>
               <button type="button" disabled={!l.ajoutable} className={l.parallele ? "est-refusee" : undefined} onClick={() => onAjouter(l.id)} data-planche-vol-ajout-scene={l.id} data-etat={l.ajoutable ? "ajoutable" : l.parallele ? "parallele" : "deja"}>
                 {l.vignette ? <img className="planche-plan-de-vol-vignette" src={l.vignette} alt="" /> : <span className="planche-plan-de-vol-vignette" aria-hidden="true" />}
-                <span className="planche-plan-de-vol-ajout-nom">{l.nom}</span>
+                <span className="planche-plan-de-vol-ajout-nom" translate="no">{l.nom}</span>
                 {l.note && (
                   <small>
                     {l.parallele && <IconeSandbox nom="constatAttention" />} {l.note}

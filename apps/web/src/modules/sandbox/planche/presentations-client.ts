@@ -20,6 +20,8 @@ export interface PresentationPubliee {
   /** Lot A17 : qui peut ouvrir le lien ; `audienceReprise` = audience écrite pour une publication antérieure, jamais choisie. */
   readonly audience: AudiencePublication;
   readonly audienceReprise: boolean;
+  /** Montrée aux membres d'un projet (« Contenus du projet »), quelle que soit l'audience du lien. */
+  readonly dansProjet: boolean;
 }
 
 export interface LecturePresentation {

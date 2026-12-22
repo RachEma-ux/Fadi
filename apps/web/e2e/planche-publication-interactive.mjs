@@ -148,6 +148,38 @@ try {
   const jetonPub = await ligne.getAttribute("data-planche-publication-item");
   check("publiée : la ligne porte « Moi seul »", ((await ligne.locator("[data-planche-publication-audience-ligne]").getAttribute("data-planche-publication-audience-ligne")) ?? "") === "moi" && (await ligne.locator("[data-planche-commande='ouvrir-presentation-organisations']").count()) === 1);
   await page.screenshot({ path: `${OUT}/1-publiee-moi.png` });
+  // Montrée dans un projet : la ligne ne dit plus « Moi seul » ; cachée, elle le redit.
+  const montrer = (adresse, montre) => page.evaluate(async ([jeton, u, m]) => {
+    const appel = async (url, method, corps) => {
+      const r = await fetch(url, { method, credentials: "include", headers: { "Content-Type": "application/json" }, ...(corps ? { body: JSON.stringify(corps) } : {}) });
+      if (!r.ok) throw new Error(`${method} ${url} : ${r.status}`);
+      return r.status === 204 ? null : r.json();
+    };
+    let lien = u;
+    if (!lien) {
+      const contenus = `/projects/${(await appel("/projects", "POST", { code: `PUB-${Date.now()}`, name: "Projet d'essai" })).id}/contenus`;
+      await appel(contenus, "POST", { genre: "presentation", cible: jeton });
+      lien = `${contenus}/${(await appel(contenus, "GET")).contenus[0].id}/montre`;
+    }
+    await appel(lien, "PUT", { montre: m });
+    return lien;
+  }, [jetonPub, adresse, montre]);
+  const badge = panneau.locator(`[data-planche-publication-item='${jetonPub}'] [data-planche-publication-audience-ligne]`);
+  const relire = async () => {
+    await panneau.locator(".canevas-fermer").first().click();
+    await panneau.waitFor({ state: "detached" });
+    await troisTemps("u", "publier-presentation");
+    await panneau.locator("[data-planche-publication='prete']").waitFor();
+    await badge.waitFor();
+    return ((await badge.textContent()) ?? "").trim();
+  };
+  const lienProjet = await montrer(null, true);
+  const montree = await relire();
+  check("montrée dans un projet : la ligne dit « Moi et les membres du projet, sans la position »", montree === "Moi et les membres du projet, sans la position", montree);
+  await page.screenshot({ path: `${OUT}/1b-montree-projet.png` });
+  await montrer(lienProjet, false);
+  const cachee = await relire();
+  check("cachée dans le projet : la ligne redit « Moi seul »", cachee === "Moi seul", cachee);
 
   // --- B, membre : indisponible tant que l'audience est « moi » --------------------------------------------------------
   const etatPageB = async () => {

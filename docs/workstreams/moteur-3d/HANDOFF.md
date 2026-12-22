@@ -19,9 +19,10 @@ Mis à jour : 2026-12-22 (UTC).
 
 ## Checkpoint stock A7, A8, A13, A16a et A17 (22.12.2026)
 
-- Branche `claude/project-thread-6w26s6`, base groupe B `0022fc346`. Fusion d'essai avec Position (#915) sans conflit.
-- Fusion avec les sections pliées : conflit dans `panneau-publication.tsx`, garder les sections de la présente branche ;
-  retirer la règle propre à l'en-tête du panneau Publier dès que l'en-tête commun des panneaux est là.
+- Branche `claude/project-thread-6w26s6`, posée sur les sections pliées en anglais (`ccf1c558f`, elle-même sur le groupe B
+  `0022fc346`) ; conflits réglés, en-tête commun des panneaux repris. Fusion d'essai avec Position (#915) sans conflit.
+- Relecture du 22.12 : pastille du profil touchable au téléphone, étages éclatés compris ; un style choisi sous un profil
+  ramène à Technique et le dit ; une présentation montrée dans un projet ne dit plus « Moi seul » (`dansProjet`).
 - Prochaine action : CI, dont DB-3 (`sandbox-presentations`), puis reste de la mission #682 (lots 03, 11, 12, 13, 16, 17).
 
 ## Checkpoint GDE-L13a · démonstrateur P.118 (21.12.2026)

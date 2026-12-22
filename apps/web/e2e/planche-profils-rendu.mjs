@@ -13,8 +13,8 @@ const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, ""
 const OUT = process.env.OUT ?? "atelier-captures/planche-profils-rendu";
 const ID = "profils-rendu";
 const libelles = {
-  fr: { titre: "Profils de rendu", groupe: "Matières et rendu", technique: "Technique", analytique: "Analytique", architectural: "Architectural", cinematique: "Cinématique", retour: "Revenir à Technique", indisponible: "Plan de vol indisponible" },
-  en: { titre: "Rendering profiles", groupe: "Materials and rendering", technique: "Technical", analytique: "Analytical", architectural: "Architectural", cinematique: "Cinematic", retour: "Return to Technical", indisponible: "Flight path unavailable" },
+  fr: { titre: "Profils de rendu", groupe: "Matières et rendu", technique: "Technique", analytique: "Analytique", architectural: "Architectural", cinematique: "Cinématique", retour: "Revenir à Technique", indisponible: "Plan de vol indisponible", fermer: "Fermer", styleChoisi: "Profil Technique rétabli : Architectural impose son propre style." },
+  en: { titre: "Rendering profiles", groupe: "Materials and rendering", technique: "Technical", analytique: "Analytical", architectural: "Architectural", cinematique: "Cinematic", retour: "Return to Technical", indisponible: "Flight path unavailable", fermer: "Close", styleChoisi: "Back to Technical: Architectural applies its own style." },
 };
 
 mkdirSync(OUT, { recursive: true });
@@ -227,6 +227,18 @@ try {
         }
         await selecteur.getByRole("button").click();
         await panneau.getByRole("radio", { name: mots.architectural }).check();
+        if (!mobile) {
+          // Un style choisi sous un profil qui impose le sien : retour à Technique, dit à côté de la pastille.
+          await panneau.getByRole("button", { name: mots.fermer, exact: true }).click();
+          await page.locator('[data-planche-menu-bandeau="affichage"]').click();
+          await page.locator('[data-planche-menu-bandeau-entree="mode-filaire"]').click();
+          await page.locator('[data-planche-profil="technique"]').waitFor();
+          assert.ok(await page.getByText(mots.styleChoisi).first().isVisible(), "Le retour au profil Technique est dit");
+          await page.keyboard.press("Escape");
+          memePng(await pngCao(page), pngAvant, "Le style choisi est celui de l'image");
+          await selecteur.getByRole("button").click();
+          await panneau.getByRole("radio", { name: mots.architectural }).check();
+        }
         await basculerExtension(page, false);
         await selecteur.waitFor({ state: "detached" });
         await page.locator("[data-planche-extensions-fermer]").click();

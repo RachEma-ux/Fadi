@@ -4,10 +4,11 @@
  *
  * Routes du compte, montées sous `/sandbox/presentations` (compte connecté exigé, 401 sinon) :
  *
- *   GET  /                 → { presentations: [{ jeton, nom, creeLe, echeance, revoqueLe, taille, audience, audienceReprise }], organisations } —
+ *   GET  /                 → { presentations: [{ jeton, nom, creeLe, echeance, revoqueLe, taille, audience, audienceReprise, dansProjet }], organisations } —
  *                            publications du compte, de la plus récente à la plus ancienne (sans le contenu) : toutes
  *                            les actives, et les 200 dernières révoquées ou échues ; `organisations` = organisations
- *                            actives où le compte est membre actif (0 : le lien ne s'ouvre que pour lui) ;
+ *                            actives où le compte est membre actif (0 : le lien ne s'ouvre que pour lui) ; `dansProjet` =
+ *                            montrée en ce moment aux membres d'un projet (« Contenus du projet »), quelle que soit l'audience ;
  *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null, audience?: "moi" | "organisations" } → 201
  *                            { presentation } — copie figée, relue par `controlerPublication` (jamais crue sur parole),
  *                            jeton aléatoire ; audience absente = « moi » (lot A17, privé par défaut) ; forme fautive
@@ -33,6 +34,7 @@ import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
 import { AUDIENCE_PAR_DEFAUT, FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, audienceValide, controlerPublication, type AudiencePublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { presentationsMontrees } from "../lib/projet-contenus/depot.js";
 import { lireIsole } from "../lib/projet-contenus/lecture-isolee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -57,7 +59,7 @@ interface LignePresentation {
   audience: AudiencePublication;
   audience_reprise: boolean;
 }
-const presentation = (l: LignePresentation) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, taille: l.taille, audience: l.audience, audienceReprise: l.audience_reprise });
+const presentation = (l: LignePresentation, montrees: ReadonlySet<string> = new Set()) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, taille: l.taille, audience: l.audience, audienceReprise: l.audience_reprise, dansProjet: montrees.has(l.jeton) });
 const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, revoque_le, taille, audience, audience_choisie_le IS NULL AS audience_reprise";
 
 /** Organisations actives où le compte est membre actif. */
@@ -88,7 +90,8 @@ sandboxPresentationsRouter.get("/", async (req, res) => {
      ) l ORDER BY cree_le DESC`,
     [id],
   );
-  res.json({ presentations: r.rows.map(presentation), organisations: await organisationsDe(id) });
+  const montrees = await presentationsMontrees(id);
+  res.json({ presentations: r.rows.map((l) => presentation(l, montrees)), organisations: await organisationsDe(id) });
 });
 
 sandboxPresentationsRouter.post("/", async (req, res) => {
@@ -138,7 +141,7 @@ sandboxPresentationsRouter.post("/:jeton/audience", async (req, res) => {
     if (r?.rows.length) return void res.status(409).json(SANS_ORGANISATION);
     return void res.status(404).json({ error: "not_found", message: "Présentation introuvable." });
   }
-  res.json({ presentation: presentation(u.rows[0]) });
+  res.json({ presentation: presentation(u.rows[0], await presentationsMontrees(req.user!.id)) });
 });
 
 sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {

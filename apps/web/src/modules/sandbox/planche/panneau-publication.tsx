@@ -235,9 +235,10 @@ export function PanneauPublication({
               <span>
                 <b translate="no">{p.nom}</b>{" "}
                 <span className={`planche-publication-audience-badge${p.audience === "organisations" ? " est-organisations" : ""}`} data-planche-publication-audience-ligne={p.audience}>
-                  <Pictogramme picto={pictoAudience(p.audience)} /> {t(p.audience === "moi" ? "planche.publication.audience.badge.moi" : "planche.publication.audience.badge.organisations")}
+                  <Pictogramme picto={pictoAudience(p.audience)} /> {t(p.audience === "organisations" ? "planche.publication.audience.badge.organisations" : active(p) && p.dansProjet ? "planche.publication.audience.badge.projet" : "planche.publication.audience.badge.moi")}
                 </span>
                 <small>{etat(p)}</small>
+                {active(p) && p.dansProjet && p.audience === "organisations" && <small data-planche-publication-projet>{t("planche.publication.audience.projet")}</small>}
                 {p.audienceReprise && (
                   <small data-planche-publication-reprise>
                     <i>{t("planche.publication.audience.reprise")}</i>

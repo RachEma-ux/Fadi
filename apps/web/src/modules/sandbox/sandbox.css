@@ -5382,11 +5382,6 @@
   align-items: center;
   gap: 0.4rem;
 }
-.sandbox-planche .planche-panneau[data-planche-panneau="publication"] .canevas-panneau-tete {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 .sandbox-planche .planche-panneau .canevas-panneau-tete:has(.planche-panneau-raccourci) {
   display: flex;
   align-items: center;
@@ -10288,6 +10283,20 @@
   width: 20px;
   height: 20px;
 }
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+  width: fit-content;
+  max-width: 15rem;
+  margin: 6px 0 6px auto;
+  padding: 8px 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:empty {
+  margin: 0;
+}
 .sandbox-planche .planche-profils-rendu-retour {
   width: 100%;
   justify-content: center;
@@ -10299,6 +10308,23 @@
     inset-inline: 8px;
     max-width: none;
     max-height: calc(100% - 16px);
+  }
+  /* Fermée, la pastille tient entre les outils et le bouton Agents, sans couvrir ni l'un ni l'autre ; son avis se lit au-dessus. */
+  .sandbox-planche .planche-vue-cadre > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto calc(var(--colonne-l) + 1rem + 52px + 8px);
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+    max-width: 10rem;
+    box-sizing: border-box;
+  }
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto 8px;
+  }
+  /* Étages éclatés : fermée, la pastille se pose au-dessus du bandeau et reste touchable. */
+  .sandbox-planche .planche-vue-cadre:has(.planche-etages-bandeau) > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-block-end: calc(var(--etages-bandeau-h, 0px) + 1rem);
   }
   /* Lecteur : sous Quitter, pour ne couvrir ni le titre du plan ni les boutons Précédent et Suivant. */
   .sandbox-planche .planche-lecteur > .planche-profils-rendu {

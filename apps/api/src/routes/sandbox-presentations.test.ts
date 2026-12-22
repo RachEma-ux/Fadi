@@ -159,6 +159,23 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect((await b.client.get(`/presentation/api/${ouverte}`)).status).toBe(404);
   });
 
+  it("dit qu'une présentation est montrée dans un projet, tant qu'elle l'est, quelle que soit son audience", async () => {
+    const a = await compte("pres-p@example.com");
+    const jeton = (await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null })).body.presentation.jeton as string;
+    const contenus = `/projects/${(await a.client.post("/projects").send({ code: "PR.1", name: "Présentation" })).body.id}/contenus`;
+    const dansProjet = async () => (await a.client.get("/sandbox/presentations")).body.presentations[0].dansProjet as boolean;
+    expect(await dansProjet()).toBe(false);
+    // Rattachée sans être montrée : encore privée.
+    expect((await a.client.post(contenus).send({ genre: "presentation", cible: jeton })).status).toBe(204);
+    expect(await dansProjet()).toBe(false);
+    const lien = (await a.client.get(contenus)).body.contenus[0].id as string;
+    expect((await a.client.put(`${contenus}/${lien}/montre`).send({ montre: true })).status).toBe(204);
+    expect(await dansProjet()).toBe(true);
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/audience`).send({ audience: "moi" })).body.presentation).toMatchObject({ audience: "moi", dansProjet: true });
+    expect((await a.client.put(`${contenus}/${lien}/montre`).send({ montre: false })).status).toBe(204);
+    expect(await dansProjet()).toBe(false);
+  });
+
   it("un membre lit la copie sans position, le propriétaire la sienne ; une copie impossible n'est ni ouverte ni lue", async () => {
     const a = await compte("pres-g@example.com");
     const b = await compte("pres-h@example.com");

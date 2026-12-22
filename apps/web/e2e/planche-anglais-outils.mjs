@@ -132,6 +132,16 @@ try {
     await tete(page, l.nom, "instructeur");
     await tete(page, l.nom, "info-entite");
     await tete(page, l.nom, "agents", page.locator("[data-planche-bouton-agents]"));
+    // Plan de vol et Publier n'ont pas de bouton d'icône : ils s'ouvrent par la porte Matières et rendu.
+    for (const [id, lettre] of [["plan-de-vol", "f"], ["publication", "u"]]) {
+      await tete(page, l.nom, id, { click: async () => {
+        await page.locator("[data-planche-vue]").focus();
+        await page.keyboard.press("Control+Shift+Space");
+        await page.keyboard.press("Shift+M");
+        await page.waitForTimeout(150);
+        await page.keyboard.press(lettre);
+      } });
+    }
     if (!l.isMobile) await detachee(page);
     await ctx.close();
   }

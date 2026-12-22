@@ -81,7 +81,7 @@ await page.waitForFunction(() => document.querySelectorAll("[data-planche-vol-pl
 const textes = await lignes.allTextContents();
 check("Ctrl+Maj+Espace, Maj+M, F : story-board Arrivée, Séjour, Vue d'ensemble", textes[0]?.includes("Arrivée") && textes[1]?.includes("Séjour") && textes[2]?.includes("Vue d'ensemble"), textes.join(" | "));
 check("ligne du local : numéro et surface calculée (24,0 m²)", textes[1]?.includes(`local ${local.numero}`) && textes[1]?.includes("24,0 m²"), textes[1]);
-check("plages de progression : 0,00 au premier, 1,00 au dernier", textes[0]?.includes("0,00–") && textes[2]?.includes("–1,00"), textes.join(" | "));
+check("plages de progression : de 0 % au premier à 100 % au dernier", textes[0]?.includes("0 à ") && textes[2]?.includes("à 100 %"), textes.join(" | "));
 check("entrée sautée et dite : aucune porte dans la Planche", ((await panneau.locator("[data-planche-vol-sautes]").textContent()) ?? "").includes("aucune porte"));
 check("« Demander à l'assistant » grisé jusqu'à l'étape 6", await panneau.locator("[data-planche-vol-assistant]").isDisabled());
 check("rien n'est écrit dans la Planche avant « Accepter »", (await modele()).annotations?.planDeVol === undefined);

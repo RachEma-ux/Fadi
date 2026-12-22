@@ -10,13 +10,15 @@ interface Props {
   readonly ouvert: boolean;
   readonly profil: ProfilRendu;
   readonly planDeVol: boolean;
+  /** Changement de profil dû à un autre réglage, dit à côté de la pastille. */
+  readonly avis?: string | null;
   readonly onOuvrir: () => void;
   readonly onFermer: () => void;
   readonly onChoisir: (profil: ProfilRendu) => void;
   readonly origineFocus?: () => HTMLElement | null;
 }
 
-export function SelecteurProfilsRendu({ ouvert, profil, planDeVol, onOuvrir, onFermer, onChoisir, origineFocus }: Props) {
+export function SelecteurProfilsRendu({ ouvert, profil, planDeVol, avis, onOuvrir, onFermer, onChoisir, origineFocus }: Props) {
   const id = useId();
   const racine = useRef<HTMLDivElement>(null);
   const bouton = useRef<HTMLButtonElement>(null);
@@ -90,6 +92,7 @@ export function SelecteurProfilsRendu({ ouvert, profil, planDeVol, onOuvrir, onF
           {libelle}
         </button>
       )}
+      <p className="planche-profils-rendu-avis" role="status" data-planche-profils-avis>{ouvert ? null : avis}</p>
     </div>
   );
 }
