@@ -53,9 +53,12 @@ it("en désaccord, choisir un statut ne tranche pas ; saisir un système, si", (
 });
 
 it("session partagée : le ±0,00 est en lecture seule, avec son motif", () => {
-  const rendu = (session: boolean) => renderToStaticMarkup(<SectionZeroProjet session={session ? t(cleZeroSession({ altitude: 42.84, systemeVertical: "", statut: null })) : null} lecture={session} reference={42.84} qualite={null} erreur={false} onReference={() => {}} onQualite={() => {}} />);
+  const rendu = (session: boolean) => renderToStaticMarkup(<SectionZeroProjet session={session ? t(cleZeroSession({ altitude: 42.84, systemeVertical: "", statut: null }, false)) : null} lecture={session} reference={42.84} qualite={null} erreur={false} onReference={() => {}} onQualite={() => {}} />);
   expect(rendu(true)).toContain("Quittez la session partagée pour modifier le ±0,00.");
   expect(rendu(true).match(/ disabled=""/g)).toHaveLength(3);
+  expect(rendu(true)).not.toContain("Cliquez-la");
+  expect(rendu(true)).toContain("Une seule valeur");
+  expect(rendu(false)).toContain("Cliquez-la");
   expect(rendu(false)).not.toContain("session partagée");
 });
 
@@ -68,9 +71,10 @@ describe("±0,00 transmis aux participants d'une session", () => {
   });
 
   it("le motif distingue transmis, non évalué et non transmis", () => {
-    expect(t(cleZeroSession({ altitude: 0, systemeVertical: "", statut: null }))).toContain("Tous les participants voient la même valeur.");
-    expect(t(cleZeroSession({ altitude: null, systemeVertical: "", statut: null }))).toContain("Non évalué");
-    expect(t(cleZeroSession(null))).toContain("non transmis");
+    expect(t(cleZeroSession({ altitude: 0, systemeVertical: "", statut: null }, false))).toContain("Tous les participants voient la même valeur.");
+    expect(t(cleZeroSession({ altitude: 0, systemeVertical: "", statut: null }, true))).toBe("Valeur de l’hôte, en lecture seule.");
+    expect(t(cleZeroSession({ altitude: null, systemeVertical: "", statut: null }, false))).toContain("Non évalué");
+    expect(t(cleZeroSession(null, true))).toContain("non transmis");
   });
 
   it("une opération ne pose pas un autre système vertical que celui d'avant ; le reste du point de base passe", () => {

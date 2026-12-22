@@ -109,7 +109,7 @@ export function SectionZeroProjet({ session = null, desaccord = null, reference,
       </div>
       {desaccord && <p className="inspecteur-aide" role="alert" data-planche-zero-desaccord>{t("planche.l5.zero.desaccord", desaccord)}</p>}
       {session && <p className="inspecteur-aide" data-planche-zero-session>{session}</p>}
-      {!session && <p className="inspecteur-aide">{t("planche.l5.zero.aide")}</p>}
+      <p className="inspecteur-aide">{t("planche.l5.zero.aide")}{!session && ` ${t("planche.l5.zero.aide.cliquer")}`}</p>
       <p className="inspecteur-aide">{t("planche.l5.zero.qualite-aide")}</p>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-zero-erreur>{t("planche.l5.zero.erreur")}</p>}
     </SectionPliable>

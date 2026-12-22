@@ -61,8 +61,11 @@ export function lireZeroSession(v: unknown): ZeroSession | null {
 }
 
 /** Motif de la lecture seule du ±0,00 : même valeur pour tous, non évaluée à l'ouverture, ou non transmise. */
-export const cleZeroSession = (z: ZeroSession | null) =>
-  z === null ? "planche.l5.zero.session.non-transmis" as const : z.altitude === null ? "planche.l5.zero.session.non-evalue" as const : "planche.l5.zero.session" as const;
+export const cleZeroSession = (z: ZeroSession | null, invite: boolean) =>
+  z === null ? "planche.l5.zero.session.non-transmis" as const : z.altitude === null ? "planche.l5.zero.session.non-evalue" as const : invite ? "planche.l5.zero.session.invite" as const : "planche.l5.zero.session" as const;
+
+/** Invité : dans la session sans en être l'hôte (`moi` n'est connu qu'à la connexion du canal). */
+export const estInvite = (s: Pick<SessionEnCours, "moi" | "session"> | null): boolean => s !== null && s.moi !== null && s.moi !== s.session.hoteId;
 
 /** En session, le ±0,00 est figé : une opération (import IFC, fiche de calage) ne pose pas un autre système vertical au point de base. */
 export function systemeVerticalFige(avant: Modele, apres: Modele): { readonly modele: Modele; readonly ecarte: boolean } {

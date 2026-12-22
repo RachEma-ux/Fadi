@@ -179,7 +179,7 @@ for (const [q, nom] of [[hote, "hote"], [lea, "invitee"]]) {
   await ouvrirEmplacement(q);
   const lu = JSON.stringify(await zeroDe(q));
   const motif = await q.page.locator("[data-planche-zero-session]").innerText();
-  check(`session : ±0,00, système et statut de l'hôte, en lecture seule (${nom})`, lu === attendu && motif === "Quittez la session partagée pour modifier le ±0,00. Tous les participants voient la même valeur.", `${lu} · ${motif}`);
+  check(`session : ±0,00, système et statut de l'hôte, en lecture seule (${nom})`, lu === attendu && motif === (q === hote ? "Quittez la session partagée pour modifier le ±0,00. Tous les participants voient la même valeur." : "Valeur de l’hôte, en lecture seule."), `${lu} · ${motif}`);
   await q.page.locator("[data-planche-zero]").screenshot({ path: `${OUT}/zero-session-${nom}.png` });
   await q.page.locator("[data-planche-panneau-icone='niveaux']").click();
   await referenceZero(q).waitFor();
