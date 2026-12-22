@@ -91,6 +91,20 @@ describe("lectures de l'Atelier à part", () => {
     await premiere;
   });
 
+  it("une lecture lourde garde son tour jusqu'à la fin de sa pose, puis la suivante passe", async () => {
+    let poser!: () => void;
+    const pose = new Promise<void>((r) => { poser = r; }), ordre: string[] = [];
+    const premiere = avecPlaceDeLecture("a", async (tour) => { await tour(async () => 9, (n) => n > 5); await pose; ordre.push("a posée"); });
+    const seconde = avecPlaceDeLecture("b", (tour) => tour(async () => { ordre.push("b lue"); }, () => true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ordre).toEqual([]);
+    poser();
+    await Promise.all([premiere, seconde]);
+    expect(ordre).toEqual(["a posée", "b lue"]);
+    await expect(avecPlaceDeLecture("a", async (tour) => { await tour(async () => 1, () => true); throw new Error("pose"); })).rejects.toThrow("pose");
+    expect(await avecPlaceDeLecture("c", (tour) => tour(async () => "lue"))).toBe("lue");
+  });
+
   it("mémoire épuisée : seul le lecteur s'arrête, avec un refus lisible, et la lecture suivante aboutit", async () => {
     // Beaucoup de triangles sous la borne, dans un lecteur à qui l'on donne peu de mémoire.
     const n = 1000, bande = `#40=IFCCARTESIANPOINTLIST3D((${Array.from({ length: n + 2 }, (_, i) => `(${i}.,${i % 2}.,${i % 3}.)`).join(",")}));\n#41=IFCTRIANGULATEDFACESET(#40,$,.F.,(${Array.from({ length: n }, (_, i) => `(${i + 1},${i + 2},${i + 3})`).join(",")}),$);\n`;

@@ -1,7 +1,8 @@
 /** Bornes de lecture d'un IFC reçu par le serveur : refus lisible avant calcul, lecture ordinaire inchangée. */
 import { describe, expect, it } from "vitest";
+import type { LectureIfc } from "@parcours/atelier-model";
 import { lireIfc } from "./atelier-ifc.js";
-import { BORNES_IFC_SERVEUR, compteurGeometrie, LectureIfcRefusee } from "./ifc-bornes.js";
+import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerLectureIfc, LectureIfcRefusee } from "./ifc-bornes.js";
 
 /** Un mur d'un mètre cube ; `item` : sa représentation. */
 const fichier = (item: string, corps: readonly string[] = []) => new TextEncoder().encode(`ISO-10303-21;
@@ -101,5 +102,19 @@ describe("bornes de lecture IFC du serveur", () => {
 
   it("durée dépassée : refus lisible", async () => {
     await expect(lireIfc(fichier("#21"), { ...BORNES_IFC_SERVEUR, duree: -1 })).rejects.toThrow(LectureIfcRefusee);
+  });
+
+  const lecture = (n: number, proprietes: number, valeur = "x".repeat(20)): LectureIfc => {
+    const jeu = suite(proprietes, (i) => ({ ensemble: "Pset_X", nom: `P${i}`, valeur, mesure: null }));
+    return { schema: "IFC4", application: null, etages: [], conversion: null, ignores: [], produits: suite(n, (i) => ({ globalId: String(i), classe: "IfcWall", nom: "M", type: null, etageGlobalId: null, maillage: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] }, proprietes: jeu })) };
+  };
+  it("objets et propriétés sont pesés avant d'être rendus : refus lisible au-delà, lecture intacte en deçà", () => {
+    const ordinaire = lecture(3000, 60);
+    expect(controlerLectureIfc(ordinaire)).toBe(ordinaire);
+    expect(() => controlerLectureIfc(lecture(BORNES_IFC_SERVEUR.produits + 1, 0))).toThrow(/plus de 29 900 objets/);
+    expect(controlerLectureIfc(lecture(BORNES_IFC_SERVEUR.produits, 0)).produits).toHaveLength(BORNES_IFC_SERVEUR.produits);
+    for (const lourde of [lecture(15_000, 100), lecture(1000, 100, "x".repeat(5000))]) expect(() => controlerLectureIfc(lourde)).toThrow(/dépassent ce qui se pose en une fois/);
+    const point = { x: 0, y: 0, z: 0 };
+    expect(() => controlerLectureIfc({ ...lecture(1, 0), annotations: [{ globalId: "a", nom: null, etageGlobalId: null, textes: [], polylignes: [Array(5_000_000).fill(point)] }] })).toThrow(/dépassent ce qui se pose en une fois/);
   });
 });

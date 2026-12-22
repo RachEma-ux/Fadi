@@ -211,4 +211,14 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     const temoin = exporterIfcStructure(m, { ...options, pointDeBaseSite: { point: { e: 1234.5, n: 2, systeme: "EPSG:26191", rotation: 0, systemeVertical: "EGM2008" }, echelle: 1, site: "Site", statutNord: null } });
     expect(temoin.contenu).toContain("1234.5");
   });
+
+  it("une classe ou un type qui n'est pas un texte ne part pas et n'interrompt rien", () => {
+    const m = dessinHote(), id = Object.keys(m.definitions)[0]!;
+    for (const piege of [{ toString: 0 }, null, 5, ["IfcWall"]]) {
+      const ifc = { classe: piege, proprietes: { Pset_WallCommon: { IsExternal: true } }, types: { Pset_WallCommon: { IsExternal: piege } } };
+      const recu = modelePartage({ ...m, definitions: { ...m.definitions, [id]: { ...m.definitions[id]!, donnees: { ifc } } } } as unknown as Modele, null);
+      const lu = (recu.definitions[id]!.donnees?.["ifc"] ?? {}) as Record<string, unknown>;
+      expect(JSON.stringify([lu["proprietes"] ?? {}, lu["types"] ?? {}])).not.toContain("IsExternal");
+    }
+  });
 });

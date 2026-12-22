@@ -39,6 +39,7 @@ import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
 import { EchecLot, appliquerCommandesInternes, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
+import { poidsLectureIfc, poidsLectureStep } from "../lib/lectures-poids.js";
 import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
 import { avecPlaceDeLecture } from "../lib/lecture-a-part.js";
 import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
@@ -299,6 +300,8 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
 
 const LIMITE_IFC = 64 * 1024 * 1024;
 const LOTS_IMPORT_MAX = 60;
+/** Au-delà (Mo, `lectures-poids.ts`), une lecture garde son tour jusqu'à la fin de sa pose : une seule de ce poids en mémoire. */
+const LECTURE_LOURDE_MO = 40;
 const LIMITE_STEP = 64 * 1024 * 1024;
 
 /** Un import en cours : le projet admis, le fichier reçu, et la lecture à son tour. */
@@ -396,7 +399,7 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
     invalide(res, "Fichier IFC attendu (STEP ISO-10303-21, texte).", "fichier");
     return;
   }
-  const lu = await tour(() => lireAPart<"ifc">(octets, { genre: "ifc" }, { signal }));
+  const lu = await tour(() => lireAPart<"ifc">(octets, { genre: "ifc" }, { signal }), (r) => r.statut === 200 && poidsLectureIfc(r.lecture) > LECTURE_LOURDE_MO);
   if (lu.statut !== 200) return lectureRefusee(res, lu);
   if (!(await toujoursAdmis(req, res, recu))) return;
   const lecture = lu.lecture;
@@ -466,7 +469,7 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
   try {
     // Un `solide-exact` par solide du fichier (assemblage ou corps disjoints) : chaque commande désigne son rang ; un
     // fichier sans solide est refusé nommément.
-    const lu = await tour(() => lireAPart<"step">(octets, { genre: "step" }, { signal }));
+    const lu = await tour(() => lireAPart<"step">(octets, { genre: "step" }, { signal }), (r) => r.statut === 200 && poidsLectureStep(r.lecture, octets.length) > LECTURE_LOURDE_MO);
     if (lu.statut !== 200) return lectureRefusee(res, lu);
     if (!(await toujoursAdmis(req, res, recu))) return;
     const nombre = lu.lecture.length;

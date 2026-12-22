@@ -121,10 +121,11 @@ function proprietePart(classe: string | null, jeu: string, nom: string, valeur: 
   const n = typeof valeur === "string" && /^-?\d+(?:\.\d+)?(?:e-?\d+)?$/i.test(valeur) ? Number(valeur) : valeur;
   return n === null || (typeof n === "number" && Math.abs(n) <= max);
 }
+/** Une classe qui n'est pas un texte n'est celle d'aucun ouvrage : rien ne part à ce titre. */
+const classeSure = (c: unknown): string | null => (c === undefined ? null : typeof c === "string" ? c : "");
 /** Classe écrite dans le fichier reçu ; `null` pour un objet dessiné ici. */
 const classeLue = (d: Pick<Definition, "donnees"> | undefined): string | null => {
-  const c = d?.donnees?.["ifc"]?.["classe"];
-  return c === undefined ? null : String(c);
+  return classeSure(d?.donnees?.["ifc"]?.["classe"]);
 };
 /** Clés de `donnees.ifc` déclarées ; `proprietes` et `types` sont triés propriété par propriété. */
 const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites"]);
@@ -146,7 +147,7 @@ function separerJeux(classe: string | null, jeux: JeuxLus, valeurs: JeuxLus | nu
   const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
   for (const [jeu, entrees] of Object.entries(jeux)) for (const [nom, v] of Object.entries(entrees)) {
     const lues = valeurs && Object.hasOwn(valeurs, jeu) ? valeurs[jeu]! : {};
-    const part = valeurs ? /^IFC[A-Z0-9]{1,60}$/.test(String(v)) && proprietePart(classe, jeu, nom, Object.hasOwn(lues, nom) ? lues[nom] : undefined) : proprietePart(classe, jeu, nom, v);
+    const part = valeurs ? /^IFC[A-Z0-9]{1,60}$/.test(typeof v === "string" ? v : "") && proprietePart(classe, jeu, nom, Object.hasOwn(lues, nom) ? lues[nom] : undefined) : proprietePart(classe, jeu, nom, v);
     ranger(part ? partage : reserve, jeu, nom, v);
   }
   return { partage, reserve };
@@ -193,7 +194,7 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
     if (!projet && extension === "ifc") {
       if (JEUX_LUS.has(cle) && estJeuxLus(valeur)) {
         const c = entrees["classe"], lues = entrees["proprietes"];
-        const s = separerJeux(c === undefined ? null : String(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
+        const s = separerJeux(classeSure(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
         ranger(partage, extension, cle, retenues ? s.partage : valeur);
         if (retenues) ranger(reserve, extension, cle, s.reserve);
       } else if (cle === "origine") ranger(estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);

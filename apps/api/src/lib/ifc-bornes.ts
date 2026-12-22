@@ -5,7 +5,9 @@
  * matériaux). Le lecteur les déplie : ce contrôle compte ce que donnerait le dépliage, sans le faire, chaque élément
  * n'étant examiné qu'une fois. Au-delà des bornes, le fichier est refusé avec un motif lisible ; rien n'est tronqué.
  */
+import type { LectureIfc } from "@parcours/atelier-model";
 import * as WebIFC from "web-ifc";
+import { poidsLectureIfc } from "./lectures-poids.js";
 
 export const BORNES_IFC_SERVEUR = {
   /** Éléments dépliés d'un même objet. */
@@ -16,6 +18,10 @@ export const BORNES_IFC_SERVEUR = {
   triangles: 1_000_000,
   /** Ouvertures d'un même élément : chacune se soustrait de lui. */
   ouverturesHote: 500,
+  /** Objets de tout le fichier : au-delà, leur pose dépasse les lots d'un import. */
+  produits: 29_900,
+  /** Mémoire de la lecture une fois rendue et posée (Mo, estimée par `poidsLectureIfc`). */
+  poids: 400,
   /** Éléments contenus les uns dans les autres. */
   profondeur: 500,
   /** Durée de lecture (ms), relevée entre deux objets ; un peu moins que le délai du lecteur, pour un motif précis. */
@@ -29,6 +35,9 @@ const IMBRICATION = "ses éléments sont imbriqués au-delà des bornes de lectu
 
 const TRIANGLES = (max: number) => `sa géométrie dépasse ${max.toLocaleString("fr-FR").replace(/\s/g, " ")} triangles, objets répétés compris. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.`;
 const OUVERTURES = (max: number) => `un même élément porte plus de ${max} ouvertures. Exportez-le en plusieurs éléments, ou sans ces ouvertures.`;
+
+const PRODUITS = (max: number) => `il contient plus de ${max.toLocaleString("fr-FR").replace(/\s/g, " ")} objets. Exportez-le en plusieurs parties.`;
+const POIDS = "ses objets, leur géométrie et leurs propriétés dépassent ce qui se pose en une fois. Exportez-le en plusieurs parties, ou avec moins de propriétés.";
 
 /** Types qui peuvent en contenir d'autres, et ceux qui y mènent. */
 const TYPES = [
@@ -147,4 +156,11 @@ export function minuterieIfc(duree: number = BORNES_IFC_SERVEUR.duree, horloge: 
   return () => {
     if (horloge() - debut > duree) throw new LectureIfcRefusee(`sa lecture dépasse ${Math.round(duree / 1000)} secondes. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.`);
   };
+}
+
+/** Refuse une lecture trop lourde avant de la rendre à l'API ; rien n'est tronqué. */
+export function controlerLectureIfc(l: LectureIfc, bornes: Pick<BornesIfcServeur, "produits" | "poids"> = BORNES_IFC_SERVEUR): LectureIfc {
+  if (l.produits.length > bornes.produits) throw new LectureIfcRefusee(PRODUITS(bornes.produits));
+  if (poidsLectureIfc(l) > bornes.poids) throw new LectureIfcRefusee(POIDS);
+  return l;
 }

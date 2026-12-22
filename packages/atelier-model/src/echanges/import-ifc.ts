@@ -311,7 +311,8 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
         compter("IfcAnnotation", false, "déjà importée (même GlobalId) : non réimportée");
         continue;
       }
-      const zmin = Math.min(...a.textes.map((t) => t.z), ...a.polylignes.flat().map((q) => q.z), Infinity);
+      let zmin = Infinity;
+      for (const l of [a.textes, ...a.polylignes]) for (const q of l) zmin = Math.min(zmin, q.z);
       const niveau = (a.etageGlobalId ? niveauDeEtage.get(a.etageGlobalId) : undefined) ?? accueilSansEtage(Number.isFinite(zmin) ? zmin : 0);
       const P = (q: { x: number; y: number }) => pt(r5(q.x + dx), r5(q.y + dy));
       let k = 0;
