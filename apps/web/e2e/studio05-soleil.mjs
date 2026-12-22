@@ -95,7 +95,7 @@ try {
     // Point à faire glisser sur la course : l'heure suit l'azimut désigné (matin à l'est).
     await soleil.getByLabel("Fuseau horaire IANA").fill("America/Denver");
     await heure.fill("720");
-    const svg = section("Course du soleil").locator("svg");
+    const svg = section("Course du soleil").getByRole("img", { name: /^Course du soleil/ });
     await svg.scrollIntoViewIfNeeded();
     const boite = await svg.boundingBox();
     // L'axe des azimuts occupe 360 unités sur 400 à partir de 28 : 100° (est) à x = (28 + 100) / 400.

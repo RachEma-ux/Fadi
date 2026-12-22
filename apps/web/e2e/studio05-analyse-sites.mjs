@@ -22,6 +22,13 @@ try {
   });
   // Services de recette communs : toute requête d'API non servie ici recevrait un 401 du serveur réel,
   // qui met fin à la session (retour à la connexion). Les notifications de la barre sont donc servies vides.
+  // ASP-L11 : le panneau Études lit les reçus de scénarios de l'étude enregistrée. Aucun ici ; `studio05-scenarios.mjs` les couvre.
+  const sansScenario = async (route) => {
+    const requete = route.request();
+    if (requete.method() !== "GET" || !/^\/studio05\/api\/studies\/[^/]+\/scenarios$/.test(new URL(requete.url()).pathname)) return false;
+    await route.fulfill({ json: { scenarios: [] } });
+    return true;
+  };
   const servicesDeRecette = async (p) => {
     await p.route("**/auth/me", (r) =>
       r.fulfill({
@@ -491,7 +498,8 @@ try {
       inattendus.push(route.request().url());
       return route.abort();
     });
-    await lectureComparaisonPage.route(url => url.pathname === racineEtudes || url.pathname.startsWith(`${racineEtudes}/`), route => {
+    await lectureComparaisonPage.route(url => url.pathname === racineEtudes || url.pathname.startsWith(`${racineEtudes}/`), async route => {
+      if (await sansScenario(route)) return;
       const requete = route.request();
       const path = new URL(requete.url()).pathname;
       if (requete.method() === "GET") {
@@ -694,6 +702,7 @@ try {
       if (req.resourceType() === "fetch" && /^\/projects(?:\/|$)/.test(path)) projetsEtudes.push(path);
     });
     await etudesPage.route((url) => url.pathname === racineEtudes || url.pathname.startsWith(racineEtudes + "/"), async (r) => {
+      if (await sansScenario(r)) return;
       const req = r.request();
       const path = new URL(req.url()).pathname;
       const method = req.method();
@@ -1281,6 +1290,7 @@ try {
       return r.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await referencesPage.route(url => url.pathname === etudes || url.pathname.startsWith(etudes + "/"), async r => {
+      if (await sansScenario(r)) return;
       const req = r.request(), path = new URL(req.url()).pathname;
       if (req.method() === "GET" && path === etudes) {
         return r.fulfill({ json: { studies: [{ id, revision: tete, nom: revisions.get(tete).configuration.cadre.nom }] } });
@@ -1574,6 +1584,7 @@ try {
     }
 
     await contextePage.route(url => url.pathname === etudes || url.pathname.startsWith(etudes + "/"), async r => {
+      if (await sansScenario(r)) return;
       const req = r.request(), path = new URL(req.url()).pathname;
       if (req.method() === "GET" && path === etudes) {
         const resultat = revisions.get(revisionCourante);
