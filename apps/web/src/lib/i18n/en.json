@@ -22187,5 +22187,7 @@
 "Vue 3D préparée, brouillon enregistré": "3D view prepared, draft saved",
 "{0} prêt sur {1}": "{0} ready of {1}",
 "{0} prêts sur {1}": "{0} ready of {1}",
-"Références techniques": "Technical references"
+"Références techniques": "Technical references",
+"Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
+"D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
 }
