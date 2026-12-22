@@ -133,6 +133,35 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
     expect(Date.now() - debut).toBeLessThan(1000);
   });
 
+  it("le temps où la Planche est occupée ne compte pas dans le délai d'une extension qui a répondu", async () => {
+    const occuper = (ms: number) => {
+      for (const fin = Date.now() + ms; Date.now() < fin; );
+    };
+    let muet = false;
+    const creer = (): WorkerExtension => {
+      const w: WorkerExtension = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => {},
+        postMessage: (m) => {
+          const recu = m as { demarrer?: unknown; id?: number };
+          if (recu.demarrer) return void setTimeout(() => w.onmessage?.({ data: { demarre: true, erreur: null } } as MessageEvent), 0);
+          // Le dessin occupe le fil plus longtemps que le délai ; la réponse n'est lue que quelques millisecondes après.
+          setTimeout(() => occuper(250), 0);
+          if (!muet) setTimeout(() => setTimeout(() => w.onmessage?.({ data: { protocole: VERSION_PROTOCOLE, sorte: "reponse", id: recu.id, ok: true, resultat: null } } as MessageEvent), 5), 0);
+        },
+      };
+      return w;
+    };
+    const h = creerHoteExtension(ESSAI, { creer, delaiEvenementMs: 200 });
+    expect(await h.appeler("evenement", "selection.change", [])).toMatchObject({ genre: "fini" });
+    // Une extension qui ne répond jamais est toujours arrêtée, même si la Planche a été occupée entre-temps.
+    muet = true;
+    const debut = Date.now();
+    expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai" });
+    expect(Date.now() - debut).toBeLessThan(1500);
+  });
+
   it("demande sans traitement : erreur nommée du protocole, l'extension reste en marche", async () => {
     const f = faux();
     const h = creerHoteExtension(ESSAI, { creer: f.creer });

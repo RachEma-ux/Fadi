@@ -122,6 +122,9 @@ export interface OptionsHoteExtension {
   readonly lancerScript?: typeof lancerScriptPlanche;
 }
 
+/** Le délai d'un appel est décompté en autant de parts : c'est aussi le nombre de retards de la Planche pardonnés au plus. */
+const PARTS_DELAI = 10;
+
 const creerWorkerExtension = (): WorkerExtension => new Worker(new URL("./extension-planche.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-extension" }) as unknown as WorkerExtension;
 
 const lireDemarrage = (v: unknown): DemarrageRendu | null => {
@@ -404,21 +407,37 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
         eteindre();
         clore({ genre: "delai" });
       };
-      // Le délai ne court que pendant que l'extension travaille : une fenêtre de saisie ouverte le suspend.
+      // Le délai ne court que pendant que l'extension travaille : une fenêtre de saisie ouverte le suspend, et le temps où
+      // la Planche est occupée (dessin, appareil lent) ne compte pas, car une réponse déjà reçue attend alors d'être lue.
+      // Il est donc décompté par parts : une part qui se termine en retard ne compte que pour sa durée prévue.
+      const part = delai / PARTS_DELAI;
       let reste = delai;
       let depuis = Date.now();
-      let minuterie = setTimeout(depasser, reste);
+      let prevu = 0;
+      const decompter = () => {
+        reste = Math.max(0, reste - Math.min(prevu, Math.max(0, Date.now() - depuis)));
+      };
+      const armer = () => {
+        depuis = Date.now();
+        prevu = Math.min(part, reste);
+        return setTimeout(() => {
+          // Échéance atteinte : `prevu` fait foi, l'horloge peut avoir quelques fractions de milliseconde de moins.
+          reste -= prevu;
+          if (reste > 0) minuterie = armer();
+          else depasser();
+        }, prevu);
+      };
+      let minuterie = armer();
       // Suspensions emboîtées (une fenêtre ouverte, et la Planche qui sert une demande) : le délai reprend à la dernière.
       let suspensions = 0;
       const suspendre = () => {
         if (suspensions++ > 0) return;
         clearTimeout(minuterie);
-        reste = Math.max(0, reste - (Date.now() - depuis));
+        decompter();
       };
       const reprendre = () => {
         if (fini || suspensions === 0 || --suspensions > 0) return;
-        depuis = Date.now();
-        minuterie = setTimeout(depasser, reste);
+        minuterie = armer();
       };
       enCours = { id, sorte, clore: clore as (i: IssueAppelExtension | DemarrageRendu) => void, suspendre, reprendre };
       try {
