@@ -220,11 +220,13 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
         const t = maintenant();
         if (t.getTime() < reculJusqua) { motifs.set(m, MOTIFS_OSM.recul); continue; }
         // Budget atomique : la place est réservée AVANT la lecture du journal, et comptée jusqu'à l'écriture de la requête ;
-        // deux appels simultanés se voient donc l'un l'autre.
+        // deux appels simultanés se voient donc l'un l'autre. Les places en vol sont comptées AVANT la lecture du journal
+        // (revue P3-3) : une requête qui s'achève pendant cette lecture est comptée au moins une fois, jamais zéro.
         reservees++;
+        const enVol = reservees;
         let faites: number;
         try { faites = await o.stockage.requetesDepuis(debutDuJour(t)); } catch (e) { reservees--; throw e; }
-        if (faites + reservees > o.fournisseur.budgetJour) { reservees--; motifs.set(m, MOTIFS_OSM.budget); continue; }
+        if (faites + enVol > o.fournisseur.budgetJour) { reservees--; motifs.set(m, MOTIFS_OSM.budget); continue; }
         await prendre();
         let statut: number | null = null;
         let lecture: LectureMaille;

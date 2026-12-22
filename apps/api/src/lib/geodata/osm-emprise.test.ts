@@ -413,4 +413,30 @@ describe("GEO-OSM, connexions et budget sous appels simultanés", () => {
     expect(st.requetes).toHaveLength(5);
     expect([...a!.etats, ...b!.etats].filter((e) => e.motif === MOTIFS_OSM.budget)).toHaveLength(13);
   });
+
+  it("une requête qui s'achève pendant la lecture du journal reste comptée : le budget n'est jamais dépassé (revue P3-3)", async () => {
+    const st = stockageMemoire();
+    const lire = st.requetesDepuis.bind(st);
+    let libererY!: () => void; const finY = new Promise<void>((r) => { libererY = r; });
+    let libererX!: () => void; const finX = new Promise<void>((r) => { libererX = r; });
+    let lectureX!: () => void; const xLit = new Promise<void>((r) => { lectureX = r; });
+    let appelsJournal = 0;
+    // 2e lecture du journal (celle de X) : photographie prise AVANT que Y n'écrive sa requête, rendue après.
+    st.requetesDepuis = async (d) => { const n = await lire(d); if (++appelsJournal === 2) { lectureX(); await finX; } return n; };
+    let yEnVol!: () => void; const yPart = new Promise<void>((r) => { yEnVol = r; });
+    const base = transportSynthetique();
+    let appels = 0;
+    const tr = (async (url: string, init: Parameters<TransportOsm>[1]) => { appels++; if (appels === 1) { yEnVol(); await finY; } return base(url, init); }) as TransportOsm;
+    const o = { mode: "vue" as const, sitePriveActif: false, fiche: FICHE, stockage: st, fournisseur: { ...FOURNISSEUR, budgetJour: 1 }, transport: tr, maintenant: () => T };
+    const y = lireMaillesOsm("voirie", ["-733_3370"], o);
+    await yPart;
+    const x = lireMaillesOsm("voirie", ["-723_3370"], o);
+    await xLit;
+    libererY(); await y;
+    libererX();
+    const rx = await x;
+    expect(appels).toBe(1);
+    expect(rx.etats[0]!.motif).toBe(MOTIFS_OSM.budget);
+  });
+
 });
