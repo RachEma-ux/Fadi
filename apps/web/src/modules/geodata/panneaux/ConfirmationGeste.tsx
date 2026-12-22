@@ -1,0 +1,30 @@
+/**
+ * B7 · second temps d'un geste d'administration : ce qu'il va changer, le motif écrit, puis la confirmation. Le bouton
+ * reste fermé tant que le motif est trop court ; « Ne rien changer » abandonne sans rien envoyer.
+ */
+import { MOTIF_MAX, motifValable } from "../administration-versions-ops";
+import { IconeTabler } from "./IconeTabler";
+
+export interface ProprietesConfirmation {
+  readonly titre: string; readonly effets: readonly string[]; readonly danger: boolean;
+  readonly motif: string; readonly envoi: boolean; readonly refus: readonly string[];
+  readonly onMotif: (m: string) => void; readonly onConfirmer: () => void; readonly onAbandon: () => void;
+}
+
+export function ConfirmationGeste(p: ProprietesConfirmation) {
+  return (
+    <div className="gd-administration-confirmation" role="group" aria-label={p.titre} data-gd-confirmation>
+      <ul data-gd-effet>{p.effets.map((t) => <li key={t}>{t}</li>)}</ul>
+      <label>Motif (obligatoire)
+        <textarea value={p.motif} maxLength={MOTIF_MAX} autoFocus onChange={(e) => p.onMotif(e.target.value)} data-gd-motif />
+      </label>
+      <p className="gd-discret">Écrivez au moins 10 caractères. Le motif est gardé dans le journal avec votre compte et la date.</p>
+      {p.refus.length > 0 && <ul role="alert" className="gd-alerte">{p.refus.map((m) => <li key={m}>{m}</li>)}</ul>}
+      <div className="gd-actions">
+        <button type="button" className={p.danger ? "gd-danger" : undefined} disabled={p.envoi || motifValable(p.motif) === null} onClick={p.onConfirmer} data-gd-confirmer>
+          <IconeTabler nom="check" /> {p.titre}</button>
+        <button type="button" disabled={p.envoi} onClick={p.onAbandon} data-gd-abandonner><IconeTabler nom="x" /> Ne rien changer</button>
+      </div>
+    </div>
+  );
+}

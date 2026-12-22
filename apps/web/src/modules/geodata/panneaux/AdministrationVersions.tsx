@@ -5,11 +5,12 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  effetDuGeste, gestesPossibles, MOTIF_MAX, motifValable, phraseEtat, phrasesUtilisation, resumeSection, SECTIONS, versionsDeCouches, versionsDeReliefs,
+  effetDuGeste, gestesPossibles, motifValable, phraseEtat, phrasesUtilisation, resumeSection, SECTIONS, versionsDeCouches, versionsDeReliefs,
   type FamilleVersion, type GesteVersion, type VersionAdministree,
 } from "../administration-versions-ops";
 import { apiAdministration, ErreurGeoData } from "../client";
 import { nombreFr } from "../jeu-contexte-ops";
+import { ConfirmationGeste, type ProprietesConfirmation } from "./ConfirmationGeste";
 import { IconeTabler } from "./IconeTabler";
 
 /** Une famille lue, ou la raison pour laquelle elle ne l'est pas : l'échec de l'une ne cache pas l'autre. */
@@ -21,26 +22,9 @@ export const motifsDuRefus = (e: unknown): readonly string[] =>
   e instanceof ErreurGeoData && e.code === "derogation_requise" ? ["Ce relief est lu à distance : sa publication attend une dérogation écrite."]
     : e instanceof ErreurGeoData && Array.isArray(e.corps["motifs"]) && e.corps["motifs"].length ? e.corps["motifs"].map(String) : [texteErreur(e)];
 
-export function ConfirmationVersion(p: {
-  readonly version: VersionAdministree; readonly geste: GesteVersion; readonly motif: string; readonly envoi: boolean; readonly refus: readonly string[];
-  readonly onMotif: (m: string) => void; readonly onConfirmer: () => void; readonly onAbandon: () => void;
-}) {
-  const retrait = p.geste === "retirer";
-  return (
-    <div className="gd-administration-confirmation" role="group" aria-label={retrait ? "Confirmer le retrait" : "Confirmer la publication"} data-gd-confirmation={p.geste}>
-      <ul data-gd-effet>{effetDuGeste(p.version, p.geste).map((t) => <li key={t}>{t}</li>)}</ul>
-      <label>Motif (obligatoire)
-        <textarea value={p.motif} maxLength={MOTIF_MAX} autoFocus onChange={(e) => p.onMotif(e.target.value)} data-gd-motif />
-      </label>
-      <p className="gd-discret">Écrivez au moins 10 caractères. Le motif est gardé dans le journal avec votre compte et la date.</p>
-      {p.refus.length > 0 && <ul role="alert" className="gd-alerte">{p.refus.map((m) => <li key={m}>{m}</li>)}</ul>}
-      <div className="gd-actions">
-        <button type="button" className={retrait ? "gd-danger" : undefined} disabled={p.envoi || motifValable(p.motif) === null} onClick={p.onConfirmer} data-gd-confirmer>
-          <IconeTabler nom="check" /> {retrait ? "Confirmer le retrait" : "Confirmer la publication"}</button>
-        <button type="button" disabled={p.envoi} onClick={p.onAbandon} data-gd-abandonner><IconeTabler nom="x" /> Ne rien changer</button>
-      </div>
-    </div>
-  );
+export function ConfirmationVersion(p: Omit<ProprietesConfirmation, "titre" | "effets" | "danger"> & { readonly version: VersionAdministree; readonly geste: GesteVersion }) {
+  const { version, geste, ...reste } = p;
+  return <ConfirmationGeste {...reste} titre={geste === "retirer" ? "Confirmer le retrait" : "Confirmer la publication"} danger={geste === "retirer"} effets={effetDuGeste(version, geste)} />;
 }
 
 function LigneVersion(p: { readonly version: VersionAdministree; readonly onFait: (avis: string) => void; readonly onPerimee: () => void }) {

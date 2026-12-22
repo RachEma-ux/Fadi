@@ -1325,6 +1325,30 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
       { acteur_id: pub.id, action: "version.retiree", motif: "Droits retirés par le producteur" },
     ]);
   });
+  it("B7-2 : rôle donné par l'adresse exacte, motif obligatoire ; de deux retraits simultanés d'administrateur, un seul passe", async () => {
+    const a = await compte("gd-b7-admin-a@example.com");
+    const b = await compte("gd-b7-admin-b@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [a.id]);
+    const donner = (email: string, motif = "Second administrateur nommé") => a.client.post(`${API}/admin/roles`).send({ email, role: "administrateur", motif });
+    expect((await b.client.post(`${API}/admin/roles`).send({ email: "gd-b7-admin-b@example.com", role: "administrateur", motif: "Tentative sans le rôle" })).status).toBe(403);
+    const absent = await donner("gd-b7-admin@example.com");
+    expect([absent.status, absent.body.error]).toEqual([404, "compte_introuvable"]);
+    expect(JSON.stringify(absent.body)).not.toContain("gd-b7-admin-");
+    expect((await donner("gd-b7-admin-b@example.com", "court")).status).toBe(400);
+    const retirer = (c: typeof a, id: string, role = "administrateur") => c.client.delete(`${API}/admin/roles/${id}/${role}`).send({ motif: "Changement d'équipe" });
+    const seul = await retirer(a, a.id);
+    expect([seul.status, seul.body.error]).toEqual([409, "dernier_administrateur"]);
+    for (let tour = 0; tour < 3; tour++) {
+      const [reste] = (await pool.query("SELECT user_id FROM geodata_roles WHERE role = 'administrateur'")).rows as { user_id: string }[];
+      await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [reste!.user_id === a.id ? b.id : a.id]);
+      // Chacun retire son propre rôle : les deux gestes sont permis séparément, jamais ensemble.
+      const r = await Promise.all([retirer(a, a.id), retirer(b, b.id)]);
+      expect(r.map((x) => x.status).sort()).toEqual([204, 409]);
+      expect((await pool.query("SELECT count(*)::int AS n FROM geodata_roles WHERE role = 'administrateur'")).rows[0].n).toBe(1);
+    }
+    const traces = await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'role.retire'");
+    expect(traces.rows).toEqual([1, 2, 3].map(() => ({ motif: "Changement d'équipe" })));
+  });
   it("version publiée immuable et non effaçable ; retrait motivé : la carte garde la référence et l'explique", async () => {
     const alice = await compte("gd-ret@example.com");
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [alice.id]);

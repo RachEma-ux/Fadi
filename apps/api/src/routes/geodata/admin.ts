@@ -9,6 +9,7 @@ import { estRoleGeoData, lireDroits, lireQualification, qualificationAdmise, ver
 import { capacites, erreur, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { motifArchivesPublication } from "../../lib/geodata/archives-publication.js";
 import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
+import { donnerRole, motifRole, retirerRole } from "../../lib/geodata/roles-geodata.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
@@ -104,23 +105,48 @@ adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async
   res.json({ id: String(req.params["id"]), etat: "retiree" });
 });
 
-adminRouter.get("/admin/roles", exiger("gerer-roles"), async (_req, res) => {
-  const lignes = await requete(`SELECT r.user_id, r.role, r.attribue_le, u.email FROM geodata_roles r JOIN users u ON u.id = r.user_id ORDER BY u.email, r.role`);
-  res.json({ roles: lignes.map((l) => ({ userId: l["user_id"], email: l["email"], role: l["role"], attribueLe: l["attribue_le"] })) });
+adminRouter.get("/admin/roles", exiger("gerer-roles"), async (req, res) => {
+  const lignes = await requete(`SELECT r.user_id, r.role, r.attribue_le, u.email, u.status = 'active' AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id ORDER BY u.email, r.role`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ roles: lignes.map((l) => ({ userId: l["user_id"], email: l["email"], role: l["role"], attribueLe: l["attribue_le"], actif: l["actif"] === true, moi: l["user_id"] === req.user!.id })) });
+});
+
+const sansMotif = (res: Response) => erreur(res, 400, "invalid_input", "Motif obligatoire (10 à 500 caractères).", { champs: ["motif"] });
+const roleInconnu = (res: Response) => erreur(res, 400, "invalid_input", "Rôle GeoData inconnu.", { champs: ["role"] });
+
+/** Compte désigné par son adresse exacte : ni liste des comptes, ni suggestion. L'adresse n'entre pas au journal. */
+adminRouter.post("/admin/roles", exiger("gerer-roles"), async (req, res) => {
+  const { email, role, motif: motifLu } = (req.body ?? {}) as Record<string, unknown>;
+  if (!estRoleGeoData(role)) return roleInconnu(res);
+  const motif = motifRole(motifLu);
+  if (!motif) return sansMotif(res);
+  const adresse = typeof email === "string" ? email.trim() : "";
+  if (!adresse || adresse.length > 254) return erreur(res, 400, "invalid_input", "Adresse e-mail du compte obligatoire.", { champs: ["email"] });
+  const comptes = await requete<{ id: string }>(`SELECT id FROM users WHERE lower(email) = lower($1) AND status = 'active'`, [adresse]);
+  if (comptes.length !== 1) return erreur(res, 404, "compte_introuvable", "Aucun compte actif n'a cette adresse.");
+  const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId: comptes[0]!.id, role, motif }));
+  res.status(resultat === "donne" ? 201 : 200).json({ role, resultat });
 });
 
 adminRouter.put("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req, res) => {
-  if (!estRoleGeoData(String(req.params["role"]))) return erreur(res, 400, "invalid_input", "Rôle GeoData inconnu.", { champs: ["role"] });
-  const [u] = await requete(`SELECT id FROM users WHERE id = $1`, [String(req.params["userId"])]);
+  const userId = String(req.params["userId"]);
+  const role = String(req.params["role"]);
+  if (!estRoleGeoData(role)) return roleInconnu(res);
+  const motif = motifRole((req.body as { motif?: unknown } | undefined)?.motif);
+  if (!motif) return sansMotif(res);
+  const [u] = await requete(`SELECT id FROM users WHERE id = $1 AND status = 'active'`, [userId]);
   if (!u) return introuvable(res);
-  await requete(`INSERT INTO geodata_roles (user_id, role, attribue_par) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [String(req.params["userId"]), String(req.params["role"]), req.user!.id]);
-  await journal(req.user!.id, "role.attribue", String(req.params["userId"]), "succes", { role: String(req.params["role"]) });
-  res.json({ userId: String(req.params["userId"]), role: String(req.params["role"]) });
+  await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId, role, motif }));
+  res.json({ userId, role });
 });
 
 adminRouter.delete("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req, res) => {
-  const lignes = await requete(`DELETE FROM geodata_roles WHERE user_id = $1 AND role = $2 RETURNING user_id`, [String(req.params["userId"]), String(req.params["role"])]);
-  if (!lignes.length) return introuvable(res);
-  await journal(req.user!.id, "role.retire", String(req.params["userId"]), "succes", { role: String(req.params["role"]) });
+  const role = String(req.params["role"]);
+  if (!estRoleGeoData(role)) return roleInconnu(res);
+  const motif = motifRole((req.body as { motif?: unknown } | undefined)?.motif);
+  if (!motif) return sansMotif(res);
+  const resultat = await transaction((c) => retirerRole(c, { acteur: req.user!.id, userId: String(req.params["userId"]), role, motif }));
+  if (resultat === "absent") return introuvable(res);
+  if (resultat === "dernier-administrateur") return erreur(res, 409, "dernier_administrateur", "Ce compte est le dernier administrateur GeoData : donnez d'abord ce rôle à un autre compte.");
   res.status(204).end();
 });

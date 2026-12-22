@@ -88,7 +88,7 @@ describe("B7-1 · versions publiées : écran", () => {
   it("menu : chaque compte ne voit que les écrans de ses rôles", () => {
     const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "PageGeoData.tsx"), "utf8");
     expect(page).toContain('const responsablePublication = espace?.capacites.includes("publier-version") ?? false;');
-    expect(page).toContain("{versionsOuvertes && responsablePublication && <AdministrationVersions");
+    expect(page).toContain('{administration === "versions" && responsablePublication && <AdministrationVersions');
   });
 });
 
