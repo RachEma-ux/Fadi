@@ -23,7 +23,7 @@
  */
 import { MOTEURS, type IdMoteur } from "./moteurs";
 
-export type Famille = "three" | "occt" | "manifold" | "atelier" | "studio-planche" | "studio-3d" | "maplibre";
+export type Famille = "three" | "occt" | "manifold" | "atelier" | "studio-planche" | "studio-3d" | "maplibre" | "modele-atelier" | "modele-planche";
 
 /**
  * Modules de `planche2d/` partagés avec la coquille de Studio (B.3-02) : le catalogue léger des outils et le profil du
@@ -46,6 +46,10 @@ export const MOTIFS_FAMILLES: Readonly<Record<Famille, RegExp>> = Object.freeze(
   "studio-3d": /\/src\/modules\/studio\/vue3d\/Vue3DStudio\.tsx/,
   // Moteur cartographique de GeoData (ADR-GEODATA-02, D-GD-03) : chargé à la demande par la page /geodata seulement.
   maplibre: /\/node_modules\/maplibre-gl\//,
+  // Modèles de l'Atelier et de la Planche (22.12, première ouverture au téléphone) : 1,3 Mio de l'entrée du site y
+  // venaient par le bandeau des conflits. Ils se chargent avec l'écran qui s'en sert.
+  "modele-atelier": /\/packages\/atelier-model\/src\//,
+  "modele-planche": /\/packages\/planche-model\/src\//,
 });
 
 /** Morceau de sortie tel que Rollup le décrit (sous-ensemble utile de `OutputChunk` / `OutputAsset`). */
@@ -227,7 +231,7 @@ function fichierDuMoteur(sorties: readonly SortieBuild[], source: string, nature
 
 /** Règles du découpage : familles interdites dans la fermeture statique de chaque point de chargement. */
 export const REGLES_DECOUPAGE: readonly { readonly cible: "initial" | IdMoteur; readonly interdites: readonly Famille[]; readonly motif: string }[] = Object.freeze([
-  { cible: "initial", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre"], motif: "démarrage léger (EX-038) : aucun moteur lourd ni la planche dans le bundle initial" },
+  { cible: "initial", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre", "modele-atelier", "modele-planche"], motif: "démarrage léger (EX-038) : aucun moteur lourd, ni la planche, ni les modèles de l'Atelier et de la Planche dans le bundle initial" },
   { cible: "coquille-studio", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre"], motif: "la coquille de Studio charge le catalogue et le profil, pas la planche ni la 3D (B.3-02)" },
   { cible: "planche-2d", interdites: ["three", "occt", "manifold", "studio-3d", "atelier"], motif: "ouvrir une planche 2D ne force ni three.js ni un noyau exact (EX-039)" },
   { cible: "rendu-3d", interdites: ["occt", "manifold", "atelier"], motif: "la vue 3D de Studio n'embarque aucun noyau exact (EX-040, D.3-04)" },
@@ -235,9 +239,18 @@ export const REGLES_DECOUPAGE: readonly { readonly cible: "initial" | IdMoteur; 
   { cible: "noyau-exact", interdites: ["three", "manifold", "atelier", "studio-planche", "studio-3d"], motif: "le Worker du noyau exact de Studio (lot F2) est repéré dans le build et n'embarque ni three.js, ni l'Atelier, ni la planche" },
 ]);
 
+/**
+ * Plafond du bundle initial (entrée du site et ses styles, octets non compressés). Mesure du 22.12 après retrait des
+ * modèles de l'Atelier et de la Planche : 1 011 563 octets (avant : ≈ 2,4 Mo). Le plafond laisse ≈ 14 % de marge ;
+ * le dépasser demande de charger à la demande ce qui vient d'être ajouté, pas de relever le plafond.
+ */
+export const PLAFOND_INITIAL_OCTETS = 1_150_000;
+
 /** Contrôle du découpage d'une carte ; la liste vide signifie conforme. */
-export function verifierDecoupage(carte: Pick<CarteChargement, "initial" | "moteurs" | "morceaux">): string[] {
+export function verifierDecoupage(carte: Pick<CarteChargement, "initial" | "moteurs" | "morceaux">, plafondInitial = PLAFOND_INITIAL_OCTETS): string[] {
   const violations: string[] = [];
+  const tailleInitiale = carte.initial.reduce((n, f) => n + (carte.morceaux[f]?.taille ?? 0), 0);
+  if (tailleInitiale > plafondInitial) violations.push(`initial : ${tailleInitiale} octets > plafond ${plafondInitial} — démarrage léger : charger à la demande ce qui a été ajouté à l'entrée du site`);
   for (const r of REGLES_DECOUPAGE) {
     const fichiers = r.cible === "initial" ? carte.initial : carte.moteurs[r.cible]?.fichiers;
     if (!fichiers || fichiers.length === 0) { violations.push(`${r.cible} : morceau introuvable dans le build`); continue; }

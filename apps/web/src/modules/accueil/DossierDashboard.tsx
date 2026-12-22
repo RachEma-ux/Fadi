@@ -121,7 +121,7 @@ export function DossierDashboard({ projectId, applicationHome = false }: { proje
       <div><span>Synchronisation</span><strong>{syncText}</strong><small>Les lectures et la revue sont suivies séparément.</small></div>
     </div>
     {!applicationHome && <ContenusDuProjet key={projectId} projectId={projectId} peutEcrire={access.canWrite} />}
-    {compare && <div className="dossier-comparison" ref={comparison} tabIndex={-1}><ConflictPanel projectId={projectId} />{sync.conflicts === 0 && <p role="status">Aucun conflit à examiner dans ce dossier.</p>}</div>}
+    {compare && <div className="dossier-comparison" ref={comparison} tabIndex={-1}><ConflictPanel projectId={projectId} />{sync.localStatus === "loading" ? <p role="status">Chargement des conflits…</p> : sync.conflicts === 0 && <p role="status">Aucun conflit à examiner dans ce dossier.</p>}</div>}
     <div className="dossier-grid">
       <div className="dossier-primary">
       <section className="panel dossier-overview" data-project-id={projectId} aria-labelledby="dossier-overview-heading">
