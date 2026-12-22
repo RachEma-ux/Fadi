@@ -6,7 +6,7 @@ import { IconeAnalyse } from "../IconeAnalyse";
 import { dateEnregistrement, type IssueReprise } from "./CadrerEtude";
 import { motifSource, type SourceVue } from "./donnees-etude";
 import { ligneAffichee } from "./estimation";
-import { gabarit } from "./gabarit";
+import { accorder, gabarit } from "./gabarit";
 import { MESSAGES_REVISION as M, TEXTES_REVISION_STUDIO06 } from "./messages";
 import {
   autresChangements, ecartRevision, formatsNombres, origineRevision, raisonNonComparable, resumeCadre, resumeComparaison, resumeScenarios, resumeSources,
@@ -134,7 +134,7 @@ function Comparaison({ lue }: { lue: RevisionLue }) {
                 </li>
               ))}
             </ul>
-            <p className="studio-economie-motif" translate="no">{gabarit(T.inchanges, s.inchanges)}</p>
+            <p className="studio-economie-motif" translate="no">{accorder(T.inchanges, s.inchanges, LANGUE)}</p>
             <p translate="no" data-studio-revision-total={s.id}>{gabarit(T.totalScenario, s.nom, ecartRevision(s.ecartTotal, c, LANGUE))}</p>
           </div>
         );

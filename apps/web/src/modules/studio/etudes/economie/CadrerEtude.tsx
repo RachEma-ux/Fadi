@@ -803,6 +803,7 @@ export function ConflitEnregistrement({ conflit, reprendre, remplacer }: { confl
         <button type="button" onClick={reprendre} data-studio-conflit-reprendre>{M.reprendreAutre}</button>
         <button type="button" className="studio-bouton-principal" onClick={remplacer} data-studio-conflit-remplacer>{M.garderMaSaisie}</button>
       </div>
+      <p className="studio-economie-motif" data-studio-conflit-garde>{M.autreRevisionGardee}</p>
     </section>
   );
 }

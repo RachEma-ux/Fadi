@@ -4,6 +4,7 @@ import {
   type ScenarioEconomique, type SourceEconomique, type ValeurEconomique,
 } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { accorder, gabarit } from "./gabarit";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   avecPoste, avertissementsAffiches, changementPoste, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, origineAffichee,
@@ -282,7 +283,7 @@ const cite = (t: string) => (LANGUE === "fr" ? `« ${t} »` : `\u201c${t}\u201d`
 function TotalPartiel({ valorises, comptes, liste }: { valorises: number; comptes: number; liste: { libelle: string; motif: string }[] }) {
   return (
     <>
-      <span translate="no">{CHIFFRES.totalPartiel.replace("{0}", String(valorises)).replace("{1}", String(comptes))}</span>{" "}
+      <span translate="no">{gabarit(CHIFFRES.totalPartiel, accorder(CHIFFRES.postesValorises, valorises, LANGUE), comptes)}</span>{" "}
       <span>{MP.nonEvalueListe}</span>
       {liste.map((p, i) => (
         <span key={i}>{" "}<span translate="no">{cite(p.libelle)} (</span><span>{p.motif}</span><span translate="no">){i < liste.length - 1 ? "," : "."}</span></span>
@@ -550,7 +551,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
             <dt>{M.couverture}</dt>
             <dd>
               <strong translate="no">{v.couverture.valorises} / {v.couverture.comptes}</strong>
-              <small>{M.couvertureTexte.replace("{0}", String(v.couverture.valorises)).replace("{1}", String(v.couverture.comptes))}</small>
+              <small translate="no">{gabarit(CHIFFRES.couverture, accorder(CHIFFRES.postesValorises, v.couverture.valorises, LANGUE), accorder(CHIFFRES.postesRetenus, v.couverture.comptes, LANGUE))}</small>
             </dd>
           </div>
         </dl>

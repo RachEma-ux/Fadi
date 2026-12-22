@@ -7,7 +7,8 @@ import {
 import dico from "../../../../lib/i18n/en.json";
 import { Traducteur } from "../../../../lib/i18n/traduire";
 import type { SourceVue } from "./donnees-etude";
-import { MESSAGES_REVISION, TEXTES_REVISION_STUDIO06 } from "./messages";
+import { MESSAGES_REVISION, TEXTES_CHIFFRES_STUDIO06, TEXTES_REVISION_STUDIO06 } from "./messages";
+import { accorder } from "./gabarit";
 import { RevisionConsultee, type RevisionLue } from "./RevisionConsultee";
 import {
   ecartAffiche, ecartRevision, formatsNombres, origineRevision, resumeCadre, resumeComparaison, resumeScenarios, resumeSources, valeurConvention,
@@ -51,16 +52,16 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
     expect(resumeCadre(ancienne, null, "fr")).toBe("XTS · 01.01.2027 · autonome");
     expect(resumeCadre(etude([], null), null, "en")).toBe("currency not declared · 01/01/2027 · standalone");
     expect(resumeCadre({ ...ancienne, rattachement: { type: "projet", projectId: "p-9" } }, "P118", "fr")).toBe("XTS · 01.01.2027 · projet P118");
-    expect(resumeSources([source("a", true), source("b", false), source("c", true)], "fr")).toBe("3 sources · 1 indisponible(s) aujourd’hui");
+    expect(resumeSources([source("a", true), source("b", false), source("c", true)], "fr")).toBe("3 sources · 1 indisponible aujourd’hui");
     expect(resumeSources([], "en")).toBe("no source");
-    expect(resumeScenarios(ancienne, "fr")).toBe("1 scénario(s) · 3 poste(s)");
+    expect(resumeScenarios(ancienne, "fr")).toBe("1 scénario · 3 postes");
     const c = comparerRevisions(ancienne, actuelle);
-    expect(resumeComparaison(c, "fr")).toBe("3 poste(s) changent · 1 inchangé(s) · écart +39\u202f400 XTS");
-    expect(resumeComparaison(c, "en")).toBe("3 item(s) change · 1 unchanged · difference +39,400 XTS");
+    expect(resumeComparaison(c, "fr")).toBe("3 postes changent · 1 inchangé · écart +39\u202f400 XTS");
+    expect(resumeComparaison(c, "en")).toBe("3 items change · 1 unchanged · difference +39,400 XTS");
     expect(resumeComparaison(comparerRevisions(ancienne, ancienne), "fr")).toBe("Identique à la révision actuelle");
     // Devise différente : « Non comparable » en premier avec la raison, aucun écart chiffré, jamais converti.
     expect(resumeComparaison(comparerRevisions(ancienne, etude(actuelle.scenarios, "XXX")), "fr"))
-      .toBe("Non comparable, conventions différentes : devise · 4 poste(s) changent · 0 inchangé(s)");
+      .toBe("Non comparable, conventions différentes : devise · 4 postes changent · 0 inchangé");
   });
 
   it("« Identique » seulement si tout le document l'est ; sinon ce qui change hors postes est dit", () => {
@@ -70,7 +71,7 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
     expect(meme({ scenarios: ancienne.scenarios.map((s) => ({ ...s, nom: "Variante nord" })) }))
       .toBe("Aucun écart sur les conventions, les sources et les postes · Autres changements : noms ou hypothèses des scénarios");
     expect(resumeComparaison(comparerRevisions(ancienne, { ...actuelle, usage: "Arbitrage" }), "en"))
-      .toBe("3 item(s) change · 1 unchanged · difference +39,400 XTS · Other changes: study framework");
+      .toBe("3 items change · 1 unchanged · difference +39,400 XTS · Other changes: study framework");
     expect(meme({})).toBe("Identique à la révision actuelle");
   });
 
@@ -113,7 +114,7 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
     for (const conventions of [{ taxes: "toutes-taxes-comprises" }, { montants: "date-reference" }, { dateReference: "2027-06-30" }] as const) {
       const c = comparerRevisions(ancienne, { ...actuelle, conventions: { ...actuelle.conventions, ...conventions } });
       const resume = resumeComparaison(c, "fr");
-      expect(resume).toMatch(/^Non comparable, conventions différentes : (taxes|montants courants ou constants|date de référence) · 3 poste\(s\) changent · 1 inchangé\(s\)$/);
+      expect(resume).toMatch(/^Non comparable, conventions différentes : (taxes|montants courants ou constants|date de référence) · 3 postes changent · 1 inchangé$/);
       expect(resume).not.toMatch(/\d{2}/);
       expect(ecartRevision(54000, c, "fr")).toBe("Non comparable");
       expect(ecartRevision(54000, c, "en")).toBe("Not comparable");
@@ -124,7 +125,7 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
   it("plusieurs scénarios qui changent : l'écart de chacun, nommé", () => {
     const deux = (e: EtudeEconomique, pu: number) => ({ ...e, scenarios: [...e.scenarios, scenario("B", [unitaire("q1", 2, pu)])] });
     expect(resumeComparaison(comparerRevisions(deux(ancienne, 3), deux(actuelle, 4)), "fr"))
-      .toBe("4 poste(s) changent · 1 inchangé(s) · écart Variante A +39\u202f400 XTS, Variante B +2 XTS");
+      .toBe("4 postes changent · 1 inchangé · écart Variante A +39\u202f400 XTS, Variante B +2 XTS");
   });
 
   it("origines d'écart dites pour deux révisions, valeurs de-à sans flèche", () => {
@@ -149,6 +150,21 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
   });
 });
 
+describe("Studio 06 · accords des nombres, sans « (s) »", () => {
+  it("1 scénario · 1 poste ; 0 au singulier en français, au pluriel en anglais", () => {
+    const un = { ...ancienne, scenarios: [{ ...ancienne.scenarios[0]!, postes: ancienne.scenarios[0]!.postes.slice(0, 1) }] };
+    expect(resumeScenarios(un, "fr")).toBe("1 scénario · 1 poste");
+    expect(resumeScenarios(un, "en")).toBe("1 scenario · 1 item");
+    expect(resumeScenarios({ ...ancienne, scenarios: [] }, "fr")).toBe("0 scénario · 0 poste");
+    expect(resumeScenarios({ ...ancienne, scenarios: [] }, "en")).toBe("0 scenarios · 0 items");
+    expect(resumeSources([source("a", false), source("b", false)], "fr")).toBe("2 sources · 2 indisponibles aujourd’hui");
+    expect(accorder(TEXTES_CHIFFRES_STUDIO06.fr.postesValorises, 2, "fr")).toBe("2 postes valorisés");
+    expect(accorder(TEXTES_REVISION_STUDIO06.en.inchanges, 1, "en")).toBe("1 unchanged item");
+    const textes = JSON.stringify([TEXTES_REVISION_STUDIO06, TEXTES_CHIFFRES_STUDIO06]);
+    expect(textes).not.toContain("(s)");
+  });
+});
+
 describe("Studio 06 · révisions : panneau de lecture", () => {
   const lue: RevisionLue = {
     revision: 4, enregistreLe: "2026-12-12T09:30:00Z", etude: { ...ancienne, sources: [{ id: "a", revision: "v1" }, { id: "b", revision: "v1" }] },
@@ -164,7 +180,7 @@ describe("Studio 06 · révisions : panneau de lecture", () => {
     expect(html).not.toMatch(/<details[^>]*\sopen/);
     expect(html).toContain("Révision 4 du 12.12.2026 à 10 h 30 · lecture seule");
     expect(html).toContain("Révision actuelle : 7. Rien ici ne modifie l’étude.");
-    expect(html).toContain("3 poste(s) changent · 1 inchangé(s) · écart +39\u202f400 XTS");
+    expect(html).toContain("3 postes changent · 1 inchangé · écart +39\u202f400 XTS");
     expect(html).toContain('data-studio-revision-ecart-poste="p1"');
     expect(html).toContain('<span translate="no" class="studio-economie-revision-ecart">+54\u202f000 XTS</span>');
     expect(html).toContain('data-disponible="non"');

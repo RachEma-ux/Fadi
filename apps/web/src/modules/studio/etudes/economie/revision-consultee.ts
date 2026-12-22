@@ -8,7 +8,7 @@ import type {
 } from "@parcours/domain-model";
 import { dateAffichee, type LangueDate } from "./cadre-etude";
 import type { SourceVue } from "./donnees-etude";
-import { gabarit } from "./gabarit";
+import { accorder, gabarit } from "./gabarit";
 import { MESSAGES_COMPARER as MK, TEXTES_CHIFFRES_STUDIO06, TEXTES_REVISION_STUDIO06 } from "./messages";
 
 export type Langue = LangueDate;
@@ -43,12 +43,13 @@ export function resumeSources(sources: readonly Pick<SourceVue, "disponible">[],
   const n = sources.length;
   const total = n === 0 ? T.sourcesZero : n === 1 ? T.sourcesUne : gabarit(T.sourcesN, n);
   const indisponibles = sources.filter((s) => !s.disponible).length;
-  return indisponibles === 0 ? total : `${total} · ${gabarit(T.indisponibles, indisponibles)}`;
+  return indisponibles === 0 ? total : `${total} · ${accorder(T.indisponibles, indisponibles, langue)}`;
 }
 
 export function resumeScenarios(etude: EtudeEconomique, langue: Langue): string {
   const postes = etude.scenarios.reduce((t, s) => t + s.postes.length, 0);
-  return gabarit(TEXTES_REVISION_STUDIO06[langue].scenarios, etude.scenarios.length, postes);
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  return `${accorder(T.nbScenarios, etude.scenarios.length, langue)} · ${accorder(T.nbPostes, postes, langue)}`;
 }
 
 /** Vrai seulement si les deux documents entiers sont égaux ; toute autre différence, même inconnue de l'écran, est dite. */
@@ -92,7 +93,7 @@ export function resumeComparaison(c: ComparaisonRevisions, langue: Langue): stri
   const nommes = c.autres.length > 0 && c.autres.every((p) => p === "ordre" || p === "compteur");
   if (!chiffre) { if (!nommes && !c.autres.includes("postes") && !c.autres.includes("sources")) parties.push(T.aucunEcart); }
   else {
-    parties.push(gabarit(T.changes, c.postesChanges, c.postesInchanges));
+    parties.push(`${accorder(T.postesChangent, c.postesChanges, langue)} · ${accorder(T.inchangesCourt, c.postesInchanges, langue)}`);
     const compares = c.scenarios.filter((s) => s.etat === "compare");
     const changes = compares.filter((s) => s.comparaison.postes.length > 0);
     if (raison === null && compares.length === 1 && changes.length === 1) parties.push(gabarit(T.ecart, ecartAffiche(changes[0]!.ecartTotal, c.devise, langue)));

@@ -130,6 +130,7 @@ describe("Saisie gardée · conflit d'enregistrement", () => {
     expect(html).toContain("Reprendre l’autre version");
     expect(html).toContain("Garder ma saisie");
     expect(html).toMatch(/translate="no" data-studio-conflit-detail/);
+    expect(html).toContain("L’autre révision reste dans la liste des révisions.");
   });
   it("sans date relue ni section différente, ne l'invente pas", () => {
     const html = rendre([], null);
