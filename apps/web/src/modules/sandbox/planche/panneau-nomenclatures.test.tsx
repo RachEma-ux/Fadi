@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
-import { OngletsNomenclatures, PanneauNomenclatures } from "./panneau-nomenclatures";
+import { nomsOccurrences, OngletsNomenclatures, PanneauNomenclatures } from "./panneau-nomenclatures";
 
 it("affiche les trois onglets sans renommer le panneau historique", () => {
   const html = renderToStaticMarkup(createElement(OngletsNomenclatures,{ouvert:"matieres",onChoisir:vi.fn()}));
@@ -45,4 +45,9 @@ it("F11 · export HTML et Markdown à côté du CSV : mêmes lignes et mêmes no
   for (const [attribut, icone] of [["csv","file-type-csv"],["html","file-type-html"],["markdown","file-description"]] as const) {
     expect(panneau).toMatch(new RegExp(`data-planche-f11-${attribut}[^>]*>[\\s\\S]*?${icone}`));
   }
+});
+
+it("F11 · composants dans un document lu : les noms affichés, dans l'ordre, les identiques comptés, aucun code", () => {
+  expect(nomsOccurrences([{ nom: "Table" }, { nom: "Table du salon" }, { nom: "Table" }])).toBe("Table × 2, Table du salon");
+  expect(nomsOccurrences([])).toBe("");
 });
