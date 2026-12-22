@@ -11,7 +11,7 @@
  *   GET  /journal               → { evenements: [...] } (200 derniers, du plus récent au plus ancien).
  */
 import { decisionC5, deciderC5, refuserResteC5 } from "../lib/planche-c3-c5-decisions.js";
-import express, { Router, type Response } from "express";
+import express, { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
@@ -80,37 +80,38 @@ sandboxAgentsRouter.get("/propositions/:planche",async(req,res)=>{
   res.json({propositions:await listerPropositionsAgent(req.user!.id,planche)});
 });
 // Une réponse perdue se vérifie en lecture seule, sans renvoyer l'ordre.
-for (const relire of [false,true]) {
-  sandboxAgentsRouter.post(relire ? "/propositions/relire-selection" : "/propositions/decider-selection",async(req,res)=>{
-    const lu=decisionC5.safeParse(req.body);
-    if(!lu.success)return void res.status(400).json({error:"invalid_input"});
-    const d=lu.data, compte=req.user!.id;
-    const r=relire?null:propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
-    if(r?.indeterminee){r.fermer("indeterminee");return void res.status(409).json({error:"indeterminee"});}
-    let c:PoolClient|undefined;
-    let verdict:"attente"|"appliquee"|"refusee"|"partielle"="attente";
-    try {
-      c=await connexionAcceptation.ouvrir();
-      await c.query("BEGIN");
-      const resultat=await deciderC5(c,compte,d,r,relire);
-      if(!resultat.ok){
-        await c.query("ROLLBACK");
-        return void res.status(resultat.motif==="limite"?413:409).json({error:resultat.motif});
-      }
-      await c.query("COMMIT");
-      verdict=resultat.verdict;
-      if(verdict!=="attente")propositionsAgents.cloreFraction(compte,d.planche,d.id,d.empreinte);
-      res.json(resultat);
-    } catch {
-      await c?.query("ROLLBACK").catch(()=>undefined);
-      c?.release(true);c=undefined;
-      res.status(503).json({error:"indeterminee"});
-    } finally {
-      c?.release();
-      r?.fermer("attente");
+const deciderSelection=(relire:boolean)=>async(req:Request,res:Response)=>{
+  const lu=decisionC5.safeParse(req.body);
+  if(!lu.success)return void res.status(400).json({error:"invalid_input"});
+  const d=lu.data, compte=req.user!.id;
+  const r=relire?null:propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
+  if(r?.indeterminee){r.fermer("indeterminee");return void res.status(409).json({error:"indeterminee"});}
+  let c:PoolClient|undefined;
+  let verdict:"attente"|"appliquee"|"refusee"|"partielle"="attente";
+  try {
+    c=await connexionAcceptation.ouvrir();
+    await c.query("BEGIN");
+    const resultat=await deciderC5(c,compte,d,r,relire);
+    if(!resultat.ok){
+      await c.query("ROLLBACK");
+      return void res.status(resultat.motif==="limite"?413:409).json({error:resultat.motif});
     }
-  });
-}
+    await c.query("COMMIT");
+    verdict=resultat.verdict;
+    if(verdict!=="attente")propositionsAgents.cloreFraction(compte,d.planche,d.id,d.empreinte);
+    res.json(resultat);
+  } catch {
+    await c?.query("ROLLBACK").catch(()=>undefined);
+    c?.release(true);c=undefined;
+    res.status(503).json({error:"indeterminee"});
+  } finally {
+    c?.release();
+    r?.fermer("attente");
+  }
+};
+// Deux adresses écrites en clair : le relevé des routes hors projet les lit dans le code.
+sandboxAgentsRouter.post("/propositions/decider-selection",deciderSelection(false));
+sandboxAgentsRouter.post("/propositions/relire-selection",deciderSelection(true));
 
 sandboxAgentsRouter.post("/propositions/:planche/:id/refuser",async(req,res)=>{
   const planche=String(req.params["planche"]),id=z.string().uuid().safeParse(req.params["id"]);
