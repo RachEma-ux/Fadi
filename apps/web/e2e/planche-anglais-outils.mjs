@@ -2,8 +2,7 @@
  * Planche en anglais, lot A : captures de la barre d'aide et du panneau Instructeur, en anglais, à 390 px (téléphone)
  * et à 1280 px (bureau), pour une dizaine d'outils. Vérifie que rien n'est coupé : la consigne de la barre d'aide et
  * chaque ligne de l'Instructeur tiennent dans leur boîte (pas de débordement horizontal, pas de points de suspension).
- * Préparé sans être lancé sur le serveur de préproduction (aucun navigateur ni installation là-bas) : à jouer sur une
- * instance locale jetable.
+ * À jouer sur une instance locale jetable.
  *
  *   BASE_URL=http://localhost:3001 node apps/web/e2e/planche-anglais-outils.mjs
  */
@@ -11,12 +10,15 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(BASE).hostname)) throw new Error("Instance locale jetable seulement.");
 const OUT = process.env.OUT ?? "docs/atelier/captures/planche-anglais-outils";
 mkdirSync(OUT, { recursive: true });
 const OUTILS = ["selection", "ligne", "rectangle", "cercle", "deplacer", "faire-pivoter", "echelle", "pousser-tirer", "metre", "peinture", "decalage"];
+/** Outils absents de la palette de départ. */
+const TOUCHES = { cercle: "c" };
 const LARGEURS = [
   { nom: "390", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
   { nom: "1280", viewport: { width: 1280, height: 900 } },
@@ -36,8 +38,9 @@ const coupes = (page, zone) =>
         const s = getComputedStyle(el);
         if (s.display === "none" || s.visibility === "hidden") continue;
         const deborde = el.scrollWidth > el.clientWidth + 1 && s.overflowX !== "visible" && s.overflowX !== "auto" && s.overflowX !== "scroll";
+        const lignes = s.webkitLineClamp !== "none" && el.scrollHeight > el.clientHeight + 1;
         const ellipse = s.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1;
-        if (deborde || ellipse) out.push((el.textContent ?? "").trim().slice(0, 80));
+        if (deborde || ellipse || lignes) out.push((el.textContent ?? "").trim().slice(0, 80));
       }
     }
     return out;
@@ -46,7 +49,7 @@ const coupes = (page, zone) =>
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   for (const l of LARGEURS) {
-    const ctx = await navigateur.newContext({ viewport: l.viewport, isMobile: l.isMobile ?? false, hasTouch: l.hasTouch ?? false, locale: "en-GB" });
+    const ctx = await sectionsOuvertes(navigateur.newContext({ viewport: l.viewport, isMobile: l.isMobile ?? false, hasTouch: l.hasTouch ?? false, locale: "en-GB" }));
     await ctx.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
     const page = await ctx.newPage();
     await ecarterBarreActions(page);
@@ -57,18 +60,21 @@ try {
     await page.waitForSelector("[data-sandbox-page] [data-sandbox-planche] [data-planche-vue] canvas", { timeout: 30000 });
     await page.waitForFunction(() => !!window.fadiPlanche, null, { timeout: 30000 });
     for (const id of OUTILS) {
+      // Par le bouton de la palette ; un outil qu'elle ne montre pas (Cercle) se prend par sa touche.
       const bouton = page.locator(`[data-planche-outil="${id}"]`).first();
-      if (!(await bouton.isVisible().catch(() => false))) {
-        check(`${l.nom} px · ${id} : bouton visible`, false, "outil non montré à cette largeur, à choisir par la recherche");
-        continue;
+      if (await bouton.isVisible()) await bouton.click();
+      else {
+        await page.locator("[data-planche-vue]").focus();
+        await page.keyboard.press(TOUCHES[id]);
       }
-      await bouton.click();
-      await page.waitForFunction((x) => window.fadiPlanche.outil() === x, id, { timeout: 5000 }).catch(() => {});
+      await page.waitForFunction((x) => window.fadiPlanche.outil() === x, id, { timeout: 5000 });
       const aide = await coupes(page, "[data-planche-etat]");
       check(`${l.nom} px · ${id} : barre d'aide entière`, aide.length === 0, aide.join(" | "));
       await page.locator('[data-planche-panneau-icone="instructeur"]').click();
       const panneau = page.locator('[data-planche-panneau="instructeur"]');
       await panneau.waitFor({ timeout: 5000 });
+      await panneau.locator("details[data-section-pliable][open]").first().waitFor({ timeout: 5000 });
+      check(`${l.nom} px · ${id} : Instructeur, sections ouvertes`, (await panneau.locator("details[data-section-pliable]:not([open])").count()) === 0);
       const instr = await coupes(page, '[data-planche-panneau="instructeur"]');
       check(`${l.nom} px · ${id} : Instructeur entier`, instr.length === 0, instr.join(" | "));
       const francais = await panneau.evaluate((p) => (p.textContent ?? "").match(/\b(maintenu|Flèche|Cliquez|Sélectionnez|aucune|après)\b/g) ?? []);

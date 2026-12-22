@@ -618,6 +618,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Bureau : la consigne et ses touches passent sur une seconde ligne au lieu d'être coupées. */
+@media (min-width: 761px) {
+  .sandbox-planche .planche-etat {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+}
 .sandbox-planche .planche-message {
   color: #8a3a00;
 }
