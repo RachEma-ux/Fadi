@@ -1,12 +1,12 @@
 /**
  * Menus du bandeau de la Planche (26 novembre 2026, ordinateur seulement, maquette validée par le maître d'ouvrage) :
- * Édition, Affichage, Caméra et Fenêtres, juste après le nom de la Planche ; ☰ reste le menu Fichier. Les menus ne
+ * Édition, Affichage, Caméra, Vues, Fenêtres et Sites, juste après le nom de la Planche ; ☰ reste le menu Fichier. Les menus ne
  * créent aucune fonction : chaque entrée appelle ce que la Planche offre déjà (raccourci, clic droit, panneau).
  *
  * Comportement (motif W3C APG « Menubar ») : un clic ouvre un menu ; tant qu'un menu est ouvert, survoler un autre titre
  * l'ouvre à sa place ; flèches gauche / droite d'un menu à l'autre, haut / bas d'une entrée à l'autre ; Échap ou un clic
  * ailleurs referme. Une case à cocher ou un choix radio laisse le menu ouvert pour enchaîner ; une commande le ferme.
- * Les quatre titres restent toujours visibles, comme sur la maquette validée (pas de menu replié) ; sur fenêtre étroite,
+ * Les titres restent toujours visibles, comme sur la maquette validée (pas de menu replié) ; sur fenêtre étroite,
  * ils se resserrent et le nom de la Planche s'abrège.
  * Composant de présentation : aucun état de la Planche ici, seulement des descriptions et des rappels.
  */
@@ -17,7 +17,7 @@ import { IconeSandbox } from "../pictogrammes/Pictogramme";
 /** Une entrée de menu : commande, case à cocher, choix radio, titre de section ou séparateur. */
 export type EntreeMenuBandeau =
   | { readonly genre: "commande"; readonly id: string; readonly libelle: string; readonly raccourci?: string; readonly disabled?: boolean; readonly titre?: string; readonly coche?: boolean; readonly onClick: () => void }
-  | { readonly genre: "case"; readonly id: string; readonly libelle: string; readonly raccourci?: string; readonly coche: boolean; readonly disabled?: boolean; readonly onClick: () => void }
+  | { readonly genre: "case"; readonly id: string; readonly libelle: string; readonly raccourci?: string; readonly coche: boolean; readonly disabled?: boolean; /** Ferme le menu comme une commande (la case change la vue entière). */ readonly ferme?: boolean; readonly onClick: () => void }
   | { readonly genre: "radio"; readonly id: string; readonly libelle: string; readonly coche: boolean; readonly disabled?: boolean; readonly onClick: () => void }
   | { readonly genre: "titre"; readonly libelle: string }
   | { readonly genre: "separateur" };
@@ -25,6 +25,8 @@ export type EntreeMenuBandeau =
 export interface MenuBandeau {
   readonly id: string;
   readonly libelle: string;
+  /** Une vue de ce menu est active : son titre le montre. */
+  readonly actif?: boolean;
   readonly entrees: readonly EntreeMenuBandeau[];
 }
 
@@ -128,7 +130,7 @@ export function MenusBandeau({ menus }: { menus: readonly MenuBandeau[] }) {
     if (x.disabled) return;
     x.onClick();
     // Case à cocher et choix radio : le menu reste ouvert pour enchaîner ; une commande le ferme.
-    if (x.genre === "commande") fermer(false);
+    if (x.genre === "commande" || (x.genre === "case" && x.ferme)) fermer(false);
   };
 
   const menuOuvert = affiches.find((m) => m.id === ouvert) ?? null;
@@ -145,6 +147,7 @@ export function MenusBandeau({ menus }: { menus: readonly MenuBandeau[] }) {
             onClick={() => setOuvert(ouvert === m.id ? null : m.id)}
             onPointerEnter={() => ouvert && ouvert !== m.id && setOuvert(m.id)}
             onKeyDown={(e) => toucheTitre(e, m.id)}
+            data-actif={m.actif || undefined}
             data-planche-menu-bandeau={m.id}
           >
             {m.libelle}

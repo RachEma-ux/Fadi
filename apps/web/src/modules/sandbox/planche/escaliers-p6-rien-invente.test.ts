@@ -21,8 +21,8 @@ function formulaire() {
     numeroSimulation: (v: unknown) => Number(String(v).replace(",", ".")),
     lireValeurs: () => Object.fromEntries(Object.values(champs).map((c) => [c.name, c.value])),
   };
-  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {}; this.relireProvenance = relireProvenance; this.dimensionsExemplePose = dimensionsExemplePose; this.recalculerNombre = recalculerNombre;`, contexte);
-  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean>; relireProvenance(e: unknown): void; dimensionsExemplePose(v: Record<string, string>): string[]; recalculerNombre(): void }) };
+  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {}; this.relireProvenance = relireProvenance; this.dimensionsExemplePose = dimensionsExemplePose; this.recalculerNombre = recalculerNombre; this.saisir = function (id) { if (typeof saisis === "object") saisis[id] = true; delete exemplesNonTouches[id]; };`, contexte);
+  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean>; relireProvenance(e: unknown): void; dimensionsExemplePose(v: Record<string, string>): string[]; recalculerNombre(): void; saisir(id: string): void }) };
 }
 
 describe("Escaliers P6 — témoins", () => {
@@ -68,6 +68,20 @@ describe("Escaliers P6 — témoins", () => {
     // Le panneau confie la provenance au Worker à chaque appel et la relit à l'affichage d'un état.
     expect(panneau).toContain("if (provenanceRelue) d.exemples = Object.keys(exemplesNonTouches);");
     expect(panneau).toContain("relireProvenance(e);");
+  });
+
+  it("1 quinquies. une saisie faite avant la première relecture de la provenance n'est pas remarquée comme exemple", () => {
+    // Recette escaliers V2 sous charge (#896) : l'état qui porte la provenance arrive après la saisie de 16 contremarches ;
+    // la relecture remarquait « nombre » comme exemple et la pose partait sans contremarches.
+    const f = formulaire();
+    f.champs["nombre"]!.value = "16";
+    f.saisir("nombre");
+    f.champs["hauteur"]!.value = "2,85";
+    f.relireProvenance({ onglet: "generer", exemples: ["nombre", "giron", "largeur", "hauteur"] });
+    expect(f.valeursPose()).toMatchObject({ nombre: "16", hauteur: "2,85" });
+    expect(f.touches).toEqual({ giron: true, largeur: true, hauteur: true });
+    // Les champs, le curseur et la liste notent la saisie au même endroit que le retrait de la marque.
+    expect(panneau.match(/saisis\[c\.id\] = true;/g)).toHaveLength(2);
   });
 
   it("1 ter. réouverture : les marques des dimensions de l'exemple sont relues, nombre, giron, largeur et épaisseur restent vides à la pose", () => {

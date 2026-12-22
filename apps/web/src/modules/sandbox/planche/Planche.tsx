@@ -6,7 +6,7 @@
  * cette interface ne fait que traduire pointeur et clavier en `EvenementOutil`, appeler `traiter`, puis afficher
  * `vue()`. Brouillon LOCAL (C6) : aucun envoi au serveur, aucune commande ; annuler / rétablir local.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   EXTRUSION_TEXTE_3D,
@@ -148,6 +148,8 @@ import {
   aireProjetee,
   longueurCourbes,
   modeleEclate,
+  type EtatEtagesEclates,
+  analyserEtages,
   lireFichierComposant,
   poserComposant,
   composantDe,
@@ -1072,6 +1074,7 @@ import { BarreToiture, type ModeToitureBarre, type SaisieLucarneBarre, type Sais
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
+import { BandeauEtages, EtagesNonEvalues, MenuVuesTelephone, SurcoucheEtages, type VueEclatee, annulerVueEclatee, deplacerEtage, ouvrirVueEclatee, raisonNonEvaluee, reglerVueEclatee, retablirVueEclatee } from "./etages-eclates";
 import { ComparaisonDocumentaireUi } from "./comparaison-documentaire-ui";
 import { ComparerVariantes, PanneauVariantes, SelecteurVariante, csvComparatif, type ApercuRetenir } from "./variantes-planche";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
@@ -1250,6 +1253,8 @@ const pointillerPli = ([a,b]:readonly [Vec3,Vec3]):Vec3[][] => {
 
 /** Lot C1, étape 1a : commande « Étage » (sélecteur d'étage posé dans la vue). */
 const COMMANDE_ETAGE = COMMANDES_NIVEAUX.find((c) => c.id === "etage")!;
+/** Étages éclatés : une seule commande, ouverte par le bouton « Étages », le menu « Vues » ou son raccourci. */
+const COMMANDE_ECLATER = COMMANDES_MODELISATION.find((c) => c.id === "eclater-axonometrie")!;
 const COMMANDE_VARIANTES = COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!;
 const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown as { fadiPlanche?: CrochetRecette };
 
@@ -1396,11 +1401,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   consultationRef.current = consultation;
   // Cas 2, lot 8 (n° 19) : axonométrie éclatée — un modèle d'affichage dérivé (le modèle ne bouge pas) ; lecture seule.
   const [eclatement, setEclatement] = useState<{ readonly par: ParEclatement; readonly ecart: number } | null>(null);
+  // Étages éclatés (22 décembre 2026) : éclatement par niveau, étages déplacés à l'écran. État de la vue seulement, avec son
+  // propre historique ; tant qu'il dure, aucun outil ne lit ni ne modifie le modèle depuis la vue.
+  const [etagesEclates, setEtagesEclates] = useState<VueEclatee | null>(null);
+  const etagesEclatesRef = useRef(etagesEclates);
+  etagesEclatesRef.current = etagesEclates;
+  const eclatementRef = useRef(eclatement);
+  eclatementRef.current = eclatement;
+  /** Téléphone : bouton « Vues » de la colonne dont la liste est ouverte. */
+  const [vuesTelephone, setVuesTelephone] = useState<HTMLElement | null>(null);
+  const [etagesNonEvalues, setEtagesNonEvalues] = useState<"niveaux" | "objets" | "hauteur" | null>(null);
+  /** Refus dit une fois, dans le bandeau de la vue éclatée, à côté de « Rassembler ». */
+  const refuserVueEclatee = useCallback((avis: "refus" | "refus.saisie" = "refus") => {
+    setEtagesEclates((v) => v && { ...v, avis });
+    setMessage(t(`planche.etages-eclates.${avis}`));
+  }, []);
   // Dessiner à plusieurs (cas 4, lot C1, étape 6) : session suivie ; lecture seule sans le droit de dessiner ou hors
   // connexion (rien n'est fusionné en silence au retour du réseau).
   const [sessionUi, setSessionUi] = useState<SessionEnCours | null>(null);
   const lectureSession = sessionUi !== null && (sessionUi.droit !== "dessine" || sessionUi.canal !== "connecte");
-  const readOnly = lectureProp || consultation !== null || eclatement !== null || lectureSession;
+  const readOnly = lectureProp || consultation !== null || eclatement !== null || etagesEclates !== null || lectureSession;
   const ui = useEtatUi();
   const navigationRef = useRef(ui.navigation);
   navigationRef.current = ui.navigation;
@@ -2200,6 +2220,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [priseGestes, setPriseGestes] = useState<PriseGestes | null>(null);
   const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean; sourceGeste?: SourceGeste } = {}) => {
     const avantHist = histRef.current;
+    // Vue éclatée : aucune opération locale ne passe, d'où qu'elle vienne (outil, script, saisie déjà commencée) ; un
+    // chargement (sans nom d'opération) rassemble d'abord. Le dessin reçu d'une session partagée s'affiche écarté.
+    if ((etagesEclatesRef.current || eclatementRef.current) && !_options.distant && h0.present.modele !== avantHist.present.modele) {
+      if (h0.present.operation !== null) return refuserVueEclatee();
+      // La même Planche relue après son enregistrement garde la vue éclatée.
+      if (JSON.stringify(h0.present.modele) !== JSON.stringify(avantHist.present.modele)) {
+        vueRef.current?.poserEtagesEclates(null);
+        setEtagesEclates(null);
+        setEclatement(null);
+      }
+    }
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
     let h = h0;
@@ -2502,6 +2533,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const choisirOutil = useCallback(
     (id: string, options: { garderPrecedent?: boolean } = {}) => {
       frappeRef.current = consommerFrappe(frappeRef.current);
+      // Vue éclatée : seuls la sélection et les outils de caméra restent ; tout autre outil lirait la géométrie écartée.
+      if ((etagesEclatesRef.current || eclatementRef.current) && id !== "selection" && id !== "zoom-etendu" && !estOutilCamera(id)) return refuserVueEclatee();
       setAttenteNomJalon(false);
       // Outil d'une extension installée (lot 6) : il n'est pas au catalogue, sa machine fait le lien avec l'extension.
       if (lireCleOutilExtension(id)) {
@@ -2621,6 +2654,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   retourOutilRef.current = retourOutil;
 
   const annulerPas = useCallback(() => {
+    if (etagesEclatesRef.current) return setEtagesEclates((v) => v && annulerVueEclatee(v));
     if (consultationRef.current) return setMessage(t("planche.lecture.message"));
     if (annulerSessionRef.current(false)) return;
     const op = operationAAnnuler(histRef.current);
@@ -2638,6 +2672,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
   const retablirPas = useCallback(() => {
+    if (etagesEclatesRef.current) return setEtagesEclates((v) => v && retablirVueEclatee(v));
     if (consultationRef.current) return setMessage(t("planche.lecture.message"));
     if (annulerSessionRef.current(true)) return;
     const op = operationARetablir(histRef.current);
@@ -3978,6 +4013,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    */
   const echap = useCallback(() => {
     frappeRef.current = consommerFrappe(frappeRef.current);
+    // Étages éclatés : Échap lâche l'étage pris ; « Rassembler » seul quitte la vue.
+    if (etagesEclatesRef.current && !estOutilCamera(outilRef.current)) {
+      setTexte(null);
+      setEtagesEclates((v) => v && { ...v, pris: null, avis: null });
+      return;
+    }
     if (grilleRef.current) {
       setGrille(false);
       return;
@@ -4018,10 +4059,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     rafraichir();
   }, [edition, envoyer, rafraichir, retourOutil, setSelection, setTexte]);
 
+  const saisirEtageRef = useRef<(saisie: string) => void>(() => undefined);
   /** Entrée : valide la saisie du champ Mesures (ou transmet Entrée à l'outil quand le champ est vide). */
   const valider = useCallback(() => {
     // Une saisie déjà validée n'est pas renvoyée : Entrée seule va à l'outil (confirmation du Mètre, fin de chaîne).
     const saisie = texteRef.current?.statut === "frappe" ? texteRef.current.texte.trim() : "";
+    if (etagesEclatesRef.current) {
+      if (saisie) saisirEtageRef.current(saisie);
+      return;
+    }
     if (mesuresCalepinageRef.current(saisie)) return;
     if (mesuresCalageRef.current(saisie)) return;
     if (attenteNomJalonRef.current) {
@@ -4116,7 +4162,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
   }, [detache]);
 
-  // --- Vue three.js : créée une fois, détruite au démontage.
+  // --- Vue three.js : créée une fois, détruite au démontage. `envoyer` et `rafraichir` changent avec la lecture seule (vue
+  // éclatée, consultation) : lus par référence, ils ne recréent pas la vue, qui garde caméra et réglages d'affichage.
+  const envoyerVueRef = useRef(envoyer);
+  envoyerVueRef.current = envoyer;
+  const rafraichirVueRef = useRef(rafraichir);
+  rafraichirVueRef.current = rafraichir;
   useEffect(() => {
     const hote = hoteRef.current;
     if (!hote) return;
@@ -4125,6 +4176,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       v = new VuePlanche(hote, {
         evenement: (ev) => {
           if (visiteRef.current) return;
+          // Vue éclatée : aucun point ne se lit sur la géométrie écartée.
+          if (etagesEclatesRef.current || eclatementRef.current) return;
           const capture = captureEscalierRef.current;
           if (capture) {
             if (!capture.courant()) capture.finir(null);
@@ -4149,10 +4202,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (choisirPointNuageRef.current(ev)) return;
           if (pointerDepliageRef.current(ev)) return;
           if (choisirCoupeRef.current(ev)) return;
-          envoyer(ev);
+          envoyerVueRef.current(ev);
         },
         // La capture a son propre clic de dessin ; elle ne change pas l'identité de l'outil choisi.
-        outilCamera: () => (!captureEscalierRef.current && !captureAjustementRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
+        outilCamera: () => (!captureEscalierRef.current && !captureAjustementRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : etagesEclatesRef.current || eclatementRef.current ? "orbite" : null),
+        prendreEtage: (pris) => setEtagesEclates((v) => v && { ...v, pris, avis: null }),
         loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
@@ -4185,7 +4239,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     v.poserRepereTravail(histContexteRef.current.courant.repere);
     v.poserTriade(etatUi.get().triade, t("planche.reperes.triade", { repere: t(etatUi.get().triade.represente === "modele" ? "planche.reperes.affichage.represente.modele" : "planche.reperes.affichage.represente.travail") }));
     v.majModele(histRef.current.present.modele);
-    rafraichir();
+    rafraichirVueRef.current();
     fenetreRecette().fadiPlanche = {
       modele: () => histRef.current.present.modele,
       outil: () => outilRef.current,
@@ -4235,7 +4289,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
       choisir: (ids) => {
         setSelection(ids);
-        rafraichir();
+        rafraichirVueRef.current();
       },
       projectionRendue: () => vueRef.current?.cameraRendueType() ?? null,
       modeleAffiche: () => vueRef.current?.modeleAffiche() ?? null,
@@ -4248,7 +4302,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       vueRef.current = null;
       delete fenetreRecette().fadiPlanche;
     };
-  }, [envoyer, rafraichir, setTexte]);
+  }, [setTexte]);
   // Cas 2, lot 1 : format des cotes dans la vue (précision de l'Info modèle, séparateur décimal de la Planche), déclaré après la
   // création de la vue pour que la précision enregistrée s'applique dès l'ouverture.
   useEffect(() => {
@@ -4687,6 +4741,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const blob = await vueRef.current?.capture();
         if (blob) {
           telechargerFichier(blob, `${nomFichier()}.png`);
+          setEtagesEclates((v) => v && { ...v, avis: "image" });
           noterEmissionRef.current("PNG", `${nomFichier()}.png`, "emission");
         }
       },
@@ -6344,6 +6399,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const entrees: { nom: string; donnees: Uint8Array }[] = [];
     const pris = new Set<string>();
     let echec: string | null = null;
+    // Les scènes suivent le modèle, jamais les étages éclatés de l'écran.
+    const remettreEclate = v.suspendreEtagesEclates();
     try {
       for (const s of scenesCochees) {
         const annee = s.soleil?.annee ?? o0.annee;
@@ -6371,6 +6428,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
     } finally {
       // La vue revient à la caméra et au soleil d'avant : le modèle n'est pas modifié.
+      remettreEclate();
       v.appliquerScene(cam);
       v.majOptions(o0);
     }
@@ -9830,6 +9888,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * coupe horizontale à sa hauteur de plan ; `null` (« Tous les étages ») lève l'isolement et le niveau de travail.
    */
   const choisirEtage = (id: string | null, silencieux = false) => {
+    if (id !== null && etagesEclatesRef.current) return refuserVueEclatee();
     const n = id ? niveaux.find((x) => x.id === id) : undefined;
     etageRef.current = n ? n.id : null;
     setEtageChoisiEtat(etageRef.current);
@@ -10628,6 +10687,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     telechargerFichier(blob, `${nomFichierPlanche()}-${largeur}x${hauteur}.png`);
     noterEmissionRef.current("PNG", `${nomFichierPlanche()}-${largeur}x${hauteur}.png`, "emission");
+    setEtagesEclates((v) => v && { ...v, avis: "image" });
     const note = t("planche.echange.image.ok", { largeur: String(largeur), hauteur: String(hauteur), fond: imageTransparente ? t("planche.echange.image.fond") : "" });
     setNoteNatif(note);
     setMessage(note);
@@ -11497,6 +11557,68 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     vueRef.current?.majModele(histRef.current.present.modele);
     setNoteL8(t("planche.l8.note.eclatee-fin"));
   };
+  // Étages éclatés : lecture des étages refaite quand le modèle change ; la vue suit le réglage et l'étage pris.
+  const eclate = etagesEclates !== null;
+  const analyseEtages = useMemo(() => (eclate ? analyserEtages(hist.present.modele) : null), [eclate, hist.present.modele]);
+  const reglageEtages = etagesEclates?.present ?? null;
+  const etagePris = etagesEclates?.pris ?? null;
+  const cadrerEtages = useRef(false);
+  /** Bords libres de la vue éclatée ; au téléphone, les outils refusés s'effacent, le menu et la colonne restent. */
+  const margesEtages = () => {
+    const m = margesVue(racineRef.current);
+    return etroitRef.current ? { ...m, haut: 62, droite: etagesEclatesRef.current?.pris ? 0 : 56, bas: 0 } : m;
+  };
+  useEffect(() => {
+    vueRef.current?.poserEtagesEclates(reglageEtages && { etat: reglageEtages, pris: etagePris });
+    if (!reglageEtages || !cadrerEtages.current) return;
+    cadrerEtages.current = false;
+    const m = margesEtages();
+    vueRef.current?.cadrerEtages({ ...m, gauche: m.gauche + 120, bas: m.bas + 130 });
+  }, [reglageEtages, etagePris]);
+  const rassemblerEtages = () => {
+    setEtagesEclates(null);
+    setTexte(null);
+    setMessage(null);
+    setNoteL8(t("planche.l8.note.eclatee-fin"));
+    hoteRef.current?.focus({ preventScroll: true });
+  };
+  /** Éclate les étages (`ecart` saisi, sinon la plus grande hauteur d'étage déclarée) ou les rassemble. */
+  const basculerEtages = (ecart: number | null = null) => {
+    if (etagesEclatesRef.current) return rassemblerEtages();
+    if (visiteRef.current) return;
+    const m = histRef.current.present.modele;
+    const a = analyserEtages(m);
+    const depart = ecart ?? a.ecartInitial;
+    const raison = raisonNonEvaluee(a, niveauxTries(m).length, depart);
+    if (raison) return setEtagesNonEvalues(raison);
+    if (etageRef.current !== null) choisirEtage(null, true);
+    if (dansRef.current !== undefined) poserDans(undefined);
+    if (eclatement) setEclatement(null);
+    setEtagesNonEvalues(null);
+    choisirOutil("selection");
+    setSelection([]);
+    setTexte(null);
+    setPanneau(null);
+    vueStandard("iso");
+    poserProjection("parallele");
+    cadrerEtages.current = true;
+    setEtagesEclates(ouvrirVueEclatee(depart!));
+    setNoteL8(t("planche.l8.note.eclatee", { groupes: String(a.etages.length), ecart: nbL8(depart!) }));
+  };
+  const reglerEtages = (e: EtatEtagesEclates) => setEtagesEclates((v) => v && reglerVueEclatee(v, e));
+  /** Champ Mesures : « 12 » à plat, « 12;3 » à plat puis en hauteur ; la direction à plat est gardée (axe rouge au départ). */
+  const saisirEtage = (saisie: string) => {
+    const v = etagesEclatesRef.current;
+    if (!v?.pris) return refuserVueEclatee("refus.saisie");
+    const valeurs = saisie.split(";").map((x) => lireNombreSaisi(x));
+    if (valeurs.length > 2 || valeurs.some((x) => x === null)) return setMessage(t("planche.l8.erreur.ecart-invalide"));
+    const avant = v.present.deplacements[v.pris] ?? { x: 0, y: 0, z: 0 };
+    const l = Math.hypot(avant.x, avant.y);
+    const u = l > 0 ? { x: avant.x / l, y: avant.y / l } : { x: 1, y: 0 };
+    reglerEtages(deplacerEtage(v.present, v.pris, { x: u.x * valeurs[0]!, y: u.y * valeurs[0]!, z: valeurs[1] ?? avant.z }));
+    setTexte({ texte: saisie, statut: "valide" });
+  };
+  saisirEtageRef.current = saisirEtage;
 
   const executerModelisation = (id: IdCommandeModelisation) => {
     const d = disponibiliteCommandeModelisation(id);
@@ -11617,6 +11739,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       case "eclater-axonometrie": {
         if (eclatement) return quitterEclatement();
         const e = lireNombreSaisi(saisiesL8.ecart);
+        // Par niveau : étages déplaçables. Un écart saisi l'emporte sur l'écart de départ ; un texte illisible est refusé.
+        if (saisiesL8.par === "niveau" || etagesEclates) {
+          if (!etagesEclates && saisiesL8.ecart.trim() !== "" && !(e !== null && e > 0)) return echecL8(new ErreurL8("ecart-invalide"));
+          return basculerEtages(e);
+        }
         if (e === null || !(e > 0)) return echecL8(new ErreurL8("ecart-invalide"));
         const r = modeleEclate(histRef.current.present.modele, saisiesL8.par, e);
         vueStandard("iso");
@@ -14037,6 +14164,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       } else {
         const blob = await vueRef.current?.capture();
         if (!blob) return refuser(t("planche.lot.erreur.png"));
+        setEtagesEclates((v) => v && { ...v, avis: "image" });
         fichiers.push({ sortie: "png", nom: x.nom, donnees: new Uint8Array(await blob.arrayBuffer()), details: "image de la vue courante" });
       }
     }
@@ -17756,6 +17884,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // l'infobulle nomme l'opération ; l'outil Zoom (Z) à côté de Cadrer, enfoncé quand il est l'outil courant.
   const opAnnuler = operationAAnnuler(histRef.current);
   const opRetablir = operationARetablir(histRef.current);
+  // Vue éclatée : ces deux boutons remontent l'historique de la vue, pas celui du modèle.
+  const annulerIndisponible = etagesEclates ? !etagesEclates.passe.length : readOnly || opAnnuler === null;
+  const retablirIndisponible = etagesEclates ? !etagesEclates.futur.length : readOnly || opRetablir === null;
   const actionRepeter = commandesListe.filter((c) => c.id === "repeter-commande").map((c): ActionBarre => ({
     id: c.id,
     picto: c.picto,
@@ -17766,8 +17897,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     attributs: { "data-planche-commande": c.id },
   }));
   const groupeHistorique: ActionBarre[] = [
-    { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: opAnnuler }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: readOnly || opAnnuler === null, attributs: { "data-planche-annuler": "" } },
-    { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: opRetablir }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: readOnly || opRetablir === null, attributs: { "data-planche-retablir": "" } },
+    { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: opAnnuler }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: annulerIndisponible, attributs: { "data-planche-annuler": "" } },
+    { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: opRetablir }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: retablirIndisponible, attributs: { "data-planche-retablir": "" } },
     ...actionRepeter,
   ];
   const actionZoom: ActionBarre[] = ((o) =>
@@ -17849,13 +17980,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const caseAffichage = (id: string, libelle: string, cle: "aretes" | "aretesArriere" | "rayonsX" | "sol" | "axes" | "guides" | "plansDeCoupe" | "couleurParBalise" | "objetsMasques"): EntreeMenuBandeau => ({ genre: "case", id, libelle, coche: options[cle], onClick: () => majOptions({ [cle]: !options[cle] }) });
   const scenesModele = Object.values(hist.present.modele.annotations?.scenes ?? {});
   const outilZoomEtendu = outilParId("zoom-etendu");
+  const fermerVuesTelephone = useCallback(() => setVuesTelephone(null), []);
+  const vueEclateeActive = eclatement !== null || etagesEclates !== null;
+  const basculerVueEclatee = () => {
+    setVuesTelephone(null);
+    if (eclatement) quitterEclatement();
+    else basculerEtages();
+  };
   const menusBandeau: readonly MenuBandeau[] = [
     {
       id: "edition",
       libelle: t("planche.menus.edition"),
       entrees: [
-        cmd("annuler", t("planche.annuler"), annulerPas, { raccourci: afficherRaccourci("Ctrl+Z"), disabled: readOnly || opAnnuler === null }),
-        cmd("retablir", t("planche.retablir"), retablirPas, { raccourci: afficherRaccourci("Ctrl+Y"), disabled: readOnly || opRetablir === null }),
+        cmd("annuler", t("planche.annuler"), annulerPas, { raccourci: afficherRaccourci("Ctrl+Z"), disabled: annulerIndisponible }),
+        cmd("retablir", t("planche.retablir"), retablirPas, { raccourci: afficherRaccourci("Ctrl+Y"), disabled: retablirIndisponible }),
         { genre: "separateur" },
         cmd("couper", t("planche.menus.couper"), () => copierSelection(true), { raccourci: afficherRaccourci("Ctrl+X"), disabled: readOnly || nbSelection === 0 }),
         cmd("copier", t("planche.menus.copier"), () => copierSelection(false), { raccourci: afficherRaccourci("Ctrl+C"), disabled: nbSelection === 0 }),
@@ -17909,6 +18047,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         ...(outilZoomEtendu ? [cmd("zoom-etendu", nomOutil(outilZoomEtendu), () => choisirOutil("zoom-etendu"), { raccourci: afficherRaccourci(raccourciOutil(outilZoomEtendu)!) })] : []),
         ...(scenesModele.length > 0 ? [{ genre: "separateur" } as const, { genre: "titre", libelle: t("planche.scenes.mes") } as const, ...scenesModele.map((sc) => cmd(`scene-${sc.id}`, sc.nom, () => appliquerScene(sc)))] : []),
       ],
+    },
+    {
+      // Demande du 22 décembre 2026 : les vues dérivées du dessin, après Caméra.
+      id: "vues",
+      libelle: t("planche.menus.vues"),
+      actif: vueEclateeActive,
+      entrees: [{ genre: "case", id: "eclater-axonometrie", libelle: t(COMMANDE_ECLATER.libelle), raccourci: afficherRaccourci(COMMANDE_ECLATER.raccourci), coche: vueEclateeActive, ferme: true, onClick: basculerVueEclatee }],
     },
     {
       id: "fenetres",
@@ -17999,7 +18144,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // La Planche est rendue dans sa porte (portail) : dans la page, la porte est posée dans `emplacement` ; détachée,
   // elle vit dans la fenêtre séparée et la carte d'état prend sa place ici.
   const planche = (
-    <div ref={racineRef} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-outil-actif={outilId} data-planche-detache={detache}>
+    <div ref={racineRef} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-vue-eclatee={etagesEclates ? (etagesEclates.pris ? "pris" : "") : undefined} data-outil-actif={outilId} data-planche-detache={detache}>
       <div className="planche-vue-cadre" data-planche-cadre>
         <div
           ref={hoteRef}
@@ -18015,6 +18160,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         >
           {webgl === "indisponible" && <p className="planche-webgl" role="alert">{t("planche.webgl")}</p>}
           {sessionUi && <BandeauSessionDessin participants={sessionUi.participants} moi={sessionUi.moi ?? ""} couleurs={couleursSession} canal={sessionUi.canal} lecture={lectureSession} onOuvrir={() => setPanneau("session-dessin")} />}
+          {etagesEclates && analyseEtages && (
+            <>
+              <SurcoucheEtages vue={vueRef} analyse={analyseEtages} etat={etagesEclates.present} pris={etagesEclates.pris} marges={margesEtages} onPrendre={(pris) => setEtagesEclates((v) => v && { ...v, pris, avis: null })} onRegler={reglerEtages} />
+              <BandeauEtages vue={vueRef} analyse={analyseEtages} eclatee={etagesEclates} onRegler={reglerEtages} onPrendre={(pris) => setEtagesEclates((v) => v && { ...v, pris, avis: null })} onAnnuler={annulerPas} onRassembler={rassemblerEtages} />
+            </>
+          )}
+          {etagesNonEvalues && !etagesEclates && <EtagesNonEvalues raison={etagesNonEvalues} onNiveaux={() => { setEtagesNonEvalues(null); setPanneau("niveaux"); }} onFermer={() => setEtagesNonEvalues(null)} />}
           {selecteurEtage && niveaux.length > 0 && (
             <SelecteurEtage
               niveaux={niveaux}
@@ -18525,10 +18677,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       <nav ref={colonneRef} className="planche-colonne" aria-label={t("canevas.panneaux")} onPointerDown={toucherColonne}>
         {COLONNE.map(({ id, picto, bas }) => (
           // Extensions : le panneau d'une extension désactivée n'est pas offert.
-          masquees.has(`panneau:${id}`) ? null : <button key={id} type="button" className={`canevas-icone${bas ? " planche-colonne-bas" : ""}`} aria-pressed={panneau === id} onClick={() => setPanneau(panneau === id ? null : id)} title={t(`panneau.${id}` as "panneau.info-entite")} data-planche-panneau-icone={id}>
+          <Fragment key={id}>
+          {masquees.has(`panneau:${id}`) ? null : <button type="button" className={`canevas-icone${bas ? " planche-colonne-bas" : ""}`} aria-pressed={panneau === id} onClick={() => setPanneau(panneau === id ? null : id)} title={t(`panneau.${id}` as "panneau.info-entite")} data-planche-panneau-icone={id}>
             <Pictogramme className="canevas-picto" picto={picto} />
             <span className="canevas-etiquette">{t(`panneau.${id}` as "panneau.info-entite")}</span>
-          </button>
+          </button>}
+          {/* Étages éclatés (22 décembre 2026) : après Scènes, « Vues » au téléphone (le bandeau n'y a pas de menus) puis
+              « Étages », accès direct à la même commande, gardé dans un premier temps. */}
+          {id === "scenes" && etroit && (
+            <button type="button" className="canevas-icone" aria-haspopup="menu" aria-expanded={vuesTelephone !== null} aria-pressed={vueEclateeActive} onClick={(e) => setVuesTelephone(vuesTelephone ? null : e.currentTarget)} title={t("planche.menus.vues")} data-planche-vues>
+              <IconeSandbox nom="vues" className="canevas-picto" />
+              <span className="canevas-etiquette">{t("planche.menus.vues")}</span>
+            </button>
+          )}
+          {id === "scenes" && (
+            <button type="button" className="canevas-icone" aria-pressed={vueEclateeActive} onClick={basculerVueEclatee} title={`${t("planche.etages-eclates.affichage")} (${afficherRaccourci(COMMANDE_ECLATER.raccourci)})`} data-planche-etages>
+              <IconeSandbox nom="etages" className="canevas-picto" />
+              <span className="canevas-etiquette">{t("planche.etages-eclates.bouton")}</span>
+            </button>
+          )}
+          </Fragment>
         ))}
         {panneauxInstalles.map((x) => (
           <button key={x.cle} type="button" className="canevas-icone planche-colonne-bas" aria-pressed={panneauExtensionOuvert?.cle === x.cle} onClick={() => setPanneauExtension(panneauExtensionOuvert?.cle === x.cle ? null : { extension: x.paquet.fiche.id, panneau: x.id })} title={x.titre} data-planche-panneau-icone={x.cle}>
@@ -18537,6 +18705,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
         ))}
       </nav>
+      {vuesTelephone && etroit && <MenuVuesTelephone ancre={vuesTelephone} entree={t(COMMANDE_ECLATER.libelle)} picto={COMMANDE_ECLATER.picto} active={vueEclateeActive} onChoisir={basculerVueEclatee} onFermer={fermerVuesTelephone} />}
       {/* Chevron plier / déplier (comme SketchUp) : à mi-hauteur, au bord gauche de la colonne ; avec une souris, il apparaît
           au survol de la colonne ou du chevron et au clavier (focus) ; sur écran tactile (pas de survol), un toucher sur la
           colonne ou sur lui le fait paraître environ 3 s (`colonne-touchee`). */}
@@ -20399,6 +20568,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onTaille={(largeur, hauteur) => setTailleImage({ largeur, hauteur })}
                 transparent={imageTransparente}
                 onTransparent={setImageTransparente}
+                avisImage={etagesEclates && (
+                  <p className="planche-etages-avis" data-etages-avis-image>
+                    <span>{t("planche.etages-eclates.image")}</span>
+                    <button type="button" onClick={rassemblerEtages}><IconeSandbox nom="rassembler" /> {t("planche.etages-eclates.rassembler")}</button>
+                  </p>
+                )}
                 onExporterImage={() => void exporterImage()}
                 note={noteNatif}
                 disponibilite={disponibiliteEchange}
@@ -20425,7 +20600,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "extrusion" && <PanneauExtrusion s={saisiesL8} poser={poserSaisiesL8} lecture={readOnly} extrusion={lectureExtrusionL8} onHauteur={appliquerHauteurL8} executer={executerModelisation} disponibilite={disponibiliteCommandeModelisation} note={noteL8} />}
             {panneau === "composants-agence" && <PanneauComposantsAgence s={saisiesL8} poser={poserSaisiesL8} lecture={readOnly} fichiers={fichiersAgence} choisi={composantChoisiL8} onValeurs={() => executerModelisation("ajuster-baie")} onImporter={() => fichierComposantRef.current?.click()} onDeposer={importerComposantAgence} executer={executerModelisation} disponibilite={disponibiliteCommandeModelisation} note={noteL8} />}
             {panneau === "soustraire" && <PanneauSoustraire s={saisiesL8} poser={poserSaisiesL8} balises={Object.entries(hist.present.modele.annotations?.balises ?? {}).map(([id, b]) => ({ id, nom: b.nom }))} executer={executerModelisation} disponibilite={disponibiliteCommandeModelisation} note={noteL8} />}
-            {panneau === "vues-mesures" && <PanneauVuesMesures s={saisiesL8} poser={poserSaisiesL8} exacte={camera.projection === "parallele"} onProjection={(x) => poserProjection(x ? "parallele" : "perspective")} eclatee={eclatement !== null} echelle={echelleL8} aire={aireL8} courbes={courbesL8} executer={executerModelisation} disponibilite={disponibiliteCommandeModelisation} note={noteL8} />}
+            {panneau === "vues-mesures" && <PanneauVuesMesures s={saisiesL8} poser={poserSaisiesL8} exacte={camera.projection === "parallele"} onProjection={(x) => poserProjection(x ? "parallele" : "perspective")} eclatee={eclatement !== null || etagesEclates !== null} echelle={echelleL8} aire={aireL8} courbes={courbesL8} executer={executerModelisation} disponibilite={disponibiliteCommandeModelisation} note={noteL8} />}
             {panneau === "versions-jalons" && (
               <PanneauVersions
                 revision={revisionDe(hist.present.modele)}
