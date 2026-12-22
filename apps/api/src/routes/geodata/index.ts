@@ -7,7 +7,7 @@
 import { Router } from "express";
 import { capacitesDe } from "@parcours/geodata-model";
 import { requireAuth } from "../../middleware/require-auth.js";
-import { espacePersonnel, fondsConfigures, geodataActive, rolesDe } from "../../lib/geodata/acces.js";
+import { espacePersonnel, fondsConfigures, geodataActive, journal, rolesDe } from "../../lib/geodata/acces.js";
 import { acquisitionsRouter } from "./acquisitions.js";
 import { adminRouter } from "./admin.js";
 import { blocsRouter } from "./blocs.js";
@@ -28,6 +28,12 @@ import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { objetsEmpriseRouter } from "./objets-emprise.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
+import { fondsRelaisRouter } from "./fonds-relais.js";
+import { cleMaptilerRouter } from "./cle-maptiler.js";
+import { db } from "../../db/client.js";
+import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
+import { fondsServeurEtRemises } from "../../lib/fournisseurs-carte/fonds.js";
+import { ACTION_REMISE, jetonPermisPourEspace } from "./cle-maptiler.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { ratioSpatialRouter } from "./ratio-spatial.js";
@@ -52,16 +58,30 @@ geodataRouter.use((_req, res, next) => {
 
 /** Espace personnel (créé au premier accès), rôles, capacités et fonds disponibles. */
 geodataRouter.get("/espace", async (req, res) => {
+  // Revue de A (P1), arbitrage du coordinateur : un jeton navigateur n'est placé dans une adresse de tuiles qu'aux
+  // conditions de `/cle-maptiler` — compte GeoData actif AVANT cette requête (l'espace créé par ce GET ne compte pas)
+  // et usage `fond` déclaré (`?usage=fond`) ; sinon les fonds à jeton sont omis, rien n'est remis ni journalisé.
+  const jetonPermis = await jetonPermisPourEspace(req.user!.id, req.query["usage"]);
   const espace = await espacePersonnel(req.user!.id);
   const roles = await rolesDe(req.user!.id);
+  // T11-4 : fonds des fournisseurs administrés (`serveur:*`) ; relais absents tant qu'un site privé est actif. Un jeton
+  // navigateur placé dans une adresse de tuiles est une remise, journalisée sans la valeur (revue de A, P1).
+  const serveur = await fondsServeurEtRemises(db, { relaisPermis: sortieRefusee("fond-relais") === null, jetonPermis });
+  for (const f of serveur.remises) await journal(req.user!.id, ACTION_REMISE, f, "succes", { usage: "fond" });
   res.json({
     espace: { id: espace.id, type: espace.type, creeLe: espace.cree_le },
     roles, capacites: [...capacitesDe(roles)].sort(),
-    fonds: fondsConfigures().map((f) => ({ id: f.id, libelle: f.libelle, type: f.type, tuiles: f.tuiles ?? null, attribution: f.attribution, export: f.export, zoomMax: f.zoomMax ?? null })),
+    fonds: [
+      ...fondsConfigures().map((f) => ({ id: f.id, libelle: f.libelle, type: f.type, tuiles: f.tuiles ?? null, attribution: f.attribution, export: f.export, zoomMax: f.zoomMax ?? null })),
+      ...serveur.fonds,
+    ],
     geocodage: { externe: false, message: "Recherche locale des unités et coordonnées « lon … lat … » ; aucun géocodeur externe n'est configuré." },
   });
 });
 
+// Relais de tuiles des fournisseurs administrés (T11-3) : aucune clé au navigateur.
+geodataRouter.use(fondsRelaisRouter);
+geodataRouter.use(cleMaptilerRouter);
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);

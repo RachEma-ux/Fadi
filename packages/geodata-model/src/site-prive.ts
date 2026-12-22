@@ -216,11 +216,15 @@ export function geojsonSite(g: GeometrieSite): { type: GeometrieSite["type"]; co
  *    du site. Non bloquées : seul un avertissement est possible, et le fond neutre est proposé.
  *  - `terrain-distant` : lecture du fond mondial du terrain à l'origine (TER-09), faite **par le serveur** ; paramétrée par
  *    l'emprise demandée (dalles 1° × 1°). Suspendue tant qu'un site privé est actif.
+ *  - `fond-relais` : tuiles d'un fournisseur administré en mode `relais` (T11-3), lues **par le serveur** pour le
+ *    navigateur ; paramétrées par la vue affichée. Gardée comme toute lecture du serveur : suspendue tant qu'un site
+ *    privé est actif (le fond neutre reste proposé).
  *  - `geocodeur` : aucun géocodeur externe n'est configuré (rien ne sort).
  */
 export const SORTIES_RESEAU = Object.freeze([
   Object.freeze({ id: "fond-fournisseur", par: "navigateur", parametre: "vue-affichee", gardee: false }),
   Object.freeze({ id: "terrain-distant", par: "serveur", parametre: "emprise-demandee", gardee: true }),
+  Object.freeze({ id: "fond-relais", par: "serveur", parametre: "vue-affichee", gardee: true }),
   Object.freeze({ id: "geocodeur", par: "aucun", parametre: "aucun", gardee: true }),
 ] as const);
 export type SortieReseau = (typeof SORTIES_RESEAU)[number]["id"];

@@ -15,6 +15,8 @@ import { useAuth } from "../lib/auth-context";
 import { localStore, type QuarantaineEntry } from "../lib/local-store";
 import { QUERY_CACHE_VERSION } from "../lib/query-persister";
 import { forgetMaptilerKey, maptilerKey, MAPTILER_KEY_STORAGE, useMaptilerKey } from "../lib/maptiler";
+import { lireFondsFournis } from "../lib/fonds-fournis";
+import { IconeFournisseurs } from "../components/comptes/IconeFournisseurs";
 import { useOnline } from "../components/SyncIndicator";
 import { ChoixLangue } from "../components/ChoixLangue";
 import { LOCALE } from "../lib/i18n";
@@ -41,7 +43,21 @@ const KEY_LABEL: Record<KeyState, string> = {
   locale: "Clé conservée dans ce navigateur pour votre compte, même après une déconnexion (réutilisée par l’outil Parcelle). « Oublier la clé » l’efface.",
 };
 
-function MaptilerSettings() {
+/**
+ * T11 (plan §9) : la plateforme fournit-elle la clé MapTiler ? `null` tant que la réponse n'est pas arrivée. Revue de
+ * A (P1) : lu sur `fonds-fournis`, sans jamais demander la clé elle-même (aucune remise journalisée pour un affichage).
+ */
+export function useMaptilerFourni(): boolean | null {
+  const [fourni, setFourni] = useState<boolean | null>(null);
+  useEffect(() => {
+    let actif = true;
+    void lireFondsFournis().then((f) => { if (actif) setFourni(f.some((x) => x.id === "maptiler" && x.mode === "cle-derivee")); });
+    return () => { actif = false; };
+  }, []);
+  return fourni;
+}
+
+export function MaptilerSettings({ fourni }: { fourni: boolean }) {
   const [state, setState] = useState<KeyState>(keyState);
   const [key, setKey] = useState("");
   const [remember, setRemember] = useState(() => keyState() === "locale");
@@ -49,13 +65,33 @@ function MaptilerSettings() {
   return (
     <section className="panel settings-section" aria-labelledby="settings-maptiler">
       <h2 id="settings-maptiler">Connexion MapTiler</h2>
-      <p className="panel-sub">
-        Fond satellite et altimétrie indicative de l’étape 01 et du bilan : appelés depuis votre navigateur avec votre clé, à votre demande seulement. La clé n’est jamais envoyée à l’API Fadi ni
-        incluse dans un rapport.
-      </p>
-      <p className="settings-state" data-key-state={state}>
-        {KEY_LABEL[state]}
-      </p>
+      {fourni ? (
+        <>
+          <p className="panel-sub">Fond satellite et altimétrie indicative de l’étape 01, du bilan et de Parcelle, appelés depuis votre navigateur, à votre demande seulement.</p>
+          <div className="settings-fourni" data-maptiler-fourni>
+            <IconeFournisseurs nom="fourni" taille={22} />
+            <div>
+              <strong>Fond fourni par Fadi</strong>
+              <p>La plateforme fournit la clé MapTiler de ce site : aucune clé à saisir. Elle reste en mémoire de la page, jamais dans ce navigateur, et n’est jamais incluse dans un rapport.</p>
+            </div>
+          </div>
+          <h3 className="settings-sous-titre">Clé personnelle, en repli</h3>
+          <p className="panel-sub">Sert seulement si la plateforme ne fournit plus de clé. Elle reste dans ce navigateur et n’est jamais envoyée à l’API Fadi.</p>
+          <p className="h7-muted" data-key-state={state}>
+            {state === "absente" ? "Aucune clé personnelle." : KEY_LABEL[state]}
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="panel-sub">
+            Fond satellite et altimétrie indicative de l’étape 01 et du bilan : appelés depuis votre navigateur avec votre clé, à votre demande seulement. La clé n’est jamais envoyée à l’API Fadi ni
+            incluse dans un rapport.
+          </p>
+          <p className="settings-state" data-key-state={state}>
+            {KEY_LABEL[state]}
+          </p>
+        </>
+      )}
       <form
         className="settings-form"
         onSubmit={(e) => {
@@ -395,6 +431,7 @@ function DisplayNameForm() {
 
 export function ParametresPage() {
   const { user, logout } = useAuth();
+  const maptilerFourni = useMaptilerFourni();
   return (
     <main className="home-page settings-page">
       <div className="home-greeting">
@@ -428,8 +465,8 @@ export function ParametresPage() {
         <ChoixLangue />
       </section>
       <NotificationSettings />
-      <MaptilerSettings />
-      <FournisseursCarte />
+      <MaptilerSettings fourni={maptilerFourni === true} />
+      <FournisseursCarte maptilerFourni={maptilerFourni === true} />
       <LocalDataSettings />
       <AppSettings />
     </main>

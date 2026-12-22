@@ -13,12 +13,13 @@ vi.mock("./local-store", () => ({
     removeValue: async (k: string) => { calls.push(`remove:${k}`); },
     studioOublierTout: async () => { calls.push("studio"); },
     oublierTout: async () => { calls.push("tout"); },
+    oublierMemoire: () => { calls.push("files-memoire"); },
     quarantaineVider: async () => { calls.push("quarantaine"); },
   },
 }));
-vi.mock("./mutations", () => ({ conflictsStore: { clearAll: () => calls.push("conflicts") } }));
+vi.mock("./mutations", () => ({ conflictsStore: { clearAll: () => calls.push("conflicts"), oublierMemoire: () => calls.push("conflicts-memoire") } }));
 
-import { creerGardeSession, forgetDevice, forgetsSession, readLastUser } from "./auth-context";
+import { creerGardeSession, forgetDevice, forgetsSession, oublierOnglet, readLastUser } from "./auth-context";
 import { ApiError, ecouterSessionPerdue, estSessionPerdue, request } from "./api";
 
 afterEach(() => { calls.length = 0; vi.unstubAllGlobals(); });
@@ -40,6 +41,24 @@ describe("purge de l'appareil", () => {
     await forgetDevice(new QueryClient());
     expect(calls).toEqual(expect.arrayContaining(["studio", "tout"]));
     expect(calls).not.toContain("quarantaine");
+  });
+  it("relecture de T11 (P2) : compte changé dans un autre onglet : cet onglet se vide, le stockage partagé n'est pas touché", () => {
+    const stockage = (valeurs: Record<string, string>) => {
+      const m = new Map(Object.entries(valeurs));
+      return { m, get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => m.set(k, v), removeItem: (k: string) => m.delete(k) };
+    };
+    const onglet = stockage({ "fadi.maptiler.session-key": "cle-de-a", "fadi.langue": "fr" });
+    const partage = stockage({ "fadi.lastUser": JSON.stringify({ id: "b" }), "parcelle-maptiler-key-v1": "cle-de-b" });
+    const signaux: string[] = [];
+    vi.stubGlobal("window", { sessionStorage: onglet, localStorage: partage, dispatchEvent: (e: Event) => { signaux.push(e.type); return true; } });
+    const qc = new QueryClient();
+    qc.setQueryData(["project", "p1"], { name: "secret de A" });
+    oublierOnglet(qc);
+    expect(qc.getQueryData(["project", "p1"])).toBeUndefined();
+    expect([...onglet.m.keys()]).toEqual(["fadi.langue"]);
+    expect([...partage.m.values()]).toEqual([JSON.stringify({ id: "b" }), "cle-de-b"]);
+    expect(calls).toEqual(["conflicts-memoire", "owner:null", "files-memoire"]);
+    expect(signaux).toEqual(["fadi-oubli-compte"]);
   });
   it("seul un 401 du serveur vaut fin de session (une panne n'efface rien)", () => {
     expect(forgetsSession(new ApiError(401, "authentication_required"))).toBe(true);

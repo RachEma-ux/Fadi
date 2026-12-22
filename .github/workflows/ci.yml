@@ -1032,6 +1032,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/comptes node apps/web/e2e/comptes-admin.mjs 2>&1 | tee -a e2e.log
+      # T11 : clé MapTiler de la plateforme, de l'administration à l'outil Parcelle, sur l'API et la base réelles ; MapTiler
+      # est joué dans le navigateur, avec des clés factices. Deux onglets : la clé d'un compte ne sert jamais sous un autre.
+      - name: Recette T11 — clé fournie, outil Parcelle et changement de compte entre onglets, 1 280 et 390 px (apps/web/e2e/parcelle-cle-fournie.mjs)
+        if: ${{ matrix.shard == 'organisations' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/parcelle-cle node apps/web/e2e/parcelle-cle-fournie.mjs 2>&1 | tee -a e2e.log
       # Organisations-participation, phase 3 bis (OP-D13 a) : journal d'activité consultable par audience — administration,
       # Mon historique, historique du projet réservé aux responsables ; axe-core bureau et téléphone, passe anglaise.
       - name: Recette du journal d'activité et de l'historique — audiences, axe-core bureau et téléphone, anglais (apps/web/e2e/journal-activite.mjs)

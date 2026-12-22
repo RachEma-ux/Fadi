@@ -104,6 +104,12 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "admin.nuancier.imported": "Fichier de nuancier importé",
   "admin.classification.imported": "Table de classification importée",
   "admin.exigences.imported": "Ensemble d’exigences BIM importé",
+  "admin.fournisseur_carte.created": "Fournisseur de cartes ajouté",
+  "admin.fournisseur_carte.updated": "Fournisseur de cartes modifié",
+  "admin.fournisseur_carte.deleted": "Fournisseur de cartes supprimé",
+  "admin.fournisseur_carte.secret_set": "Clé d’un fournisseur de cartes posée",
+  "admin.fournisseur_carte.secret_removed": "Clé d’un fournisseur de cartes retirée",
+  "admin.fournisseur_carte.tested": "Fournisseur de cartes essayé",
   "platform.addon.package.deposited": "Extension du dépôt déposée par la livraison",
   "invitation.created": "Invitation envoyée",
   "invitation.resent": "Invitation renouvelée",
@@ -249,6 +255,7 @@ export const DETAIL_LABEL: Readonly<Record<string, string>> = {
   accessExpiresAt: "échéance d’accès", invitationExpiresAt: "échéance de l’invitation", statusBefore: "statut avant", statusAfter: "statut après",
   wasActive: "déjà active", link: "liaison",
   selfControl: "auto-contrôle", revisionsAuteur: "révisions produites par l’approbateur", soumisParLui: "soumis par l’approbateur",
+  type: "type", mode: "mode d’accès", actif: "actif", revision: "révision", nature: "nature du secret", resultat: "résultat de l’essai",
 };
 
 export const SUBJECT_LABEL: Readonly<Record<string, string>> = {
