@@ -12,7 +12,7 @@ import {
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
 import { gabarit } from "./gabarit";
-import { uniteAffichee, uniteEnregistree } from "./unites";
+import { memeUnite, uniteAffichee, uniteEnregistree } from "@parcours/domain-model";
 import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06, TEXTES_MESURES_STUDIO06 } from "./messages";
 
 export type EtatSaisi = "hypothese" | "observee" | "manquante";
@@ -130,7 +130,7 @@ export function motifUniteDifferente(s: SaisiePoste, langue: keyof typeof TEXTES
   const q = s.quantite.conserve;
   if (s.mode !== "unitaire" || !s.mesure || q?.etat !== "calculee" || s.prix.conserve || s.prix.etat === "manquante" || !s.prix.unite.trim()) return null;
   const attendue = uniteEnregistree(s.prix.unite.trim()).split("/")[1] ?? "";
-  if (attendue === q.unite) return null;
+  if (memeUnite(attendue, q.unite)) return null;
   return gabarit(TEXTES_MESURES_STUDIO06[langue].uniteDifferente, uniteAffichee(q.unite), uniteAffichee(attendue || s.prix.unite.trim()));
 }
 

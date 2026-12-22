@@ -6,7 +6,7 @@ import {
   GRANDEURS_ENVOYEES, FORMAT_RESULTAT_PUBLIE, refusPourPoste, situationMesure, uniteAttendue, type GrandeurEnvoyee, type MesureEnvoyee, type PosteEconomique,
   type PublicationRecue, type ResultatPublie, type ScenarioEconomique, type SituationMesure, type ValeurEconomique,
 } from "@parcours/domain-model";
-import { uniteAffichee } from "./unites";
+import { uniteAffichee } from "@parcours/domain-model";
 import { accorder } from "./gabarit";
 import { TEXTES_MESURES_STUDIO06 } from "./messages";
 
@@ -34,7 +34,7 @@ export function lireRecues(v: unknown): PublicationRecue[] | null {
   if (!objet(v) || !Array.isArray(v.recues)) return null;
   const recues = v.recues.map((r: unknown): PublicationRecue | null => (objet(r) && objet(r.publication) && numero(r.publication.id) && numero(r.publication.etude)
     && (r.resultat === null || resultatValide(r.resultat))
-    ? { publication: { id: r.publication.id, etude: r.publication.etude }, resultat: r.resultat } : null));
+    ? { publication: { id: r.publication.id, etude: r.publication.etude }, resultat: r.resultat, ...(r.archivee === true ? { archivee: true } : {}) } : null));
   return recues.every((r) => r !== null) ? recues as PublicationRecue[] : null;
 }
 

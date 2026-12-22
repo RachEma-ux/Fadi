@@ -9,7 +9,7 @@ import type {
 import { dateAffichee, type LangueDate } from "./cadre-etude";
 import type { SourceVue } from "./donnees-etude";
 import { accorder, gabarit } from "./gabarit";
-import { uniteAffichee } from "./unites";
+import { memeUnite, uniteAffichee } from "@parcours/domain-model";
 import { MESSAGES_COMPARER as MK, TEXTES_CHIFFRES_STUDIO06, TEXTES_REVISION_STUDIO06 } from "./messages";
 
 export type Langue = LangueDate;
@@ -132,7 +132,7 @@ function origineTexte(o: OrigineEcart, r: number, langue: Langue): string {
   const { nombre } = formatsNombres(langue);
   const valeur = (v: ValeurNumerique) => `${nombre(v.valeur)} ${uniteAffichee(v.unite)}`;
   // Même unité des deux côtés : elle n'est écrite qu'une fois (« de 420 à 465 CHF/m³ »).
-  const de = (x: ValeurNumerique, y: ValeurNumerique) => (x.unite === y.unite ? nombre(x.valeur) : valeur(x));
+  const de = (x: ValeurNumerique, y: ValeurNumerique) => (memeUnite(x.unite, y.unite) ? nombre(x.valeur) : valeur(x));
   switch (o.code) {
     case "quantite": return gabarit(C.quantite, de(o.de, o.a), valeur(o.a));
     case "prix-unitaire": return gabarit(C.prixUnitaire, de(o.de, o.a), valeur(o.a));

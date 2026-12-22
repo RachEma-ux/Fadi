@@ -7,6 +7,7 @@
  */
 import type { PosteEconomique, ScenarioEconomique } from "./studio06-etude.js";
 import type { ValeurEconomique } from "./studio06-valeur.js";
+import { memeUnite } from "./studio06-unites.js";
 import type { GrandeurEnvoyee, LienMesure, ResultatPublie } from "./studio05-envoi.js";
 
 export type RefusMesure = "poste-inconnu" | "poste-forfaitaire" | "mesure-inconnue" | "mesure-non-evaluee" | "unite-differente";
@@ -36,7 +37,7 @@ export function refusPourPoste(p: PosteEconomique | undefined, unite: string): R
   if (!p) return "poste-inconnu";
   if (p.valorisation.mode !== "unitaire") return "poste-forfaitaire";
   const attendue = uniteAttendue(p);
-  return attendue !== null && attendue !== unite ? "unite-differente" : null;
+  return attendue !== null && !memeUnite(attendue, unite) ? "unite-differente" : null;
 }
 
 /** Reprise explicite d'une grandeur dans un poste : nouvelle révision du scénario, prix inchangé. */
@@ -58,6 +59,8 @@ export function reprendreMesure(s: ScenarioEconomique, poste: string, r: Resulta
 export interface PublicationRecue {
   readonly publication: { readonly etude: string; readonly id: string };
   readonly resultat: ResultatPublie | null;
+  /** L'étude de site est archivée : la seule raison qui ne tient pas à un droit. */
+  readonly archivee?: boolean;
 }
 
 /**
@@ -79,7 +82,7 @@ export function situationMesure(p: PosteEconomique, recues: readonly Publication
     const lue = quantiteRecue(plus, mesure.cle, grandeur);
     if (!lue) return { etat: "absente-de-la-revision", revision: plus.publication.revision };
     const avant = p.valorisation.quantite;
-    const inchangee = "valeur" in avant && avant.valeur === lue.quantite.valeur && avant.unite === lue.quantite.unite;
+    const inchangee = "valeur" in avant && avant.valeur === lue.quantite.valeur && memeUnite(avant.unite, lue.quantite.unite);
     return { etat: "a-mettre-a-jour", resultat: plus, avant, apres: lue.quantite, nature: inchangee ? "inchangee" : "modifiee" };
   }
   return { etat: lisibles.some((r) => r.publication.id === publication.id) ? "a-jour" : "source-retiree" };

@@ -24,7 +24,7 @@ const TEXTES = {
     sansEtude: "Studio 06 : aucune étude à choisir", privee: "Les mesures de cette couche partent, la couche reste privée.", part: /^Partent : /,
     aReprendre: "1 mesure à reprendre", reprise: "1 mesure reprise", aMettreAJour: "1 poste à mettre à jour", retiree: "Source retirée, 1 poste concerné",
     adopter: (v) => `Adopter ${v}`, revenir: (v) => `Revenir à ${v}`, annuler: "Annuler la reprise", etude: "Coût du site, exemple fictif", proposer: "Proposer au Parcours",
-    refus: /^Transmission impossible : une quantité vient d’une mesure de Studio 05/, quoiFaire: /remplacez la quantité dans Analyser/, suspendue: /^Suspendue : .*La demande et ses dates restent/, locale: "fr-FR",
+    refus: /^Étude archivée, transmission impossible/, quoiFaire: /Remplacez la quantité dans Analyser/, suspendue: /^Suspendue : étude archivée, .*La demande et ses dates restent/, locale: "fr-FR",
     unites: /^Les unités diffèrent : la quantité vient de Studio 05 en m², le prix porte sur m³\. Rien n’est converti\./,
   },
   en: {
@@ -32,7 +32,7 @@ const TEXTES = {
     sansEtude: "Studio 06: no study to choose", privee: "This layer’s measurements are sent; the layer stays private.", part: /^Sent: /,
     aReprendre: "1 measurement to take over", reprise: "1 measurement taken over", aMettreAJour: "1 item to update", retiree: "Source withdrawn, 1 item affected",
     adopter: (v) => `Adopt ${v}`, revenir: (v) => `Go back to ${v}`, annuler: "Undo the takeover", etude: "Site cost, fictitious example", proposer: "Propose to the Journey",
-    refus: /^Transmission not possible: a quantity comes from a Studio 05 measurement/, quoiFaire: /replace the quantity in Analyse/, suspendue: /^Suspended: .*The request and its dates stay/, locale: "en-US",
+    refus: /^Study archived, transmission not possible/, quoiFaire: /Replace the quantity in Analyse/, suspendue: /^Suspended: study archived, .*The request and its dates stay/, locale: "en-US",
     unites: /^The units differ: the quantity comes from Studio 05 in m², the price is per m³\. Nothing is converted\./,
   },
 };

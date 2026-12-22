@@ -14,7 +14,7 @@ import { MESSAGES_DIAGNOSTIC as M } from "./messages";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { resumeDemande } from "./resumes-sections";
 import { useSection } from "./sections-etude";
-import { uniteAffichee } from "./unites";
+import { uniteAffichee } from "@parcours/domain-model";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 /** Pourcentage typographié selon la langue (espace fine insécable en français). */

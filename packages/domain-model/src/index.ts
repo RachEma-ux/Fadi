@@ -25,6 +25,7 @@ export {
   type ConfigurationStudio05, type ContexteGeoDataStudio05,
 } from "./studio05-configuration.js";
 export * from "./studio05-comparaison.js";
+export * from "./studio06-unites.js";
 export * from "./studio06-etude.js";
 export * from "./studio06-metres.js";
 export * from "./studio05-envoi.js";

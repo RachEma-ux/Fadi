@@ -25,7 +25,7 @@ const TM = TEXTES_MESURES_STUDIO06[LANGUE];
 /** Pourquoi une source empêche la transmission, et quoi faire. */
 function RaisonsRefus({ sources }: { sources: readonly SourceRefusee[] }) {
   return sources.map((s) => (s.id === SOURCE_STUDIO05
-    ? <li key={s.id} translate="no"><strong>{TM.refusTransmission}</strong><br />{TM.resoudreTransmission}</li>
+    ? <li key={s.id} translate="no"><strong>{s.archivee ? TM.refusArchivee : TM.refusTransmission}</strong><br />{s.archivee ? TM.resoudreArchivee : TM.resoudreTransmission}</li>
     : <li key={s.id}>{s.titre && <><strong translate="no">{s.titre}</strong>{" · "}</>}<span>{s.export ? M.refusExport : M.refusSource}</span></li>));
 }
 
@@ -41,11 +41,13 @@ function Message({ avis }: { avis: AvisPublication }) {
 
 /** Transmission dont les sources ne permettent plus la remise : l'auteur sait pourquoi elle n'est pas servie. */
 function Suspension({ sources }: { sources: readonly SourceRefusee[] }) {
-  const mesure = sources.some((x) => x.id === SOURCE_STUDIO05);
+  const mesure = sources.find((x) => x.id === SOURCE_STUDIO05);
   const couches = sources.flatMap((x) => (x.export && x.titre ? [x.titre] : []));
   return (
     <p className="studio-economie-message studio-economie-suspension" data-ton="erreur" role="status" data-studio-transmission-suspendue>
-      {mesure ? <span translate="no">{TM.suspendue}</span> : couches.length > 0 ? <span translate="no">{gabarit(T.transmissionSuspendue, couches.join(", "))}</span> : M.transmissionSuspendue}
+      {mesure && <span translate="no">{mesure.archivee ? TM.suspendueArchivee : TM.suspendue}</span>}
+      {mesure && sources.length > 1 && <br />}
+      {mesure && sources.length === 1 ? null : couches.length > 0 ? <span translate="no">{gabarit(T.transmissionSuspendue, couches.join(", "))}</span> : M.transmissionSuspendue}
     </p>
   );
 }

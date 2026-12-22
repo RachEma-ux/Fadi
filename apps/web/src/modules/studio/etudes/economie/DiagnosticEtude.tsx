@@ -7,7 +7,7 @@ import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { compter, resumeDiagnostic } from "./resumes-sections";
 import { useRefus, useSection } from "./sections-etude";
-import { uniteAffichee } from "./unites";
+import { uniteAffichee } from "@parcours/domain-model";
 import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {

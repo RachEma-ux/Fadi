@@ -10,7 +10,7 @@ import {
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
 import { gabarit } from "./gabarit";
-import { uniteAffichee } from "./unites";
+import { memeUnite, uniteAffichee } from "@parcours/domain-model";
 import { MESSAGES_COMPARER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 type Langue = keyof typeof TEXTES_CHIFFRES_STUDIO06;
@@ -111,7 +111,7 @@ export function libelleValeur(v: ValeurVariable, nomScenario: string, langue: La
 export function origineAffichee(o: OrigineEcart, langue: Langue, format: (n: number) => string): { texte: string; chiffre: boolean } {
   const valeur = (v: ValeurNumerique) => `${format(v.valeur)} ${uniteAffichee(v.unite)}`;
   // Même unité des deux côtés : elle n'est écrite qu'une fois (« de 1 200 à 1 080 m² »).
-  const de = (x: ValeurNumerique, y: ValeurNumerique) => (x.unite === y.unite ? format(x.valeur) : valeur(x));
+  const de = (x: ValeurNumerique, y: ValeurNumerique) => (memeUnite(x.unite, y.unite) ? format(x.valeur) : valeur(x));
   const T = TEXTES_CHIFFRES_STUDIO06[langue];
   switch (o.code) {
     case "quantite": return { texte: gabarit(T.quantite, de(o.de, o.a), valeur(o.a)), chiffre: true };

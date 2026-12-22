@@ -11,6 +11,7 @@ import {
   type LignePoste, type PosteEconomique, type Sensibilite, type ValeurEconomique, type ValorisationScenario,
 } from "./studio06-etude.js";
 import { diagnosticVide } from "./studio06-diagnostic.js";
+import { memeUnite } from "./studio06-unites.js";
 import type { SourceEconomique } from "./studio06-valeur.js";
 
 export interface ValeurNumerique { valeur: number; unite: string }
@@ -70,7 +71,7 @@ function originesValeurs(a: PosteEconomique, b: PosteEconomique): OrigineEcart[]
   for (const [code, x, y] of paires) {
     const de = numerique(x);
     const vers = numerique(y);
-    if (de && vers && (de.valeur !== vers.valeur || de.unite !== vers.unite)) origines.push({ code, de, a: vers });
+    if (de && vers && (de.valeur !== vers.valeur || !memeUnite(de.unite, vers.unite))) origines.push({ code, de, a: vers });
   }
   return origines;
 }
@@ -319,7 +320,7 @@ export function controlerSensibilite(etude: EtudeEconomique, s: Sensibilite): Re
   const v = valeurVisee(etude, s);
   if (!v || !("valeur" in v)) return { code: "valeur-non-numerique" };
   // Des bornes déclarées en m2 ne valent rien pour une valeur passée en m3 : la plage est refusée, pas convertie.
-  if (v.unite !== s.unite) return { code: "unite-differente", declaree: s.unite, actuelle: v.unite };
+  if (!memeUnite(v.unite, s.unite)) return { code: "unite-differente", declaree: s.unite, actuelle: v.unite };
   if (!(s.basse < s.haute)) return { code: "bornes-inversees" };
   if (v.valeur < s.basse || v.valeur > s.haute) return { code: "hors-bornes", actuelle: v.valeur };
   return null;

@@ -7,7 +7,7 @@ import { dateEnregistrement, type IssueReprise } from "./CadrerEtude";
 import { motifSource, type SourceVue } from "./donnees-etude";
 import { ligneAffichee } from "./estimation";
 import { accorder, gabarit } from "./gabarit";
-import { uniteAffichee } from "./unites";
+import { uniteAffichee } from "@parcours/domain-model";
 import { MESSAGES_REVISION as M, TEXTES_REVISION_STUDIO06 } from "./messages";
 import {
   autresChangements, ecartRevision, formatsNombres, origineRevision, raisonNonComparable, resumeCadre, resumeComparaison, resumeScenarios, resumeSources,

@@ -21,7 +21,7 @@ import { empreinteSha256 } from "../routes/analyse-economique-publications.js";
 import { USAGES_TRANSMISSION } from "./decision-transmission.js";
 import { executeurDeTransaction } from "./executeur-transaction.js";
 import { VERSION_CONSULTABLE, type Executeur } from "./geodata/acces.js";
-import { mesuresTransmissibles } from "./studio05-mesures-recues.js";
+import { refusTransmissionMesures } from "./studio05-mesures-recues.js";
 import { accessAllows, loadProjectAccess } from "./owned-project.js";
 import type { Tx } from "./step-rows.js";
 import type { AutoritePortfolio, ContextePortfolio, IdentitePortfolio } from "./transmission-studio-parcours.js";
@@ -111,7 +111,7 @@ async function droitsDecision(tx: Tx, d: LigneDecision, lecteur: string): Promis
   };
   const sources = p !== null && (await sourcesUtilisables(tx, d.demandeur_id, p.publication.rapport.sources))
     // QA-29 : les mesures de Studio 05 citées par les scénarios publiés suivent la même règle.
-    && await mesuresTransmissibles(executeurDeTransaction(tx) as Executeur, d.demandeur_id, p.etude, p.publication.rapport.scenarios.map((s) => s.id));
+    && await refusTransmissionMesures(executeurDeTransaction(tx) as Executeur, d.demandeur_id, p.etude, p.publication.rapport.scenarios.map((s) => s.id)) === null;
   const auteur = relire(sources && (await peutLire(tx, d.projet_id, d.demandeur_id)));
   const destinataire = relire(sources && (await peutLire(tx, d.projet_id, lecteur)));
   return { auteur, destinataire };

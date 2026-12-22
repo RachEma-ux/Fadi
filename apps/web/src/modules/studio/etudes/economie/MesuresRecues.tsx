@@ -19,7 +19,7 @@ import {
 } from "./mesures-recues";
 import { TEXTES_MESURES_STUDIO06 } from "./messages";
 import { useSection } from "./sections-etude";
-import { uniteAffichee } from "./unites";
+import { uniteAffichee } from "@parcours/domain-model";
 
 const T = TEXTES_MESURES_STUDIO06[LANGUE];
 type Changer = (scenario: string, f: (s: ScenarioEconomique) => ScenarioEconomique) => void;
@@ -138,6 +138,9 @@ export function MesuresRecues({ recues, relire, scenarios, scenario, changer, oc
 
   const retires = lies.filter((l) => l.situation.etat === "source-retiree");
   const courantes = dernieres(lues);
+  // Une étude archivée se dit comme telle : aucun droit rétabli ne la rendrait relisible.
+  const illisibles = lues.filter((r) => r.resultat === null && (retires.length === 0 || retires.some((l) => l.poste.mesure!.publication.etude === r.publication.etude)));
+  const archivees = illisibles.length > 0 && illisibles.every((r) => r.archivee);
   const posteFait = faite && scenarios.find((s) => s.id === faite.scenario)?.postes.find((p) => p.id === faite.avant.id);
   const avant = faite && valeurDuPoste(faite.avant);
   return (
@@ -176,7 +179,7 @@ export function MesuresRecues({ recues, relire, scenarios, scenario, changer, oc
         })}
         {(retires.length > 0 || courantes.length === 0) && (
           <div className="studio-economie-message" data-ton="erreur" data-studio-mesures-retirees>
-            <p><strong>{T.retireeTitre}</strong> {T.retireeTexte} {retires.length === 0 && T.retireeRien}</p>
+            <p><strong>{T.retireeTitre}</strong> {archivees ? T.retireeArchivee : T.retireeTexte} {retires.length === 0 && T.retireeRien}</p>
             {retires.map((l) => <p key={`${l.scenario.id}-${l.poste.id}`}>{gabarit(T.retireePoste, nomme(l), garde(l.poste))}</p>)}
             {retires.length > 0 && <p>{T.retireeParcours}</p>}
           </div>

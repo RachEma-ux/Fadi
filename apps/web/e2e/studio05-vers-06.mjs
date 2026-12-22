@@ -93,16 +93,18 @@ try {
   const versAilleurs = { ...documentEconomique(autreProjet.id) };
   assert.equal(await code(enregistrer(ailleurs, 1, avec("p1", bonne, versAilleurs), 422)), "measure_not_received");
   assert.equal(await code(api("POST", "/studio06/api/etudes", { creationId: randomUUID(), etude: avec("p1", bonne) }, 422)), "measure_not_received");
-  const adopte = avec("p1", bonne);
+  // Une étude déjà enregistrée en « m² » reçoit la mesure en « m2 » : une même unité sous deux écritures, rien n'est réécrit.
+  const prixPar = (par, base) => ({ ...base, scenarios: base.scenarios.map((s) => ({ ...s, postes: s.postes.map((p) => (p.id === "p1"
+    ? { ...p, valorisation: { ...p.valorisation, prixUnitaire: { ...p.valorisation.prixUnitaire, unite: `${p.valorisation.prixUnitaire.unite.split("/")[0]}/${par}` } } } : p)) })) });
+  const adopte = prixPar("m²", avec("p1", bonne));
   assert.equal((await enregistrer(etude, 1, adopte)).revision, 2);
   // Une reprise ne vaut que pour son poste, et l'unité se contrôle à chaque enregistrement : rien n'est converti.
   assert.equal(await code(enregistrer(etude, 2, avec("p2", bonne, adopte), 422)), "measure_unit_mismatch");
-  const prixAuM3 = { ...adopte, scenarios: adopte.scenarios.map((s) => ({ ...s, postes: s.postes.map((p) => (p.id === "p1"
-    ? { ...p, valorisation: { ...p.valorisation, prixUnitaire: { ...p.valorisation.prixUnitaire, unite: p.valorisation.prixUnitaire.unite.replace("/m2", "/m3") } } } : p)) })) };
-  assert.equal(await code(enregistrer(etude, 2, prixAuM3, 422)), "measure_unit_mismatch");
+  assert.equal(await code(enregistrer(etude, 2, prixPar("m³", adopte), 422)), "measure_unit_mismatch");
   const posteLu = (await api("GET", `/studio06/api/etudes/${etude}`)).etude.scenarios[0].postes[0];
   assert.equal(posteLu.valorisation.quantite.valeur, p1.emprise, "valeur de la mesure, sans arrondi");
   assert.equal(posteLu.valorisation.prixUnitaire.valeur, 3, "prix inchangé");
+  assert.deepEqual([posteLu.valorisation.quantite.unite, posteLu.valorisation.prixUnitaire.unite.split("/")[1]], ["m2", "m²"], "aucune donnée réécrite");
 
   // --- Nouvelle révision du site : la publication reçue n'écrase rien ; l'adoption est un enregistrement ordinaire.
   const p2 = await site.publier(1);
@@ -117,7 +119,7 @@ try {
 
   // --- Étude de site archivée : source retirée. Le poste garde sa valeur et l'étude s'enregistre encore ; rien de neuf n'en sort.
   await api("POST", `${site.chemin}/archive`, { expectedRevision: p2.revision }, 204);
-  assert.deepEqual((await api("GET", reception)).recues.map((r) => r.resultat), [null, null]);
+  assert.deepEqual((await api("GET", reception)).recues.map((r) => [r.resultat, r.archivee]), [[null, true], [null, true]]);
   await api("GET", envois, undefined, 404);
   await api("POST", envois, { requestId: randomUUID(), etude }, 404);
   assert.equal((await enregistrer(etude, 3, { ...adopte2, question: "Étude économique fictive, suite" })).revision, 4);

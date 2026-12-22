@@ -17,13 +17,17 @@ import { requete, type Executeur } from "./geodata/acces.js";
 /** Contenu exact de l'envoi d'une publication (liste blanche `CHAMPS_ENVOYES`). */
 export const contenuEnvoye = (id: string, p: PublicationSite): ResultatPublie => resultatPublie(id, p, LIMITES_RATIO, empreinteSha256);
 
-/** Publication relue pour son auteur, sous les droits courants ; `null` : retirée, altérée, archivée ou non permise. */
-async function publicationPermise(ex: Executeur, utilisateur: string, publication: string): Promise<PublicationSite | null> {
-  if (!/^[1-9]\d{0,17}$/.test(publication)) return null;
+/** Pourquoi une publication ne se relit pas : étude de site archivée, ou tout autre motif (retirée, altérée, non permise). */
+export type RefusPublication = "archivee" | "refusee";
+
+/** Publication relue pour son auteur, sous les droits courants ; sinon son motif. */
+async function publicationPermise(ex: Executeur, utilisateur: string, publication: string): Promise<PublicationSite | RefusPublication> {
+  if (!/^[1-9]\d{0,17}$/.test(publication)) return "refusee";
   const lu = await lirePublication05(publication, ex);
-  if (!lu || lu.ligne.auteur_id !== utilisateur) return null;
-  const [active] = await requete("SELECT 1 FROM studio05_etudes WHERE id = $1 AND NOT archivee", [lu.ligne.etude_id], ex);
-  return active && await droitsCourantsPublication05(ex, utilisateur, lu.publication) === null ? lu.publication : null;
+  if (!lu || lu.ligne.auteur_id !== utilisateur) return "refusee";
+  const [etude] = await requete<{ archivee: boolean }>("SELECT archivee FROM studio05_etudes WHERE id = $1", [lu.ligne.etude_id], ex);
+  if (etude?.archivee) return "archivee";
+  return etude && await droitsCourantsPublication05(ex, utilisateur, lu.publication) === null ? lu.publication : "refusee";
 }
 
 export interface EnvoiRecu extends PublicationRecue {
@@ -44,7 +48,7 @@ export async function mesuresRecues(ex: Executeur, utilisateur: string, etude06:
     const p = await publicationPermise(ex, utilisateur, id);
     recues.push({
       envoi: String(l.id), envoyeLe: l.envoye_le, publieLe: l.publie_le,
-      publication: { etude: String(l.etude_id), id }, resultat: p ? contenuEnvoye(id, p) : null,
+      publication: { etude: String(l.etude_id), id }, resultat: typeof p === "string" ? null : contenuEnvoye(id, p), archivee: p === "archivee",
     });
   }
   return recues;
@@ -57,7 +61,7 @@ const reprisesDe = (e: EtudeEconomique): Reprise[] => e.scenarios.flatMap((s) =>
 
 export const MESSAGES_MESURE = {
   measure_link_invalid: "Un poste cite une mesure de Studio 05 sans en porter la quantité.",
-  measure_not_received: "Une mesure citée n’a pas été reçue par cette étude, ou sa source est retirée.",
+  measure_not_received: "Une mesure citée n’a pas été reçue par cette étude, ou sa source est retirée. Revenez à la valeur précédente du poste, ou remplacez sa quantité, puis enregistrez.",
   measure_value_mismatch: "La quantité d’un poste n’est pas celle de la mesure publiée.",
   measure_unit_mismatch: "L’unité de la mesure n’est pas celle du poste : rien n’est converti.",
 } as const;
@@ -95,11 +99,16 @@ export async function refusMesures(ex: Executeur, utilisateur: string, etude06: 
 }
 
 /**
- * Toutes les mesures citées par des scénarios sont-elles encore permises à l'export pour ce compte ? Une publication de
- * Studio 06 qui en cite une retirée ne se transmet plus, comme pour ses propres sources.
+ * Ce qui interdit de transmettre les mesures citées par des scénarios, relu pour ce compte ; `null` si toutes sont encore
+ * permises à l'export. L'étude archivée est dite d'abord : aucun droit rétabli ne la rendrait transmissible.
  */
-export async function mesuresTransmissibles(ex: Executeur, utilisateur: string, etude: EtudeEconomique, scenarios: readonly string[]): Promise<boolean> {
+export async function refusTransmissionMesures(ex: Executeur, utilisateur: string, etude: EtudeEconomique, scenarios: readonly string[]): Promise<RefusPublication | null> {
   const liens = etude.scenarios.filter((s) => scenarios.includes(s.id)).flatMap((s) => s.postes.flatMap((p): LienMesure[] => (p.mesure ? [p.mesure] : [])));
-  for (const id of new Set(liens.map((l) => l.publication.id))) if (!await publicationPermise(ex, utilisateur, id)) return false;
-  return true;
+  let refus: RefusPublication | null = null;
+  for (const id of new Set(liens.map((l) => l.publication.id))) {
+    const p = await publicationPermise(ex, utilisateur, id);
+    if (p === "archivee") return p;
+    if (p === "refusee") refus = p;
+  }
+  return refus;
 }

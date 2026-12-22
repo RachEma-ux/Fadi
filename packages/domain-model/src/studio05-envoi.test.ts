@@ -107,6 +107,21 @@ describe("QA-29 · reprise dans un poste de Studio 06", () => {
     expect(reprise("libre").ok).toBe(true);
   });
 
+  it("reçoit la mesure sous les deux écritures d'une même unité, donne un montant et ne réécrit rien", () => {
+    const montant = (p: PosteEconomique) => valoriserScenario({ format: FORMAT_ETUDE_ECONOMIQUE, conventions: { devise: "XTS" }, sources: [],
+      scenarios: [{ ...scenario, postes: [p] }] } as unknown as EtudeEconomique, "A")!.lignes[0];
+    const recevoir = (prix: string) => reprendreMesure({ ...scenario, postes: [poste("p", { mode: "unitaire", quantite: manquante, prixUnitaire: hyp(3, prix) })] },
+      "p", r2, x!.cle, "numerateur");
+    const lue = recevoir("XTS/m²");
+    if (!lue.ok) throw new Error(lue.refus);
+    expect(lue.scenario.postes[0]!.valorisation).toMatchObject({ quantite: { unite: "m2" }, prixUnitaire: { unite: "XTS/m²" } });
+    expect(montant(lue.scenario.postes[0]!)).toMatchObject({ etat: "valorise", montant: 1194 });
+    for (const [q, prix] of [["m²", "XTS/m2"], ["m2", "XTS/m²"], ["m³", "XTS/m3"]] as const)
+      expect(montant(poste("p", { mode: "unitaire", quantite: hyp(2, q), prixUnitaire: hyp(3, prix) }))).toMatchObject({ etat: "valorise", montant: 6 });
+    expect(recevoir("XTS/m³")).toEqual({ ok: false, refus: "unite-differente" });
+    expect(montant(poste("p", { mode: "unitaire", quantite: hyp(2, "m²"), prixUnitaire: hyp(3, "XTS/m³") }))).toMatchObject({ etat: "non-valorise", motif: "unites-incompatibles" });
+  });
+
   it("propose une révision plus récente sans rien changer, et dit la source retirée", () => {
     const p = adoptee().postes[0]!;
     const recue = (r: ResultatPublie, lisible = true) => ({ publication: { etude: "7", id: r.publication.id }, resultat: lisible ? r : null });

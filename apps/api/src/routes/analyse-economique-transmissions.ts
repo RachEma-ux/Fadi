@@ -39,7 +39,7 @@ import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { lireDecisionTransmission } from "../lib/decision-transmission.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
-import { mesuresTransmissibles } from "../lib/studio05-mesures-recues.js";
+import { refusTransmissionMesures } from "../lib/studio05-mesures-recues.js";
 import { sourcesNonTransmissibles, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { identiteDeProjet, identitesDeProjets, publicationPour } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -92,11 +92,13 @@ async function lirePublicationFigee(etude: string, publication: string, ex?: Exe
  * citent les scénarios publiés (QA-29). Une mesure retirée compte comme une source, sans rien dire de la couche.
  */
 async function refusTransmission(ex: Executeur, demandeur: string, p: { publication: { rapport: RapportEconomique }; etude: EtudeEconomique }):
-  Promise<Pick<SourceEtudeLue, "id" | "titre" | "motif" | "usage">[]> {
+  Promise<(Pick<SourceEtudeLue, "id" | "titre" | "usage"> & { motif: SourceEtudeLue["motif"] | "etude_archivee" })[]> {
   const { rapport } = p.publication;
   const refusees = await sourcesNonTransmissibles(ex, demandeur, rapport.sources);
-  if (refusees.length || await mesuresTransmissibles(ex, demandeur, p.etude, rapport.scenarios.map((s) => s.id))) return refusees;
-  return [{ id: "studio05", titre: null, motif: "usage_refuse", usage: "export" }];
+  const mesures = await refusTransmissionMesures(ex, demandeur, p.etude, rapport.scenarios.map((s) => s.id));
+  if (mesures === null) return refusees;
+  return [...refusees, mesures === "archivee" ? { id: "studio05", titre: null, motif: "etude_archivee", usage: null }
+    : { id: "studio05", titre: null, motif: "usage_refuse", usage: "export" }];
 }
 
 async function publicationFigee(etude: string, publication: string, ex?: Executeur) {

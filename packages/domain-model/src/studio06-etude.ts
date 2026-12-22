@@ -15,6 +15,7 @@ export const METHODE_VALORISATION = { id: "studio06.valorisation-postes", versio
 
 import { dateIso, devise, fini, identifiant, texte, ValeurEconomiqueSchema, SourceEconomiqueSchema, type ValeurEconomique } from "./studio06-valeur.js";
 import { LienMesureSchema } from "./studio05-envoi.js";
+import { memeUnite } from "./studio06-unites.js";
 import { controlerDiagnostic, DiagnosticTerritorialSchema, type ProblemeDiagnostic } from "./studio06-diagnostic.js";
 
 export { ETATS_NUMERIQUES, SourceEconomiqueSchema, ValeurEconomiqueSchema } from "./studio06-valeur.js";
@@ -268,7 +269,7 @@ function valoriserPoste(p: PosteEconomique, deviseEtude: string | null): LignePo
   if (reste.length || !par) return nonValorise("unites-incompatibles", pu.unite);
   if (devisePrix !== deviseEtude) return nonValorise("devise-differente", devisePrix ?? null);
   // Aucune conversion d'unité n'est implicite (ECO-A05) : l'unité du prix doit être celle de la quantité.
-  if (par !== q.unite) return nonValorise("unites-incompatibles", `${q.unite}|${par}`);
+  if (!memeUnite(par, q.unite)) return nonValorise("unites-incompatibles", `${q.unite}|${par}`);
   const montant = q.valeur * pu.valeur;
   return Number.isFinite(montant) ? { ...base, etat: "valorise", montant } : nonValorise("hors-plage");
 }

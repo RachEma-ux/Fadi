@@ -16,7 +16,7 @@ import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { resumePostes, resumeResultat } from "./resumes-sections";
 import { MesuresRecues, type useMesuresRecues } from "./MesuresRecues";
 import { useSection } from "./sections-etude";
-import { uniteAffichee } from "./unites";
+import { uniteAffichee } from "@parcours/domain-model";
 import { requalifierScenarios, sourceIndisponible, useIndisponibles } from "./requalification";
 import {
   LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06, TEXTES_MESURES_STUDIO06, TEXTES_SECTIONS_STUDIO06,
@@ -288,7 +288,7 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
         : motif && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-poste-motif>{motif}</p>}
       <div className="studio-economie-actions">
         <button type="button" className="studio-bouton-principal" disabled={unites !== null} aria-describedby={unites ? idUnites : undefined} onClick={valider} data-studio-poste-appliquer>{M.appliquer}</button>
-        <button type="button" onClick={annuler}>{M.annuler}</button>
+        <button type="button" data-contexte="formulaire" onClick={annuler}>{M.annuler}</button>
       </div>
     </section>
   );

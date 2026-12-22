@@ -2601,6 +2601,7 @@
 "Annoter la relation voie → limite → accès → accueil sur le plan de masse et le RDC.": "Annotate the relation road → boundary → access → reception on the site plan and ground floor.",
 "Annoter les réserves Harmonie": "Annotate Harmonie reservations",
 "Annuler": "Undo",
+"Annuler [formulaire]": "Cancel",
 "Annuler (Ctrl/⌘ Z)": "Undo (Ctrl/⌘ Z)",
 "Annuler et rétablir": "Undo and redo",
 "Annulé": "Undone",
@@ -23485,7 +23486,7 @@
 "L’étude économique choisie n’est plus une de vos études de ce projet.": "The chosen economic study is no longer one of your studies in this project.",
 "Mesures envoyées à Studio 06.": "Measurements sent to Studio 06.",
 "Un poste cite une mesure de Studio 05 sans en porter la quantité.": "An item cites a Studio 05 measurement without carrying its quantity.",
-"Une mesure citée n’a pas été reçue par cette étude, ou sa source est retirée.": "A cited measurement was not received by this study, or its source is withdrawn.",
+"Une mesure citée n’a pas été reçue par cette étude, ou sa source est retirée. Revenez à la valeur précédente du poste, ou remplacez sa quantité, puis enregistrez.": "A cited measurement was not received by this study, or its source is withdrawn. Go back to the item’s previous value, or replace its quantity, then save.",
 "La quantité d’un poste n’est pas celle de la mesure publiée.": "An item’s quantity is not that of the published measurement.",
 "L’unité de la mesure n’est pas celle du poste : rien n’est converti.": "The measurement’s unit is not the item’s: nothing is converted."
 }
