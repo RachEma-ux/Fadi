@@ -34,14 +34,15 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
 
 - **Lien de consultation d'une Planche** : ouvert sans compte, il n'envoie que le dessin et les rubriques cochées par son
   auteur. La position n'y est que si l'auteur a coché « Inclure la position du site », et si la Planche, enregistrée avec
-  cet emplacement, est rattachée à un projet ou située sur le site d'un projet, avec le droit d'export sur chacun. Le lien
-  garde la liste de ces projets : le droit y est relu à chaque ouverture. Un projet reste en cause après le détachement de
-  la Planche, ou après avoir partagé son site, pour elle et pour toute Planche du même compte au même lieu
+  cet emplacement, est rattachée à un projet ou située sur le site d'un projet, avec le droit d'export sur chacun, et au
+  moins un site déclaré à cet endroit. Un point de base sans système reconnu, ou des coordonnées écrites, la font refuser.
+  Le lien garde la liste de ces projets : le droit y est relu à chaque ouverture. Un projet reste en cause après le
+  détachement de la Planche, ou après avoir partagé son site, pour elle et pour toute Planche du même compte au même lieu
   (`planches_projets_traces`, migration 0145), même supprimé par une autre personne ; le propre projet supprimé d'un
   compte ne lui retient rien. Tant qu'un compte a une telle Planche liée à un projet fermé pour lui, ses autres dessins ne
   montrent leur position que si rien n'y reprend ce lieu. Un lien antérieur n'a pas cette liste et ne montre pas la
-  position. Limites : un compte qui connaît une position peut toujours la saisir lui-même ; les rattachements
-  sont suivis depuis la migration 0145.
+  position. Limites : un compte qui connaît une position peut toujours la saisir lui-même ; les rattachements sont suivis
+  depuis la migration 0145.
 
 ## Ce que porte chaque fichier
 

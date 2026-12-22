@@ -110,6 +110,9 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const sien = (await a.post("/projects").send({ code: "P.901", name: "Sien" })).body.id as string, projet = (await b.post("/projects").send({ code: "P.902", name: "Fictif" })).body.id as string;
     const rattacher = (cle: string, p: string) => pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, 'planche', 'p1')", [cle, p, moi]);
     await rattacher("pc-sien", sien);
+    // Rattachée à un projet qui ne dit pas son site : rien ne prouve que ce lieu est le sien.
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "site" });
+    await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: lieu.latitude, longitude: lieu.longitude } }), sien]);
     const jeton = (await creer(fige([], true)).expect(201)).body.lien.jeton as string;
     expect(await lire(jeton)).toEqual(["TEMOIN-LIEU"]);
     // Rattachée aussi au projet d'un autre, sans export : ni création, ni lecture, même une fois détachée par lui.

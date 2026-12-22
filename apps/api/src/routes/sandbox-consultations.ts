@@ -31,10 +31,10 @@
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import express, { Router, type Response } from "express";
-import { lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele } from "@parcours/sandbox-planche-model";
+import { lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { degresDuDessin, pointsDuDessin, projetsAuSite, projetsTraces, tracerProjets } from "../lib/position-projet.js";
-import { ditUnLieuRetenu, positionAccordee, tousOuverts } from "../lib/position-accordee.js";
+import { refusDuDessin, positionAccordee, tousOuverts } from "../lib/position-accordee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
@@ -76,17 +76,21 @@ function jourValide(v: string): boolean {
 
 const REFUS_POSITION = {
   planche: "Position non incluse : enregistrez d’abord cette Planche avec son emplacement.",
+  repere: "Position non incluse : le point de base du dessin n’est pas dans un système de coordonnées reconnu. Choisissez son code EPSG, ou retirez-le.",
+  texte: "Position non incluse : des coordonnées sont écrites ou tracées dans le dessin, et Fadi ne peut pas vérifier leur lieu. Retirez-les.",
+  site: "Position non incluse : aucun projet dont vous avez le droit d’export n’a son site déclaré à cet endroit. Déclarez-le à l’étape 01 du projet.",
   projet: "Position non incluse : rattachez d’abord cette Planche à un projet dont vous avez le droit d’export.",
   export: "Position non incluse : il manque le droit d’export sur un projet lié à cette Planche, à une autre du même lieu, ou à un lieu écrit dans le dessin, même s’il a été supprimé par une autre personne.",
 } as const;
-type Accord = { readonly projets: readonly string[] } | { readonly refus: "planche" | "projet" | "export" };
+type Accord = { readonly projets: readonly string[] } | { readonly refus: keyof typeof REFUS_POSITION; readonly objets?: readonly ObjetSitue[] };
 /**
  * Droit de montrer la position d'un dessin. Sa Planche est à ce compte et porte ce même emplacement (`planche`) ; elle est
  * rattachée à un projet, ou située sur le site d'un projet que ce compte peut exporter (`projet`) ; et il a le droit d'export
  * sur chacun des projets en cause (`export`) : ceux-là, et tous ceux qu'elle a eus un jour, ou qu'une Planche du même lieu
- * a eus. Le projet d'un autre reste en cause une fois supprimé.
+ * a eus. Le projet d'un autre reste en cause une fois supprimé. Chaque point déclaré doit être sur le site de l'un des projets
+ * ouverts (`site`), et le dessin ne dire aucun autre lieu (`repere`, `texte`).
  */
-async function accordDePosition(compte: string, planche: string | undefined, dessin: Modele): Promise<Accord> {
+async function accordDePosition(compte: string, planche: string | undefined, nom: string, dessin: Modele): Promise<Accord> {
   const { emplacement, pointDeBase } = dessin.annotations?.reglages ?? {}, points = pointsDuDessin(dessin);
   if (!planche || !points.length) return { refus: "planche" };
   const r = await pool.query<{ emplacement: unknown; point: unknown; presents: string[] }>(
@@ -95,19 +99,22 @@ async function accordDePosition(compte: string, planche: string | undefined, des
        FROM sandbox_planches s WHERE s.proprietaire_id = $1 AND s.id = $2`, [compte, planche]);
   const l = r.rows[0];
   if (!l || !isDeepStrictEqual([l.emplacement ?? null, l.point ?? null], JSON.parse(JSON.stringify([emplacement ?? null, pointDeBase ?? null])))) return { refus: "planche" };
-  const presents = [...l.presents, ...await projetsAuSite(compte, points)];
+  const parPoint = await Promise.all(points.map((p) => projetsAuSite(compte, [p]))), presents = [...new Set([...l.presents, ...parPoint.flat()])];
   if (!presents.length) return { refus: "projet" };
   // Un projet reconnu par son seul site est gardé comme un projet où la Planche est rattachée.
   await tracerProjets(compte, planche, dessin, presents);
   const projets = [...new Set([...presents, ...await projetsTraces(compte, planche, points)])];
-  return (await tousOuverts(compte, projets)) && !await ditUnLieuRetenu(compte, dessin) ? { projets } : { refus: "export" };
+  if (!await tousOuverts(compte, projets)) return { refus: "export" };
+  const refus = await refusDuDessin(compte, nom, dessin);
+  if (refus) return { refus: refus.motif, ...("objets" in refus ? { objets: refus.objets } : {}) };
+  return parPoint.every((p) => p.length) ? { projets } : { refus: "site" };
 }
 
 interface LigneLien { readonly jeton: string; readonly nom: string; readonly modele: unknown; readonly proprietaire_id: string }
 /** Un lien sans relevé de ses projets ne montre pas la position. */
 function positionServie(l: LigneLien): Promise<boolean> {
   const modele = l.modele as Modele, d = lireDossierConsultation(modele);
-  return positionAccordee(l.proprietaire_id, d?.position === true && d.planche ? { planche: d.planche, projets: d.projets ?? [], dessin: modele } : null);
+  return positionAccordee(l.proprietaire_id, d?.position === true && d.planche ? { planche: d.planche, nom: l.nom, projets: d.projets ?? [], dessin: modele } : null);
 }
 
 /** Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture. */
@@ -144,8 +151,8 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   const dessin = lireModelePlanche(b["modele"]);
   if (!dessin) return invalide("modele", "Dessin illisible.");
   const dossier = lireDossierConsultation(dessin), position = dossier?.position === true;
-  const accord = position ? await accordDePosition(req.user!.id, dossier.planche, dessin) : { projets: [] };
-  if ("refus" in accord) return void res.status(403).json({ error: "export-requis", motif: accord.refus, message: REFUS_POSITION[accord.refus] });
+  const accord = position ? await accordDePosition(req.user!.id, dossier.planche, nom, dessin) : { projets: [] };
+  if ("refus" in accord) return void res.status(403).json({ error: "export-requis", motif: accord.refus, objets: accord.objets ?? [], message: REFUS_POSITION[accord.refus] });
   const actifs = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_consultations WHERE proprietaire_id = $1 AND ${ACTIF}`, [req.user!.id]);
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
   const issue = await composer(req.user!.id, nom, dessin, { accordee: position, depot: true, projets: accord.projets });

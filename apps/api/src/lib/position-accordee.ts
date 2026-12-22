@@ -2,13 +2,13 @@
  * Contrôle unique à l'ouverture d'une copie qui sort du compte de son auteur (lien de consultation, présentation publiée) :
  * la position n'y est servie que si `positionAccordee` le dit, droit relu à chaque ouverture.
  */
-import { coupleEcritPresDe, type Modele } from "@parcours/sandbox-planche-model";
+import { coupleEcritPresDe, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { lireIsole } from "./projet-contenus/lecture-isolee.js";
-import { comparable, type Lieu, lieuxRetenus, pointsDuDessin, projetsOuverts, projetsSupprimesPar, projetsTraces } from "./position-projet.js";
+import { comparable, degresDuDessin, type Lieu, lieuxRetenus, pointsDuDessin, projetsOuverts, projetsSupprimesPar, projetsTraces } from "./position-projet.js";
 
-/** Ce que l'auteur a demandé et que le serveur a relevé à la création : sa Planche, ses projets, le dessin montré. */
-export interface DroitDePosition { readonly planche: string; readonly projets: readonly string[]; readonly dessin: Modele }
+/** Ce que l'auteur a demandé et que le serveur a relevé à la création : sa Planche, ses projets, le nom et le dessin montrés. */
+export interface DroitDePosition { readonly planche: string; readonly nom: string; readonly projets: readonly string[]; readonly dessin: Modele }
 
 export const tousOuverts = async (compte: string, projets: readonly string[]): Promise<boolean> => {
   const ouverts = await projetsOuverts(compte, projets);
@@ -35,16 +35,19 @@ export function repeteUnLieu(dessin: Modele, lieux: readonly Lieu[]): boolean {
   }
   return false;
 }
+/** `repere` : le point de base n'est pas dans un système reconnu ; `texte` : le dessin écrit des coordonnées ; `export` : il reprend un lieu fermé à l'auteur. */
+export type RefusDuDessin = { readonly motif: "repere" | "export" } | { readonly motif: "texte"; readonly objets: readonly ObjetSitue[] };
 /**
- * Ce dessin dit-il un lieu que son auteur ne peut pas ou plus montrer ? Seulement s'il a de tels lieux : ses textes et sa
- * géométrie passent alors le contrôle d'une copie sans position, et un système non reconnu suffit à refuser.
+ * Un lieu que le serveur ne sait pas rapprocher avec certitude de celui de la Planche n'est pas montré : seuls son
+ * emplacement et un point de base dans un système reconnu le sont, jamais des coordonnées écrites ou tracées.
  */
-export async function ditUnLieuRetenu(auteur: string, dessin: Modele): Promise<boolean> {
-  const lieux = await lieuxRetenus(auteur);
-  if (!lieux.length) return false;
-  if (!await comparable(pointsDuDessin(dessin)) || repeteUnLieu(dessin, lieux)) return true;
-  const lue = await lireIsole(`lieu:${auteur}`, async () => ({ genre: "consultation", nom: "", modele: JSON.stringify(dessin), accordee: false, depot: false, connus: lieux.flatMap((l) => l.degres) }), false);
-  return lue?.etat !== "lu" || !lue.reponse.ok;
+export async function refusDuDessin(auteur: string, nom: string, dessin: Modele): Promise<RefusDuDessin | null> {
+  if (!await comparable(pointsDuDessin(dessin))) return { motif: "repere" };
+  if (repeteUnLieu(dessin, await lieuxRetenus(auteur))) return { motif: "export" };
+  const connus = await degresDuDessin(dessin);
+  const lue = await lireIsole(`lieu:${auteur}`, async () => ({ genre: "consultation", nom, modele: JSON.stringify(dessin), accordee: false, depot: false, connus }), false);
+  if (lue?.etat !== "lu") return { motif: "texte", objets: [] };
+  return lue.reponse.ok ? null : { motif: "texte", objets: lue.reponse.objets ?? [] };
 }
 
 /**
@@ -56,5 +59,5 @@ export async function positionAccordee(auteur: string, droit: DroitDePosition | 
   if ((await pool.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [auteur, droit.planche])).rowCount !== 1) return false;
   const supprimes = await projetsSupprimesPar(auteur, droit.projets);
   return await tousOuverts(auteur, [...new Set([...droit.projets.filter((p) => !supprimes.has(p)), ...await projetsTraces(auteur, droit.planche, pointsDuDessin(droit.dessin))])])
-    && !await ditUnLieuRetenu(auteur, droit.dessin);
+    && await refusDuDessin(auteur, droit.nom, droit.dessin) === null;
 }

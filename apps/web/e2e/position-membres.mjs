@@ -435,6 +435,12 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   const sien = ok(await lecteur.appel("POST", "/projects", { code: `L.${T}`, name: "Projet du lecteur" }), "projet du lecteur").id;
   ok(await lecteur.appel("POST", `/projects/${sien}/contenus`, { genre: "planche", cible: CLE }), "Planche rattachée ailleurs");
   const ailleurs = await creer(lecteur, avecPosition);
+  const copie = await lecteur.appel("PUT", `/sandbox/planches/${CLE}-loin`, { nom: "Ailleurs", modele: { ...modele, annotations: { ...modele.annotations, reglages: { ...modele.annotations.reglages, emplacement: { latitude: 10.5, longitude: 5.5, nord: 0 } } } }, versionBase: 0, operations: [] });
+  ok(copie, "Planche ailleurs"); ok(await lecteur.appel("POST", `/projects/${sien}/contenus`, { genre: "planche", cible: `${CLE}-loin` }), "Planche ailleurs rattachée");
+  const loin = dossier({ rubriques: [], position: true, planche: `${CLE}-loin` });
+  loin.annotations.reglages.emplacement = { latitude: 10.5, longitude: 5.5, nord: 0 };
+  const sansSite = await creer(lecteur, loin);
+  check("projet sans site déclaré à cet endroit : la position ne peut pas être incluse", sansSite.status === 403 && sansSite.body?.motif === "site", [sansSite.status, sansSite.texte]);
   check("Planche rattachée ensuite à un autre projet : la position ne peut pas être incluse", ailleurs.status === 403 && ailleurs.body?.motif === "export" && !ailleurs.texte.includes(projet), [ailleurs.status, ailleurs.texte]);
   const court = await creer(proprio, modele, `Site ${LAT.toFixed(2)} / ${LON.toFixed(2)}`);
   check("emplacement écrit court dans le nom du lien : refusé", court.status === 422 && court.body?.motif === "texte-coordonnees", [court.status, court.texte]);
