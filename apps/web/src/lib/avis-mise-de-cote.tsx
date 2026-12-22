@@ -81,7 +81,7 @@ export function AvisMiseDeCote() {
     <div className="h7-toast avis-mise-de-cote" role="status" data-mise-de-cote>
       <p>Votre session avait expiré. Retrouvé sur cet appareil, pas encore enregistré dans votre compte :</p>
       <ul>{r.lignes.map((l) => <Ligne key={l.cle} ligne={l} />)}</ul>
-      <p>Gardé sur cet appareil jusqu’au <span translate="no" data-jusqua>{jour(r.jusqua)}</span>.</p>
+      <p data-delai>Gardé sur cet appareil jusqu’au <span translate="no" data-jusqua>{jour(r.jusqua)}</span>.</p>
       <button type="button" className="ghost" onClick={() => void retourMiseDeCote.dite(null)}>Fermer</button>
     </div>
   );

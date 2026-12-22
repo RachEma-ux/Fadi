@@ -351,7 +351,7 @@ async function passage(largeur, langue) {
     await connecter(a);
     await avis.locator('[data-acces="refuse"]').waitFor();
     const dit = await avis.innerText();
-    check(`${nom} · contenu plus accessible : la ligne le dit, rien n'est montré ni gardé`, dit.includes(t.refuse) && !/Projet à retrouver|supprimé entre-temps/.test(dit)
+    check(`${nom} · contenu plus accessible : la ligne le dit, rien n'est montré ni gardé`, dit.includes(t.refuse) && !t.jusqua.test(dit.replace(/\s+/g, " ")) && !/Projet à retrouver|supprimé entre-temps/.test(dit)
       && await avis.getByRole("button", { name: t.ouvrir, exact: true }).count() === 0 && await devient(async () => (await deCote(page)).length, 0));
     await page.screenshot({ path: `${OUT}/inaccessible-${largeur}-${langue}.png` });
   });
