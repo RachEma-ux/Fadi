@@ -91,6 +91,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ouvrirVoletProjets } from "./lib-projets.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreDansLaPage } from "./lib-attente.mjs";
 
@@ -394,7 +395,13 @@ check("étape 12 retenue → étape 19 repasse « À reprendre » et n'est plus 
 
 // 6. Exemple P.118 importé
 await page.goto(`${BASE}/projets`);
-await page.waitForSelector('.example-card button:has-text("Importer")');
+await page.waitForSelector(".project-list");
+await page.waitForSelector('[data-projets-volet="exemples"]');
+check("page Projets : les projets d'abord, « Nouveau projet » et « Exemples » repliés dessous", (await page.locator("#project-list-heading, [data-projets-volet]:not([open])").evaluateAll((e) => e.map((x) => x.id || x.dataset.projetsVolet).join(","))) === "project-list-heading,nouveau,exemples");
+await page.goto(`${BASE}/accueil`);
+await page.locator('.workspace-entry-actions a:has-text("Nouveau projet")').click();
+check("accueil → « Nouveau projet » : le formulaire replié s'ouvre", await page.locator("#project-code").waitFor({ state: "visible", timeout: 10000 }).then(() => true).catch(() => false));
+await ouvrirVoletProjets(page, "exemples");
 let importProgressSeen = false;
 await measure("import de l'exemple P.118 → vue d'ensemble affichée", async () => {
   await page.locator('.example-card button:has-text("Importer")').first().click();
@@ -1476,6 +1483,8 @@ await page.screenshot({ path: `${OUT}/collaboration-partage-desktop.png`, fullPa
 // Le lecteur : projet partagé listé, bandeau de lecture seule, formulaires et arbitrages inactifs, commentaire possible, Atelier en lecture seule.
 await page2.goto(`${BASE}/projets`);
 await page2.waitForSelector(".shared-projects", { timeout: 10000 });
+await page2.waitForSelector('[data-projets-volet="exemples"]');
+check("page Projets du membre : les projets partagés d'abord, sans rubrique « Vos projets » vide, création et exemples repliés dessous", (await page2.locator("#project-list-heading, #shared-list-heading, [data-projets-volet]:not([open])").evaluateAll((e) => e.map((x) => x.id || x.dataset.projetsVolet).join(","))) === "shared-list-heading,nouveau,exemples");
 check("partage : « Projets partagés avec vous » — P.TEST, lecteur, partagé par le propriétaire", new RegExp(`P\\.TEST.*lecteur · partagé par ${email}`).test((await page2.locator(".shared-projects").textContent()).replace(/\s+/g, " ")));
 // Notifications dans l'application : l'accès reçu est signalé au second compte (cloche, compteur), consulté à l'ouverture ; aucun courriel.
 await page2.waitForSelector(".notification-count", { timeout: 15000 });

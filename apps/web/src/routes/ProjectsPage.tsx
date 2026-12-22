@@ -1,10 +1,57 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, api, ROLE_LABEL } from "../lib/api";
+import { Icon } from "../components/Icon";
 import { ImportProjectButton } from "../modules/projets-sources/ImportProjectButton";
 import { InvitationsRecues } from "../modules/collaboration/InvitationsRecues";
 import { IMPORT_PROGRESS_TEXT, useImportExample } from "../lib/use-import-example";
+import { dispositionProjets, voletDeLAncre, type VoletProjets } from "./projets-disposition";
+
+/**
+ * Rubrique de la page Projets : ouverte (compte sans projet) ou repliée sous les projets avec un résumé d'une ligne. Un
+ * lien de l'application qui vise la rubrique par son ancre la déplie et l'amène à l'écran.
+ */
+function Rubrique({ volet, titreId, titre, resume, repliable, className, children }: {
+  volet: VoletProjets;
+  titreId: string;
+  titre: string;
+  resume: string;
+  repliable: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  const { hash, key } = useLocation();
+  const vise = voletDeLAncre(hash) === volet;
+  const [ouvert, setOuvert] = useState(vise);
+  const element = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!vise || !repliable) return;
+    setOuvert(true);
+    element.current?.scrollIntoView({ block: "start" });
+  }, [vise, repliable, key]);
+
+  if (!repliable) {
+    return (
+      <section aria-labelledby={titreId} className={className}>
+        <h2 id={titreId}>{titre}</h2>
+        {children}
+      </section>
+    );
+  }
+  return (
+    <details ref={element} className={`${className} projects-fold`} data-projets-volet={volet} open={ouvert} onToggle={(e) => setOuvert(e.currentTarget.open)}>
+      <summary>
+        <span>
+          <h2 id={titreId}>{titre}</h2>
+          <small>{resume}</small>
+        </span>
+        <Icon name="chevron-down" size={20} />
+      </summary>
+      <div className="projects-fold-body">{children}</div>
+    </details>
+  );
+}
 
 /**
  * Exemples importables — une copie indépendante est créée dans le compte de
@@ -12,7 +59,7 @@ import { IMPORT_PROGRESS_TEXT, useImportExample } from "../lib/use-import-exampl
  * Les chiffres affichés viennent du contenu réellement importé, pas d'un
  * mécanisme de propositions Harmonie que Fadi n'a pas encore.
  */
-function ExamplesSection() {
+function ExamplesSection({ repliable }: { repliable: boolean }) {
   const examplesQuery = useQuery({ queryKey: ["examples"], queryFn: api.listExamples });
   // L'import copie 21 étapes, le modèle natif (≈ 1 Mo), la parcelle et les documents de base : plusieurs secondes.
   // Toute la carte le déclenche (pas seulement le bouton), l'état est visible, un échec est dit et se retente.
@@ -23,8 +70,14 @@ function ExamplesSection() {
   }
 
   return (
-    <section aria-labelledby="examples-heading" className="panel examples-panel">
-      <h2 id="examples-heading">Exemples</h2>
+    <Rubrique
+      volet="exemples"
+      titreId="examples-heading"
+      titre="Exemples"
+      resume={`${examplesQuery.data.length} cas à importer comme point de départ`}
+      repliable={repliable}
+      className="panel examples-panel"
+    >
       <p className="panel-sub">
         Des cas déjà travaillés, à importer comme point de départ. Chaque import crée votre propre copie ; l'exemple d'origine ne change pas.
       </p>
@@ -67,7 +120,7 @@ function ExamplesSection() {
           );
         })}
       </div>
-    </section>
+    </Rubrique>
   );
 }
 
@@ -75,14 +128,14 @@ export function ProjectsPage() {
   const queryClient = useQueryClient();
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: api.listProjects });
   const [searchParams] = useSearchParams();
-  const q = searchParams.get("q")?.trim().toLowerCase() ?? "";
+  const q = searchParams.get("q")?.trim() ?? "";
+  const { projetsEnTete, montrerPropres, trouves, propres, partages } = useMemo(
+    () => dispositionProjets(projectsQuery.data ?? [], q),
+    [projectsQuery.data, q],
+  );
 
-  const filtered = useMemo(() => {
-    const projects = projectsQuery.data ?? [];
-    if (!q) return projects;
-    return projects.filter((p) => p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
-  }, [projectsQuery.data, q]);
-
+  const navigate = useNavigate();
+  const { hash, search } = useLocation();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -92,6 +145,8 @@ export function ProjectsPage() {
     onSuccess: () => {
       setCode("");
       setName("");
+      // Le formulaire ouvert par son ancre a servi : le projet créé, en tête de liste, reste à l'écran.
+      if (hash) navigate({ search, hash: "" }, { replace: true });
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (err) => {
@@ -107,21 +162,16 @@ export function ProjectsPage() {
     createProject.mutate();
   }
 
-  return (
-    <main className="projects-page">
-      <div className="projects-heading">
-        <h1>Mes projets</h1>
-        {/* Page Projets du prototype : « + Nouveau projet », « Importer projet JSON », « Bibliothèque des bâtiments ». */}
-        <div className="h7-actions">
-          <ImportProjectButton />
-          <Link className="button-secondary" to="/bibliotheque/batiments">
-            Bibliothèque des bâtiments
-          </Link>
-        </div>
-      </div>
-
-      <section aria-labelledby="new-project-heading" className="panel">
-        <h2 id="new-project-heading">Nouveau projet</h2>
+  const departs = (
+    <>
+      <Rubrique
+        volet="nouveau"
+        titreId="new-project-heading"
+        titre="Nouveau projet"
+        resume="Un code et un nom suffisent"
+        repliable={projetsEnTete}
+        className="panel"
+      >
         <form onSubmit={onSubmit} noValidate>
           <label htmlFor="project-code">Code (ex. P.118)</label>
           <input id="project-code" required value={code} onChange={(e) => setCode(e.target.value)} />
@@ -139,22 +189,39 @@ export function ProjectsPage() {
             {createProject.isPending ? "Création…" : "Créer"}
           </button>
         </form>
-      </section>
+      </Rubrique>
 
-      <ExamplesSection />
+      <ExamplesSection repliable={projetsEnTete} />
+    </>
+  );
 
-      <section aria-labelledby="project-list-heading">
-        <h2 id="project-list-heading">{q ? `Résultats pour « ${searchParams.get("q")} »` : "Vos projets"}</h2>
-        {projectsQuery.isLoading && <p role="status">Chargement…</p>}
-        {projectsQuery.isError && <p role="alert">Impossible de charger vos projets.</p>}
-        {projectsQuery.data && filtered.length === 0 && (
-          <p>{q ? "Aucun projet ne correspond à cette recherche." : "Aucun projet pour l'instant."}</p>
-        )}
-        {filtered.some((p) => !p.role || p.role === "proprietaire") && (
-          <ul className="project-list">
-            {filtered
-              .filter((p) => !p.role || p.role === "proprietaire")
-              .map((p) => (
+  return (
+    <main className="projects-page">
+      <div className="projects-heading">
+        <h1>Mes projets</h1>
+        {/* Page Projets du prototype : « + Nouveau projet », « Importer projet JSON », « Bibliothèque des bâtiments ». */}
+        <div className="h7-actions">
+          <ImportProjectButton />
+          <Link className="button-secondary" to="/bibliotheque/batiments">
+            Bibliothèque des bâtiments
+          </Link>
+        </div>
+      </div>
+
+      {/* Tant que la liste n'est pas lue, rien n'est posé au-dessus d'elle : les projets ne sautent pas sous le doigt. */}
+      {!projetsEnTete && !projectsQuery.isLoading && departs}
+
+      {montrerPropres && (
+        <section aria-labelledby="project-list-heading">
+          <h2 id="project-list-heading">{q ? `Résultats pour « ${searchParams.get("q")} »` : "Vos projets"}</h2>
+          {projectsQuery.isLoading && <p role="status">Chargement…</p>}
+          {projectsQuery.isError && <p role="alert">Impossible de charger vos projets.</p>}
+          {projectsQuery.data && trouves.length === 0 && (
+            <p>{q ? "Aucun projet ne correspond à cette recherche." : "Aucun projet pour l'instant."}</p>
+          )}
+          {propres.length > 0 && (
+            <ul className="project-list">
+              {propres.map((p) => (
                 <li key={p.id}>
                   <Link to={`/projets/${p.id}`}>
                     <strong>{p.code}</strong> — <span translate="no">{p.name}</span>
@@ -162,33 +229,34 @@ export function ProjectsPage() {
                   <small>Révision du modèle : {p.modelRevision}</small>
                 </li>
               ))}
-          </ul>
-        )}
-      </section>
+            </ul>
+          )}
+        </section>
+      )}
 
       {/* Invitations de projet en attente pour ce compte (Issue #262, phase 3) : acceptées ou déclinées ici. */}
       <InvitationsRecues />
 
       {/* Projets que d'autres comptes vous ont partagés : le rôle (lecteur / éditeur) est décidé par le serveur. */}
-      {filtered.some((p) => p.role && p.role !== "proprietaire") && (
+      {partages.length > 0 && (
         <section aria-labelledby="shared-list-heading" className="shared-projects">
           <h2 id="shared-list-heading">Projets partagés avec vous</h2>
           <ul className="project-list">
-            {filtered
-              .filter((p) => p.role && p.role !== "proprietaire")
-              .map((p) => (
-                <li key={p.id} data-role={p.role}>
-                  <Link to={`/projets/${p.id}`}>
-                    <strong>{p.code}</strong> — <span translate="no">{p.name}</span>
-                  </Link>
-                  <small>
-                    {ROLE_LABEL[p.role ?? "lecteur"]} · partagé par {p.ownerEmail ?? "son propriétaire"} · révision du modèle : {p.modelRevision}
-                  </small>
-                </li>
-              ))}
+            {partages.map((p) => (
+              <li key={p.id} data-role={p.role}>
+                <Link to={`/projets/${p.id}`}>
+                  <strong>{p.code}</strong> — <span translate="no">{p.name}</span>
+                </Link>
+                <small>
+                  {ROLE_LABEL[p.role ?? "lecteur"]} · partagé par {p.ownerEmail ?? "son propriétaire"} · révision du modèle : {p.modelRevision}
+                </small>
+              </li>
+            ))}
           </ul>
         </section>
       )}
+
+      {projetsEnTete && departs}
     </main>
   );
 }
