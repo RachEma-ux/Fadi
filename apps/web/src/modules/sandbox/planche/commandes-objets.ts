@@ -1219,8 +1219,8 @@ export const COMMANDE_CLASSER_IFC: string = COMMANDES_IFC.find((c) => c.id === "
  * permis en lecture) ; importer un fichier lu, hors lecture.
  */
 export function disponibiliteIfc(id: IdCommandeIfc, s: { readonly bloquant: boolean; readonly lu: boolean; readonly lecture: boolean; readonly objets?: number }): Disponibilite {
-  // (F16, lot 1) Classer : un seul objet de la racine sélectionné (Info entité s'ouvre aussi en lecture).
-  if (id === "classer-objet-ifc") return s.objets === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
+  // (F16, lot 1 ; IP-4c) Classer : un ou plusieurs objets de la racine sélectionnés (Info entité s'ouvre aussi en lecture).
+  if (id === "classer-objet-ifc") return (s.objets ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
   if (id === "ifc-structure" || id === "import-ifc" || id === "controler-ifc") return { disponible: true, motif: null };
   if (id === "exporter-ifc") return s.bloquant ? { disponible: false, motif: "planche.ifc.motif.vide" } : { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
@@ -1738,6 +1738,9 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "decliner-coloris", ...depuisRegistre("decliner-coloris"), libelle: "planche.coloris.commande" },
 ];
 
+/** Lot A13 : Profils de rendu (porte M, Maj+J) ; libellé pour le registre unique des commandes. */
+export const COMMANDE_PROFILS_RENDU_REGISTRE = { id: "profils-rendu", ...depuisRegistre("profils-rendu"), libelle: "commande.profils-rendu" } as const;
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number; readonly plan?: boolean; readonly lecture?: boolean }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
@@ -1773,20 +1776,31 @@ export function disponibiliteTerrain(id: IdCommandeTerrain, s: { readonly terrai
  * Plan de vol de la présentation 3D (cas 4, lot C2, volet P, étape 1 ; maquettes `c2-p1a-plan-de-vol.png` et
  * `c2-p1b-apercu.jpg`, accord du 29.11.2026, 22 h 31) : le panneau s'ouvre toujours ; lire, recalculer et accepter
  * exigent un plan (un dessin non vide) ; accepter écrit dans la Planche, donc pas en lecture seule.
+ *
+ * Designer de présentation (voie A, lot A16a) : ajouter une scène exige une scène de « Mes scènes » ; retirer, monter
+ * et descendre exigent un plan choisi dans la liste (et un voisin pour monter ou descendre). Ces gestes changent le
+ * brouillon du panneau, jamais la Planche : seul « Accepter » écrit.
  */
-export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol";
+export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol" | "ajouter-scene-vol" | "retirer-plan-vol" | "monter-plan-vol" | "descendre-plan-vol";
 export interface CommandePlanDeVol {
   readonly id: IdCommandePlanDeVol;
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
+export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol", "ajouter-scene-vol", "retirer-plan-vol", "monter-plan-vol", "descendre-plan-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
 
-export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean }): Disponibilite {
+export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean; readonly courant?: number | null; readonly scenes?: number }): Disponibilite {
   if (id === "plan-de-vol") return { disponible: true, motif: null };
+  if (id === "ajouter-scene-vol") return (s.scenes ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.vol.motif.sans-scene" };
   if (s.plans === 0) return { disponible: false, motif: "planche.vol.motif.vide" };
   if (id === "accepter-plan-de-vol" && s.lecture) return { disponible: false, motif: "planche.vol.motif.lecture" };
+  if (id === "retirer-plan-vol" || id === "monter-plan-vol" || id === "descendre-plan-vol") {
+    const i = s.courant ?? null;
+    if (i === null || i < 0 || i >= s.plans) return { disponible: false, motif: "planche.vol.motif.sans-courant" };
+    if (id === "monter-plan-vol" && i === 0) return { disponible: false, motif: "planche.vol.motif.premier" };
+    if (id === "descendre-plan-vol" && i === s.plans - 1) return { disponible: false, motif: "planche.vol.motif.dernier" };
+  }
   return { disponible: true, motif: null };
 }
 
@@ -1832,18 +1846,22 @@ export function disponibiliteLecteur(s: { readonly vide: boolean; readonly planA
 /**
  * Publication de la présentation (cas 4, lot C2, volet P, étape 5 ; maquettes `C2-Presentation/maquettes/p5/`, point 61
  * validé le 30.11.2026) : publier exige un dessin non vide et un plan de vol accepté ; copier et révoquer exigent une
- * publication active choisie. Rien n'est écrit dans la Planche.
+ * publication active choisie. Rien n'est écrit dans la Planche. Lot A17 : restreindre ou ouvrir l'audience d'une
+ * publication active choisie, seulement vers l'autre audience ; ouvrir exige au moins une organisation active.
  */
-export type IdCommandePublication = "publier-presentation" | "envoyer-publication" | "copier-lien-presentation" | "revoquer-presentation";
+export type IdCommandePublication = "publier-presentation" | "envoyer-publication" | "copier-lien-presentation" | "revoquer-presentation" | "restreindre-presentation" | "ouvrir-presentation-organisations";
 export interface CommandePublication {
   readonly id: IdCommandePublication;
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PUBLICATION: readonly CommandePublication[] = (["publier-presentation", "envoyer-publication", "copier-lien-presentation", "revoquer-presentation"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.publication.${id}` as CleMessage }));
+export const COMMANDES_PUBLICATION: readonly CommandePublication[] = (["publier-presentation", "envoyer-publication", "copier-lien-presentation", "revoquer-presentation", "restreindre-presentation", "ouvrir-presentation-organisations"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.publication.${id}` as CleMessage }));
 
-export function disponibilitePublication(id: IdCommandePublication, s: { readonly vide: boolean; readonly planAccepte: boolean; readonly occupe: boolean; readonly choisie: boolean }): Disponibilite {
+export function disponibilitePublication(
+  id: IdCommandePublication,
+  s: { readonly vide: boolean; readonly planAccepte: boolean; readonly occupe: boolean; readonly choisie: boolean; readonly audience?: "moi" | "organisations" | null; readonly organisations?: number | null },
+): Disponibilite {
   if (id === "publier-presentation") return { disponible: true, motif: null };
   if (s.occupe) return { disponible: false, motif: "planche.publication.motif.occupe" };
   if (id === "envoyer-publication") {
@@ -1852,6 +1870,11 @@ export function disponibilitePublication(id: IdCommandePublication, s: { readonl
     return { disponible: true, motif: null };
   }
   if (!s.choisie) return { disponible: false, motif: "planche.publication.motif.aucune" };
+  if (id === "restreindre-presentation" && s.audience !== "organisations") return { disponible: false, motif: "planche.publication.motif.deja-moi" };
+  if (id === "ouvrir-presentation-organisations") {
+    if (s.audience !== "moi") return { disponible: false, motif: "planche.publication.motif.deja-organisations" };
+    if (!s.organisations) return { disponible: false, motif: "planche.publication.motif.sans-organisation" };
+  }
   return { disponible: true, motif: null };
 }
 

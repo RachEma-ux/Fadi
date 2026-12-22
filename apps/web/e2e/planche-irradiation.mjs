@@ -17,6 +17,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-irradiation";
@@ -47,7 +48,7 @@ function epw({ lat = 46.2, lon = 6.15, heures = 8760, manquante = false } = {}) 
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich", acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich", acceptDownloads: true }));
 const page = await context.newPage();
 // Sélecteur de fichier intercepté dès la création de la page (consigne E-16 #606 : jamais posé juste avant le clic).
 page.on("filechooser", () => {});
@@ -207,6 +208,29 @@ check("Légende commune à cinq classes, en kWh/m² par an", (await legende.loca
 check("Affichage seul, le modèle n'est pas modifié", JSON.stringify(await modele()) === avantModele);
 await page.screenshot({ path: `${OUT}/3-carte-irradiation.png` });
 await section.screenshot({ path: `${OUT}/4-statistiques.png` });
+
+// A13 : le profil de rendu réutilise le résultat qualifié et sa légende, sans relancer le calcul.
+const legendeAvantProfil = await legende.innerText();
+const classesAvantProfil = await legende.locator("[data-planche-legende-classe]").allTextContents();
+await racine.locator("[data-planche-menu-ouvrir]").click();
+await racine.locator('[data-planche-menu-item="extensions"]').click();
+const activerProfils = page.locator('[data-planche-extension-interrupteur="profils-rendu"]');
+await activerProfils.click();
+await page.locator("[data-planche-extensions-fermer]").click();
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+M");
+await page.keyboard.press("Shift+J");
+const selecteurProfils = page.locator("[data-planche-profils]");
+await selecteurProfils.getByRole("radio", { name: "Analytique" }).check();
+check("A13 : le profil Analytique conserve la légende, les valeurs calculées et le dessin",
+  (await selecteurProfils.getAttribute("data-planche-profil")) === "analytique"
+  && (await legende.innerText()).includes("Source du fichier Jeu synthétique de la recette (fictif)")
+  && (await legende.locator("[data-planche-legende-classe]").allTextContents()).join() === classesAvantProfil.join()
+  && (await section.locator("[data-planche-irradiation-moyenne]").allTextContents()).map(nombre).sort((a, b) => a - b).join() === moyennes.join()
+  && JSON.stringify(await modele()) === avantModele);
+await selecteurProfils.getByRole("button", { name: "Revenir à Technique" }).click();
+check("A13 : retour à Technique avec la carte et sa source présentes", (await legende.innerText()) === legendeAvantProfil);
 
 // 6. CSV (Maj+T, Maj+J).
 const [telechargement] = await Promise.all([page.waitForEvent("download"), commande("Shift+J")]);

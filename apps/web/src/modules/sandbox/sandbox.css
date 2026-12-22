@@ -661,6 +661,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Bureau : la consigne et ses touches passent sur une seconde ligne au lieu d'être coupées. */
+@media (min-width: 761px) {
+  .sandbox-planche .planche-etat {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+}
 .sandbox-planche .planche-message {
   color: #8a3a00;
 }
@@ -1312,6 +1322,7 @@
   margin: 0.2rem 0 0;
 }
 .sandbox-planche .planche-creation label {
+  flex-direction: row;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3603,8 +3614,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  border: 1px solid var(--atelier-ligne, #dce5df);
-  border-radius: 7px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 /* Chantier Axes (AX-4) : édition de l'origine du composant, flottante, hors de la grille des panneaux. */
 .sandbox-planche .planche-origine {
@@ -5257,7 +5269,7 @@
 }
 .sandbox-planche .planche-plan-reglages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 0.45rem 0.9rem;
 }
 .sandbox-planche .planche-plan-champ {
@@ -5374,11 +5386,78 @@
   display: flex;
   align-items: center;
 }
+/* Une ligne amenée à l'écran ne se cache pas sous l'en-tête, qui reste en haut du panneau. */
+.sandbox-planche .planche-panneau {
+  scroll-padding-top: 4.5rem;
+}
+/* L'en-tête d'un panneau ne dépend plus de la feuille de l'Atelier, absente quand la Planche est ouverte directement. */
+.sandbox-planche .planche-panneau > .canevas-panneau-tete {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--atelier-ligne, #dce5df);
+  background: var(--flottant-fond, #ffffff);
+}
+.sandbox-planche .planche-panneau > .canevas-panneau-tete h3 {
+  min-width: 0;
+  margin: 0;
+}
+/* Cible de 44 px ; la croix elle-même s'aligne sur la marge droite du contenu. */
+.sandbox-planche .planche-panneau > .canevas-panneau-tete .canevas-fermer {
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  margin-right: -9px;
+  padding: 0;
+}
+/* Libellés et champs des panneaux à gauche : case ou bouton rond devant son texte, curseur et champ sous le leur. */
+.sandbox-planche .planche-panneau .planche-options label {
+  flex-direction: row;
+  justify-content: flex-start;
+  margin: 0;
+}
+.sandbox-planche .planche-panneau .planche-options .planche-f17-heures label {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.sandbox-planche .planche-panneau .planche-options label:has(> input[type="checkbox"]),
+.sandbox-planche .planche-panneau .planche-options label:has(> input[type="radio"]) {
+  flex-wrap: nowrap;
+  min-height: 44px;
+}
+.sandbox-planche .planche-panneau .planche-options input[type="checkbox"],
+.sandbox-planche .planche-panneau .planche-options input[type="radio"] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-options .barre-groupe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
 .sandbox-planche .planche-panneau-raccourci {
   margin-left: auto;
   margin-right: 0.4rem;
   font-size: 0.8rem;
   color: rgba(27, 77, 66, 0.75);
+}
+/* Écran étroit : le raccourci couperait le titre en trois lignes ; il reste dans les menus. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-panneau-raccourci,
+  .sandbox-planche .planche-versions-raccourci {
+    display: none;
+  }
 }
 /* Cas 4, étape 6 : feuilles (liste, aperçu de la feuille, champs, fenêtre de vue). */
 @media (min-width: 64rem) {
@@ -6569,20 +6648,43 @@
   margin-top: 8px;
   font-weight: 600;
 }
-/* (F16, lot 1) Rubrique BIM d'Info entité : un filet et un titre, puis des blocs repliables (maquette f16-lot-1). */
-.sandbox-planche .planche-info dt.planche-info-bim {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.4rem;
-  padding-top: 0.35rem;
-  border-top: 2px solid var(--atelier-accent, #1b4d42);
-  color: inherit;
-  font-weight: 600;
+/* Info entité tient dans la largeur du panneau ; seul le tableau des baies, plus large, défile dans sa ligne. */
+.sandbox-planche dl.planche-info {
+  grid-template-columns: minmax(0, 1fr);
 }
-.sandbox-planche .planche-info dt.planche-info-bim small {
-  font-weight: 400;
-  color: var(--atelier-texte-faible, #556);
+.sandbox-planche .planche-info dd:has(> .planche-baies) {
+  overflow-x: auto;
+}
+/* Sections pliables d'Info entité : les champs l'un sous l'autre ; une case à cocher à gauche de son libellé. */
+.sandbox-planche .planche-info .planche-info-section dl {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-info .planche-info-section .planche-section-pliable {
+  margin: 0;
+}
+/* Une liste ou un champ de saisie seul dans sa ligne ne sort jamais du panneau ni du cadre de sa section. */
+.sandbox-planche .planche-info dd > select,
+.sandbox-planche .planche-info dd > input:not([type="checkbox"]):not([type="radio"]) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-info .planche-info-section div + div > .planche-section-pliable {
+  margin-top: 0.4rem;
+}
+.sandbox-planche .planche-info .planche-info-case {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: inherit;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.sandbox-planche .planche-info .planche-info-case input {
+  flex: none;
+  width: auto;
+  min-height: 0;
+  margin: 0;
 }
 /* La liste des classes porte une mention longue (dernière option) : elle se plie à la largeur du panneau. */
 .sandbox-planche .planche-info [data-planche-info-bim-choix],
@@ -6591,7 +6693,7 @@
   min-width: 0;
   box-sizing: border-box;
 }
-.sandbox-planche .planche-info details > summary {
+.sandbox-planche .planche-info details:not(.planche-section-pliable) > summary {
   cursor: pointer;
   padding: 0.15rem 0;
 }
@@ -7109,6 +7211,7 @@
 .sandbox-planche .planche-versions-raccourci {
   color: #6b7672;
   font-weight: 400;
+  white-space: nowrap;
 }
 .sandbox-planche .planche-versions-origine {
   margin: 0 0 8px;
@@ -8562,24 +8665,6 @@
   color: #fff;
   filter: brightness(1.15);
 }
-.sandbox-planche .planche-agents .canevas-panneau-tete {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
-}
-.sandbox-planche .planche-agents .canevas-panneau-tete h3 {
-  margin: 0;
-  font-size: 1.05rem;
-  color: var(--atelier-encre);
-}
-.sandbox-planche .planche-agents .canevas-fermer {
-  min-width: 36px;
-  min-height: 36px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
 .sandbox-planche .planche-agents-formulaire label {
   display: inline-flex;
   flex-direction: row;
@@ -8905,6 +8990,24 @@
   font-size: 0.75rem;
   color: var(--atelier-doux);
 }
+/* Téléphone : la plage à côté de la vignette, le texte dessous sur toute la largeur du panneau. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-plan-de-vol-liste button {
+    grid-template-columns: auto auto 1fr;
+    gap: 4px 10px;
+  }
+  .sandbox-planche .planche-plan-de-vol-texte {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .sandbox-planche .planche-plan-de-vol-plage {
+    text-align: right;
+  }
+  .sandbox-planche .planche-plan-de-vol-entree {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 .sandbox-planche .planche-plan-de-vol-avertissement {
   color: var(--danger, #a12626);
 }
@@ -8923,6 +9026,158 @@
   border-radius: 4px;
   padding: 0 5px;
   margin-left: 6px;
+}
+/* Designer de présentation (voie A, lot A16a, maquette visée le 20.12.2026) : badge de scène, actions du plan choisi,
+   liste d'ajout des scènes de « Mes scènes ». */
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant {
+  border-radius: 8px;
+  background: rgba(179, 135, 47, 0.12);
+}
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant > button {
+  background: transparent;
+}
+.sandbox-planche .planche-plan-de-vol-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0;
+  padding: 0 8px;
+  border: 1px solid var(--picto-camera, #1e8a5a);
+  border-radius: 999px;
+  color: var(--picto-camera, #1e8a5a);
+  font-size: 0.75rem;
+}
+.sandbox-planche .planche-plan-de-vol-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.sandbox-planche .planche-plan-de-vol-liste li .planche-plan-de-vol-actions button {
+  display: inline-grid;
+  grid-template-columns: none;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-actions button:disabled {
+  opacity: 0.45;
+}
+/* Au téléphone, la plage passe sous le texte : le titre et le détail gardent la largeur de la ligne. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-plan-de-vol-liste li > button {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-plan-de-vol-liste li > button .planche-plan-de-vol-plage {
+    grid-column: 3;
+  }
+}
+.sandbox-planche .planche-confirmation {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+}
+.sandbox-planche .planche-confirmation p {
+  margin: 0;
+}
+.sandbox-planche .planche-confirmation > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-confirmation button {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--atelier-encre);
+  font: inherit;
+}
+.sandbox-planche .planche-confirmation button.est-principal {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-encre);
+  color: var(--surface);
+}
+.sandbox-planche .planche-plan-de-vol-ajout {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--atelier-accent);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.sandbox-planche .planche-plan-de-vol-ajout-tete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-fermer {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-ajout ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: min(30vh, 18rem);
+  overflow-y: auto;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-dossier {
+  padding: 6px 6px 2px;
+  color: var(--atelier-doux);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--atelier-encre);
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):hover,
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):focus-visible {
+  background: rgba(179, 135, 47, 0.16);
+  font-weight: 600;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:disabled {
+  cursor: default;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button.est-refusee {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-plan-de-vol-ajout li .planche-plan-de-vol-vignette {
+  width: 40px;
+  height: 26px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li small {
+  color: var(--atelier-doux);
+  max-width: 14rem;
 }
 .sandbox-planche .planche-frise-vol {
   position: absolute;
@@ -9930,6 +10185,160 @@
     max-height: calc(100% - 16px);
   }
 }
+/* Profils de rendu (A13) : ancrage dans la vue, au-dessus du volet dans la disposition étroite. */
+.sandbox-planche .planche-profils-rendu {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: 16px;
+  inset-inline-end: calc(var(--colonne-l) + 24px);
+  max-width: calc(100% - var(--colonne-l) - 48px);
+  max-height: calc(100% - 32px);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu:has(.planche-profils-rendu-panneau) {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+@media (min-width: 761px) {
+  .sandbox-planche .planche:has(> .planche-panneau) .planche-vue-cadre > .planche-profils-rendu,
+  .sandbox-planche .planche:has(> .planche-volet > .planche-panneau) .planche-vue-cadre > .planche-profils-rendu {
+    inset-inline-end: calc(var(--colonne-l) + 23rem + 32px);
+    max-width: calc(100% - var(--colonne-l) - 23rem - 48px);
+  }
+}
+.sandbox-planche .planche-lecteur > .planche-profils-rendu {
+  inset-block-start: 78px;
+  inset-inline-end: 16px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 94px);
+}
+.sandbox-planche .planche-profils-rendu-panneau {
+  width: 320px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-panneau header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3,
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3 {
+  font-size: 1rem;
+}
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0 0 8px;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix,
+.sandbox-planche .planche-profils-rendu button {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix {
+  flex-direction: row;
+}
+.sandbox-planche .planche-profils-rendu-choix small {
+  display: block;
+  color: var(--atelier-doux);
+  line-height: 1.35;
+}
+.sandbox-planche .planche-profils-rendu-choix input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu button,
+.sandbox-planche .planche-lecteur .planche-profils-rendu button {
+  padding: 0 10px;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.sandbox-planche .planche-profils-rendu-etat {
+  margin-inline-start: auto;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-etat svg {
+  width: 20px;
+  height: 20px;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+  width: fit-content;
+  max-width: 15rem;
+  margin: 6px 0 6px auto;
+  padding: 8px 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:empty {
+  margin: 0;
+}
+.sandbox-planche .planche-profils-rendu-retour {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-profils-rendu,
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block: auto 8px;
+    inset-inline: 8px;
+    max-width: none;
+    max-height: calc(100% - 16px);
+  }
+  /* Fermée, la pastille tient entre les outils et le bouton Agents, sans couvrir ni l'un ni l'autre ; son avis se lit au-dessus. */
+  .sandbox-planche .planche-vue-cadre > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto calc(var(--colonne-l) + 1rem + 52px + 8px);
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+    max-width: 10rem;
+    box-sizing: border-box;
+  }
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto 8px;
+  }
+  /* Étages éclatés : fermée, la pastille se pose au-dessus du bandeau et reste touchable. */
+  .sandbox-planche .planche-vue-cadre:has(.planche-etages-bandeau) > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-block-end: calc(var(--etages-bandeau-h, 0px) + 1rem);
+  }
+  /* Lecteur : sous Quitter, pour ne couvrir ni le titre du plan ni les boutons Précédent et Suivant. */
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block: calc(70px + env(safe-area-inset-top, 0px)) auto;
+    max-height: calc(100% - 148px);
+  }
+  /* Ouvert, le sélecteur passe devant un panneau déjà affiché : au téléphone, les deux occupent la même place. */
+  .sandbox-planche .planche-profils-rendu:has(.planche-profils-rendu-panneau) {
+    z-index: 30;
+  }
+  .sandbox-planche .planche-profils-rendu-panneau {
+    width: 100%;
+  }
+}
 
 /* Ambiance et son par plan (cas 4, lot C2, volet P, étape 4 ; maquette p4/c2-p4a-ambiance-sons.png). */
 .sandbox-planche .planche-ambiance-interrupteur {
@@ -10085,6 +10494,51 @@
   border-radius: 6px;
   background: none;
   color: inherit;
+}
+/* Lot A17 (maquette A17-maquette.html) : « Qui peut ouvrir le lien », audience de chaque publication. */
+.sandbox-planche .planche-publication-audience {
+  margin: 0 0 0.25rem 1.6rem;
+}
+.sandbox-planche .planche-publication-audience .planche-publication-choix {
+  padding: 0.4rem 0.7rem;
+}
+.sandbox-planche .planche-publication-choix:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.sandbox-planche .planche-publication .planche-publication-motif {
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-audience-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 0.25rem;
+  padding: 0 6px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 10px;
+  font-size: 0.8em;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-publication-audience-badge.est-organisations {
+  border-color: var(--atelier-accent);
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-actions button:disabled {
+  opacity: 0.5;
+}
+/* Au téléphone, les commandes d'une publication passent sous son texte et gardent leur libellé. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-publication-liste li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sandbox-planche .planche-publication-actions button {
+    flex: 1 1 100%;
+    min-height: 44px;
+    text-align: left;
+  }
 }
 .sandbox-planche .planche-reduire-saisie input.planche-volume-nom {
   width: 4.5rem;
@@ -10304,8 +10758,6 @@
 }
 
 /* F19, lot 2 : section « Historique de cet objet » d'Info entité (maquette f19-lot2a-historique.png). */
-.sandbox-planche .planche-historique-objet { border-top: 1px solid var(--atelier-ligne, #dce5df); margin-top: 0.875rem; padding-top: 0.625rem; }
-.sandbox-planche .planche-historique-objet h4 { margin: 0 0 0.375rem; font-size: 0.95rem; }
 .sandbox-planche .planche-historique-aide { margin: 0 0 0.5rem; color: var(--atelier-doux, #5b7468); font-size: 0.8rem; }
 .sandbox-planche .planche-historique-objet ul { list-style: none; margin: 0; padding: 0; }
 .sandbox-planche .planche-historique-ligne { display: grid; grid-template-columns: 1fr auto; column-gap: 0.625rem; row-gap: 0.125rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--atelier-ligne, #dce5df); }
@@ -10314,6 +10766,10 @@
 .sandbox-planche .planche-historique-actuel, .sandbox-planche .planche-historique-quoi { color: var(--atelier-doux, #5b7468); }
 .sandbox-planche .planche-historique-quoi { grid-column: 1; font-size: 0.8rem; }
 .sandbox-planche .planche-historique-ligne button { grid-row: 1 / 3; grid-column: 2; }
+@media (max-width: 760px) {
+  .sandbox-planche .planche-historique-ligne { grid-template-columns: minmax(0, 1fr); }
+  .sandbox-planche .planche-historique-ligne button { grid-row: auto; grid-column: 1; justify-self: start; }
+}
 .sandbox-planche .planche-historique-pastille { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: middle; }
 .sandbox-planche .planche-historique-ligne.est-indisponible, .sandbox-planche .planche-historique-ligne.est-attente { color: var(--atelier-doux, #5b7468); }
 

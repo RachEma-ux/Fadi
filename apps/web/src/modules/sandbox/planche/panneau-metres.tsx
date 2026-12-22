@@ -77,7 +77,7 @@ export function PanneauMetres({
             <tbody>
               {lignes.map((l) => (
                 <tr key={l.cle} tabIndex={0} className={l.volume === null ? "est-ouvert" : ""} onClick={() => onChoisirLigne(l.occurrences)} onKeyDown={(e) => { if (e.key === "Enter") onChoisirLigne(l.occurrences); }} data-planche-metres-ligne={l.cle}>
-                  <td>{nomLigne(l)} <span className="inspecteur-aide">{t(`planche.metres.genre.${l.genre}`)}</span></td>
+                  <td><span translate="no">{nomLigne(l)}</span> <span className="inspecteur-aide">{t(`planche.metres.genre.${l.genre}`)}</span></td>
                   <td className="planche-locaux-n" data-planche-metres-nombre={l.nombre}>{l.nombre}</td>
                   <td className="planche-locaux-n">{`${deux(l.aretes)} m`}</td>
                   <td className="planche-locaux-n" data-planche-metres-faces={l.faces}>{`${deux(l.faces)} m²`}</td>
@@ -103,7 +103,7 @@ export function PanneauMetres({
             </dl>
             {lignes.map((l) => (
               <button key={l.cle} type="button" className={`planche-metres-carte${l.volume === null ? " est-ouvert" : ""}`} onClick={() => onChoisirLigne(l.occurrences)}>
-                <span className="planche-metres-carte-tete"><span>{nomLigne(l)} <span className="inspecteur-aide">{t(`planche.metres.genre.${l.genre}`)}</span></span><b>× {l.nombre}</b></span>
+                <span className="planche-metres-carte-tete"><span><span translate="no">{nomLigne(l)}</span> <span className="inspecteur-aide">{t(`planche.metres.genre.${l.genre}`)}</span></span><b>× {l.nombre}</b></span>
                 <span className="inspecteur-aide">{`${deux(l.aretes)} m · ${deux(l.faces)} m² · ${l.volume === null ? `${t("planche.metres.volume-non-evalue")} ¹` : `${deux(l.volume)} m³`}`}</span>
               </button>
             ))}

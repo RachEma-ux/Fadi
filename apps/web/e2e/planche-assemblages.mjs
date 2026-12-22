@@ -13,6 +13,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures/planche-assemblages";
@@ -162,7 +163,7 @@ const pieces = (page) =>
   });
 
 {
-  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" });
+  const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" }));
   const s = await preparer(ctx, false);
   const { page } = s;
   const { etat, cliquer, survoler, saisir, ecran } = aides(page);

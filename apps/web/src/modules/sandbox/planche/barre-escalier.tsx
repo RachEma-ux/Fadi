@@ -27,7 +27,7 @@ export function BarreEscalier({ saisie, onSaisie, niveaux, valide, lecture }: { 
       <select value={saisie[c] ?? ""} disabled={lecture || niveaux.length === 0} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value === "" ? null : e.target.value })} data-planche-escalier-niveau={c}>
         {niveaux.length === 0 && <option value="">{t("planche.escalier.aucun-niveau")}</option>}
         {niveaux.map((n) => (
-          <option key={n.id} value={n.id}>
+          <option key={n.id} value={n.id} translate="no">
             {n.nom}
           </option>
         ))}

@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const { build } = createRequire(import.meta.url)("esbuild");
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -38,8 +39,7 @@ async function verifierPanneau(page, vue, largeur, langue, etat) {
   const rectangle = await resume.boundingBox();
   assert.ok(rectangle && rectangle.height >= 44 && rectangle.x >= -1 && rectangle.x + rectangle.width <= largeur + 1);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-  assert.equal(await resume.locator('[data-picto="tabler:mountain"]').count(), 1);
-  assert.equal(await resume.locator('[data-picto="tabler:chevron-down"]').count(), 1);
+  assert.equal(await resume.locator('[data-picto="tabler:chevron-right"]').count(), 1);
   await resume.click();
   await statut.waitFor({ state: "hidden" });
   await resume.press("Enter");
@@ -138,14 +138,14 @@ try {
   for (const langue of ["fr", "en"]) {
     for (const largeur of [1280, 390]) {
       const mobile = largeur === 390;
-      const contexte = await browser.newContext({
+      const contexte = await sectionsOuvertes(browser.newContext({
         viewport: { width: largeur, height: mobile ? 844 : 900 },
         deviceScaleFactor: 1,
         isMobile: mobile,
         hasTouch: mobile,
         locale: langue === "fr" ? "fr-CH" : "en-GB",
         timezoneId: "Europe/Zurich",
-      });
+      }));
       try {
         const page = await contexte.newPage();
         page.setDefaultTimeout(30000);
@@ -165,7 +165,7 @@ try {
       }
     }
   }
-  const sceneTemoin = await browser.newContext();
+  const sceneTemoin = await sectionsOuvertes(browser.newContext());
   try {
     await verifierRetraitCalque(sceneTemoin);
   } finally {

@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-publier-presentation";
@@ -28,7 +29,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
 const page = await context.newPage();
 page.setDefaultTimeout(60000);
 const erreurs = [];
@@ -131,6 +132,14 @@ await pb.screenshot({ path: `${OUT}/3-telephone-indisponible.png` });
 // --- Révoquer -------------------------------------------------------------------------------------------------------------
 await page.bringToFront();
 await item.locator("[data-planche-commande='revoquer-presentation']").click();
+const revocation = panneau.locator("[data-planche-revocation-confirmation]");
+await revocation.waitFor();
+check("Révoquer demande une confirmation, « Annuler » prend le focus", await revocation.locator("[data-planche-revocation-annuler]").evaluate((b) => b === b.ownerDocument.activeElement));
+await page.keyboard.press("Escape");
+await revocation.waitFor({ state: "detached" });
+check("Échap annule : la publication reste active", (await item.getAttribute("data-actif")) === "oui");
+await item.locator("[data-planche-commande='revoquer-presentation']").click();
+await revocation.locator("[data-planche-revocation-confirmer]").click();
 await panneau.locator(`[data-planche-publication-item='${jeton}'][data-actif='non']`).waitFor();
 await proprio.reload();
 await proprio.locator("[data-presentation-page='indisponible']").waitFor();

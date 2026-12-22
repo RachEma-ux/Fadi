@@ -29,7 +29,23 @@
 }
 
 .planche-section-titre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.35rem;
   font-weight: 600;
+}
+
+.planche-section-titre > small {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* Au doigt ou sur un écran étroit, le raccourci prendrait une ligne et couperait le résumé. */
+@media (hover: none), (pointer: coarse), (max-width: 760px) {
+  .planche-section-titre > small {
+    display: none;
+  }
 }
 
 /* Une ligne ; dans une carte trop étroite, un résumé composé passe à la ligne plutôt que de cacher un résultat. */
@@ -55,7 +71,57 @@
 }
 
 .planche-section-corps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
   padding: 0 0.45rem 0.45rem;
+}
+
+.planche-section-corps > .inspecteur-aide {
+  margin: 0;
+  padding: 0;
+}
+
+/* Panneaux de la Planche faits de sections : l'écart vient de la grille du panneau. */
+.planche-options > .planche-section-pliable,
+.planche-options .planche-scenes-l4 > .planche-section-pliable,
+.planche-options section > .planche-section-pliable,
+.planche-options .planche-l5-rappel > .planche-section-pliable {
+  margin: 0;
+}
+
+.planche-panneau:has(.planche-section-pliable) .planche-debit-barre + .inspecteur-aide {
+  margin-top: 0.4rem;
+}
+
+.planche-options .planche-scenes-l4 {
+  display: grid;
+  gap: 0.4rem;
+}
+
+/* « Enregistrer » d'Info modèle vaut pour toutes les sections : à part, avec ce qui n'est pas encore enregistré. */
+.planche-info-enregistrer {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line, var(--atelier-bordure, currentColor));
+}
+
+.planche-info-enregistrer > p {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.planche-info-enregistrer > p:empty {
+  display: none;
+}
+
+.planche-info-enregistrer > p > svg {
+  flex: none;
+  color: rgba(178, 106, 0, 1);
 }
 
 .planche-section-resume.est-alerte {
@@ -66,4 +132,19 @@
 .planche-section-resume.est-alerte > svg {
   margin-right: 0.3rem;
   color: rgba(178, 106, 0, 1);
+}
+
+/* La couleur choisie se voit sans ouvrir le nuancier. */
+.planche-section-corps input[type="color"] {
+  min-height: 2.75rem;
+  padding: 0.25rem;
+}
+
+/* Au toucher, les champs de ces panneaux ont la même hauteur que leurs boutons. */
+@media (any-pointer: coarse) {
+  .planche-panneau:has(.planche-section-pliable) select,
+  .planche-section-corps input:not([type="checkbox"], [type="radio"], [type="range"]),
+  .planche-section-corps button {
+    min-height: 44px;
+  }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, ajouterSegment, contexte, copier, etirerAretes, grouper, grouperVide, modeleVide, v3 } from "@parcours/sandbox-planche-model";
-import { COMMANDES_DEBIT, COMMANDES_OBJETS, ciblesDeplacement, disponibiliteDebit, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, filAriane, liensRompus, COMMANDES_NUMEROTATION, disponibiliteNumerotation, disponibilitePdf, disponibiliteDxf, disponibiliteTravaux, disponibiliteIfc, disponibiliteFabricant, disponibiliteKml, disponibiliteRedressement, disponibiliteVisionneuse, disponibiliteLot, disponibiliteNuage, COMMANDES_IFC, COMMANDE_CLASSER_IFC, disponibilitePiece, occurrenceSeuleSelectionnee } from "./commandes-objets";
+import { disponibilitePublication, COMMANDES_PUBLICATION, COMMANDES_DEBIT, COMMANDES_OBJETS, ciblesDeplacement, disponibiliteDebit, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, filAriane, liensRompus, COMMANDES_NUMEROTATION, disponibiliteNumerotation, disponibilitePdf, disponibiliteDxf, disponibiliteTravaux, disponibiliteIfc, disponibiliteFabricant, disponibiliteKml, disponibiliteRedressement, disponibiliteVisionneuse, disponibiliteLot, disponibiliteNuage, COMMANDES_IFC, COMMANDE_CLASSER_IFC, disponibilitePiece, occurrenceSeuleSelectionnee } from "./commandes-objets";
 import { REGISTRE_SANDBOX } from "@parcours/sandbox-planche-model";
 
 const base = { lecture: false, entites: 0, objets: 0, verrouilles: false };
@@ -295,7 +295,7 @@ describe("IFC structuré (lot C4, étape 6) : disponibilité des commandes", () 
   it("(F16, lot 1) classer l'objet : un seul objet sélectionné, même en lecture ; Maj+I, C, icône propre, Info entité", () => {
     const s = { bloquant: false, lu: false, lecture: false };
     expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 0 }).motif).toBe("planche.ifc.motif.un-objet");
-    expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 2 }).motif).toBe("planche.ifc.motif.un-objet");
+    expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 2 }).disponible).toBe(true);
     expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 1, lecture: true }).disponible).toBe(true);
     const c = COMMANDES_IFC.find((x) => x.id === "classer-objet-ifc")!;
     expect([c.raccourci, c.picto.nom, c.libelle]).toEqual(["Ctrl+Maj+Espace, Maj+I, C", "category-2", "planche.ifc.classer-objet-ifc"]);
@@ -369,5 +369,26 @@ describe("nuage de points (lot C4, étape 7f) : disponibilité des commandes", (
       expect(disponibiliteNuage(id, { nuage: true, choisis: 3, plan: true, lecture: true }).motif).toBe("planche.nuage.motif.lecture");
       expect(disponibiliteNuage(id, { nuage: true, choisis: 3, plan: true }).disponible).toBe(true);
     }
+  });
+});
+
+describe("Audience d'une publication (lot A17)", () => {
+  const s = { vide: false, planAccepte: true, occupe: false, choisie: true };
+  it("restreindre : seulement une publication choisie ouverte aux organisations", () => {
+    expect(disponibilitePublication("restreindre-presentation", { ...s, choisie: false, audience: "organisations" }).motif).toBe("planche.publication.motif.aucune");
+    expect(disponibilitePublication("restreindre-presentation", { ...s, audience: "moi", organisations: 1 }).motif).toBe("planche.publication.motif.deja-moi");
+    expect(disponibilitePublication("restreindre-presentation", { ...s, audience: "organisations", organisations: 0 })).toEqual({ disponible: true, motif: null });
+  });
+  it("ouvrir : seulement depuis « moi », et avec au moins une organisation active", () => {
+    expect(disponibilitePublication("ouvrir-presentation-organisations", { ...s, audience: "organisations", organisations: 2 }).motif).toBe("planche.publication.motif.deja-organisations");
+    expect(disponibilitePublication("ouvrir-presentation-organisations", { ...s, audience: "moi", organisations: 0 }).motif).toBe("planche.publication.motif.sans-organisation");
+    expect(disponibilitePublication("ouvrir-presentation-organisations", { ...s, audience: "moi", organisations: null }).motif).toBe("planche.publication.motif.sans-organisation");
+    expect(disponibilitePublication("ouvrir-presentation-organisations", { ...s, audience: "moi", organisations: 1 })).toEqual({ disponible: true, motif: null });
+    expect(disponibilitePublication("ouvrir-presentation-organisations", { ...s, occupe: true, audience: "moi", organisations: 1 }).motif).toBe("planche.publication.motif.occupe");
+  });
+  it("chaque commande a son pictogramme et son raccourci Maj+M, 5 et 6", () => {
+    const r = (id: string) => COMMANDES_PUBLICATION.find((c) => c.id === id)!;
+    expect([r("restreindre-presentation").picto.nom, r("restreindre-presentation").raccourci]).toEqual(["user-shield", "Ctrl+Maj+Espace, Maj+M, 5"]);
+    expect([r("ouvrir-presentation-organisations").picto.nom, r("ouvrir-presentation-organisations").raccourci]).toEqual(["users-group", "Ctrl+Maj+Espace, Maj+M, 6"]);
   });
 });

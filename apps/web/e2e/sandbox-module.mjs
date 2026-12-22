@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox";
@@ -40,7 +41,7 @@ let surSandbox = false;
 const appels = [];
 
 async function nouvellePage(viewport, options = {}) {
-  const context = await browser.newContext({ viewport, ...options });
+  const context = await sectionsOuvertes(browser.newContext({ viewport, ...options }));
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => erreurs.push(e.message));
@@ -426,7 +427,7 @@ try {
     check("préférences : sans enregistrement, profil Standard et rien de choisi", lu.statut === 200 && lu.corps.profil === "standard" && lu.corps.updatedAt === null, JSON.stringify(lu.corps));
     const inconnue = await api("put", { profil: "standard", barrePersonnelle: ["fantome"], favoris: [], regroupements: [] });
     check("préférences : entrée absente du registre refusée et nommée (400 unknown_entry)", inconnue.statut === 400 && inconnue.corps.error === "unknown_entry" && inconnue.corps.inconnues?.[0] === "outil:fantome", JSON.stringify(inconnue.corps));
-    const anonyme = await (await browser.newContext()).request.get(`${BASE}/sandbox/preferences`);
+    const anonyme = await (await sectionsOuvertes(browser.newContext())).request.get(`${BASE}/sandbox/preferences`);
     check("préférences : réservées au compte connecté (401 sans session)", anonyme.status() === 401, String(anonyme.status()));
 
     await p3.goto(`${BASE}/sandbox`);
@@ -492,7 +493,7 @@ try {
       const fenetre = racine.locator("[data-planche-extensions]");
       await fenetre.waitFor({ state: "visible" });
       const lignes = await fenetre.locator("[data-planche-extension]").evaluateAll((l) => l.map((e) => `${e.getAttribute("data-planche-extension")}:${e.getAttribute("data-planche-extension-active")}`));
-      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication et Visite virtuelle inactives par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false", "visite-virtuelle:false"]), lignes.join(", "));
+      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication, Visite virtuelle et Profils de rendu inactives par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false", "visite-virtuelle:false", "profils-rendu:false"]), lignes.join(", "));
       await p3.screenshot({ path: join(OUT, "sandbox-extensions-fenetre.png") });
       await fenetre.locator('[data-planche-extension-interrupteur="volumes"]').click();
       await fenetre.locator('[data-planche-extensions-etat="compte"]').waitFor();

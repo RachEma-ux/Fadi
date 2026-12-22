@@ -4,9 +4,14 @@
  * plan par ligne : numéro, vignette, titre, détail, plage de progression), plans sautés avec leur motif, porte d'entrée à
  * désigner s'il y en a plusieurs, puis Lire l'aperçu, Demander à l'assistant (étape 6), Recalculer et Accepter.
  * La frise de progression (bas de la vue) et le bandeau de lecture (haut de la vue) sont dans ce fichier.
+ *
+ * Designer de présentation (voie A, lot A16a ; plan et maquette visés le 20.12.2026) : une ligne de scène porte le badge
+ * « Scène » ; sous le plan choisi, Monter, Descendre et Retirer ; « Ajouter une scène » ouvre dans le panneau la liste de
+ * « Mes scènes » (dossiers, scène déjà présente ou parallèle désactivée avec son motif), fermée par Échap.
  */
 import { useEffect, useRef, useState } from "react";
 import { t } from "../messages";
+import { ConfirmationPanneau } from "./confirmation-panneau";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PLAN_DE_VOL, type Disponibilite, type IdCommandePlanDeVol } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -19,12 +24,69 @@ export interface LignePlanDeVol {
   /** « 0,36–0,50 ». */
   readonly plage: string;
   readonly vignette: string | null;
+  /** Plan ajouté depuis « Mes scènes » (A16a) : badge « Scène ». */
+  readonly scene?: boolean;
+}
+
+/** Ligne de la liste d'ajout (A16a) : en-tête de dossier ou scène de « Mes scènes ». */
+export type LigneAjoutVol =
+  | { readonly genre: "dossier"; readonly id: string; readonly libelle: string }
+  | { readonly genre: "scene"; readonly id: string; readonly nom: string; readonly vignette: string | null; readonly ajoutable: boolean; readonly note: string | null; readonly parallele: boolean };
+
+function ListeAjoutScenes({ titre, lignes, onAjouter, onFermer }: { titre: string; lignes: readonly LigneAjoutVol[]; onAjouter: (id: string) => void; onFermer: () => void }) {
+  const racine = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Sans scène ajoutable, le focus va au bouton Fermer : Échap doit toujours pouvoir fermer la liste.
+    const premiere = racine.current?.querySelector<HTMLButtonElement>("button[data-planche-vol-ajout-scene]:not([disabled])");
+    (premiere ?? racine.current?.querySelector<HTMLButtonElement>("[data-planche-vol-ajout-fermer]"))?.focus();
+  }, []);
+  return (
+    <div
+      className="planche-plan-de-vol-ajout"
+      ref={racine}
+      data-planche-vol-ajout
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onFermer();
+      }}
+    >
+      <div className="planche-plan-de-vol-ajout-tete">
+        <Pictogramme picto={commande("ajouter-scene-vol").picto} />
+        <b>{titre}</b>
+        <button type="button" className="planche-plan-de-vol-ajout-fermer" onClick={onFermer} title={`${t("planche.vol.ajout.fermer")} (${t("planche.vol.touche.echap")})`} aria-label={t("planche.vol.ajout.fermer")} data-planche-vol-ajout-fermer>
+          <IconeSandbox nom="fermer" />
+        </button>
+      </div>
+      <ul aria-label={t("planche.vol.ajout.liste")}>
+        {lignes.map((l) =>
+          l.genre === "dossier" ? (
+            <li key={`d:${l.id}`} className="planche-plan-de-vol-ajout-dossier" translate="no" data-planche-vol-ajout-dossier={l.id}>
+              {l.libelle}
+            </li>
+          ) : (
+            <li key={`s:${l.id}`}>
+              <button type="button" disabled={!l.ajoutable} className={l.parallele ? "est-refusee" : undefined} onClick={() => onAjouter(l.id)} data-planche-vol-ajout-scene={l.id} data-etat={l.ajoutable ? "ajoutable" : l.parallele ? "parallele" : "deja"}>
+                {l.vignette ? <img className="planche-plan-de-vol-vignette" src={l.vignette} alt="" /> : <span className="planche-plan-de-vol-vignette" aria-hidden="true" />}
+                <span className="planche-plan-de-vol-ajout-nom" translate="no">{l.nom}</span>
+                {l.note && (
+                  <small>
+                    {l.parallele && <IconeSandbox nom="constatAttention" />} {l.note}
+                  </small>
+                )}
+              </button>
+            </li>
+          ),
+        )}
+      </ul>
+    </div>
+  );
 }
 
 const commande = (id: IdCommandePlanDeVol) => COMMANDES_PLAN_DE_VOL.find((c) => c.id === id)!;
 const touche = (id: IdCommandePlanDeVol) => commande(id).raccourci.split(",").pop()!.trim();
 
-function BoutonVol({ id, executer, disponibilite, principal, avecTouche }: { id: IdCommandePlanDeVol; executer: (id: IdCommandePlanDeVol) => void; disponibilite: (id: IdCommandePlanDeVol) => Disponibilite; principal?: boolean; avecTouche?: boolean }) {
+function BoutonVol({ id, executer, disponibilite, principal, avecTouche, icone }: { id: IdCommandePlanDeVol; executer: (id: IdCommandePlanDeVol) => void; disponibilite: (id: IdCommandePlanDeVol) => Disponibilite; principal?: boolean; avecTouche?: boolean; icone?: boolean }) {
   const c = commande(id);
   const d = disponibilite(id);
   return (
@@ -37,7 +99,8 @@ function BoutonVol({ id, executer, disponibilite, principal, avecTouche }: { id:
       onClick={() => executer(id)}
       data-planche-commande={id}
     >
-      <Pictogramme picto={c.picto} /> {t(c.libelle)}
+      <Pictogramme picto={c.picto} />
+      {!icone && ` ${t(c.libelle)}`}
       {avecTouche && <kbd>{afficherRaccourci(`Maj+M, ${touche(id)}`)}</kbd>}
     </button>
   );
@@ -58,6 +121,11 @@ export function PanneauPlanDeVol({
   onPleinEcran,
   executer,
   disponibilite,
+  ajout = null,
+  onAjouter,
+  onFermerAjout,
+  signalements = [],
+  confirmationRecalcul = null,
 }: {
   lignes: readonly LignePlanDeVol[];
   courant: number | null;
@@ -74,6 +142,14 @@ export function PanneauPlanDeVol({
   onPleinEcran: () => void;
   executer: (id: IdCommandePlanDeVol) => void;
   disponibilite: (id: IdCommandePlanDeVol) => Disponibilite;
+  /** Liste d'ajout ouverte (A16a) : titre et lignes ; `null` = fermée. */
+  ajout?: { readonly titre: string; readonly lignes: readonly LigneAjoutVol[] } | null;
+  onAjouter?: (id: string) => void;
+  onFermerAjout?: () => void;
+  /** Signalements du designer (champ de la scène différent du vol), un par ligne. */
+  signalements?: readonly string[];
+  /** Confirmation en ligne de « Recalculer » quand des scènes ajoutées seraient retirées (A16a) ; `null` = aucune. */
+  confirmationRecalcul?: { readonly texte: string; readonly onConfirmer: () => void; readonly onAnnuler: () => void } | null;
 }) {
   const liste = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -104,15 +180,37 @@ export function PanneauPlanDeVol({
               {!lecture && (l.vignette ? <img className="planche-plan-de-vol-vignette" src={l.vignette} alt="" /> : <span className="planche-plan-de-vol-vignette" aria-hidden="true" />)}
               <span className="planche-plan-de-vol-texte">
                 <b>{l.titre}</b>
+                {l.scene && (
+                  <span className="planche-plan-de-vol-badge" data-planche-vol-badge-scene>
+                    <IconeSandbox nom="volScene" /> {t("planche.vol.badge.scene")}
+                  </span>
+                )}
                 <small>{l.detail}</small>
               </span>
               <span className="planche-plan-de-vol-plage">{l.plage}</span>
             </button>
+            {!lecture && i === courant && (
+              <span className="planche-plan-de-vol-actions" role="group" aria-label={t("planche.vol.barre")} data-planche-vol-actions>
+                <BoutonVol id="monter-plan-vol" executer={executer} disponibilite={disponibilite} icone />
+                <BoutonVol id="descendre-plan-vol" executer={executer} disponibilite={disponibilite} icone />
+                <BoutonVol id="retirer-plan-vol" executer={executer} disponibilite={disponibilite} icone />
+              </span>
+            )}
           </li>
         ))}
       </ol>
+      {!lecture && ajout && onAjouter && onFermerAjout && <ListeAjoutScenes titre={ajout.titre} lignes={ajout.lignes} onAjouter={onAjouter} onFermer={onFermerAjout} />}
+      {!lecture &&
+        signalements.map((x) => (
+          <p key={x} className="inspecteur-aide planche-plan-de-vol-avertissement" role="status" data-planche-vol-champ>
+            <IconeSandbox nom="constatAttention" /> {x}
+          </p>
+        ))}
       {avertissement && <p className="inspecteur-aide planche-plan-de-vol-avertissement" role="status" data-planche-vol-avertissement>{avertissement}</p>}
       {!lecture && <p className="inspecteur-aide" data-planche-vol-sautes>{sautes}</p>}
+      {!lecture && confirmationRecalcul && (
+        <ConfirmationPanneau nom="vol-recalcul" texte={confirmationRecalcul.texte} confirmer={t("planche.vol.recalculer.confirmer.oui")} onConfirmer={confirmationRecalcul.onConfirmer} onAnnuler={confirmationRecalcul.onAnnuler} />
+      )}
       <div className="planche-debit-barre planche-plan-de-vol-barre" role="toolbar" aria-label={t("planche.vol.barre")}>
         {lecture ? (
           <>
@@ -125,6 +223,7 @@ export function PanneauPlanDeVol({
           </>
         ) : (
           <>
+            <BoutonVol id="ajouter-scene-vol" executer={executer} disponibilite={disponibilite} avecTouche />
             <BoutonVol id="lire-plan-de-vol" executer={executer} disponibilite={disponibilite} avecTouche />
             <button type="button" disabled title={t("planche.vol.assistant.motif")} data-planche-vol-assistant>
               {t("planche.vol.assistant")}
@@ -137,6 +236,10 @@ export function PanneauPlanDeVol({
     </div>
   );
 }
+
+/** Plage d'un plan, en pourcentage entier de la présentation : « 0 à 33 % ». */
+export const plageEnPourcent = (p: { readonly debut: number; readonly fin: number }) =>
+  t("planche.vol.plage", { debut: String(Math.round(p.debut * 100)), fin: String(Math.round(p.fin * 100)) });
 
 /**
  * Frise de la progression 0 → 1, en bas de la vue : un segment par plan (largeur = sa plage), une séparation glissable
@@ -168,7 +271,6 @@ export function FrisePlanDeVol({
     const r = barre.current?.getBoundingClientRect();
     return r && r.width > 0 ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) : 0;
   };
-  const fmt = (x: number) => x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <div className="planche-frise-vol" data-planche-frise-vol>
       <div className="planche-frise-vol-barre" ref={barre}>
@@ -178,7 +280,7 @@ export function FrisePlanDeVol({
             type="button"
             className={`planche-frise-vol-plan${i === courant ? " est-courant" : ""}`}
             style={{ left: pc(p.debut), width: pc(p.fin - p.debut) }}
-            title={t("planche.vol.frise.plan", { n: String(i + 1), titre: titres[i] ?? "", debut: fmt(p.debut), fin: fmt(p.fin) })}
+            title={t("planche.vol.frise.plan", { n: String(i + 1), titre: titres[i] ?? "", plage: plageEnPourcent(p) })}
             onClick={() => onChoisir(i)}
             data-planche-frise-plan={i + 1}
           >
@@ -217,9 +319,9 @@ export function FrisePlanDeVol({
         {progression !== null && <span className="planche-frise-vol-curseur" style={{ left: pc(progression) }} data-planche-frise-curseur aria-hidden="true" />}
       </div>
       <div className="planche-frise-vol-legende">
-        <span>0</span>
+        <span>{t("planche.vol.pourcent", { n: "0" })}</span>
         <span>{t("planche.vol.frise")}</span>
-        <span>1</span>
+        <span>{t("planche.vol.pourcent", { n: "100" })}</span>
       </div>
     </div>
   );
