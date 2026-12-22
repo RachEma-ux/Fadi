@@ -13188,6 +13188,8 @@
 "Projets, planches, sites, cartes, études, fichiers, messages et journal.": "Projects, boards, sites, maps, studies, files, messages and log.",
 "Mot de passe, pour exporter": "Password, to export",
 "Préparation en cours. Cela peut durer quelques minutes : gardez cette page ouverte.": "Preparing. This may take a few minutes: keep this page open.",
+"En attente d’un autre export depuis cette connexion. Votre tour vient ensuite : gardez cette page ouverte.": "Waiting for another export from this connection. Your turn comes next: keep this page open.",
+"En attente : d’autres exports sont en cours. Gardez cette page ouverte.": "Waiting: other exports are in progress. Keep this page open.",
 "Archive prête : le téléchargement commence.": "Archive ready: the download is starting.",
 "L’export n’a pas pu être préparé.": "The export could not be prepared.",
 "Un export de votre compte est déjà en cours. Réessayez dans 1 minute.": "An export of your account is already in progress. Try again in 1 minute.",

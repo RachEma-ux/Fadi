@@ -6,7 +6,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { accountApi, ApiError } from "../lib/api";
+import { accountApi, ApiError, type SuiviExport } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { LOCALE } from "../lib/i18n";
 import { useOnline } from "../components/SyncIndicator";
@@ -176,12 +176,22 @@ function SessionsSection() {
   );
 }
 
+const TEXTES_SUIVI: Readonly<Record<SuiviExport, string>> = {
+  connexion: "En attente d’un autre export depuis cette connexion. Votre tour vient ensuite : gardez cette page ouverte.",
+  serveur: "En attente : d’autres exports sont en cours. Gardez cette page ouverte.",
+  preparation: "Préparation en cours. Cela peut durer quelques minutes : gardez cette page ouverte.",
+};
+
 /** Export de toutes les données : le mot de passe donne un billet, le billet donne l'archive. */
 function ExportComplet() {
   const online = useOnline();
   const [password, setPassword] = useState("");
+  const [suivi, setSuivi] = useState<SuiviExport>("preparation");
   const prepare = useMutation({
-    mutationFn: () => accountApi.prepareExport(password),
+    mutationFn: () => {
+      setSuivi("preparation");
+      return accountApi.prepareExport(password, setSuivi);
+    },
     onSuccess: ({ billet }) => {
       setPassword("");
       const lien = document.createElement("a");
@@ -202,7 +212,7 @@ function ExportComplet() {
       </form>
       <p><small>Projets, planches, sites, cartes, études, fichiers, messages et journal.</small></p>
       <div role="status" data-account-export-state={prepare.status}>
-        {prepare.isPending && <p className="h7-muted">Préparation en cours. Cela peut durer quelques minutes : gardez cette page ouverte.</p>}
+        {prepare.isPending && <p className="h7-muted" data-account-export-suivi={suivi}>{TEXTES_SUIVI[suivi]}</p>}
         {prepare.isSuccess && <p className="h7-muted">Archive prête : le téléchargement commence.</p>}
       </div>
       {prepare.isError && <Status ok={false}>{refus}</Status>}

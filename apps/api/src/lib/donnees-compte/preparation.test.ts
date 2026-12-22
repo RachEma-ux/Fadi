@@ -6,14 +6,16 @@ import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const pilote = vi.hoisted(() => ({ panne: null as Error | null, taille: 1000, attendre: null as Promise<void> | null, arrivees: 0 }));
+const pilote = vi.hoisted(() => ({ panne: null as Error | null, taille: 1000, attendre: null as Promise<void> | null, arrivees: 0, avancer: {} as Record<string, () => void> }));
 vi.mock("./export.js", async () => {
   const { writeFile } = await import("node:fs/promises");
   return {
-    ecrireExportCompte: vi.fn(async (_compte: string, chemin: string, _date: Date, abandon: () => boolean, reserver: (taille: number) => Promise<void>) => {
+    ecrireExportCompte: vi.fn(async (compte: string, chemin: string, _date: Date, abandon: () => boolean, reserver: (taille: number) => Promise<void>) => {
       await reserver(pilote.taille);
       await writeFile(chemin, Buffer.alloc(pilote.taille, 7));
       pilote.arrivees++;
+      // Un lot lu de plus : la préparation demande si elle doit s'arrêter.
+      pilote.avancer[compte] = () => { abandon(); };
       await pilote.attendre;
       if (pilote.panne) throw pilote.panne;
       if (abandon()) throw new Error("abandon");
@@ -22,7 +24,7 @@ vi.mock("./export.js", async () => {
   };
 });
 import {
-  BILLET_MS, EN_ATTENTE_MAX, EN_ATTENTE_PAR_ADRESSE, envoyerExport, GARANTIE_MS, type LimitesDisque, menageExports, oublierExport, PREPARATION_MS, PREPARATIONS_LONGUES_MAX, PRISE_MS,
+  ATTENTE_MS, BILLET_MS, EN_ATTENTE_MAX, EN_ATTENTE_PAR_ADRESSE, envoyerExport, GARANTIE_MS, type LimitesDisque, menageExports, oublierExport, PREPARATION_MS, PREPARATIONS_LONGUES_MAX, PRISE_MS,
   preparerExport, prendreExport, reseau,
 } from "./preparation.js";
 
@@ -202,6 +204,55 @@ describe("préparation de l'export personnel", () => {
     finir();
     expect(await Promise.all(lourdes)).toHaveLength(PREPARATIONS_LONGUES_MAX);
     expect(await preparer("a")).toBeTruthy();
+  });
+
+  it("derrière un export de la même connexion, l'attente se dit et dure tant qu'il avance ; ailleurs, seules les places comptent", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    let finir = () => {};
+    pilote.attendre = new Promise((r) => { finir = r; });
+    const avant = pilote.arrivees;
+    const lourdes = [preparer("c0", "s", "x"), preparer("c1", "s", "y")];
+    await vi.waitFor(() => expect(pilote.arrivees).toBe(avant + 2));
+    const vus: Record<string, string[]> = { a: [], b: [], f: [] };
+    const demande = (compte: string, adresse: string) => preparerExport(compte, "s", adresse, new Date(), () => false, undefined, LARGE, (suivi) => vus[compte]!.push(suivi));
+    const collegue = demande("a", "x");
+    const suivant = demande("b", "x");
+    // « f » vient d'une autre adresse : elle n'attend qu'une place, rendue quand les deux premières deviennent longues.
+    const autre = demande("f", "z");
+    expect(vus).toEqual({ a: ["connexion"], b: ["connexion"], f: ["serveur"] });
+    // Dix minutes d'un export lourd qui avance : les deux collègues gardent leur tour.
+    for (let i = 0; i < 10; i++) { vi.advanceTimersByTime(60_000); pilote.avancer["c0"]!(); }
+    expect(vus["a"]).toEqual(["connexion"]);
+    pilote.attendre = null;
+    finir();
+    expect(await Promise.all(lourdes)).toHaveLength(2);
+    expect([await collegue, await suivant, await autre].every((r) => "billet" in r)).toBe(true);
+    expect(vus).toEqual({ a: ["connexion", "preparation"], b: ["connexion", "preparation"], f: ["serveur", "preparation"] });
+    await oublierExport("f");
+  });
+
+  it("un export arrêté ne retient ses voisins que le temps d'une attente, puis plus personne passé sa durée totale", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    let finir = () => {};
+    pilote.attendre = new Promise((r) => { finir = r; });
+    const avant = pilote.arrivees;
+    const bloquee = preparer("c0", "s", "x").then(() => "prête", (e: Error) => e.message);
+    await vi.waitFor(() => expect(pilote.arrivees).toBe(avant + 1));
+    vi.advanceTimersByTime(60_000);
+    pilote.avancer["c0"]!();
+    let recu: unknown = null;
+    void preparerExport("a", "s", "x", new Date(), () => false, undefined, LARGE).then((r) => { recu = r; });
+    vi.advanceTimersByTime(ATTENTE_MS - 1000);
+    await Promise.resolve();
+    expect(recu).toBeNull();
+    vi.advanceTimersByTime(1000);
+    await vi.waitFor(() => expect(recu).toEqual({ refus: "serveur" }));
+    // Jamais revenue de sa lecture : sa durée totale passée, l'adresse retrouve l'export.
+    pilote.attendre = null;
+    vi.advanceTimersByTime(PREPARATION_MS);
+    expect(await preparer("a", "s", "x")).toBeTruthy();
+    finir();
+    expect(await bloquee).toBe("abandon");
   });
 
   it("la file d'attente est bornée", async () => {
