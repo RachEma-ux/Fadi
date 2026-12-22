@@ -33,7 +33,7 @@ const L = {
     comparer: "Comparer", unSeul: "Il faut au moins deux scénarios pour comparer. Ajoutez-en un dans l’onglet Analyser.",
     plusUn: "+1 poste valorisé", origineQ: "Quantité : de 1 200 à 1 080 m2", deuxCotes: "Montant manquant des deux côtés",
     seul: "Poste présent dans le scénario comparé seulement", hypothese: "Hypothèse", basse: "Borne basse", haute: "Borne haute",
-    justifPlage: "Justification de la plage", horsBornes: "La valeur actuelle (2\u202f000) doit être comprise entre les bornes.",
+    justifPlage: "Justification de la plage", plageServeur: "Bloquant : plage refusée à l’enregistrement · 1 plage", horsBornes: "La valeur actuelle (2\u202f000) doit être comprise entre les bornes.",
     plage: /de 2.160.000 à 2.640.000 XTS/, ecartTotal: /-90.000 XTS/, note: "Plage exploratoire déclarée par l’utilisateur, pas une probabilité.",
     justifTransformation: "Justification de la transformation", refusPeriodes: "Agrégation refusée : les indicateurs ne portent pas sur la même période.",
     pasPrevision: "Demande potentielle (scénario), pas une prévision de ventes",
@@ -61,7 +61,7 @@ const L = {
     comparer: "Compare", unSeul: "At least two scenarios are needed to compare. Add one in the Analyse tab.",
     plusUn: "+1 valued item", origineQ: "Quantity: from 1,200 to 1,080 m2", deuxCotes: "Amount missing on both sides",
     seul: "Item present in the compared scenario only", hypothese: "Assumption", basse: "Lower bound", haute: "Upper bound",
-    justifPlage: "Justification of the range", horsBornes: "The current value (2,000) must lie between the bounds.",
+    justifPlage: "Justification of the range", plageServeur: "Blocking: range refused on saving · 1 range", horsBornes: "The current value (2,000) must lie between the bounds.",
     plage: /from 2,160,000 to 2,640,000 XTS/, ecartTotal: /-90,000 XTS/, note: "Exploratory range declared by the user, not a probability.",
     justifTransformation: "Justification of the transformation", refusPeriodes: "Aggregation refused: the indicators do not cover the same period.",
     pasPrevision: "Potential demand (scenario), not a sales forecast",
@@ -138,6 +138,11 @@ async function intercepter(context, appels, etat) {
     if (e && methode === "PUT") {
       const corps = requete.postDataJSON();
       if (corps.expectedRevision !== e.versions.length || etat.conflit) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: e.versions.length }, 409);
+      // Plage refusée par le serveur seul (contrôle de recette) : aucun motif local, le refus vient de la réponse.
+      if (etat.refuserPlage) {
+        etat.refuserPlage = false;
+        return json({ error: "sensitivity_refused", message: "Une plage de sensibilité est refusée.", refus: [{ index: 0 }] }, 422);
+      }
       const refusees = corps.etude.sources.filter((s) => etat.retirees.has(s.id));
       if (refusees.length) {
         return json({ error: "source_reference_unavailable", message: "Une source de l’étude n’est pas disponible pour l’enregistrement.",
@@ -360,6 +365,11 @@ async function verifier(page, appels, etat, langue) {
   assert.match(await comparer.locator("[data-studio-sensibilite-resultat] strong").innerText(), T.plage);
   await comparer.getByText(T.note, { exact: true }).waitFor();
   await capturer(page, `eco-l06-comparer-comparaison-${langue}-${page.viewportSize().width}`);
+  // Plage refusée par le serveur : le résumé plié de Sensibilité écrit « Bloquant », pas seulement par la couleur.
+  etat.refuserPlage = true;
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  const resumeSens = comparer.locator('details[data-section="comparer-sensibilite"] > summary');
+  await resumeSens.filter({ hasText: T.plageServeur }).waitFor();
   await page.getByRole("button", { name: T.revision, exact: true }).click();
   await page.getByText(T.enregistree(6), { exact: true }).waitFor();
   assert.deepEqual(etat.ecrits.at(-1).sensibilites, [{
@@ -510,7 +520,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { etudes: [], ecrits: [], conflit: false, retirees: new Set() };
+      const etat = { etudes: [], ecrits: [], conflit: false, retirees: new Set(), refuserPlage: false };
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue);
     } catch (cause) {

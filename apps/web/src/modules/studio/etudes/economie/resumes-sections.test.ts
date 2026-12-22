@@ -89,6 +89,11 @@ describe("Studio 06 · sections pliables : résumés de Cadrer", () => {
     expect(resumeSensibilite({ valeurs: 4, plages: 1, refus: null, plage: ["2 280 000", "2 520 000 XTS"] }, "fr").texte).toBe("1 plage · 2 280 000 à 2 520 000 XTS");
     expect(resumeSensibilite({ valeurs: 4, plages: 0, refus: "bornes inversées", plage: null }, "fr"))
       .toEqual({ texte: "Bloquant : plage refusée (bornes inversées)", bloquant: true });
+    // Refus du serveur sans motif local : le résumé plié l'écrit, pas seulement par la couleur.
+    expect(resumeSensibilite({ valeurs: 4, plages: 1, refus: null, plage: ["2 280 000", "2 520 000 XTS"], refuseeServeur: true }, "fr"))
+      .toEqual({ texte: "Bloquant : plage refusée à l’enregistrement · 1 plage", bloquant: true });
+    expect(resumeSensibilite({ valeurs: 4, plages: 1, refus: null, plage: null, refuseeServeur: true }, "en").texte)
+      .toBe("Blocking: range refused on saving · 1 range");
   });
 
   it("Publier : révision, scénarios et limites ; publication dépassée en tête, « à jour » si toutes le sont", () => {

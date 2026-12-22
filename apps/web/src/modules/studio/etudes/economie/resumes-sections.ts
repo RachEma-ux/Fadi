@@ -186,11 +186,17 @@ export function resumeEcartsPostes(postes: number, nonEvalues: readonly string[]
   return resume(joindre([nonEvalues.length > 0 && gabarit(T.nonEvalue, nonEvalues.join(T.liste)), compter(T.postesEcart, postes)], langue));
 }
 
-/** Sensibilité : plage refusée (bloquant, avec son motif), sinon le nombre de plages et la plage affichée. */
-export function resumeSensibilite(etat: { valeurs: number; plages: number; refus: string | null; plage: [string, string] | null }, langue: Langue): Resume {
+/**
+ * Sensibilité : plage refusée (bloquant, avec son motif), ou refusée par le serveur à l'enregistrement (bloquant, même
+ * sans motif local), sinon le nombre de plages et la plage affichée.
+ */
+export function resumeSensibilite(etat: {
+  valeurs: number; plages: number; refus: string | null; plage: [string, string] | null; refuseeServeur?: boolean;
+}, langue: Langue): Resume {
   const T = TEXTES_SECTIONS_STUDIO06[langue];
   if (etat.valeurs === 0) return resume(T.aucuneValeur);
   if (etat.refus !== null) return resume(joindre([gabarit(T.bloquant, gabarit(T.plageRefusee, etat.refus)), etat.plages > 0 && compter(T.plages, etat.plages)], langue), true);
+  if (etat.refuseeServeur) return resume(joindre([gabarit(T.bloquant, T.plageRefuseeServeur), etat.plages > 0 && compter(T.plages, etat.plages)], langue), true);
   return resume(joindre([compter(T.plages, etat.plages), etat.plage && gabarit(T.plage, ...etat.plage)], langue));
 }
 

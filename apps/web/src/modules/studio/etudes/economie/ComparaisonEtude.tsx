@@ -95,12 +95,12 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
   const resultat = evaluation?.ok ? evaluation.resultat : null;
   const T = TEXTES_CHIFFRES_STUDIO06[LANGUE];
   const rSens = resumeSensibilite({
-    valeurs: valeurs.length, plages: sensibilites.length, refus: motif?.texte ?? null,
+    valeurs: valeurs.length, plages: sensibilites.length, refus: motif?.texte ?? null, refuseeServeur: refusee !== null,
     plage: resultat && resultat.basse !== null && resultat.haute !== null && devise !== null ? [format(resultat.basse), `${format(resultat.haute)} ${devise}`] : null,
   }, LANGUE);
   return (
     <section className="studio-economie-bloc studio-economie-pliable" data-studio-sensibilite data-etat={resultat ? "evaluee" : motif ? "refusee" : "vide"}>
-      <SectionPliee titre={M.sensibilite} resume={rSens.texte} ton={rSens.bloquant || refusee ? "erreur" : undefined} resumeHorsTraduction {...section}>
+      <SectionPliee titre={M.sensibilite} resume={rSens.texte} ton={rSens.bloquant ? "erreur" : undefined} resumeHorsTraduction {...section}>
       <p>{M.sensIntro}</p>
       <div className="studio-economie-champs">
         <label className="studio-economie-large">
