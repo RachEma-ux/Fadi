@@ -61,10 +61,10 @@ describe("Analyses métier — contrôles traçables", () => {
     expect(byId["design:FLYING"]).toMatchObject({ status: "non-evalue" });
     // Les règles évaluées sans réserve.
     expect(byId["design:NO-MODEL"]).toMatchObject({ status: "conforme" });
-    expect(byId["design:NO-MODEL"]!.detail).toMatch(/^6 niveau\(x\), 74 zone\(s\)/);
+    expect(byId["design:NO-MODEL"]!.detail).toMatch(/^6 niveaux, 74 zones lues/);
     expect(byId["design:IMPLANTATION"]).toMatchObject({ status: "conforme", source: expect.stringContaining("flow-v62 analyse") });
     expect(byId["design:TARGETS"]).toMatchObject({ status: "conforme" });
-    expect(byId["design:TARGETS"]!.detail).toMatch(/^74 local\(aux\) lié\(s\)/);
+    expect(byId["design:TARGETS"]!.detail).toMatch(/^74 locaux liés/);
     expect(checkTotals(checks)).toEqual({ conforme: 3, "non-conforme": 0, "a-verifier": 4, "non-evalue": 3, "sans-objet": 0 });
   });
 
@@ -91,7 +91,7 @@ describe("Analyses métier — contrôles traçables", () => {
     expect(audit).toHaveLength(14);
     expect(audit.every((c) => c.domain === "Transmissions du dossier" && c.source.startsWith("flow-v62 audit — "))).toBe(true);
     expect(audit.find((c) => c.id === "audit:link")).toMatchObject({ status: "conforme", label: "Dossier → modèle natif" });
-    expect(financeCheck({ f1: 1000, f9: 400 })).toMatchObject({ status: "non-evalue", detail: "Chiffrage incomplet : 6 poste(s) manquant(s) (f2, f3, f4, f5, f6, f10)." });
+    expect(financeCheck({ f1: 1000, f9: 400 })).toMatchObject({ status: "non-evalue", detail: "Chiffrage incomplet : 6 postes manquants (f2, f3, f4, f5, f6, f10)." });
     expect(financeCheck({ f1: 1, f2: 2, f3: 3, f4: 4, f5: 5, f6: 6, f9: 10, f10: 11 })).toMatchObject({ status: "conforme", detail: "Investissement 21 ; financement 21 ; solde 0." });
     // Structure : les exigences sont enregistrées, le dimensionnement n'est pas calculé → non évalué ; rien n'est recalculé.
     expect(structureCheck(STUDY.structure)).toMatchObject({ status: "non-evalue", domain: "Structure", detail: "Exigences enregistrées ; résistance, flèche, poinçonnement, pertes, ancrages et appuis non calculés" });

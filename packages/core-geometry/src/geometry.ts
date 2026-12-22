@@ -21,6 +21,7 @@
  * fourni, les poteaux sont omis du résultat (voir `buildModelGeometry`) et un
  * avertissement explicite est renvoyé dans `ModelGeometryResult.warnings`.
  */
+import { accord } from "./accord.js";
 
 export type Point2 = readonly [number, number];
 export type Point3 = readonly [number, number, number];
@@ -478,7 +479,7 @@ export function buildModelGeometry(
 
   if ((model.columns ?? []).length > 0 && !columnShapeResolver) {
     warnings.push(
-      `${model.columns!.length} poteau(x) non extrudé(s) : le catalogue de profils (shapeData/originalShapeData) ` +
+      `${accord(model.columns!.length, "poteau non extrudé", "poteaux non extrudés")} : le catalogue de profils (shapeData/originalShapeData) ` +
         "n'a pas été porté dans cette phase — fournir un columnShapeResolver pour les inclure.",
     );
   }

@@ -16,6 +16,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-menuiseries";
@@ -27,7 +28,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -112,7 +113,7 @@ check("ligne F1 : Fenêtre, 1,20 × 1,35, allège 0,95, 2 vantaux, sans type · 
 const ligneP1 = (await panneau.locator("[data-planche-menuiseries-ligne='P1']").textContent()) ?? "";
 check("ligne P1 : Porte, 0,90 × 2,10, sens lu (main, côté)", ["Porte", "0,90 × 2,10", "côté"].every((x) => ligneP1.includes(x)), ligneP1);
 const pied = (await panneau.locator(".planche-menuiseries-pied").textContent()) ?? "";
-check("pied : 2 baies, 1 fenêtre(s), 1 porte(s)", pied.includes("2 baie(s)") && pied.includes("1 fenêtre(s)") && pied.includes("1 porte(s)"), pied);
+check("pied : 2 baies, 1 fenêtre, 1 porte", pied.includes("2 baies") && pied.includes("1 fenêtre") && pied.includes("1 porte"), pied);
 await page.screenshot({ path: `${OUT}/1-tableau.png` });
 
 // --- Tri et filtre ----------------------------------------------------------------------------------------------------------

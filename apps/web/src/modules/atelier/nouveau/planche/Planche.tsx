@@ -110,6 +110,7 @@ import { MenuPlanche } from "./menu-planche";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, type CleMessage, t } from "../messages";
 import { ChoixLangue } from "../../../../components/ChoixLangue";
+import { phraseAction } from "../../bus/phrase-action";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique } from "./historique";
 import { chargerBrouillon, enregistrerBrouillon, stockageDisponible } from "./brouillon";
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, outilDuClavier, outilsBarre, pictoOutil, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
@@ -127,6 +128,9 @@ import { BoutonOutils } from "./BoutonOutils";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { chargerBooleens } from "./booleens-manifold";
 import "./planche.css";
+
+/** Un pas du dessin s'enregistre au journal du projet par cette commande : même phrase ici et dans le journal. */
+const PAS_PLANCHE = [{ type: "planche.operation" }];
 
 declare global {
   interface Window {
@@ -647,7 +651,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined);
-    setMessage(`${t("planche.annule", { operation: op ?? "" })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.annule", { operation: phraseAction(op ?? "", PAS_PLANCHE) })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -662,7 +666,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
     const perime = abandonnerOperation();
     setSelection([]);
     poserDans(undefined);
-    setMessage(`${t("planche.retabli", { operation: op ?? "" })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
+    setMessage(`${t("planche.retabli", { operation: phraseAction(op ?? "", PAS_PLANCHE) })}${perime ? ` ${t("planche.apercu.perime")}` : ""}`);
     rafraichir();
   }, [poserDans, poserHistorique, rafraichir, setSelection]);
 
@@ -2318,8 +2322,8 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
   const libelleDetacher = detache === "non" ? t("planche.detacher") : detache === "fenetre" ? t("planche.rattacher") : t("planche.plein-ecran.quitter");
   const barreActions = (
     <BarreActions
-      annuler={{ id: "annuler", picto: "↶", libelle: t("planche.annuler"), titre: t("planche.annuler.titre", { operation: operationAAnnuler(hist) ?? "" }), onClick: annulerPas, disabled: hist.passe.length === 0, attributs: { "data-planche-annuler": "" } }}
-      retablir={{ id: "retablir", picto: "↷", libelle: t("planche.retablir"), titre: t("planche.retablir.titre", { operation: operationARetablir(hist) ?? "" }), onClick: retablirPas, disabled: hist.futur.length === 0, attributs: { "data-planche-retablir": "" } }}
+      annuler={{ id: "annuler", picto: "↶", libelle: t("planche.annuler"), titre: t("planche.annuler.titre", { operation: phraseAction(operationAAnnuler(hist) ?? "", PAS_PLANCHE) }), onClick: annulerPas, disabled: hist.passe.length === 0, attributs: { "data-planche-annuler": "" } }}
+      retablir={{ id: "retablir", picto: "↷", libelle: t("planche.retablir"), titre: t("planche.retablir.titre", { operation: phraseAction(operationARetablir(hist) ?? "", PAS_PLANCHE) }), onClick: retablirPas, disabled: hist.futur.length === 0, attributs: { "data-planche-retablir": "" } }}
       autres={[
         ...COMMANDES_OBJETS.flatMap((c) => {
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
@@ -2999,7 +3003,8 @@ function libelleOption(outil: string, option: string, valeur?: string): string {
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);
 }
 
-const STATUTS: Record<Outil["statutReleve"], CleMessage> = { observe: "planche.instructeur.statut.observe", instructor: "planche.instructeur.statut.instructor", "non-verifie": "planche.instructeur.statut.non-verifie", fadi: "planche.instructeur.statut.fadi" };
+// Seul l'écart propre à Fadi s'affiche ; les statuts du relevé de l'autre logiciel restent dans les données, sans être montrés.
+const STATUTS: Partial<Record<Outil["statutReleve"], CleMessage>> = { fadi: "planche.instructeur.statut.fadi" };
 const MODES: Record<string, string> = { bascule: "bascule", maintenu: "maintenu", appui: "à chaque appui" };
 
 /** Instructeur (§6.3) : l'outil actif expliqué depuis le catalogue — étapes, touches modificatrices, suite. */
@@ -3034,7 +3039,7 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
               <li key={i}>
                 <kbd>{m.touche}</kbd>
                 {m.mode ? ` (${MODES[m.mode] ?? m.mode})` : ""} : {m.effet}{" "}
-                <span className="inspecteur-statut" data-statut-modificateur={m.statutReleve}>({t("planche.instructeur.statut-modificateur", { statut: t(STATUTS[m.statutReleve]) })})</span>
+                {STATUTS[m.statutReleve] && <span className="inspecteur-statut" data-statut-modificateur={m.statutReleve}>({t("planche.instructeur.statut-modificateur", { statut: t(STATUTS[m.statutReleve]!) })})</span>}
               </li>
             ))}
           </ul>
@@ -3047,7 +3052,7 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
         </>
       )}
       <p className="inspecteur-aide">{t("planche.instructeur.echap")}</p>
-      <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]) })}</p>
+      {STATUTS[outil.statutReleve] && <p className="inspecteur-aide">{t("planche.instructeur.releve", { statut: t(STATUTS[outil.statutReleve]!) })}</p>}
     </div>
   );
 }

@@ -80,7 +80,7 @@ await mesurer("proposition d'un graphe (compilation, règles, essai à blanc, ap
   await page.waitForSelector('.auto-proposition[data-statut="proposee"]', { timeout: 60000 });
 });
 const texteProp = (await page.locator(".auto-proposition").textContent()) ?? "";
-check("proposition du graphe : statut proposé, « graphe de génération », 4 commandes, 3 règles tenues, hypothèses « emprise = 20 » et « nombre = 4 », essai 1 valide, aperçu 4 créations", /Proposée — en attente de votre accord/.test(texteProp) && /graphe de génération/.test(texteProp) && /4 commande\(s\), 3 règle\(s\) tenue\(s\)/.test(texteProp) && /emprise = 20/.test(texteProp) && /nombre = 4/.test(texteProp) && /Essai 1 : 4 commande\(s\), valide/.test(texteProp) && /4 création\(s\)/.test(texteProp), texteProp.slice(0, 300));
+check("proposition du graphe : statut proposé, « graphe de génération », 4 commandes, 3 règles tenues, hypothèses « emprise = 20 » et « nombre = 4 », essai 1 valide, aperçu 4 créations", /Proposée — en attente de votre accord/.test(texteProp) && /graphe de génération/.test(texteProp) && /4 commandes, 3 règles tenues/.test(texteProp) && /emprise = 20/.test(texteProp) && /nombre = 4/.test(texteProp) && /Essai 1 : 4 commandes, valide/.test(texteProp) && /4 objets créés/.test(texteProp), texteProp.slice(0, 300));
 check("rien n'est écrit avant l'accord", (await modele()).revision === r0);
 await page.locator(".auto-proposition").scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/p2-automatisation-proposition.png` });
@@ -112,7 +112,7 @@ await relier("parametre-1", "serie-2");
 await relier("serie-2", "commande-3");
 await page.waitForSelector('[data-gediteur-verdict="valide"]', { timeout: 10000 }).catch(() => {});
 const verdict = (await page.locator("[data-gediteur-verdict]").textContent()) ?? "";
-check("éditeur visuel : graphe valide à mesure (3 nœuds, 2 liens, 3 commandes avec les valeurs par défaut)", /Graphe valide : 3 nœud\(s\), 2 lien\(s\) ; 3 commande\(s\)/.test(verdict), verdict);
+check("éditeur visuel : graphe valide à mesure (3 nœuds, 2 liens, 3 commandes avec les valeurs par défaut)", /Graphe valide : 3 nœuds, 2 liens ; 3 commandes/.test(verdict), verdict);
 check("le graphe composé est dessiné dans l'éditeur (3 nœuds, 2 liens)", (await page.locator(".graphe-editeur .graphe-vue [data-graphe-noeud]").count()) === 3 && (await page.locator(".graphe-editeur .graphe-vue [data-graphe-lien]").count()) === 2);
 await page.screenshot({ path: `${OUT}/p2-automatisation-editeur.png` });
 await page.locator('[data-gediteur="enregistrer"]').click();
@@ -123,7 +123,7 @@ await page.locator('[data-graphe="choix"]').selectOption("reperes-ligne");
 await page.locator('[data-graphe-parametre="nb"]').fill("2");
 await page.locator('[data-graphe="proposer"]').click();
 await page.waitForFunction(() => /Repères en ligne/.test(document.querySelector(".auto-proposition")?.textContent ?? "") && document.querySelector(".auto-proposition")?.getAttribute("data-statut") === "proposee", null, { timeout: 60000 }).catch(() => {});
-check("graphe du projet proposé par la même boucle : 2 commandes texte.creer", /2 commande\(s\)/.test((await page.locator(".auto-proposition").textContent()) ?? "") && (await page.locator('.auto-proposition[data-statut="proposee"]').count()) === 1);
+check("graphe du projet proposé par la même boucle : 2 commandes texte.creer", /2 commandes/.test((await page.locator(".auto-proposition").textContent()) ?? "") && (await page.locator('.auto-proposition[data-statut="proposee"]').count()) === 1);
 
 // 5. Règle par ontologie sur les murs : problèmes rattachés, levés quand un mur change, rien corrigé.
 const murs = classe(mod, "mur");

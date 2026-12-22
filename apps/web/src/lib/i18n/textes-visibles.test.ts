@@ -25,43 +25,20 @@ const SYNTAXE = [
 ];
 /** Gabarits dont une valeur est elle-même un texte : chaque forme complète est au dictionnaire. */
 const COUVERTS_EN_FORME_COMPLETE = [
+  "7 sur ce calque : 7 d'abord",
+  "non évaluées (masse volumique manquante : 7)",
+  "7 : 7. Aire géométrique, pas une surface réglementaire.",
+  "Numéroter 7",
+  "7 7 sans composition : matériau non renseigné.",
+  "7 · hôte : 7",
+  "Historique local borné : 7 (toujours à enregistrer)",
+  "Supprimer « 7 » ne supprime aucune couche : 7 dans « Autres ».",
   "Essai du 7 à 7 : 7",
   "7 Écart : 7 m³ (tolérance 7 m³).",
   "premier obstacle au pas 7 (7 7)7",
   "Position non montrée par le propriétaire.7",
 ];
-/** Textes réécrits par la relecture de l'anglais (vrais pluriels), pas encore fusionnée : à retirer avec elle. */
-const EN_ATTENTE = [
-  "lot de commandes",
-  "écriture(s) à examiner",
-  "constat(s) non levé(s) : seule la réponse « constats » est possible.",
-  "Non vérifiée —",
-  "élément(s) touché(s) ·",
-  "mur(s)",
-  "calque(s)",
-  "pièce(s) libre(s) sélectionnée(s)",
-  "non résolu(s) ·",
-  "supprimer avec ses",
-  "calque(s).",
-  "Connecter les ports coïncidents",
-  "élément(s) sélectionné(s)",
-  "de {0} à {1}",
-  "La valeur actuelle ({0}) doit être comprise entre les bornes.",
-  "Quantité de « {0} » ({1})",
-  "Prix unitaire de « {0} » ({1})",
-  "Montant de « {0} » ({1})",
-  "année",
-  "Total des parts : {0} %",
-  "Révision du scénario : {0}",
-  "(prix modifié, quantité inchangée)",
-  "(quantité modifiée, prix inchangé)",
-  "(quantité et prix modifiés)",
-  "Publiée le {0}",
-  "Proposée le {0}",
-  "Décidée le {0}",
-  "{0} comparée à {1}",
-];
-const ADMIS = new Set([...SYNTAXE, ...COUVERTS_EN_FORME_COMPLETE, ...EN_ATTENTE]);
+const ADMIS = new Set([...SYNTAXE, ...COUVERTS_EN_FORME_COMPLETE]);
 
 describe("textes visibles et leur anglais", () => {
   it("relève texte JSX, choix, gabarits, attributs et messages, sans les données ni les identifiants", () => {

@@ -3,7 +3,7 @@ import {
   evaluerDemande, NATURES_ETAPE as LISTE_ETAPES, type DemandePotentielle, type DiagnosticTerritorial, type NatureEtape, type ScenarioEconomique,
   type SourceEconomique,
 } from "@parcours/domain-model";
-import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { LANGUE, nombreEcran, NOMBRES } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { basesPossibles, etapeDeSaisie, etapeVide, motifDemande, NATURES_ETAPE, type SaisieEtape } from "./diagnostic";
 import { StatutValeur } from "./DiagnosticEtude";
@@ -11,7 +11,7 @@ import { requalifierDiagnostic, useIndisponibles } from "./requalification";
 import { ChampValeur, Etiquette } from "./EstimationEtude";
 import { MESSAGES_DIAGNOSTIC as M } from "./messages";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 1 });
 /** Pourcentage typographié selon la langue (espace fine insécable en français). */
 const POURCENT = LANGUE === "fr" ? "\u202f%" : "%";
 /** Séparateur entre la nature d'une étape et son énoncé (donnée non traduite). */
@@ -99,7 +99,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
               <tr data-studio-demande-etape="base">
                 <td><Etiquette texte={M.etape} /><span>{M.baseChaine}</span><span translate="no">{DEUX_POINTS}{libelleBase}</span></td>
                 <td><Etiquette texte={M.tauxRetenu} />{M.sansObjet}</td>
-                <td><Etiquette texte={M.resultat} />{e.base === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(e.base)} {e.unite}</span>}</td>
+                <td><Etiquette texte={M.resultat} />{e.base === null ? M.nonEvaluee : <span translate="no">{nombreEcran(NOMBRE.format(e.base))} {e.unite}</span>}</td>
                 <td><Etiquette texte={M.origine} />{demande.base.type === "agregation" ? M.agregationDeclaree : M.indicateurDeclare}</td>
                 <td />
               </tr>
@@ -108,8 +108,8 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
                 return (
                   <tr key={x.id} data-studio-demande-etape={x.id}>
                     <td><Etiquette texte={M.etape} /><span>{NATURES_ETAPE[x.nature]}</span><span translate="no">{DEUX_POINTS}{x.enonce}</span></td>
-                    <td><Etiquette texte={M.tauxRetenu} />{ev.taux === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(ev.taux)}{POURCENT}</span>}</td>
-                    <td><Etiquette texte={M.resultat} />{ev.resultat === null ? M.nonEvaluee : <span translate="no">{NOMBRE.format(ev.resultat)} {e.unite}</span>}</td>
+                    <td><Etiquette texte={M.tauxRetenu} />{ev.taux === null ? M.nonEvaluee : <span translate="no">{nombreEcran(NOMBRE.format(ev.taux))}{POURCENT}</span>}</td>
+                    <td><Etiquette texte={M.resultat} />{ev.resultat === null ? M.nonEvaluee : <span translate="no">{nombreEcran(NOMBRE.format(ev.resultat))} {e.unite}</span>}</td>
                     <td><Etiquette texte={M.origine} /><StatutValeur v={x.taux} sources={sources} /></td>
                     <td>
                       <div className="studio-economie-actions">
@@ -155,7 +155,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
           <div data-studio-demande-resultat>
             <dt>{M.demandeTitre}</dt>
             <dd>
-              {e.resultat === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{NOMBRE.format(e.resultat)} {e.unite}</strong>}
+              {e.resultat === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{nombreEcran(NOMBRE.format(e.resultat))} {e.unite}</strong>}
               <small>{motifChaine ?? M.demandeAvertissement}</small>
             </dd>
           </div>

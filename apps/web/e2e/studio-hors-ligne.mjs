@@ -258,7 +258,7 @@ try {
   await attendreEtat("conflit");
   check("rechargement : le conflit et le brouillon hors ligne sont conservés", (await rectangles.count()) === 2 && (await api("get", variantePath)).revision.id === tete2.revision.id);
   await page.locator("[data-studio-reporter]").click();
-  await page.locator(".studio-info").filter({ hasText: "reportée(s) sur la nouvelle version courante" }).waitFor();
+  await page.locator(".studio-info").filter({ hasText: "sur la nouvelle version courante" }).waitFor();
   check("report : commandes appliquées sur la nouvelle tête (ligne de l'autre session comprise)", (await page.locator(`svg [data-studio-objet="${ligneAutre}"]`).count()) === 1 && (await rectangles.count()) === 2);
   envois.length = 0;
   await enregistrer();

@@ -8,6 +8,8 @@
  *   française fidèle ; une consigne non relevée vaut `null` ;
  * - `statutReleve` : `observe` (vu en direct), `instructor` (texte du panneau Instructor, non éprouvé),
  *   `non-verifie` (documentation seule, ou rien de relevé) ;
+ * - `libelleSketchUp` est le nom anglais affiché : celui relevé, ou, pour un outil propre à Fadi (`fadi`), le mot du
+ *   catalogue anglais de l'interface ; jamais « — », vide ni une marque ;
  * - les modificateurs portent leur propre statut ; `mode` vaut `null` quand la façon d'agir (bascule ou
  *   maintien) n'a pas été constatée ; `appui` désigne une touche qui agit une fois par pression (Ctrl +/-) ;
  * - `raccourci` est le raccourci Web par défaut relevé, en notation canonique française (`Maj+Espace`,
@@ -267,7 +269,7 @@ export const OUTILS: readonly Outil[] = [
       ),
     ],
     modificateurs: [
-      m("Maj", null, "Ajoute/retire (mêmes modificateurs que Select).", "instructor"),
+      m("Maj", null, "Ajoute/retire (mêmes modificateurs que Sélectionner).", "instructor"),
       m("Ctrl", null, "Ajoute.", "instructor"),
       m("Maj+Ctrl", null, "Retire.", "instructor"),
     ],
@@ -362,7 +364,7 @@ export const OUTILS: readonly Outil[] = [
       m(
         "Alt",
         "bascule",
-        "Cycle des inférences linéaires au relâchement : toutes actives → toutes désactivées → parallèle/perpendiculaire seulement.",
+        "Au relâchement, les inférences linéaires passent tour à tour de toutes actives à toutes désactivées, puis à parallèle/perpendiculaire seulement.",
         "observe",
       ),
     ],
@@ -520,7 +522,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     inferences: [],
     apresFin:
-      "La face est créée. Le nombre de côtés est mémorisé pour le cercle suivant ; un rayon ou « Ns » tapé juste après modifie le dernier cercle. Hors bornes : alerte « Curve segments must be in the range from 3 to 999 ».",
+      "La face est créée. Le nombre de côtés est mémorisé pour le cercle suivant ; un rayon ou « Ns » tapé juste après modifie le dernier cercle. Hors bornes, une alerte rappelle que le nombre de segments d'une courbe va de 3 à 999.",
     offre: "gratuite",
     sourceReference: `${R_DESSIN} § 7`,
     statutReleve: "observe",
@@ -726,7 +728,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "courbe-bezier",
     libelle: "Courbe de Bézier",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Bézier Curve",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -750,7 +752,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "courbe-points",
     libelle: "Courbe par points",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Curve through Points",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -774,7 +776,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "modifier-courbe",
     libelle: "Modifier la courbe",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Edit Curve",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -802,13 +804,13 @@ export const OUTILS: readonly Outil[] = [
     raccourci: null,
     emplacement: "grille",
     etapes: [
-      e(null, null, null, null, null, { condition: "boîte de dialogue « CREATE 3D TEXT »" }),
+      e(null, null, null, null, null, { condition: "boîte de dialogue « Créer un texte 3D »" }),
       e("Place 3D text 3D Text.", "Placez le texte 3D.", null, null, null),
     ],
     modificateurs: [],
     inferences: ["extremite"],
     apresFin:
-      "Le texte (un composant) suit le curseur puis est posé au clic ; il est alors sélectionné et l'outil passe à Move.",
+      "Le texte (un composant) suit le curseur puis est posé au clic ; il est alors sélectionné et l'outil passe à Déplacer.",
     offre: "gratuite",
     sourceReference: `${R_DESSIN} § 14`,
     statutReleve: "observe",
@@ -852,7 +854,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "baie",
     libelle: "Baie",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Opening",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -867,7 +869,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "dalle",
     libelle: "Dalle",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Slab",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -942,7 +944,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "copier-chemin",
     libelle: "Copier le long d'un chemin",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Copy along a Path",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -957,7 +959,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "projeter-face",
     libelle: "Projeter sur une face",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Project onto a Face",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -972,7 +974,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "deformer",
     libelle: "Déformer",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Deform",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -987,7 +989,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "plier",
     libelle: "Plier",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Bend",
     famille: "modification",
     raccourci: null,
     emplacement: "grille",
@@ -1002,7 +1004,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "toiture",
     libelle: "Toiture",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Roof",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1020,7 +1022,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "escalier",
     libelle: "Escalier",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Stair",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1038,7 +1040,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "garde-corps",
     libelle: "Garde-corps",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Guardrail",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1057,7 +1059,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "rampe",
     libelle: "Rampe",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Ramp",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1075,7 +1077,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "menuiserie",
     libelle: "Menuiserie",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Window or Door",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1090,7 +1092,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "sol-plinthes",
     libelle: "Sol et plinthes",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Floor and Skirting",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1105,7 +1107,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "appareil-electrique",
     libelle: "Poser un appareil électrique",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Place an Electrical Device",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1122,7 +1124,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "tracer-cables",
     libelle: "Tracer les câbles",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Draw Cables",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1139,7 +1141,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "panneaux-solaires",
     libelle: "Panneaux solaires",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Solar Panels",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1156,7 +1158,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "reserve",
     libelle: "Réserve",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Snag",
     famille: "annotation",
     raccourci: null,
     emplacement: "grille",
@@ -1171,7 +1173,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "calage",
     libelle: "Calage",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Registration",
     famille: "annotation",
     raccourci: null,
     emplacement: "grille",
@@ -1273,7 +1275,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "panneau",
     libelle: "Panneau",
-    libelleSketchUp: "—",
+    libelleSketchUp: "Panel",
     famille: "dessin",
     raccourci: null,
     emplacement: "grille",
@@ -1291,7 +1293,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "caisson", libelle: "Caisson", libelleSketchUp: "—", famille: "dessin",
+    id: "caisson", libelle: "Caisson", libelleSketchUp: "Cabinet", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [
       e("Click the cabinet origin in the view.", "Cliquez l’origine du caisson dans la vue.", "Width; height; depth; thickness", "Largeur ; hauteur ; profondeur ; épaisseur", "longueur"),
@@ -1302,7 +1304,7 @@ export const OUTILS: readonly Outil[] = [
     offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 5", statutReleve: "fadi",
   },
   {
-    id: "boite-en-caisson", libelle: "Boîte en caisson", libelleSketchUp: "—", famille: "dessin",
+    id: "boite-en-caisson", libelle: "Boîte en caisson", libelleSketchUp: "Box to Cabinet", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [
       e("Click the vertical front face of an orthogonal box.", "Cliquez la face avant verticale d’une boîte orthogonale.", null, null, "aucune"),
@@ -1314,7 +1316,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "facades-tiroirs", libelle: "Façades et tiroirs", libelleSketchUp: "—", famille: "dessin",
+    id: "facades-tiroirs", libelle: "Façades et tiroirs", libelleSketchUp: "Fronts and Drawers", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Target the unit in the view, then confirm.", "Visez l’ouvrage dans la vue, puis confirmez.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],
@@ -1322,7 +1324,7 @@ export const OUTILS: readonly Outil[] = [
     offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 6", statutReleve: "fadi",
   },
   {
-    id: "lineaire-niche", libelle: "Linéaire et niche", libelleSketchUp: "—", famille: "dessin",
+    id: "lineaire-niche", libelle: "Linéaire et niche", libelleSketchUp: "Run and Recess", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Click the two ends of the run.", "Cliquez les deux bornes du linéaire.", "Run length", "Longueur du linéaire", "longueur")],
     modificateurs: [], inferences: ["sur-face"],
@@ -1331,7 +1333,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "quincaillerie-percages", libelle: "Quincaillerie et perçages", libelleSketchUp: "—", famille: "dessin",
+    id: "quincaillerie-percages", libelle: "Quincaillerie et perçages", libelleSketchUp: "Hardware and Drilling", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Target the top face of the board to drill.", "Visez la face supérieure du panneau à percer.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],
@@ -1340,7 +1342,7 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
-    id: "charpente-bois", libelle: "Charpente", libelleSketchUp: "—", famille: "dessin",
+    id: "charpente-bois", libelle: "Charpente", libelleSketchUp: "Timber Roof Framing", famille: "dessin",
     raccourci: null, emplacement: "grille",
     etapes: [e("Select a roof, then preview its timber framing.", "Choisissez une toiture puis préparez l’aperçu de la charpente.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],
@@ -1423,8 +1425,8 @@ export const OUTILS: readonly Outil[] = [
     modificateurs: [
       m("Ctrl", "bascule", "Crée une nouvelle face de départ (arête conservée à l'ancien niveau).", "observe"),
       m("Alt", "bascule", "Mode étirement : étire les faces voisines au lieu d'en créer.", "instructor"),
-      m("Alt", "bascule", "Sur une arête : surface des deux côtés (écart Fadi).", "fadi"),
-      m("Flèche bas", "bascule", "Sur une arête : le long de l'arête, pour l'allonger (écart Fadi).", "fadi"),
+      m("Alt", "bascule", "Sur une arête : surface des deux côtés.", "fadi"),
+      m("Flèche bas", "bascule", "Sur une arête : le long de l'arête, pour l'allonger.", "fadi"),
     ],
     inferences: ["extremite"],
     apresFin:
@@ -1443,14 +1445,14 @@ export const OUTILS: readonly Outil[] = [
     etapes: [
       e(
         `Click something to begin moving it. | Ctrl = Cycle Copy/Stamp/Move. | Alt = Toggle Autofold. | ${FLECHES_DIR_EN}`,
-        `Cliquez sur un élément pour commencer à le déplacer. | Ctrl = Cycle Copier/Tamponner/Déplacer. | Alt = Pliage automatique. | ${FLECHES_DIR_FR}`,
+        `Cliquez sur un élément pour commencer à le déplacer. | Ctrl = Copier, tamponner ou déplacer, tour à tour. | Alt = Pliage automatique. | ${FLECHES_DIR_FR}`,
         "Distance",
         "Distance",
         "distance-reseau",
       ),
       e(
         "Click to begin moving the pre-selected items. | Ctrl = Cycle Copy/Stamp/Move.",
-        "Cliquez pour commencer à déplacer les éléments présélectionnés. | Ctrl = Cycle Copier/Tamponner/Déplacer.",
+        "Cliquez pour commencer à déplacer les éléments présélectionnés. | Ctrl = Copier, tamponner ou déplacer, tour à tour.",
         "Distance",
         "Distance",
         "distance-reseau",
@@ -1465,7 +1467,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         "Click to begin copying the pre-selected items. | Ctrl = Cycle Copy/Stamp/Move.",
-        "Cliquez pour commencer à copier les éléments présélectionnés. | Ctrl = Cycle Copier/Tamponner/Déplacer.",
+        "Cliquez pour commencer à copier les éléments présélectionnés. | Ctrl = Copier, tamponner ou déplacer, tour à tour.",
         "Distance",
         "Distance",
         "distance-reseau",
@@ -1481,11 +1483,11 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         "Click to make multiple copies. | Ctrl = Cycle Copy/Stamp/Move.",
-        "Cliquez pour faire plusieurs copies. | Ctrl = Cycle Copier/Tamponner/Déplacer.",
+        "Cliquez pour faire plusieurs copies. | Ctrl = Copier, tamponner ou déplacer, tour à tour.",
         "Distance",
         "Distance",
         null,
-        { condition: "mode tampon (Stamp)" },
+        { condition: "mode tampon" },
       ),
       e(
         `Click to place the items you're moving or enter a distance. | Alt = Toggle Autofold. | ${FLECHES_DIR_EN}`,
@@ -1501,12 +1503,12 @@ export const OUTILS: readonly Outil[] = [
         "Angle",
         "Angle",
         "angle",
-        { condition: "poignée de rotation d'un objet sélectionné (choix Fadi, lot L18)" },
+        { condition: "poignée de rotation d'un objet sélectionné (choix Fadi)" },
       ),
     ],
     modificateurs: [
-      m("Ctrl", "bascule", "Cycle Copier → Tamponner → Déplacer (3 appuis = retour à Déplacer).", "observe"),
-      m("Alt", "bascule", "Pliage automatique (autofold) ; au survol d'un objet, fait défiler les poignées.", "instructor"),
+      m("Ctrl", "bascule", "Copier, tamponner puis déplacer, tour à tour (le troisième appui revient à Déplacer).", "observe"),
+      m("Alt", "bascule", "Pliage automatique ; au survol d'un objet, fait défiler les poignées.", "instructor"),
       m("Flèche droite", "bascule", "Verrouille le déplacement sur l'axe rouge.", "observe"),
       m("Flèche gauche", "bascule", "Verrouille le déplacement sur l'axe vert.", "observe"),
       m("Flèche haut", "bascule", "Verrouille le déplacement sur l'axe bleu.", "observe"),
@@ -1515,7 +1517,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     inferences: ["extremite", "milieu", "contraint-ligne"],
     apresFin:
-      "Clic-clic, pas de glisser. Un seul objet sélectionné montre 24 poignées de rotation sur sa boîte (4 par face) ; un clic sur l'une fait pivoter l'objet autour de la normale de sa face (lot L18, choix Fadi). Après un déplacement, la sélection reste active et le champ garde la saisie. Après une copie, « x3 », « 3x » ou « /3 » crée un réseau ; retaper une distance ré-espace tout le réseau ; la sélection est alors vidée. Un réseau s'annule en un seul pas ; en mode tampon, chaque copie est un pas distinct.",
+      "Clic-clic, pas de glisser. Un seul objet sélectionné montre 24 poignées de rotation sur sa boîte (4 par face) ; un clic sur l'une fait pivoter l'objet autour de la normale de sa face (choix Fadi). Après un déplacement, la sélection reste active et le champ garde la saisie. Après une copie, « x3 », « 3x » ou « /3 » crée un réseau ; retaper une distance ré-espace tout le réseau ; la sélection est alors vidée. Un réseau s'annule en un seul pas ; en mode tampon, chaque copie est un pas distinct.",
     offre: "gratuite",
     sourceReference: `${R_MODIF} § 2`,
     statutReleve: "observe",
@@ -1572,14 +1574,14 @@ export const OUTILS: readonly Outil[] = [
       m("Flèche droite", "bascule", "Avant le 1er clic : plan de rotation verrouillé sur le rouge.", "instructor"),
       m("Flèche haut", "bascule", "Avant le 1er clic : plan de rotation verrouillé sur le bleu.", "instructor"),
       m("Flèche bas", "bascule", "Avant le 1er clic : plan parallèle ; après : parallèle/perpendiculaire.", "instructor"),
-      m("Maj", "maintenu", "Avant le 1er clic : garde le plan du rapporteur tel qu'il est, relâché avec Maj (lot L18).", "fadi"),
-      m("Flèche gauche", "bascule", "Après le 1er clic : branche verrouillée sur l'axe vert projeté dans le plan de rotation (lot L18).", "fadi"),
-      m("Flèche droite", "bascule", "Après le 1er clic : branche verrouillée sur l'axe rouge projeté dans le plan de rotation (lot L18).", "fadi"),
-      m("Flèche haut", "bascule", "Après le 1er clic : branche verrouillée sur l'axe bleu projeté dans le plan de rotation (lot L18).", "fadi"),
+      m("Maj", "maintenu", "Avant le 1er clic : garde le plan du rapporteur tel qu'il est, relâché avec Maj.", "fadi"),
+      m("Flèche gauche", "bascule", "Après le 1er clic : branche verrouillée sur l'axe vert projeté dans le plan de rotation.", "fadi"),
+      m("Flèche droite", "bascule", "Après le 1er clic : branche verrouillée sur l'axe rouge projeté dans le plan de rotation.", "fadi"),
+      m("Flèche haut", "bascule", "Après le 1er clic : branche verrouillée sur l'axe bleu projeté dans le plan de rotation.", "fadi"),
     ],
     inferences: ["origine", "axe-rouge", "axe-vert", "plan-libre"],
     apresFin:
-      "Retour à l'étape 1, la sélection est conservée. L'angle s'accroche sur les axes. Sans sélection préalable, un clic sur une face ne sélectionne que cette face (la géométrie connectée est étirée). Un glisser depuis le centre définit un axe de rotation quelconque (lot L18, choix Fadi).",
+      "Retour à l'étape 1, la sélection est conservée. L'angle s'accroche sur les axes. Sans sélection préalable, un clic sur une face ne sélectionne que cette face (la géométrie connectée est étirée). Un glisser depuis le centre définit un axe de rotation quelconque (choix Fadi).",
     offre: "gratuite",
     sourceReference: `${R_MODIF} § 3`,
     statutReleve: "observe",
@@ -1675,7 +1677,7 @@ export const OUTILS: readonly Outil[] = [
       ),
     ],
     modificateurs: [
-      m("Alt", "bascule", "Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). SketchUp élague par défaut ; Fadi refuse (lot L18).", "fadi"),
+      m("Alt", "bascule", "Option Chevauchement : Refusé (défaut ; une boucle qui se recoupe ou en croise une autre est refusée, nommée) / Autorisé (boucles insérées telles quelles). Fadi refuse par défaut.", "fadi"),
     ],
     inferences: [],
     apresFin:
@@ -1744,7 +1746,7 @@ export const OUTILS: readonly Outil[] = [
       m("Flèche gauche", null, "Retourne selon le plan vert.", "non-verifie"),
       m("Flèche droite", null, "Retourne selon le plan rouge.", "non-verifie"),
       m("Flèche haut", null, "Retourne selon le plan bleu.", "non-verifie"),
-      m("Alt", "bascule", "Option Axes : contexte / objet — plans selon les axes propres d'un seul groupe ou composant, par le centre de sa boîte orientée (lot L18).", "fadi"),
+      m("Alt", "bascule", "Option Axes : contexte / objet — plans selon les axes propres d'un seul groupe ou composant, par le centre de sa boîte orientée.", "fadi"),
     ],
     inferences: [],
     apresFin: "Trois plans semi-transparents (rouge, vert, bleu) passent par le centre de la sélection ; clic = miroir en place.",
@@ -1771,7 +1773,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     modificateurs: [],
     inferences: [],
-    apresFin: "L'arête est divisée ; l'outil Select revient.",
+    apresFin: "L'arête est divisée ; l'outil Sélectionner revient.",
     offre: "gratuite",
     sourceReference: `${R_MODIF} § 10.2`,
     statutReleve: "observe",
@@ -1792,7 +1794,7 @@ export const OUTILS: readonly Outil[] = [
     modificateurs: [],
     inferences: [],
     apresFin:
-      "Un seul groupe solide (instance nommée « OuterShell ») ; le matériau du groupe revient à « Default material », ceux des faces sont conservés. Échap ramène à « Select first solid. ».",
+      "Un seul groupe solide ; la matière du groupe revient à la matière par défaut, celles des faces sont conservées. Échap ramène au choix du premier solide.",
     offre: "gratuite",
     sourceReference: `${R_COMPL} § 2`,
     statutReleve: "observe",
@@ -1802,7 +1804,7 @@ export const OUTILS: readonly Outil[] = [
       ["intersection", "Intersection", "Intersect", "Ne garde que le volume commun."],
       ["union", "Union", "Union", "Fusionne en un solide (peut conserver des vides internes)."],
       ["soustraction", "Soustraction", "Subtract", "Le 1er solide cliqué est l'outil de coupe et disparaît ; le 2e garde le creux."],
-      ["ajuster", "Ajuster", "Trim", "Comme Subtract, mais le 1er solide est conservé."],
+      ["ajuster", "Ajuster", "Trim", "Comme Soustraction, mais le 1er solide est conservé."],
       ["scinder", "Scinder", "Split", "Découpe selon les intersections en plusieurs groupes."],
     ] as const
   ).map(
@@ -1816,7 +1818,7 @@ export const OUTILS: readonly Outil[] = [
       etapes: [e(null, null, null, null, null)],
       modificateurs: [],
       inferences: [],
-      apresFin: `${effet} (documentation officielle ; grisé dans l'offre gratuite).`,
+      apresFin: effet,
       offre: "payante",
       sourceReference: `${R_DOC} § 3.8 ; ${R_DESSIN} § 0`,
       statutReleve: "non-verifie",
@@ -1920,7 +1922,7 @@ export const OUTILS: readonly Outil[] = [
     etapes: [
       e(
         `Click to create a guide. | Ctrl = Cycle Guide Lines/Guide Points/Measure. | ${FLECHES_DIR_EN}`,
-        `Cliquez pour créer un guide. | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | ${FLECHES_DIR_FR}`,
+        `Cliquez pour créer un guide. | Ctrl = Lignes de guide, points de guide ou mesure seule, tour à tour. | ${FLECHES_DIR_FR}`,
         "Area",
         "Aire",
         null,
@@ -1928,7 +1930,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         `Double-click or click and measure to create a guide point | Ctrl = Cycle Guide Lines/Guide Points/Measure. | ${FLECHES_DIR_EN}`,
-        `Double-cliquez, ou cliquez et mesurez, pour créer un point de guide | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | ${FLECHES_DIR_FR}`,
+        `Double-cliquez, ou cliquez et mesurez, pour créer un point de guide | Ctrl = Lignes de guide, points de guide ou mesure seule, tour à tour. | ${FLECHES_DIR_FR}`,
         null,
         null,
         null,
@@ -1936,7 +1938,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         `Click an item to measure from. | Ctrl = Cycle Guide Lines/Guide Points/Measure. | ${FLECHES_DIR_EN}`,
-        `Cliquez sur l'élément depuis lequel mesurer. | Ctrl = Cycle Lignes de guide/Points de guide/Mesure. | ${FLECHES_DIR_FR}`,
+        `Cliquez sur l'élément depuis lequel mesurer. | Ctrl = Lignes de guide, points de guide ou mesure seule, tour à tour. | ${FLECHES_DIR_FR}`,
         null,
         null,
         null,
@@ -1959,7 +1961,7 @@ export const OUTILS: readonly Outil[] = [
       ),
     ],
     modificateurs: [
-      m("Ctrl", "bascule", "Cycle Lignes de guide → Points de guide → Mesure seule.", "observe"),
+      m("Ctrl", "bascule", "Lignes de guide, points de guide puis mesure seule, tour à tour.", "observe"),
       m("Maj", "maintenu", "Verrouille la direction d'inférence courante.", "instructor"),
       ...flechesDirection("instructor"),
     ],
@@ -1985,7 +1987,7 @@ export const OUTILS: readonly Outil[] = [
         "Angle",
         null,
       ),
-      e(null, null, "Angle", "Angle", null, { condition: "après le clic du centre (consigne non relevée)" }),
+      e(null, null, "Angle", "Angle", null, { condition: "après le clic du centre" }),
       e(
         "Click to place guide or enter angle. | Ctrl = Toggle Create Guides.",
         "Cliquez pour placer le guide ou saisissez l'angle. | Ctrl = Créer des guides.",
@@ -2038,7 +2040,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     modificateurs: [m("Alt", null, "Donne l'autre orientation des axes après le clic d'origine.", "instructor")],
     inferences: [],
-    apresFin: "Les axes du modèle sont déplacés et l'outil précédent revient ; l'action se défait avec Undo.",
+    apresFin: "Les axes du modèle sont déplacés et l'outil précédent revient ; l'action se défait avec Annuler.",
     offre: "gratuite",
     sourceReference: `${R_MESURE} § 1.4`,
     statutReleve: "observe",
@@ -2124,7 +2126,7 @@ export const OUTILS: readonly Outil[] = [
       ...flechesPlan("instructor", "l'orientation"),
     ],
     inferences: [],
-    apresFin: "La coupe est active tout de suite et l'outil passe à Select avec le plan sélectionné (orange).",
+    apresFin: "La coupe est active tout de suite et l'outil passe à Sélectionner avec le plan sélectionné (orange).",
     offre: "gratuite",
     sourceReference: `${R_MESURE} § 1.6`,
     statutReleve: "observe",
@@ -2151,7 +2153,7 @@ export const OUTILS: readonly Outil[] = [
         null,
         null,
         null,
-        { condition: "balise choisie dans le panneau Tags" },
+        { condition: "balise choisie dans le panneau Balises" },
       ),
     ],
     modificateurs: [
@@ -2276,7 +2278,7 @@ export const OUTILS: readonly Outil[] = [
     ],
     modificateurs: [],
     inferences: [],
-    apresFin: "L'œil est placé au-dessus du point cliqué et Look Around s'active automatiquement.",
+    apresFin: "L'œil est placé au-dessus du point cliqué et Regarder autour s'active automatiquement.",
     offre: "gratuite",
     sourceReference: `${R_MESURE} § 2`,
     statutReleve: "observe",

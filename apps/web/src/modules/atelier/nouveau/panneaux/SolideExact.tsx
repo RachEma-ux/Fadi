@@ -10,9 +10,10 @@ import { etatUi, type EtatUi } from "../etat-ui";
 import { apercuExact, chargerNoyauExact, etatNoyauExact, surNoyauExact } from "../exact/moteur-exact";
 import { construireOperation, OPERATIONS_EXACTES, type TypeOperationExacte } from "../exact/operations";
 import { api } from "../../../../lib/api";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
+import { texteLisible } from "../../../../lib/noms-lisibles";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 
 export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: ModeleAtelier; ui: EtatUi; readOnly: boolean; onCommandes?: (commandes: Commande[], label: string) => void }) {
   const [noyau, setNoyau] = useState(etatNoyauExact());
@@ -20,7 +21,7 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   useEffect(() => surNoyauExact(setNoyau), []);
-  useEffect(() => { void chargerNoyauExact().catch((e: unknown) => setErreur(e instanceof Error ? e.message : String(e))); }, []);
+  useEffect(() => { void chargerNoyauExact().catch((e: unknown) => setErreur(texteLisible(e instanceof Error ? e.message : String(e)))); }, []);
   const type = (ui.parametresOutil["operationExacte"] as TypeOperationExacte | undefined) ?? "revolution";
   const r = construireOperation(etat, type, ui.selection, ui.parametresOutil);
   const cle = r.ok ? JSON.stringify(r.operation.entrees) : "";
@@ -35,7 +36,7 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
       const s = await apercuExact(r.operation.entrees);
       setApercu({ cle, solide: s });
     } catch (e) {
-      setErreur(e instanceof Error ? e.message : String(e));
+      setErreur(texteLisible(e instanceof Error ? e.message : String(e)));
     } finally { setEnCours(false); }
   };
   // Créer : l'aperçu est calculé s'il ne l'est pas déjà (le réducteur local exige une géométrie complète), puis la
@@ -47,7 +48,7 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
     let s = apercuValide;
     if (!s) {
       setEnCours(true); setErreur(null);
-      try { s = await apercuExact(entrees); setApercu({ cle, solide: s }); } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); setEnCours(false); return; }
+      try { s = await apercuExact(entrees); setApercu({ cle, solide: s }); } catch (e) { setErreur(texteLisible(e instanceof Error ? e.message : String(e))); setEnCours(false); return; }
       setEnCours(false);
     }
     onCommandes([{ type: "solideExact.creer", params: { niveauId, nom: libelle, brep: s.brep, maillage: s.maillage, volume: s.volume, aire: s.aire, faces: s.faces, moteur: s.moteur, versionMoteur: s.versionMoteur, empreinteBrep: s.empreinte, operation: { type: entrees.type, sources, libelle, entrees } } }], libelle);
@@ -113,7 +114,7 @@ export function FicheSolideExact({ o, projectId }: { o: Occurrence<"solide-exact
       const a = document.createElement("a");
       a.href = url; a.download = nom; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setErreur(texteLisible(e instanceof Error ? e.message : String(e))); }
   };
   return (
     <div className="fiche-solide-exact" data-fiche-solide-exact>

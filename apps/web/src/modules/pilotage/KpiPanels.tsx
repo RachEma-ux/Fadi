@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { PhasePilotageKpi, PilotageKpiSnapshot, StepPilotageKpi } from "./kpi-model";
+import { accord } from "@parcours/atelier-model";
 
 const show = (n: number | null, total?: number) => n === null ? "Non évalué" : total === undefined ? String(n) : String(n) + " / " + String(total);
 
@@ -29,7 +30,7 @@ export function PilotageKpiOverview({ snapshot, projectId }: { snapshot: Pilotag
       <div><strong>{show(owners, owners === null ? undefined : 21)}</strong><span>Responsables renseignés</span></div>
       <div><strong>{show(overdue)}</strong><span>Échéances dépassées sur {show(deadlines)} dates connues, étapes non terminées</span></div>
     </div>
-    <p className="cockpit-kpi-review">{toReview === null ? "Étapes à réexaminer : non évaluées." : toReview + " étape(s) à réexaminer d'après Parcours."}</p>
+    <p className="cockpit-kpi-review">{toReview === null ? "Étapes à réexaminer : non évaluées." : accord(toReview, "étape à réexaminer d'après Parcours.", "étapes à réexaminer d'après Parcours.")}</p>
     <details className="cockpit-kpi-trace">
       <summary>Contrôles techniques et traçabilité des sources</summary>
       <div className="cockpit-kpi-trace-body">

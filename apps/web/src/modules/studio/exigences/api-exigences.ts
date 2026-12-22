@@ -3,6 +3,7 @@
  * origine, cookie de session ; une réponse refusée lève `ErreurExigences` avec le message du serveur.
  */
 import type { ConclusionControleNormative, ExigenceStudio, JeuExigences, ResultatControle } from "@parcours/atelier-model";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 export interface JeuLu extends JeuExigences { auteurEmail: string | null }
 export interface LectureExigences {
@@ -21,7 +22,7 @@ export interface ControleLu {
 }
 
 export class ErreurExigences extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: number, readonly code: string, message: string) { super(texteLisible(message)); }
 }
 
 async function appel<T>(chemin: string, init?: RequestInit): Promise<T> {

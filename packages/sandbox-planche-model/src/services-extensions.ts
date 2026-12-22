@@ -34,6 +34,7 @@ import { lireTerrainFiniPinceau, releverTerrainFiniPinceau } from "./terrain-fin
 import type { AdaptateurBooleens, PointPlan, PolygonePlan } from "./outils/machine.js";
 import { listerSchemasExtension, poserSchemaExtension, preparerSchemaExtension, type MotifRefusSchema, type PreparationSchemaExtension } from "./schemas-extensions.js";
 import { versionAlgorithmeSchema } from "./schema-parametrique.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 /** Ce que la Planche prête à une extension. Les lectures rendent l'état courant à chaque appel. */
 export interface AccesPlanche {
@@ -1027,7 +1028,7 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
       const enfants = Object.values(c.occurrences).filter((o) => !o.masquee);
       if (enfants.length === 0) return void ecartes.push({ id, chemin, motif });
       const faces = Object.values(c.faces).filter((f) => !f.masquee).length;
-      if (faces > 0) ecartes.push({ id, chemin, motif: `${faces} face(s) hors de tout solide` });
+      if (faces > 0) ecartes.push({ id, chemin, motif: accord(faces, "face hors de tout solide", "faces hors de tout solide") });
       for (const o of enfants) visiter(o.id, M ? composer(M, o.transformation) : o.transformation, [...chemin, o.id], o.balise ?? balise, profondeur + 1);
     };
     let facesLibres = 0;

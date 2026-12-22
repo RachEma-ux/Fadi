@@ -4,8 +4,9 @@
  * gestes explicites de la personne appellent ces routes (ouverture d'une boîte, bouton) : aucun appel n'est lié au
  * mouvement du pointeur (F.3-03). Pur : ni React ni DOM.
  */
+import { texteLisible } from "../../../lib/noms-lisibles";
 export class ErreurLotF extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly corps: Record<string, unknown>) { super(message); }
+  constructor(readonly status: number, readonly code: string, message: string, readonly corps: Record<string, unknown>) { super(texteLisible(message)); }
 }
 async function appel<T>(chemin: string, init?: RequestInit): Promise<T> {
   const res = await fetch(chemin, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers } });

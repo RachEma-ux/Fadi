@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { capacitesRendu, instantChampValide, NIVEAUX_SCIENTIFIQUES, qualifierLecture, type ContexteChamp } from "@parcours/geodata-model";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { MESSAGES_CHAMP as M } from "./messages-champ";
 import { SectionPliee } from "./SectionPliee";
 import "./champ-environnement.css";
@@ -46,7 +46,10 @@ const renseigne = (v: unknown): v is string => texte(v) && v.trim().length > 0;
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const nombre = (v: string) => v.trim().length > 0 ? Number(v) : NaN;
 const chemin = (reference: Reference) => CHAMPS + "/" + encodeURIComponent(reference.id);
+/** Valeur affichée sous translate="no" : la traduction n'y passe pas. */
 const formater = (v: number) => v.toLocaleString(LOCALE, { maximumSignificantDigits: 21 });
+/** Valeur prise dans un résumé, que la traduction relit. */
+const formaterTexte = (v: number) => v.toLocaleString(NOMBRES, { maximumSignificantDigits: 21 });
 
 function erreurLecture(e: unknown, apresContexte = false): MotifLecture {
   if (!(e instanceof ApiError)) return M.erreur;
@@ -269,12 +272,13 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
     : pointSaisi && !qualite.territoire ? M.horsCouverture
     : horsPeriode ? M.horsPeriode : resolutionInsuffisante ? M.pasInsuffisant : null;
 
-  const valeurLue = resultat?.etat === "lu" && resultat.valeur !== null
-    ? formater(typeof resultat.valeur === "number" ? resultat.valeur : resultat.valeur.vitesse) + " " + champ.unite : null;
-  const resumePoint = motif ?? (pointSaisi && instant ? "X " + formater(x) + " · Y " + formater(y) + " · " + instant : M.nonRenseigne);
+  const valeurEn = (ecrire: (v: number) => string) => resultat?.etat === "lu" && resultat.valeur !== null
+    ? ecrire(typeof resultat.valeur === "number" ? resultat.valeur : resultat.valeur.vitesse) + " " + champ.unite : null;
+  const valeurLue = valeurEn(formater);
+  const resumePoint = motif ?? (pointSaisi && instant ? "X " + formaterTexte(x) + " · Y " + formaterTexte(y) + " · " + instant : M.nonRenseigne);
   const resumeEchantillon = attente ? M.lecturePoint
     : resultat?.etat === "refus" ? M.nonEvalue + " · " + resultat.motif
-    : resultat?.etat === "lu" ? valeurLue ?? M.noData
+    : resultat?.etat === "lu" ? valeurEn(formaterTexte) ?? M.noData
     : motif === null ? M.nonEvalue
     : motif === M.grilleIndeterminee ? motif : M.nonEvalue + " · " + motif;
 

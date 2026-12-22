@@ -123,7 +123,7 @@ await page.waitForFunction(() => document.querySelector("[data-planche-import-if
 const lu = (await imp.locator("[data-planche-import-ifc-lu]").textContent()) ?? "";
 check("fichier lu : nom, schéma IFC4, 2 objets", lu.includes("recu.ifc") && lu.includes("IFC4") && lu.includes("2 objet"), lu);
 const texteImport = (await imp.textContent()) ?? "";
-check("2 étages (Rez ±0,00, Etage 1 +3,00), trame A et 1, géoréférencement EPSG:2056 lu", texteImport.includes("2 étage(s)") && texteImport.includes("Rez ±0,00") && texteImport.includes("Etage 1 +3,00") && texteImport.includes("2 axe(s) (A, 1)") && texteImport.includes("EPSG:2056"), texteImport.slice(0, 300));
+check("2 étages (Rez ±0,00, Etage 1 +3,00), trame A et 1, géoréférencement EPSG:2056 lu", texteImport.includes("2 étages") && texteImport.includes("Rez ±0,00") && texteImport.includes("Etage 1 +3,00") && texteImport.includes("2 axes (A, 1)") && texteImport.includes("EPSG:2056"), texteImport.slice(0, 300));
 check("géométrie non lue comptée (IfcColumn)", ((await imp.locator("[data-planche-import-ifc-non-lus]").textContent()) ?? "").includes("IfcColumn"));
 check("classes lues : IfcSlab, IfcWall", ((await imp.locator("[data-planche-import-ifc-classes]").textContent()) ?? "").includes("IfcSlab") && ((await imp.locator("[data-planche-import-ifc-classes]").textContent()) ?? "").includes("IfcWall"));
 await imp.locator("[data-planche-import-ifc-choix='georef']").check();
@@ -161,7 +161,7 @@ const exp = page.locator("[data-planche-ifc]");
 await exp.waitFor();
 check("Ctrl+Maj+Espace puis U ouvre « IFC structuré », IFC4 par défaut", (await page.evaluate(() => window.fadiPlanche.panneau())) === "ifc-structure" && (await exp.getAttribute("data-planche-ifc")) === "IFC4");
 const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
-check("classes écrites : 2 niveaux, IfcSlab, IfcWall, classe importée", classes.includes("2 niveau(x)") && classes.includes("IfcSlab") && classes.includes("IfcWall") && classes.includes("2 objet(s) réexporté(s)"), classes);
+check("classes écrites : 2 niveaux, IfcSlab, IfcWall, classe importée", classes.includes("2 niveaux") && classes.includes("IfcSlab") && classes.includes("IfcWall") && classes.includes("2 objets réexportés"), classes);
 const georefTexte = ((await exp.locator("[data-planche-ifc-georef-texte]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
 check("géoréférencement : EPSG:2056 · E 2 600 120,000 · H 432,15 m avec son système vertical", georefTexte.includes("E 2 600 120,000") && georefTexte.includes("H 432,15 m (LN02") && (await exp.locator("[data-planche-ifc-georef]").isChecked()), georefTexte);
 await deuxTemps("Shift+K");
@@ -178,7 +178,7 @@ check("classes et GlobalId réexportés à l'identique", texte.includes("IFCWALL
 check("géoréférencé : IfcMapConversion (E, N, H) et IfcProjectedCRS", /IFCMAPCONVERSION\(#\d+,#\d+,2600120\.,1199870\.,432\.15,/.test(texte) && texte.includes("IFCPROJECTEDCRS('EPSG:2056'"));
 check("système vertical écrit, statuts marqués non précisés, jamais déclarés", /IFCPROJECTEDCRS\('EPSG:2056',[^;]*'LN02'/.test(texte) && texte.includes("Fadi_Georeferencement") && /'StatutAltitude',\$,IFCLABEL\('non pr/.test(texte));
 check("deux IfcBuildingStorey (0 et 3 m)", (texte.match(/IFCBUILDINGSTOREY\(/g) ?? []).length === 2);
-check("relu à l'identique avant le téléchargement", ((await exp.locator("[data-planche-ifc-note]").textContent()) ?? "").includes("Relu à l'identique : 2 étage(s), 2 objet(s)"), (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "");
+check("relu à l'identique avant le téléchargement", ((await exp.locator("[data-planche-ifc-note]").textContent()) ?? "").includes("Relu à l'identique : 2 étages, 2 objets"), (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "");
 await exp.locator("[data-planche-ifc-format='ifczip']").check();
 await exp.locator("[data-planche-ifc-schema='IFC2X3']").check();
 await exp.locator("[data-planche-commande='exporter-ifc']").click();

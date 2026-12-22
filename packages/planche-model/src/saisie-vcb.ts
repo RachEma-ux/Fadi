@@ -50,6 +50,7 @@
  * Les formes acceptées dépendent de ce que l'outil attend (`AttenduSaisie`, tableau `FORMES_PAR_ATTENDU`).
  */
 import { v3, type Vec3 } from "./vecteur.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 /** Unités de longueur reconnues. `in` = pouce, `ft` = pied. */
 export type UniteLongueur = "mm" | "cm" | "m" | "km" | "in" | "ft";
@@ -322,7 +323,7 @@ function formePoint(t: string, loc: Locale): ResultatSaisie | null {
   }
   const parts = decouperListe(m[2] ?? "", loc);
   if (parts.length !== 3) {
-    return erreur(`Un point demande exactement 3 coordonnées (x, y, z) ; ${parts.length} reçue(s).`);
+    return erreur(`Un point demande exactement 3 coordonnées (x, y, z) ; ${accord(parts.length, "reçue")}.`);
   }
   const vals: number[] = [];
   for (const p of parts) {

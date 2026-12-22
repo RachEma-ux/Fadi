@@ -131,7 +131,7 @@ check("dans Symbole : Feuille", !!symbole && occ(m, symbole.definition).map((o) 
 const lettres = sous.find((o) => nom(m, o) === "Lettres");
 check("Lettres : 4 faces (contours fermés), prêtes pour Pousser/Tirer", !!lettres && Object.keys(m.definitions[lettres.definition].contenu.faces).length === 4);
 const texte = (await message()) ?? "";
-check("message : fichier posé, 3 groupes, 3 couleurs de remplissage ignorées", texte.includes("logo-agence") && texte.includes("3 groupe(s)") && texte.includes("3 couleur(s) de remplissage ignorée(s)"), texte);
+check("message : fichier posé, 3 groupes, 3 couleurs de remplissage ignorées", texte.includes("logo-agence") && texte.includes("3 groupes") && texte.includes("3 couleurs de remplissage ignorées"), texte);
 await page.screenshot({ path: `${OUT}/3-pose.png` });
 await vue.focus();
 await page.keyboard.press("Control+z");

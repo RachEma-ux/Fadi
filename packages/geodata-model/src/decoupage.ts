@@ -79,7 +79,7 @@ export function lireCsv(texte: string): Record<string, string>[] {
 
 const exiger = (l: Record<string, string>, cles: readonly string[], quoi: string) => {
   const manque = cles.filter((k) => !(k in l));
-  if (manque.length) throw new Error(`${quoi} : colonne(s) manquante(s) ${manque.join(", ")}`);
+  if (manque.length) throw new Error(`${quoi} : ${manque.length < 2 ? "colonne manquante" : "colonnes manquantes"} ${manque.join(", ")}`);
 };
 
 export function lireNiveaux(texte: string): NiveauAdministratif[] {

@@ -5,7 +5,7 @@
  * (R10). Clavier : Échap, Entrée, Suppr, Ctrl/⌘ Z / Maj Z / Y, Ctrl/⌘ K, raccourcis d'outil, saisie de précision.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CLASSES, commandesColler, copierSelection, ensemblesPartages, lirePressePapiers, ErreurCommande, exporterBibliotheque, niveauxOrdonnes, type Commande, type ModeleAtelier, type OccurrenceQuelconque, LIBELLES_ONTOLOGIE, ontologiesActives } from "@parcours/atelier-model";
+import { CLASSES, commandesColler, copierSelection, ensemblesPartages, lirePressePapiers, ErreurCommande, exporterBibliotheque, niveauxOrdonnes, type Commande, type ModeleAtelier, type OccurrenceQuelconque, LIBELLES_ONTOLOGIE, ontologiesActives, accord } from "@parcours/atelier-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
@@ -43,6 +43,7 @@ import { libelleTouche, outilDeTouche, raccourciDe } from "./raccourcis";
 import { cadrerNiveau, Plan2D } from "./plan2d/Plan2D";
 import "./atelier-nouveau.css";
 import { ChoixLangue } from "../../../components/ChoixLangue";
+import { texteLisible } from "../../../lib/noms-lisibles";
 
 // three.js n'est chargé qu'à la première ouverture de la vue 3D.
 const Vue3D = lazy(() => import("./vue3d/Vue3D").then((m) => ({ default: m.Vue3D })));
@@ -207,7 +208,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             etatUi.set({ aide: "" });
             navigate(`/projets/${copie.id}${location.search}`, { state: { notice: "Copie de travail créée automatiquement · exemple original conservé." } });
           } catch (err) {
-            setErreur(err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err));
+            setErreur(err instanceof ErreurCommande ? texteLisible(`${label} refusé : ${err.message}`) : err instanceof Error ? err.message : String(err));
           } finally {
             copieEnCours.current = null;
           }
@@ -218,9 +219,9 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
         const { effets } = await client.executer(commandes, label);
         const crees = effets.crees.filter((id) => client.getSnapshot().etat.objets[id]);
         if (selectionnerCrees && crees.length) etatUi.selectionner(crees);
-        if (effets.referencesAReparer.length) etatUi.set({ aide: `${effets.referencesAReparer.length} référence(s) à réparer : voir le panneau des modifications.` });
+        if (effets.referencesAReparer.length) etatUi.set({ aide: `${accord(effets.referencesAReparer.length, "référence à réparer", "références à réparer")} : voir le panneau des modifications.` });
       } catch (err) {
-        const message = err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err);
+        const message = err instanceof ErreurCommande ? texteLisible(`${label} refusé : ${err.message}`) : err instanceof Error ? err.message : String(err);
         setErreur(message);
       }
     },
@@ -379,7 +380,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
         }
         presseLocal.current = texte;
         void navigator.clipboard?.writeText(texte).catch(() => {});
-        etatUi.set({ aide: `${pp.objets.length} objet(s) copié(s)${pp.remarques.length ? ` (${pp.remarques.join(" ")})` : ""} — Ctrl+V pour coller sur le niveau actif, ici ou dans un autre projet.` });
+        etatUi.set({ aide: `${accord(pp.objets.length, "objet copié", "objets copiés")}${pp.remarques.length ? ` (${pp.remarques.join(" ")})` : ""} — Ctrl+V pour coller sur le niveau actif, ici ou dans un autre projet.` });
         return;
       }
       if (mod && e.key.toLowerCase() === "v") {
@@ -399,8 +400,8 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
         // Même projet et même niveau : collé décalé de 1 m pour ne pas recouvrir l'original.
         const surPlace = pp.projetId === projectId && pp.objets.some((o) => o.niveauId === u.niveauId);
         const r = commandesColler(client.getSnapshot().etat, pp, u.niveauId, surPlace ? { dx: 1, dy: -1 } : undefined);
-        void executer(r.commandes, `Coller ${r.ids.length} objet(s)`).then(() => {
-          etatUi.set({ aide: `${r.ids.length} objet(s) collé(s)${surPlace ? " (décalés de 1 m)" : ""}.${r.remarques.length ? ` ${r.remarques.join(" ")}` : ""}` });
+        void executer(r.commandes, `Coller ${accord(r.ids.length, "objet")}`).then(() => {
+          etatUi.set({ aide: `${accord(r.ids.length, "objet collé", "objets collés")}${surPlace ? (r.ids.length < 2 ? " (décalé de 1 m)" : " (décalés de 1 m)") : ""}.${r.remarques.length ? ` ${r.remarques.join(" ")}` : ""}` });
         });
         return;
       }
@@ -666,7 +667,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
                   a.click();
                   a.remove();
                   setTimeout(() => URL.revokeObjectURL(url), 2000);
-                  etatUi.set({ aide: `${f.definitions.length} définition(s) exportée(s) en fichier de bibliothèque.` });
+                  etatUi.set({ aide: `${accord(f.definitions.length, "définition exportée", "définitions exportées")} en fichier de bibliothèque.` });
                 }}
               >
                 Bibliothèque de définitions · fichier
@@ -727,13 +728,13 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
           {readOnlyProjet
             ? READ_ONLY_MESSAGE
             : !online
-              ? `Hors-ligne · ${enAttente} modification(s) enregistrée(s) localement`
+              ? `Hors-ligne · ${accord(enAttente, "modification enregistrée localement", "modifications enregistrées localement")}`
               : !reachable
                 ? `Serveur injoignable : les modifications sont enregistrées localement (${enAttente})`
                 : lotsEnDifficulte
-                  ? `${lotsEnDifficulte} lot(s) à traiter`
+                  ? accord(lotsEnDifficulte, "lot à traiter", "lots à traiter")
                   : enAttente
-                    ? `${enAttente} modification(s) en attente`
+                    ? accord(enAttente, "modification en attente", "modifications en attente")
                     : inst.horsLigne
                       ? "Modèle ouvert depuis le cache local de cet appareil"
                       : `Enregistré · r${inst.revisionServeur}`}

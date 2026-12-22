@@ -61,7 +61,7 @@ export function BarreGardeCorps({ saisie, onSaisie, agences, valide, lecture, ec
         <select value={saisie.agence ?? ""} disabled={lecture || agences.length === 0} onKeyDown={arreter} onChange={(e) => choisirAgence(e.target.value)} data-planche-garde-corps-agence>
           <option value="">{t("planche.garde-corps.agence.aucun")}</option>
           {agences.map((a) => (
-            <option key={a.definition} value={a.definition}>
+            <option key={a.definition} value={a.definition} translate="no">
               {a.nom}
             </option>
           ))}

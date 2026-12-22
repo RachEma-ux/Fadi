@@ -14,7 +14,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { STUDIO_PHASES_WORKFLOW, type StudioPhaseWorkflow } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { ariaRaccourci, COMMANDES_EDITEUR, libelleRaccourci, type CommandeEditeur, type IdCommandeEditeur } from "../planche2d/raccourcis";
 import { LIBELLES_RAISON, type RaisonIndisponible } from "../variante/droits";
 import { ACTIONS_ESPACE, definitionDomaine, type DomaineStudio } from "../domaines/domaines";
@@ -136,7 +136,7 @@ export function PastilleWorkflow({ phase, declarer, adresses, surDomaine }: {
 /** Coordonnées affichées (mètres, repère local), ou un tiret sans pointeur sur le canevas. */
 export const texteCoordonnees = (p: { x: number; y: number } | null | undefined): string => {
   if (!p) return "X — · Y —";
-  const n = (v: number) => v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const n = (v: number) => v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `X ${n(p.x)} · Y ${n(p.y)}`;
 };
 
@@ -170,10 +170,10 @@ export function BarreEtat(p: PropsBarreEtat) {
     <span data-studio-revision-affichee={p.revision} title={p.revision}>Révision <span translate="no">{p.revision.slice(-8)}</span></span>
     <span data-studio-planche-active>{p.planche}</span>
     <span className="studio-masque" data-studio-sous-titre>{p.sousTitre}</span>
-    <span data-studio-annuler-portee data-studio-en-attente-nombre={p.enAttente} title="Annuler et Rétablir ne portent que sur les modifications non enregistrées ; une révision enregistrée ne s’annule pas ici.">{`${p.enAttente} commande(s) en attente`}</span>
+    <span data-studio-annuler-portee data-studio-en-attente-nombre={p.enAttente} title="Annuler et Rétablir ne portent que sur les modifications non enregistrées ; une révision enregistrée ne s’annule pas ici.">{p.enAttente > 1 ? `${p.enAttente} commandes en attente` : `${p.enAttente} commande en attente`}</span>
     {(p.horsHistorique ?? 0) > 0 && <span role="status" data-studio-historique-borne={p.horsHistorique}
       title="L’historique local garde un nombre borné d’états : les modifications plus anciennes restent en attente et seront enregistrées, mais ne peuvent plus être annulées ici.">
-      {`Historique local borné : ${p.horsHistorique} modification(s) plus ancienne(s) ne s’annulent plus (toujours à enregistrer)`}</span>}
+      {`Historique local borné : ${(p.horsHistorique ?? 0) < 2 ? `${p.horsHistorique} modification plus ancienne ne s’annule plus` : `${p.horsHistorique} modifications plus anciennes ne s’annulent plus`} (toujours à enregistrer)`}</span>}
     {p.lectureSeule && <span role="status" data-studio-lecture-seule>Lecture seule</span>}
     <span role="status" data-studio-etat>{p.etat}</span>
     {p.connexion}

@@ -6,12 +6,12 @@
  * affichée sans être confrontée à une règle.
  */
 import { useState } from "react";
-import { altitudeTerrain, facesSubdivisees, longueurRampe, nombreProfilsMurRideau, penteRampe, trianglesTerrain, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { altitudeTerrain, facesSubdivisees, longueurRampe, nombreProfilsMurRideau, penteRampe, trianglesTerrain, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { contourEsquisse } from "../actions";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 type Props = { etat: ModeleAtelier; ui: EtatUi; readOnly: boolean; onCommandes?: OnCommandes };
@@ -319,7 +319,7 @@ export function FicheSurfaceLibre({ o, readOnly, onCommandes }: { o: Occurrence<
     <div className="fiche-mecanique" data-fiche-surface-libre>
       <dl className="inspecteur-champs">
         <div className="champ"><dt>Maillage de contrôle</dt><dd data-surface-controle>{o.params.sommets.length} sommets · {o.params.faces.length} faces</dd></div>
-        <div className="champ"><dt>Subdivision</dt><dd data-surface-subdivision>{o.params.niveaux} niveau(x) → {facesSubdivisees(o.params)} faces</dd></div>
+        <div className="champ"><dt>Subdivision</dt><dd data-surface-subdivision>{accord(o.params.niveaux, "niveau", "niveaux")} → {facesSubdivisees(o.params)} faces</dd></div>
         <div className="champ"><dt>Origine</dt><dd>{o.params.origine ? `${o.params.origine.classe} ${o.params.origine.id} (conversion explicite)` : "dessinée"} · {o.params.ferme ? "fermée" : "ouverte"}</dd></div>
       </dl>
       <div className="champ"><label htmlFor={`sl-niv-${o.id}`}>Niveaux de subdivision</label>

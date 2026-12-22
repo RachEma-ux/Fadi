@@ -15,6 +15,7 @@ import { changerRepere, empriseMaillage, poseVersRigide, positionsPosees3, rigid
 import { positionsPosees } from "../../solide-exact.js";
 import { resoudre, type ContrainteSolveur, type PieceSolveur } from "./solveur.js";
 import { controlerRegle, estNomParametre, evaluerFamille, type ParamsFamille, type ParamsRegle } from "./familles.js";
+import { accord } from "../../accord.js";
 
 type Brut = Record<string, unknown>;
 const brutsDe = (p: Brut): Brut => ((p["params"] as Brut | undefined) ?? p);
@@ -40,7 +41,7 @@ export const reducteursOntologie: Record<string, Reducteur> = {
     const nom = lireOntologie(p);
     if (!(etat.ontologies ?? []).includes(nom)) return { etat, effets: effetsVides() };
     const restants = (Object.values(etat.objets) as OccurrenceQuelconque[]).filter((o) => CLASSES[o.classe].ontologie === nom);
-    if (restants.length) throw new ErreurCommande("precondition", "nom", `« ${LIBELLES_ONTOLOGIE[nom]} » : ${restants.length} objet(s) de cette ontologie dans le projet, les supprimer d'abord`);
+    if (restants.length) throw new ErreurCommande("precondition", "nom", `« ${LIBELLES_ONTOLOGIE[nom]} » : ${restants.length < 2 ? `${accord(restants.length, "objet")} de cette ontologie dans le projet, le supprimer d'abord` : `${accord(restants.length, "objet")} de cette ontologie dans le projet, les supprimer d'abord`}`);
     const suivant = { ...etat, ontologies: (etat.ontologies ?? []).filter((x) => x !== nom) };
     if (!suivant.ontologies.length) delete (suivant as { ontologies?: Ontologie[] }).ontologies;
     return { etat: suivant, effets: effetsVides() };
@@ -125,7 +126,7 @@ export function resoudreAssemblage(etat: ModeleAtelier, assemblageId: string): R
   for (const l of liaisons) if (l.params.etat !== r.diagnostic) { objets[l.id] = { ...l, params: { ...l.params, etat: r.diagnostic } }; effets.modifies.push(l.id); }
   if (asm.params.diagnostic !== r.diagnostic) { objets[assemblageId] = { ...asm, params: { ...asm.params, diagnostic: r.diagnostic } }; effets.modifies.push(assemblageId); }
   if (asm.niveauId) effets.niveauxTouches.push(asm.niveauId);
-  if (r.diagnostic === "sur-contraint incompatible" || r.diagnostic === "non convergé") throw new ErreurCommande("precondition", "liaisons", `assemblage ${asm.params.nom} : ${r.diagnostic} (${r.equations} équation(s), rang ${r.rang}, ${r.inconnues} inconnue(s)) — la liaison n'est pas écrite`);
+  if (r.diagnostic === "sur-contraint incompatible" || r.diagnostic === "non convergé") throw new ErreurCommande("precondition", "liaisons", `assemblage ${asm.params.nom} : ${r.diagnostic} (${accord(r.equations, "équation")}, rang ${r.rang}, ${accord(r.inconnues, "inconnue")}) — la liaison n'est pas écrite`);
   return { etat: { ...etat, objets }, effets };
 }
 
@@ -191,7 +192,7 @@ export const reducteursMecanique: Record<string, Reducteur> = {
   "assemblage.supprimer": (etat, p, ctx) => {
     const id = lire.objet(etat, p, "id");
     const pieces = piecesDe(etat, id);
-    if (pieces.length && !lire.booleen(p, "avecPieces", false)) throw new ErreurCommande("precondition", "id", `l'assemblage ${id} contient ${pieces.length} pièce(s) : indiquer avecPieces = true pour les supprimer avec lui`);
+    if (pieces.length && !lire.booleen(p, "avecPieces", false)) throw new ErreurCommande("precondition", "id", `l'assemblage ${id} contient ${accord(pieces.length, "pièce")} : ${pieces.length < 2 ? "supprimez-la" : "supprimez-les"} d'abord, ou avec lui`);
     const liaisons = liaisonsDe(etat, id).map((l) => l.id);
     return supprimerOccurrence(etat, { id }, ctx, "assemblage") && supprimerIds(etat, [id, ...pieces.map((x) => x.id), ...liaisons], ctx);
   },
@@ -310,7 +311,7 @@ export const reducteursMecanique: Record<string, Reducteur> = {
     if (classe !== null) {
       if (familleId) throw new ErreurCommande("invalide", "classe", "une règle porte sur une famille ou sur une classe, pas les deux");
       if (!estClasse(classe)) throw new ErreurCommande("invalide", "classe", `classe inconnue : ${classe}`);
-      if (!ontologiesActives(etat).includes(CLASSES[classe].ontologie)) throw new ErreurCommande("precondition", "classe", `${CLASSES[classe].libelle} : ontologie « ${LIBELLES_ONTOLOGIE[CLASSES[classe].ontologie]} » non activée dans ce projet (ontologie.activer)`);
+      if (!ontologiesActives(etat).includes(CLASSES[classe].ontologie)) throw new ErreurCommande("precondition", "classe", `${CLASSES[classe].libelle} : ontologie « ${LIBELLES_ONTOLOGIE[CLASSES[classe].ontologie]} » non activée dans ce projet : activez-la d'abord`);
     }
     const params: ParamsRegle = { expression, message, familleId, classe };
     const def: Definition = { id, classe: "regle", nom, params: params as unknown as Record<string, unknown>, version: (existante?.version ?? 0) + 1 };

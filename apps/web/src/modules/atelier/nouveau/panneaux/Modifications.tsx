@@ -6,12 +6,13 @@
  */
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme } from "@parcours/atelier-model";
+import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
 import { api, type ProjectComment } from "../../../../lib/api";
 import { useProjectAccess } from "../../../../lib/access";
 import { declenche, propsRaccourci } from "../../../collaboration/commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "../../../collaboration/IconeCollaboration";
 import type { InstantaneClient } from "../../bus/atelier-client";
+import { phraseAction, phraseJournal } from "../../bus/phrase-action";
 import { LOCALE } from "../../../../lib/i18n";
 import { viderSiInchange } from "../../../../lib/saisie-gardee";
 
@@ -68,7 +69,7 @@ export function Modifications({ projectId, instantane, readOnly, onDecider, onAl
         <ul className="mod-lots" aria-label="Lots en attente">
           {lots.map((l) => (
             <li key={l.enveloppe.requestId} className={`lot lot-${l.etat}`}>
-              <span className="lot-label">{l.enveloppe.label}</span>
+              <span className="lot-label">{phraseAction(l.enveloppe.label, l.enveloppe.commands)}</span>
               <span className="lot-etat">{ETATS_LOT[l.etat] ?? l.etat}</span>
               {(l.etat === "conflit" || l.etat === "refuse") && (
                 <>
@@ -92,7 +93,7 @@ export function Modifications({ projectId, instantane, readOnly, onDecider, onAl
         <ol>
           {journal.map((j) => (
             <li key={j.id}>
-              <span className={`journal-kind journal-${j.kind}`}>{j.kind === "annulation" ? "Annulé" : j.kind === "retablissement" ? "Rétabli" : "Fait"}</span> {j.label} <span className="nav-detail">r{j.resultRevision}</span>
+              <span className={`journal-kind journal-${j.kind}`}>{j.kind === "annulation" ? "Annulé" : j.kind === "retablissement" ? "Rétabli" : "Fait"}</span> {phraseJournal(j, instantane.journal)} <span className="nav-detail">r{j.resultRevision}</span>
               {onConsulterRevision && j.resultRevision < instantane.revisionServeur && (
                 <button type="button" className="lien journal-consulter" data-consulter-revision={j.resultRevision} onClick={() => onConsulterRevision(j.resultRevision)}>
                   Consulter
@@ -158,7 +159,7 @@ export function Modifications({ projectId, instantane, readOnly, onDecider, onAl
         <div className="mod-bilan">
           <h4>Revue et documents</h4>
           <ul>
-            <li>Réserves Harmonie : {bilan.data.bilan.reserves}{bilan.data.bilan.reservesPrioritaires ? ` dont ${bilan.data.bilan.reservesPrioritaires} prioritaire(s)` : ""}</li>
+            <li>Réserves Harmonie : {bilan.data.bilan.reserves}{bilan.data.bilan.reservesPrioritaires ? ` dont ${accord(bilan.data.bilan.reservesPrioritaires, "prioritaire")}` : ""}</li>
             <li>Écarts d'audit : {bilan.data.bilan.ecartsAudit}</li>
             {bilan.data.bilan.reviewStale && <li className="mod-alerte">La revue de conception est à relancer : le modèle a changé depuis.</li>}
             {bilan.data.documentsPerimes.map((d) => <li key={d.kind} className="mod-alerte">Document à régénérer : {d.label}</li>)}

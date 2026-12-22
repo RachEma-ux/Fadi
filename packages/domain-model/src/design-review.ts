@@ -20,6 +20,7 @@ import { analyseFloors, analyseRooms, fnv1a, polygonCenter, pointInPolygon, sema
 import { HarmonieError } from "./harmonie.js";
 import type { ParcoursFieldValue } from "./parcours.js";
 import { programmeCaseSums, type ProgrammeSums } from "./programme.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const DESIGN_REVIEW_VERSION = "6.2.0";
 
@@ -399,7 +400,7 @@ export function designAudit(input: DesignReviewInput, r: DesignAnalysis, profile
   row("geometry", "Modèle → surfaces calculées", r.rooms.length > 0 && r.rooms.every((x) => Number.isFinite(x.area) && x.area >= 0), `${r.rooms.length} polygones ; surfaces calculées, trémies séparées`, !r.rooms.length);
   const review = input.harmony.designReviewV62 ?? null;
   row("review", "Modèle → bilan Harmony", !!review && !r.stale, review ? (r.stale ? "Une donnée analysée a changé : revue à actualiser" : "Revue rattachée aux entrées actuelles") : "Revue de conception non établie", true);
-  row("text", "Dossier → champs et synthèses", input.textConflicts === 0, `${input.textConflicts} conflit(s) de texte manuel conservé(s)`);
+  row("text", "Dossier → champs et synthèses", input.textConflicts === 0, accord(input.textConflicts, "conflit de texte manuel conservé", "conflits de texte manuel conservés"));
   row("decision", "Décision unique → transfert", !!input.decision19, `Décision source : ${input.decision19 || "non prise"} ; les modifications appellent une révision`, !input.decision19);
   row("geo", "Géoréférencement → contexte MapTiler", !!r.geo, r.geo ? "Coordonnées calculées disponibles, hypothèse source visible" : "Localisation à fournir", true);
   const observed = input.siteContext?.satelliteObserved === true;
@@ -555,7 +556,7 @@ export function designRoomTableHtml(r: DesignAnalysis, level: string | null = nu
       `${esc(x.levelName)}<br><b>${esc(x.name)}</b><small>${esc(x.objectId)}</small>`,
       `${fmtFr(x.area, 3)} m²<br>${esc(x.sector)}${x.width ? `<br>Largeur rectangle : ${fmtFr(x.width, 3)} m` : ""}${x.capacity ? `<br>${x.capacity} indiqués · ${fmtFr(x.ratio)} m²/place ou poste` : ""}`,
       x.target === null ? "Non lié" : `${fmtFr(x.target, 3)} m²<br>Δ ${fmtFr(x.delta, 3)} m²`,
-      `<b>${esc(x.status)}</b><br>${esc(x.reading)}<small>${x.doors} porte(s), ${x.windows} baie(s) au contact indicatif ; ${x.furniture} mobilier(s) au centroïde inclus. Pas un contrôle de passage libre.</small>`,
+      `<b>${esc(x.status)}</b><br>${esc(x.reading)}<small>${accord(x.doors, "porte")}, ${accord(x.windows, "baie")} au contact indicatif ; ${accord(x.furniture, "mobilier")} au centroïde inclus. Pas un contrôle de passage libre.</small>`,
     ]),
   );
 }

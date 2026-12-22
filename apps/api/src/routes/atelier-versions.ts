@@ -40,8 +40,7 @@ import {
   representationReferenceExterne,
   type Enveloppe,
   type ParamsReferenceExterne,
-  type ModeleAtelier,
-} from "@parcours/atelier-model";
+  type ModeleAtelier, accord } from "@parcours/atelier-model";
 import { db } from "../db/client.js";
 import { atelierCommands, atelierLockEvents, atelierLocks, atelierPublications, atelierVariants, atelierVersions, projects, users, volumes } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -382,7 +381,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/mise-a-jour", async (req, res
       const troncRevision = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, ctx.tronc.id)))[0]!.r;
       const { aRejouer, analyse } = await analyserMiseAJour(ctx.tronc.id, troncRevision, ctx.lien, courant);
       if (!aRejouer.length) return { status: 409, reponse: { erreur: "conflit", motif: "rien-a-reprendre", message: "Le tronc n'a aucune modification à reprendre." } };
-      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "mise-a-jour", message: `${analyse.conflits.length} objet(s) modifié(s) dans la variante et dans le tronc.`, conflits: analyse.conflits } };
+      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "mise-a-jour", message: `${accord(analyse.conflits.length, "objet modifié", "objets modifiés")} dans la variante et dans le tronc.`, conflits: analyse.conflits } };
       let derniere: ResultatValidation | null = null;
       for (const e of aRejouer) {
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, varianteId)))[0]!.r;
@@ -410,7 +409,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/fusion", async (req, res) => 
       if (p.data.baseRevision !== courant) return { status: 409, reponse: { erreur: "conflit", motif: "revision", baseRevision: p.data.baseRevision, revisionCourante: courant, conflits: [] } };
       const { entreesVariante, analyse } = await analyser(ctx.tronc.id, courant, ctx.lien, ctx.variante.modelRevision);
       if (!entreesVariante.length) return { status: 409, reponse: { erreur: "conflit", motif: "rien-a-fusionner", message: ctx.lien.fusionRevision ? "La variante n'a aucune modification depuis la dernière fusion." : "La variante n'a aucune modification depuis la bifurcation." } };
-      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "fusion", message: `${analyse.conflits.length} objet(s) modifié(s) dans le tronc et dans la variante depuis la bifurcation.`, conflits: analyse.conflits } };
+      if (analyse.conflits.length && p.data.strategie === "refuser-conflits") return { status: 409, reponse: { erreur: "conflit", motif: "fusion", message: `${accord(analyse.conflits.length, "objet modifié", "objets modifiés")} dans le tronc et dans la variante depuis la bifurcation.`, conflits: analyse.conflits } };
       let derniere: ResultatValidation | null = null;
       for (const e of entreesVariante) {
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, ctx.tronc.id)))[0]!.r;
@@ -601,7 +600,7 @@ atelierVersionsRouter.post("/verrous/:cle/transferer", async (req, res) => {
   const project = await projectOr404(req, res, "write");
   if (!project) return;
   const p = z.object({ email: z.string().email().max(320) }).safeParse(req.body ?? {});
-  if (!p.success) return void invalide(res, "email du destinataire");
+  if (!p.success) return void invalide(res, "Indiquez l’adresse e-mail du destinataire.");
   const cle = req.params["cle"] as string;
   const row = (await db.select().from(atelierLocks).where(and(eq(atelierLocks.projectId, project.id), eq(atelierLocks.cle, cle))).limit(1))[0];
   if (!row || row.expiresAt.getTime() <= Date.now()) return void res.status(404).json({ erreur: "verrou-inconnu", message: "Aucun verrou en cours sur cette clé." });

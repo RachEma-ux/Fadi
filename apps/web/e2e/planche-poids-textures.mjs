@@ -18,6 +18,7 @@ import { mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-poids-textures";
@@ -75,7 +76,7 @@ const E_BRIQUE = createHash("sha256").update(BRIQUE).digest("hex");
 const E_BETON = createHash("sha256").update(`recette-poids-textures-${Date.now()}`).digest("hex");
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
 const page = await context.newPage();
 page.on("filechooser", () => {}); // règle 11 c : aucun sélecteur natif ne reste ouvert (import du fichier natif)
 page.setDefaultTimeout(30000);
@@ -247,7 +248,7 @@ try {
   const avisPartage = (await consult.locator("[data-planche-textures-avis='partage']").textContent()) ?? "";
   check(
     "lien de consultation : 1 texture manquante relevée, création du lien toujours possible",
-    /1 texture\(s\) manquante\(s\)/.test(avisPartage) && /Béton d'essai/.test(avisPartage) && !(await consult.locator("[data-planche-commande='creer-lien']").isDisabled()),
+    /1 texture manquante/.test(avisPartage) && /Béton d'essai/.test(avisPartage) && !(await consult.locator("[data-planche-commande='creer-lien']").isDisabled()),
     avisPartage,
   );
   await consult.screenshot({ path: `${OUT}/f12-6c-partage.png` });
@@ -260,7 +261,7 @@ try {
   const avisExport = (await natif.locator("[data-planche-textures-avis='export']").textContent()) ?? "";
   check(
     "export .planche : 1 texture sans copie (servie) et 1 manquante relevées, l'export reste possible",
-    /1 texture\(s\) sans copie/.test(avisExport) && /Brique d'essai/.test(avisExport) && /Béton d'essai/.test(avisExport) && !(await natif.locator("[data-planche-natif-exporter]").isDisabled()),
+    /1 texture sans copie/.test(avisExport) && /Brique d'essai/.test(avisExport) && /Béton d'essai/.test(avisExport) && !(await natif.locator("[data-planche-natif-exporter]").isDisabled()),
     avisExport,
   );
   await natif.screenshot({ path: `${OUT}/f12-6c-export.png` });

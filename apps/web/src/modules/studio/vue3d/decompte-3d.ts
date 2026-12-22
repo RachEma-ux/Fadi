@@ -3,8 +3,7 @@
  * extrudés ; murs, dalles et poteaux viennent de `architecture`, les formes de `subdivisions` et de `surfaces`. Pur.
  */
 import type { StudioMesh3d } from "@parcours/atelier-model";
-
-const accord = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
+import { accord } from "@parcours/core-geometry/accord";
 
 /** Une phrase courte par nature présente ; une nature absente n'est pas citée. */
 export function decompte3d(mesh: StudioMesh3d): string[] {

@@ -179,7 +179,7 @@ describe("bilan du bâtiment conçu (flow-v62 analyse / audit / plan / rapport)"
     expect(by["external"]!.status).toBe("À documenter");
     const conflict = designAudit(input({ parcelTransmission: { status: "conflict", reason: "Les bornes diffèrent" }, textConflicts: 2 }), r, "Mixte / multi-usages");
     expect(conflict.find((x) => x.id === "parcel-state")).toMatchObject({ status: "Écart", detail: "Les bornes diffèrent" });
-    expect(conflict.find((x) => x.id === "text")).toMatchObject({ status: "Écart", detail: "2 conflit(s) de texte manuel conservé(s)" });
+    expect(conflict.find((x) => x.id === "text")).toMatchObject({ status: "Écart", detail: "2 conflits de texte manuel conservés" });
   });
 
   it("plan de lecture SVG du RDC : parcelle, recul, emprise, zones, murs, entrée, nord ; repères convertis explicitement", () => {

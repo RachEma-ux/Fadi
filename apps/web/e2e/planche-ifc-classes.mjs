@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-ifc-classes";
@@ -26,7 +27,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -163,14 +164,14 @@ check("introduction : dalles, baies, toitures, escaliers", intro.includes("dalle
 const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
 check(
   "classes écrites : IfcSlab, IfcStair, IfcWall, IfcWindow, IfcDoor (portes, portes-fenêtres), 1 générique sur 6",
-  ["IfcSlab1 objet(s)", "IfcStair1 objet(s)", "IfcWall1 objet(s)", "IfcWindow1 objet(s)", "IfcDoor1 objet(s) (portes, portes-fenêtres)", "IfcBuildingElementProxy1 objet(s) générique(s) sur 6 (17 %), sans classe"].every((x) => classes.includes(x)),
+  ["IfcSlab1 objet", "IfcStair1 objet", "IfcWall1 objet", "IfcWindow1 objet", "IfcDoor1 objet (portes, portes-fenêtres)", "IfcBuildingElementProxy1 objet générique sur 6 (17 %), sans classe"].every((x) => classes.includes(x)),
   classes,
 );
 await page.screenshot({ path: `${OUT}/01-classes.png` });
 await deuxTemps("Shift+K");
 await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "") !== "");
 const generique = (await exp.locator("[data-planche-ifc-constat='generiques']").textContent()) ?? "";
-check("Maj+K : l'objet générique est nommé, écrit en IfcBuildingElementProxy", generique.includes("1 objet(s) générique(s), écrit(s) en IfcBuildingElementProxy (Géométrie libre)"), generique);
+check("Maj+K : l'objet générique est nommé, écrit en IfcBuildingElementProxy", generique.includes("1 objet générique, écrit en IfcBuildingElementProxy (Géométrie libre)"), generique);
 await deuxTemps("Shift+U");
 const [ifc] = await attendre(1);
 const texte = ifc ? ifc.octets.toString("utf8") : "";
@@ -183,7 +184,7 @@ const baieF = w.baies.find((b) => b.id === "F1");
 const baieP = w.baies.find((b) => b.id === "P1");
 check("F1 en IfcWindow, P1 en IfcDoor, sans géométrie, hauteur et largeur écrites", !!fenetre && !!porte && Math.abs(Number(fenetre[1]) - baieF.hauteur) < 1e-9 && Math.abs(Number(fenetre[2]) - baieF.largeur) < 1e-9 && Math.abs(Number(porte[1]) - baieP.hauteur) < 1e-9, `${fenetre?.[0]} ${porte?.[0]}`);
 const note = (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "";
-check("relu à l'identique : 6 objets, 6 GlobalId, dont 1 générique (17 %)", note.includes("Relu à l'identique : 2 étage(s), 6 objet(s)") && note.includes("6 GlobalId") && note.includes("Dont 1 générique(s) (17 %)."), note);
+check("relu à l'identique : 6 objets, 6 GlobalId, dont 1 générique (17 %)", note.includes("Relu à l'identique : 2 étages, 6 objets") && note.includes("6 GlobalId") && note.includes("Dont 1 générique (17 %)."), note);
 await page.screenshot({ path: `${OUT}/02-export.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

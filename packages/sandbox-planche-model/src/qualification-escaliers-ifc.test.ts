@@ -143,7 +143,7 @@ describe("LOD-P9 · acceptation et pièces agrégées", () => {
     const r = accepter(deux, { attendus: [{ sourceId: "V1", globalId: G.esc }, { sourceId: "V2", globalId: autre }],
       releve: { ...sansPalier.releve!, entrees: [releve.entrees[0]!, { ...releve.entrees[0]!, id: "V2" }] } });
     expect(r.bilan.voleesQualifiees).toBe(2);
-    expect(r.motifs).toEqual(["décomposition volée / palier non prouvée pour 1 volée(s) qualifiée(s)"]);
+    expect(r.motifs).toEqual(["décomposition volée / palier non prouvée pour 1 volée qualifiée"]);
     expect(r.acceptationP118).toBe("NE");
     expect(accepter(step(), { releve }).acceptationP118).toBe("NE");
   });

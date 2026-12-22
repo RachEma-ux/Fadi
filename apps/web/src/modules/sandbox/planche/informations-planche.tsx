@@ -7,6 +7,7 @@
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { formaterDateJournal, type EntreeJournal } from "./journal-planche";
+import { phraseOperation } from "./phrases-operations";
 import type { InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
 import type { EtatServeur } from "./synchro-serveur";
@@ -130,7 +131,7 @@ export function InformationsPlancheVue({ info, total, stats, etat, serveur = { g
             <ol className="planche-info-chronologie">
               {stats.chronologie.slice(0, 5).map((e, i) => (
                 <li key={`${e.a}-${i}`}>
-                  <time dateTime={e.a}>{formaterDateJournal(e.a)}</time>, {e.auteur}, {e.description}
+                  <time dateTime={e.a}>{formaterDateJournal(e.a)}</time>, {e.auteur}, {phraseOperation(e.description)}
                 </li>
               ))}
             </ol>

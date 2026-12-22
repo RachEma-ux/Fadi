@@ -31,6 +31,7 @@ import { texteCotation, texteEtiquette, tracerAnnotation } from "../annotations-
 import { designationReseau } from "../ontologies/mep/sections.js";
 import { longueurSegment } from "../ontologies/mep/geometrie.js";
 import { coupeNuage } from "../echanges/nuage.js";
+import { accord } from "../accord.js";
 
 export type TypeVue = "plan" | "coupe" | "facade" | "masse" | "detail" | "axonometrie" | "isometrique";
 export const TYPES_VUE: readonly TypeVue[] = ["plan", "coupe", "facade", "masse", "detail", "axonometrie", "isometrique"];
@@ -144,14 +145,14 @@ export function lireParamsVue(etat: ModeleAtelier, p: Brut): ParamsVue {
     if (!Array.isArray(v) || !v.every((x) => typeof x === "string" && ([...PHASES, "sans-phase"] as string[]).includes(x))) throw new ErreurCommande("invalide", "phases", "« phases » : liste de existant / nouveau / a-demolir / sans-phase");
     phases = [...new Set(v as FiltrePhase[])];
   }
-  if ((type === "plan" || type === "detail") && niveauId === null) throw new ErreurCommande("invalide", "niveauId", `une vue « ${type} » dessine un niveau : niveauId requis`);
+  if ((type === "plan" || type === "detail") && niveauId === null) throw new ErreurCommande("invalide", "niveauId", `une vue « ${type} » dessine un niveau : choisissez un niveau`);
   if (type === "coupe") {
     if (!ligneA || !ligneB) throw new ErreurCommande("invalide", "ligneA", "une coupe demande sa trace (ligneA, ligneB)");
     if (Math.hypot(ligneB.x - ligneA.x, ligneB.y - ligneA.y) < 0.01) throw new ErreurCommande("invalide", "ligneB", "trace de coupe trop courte");
   }
   if (type === "facade" && !orientation) throw new ErreurCommande("invalide", "orientation", "une façade demande son orientation (nord / sud / est / ouest)");
   if (type === "detail") {
-    if (!cadreMin || !cadreMax) throw new ErreurCommande("invalide", "cadreMin", "un détail demande son cadre (cadreMin, cadreMax)");
+    if (!cadreMin || !cadreMax) throw new ErreurCommande("invalide", "cadreMin", "un détail demande son cadre : indiquez deux coins opposés");
     if (cadreMax.x - cadreMin.x < 0.05 || cadreMax.y - cadreMin.y < 0.05) throw new ErreurCommande("invalide", "cadreMax", "cadre de détail vide ou inversé");
   }
   const brutes = p["annotations"];
@@ -441,7 +442,7 @@ function annotations2D(c: Collecteur, etat: ModeleAtelier, objets: readonly Occu
         const pts = (o.params.coupeZ === null ? o.params.points.map((q) => ({ x: q.x, y: q.y })) : coupeNuage(o.params.points, o.params.coupeZ, o.params.epaisseurCoupe.value)).slice(0, 5000);
         const r = (0.6 / 1000) * (c.echelle ?? 50);
         for (const q of pts) { c.ligne({ x: q.x - r, y: q.y }, { x: q.x + r, y: q.y }, "fin", o.id); c.ligne({ x: q.x, y: q.y - r }, { x: q.x, y: q.y + r }, "fin", o.id); }
-        c.avertissements.add(`Nuage « ${o.params.nom } » : ${pts.length} point(s) dessinés${o.params.coupeZ === null ? " (tout l'échantillon)" : ` (tranche à ${fmt(o.params.coupeZ)} m)`} sur ${o.params.nombrePoints} du relevé ; aucune surface n'en est déduite.`);
+        c.avertissements.add(`Nuage « ${o.params.nom } » : ${accord(pts.length, "point dessiné", "points dessinés")}${o.params.coupeZ === null ? " (tout l'échantillon)" : ` (tranche à ${fmt(o.params.coupeZ)} m)`} sur ${o.params.nombrePoints} du relevé ; aucune surface n'en est déduite.`);
         break;
       }
       case "annotation-fabrication": {
@@ -581,7 +582,7 @@ function genererPlan(c: Collecteur, etat: ModeleAtelier, v: ParamsVue, options: 
   marquesDeCentre(c, objets, v.echelle);
   if (!v.hauteurCoupe) c.avertissements.add(`Hauteur de coupe : ${fmt(h)} m au-dessus du niveau (convention de dessin par défaut, réglable).`);
   const sansHauteur = objets.filter((o) => o.classe === "mur" && !o.params.hauteur && !o.params.niveauHautId).length;
-  if (sansHauteur) c.avertissements.add(`${sansHauteur} mur(s) sans hauteur renseignée : non coupés, dessinés en contour seulement.`);
+  if (sansHauteur) c.avertissements.add(accord(sansHauteur, "mur sans hauteur renseignée : non coupé, dessiné en contour seulement.", "murs sans hauteur renseignée : non coupés, dessinés en contour seulement."));
   for (const o of objets) if (o.classe === "mur" && !o.params.hauteur && !o.params.niveauHautId) c.poly(polygoneMurRaccorde(etat, o), true, "cache", null, o.id);
   c.mesures.triangles += r.triangles;
 }
@@ -714,7 +715,7 @@ function genererCoupeOuFacade(c: Collecteur, etat: ModeleAtelier, v: ParamsVue):
   const b = bornesPrimitives(c.primitives);
   if (b && v.type !== "axonometrie") reperesNiveaux(c, etat, b.min.x, b.max.x);
   const sansVolume = objets.filter((o) => !garde.has(o.id)).length;
-  if (sansVolume) c.avertissements.add(`${sansVolume} objet(s) sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : absents de la vue.`);
+  if (sansVolume) c.avertissements.add(accord(sansVolume, "objet sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : absent de la vue.", "objets sans volume (hauteur non renseignée, ou bloc dessiné en 2D seulement) : absents de la vue."));
   c.mesures.triangles += r.triangles;
 }
 

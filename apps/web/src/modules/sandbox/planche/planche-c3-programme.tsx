@@ -2,7 +2,7 @@ import { t } from "../messages";
 import { useMemo, useState } from "react";
 import { lireNombreSaisi, lireExigences, saisirExigence, tableauLocaux, verifierProgramme,
   type Modele, type LigneProgramme, type CritereLocal, type EtatControleLocal } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 
@@ -19,7 +19,7 @@ const libelles = {hauteur:"Hauteur sous plafond (m)",hauteurLibre:"Hauteur libre
 const unites = {hauteur:"m",hauteurLibre:"m",surface:"m²",volume:"m³"};
 const sensCritere = {minimum:t("planche.c3.minimum"),maximum:t("planche.c3.maximum"),egal:t("planche.c3.egal")};
 const resultat:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Critère non satisfait", "non-evalue":"Non évalué"};
-const nombre = (n:number|null|undefined)=>n==null?"Non évaluée":n.toLocaleString(LOCALE,{maximumSignificantDigits:15});
+const nombre = (n:number|null|undefined)=>n==null?"Non évaluée":n.toLocaleString(NOMBRES,{maximumSignificantDigits:15});
 
 export function ProgrammeC3(props:Props) {
   return <div className="planche-c3 c3-programme">

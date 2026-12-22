@@ -54,7 +54,7 @@ describe("Fusion de variantes — choix explicites et corps d'application", () =
   it("W3-D [−] aucun conflit n'a de choix par défaut : la fusion reste bloquée tant qu'un conflit n'est pas tranché ; brouillon non enregistré bloquant", () => {
     const cs = [conflit("modification:objects:a/start"), conflit("suppression:objects:l2", { type: "suppression-modification", supprimeDans: "source", propriete: null })];
     expect(conflitsSansChoix(cs, {})).toEqual(["modification:objects:a/start", "suppression:objects:l2"]);
-    expect(raisonBlocage(lu(cs), {}, false)).toBe("2 conflit(s) sans choix : gardez la source ou la cible pour chacun.");
+    expect(raisonBlocage(lu(cs), {}, false)).toBe("2 conflits sans choix : gardez la source ou la cible pour chacun.");
     expect(raisonBlocage(lu(cs), { "modification:objects:a/start": "source" }, false)).toMatch(/^1 conflit/);
     const tous = { "modification:objects:a/start": "source", "suppression:objects:l2": "cible" } as const;
     // Choix complets mais aperçu encore calculé sans eux : à relancer.
@@ -96,8 +96,8 @@ describe("Fusion de variantes — choix explicites et corps d'application", () =
       ...Object.values(FAMILLES_FUSION), ...Object.values(TYPES_CONFLITS), ...Object.values(NATURES_REFERENCES),
       "Fusionner une variante", "Annuler la dernière fusion", "Variante source", "Aperçu", "Changements apportés à cette variante", "Aucun changement.", "Aucun conflit.",
       "Garder la source", "Garder cette variante", "Fusionner dans cette variante", "Ouvrir la nouvelle révision", "Conflits : 3",
-      "Ancêtre commun : révision 1234abcd. Source : 2 changement(s) ; cette variante : 1 changement(s).",
-      "2 conflit(s) sans choix : le document montré garde cette variante tant que vous n’avez pas choisi.",
+      "Ancêtre commun : révision 1234abcd. Source : 2 changements ; cette variante : 1 changement.",
+      "2 conflits sans choix : le document montré garde cette variante tant que vous n’avez pas choisi.",
       "Fusion enregistrée : nouvelle révision 1234abcd de cette variante. Elle s’annule par « Annuler la dernière fusion ».",
       "Fusion annulée : nouvelle révision 1234abcd, au document d’avant la fusion.",
       detailConflit(conflit("x")), detailConflit(conflit("y", { type: "collision-identifiant", propriete: null })), detailConflit(conflit("z", { type: "combinaison-invalide", propriete: null })),

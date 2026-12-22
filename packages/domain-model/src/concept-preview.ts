@@ -161,7 +161,7 @@ export function conceptAxonometricSvg(input: DesignReviewInput, r: DesignAnalysi
   const uy = (dy / len) * 34;
   parts.push(`<g><line x1="${ax}" y1="${ay}" x2="${(ax + ux).toFixed(1)}" y2="${(ay + uy).toFixed(1)}" stroke="#294b3d" stroke-width="1.6"/><circle cx="${ax}" cy="${ay}" r="2.2" fill="#294b3d"/><text x="${(ax + ux * 1.35).toFixed(1)}" y="${(ay + uy * 1.35 + 4).toFixed(1)}" font-size="13" text-anchor="middle" fill="#294b3d">N</text><text x="${ax}" y="${ay + 52}" font-size="10" text-anchor="middle" fill="#5c6f6b">${r.geo ? "nord géographique (H-GEO)" : "nord de grille"}</text></g>`);
 
-  const title = `Aperçu conceptuel · axonométrie éclatée des ${levels.length} niveau(x) du modèle ${r.nativeHash} — proportions calculées, pas un rendu`;
+  const title = `Aperçu conceptuel · axonométrie éclatée ${levels.length < 2 ? "du niveau" : `des ${levels.length} niveaux`} du modèle ${r.nativeHash} — proportions calculées, pas un rendu`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title><rect width="${W}" height="${H}" fill="#f6f8f3"/>${parts.join("")}</svg>`;
   return { svg, plan, planLevel: planLevel?.name ?? planLevel?.id ?? null, levels: levels.length, rooms: r.rooms.length, walls: wallCount, nativeHash: r.nativeHash };
 }

@@ -17,6 +17,7 @@ import { EditeurScript } from "./EditeurScript";
 import { Graphes } from "./Graphes";
 import { Regles } from "./Regles";
 import { messageErreur } from "./Versions";
+import { accord } from "@parcours/atelier-model";
 
 export interface PropsAutomatisation {
   projectId: string;
@@ -38,13 +39,13 @@ function Apercu({ effets, documents, commandes }: { effets: AtelierProposition["
     <div className="auto-apercu">
       {effets && (
         <p>
-          Aperçu (exécution à blanc) : <strong>{effets.crees.length}</strong> création(s), <strong>{effets.modifies.length}</strong> modification(s), <strong>{effets.supprimes.length}</strong> suppression(s)
-          {effets.referencesAReparer.length > 0 && <> · {effets.referencesAReparer.length} référence(s) à réparer</>}.
+          Aperçu (exécution à blanc) : <strong>{effets.crees.length}</strong> {effets.crees.length < 2 ? "objet créé" : "objets créés"}, <strong>{effets.modifies.length}</strong> {effets.modifies.length < 2 ? "objet modifié" : "objets modifiés"}, <strong>{effets.supprimes.length}</strong> {effets.supprimes.length < 2 ? "objet supprimé" : "objets supprimés"}
+          {effets.referencesAReparer.length > 0 && <> · {accord(effets.referencesAReparer.length, "référence à réparer", "références à réparer")}</>}.
         </p>
       )}
       {documents.length > 0 && (
         <details>
-          <summary>{documents.length} document(s) à recalculer après exécution</summary>
+          <summary>{accord(documents.length, "document à recalculer après exécution", "documents à recalculer après exécution")}</summary>
           <ul>
             {documents.slice(0, 30).map((d) => (
               <li key={d.kind}>{d.label}</li>
@@ -53,7 +54,7 @@ function Apercu({ effets, documents, commandes }: { effets: AtelierProposition["
         </details>
       )}
       <details className="auto-sequence">
-        <summary>Séquence de {commandes.length} commande(s)</summary>
+        <summary>{`Séquence de ${accord(commandes.length, "commande")}`}</summary>
         <ol>
           {commandes.slice(0, 200).map((c, i) => (
             <li key={i}>
@@ -149,7 +150,7 @@ export function Automatisation({ projectId, client, etat, revision, niveauId, re
             <ol className="auto-iterations" aria-label="Essais">
               {proposition.iterations.map((it) => (
                 <li key={it.numero}>
-                  Essai {it.numero} : {it.commandes} commande(s), {it.resultat === "valide" ? "valide" : `refusé — ${it.erreur ?? ""}`}
+                  {`Essai ${it.numero} : ${accord(it.commandes, "commande")}`}{it.resultat === "valide" ? ", valide" : `, refusé — ${it.erreur ?? ""}`}
                 </li>
               ))}
             </ol>

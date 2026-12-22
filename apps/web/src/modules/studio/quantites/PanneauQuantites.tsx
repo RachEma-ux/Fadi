@@ -13,14 +13,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   appliquerAjustementsEnregistres, controlerSaisieAjustement, evaluerAjustementsQuantites, GRANDEUR_CUMULABLE, GRANDEURS_QUANTITE, quantitesStudio, UNITE_GRANDEUR,
   type AjustementQuantiteEnregistre, type EvaluationAjustementsQuantites, type GrandeurQuantite, type NatureQuantite, type QuantitesStudio, type StudioDocument,
-  type TotalAjusteEnregistre, type ValeurAjusteeEnregistree,
-} from "@parcours/atelier-model";
+  type TotalAjusteEnregistre, type ValeurAjusteeEnregistree, accord } from "@parcours/atelier-model";
 import { empreinteDe } from "../taches/empreinte";
 import { MESSAGES_TACHE } from "../taches/messages";
 import { useTache } from "../taches/useTache";
 import { etatMetre } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { useAuth } from "../../../lib/auth-context";
 import { apiQuantites, ErreurQuantites } from "./api-quantites";
 import { apresEnvoi, preparerTentative, type TentativeAjustement } from "./tentative";
@@ -45,7 +44,9 @@ export interface PanneauQuantitesProps {
   nonEnregistre: boolean;
 }
 
+/** Sous `translate="no"` : la langue de l'écran. Dans un texte traduit : `NOMBRES`. */
 const fmt = (v: number) => formaterQuantite(v, LOCALE);
+const fmtTexte = (v: number) => formaterQuantite(v, NOMBRES);
 const fmtEcart = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${fmt(Math.abs(v))}`;
 const NATURES = Object.keys(LIBELLE_NATURE) as NatureQuantite[];
 const auteurDe = (a: AjustementQuantiteEnregistre) => a.auteurEmail || a.auteur;
@@ -60,7 +61,7 @@ function Cellule({ v }: { v: ValeurAjusteeEnregistree | undefined }) {
     ? <span className="studio-quantites-ne" title={v.motif ? LIBELLE_MOTIF[v.motif] : undefined} data-non-evalue>{NON_EVALUE}</span>
     : <span translate="no">{fmt(v.derivee)}</span>;
   const revoir = v.aRevoir && <><br /><small className="studio-quantites-revoir" data-a-revoir={v.aRevoir.id} title={v.aRevoir.motif}>
-    {v.aRevoir.valeur === null ? "à revoir : retour à la valeur brute proposé, non appliqué" : `à revoir : ${fmt(v.aRevoir.valeur)} proposé, non appliqué`}
+    {v.aRevoir.valeur === null ? "à revoir : retour à la valeur brute proposé, non appliqué" : `à revoir : ${fmtTexte(v.aRevoir.valeur)} proposé, non appliqué`}
   </small></>;
   if (v.ajustee === undefined) return <td data-grandeur={v.grandeur} data-retour={v.enregistre ? true : undefined}>{brute}{revoir}</td>;
   return <td data-grandeur={v.grandeur} data-ajustee title={v.ajustement?.motif}>
@@ -78,8 +79,8 @@ function CelluleTotal({ t }: { t: TotalAjusteEnregistre | undefined }) {
     {t.ecart !== undefined && t.ecart !== null && t.ecart !== 0 && <><br /><small data-ecart>ajustement <span translate="no">{fmtEcart(t.ecart)}</span></small></>}
     {t.ajusteeCalque !== undefined && <><br /><small title={t.ajustementCalque?.motif}>total du calque ajusté</small></>}
     {t.aRevoirCalque && <><br /><small className="studio-quantites-revoir" data-a-revoir={t.aRevoirCalque.id} title={t.aRevoirCalque.motif}>à revoir : total du calque proposé, non appliqué</small></>}
-    {t.nonEvalues > 0 && <><br /><small className="studio-quantites-ne">{`partiel : ${t.nonEvalues} non évalué(s)`}</small></>}
-    {t.ajustementsNonReportes ? <><br /><small className="studio-quantites-ne" data-non-reportes={t.ajustementsNonReportes}>{`partiel : ${t.ajustementsNonReportes} ajustement(s) sur des valeurs non évaluées`}</small></> : null}
+    {t.nonEvalues > 0 && <><br /><small className="studio-quantites-ne">{`partiel : ${accord(t.nonEvalues, "non évalué", "non évalués")}`}</small></>}
+    {t.ajustementsNonReportes ? <><br /><small className="studio-quantites-ne" data-non-reportes={t.ajustementsNonReportes}>{`partiel : ${accord(t.ajustementsNonReportes, "ajustement")} sur des valeurs non évaluées`}</small></> : null}
   </td>;
 }
 
@@ -177,12 +178,12 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
     {metre.valeur === undefined ? <p role="status">{MESSAGES_TACHE.enCours}</p> : brut.deductions === "ouvertures-declarees"
       ? <p data-studio-quantites-deductions="ouvertures-declarees"><strong>Déductions : ouvertures déclarées seulement</strong> — chaque mur architectural déduit les ouvertures créées dans ce mur (volume net) ; rien n’est déduit d’un recouvrement.</p>
       : <p data-studio-quantites-deductions><strong>Déductions : non déclarées</strong> — aucune ouverture n’est déduite d’un recouvrement ; les quantités nettes ne sont pas évaluées.</p>}
-    {brut.cotesExclues > 0 && <p>{`${brut.cotesExclues} cote(s) exclue(s) du métré.`}</p>}
-    {(brut.nonNatifsExclus ?? 0) > 0 && <p data-studio-metre-non-natifs={brut.nonNatifsExclus}>{`${brut.nonNatifsExclus} élément(s) non natif(s) exclu(s) du métré (importés sans équivalent natif).`}</p>}
+    {brut.cotesExclues > 0 && <p>{accord(brut.cotesExclues, "cote exclue du métré.", "cotes exclues du métré.")}</p>}
+    {(brut.nonNatifsExclus ?? 0) > 0 && <p data-studio-metre-non-natifs={brut.nonNatifsExclus}>{accord(brut.nonNatifsExclus ?? 0, "élément non natif exclu du métré (importé sans équivalent natif).", "éléments non natifs exclus du métré (importés sans équivalent natif).")}</p>}
     {(doc.subdivisions?.length ?? 0) > 0 && <p role="note" data-studio-metre-sans-quantites={doc.subdivisions!.length}><strong>{doc.subdivisions!.length > 1 ? `${doc.subdivisions!.length} formes sans quantités` : "1 forme sans quantités"}</strong> — <span>ces volumes (surfaces de subdivision) n’entrent dans aucun total.</span></p>}
-    {brut.nonPrisEnCharge > 0 && <p role="note" data-studio-quantites-inconnus>{`${brut.nonPrisEnCharge} objet(s) d’un type non pris en charge : non évalué(s).`}</p>}
+    {brut.nonPrisEnCharge > 0 && <p role="note" data-studio-quantites-inconnus>{accord(brut.nonPrisEnCharge, "objet d’un type non pris en charge : non évalué.", "objets d’un type non pris en charge : non évalués.")}</p>}
     {evaluation.aRevoir.length > 0 && <p role="note" className="studio-quantites-revoir" data-studio-quantites-a-revoir={evaluation.aRevoir.length}>
-      {`${evaluation.aRevoir.length} ajustement(s) à revoir : leur cible a changé depuis leur révision ; ils ne sont pas appliqués.`}
+      {`${accord(evaluation.aRevoir.length, "ajustement à revoir : sa cible a changé depuis sa révision ; il n’est pas appliqué.", "ajustements à revoir : leur cible a changé depuis leur révision ; ils ne sont pas appliqués.")}`}
     </p>}
 
     <div className="studio-quantites-filtres">

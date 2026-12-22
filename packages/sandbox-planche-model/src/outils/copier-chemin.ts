@@ -32,6 +32,7 @@ import { enLocal, selectionValide, viseeElement } from "./commun-modif.js";
 import { aretesBougees } from "./etirer.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { depuisContexteEdition } from "./selection.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const ID_COPIER_CHEMIN = "copier-chemin";
 
@@ -113,7 +114,7 @@ function appliquer(e: EtatCopierChemin, ctx: ContexteOutil, k: Calcul): Transiti
   if (k.erreur) return { etat: { ...e, erreur: k.erreur, note: null } };
   if (!k.modele || !k.bilan) return { etat: e };
   return {
-    etat: { ...e, chemin: null, base: null, erreur: null, note: `Copier le long d'un chemin : ${k.bilan.copies} copie(s) posée(s).` },
+    etat: { ...e, chemin: null, base: null, erreur: null, note: `Copier le long d'un chemin : ${accord(k.bilan.copies, "copie posée.", "copies posées.")}` },
     modele: k.modele,
     operation: "Copier le long d'un chemin",
     selection: k.bilan.selection,

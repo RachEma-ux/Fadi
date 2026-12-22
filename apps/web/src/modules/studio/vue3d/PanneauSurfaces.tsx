@@ -12,9 +12,9 @@
  * Liste des surfaces (sélection, suppression par `studio.solide.supprimer`) dès qu'il y en a une.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { studioEmpreinteContenu, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
+import { studioEmpreinteContenu, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import {
   demandeEpaississement, engagementEpaississement, etatApresEpaississement, etatCourantEpaississement, tacheEpaississement, type EtatEpaississement,
 } from "../exact/epaississement-session";
@@ -23,7 +23,7 @@ import { NOTICE_LICENCE_OCCT, VERSION_OCCT_DISTRIBUEE } from "../exact/client-ex
 import type { PoigneeTache } from "../taches/ordonnanceur";
 import { commandeModifierPole, commandeSurfacePlane, descriptionSurface, SURFACE_VIDE, valeursPole, type ResultatSurface, type ValeursPole, type ValeursSurface } from "./surfaces-ui";
 
-const nombre = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+const nombre = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
 const LIBELLES_NOYAU: Record<string, string> = { absent: "non chargé", chargement: "chargement en cours", pret: "prêt", echec: "en échec" };
 
 function Champ({ nom, libelle, valeur, surValeur, pas = "any" }: { nom: string; libelle: string; valeur: number; surValeur: (v: number) => void; pas?: string }) {
@@ -180,7 +180,7 @@ export function PanneauSurfaces({ doc, outil, revision, modifiable, selection, l
       </fieldset>
       {etat.etape === "calcul" && <p role="status" data-studio-exact-calcul>Calcul exact en cours…</p>}
       {etat.etape === "pret" && <div data-studio-exact-resultat data-studio-exact-volume={etat.resultat.volume} data-studio-exact-empreinte={etat.resultat.empreinte}>
-        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, aire ${nombre(etat.resultat.aire)} m², ${etat.resultat.faces} face(s), ${etat.resultat.solides} solide(s).`}</p>
+        <p role="status">{`Résultat exact : volume ${nombre(etat.resultat.volume)} m³, aire ${nombre(etat.resultat.aire)} m², ${accord(etat.resultat.faces, "face")}, ${accord(etat.resultat.solides, "solide")}.`}</p>
         <button type="button" onClick={engager} disabled={!modifiable} data-studio-exact-engager><Icon name="studio-surface-thicken" size={18} /> Engager le résultat exact</button>
       </div>}
       {etat.etape === "perime" && <p className="studio-alert" role="alert" data-studio-exact-perime>{etat.message}</p>}

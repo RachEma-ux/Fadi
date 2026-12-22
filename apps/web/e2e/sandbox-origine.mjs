@@ -97,7 +97,7 @@ try {
   await touche("Shift+F4");
   const panneau = page.locator("[data-planche-origine]");
   check("Maj + F4 : édition d'origine ouverte", (await panneau.count()) === 1);
-  check("AX10 : objet et définition partagée par 2 occurrences annoncés", /partagée par 2 occurrence/.test(await page.locator("[data-origine-objet]").innerText()), await page.locator("[data-origine-objet]").innerText());
+  check("AX10 : objet et définition partagée par 2 occurrences annoncés", /partagée par 2 occurrences/.test(await page.locator("[data-origine-objet]").innerText()), await page.locator("[data-origine-objet]").innerText());
   check("AX10 : portée « toutes » : 2 occurrences, dont 1 hors de la sélection", /2, dont 1 hors de la sélection/.test(await panneau.innerText()));
   await page.click('[data-origine-preset="base"]');
   check("aperçu : nouvelle origine monde annoncée", /Nouvelle origine \(monde\)/.test(await page.locator("[data-origine-apercu]").innerText()));
@@ -106,7 +106,7 @@ try {
   await page.click("[data-origine-appliquer]");
   e = await etat();
   check("AX10 : appliqué en un pas, aucun sommet monde déplacé, toujours une seule définition partagée", e.pas === pas0 + 1 && (await monde()) === avant && e.occurrences[0].definition === e.occurrences[1].definition && (await panneau.count()) === 0);
-  check("message : origine changée, 2 occurrences, aucun sommet déplacé", /2 occurrence\(s\), aucun sommet déplacé/.test(await page.locator("[data-planche-message]").innerText().catch(() => "")));
+  check("message : origine changée, 2 occurrences, aucun sommet déplacé", /2 occurrences, aucun sommet déplacé/.test(await page.locator("[data-planche-message]").innerText().catch(() => "")));
   const tCopie = e.occurrences.find((o) => o.id === copie).t;
   await vue().focus();
   await touche("Control+z");
@@ -144,7 +144,7 @@ try {
   await touche("Control+a");
   const pas1 = (await etat()).pas;
   await touche("Shift+F4");
-  check("AX12 : lot annoncé (2 éligibles, 0 écarté, 2 définitions)", /2 objet\(s\) éligible\(s\), 0 écarté\(s\), 2 définition/.test(await page.locator("[data-origine-lot]").innerText()));
+  check("AX12 : lot annoncé (2 éligibles, 0 écarté, 2 définitions)", /2 objets éligibles, 0 écarté, 2 définitions touchées/.test(await page.locator("[data-origine-lot]").innerText()));
   await page.click('[data-origine-preset="boite"]');
   await page.click("[data-origine-appliquer]");
   e = await etat();

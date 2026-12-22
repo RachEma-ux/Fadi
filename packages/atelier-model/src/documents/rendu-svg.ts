@@ -2,6 +2,7 @@
  * Rendu SVG des documents dérivés : une vue seule (à son échelle, en millimètres) ou une feuille complète.
  * Pur et reproductible : mêmes primitives, mêmes octets (coordonnées arrondies au centième de millimètre).
  */
+import { accord } from "../accord.js";
 import type { Vec } from "../geometrie.js";
 import { EPAISSEUR_MM, grisRemplissage, GRIS_TRAIT, ROUGE_A_REPARER, TIRETS_MM, type Primitive, type Trait } from "./dessin.js";
 import type { VueGeneree } from "./vues.js";
@@ -136,7 +137,7 @@ export function svgComparaisonVues(avant: VueGeneree, apres: VueGeneree, revisio
   const b = bornes ?? { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
   const vers: VersFeuille = (p) => ({ x: MARGE + (p.x - b.min.x) * k, y: MARGE + (b.max.y - p.y) * k });
   const H = hauteur + 12;
-  const legende = `Comparaison : ${libelleAvant} → révision ${revision} · ${d.retirees.length} trait(s) retiré(s) en rouge, ${d.ajoutees.length} ajouté(s) en vert`;
+  const legende = `Comparaison : ${libelleAvant} → révision ${revision} · ${accord(d.retirees.length, "trait retiré", "traits retirés")} en rouge, ${accord(d.ajoutees.length, "ajouté")} en vert`;
   const svg = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n2(largeur)}mm" height="${n2(H)}mm" viewBox="0 0 ${n2(largeur)} ${n2(H)}" data-comparaison="${d.retirees.length}:${d.ajoutees.length}">`,

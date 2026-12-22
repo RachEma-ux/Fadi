@@ -7,7 +7,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { StudioChangementMaj, StudioDesaccordMaj, StudioObjetMaj } from "@parcours/atelier-model";
 import { Icon, type IconName } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
   accorder, appliquerMaj, dateEtHeure, etatDe, libelleNonCopies, lireApercuMaj, messageRefusMaj, nommer, nomPropriete, resumeMaj, sansCouleursSuivies, valeurDe, type ApercuMaj, type PorteeVariante,
@@ -99,7 +99,7 @@ function Liste({ l, studio = false }: { l: readonly StudioChangementMaj[]; studi
   return <ul>{lignes.slice(0, LIGNES_MAX).map(({ c, n }) => <li key={c.cle} data-studio-maj-objet={c.cle}>
     {n > 1 && <span translate="no">{`${n.toLocaleString(LOCALE)} × `}</span>}<Objet o={c} />{" : "}{c.etat !== "modifie" ? <span>{etatDe(c, studio)}</span>
       : c.proprietes.map((p, i) => <Fragment key={p.nom}>{i > 0 && ", "}<span>{nomPropriete(p.nom)}</span><Valeur p={p.nom} v={studio ? p.studio : p.planche} /></Fragment>)}
-  </li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(LOCALE)} autres`}</li>}</ul>;
+  </li>)}{reste > 0 && <li>{`et ${reste.toLocaleString(NOMBRES)} autres`}</li>}</ul>;
 }
 
 function Desaccord({ d, prendre, inactif, surChoix }: { d: StudioDesaccordMaj; prendre: boolean; inactif: boolean; surChoix: (planche: boolean) => void }) {

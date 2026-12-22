@@ -10,6 +10,7 @@
  */
 import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
+  accord,
   compilerGraphe,
   developperScript,
   ErreurScript,
@@ -113,7 +114,7 @@ export function VueGraphe({ graphe, selection, onSelection, onDeplacer, erreurs 
     return { x: (e.clientX - r.left) * echelle, y: (e.clientY - r.top) * echelle };
   };
   return (
-    <svg className="graphe-vue" viewBox={`0 0 ${largeur} ${hauteur}`} role="group" aria-label={`Graphe : ${graphe.noeuds.length} nœud(s), ${graphe.liens.length} lien(s)`} style={{ aspectRatio: `${largeur} / ${hauteur}` }}
+    <svg className="graphe-vue" viewBox={`0 0 ${largeur} ${hauteur}`} role="group" aria-label={`Graphe : ${accord(graphe.noeuds.length, "nœud")}, ${accord(graphe.liens.length, "lien")}`} style={{ aspectRatio: `${largeur} / ${hauteur}` }}
       onPointerMove={(e) => {
         if (!glisse || !onDeplacer) return;
         const c = coord(e);
@@ -280,7 +281,7 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
       const valeurs = Object.fromEntries(script.parametres.map((p) => [p.nom, p.defaut ?? (p.type === "niveau" ? niveaux[0]?.id : undefined)]));
       try {
         const n = developperScript(script, etat, valeurs).length;
-        return { graphe: g, texte: `Graphe valide : ${g.noeuds.length} nœud(s), ${g.liens.length} lien(s) ; ${n} commande(s) avec les valeurs par défaut.`, erreur: false, noeud: null as string | null };
+        return { graphe: g, texte: `Graphe valide : ${accord(g.noeuds.length, "nœud")}, ${accord(g.liens.length, "lien")} ; ${accord(n, "commande")} avec les valeurs par défaut.`, erreur: false, noeud: null as string | null };
       } catch (err) {
         return { graphe: g, texte: `Graphe valide ; essai avec les valeurs par défaut impossible : ${err instanceof ErreurScript ? `${err.chemin} — ${err.message}` : String(err)}`, erreur: false, noeud: null as string | null };
       }

@@ -156,7 +156,7 @@ try {
     assert.equal(await panneau.locator("[data-c3-attribution]").innerText(), "© contributeurs d'essai");
     // « Canaux d'eau » n'est pas proposée comme voirie : écartée et comptée, jamais supposée.
     assert.equal(await panneau.locator("[data-c3-ecartees]").getAttribute("data-c3-ecartees"), "1");
-    assert.equal(await panneau.locator("[data-c3-ecartees]").innerText(), fr ? "1 couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)" : "1 line layer(s) set aside: not qualified as streets (highway tag)");
+    assert.equal(await panneau.locator("[data-c3-ecartees]").innerText(), fr ? "1 couche linéaire écartée : non qualifiée comme voirie (balise highway)" : "1 line layer set aside: not qualified as a street (highway tag)");
     assert.equal(await panneau.getByText("Canaux d'eau").count(), 0);
     // Une seule couche : son titre s'affiche quand même, non traduit.
     assert.ok(await panneau.locator("div", { hasText: fr ? "Couche" : "Layer" }).filter({ hasText: "Voirie d'essai" }).count() > 0);
@@ -204,7 +204,7 @@ try {
     await choixBati.selectOption("c-bati-q");
     await panneau.locator("[data-c3-lire]").click();
     await panneau.locator('[data-c3-bati="evalue"]').waitFor();
-    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), fr ? "2 emprise(s), 1 hauteur(s) évaluée(s)" : "2 footprint(s), 1 height(s) assessed");
+    assert.equal(await panneau.locator("[data-c3-bati]").innerText(), fr ? "2 emprises, 1 hauteur évaluée" : "2 footprints, 1 height assessed");
     assert.equal(await panneau.locator("[data-c3-bati-non-evaluees]").innerText(), "1");
     assert.equal(demandes.at(-1).version, "v-bati-q");
     assert.equal(await panneau.locator("[data-c3-apercu] line").count(), 3 + 4 + 3);

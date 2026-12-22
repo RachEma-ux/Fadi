@@ -1,3 +1,4 @@
+import { accord } from "../accord.js";
 import { validateStudioDocument, type StudioDocument } from "./document-2d.js";
 import { studioMesh3d, type StudioMesh3d, type StudioPoint3 } from "./mesh-3d.js";
 import { nb } from "./exporteurs/texte.js";
@@ -303,7 +304,7 @@ export function studioPiecesStep(document: StudioDocument): { pieces: StudioPiec
         const nette = a.type === "slab" && a.holes?.length ? surfaceNetteDalle(a.contour, a.holes).anneaux : null;
         const profils = nette ? studioTrapezesPerces(nette[0]!, nette.slice(1)) : [empriseStructurelle(a)];
         if (a.type === "slab" && a.holes?.length) {
-          const r = `dalle ${studioNomEchange3d(a.id)} : une seule dalle, ecrite en ${profils.length} prismes juxtaposes de sa surface nette (${a.holes.length} vide(s) deduit(s)), volume net exact`;
+          const r = `dalle ${studioNomEchange3d(a.id)} : une seule dalle, ecrite en ${profils.length} prismes juxtaposes de sa surface nette (${accord(a.holes.length, "vide deduit", "vides deduits")}), volume net exact`;
           remarques.push(r.length <= 256 ? r : "dalle percee : une seule dalle, ecrite en prismes juxtaposes de sa surface nette, volume net exact");
         }
         poser({ nom: studioNomEchange3d(a.id), categorie: "structure", solides: profils.map((profil) => ({ extrusion: { profil: profil.map((p) => ({ x: p.x, y: p.y })), z0: zMin, hauteur: zMax - zMin } })) }, a.layerId);

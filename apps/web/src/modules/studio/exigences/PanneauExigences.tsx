@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { controlerExigences, proprietesDe, type EcartExigence, type ExigenceStudio, type ResultatControle, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
+import { controlerExigences, proprietesDe, type EcartExigence, type ExigenceStudio, type ResultatControle, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { etatDemandeControle, type DemandeControle } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
@@ -273,7 +273,7 @@ export function PanneauExigences(props: PanneauExigencesProps) {
               </div>}
             </li>)}</ul>}
           {jeu.data.versions.length > 1 && <details data-studio-exigences-versions><summary>{`Versions (${jeu.data.versions.length})`}</summary>
-            <ol reversed>{jeu.data.versions.map((v) => <li key={v.version}>{`v${v.version} — ${v.nombre} exigence(s) — ${date(v.creeLe)}`}{v.motif ? <>{" — "}<span translate="no">{v.motif}</span></> : null}</li>)}</ol>
+            <ol reversed>{jeu.data.versions.map((v) => <li key={v.version}>{`v${v.version} — ${accord(v.nombre, "exigence")} — ${date(v.creeLe)}`}{v.motif ? <>{" — "}<span translate="no">{v.motif}</span></> : null}</li>)}</ol>
           </details>}
         </>)}
       {ecriture && jeu.data && <FormulaireExigence saisie={saisie} setSaisie={setSaisie} surValider={valider} edition={editee !== null} surAnnuler={() => { setEditee(null); setSaisie(SAISIE_EXIGENCE_VIDE); }} />}
@@ -301,7 +301,7 @@ export function PanneauExigences(props: PanneauExigencesProps) {
         <button type="button" className="studio-exigences-bouton" disabled={!naExigence || !naMotif.trim()}
           onClick={() => { setNonApplicables([...nonApplicables.filter((x) => x.exigenceId !== naExigence), { exigenceId: naExigence, motif: naMotif.trim() }]); setNaExigence(""); setNaMotif(""); }}
           data-studio-non-applicable-ajouter>Déclarer non applicable (justifié)</button>
-        {nonApplicables.length > 0 && <p className="studio-exigences-unite">{`${nonApplicables.length} exigence(s) déclarée(s) non applicable(s) pour le prochain contrôle.`}</p>}
+        {nonApplicables.length > 0 && <p className="studio-exigences-unite">{accord(nonApplicables.length, "exigence déclarée non applicable pour le prochain contrôle.", "exigences déclarées non applicables pour le prochain contrôle.")}</p>}
       </div>}
       {etatDemande && <p role="status" className="studio-exigences-etat" data-studio-demande-controle={etatDemande}>
         {etatDemande === "delai-depasse" ? "Délai dépassé : aucun résultat reçu, aucune conclusion (jamais conforme)." : "Contrôle en attente : aucune conclusion tant qu’il n’a pas tourné."}

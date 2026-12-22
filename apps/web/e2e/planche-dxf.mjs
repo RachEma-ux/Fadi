@@ -234,7 +234,7 @@ const valeur = (texte, variable, code) => {
 check("Maj+D : deux fichiers DXF, nommés selon le motif des feuilles", fichiers.length === 2 && !!a101 && a101.nom === "A101-Plan_RDC.dxf", fichiers.map((f) => f.nom).join(", "));
 check("A101 : DXF R2000 (AC1015), millimètres ($INSUNITS 4)", a101 && valeur(a101.texte, "$ACADVER", "1") === "AC1015" && valeur(a101.texte, "$INSUNITS", "70") === "4");
 check("A101 : calques du cadre, des textes, coupés à démolir, vus projetés", a101 && ["FADI_CADRE", "FADI_TEXTES", "FADI_COUPE_A_DEMOLIR", "FADI_VU_PROJETE"].every((k) => a101.texte.includes(`\n${k}\n`)));
-check("note : fichiers écrits et relus", ((await dxf.locator("[data-planche-dxf-note]").textContent()) ?? "").includes("2 fichier(s) DXF écrit(s) et relu(s)"));
+check("note : fichiers écrits et relus", ((await dxf.locator("[data-planche-dxf-note]").textContent()) ?? "").includes("2 fichiers DXF écrits et relus"));
 await dxf.screenshot({ path: `${OUT}/3-dxf.png` });
 
 // Vues en mètres : la feuille sans vue n'écrit rien.

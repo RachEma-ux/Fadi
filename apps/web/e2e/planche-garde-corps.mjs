@@ -18,6 +18,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-garde-corps";
@@ -29,7 +30,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -213,7 +214,7 @@ check("double-clic : panneau du garde-corps ouvert, pas d'entrée dans le groupe
 const textePanneau = (await panneau.textContent()) ?? "";
 check(
   "panneau : GC1, chemin (3 tronçons), profil horizontal à +2,85, 1,00, poteaux et barreaux calculés, niveau R+1",
-  ["GC1", "(rouvert par double-clic)", `3 tronçon(s), ${metres(longueurAttendue)} m`, "horizontal à +2,85", "R+1", `soit ${poteauxAttendus} poteau(x)`, "Modifier le chemin", "Régénérer"].every((x) => textePanneau.includes(x)) &&
+  ["GC1", "(rouvert par double-clic)", `3 tronçons, ${metres(longueurAttendue)} m`, "horizontal à +2,85", "R+1", `soit ${poteauxAttendus} poteaux`, "Modifier le chemin", "Régénérer"].every((x) => textePanneau.includes(x)) &&
     (await panneau.locator("[data-planche-garde-corps-valeur='hauteur']").inputValue()) === "1,00",
   textePanneau.slice(0, 400),
 );

@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { allerEnPlan, basculerCanevas, fermerMenus } from "./lib-barre.mjs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -22,7 +23,7 @@ const check = (nom, ok, detail = "") => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const ctx = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 } }));
 const page = await ctx.newPage();
 const erreursPage = [];
 page.on("pageerror", (e) => erreursPage.push(e.message));
@@ -325,7 +326,7 @@ check("colonne défilante de panneaux : chaque icône accessible dans le gabarit
 await axe("disposition Canevas (desktop)");
 
 // 6. Mobile (390 × 844, tactile) : panneau en surcouche, barre d'outils toujours accessible.
-const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() });
+const mobile = await sectionsOuvertes(browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await ctx.storageState() }));
 const tel = await mobile.newPage();
 tel.on("pageerror", (e) => erreursPage.push(e.message));
 await ouvrir(pid, tel);

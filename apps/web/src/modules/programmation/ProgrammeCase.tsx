@@ -18,6 +18,7 @@ import { ProgrammeView } from "../bibliotheque/BuildingLibraryPage";
 import "../bibliotheque/building-library.css";
 import { LOCALE } from "../../lib/i18n";
 import { EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
+import { accord } from "@parcours/atelier-model";
 
 const fmt = fmtLib;
 
@@ -169,7 +170,7 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
         <section className="bl-card">
           <h2>Décision à réexaminer</h2>
           <p className="bl-note warn">{a.decisionReview.reason}</p>
-          {(a.decisionHistoryCount ?? 0) > 0 && <p>{a.decisionHistoryCount} décision(s) antérieure(s) archivée(s) sans perte de texte.</p>}
+          {(a.decisionHistoryCount ?? 0) > 0 && <p>{accord(a.decisionHistoryCount ?? 0, "décision antérieure archivée sans perte de texte.", "décisions antérieures archivées sans perte de texte.")}</p>}
           <Link className="bl-button" to={`/projets/${projectId}?module=parcours&etape=19`}>
             Ouvrir la décision
           </Link>
@@ -179,7 +180,7 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
         <h2>Écarts entre import et textes conservés</h2>
         {a.conflicts && a.conflicts.length ? (
           <>
-            <p>{a.conflicts.length} champ(s) déjà saisi(s) conservé(s). Comparez la proposition puis arbitrez dans l’étape concernée.</p>
+            <p>{accord(a.conflicts.length, "champ déjà saisi conservé.", "champs déjà saisis conservés.")} Comparez la proposition puis arbitrez dans l’étape concernée.</p>
             <details className="bl-fold">
               <summary>Consulter les différences</summary>
               <div>

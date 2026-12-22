@@ -21,6 +21,7 @@ import { messageErreur } from "./commun-formes.js";
 import { enLocal, idsSelectionnables, selectionValide, viseeElement } from "./commun-modif.js";
 import { aretesBougees } from "./etirer.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const ID_PROJETER_FACE = "projeter-face";
 
@@ -78,7 +79,7 @@ function appliquer(e: EtatProjeterFace, ctx: ContexteOutil): Transition<EtatProj
   if (k.erreur) return { etat: { ...e, erreur: k.erreur, note: null } };
   if (!k.modele || !k.projection) return { etat: e };
   return {
-    etat: { ...e, face: null, vue: null, survol: null, erreur: null, note: `Projeter sur une face : ${k.projection.projetees} arête(s) projetée(s), ${k.projection.coupees} coupée(s) au bord.` },
+    etat: { ...e, face: null, vue: null, survol: null, erreur: null, note: `Projeter sur une face : ${accord(k.projection.projetees, "arête projetée", "arêtes projetées")}, ${accord(k.projection.coupees, "coupée")} au bord.` },
     modele: k.modele,
     operation: "Projeter sur une face",
     selection: k.selection,

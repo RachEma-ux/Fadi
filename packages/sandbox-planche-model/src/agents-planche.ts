@@ -24,6 +24,7 @@ import { creerFonctionsPlanche, ErreurScript, MAX_COPIES_SCRIPT, type CleErreurS
 import { effetsNatifs, estActionNative, executerActionNative, type IdActionNative } from "./agents-actions-natives.js";
 import { suivreMenuiseries } from "./menuiseries-generees.js";
 import { suivreSolsPlinthes } from "./sols-plinthes.js";
+import { accord } from "@parcours/core-geometry/accord";
 type ActionScriptAgent = Extract<FonctionScript, "ligne"|"rectangle"|"boite"|"pousser"|"deplacer"|"copier"|"tourner"|"grouper"|"composant"|"effacer">;
 export type IdActionAgent = ActionScriptAgent | IdActionNative;
 
@@ -409,7 +410,7 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   if (options.portee) {
     const admis = new Set<Id>([...options.portee, ...bilan.crees, ...derives]);
     const hors = [...bilan.modifies, ...bilan.effaces].filter((id) => !admis.has(id)).sort();
-    if (hors.length > 0) return refuser({ genre: "hors_portee", elements: hors, message: `La proposition touche ${hors.length} élément(s) hors de la portée donnée.` });
+    if (hors.length > 0) return refuser({ genre: "hors_portee", elements: hors, message: `La proposition touche ${accord(hors.length, "élément hors de la portée donnée.", "éléments hors de la portée donnée.")}` });
   }
   return { ok: true, modele: obtenu, bilan, resultats };
 }

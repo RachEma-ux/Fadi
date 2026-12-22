@@ -29,6 +29,7 @@ import { rolesLisibles } from "./participants-api";
 import { CommunicationPanel } from "./communication/CommunicationPanel";
 import { DemandesPanel, ResponsabilitesPanel } from "./communication/DemandesPanel";
 import { ActivitePanel, RevuesPanel } from "./communication/ActivitePanel";
+import { accord } from "@parcours/atelier-model";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const KIND_LABEL: Record<string, string> = {
@@ -614,7 +615,7 @@ export function SupportAccessPanel({ projectId }: { projectId: string }) {
       )}
       {confirm && admin && (
         <ConfirmDialog title="Accorder un accès support" confirmLabel="Accorder" busy={grant.isPending} onClose={() => setConfirm(false)} onConfirm={() => grant.mutate()}>
-          <p><span translate="no">{admin.email}</span>{` pourra consulter ce projet en lecture seule pendant ${hours} heure(s). Vous serez prévenu de sa première consultation et pourrez révoquer l’accès à tout moment.`}</p>
+          <p><span translate="no">{admin.email}</span>{` pourra consulter ce projet en lecture seule pendant ${accord(hours, "heure")}. Vous serez prévenu de sa première consultation et pourrez révoquer l’accès à tout moment.`}</p>
         </ConfirmDialog>
       )}
     </section>
@@ -657,16 +658,16 @@ export function CollaborationModule({ projectId }: { projectId: string }) {
           </div>
           <div className="biz-kpi">
             <span>Partage</span>
-            <b>{v.access.members.length} membre(s)</b>
+            <b>{accord(v.access.members.length, "membre")}</b>
             <small>
-              {v.access.members.filter((m) => m.role === "editeur").length} éditeur(s) · {v.access.members.filter((m) => m.role === "lecteur").length} lecteur(s)
+              {accord(v.access.members.filter((m) => m.role === "editeur").length, "éditeur")} · {accord(v.access.members.filter((m) => m.role === "lecteur").length, "lecteur")}
             </small>
           </div>
           <div className="biz-kpi">
             <span>Modèle</span>
             <b>Révision {v.sync.modelRevision}</b>
             <small>
-              {v.sync.lastModelWrite ? `dernière écriture ${new Date(v.sync.lastModelWrite).toLocaleString(LOCALE)}` : "aucune écriture"} · {v.sync.journalEntries} modification(s) au journal
+              {v.sync.lastModelWrite ? `dernière écriture ${new Date(v.sync.lastModelWrite).toLocaleString(LOCALE)}` : "aucune écriture"} · {accord(v.sync.journalEntries, "modification au journal", "modifications au journal")}
             </small>
           </div>
           <div className="biz-kpi">

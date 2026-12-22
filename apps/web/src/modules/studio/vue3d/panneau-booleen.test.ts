@@ -36,7 +36,7 @@ describe("Panneau du booléen exact (lot F2)", () => {
   it("solide exact sélectionné : description, opérandes conservés, seule la suppression est offerte", () => {
     const html = renderToStaticMarkup(createElement(Vue3DStudio, { doc: doc(), outil: "studio.solide.booleen", modifiable: true, selection: "E" }));
     expect(html).toContain('data-studio-exact-choisi="E"');
-    expect(html).toMatch(/Sélection : Solide exact \(union\) · 12 m³, 10 face\(s\), opérandes conservés : Boîte 2 × 2 × 2 m ; Boîte 2 × 2 × 2 m/);
+    expect(html).toMatch(/Sélection : Solide exact \(union\) · 12 m³, 10 faces, opérandes conservés : Boîte 2 × 2 × 2 m ; Boîte 2 × 2 × 2 m/);
     expect(html).not.toContain('data-studio-solide-choisi="E"');
   });
 

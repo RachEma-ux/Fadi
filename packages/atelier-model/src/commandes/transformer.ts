@@ -20,6 +20,7 @@ import { empreinteDe } from "../documents/empreinte.js";
 import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { pt, TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { ErreurCommande, effetsVides, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Effets, type ResultatCommande } from "./base.js";
+import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 
@@ -37,7 +38,7 @@ function cibles(etat: ModeleAtelier, p: Brut, cibl: string[]): OccurrenceQuelcon
   // Les ouvertures suivent leur mur : seules si leur hôte est dans la sélection.
   for (const o of out) {
     if (estOuverture(o.classe) && !ids.includes((o as Occurrence<"porte">).params.murHoteId)) {
-      throw new ErreurCommande("precondition", "cibles", `${o.id} est une ouverture : elle suit son mur ${(o as Occurrence<"porte">).params.murHoteId} (utiliser ouverture.deplacer)`);
+      throw new ErreurCommande("precondition", "cibles", `${o.id} est une ouverture : elle suit son mur ${(o as Occurrence<"porte">).params.murHoteId} : déplacez-la le long du mur`);
     }
   }
   return out;
@@ -604,7 +605,7 @@ function etagerCopies(r: ResultatCommande, k: number): ResultatCommande {
     const i = id ? ordre.indexOf(id) : -1;
     if (i < 0) throw new ErreurCommande("precondition", "etages", `${quoi} : objet sans niveau`);
     const cible = ordre[i + k];
-    if (!cible) throw new ErreurCommande("precondition", "etages", `${quoi} : il manque ${i + k - ordre.length + 1} niveau(x) au-dessus de « ${etat.niveaux[id!]!.nom} » — créer les niveaux d'abord`);
+    if (!cible) throw new ErreurCommande("precondition", "etages", `${quoi} : il manque ${accord(i + k - ordre.length + 1, "niveau", "niveaux")} au-dessus de « ${etat.niveaux[id!]!.nom} » — créer les niveaux d'abord`);
     return cible;
   };
   const objets = { ...etat.objets };

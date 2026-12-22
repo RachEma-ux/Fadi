@@ -172,7 +172,7 @@ for (const id of planche.selection()) {
     faces++;
   }
 }
-planche.afficher(faces + " face(s) : " + total.toFixed(3) + " m²");
+planche.afficher(faces + (faces < 2 ? " face : " : " faces : ") + total.toFixed(3) + " m²");
 `,
   },
 ]);

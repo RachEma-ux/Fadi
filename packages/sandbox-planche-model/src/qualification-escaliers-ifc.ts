@@ -11,6 +11,7 @@
 import type { ReleveEscaliersP118 } from "./escaliers-p118.js";
 import { type ArgStep, type EntiteIfcStep, candidatGlobalIdStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { type SchemaIfc, SCHEMAS_IFC } from "./ifc-structure.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 // ——— Relevé des tracés de paliers ———
 
@@ -277,7 +278,7 @@ export function qualifierEscaliersIfc(d: DemandeEscaliersIfc): RapportEscaliersI
   if (volees.every((l) => l.decomposition === null)) motifsGlobaux.push("décomposition volée / palier non prouvée : aucune agrégation IfcStair → IfcStairFlight relue");
   else {
     const sans = volees.filter((l) => l.statut === "qualifiée" && l.decomposition === null).length;
-    if (sans) motifsGlobaux.push(`décomposition volée / palier non prouvée pour ${sans} volée(s) qualifiée(s)`);
+    if (sans) motifsGlobaux.push(`décomposition volée / palier non prouvée pour ${accord(sans, "volée qualifiée", "volées qualifiées")}`);
   }
   const bilan = {
     entrees: entrees.length,

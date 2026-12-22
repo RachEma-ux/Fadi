@@ -14,11 +14,13 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import type { DifferenceModeles, ModeleAtelier } from "@parcours/atelier-model";
-import { libelleCleReservation } from "@parcours/atelier-model";
+import { libelleCleReservation, accord } from "@parcours/atelier-model";
 import { api, ApiError, type AtelierFusionEssai, type AtelierMiseAJourEssai } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
+import { phraseAction } from "../../bus/phrase-action";
 import { etatUi } from "../etat-ui";
 import { LOCALE } from "../../../../lib/i18n";
+import { texteLisible } from "../../../../lib/noms-lisibles";
 
 export interface PropsVersions {
   projectId: string;
@@ -37,7 +39,7 @@ export interface PropsVersions {
 export function messageErreur(err: unknown): string {
   if (err instanceof ApiError) {
     const b = (err.body ?? {}) as { message?: string; details?: { message?: string }[]; conflits?: { objetId?: string; motif?: string }[] };
-    return b.message ?? b.details?.[0]?.message ?? (b.conflits?.length ? `Conflit : ${b.conflits.map((c) => c.objetId ?? c.motif).join(", ")}` : null) ?? err.serverMessage ?? `Refusé (${err.status})`;
+    return texteLisible(b.message ?? b.details?.[0]?.message ?? (b.conflits?.length ? `Conflit : ${b.conflits.map((c) => c.objetId ?? c.motif).join(", ")}` : null) ?? err.serverMessage ?? `Refusé (${err.status})`);
   }
   return err instanceof Error ? err.message : String(err);
 }
@@ -50,7 +52,7 @@ function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: Mo
   return (
     <div className="ver-diff" data-diff="differences">
       <p>
-        {libelle} → état courant : <strong>{d.ajoutes.length}</strong> ajouté(s), <strong>{d.modifies.length}</strong> modifié(s), <strong>{d.supprimes.length}</strong> supprimé(s)
+        {libelle} → état courant : <strong>{d.ajoutes.length}</strong> {d.ajoutes.length < 2 ? "ajouté" : "ajoutés"}, <strong>{d.modifies.length}</strong> {d.modifies.length < 2 ? "modifié" : "modifiés"}, <strong>{d.supprimes.length}</strong> {d.supprimes.length < 2 ? "supprimé" : "supprimés"}
         {d.niveaux.ajoutes.length + d.niveaux.supprimes.length + d.niveaux.modifies.length > 0 && <> · niveaux : {d.niveaux.ajoutes.length + d.niveaux.supprimes.length + d.niveaux.modifies.length}</>}
         {d.site && <> · site modifié</>}
       </p>
@@ -224,12 +226,12 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
           {miseAJour && (
             <div className="ver-fusion" data-mise-a-jour={miseAJour.lots.length} data-conflits={miseAJour.conflits.length}>
               <p>
-                {miseAJour.lots.length} lot(s) du tronc à reprendre (révision {miseAJour.tronc.revision}, depuis {miseAJour.tronc.depuis === "derniere-mise-a-jour" ? "la dernière mise à jour" : "la bifurcation"}) : {miseAJour.affectes.crees.length} création(s), {miseAJour.affectes.modifies.length} modification(s), {miseAJour.affectes.supprimes.length} suppression(s) ; {miseAJour.variante.lotsPropres} lot(s) propres à la variante.
+                {accord(miseAJour.lots.length, "lot du tronc à reprendre", "lots du tronc à reprendre")} (révision {miseAJour.tronc.revision}, depuis {miseAJour.tronc.depuis === "derniere-mise-a-jour" ? "la dernière mise à jour" : "la bifurcation"}) : {accord(miseAJour.affectes.crees.length, "création")}, {accord(miseAJour.affectes.modifies.length, "modification")}, {accord(miseAJour.affectes.supprimes.length, "suppression")} ; {accord(miseAJour.variante.lotsPropres, "lot propre à la variante.", "lots propres à la variante.")}
               </p>
-              {!miseAJour.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {miseAJour.rejeu.lot} » — {miseAJour.rejeu.message}</p>}
+              {!miseAJour.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {phraseAction(miseAJour.rejeu.lot)} » — {miseAJour.rejeu.message}</p>}
               {miseAJour.conflits.length > 0 && (
                 <>
-                  <p className="ver-erreur">{miseAJour.conflits.length} conflit(s) : objet modifié dans la variante et dans le tronc.</p>
+                  <p className="ver-erreur">{accord(miseAJour.conflits.length, "conflit")} : objet modifié dans la variante et dans le tronc.</p>
                   <ul className="ver-conflits">
                     {miseAJour.conflits.map((c) => (
                       <li key={c.objetId}>{c.objetId}</li>
@@ -244,12 +246,12 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
                   disabled={occupe}
                   data-appliquer-mise-a-jour
                   onClick={() => {
-                    if (miseAJour.conflits.length && !window.confirm(`${miseAJour.conflits.length} conflit(s) : la version du tronc sera rejouée sur ces objets. Continuer ?`)) return;
+                    if (miseAJour.conflits.length && !window.confirm(`${accord(miseAJour.conflits.length, "conflit")} : la version du tronc sera rejouée sur ces objets. Continuer ?`)) return;
                     void agir(async () => {
                       const r = await api.postAtelierMiseAJour(tronc.id, projectId, { baseRevision: miseAJour.variante.revision, strategie: miseAJour.conflits.length ? "tronc-prioritaire" : "refuser-conflits" });
                       setMiseAJour(null);
                       await client.relireServeur();
-                      return `Variante mise à jour depuis le tronc (${r.lots} lot(s), révision ${r.revision}).`;
+                      return `Variante mise à jour depuis le tronc (${accord(r.lots, "lot")}, révision ${r.revision}).`;
                     });
                   }}
                 >
@@ -262,16 +264,16 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
           {fusion && (
             <div className="ver-fusion" data-conflits={fusion.conflits.length}>
               <p>
-                {fusion.lots.length} lot(s) à rejouer sur le tronc (révision {fusion.tronc.revision}, {fusion.tronc.lotsDepuisBifurcation} lot(s) du tronc depuis {fusion.tronc.depuis === "derniere-fusion" ? "la dernière fusion" : "la bifurcation"}{fusion.dejaFusionnes ? ` ; ${fusion.dejaFusionnes} lot(s) déjà fusionné(s)` : ""}) : {fusion.affectes.crees.length} création(s), {fusion.affectes.modifies.length} modification(s), {fusion.affectes.supprimes.length} suppression(s).
+                {accord(fusion.lots.length, "lot à rejouer sur le tronc", "lots à rejouer sur le tronc")} (révision {fusion.tronc.revision}, {accord(fusion.tronc.lotsDepuisBifurcation, "lot du tronc", "lots du tronc")} depuis {fusion.tronc.depuis === "derniere-fusion" ? "la dernière fusion" : "la bifurcation"}{fusion.dejaFusionnes ? ` ; ${accord(fusion.dejaFusionnes, "lot déjà fusionné", "lots déjà fusionnés")}` : ""}) : {accord(fusion.affectes.crees.length, "création")}, {accord(fusion.affectes.modifies.length, "modification")}, {accord(fusion.affectes.supprimes.length, "suppression")}.
               </p>
-              {!fusion.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {fusion.rejeu.lot} » — {fusion.rejeu.message}</p>}
+              {!fusion.rejeu.ok && <p className="ver-erreur">Rejeu impossible : « {phraseAction(fusion.rejeu.lot)} » — {fusion.rejeu.message}</p>}
               {fusion.conflits.length > 0 && (
                 <>
-                  <p className="ver-erreur">{fusion.conflits.length} conflit(s) : objet modifié dans le tronc et dans la variante.</p>
+                  <p className="ver-erreur">{accord(fusion.conflits.length, "conflit")} : objet modifié dans le tronc et dans la variante.</p>
                   <ul className="ver-conflits">
                     {fusion.conflits.map((c) => (
                       <li key={c.objetId}>
-                        {c.objetId} <span className="nav-detail">tronc : « {c.tronc.label} » r{c.tronc.revision} · variante : « {c.variante.label} »</span>
+                        {c.objetId} <span className="nav-detail">tronc : « {phraseAction(c.tronc.label)} » r{c.tronc.revision} · variante : « {phraseAction(c.variante.label)} »</span>
                       </li>
                     ))}
                   </ul>
@@ -286,11 +288,11 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
                   className="primaire"
                   disabled={occupe}
                   onClick={() => {
-                    if (fusion.conflits.length && !window.confirm(`${fusion.conflits.length} conflit(s) : la version de la variante remplacera celle du tronc pour ces objets. Continuer ?`)) return;
+                    if (fusion.conflits.length && !window.confirm(`${accord(fusion.conflits.length, "conflit")} : la version de la variante remplacera celle du tronc pour ces objets. Continuer ?`)) return;
                     void agir(async () => {
                       const r = await api.postAtelierFusion(tronc.id, projectId, { baseRevision: fusion.tronc.revision, strategie: fusion.conflits.length ? "variante-prioritaire" : "refuser-conflits" });
                       setFusion(null);
-                      return `Variante fusionnée dans le tronc (${r.lots} lot(s), révision ${r.revision}).`;
+                      return `Variante fusionnée dans le tronc (${accord(r.lots, "lot")}, révision ${r.revision}).`;
                     });
                   }}
                 >
@@ -328,7 +330,7 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
           {variantes.data.variantes.map((v) => (
             <li key={v.id} data-variante-id={v.id}>
               <button type="button" className="lien" onClick={() => navigate(`/projets/${v.id}?module=atelier`)}>{v.nom}</button>{" "}
-              <span className="nav-detail">depuis r{v.forkRevision} · {v.modifications} lot(s) · {v.statut === "fusionnee" ? `fusionnée en r${v.fusionRevision}` : "ouverte"}</span>
+              <span className="nav-detail">depuis r{v.forkRevision}{` · ${accord(v.modifications, "lot")} · `}{v.statut === "fusionnee" ? `fusionnée en r${v.fusionRevision}` : "ouverte"}</span>
             </li>
           ))}
         </ul>
@@ -347,7 +349,7 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
               const p = await api.postAtelierPublication(projectId, { nom });
               setNomPublication("");
               setPublicationOuverte(p.id);
-              return `Publication « ${p.nom} » figée : révision ${p.revision}, ${p.documents.length} document(s).`;
+              return `Publication « ${p.nom} » figée : révision ${p.revision}, ${accord(p.documents.length, "document")}.`;
             });
           }}
         >
@@ -365,7 +367,7 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
           {publications.data.publications.map((p) => (
             <li key={p.id} data-publication={p.id}>
               <button type="button" className="lien" aria-expanded={publicationOuverte === p.id} onClick={() => setPublicationOuverte(publicationOuverte === p.id ? null : p.id)}>{p.nom}</button>{" "}
-              <span className="nav-detail">r{p.revision} · {p.documents} document(s) · {date(p.createdAt)}</span>
+              <span className="nav-detail">r{p.revision} · {accord(p.documents, "document")} · {date(p.createdAt)}</span>
               {publicationOuverte === p.id && detailPublication.data && (
                 <div className="ver-publication">
                   <p className="nav-detail">Version « {detailPublication.data.version.nom} » · empreinte {detailPublication.data.empreinte}</p>
@@ -408,14 +410,14 @@ export function Versions({ projectId, client, etat, revision, selection, niveauI
       <h3>Verrous</h3>
       {!readOnly && (
         <span className="ver-actions">
-          <button type="button" disabled={occupe || !selection.length} onClick={() => void agir(async () => { const r = await api.postAtelierVerrous(projectId, { cles: selection, minutes: 30 }); return `${r.cles.length} objet(s) verrouillé(s) jusqu'à ${date(r.expiresAt)}.`; })}>
+          <button type="button" disabled={occupe || !selection.length} onClick={() => void agir(async () => { const r = await api.postAtelierVerrous(projectId, { cles: selection, minutes: 30 }); return `${accord(r.cles.length, "objet verrouillé", "objets verrouillés")} jusqu'à ${date(r.expiresAt)}.`; })}>
             Verrouiller la sélection (30 min)
           </button>
           <button type="button" disabled={occupe || !niveauId} onClick={() => void agir(async () => { const r = await api.postAtelierVerrous(projectId, { cles: [`niveau:${niveauId}`], minutes: 30 }); return `Niveau verrouillé jusqu'à ${date(r.expiresAt)}.`; })}>
             Verrouiller le niveau
           </button>
           {/* Réservation par zone (D-143) : tout objet dont un point est dans la zone sélectionnée. */}
-          <button type="button" disabled={occupe || !zonesSelection.length} data-verrouiller-zone onClick={() => void agir(async () => { const r = await api.postAtelierVerrous(projectId, { cles: zonesSelection.map((z) => `zone:${z}`), minutes: 30 }); return `${r.cles.length} zone(s) réservée(s) jusqu'à ${date(r.expiresAt)} : les objets qui y ont un point sont protégés.`; })}>
+          <button type="button" disabled={occupe || !zonesSelection.length} data-verrouiller-zone onClick={() => void agir(async () => { const r = await api.postAtelierVerrous(projectId, { cles: zonesSelection.map((z) => `zone:${z}`), minutes: 30 }); return `${accord(r.cles.length, "zone réservée", "zones réservées")} jusqu'à ${date(r.expiresAt)} : les objets qui y ont un point sont protégés.`; })}>
             Réserver la zone sélectionnée
           </button>
         </span>

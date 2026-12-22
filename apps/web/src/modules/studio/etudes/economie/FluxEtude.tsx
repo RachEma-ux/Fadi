@@ -1,17 +1,17 @@
 import { useId, useState, type ReactNode } from "react";
 import { fluxScenario, type EtudeEconomique, type ScenarioEconomique } from "@parcours/domain-model";
-import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { LANGUE, nombreEcran, NOMBRES } from "../../../../lib/i18n";
 import { cadreFlux, indicateursFlux, motifsFlux, saisieDeTaux, tauxDeSaisie, type SaisieTaux } from "./flux";
 import { LIBELLES_FLUX_STUDIO06, MESSAGES_FLUX as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 2 });
 
 function Etiquette({ texte }: { texte: ReactNode }) {
   return <span className="studio-economie-etiquette" aria-hidden="true">{texte}</span>;
 }
 
 function Montant({ valeur, devise }: { valeur: number | null; devise: string | null }) {
-  return valeur === null || devise === null ? <>{M.nonEvaluee}</> : <span translate="no">{NOMBRE.format(valeur)} {devise}</span>;
+  return valeur === null || devise === null ? <>{M.nonEvaluee}</> : <span translate="no">{nombreEcran(NOMBRE.format(valeur))} {devise}</span>;
 }
 
 /**
@@ -96,7 +96,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
           <dt>{M.van}</dt>
           <dd>
             {ind.van === null || devise === null ? <strong data-studio-flux-van>{M.nonEvaluee}</strong>
-              : <strong data-studio-flux-van translate="no">{NOMBRE.format(ind.van)} {devise}</strong>}
+              : <strong data-studio-flux-van translate="no">{nombreEcran(NOMBRE.format(ind.van))} {devise}</strong>}
             <small>{ind.motifVan ?? M.calculee}</small>
           </dd>
         </div>
@@ -104,7 +104,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
           <dt>{M.tri}</dt>
           <dd>
             {ind.tri === null ? <strong data-studio-flux-tri>{M.nonEvaluee}</strong>
-              : <strong data-studio-flux-tri translate="no">{NOMBRE.format(ind.tri)} %</strong>}
+              : <strong data-studio-flux-tri translate="no">{nombreEcran(NOMBRE.format(ind.tri))} %</strong>}
             <small>{ind.motifTri ?? M.calculee}</small>
           </dd>
         </div>

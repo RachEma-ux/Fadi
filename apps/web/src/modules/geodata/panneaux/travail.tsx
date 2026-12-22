@@ -4,7 +4,7 @@
  * visible agit réellement sur le serveur ; une action impossible dit pourquoi (aucune réussite simulée).
  */
 import { useEffect, useRef, useState } from "react";
-import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport } from "@parcours/geodata-model";
+import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
@@ -24,6 +24,21 @@ import { viderSiInchange } from "../../../lib/saisie-gardee";
 import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Refus à afficher : son message et, quand le serveur en donne, chacun de ses diagnostics. */
+interface Refus { readonly message: string; readonly details: readonly string[] }
+
+export function lireRefus(e: unknown): Refus {
+  const recus = e instanceof ErreurGeoData ? e.corps["diagnostics"] : null;
+  const details = Array.isArray(recus) ? recus.map((d: { message?: unknown } | null) => d?.message).filter((m): m is string => typeof m === "string" && m !== "") : [];
+  return { message: message(e), details };
+}
+
+/** Chaque message a son propre élément : réunis en une phrase, ils ne seraient pas reconnus par la traduction. */
+export function AlerteRefus({ erreur }: { erreur: Refus }) {
+  if (!erreur.details.length) return <p role="alert" className="gd-alerte">{erreur.message}</p>;
+  return <div role="alert" className="gd-alerte"><p>{erreur.message}</p><ul>{erreur.details.map((d, i) => <li key={i}>{d}</li>)}</ul></div>;
+}
 
 /**
  * Mes cartes : enregistrer la carte affichée (ou « Enregistrer sous » un autre nom : nouvelle carte, même composition),
@@ -140,7 +155,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
         {cartes?.map(c => archives ? (
           <li key={c.id} className="gd-carte-couche" data-gd-carte={c.id}>
             <strong translate="no">{c.nom}</strong>
-            <p className="gd-discret">{`${c.couches} couche(s) · révision ${c.revision}`}</p>
+            <p className="gd-discret">{`${accord(c.couches, "couche")} · révision ${c.revision}`}</p>
             <button type="button" onClick={() => void agir(() => api.archiverCarte(c.id, true))}>Restaurer</button>
           </li>
         ) : (
@@ -181,7 +196,7 @@ export function Etudes(p: {
   // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
   const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues);
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<Refus | null>(null);
   const [nom, setNom] = useState("");
   const [texte, setTexte] = useState("");
   const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
@@ -189,7 +204,7 @@ export function Etudes(p: {
   const [enCours, setEnCours] = useState<string | null>(null);
   const creation = useUnSeulEnvoi();
   const recalcul = useUnSeulEnvoi();
-  const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(message(e))); };
+  const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(lireRefus(e))); };
   useEffect(chargerAnalyses, []);
   useEffect(() => { if (!couche && p.couchesPolygones[0]) setCouche(p.couchesPolygones[0].id); }, [p.couchesPolygones, couche]);
   const mesure = mesureDuTrace(p.trace);
@@ -203,8 +218,7 @@ export function Etudes(p: {
       p.onAnnulerTrace();
       p.onZonesChangees();
     } catch (e) {
-      const diag = e instanceof ErreurGeoData && Array.isArray(e.corps["diagnostics"]) ? ` ${(e.corps["diagnostics"] as { message: string }[]).map((d) => d.message).join(" ")}` : "";
-      setErreur(`${message(e)}${diag}`);
+      setErreur(lireRefus(e));
     }
   };
   const OUTILS: [OutilCarte, string][] = [["navigation", "Naviguer et sélectionner"], ["distance", "Mesurer une distance"], ["surface", "Mesurer une surface"], ["zone", "Dessiner une zone d'étude"], ["annotation", "Poser une annotation"]];
@@ -235,7 +249,7 @@ export function Etudes(p: {
         <form onSubmit={(e) => {
           e.preventDefault();
           const [a, b, c, d] = [bbox.lonMin, bbox.latMin, bbox.lonMax, bbox.latMax].map((x) => Number(x.replace(",", ".")));
-          if (![a, b, c, d].every((x) => Number.isFinite(x)) || a! >= c! || b! >= d! || !pointGeographique(a!, b!) || !pointGeographique(c!, d!)) return setErreur("Longitudes −180 à 180 et latitudes −90 à 90, minimum inférieur au maximum.");
+          if (![a, b, c, d].every((x) => Number.isFinite(x)) || a! >= c! || b! >= d! || !pointGeographique(a!, b!) || !pointGeographique(c!, d!)) return setErreur(lireRefus("Longitudes −180 à 180 et latitudes −90 à 90, minimum inférieur au maximum."));
           void enregistrer("zone", { type: "Polygon", coordinates: [[[a, b], [c, b], [c, d], [a, d], [a, b]]] }, "coordonnees");
         }}>
           <p className="gd-discret">WGS 84, en degrés décimaux.</p>
@@ -244,7 +258,7 @@ export function Etudes(p: {
           <button type="submit" disabled={creation.enCours}>Créer la zone</button>
         </form>
       </details>
-      {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
+      {erreur && <AlerteRefus erreur={erreur} />}
       {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} />}
       <h3>Zones et annotations</h3>
       {p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
@@ -268,9 +282,9 @@ export function Etudes(p: {
                 onClick={() => p.onFiltrerZone?.(p.zoneFiltre === z.id ? null : z.id)} data-gd-filtrer-zone={z.id}>{p.zoneFiltre === z.id ? "Retirer le filtre de zone" : "Filtrer par cette zone"}</button>}
               {z.nature === "zone" && p.couchesPolygones.length > 0 && <button type="button" disabled={enCours === z.id} onClick={async () => {
                 setEnCours(z.id); setErreur(null);
-                try { await api.analyser(z.id, couche); chargerAnalyses(); } catch (e) { setErreur(message(e)); } finally { setEnCours(null); }
+                try { await api.analyser(z.id, couche); chargerAnalyses(); } catch (e) { setErreur(lireRefus(e)); } finally { setEnCours(null); }
               }} data-gd-analyser={z.id}>{enCours === z.id ? "Analyse en cours…" : "Analyser"}</button>}
-              <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(message(e)); } }}>Archiver</button>
+              <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(lireRefus(e)); } }}>Archiver</button>
             </div>
           </li>
         ))}
@@ -279,7 +293,7 @@ export function Etudes(p: {
       {p.couchesPolygones.length === 0 && <p className="gd-discret">Ajoutez une couche de polygones à la carte pour analyser une zone.</p>}
       <h3>Analyses</h3>
       {analyses.length === 0 && <p className="gd-etat">Aucune analyse.</p>}
-      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} onRecalculer={async () => { try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); } catch (e) { setErreur(message(e)); } }} />)}
+      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} onRecalculer={async () => { try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); } catch (e) { setErreur(lireRefus(e)); } }} />)}
     </div>
   );
 }
@@ -309,7 +323,7 @@ function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue
       <p className="gd-discret">{`Calculée le ${new Date(a.creeLe).toLocaleString()} · méthode ${a.methode} v${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
       <p translate="no" className="gd-discret">{`Version : ${r.version.libelle}`}</p>
       {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" onClick={onRecalculer}>Recalculer (nouveau résultat)</button></div>}
-      <p>{`Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${r.unitesIntersectees} unité(s) intersectée(s)`}</p>
+      <p>{`Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${accord(r.unitesIntersectees, "unité intersectée", "unités intersectées")}`}</p>
       {r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
       {r.unites.length > 0 && <div className="gd-defilement"><table><thead><tr><th scope="col">Unité</th><th scope="col">Intersection</th><th scope="col">Part de la zone</th><th scope="col">Part de l'unité</th></tr></thead>
         <tbody>{r.unites.slice(0, 100).map((u) => <tr key={u.code}><td translate="no">{u.nom ?? u.code}</td><td>{libelleSurface(u.aireIntersectionM2)}</td><td>{pct(u.partDeLaZone)}</td><td>{pct(u.partDeLUnite)}</td></tr>)}</tbody></table></div>}
@@ -388,7 +402,7 @@ function RapportVue({ imp }: { imp: ImportRecu }) {
       <p>WGS 84, longitude puis latitude</p>
       {imp.etat === "valide" && <p role="status">Fichier validé par le serveur. Confirmation requise.</p>}
       {imp.etat === "annule" && <p role="status">Import annulé.</p>}
-      <p>{`${r.objets} objet(s) · ${r.sommets} sommet(s)`}</p>
+      <p>{`${accord(r.objets, "objet")} · ${accord(r.sommets, "sommet")}`}</p>
       <p><span>Types de géométrie</span>{" "}{Object.keys(r.types).length
         ? <span translate="no">{Object.entries(r.types).map(([type, nombre]) => `${type} (${nombre})`).join(", ")}</span>
         : <span>non évaluée</span>}</p>
