@@ -123,6 +123,24 @@ function importerP118() {
 let exemple: ReturnType<typeof importerP118>;
 beforeAll(() => { exemple = importerP118(); }, 120_000);
 
+// Import Planche d'un contenu IFC, partagé en lecture seule entre les essais qui relisent le même contenu (les variantes
+// sont les mêmes pour les trois schémas d'émission). Le modèle est figé : aucun essai ne peut le modifier. Quatre
+// contenus au plus sont gardés, le plus ancien sort d'abord.
+const importsPartages = new Map<string, ReturnType<typeof importerIfcStructure>["modele"]>();
+function importerPartage(contenu: string, choix: Parameters<typeof importerIfcStructure>[2], fichier: string) {
+  const cle = createHash("sha256").update(JSON.stringify([contenu, choix, fichier])).digest("hex");
+  let modele = importsPartages.get(cle);
+  if (!modele) {
+    modele = contenu === exemple.source.contenu && choix === exemple.source.choix && fichier === exemple.source.fichier
+      ? exemple.modele
+      : importerIfcStructure(modeleVide(), lireIfcStructure(contenu), choix, fichier).modele;
+    if (importsPartages.size >= 4) importsPartages.delete(importsPartages.keys().next().value!);
+    importsPartages.set(cle, modele);
+  }
+  assert(Object.isFrozen(modele) && Object.isFrozen(modele.racine) && Object.isFrozen(modele.definitions));
+  return { modele };
+}
+
 it.each(SCHEMAS_IFC)("LOD-P7 P.118 %s : 119 pertes individuelles à l'import Planche et aucun IfcSpace réexporté", schema => {
   const { modele, source } = exemple;
   const { piece, version, relations, problemes } = source;
@@ -303,7 +321,7 @@ it.each(SCHEMAS_IFC)("P.118 %s : le doublon de l'agrégation ne refuse que la me
 
   function relire(contenu: string) {
     const copie = { ...source, contenu };
-    const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(contenu), copie.choix, copie.fichier);
+    const { modele } = importerPartage(contenu, copie.choix, copie.fichier);
     const emission = capturerLocauxIfc(modele, {
       schema, georef: false, reference: null, nom: copie.piece, maintenant: new Date(horodatage),
     }, copie.version, copie);
@@ -345,7 +363,7 @@ it.each(SCHEMAS_IFC.flatMap(schema => variantesExclusion.map(variante => ({ sche
     assert(cible);
     function relire(contenu: string) {
       const copie = { ...source, contenu };
-      const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(contenu), copie.choix, copie.fichier);
+      const { modele } = importerPartage(contenu, copie.choix, copie.fichier);
       const emission = capturerLocauxIfc(modele, {
         schema, georef: false, reference: null, nom: copie.piece, maintenant: new Date(horodatage),
       }, copie.version, copie);

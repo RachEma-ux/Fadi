@@ -129,7 +129,26 @@ export function bordsDesCouches(w: Pick<MurLu, "epaisseur" | "reference" | "couc
 }
 
 /** Ordre de pose : un mur sans identifiant (en cours) est le plus récent ; sinon ordre des identifiants (w1 < w2 < w10). */
-const plusAncien = (a: MurLu, b: MurLu): boolean => a.id !== undefined && (b.id === undefined || a.id.localeCompare(b.id, "fr", { numeric: true }) < 0);
+// Même ordre que `localeCompare(b, "fr", { numeric: true })`, sans recréer le comparateur à chaque appel.
+const ORDRE_IDS = new Intl.Collator("fr", { numeric: true });
+const plusAncien = (a: MurLu, b: MurLu): boolean => a.id !== undefined && (b.id === undefined || ORDRE_IDS.compare(a.id, b.id) < 0);
+
+// Boîte de l'axe d'un mur (plan).
+function boiteAxe(w: MurLu): { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of w.axe) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  return { x0, y0, x1, y1 };
+}
+/**
+ * Un voisin ne compte dans l'empreinte que par contact d'axes : extrémités confondues (1e-4), extrémité sur son axe
+ * (1e-4) ou axes qui se croisent. Des boîtes d'axes écartées de plus de 1e-3 excluent tout contact : le voisin est
+ * écarté d'avance, sans rien changer au résultat (l'ordre des voisins restants est gardé).
+ */
+const MARGE_CONTACT = 1e-3;
+function contactPossible(a: MurLu, b: MurLu): boolean {
+  const p = boiteAxe(a), q = boiteAxe(b);
+  return !(p.x1 + MARGE_CONTACT < q.x0 || q.x1 + MARGE_CONTACT < p.x0 || p.y1 + MARGE_CONTACT < q.y0 || q.y1 + MARGE_CONTACT < p.y0);
+}
 
 /** Axe coupé aux points où il croise l'axe d'un mur plus ancien (raccord en croix) ; `null` s'il n'en croise aucun. */
 function morceaux(mur: MurLu, voisins: readonly MurLu[]): P2[][] | null {
@@ -204,7 +223,7 @@ const nonNuls = (ms: P2[][]): P2[][] => ms.filter((m) => m.slice(1).reduce((l, p
  * angle aigu) **signalées** avec leur lieu, jamais corrigées en silence.
  */
 export function empreinteMur(mur: MurLu, tous: readonly MurLu[] = []): EmpreinteMur {
-  const voisins = tous.filter((w) => memeAltitude(w, mur) && (mur.id === undefined || w.id !== mur.id));
+  const voisins = tous.filter((w) => memeAltitude(w, mur) && (mur.id === undefined || w.id !== mur.id) && contactPossible(w, mur));
   const z = mur.axe[0]?.z ?? 0;
   const bords = bordsDesCouches(mur);
   const nb = bords.length - 1;
