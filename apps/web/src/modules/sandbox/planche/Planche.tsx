@@ -12882,6 +12882,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setPanneau("info-entite");
       requestAnimationFrame(() => {
         const r = document.querySelector<HTMLElement>("[data-planche-info-bim]");
+        r?.querySelector("details")?.setAttribute("open", "");
         r?.scrollIntoView({ block: "nearest" });
         document.querySelector<HTMLSelectElement>("[data-planche-info-bim-choix]")?.focus({ preventScroll: true });
       });

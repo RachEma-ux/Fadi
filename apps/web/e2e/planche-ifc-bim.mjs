@@ -185,7 +185,7 @@ check("la rubrique tient dans la largeur d'Info entité (aucune ligne ne débord
 await page.screenshot({ path: `${OUT}/01-rubrique-composant.png` });
 
 // --- (Lot 2) Propriétés en jeux nommés, sur le composant ------------------------------------------------------------------------
-await page.locator("[data-planche-info-bim-proprietes] > summary").click();
+await page.locator("[data-planche-info-bim-proprietes] summary").click();
 const ajout = page.locator("[data-planche-info-bim-ajout]");
 await ajout.waitFor();
 const ajouterPropriete = async (jeu, nom, valeur, genre) => {
@@ -207,7 +207,7 @@ const jeuxDef = await page.evaluate((id) => {
   return m.definitions[m.racine.occurrences[id].definition].proprietesIfc;
 }, poteau);
 check("le jeu va sur la définition du composant", JSON.stringify(jeuxDef) === JSON.stringify([{ nom: "Pset_ColumnCommon", proprietes: [{ nom: "Reference", genre: "texte", valeur: "P-30" }, { nom: "LoadBearing", genre: "booleen", valeur: true }, { nom: "FireRating", genre: "texte", valeur: null }] }]), JSON.stringify(jeuxDef));
-const resumeProps = (await page.locator("[data-planche-info-bim-proprietes] > summary").textContent()) ?? "";
+const resumeProps = (await page.locator("[data-planche-info-bim-proprietes] summary").textContent()) ?? "";
 check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu(x), 3 propriété(s)"), resumeProps);
 const nonEvaluee = (await page.locator("[data-planche-info-bim-propriete='FireRating']").textContent()) ?? "";
 check("valeur vide montrée « non évaluée »", nonEvaluee.includes("non évaluée"), nonEvaluee);

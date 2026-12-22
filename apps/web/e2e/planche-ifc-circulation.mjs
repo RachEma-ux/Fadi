@@ -98,7 +98,7 @@ try {
       const depart = await pas();
       for (const [i, [valeur, code]] of Object.entries(CODES).entries()) {
         await choix.selectOption(valeur);
-        await page.getByText(code, { exact: true }).waitFor();
+        await page.locator("small[data-planche-info-bim-code]").getByText(code, { exact: true }).waitFor();
         assert.equal(await page.locator("[data-planche-info-bim-code]").textContent(), code);
         assert.equal(await pas(), depart + i + 1, "un pas par choix");
         const volee = valeur === "IfcStairFlight";

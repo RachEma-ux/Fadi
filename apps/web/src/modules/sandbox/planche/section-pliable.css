@@ -29,7 +29,22 @@
 }
 
 .planche-section-titre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.35rem;
   font-weight: 600;
+}
+
+.planche-section-titre > small {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .planche-section-titre > small {
+    display: none;
+  }
 }
 
 /* Une ligne ; dans une carte trop étroite, un résumé composé passe à la ligne plutôt que de cacher un résultat. */

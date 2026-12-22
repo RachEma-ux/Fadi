@@ -6460,20 +6460,17 @@
   margin-top: 8px;
   font-weight: 600;
 }
-/* (F16, lot 1) Rubrique BIM d'Info entité : un filet et un titre, puis des blocs repliables (maquette f16-lot-1). */
-.sandbox-planche .planche-info dt.planche-info-bim {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.4rem;
-  padding-top: 0.35rem;
-  border-top: 2px solid var(--atelier-accent, #1b4d42);
-  color: inherit;
-  font-weight: 600;
+/* Info entité tient dans la largeur du panneau ; seul le tableau des baies, plus large, défile dans sa ligne. */
+.sandbox-planche dl.planche-info {
+  grid-template-columns: minmax(0, 1fr);
 }
-.sandbox-planche .planche-info dt.planche-info-bim small {
-  font-weight: 400;
-  color: var(--atelier-texte-faible, #556);
+.sandbox-planche .planche-info dd:has(> .planche-baies) {
+  overflow-x: auto;
+}
+/* (F16, lot 1) Rubrique BIM d'Info entité : une section pliable, ses champs l'un sous l'autre. */
+.sandbox-planche .planche-info .planche-info-bim dl {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
 }
 /* La liste des classes porte une mention longue (dernière option) : elle se plie à la largeur du panneau. */
 .sandbox-planche .planche-info [data-planche-info-bim-choix],
@@ -6482,7 +6479,7 @@
   min-width: 0;
   box-sizing: border-box;
 }
-.sandbox-planche .planche-info details > summary {
+.sandbox-planche .planche-info details:not(.planche-section-pliable) > summary {
   cursor: pointer;
   padding: 0.15rem 0;
 }

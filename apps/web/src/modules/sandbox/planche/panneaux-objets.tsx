@@ -14,6 +14,7 @@ import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { SectionAltitudes } from "./panneaux-l5";
+import { SectionPliable } from "./section-pliable";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
@@ -582,15 +583,35 @@ function ChoixClasseIfc({ choix, fige, choisir }: { choix: string | null; fige: 
   );
 }
 
+/** Rubrique BIM pliée par défaut ; la commande « Classer » la déplie et va à la liste des classes. */
+function BlocBim({ origine, modifiable, resume, children }: { origine: string; modifiable: boolean; resume: ReactNode; children: ReactNode }) {
+  return (
+    <dd className="planche-info-large planche-info-bim" data-planche-info-bim={origine}>
+      <SectionPliable nom="bim" titre={t("planche.bim.titre")} icone={<IconeSandbox nom="classerIfc" />} raccourci={modifiable && COMMANDE_CLASSER_IFC ? afficherRaccourci(COMMANDE_CLASSER_IFC) : undefined} resume={resume}>
+        <dl>{children}</dl>
+      </SectionPliable>
+    </dd>
+  );
+}
+
+/** Une ligne : classe IFC, codes de classification, nombre de propriétés ; ce qui manque n'est pas écrit. */
+function ResumeBim({ r }: { r: RubriqueBim }) {
+  const nombre = r.proprietes.reduce((s, j) => s + j.proprietes.length, 0);
+  const codes = [r.predefini ? `${r.classe}, ${r.predefini}` : r.classe, ...r.classifications.map((c) => c.code)].join(" · ");
+  return (
+    <span className="est-abregeable">
+      <span translate="no">{codes}</span>
+      {nombre > 0 && ` · ${t("planche.bim.nombre-proprietes", { nombre: String(nombre) })}`}
+    </span>
+  );
+}
+
 /** (IP-4c) Rubrique BIM de plusieurs objets : une classe pour tous, en un pas ; ceux à classe fixe sont comptés, pas touchés. */
 function InfoBimPlusieurs({ modele, ids, lecture, actions }: { modele: Modele; ids: readonly Id[]; lecture: boolean; actions: ActionsInfoEntite }) {
   const s = useMemo(() => selectionAClasser(modele, ids), [modele, ids]);
   if (s.modifiables.length + s.fixes < 2) return null;
   return (
-    <>
-      <dt className="planche-info-large planche-info-bim" data-planche-info-bim="plusieurs">
-        <IconeSandbox nom="classerIfc" /> {t("planche.bim.titre")} {s.modifiables.length > 0 && COMMANDE_CLASSER_IFC && <small>{afficherRaccourci(COMMANDE_CLASSER_IFC)}</small>}
-      </dt>
+    <BlocBim origine="plusieurs" modifiable={s.modifiables.length > 0} resume={<span className="est-abregeable">{s.modifiables.length === 0 ? t("planche.bim.ensemble.fixes", { nombre: String(s.fixes) }) : s.choix === null ? t("planche.info.multiple") : t(`planche.bim.classe.${s.choix}` as CleMessage)}</span>}>
       {s.modifiables.length > 0 && (
         <>
           <dt>{t("planche.bim.classe")}</dt>
@@ -600,7 +621,7 @@ function InfoBimPlusieurs({ modele, ids, lecture, actions }: { modele: Modele; i
         </>
       )}
       {s.fixes > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-fixes={s.fixes}>{t("planche.bim.ensemble.fixes", { nombre: String(s.fixes) })}</dd>}
-    </>
+    </BlocBim>
   );
 }
 
@@ -619,12 +640,8 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
   const validerType = () => {
     if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable && r.origine === "choisie" ? choixClasseIfc(r) : "IfcBuildingElementProxy", type);
   };
-  const commande = COMMANDE_CLASSER_IFC ? afficherRaccourci(COMMANDE_CLASSER_IFC) : "";
   return (
-    <>
-      <dt className="planche-info-large planche-info-bim" data-planche-info-bim={r.origine}>
-        <IconeSandbox nom="classerIfc" /> {t("planche.bim.titre")} {r.modifiable && commande && <small>{commande}</small>}
-      </dt>
+    <BlocBim origine={r.origine} modifiable={r.modifiable} resume={<ResumeBim r={r} />}>
       <dt>{t("planche.bim.classe")}</dt>
       <dd data-planche-info-bim-classe={r.classe}>
         {r.modifiable ? (
@@ -669,8 +686,8 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
         <ProprietesBim r={r} occurrence={occurrence} separateur={separateur} fige={lecture || !actions.proprieteIfc} actions={actions} />
         <DonneesBim r={r} separateur={separateur} />
         {r.baies.length > 0 && (
-          <details open data-planche-info-bim-baies={r.baies.length}>
-            <summary>{t("planche.bim.baies")}</summary>
+          <div data-planche-info-bim-baies={r.baies.length}>
+            <SectionPliable nom="bim-baies" titre={t("planche.bim.baies")} resume={<span className="est-abregeable" translate="no">{r.baies.map((b) => b.repere).join(", ")}</span>}>
             <table className="planche-info-tableau">
               <tbody>
                 {r.baies.map((b) => (
@@ -678,10 +695,11 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
                 ))}
               </tbody>
             </table>
-          </details>
+            </SectionPliable>
+          </div>
         )}
       </dd>
-    </>
+    </BlocBim>
   );
 }
 
@@ -809,10 +827,8 @@ function ProprietesBim({ r, occurrence, separateur, fige, actions }: { r: Rubriq
   };
   const liste = `planche-info-bim-jeux-${occurrence}`;
   return (
-    <details data-planche-info-bim-proprietes={r.proprietes.length}>
-      <summary>
-        {t("planche.bim.proprietes")} <small>{r.proprietes.length === 0 ? t("planche.bim.aucune") : t("planche.bim.resume-proprietes", { jeux: String(r.proprietes.length), proprietes: String(nombre) })}</small>
-      </summary>
+    <div data-planche-info-bim-proprietes={r.proprietes.length}>
+      <SectionPliable nom="bim-proprietes" titre={t("planche.bim.proprietes")} resume={<span className="est-abregeable">{r.proprietes.length === 0 ? t("planche.bim.aucune") : t("planche.bim.resume-proprietes", { jeux: String(r.proprietes.length), proprietes: String(nombre) })}</span>}>
       {r.proprietes.map((j) => (
         <table key={j.nom} className="planche-info-tableau planche-info-bim-jeu" data-planche-info-bim-jeu={j.nom}>
           <thead>
@@ -872,17 +888,16 @@ function ProprietesBim({ r, occurrence, separateur, fige, actions }: { r: Rubriq
           <p className="planche-info-note" data-planche-info-bim-ajout-note="">{r.occurrences > 1 ? t("planche.bim.note-composant", { nombre: String(r.occurrences) }) : t("planche.bim.note-jeu")}</p>
         </>
       )}
-    </details>
+      </SectionPliable>
+    </div>
   );
 }
 
 /** (F16, lot 2) Données attachées par les extensions : en lecture, écrites dans l'IFC en jeu « Fadi_<extension> ». */
 function DonneesBim({ r, separateur }: { r: RubriqueBim; separateur: "." | "," }) {
   return (
-    <details data-planche-info-bim-donnees={r.donnees.length}>
-      <summary>
-        {t("planche.bim.donnees")} <small>{r.donnees.length === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(r.donnees.length), liste: r.donnees.map((d) => `${d.extension} (${d.valeurs.length})`).join(", ") })}</small>
-      </summary>
+    <div data-planche-info-bim-donnees={r.donnees.length}>
+      <SectionPliable nom="bim-donnees" titre={t("planche.bim.donnees")} resume={<span className="est-abregeable">{r.donnees.length === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(r.donnees.length), liste: r.donnees.map((d) => `${d.extension} (${d.valeurs.length})`).join(", ") })}</span>}>
       {r.donnees.map((d) => (
         <div key={d.extension} data-planche-info-bim-extension={d.extension}>
           <table className="planche-info-tableau planche-info-bim-donnees">
@@ -898,7 +913,8 @@ function DonneesBim({ r, separateur }: { r: RubriqueBim; separateur: "." | "," }
           <p className="planche-info-note">{t("planche.bim.donnees.note", { extension: d.extension })}</p>
         </div>
       ))}
-    </details>
+      </SectionPliable>
+    </div>
   );
 }
 
