@@ -108,8 +108,8 @@ export interface ObjetIfcStructure {
   readonly decoupesNonFaites?: number;
   /** Corps lu en entier et tous ses vides percés : sa surface peut être calculée. Absent = non prouvé. */
   readonly videsLus?: true;
-  /** Mur : volume ôté par chaque ouverture (m³, `null` = inconnu), `IsExternal`, et ce que notre export en a déclaré. */
-  readonly mur?: { readonly retires: readonly (number | null)[]; readonly exterieur?: boolean; readonly declare?: MurDeclare };
+  /** Mur : volume ôté par chaque ouverture (m³, `null` = inconnu), `IsExternal`, son tracé en plan, et ce que notre export en a déclaré. */
+  readonly mur?: { readonly retires: readonly (number | null)[]; readonly exterieur?: boolean; readonly declare?: MurDeclare; readonly trace?: readonly number[] };
   /** Volée, palier ou support d'un escalier décomposé, avec le lien à son IfcStair. */
   readonly escalier?: PieceEscalierLue;
   readonly baie?: BaieLueIfc;
@@ -582,6 +582,21 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
     return { positions: pts.map((v) => v * echelle), triangles: [...tris] };
   };
+  /** Tracé d'un mur (« Axis ») en plan, repère du projet en mètres ; vide si le fichier n'en donne pas un seul, lisible. */
+  const traceDe = (e: EntiteIfcStep): { readonly trace?: readonly number[] } => {
+    const lignes = refsDe(get(refDe(e.args[6]))?.args[2]).map((r) => get(r)).filter((r) => texteDe(r?.args[1])?.toUpperCase() === "AXIS").flatMap((r) => refsDe(r!.args[3]));
+    if (lignes.length !== 1) return {};
+    const c = get(lignes[0]!), base = c?.type === "IFCTRIMMEDCURVE" ? get(refDe(c.args[0])) : null;
+    let p = polyligne(lignes[0]!);
+    if (base?.type === "IFCLINE") {
+      // D'une droite bornée, la direction suffit.
+      const o = point(refDe(base.args[0])), d = listeDe(get(refDe(get(refDe(base.args[1]))?.args[0]))?.args[0]).map((x) => nombreDe(x) ?? 0);
+      p = [o, o.map((x, k) => x + (d[k] ?? 0))];
+    }
+    const Mo = placementObjet(refDe(e.args[5]));
+    const plan = p.map((q) => appliquer(Mo, q[0]!, q[1]!, q[2] ?? 0).map((x) => x * echelle));
+    return plan.length > 1 && plan.some((q) => Math.hypot(q[0]! - plan[0]![0]!, q[1]! - plan[0]![1]!) > 1e-3 * echelle) ? { trace: plan.flatMap((q) => [q[0]!, q[1]!]) } : {};
+  };
   const formesVides = new Map<number, FormeOuverture>();
   const formeVide = (id: number): FormeOuverture => {
     let f0 = formesVides.get(id);
@@ -671,7 +686,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     objets.push({
       ...(baie ? { baie } : {}),
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : enEntier ? { videsLus: true as const } : {}),
-      ...(estClasseMur(classe) ? { mur: { retires: volumesBaies, ...murDit(e.id) } } : {}),
+      ...(estClasseMur(classe) ? { mur: { retires: volumesBaies, ...murDit(e.id), ...traceDe(e) } } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
@@ -1561,6 +1576,9 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const produits = new Map<Id, number>();
   const identitesProduits = new Map<Id, string>();
   const poteaux: PoteauIfcAQualifier[] = [];
+  /** Sous-contexte des tracés de murs, écrit avec le premier. */
+  let axePlan: number | null = null;
+  const mesurer = lecteurMurs(m);
   function corpsDe(mesh: Maillage): number {
     const nbPts = mesh.positions.length / 3;
     triangles += mesh.triangles.length / 3;
@@ -1582,10 +1600,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       return e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
     }
   }
-  function formeDe(pieces: readonly Maillage[]): number {
+  function formeDe(pieces: readonly Maillage[], trace: readonly number[] | null = null): number {
     const items = pieces.map(t => "#" + corpsDe(t)).join(",");
     const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','${ifc2x3 ? "SurfaceModel" : "Tessellation"}',(${items}))`);
-    return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+    if (!trace) return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+    axePlan ??= e(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Axis','Model',*,*,*,*,#${contexte},$,.GRAPH_VIEW.,$)`);
+    const pts = Array.from({ length: trace.length / 2 }, (_, i) => `#${e(`IFCCARTESIANPOINT((${reel(trace[2 * i]!)},${reel(trace[2 * i + 1]!)}))`)}`);
+    const ligne = e(`IFCPOLYLINE((${pts.join(",")}))`);
+    return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr},#${e(`IFCSHAPEREPRESENTATION(#${axePlan},'Axis','Curve2D',(#${ligne}))`)}))`);
   }
   for (const escalier of escaliers) {
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
@@ -1623,7 +1645,9 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     }
     vus.add(gid);
     globalIds.push(gid);
-    const forme = formeDe([mesh]);
+    // Un mur mesuré écrit son tracé : sans lui, un réimport ne saurait pas distinguer sa longueur de son épaisseur.
+    const mesure = occ && estClasseMur(classe) ? mesurer(occ, occ.transformation) : null, trace = typeof mesure === "object" ? mesure?.trace : undefined;
+    const forme = formeDe([mesh], trace && Array.from({ length: trace.length / 2 }, (_, i) => appliquerMatrice(occ!.transformation, { x: trace[2 * i]!, y: trace[2 * i + 1]!, z: 0 })).flatMap((p) => [p.x, p.y]));
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
@@ -1738,7 +1762,6 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   }
   // Chaque mur mesuré déclare sa surface, ses baies et le volume qui les prouve : un réimport retrouve le même chiffre,
   // même en plusieurs pans ou en couches. `IsExternal` lu à l'import revient dans son jeu normalisé.
-  const mesurer = lecteurMurs(m);
   for (const [id, p] of produits) {
     const o = m.racine.occurrences[id]!, d = m.definitions[o.definition]!, w = mesurer(o, o.transformation);
     if (typeof w === "string") continue;

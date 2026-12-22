@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { exporterIfc, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
 import {
-  definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, surfaceClassee, type Modele,
+  bilanMurs, definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, surfaceClassee, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { beforeAll, expect, it } from "vitest";
 import { chargerBooleens } from "./modules/sandbox/planche/booleens-manifold";
@@ -35,7 +35,8 @@ it("P. 118 : les 220 murs, leurs 211 baies, le seuil, puis export et réimport m
   expect(lus.reduce((s, x) => s + x.mur!.deduites.surface, 0)).toBeCloseTo(1353.51, 1);
   // 15 cloisons entrent d'une demi-épaisseur dans leur voisine : gardées, avec les 1,99 m² comptés deux fois.
   expect(lus.filter((x) => x.mur!.recouvert)).toHaveLength(15);
-  expect(lus.reduce((s, x) => s + (x.mur!.recouvert ?? 0), 0)).toBeCloseTo(1.992, 3);
+  expect(bilanMurs(lus)!.recouverts.surface).toBeCloseTo(1.992, 3);
+  expect(lus.some((x) => x.mur!.sansTrace)).toBe(false);
   const deux = murs(definirSeuilBaies(m, 2)!);
   expect(deux.reduce((s, x) => s + x.mur!.nonDeduites.n, 0)).toBe(12);
   expect(total(deux) - total(lus)).toBeCloseTo(21.42, 2);

@@ -114,12 +114,25 @@ function corpsDesMurs(m: Modele, mesurer: (o: Occurrence, W: Matrice4) => MurMes
   return lire(m.racine, IDENTITE) ? murs : null;
 }
 
+/** Surface (m²) qu'un mur a en commun avec un autre : entière chez les deux, sous le même numéro de paire. */
+export interface PaireRecouverte { readonly paire: number; readonly surface: number }
+/** Ce que des murs ont en commun : chaque paire une seule fois, même si ses deux murs sont là ; `hors` : l'un de ses murs n'y est pas. */
+export function communDesMurs(murs: readonly (readonly PaireRecouverte[] | undefined)[]): { readonly n: number; readonly surface: number; readonly hors?: true } {
+  const paires = new Map<number, { surface: number; murs: number }>();
+  let n = 0;
+  for (const ps of murs) {
+    if (!ps?.length) continue;
+    n++;
+    for (const p of ps) paires.set(p.paire, { surface: p.surface, murs: (paires.get(p.paire)?.murs ?? 0) + 1 });
+  }
+  const l = [...paires.values()];
+  return { n, surface: Math.round(l.reduce((s, p) => s + p.surface, 0) * 1e6) / 1e6, ...(l.some((p) => p.murs < 2) ? { hors: true as const } : {}) };
+}
 /**
- * Pour chaque mur mesuré : sa part de surface comptée deux fois (m²), 0 s'il est libre, ou « trop » quand les autres murs
- * recouvrent plus de `RECOUVREMENT_ADMIS` de sa surface. La surface comptée deux fois par une paire se partage à
- * moitié entre ses deux murs, pour que leur somme la compte une fois ; un mur non évalué ne compte plus, sa paire non plus.
+ * Pour chaque mur mesuré : ce qu'il a en commun avec chacun des autres, ou « trop » quand les autres murs recouvrent plus
+ * de `RECOUVREMENT_ADMIS` de sa surface. Un mur non évalué ne compte plus, sa paire non plus.
  */
-export function recouvrementsMurs(m: Modele, mesurer: (o: Occurrence, W: Matrice4) => MurMesure | null): (id: Id, W: Matrice4) => number | "trop" {
+export function recouvrementsMurs(m: Modele, mesurer: (o: Occurrence, W: Matrice4) => MurMesure | null): (id: Id, W: Matrice4) => readonly PaireRecouverte[] | "trop" {
   const murs = corpsDesMurs(m, mesurer);
   if (!murs) return () => "trop";
   const ordre = murs.map((_, i) => i).sort((a, b) => murs[a]!.min.x - murs[b]!.min.x);
@@ -137,14 +150,15 @@ export function recouvrementsMurs(m: Modele, mesurer: (o: Occurrence, W: Matrice
     part[b]! += v / q.epaisseur;
   }
   const trop = murs.map((c, i) => part[i]! > RECOUVREMENT_ADMIS * c.nette);
-  const double = murs.map(() => 0);
-  for (const { a, b, v } of paires) if (!trop[a] && !trop[b]) for (const i of [a, b]) double[i]! += v / Math.max(murs[a]!.epaisseur, murs[b]!.epaisseur) / 2;
+  const communes = murs.map((): PaireRecouverte[] => []);
+  for (const [paire, { a, b, v }] of paires.entries()) if (!trop[a] && !trop[b])
+    for (const i of [a, b]) communes[i]!.push({ paire, surface: v / Math.max(murs[a]!.epaisseur, murs[b]!.epaisseur) });
   const parId = new Map<Id, number[]>();
   for (const [i, c] of murs.entries()) { const l = parId.get(c.id); if (l) l.push(i); else parId.set(c.id, [i]); }
   // Un même objet peut être placé plusieurs fois par des groupes répétés : sa place le distingue.
   const ecart = (i: number, W: Matrice4) => murs[i]!.W.reduce((s, x, k) => s + Math.abs(x - W[k]!), 0);
   return (id, W) => {
     const i = parId.get(id)?.reduce((x, y) => (ecart(y, W) < ecart(x, W) ? y : x));
-    return i === undefined ? 0 : trop[i] ? "trop" : Math.round(double[i]! * 1e6) / 1e6;
+    return i === undefined ? [] : trop[i] ? "trop" : communes[i]!;
   };
 }

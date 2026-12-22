@@ -30,7 +30,7 @@ import { cross, dot, len, normalize, sub, type Vec3 } from "./vecteur.js";
 export const REGLE_SURFACE = 3;
 
 export type DefinitionSurface = "dessus" | "rampante" | "baie" | "plane" | "mur";
-export type MotifSurface = "definition-absente" | "geometrie-modifiee" | "vides-non-lus" | "corps-superposes" | "plaque-non-horizontale" | "mur-non-plan" | "mur-incline" | "murs-superposes";
+export type MotifSurface = "definition-absente" | "geometrie-modifiee" | "vides-non-lus" | "corps-superposes" | "plaque-non-horizontale" | "mur-non-plan" | "mur-incline" | "murs-superposes" | "trace-absente";
 export type SurfaceDefinie =
   | { readonly surface: number; readonly definition: DefinitionSurface; readonly mur?: DetailMur }
   | { readonly surface: null; readonly motif: MotifSurface };

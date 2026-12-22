@@ -143,7 +143,11 @@ function rattachementAuProjet(fichier: FichierStep, etageId: number): boolean | 
 function corpsDePlanche(fichier: FichierStep, objet: EntiteIfcStep): boolean {
   const lire = (ref: number | null) => ref === null ? undefined : fichier.entites.get(ref);
   const definition = lire(refDe(objet.args[6]));
-  const representations = refsDe(definition?.args[2]);
+  // Le tracé en plan d'un mur accompagne son corps sans le changer.
+  const estTrace = (r: EntiteIfcStep | undefined) => objet.type === "IFCWALL" && r?.type === "IFCSHAPEREPRESENTATION" && texteDe(r.args[1]) === "Axis"
+    && texteDe(r.args[2]) === "Curve2D" && refsDe(r.args[3]).length === 1 && lire(refsDe(r.args[3])[0]!)?.type === "IFCPOLYLINE";
+  const [premiere, ...suite] = refsDe(definition?.args[2]), traces = suite.filter((r) => estTrace(lire(r)));
+  const representations = premiere === undefined ? [] : traces.length === 1 ? [premiere, ...suite.filter((r) => r !== traces[0])] : [premiere, ...suite];
   const representation = representations.length === 1 ? lire(representations[0]!) : undefined;
   const corps = refsDe(representation?.args[3]);
   if (definition?.type !== "IFCPRODUCTDEFINITIONSHAPE" || representation?.type !== "IFCSHAPEREPRESENTATION"

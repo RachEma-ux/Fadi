@@ -214,9 +214,9 @@ describe.each(SCHEMAS_IFC)("Retour de toiture importée en %s", schema => {
       expect(resultat.pertesToitures ?? []).toEqual([]);
       expect(sortie.pertesToitures ?? []).toEqual([]);
       expect(sortie.classes).toEqual({ IfcSlab: 3, IfcRoof: 1, IfcWall: 1 });
-      expect(sortie).toMatchObject({ objets: 5, triangles: 60, renouveles: 0, jeuxProprietes: 1 });
-      // Le seul jeu est celui du mur : sa surface nette et ses baies (`Fadi_Mur`).
-      expect(sortie.contenu.match(/IFCPROPERTYSET\(.*$/gm)).toEqual([expect.stringContaining("'Fadi_Mur'")]);
+      expect(sortie).toMatchObject({ objets: 5, triangles: 60, renouveles: 0, jeuxProprietes: 0 });
+      // Le mur témoin est un cube sans tracé : aucune surface, donc aucun jeu `Fadi_Mur`.
+      expect(sortie.contenu.match(/IFCPROPERTYSET\(.*$/gm)).toBeNull();
       expect(sortie.globalIds).toEqual(Object.keys(modele.racine.occurrences).sort().map(id => modele.racine.occurrences[id]!.ifc!.globalId));
       expect(new Set(sortie.globalIds)).toEqual(new Set([panA, panB, sol, autonome, mur]));
       expect(relireIfcStructure(sortie, schema, sortie.contenu).ecarts).toEqual([]);

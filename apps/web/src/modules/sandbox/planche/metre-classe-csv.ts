@@ -1,4 +1,4 @@
-import { celluleTexteCsvChiffrage as texte, RECOUVREMENT_ADMIS, type BilanMurs, type RapportMetreClasse } from "@parcours/sandbox-planche-model";
+import { celluleTexteCsvChiffrage as texte, LONGUEUR_SANS_TRACE, RECOUVREMENT_ADMIS, type BilanMurs, type RapportMetreClasse } from "@parcours/sandbox-planche-model";
 
 // Les textes saisis ne doivent jamais devenir des formules de tableur.
 const citer = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -14,6 +14,7 @@ const motif = { "non-solide": "Volume : support non solide", chevauchement: "Che
   "mur-non-plan": "Surface non évaluée : mur reçu courbe, en plusieurs pans ou d'épaisseur variable",
   "mur-incline": "Surface non évaluée : mur incliné",
   "murs-superposes": `Surface non évaluée : murs qui se recouvrent sur plus de ${LIMITE_RECOUVREMENT}, ou trop nombreux pour être comparés`,
+  "trace-absente": `Surface non évaluée : tracé du mur absent du fichier, longueur de moins de ${LONGUEUR_SANS_TRACE} fois l'épaisseur (limite choisie par Fadi)`,
   "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
   "orientation-incoherente": "Volume : orientation des faces incohérente",
   "relation-coques-non-qualifiee": "Volume : relation entre les coques non qualifiée" } as const;
@@ -29,7 +30,8 @@ function lignesMurs(lot: string, code: string, b: BilanMurs, seuil: number | nul
       String(b.evalues + b.nonEvalues.reduce((s, x) => s + x.n, 0)), String(b.evalues), !b.evalues ? "Non évaluée" : b.nonEvalues.length ? "Partielle" : "Évaluée", ""],
     part("Baies déduites", b.deduites), part("Baies non déduites", b.nonDeduites),
     ...(b.sansMesure ? [["Détail des murs", texte(lot), texte(code), "Baies sans mesure sûre, toujours déduites", "u", String(b.sansMesure), String(b.sansMesure), "0", "Non évaluée", ""]] : []),
-    ...(b.recouverts.n ? [["Détail des murs", texte(lot), texte(code), `Murs qui se recouvrent, comptés deux fois (jusqu'à ${LIMITE_RECOUVREMENT} de leur surface)`, "m²", quantite(String(b.recouverts.surface)), String(b.recouverts.n), String(b.recouverts.n), "Évaluée", ""]] : []),
+    ...(b.recouverts.n ? [["Détail des murs", texte(lot), texte(code), `Murs qui se recouvrent, ${b.recouverts.hors ? "surface en commun, comptée deux fois si l'autre mur est aussi compté" : "comptés deux fois"} (jusqu'à ${LIMITE_RECOUVREMENT} de leur surface)`, "m²", quantite(String(b.recouverts.surface)), String(b.recouverts.n), String(b.recouverts.n), "Évaluée", ""]] : []),
+    ...(b.sansTrace ? [["Détail des murs", texte(lot), texte(code), `Tracé absent du fichier, longueur déduite de la forme (au moins ${LONGUEUR_SANS_TRACE} fois l'épaisseur, limite choisie par Fadi)`, "u", String(b.sansTrace), String(b.sansTrace), String(b.sansTrace), "Évaluée", ""]] : []),
     part("Murs extérieurs", b.exterieurs), part("Murs intérieurs", b.interieurs), part("Côté non précisé dans le modèle", b.nonPrecises),
     ...b.nonEvalues.map(x => ["Murs non évalués", texte(lot), texte(code), "Absents du total", "m²", "", String(x.n), "0", "Non évaluée", motif[x.motif]]),
   ];

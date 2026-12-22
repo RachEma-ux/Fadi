@@ -1,10 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import {
-  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE, RECOUVREMENT_ADMIS, seuilBaiesDifferent, surfaceAncienneRegle,
+  coefficientChiffrageValide, formatMontantChiffrage, LONGUEUR_SANS_TRACE, PORTEES_CHIFFRAGE, RECOUVREMENT_ADMIS, seuilBaiesDifferent, surfaceAncienneRegle,
   type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage,
 } from "@parcours/sandbox-planche-model";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
-import { t, type CleMessage } from "../messages";
+import { t, tn, type CleMessage } from "../messages";
 import { requeteChiffrage } from "./chiffrage-client";
 import { SectionPliable } from "./section-pliable";
 import "./panneau-chiffrage.css";
@@ -68,8 +68,9 @@ function Calcul({ vue, seuilBaies }: { readonly vue: Vue; readonly seuilBaies: n
       <li key={i}>
         <strong>{l.libelle ? <span translate="no">{l.libelle}</span> : mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
         <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, NOMBRES)} ${unite(l.unite)}` })}</span>
-        {l.mursRecouverts && <span className="chiffrage-avis" data-chiffrage-murs-recouverts={l.mursRecouverts.nombre}>{mot("murs-recouverts", { n: String(l.mursRecouverts.nombre),
+        {l.mursRecouverts && <span className="chiffrage-avis" data-chiffrage-murs-recouverts={l.mursRecouverts.nombre}>{tn(l.mursRecouverts.hors ? "planche.chiffrage.murs-recouverts-hors" : "planche.chiffrage.murs-recouverts", l.mursRecouverts.nombre, {
           surface: new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 }).format(Number(l.mursRecouverts.surface)), limite: new Intl.NumberFormat(NOMBRES).format(RECOUVREMENT_ADMIS * 100) })}</span>}
+        {l.mursSansTrace && <span className="chiffrage-avis" data-chiffrage-murs-sans-trace={l.mursSansTrace}>{tn("planche.metre-classe.mur.sans-trace", l.mursSansTrace)} {t("planche.metre-classe.mur.regle-trace", { limite: String(LONGUEUR_SANS_TRACE) })}</span>}
         {l.code && <span translate="no">{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
         {l.prixUnitaire !== null && <span>{mot("prix")} : {montant(l.prixUnitaire, vue.devise)}</span>}
         <span>{mot("montant", { valeur: montant(l.montant, vue.devise) })}</span>

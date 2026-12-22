@@ -8,6 +8,7 @@ import { inventorierOccurrencesMetrees } from "./metres.js";
 import { poserMurs, type ParametresMur } from "./murs.js";
 import { poserProprieteIfc } from "./proprietes-ifc.js";
 import { REGLE_SURFACE } from "./surface-definition.js";
+import { communDesMurs } from "./recouvrement-murs.js";
 import { bilanMurs } from "./surface-mur.js";
 import { v3, type Vec3 } from "./vecteur.js";
 
@@ -59,13 +60,24 @@ describe("surface d'un mur dessiné, calculée à la main", () => {
     expect(lire(c.modele, couche)).toEqual({ quantite: null, motif: "surface-mur-non-qualifiee" });
   });
 
+  it("trumeau de 0,3 m de long et 0,5 m d'épaisseur : 0,3 × 3 = 0,9 m², jamais sa plus grande face", () => {
+    const r = poser([[v3(2, 1, 0), v3(2.3, 1, 0)]], { ...P, epaisseur: 0.5 });
+    expect(m2(r.modele, r.ids[0]!)).toBeCloseTo(0.9, 9);
+  });
+
+  it("deux murs qui se recouvrent : chacun dit la partie commune entière, le bilan des deux la compte une fois", () => {
+    const r = poser([[v3(0, 0, 0), v3(5, 0, 0)], [v3(4.9, 0, 0), v3(8.9, 0, 0)]]), lus = r.ids.map((id) => lire(r.modele, occ(r.modele, id)));
+    for (const x of lus) expect(bilanMurs([x])!.recouverts).toEqual({ n: 1, surface: 0.3, hors: true });
+    expect(bilanMurs(lus)!.recouverts).toEqual({ n: 2, surface: 0.3 });
+  });
+
   it("croix : le mur coupé perd l'épaisseur de l'autre ; nœud sans paire alignée : gardé, sa partie commune est dite", () => {
     const x = poser([[v3(0, 0, 0), v3(6, 0, 0)], [v3(3, -2, 0), v3(3, 2, 0)]]);
     expect(m2(x.modele, x.ids[0]!)).toBeCloseTo(18, 9);
     expect(m2(x.modele, x.ids[1]!)).toBeCloseTo((4 - 0.2) * 3, 9);
     const n = poser([[v3(0, 0, 0), v3(4, 0, 0)], [v3(0, 0, 0), v3(-2, 3, 0)], [v3(0, 0, 0), v3(-2, -3, 0)]]);
     const noeud = n.ids.map((id) => lire(n.modele, occ(n.modele, id)));
-    expect(noeud.every((x) => x.quantite !== null && x.mur!.recouvert! > 0 && x.mur!.recouvert! < 0.03 * x.quantite)).toBe(true);
+    expect(noeud.every((x) => x.quantite !== null && communDesMurs([x.mur!.recouvert]).surface > 0 && communDesMurs([x.mur!.recouvert]).surface < 0.03 * x.quantite)).toBe(true);
   });
 
   it("baies déduites : fenêtre, porte au pied, baie en limite du mur", () => {
@@ -128,10 +140,10 @@ describe("bilan des murs et estimatif enregistré", () => {
   it("compte les baies, les côtés et les raisons ; ce qui n'est pas un mur n'y entre pas", () => {
     const mur = { deduites: { n: 1, surface: 2.5 }, nonDeduites: { n: 0, surface: 0 }, sansMesure: 0, exterieur: true };
     expect(bilanMurs([{ quantite: 3 }, { quantite: null, motif: "vides-non-lus" }])).toBeNull();
-    const b = bilanMurs([{ quantite: 15.5, mur }, { quantite: 12, mur: { ...mur, recouvert: 0.03, deduites: { n: 0, surface: 0 }, exterieur: null } },
+    const b = bilanMurs([{ quantite: 15.5, mur }, { quantite: 12, mur: { ...mur, recouvert: [{ paire: 7, surface: 0.03 }], sansTrace: true, deduites: { n: 0, surface: 0 }, exterieur: null } },
       { quantite: null, motif: "geometrie-modifiee", mur: null }, { quantite: null, motif: "geometrie-modifiee", mur: null }, { quantite: 4 }]);
     expect(b).toEqual({ evalues: 2, surface: 27.5, deduites: { n: 1, surface: 2.5 }, nonDeduites: { n: 0, surface: 0 }, sansMesure: 0,
-      exterieurs: { n: 1, surface: 15.5 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 12 }, recouverts: { n: 1, surface: 0.03 }, nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }] });
+      exterieurs: { n: 1, surface: 15.5 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 12 }, recouverts: { n: 1, surface: 0.03, hors: true }, sansTrace: 1, nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }] });
   });
 
   it("l'estimatif reprend les murs qui se recouvrent, pour ses m² seulement", () => {
@@ -142,7 +154,8 @@ describe("bilan des murs et estimatif enregistré", () => {
       lignesChiffrables(m, portee)!.map((l) => ({ id: l.id, unite, code: "M", lot: "GO" })), null)!.postes;
     expect(estimer(classer("m²"), "metre-classe", "m²")).toMatchObject([{ quantite: "27", mursRecouverts: { nombre: 2, surface: "0.3" } }]);
     expect(estimer(classer("m³"), "metre-classe", "m³")[0]).not.toHaveProperty("mursRecouverts");
-    expect(estimer(r.modele, "metres", "m²").reduce((s, p) => s + Number(p.mursRecouverts?.surface ?? 0), 0)).toBeCloseTo(0.3, 6);
+    // Un poste par mur : chacun dit la partie commune entière, et que l'autre mur est ailleurs.
+    expect(estimer(r.modele, "metres", "m²").map((p) => p.mursRecouverts)).toEqual([{ nombre: 1, surface: "0.3", hors: true }, { nombre: 1, surface: "0.3", hors: true }]);
     expect(estimer(r.modele, "metres", "m³").every((p) => !p.mursRecouverts)).toBe(true);
   });
 
@@ -156,9 +169,9 @@ describe("bilan des murs et estimatif enregistré", () => {
     expect(seuilBaiesDifferent("metres", undefined, undefined, 2, [poste])).toBe(false);
     const calcul = { postes: [poste], lots: [], coefficient: null, sousTotal: "425", total: "425", evalues: 1, nombre: 1 };
     const publication = { id: "1", portee: "metres", bordereau: "1", empreinteBordereau: "x", devise: "CHF", date: "2026-12-20", regleSurface: REGLE_SURFACE, calcul } as const;
-    expect(csvChiffragePublication({ ...publication, seuilBaies: 2 })).toMatch(/"seuil_baies_m2";"murs_recouverts";"surface_comptee_deux_fois_m2"\r\n.*"complet";"2";"";""\r\n$/);
+    expect(csvChiffragePublication({ ...publication, seuilBaies: 2 })).toMatch(/"seuil_baies_m2";"murs_recouverts";"surface_en_commun_m2";"murs_longueur_deduite_de_la_forme"\r\n.*"complet";"2";"";"";""\r\n$/);
     expect(csvChiffragePublication({ ...publication, seuilBaies: null })).toContain('"complet";"aucun"');
     expect(csvChiffragePublication(publication)).toContain('"complet";""');
-    expect(csvChiffragePublication({ ...publication, calcul: { ...calcul, postes: [{ ...poste, mursRecouverts: { nombre: 2, surface: "0.3" } }] } })).toMatch(/"complet";"";"2";"0.3"\r\n$/);
+    expect(csvChiffragePublication({ ...publication, calcul: { ...calcul, postes: [{ ...poste, mursRecouverts: { nombre: 2, surface: "0.3" }, mursSansTrace: 4 }] } })).toMatch(/"complet";"";"2";"0.3";"4"\r\n$/);
   });
 });

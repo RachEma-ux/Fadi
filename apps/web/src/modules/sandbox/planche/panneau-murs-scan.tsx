@@ -4,7 +4,7 @@
  * Planche ; revue des propositions une à une. Le mode historique pose immédiatement ; le lot applique un étage en un seul pas.
  */
 import type { LigneRapportScan } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { t, tn } from "../messages";
 import { ChampUnite } from "./champ-unite";
 import { SectionPliable } from "./section-pliable";
 
@@ -168,7 +168,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
               {(["cotes-contradictoires", "cotes-scan-absentes"] as const).map((motif) => {
                 const k = lot.rapport.filter((l) => l.motif === motif).length;
                 return k > 0 && <p key={motif} className={motif === "cotes-contradictoires" ? "planche-scinder-erreur" : "planche-reduire-note"} role="status" data-planche-murs-scan-lot-avis={motif}>
-                  {t(motif === "cotes-contradictoires" ? "planche.murs-scan.lot.contradiction" : "planche.murs-scan.lot.sans-cotes", { n: String(k) })}</p>;
+                  {motif === "cotes-contradictoires" ? tn("planche.murs-scan.lot.contradiction", k) : t("planche.murs-scan.lot.sans-cotes", { n: String(k) })}</p>;
               })}
               <button type="button" className="est-principal" disabled={!lot.pret || p.lecture} onClick={lot.appliquer} data-planche-murs-scan-lot-appliquer>{t("planche.murs-scan.lot.appliquer")}</button>
               <div data-planche-murs-scan-lot-rapport><SectionPliable nom="rapport-sources" titre={t("planche.murs-scan.lot.rapport")} resume={t("planche.murs-scan.lot.rapport.resume", { n: String(lot.rapport.length) })}>

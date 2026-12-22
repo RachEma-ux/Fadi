@@ -1,6 +1,6 @@
 /** Surface d'un mur reçu par IFC, ouvertures percées par le vrai moteur ; dessin, export et réimport donnent le même chiffre. */
 import {
-  copier, definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, poserBaie, poserMurs, surfaceClassee,
+  bilanMurs, copier, definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, poserBaie, poserMurs, surfaceClassee,
   transformer, type Id, type Modele, type ParametresMur, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -124,6 +124,43 @@ describe("verticalité prouvée sur la forme reçue", () => {
   });
 });
 
+describe("trumeau : la face mesurée suit le tracé du mur", () => {
+  /** Mur de l × p × 3 m, avec la courbe « Axis » donnée. */
+  const trace = (l: number, p: number, axe?: string) => mur([boite(100, 2, 1, 0, l, p, 3)], ...(axe ? [axe, "#701=IFCSHAPEREPRESENTATION(#5,'Axis','Curve2D',(#700));"] : [])).replace("#151=IFCPRODUCTDEFINITIONSHAPE($,$,(#150))", axe ? "#151=IFCPRODUCTDEFINITIONSHAPE($,$,(#150,#701))" : "$&");
+  const ligne = (...pts: string[]) => `${pts.map((p, i) => `#${710 + i}=IFCCARTESIANPOINT((${p}));`).join("\n")}\n#700=IFCPOLYLINE((${pts.map((_, i) => `#${710 + i}`).join(",")}));`;
+  const droite = "#710=IFCCARTESIANPOINT((2.,1.25));\n#711=IFCDIRECTION((1.,0.));\n#712=IFCVECTOR(#711,1.);\n#713=IFCLINE(#710,#712);\n#700=IFCTRIMMEDCURVE(#713,(IFCPARAMETERVALUE(0.)),(IFCPARAMETERVALUE(0.3)),.T.,.PARAMETER.);";
+  const lire = (texte: string) => { const [w] = murs(importer(texte)); return [w!.quantite === null ? w!.motif : Math.round(w!.quantite * 1e4) / 1e4, w!.mur?.sansTrace ?? false]; };
+
+  it("0,3 m de long, 0,5 m d'épaisseur : 0,9 m² d'après le tracé ; le même corps tracé dans l'autre sens : 1,5 m²", () => {
+    expect(lire(trace(0.3, 0.5, ligne("2.,1.25", "2.3,1.25")))).toEqual([0.9, false]);
+    expect(lire(trace(0.3, 0.5, droite))).toEqual([0.9, false]);
+    expect(lire(trace(0.3, 0.5, ligne("2.15,1.", "2.15,1.5")))).toEqual([1.5, false]);
+    // Un tracé qui tourne ne suit pas ce corps droit.
+    expect(lire(trace(0.3, 0.5, ligne("2.,1.25", "2.3,1.25", "2.3,2.")))).toEqual(["mur-non-plan", false]);
+  });
+
+  it("sans tracé : longueur déduite de la forme à partir de 3 fois l'épaisseur, et c'est dit ; en dessous, non évalué", () => {
+    expect(lire(trace(0.3, 0.5))).toEqual(["trace-absente", false]);
+    expect(lire(trace(0.59, 0.2))).toEqual(["trace-absente", false]);
+    expect(lire(trace(0.6, 0.2))).toEqual([1.8, true]);
+    const m = importer(trace(4, 0.2));
+    expect(bilanMurs(murs(m))).toMatchObject({ evalues: 1, sansTrace: 1 });
+    // Une déduction reste une déduction après export et réimport : aucun tracé n'est écrit à la place du fichier d'origine.
+    expect(exporter(m)).not.toContain("'Axis'");
+    expect(bilanMurs(murs(importer(exporter(m))))).toMatchObject({ evalues: 1, sansTrace: 1 });
+  });
+
+  it.each(["IFC4", "IFC2X3"] as const)("dessiné, déplacé et tourné, exporté en %s puis reçu deux fois : 0,9 m², tracé écrit à sa place", (schema) => {
+    const r = ok(poserMurs(modeleVide(), [[v(2, 1), v(2.3, 1)]], { ...P, epaisseur: 0.5 })), id = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+    const m = transformer(r.modele, [id], [0, 1, 0, 10, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).modele;
+    const ifc = exporter(m, schema);
+    // (2 ; 1) tourné d'un quart de tour puis poussé de 10 m : (11 ; -2).
+    expect(ifc).toMatch(/IFCCARTESIANPOINT\(\(11\.,-2\.\)\);\n#\d+=IFCCARTESIANPOINT\(\(11\.,-2\.3\)\)/);
+    expect(lire(ifc)).toEqual([0.9, false]);
+    expect(lire(exporter(importer(ifc), schema))).toEqual([0.9, false]);
+  });
+});
+
 describe("ouvertures qui se chevauchent", () => {
   const seuils = (m: Modele, s: number | null) => murs(definirSeuilBaies(m, s)!)[0]!;
   it("leur réunion est une seule baie, comparée au seuil et déduite une fois, dans les deux ordres", () => {
@@ -171,7 +208,9 @@ describe("murs qui se recouvrent", () => {
     // Bout commun de 11 cm sur 3 m de haut : 0,33 m² pour 12 m², soit 2,75 %.
     const lus = murs(importer(deux(boite(160, 3.89, 0, 0, 4, 0.2, 3))));
     expect(lus.map((w) => w.quantite)).toEqual([12, 12]);
-    expect(lus.reduce((s, w) => s + w.mur!.recouvert!, 0)).toBeCloseTo(0.33, 5);
+    expect(bilanMurs(lus)!.recouverts).toEqual({ n: 2, surface: 0.33 });
+    // Un seul des deux murs : le recouvrement entier, pas sa moitié.
+    expect(bilanMurs([lus[0]!])!.recouverts).toEqual({ n: 1, surface: 0.33, hors: true });
     expect(quantites(importer(deux(boite(160, 3.87, 0, 0, 4, 0.2, 3))))).toEqual(TROP);
     // Un court mur en travers d'un très long : le court n'est plus évalué, il ne reste rien de compté deux fois.
     const long = murs(importer(deux(boite(160, 10, -0.5, 0, 0.2, 1.2, 3), boite(100, 0, 0, 0, 40, 0.2, 3))));
@@ -191,7 +230,7 @@ describe("murs qui se recouvrent", () => {
     ["bout dans l'épaisseur sans toucher l'axe", false, [[v(0, 0), v(5, 0)], [v(2, 0.02), v(2, 3)]]],
   ] as [string, boolean, Vec3[][]][])("dessinés, %s : même réponse, chiffrée, avant et après export et réimport", (_nom, trop, traces) => {
     const m = ok(poserMurs(modeleVide(), traces, P)).modele, avant = arrondies(m);
-    const lu = importer(exporter(m)), double = (x: Modele) => murs(x).reduce((s, w) => s + (w.mur?.recouvert ?? 0), 0);
+    const lu = importer(exporter(m)), double = (x: Modele) => bilanMurs(murs(x))!.recouverts.surface;
     expect(avant.includes("murs-superposes")).toBe(trop);
     expect(double(m) > 0.05).toBe(!trop);
     expect(arrondies(lu).map(String).sort()).toEqual(avant.map(String).sort());

@@ -224,6 +224,7 @@ try {
   await contradiction.waitFor({ state: "attached" });
   check("contradiction DXF 2,14 m et scan 2,30 m dite, sans rien poser", /DXF hauteur 2,14 m.*Scan hauteur 2,30 m/.test(await contradiction.innerText()) &&
     await lot.locator('[data-planche-murs-scan-lot-avis="cotes-contradictoires"]').isVisible() && await appliquer.isDisabled() && (await pas()) === pasAvant);
+  check("le nombre de contradictions est au singulier", /se contredisent à 1 endroit\./.test(await lot.locator('[data-planche-murs-scan-lot-avis="cotes-contradictoires"]').innerText()));
   await lot.locator('[data-planche-murs-scan-lot-avis="cotes-contradictoires"]').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/contradiction.png` });
   await page.setViewportSize({ width: 390, height: 900 });
