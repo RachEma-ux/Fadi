@@ -759,3 +759,12 @@
 .geodata-page .gd-jeu-filtre{border:1px solid var(--gd-ligne);border-radius:6px;padding:6px 8px;margin:6px 0}
 .geodata-page .gd-jeu-filtre legend{display:flex;align-items:center;gap:4px;font-size:13px}
 @media (max-width:700px){.geodata-page .gd-liste-onglets{flex:1 1 100%}.geodata-page .gd-liste-onglets button{flex:0 1 auto}}
+/* T12-4 · écran « Gabarits de contexte » de l'administrateur GeoData : par-dessus la carte, couleurs existantes. */
+.geodata-page .gd-ecran-gabarits{position:absolute;inset:0;z-index:12;overflow:auto;background:var(--gd-fond);padding:16px max(16px,calc((100% - 960px)/2))}
+.geodata-page .gd-gabarits-entete{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.geodata-page .gd-gabarits-entete h2{display:flex;align-items:center;gap:6px;margin:0;font-size:18px}
+.geodata-page .gd-gabarit-formulaire{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.geodata-page .gd-gabarit-formulaire label{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.geodata-page .gd-gabarit-couche{border-bottom:1px dashed var(--gd-ligne);padding-bottom:6px}
+.geodata-page .gd-gabarit-nouveau{margin-top:10px}
+.geodata-page .gd-gabarit-nouveau h3{margin:0 0 6px;font-size:15px}
