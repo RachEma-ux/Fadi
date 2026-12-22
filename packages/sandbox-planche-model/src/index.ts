@@ -2,8 +2,10 @@
 export { type Vec3, EPS, TOL, v3, ORIGINE, AXE_X, AXE_Y, AXE_Z, add, sub, scale, dot, cross, len, dist, normalize, lerp, egal, colineaires, tourner as tournerPoint } from "./vecteur.js";
 export * from "./geometrie-libre.js";
 export * from "./rangement-objets.js";
+export { aContenuSite, estClasseOuvrage, CLE_ORIGINE_OBJETS, estMarqueSite, marquerSiteImporte, objetsDuSiteDesignes, type MotifOrigine, type OrigineSuivie, originesLibres, originesObjet, pireMotif, suivreSiteImporte } from "./origine-objets.js";
 export * from "./faces-coupe-liees.js";
 export * from "./grille-niveaux-faces.js";
+export { CLE_FACES_COUPE } from "./reference-faces-coupe.js";
 export * from "./courbes-libres.js";
 export * from "./annotations.js";
 export * from "./cotes.js";
@@ -105,6 +107,7 @@ export * from "./echanges-ifc.js";
 export * from "./echanges-import.js";
 export * from "./echanges-ifc-lecture.js";
 export * from "./echanges-l6.js";
+export * from "./origine-ifc.js";
 export * from "./empreinte.js";
 export * from "./registre-sandbox.js";
 export * from "./chiffrage.js";

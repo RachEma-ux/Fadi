@@ -1,7 +1,8 @@
 /**
- * Import DXF de Studio côté interface : découpage de l'enregistrement en enveloppes (≤ 500 commandes, ≤ 1 Mo), rejeu
+ * Import DXF de Studio côté interface : découpage de l'enregistrement en enveloppes (≤ 500 commandes, ≤ 256 Ko), rejeu
  * à l'identique d'un lot, messages et rapport affiché (unité, objets, entités non prises), lecture seule.
  */
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -10,7 +11,7 @@ import dico from "../../../lib/i18n/en.json";
 import { DialogueImportDxf, ETAPES_LECTURE, Rapport } from "./DialogueImportDxf";
 import { MESSAGE_REPLI, messageHote } from "../workers/client-studio";
 import { ErreurHote } from "../workers/hote-worker";
-import { accuserLot, commandesNonEnvoyees, decouperCommandes, ENVELOPPE_MAX_COMMANDES, ENVELOPPE_MAX_OCTETS, enveloppeSuivante, envoiPartiel, envoiTermine, planEnvoi } from "./envoi";
+import { accuserLot, CommandeTropLourde, nomsDesCommandes, separerLourdes, commandesNonEnvoyees, decouperCommandes, ENVELOPPE_MAX_COMMANDES, ENVELOPPE_MAX_OCTETS, enveloppeSuivante, envoiPartiel, envoiTermine, planEnvoi } from "./envoi";
 import { CIBLES_CALQUE, lireDxf, messageImport, typeNonPris, UNITES_PROPOSEES } from "./import-dxf-ui";
 
 const ligne = (i: number): StudioCommand => ({ toolId: "studio.dessin.ligne", params: { id: `l${i}`, type: "line", start: { x: 0, y: i }, end: { x: 1, y: i } } });
@@ -78,10 +79,32 @@ describe("Enregistrement en plusieurs enveloppes", () => {
     expect(decouperCommandes(cs, 500, taille * 3).map((l) => l.length)).toEqual([3, 3, 3, 1]);
     expect(() => decouperCommandes(cs, 500, 10)).toThrow(RangeError);
     expect(decouperCommandes([])).toEqual([]);
-    expect([ENVELOPPE_MAX_COMMANDES, ENVELOPPE_MAX_OCTETS]).toEqual([500, 900_000]);
+    expect([ENVELOPPE_MAX_COMMANDES, ENVELOPPE_MAX_OCTETS]).toEqual([500, 240_000]);
   });
 
-  it("un import DXF de 1 200 lignes part en 3 enveloppes conformes à l'API (≤ 500 commandes, < 1 Mo)", () => {
+  it("la borne tient sous les 256 Ko que l'API lit, en octets réellement envoyés (accents compris)", () => {
+    const limite = /const jsonBody = express\.json\(\{ limit: "(\d+)kb" \}\)/.exec(readFileSync(new URL("../../../../../api/src/app.ts", import.meta.url), "utf8"))?.[1];
+    const cs = Array.from({ length: 400 }, (_, i): StudioCommand => ({ toolId: "studio.calque.creer", params: { id: `c${i}`, name: "é".repeat(700), visible: true, locked: false } }));
+    const plan = planEnvoi(cs, "r".repeat(36), () => crypto.randomUUID());
+    expect(plan.lots.length).toBeGreaterThan(1);
+    expect(plan.lots.flat()).toEqual(cs);
+    for (let q = plan, e = enveloppeSuivante(q); e; q = accuserLot(q, "r".repeat(36)), e = enveloppeSuivante(q)) expect(Buffer.byteLength(JSON.stringify(e))).toBeLessThan(Number(limite) * 1024);
+  });
+
+  it("une commande plus lourde qu'une enveloppe est retenue avec ce qui la cite ; le reste part, elle est nommée", () => {
+    const [a, b] = lignes(2) as [StudioCommand, StudioCommand];
+    const lourde: StudioCommand = { toolId: "studio.subdivision.creer", params: { id: "forme", type: "surface-subdivision", sommets: Array.from({ length: 6000 }, (_, i) => ({ x: i / 7, y: i / 3, z: 0 })), faces: [[0, 1, 2]], niveau: 0 } };
+    const couleur: StudioCommand = { toolId: "studio.apparence.definir", params: { id: "couleur", type: "appearance", target: { kind: "object", id: "forme" }, color: "#ffffff" } };
+    expect(separerLourdes([a, lourde, couleur, b])).toEqual({ reste: [a, b], retenues: [lourde, couleur], lourdes: [lourde] });
+    // La ligne « Source » d'un import ne part pas sans l'ouvrage qui manque, où qu'elle soit dans la liste.
+    const source = { toolId: "studio.source.enregistrer", params: { id: "src", type: "source" } } as unknown as StudioCommand;
+    expect(separerLourdes([source, a, lourde, b])).toEqual({ reste: [a, b], retenues: [source, lourde], lourdes: [lourde] });
+    expect(separerLourdes([a, source]).reste).toEqual([a, source]);
+    expect(nomsDesCommandes([lourde])).toBe("forme");
+    expect(() => planEnvoi([a, lourde], "r", compteur())).toThrow(CommandeTropLourde);
+  });
+
+  it("un import DXF de 1 200 lignes part en 3 enveloppes conformes à l'API (≤ 500 commandes, < 256 Ko)", () => {
     const entites = Array.from({ length: 1200 }, (_, i) => `0\r\nLINE\r\n8\r\nCALQUE_AVEC_UN_NOM_ASSEZ_LONG\r\n10\r\n${i}.123456\r\n20\r\n0\r\n11\r\n${i}.987654\r\n21\r\n1000.5`).join("\r\n");
     const texte = `0\r\nSECTION\r\n2\r\nHEADER\r\n9\r\n$INSUNITS\r\n70\r\n6\r\n0\r\nENDSEC\r\n0\r\nSECTION\r\n2\r\nENTITIES\r\n${entites}\r\n0\r\nENDSEC\r\n0\r\nEOF\r\n`;
     const r = lireDxfStudio(texte);
@@ -90,7 +113,7 @@ describe("Enregistrement en plusieurs enveloppes", () => {
     let doc = newStudioDocument("d");
     for (let e = enveloppeSuivante(plan); e; e = enveloppeSuivante(plan)) {
       expect(e.commands.length).toBeLessThanOrEqual(500);
-      expect(new TextEncoder().encode(JSON.stringify(e)).length).toBeLessThan(1024 * 1024);
+      expect(new TextEncoder().encode(JSON.stringify(e)).length).toBeLessThan(256 * 1024);
       doc = applyStudioCommands(doc, e.commands);
       plan = accuserLot(plan, `rev-${plan.envoyes + 1}`);
     }

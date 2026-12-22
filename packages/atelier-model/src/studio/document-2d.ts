@@ -16,7 +16,7 @@
  *   aiguillage des commandes (`commandes.ts`), coupe et quantités des solides (`coupe.ts`, `quantites-solides.ts`).
  */
 
-export { STUDIO_BULGE_MAX, STUDIO_CONTRACT, STUDIO_DEFAULT_LAYER_ID, STUDIO_LIMITS, STUDIO_TOLERANCES_GESTES, studioDansToleranceGeste, type StudioGesteTolere, type StudioOrigineValeur } from "./noyau/limites.js";
+export { octetsCommandeStudio, STUDIO_BULGE_MAX, STUDIO_CONTRACT, STUDIO_DEFAULT_LAYER_ID, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, STUDIO_TOLERANCES_GESTES, studioDansToleranceGeste, type StudioGesteTolere, type StudioOrigineValeur } from "./noyau/limites.js";
 export type { StudioCommand, StudioCommandToolId, StudioDocument, StudioEnvelope } from "./composition/types.js";
 export type { StudioPoteauSource } from "./architecture/poteaux-source.js";
 export type { StudioDirectionExtrusion, StudioExtrusion, StudioLayer, StudioPoint } from "./noyau/types.js";

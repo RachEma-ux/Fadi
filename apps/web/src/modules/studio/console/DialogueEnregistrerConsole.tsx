@@ -11,6 +11,7 @@ import type { StudioCommand } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
+import { CommandeTropLourde, nomsDesCommandes } from "../import/envoi";
 import { transfererVersProjet, type Cible, type EtatTransfert } from "./transfert";
 
 const nomPropose = () => `Étude ${new Date().toLocaleDateString(LOCALE)}`;
@@ -44,7 +45,7 @@ export function DialogueEnregistrerConsole({ commandes, surFermer, surEnregistre
       surEnregistre(cible);
     } catch (err) {
       const refuse = err instanceof ApiError && err.status < 500;
-      setEchec(refuse ? "Enregistrement refusé par le serveur." : "Enregistrement non confirmé. Réessayez : la même demande sera rejouée sans doublon.");
+      setEchec(err instanceof CommandeTropLourde ? `Objet trop lourd pour être enregistré : ${nomsDesCommandes(err.commandes)}. Rien n’a été enregistré. Simplifiez-le ou retirez-le.` : refuse ? "Enregistrement refusé par le serveur." : "Enregistrement non confirmé. Réessayez : la même demande sera rejouée sans doublon.");
       setReprise(etat.current !== null);
       void client.invalidateQueries({ queryKey: ["studio-studies", projet.id] });
     } finally {

@@ -18,6 +18,7 @@
  * le finalise (`finaliserVolume`, le résultat devient un groupe ordinaire).
  * Les définitions sources ne sont jamais purgées tant qu'un volume les cite (`Travail.fermer`, `definitionsCitees`).
  */
+import { avecOrigines, objetsDuSiteDesignes, originesObjet, unirOrigines } from "./origine-objets.js";
 import { type Contexte, type Definition, type FacesPolygonales, type Id, type Matrice4, type Modele, type Occurrence, appliquer, creerGroupeDepuisFaces, IDENTITE, matriceChemin } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 import { type Maillage, PasUnSolide, facesDuMaillage, maillageDuSolide, motifNonSolide, volumeDuMaillage } from "./maillage.js";
@@ -397,6 +398,9 @@ export function composerVolume(
   const sources = [source(base, "union"), source(operateur, operation)];
   const m1: Modele = { ...m, definitions: defs, prochainId: prochain.n };
   const nom = o.nom ?? "Volume composé";
+  // Le résultat garde l'origine de ses sources (fichier IFC, site), aussi une fois finalisé.
+  const designes = objetsDuSiteDesignes(m);
+  const donnees = avecOrigines(undefined, "objet", unirOrigines(...[base, operateur].map((id) => originesObjet(c.occurrences[id]!, m.definitions[c.occurrences[id]!.definition], designes))));
   let calc: { contenu: Contexte; prochainId: number };
   try {
     calc = calculer(m1, moteur, sources, nom);
@@ -412,7 +416,7 @@ export function composerVolume(
   occs[occurrence] = { id: occurrence, definition, transformation: IDENTITE };
   const m2: Modele = {
     ...m1,
-    definitions: { ...defs, [definition]: { id: definition, nom, genre: "groupe", contenu: calc.contenu, volumeCompose: { sources, ouvert: false } } },
+    definitions: { ...defs, [definition]: { id: definition, nom, genre: "groupe", contenu: calc.contenu, ...(donnees ? { donnees } : {}), volumeCompose: { sources, ouvert: false } } },
     prochainId: calc.prochainId + 2,
   };
   const m3 = avecContexte(m2, porteur, { ...c, occurrences: occs });
