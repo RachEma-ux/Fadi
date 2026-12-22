@@ -8,6 +8,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/saisie node apps/web/e2e/saisie-pendant-envoi.mjs
  */
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
@@ -103,7 +104,7 @@ async function passage(largeur, langue) {
     }
   };
   try {
-    await inscrireAvecContexte(ctx.request, BASE, { email: `saisie-${largeur}-${langue}-${Date.now()}@example.com`, password: "saisie-gardee-123" });
+    await inscrireAvecContexte(ctx.request, BASE, { email: `saisie-${largeur}-${langue}-${Date.now()}@example.com`, password: randomBytes(18).toString("hex") });
     const creer = async (n) => { const r = await api("POST", "/projects", { code: n.slice(-1), name: n }); projets.push(r.body.id); return r.body.id; };
     const pid = await creer("Essai de saisie A");
     const autre = await creer("Essai de saisie B");

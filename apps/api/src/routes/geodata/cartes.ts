@@ -232,7 +232,9 @@ cartesRouter.post("/cartes/:id/dupliquer", async (req, res) => {
   const refusees = await referencesRefusees(espaceId, v.composition, c["composition"] as Composition);
   if (refusees.length) return erreur(res, 400, "couche_inaccessible", "Couche inconnue ou non consultable par ce compte.", { couches: refusees });
   const nouveauNom = nomValide(nom) ? nom.trim() : `${String(c["nom"]).slice(0, 110)} (copie)`;
-  const id = idDeDemande("gdcarte", espaceId, req.get("idempotency-key"));
+  // La copie reprend la source telle qu'elle est lue ici : sa révision fait partie de la demande. Renvoyée après une
+  // modification de la source, la même clé crée donc la copie à jour au lieu de rendre l'ancienne comme une réussite.
+  const id = idDeDemande("gdcarte", JSON.stringify([espaceId, req.params.id, Number(c["revision"])]), req.get("idempotency-key"));
   // Une copie est une nouvelle carte : elle n'entre dans aucune collection (une collection référence des cartes choisies).
   const copies = await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id`,
     [id, espaceId, req.user!.id, nouveauNom, JSON.stringify(v.composition), styleCopie ? JSON.stringify(styleCopie) : null]);
