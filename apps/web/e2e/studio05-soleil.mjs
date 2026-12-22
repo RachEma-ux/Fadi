@@ -176,8 +176,9 @@ try {
     await capture("soleil-exposition");
 
     // Révision du site modifiée depuis la sélection : aucun calcul, aucun contrôle.
+    // La section s'ouvre d'elle-même sur cette erreur : la recette n'y touche pas, un clic de plus la refermerait.
     revisionLue = 5;
-    await ouvrir(/Trajectoires solaires/);
+    await (await listeFamilles(studio)).getByRole("button", { name: /Trajectoires solaires/ }).click();
     await soleil.getByRole("alert").filter({ hasText: /^Révision du site modifiée : non évalué\./ }).waitFor();
     assert.equal(await soleil.locator(".as-soleil-curseurs").count(), 0);
 
