@@ -213,8 +213,8 @@ export type DonneesExtensions = Readonly<Record<string, Readonly<Record<string, 
 
 export interface MetadonneesDefinition {
   readonly description?: string;
-  /** Provenance native du support : ces faces ne constituent pas une surface contractuelle de mur. */
-  readonly provenanceMetre?: "mur";
+  /** Origine enregistrée à la création. Ne jamais compléter un ancien groupe par défaut. */
+  readonly provenanceMetre?: "mur" | "groupement";
   /** (Protocole des extensions, lot 5) Données attachées au composant par les extensions. */
   readonly donnees?: DonneesExtensions;
   readonly collerA?: "aucun" | "tout" | "horizontal" | "vertical" | "incline";
@@ -1077,6 +1077,73 @@ class Travail {
     for (const { ctx, avant } of ouverts) if (!ctx.faces.size && !ctx.aretes.size && originesLibres(m, defDe(avant)).length) this.poserOriginesLibres(ctx, []);
   }
 
+  /** Un ID réattribué ne ressuscite ni le genre supprimé ni son classement.
+   * Une mise en groupe conserve l’occurrence annotée, même loin de la racine. */
+  private suivreMetre(apres: Modele): Modele {
+    const avant = this.modele;
+    const a = apres.annotations;
+    if (!a) return apres;
+    let annotations = a;
+    const tables = ["murs", "dalles", "toitures", "escaliers", "escaliersV2", "gardeCorps", "rampes", "menuiseriesGenerees"] as const;
+    if (tables.some(cle => a[cle]) || a.classementMetre?.affectations.length) {
+      // Un même ID peut rester vivant dans un autre contexte après déplacement.
+      const presents = (m: Modele) => {
+        let ids: Set<Id> | undefined;
+        return (id: Id) => {
+          if (m.racine.occurrences[id]) return true;
+          if (!ids) {
+            ids = new Set<Id>();
+            const visites = new Set<Id>();
+            const file = [m.racine];
+            for (const contexte of file) for (const o of Object.values(contexte.occurrences)) {
+              ids.add(o.id);
+              const d = m.definitions[o.definition];
+              if (d && !visites.has(d.id)) {
+                visites.add(d.id);
+                file.push(d.contenu);
+              }
+            }
+          }
+          return ids.has(id);
+        };
+      };
+      const vivant = presents(apres);
+      const precedent = presents(avant);
+      // Même critère de rupture pour les huit genres du métré. Conserver
+      // les références orphelines avec un support vide quand le format le permet.
+      for (const cle of tables) {
+        const table = a[cle];
+        const ancienne = avant.annotations?.[cle];
+        if (!table || !ancienne) continue;
+        type Objet = (typeof table)[Id];
+        let copie: Record<Id, Objet> | undefined;
+        for (const objet of Object.values(table)) {
+          const id = objet.occurrence;
+          if (!id || ancienne[objet.id]?.occurrence !== id || vivant(id) === precedent(id)) continue;
+          copie ??= { ...table };
+          // Le format V2 exige un ID non vide, comme lors de l’effacement à la racine.
+          if (cle === "escaliersV2") delete copie[objet.id];
+          else copie[objet.id] = Object.freeze({ ...objet, occurrence: "" });
+        }
+        if (copie) annotations = { ...annotations, [cle]: Object.freeze(copie) };
+      }
+
+      const d = a.classementMetre;
+      if (d?.affectations.length && d === avant.annotations?.classementMetre) {
+        // Le rapport signale déjà les chemins absents. Seule la disparition ou
+        // la réapparition d’un ID rend la rupture définitive, même hors du chemin.
+        const affectations = d.affectations.map(lien => {
+          if (lien.orpheline || !lien.chemin.some(id => precedent(id) !== vivant(id))) return lien;
+          return Object.freeze({ ...lien, orpheline: true as const });
+        });
+        if (affectations.some((x, i) => x !== d.affectations[i])) {
+          annotations = { ...annotations, classementMetre: Object.freeze({ ...d, affectations: Object.freeze(affectations) }) };
+        }
+      }
+    }
+    return annotations === a ? apres : Object.freeze({ ...apres, annotations: Object.freeze(annotations) });
+  }
+
   fermer(): Modele {
     this.suivreOrigines();
     const definitions: Record<Id, Definition> = {};
@@ -1094,7 +1161,7 @@ class Travail {
           : Object.freeze({ id: d.id, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
     }
     const base = { racine: this.figer(this.racine), definitions: Object.freeze(definitions), prochainId: this.prochain };
-    if (!this.annotationsSales) return suivreAnnotations(this.modele, Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base));
+    if (!this.annotationsSales) return suivreAnnotations(this.modele, this.suivreMetre(Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base)));
     const a = this.annotations;
     const annotations: Annotations = Object.freeze({
       guides: Object.freeze({ ...a.guides }),
@@ -1142,7 +1209,7 @@ class Travail {
       ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
       ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}),
     });
-    return suivreAnnotations(this.modele, Object.freeze({ ...base, annotations }));
+    return suivreAnnotations(this.modele, this.suivreMetre(Object.freeze({ ...base, annotations })));
   }
 
   /** Efface les annotations dont l'identifiant est donné (ids géométriques ignorés). */
@@ -4150,7 +4217,7 @@ export function grouper(
     for (const s of [...c.sommets.keys()]) if (!sommetsDehors.has(s)) c.sommets.delete(s);
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu: g, ...metaDe(o) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu: g, ...(genre === "groupe" ? { provenanceMetre: "groupement" as const } : {}), ...metaDe(o) });
     const occ = t.id("o");
     // Objets O-6 : origine au coin minimal de la boîte englobante — contenu ramené à l'origine, occurrence translatée d'autant.
     const coin = o.origine === "coin" ? coinMinimal(t, g) : null;
@@ -4836,7 +4903,8 @@ export function creerGroupeDepuisFaces(
     });
     const def = t.id("d");
     const occ = t.id("o");
-    t.definitions.set(def, { id: def, nom: o.nom ?? "Groupe", genre: o.genre ?? "groupe", contenu: t.salir(contenu) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? "Groupe", genre: o.genre ?? "groupe", contenu: t.salir(contenu),
+      ...(o.genre !== "composant" ? { provenanceMetre: "groupement" as const } : {}) });
     c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE, ...(o.materiau ? { materiau: o.materiau } : {}) });
     return { occurrence: occ, definition: def };
   });
@@ -5113,7 +5181,7 @@ export function grouperVide(m: Modele, o: OptionsContexte & { readonly genre?: G
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
     const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}), ...(o.provenanceMetre === "mur" ? { provenanceMetre: o.provenanceMetre } : {}) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}), ...(o.provenanceMetre === "mur" ? { provenanceMetre: o.provenanceMetre } : genre === "groupe" ? { provenanceMetre: "groupement" as const } : {}) });
     const occ = t.id("o");
     c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
     return { occ, def };
