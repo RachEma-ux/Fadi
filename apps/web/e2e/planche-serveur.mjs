@@ -195,13 +195,29 @@ try {
     const n = await p2.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
     await p2.locator("[data-planche-vue]").focus();
     await p2.keyboard.press("r");
+    const journalTrace = [`après r : ${await p2.evaluate(() => window.fadiPlanche.outil())}`];
     const c = await p2.locator("[data-planche-vue] canvas").boundingBox();
     await p2.mouse.move(c.x + c.width * fx, c.y + c.height * fy, { steps: 4 });
     await p2.mouse.click(c.x + c.width * fx, c.y + c.height * fy);
+    journalTrace.push(`après clic : ${await p2.evaluate(() => window.fadiPlanche.outil())}`);
     await p2.mouse.move(c.x + c.width * fx + 40, c.y + c.height * fy + 20, { steps: 4 });
     await p2.keyboard.type("2;1");
     await p2.keyboard.press("Enter");
-    await p2.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+    // Diagnostic du rouge de #914 (trait qui ne s'inscrit pas après « prendre celle du serveur ») : même attente,
+    // mais en cas d'échec l'état de la page est relevé dans le journal (outil, faces, dialogue, focus, barre d'état).
+    await p2.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n).catch(async (e) => {
+      const etat = await p2.evaluate(() => ({
+        outil: window.fadiPlanche.outil(),
+        faces: Object.keys(window.fadiPlanche.modele().racine.faces).length,
+        conflit: !!document.querySelector("[data-planche-serveur-conflit]"),
+        focus: document.activeElement?.outerHTML.slice(0, 160) ?? null,
+        etat: document.querySelector(".planche-etat, [data-planche-etat]")?.textContent?.slice(0, 200) ?? null,
+        dialogues: [...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu]")].map((d) => d.getAttribute("aria-label") ?? d.textContent?.slice(0, 80)),
+      })).catch((x) => ({ lecture: String(x) }));
+      console.log(`diagnostic tracer (${fx}, ${fy}) : ${n} faces avant, ${journalTrace.join(" ; ")} ; ${JSON.stringify(etat)}`);
+      await p2.screenshot({ path: `${OUT}/echec-tracer-${fx}.png` }).catch(() => undefined);
+      throw e;
+    });
     await p2.keyboard.press("Space");
     await p2.keyboard.press("Escape");
   };
