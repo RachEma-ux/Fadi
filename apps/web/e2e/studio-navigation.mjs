@@ -717,7 +717,7 @@ try {
   check("Import DXF : rapport — unité mm lue dans le fichier, 5 objets dont un cercle et un arc, rien de non pris",
     (await rapportImport.getAttribute("data-studio-import-statut")) === "pret" && (await rapportImport.getAttribute("data-studio-import-unite")) === "mm" && (await rapportImport.getAttribute("data-studio-import-objets")) === "5"
     && (await rapportImport.getAttribute("data-studio-import-non-pris")) === "0" && nonPrisImport.length === 0 && (await rapportImport.locator("[data-studio-import-choix-unite]").count()) === 0
-    && (await rapportImport.locator("[data-studio-import-courbes]").textContent()).includes("1 cercle(s), 1 arc(s), 0 polyligne(s)")
+    && (await rapportImport.locator("[data-studio-import-courbes]").textContent()).includes("1 cercle, 1 arc, 0 polyligne")
     && (await rapportImport.locator("[data-studio-import-unite-fichier]").textContent()).includes("1 unité = 0,001 m"), nonPrisImport.join());
   await boiteImport.locator("[data-studio-import-ajouter]").click();
   await boiteImport.waitFor({ state: "detached" });
@@ -1201,7 +1201,7 @@ try {
   await page.waitForFunction((b) => !b.disabled && Number(document.querySelector("[data-studio-annuler-portee]")?.getAttribute("data-studio-en-attente-nombre") ?? 0) > 0,
     await element(outils, "Enregistrer").elementHandle(), { timeout: 15000 });
   await page.keyboard.press("Control+s");
-  try { await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot(s) sur 2" }).waitFor(); }
+  try { await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot sur 2" }).waitFor(); }
   catch (e) {
     // Intermittent non reproduit en local (30.11) : l'état de la page est relevé pour en trouver la cause.
     console.log("· diagnostic enregistrement partiel :", JSON.stringify({ lotsVus, attente: await portee(),
@@ -1215,7 +1215,7 @@ try {
   check("Import DXF : refus du second lot — 500 commandes enregistrées, les 101 autres (100 lignes et la source) seules en attente, sur la révision du premier lot",
     apresPremier.revision.document.objects.length === teteInitiale.document.objects.length + 500 && (await portee()).includes("(101 commande(s)")
     && (await page.locator("[data-studio-revision-affichee]").getAttribute("title")) === apresPremier.revision.id
-    && (await page.locator("[data-studio-erreur-planche]").textContent()).includes("101 commande(s) non envoyée(s)"), await portee());
+    && (await page.locator("[data-studio-erreur-planche]").textContent()).includes("101 commandes non envoyées"), await portee());
   await cliquerBouton(outils, "Enregistrer");
   await page.getByRole("status").filter({ hasText: /^Enregistré sur le serveur$/ }).waitFor();
   const lotsGrand = envois.slice(avantGrand);

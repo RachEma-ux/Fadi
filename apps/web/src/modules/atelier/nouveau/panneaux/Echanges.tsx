@@ -122,7 +122,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
       const r = await api.importAtelierIfc(projectId, f, f.name);
       await client.relireServeur(r.revision);
       const n = r.rapport.classes.reduce((s, l) => s + l.cible, 0);
-      onAide(`${n} objet(s) importé(s) de ${r.source} en représentations (${r.lots} lot(s)).`);
+      onAide(`${accord(n, "objet importé", "objets importés")} de ${r.source} en représentations (${accord(r.lots, "lot")}).`);
       onRapport(memoriser({ titre: "Import IFC", fichier: r.source, ifc: r.rapport }));
     } catch (err) {
       onAide("");

@@ -1,7 +1,6 @@
 // Exceptions de l'essai « vrais pluriels » (pluriels.test.ts) : fichier → nombre de textes « mot(s) » encore permis et
 // motif (« web:… » = apps/web/src/modules/…). La liste ne peut que diminuer ; un texte corrigé baisse le nombre, un fichier à zéro sort de la liste.
 export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; motif: string }>> = {
-  "packages/atelier-model/src/automatisation/graphes.ts": { textes: 3, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "packages/atelier-model/src/documents/feuilles.ts": { textes: 2, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
   "packages/atelier-model/src/documents/rendu-svg.ts": { textes: 1, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
   "packages/atelier-model/src/documents/tableaux.ts": { textes: 16, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
@@ -41,23 +40,11 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "packages/sandbox-planche-model/src/services-extensions.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/sandbox-planche-model/src/visionneuse-script.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "web:accueil/DossierDashboard.tsx": { textes: 5, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
-  "web:accueil/StatusDialog.tsx": { textes: 1, motif: "Phrase qui compte des lots (file locale de l'Atelier) : hors du lot, comme les phrases de commandes." },
   "web:analyses/AnalysesModule.tsx": { textes: 4, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
-  "web:atelier/nouveau/AtelierNouveau.tsx": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
-  "web:atelier/nouveau/fichier.ts": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
-  "web:atelier/nouveau/panneaux/Automatisation.tsx": { textes: 2, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
-  "web:atelier/nouveau/panneaux/Echanges.tsx": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
-  "web:atelier/nouveau/panneaux/EditeurScript.tsx": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
-  "web:atelier/nouveau/panneaux/Graphes.tsx": { textes: 2, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
-  "web:atelier/nouveau/panneaux/Versions.tsx": { textes: 14, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "web:parcours/HarmoniePanel.tsx": { textes: 1, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
   "web:parcours/MapTilerCard.tsx": { textes: 1, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
-  "web:sandbox/messages.ts": { textes: 2, motif: "Phrase de commandes (contrôle des extensions, FR et EN) : étape 6 du lot." },
   "web:studio/dossier/PanneauDossier.tsx": { textes: 4, motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours)." },
-  "web:studio/espace/EspaceStudio.tsx": { textes: 1, motif: "Phrases qui comptent des commandes et des lots : traitées sur la branche claude/project-thread-i7r5dv-studio-vide." },
   "web:studio/etudes/economie/messages.ts": { textes: 3, motif: "Studio 06 (études) : hors champ de cette session." },
-  "web:studio/illustration/PanneauAgents.tsx": { textes: 2, motif: "Phrases qui comptent des commandes et des lots : traitées sur la branche claude/project-thread-i7r5dv-studio-vide." },
   "web:studio/quantites/csv-quantites.ts": { textes: 3, motif: "Fichier produit (CSV des quantités) : ses textes ne changent pas." },
   "web:studio/taches/journal-correlation.ts": { textes: 1, motif: "Erreur interne du journal de corrélation, jamais affichée." },
-  "web:studio/variante/useEnregistrement.ts": { textes: 5, motif: "Phrases qui comptent des commandes et des lots : traitées sur la branche claude/project-thread-i7r5dv-studio-vide." },
 };

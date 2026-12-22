@@ -12,6 +12,7 @@
  * journal des hypothèses, aperçu, accord explicite hors de ce module). Un graphe n'a aucun droit que l'utilisateur
  * n'a pas ; une règle non tenue produit une proposition **échouée** nommée, jamais une correction silencieuse.
  */
+import { accord } from "../accord.js";
 import type { ModeleAtelier } from "../modele.js";
 import type { ErreurCommande } from "../commandes/base.js";
 import type { Commande } from "../commandes/index.js";
@@ -131,7 +132,7 @@ export function generateurGraphe(g: GrapheGeneration, valeurs: Record<string, un
       const generations = commandes.filter((c) => /\.(generer|router)$/.test(c.type)).length;
       return {
         regle: `graphe:${g.id}`,
-        explication: `Graphe « ${g.nom} » v${g.version} : ${commandes.length} commande(s)${generations ? ` dont ${generations} génération(s) d'ontologie` : ""}, ${g.noeuds.filter((n) => n.type === "regle").length} règle(s) tenue(s).`,
+        explication: `Graphe « ${g.nom} » v${g.version} : ${accord(commandes.length, "commande")}${generations ? ` dont ${accord(generations, "génération d'ontologie", "générations d'ontologie")}` : ""}, ${accord(g.noeuds.filter((n) => n.type === "regle").length, "règle tenue", "règles tenues")}.`,
         commandes,
         hypotheses,
       };
@@ -156,7 +157,7 @@ export function proposerGraphe(g: GrapheGeneration, etat: ModeleAtelier, valeurs
     return { intention, cle: "", generateur: VERSION_GRAPHES, regle: `graphe:${g.id}`, explication: `${err.chemin} : ${err.message}`, commandes: [], hypotheses: [], iterations: [{ numero: 1, commandes: 0, resultat: "refuse", erreur: err.message }], statut: "echouee", effets: null, depuisCache: false };
   }
   if (refus.length) {
-    return { intention, cle: "", generateur: VERSION_GRAPHES, regle: `graphe:${g.id}`, explication: `Règle(s) du graphe non tenue(s) : ${refus.join(" ; ")} — aucune commande proposée.`, commandes: [], hypotheses: [], iterations: [{ numero: 1, commandes: 0, resultat: "refuse", erreur: refus.join(" ; ") }], statut: "echouee", effets: null, depuisCache: false };
+    return { intention, cle: "", generateur: VERSION_GRAPHES, regle: `graphe:${g.id}`, explication: `${refus.length < 2 ? "Règle du graphe non tenue" : "Règles du graphe non tenues"} : ${refus.join(" ; ")} — aucune commande proposée.`, commandes: [], hypotheses: [], iterations: [{ numero: 1, commandes: 0, resultat: "refuse", erreur: refus.join(" ; ") }], statut: "echouee", effets: null, depuisCache: false };
   }
   try {
     return boucleControlee(etat, intention, generateurGraphe(g, valeurs), { niveauId });

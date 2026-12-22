@@ -924,7 +924,7 @@ describe("menu principal : enregistrement et partage (D-160)", () => {
     expect(messageEnregistrement({ ...base, enAttente: 2 }).enregistre).toBe(false);
     expect(messageEnregistrement({ ...base, enAttente: 2, enLigne: false }).message).toMatch(/^Hors-ligne : 2 modification/);
     expect(messageEnregistrement({ ...base, enAttente: 1, joignable: false }).message).toMatch(/^Serveur injoignable/);
-    expect(messageEnregistrement({ ...base, aTraiter: 1, enAttente: 3 }).message).toMatch(/^1 lot\(s\) à traiter/);
+    expect(messageEnregistrement({ ...base, aTraiter: 1, enAttente: 3 }).message).toMatch(/^1 lot à traiter/);
     const p = partagePossible({ ...base, enAttente: 1, enLigne: false });
     expect(p.possible).toBe(false);
     expect(p.motif).toMatch(/^Partage différé : hors-ligne/);

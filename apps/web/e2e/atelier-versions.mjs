@@ -128,11 +128,11 @@ check("le second compte modifie le mur B dans le tronc", (await lot(pid, `autre-
 await ouvrir(vid);
 await page.locator('.ver-tronc button:has-text("Préparer la fusion")').click();
 await page.waitForSelector(".ver-fusion", { timeout: 30000 });
-check("essai de fusion : 1 lot, 2 modifications, 1 conflit explicite (mur B, modifié des deux côtés)", (await page.locator(".ver-fusion").getAttribute("data-conflits")) === "1" && /1 lot\(s\) à rejouer .* 2 modification\(s\)/.test(await page.locator(".ver-fusion p").first().textContent()) && (await page.locator(".ver-conflits li").first().textContent()).includes(murB.id));
+check("essai de fusion : 1 lot, 2 modifications, 1 conflit explicite (mur B, modifié des deux côtés)", (await page.locator(".ver-fusion").getAttribute("data-conflits")) === "1" && /1 lot à rejouer .* 2 modifications/.test(await page.locator(".ver-fusion p").first().textContent()) && (await page.locator(".ver-conflits li").first().textContent()).includes(murB.id));
 await page.screenshot({ path: `${OUT}/7-variante-fusion.png` });
 await page.locator('.ver-fusion button.primaire').click();
 const texteFusion = await info();
-check("fusion « la variante prévaut » confirmée : rejouée dans le tronc", /Variante fusionnée dans le tronc \(1 lot\(s\)/.test(texteFusion), texteFusion);
+check("fusion « la variante prévaut » confirmée : rejouée dans le tronc", /Variante fusionnée dans le tronc \(1 lot,/.test(texteFusion), texteFusion);
 const troncApres = (await modele(pid)).modele;
 check("tronc : les deux murs ont les valeurs de la variante ; statut « fusionnée »", troncApres.objets[murA.id].params.hauteur.value === 2.9 && troncApres.objets[murB.id].params.epaisseur.value === 0.3 && (await api("get", `/projects/${pid}/atelier/variantes`)).body.variantes[0].statut === "fusionnee");
 
@@ -147,7 +147,7 @@ check("tronc : les deux murs ont les valeurs de la variante ; statut « fusionn�
   await page.locator("[data-appliquer-mise-a-jour]").click();
   const texte = await info();
   const variante = (await modele(vid)).modele;
-  check("variante mise à jour depuis le tronc : lots repris, valeurs du tronc dans la variante", n === 2 && /Variante mise à jour depuis le tronc \(2 lot\(s\)/.test(texte) && variante.objets[murA.id].params.epaisseur.value === 0.27 && variante.objets[murB.id].params.hauteur.value === 3.4, `${n} · ${texte}`);
+  check("variante mise à jour depuis le tronc : lots repris, valeurs du tronc dans la variante", n === 2 && /Variante mise à jour depuis le tronc \(2 lots,/.test(texte) && variante.objets[murA.id].params.epaisseur.value === 0.27 && variante.objets[murB.id].params.hauteur.value === 3.4, `${n} · ${texte}`);
 }
 
 // Publication.

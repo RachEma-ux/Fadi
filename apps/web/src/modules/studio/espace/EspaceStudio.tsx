@@ -170,7 +170,7 @@ export function BarreEtat(p: PropsBarreEtat) {
     <span data-studio-revision-affichee={p.revision} title={p.revision}>Révision <span translate="no">{p.revision.slice(-8)}</span></span>
     <span data-studio-planche-active>{p.planche}</span>
     <span className="studio-masque" data-studio-sous-titre>{p.sousTitre}</span>
-    <span data-studio-annuler-portee data-studio-en-attente-nombre={p.enAttente} title="Annuler et Rétablir ne portent que sur les modifications non enregistrées ; une révision enregistrée ne s’annule pas ici.">{`${p.enAttente} commande(s) en attente`}</span>
+    <span data-studio-annuler-portee data-studio-en-attente-nombre={p.enAttente} title="Annuler et Rétablir ne portent que sur les modifications non enregistrées ; une révision enregistrée ne s’annule pas ici.">{p.enAttente > 1 ? `${p.enAttente} commandes en attente` : `${p.enAttente} commande en attente`}</span>
     {(p.horsHistorique ?? 0) > 0 && <span role="status" data-studio-historique-borne={p.horsHistorique}
       title="L’historique local garde un nombre borné d’états : les modifications plus anciennes restent en attente et seront enregistrées, mais ne peuvent plus être annulées ici.">
       {`Historique local borné : ${(p.horsHistorique ?? 0) < 2 ? `${p.horsHistorique} modification plus ancienne ne s’annule plus` : `${p.horsHistorique} modifications plus anciennes ne s’annulent plus`} (toujours à enregistrer)`}</span>}

@@ -731,7 +731,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
               : !reachable
                 ? `Serveur injoignable : les modifications sont enregistrées localement (${enAttente})`
                 : lotsEnDifficulte
-                  ? `${lotsEnDifficulte} lot(s) à traiter`
+                  ? accord(lotsEnDifficulte, "lot à traiter", "lots à traiter")
                   : enAttente
                     ? accord(enAttente, "modification en attente", "modifications en attente")
                     : inst.horsLigne

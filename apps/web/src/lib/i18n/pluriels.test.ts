@@ -138,3 +138,36 @@ const CAS_ATELIER: [string, string][] = [
 describe("vrais pluriels : Atelier en anglais", () => {
   it.each(CAS_ATELIER)("« %s »", (fr, attendu) => expect(en.traduire(fr)).toBe(attendu));
 });
+
+const CAS_COMMANDES: [string, string][] = [
+  [`Séquence de ${accord(12, "commande")}`, "Sequence of 12 commands"], [`Essai 1 : ${accord(1, "commande")}`, "Attempt 1: 1 command"],
+  [`Script valide : ${accord(2, "commande")} avec les valeurs par défaut.`, "Valid script: 2 commands with the default values."],
+  [`Graphe valide : ${accord(3, "nœud")}, ${accord(1, "lien")} ; ${accord(0, "commande")} avec les valeurs par défaut.`, "Valid graph: 3 nodes, 1 link; 0 commands with default values."],
+  [`Graphe : ${accord(3, "nœud")}, ${accord(1, "lien")}`, "Graph: 3 nodes, 1 link"],
+  [`Graphe « Essai Z » v2 : ${accord(4, "commande")} dont ${accord(1, "génération d'ontologie", "générations d'ontologie")}, ${accord(3, "règle tenue", "règles tenues")}.`, "Graph “Essai Z” v2: 4 commands including 1 ontology generation, 3 rules met."],
+  ["Règle du graphe non tenue : portée 6 m — aucune commande proposée.", "Graph rule not met: portée 6 m — no command proposed."],
+  [accord(1, "lot en attente dans vos projets accessibles", "lots en attente dans vos projets accessibles"), "1 pending batch in your accessible projects"],
+  [accord(2, "lot à traiter", "lots à traiter"), "2 batches to resolve"],
+  [`${accord(1, "lot à traiter", "lots à traiter")} (panneau Modifications) avant que tout soit enregistré.`, "1 batch to resolve (Changes panel) before everything is saved."],
+  [accord(3, "lot du tronc à reprendre", "lots du tronc à reprendre"), "3 trunk batches to take over"], [accord(1, "lot propre à la variante.", "lots propres à la variante."), "1 batch specific to the variant."],
+  [accord(0, "lot à rejouer sur le tronc", "lots à rejouer sur le tronc"), "0 batches to replay on the trunk"], [accord(2, "lot du tronc", "lots du tronc"), "2 trunk batches"],
+  [accord(1, "création"), "1 creation"], [accord(0, "suppression"), "0 deletions"], [accord(4, "modification"), "4 changes"],
+  [` ; ${accord(2, "lot déjà fusionné", "lots déjà fusionnés")}`, " ; 2 batches already merged"], [` · ${accord(3, "lot")} · `, " · 3 batches · "],
+  [`Variante mise à jour depuis le tronc (${accord(2, "lot")}, révision 5).`, "Variant updated from the trunk (2 batches, revision 5)."],
+  [`Variante fusionnée dans le tronc (${accord(1, "lot")}, révision 7).`, "Variant merged into the trunk (1 batch, revision 7)."],
+  [`${accord(8, "objet importé", "objets importés")} de a.ifc en représentations (${accord(1, "lot")}).`, "8 objects imported from a.ifc as representations (1 batch)."],
+  [accord(2, "commande en attente", "commandes en attente"), "2 pending commands"], [` — ${accord(7, "commande")} : `, " — 7 commands: "], [accord(0, "élément touché", "éléments touchés"), "0 elements affected"],
+  ["Enregistrement partiel : 1 lot sur 2 enregistré, la suite est refusée. 1 commande non envoyée reste en attente dans le brouillon, sur la dernière révision enregistrée.",
+    "Partial save: 1 of 2 batches saved, the rest was refused. 1 unsent command remains pending in the draft, on the last saved revision."],
+  ["Enregistrement partiel : 2 lots sur 3 enregistrés, puis une autre révision est devenue la version courante. Les 101 commandes non envoyées restent dans ce brouillon, sur votre dernière révision enregistrée ; recharger la version serveur les perdra.",
+    "Partial save: 2 of 3 batches saved, then another revision became the current version. The 101 unsent commands remain in this draft, on your last saved revision; reloading the server version will lose them."],
+  [`${accord(1, "commande reportée", "commandes reportées")} sur la nouvelle version courante. Vérifiez le dessin, puis enregistrez.`, "1 command carried over onto the new current version. Check the drawing, then save."],
+  ["Éléments modifiés aussi dans la nouvelle version courante : l1, l2. Reporter vos commandes remplacerait ces changements. Reporter quand même ?",
+    "Elements also changed in the new current version: l1, l2. Carrying over your commands would replace these changes. Carry over anyway?"],
+  ["Hors ligne : 1 enveloppe en attente, conservée sur cet appareil. Elle partira d’elle-même au retour du réseau, avec le même identifiant : rien ne sera enregistré deux fois.",
+    "Offline: 1 pending envelope, kept on this device. It will be sent automatically when the network returns, with the same identifier: nothing will be saved twice."],
+];
+
+describe("vrais pluriels : commandes, lots, règles, nœuds et liens en anglais", () => {
+  it.each(CAS_COMMANDES)("« %s »", (fr, attendu) => expect(en.traduire(fr)).toBe(attendu));
+});

@@ -16,7 +16,7 @@ export interface EtatEnregistrement {
 
 export function messageEnregistrement(e: EtatEnregistrement): { enregistre: boolean; message: string } {
   if (e.lecture) return { enregistre: true, message: "Lecture seule : rien à enregistrer." };
-  if (e.aTraiter) return { enregistre: false, message: `${e.aTraiter} lot(s) à traiter (panneau Modifications) avant que tout soit enregistré.` };
+  if (e.aTraiter) return { enregistre: false, message: `${accord(e.aTraiter, "lot à traiter", "lots à traiter")} (panneau Modifications) avant que tout soit enregistré.` };
   if (!e.enLigne) return { enregistre: false, message: `Hors-ligne : ${e.enAttente < 2 ? `${accord(e.enAttente, "modification gardée")} sur cet appareil, envoyée au retour du réseau.` : `${e.enAttente} modifications gardées sur cet appareil, envoyées au retour du réseau.`}` };
   if (!e.joignable) return { enregistre: false, message: `Serveur injoignable : ${accord(e.enAttente, "modification gardée", "modifications gardées")} sur cet appareil.` };
   if (e.enAttente) return { enregistre: false, message: accord(e.enAttente, "modification encore en cours d'envoi.", "modifications encore en cours d'envoi.") };

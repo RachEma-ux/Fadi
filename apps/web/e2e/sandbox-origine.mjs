@@ -106,7 +106,7 @@ try {
   await page.click("[data-origine-appliquer]");
   e = await etat();
   check("AX10 : appliqué en un pas, aucun sommet monde déplacé, toujours une seule définition partagée", e.pas === pas0 + 1 && (await monde()) === avant && e.occurrences[0].definition === e.occurrences[1].definition && (await panneau.count()) === 0);
-  check("message : origine changée, 2 occurrences, aucun sommet déplacé", /2 occurrence\(s\), aucun sommet déplacé/.test(await page.locator("[data-planche-message]").innerText().catch(() => "")));
+  check("message : origine changée, 2 occurrences, aucun sommet déplacé", /2 occurrences, aucun sommet déplacé/.test(await page.locator("[data-planche-message]").innerText().catch(() => "")));
   const tCopie = e.occurrences.find((o) => o.id === copie).t;
   await vue().focus();
   await touche("Control+z");
@@ -144,7 +144,7 @@ try {
   await touche("Control+a");
   const pas1 = (await etat()).pas;
   await touche("Shift+F4");
-  check("AX12 : lot annoncé (2 éligibles, 0 écarté, 2 définitions)", /2 objet\(s\) éligible\(s\), 0 écarté\(s\), 2 définition/.test(await page.locator("[data-origine-lot]").innerText()));
+  check("AX12 : lot annoncé (2 éligibles, 0 écarté, 2 définitions)", /2 objets éligibles, 0 écarté, 2 définition/.test(await page.locator("[data-origine-lot]").innerText()));
   await page.click('[data-origine-preset="boite"]');
   await page.click("[data-origine-appliquer]");
   e = await etat();
