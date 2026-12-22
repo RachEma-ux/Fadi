@@ -741,6 +741,11 @@ details[open]>summary>.fold-chevron{transform:rotate(0deg)}
 .fold-resume{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px;line-height:1.4;font-weight:400}
 </style>
 
+<style id="site-info-style">
+#site-info-panel .design-grid label{display:grid;gap:6px;min-width:0}
+#site-info-panel .design-grid input{width:100%;min-width:0;box-sizing:border-box}
+</style>
+
 <style id="dossier-panels-style">
 .dossier-domain{border-top:1px solid var(--line)}
 .dossier-domain>summary{background:#eaf3ef;color:var(--accent);min-height:60px}
@@ -3051,7 +3056,7 @@ root.AtelierExport={build,filename,roads};
     map.on('mousemove',e=>{$('cursor-coords').textContent='Lat '+e.latlng.lat.toFixed(6)+'° · Lon '+e.latlng.lng.toFixed(6)+'°';});
     map.on('zoomend',()=>{$('scale-label').textContent='Zoom '+map.getZoom()+' · Nord géographique ↑';});
     map.on('zoomend resize',()=>{if(result&&parcelLayer)renderMap();});
-    new ResizeObserver(()=>map.invalidateSize({pan:false})).observe($('map-frame'));
+    new ResizeObserver(()=>map.invalidateSize({pan:true,animate:false})).observe($('map-frame'));
   }
   function renderMap(){
     parcelLayer.clearLayers();if(!result)return;

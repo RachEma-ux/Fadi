@@ -171,7 +171,26 @@ try {
   await outil.locator("#site-info-refresh").click();
   await outil.locator("#site-info-status").filter({ hasText: /^Informations MapTiler chargées\.$/ }).waitFor();
   assert.equal(await outil.locator("#site-info-address").inputValue(), "Adresse de recette");
+  // La collecte ne déplace ni n'efface le tracé, et la parcelle reste dans la vue quand le cadre change de taille.
+  const parcelleVisible = () => outil.locator("#map").evaluate(carte => {
+    const c = carte.getBoundingClientRect();
+    const traces = [...carte.querySelectorAll(".leaflet-overlay-pane path")].map(p => p.getBoundingClientRect()).filter(r => r.width > 20 && r.height > 20);
+    return traces.length > 0 && traces.every(r => r.left >= c.left && r.right <= c.right && r.top >= c.top && r.bottom <= c.bottom);
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await outil.locator("#fit").click();
+  assert.ok(await parcelleVisible(), "Parcelle centrée.");
+  await outil.locator("#site-info-collect").click();
+  await outil.locator("#site-info-status").filter({ hasText: /^Collecte terminée/ }).waitFor();
+  assert.ok(await parcelleVisible(), "Après la collecte, la parcelle reste dans la vue.");
+  for (const height of ["2200px", ""]) {
+    await page.locator(".parcelle-tool iframe").evaluate((f, h) => { f.style.height = h; }, height);
+    await page.waitForTimeout(300);
+    assert.ok(await parcelleVisible(), `Cadre redimensionné (${height || "taille d'origine"}) : la parcelle reste dans la vue.`);
+  }
   await photo("2-informations-du-site");
+  await photo("2-informations-du-site-colonne", true);
   // La commune reçue change la parcelle : l'application la transmet au modèle (l'étape 01 en dépend, partie 5).
   for (let i = 0; !(await usager.appel("GET", `/projects/${projet.json.id}/parcels`)).json.transmission; i++) {
     assert.ok(i < 40, "Parcelle non transmise au modèle.");

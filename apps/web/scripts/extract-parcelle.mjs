@@ -8,7 +8,7 @@
  *
  * Produit `apps/web/public/parcelle/index.html` : le document tel quel
  * (Leaflet 1.9.4, proj4, JSZip, géométrie, import KML/KMZ, annotations,
- * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec quatre
+ * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec cinq
  * adaptations, les deux premières étant celles que le prototype lui appliquait :
  *
  * 1. `local-files.js` (persistance localStorage « parcours-ancienne-
@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adapterCleFournie } from "./parcelle-cle-fournie.mjs";
+import { adapterAffichage } from "./parcelle-affichage.mjs";
 import { adapterResumes } from "./parcelle-resumes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -71,6 +72,9 @@ doc = adapterCleFournie(doc);
 // 4. résumé d'une ligne sous le titre de chaque section pliable (état réel, sinon « Non évalué »)
 doc = adapterResumes(doc);
 
+// 5. vue de la carte gardée au changement de taille, champs du site alignés
+doc = adapterAffichage(doc);
+
 const outDir = join(here, "..", "public", "parcelle");
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), doc);
@@ -96,6 +100,9 @@ Le compte est comparé à celui de la session au moment de chaque géocodage et 
 
 Adaptation 4 (\`scripts/parcelle-resumes.mjs\`) : un résumé d'une ligne sous le titre de chaque section pliable, lu dans
 l'état réel de la parcelle ouverte ; « Non évalué » quand la donnée manque.
+
+Adaptation 5 (\`scripts/parcelle-affichage.mjs\`) : la carte garde son centre quand son cadre change de taille ; les champs
+de « Informations du site » sont sous leur libellé.
 
 Contrat serveur attendu par \`project-files.js\`, servi par \`apps/api/src/routes/parcels.ts\` :
 \`GET /projects/:id/parcels\`, \`GET|PUT|DELETE /projects/:id/parcels/:parcelId\` (révision par fichier, 409 en cas d'écriture périmée).
