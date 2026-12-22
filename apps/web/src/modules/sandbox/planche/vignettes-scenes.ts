@@ -6,6 +6,28 @@ const planifierImage: PlanifierVignette = job => {
   return () => cancelAnimationFrame(image);
 };
 
+/** Pause entre deux captures (ms) : la vue et le défilement répondent entre deux vignettes. */
+export const PAUSE_VIGNETTES = 150;
+
+/** Démarre après une pause, et attend encore tant que la personne tourne, déplace ou zoome la vue. */
+export function planifierApresPause(occupee: () => boolean, pause = PAUSE_VIGNETTES): PlanifierVignette {
+  return job => {
+    let image: (() => void) | undefined;
+    let minuterie: ReturnType<typeof setTimeout>;
+    const attendre = () => {
+      minuterie = setTimeout(() => {
+        if (occupee()) attendre();
+        else image = planifierImage(job);
+      }, pause);
+    };
+    attendre();
+    return () => {
+      clearTimeout(minuterie);
+      image?.();
+    };
+  };
+}
+
 /**
  * Sérialise les captures du moteur natif, avec un démarrage au plus par
  * image. Les blobs sont éphémères ; leur éventuelle URL appartient à l'UI.
@@ -80,6 +102,14 @@ export function creerFileVignettesScenes({
       demandes.delete(id);
       attente.delete(id);
       annulerSiVide();
+    },
+    /** Retire une demande qui n'a pas commencé ; une capture en cours va au bout. */
+    retirerAttente(id: string): boolean {
+      if (!attente.has(id)) return false;
+      demandes.delete(id);
+      attente.delete(id);
+      annulerSiVide();
+      return true;
     },
     annuler,
     disposer() {

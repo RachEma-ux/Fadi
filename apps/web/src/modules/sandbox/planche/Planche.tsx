@@ -2041,7 +2041,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (masquees.has("commande:visite-virtuelle")) fermerVisite();
   }, [masquees, fermerVisite]);
-  const vignettesScenes = useVignettesScenes(indexPlanches.courante, hist.present.modele, panneau === "scenes", async (scene,modele) => {
+  const vignettesScenes = useVignettesScenes(indexPlanches.courante, hist.present.modele, panneau === "scenes", () => vueRef.current?.estManipulee() ?? false, async (scene,modele) => {
     const vue = vueRef.current;
     if (!vue) return null;
     const soleil = scene.soleil, fuseau = modele.annotations?.reglages?.emplacement?.fuseau;

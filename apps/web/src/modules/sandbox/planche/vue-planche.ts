@@ -4606,8 +4606,16 @@ export class VuePlanche {
     this.infobulle.style.display = "none";
   };
 
+  /** La personne tourne, déplace ou zoome la vue en ce moment : un travail de fond attend. */
+  estManipulee(): boolean {
+    return this.pointeurs.size > 0 || performance.now() - this.derniereMolette < 300;
+  }
+
+  private derniereMolette = -Infinity;
+
   private surMolette = (e: WheelEvent): void => {
     e.preventDefault();
+    this.derniereMolette = performance.now();
     const g = interpreterMolette(e, this.rappels.navigation(), true);
     if (g.type === "zoom") this.zoomer(g.facteur, this.ecran(e));
     else if (g.type === "pan") this.panoramique(g.dx, g.dy);

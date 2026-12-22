@@ -221,6 +221,7 @@ async function souris() {
   const etagesAvant = await vueEtages();
   // L'export de la série a déjà ouvert le panneau : la vignette est redemandée, une image neuve remplace la précédente.
   const vignette = page.locator("img[data-planche-scene-vignette=vue]");
+  await page.locator("li[data-planche-scene=vue]").scrollIntoViewIfNeeded();
   await vignette.waitFor();
   const ancienne = await vignette.getAttribute("src");
   await page.locator("[data-planche-scene-vignettes-actualiser]").click();
