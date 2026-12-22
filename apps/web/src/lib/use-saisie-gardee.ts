@@ -15,7 +15,8 @@ export function useSaisieGardee<T>(valeur: T, { cle, egal }: { cle: string; egal
     controle = saisiePour(cle, valeur, egal);
     setLien({ cle, controle });
   }
-  const etat = useSyncExternalStore(controle.abonner, controle.etat);
+  // Troisième argument : rendu sans navigateur (`renderToStaticMarkup`, essais et documents), le même état.
+  const etat = useSyncExternalStore(controle.abonner, controle.etat, controle.etat);
   // Avant l'affichage : la valeur relue ne clignote pas. `recevoir` est sans effet quand rien n'a changé.
   useLayoutEffect(() => { controle.recevoir(valeur); }, [controle, valeur]);
   return { etat, controle };
