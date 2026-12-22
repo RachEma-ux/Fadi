@@ -198,9 +198,28 @@ describe("Studio 06 · révisions : repartir d'une révision passée", () => {
     expect(texteRefusReprise(new ApiError(422, "source_reference_unavailable"))).toBe(M.refusSource);
     expect(texteRefusReprise(new ApiError(422, "project_not_accessible"))).toBe(M.refusProjet);
     expect(texteRefusReprise(new ApiError(422, "invalid_study"))).toBe(M.refusRegles);
-    expect(texteRefusReprise(new Error("réseau"))).toBe(M.echecReprise);
-    for (const t of [M.refusSource, M.refusProjet, M.refusRegles, M.echecReprise, M.modifications]) expect(t).toMatch(/révision/);
-    for (const t of [M.echecReprise, M.repriseEnCours, M.repartir, M.confirmer, M.renoncer, M.modifications]) expect(new Traducteur(dico as Record<string, string>).traduire(t)).not.toBe(t);
+    for (const t of [M.refusSource, M.refusProjet, M.refusRegles, M.echecReprise, M.modifications, M.nonCreee, M.resultatInconnu]) expect(t).toMatch(/révision/);
+    for (const t of [M.echecReprise, M.repriseEnCours, M.repartir, M.confirmer, M.renoncer, M.modifications, M.nonCreee, M.resultatInconnu]) {
+      expect(new Traducteur(dico as Record<string, string>).traduire(t)).not.toBe(t);
+    }
+  });
+
+  it("réponse perdue : issue inconnue, jamais « aucune révision créée » ; l'état relu au serveur décide", async () => {
+    const { texteRefusReprise, issueRelue } = await import("./CadrerEtude");
+    const { ApiError } = await import("../../../../lib/api");
+    const M = MESSAGES_REVISION;
+    // Pas de réponse, ou panne du serveur : l'issue est inconnue, aucun texte n'affirme quoi que ce soit.
+    expect(texteRefusReprise(new Error("réseau"))).toBeNull();
+    expect(texteRefusReprise(new ApiError(0, "network_error"))).toBeNull();
+    expect(texteRefusReprise(new ApiError(502, "bad_gateway"))).toBeNull();
+    expect(M.resultatInconnu).not.toMatch(/aucune révision/);
+    // Étude relue : tête inchangée, rien n'a été créé ; une révision de plus qui reprend la 1, créée ; sinon une autre.
+    const liste = (...r: [number, number | null][]) => r.map(([revision, reprise_de]) => ({ revision, enregistre_le: "2026-12-22T10:00:00Z", reprise_de }));
+    expect(issueRelue(3, 1, { revision: 3, revisions: liste([3, null], [2, null], [1, null]) })).toBe("non-creee");
+    expect(issueRelue(3, 1, { revision: 4, revisions: liste([4, 1], [3, null], [2, null], [1, null]) })).toBe("creee");
+    expect(issueRelue(3, 1, { revision: 4, revisions: liste([4, null], [3, null]) })).toBe("autre");
+    expect(issueRelue(3, 1, { revision: 4, revisions: liste([4, 2], [3, null]) })).toBe("autre");
+    expect(issueRelue(3, 1, { revision: 5, revisions: liste([5, 1], [4, null]) })).toBe("autre");
   });
 
   it("bouton secondaire « Repartir de cette révision », sans requête au rendu ; la liste dit « reprise de la révision N »", async () => {

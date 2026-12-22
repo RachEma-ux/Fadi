@@ -664,7 +664,9 @@ export const MESSAGES_REVISION = {
   refusRegles: "Cette révision ne respecte plus les règles d’enregistrement actuelles. Elle reste consultable ; aucune révision n’a été créée.",
   refusSource: "Une source de cette révision n’est plus disponible. Elle reste consultable ; aucune révision n’a été créée.",
   refusProjet: "Vous pouvez lire le projet de cette étude, mais pas le modifier : aucune révision n’a été créée.",
-  echecReprise: "Reprise impossible : aucune révision n’a été créée.",
+  echecReprise: "Ouvrez l’étude pour repartir d’une de ses révisions.",
+  resultatInconnu: "Le serveur n’a pas répondu : la révision a peut-être été créée. Réessayer ne la crée pas deux fois.",
+  nonCreee: "Le serveur n’a pas créé de révision. Vous pouvez réessayer.",
   repriseEnCours: "Création de la révision…",
 } as const;
 
@@ -718,6 +720,7 @@ export const TEXTES_REVISION_STUDIO06 = {
     repriseDe: "reprise de la révision {0}",
     confirmation: "La révision {0} est gardée ; une révision {1} reprendra le contenu de la révision {2}.",
     creee: "Révision {0} créée à partir de la révision {1}.",
+    creeeNonRelue: "Révision {0} créée. Rouvrez l’étude pour la voir.",
     conventions: { devise: "Devise", dateReference: "Date de référence", taxes: "Taxes", montants: "Montants", definitionSurface: "Surfaces", pas: "Pas", horizon: "Horizon" },
     valeurs: { "hors-taxes": "hors taxes", "toutes-taxes-comprises": "toutes taxes comprises", courants: "courants", "date-reference": "à la date de référence", mois: "mois", annee: "année" },
     horizon: "{0} périodes",
@@ -777,6 +780,7 @@ export const TEXTES_REVISION_STUDIO06 = {
     repriseDe: "taken from revision {0}",
     confirmation: "Revision {0} is kept; a revision {1} will take the content of revision {2}.",
     creee: "Revision {0} created from revision {1}.",
+    creeeNonRelue: "Revision {0} created. Reopen the study to see it.",
     conventions: { devise: "Currency", dateReference: "Reference date", taxes: "Taxes", montants: "Amounts", definitionSurface: "Areas", pas: "Step", horizon: "Horizon" },
     valeurs: { "hors-taxes": "excluding taxes", "toutes-taxes-comprises": "including all taxes", courants: "current", "date-reference": "at the reference date", mois: "month", annee: "year" },
     horizon: "{0} periods",
