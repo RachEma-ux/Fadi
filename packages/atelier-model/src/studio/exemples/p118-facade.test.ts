@@ -174,4 +174,18 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
     delete sansRampe.meta["basementAccess"];
     expect(conflits(convertirExempleP118({ levels: corpus.domains.levels, floorDesign: sansRampe }))).toEqual([]);
   });
+
+  it("extrait de la note de projet versé au dépôt : le 1 cm et le projet retenu, sans donnée de site ni nom de personne", () => {
+    const extrait = readFileSync(new URL("../../../../../apps/api/src/data/examples/p118-note-de-projet-extrait.md", import.meta.url), "utf8");
+    // Section 2 : le 1 cm ne déplace pas les baies ; section 9 : les positions sont celles du projet retenu.
+    expect(extrait).toContain("Les baies gardent\n> leur position physique : seul leur `t` est recalculé sur le tracé corrigé.");
+    expect(extrait).toContain("> Le maître d’ouvrage a retenu la proposition moderne 2");
+    // L'entrée citée est bien celle du fichier retenu versé.
+    expect(extrait).toContain("t = 0,482049");
+    expect(retenu.ouvertures.find((b) => b.id === "EX118-rdc-doors-9")!.t.toFixed(6)).toBe("0.482049");
+    // Dépôt public : ni coordonnée (aucune partie entière de cinq chiffres ou plus), ni système de référence, ni latitude ou
+    // longitude, ni degré hors orientation de façade, ni chemin de fichier.
+    expect(extrait).not.toMatch(/(?<![,.\d])\d{5,}|EPSG|latitude|longitude|\/(home|srv|mnt)\//i);
+    expect(extrait.match(/°/g) ?? []).toEqual(["°"]);
+  });
 });
