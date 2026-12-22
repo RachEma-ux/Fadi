@@ -14,6 +14,7 @@ import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
+import { ContextesGeoData } from "./ContextesGeoData";
 import { ContexteRepris } from "./ContexteRepris";
 import {
   configurationTravailEtude,
@@ -459,7 +460,10 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
           </>
         )}
         {onglet === "donnees" && (
-          <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
+          <>
+            <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
+            <ContextesGeoData />
+          </>
         )}
         {onglet === "analyser" && (
           <div className="as-analysis">

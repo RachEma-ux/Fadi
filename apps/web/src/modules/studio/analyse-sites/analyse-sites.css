@@ -377,3 +377,35 @@
     padding: 0;
   }
 }
+
+/* T12-5 · Contextes GeoData (onglet Données) : jeux pliés, une ligne par couche, icônes Tabler alignées. */
+.as-contextes-geodata h2 svg,
+.as-contextes-geodata button svg {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.as-contexte-jeu summary {
+  cursor: pointer;
+}
+.as-contexte-couches {
+  list-style: none;
+  padding: 0;
+}
+.as-contexte-couches li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+}
+.as-contexte-couches li svg {
+  flex: none;
+  margin-top: 2px;
+}
+.as-contexte-couches li[data-etat="depassement"] svg {
+  color: var(--acc);
+}
+.as-contexte-session {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}

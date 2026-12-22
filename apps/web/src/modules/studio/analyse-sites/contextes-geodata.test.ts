@@ -1,0 +1,136 @@
+/**
+ * T12-5 · Studio 05, « Contextes GeoData » : lecture des réponses, mise en mots, carte de jeu (rendu statique) et
+ * traduction anglaise par le vrai traducteur.
+ */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ATTRIBUTION_OSM, COUCHES_OSM_EMPRISE } from "@parcours/geodata-model";
+import { Traducteur } from "../../../lib/i18n/traduire";
+import en from "../../../lib/i18n/en.json";
+import { CarteJeu, IMPORT_DE_SESSION } from "./ContextesGeoData";
+import * as ops from "./contextes-geodata";
+
+const NB = "\u202f";
+const V = COUCHES_OSM_EMPRISE.voirie;
+const jeu: ops.JeuListe = { id: "j1", nom: "Voirie et bâti · P.118", origineCentre: "site", coteM: 1000, revision: 3, couches: 4 };
+const etatBrut = {
+  id: "j1", revision: 3, emprise: [6.6, 46.5, 6.61, 46.51],
+  couches: [
+    { coucheId: V.id, versionId: V.versionId, titre: V.titre, etat: { etat: "prete", disponibles: 1284, retenus: 1284, plafond: 5000 } },
+    { coucheId: "bati-cadastre", versionId: "v7", titre: "Bâti cadastral", etat: { etat: "prete", disponibles: 312, retenus: 312, plafond: 500 } },
+    { coucheId: "voirie-p118", versionId: "v2", titre: "Voirie P.118", etat: { etat: "depassement", disponibles: 6412, retenus: 0, plafond: 5000, gestes: ["reduire-cote", "filtrer-classe"] } },
+    { coucheId: COUCHES_OSM_EMPRISE.bati.id, versionId: COUCHES_OSM_EMPRISE.bati.versionId, titre: COUCHES_OSM_EMPRISE.bati.titre,
+      etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 2000, motif: "maille-non-lue", zones: [[6.6, 46.5, 6.63, 46.53], [6.63, 46.5, 6.66, 46.53]] } },
+  ],
+  resume: { pretes: 2, depassement: 1, nonEvaluees: 1 },
+};
+const etat = ops.lireEtatJeu(etatBrut)!;
+
+describe("T12-5 · lecture des réponses de GeoData", () => {
+  it("liste : jeux mal formés écartés, jeux sans couche non montrés", () => {
+    expect(ops.lireJeux({ jeux: [jeu, { ...jeu, id: "j2", couches: 0 }, { ...jeu, id: "j3", origineCentre: "autre" }, { id: 1 }] })).toEqual([jeu]);
+    expect(ops.lireJeux({})).toBeNull();
+  });
+  it("état : couche mal formée = non évaluée, jamais prête ni zéro", () => {
+    expect(etat.couches.map((c) => c.etat.etat)).toEqual(["prete", "prete", "depassement", "non-evaluee"]);
+    const e = ops.lireEtatJeu({ revision: 1, couches: [{ coucheId: "x", versionId: "v", etat: { etat: "prete", plafond: 10 } }] })!;
+    expect(e.couches[0]!.etat).toMatchObject({ etat: "non-evaluee", disponibles: null, motif: "etat-illisible" });
+    expect(ops.couchesPretes(e)).toEqual([]);
+  });
+  it("import : illisible en entier si une couche est mal formée ou dépasse son plafond", () => {
+    const couche = { coucheId: V.id, versionId: V.versionId, titre: V.titre, source: V.titre, producteur: "Contributeurs OpenStreetMap", libelle: "Base OpenStreetMap du 2026-12-20",
+      licence: "ODbL", attribution: ATTRIBUTION_OSM, plafond: 2, objets: [{ code: "w1", geometrie: {} }, { code: "w2", geometrie: {} }] };
+    const ok = { jeu: { id: "j1", revision: 3, nom: "Voirie" }, lueLe: "2026-12-22T06:00:00.000Z", couches: [couche] };
+    expect(ops.lireImport(ok)?.couches[0]?.objets).toHaveLength(2);
+    expect(ops.lireImport({ ...ok, couches: [{ ...couche, plafond: 1 }] })).toBeNull();
+    expect(ops.lireImport({ ...ok, couches: [couche, { ...couche, objets: [{ geometrie: {} }] }] })).toBeNull();
+    expect(ops.provenance(ops.lireImport(ok)!.couches[0]!)).toBe(`${V.titre} · 2 objets importés · source de la version : ${V.titre} · licence de la version : ODbL · Base OpenStreetMap du 2026-12-20`);
+  });
+});
+
+describe("T12-5 · mise en mots (maquette, écran 5)", () => {
+  it("sommaire d'une ligne : nombre de couches avant ouverture, états recomptés après", () => {
+    expect(ops.sommaireJeu(jeu, null)).toBe(`Carré de 1${NB}000 m centré sur le site · 4 couches`);
+    expect(ops.sommaireJeu(jeu, etat)).toBe(`Carré de 1${NB}000 m centré sur le site · 2 couches prêtes · 1 refusée · 1 non évaluée`);
+    expect(ops.sommaireJeu({ ...jeu, origineCentre: "vue", coteM: 2000, couches: 1 }, { revision: 1, couches: [etat.couches[0]!] }))
+      .toBe(`Carré de 2${NB}000 m centré sur la vue · 1 couche prête`);
+  });
+  it("lignes de couche : prête, refusée avec l'écart et les gestes, non évaluée avec son motif", () => {
+    expect(etat.couches.map(ops.ligneCouche)).toEqual([
+      `${V.titre} · 1${NB}284 objets · prête`,
+      "Bâti cadastral · 312 objets · prête",
+      `Voirie P.118 · refusée : 6${NB}412 objets pour un plafond de 5${NB}000. Réduisez le bornage ou filtrez par classe dans GeoData.`,
+      `${COUCHES_OSM_EMPRISE.bati.titre} · Non évalué : 2 zones non lues dans GeoData.`,
+    ]);
+    expect(ops.ligneCouche({ coucheId: "c", versionId: "v", titre: null, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 5, motif: "couche-non-lisible" } }))
+      .toBe("Couche non lisible · Non évalué : couche non lisible avec vos droits.");
+  });
+  it("import, attribution et refus", () => {
+    expect([0, 1, 2].map(ops.texteImporter)).toEqual(["Aucune couche prête à importer", "Importer la couche prête", "Importer les 2 couches prêtes"]);
+    expect(ops.texteAttribution(etat)).toBe(`${ATTRIBUTION_OSM} · couches publiées : source et licence de leur version`);
+    expect(ops.texteRefusImport("etat-change", ["voirie-p118"], etat)).toBe("La couche « Voirie P.118 » n'est plus prête : rien n'a été importé. États recomptés.");
+    expect(ops.texteRefusImport("revision_conflict", [], null)).toMatch(/^Le jeu a été modifié dans GeoData/);
+  });
+});
+
+const carte = (p: Partial<Parameters<typeof CarteJeu>[0]> = {}) => renderToStaticMarkup(createElement(CarteJeu, {
+  jeu, etat: null, ouvert: false, enCours: false, annonce: null, importe: null, basculer: () => {}, importer: () => {}, relire: () => {}, ...p,
+}));
+
+describe("T12-5 · carte de jeu", () => {
+  it("pliée par défaut, résumé d'une ligne, aucun compte demandé", () => {
+    const h = carte();
+    expect(h).toMatch(/<details>/);
+    expect(h).toContain("4 couches");
+    expect(h).not.toContain("Importer");
+  });
+  it("ouverte : une ligne par couche avec son icône, import des seules prêtes, attribution OSM", () => {
+    const h = carte({ ouvert: true, etat: { etat: "prete", valeur: etat } });
+    expect(h).toMatch(/<details open="">/);
+    expect([...h.matchAll(/data-etat="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["prete", "prete", "depassement", "non-evaluee"]);
+    expect([...h.matchAll(/data-tabler-icon="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["check", "check", "alert-triangle", "circle-dashed", "file-import", "refresh"]);
+    expect(h).toContain("Importer les 2 couches prêtes");
+    expect(h).toContain(ATTRIBUTION_OSM);
+  });
+  it("après l'import : provenance par couche et avertissement « pour cette session, non enregistré dans l'étude »", () => {
+    const importe = ops.lireImport({ jeu: { id: "j1", revision: 3, nom: "Voirie" }, lueLe: "2026-12-22T06:00:00.000Z", couches: [{ coucheId: V.id, versionId: V.versionId,
+      titre: V.titre, source: V.titre, licence: "ODbL", attribution: ATTRIBUTION_OSM, plafond: 5, objets: [{ code: "w1", geometrie: {} }] }] })!;
+    const h = carte({ ouvert: true, etat: { etat: "prete", valeur: etat }, importe }).replace(/&#x27;/g, "'");
+    expect(h).toContain(IMPORT_DE_SESSION);
+    expect(IMPORT_DE_SESSION).toMatch(/^Importé pour cette session, non enregistré dans l'étude/);
+    expect(h).toContain(`${V.titre} · 1 objet importé · source de la version : ${V.titre} · licence de la version : ODbL`);
+    expect(h).toContain('data-tabler-icon="info-circle"');
+    expect(carte({ ouvert: true, etat: { etat: "prete", valeur: etat } })).not.toContain(IMPORT_DE_SESSION);
+  });
+  it("aucune couche prête : import désactivé", () => {
+    const seule = { revision: 3, couches: [etat.couches[2]!] };
+    expect(carte({ ouvert: true, etat: { etat: "prete", valeur: seule } })).toMatch(/<button type="button" class="as-primary" disabled="">.*Aucune couche prête à importer/);
+  });
+});
+
+describe("T12-5 · textes de l'écran traduits en anglais (traduire.ts sur en.json)", () => {
+  it("aucun texte produit ne reste en français", () => {
+    const t = new Traducteur(en as Record<string, string>);
+    const textes = [
+      ops.sommaireJeu(jeu, null), ops.sommaireJeu(jeu, etat), ops.sommaireJeu({ ...jeu, origineCentre: "vue", couches: 1 }, null),
+      ops.sommaireJeu(jeu, { revision: 1, couches: [etat.couches[2]!] }), ops.sommaireJeu(jeu, { revision: 1, couches: [etat.couches[0]!, etat.couches[2]!, etat.couches[2]!, etat.couches[3]!, etat.couches[3]!] }),
+      ...etat.couches.map(ops.ligneCouche),
+      ...["couche-non-lisible", "couche-matricielle", "filtre-refuse", "emprise-refusee", "site-supprime", "centre-invalide", "etat-illisible"].map((motif) =>
+        ops.ligneCouche({ coucheId: "c", versionId: "v", titre: null, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 5, motif } })),
+      ops.ligneCouche({ coucheId: "c", versionId: "v", titre: "Voirie P.118", etat: { etat: "depassement", disponibles: null, retenus: 0, plafond: 5000, gestes: [] } }),
+      ...[0, 1, 2].map(ops.texteImporter), ops.texteAttribution(etat)!, ops.texteAttribution({ revision: 1, couches: [etat.couches[1]!] })!,
+      ops.texteRefusImport("etat-change", ["voirie-p118"], etat), ops.texteRefusImport("etat-change", ["a", "b"], etat), ops.texteRefusImport("revision_conflict", [], null),
+      "Bâti cadastral · 1 objet importé · source de la version : Cadastre · licence de la version : non renseignée",
+      "Bâti cadastral · 12 objets importés · source de la version : non renseignée · licence de la version : CC BY 4.0", IMPORT_DE_SESSION,
+      "Contextes GeoData", "Jeux de contexte préparés dans GeoData (onglet Cartes). Seules les couches prêtes sont importées, avec leur provenance.",
+      "Jeux de contexte illisibles.", "Aucun jeu de contexte : préparez-en un dans GeoData, onglet Cartes, rubrique « Mettre à disposition ».",
+      "Recompte des couches…", "État du jeu illisible.", "Recompter", "Réessayer", "Couches importées", "Importé le 22.12.2026 07:00:00 · révision 3",
+      "Import en cours : le serveur recompte chaque couche…", "Import terminé : 2 couches, 1 596 objets, avec leur provenance.",
+      "Import terminé : 1 couche, 1 objet, avec leur provenance.", "Ce jeu n'existe plus dans GeoData : rien n'a été importé.",
+      "Import impossible pour le moment : rien n'a été importé.", "Jeu de contexte « Voirie »",
+    ];
+    const restes = textes.filter((s) => { const r = t.traduire(s); return r === s || /[éèàùôê]|\b(de|le|la|les|du|des|une?|sur|couches?|objets?|prêtes?|refusées?|plafond|importée?s?)\b/.test(r.replace(/Bâti cadastral|Voirie P\.118|Voirie|Cadastre/g, "")); });
+    expect(restes.map((s) => `${s} ⇒ ${t.traduire(s)}`)).toEqual([]);
+  });
+});

@@ -31,3 +31,16 @@ it("limite L04a aux lectures Sites, Zones et au profil terrain en mémoire", () 
   expect(contexte + profil).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(contexte + profil).not.toMatch(/\/projects|\/studio05\/api|configuration\.references/);
 });
+
+it("T12-5 · Contextes GeoData : client API partagé et modèle pur seulement, jamais le module GeoData", () => {
+  const ecran = lire("./ContextesGeoData.tsx");
+  const ops = lire("./contextes-geodata.ts");
+  expect(ecran).toContain('import { ApiError, apiRequest } from "../../../lib/api";');
+  expect(ops).toContain('export const API_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";');
+  for (const s of [ecran, ops]) {
+    expect(s).not.toMatch(/modules\/geodata|from "\.\.\/\.\.\/geodata/);
+    expect(s).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+    expect(s).not.toMatch(/["'`]\/projects(?:\/|["'`])|\/studio05\/api/);
+  }
+  expect([...ops.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["@parcours/geodata-model"]);
+});

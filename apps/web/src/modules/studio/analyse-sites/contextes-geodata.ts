@@ -1,0 +1,186 @@
+/**
+ * T12-5 · Studio 05, onglet Données → « Contextes GeoData » : jeux de contexte préparés dans GeoData (onglet Cartes) et
+ * import de leurs couches prêtes. Logique pure, sans DOM ni appel : lecture des réponses de l'API GeoData et mise en mots.
+ * Studio 05 ne dépend pas du module GeoData : seulement du client API partagé et du modèle pur `@parcours/geodata-model`.
+ * Un compte inconnu est « Non évalué », jamais zéro ; une couche en dépassement ou non évaluée n'est jamais importée.
+ */
+import { ATTRIBUTION_OSM, coucheOsmDeId, LIMITES_LECTURE_EMPRISE, type EtatCoucheJeu } from "@parcours/geodata-model";
+
+/** Chemins de l'API GeoData lus par Studio 05 (client API partagé). */
+export const API_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";
+
+/** Jeu tel que la liste le rend (sans centre). */
+export interface JeuListe {
+  readonly id: string;
+  readonly nom: string;
+  readonly origineCentre: "site" | "vue";
+  readonly coteM: number;
+  readonly revision: number;
+  readonly couches: number;
+}
+
+export interface CoucheEtat {
+  readonly coucheId: string;
+  readonly versionId: string;
+  readonly titre: string | null;
+  readonly etat: EtatCoucheJeu;
+}
+
+/** État d'un jeu, recompté par le serveur à chaque ouverture. */
+export interface EtatJeu {
+  readonly revision: number;
+  readonly couches: readonly CoucheEtat[];
+}
+
+/** Couche importée : objets et provenance de la version, telles que GeoData les rend. */
+export interface CoucheImportee {
+  readonly coucheId: string;
+  readonly versionId: string;
+  readonly titre: string | null;
+  readonly source: string | null;
+  readonly producteur: string | null;
+  readonly libelle: string | null;
+  readonly licence: string | null;
+  readonly attribution: string | null;
+  readonly plafond: number;
+  readonly objets: readonly { readonly code: string; readonly geometrie: unknown }[];
+}
+
+export interface ImportJeu {
+  readonly jeu: { readonly id: string; readonly revision: number; readonly nom: string };
+  readonly lueLe: string;
+  readonly couches: readonly CoucheImportee[];
+}
+
+/** Entier groupé par milliers avec une espace fine insécable (U+202F). */
+export const nombreFr = (n: number): string => String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+
+const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const texte = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const entier = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** Liste des jeux lue ; un jeu mal formé est écarté, jamais complété. Seuls les jeux qui ont au moins une couche sont gardés. */
+export function lireJeux(corps: unknown): JeuListe[] | null {
+  if (!objet(corps) || !Array.isArray(corps["jeux"])) return null;
+  return corps["jeux"].flatMap((j): JeuListe[] => {
+    if (!objet(j) || typeof j["id"] !== "string" || typeof j["nom"] !== "string" || !entier(j["coteM"]) || !entier(j["revision"]) || !entier(j["couches"])) return [];
+    if (j["origineCentre"] !== "site" && j["origineCentre"] !== "vue") return [];
+    return j["couches"] > 0 ? [{ id: j["id"], nom: j["nom"], origineCentre: j["origineCentre"], coteM: j["coteM"], revision: j["revision"], couches: j["couches"] }] : [];
+  });
+}
+
+const ETATS = new Set(["prete", "depassement", "non-evaluee"]);
+const lireEtatCouche = (c: unknown): CoucheEtat | null => {
+  if (!objet(c) || typeof c["coucheId"] !== "string" || typeof c["versionId"] !== "string" || !objet(c["etat"]) || !ETATS.has(String(c["etat"]["etat"]))) return null;
+  const e = c["etat"];
+  if (!entier(e["plafond"])) return null;
+  if (e["etat"] === "prete" && !entier(e["disponibles"])) return null;
+  if (e["etat"] === "depassement" && e["disponibles"] !== null && !entier(e["disponibles"])) return null;
+  if (e["etat"] === "non-evaluee" && typeof e["motif"] !== "string") return null;
+  return { coucheId: c["coucheId"], versionId: c["versionId"], titre: texte(c["titre"]), etat: e as unknown as EtatCoucheJeu };
+};
+
+/** État d'un jeu (`/etat`, ou corps d'un 409 d'import) ; une couche mal formée devient « non évaluée », jamais prête. */
+export function lireEtatJeu(corps: unknown): EtatJeu | null {
+  if (!objet(corps) || !entier(corps["revision"]) || !Array.isArray(corps["couches"])) return null;
+  return {
+    revision: corps["revision"],
+    couches: corps["couches"].map((c) => lireEtatCouche(c) ?? {
+      coucheId: objet(c) && typeof c["coucheId"] === "string" ? c["coucheId"] : "?", versionId: objet(c) && typeof c["versionId"] === "string" ? c["versionId"] : "?",
+      titre: null, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 0, motif: "etat-illisible" },
+    }),
+  };
+}
+
+/** Réponse d'import lue ; toute couche mal formée rend la réponse illisible (rien n'est importé à moitié). */
+export function lireImport(corps: unknown): ImportJeu | null {
+  if (!objet(corps) || !objet(corps["jeu"]) || typeof corps["lueLe"] !== "string" || !Array.isArray(corps["couches"])) return null;
+  const j = corps["jeu"];
+  if (typeof j["id"] !== "string" || !entier(j["revision"]) || typeof j["nom"] !== "string") return null;
+  const couches: CoucheImportee[] = [];
+  for (const c of corps["couches"]) {
+    if (!objet(c) || typeof c["coucheId"] !== "string" || typeof c["versionId"] !== "string" || !entier(c["plafond"]) || !Array.isArray(c["objets"])) return null;
+    if (c["objets"].length > c["plafond"] || !c["objets"].every((o) => objet(o) && typeof o["code"] === "string")) return null;
+    couches.push({
+      coucheId: c["coucheId"], versionId: c["versionId"], titre: texte(c["titre"]), source: texte(c["source"]), producteur: texte(c["producteur"]),
+      libelle: texte(c["libelle"]), licence: texte(c["licence"]), attribution: texte(c["attribution"]), plafond: c["plafond"],
+      objets: c["objets"] as CoucheImportee["objets"],
+    });
+  }
+  return { jeu: { id: j["id"], revision: j["revision"], nom: j["nom"] }, lueLe: corps["lueLe"], couches };
+}
+
+/** Couches prêtes d'un état : les seules demandées à l'import. */
+export const couchesPretes = (e: EtatJeu): CoucheEtat[] => e.couches.filter((c) => c.etat.etat === "prete");
+
+const pluriel = (n: number, un: string, plusieurs: string) => (n === 1 ? un : plusieurs.replace("{0}", nombreFr(n)));
+
+/** Bornage d'un jeu en une phrase (le centre n'est jamais rendu à Studio 05). */
+export const texteBornage = (j: Pick<JeuListe, "coteM" | "origineCentre">): string =>
+  `Carré de ${nombreFr(j.coteM)} m centré sur ${j.origineCentre === "site" ? "le site" : "la vue"}`;
+
+/** Résumé d'une ligne d'un jeu : avant ouverture, son nombre de couches ; ouvert, les états recomptés. */
+export function sommaireJeu(j: JeuListe, e: EtatJeu | null): string {
+  if (!e) return `${texteBornage(j)} · ${pluriel(j.couches, "1 couche", "{0} couches")}`;
+  const pretes = e.couches.filter((c) => c.etat.etat === "prete").length;
+  const refusees = e.couches.filter((c) => c.etat.etat === "depassement").length;
+  const non = e.couches.filter((c) => c.etat.etat === "non-evaluee").length;
+  return [texteBornage(j), pretes === 0 ? "aucune couche prête" : pluriel(pretes, "1 couche prête", "{0} couches prêtes"),
+    ...(refusees ? [pluriel(refusees, "1 refusée", "{0} refusées")] : []), ...(non ? [pluriel(non, "1 non évaluée", "{0} non évaluées")] : [])].join(" · ");
+}
+
+const MOTIFS: Readonly<Record<string, string>> = {
+  "couche-non-lisible": "couche non lisible avec vos droits.",
+  "couche-matricielle": "couche matricielle, sans objet.",
+  "filtre-refuse": "propriété de filtre non exposée.",
+  "emprise-refusee": "bornage refusé par le serveur.",
+  "site-supprime": "le site de ce jeu a été supprimé ; recentrez le jeu dans GeoData.",
+  "centre-invalide": "centre du jeu inconnu ; recentrez le jeu dans GeoData.",
+  "etat-illisible": "état illisible.",
+};
+
+/** Titre d'une couche : celui de GeoData, sinon un libellé neutre (une couche illisible reste anonyme). */
+export const titreCouche = (c: Pick<CoucheEtat, "titre">): string => c.titre ?? "Couche non lisible";
+
+/** Ligne d'une couche : prête avec son nombre d'objets, refusée avec l'écart et les gestes, non évaluée avec son motif. */
+export function ligneCouche(c: CoucheEtat): string {
+  const e = c.etat;
+  const t = titreCouche(c);
+  if (e.etat === "prete") return `${t} · ${pluriel(e.disponibles, "1 objet", "{0} objets")} · prête`;
+  if (e.etat === "depassement") {
+    const d = e.disponibles === null ? `plus de ${nombreFr(LIMITES_LECTURE_EMPRISE.objetsMax)}` : nombreFr(e.disponibles);
+    return `${t} · refusée : ${d} objets pour un plafond de ${nombreFr(e.plafond)}. Réduisez le bornage ou filtrez par classe dans GeoData.`;
+  }
+  if (e.motif === "maille-non-lue") {
+    const n = e.zones?.length ?? 0;
+    return `${t} · Non évalué : ${n === 0 ? "zones OpenStreetMap non lues" : pluriel(n, "1 zone non lue", "{0} zones non lues")} dans GeoData.`;
+  }
+  return `${t} · Non évalué : ${MOTIFS[e.motif] ?? `${e.motif}.`}`;
+}
+
+/** Libellé du geste d'import. */
+export const texteImporter = (n: number): string => (n === 0 ? "Aucune couche prête à importer" : pluriel(n, "Importer la couche prête", "Importer les {0} couches prêtes"));
+
+/**
+ * Attribution affichée tant qu'une couche OpenStreetMap figure dans le jeu (ODbL), et rappel que chaque couche publiée
+ * garde la source et la licence de sa version.
+ */
+export function texteAttribution(e: EtatJeu): string | null {
+  const osm = e.couches.some((c) => coucheOsmDeId(c.coucheId) !== null);
+  const publiees = e.couches.some((c) => coucheOsmDeId(c.coucheId) === null);
+  if (!osm && !publiees) return null;
+  return [...(osm ? [ATTRIBUTION_OSM] : []), ...(publiees ? ["couches publiées : source et licence de leur version"] : [])].join(" · ");
+}
+
+/** Provenance d'une couche importée, en une ligne : nombre d'objets, source, licence, libellé de version. */
+export function provenance(c: CoucheImportee): string {
+  return [`${c.titre ?? c.coucheId} · ${pluriel(c.objets.length, "1 objet importé", "{0} objets importés")}`,
+    `source de la version : ${c.source ?? "non renseignée"}`, `licence de la version : ${c.licence ?? "non renseignée"}`, ...(c.libelle ? [c.libelle] : [])].join(" · ");
+}
+
+/** Message d'un refus d'import (409) : rien n'a été importé, l'état est recompté. */
+export function texteRefusImport(code: string, coucheIds: readonly string[], e: EtatJeu | null): string {
+  if (code === "revision_conflict") return "Le jeu a été modifié dans GeoData depuis son ouverture : rien n'a été importé, le jeu est relu.";
+  const noms = coucheIds.map((id) => titreCouche(e?.couches.find((c) => c.coucheId === id) ?? { titre: null }));
+  return `${noms.length === 1 ? `La couche « ${noms[0]} » n'est plus prête` : "Des couches ne sont plus prêtes"} : rien n'a été importé. États recomptés.`;
+}
