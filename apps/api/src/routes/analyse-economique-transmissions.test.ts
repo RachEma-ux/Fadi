@@ -10,6 +10,7 @@ import { validationsPortfolio } from "../lib/portfolio-projet.js";
 import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partagerEnBase } from "../test-helpers/partage.js";
+import { empreinteSha256 } from "./analyse-economique-publications.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 
 const app = createApp();
@@ -411,7 +412,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     }
     expect((await pool.query("SELECT etat FROM studio06_decisions_k5 WHERE id = $1", [st.body.id])).rows[0].etat).toBe("non-validee");
 
-    // Liste paginée : la page suivant la plus récente ne contient que la plus ancienne.
+    // Liste paginée : la page suivant la plus récente ne contient que la plus posee.
     const liste = await session.get(decisions);
     expect(liste.body.suite).toBeNull();
     expect(liste.body.decisions.map((d: { id: string; propre: boolean }) => [d.id, d.propre])).toEqual([[st.body.id, true], [t.body.id, false]]);
@@ -453,7 +454,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
         VALUES ($1, $1, 'Témoin révocation', 'Producteur témoin', 'Témoin', 'Territoire témoin', NULL)`, [SOURCE]);
       await pool.query(`INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique, espace_id, periode)
         VALUES ($1, $2, $1, encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'Licence témoin', 'Attribution témoin', $3, 'EPSG:4326', true, NULL, '2026')`,
-      [V, SOURCE, JSON.stringify({ consultation: "autorise", stockage: "autorise", calcul: "autorise" })]);
+      [V, SOURCE, JSON.stringify({ consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "autorise" })]);
       await pool.query("INSERT INTO geodata_couches (id, version_id, titre, type_geometrie) VALUES ($1, $2, 'Couche témoin', 'polygone')", [C, V]);
       await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = '2026-12-01T00:00:00Z' WHERE id = $1", [V]);
       const empreinte = (await pool.query<{ empreinte: string }>("SELECT empreinte FROM geodata_versions WHERE id = $1", [V])).rows[0]!.empreinte;
@@ -501,7 +502,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect(apres.body.sources).toMatchObject([{ id: V, disponible: false, motif: "version_retiree" }]);
       expect((await pool.query("SELECT rapport IS NOT NULL AS fige FROM studio06_publications WHERE id = $1", [p1.body.id])).rows).toEqual([{ fige: true }]);
       const refus = await a.post(`${chemin}/${p2.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
-      expect([refus.status, refus.body.error, refus.body.sources]).toEqual([422, "source_reference_unavailable", [{ id: V, motif: "version_retiree", usage: null }]]);
+      expect([refus.status, refus.body.error, refus.body.sources]).toEqual([422, "source_reference_unavailable", [{ id: V, titre: "Couche témoin", motif: "version_retiree", usage: null }]]);
       const k5 = await a.get(`${chemin}/${p1.body.id}/transmissions/${t.body.id}/k5`);
       expect(k5.status).toBe(409);
       expect(await recevoir(pa, auteur)).toEqual([]);
@@ -521,6 +522,76 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect((await session.post(`/studio06/api/decisions/${enAttente.body.id}`).send({ etat: "retiree", motif: "Source retirée" })).body.etat).toBe("retiree");
     } finally {
       // Comme la suite des études : les comptes emportent études, sources scellées et publications, puis le registre.
+      await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+      await nettoyer();
+    }
+  });
+
+  it("contrôle des sources à la transmission : proposition, détail, approbation, K5 et Portfolio", async () => {
+    // Fixtures synthétiques : une version publiée est immuable, chaque état du droit a donc sa version.
+    const refusee = { source: "gdsrc_studio06_sans_export", v: "gdver_studio06_sans_export", c: "gdcouche_studio06_sans_export", titre: "Couche sans export", export: "refuse" };
+    const inconnue = { source: "gdsrc_studio06_export_inconnu", v: "gdver_studio06_export_inconnu", c: "gdcouche_studio06_export_inconnu", titre: "Couche à export inconnu", export: "inconnu" };
+    const fixtures = [refusee, inconnue];
+    const nettoyer = async () => {
+      for (const f of fixtures) {
+        await pool.query("DELETE FROM geodata_couches WHERE id = $1", [f.c]);
+        await pool.query("DELETE FROM geodata_versions WHERE id = $1", [f.v]);
+        await pool.query("DELETE FROM geodata_sources WHERE id = $1", [f.source]);
+      }
+    };
+    await nettoyer();
+    try {
+      const a = await compte("eco-sans-export-auteur");
+      const auteur = String((await a.get("/auth/me")).body.id);
+      const pa = await projet(a, "P.851");
+      const { session } = await administrateur("eco-sans-export-admin");
+      const adminId = String((await session.get("/auth/me")).body.id);
+      expect((await a.post(`/projects/${pa}/support-grants`).send({ adminId, hours: 1, purpose: "Examen de la transmission" })).status).toBe(201);
+      for (const f of fixtures) {
+        await pool.query(`INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture, espace_id)
+          VALUES ($1, $1, 'Témoin export', 'Producteur témoin', 'Témoin', 'Territoire témoin', NULL)`, [f.source]);
+        await pool.query(`INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique, espace_id, periode)
+          VALUES ($1, $2, $1, encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'Licence témoin', 'Attribution témoin', $3, 'EPSG:4326', true, NULL, '2026')`,
+        [f.v, f.source, JSON.stringify({ consultation: "autorise", stockage: "autorise", calcul: "autorise", export: f.export })]);
+        await pool.query("INSERT INTO geodata_couches (id, version_id, titre, type_geometrie) VALUES ($1, $2, $3, 'polygone')", [f.c, f.v, f.titre]);
+        await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = '2026-12-01T00:00:00Z' WHERE id = $1", [f.v]);
+        const empreinte = (await pool.query<{ empreinte: string }>("SELECT empreinte FROM geodata_versions WHERE id = $1", [f.v])).rows[0]!.empreinte;
+        const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: { ...etude({ type: "projet", projectId: pa }), sources: [{ id: f.v, revision: empreinte }] } });
+        expect(cree.status).toBe(201);
+        const chemin = `${etudes}/${cree.body.id}/publications`;
+        // L'auteur publie et relit son propre rapport ; seule la transmission demande l'export.
+        const p = await a.post(chemin).send(publication(1));
+        expect(p.status).toBe(201);
+        expect((await a.get(`${chemin}/${p.body.id}`)).body.usage).toEqual({ etat: "permis" });
+        const refus = await a.post(`${chemin}/${p.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: true });
+        expect([refus.status, refus.body.error, refus.body.sources])
+          .toEqual([422, "source_reference_unavailable", [{ id: f.v, titre: f.titre, motif: "usage_refuse", usage: "export" }]]);
+        expect(refus.body.message).toContain(f.titre);
+        expect((await pool.query("SELECT 1 FROM studio06_decisions_k5 WHERE publication_id = $1", [p.body.id])).rows).toEqual([]);
+
+        // Proposition posée en base : ni contenu servi, ni approbation ; l'auteur en lit la raison.
+        const conclusion = "Conclusion de recette.";
+        const ref = { projet: pa, etude: String(cree.body.id), revision: "1", variante: String(p.body.id) };
+        const { rows: [posee] } = await pool.query<{ id: string }>(`
+          INSERT INTO studio06_decisions_k5 (publication_id, projet_id, requete_id, demandeur_id, etudes, conclusions)
+          VALUES ($1, $2, gen_random_uuid(), $3, $4::jsonb, $5::jsonb) RETURNING id`,
+        [p.body.id, pa, auteur, JSON.stringify([{ ref, empreinte: p.body.empreinte }]), JSON.stringify([{ id: `conclusion-${p.body.id}`, source: ref, texte: conclusion, empreinte: empreinteSha256(conclusion) }])]);
+        const detail = (await session.get(`/studio06/api/decisions/${posee!.id}`)).body;
+        expect(detail).toMatchObject({ sourceIndisponible: true, publication: null });
+        expect(JSON.stringify(detail)).not.toContain(conclusion);
+        expect(JSON.stringify(detail)).not.toContain(f.titre);
+        const approbation = await session.post(`/studio06/api/decisions/${posee!.id}`).send({ etat: "approuvee", motif: null });
+        expect([approbation.status, approbation.body.error]).toEqual([422, "source_reference_unavailable"]);
+        expect(JSON.stringify(approbation.body)).not.toContain(f.titre);
+        // Approbation posée en base : ni contenu K5, ni référence au Portfolio.
+        await pool.query("UPDATE studio06_decisions_k5 SET etat = 'approuvee', decide_par = $2, decide_le = now() WHERE id = $1", [posee!.id, adminId]);
+        expect((await a.get(`${chemin}/${p.body.id}/transmissions/${posee!.id}/k5`)).status).toBe(409);
+        expect(await recevoir(pa, auteur)).toEqual([]);
+        const vue = await a.get(`${chemin}/${p.body.id}/transmissions`);
+        expect(vue.body.sources).toEqual([{ id: f.v, titre: f.titre, motif: "usage_refuse", usage: "export" }]);
+        expect((await session.post(`/studio06/api/decisions/${posee!.id}`).send({ etat: "retiree", motif: "Export refusé" })).body.etat).toBe("retiree");
+      }
+    } finally {
       await resetTestDatabase(pool, ["users", "sessions", "projects"]);
       await nettoyer();
     }

@@ -38,13 +38,18 @@ import {
 import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
-import { lireSourcesEtude } from "../lib/studio06-sources.js";
+import { sourcesNonTransmissibles } from "../lib/studio06-sources.js";
 import { identiteDeProjet, identitesDeProjets, publicationPour } from "../lib/position-projet.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { projetPermis } from "./analyse-economique-etudes.js";
 import { empreinteSha256, etudeDuCompte } from "./analyse-economique-publications.js";
 
 const MESSAGE_SOURCE_INDISPONIBLE = "Une source de la publication n’est plus disponible.";
+/** Refus à l'auteur seul : une couche hors de sa portée n'a pas de titre lu, la phrase générale suffit alors. */
+const messageSourcesRefusees = (sources: readonly { titre: string | null; usage: string | null }[]) => {
+  const titres = sources.flatMap((s) => (s.usage === "export" && s.titre ? [`« ${s.titre} »`] : []));
+  return titres.length ? `Export non autorisé pour ${titres.join(", ")} : le rapport ne peut pas être transmis.` : MESSAGE_SOURCE_INDISPONIBLE;
+};
 
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 const sansCache = (_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
@@ -104,8 +109,8 @@ async function droitsK5(d: LigneDecision, lecteur: string): Promise<DroitsRefere
   const sourcesLues = new Map<string, Promise<boolean>>();
   const sourcesUtilisables = (p: NonNullable<Awaited<ReturnType<typeof publicationFigee>>>) => {
     const cle = String(p.publication.etude);
-    if (!sourcesLues.has(cle)) sourcesLues.set(cle, transaction((ex) => lireSourcesEtude(ex, d.demandeur_id, p.publication.rapport.sources, "consultation"))
-      .then((lues) => lues.every((x) => x.disponible)));
+    if (!sourcesLues.has(cle)) sourcesLues.set(cle, transaction((ex) => sourcesNonTransmissibles(ex, d.demandeur_id, p.publication.rapport.sources))
+      .then((refusees) => refusees.length === 0));
     return sourcesLues.get(cle)!;
   };
   const relire = async (compte: string, r: ReferenceK5): Promise<ReferenceK5 | null> => {
@@ -165,9 +170,10 @@ studio06TransmissionsRouter.post("/:id/publications/:pid/transmissions", async (
       ? { statut: 200 as const, id: String(rejeu.id), etat: rejeu.etat } : { statut: 409 as const };
     const vivante = await propositionVivante(ex, pid);
     if (vivante) return { statut: "vivante" as const, ...vivante };
-    // Revue D #881 (concept §9) : une publication dont une source n'est plus disponible ne se transmet plus.
-    const retirees = (await lireSourcesEtude(ex, utilisateur, p.publication.rapport.sources, "consultation"))
-      .filter((x) => !x.disponible).map((x) => ({ id: x.id, motif: x.motif, usage: x.usage }));
+    // Revue D #881 (concept §9) : une publication dont une source n'est plus disponible ne se transmet plus ; une source
+    // sans droit d'export non plus, et le refus la nomme à l'auteur.
+    const retirees = (await sourcesNonTransmissibles(ex, utilisateur, p.publication.rapport.sources))
+      .map((x) => ({ id: x.id, titre: x.titre, motif: x.motif, usage: x.usage }));
     if (retirees.length) return { statut: "sources" as const, sources: retirees };
     const portee = { dossier: p.projet ?? "", projetStudio: p.projet ?? "" };
     const texte = p.publication.rapport.conclusion;
@@ -192,7 +198,7 @@ studio06TransmissionsRouter.post("/:id/publications/:pid/transmissions", async (
     return erreur(res, 409, "transmission_pending", "Une transmission de cette publication est déjà proposée ou approuvée.", { decision: r.id, etat: r.etat });
   }
   if (r.statut === "sources") {
-    return erreur(res, 422, "source_reference_unavailable", MESSAGE_SOURCE_INDISPONIBLE, { sources: r.sources });
+    return erreur(res, 422, "source_reference_unavailable", messageSourcesRefusees(r.sources), { sources: r.sources });
   }
   if (r.statut === 422) return erreur(res, 422, r.code, "Transmission refusée.");
   res.status(r.statut).json({ id: r.id, etat: r.etat });
@@ -207,8 +213,13 @@ studio06TransmissionsRouter.get("/:id/publications/:pid/transmissions", async (r
   // L08c : projet de rattachement de l'étude (code et nom), lu sous le droit de lecture déjà vérifié.
   const [projet] = await requete<{ id: string; projet_code: string; projet_nom: string }>(`
     SELECT pr.id, pr.code AS projet_code, pr.name AS projet_nom FROM studio06_etudes e JOIN projects pr ON pr.id = e.projet_id WHERE e.id = $1`, [id]);
+  // Transmission proposée ou approuvée dont les sources ne permettent pas la remise : l'auteur en lit la raison.
+  const vivante = lignes.some((d) => d.etat !== "retiree");
+  const p = vivante ? await publicationFigee(id, pid) : null;
+  const refusees = p ? await transaction((ex) => sourcesNonTransmissibles(ex, req.user!.id, p.publication.rapport.sources)) : [];
   res.json({
     projet: projet ? await identiteDeProjet(req.user!.id, { id: projet.id, code: projet.projet_code, nom: projet.projet_nom }) : null,
+    sources: refusees.map((x) => ({ id: x.id, titre: x.titre, motif: x.motif, usage: x.usage })),
     transmissions: lignes.map((d) => ({ id: String(d.id), etat: d.etat, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif })),
   });
 });
@@ -278,8 +289,8 @@ studio06DecisionsRouter.get("/:did", async (req, res) => {
   // demandeur supprimé ou désactivé ne lit plus aucune source : le contenu est alors suspendu (sens sûr). Revues B et D
   // (3e lecture) : une étude archivée ne se requalifie plus (rapport non relu), son contenu n'est donc plus servi, texte
   // de conclusion compris ; la suspension n'est signalée que par un état, sans identifiant de version GeoData.
-  const sourceIndisponible = archivee ? false : (await transaction((ex) => lireSourcesEtude(ex, d.demandeur_id, p.publication.rapport.sources, "consultation")))
-    .some((x) => !x.disponible);
+  const sourceIndisponible = archivee ? false
+    : (await transaction((ex) => sourcesNonTransmissibles(ex, d.demandeur_id, p.publication.rapport.sources))).length > 0;
   const contenu = litProjet && !archivee && !sourceIndisponible;
   const lisible = contenu && !archivee ? await publicationPour(d.projet_id, req.user!.id, p.publication, d.conclusions) : null;
   // Le texte d'une conclusion est un contenu du projet (il peut citer un montant) : sans lecture du projet, seules
@@ -327,9 +338,8 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
       // Seconde lecture #881 (concept §9) : une transmission dont une source n'est plus disponible ne s'approuve
       // pas ; sources relues pour le demandeur, comme la remise K5 et le Portfolio. Le retrait reste permis.
       // Revue B #881 : comme le détail admin, le refus ne dit que l'état, sans référence GeoData du demandeur.
-      const indisponible = (await lireSourcesEtude(ex, String(d.demandeur_id), p.publication.rapport.sources, "consultation"))
-        .some((x) => !x.disponible);
-      if (indisponible) return { statut: "sources" as const };
+      const refusees = await sourcesNonTransmissibles(ex, String(d.demandeur_id), p.publication.rapport.sources);
+      if (refusees.length) return { statut: "sources" as const };
     }
     await ex.query("UPDATE studio06_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",
       [did, entree.data.etat, admin, entree.data.motif]);

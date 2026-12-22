@@ -77,6 +77,21 @@ export async function lireSourcesEtude(
   });
 }
 
+/**
+ * Usages relus sur chaque source d'un rapport pour le transmettre à d'autres que son auteur : la consulter et l'exporter.
+ * Même exigence à la proposition, au détail et à la décision de l'administrateur, à la relecture K5 et au Portfolio.
+ */
+export const USAGES_TRANSMISSION = ["consultation", "export"] as const satisfies readonly Usage[];
+
+/** Sources qui interdisent la transmission, avec leur motif ; vide si toutes la permettent. */
+export async function sourcesNonTransmissibles(ex: Executeur, demandeur: string, sources: readonly SourceEconomique[]): Promise<SourceEtudeLue[]> {
+  for (const usage of USAGES_TRANSMISSION) {
+    const refusees = (await lireSourcesEtude(ex, demandeur, sources, usage)).filter((s) => !s.disponible);
+    if (refusees.length) return refusees;
+  }
+  return [];
+}
+
 export interface DonneeRetenue {
   readonly cle: string;
   readonly titre: string | null;

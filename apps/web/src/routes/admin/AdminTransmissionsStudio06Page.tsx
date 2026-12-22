@@ -32,7 +32,7 @@ const M = {
   empreinte: "Empreinte de la publication",
   conclusion: "Conclusion transmise",
   sansConclusion: "Aucune conclusion transmise.",
-  sourceIndisponible: "Une source du rapport n’est plus disponible : son contenu n’est plus servi.",
+  sourceIndisponible: "Une source du rapport n’est plus disponible ou n’autorise pas l’export : son contenu n’est plus servi.",
   info: "Approuver transmet au Parcours la référence et la conclusion, jamais un montant. Une décision approuvée peut ensuite être retirée.",
   motif: "Motif (facultatif)",
   motifAide: "Motif communiqué au demandeur",
@@ -42,7 +42,7 @@ const M = {
   impossible: "Décision impossible.",
   // Revue B #881 : refus rendus dans la langue de l'interface (le message du serveur reste en français).
   refus: {
-    source_reference_unavailable: "Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.",
+    source_reference_unavailable: "Une source du rapport n’est plus disponible ou n’autorise pas l’export : la transmission ne peut pas être approuvée.",
     four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
     study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
     decision_transition: "Cette décision ne peut plus passer à cet état.",

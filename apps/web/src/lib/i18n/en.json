@@ -19667,14 +19667,12 @@
 "Méthode de calcul": "Calculation method",
 "Remplacer cette valeur": "Replace this value",
 "Une source de ce rapport n’est plus disponible : le rapport n’est plus servi et ne peut plus être transmis.": "A source of this report is no longer available: the report is no longer served and can no longer be transmitted.",
-"Une source du rapport n’est plus disponible : son contenu n’est plus servi.": "A source of the report is no longer available: its content is no longer served.",
 "Forfait calculé": "Calculated lump sum",
 "Quantité calculée × prix calculé": "Calculated quantity × calculated price",
 "Quantité calculée × prix déclaré": "Calculated quantity × declared price",
 "Quantité calculée × prix observé": "Calculated quantity × observed price",
 "Quantité observée × prix calculé": "Observed quantity × calculated price",
 "Quantité ressaisie × prix calculé": "Re-entered quantity × calculated price",
-"Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.": "A report source is no longer available: the transmission cannot be approved.",
 "Une transmission ne se tranche pas par la personne qui l’a proposée.": "A transmission cannot be decided by the person who proposed it.",
 "L’étude est archivée : la transmission ne peut pas être approuvée.": "The study is archived: the transmission cannot be approved.",
 "Cette décision ne peut plus passer à cet état.": "This decision can no longer move to this state.",
@@ -23409,5 +23407,10 @@
 "Objet qui n’est pas un segment": "Object that is not a segment",
 "Coordonnées ou identifiant invalides": "Invalid coordinates or identifier",
   "Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
-  "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
+  "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
+"Export non autorisé : le rapport ne peut pas être transmis. Retirez cette source de l’étude, enregistrez, puis publiez un nouveau rapport.": "Export not allowed: the report cannot be transmitted. Remove this source from the study, save, then publish a new report.",
+"Source indisponible : le rapport ne peut pas être transmis.": "Source unavailable: the report cannot be transmitted.",
+"Une source du rapport n’est plus disponible ou n’autorise pas l’export : son contenu n’est plus servi.": "A source of the report is no longer available or does not allow export: its content is no longer served.",
+"Une source du rapport n’est plus disponible ou n’autorise pas l’export : la transmission ne peut pas être approuvée.": "A report source is no longer available or does not allow export: the transmission cannot be approved.",
+"Transmission suspendue : une source du rapport n’est plus disponible.": "Transmission suspended: a report source is no longer available."
 }

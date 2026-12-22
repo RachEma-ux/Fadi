@@ -21,8 +21,10 @@ const L = {
     autonome: "Cette étude n’est rattachée à aucun projet : elle se publie, mais ne se transmet pas.",
     mfa: "La double authentification est obligatoire pour l’administration de la plateforme.", titreNav: "Transmissions Studio 06",
     approuver: "Approuver", retirer: "Retirer", motif: "Motif (facultatif)", toutes: "Toutes", approuvee: "Approuvée",
-    reference: (pid) => `Projet PRJ-01, étude 1, publication ${pid}, révision 1`, enregistreeDecision: "Décision enregistrée.", refusSource: "Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.",
+    reference: (pid) => `Projet PRJ-01, étude 1, publication ${pid}, révision 1`, enregistreeDecision: "Décision enregistrée.", refusSource: "Une source du rapport n’est plus disponible ou n’autorise pas l’export : la transmission ne peut pas être approuvée.",
     aucune: "Aucune demande de transmission.",
+    suspendue: "Transmission suspendue : export non autorisé pour Prix de recette",
+    refusExport: "Export non autorisé : le rapport ne peut pas être transmis. Retirez cette source de l’étude, enregistrez, puis publiez un nouveau rapport.",
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`, ouvrir: "Open",
@@ -35,8 +37,10 @@ const L = {
     autonome: "This study is not attached to a project: it can be published but not transmitted.",
     mfa: null, titreNav: "Studio 06 transmissions",
     approuver: "Approve", retirer: "Withdraw", motif: "Reason (optional)", toutes: "All", approuvee: "Approved",
-    reference: (pid) => `Project PRJ-01, study 1, publication ${pid}, revision 1`, enregistreeDecision: "Decision saved.", refusSource: "A report source is no longer available: the transmission cannot be approved.",
+    reference: (pid) => `Project PRJ-01, study 1, publication ${pid}, revision 1`, enregistreeDecision: "Decision saved.", refusSource: "A report source is no longer available or does not allow export: the transmission cannot be approved.",
     aucune: "No transmission request.",
+    suspendue: "Transmission suspended: export not allowed for Prix de recette",
+    refusExport: "Export not allowed: the report cannot be transmitted. Remove this source from the study, save, then publish a new report.",
   },
 };
 
@@ -146,6 +150,8 @@ async function intercepter(context, appels, etat) {
     if (m) {
       const e = etat.etudes.find((x) => x.id === m[1]);
       if (methode === "POST") {
+        if (etat.refusExport) return json({ error: "source_reference_unavailable", message: "Export non autorisé.",
+          sources: [{ id: "gdver_recette", titre: "Prix de recette", motif: "usage_refuse", usage: "export" }] }, 422);
         if (!e?.projet) return json({ error: "etude_autonome", message: "Étude autonome." }, 409);
         const p = etat.publications.find((x) => x.id === m[2]);
         const id = String(etat.decisions.length + 1);
@@ -153,7 +159,7 @@ async function intercepter(context, appels, etat) {
           conclusions: corps.conclusion && p.corps?.conclusion ? [{ id: `conclusion-${m[2]}`, source: { projet: PROJET.id, etude: m[1], variante: m[2], revision: "1" }, texte: p.corps.conclusion, empreinte: "c".repeat(64) }] : [] });
         return json({ id, etat: "non-validee" }, 201);
       }
-      return json({ projet: e?.projet ?? null, transmissions: etat.decisions.filter((d) => d.publication === m[2]).map((d) => ({
+      return json({ projet: e?.projet ?? null, sources: etat.suspension ? [{ id: "gdver_recette", titre: "Prix de recette", motif: "usage_refuse", usage: "export" }] : [], transmissions: etat.decisions.filter((d) => d.publication === m[2]).map((d) => ({
         id: d.id, etat: d.etat, creeLe: "2026-12-21T09:30:00Z", decideLe: d.decideLe, motif: d.motif })) });
     }
     if (pathname.startsWith("/studio06/api/decisions")) {
@@ -281,6 +287,23 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(await transmettre.getAttribute("data-etat"), "projet");
   await transmettre.getByText(T.projet, { exact: true }).waitFor();
   assert.equal(await transmettre.getByLabel(T.joindre, { exact: true }).isChecked(), true);
+  // Case à gauche de son texte, sur la même ligne, cible de 44 px.
+  const caseConclusion = await transmettre.locator(".studio-economie-case").evaluate((l) => {
+    const c = l.querySelector("input").getBoundingClientRect(), t = l.querySelector("span").getBoundingClientRect(), b = l.getBoundingClientRect();
+    return { gauche: t.left - c.right, ecart: Math.abs((c.top + c.bottom) / 2 - (t.top + t.bottom) / 2), hauteur: b.height, debut: c.left - b.left };
+  });
+  assert.ok(caseConclusion.gauche > 0 && caseConclusion.ecart < 12 && caseConclusion.hauteur >= 44 && caseConclusion.debut < 2, JSON.stringify(caseConclusion));
+  // Export non autorisé : le refus du serveur nomme la couche et dit quoi faire ; rien n'est proposé.
+  etat.refusExport = true;
+  const avantRefus = appels.length;
+  await transmettre.getByRole("button", { name: T.proposer, exact: true }).click();
+  const refus = transmettre.getByRole("alert");
+  await refus.getByText("Prix de recette", { exact: true }).waitFor();
+  await refus.getByText(T.refusExport, { exact: true }).waitFor();
+  assert.equal(await panneau.locator("[data-studio-transmission]").count(), 0);
+  await capturer(page, `export-refuse-${langue}-${largeur}`);
+  etat.refusExport = false;
+  appels.length = avantRefus;
   await transmettre.getByRole("button", { name: T.proposer, exact: true }).click();
   await transmettre.getByText(T.proposee, { exact: true }).waitFor();
   const transmission = panneau.locator('[data-studio-transmission="1"]');
@@ -295,6 +318,17 @@ async function verifier(page, appels, etat, langue) {
   assert.deepEqual(Object.keys(propose[0].corps).sort(), ["conclusion", "requestId"]);
   assert.match(propose[0].corps.requestId, /^[0-9a-f-]{36}$/);
   await capturer(page, `l08c-transmettre-${langue}-${largeur}`);
+  await panneau.locator("[data-studio-publication-retour]").click();
+  // Transmission dont la couche n'autorise pas l'export : l'auteur en lit la raison, à la place d'une absence muette.
+  etat.suspension = true;
+  await panneau.locator('[data-studio-publication-ouvrir="11"]').click();
+  await panneau.locator("[data-studio-transmission-suspendue]").getByText(T.suspendue, { exact: true }).waitFor();
+  await capturer(page, `transmission-suspendue-${langue}-${largeur}`);
+  etat.suspension = false;
+  await panneau.locator("[data-studio-publication-retour]").click();
+  await panneau.locator('[data-studio-publication-ouvrir="11"]').click();
+  await panneau.locator('[data-studio-transmission="1"]').waitFor();
+  assert.equal(await panneau.locator("[data-studio-transmission-suspendue]").count(), 0);
   await panneau.locator("[data-studio-publication-retour]").click();
   await panneau.locator("[data-studio-publier-formulaire]").waitFor();
 

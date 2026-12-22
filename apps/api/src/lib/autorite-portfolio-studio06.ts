@@ -21,6 +21,7 @@ import { empreinteSha256 } from "../routes/analyse-economique-publications.js";
 import { VERSION_CONSULTABLE } from "./geodata/acces.js";
 import { accessAllows, loadProjectAccess } from "./owned-project.js";
 import type { Tx } from "./step-rows.js";
+import { USAGES_TRANSMISSION } from "./studio06-sources.js";
 import type { AutoritePortfolio, ContextePortfolio, IdentitePortfolio } from "./transmission-studio-parcours.js";
 
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
@@ -72,7 +73,7 @@ async function peutLire(tx: Tx, projet: string, compte: string): Promise<boolean
 
 /**
  * Revue D #881 (concept §9) : les sources du rapport sont-elles encore utilisables par le demandeur (version publiée,
- * même empreinte, dans sa portée, consultable, usage « consultation » permis) ? Lecture sans verrou propre, quel que
+ * même empreinte, dans sa portée, consultable, usages de transmission permis : consultation et export) ? Lecture sans verrou propre, quel que
  * soit l'appelant : les GET Portfolio lisent en transaction READ ONLY (FOR SHARE y est interdit) ; POST /versions
  * l'appelle dans sa transaction d'écriture, après ses propres verrous (projet, accès, décision). Une source retirée ou refusée requalifie la remise : la référence n'est plus
  * servie et le Portfolio la signale « source indisponible ». Fragment SQL constant (`VERSION_CONSULTABLE`), le compte et
@@ -87,7 +88,8 @@ async function sourcesUtilisables(tx: Tx, compte: string, sources: readonly Sour
         LEFT JOIN geodata_espaces e ON e.proprietaire_id = ${compte} AND e.type = 'personnel'
        WHERE v.id = ${source.id}`);
     if (!v || !v.dans_portee || v.empreinte !== source.revision || !v.consultable) return false;
-    if (!verifierUsage(lireDroits(v.droits), "consultation").ok) return false;
+    const droits = lireDroits(v.droits);
+    if (!USAGES_TRANSMISSION.every((usage) => verifierUsage(droits, usage).ok)) return false;
   }
   return true;
 }
