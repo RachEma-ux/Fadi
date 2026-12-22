@@ -8,11 +8,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  blocAnonymise, entreeCatalogueOsm, MOTIFS_OSM, reponseObjetsEmpriseOsm, type CoucheOsm, type LectureFicheConnecteur, type LectureMaille,
+  blocAnonymise, entreeCatalogueOsm, MOTIFS_OSM, OCTETS_MAX_MAILLE_OSM, reponseObjetsEmpriseOsm, type CoucheOsm, type LectureFicheConnecteur, type LectureMaille,
 } from "@parcours/geodata-model";
 import { lireFicheConnecteur } from "./fiche-connecteur.js";
 import {
-  AGENT_OSM, agentOsm, CLE_FICHE_OSM, ficheOsm, fournisseurOsm, lireMaillesOsm, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm,
+  AGENT_OSM, agentOsm, CLE_FICHE_OSM, lireCorpsBorne, ficheOsm, fournisseurOsm, lireMaillesOsm, reinitialiserOsm, type MailleStockee, type StockageOsm, type TransportOsm,
 } from "./osm-emprise.js";
 
 /** Dossier des fiches livrées (dépôt) : la fiche OSM relue en PR. */
@@ -305,5 +305,50 @@ describe("GEO-OSM, fiche de connecteur", () => {
     const r = reponseObjetsEmpriseOsm("voirie", "osm-emprise-voirie-lecture", [o + 1e-4, sud + 1e-4, e - 1e-4, n - 1e-4], lues, 5000, T, modifiee);
     if (r.statut !== 200) throw new Error(String(r.statut));
     expect((r.corps["ficheConnecteur"] as { empreintes: string[] }).empreintes).toEqual([FICHE.empreinte, modifiee.empreinte].sort());
+  });
+});
+
+// ——— Revue E-27, P2-4 : borne de 10 Mo appliquée pendant la lecture, comptée en octets ———
+
+describe("GEO-OSM, corps de réponse borné en octets", () => {
+  beforeEach(() => reinitialiserOsm());
+  /** Flux synthétique de `n` morceaux de `taille` octets ; compte les morceaux réellement tirés. */
+  const flux = (n: number, taille: number, octet = 0x20) => {
+    const etat = { tires: 0, annule: false };
+    const corps = new ReadableStream<Uint8Array>({
+      pull(c) { if (etat.tires >= n) { c.close(); return; } etat.tires++; c.enqueue(new Uint8Array(taille).fill(octet)); },
+      cancel() { etat.annule = true; },
+    }, { highWaterMark: 0 });
+    return { corps, etat };
+  };
+
+  it("s'arrête dès que la borne est dépassée : lecture annulée, rien de plus n'est tiré", async () => {
+    const { corps, etat } = flux(100, 1024);
+    const r = await lireCorpsBorne(new Response(corps), 4 * 1024);
+    expect(r).toEqual({ ok: false, octetsLus: 5 * 1024 });
+    expect(etat.tires).toBe(5);
+    expect(etat.annule).toBe(true);
+  });
+
+  it("compte les octets, pas les caractères : « é » pèse 2 octets", async () => {
+    const texte = "é".repeat(3000);
+    expect((await lireCorpsBorne(new Response(texte), 4000)).ok).toBe(false);
+    expect(await lireCorpsBorne(new Response(texte), 6000)).toEqual({ ok: true, texte });
+  });
+
+  it("refuse avant toute lecture quand Content-Length annonce plus que la borne", async () => {
+    const { corps, etat } = flux(1, 10);
+    const r = await lireCorpsBorne(new Response(corps, { headers: { "content-length": String(OCTETS_MAX_MAILLE_OSM + 1) } }), OCTETS_MAX_MAILLE_OSM);
+    expect(r.ok).toBe(false);
+    expect(etat.tires).toBe(0);
+  });
+
+  it("une réponse du fournisseur au-delà de 10 Mo rend la maille non évaluée « trop lourde », sans la lire en entier", async () => {
+    const { corps, etat } = flux(64, 1024 * 1024);
+    const tr = (async () => new Response(corps, { status: 200 })) as unknown as TransportOsm;
+    const r = await lireMaillesOsm("voirie", BLOC.slice(0, 1), { mode: "vue", sitePriveActif: false, fiche: FICHE, stockage: stockageMemoire(), fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
+    expect(r.etats[0]).toMatchObject({ etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd });
+    expect(etat.tires).toBe(11);
+    expect(etat.annule).toBe(true);
   });
 });

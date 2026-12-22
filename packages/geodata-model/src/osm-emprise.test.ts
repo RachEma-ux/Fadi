@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blocAnonymise, classeVoirie, coucheOsmDeId, COUCHES_OSM_EMPRISE, decisionLectureOsm, decisionSortie, empriseDesMailles, empriseMaille,
   estBlocAnonymise, lireMaille, lireReponseOverpass, mailleDuPoint, maillesDeEmprise, mailleValide, MOTIFS_OSM, objetsDansEmprise,
-  OBJETS_MAX_MAILLE_OSM, OCTETS_MAX_MAILLE_OSM, requeteOverpass, SORTIES_RESEAU,
+  OBJETS_MAX_MAILLE_OSM, OCTETS_MAX_MAILLE_OSM, octetsUtf8, requeteOverpass, SORTIES_RESEAU,
 } from "./index.js";
 
 describe("GEO-OSM, grille des mailles", () => {
@@ -120,6 +120,13 @@ describe("GEO-OSM, requête et réponse du fournisseur", () => {
     const beaucoup = Array.from({ length: OBJETS_MAX_MAILLE_OSM + 1 }, (_, k) => ({ type: "way", id: k, tags: { highway: "service" }, geometry: g([[-7.32, 33.70], [-7.319, 33.70]]) }));
     expect(lireReponseOverpass("voirie", reponse(beaucoup))).toEqual({ etat: "non-evaluee", motif: MOTIFS_OSM.tropObjets });
     expect(lireReponseOverpass("voirie", " ".repeat(OCTETS_MAX_MAILLE_OSM + 1))).toEqual({ etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd });
+    // Revue E-27, P2-4 : la taille est comptée en octets. 6 millions de « é » restent sous la borne en caractères mais
+    // pèsent 12 Mo en UTF-8 : refusés.
+    const lourd = `{"elements":[],"x":"${"é".repeat(6_000_000)}"}`;
+    expect(lourd.length).toBeLessThan(OCTETS_MAX_MAILLE_OSM);
+    expect(octetsUtf8(lourd)).toBe(new TextEncoder().encode(lourd).length);
+    expect(lireReponseOverpass("voirie", lourd)).toEqual({ etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd });
+    expect(octetsUtf8("a€😀")).toBe(1 + 3 + 4);
   });
 });
 

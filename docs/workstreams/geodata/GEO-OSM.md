@@ -16,7 +16,7 @@ Lot GEO-OSM (22.12.2026). Plan, maquette et retouches visés par le coordinateur
   30 jours sans nouvelle requête ; une maille servie depuis le cache ne sort pas ; une relecture qui échoue garde la maille
   lue et le dit.
 - **Rien d'inventé, rien de tronqué** : une maille sans fournisseur, en panne, au quota, à plus de 5 000 objets ou à
-  réponse trop lourde (10 Mo) est « non évaluée » avec son motif, grisée et hachurée sur la carte ; jamais une maille vide.
+  réponse trop lourde (10 Mo, comptés en octets pendant la lecture, arrêt immédiat) est « non évaluée » avec son motif, grisée et hachurée sur la carte ; jamais une maille vide.
 - **Route** `GET /geodata/api/osm/:couche/mailles?bbox=…&mode=vue|bloc`.
 - **Qualification (règle du 22.12.2026, coordinateur sous délégation de Roch)** : la fiche de connecteur
   `docs/geodata/sources/connecteurs/osm-contexte-emprise.json`, relue en PR, qualifie la **source** (producteur, licence,

@@ -20,7 +20,7 @@
  * Le stockage et le transport sont injectés (tests sans base ni réseau) ; `stockagePg` (`osm-emprise-pg.ts`) est celui de l'API.
  */
 import {
-  decisionLectureOsm, estAdresseIp, hoteAutorise, hoteNormalise, lireReponseOverpass, mailleValide, motifFicheConnecteur, MOTIFS_OSM,
+  decisionLectureOsm, estAdresseIp, OCTETS_MAX_MAILLE_OSM, hoteAutorise, hoteNormalise, lireReponseOverpass, mailleValide, motifFicheConnecteur, MOTIFS_OSM,
   requeteOverpass, USAGES_OSM_LECTURE,
   type CoucheOsm, type LectureFicheConnecteur, type LectureMaille, type ObjetOsm,
 } from "@parcours/geodata-model";
@@ -122,6 +122,30 @@ export interface EtatMaille {
   readonly perimee: boolean;
 }
 
+/**
+ * Corps d'une réponse lu en flux, compté en **octets** : arrêt immédiat (lecture annulée, connexion libérée) dès que la
+ * borne est dépassée, ou avant toute lecture si `Content-Length` l'annonce déjà. Rien n'est gardé d'un corps refusé.
+ */
+export async function lireCorpsBorne(r: Response, max: number): Promise<{ readonly ok: true; readonly texte: string } | { readonly ok: false; readonly octetsLus: number }> {
+  const annonce = Number(r.headers.get("content-length"));
+  if (Number.isFinite(annonce) && annonce > max) { await r.body?.cancel().catch(() => undefined); return { ok: false, octetsLus: 0 }; }
+  if (!r.body) return { ok: true, texte: "" };
+  const lecteur = r.body.getReader();
+  const morceaux: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { await lecteur.cancel().catch(() => undefined); return { ok: false, octetsLus: total }; }
+    morceaux.push(value);
+  }
+  const tout = new Uint8Array(total);
+  let k = 0;
+  for (const m of morceaux) { tout.set(m, k); k += m.byteLength; }
+  return { ok: true, texte: new TextDecoder("utf-8").decode(tout) };
+}
+
 // ——— État du processus : recul et connexions ———
 let reculJusqua = 0;
 let enCours = 0;
@@ -192,7 +216,10 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
           if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.redirection };
           else if (r.status === 429 || r.status >= 500) { reculJusqua = maintenant().getTime() + RECUL_MS; lecture = { etat: "non-evaluee", motif: r.status === 429 ? MOTIFS_OSM.recul : MOTIFS_OSM.indisponible }; }
           else if (!r.ok) lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.indisponible };
-          else lecture = lireReponseOverpass(couche, await r.text());
+          else {
+            const corps = await lireCorpsBorne(r, OCTETS_MAX_MAILLE_OSM);
+            lecture = corps.ok ? lireReponseOverpass(couche, corps.texte) : { etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd };
+          }
         } catch {
           lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.indisponible };
         } finally { rendre(); }

@@ -17,6 +17,19 @@
 import type { Usage } from "./droits.js";
 import { motifFicheConnecteur, type LectureFicheConnecteur } from "./fiche-connecteur.js";
 
+/** Longueur d'un texte en octets UTF-8 (sans allouer de tampon). */
+export function octetsUtf8(texte: string): number {
+  let n = 0;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < texte.length && (texte.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++; }
+    else n += 3;
+  }
+  return n;
+}
+
 /** Pas de la grille des mailles, en degrés. */
 export const PAS_MAILLE_OSM = 0.01;
 /** Côté du bloc anonymisé, en mailles (3 × 3 mailles, soit 0,03°). */
@@ -225,7 +238,8 @@ function proprietesOsm(couche: CoucheOsm, tags: Record<string, unknown>): Record
  * `OBJETS_MAX_MAILLE_OSM` objets, la maille est non évaluée.
  */
 export function lireReponseOverpass(couche: CoucheOsm, texte: string): LectureMaille {
-  if (texte.length > OCTETS_MAX_MAILLE_OSM) return { etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd };
+  // Taille comptée en octets UTF-8, jamais en caractères (un caractère hors ASCII pèse 2 à 4 octets).
+  if (octetsUtf8(texte) > OCTETS_MAX_MAILLE_OSM) return { etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd };
   let d: unknown;
   try { d = JSON.parse(texte); } catch { return { etat: "non-evaluee", motif: MOTIFS_OSM.illisible }; }
   const r = d as { elements?: unknown; osm3s?: { timestamp_osm_base?: unknown }; remark?: unknown };
