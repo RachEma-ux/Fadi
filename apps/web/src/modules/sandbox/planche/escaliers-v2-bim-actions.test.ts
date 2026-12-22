@@ -36,7 +36,7 @@ describe("Objet Escalier BIM : raccord carte Planche", () => {
     expect(s.carte.titre).toBe("Objet Escalier BIM");
     expect(await traduire(s.carte.titre)).toBe("BIM stair object");
     expect(await Promise.all(s.carte.commandes.map((x) => traduire(x.libelle)))).toEqual([
-      "3D model", "Plans and sections", "Quantities", "Stairwell openings", "IFC/JSON", "Checks",
+      "3D model", "Plans and sections", "Quantities", "Stairwell openings", "Export", "Checks",
     ]);
     expect(await Promise.all(s.carte.commandes.filter((b) => "motif" in b).map((b) => traduire(b.motif)))).toEqual([
       "Geometry measurements are unavailable.", "Geometry measurements are unavailable.",

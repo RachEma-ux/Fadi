@@ -1,0 +1,47 @@
+/* Carte « Objet Escalier BIM » : touches visibles, carte active entourée. L'aide garde sa place pour ne rien déplacer sous le pointeur. */
+.planche-carte-escalier:focus {
+  outline: none;
+}
+
+.planche-carte-escalier:focus-within {
+  box-shadow: inset 0 0 0 2px var(--atelier-accent, currentColor);
+}
+
+.planche-carte-escalier kbd {
+  display: inline-block;
+  padding: 2px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 600 0.72rem/1 system-ui, sans-serif;
+  opacity: 0.75;
+}
+
+/* Un mot de bouton n'est jamais coupé en deux, le libellé passe à la ligne entre les mots. */
+.planche-carte-escalier button {
+  overflow-wrap: break-word;
+}
+
+.planche-carte-escalier button kbd {
+  margin-left: auto;
+}
+
+.planche-carte-escalier-aide {
+  visibility: hidden;
+}
+
+.planche-carte-escalier:focus-within .planche-carte-escalier-aide {
+  visibility: visible;
+}
+
+.planche-carte-escalier-format {
+  display: block;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .planche-carte-escalier kbd,
+  .planche-carte-escalier-aide {
+    display: none;
+  }
+}

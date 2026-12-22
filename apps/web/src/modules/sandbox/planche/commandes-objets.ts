@@ -1586,6 +1586,9 @@ export const COMMANDES_METRES: readonly CommandeMetres[] = [
   { id: "metre-classe", ...depuisRegistre("metre-classe"), libelle: "planche.metre-classe.titre" },
 ];
 
+/** Carte « Objet Escalier BIM » (F07.4) : donne le clavier à la carte de l'escalier choisi. */
+export const COMMANDE_CARTE_ESCALIER = { id: "carte-escalier-bim", ...depuisRegistre("carte-escalier-bim"), libelle: "planche.carte-escalier.titre" as CleMessage } as const;
+
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
 
 /**

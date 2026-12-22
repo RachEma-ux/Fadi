@@ -19,14 +19,14 @@ const libelles = {
   titre: "Objet Escalier BIM", description: "Données et actions de l’escalier sélectionné dans la Planche.",
   modifierForme: "Modifier la forme",
   motifs: { lecture: "Planche en lecture seule.", reedition: "Réédition indisponible.", vue: "Aucun cadrage natif disponible.", mesures: "Mesures de géométrie indisponibles.", controle: "Aucun contrôle disponible.", tremie: "Trémie native indisponible.", export: "Aucun export vérifié disponible." },
-  commandes: ["Modèle 3D", "Plans et coupes", "Quantitatifs", "Trémies", "IFC/JSON", "Contrôles"],
+  commandes: ["Modèle 3D", "Plans et coupes", "Quantitatifs", "Trémies", "Exporter", "Contrôles"],
 } as const;
 
 export interface CarteBimEscalier {
   readonly titre: string;
   readonly description: string;
   readonly commandes: readonly (
-    | { readonly id: IdBimEscalier; readonly libelle: string; readonly action: ActionCarteBim | "modifier-forme" }
+    | { readonly id: IdBimEscalier; readonly libelle: string; readonly formats?: string; readonly action: ActionCarteBim | "modifier-forme" }
     | { readonly id: IdBimEscalier; readonly libelle: string; readonly motif: string }
   )[];
 }
@@ -209,8 +209,9 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
     titre: libelles.titre, description: libelles.description,
     commandes: IDS.map((id, index): CarteBimEscalier["commandes"][number] => {
       const motif = motifs[id];
-      const libelle = id === "ifc-json" && formats.length === 1 && formats[0] === "json" ? "JSON" : libelles.commandes[index]!;
-      return motif === undefined ? { id, libelle, action: actionDe(id) } : { id, libelle, motif };
+      const libelle = libelles.commandes[index]!;
+      if (motif !== undefined) return { id, libelle, motif };
+      return { id, libelle, ...(id === "ifc-json" ? { formats: formats.map((f) => f.toUpperCase()).join(", ") } : {}), action: actionDe(id) };
     }).concat(formeRadiale ? [motifModifier === undefined
       ? { id: MODIFIER_FORME, libelle: libelles.modifierForme, action: MODIFIER_FORME }
       : { id: MODIFIER_FORME, libelle: libelles.modifierForme, motif: motifModifier }] : []),

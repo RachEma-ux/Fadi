@@ -263,7 +263,7 @@ check("FireRating écrite sans valeur (NominalValue absente)", texte.includes("I
 const rel = texte.split("\n").find((l) => l.includes("IFCRELDEFINESBYPROPERTIES")) ?? "";
 check("jeu partagé par les 2 occurrences", /\(#\d+,#\d+\),#\d+\);$/.test(rel), rel);
 const constats = (await exp.locator("[data-planche-ifc-constats]").textContent()) ?? "";
-check("contrôle : 1 propriété non évaluée, nommée", constats.includes("1 propriété(s) non évaluée(s), écrite(s) sans valeur") && constats.includes("FireRating"), constats);
+check("contrôle : 1 propriété non évaluée, nommée", constats.includes("1 propriété non évaluée, écrite sans valeur") && constats.includes("FireRating"), constats);
 await page.screenshot({ path: `${OUT}/03-ifc.png` });
 
 // --- (Lot 3) Pinceau de propriétés -----------------------------------------------------------------------------------------------
