@@ -169,12 +169,13 @@ describe("Planche en anglais, lot 3 : panneau Instructeur, noms d'opération, in
     const renvois = /\b(Select|Move|Subtract|Undo|Look Around|autofold)\b|offre gratuite|documentation officielle/;
     expect(instructeur.filter((x) => renvois.test(x))).toEqual([]);
   });
-  it("noms d'opération : traduits à l'affichage, enregistrés et envoyés en session tels quels (français)", () => {
+  it("noms d'opération : traduits à l'affichage, enregistrés et envoyés en session en français", () => {
     const planche = readFileSync(new URL("../../modules/sandbox/planche/Planche.tsx", import.meta.url), "utf8");
-    for (const x of ["traduireAffichage(l.operation)", "operation: traduireAffichage(derniere.libelle)", "operation: traduireAffichage(opAnnuler)", "operation: traduireAffichage(opRetablir)", "const libelle = traduireAffichage(libelleEnregistre);"]) expect(planche).toContain(x);
-    // L'historique et la session reçoivent le libellé d'origine.
-    expect(planche).toContain('poserHistorique(h, { sourceGeste: "annuler", libelle: t("planche.annule", { operation: op ?? "" }) });');
-    expect(planche).toContain('t(retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee", { operation: origine })');
+    for (const x of ["afficherOperation(l.operation)", "operation: afficherOperation(opAnnuler)", "operation: afficherOperation(opRetablir)", "const libelle = afficherOperation(libelleEnregistre);"]) expect(planche).toContain(x);
+    // L'historique et la session reçoivent le libellé en français, quelle que soit la langue de l'écran (P2-2).
+    expect(planche).toContain('poserHistorique(h, { sourceGeste: "annuler", libelle: t("planche.annule", { operation: op ?? "" }, "fr") });');
+    expect(planche).toContain('poserHistorique(h, { sourceGeste: "retablir", libelle: t("planche.retabli", { operation: op ?? "" }, "fr") });');
+    expect(planche).toContain('const libelle = t(cleSession, { operation: origine }, "fr");');
     // Un nom saisi dans un nom d'opération reste tel quel ; le reste se traduit.
     const t2 = new Traducteur({ ...dico, "Renommer « {0} »": "Rename “{0}”" });
     expect(t2.traduire("Renommer « Béton »")).toBe("Rename “Béton”");

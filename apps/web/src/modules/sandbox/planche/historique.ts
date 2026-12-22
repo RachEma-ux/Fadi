@@ -7,6 +7,7 @@
  * ici sont des modèles complets ; les différences ne servent qu'à la persistance.
  */
 import { marquerSiteImporte, suivreSiteImporte, type Modele, type QualiteAltitude, type TraceOperation } from "@parcours/sandbox-planche-model";
+import { operationEnregistree } from "./operations-langue";
 
 /** ±0,00 du projet, rangé hors du modèle (index des Planches) : valeur, système vertical et statut. */
 export interface EtatZero {
@@ -43,7 +44,8 @@ export function historiqueInitial(modele: Modele): Historique {
 /** Enregistre un nouveau modèle ; `remplaceDernier` remplace le dernier pas (s'il existe) au lieu d'en empiler un. */
 export function enregistrer(h: Historique, modele: Modele, operation: string, remplaceDernier = false, operationRejouable?: TraceOperation): Historique {
   if (modele === h.present.modele) return h;
-  const present: Pas = { modele, operation, ...(operationRejouable !== undefined ? { operationRejouable } : {}) };
+  // Le nom d'opération s'enregistre en français, quelle que soit la langue de l'écran (`operations-langue.ts`).
+  const present: Pas = { modele, operation: operationEnregistree(operation), ...(operationRejouable !== undefined ? { operationRejouable } : {}) };
   if (remplaceDernier && h.passe.length > 0) return { passe: h.passe, present: h.present.zero ? { ...present, zero: h.present.zero } : present, futur: [] };
   const passe = [...h.passe, h.present];
   return { passe: passe.length > PAS_MAX ? passe.slice(passe.length - PAS_MAX) : passe, present, futur: [] };
@@ -53,7 +55,7 @@ export function enregistrer(h: Historique, modele: Modele, operation: string, re
 export function enregistrerZero(h: Historique, modele: Modele, operation: string, avant: EtatZero, apres: EtatZero): Historique {
   if (memeZero(avant, apres)) return enregistrer(h, modele, operation);
   const passe = [...h.passe, h.present];
-  return { passe: passe.length > PAS_MAX ? passe.slice(passe.length - PAS_MAX) : passe, present: { modele, operation, zero: { avant, apres } }, futur: [] };
+  return { passe: passe.length > PAS_MAX ? passe.slice(passe.length - PAS_MAX) : passe, present: { modele, operation: operationEnregistree(operation), zero: { avant, apres } }, futur: [] };
 }
 
 /** Le ±0,00 reçu avec l'opération qui vient d'être faite rejoint son pas : Annuler retire les deux. */
