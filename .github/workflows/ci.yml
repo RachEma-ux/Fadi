@@ -425,8 +425,10 @@ jobs:
     # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
     if: ${{ inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée. Recette de
-    # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min).
-    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}
+    # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
+    # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
+    # processeur du runner lourd ne tient pas (INP p75 froid 160-240 ms contre 40-96 ms chez GitHub, 22.12, E-16).
+    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
