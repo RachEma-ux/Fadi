@@ -41,13 +41,19 @@ export async function recevoirFichier(req: Request, res: Response, limite: numbe
   const recu = new Promise<unknown>((r) => recevoir(req, res, (err?: unknown) => r(err ?? null)));
   // Sans taille annoncée, l'envoi s'arrête dès que la limite est passée, sans attendre sa fin.
   let octets = 0;
+  let suivre: ((d: Buffer) => void) | undefined;
   const depasse = new Promise<"gros" | "occupe">((r) => {
-    req.on("data", (d: Buffer) => {
+    suivre = (d) => {
       if ((octets += d.length) > limite) r("gros");
       else if (!compresse && o.compter?.(d.length) === false) r("occupe");
-    });
+    };
+    req.on("data", suivre);
   });
-  const issue = await Promise.race([recu, lent, depasse]).finally(() => clearInterval(avance));
+  // La réponse faite, ce qui arrive encore n'est plus gardé : il ne se compte plus.
+  const issue = await Promise.race([recu, lent, depasse]).finally(() => {
+    clearInterval(avance);
+    if (suivre) req.off("data", suivre);
+  });
   if (issue === "occupe") {
     if (!res.headersSent) abandonner();
     throw new LecturesOccupees();

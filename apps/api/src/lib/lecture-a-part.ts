@@ -174,9 +174,10 @@ export type CompterOctets = (octets: number) => boolean;
 export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDeLecture, compter: CompterOctets) => Promise<T>): Promise<T | null> {
   if (comptes.has(compte) || comptes.size >= RECEPTIONS_MAX || admises >= DEMANDES_MAX) return null;
   comptes.add(compte);
-  let gardees = 0, admise = false, gardes = 0;
+  let gardees = 0, admise = false, gardes = 0, finie = false;
   const compter: CompterOctets = (octets) => {
-    if (octetsRecus + octets > OCTETS_RECUS_MAX) return false;
+    // Une demande finie a rendu sa place : elle ne compte plus rien.
+    if (finie || octetsRecus + octets > OCTETS_RECUS_MAX) return false;
     octetsRecus += octets;
     gardes += octets;
     return true;
@@ -210,6 +211,7 @@ export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDe
     if (err instanceof LecturesOccupees) return null;
     throw err;
   } finally {
+    finie = true;
     comptes.delete(compte);
     octetsRecus -= gardes;
     if (admise) admises -= 1;

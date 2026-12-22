@@ -8,17 +8,20 @@ import { recevoirFichier, signalDepart } from "./reception-fichier.js";
 
 let serveur: Server, port = 0;
 const recus: (number | null)[] = [], departs: boolean[] = [];
+let comptesApres = 0;
 beforeAll(async () => {
   const app = express();
   app.post("/", async (req, res) => {
     const depart = signalDepart(res);
     const place = Number(req.get("X-Place") ?? Infinity);
-    let pris = 0;
-    const octets = await recevoirFichier(req, res, req.get("X-Avance") === undefined ? 1000 : 1_000_000, { periode: 200, compter: (n) => (pris += n) <= place }).catch((err: unknown) => {
+    let pris = 0, fini = false;
+    const compter = (n: number) => { if (fini) comptesApres += n; return (pris += n) <= place; };
+    const octets = await recevoirFichier(req, res, req.get("X-Avance") === undefined ? 1000 : 1_000_000, { periode: 200, compter, ...(req.get("X-Type") ? { type: ["application/octet-stream"] } : {}) }).catch((err: unknown) => {
       if (!(err instanceof LecturesOccupees)) throw err;
       res.status(429).end();
       return null;
     });
+    fini = true;
     recus.push(octets?.length ?? null);
     await new Promise((r) => setTimeout(r, 50));
     departs.push(depart.aborted);
@@ -51,6 +54,11 @@ describe("réception d'un fichier", () => {
   });
   it("taille non annoncée : refus dès que la limite est passée", async () => {
     expect((await envoyer(null, (r) => { r.write(Buffer.alloc(900)); r.write(Buffer.alloc(900)); })).statut).toBe(413);
+  });
+  it("type refusé : la réponse part tout de suite, et la suite de l'envoi ne se compte plus", async () => {
+    comptesApres = 0;
+    const r = await envoyer(900_000, (q) => { q.write(Buffer.alloc(100_000)); setTimeout(() => q.end(Buffer.alloc(800_000)), 30); }, { "X-Avance": "1", "X-Type": "1", "Content-Type": "text/plain" });
+    expect([r.corps, comptesApres]).toEqual(['{"octets":0}', 0]);
   });
   it("envoi qui n'avance plus : arrêté avec une phrase", async () => {
     const r = await envoyer(1000, (q) => { q.write(Buffer.alloc(10)); });
