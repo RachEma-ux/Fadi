@@ -1,6 +1,6 @@
 /**
  * Nom montré d'un objet de l'étude, à la place de son identifiant : celui que le projet lui donne (local de la Planche,
- * ouvrage, composant), sinon sa nature et son rang dans le dessin (« Mur 3 », « Porte 2 »), comme dans le panneau
+ * ouvrage, composant), suivi de son rang si ce nom revient (« Chaise (3) »), sinon sa nature et son rang dans le dessin (« Mur 3 », « Porte 2 »), comme dans le panneau
  * Architecture. Le rang n'est jamais enregistré. Pur : ni React, ni DOM.
  */
 import { studioLocalImporte, studioNomLocalImporte, type StudioDocument } from "@parcours/atelier-model";
@@ -14,7 +14,16 @@ const FORMES = { line: "Ligne", rectangle: "Rectangle", circle: "Cercle", arc: "
 
 const GRAPHISMES = { spline: "Spline", hachure: "Hachure", symbole: "Symbole" } as const;
 
+/** Un document n'est jamais modifié sur place : ses noms ne se calculent qu'une fois, quel que soit le nombre de panneaux. */
+const DEJA_LUS = new WeakMap<StudioDocument, NomsObjets>();
+
 export function nomsObjets(doc: StudioDocument): NomsObjets {
+  let noms = DEJA_LUS.get(doc);
+  if (!noms) DEJA_LUS.set(doc, noms = calculer(doc));
+  return noms;
+}
+
+function calculer(doc: StudioDocument): NomsObjets {
   const noms = new Map<string, NomObjet>(), rangs = new Map<string, number>();
   const ranger = (id: string, nature: string, nom?: string | null) => {
     const rang = (rangs.get(nature) ?? 0) + 1, propre = nom?.trim();
@@ -36,6 +45,19 @@ export function nomsObjets(doc: StudioDocument): NomsObjets {
   for (const i of doc.insertions ?? []) ranger(i.id, "Insertion");
   const composants = new Map((doc.composants ?? []).map((c) => [c.id, c.nom]));
   for (const o of doc.occurrences ?? []) ranger(o.id, "Composant", composants.get(o.composantId));
+  // Un nom saisi qui revient (deux locaux « 01 Bureau », les occurrences d'un composant) reçoit son rang : dans une liste,
+  // deux objets ne se lisent jamais pareil.
+  const compte = new Map<string, number>(), pris = new Set<string>();
+  for (const { texte } of noms.values()) { compte.set(texte, (compte.get(texte) ?? 0) + 1); pris.add(texte); }
+  const donnes = new Map<string, number>();
+  for (const [id, n] of noms) {
+    if (!n.donnee || compte.get(n.texte)! < 2) continue;
+    let rang = donnes.get(n.texte) ?? 0, texte: string;
+    do texte = `${n.texte} (${++rang})`; while (pris.has(texte));
+    donnes.set(n.texte, rang);
+    pris.add(texte);
+    noms.set(id, { texte, donnee: true });
+  }
   return noms;
 }
 

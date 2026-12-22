@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bilanQuantitesStudio } from "./bilan-quantites.js";
 import { newStudioDocument, type StudioDocument } from "./document-2d.js";
 import { studioLocalImporte, studioNomLocalImporte } from "./locaux-importes.js";
-import { appliquerAjustementsEnregistres, evaluerAjustementsQuantites } from "./quantites-ajustements.js";
+import { appliquerAjustementsEnregistres, etatCibleQuantite, evaluerAjustementsQuantites } from "./quantites-ajustements.js";
 import { quantitesStudio, type TotalQuantite } from "./quantites.js";
 import { resultatsQuantitatifs } from "./resultats-quantitatifs.js";
 
@@ -48,6 +48,21 @@ describe("locaux venus de la Planche : comptés à part", () => {
     expect([surface(objet.totaux), objet.locaux!.surface].map((t) => (t as unknown as { retenue: number }).retenue)).toEqual([100, 12]);
     const calque = appliquerAjustementsEnregistres(q, e([], [a({ type: "calque", id: `locaux-n1-${M}` }, 20)]));
     expect([surface(calque.totaux), calque.locaux!.surface].map((t) => (t as unknown as { retenue: number }).retenue)).toEqual([100, 20]);
+  });
+
+  it("total ajusté avant ce comptage, sur un calque mêlant bâti et locaux : à revoir, jamais compté en silence", () => {
+    const mixte = etude([carre("dalle", undefined, 10), carre(`l12-${M}`, undefined, 3)]), m = quantitesStudio(mixte), id = m.calques[0]!.calqueId;
+    const cible = { type: "calque" as const, id }, lu = etatCibleQuantite(mixte, m, cible, "surface") as { etat: Record<string, unknown>; derivee: number };
+    const { locauxExclus, ...ancien } = lu.etat;
+    expect([lu.derivee, locauxExclus]).toEqual([100, [`l12-${M}`]]);
+    const juger = (etatCible: unknown, derivee: number) => {
+      const e = evaluerAjustementsQuantites(mixte, m, [{ id: "a", sequence: 1, cible, grandeur: "surface", unite: "m2", valeur: 110, derivee, etatCible, motif: "Relevé", auteur: "u", date: "2026-12-22T10:00:00.000Z", revisionId: "r" }] as never);
+      return [e.journal[0]!.statut, (surface(appliquerAjustementsEnregistres(m, e).totaux) as unknown as { retenue: number }).retenue];
+    };
+    expect(juger(ancien, 109)).toEqual(["a-revoir", 100]);
+    expect(juger(lu.etat, 100)).toEqual(["en-vigueur", 110]);
+    // Un calque de locaux seuls, ou de bâti seul, garde l'état qu'il avait.
+    for (const [c, g] of [[`locaux-n1-${M}`, "surface"], [id, "volume"]] as const) expect((etatCibleQuantite(d, q, { type: "calque", id: c }, g) as { etat: object }).etat).not.toHaveProperty("locauxExclus");
   });
 
   it("résultat traçable : un local est exclu du total, et l'exclusion est dite", () => {

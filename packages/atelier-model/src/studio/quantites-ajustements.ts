@@ -1,7 +1,7 @@
 import { GRANDEUR_CUMULABLE, UNITE_GRANDEUR, type GrandeurQuantite, type UniteQuantite } from "./metre/grandeurs.js";
 import type { StudioDocument } from "./document-2d.js";
 import {
-  appliquerAjustementsQuantites, type AjustementQuantite, type QuantitesAjustees, type QuantitesStudio, type RefusAjustement,
+  additionnesDuCalque, appliquerAjustementsQuantites, type AjustementQuantite, type QuantitesAjustees, type QuantitesStudio, type RefusAjustement,
   type TotalAjuste, type ValeurAjustee,
 } from "./quantites.js";
 
@@ -113,6 +113,10 @@ export function etatCibleQuantite(
   if (!GRANDEUR_CUMULABLE[grandeur]) return { refus: "grandeur-non-cumulable" };
   const t = c.totaux.find((x) => x.grandeur === grandeur);
   if (!t) return { refus: "grandeur-non-applicable" };
+  // Calque mêlant bâti et locaux : son total ne compte que le bâti. Les locaux laissés de côté entrent dans l'état, si bien
+  // qu'un ajustement enregistré quand ils étaient additionnés passe « à revoir » au lieu de rester compté.
+  const additionnes = new Set(additionnesDuCalque(c.objets));
+  const locauxExclus = c.objets.filter((o) => !additionnes.has(o) && o.valeurs.some((v) => v.grandeur === grandeur)).map((o) => o.objetId);
   const ajustes = new Map(objetsEnVigueur.filter((a) => a.cible.type === "objet" && a.grandeur === grandeur).map((a) => [a.cible.id, a]));
   return {
     etat: {
@@ -125,6 +129,7 @@ export function etatCibleQuantite(
         return [{ objetId: o.objetId, valeur: v.valeur, motif: v.motif, ...(a ? { ajustement: { id: a.id, valeur: a.valeur } } : {}) }];
       }),
       nonPrisEnCharge: c.objets.filter((o) => o.nature === "non-pris-en-charge").map((o) => o.objetId),
+      ...(locauxExclus.length ? { locauxExclus } : {}),
     },
     derivee: t.valeur,
   };
