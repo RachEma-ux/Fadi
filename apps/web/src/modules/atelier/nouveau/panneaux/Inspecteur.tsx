@@ -16,7 +16,7 @@ import { ChoixPhase, ChoixVerrou, Classification, Contraintes, CreerBloc, FicheO
 import { FicheSolideExact, OutilSolideExact } from "./SolideExact";
 import { FicheAssemblage, FicheLiaison, FichePieceMecanique, OutilAssemblage, OutilLiaison, OutilPieceMecanique } from "./Mecanique";
 import { FicheTrame, OutilArmature, OutilAssemblageStructurel, OutilCoulage, OutilPlaque, OutilPoutre, OutilSoudure, OutilTrame } from "./Structure";
-import { FicheAssemblageBois, FicheElementBois, FicheOssature, FichePanneauClt, OutilAssemblageBois, OutilElementBois, OutilOssature, OutilPanneauClt } from "./Bois";
+import { FicheOssature, OutilAssemblageBois, OutilElementBois, OutilOssature, OutilPanneauClt } from "./Bois";
 import { FicheTole, OutilTole } from "./Tolerie";
 import { FicheReseau, FicheSupportReseau, OutilConnexionReseau, OutilEquipementReseau, OutilRaccordReseau, OutilSegmentReseau, OutilSpecificationReseau, OutilSupportReseau, OutilVanne } from "./Reseaux";
 import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInstallationChantier, OutilMurRideau, OutilPlafond, OutilRampe, OutilReservation, OutilSurfaceLibre, OutilTerrain } from "./BatimentP2";
@@ -146,7 +146,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
   const verrouObjet = raisonVerrou(etat, o);
   const desactive = readOnly || verrouille || !!verrouObjet;
   // Représentation importée (R16) : paramètres en lecture seule ; calque, phase et transformations restent possibles.
-  const FIGES = ["element-bois", "ossature", "panneau-clt", "assemblage-bois", "tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
+  const FIGES = ["tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
   const parametresFiges = desactive || o.classe === "objet-importe" || o.classe === "solide-exact" || o.classe === "piece-mecanique" || o.classe === "liaison" || FIGES.includes(o.classe);
 
   return (
@@ -255,9 +255,6 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
       {o.classe === "liaison" && <FicheLiaison o={o as Occurrence<"liaison">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "trame" && <FicheTrame key={`trame-${o.id}`} o={o as Occurrence<"trame">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "ossature" && <FicheOssature key={`oss-${o.id}`} o={o as Occurrence<"ossature">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
-      {o.classe === "element-bois" && <FicheElementBois o={o as Occurrence<"element-bois">} etat={etat} />}
-      {o.classe === "panneau-clt" && <FichePanneauClt o={o as Occurrence<"panneau-clt">} />}
-      {o.classe === "assemblage-bois" && <FicheAssemblageBois o={o as Occurrence<"assemblage-bois">} etat={etat} />}
       {o.classe === "tole" && <FicheTole o={o as Occurrence<"tole">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {(o.classe === "segment-reseau" || o.classe === "raccord-reseau" || o.classe === "vanne" || o.classe === "equipement-reseau") && <FicheReseau o={o as Occurrence<"segment-reseau">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "support-reseau" && <FicheSupportReseau o={o as Occurrence<"support-reseau">} etat={etat} />}

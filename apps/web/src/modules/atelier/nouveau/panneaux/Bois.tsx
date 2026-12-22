@@ -4,18 +4,15 @@
  * supposé : sections, essences et classes sont saisies ou tirées d'un catalogue sourcé du projet (D-180).
  */
 import { useState } from "react";
-import { designationBois, elementsDeOssature, longueurElementBois, planOssature, volumePanneauClt, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { elementsDeOssature, planOssature, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
-import { LOCALE } from "../../../../lib/i18n";
+import { ROLES_BOIS, TYPES_ASSEMBLAGE_BOIS } from "./modification/bois";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
 const nombre = (v: string): number | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) ? n : null; };
-const ROLES_BOIS = [["montant", "Montant"], ["lisse", "Lisse"], ["sabliere", "Sablière"], ["traverse", "Traverse"], ["linteau", "Linteau"], ["appui", "Appui"], ["poteau", "Poteau"], ["poutre", "Poutre"], ["solive", "Solive"], ["entretoise", "Entretoise"], ["panne", "Panne"], ["chevron", "Chevron"], ["faitiere", "Faîtière"], ["diagonale", "Diagonale"], ["autre", "Autre"]] as const;
-const TYPES_ASSEMBLAGE_BOIS = [["tenon-mortaise", "Tenon-mortaise (bois–bois)"], ["mi-bois", "Mi-bois (bois–bois)"], ["embrevement", "Embrèvement (bois–bois)"], ["queue-d-aronde", "Queue d'aronde (bois–bois)"], ["enture", "Enture (bois–bois)"], ["equerre", "Équerre (bois–métal)"], ["sabot", "Sabot (bois–métal)"], ["plaque", "Plaque (bois–métal)"], ["ferrure", "Ferrure (bois–métal)"], ["boulon-broche", "Boulon ou broche (bois–métal)"], ["vis", "Vis (bois–métal)"]] as const;
 const PIECES = ["element-bois", "panneau-clt", "poteau", "poutre"];
 
 function catalogues(etat: ModeleAtelier) {
@@ -135,12 +132,9 @@ export function FicheOssature({ o, etat, readOnly, onCommandes }: { o: Occurrenc
   try { plan = planOssature(etat, o, h && h > 0 ? h : null); } catch (e) { message = e instanceof Error ? e.message : String(e); }
   const parRole = plan ? [...plan.reduce((m2, e) => m2.set(e.role, (m2.get(e.role) ?? 0) + 1), new Map<string, number>())].map(([r, c]) => `${c} ${r}`).join(", ") : "";
   const generes = elementsDeOssature(etat, o.id);
-  const hote = etat.objets[o.params.hoteId];
   return (
     <div className="fiche-structure" data-fiche-ossature>
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>{o.params.genre === "mur" ? "Mur hôte" : "Toiture hôte"}</dt><dd>{hote ? nomDe(hote) : `${o.params.hoteId} (absent)`}</dd></div>
-        <div className="champ"><dt>Entraxe</dt><dd>{Math.round(o.params.entraxe.value * 1000)} mm · {designationBois(o.params.sectionMontant)}{o.params.sectionLisse ? ` / ${designationBois(o.params.sectionLisse)}` : ""}</dd></div>
         <div className="champ"><dt>Déjà généré</dt><dd data-ossature-generes>{generes.length ? `${generes.length} pièce(s)` : "rien"}</dd></div>
       </dl>
       <fieldset className="generation-trame">
@@ -240,54 +234,5 @@ export function OutilAssemblageBois({ etat, ui, readOnly, onCommandes }: { etat:
       </fieldset>
       <div className="boutons"><button type="button" data-assemblage-bois-creer disabled={readOnly || !onCommandes || !!message} onClick={creer}>Créer l'assemblage</button></div>
     </section>
-  );
-}
-
-const NON_EVALUEE = "non évaluée";
-
-export function FicheElementBois({ o, etat }: { o: Occurrence<"element-bois">; etat: ModeleAtelier }) {
-  const L = longueurElementBois(o.params);
-  const sec = o.params.section;
-  const oss = o.params.ossatureId ? etat.objets[o.params.ossatureId] : undefined;
-  return (
-    <div className="fiche-structure" data-fiche-element-bois>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Rôle</dt><dd>{ROLES_BOIS.find(([v]) => v === o.params.role)?.[1] ?? o.params.role}{o.params.repere ? ` · repère ${o.params.repere}` : ""}</dd></div>
-        <div className="champ"><dt>Section</dt><dd data-bois-section>{designationBois(sec)}</dd></div>
-        <div className="champ"><dt>Essence</dt><dd>{sec.essence ?? NON_EVALUEE}{sec.classe ? ` · ${sec.classe}` : ""}</dd></div>
-        {sec.profil && <div className="champ"><dt>Source</dt><dd translate="no">{sec.profil.source}</dd></div>}
-        <div className="champ"><dt>Longueur</dt><dd data-bois-longueur>{fmt(L)} m</dd></div>
-        <div className="champ"><dt>Volume</dt><dd>{fmt(sec.largeur.value * sec.hauteur.value * L, 4)} m³</dd></div>
-        <div className="champ"><dt>Masse</dt><dd>{NON_EVALUEE} (aucune densité sourcée)</dd></div>
-        {oss && <div className="champ"><dt>Ossature</dt><dd>{nomDe(oss)}</dd></div>}
-      </dl>
-    </div>
-  );
-}
-
-export function FichePanneauClt({ o }: { o: Occurrence<"panneau-clt"> }) {
-  return (
-    <div className="fiche-structure" data-fiche-clt>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Pose</dt><dd>{o.params.pose === "mur" ? "vertical" : "plancher"} · {o.params.couches} couches · e {Math.round(o.params.epaisseur.value * 1000)} mm</dd></div>
-        <div className="champ"><dt>Essence</dt><dd>{o.params.essence ?? NON_EVALUEE}{o.params.classe ? ` · ${o.params.classe}` : ""}</dd></div>
-        <div className="champ"><dt>Volume</dt><dd data-clt-volume>{fmt(volumePanneauClt(o.params))} m³</dd></div>
-        <div className="champ"><dt>Masse</dt><dd>{NON_EVALUEE} (aucune densité sourcée)</dd></div>
-      </dl>
-    </div>
-  );
-}
-
-export function FicheAssemblageBois({ o, etat }: { o: Occurrence<"assemblage-bois">; etat: ModeleAtelier }) {
-  return (
-    <div className="fiche-structure" data-fiche-assemblage-bois>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Type</dt><dd>{TYPES_ASSEMBLAGE_BOIS.find(([v]) => v === o.params.type)?.[1] ?? o.params.type}</dd></div>
-        <div className="champ"><dt>Pièces</dt><dd>{[o.params.a, o.params.b].map((id) => (etat.objets[id] ? nomDe(etat.objets[id]!) : `${id} (absent)`)).join(" / ")}</dd></div>
-        {o.params.platine && <div className="champ"><dt>Platine ou ferrure</dt><dd>{Math.round(o.params.platine.largeur.value * 1000)} × {Math.round(o.params.platine.hauteur.value * 1000)} × {Math.round(o.params.platine.epaisseur.value * 1000)} mm</dd></div>}
-        <div className="champ"><dt>Quincaillerie</dt><dd data-assemblage-bois-quincaillerie>{o.params.quincaillerie.length ? o.params.quincaillerie.map((q) => `${q.designation} × ${q.nombre}${q.source ? ` (${q.source})` : ""}`).join(" ; ") : "aucune déclarée"}</dd></div>
-      </dl>
-      <p className="inspecteur-aide">Géométrie et nomenclature seulement : la résistance de l'assemblage n'est pas évaluée.</p>
-    </div>
   );
 }
