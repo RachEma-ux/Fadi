@@ -41,7 +41,7 @@ const SANS_CONTENU = [
   "DELETE /mcp/planche", "DELETE /mcp/studio", "GET /mcp/planche", "GET /mcp/studio",
 ];
 /** Réservé au rôle d'administration : même refus « introuvable » partout, avant toute lecture. */
-const ADMINISTRATION = /^\/(?:admin|studio06\/api\/decisions)(?:\/|$)/;
+const ADMINISTRATION = /^\/(?:admin|studio0[56]\/api\/decisions)(?:\/|$)/;
 const ADMINISTRATION_REFUSEE = `404 ${JSON.stringify({ error: "not_found" })}`;
 const VARIANTE = "/projects/:projectId/studio/studies/:studyId/variants/:variantId";
 /** Montages sans routeur : `/admin` choisit lui-même le sien (parcouru à part) ; les autres ne font que préparer la requête. */

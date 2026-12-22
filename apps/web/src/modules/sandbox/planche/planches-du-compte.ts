@@ -12,6 +12,9 @@
 import type { InfoPlanche } from "./registre-planches";
 import type { PlancheServeur } from "./planches-client";
 
+/** Paramètre d'adresse `/sandbox?planche=<id>` : Planche du compte à ouvrir à l'arrivée (page du projet). */
+export const PARAMETRE_PLANCHE = "planche";
+
 export interface PlancheLocaleListee {
   readonly info: InfoPlanche;
   /** Version du serveur connue dans ce navigateur ; 0 = jamais envoyée. */

@@ -28,6 +28,12 @@ export type IconName =
   | "lock"
   | "site"
   | "programme"
+  | "presentation"
+  | "economic-study"
+  | "members"
+  | "attach"
+  | "detach"
+  | "close"
   | "design"
   | "proof"
   | "scale"
@@ -167,6 +173,12 @@ const PATHS: Record<IconName, string> = {
   home: "M3 11.5 12 4l9 7.5M5.5 10.5V20h13v-9.5M10 20v-5h4v5",
   // Organisation (espace d'organisation, phase 5) : deux immeubles côte à côte, fenêtres en rangées.
   // Carte pliée en trois volets et repère : entrée GeoData de la barre latérale.
+  presentation: "M3 4h18M4 4v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4M12 16v4M9 20h6M8 12l3-3 2 2 3-3",
+  "economic-study": "M3 13h4v7H3ZM10 9h4v11h-4ZM17 4h4v16h-4Z",
+  members: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2",
+  attach: "M9 15l6-6M11 6l.5-.5a5 5 0 0 1 7 7l-.5.5M13 18l-.4.5a5 5 0 0 1-7.1 0a5 5 0 0 1 0-7l.5-.5",
+  detach: "M17 22v-2M9 15l6-6M11 6l.5-.5a5 5 0 0 1 7 7l-.5.5M13 18l-.4.5a5 5 0 0 1-7.1 0a5 5 0 0 1 0-7l.5-.5M20 17h2M2 7h2M7 2v2",
+  close: "M6 6l12 12M18 6 6 18",
   map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
   organization: "M3 21h18M5 21V5h8v16M13 9h6v12M8 8h2M8 11h2M8 14h2M16 12h1M16 15h1M8 18h2",
   // Extensions : pièce de puzzle (tracé inspiré de Tabler « puzzle », MIT).

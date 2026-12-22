@@ -28,7 +28,6 @@ describe("ASP-L13a · contrat de carte de récit", () => {
     ["sans référence", { ...carte("c1"), reference: undefined }],
     ["vue de travail", { ...carte("c1"), reference: { genre: "travail" } }],
     ["brouillon de diagramme mal formé", { ...carte("c1"), reference: { genre: "diagramme", diagramme: { ...diagramme, empreinte: "x" } } }],
-    ["titre vide", { ...carte("c1"), titre: "" }],
     ["titre avec espaces", { ...carte("c1"), titre: " Titre " }],
     ["titre trop long", { ...carte("c1"), titre: "x".repeat(181) }],
     ["légende trop longue", { ...carte("c1"), legende: "x".repeat(1201) }],
@@ -76,7 +75,10 @@ describe("ASP-L13a · opérations de l'auteur", () => {
     const recit = [carte("c1"), importee];
     const r = ok(modifierCarteRecit(recit, "c1", { titre: "Nouveau titre", legende: "" }));
     expect(r[0]).toEqual({ ...carte("c1"), titre: "Nouveau titre", legende: "" });
-    expect(modifierCarteRecit(recit, "c1", { titre: "", legende: "" })).toEqual({ ok: false, motif: "invalide" });
+    // Un titre vide reste vide : ni refusé, ni remplacé par un texte généré.
+    expect(ok(modifierCarteRecit(recit, "c1", { titre: "", legende: "" }))[0]).toEqual({ ...carte("c1"), titre: "", legende: "" });
+    expect(modifierCarteRecit(recit, "c1", { titre: " T", legende: "" })).toEqual({ ok: false, motif: "invalide" });
+    expect(ok(ajouterCarteRecit([], { ...carte("c5"), titre: "" }))[0]).toMatchObject({ id: "c5", titre: "" });
     expect(modifierCarteRecit(recit, "inconnue", { titre: "T", legende: "" })).toEqual({ ok: false, motif: "introuvable" });
     expect(recit[0]).toEqual(carte("c1"));
   });

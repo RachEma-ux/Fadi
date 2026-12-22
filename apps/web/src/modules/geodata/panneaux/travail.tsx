@@ -32,7 +32,14 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
   const [archives, setArchives] = useState(false);
   const [collections, setCollections] = useState<CollectionRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [nom, setNom] = useState("");
+  const nomPropose = () => (p.carte && p.enregistrerSous ? `${p.carte.nom.slice(0, 110)} (copie)` : "");
+  const [nom, setNom] = useState(nomPropose);
+  // Posé avec le formulaire, jamais après son affichage : un nom arrivé plus tard se mêlerait à une saisie déjà commencée.
+  const [sousAvant, setSousAvant] = useState(p.enregistrerSous);
+  if (p.enregistrerSous !== sousAvant) {
+    setSousAvant(p.enregistrerSous);
+    if (p.carte && p.enregistrerSous) setNom(nomPropose());
+  }
   const [collection, setCollection] = useState("");
   const [renommer, setRenommer] = useState<string | null>(null);
   const [vue, saisirVue] = useState(false);
@@ -71,7 +78,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
     enregistrer(false);
   }
   useEffect(() => { if (vue) champNom.current?.focus(); }, [vue]);
-  useEffect(() => { if (p.nouvelle || p.enregistrerSous) { if (p.carte && p.enregistrerSous) setNom(`${p.carte.nom.slice(0, 110)} (copie)`); champNom.current?.focus(); } }, [p.nouvelle, p.enregistrerSous]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p.nouvelle || p.enregistrerSous) champNom.current?.focus(); }, [p.nouvelle, p.enregistrerSous]);
   const agir = async (f: () => Promise<unknown>) => { try { setErreur(null); await f(); charger(); } catch (e) { setErreur(message(e)); } };
   return (
     <div data-gd-mes-cartes>

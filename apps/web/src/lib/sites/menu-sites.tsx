@@ -162,7 +162,7 @@ export function useSitesProjet({ lien, etatModule, onOuvert }: OptionsSitesProje
     </>
   );
 
-  return { site, actions, disponible, fenetres, note: dialogue ? null : note, effacerNote: () => setNote(null), occupe };
+  return { site, actions, ouvrirId, disponible, fenetres, note: dialogue ? null : note, effacerNote: () => setNote(null), occupe };
 }
 
 function Fenetre({ titre, children, onFermer }: { titre: string; children: React.ReactNode; onFermer: () => void }) {
