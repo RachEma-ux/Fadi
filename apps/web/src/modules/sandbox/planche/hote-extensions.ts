@@ -36,6 +36,7 @@ import {
   type ErreurDemarrageExtension, type ErreurProtocole, type MessageProtocole, type PaquetExtension, type ValeursSaisie,
 } from "@parcours/sandbox-planche-model";
 import type { DemarrageExtension, DemarrageRendu } from "./extension-planche.worker";
+import { creerCompteurOccupation, type CompteurOccupation } from "./occupation-extension";
 import { lancerScript as lancerScriptPlanche, type ExecutionScript } from "./scripts-execution";
 
 export type IssueAppelExtension =
@@ -44,11 +45,11 @@ export type IssueAppelExtension =
   | { readonly genre: "erreur"; readonly nom: ErreurProtocole; readonly detail: string }
   /** Le code de l'extension n'a pas pu démarrer (mot « import », syntaxe, erreur au chargement). */
   | { readonly genre: "demarrage"; readonly erreur: ErreurDemarrageExtension }
-  /** Arrêtée d'office après le délai. */
+  /** Arrêtée d'office : elle n'a pas répondu dans son délai. */
   | { readonly genre: "delai" }
   /** L'espace isolé n'a pas pu être créé, ou a rendu une réponse illisible. */
   | { readonly genre: "panne" }
-  /** Arrêtée à la demande pendant l'appel (désinstallation, fermeture de la Planche). */
+  /** Arrêtée pendant l'appel (désinstallation, fermeture de la Planche), ou bloquée après avoir trop occupé la page. */
   | { readonly genre: "arrete" };
 
 /** Ce que l'hôte attend d'un Worker (injecté dans les tests). */
@@ -85,6 +86,13 @@ export interface OptionsHoteExtension {
   readonly surJournal?: (ligne: string) => void;
   /** Ce que la Planche prête à l'extension (modèle, sélection). Absent : seules les demandes sans modèle sont servies. */
   readonly acces?: AccesPlanche;
+  /**
+   * Compteur d'occupation de l'extension : toute porte vers la page y passe. La Planche le garde et le prête, pour qu'un
+   * hôte recréé (mise à jour du paquet) ne reparte pas de zéro. Absent : un compteur propre à cet hôte.
+   */
+  readonly compteur?: CompteurOccupation;
+  /** L'extension a trop occupé la page : elle est arrêtée jusqu'à ce que la personne la relance. */
+  readonly surBlocage?: () => void;
   /** Issue d'une échéance de minuterie (lot 7) : la Planche prévient l'utilisateur si l'extension a été arrêtée. */
   readonly surEcheance?: (issue: IssueAppelExtension) => void;
   /** Nom, dans l'historique, du pas que fait une échéance qui modifie le dessin (défaut : le nom de l'événement). */
@@ -122,6 +130,9 @@ export interface OptionsHoteExtension {
   readonly lancerScript?: typeof lancerScriptPlanche;
 }
 
+/** Le délai d'un appel est décompté en autant de parts : une part qui finit en retard ne compte que pour sa durée prévue. */
+const PARTS_DELAI = 10;
+
 const creerWorkerExtension = (): WorkerExtension => new Worker(new URL("./extension-planche.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-extension" }) as unknown as WorkerExtension;
 
 const lireDemarrage = (v: unknown): DemarrageRendu | null => {
@@ -137,6 +148,9 @@ const lireDemarrage = (v: unknown): DemarrageRendu | null => {
 export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtension = {}): HoteExtension {
   const delais = { demande: o.delaiCommandeMs ?? BORNES_EXTENSION.delaiCommandeMs, evenement: o.delaiEvenementMs ?? BORNES_EXTENSION.delaiEvenementMs };
   let w: WorkerExtension | null = null;
+  const compteur = o.compteur ?? creerCompteurOccupation();
+  /** Seule porte de l'extension vers la page : tout ce qui se fait pour elle, tout de suite ou plus tard, y passe. */
+  const porte = compteur.occuper;
   let numero = 0;
   let lignes = 0;
   /** Appel en cours : au plus un, les autres attendent dans `file`. */
@@ -199,14 +213,16 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     void ouverte.reponse.then(
       (valeurs) => valeurs,
       () => null,
-    ).then((valeurs) => {
-      // Appel déjà clos (arrêt, panne) : la fenêtre a été refermée, la réponse n'intéresse plus personne.
-      if (saisie !== ouverte) return;
-      saisie = null;
-      if (enCours !== appel) return;
-      appel.reprendre();
-      w?.postMessage(reponseProtocole(m.id, valeurs));
-    });
+    ).then((valeurs) =>
+      porte(() => {
+        // Appel déjà clos (arrêt, panne) : la fenêtre a été refermée, la réponse n'intéresse plus personne.
+        if (saisie !== ouverte) return;
+        saisie = null;
+        if (enCours !== appel) return;
+        appel.reprendre();
+        w?.postMessage(reponseProtocole(m.id, valeurs));
+      }),
+    );
   };
 
   /** Fichiers : comme la saisie — pendant une commande seulement, une fenêtre à la fois, délai suspendu. */
@@ -257,12 +273,14 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     ).then(async (valeur) => {
       if (saisie !== ouverte) return;
       // (1.2) Pendant l'archivage, l'appel reste suspendu et la fenêtre comptée comme ouverte.
-      const message = await rendre(valeur);
-      if (saisie !== ouverte) return;
-      saisie = null;
-      if (enCours !== appel) return;
-      appel.reprendre();
-      w?.postMessage(message);
+      const message = await porte(() => rendre(valeur));
+      porte(() => {
+        if (saisie !== ouverte) return;
+        saisie = null;
+        if (enCours !== appel) return;
+        appel.reprendre();
+        w?.postMessage(message);
+      });
     });
   };
 
@@ -294,7 +312,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
       id,
       setTimeout(() => {
         if (!minuteries.delete(id)) return;
-        void appeler("evenement", "minuterie.echeance", { id }, o.libelleEcheance, marque).then((issue) => o.surEcheance?.(issue));
+        void appeler("evenement", "minuterie.echeance", { id }, o.libelleEcheance, marque).then((issue) => porte(() => o.surEcheance?.(issue)));
       }, delai),
     );
     w?.postMessage(reponseProtocole(m.id, id));
@@ -315,14 +333,16 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
       ...(preparation.schema.version === 2 ? { lectureSchema: { modele: preparation.lecture, selection: p.selection, nomGroupe: preparation.schema.nom } } : {}),
     });
     schema = lancement;
-    void lancement.issue.then((r) => {
-      // Appel déjà clos (arrêt, délai) : le schéma a été arrêté, son issue n'a plus de destinataire.
-      if (schema !== lancement || enCours !== appel) return;
-      schema = null;
-      const rep = services.poserSchema(preparation, r.genre !== "fini" ? r.genre : r.erreur || !r.modele ? "execution" : r.modele);
-      appel.reprendre();
-      w?.postMessage(rep.ok ? reponseProtocole(m.id, rep.resultat) : refusProtocole(m.id, rep.erreur, rep.detail));
-    });
+    void lancement.issue.then((r) =>
+      porte(() => {
+        // Appel déjà clos (arrêt, délai) : le schéma a été arrêté, son issue n'a plus de destinataire.
+        if (schema !== lancement || enCours !== appel) return;
+        schema = null;
+        const rep = services.poserSchema(preparation, r.genre !== "fini" ? r.genre : r.erreur || !r.modele ? "execution" : r.modele);
+        appel.reprendre();
+        w?.postMessage(rep.ok ? reponseProtocole(m.id, rep.resultat) : refusProtocole(m.id, rep.erreur, rep.detail));
+      }),
+    );
   };
 
   /** Sert une demande de l'extension : journal, avis et saisie ici ; modèle, opération et sélection par les services. */
@@ -346,17 +366,19 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
         void o
           .chargerGeometrie()
           .catch(() => undefined)
-          .then(() => {
-            // L'appel a pu finir (arrêt de l'extension) pendant le chargement : la réponse n'a plus de destinataire.
-            if (enCours !== appel) return;
-            let r: ReturnType<typeof sv.servir>;
-            try {
-              r = sv.servir(m.nom, m.donnees);
-            } finally {
-              appel.reprendre();
-            }
-            w?.postMessage(r.ok ? reponseProtocole(m.id, r.resultat) : refusProtocole(m.id, r.erreur, r.detail));
-          });
+          .then(() =>
+            porte(() => {
+              // L'appel a pu finir (arrêt de l'extension) pendant le chargement : la réponse n'a plus de destinataire.
+              if (enCours !== appel) return;
+              let r: ReturnType<typeof sv.servir>;
+              try {
+                r = sv.servir(m.nom, m.donnees);
+              } finally {
+                appel.reprendre();
+              }
+              w?.postMessage(r.ok ? reponseProtocole(m.id, r.resultat) : refusProtocole(m.id, r.erreur, r.detail));
+            }),
+          );
         return;
       }
       let r: ReturnType<typeof services.servir>;
@@ -404,25 +426,42 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
         eteindre();
         clore({ genre: "delai" });
       };
-      // Le délai ne court que pendant que l'extension travaille : une fenêtre de saisie ouverte le suspend.
+      // Le délai ne court que pendant que l'extension travaille : une fenêtre de saisie ouverte le suspend, et le temps où
+      // la Planche est occupée (dessin, appareil lent) ne compte pas, car une réponse déjà reçue attend alors d'être lue.
+      // Il est donc décompté par parts : une part qui se termine en retard ne compte que pour sa durée prévue. Le temps
+      // pris à la page est l'affaire du compteur d'occupation.
+      const part = delai / PARTS_DELAI;
       let reste = delai;
-      let depuis = Date.now();
-      let minuterie = setTimeout(depasser, reste);
+      let depuis = performance.now();
+      let prevu = 0;
+      const decompter = () => {
+        reste = Math.max(0, reste - Math.min(prevu, Math.max(0, performance.now() - depuis)));
+      };
+      const armer = () => {
+        depuis = performance.now();
+        prevu = Math.min(part, reste);
+        return setTimeout(() => {
+          // Échéance atteinte : `prevu` fait foi, l'horloge peut avoir quelques fractions de milliseconde de moins.
+          reste -= prevu;
+          if (reste > 0) minuterie = armer();
+          else depasser();
+        }, prevu);
+      };
+      let minuterie = armer();
       // Suspensions emboîtées (une fenêtre ouverte, et la Planche qui sert une demande) : le délai reprend à la dernière.
       let suspensions = 0;
       const suspendre = () => {
         if (suspensions++ > 0) return;
         clearTimeout(minuterie);
-        reste = Math.max(0, reste - (Date.now() - depuis));
+        decompter();
       };
       const reprendre = () => {
         if (fini || suspensions === 0 || --suspensions > 0) return;
-        depuis = Date.now();
-        minuterie = setTimeout(depasser, reste);
+        minuterie = armer();
       };
       enCours = { id, sorte, clore: clore as (i: IssueAppelExtension | DemarrageRendu) => void, suspendre, reprendre };
       try {
-        envoyer();
+        porte(envoyer);
       } catch {
         eteindre();
         clore({ genre: "panne" });
@@ -432,15 +471,17 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
   const demarrer = async (): Promise<IssueAppelExtension | null> => {
     if (w) return null;
     try {
-      w = (o.creer ?? creerWorkerExtension)();
+      w = porte(o.creer ?? creerWorkerExtension);
     } catch {
       return { genre: "panne" };
     }
-    w.onmessage = (e) => recevoir(e.data);
-    w.onerror = () => {
-      eteindre();
-      enCours?.clore({ genre: "panne" });
-    };
+    // La lecture de `e.data` se fait dans la porte : un message lourd coûte à la page avant même d'être compris.
+    w.onmessage = (e) => porte(() => recevoir(e.data));
+    w.onerror = () =>
+      porte(() => {
+        eteindre();
+        enCours?.clore({ genre: "panne" });
+      });
     const r = await attendre<DemarrageRendu>("demarrage", "demarrage", delais.demande, () => w!.postMessage({ demarrer: { fiche: { id: paquet.fiche.id, version: paquet.fiche.version }, code: paquet.code } }));
     if ("genre" in r) return r;
     if (r.demarre) return null;
@@ -449,6 +490,8 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
   };
 
   const appeler: HoteExtension["appeler"] = (sorte, nom, donnees = null, libelle = nom, marque = undefined, delaiMs = undefined) => {
+    // Bloquée : rien ne la fait repartir, ni événement, ni panneau, ni commande, avant que la personne la relance.
+    if (compteur.bloque()) return Promise.resolve({ genre: "arrete" });
     const demandeA = epoque;
     const suite = file.then(async (): Promise<IssueAppelExtension> => {
       if (demandeA !== epoque) return { genre: "arrete" };
@@ -460,26 +503,33 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
       const id = ++numero;
       // Une réaction à un événement qui modifie le dessin le fait dans une opération discrète, rattachée au pas de
       // l'utilisateur ; l'échéance d'une minuterie, qui arrive plus tard, fait son propre pas.
+      if (compteur.bloque()) return { genre: "arrete" };
       services?.debutAppel(libelle, { discrete: sorte === "evenement" && nom !== "minuterie.echeance", marque });
       marqueEnCours = marque;
       const issue = await attendre<IssueAppelExtension>(id, sorte, delaiMs ?? delais[sorte], () => w!.postMessage(sorte === "demande" ? demandeProtocole(id, nom, donnees) : evenementProtocole(id, nom, donnees)));
       // Fin de l'appel : l'opération automatique est validée s'il a réussi, toute opération est abandonnée sinon.
       marqueEnCours = undefined;
-      if (services && !services.finAppel(issue.genre === "fini")) return { genre: "erreur", nom: "operation_refusee", detail: "le dessin a changé pendant la commande" };
+      if (services && !porte(() => services.finAppel(issue.genre === "fini"))) return { genre: "erreur", nom: "operation_refusee", detail: "le dessin a changé pendant la commande" };
       return issue;
     });
     file = suite.catch(() => undefined);
     return suite;
   };
 
+  const arreter = () => {
+    epoque += 1;
+    services?.abandonner();
+    eteindre();
+    enCours?.clore({ genre: "arrete" });
+  };
+  compteur.surPlafond = () => {
+    arreter();
+    o.surBlocage?.();
+  };
+
   return {
     appeler,
-    arreter: () => {
-      epoque += 1;
-      services?.abandonner();
-      eteindre();
-      enCours?.clore({ genre: "arrete" });
-    },
+    arreter,
     enMarche: () => w !== null,
   };
 }

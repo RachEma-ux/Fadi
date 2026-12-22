@@ -876,6 +876,7 @@ import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
+import { creerCompteurOccupation, type CompteurOccupation } from "./occupation-extension";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
@@ -1186,6 +1187,7 @@ interface CrochetRecette {
       etatOutil: () => unknown;
       selection: () => readonly string[];
       pas: () => number;
+      occupationExtensions: () => Record<string, { readonly fenetre: number; readonly total: number; readonly bloque: boolean }>;
       versEcran: (p: { x: number; y: number; z: number }) => { x: number; y: number } | null;
       /** (Cas 4, lot C3, étape 1) Emprise du terrain dessinée dans la vue, ou `null`. */
       empriseTerrain: () => { largeur: number; profondeur: number } | null;
@@ -4246,6 +4248,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       etatOutil: () => etatMachineRef.current,
       selection: () => selectionRef.current,
       pas: () => histRef.current.passe.length,
+      /** Temps pris à la page par chaque extension dans la fenêtre glissante (ms), et blocage. */
+      occupationExtensions: () => Object.fromEntries([...compteursExtensions.current].map(([id, c]) => [id, { fenetre: c.dansFenetre(), total: c.total(), bloque: c.bloque() }])),
       versEcran: (p) => vueRef.current?.versEcran(p) ?? null,
       empriseTerrain: () => vueRef.current?.empriseTerrainAffichee() ?? null,
       /** (Cas 4, lot C4, étape 7f) Coins de la boîte du nuage à l'écran (px), panneau ouvert. */
@@ -11794,6 +11798,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [extensionsEnCours, setExtensionsEnCours] = useState<ReadonlySet<string>>(() => new Set());
   const extensionsEnCoursRef = useRef<Set<string>>(new Set());
   const hotesExtensions = useRef(new Map<string, { readonly paquet: PaquetExtension; readonly hote: HoteExtension }>());
+  /**
+   * Compteur d'occupation de chaque extension : gardé par la Planche, il survit à son hôte. Une extension bloquée le reste
+   * jusqu'à ce que la personne la relance ; la désactiver puis la réactiver est aussi un geste de la personne.
+   */
+  const compteursExtensions = useRef(new Map<string, CompteurOccupation>());
+  const compteurExtension = (id: string): CompteurOccupation => {
+    const connu = compteursExtensions.current.get(id) ?? creerCompteurOccupation();
+    compteursExtensions.current.set(id, connu);
+    return connu;
+  };
+  const [extensionsBloquees, setExtensionsBloquees] = useState<ReadonlySet<string>>(() => new Set());
   /** Opérations appliquées au dessin par chaque extension : sert à dire, après un échec, si quelque chose a été gardé. */
   const applicationsExtensions = useRef(new Map<string, number>());
   const cleExtensions = useRef(0);
@@ -11817,6 +11832,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (actives.has(id)) continue;
       hote.arreter();
       hotes.delete(id);
+      compteursExtensions.current.delete(id);
+      setExtensionsBloquees((bloquees) => (bloquees.has(id) ? new Set([...bloquees].filter((x) => x !== id)) : bloquees));
     }
   }, [paquetsInstalles]);
   const poserAvisExtension = (extension: string, texte: string, genre: AvisAffiche["genre"]) => setAvisExtensions((liste) => ajouterAvis(liste, { cle: ++cleExtensions.current, extension, texte, genre }));
@@ -11921,6 +11938,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
     };
   };
+  const relancerExtension = (id: string) => {
+    compteurExtension(id).relancer();
+    setExtensionsBloquees((bloquees) => new Set([...bloquees].filter((x) => x !== id)));
+    setAvisExtensions((liste) => liste.filter((a) => a.bloquee !== id));
+  };
+  /** Extension bloquée : un seul avis à la fois, avec le bouton qui la relance. */
+  const poserAvisBlocage = (p: PaquetExtension) => {
+    const id = p.fiche.id;
+    const texte = t("extensions.avis.plafond", { secondes: String(BORNES_EXTENSION.plafondOccupationMs / 1000), fenetre: String(BORNES_EXTENSION.fenetreOccupationMs / 1000) });
+    setAvisExtensions((liste) => ajouterAvis(liste.filter((a) => a.bloquee !== id), { cle: ++cleExtensions.current, extension: texteFiche(p.fiche.nom), texte, genre: "arret", bloquee: id, relancer: () => relancerExtension(id) }));
+  };
   const hoteExtension = (p: PaquetExtension): HoteExtension => {
     const id = p.fiche.id;
     const connu = hotesExtensions.current.get(id);
@@ -11940,6 +11968,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }),
       surEcheance: (i) => plancheMontee.current && signalerArretReaction(nom, i),
       libelleEcheance: t("extensions.installee.reaction", { extension: nom }),
+      compteur: compteurExtension(id),
+      surBlocage: () => {
+        if (!plancheMontee.current) return;
+        setExtensionsBloquees((bloquees) => new Set([...bloquees, id]));
+        poserAvisBlocage(p);
+        // Son outil, s'il est actif, rend la main.
+        if (lireCleOutilExtension(outilRef.current)?.extension === id) demandeOutilRef.current("selection");
+      },
       surAvis: (a) => plancheMontee.current && poserAvisExtension(nom, a.texte, a.genre),
       panneau: {
         // Données remises à la page du panneau s'il est ouvert ; sinon l'extension apprend qu'elles sont perdues.
@@ -12056,6 +12092,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const lancerCommandeExtension = (p: PaquetExtension, c: EntreeDeclaree) => {
     const id = p.fiche.id;
     if (extensionsEnCoursRef.current.has(id)) return;
+    if (compteurExtension(id).bloque()) return poserAvisBlocage(p);
     const marquer = (enCours: boolean) => {
       if (enCours) extensionsEnCoursRef.current.add(id);
       else extensionsEnCoursRef.current.delete(id);
@@ -12100,6 +12137,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   transmettreOutilRef.current = (cle, nom, donnees) => {
     const x = outilExtensionDe(cle);
     if (!x) return;
+    if (compteurExtension(x.paquet.fiche.id).bloque()) {
+      if (nom !== "activation") return;
+      poserAvisBlocage(x.paquet);
+      return demandeOutilRef.current("selection");
+    }
     const file = deplacementOutilRef.current;
     if (nom === "deplacement") {
       if (file.enVol > 0) return void (file.suivant = donnees);
@@ -19069,14 +19111,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </header>
           <div className="canevas-panneau-corps">
             {rendreCarteEscalierBim()}
-            <CadrePanneauExtension
+            {extensionsBloquees.has(panneauExtensionOuvert.paquet.fiche.id) ? (
+              <div className="planche-panneau-extension-bloquee" data-planche-panneau-bloque>
+                <p>{t("extensions.panneau.bloque")}</p>
+                <button type="button" className="planche-bouton-principal" onClick={() => relancerExtension(panneauExtensionOuvert.paquet.fiche.id)} data-planche-panneau-relancer>{t("extensions.avis.relancer")}</button>
+              </div>
+            ) : <CadrePanneauExtension
               key={panneauExtensionOuvert.cle}
               paquet={panneauExtensionOuvert.paquet}
               panneau={panneauExtensionOuvert.id}
               titre={panneauExtensionOuvert.titre}
               appeler={(action, donnees) => appelerPanneauExtension(panneauExtensionOuvert.paquet, panneauExtensionOuvert.id, panneauExtensionOuvert.titre, action, donnees)}
               brancher={brancherPanneau}
-            />
+              porte={compteurExtension(panneauExtensionOuvert.paquet.fiche.id).occuper}
+            />}
           </div>
         </section>
       )}

@@ -29,6 +29,12 @@ export const BORNES_EXTENSION = {
   paquet: 1_000_000,
   delaiCommandeMs: 5000,
   delaiEvenementMs: 1000,
+  /**
+   * Plafond d'occupation, tous appels confondus : temps de travail que l'extension peut prendre à la page sur une fenêtre
+   * glissante. Au-delà, elle est arrêtée jusqu'à ce que la personne la relance. `docs/planche/extensions-limites.md`.
+   */
+  plafondOccupationMs: 36_000,
+  fenetreOccupationMs: 40_000,
   commandes: 40,
   outils: 20,
   panneaux: 10,
