@@ -134,8 +134,11 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
   const demander3D = modeApercu === "axonometrie";
   const diagrammeId = r.lecture?.id;
   const revision3D = r.lecture?.revision;
-  const cle3D = demander3D && lu && chargerAxonometrie && !lectureAxonometrie && diagrammeId && revision3D
+  // Relecture de L13b-r1 (L06) : la lecture 3D reçue reste valable en Plan (même révision, même tentative), pour que
+  // l'objet sélectionné en 3D reste montré en Plan ; seule la demande au serveur dépend du mode d'aperçu.
+  const cleLecture = lu && chargerAxonometrie && !lectureAxonometrie && diagrammeId && revision3D
     ? JSON.stringify([diagrammeId, revision3D, cle, tentative3D]) : undefined;
+  const cle3D = demander3D ? cleLecture : undefined;
   useEffect(() => {
     if (!cle3D || !chargerAxonometrie || !diagrammeId || !revision3D) return;
     const controle = new AbortController();
@@ -145,7 +148,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
     );
     return () => controle.abort();
   }, [cle3D, chargerAxonometrie, diagrammeId, revision3D]);
-  const resultat3D = lectureServeur?.cle === cle3D ? lectureServeur?.resultat : undefined;
+  const resultat3D = cleLecture && lectureServeur?.cle === cleLecture ? lectureServeur.resultat : undefined;
   const refus3D = resultat3D?.etat === "indisponible" ? resultat3D.refus[0] : undefined;
   // Une panne ou une actualisation requise dit son vrai motif (relecture P2-2), jamais « géométrie indisponible ».
   const echecLecture3D = resultat3D?.etat === "echec" ? resultat3D : undefined;
@@ -203,9 +206,12 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
     return undefined;
   }, [scene3D, selection3D]);
   useLayoutEffect(() => {
-    const lectureRefusee = !lecture3D || erreur || axonometrie?.etat === "indisponible";
+    // Une lecture en cours (retour en 3D, nouvelle tentative) ne retire pas la sélection ; un refus, une panne ou une
+    // scène sans l'objet la retirent.
+    const lectureRefusee = (!lectureAxonometrie && !cleLecture) || erreur || axonometrie?.etat === "indisponible"
+      || resultat3D?.etat === "indisponible" || resultat3D?.etat === "echec";
     if (selection3D !== null && (lectureRefusee || (scene3D && !selection))) selectionner3D(null);
-  }, [axonometrie, erreur, lecture3D, scene3D, selection, selection3D]);
+  }, [axonometrie, erreur, lectureAxonometrie, cleLecture, resultat3D, scene3D, selection, selection3D]);
   useLayoutEffect(() => {
     if (echec3D || (etaitEn3D.current && !afficher3D && demander3D)) boutonPlan.current?.focus();
     etaitEn3D.current = !!afficher3D;

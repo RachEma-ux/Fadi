@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * GDE-L13a (jalon J6) : recette transversale du diagramme géospatial sur P.118, lots livrés L01 à L05 et L10a.
+ * GDE-L13a et L13b (jalon J6) : recette transversale du diagramme géospatial sur P.118, lots L01 à L11.
  *
  * API réelle et base JETABLE seulement (E2E_HORS : jamais en préproduction). Le jeu P.118 est décrit par
  * `donnees/gde-p118.json` : des références et des empreintes, aucune donnée. Les couches réelles sont importées depuis leurs
  * fiches qualifiées par la chaîne administrative (`geodata:import-reference`), après contrôle de l'empreinte du fichier.
  *
- * Rapport par lot (`OUT/gde-p118-rapport.json` et `.md`) : `verifie`, `non-integre` (module absent de la base),
- * `a-completer` (lot non livré, aucune assertion) ou `echec`. Seul `echec` fait échouer la recette ; `non-integre` et
- * `a-completer` ne sont jamais comptés comme vérifiés. Les colonnes « accepté » et « déployé » appartiennent au maître
+ * Rapport par lot (`OUT/gde-p118-rapport.json` et `.md`) : `verifie`, `partiel` (vérifié en partie, le reste nommé
+ * « non évalué »), `non-integre` (module absent de la base) ou `echec`. Seul `echec` fait échouer la recette ; `partiel`
+ * et `non-integre` ne sont jamais comptés comme vérifiés. Les colonnes « accepté » et « déployé » appartiennent au maître
  * d'ouvrage et à la Release : elles restent vides. Les mesures de performance (L13) restent à `null`.
  *
  *   FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/gde-p118 \
@@ -54,17 +54,22 @@ const consigner = (lot, etat, preuves = {}) => {
   console.log(`${etat === "verifie" ? "✓" : etat === "echec" ? "✗" : "·"} ${lot} : ${etat}`);
 };
 async function lot(nom, fn) {
+  let preuves;
   // Le rapport est public : seule la première ligne du message d'échec, sans nombre décimal (aucune position recopiée).
-  try { consigner(nom, "verifie", await fn()); } catch (e) {
+  try { preuves = await fn(); } catch (e) {
     consigner(nom, "echec", { erreur: String(e?.message ?? e).split("\n")[0].replace(/-?\d+\.\d+/g, "…").slice(0, 300) });
+    return;
   }
+  // GDE-L13b : ce qui n'a pas pu être prouvé sur ce jeu est nommé ; le lot est « partiel », jamais compté vérifié.
+  consigner(nom, preuves?.nonEvalue?.length ? "partiel" : "verifie", preuves);
 }
 function ecrireRapport() {
   rapport.fin = new Date().toISOString();
   writeFileSync(join(OUT, "gde-p118-rapport.json"), JSON.stringify(rapport, null, 2) + "\n");
-  const lignes = rapport.lots.map((l) => `| ${l.lot} | ${l.etat} | ${l.preuves.note ?? l.preuves.erreur ?? Object.keys(l.preuves).join(", ")} | | |`);
+  const lignes = rapport.lots.map((l) => `| ${l.lot} | ${l.etat} | ${[l.preuves.note ?? l.preuves.erreur ?? Object.keys(l.preuves).filter((k) => k !== "nonEvalue").join(", "),
+    ...(l.preuves.nonEvalue ?? []).map((n) => "non évalué : " + n)].join(" ; ")} | | |`);
   writeFileSync(join(OUT, "gde-p118-rapport.md"), [
-    `# Recette GDE P.118 (GDE-L13a)`, ``, `Base \`${base}\`, du ${rapport.debut} au ${rapport.fin} (UTC).`, ``,
+    `# Recette GDE P.118 (GDE-L13a, L13b)`, ``, `Base \`${base}\`, du ${rapport.debut} au ${rapport.fin} (UTC).`, ``,
     `| Lot | État | Preuves | Accepté | Déployé |`, `|---|---|---|---|---|`, ...lignes, ``,
     `Mesures (L13) : ${rapport.mesures.note}.`, ``,
   ].join("\n"));
@@ -173,7 +178,7 @@ try {
   consigner("Zone P.118", "verifie", { zoneId: zone.id, revision: zone.revision, aireM2: zone.aireM2, aireLambertM2: parcelle.areaLambert, ecartRelatif: ecart });
 
   // ── L02 : découpage analytique PostGIS de la zone par les communes, résultat immuable et relu ──
-  let decoupage, definitionL02;
+  let decoupage, definitionL02, compoL02;
   await lot("L02 découpage", async () => {
     const communes = couches.get("hcp-rgph2024-population-communes");
     const compo = { ...COMPOSITION_INITIALE, couches: [{ coucheId: communes.coucheId, versionId: communes.versionId, visible: true, opacite: 1, filtre: null, style: { mode: "categories" } }] };
@@ -202,6 +207,7 @@ try {
     assert.equal(empreinte(await ok("POST", "decoupages", d)), empreinte(premier), "même entrée, même résultat");
     decoupage = premier.reference;
     definitionL02 = { definition: { ...d, resultats: [premier.reference] }, carte: compo };
+    compoL02 = compo;
     return { reference: premier.reference, codes, aireZoneM2: premier.resultat.aireZoneM2, aireCouverteM2: premier.resultat.aireCouverteM2 };
   });
 
@@ -423,8 +429,264 @@ try {
     return { chapitres: 2, note: "définition P.118 sans timeline (absente) ; timeline de démonstration déclarée par la recette, aucune donnée" };
   });
 
-  // ── Lots non livrés : emplacements « à compléter », aucune assertion ──
-  for (const [l, verification] of Object.entries(jeu.aCompleter)) consigner(l, "a-completer", { note: verification });
+  // ── GDE-L13b : L06 à L09, L10b et L11 écrits pour P.118 (révision analytique L02, calques vectoriels). Ce que la recette ne peut
+  //    pas prouver sur ce jeu est nommé dans `nonEvalue` : le lot est alors « partiel », jamais compté vérifié. ──
+  const axo = await modele("axonometrie-diagramme.ts");
+  const { decalagesEclates } = await modele("presentation-diagramme.ts");
+  const { entreesCanoniquesDiagramme } = await modele("contrats-diagramme.ts");
+  const { lireConteneurGlb } = await vite.ssrLoadModule(join(RACINE, "packages/sandbox-planche-model/src/formats-3d.ts"));
+  const traces = ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 }));
+  const vectoriels = jeu.calques.filter((c) => c.style.mode !== "raster").map((c) => id(c.fiche));
+  // Révision analytique adossée au découpage L02 (gabarit Superposition, calques vectoriels du jeu) : sans `definition`
+  // relue, le serveur ne sert ni lecture 3D ni GLB. Préparée une fois, à la demande du premier lot qui la vise.
+  const carteAnalytique = { ...COMPOSITION_INITIALE, couches: composition(false).couches.filter((k) => vectoriels.includes(k.coucheId)) };
+  const NOM_ANALYTIQUE = "P.118 · L13b";
+  let analytique;
+  const revisionAnalytique = () => (analytique ??= (async () => {
+    assert.ok(decoupage, "découpage L02 requis");
+    const carte = await ok("POST", "cartes", { nom: "GDE P.118 · L13b", composition: carteAnalytique });
+    const fiche = (coucheId) => [...couches.values()].find((k) => k.coucheId === coucheId);
+    const d = {
+      format: "geospatial-diagram/1", id: "p118-l13b", revision: 1, gabarit: { id: "superposition", version: "1" },
+      demande: { format: "geospatial-diagram-reference/1", zone: { zoneId: zone.id, revision: zone.revision, crsSource: "OGC:CRS84" },
+        composition: { carteId: carte.id, revision: carte.revision }, methode: { id: "gde-intersection-laea", version: "2" } },
+      sources: carteAnalytique.couches.map((k) => ({ coucheId: k.coucheId, versionId: k.versionId, empreinte: fiche(k.coucheId).empreinte, analytique: true,
+        spatial: { crsSource: "OGC:CRS84", unite: "deg", vertical: { etat: "sans objet" },
+          repereLocal: { id: "laea-zone", origine: [0, 0, 0], axes: ["E", "N", "Z"], unite: "m", transformation: { id: "laea-wgs84-zone", version: "1" } } } })),
+      decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
+      presentation: { carte: carteAnalytique, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
+    };
+    const calcul = await ok("POST", "decoupages", d);
+    for (const k of carteAnalytique.couches) {
+      // Le serveur exige des objets de chaque calque dans le résultat ; message fixe, aucune géométrie dans le rapport.
+      assert.ok(calcul.resultat.objets.some((o) => o.coucheId === k.coucheId), "calque vectoriel sans objet dans le découpage de la zone");
+    }
+    const r = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: NOM_ANALYTIQUE, mode: "rectangle",
+      carte: carteAnalytique, traces, feuille: { gabarit: "superposition", version: "1", orientation: "paysage", legende: "droite", terrain: null },
+      definition: { ...d, resultats: [calcul.reference] } });
+    const relue = lireDefinitionDiagramme(r.definition);
+    assert.ok(relue && relue.resultats.length === 1 && relue.sources.every((s) => s.analytique), "révision analytique enregistrée");
+    return r;
+  })());
+  /** Lecture 3D d'une révision, préparée comme le client (lireAxonometrieDiagramme puis preparerAxonometrie). */
+  const vue3D = async (rev) => {
+    const lu = await ok("GET", `diagrammes/${rev.id}/${rev.revision}/axonometrie`);
+    assert.equal(lu.etat, "disponible", `axonométrie indisponible : ${JSON.stringify(lu.refus ?? "").slice(0, 300)}`);
+    const def = lireDefinitionDiagramme(lu.definition);
+    assert.ok(def && def.id === rev.id && def.revision === rev.revision, "définition de la révision relue");
+    const entree = entreesCanoniquesDiagramme(def);
+    const vue = axo.preparerAxonometrie(def, { ...lu.contexte, empreinteEntrees: (v) => v === entree ? lu.empreinteEntrees : "" }, lu.geometries);
+    assert.equal(vue.etat, "disponible", `vue 3D refusée : ${vue.motif}`);
+    return vue;
+  };
+  const objetsDe = (vue) => vue.calques.flatMap((c) => c.objets.map((o) => o.objetId));
+  let objets3D = [];
+
+  // L06 : identité de picking stable (API, deux lectures) ; aller-retour 2D / 3D et repli à la perte de WebGL2 (interface,
+  //       sur la révision analytique rouverte : l'interface n'applique pas elle-même le découpage L02).
+  await lot("L06 axonométrie", async () => {
+    const rev = await revisionAnalytique();
+    const [a, b] = [await vue3D(rev), await vue3D(rev)];
+    objets3D = objetsDe(a);
+    assert.ok(objets3D.length > 0, "des objets P.118 en 3D");
+    assert.deepEqual(objetsDe(b), objets3D, "même identité de picking à la relecture");
+    assert.equal(new Set(objets3D).size, objets3D.length, "identités uniques");
+    for (const c of a.calques) assert.ok(vectoriels.includes(c.coucheId), "calque 3D hors du jeu");
+    // Interface réelle : la révision analytique est rouverte, puis Axonométrie.
+    const d = await ouvrirDiagramme();
+    await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: NOM_ANALYTIQUE }).first().click();
+    await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    const calculs = [];
+    const relever = (r) => { if (r.method() !== "GET" && /\/geodata\/api\/(decoupages|catalogue-thematique|diagrammes\/[^/]+\/\d+\/exports)/.test(r.url())) calculs.push(r.url()); };
+    page.on("request", relever);
+    let selectionStable = false, choisi;
+    try {
+      const plan = d.locator("svg[role=img]").first();
+      await plan.waitFor();
+      const svg = await plan.innerHTML();
+      const modes = d.locator("[data-gd-modes-apercu]");
+      await modes.getByRole("button", { name: "Axonométrie", exact: true }).click();
+      const canvas = d.locator("canvas.gd-diagramme-canevas");
+      await canvas.waitFor();
+      // L10b (interface) : aucune timeline n'est inventée pour P.118.
+      assert.equal(await d.locator("[data-gd-recit]").count(), 0, "aucun lecteur de récit sans timeline");
+      const auCentre = d.getByRole("button", { name: "Sélectionner au centre" });
+      await auCentre.focus();
+      await page.keyboard.press("Enter");
+      const selection = d.locator("[data-gd-objet-selectionne]");
+      await selection.waitFor();
+      choisi = (await selection.locator("[translate=no]").innerText()).trim();
+      const candidats = a.calques.flatMap((c) => c.objets.filter((o) => o.sourceObjetId === choisi).map((o) => o.objetId));
+      assert.equal(candidats.length, 1, "objet sélectionné = un seul objet de la lecture 3D (couche, version, objet)");
+      await modes.getByRole("button", { name: "Plan", exact: true }).click();
+      await canvas.waitFor({ state: "detached" });
+      assert.equal(await plan.innerHTML(), svg, "plan identique après l'aller-retour");
+      selectionStable = (await selection.filter({ hasText: choisi }).count()) === 1;
+      assert.ok(selectionStable, "sélection conservée après l'aller-retour Plan");
+      await modes.getByRole("button", { name: "Axonométrie", exact: true }).click();
+      await canvas.waitFor();
+      await canvas.evaluate((el) => {
+        const extension = el.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+        if (!extension) throw new Error("WEBGL_lose_context indisponible sur le banc");
+        extension.loseContext();
+      });
+      await d.getByRole("status").filter({ hasText: /contexte WebGL2/ }).waitFor();
+      assert.equal(await plan.innerHTML(), svg, "repli : le plan reste celui d'avant");
+    } finally {
+      page.off("request", relever);
+    }
+    assert.deepEqual(calculs, [], "aucun calcul ni export pendant l'aperçu 3D");
+    await capturer(page, join(OUT, "gde-p118-fr1280-axonometrie.png"));
+    return { objets: objets3D.length, calques: a.calques.length, selectionStable, repli: "perte du contexte WebGL2",
+      nonEvalue: [
+        "brouillon analytique créé depuis l'interface : l'interface n'applique pas le découpage L02, la révision analytique est créée par l'API puis rouverte",
+        "navigateur sans WebGL2 dès l'ouverture (recette geodata-gde-sans-webgl, témoin synthétique)",
+      ] };
+  });
+
+  // L07 : éclaté 0 → espacement → 0, par le modèle pur et par l'export GLB du serveur (géométrie inchangée).
+  await lot("L07 éclaté", async () => {
+    const rev = await revisionAnalytique();
+    const rangs = carteAnalytique.couches.map((_, i) => i);
+    const ESPACEMENT = 100;
+    assert.deepEqual(decalagesEclates(rangs, 0), rangs.map(() => 0));
+    assert.deepEqual(decalagesEclates(rangs, ESPACEMENT), rangs.map((r) => r * ESPACEMENT));
+    assert.equal(decalagesEclates(rangs, -1), null, "espacement négatif refusé");
+    const glb = async (espacementM) => {
+      const r = await ok("POST", `diagrammes/${rev.id}/${rev.revision}/exports`, { format: "glb", espacementM });
+      assert.equal(r.etat, "autorise", JSON.stringify(r.refus ?? ""));
+      return Buffer.from((await ok("GET", r.fichier.replace("/geodata/api/", ""))).octets);
+    };
+    const [zero, ecarte, retour] = [await glb(0), await glb(ESPACEMENT), await glb(0)];
+    assert.equal(sha(retour), sha(zero), "0 → espacement → 0 : même fichier");
+    const [lz, le] = [lireConteneurGlb(zero), lireConteneurGlb(ecarte)];
+    assert.equal(sha(Buffer.from(le.bin)), sha(Buffer.from(lz.bin)), "géométrie et mesures identiques (tampon binaire)");
+    const calques = (lu) => lu.json.nodes.filter((n) => n.extras?.coucheId && !n.extras?.objetId);
+    // Seul le décalage vertical des calques est comparé, sans écrire de valeur de position dans le rapport.
+    assert.ok(calques(lz).every((n) => (n.translation?.[2] ?? 0) === 0), "espacement 0 : aucun décalage vertical");
+    assert.ok(calques(le).every((n) => n.translation?.[2] === n.extras.rang * ESPACEMENT), "décalage vertical = rang × espacement");
+    assert.equal(le.json.nodes[0].extras.espacementM, ESPACEMENT, "espacement relu dans le GLB");
+    return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)),
+      nonEvalue: ["espacement « maximal » : aucune borne haute n'est déclarée par le contrat, valeur de recette 100 m",
+        "réglage d'éclatement de l'interface : non manipulé, seuls le modèle pur et l'export du serveur sont comparés",
+        "translations horizontales des nœuds GLB : non comparées (seul l'axe vertical l'est)"] };
+  });
+
+  // L08 : repère illustratif conservé à la réouverture ; une valeur mesurée sans indicateur déclaré est refusée.
+  await lot("L08 annotations", async () => {
+    const communes = couches.get("hcp-rgph2024-population-communes");
+    // Relecture de L13b-r1 : la preuve illustrative et l'ancre viennent du serveur (POST diagrammes/reperes, comme
+    // AnnotationsPlan), jamais d'une source écrite par la recette.
+    const catalogue = await ok("POST", "diagrammes/reperes", { zoneId: zone.id, revisionZone: zone.revision, carte: carteDe(false) });
+    const option = catalogue.options.find((o) => o.coucheId === communes.coucheId && o.preuve.statut === "illustratif");
+    assert.ok(option, "repère illustratif proposé par le serveur pour la couche des communes");
+    assert.equal(option.versionId, communes.versionId, "version du repère = version du jeu");
+    const centre = catalogue.ancre;
+    const repere = (preuve) => ({ format: "repere/1", crs: "OGC:CRS84", versionId: option.versionId, couleur: "#1a6b70",
+      trait: "continu", epaisseur: 2, taille: 16, angle: 0, preuve });
+    const illustratif = { id: "p118-repere", coucheId: communes.coucheId, texte: "Parcelle P.118", position: centre,
+      repere: repere(option.preuve) };
+    const r = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 · repères", mode: "rectangle",
+      carte: carteDe(false), traces, annotations: [illustratif] });
+    const relu = await ok("GET", `diagrammes/${r.id}/${r.revision}`);
+    assert.deepEqual(relu.annotations, [illustratif], "repère relu tel qu'enregistré");
+    const invente = { ...illustratif, id: "p118-invente", texte: "Population", repere: repere({ statut: "mesure", indicateurId: "non-declare",
+      code: jeu.attendus.communeIntersectee.code, methode: "Recette", versionMethode: "v1", titre: "Population", unite: "hab", valeur: 1, source: "Recette", position: centre }) };
+    const refus = await appel("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 · valeur inventée", mode: "rectangle",
+      carte: carteDe(false), traces, annotations: [invente] });
+    assert.equal(refus.statut, 404, "valeur mesurée sans indicateur déclaré : refusée (404)");
+    return { relu: 1, refusValeurInventee: refus.statut, sourceDuServeur: option.preuve.source,
+      nonEvalue: ["statuts estimé, mesuré, calculé sur P.118 : aucune version du jeu ne déclare d'indicateur de repère"] };
+  });
+
+  // L09 : catalogue thématique sur la sélection P.118 (archive L09.0 de référence, empreinte contrôlée par la chaîne).
+  await lot("L09 catalogue", async () => {
+    assert.ok(compoL02, "composition du découpage L02 requise");
+    execFileSync("node", ["--import", "tsx", "apps/api/src/db/geodata-gde-catalogue.ts"], { cwd: RACINE, env: process.env, encoding: "utf8" });
+    const lu = await ok("POST", "catalogue-thematique", { definition: null, selection: { zoneId: zone.id, revision: zone.revision, carte: compoL02 } });
+    assert.equal(lu.familles.length, 36);
+    const versions = new Map([...couches.values()].map((k) => [k.coucheId, k]));
+    const disponibles = lu.familles.filter((f) => f.disponible);
+    // Sans famille disponible, rien n'est prouvé sur P.118 : le lot est nommé non évalué, jamais vérifié.
+    if (!disponibles.length) return { familles: lu.familles.length, disponibles: [], empreinteArchive: lu.empreinte,
+      nonEvalue: ["catalogue thématique sur P.118 : aucune famille disponible sur la sélection L02"] };
+    for (const f of lu.familles) {
+      if (f.etat !== "producteur-raccorde") {
+        assert.equal(f.disponible, false, `${f.famille} : sans producteur raccordé, indisponible`);
+        assert.equal(f.motif, f.condition);
+      }
+    }
+    for (const f of disponibles) {
+      assert.ok(f.preuve.sources.length > 0, `${f.famille} : au moins une source`);
+      for (const s of f.preuve.sources) {
+        const k = versions.get(s.coucheId);
+        assert.ok(k && k.versionId === s.versionId && k.empreinte === s.empreinte && k.preuve.qualification === "qualifiee",
+          `${f.famille} : source qualifiée du jeu P.118`);
+        assert.ok(s.attribution.trim() && s.licence.trim(), `${f.famille} : attribution et licence`);
+      }
+    }
+    return { familles: lu.familles.length, disponibles: disponibles.map((f) => f.famille), empreinteArchive: lu.empreinte,
+      note: `${disponibles.length} famille(s) activée(s) sur preuve, ${lu.familles.length - disponibles.length} indisponible(s), non comptée(s)`,
+      nonEvalue: ["règle « indisponible sans producteur raccordé » et nombre de familles : relus de l'archive L09.0, vrais par construction, sans valeur de preuve"] };
+  });
+
+  // L10b : pas de lecture déterministe, mouvement réduit, chapitres au clavier (modèle pur, timeline de la recette sur les
+  //        calques réels) ; dans l'interface, aucun lecteur sans timeline et aucun calcul pendant l'aperçu (L06).
+  if (!timelinePresente) consigner("L10b timeline (lecteur)", "non-integre", { note: "timeline-diagramme.ts absent de cette base" });
+  else await lot("L10b timeline (lecteur)", async () => {
+    assert.ok(definition, "définition P.118 requise (L01)");
+    const t = await modele("timeline-diagramme.ts");
+    const [prov, comm] = [id("hcp-rgph2024-population-provinces"), id("hcp-rgph2024-population-communes")];
+    const tl = t.lireTimeline(lireDefinitionDiagramme({ ...structuredClone(definition), presentation: { ...structuredClone(definition.presentation),
+      timeline: [{ id: "province", instantMs: 0, couches: [prov] }, { id: "commune", instantMs: 1000, couches: [prov, comm] }] } }));
+    const options = { dureeMs: 1000, mouvementReduit: false };
+    const pas = (n) => { let p = 0; for (let i = 0; i < n; i++) p = t.avancerTimeline(p, 1, 100, options); return p; };
+    assert.equal(pas(5), 0.5, "cinq pas de 100 ms : moitié");
+    assert.equal(pas(5), pas(5), "même lecture, même état");
+    assert.equal(pas(20), 1, "jamais au-delà de la cible");
+    assert.equal(t.avancerTimeline(0, 1, 100, { ...options, mouvementReduit: true }), 1, "mouvement réduit : saut direct");
+    assert.equal(t.avancerTimeline(0.3, 1, 0, options), 0.3, "pas nul : aucun mouvement");
+    assert.equal(t.progressionDuChapitre(tl, "commune"), 0.5, "accès direct au second chapitre");
+    assert.equal(t.chapitreVoisin(tl, 0, "suivant"), 0.5, "chapitre suivant au clavier");
+    assert.equal(t.chapitreVoisin(tl, 0.5, "suivant"), null, "rien après le dernier chapitre");
+    assert.equal(t.chapitreVoisin(tl, 0.5, "precedent"), 0, "chapitre précédent au clavier");
+    assert.equal(t.chapitreVoisin(tl, 0, "precedent"), null, "rien avant le premier");
+    return { note: "modèle pur : pas, mouvement réduit et accès aux chapitres ; P.118 sans timeline : aucun lecteur affiché (L06)",
+      nonEvalue: ["caméra, clavier et toucher dans le lecteur sur une timeline P.118 enregistrée : aucune révision P.118 n'en porte",
+        "animation jouée : aucune ; éclatement pendant l'animation et absence de requête de calcul pendant l'animation non observés",
+        "chapitres au clavier dans l'interface : seule la fonction pure chapitreVoisin est contrôlée"] };
+  });
+
+  // L11 : export GLB relu (identifiants et calques égaux à la lecture 3D) ; raster visible refusé avec son motif.
+  await lot("L11 GLB (aller-retour 3D)", async () => {
+    const rev = await revisionAnalytique();
+    const r = await ok("POST", `diagrammes/${rev.id}/${rev.revision}/exports`, { format: "glb", espacementM: 0 });
+    assert.equal(r.etat, "autorise", JSON.stringify(r.refus ?? ""));
+    const lu = lireConteneurGlb(Buffer.from((await ok("GET", r.fichier.replace("/geodata/api/", ""))).octets));
+    assert.equal(lu.json.asset?.version, "2.0");
+    // Deux champs seulement, message fixe : un écart ne recopie jamais `extras` (repère local) dans le rapport.
+    const racine = lu.json.nodes[0]?.extras ?? {};
+    assert.ok(racine.diagrammeId === rev.id && racine.revision === rev.revision, "nœud racine : diagramme et révision attendus");
+    const calques = lu.json.nodes.filter((n) => n.extras?.coucheId && !n.extras?.objetId);
+    for (const n of calques) {
+      const k = [...couches.values()].find((c) => c.coucheId === n.extras.coucheId);
+      assert.ok(k && n.extras.versionId === k.versionId && n.extras.empreinte === k.empreinte, `calque GLB ${n.name} : version et empreinte`);
+    }
+    assert.deepEqual(calques.map((n) => n.extras.coucheId).sort(), [...new Set(vectoriels)].sort(), "un nœud par calque vectoriel");
+    const ids = lu.json.nodes.filter((n) => n.extras?.objetId).map((n) => n.extras.objetId);
+    const attendus = objets3D.length ? objets3D : objetsDe(await vue3D(rev));
+    assert.ok(ids.length > 0, "des objets dans le GLB");
+    assert.deepEqual([...ids].sort(), [...attendus].sort(), "aller-retour : mêmes identifiants qu'en 3D");
+    const avecRaster = await ok("POST", "diagrammes", { zoneId: zone.id, revisionZone: zone.revision, nom: "P.118 · GLB raster", mode: "rectangle", carte: carteDe(true), traces });
+    const refus = await ok("POST", `diagrammes/${avecRaster.id}/${avecRaster.revision}/exports`, { format: "glb", espacementM: 0 });
+    assert.equal(refus.etat, "refuse");
+    assert.deepEqual(refus.refus.map((x) => x.coucheId), [id("copernicus-dem-mar-altitude")], "seul le raster bloque, avec son motif");
+    return { objets: ids.length, calques: calques.length, octets: lu.bin?.length ?? 0, refusRaster: refus.refus[0].motif,
+      nonEvalue: ["refus sur droit d'export négatif : aucune fiche réelle du jeu P.118 ne le porte",
+        "réglage d'éclatement de l'interface avant export : non manipulé ; translations des nœuds non comparées"] };
+  });
 
   // ── EN 390 : diagramme P.118 et refus d'export en anglais, sans débordement ──
   await lot("EN 390", async () => {
@@ -461,5 +723,5 @@ try {
 }
 const verifies = rapport.lots.filter((l) => l.etat === "verifie").length;
 const echecs = rapport.lots.filter((l) => l.etat === "echec");
-console.log(`GDE P.118 : ${verifies} vérifiés, ${rapport.lots.filter((l) => l.etat === "non-integre").length} non intégrés, ${rapport.lots.filter((l) => l.etat === "a-completer").length} à compléter, ${echecs.length} échec(s).`);
+console.log(`GDE P.118 : ${verifies} vérifiés, ${rapport.lots.filter((l) => l.etat === "partiel").length} partiels, ${rapport.lots.filter((l) => l.etat === "non-integre").length} non intégrés, ${echecs.length} échec(s).`);
 if (echecs.length) process.exit(1);

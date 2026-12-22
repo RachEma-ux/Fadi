@@ -971,9 +971,10 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/recette-su7 node apps/web/e2e/recette-p118.mjs 2>&1 | tee -a e2e.log
-      # GDE-L13a (jalon J6) : recette transversale du diagramme sur P.118 (L01 à L05, L10a ; emplacements « à compléter »
-      # pour les lots non livrés). Fiches qualifiées importées en base jetable : hors préproduction (E2E_HORS).
-      - name: Recette GDE-L13a — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)
+      # GDE-L13a et L13b (jalon J6) : recette transversale du diagramme sur P.118, lots L01 à L11 ; ce qui ne peut être
+      # prouvé sur ce jeu est nommé « non évalué » (lot partiel). Fiches qualifiées importées en base jetable : hors
+      # préproduction (E2E_HORS). L09 archive la référence du catalogue (geodata-gde-catalogue.ts, sans effet si présente).
+      - name: Recette GDE-L13 — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
