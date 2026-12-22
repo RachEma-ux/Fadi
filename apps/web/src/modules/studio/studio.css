@@ -71,8 +71,8 @@
 .studio-site .studio-site-choix{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0}
 .studio-site-libelle{font-size:13px;color:#4f666d;white-space:nowrap}
 .studio-site-choix select{width:290px;min-height:44px}
-.studio-site-retirer{margin-left:auto;color:#9b2c1f}
-.studio-site-erreur{color:#9b2c1f}
+.studio-site-retirer{margin-left:auto;color:#9a3412}
+.studio-site-erreur{color:#9a3412}
 .studio-site-conflit{color:#8a5a00}
 @media (max-width:640px){
   .studio-site-ligne{grid-template-columns:1fr}
