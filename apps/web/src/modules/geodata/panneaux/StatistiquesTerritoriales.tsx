@@ -33,7 +33,7 @@ export function BlocStatistiques({ etat }: { etat: EtatStatistiques }) {
   const resume = etat.etat === "lue" ? resumeStatistiques(etat.s) : etat.etat === "erreur" ? "Lecture impossible" : "Lecture en cours…";
   return (
     <details className="gd-theme gd-statistiques" data-gd-statistiques={etat.etat}>
-      <summary><span>Statistiques du recensement</span><span className="gd-discret gd-statistiques-resume">{resume}</span></summary>
+      <summary><span>Statistiques du recensement</span>{" "}<span className="gd-discret gd-statistiques-resume">{resume}</span></summary>
       {etat.etat === "lecture" && <p className="gd-discret" role="status">Lecture en cours…</p>}
       {etat.etat === "erreur" && <p className="gd-alerte" role="status">{etat.message}</p>}
       {etat.etat === "lue" && <Detail s={etat.s} />}
