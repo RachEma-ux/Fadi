@@ -10,7 +10,8 @@
  *   GET    /auth/me/sessions               sessions ouvertes ; DELETE /auth/me/sessions/:id ; DELETE /auth/me/sessions (les autres)
  *   POST   /auth/me/mfa/setup|enable|disable|recovery-codes   double authentification TOTP (D-6)
  *   GET    /auth/me/history                « Mon historique » (journal d'activité filtré, phase 3 bis), curseur `before`
- *   GET    /auth/me/export                 export JSON des données personnelles (D-5)
+ *   GET    /auth/me/export                 résumé JSON des données personnelles (D-5)
+ *   GET    /auth/me/export/complet         archive ZIP de toutes les données du compte (D-5, lib/donnees-compte)
  *   DELETE /auth/me                        { password, confirm } → suppression programmée à 30 jours (D-5)
  *   POST   /auth/verify-email/request|confirm
  *   POST   /auth/forgot-password           réponse identique que le compte existe ou non
@@ -22,6 +23,8 @@
  * « identifiants invalides » (compte inconnu, mauvais mot de passe, compte verrouillé), avec une vérification factice
  * pour un temps de réponse constant ; seul le titulaire du bon mot de passe apprend qu'un compte est suspendu.
  */
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { representedOrganizationOfMandate } from "../lib/mandate-invitations-db.js";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -45,6 +48,7 @@ import {
   activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterAccountActive, inviterStillAuthorized, projectParticipationRefusal,
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
+import { avecExportCompte } from "../lib/donnees-compte/export.js";
 import { organizationNameOf } from "../lib/organizations.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
@@ -830,6 +834,32 @@ authRouter.get("/me/export", async (req, res) => {
     sessions: sessionRows,
     auditLog: auditRows,
   });
+});
+
+/** Toutes les données du compte, ses fichiers et la sauvegarde de ses projets, en une archive ZIP. */
+authRouter.get("/me/export/complet", async (req, res) => {
+  if (!requireUser(req, res)) return;
+  const uid = req.user.id;
+  const date = new Date();
+  try {
+    const fait = await avecExportCompte(uid, date, () => res.destroyed, async (chemin, taille) => {
+      await audit(db, { actorId: uid, action: "account.export", target: { type: "user", id: uid }, metadata: { format: "complet" }, ip: clientIp(req) });
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Length", String(taille));
+      res.setHeader("Content-Disposition", `attachment; filename="fadi-mes-donnees-${date.toISOString().slice(0, 10)}.zip"`);
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      await pipeline(createReadStream(chemin), res);
+    });
+    if (!fait) {
+      res.setHeader("Retry-After", "60");
+      res.status(429).json({ error: "export_busy", message: "Un export est déjà en préparation. Réessayez dans quelques minutes." });
+    }
+  } catch (e) {
+    // Le navigateur a fermé la connexion pendant la préparation ou l'envoi : il n'y a plus personne à qui répondre.
+    if (res.destroyed) return;
+    throw e;
+  }
 });
 
 /** Projets possédés et partagés (au moins un membre) : à transférer avant toute suppression (D-5). */

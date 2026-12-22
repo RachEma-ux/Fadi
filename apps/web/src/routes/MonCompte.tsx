@@ -193,8 +193,8 @@ function EmailAndExport() {
         {!user?.emailVerified && <button type="button" className="button-secondary" disabled={!online || verify.isPending} onClick={() => verify.mutate()}>Recevoir un lien de confirmation</button>}
       </p>
       <p>
-        <a className="button-secondary" href={accountApi.exportUrl} download data-account-export>Exporter mes données (JSON)</a>{" "}
-        <small>Profil, projets, appartenances, commentaires rédigés, sessions et journal d’audit vous concernant.</small>
+        <a className="button-secondary" href={accountApi.exportUrl} download data-account-export>Exporter toutes mes données (ZIP)</a>
+        <br /><small>Projets, planches, sites, cartes, études, fichiers, messages et journal. La préparation peut durer quelques minutes.</small>
       </p>
       {msg && <Status ok={msg.ok}>{msg.text}</Status>}
     </div>
