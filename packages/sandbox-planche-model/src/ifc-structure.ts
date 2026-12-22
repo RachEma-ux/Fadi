@@ -626,6 +626,11 @@ export interface OptionsExportIfcStructure {
   readonly maintenant: Date;
   /** Niveau de référence (altitude du ±0,00) ; `null` = non déclaré (géoréférencement impossible). */
   readonly reference: number | null;
+  /**
+   * (IFC-GEO) Point de base tiré du site du projet (`georef-site.ts`), utilisé seulement si la Planche n'en déclare pas ;
+   * `site` est le nom du site, écrit dans la description du système projeté ; `echelle`, le facteur de la projection.
+   */
+  readonly pointDeBaseSite?: { readonly point: PointDeBase; readonly echelle: number; readonly site: string };
   /** Preuves déjà qualifiées par l'appelant pour la version exportée. */
   readonly qualificationPoteaux?: OptionsQualificationPoteaux;
 }
@@ -1054,16 +1059,20 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const projet = e(`IFCPROJECT('${guidIfc("projet")}',${hist},${chaineIfc(o.nom)},$,$,$,$,(#${contexte}),#${unites})`);
 
   // Géoréférencement.
-  const pb = m.annotations?.reglages?.pointDeBase;
+  // IFC-GEO : le point de base déclaré dans la Planche d'abord ; à défaut, celui tiré du site du projet.
+  const pbPlanche = m.annotations?.reglages?.pointDeBase;
+  const pb = pbPlanche ?? o.pointDeBaseSite?.point;
+  const depuisSite = !pbPlanche && pb !== undefined ? o.pointDeBaseSite!.site : null;
   let georef: GeoreferencementIfc | null = null;
   if (o.georef && pb && o.reference !== null) {
     const { est } = axesQuadrillage(pb);
     // Axe x du dessin dans (E, N) : (est.x, nord.x) = (cos r, sin r).
-    georef = { systeme: pb.systeme, e: pb.e, n: pb.n, h: o.reference, xAbscisse: est.x, xOrdonnee: -est.y, echelle: 1 };
+    georef = { systeme: pb.systeme, e: pb.e, n: pb.n, h: o.reference, xAbscisse: est.x, xOrdonnee: -est.y, echelle: pbPlanche ? 1 : o.pointDeBaseSite!.echelle };
   }
   if (georef && !ifc2x3) {
-    const crs = e(`IFCPROJECTEDCRS(${chaineIfc(georef.systeme)},$,$,${pb?.systemeVertical ? chaineIfc(pb.systemeVertical) : "$"},$,$,#${longueur})`);
-    e(`IFCMAPCONVERSION(#${contexte},#${crs},${reel(georef.e)},${reel(georef.n)},${reel(georef.h)},${reel(georef.xAbscisse, 12)},${reel(georef.xOrdonnee, 12)},${reel(georef.echelle)})`);
+    const description = depuisSite === null ? "$" : chaineIfc(`Tiré du site du projet « ${depuisSite} » : origine du dessin à l'emplacement, projetée par Fadi`);
+    const crs = e(`IFCPROJECTEDCRS(${chaineIfc(georef.systeme)},${description},$,${pb?.systemeVertical ? chaineIfc(pb.systemeVertical) : "$"},$,$,#${longueur})`);
+    e(`IFCMAPCONVERSION(#${contexte},#${crs},${reel(georef.e)},${reel(georef.n)},${reel(georef.h)},${reel(georef.xAbscisse, 12)},${reel(georef.xOrdonnee, 12)},${reel(georef.echelle, 12)})`);
   }
 
   const placementSite = e(`IFCLOCALPLACEMENT($,#${axes})`);
@@ -1075,9 +1084,9 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   if (georef && ifc2x3) {
     // IFC2X3 : géoréférencement par les jeux de propriétés du guide buildingSMART (ePset), posés sur le site.
     const val = (nom: string, type: string, v: string) => e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(nom)},$,${type}(${v}),$)`);
-    const mc = [val("Eastings", "IFCLENGTHMEASURE", reel(georef.e)), val("Northings", "IFCLENGTHMEASURE", reel(georef.n)), val("OrthogonalHeight", "IFCLENGTHMEASURE", reel(georef.h)), val("XAxisAbscissa", "IFCREAL", reel(georef.xAbscisse, 12)), val("XAxisOrdinate", "IFCREAL", reel(georef.xOrdonnee, 12)), val("Scale", "IFCREAL", reel(1))];
+    const mc = [val("Eastings", "IFCLENGTHMEASURE", reel(georef.e)), val("Northings", "IFCLENGTHMEASURE", reel(georef.n)), val("OrthogonalHeight", "IFCLENGTHMEASURE", reel(georef.h)), val("XAxisAbscissa", "IFCREAL", reel(georef.xAbscisse, 12)), val("XAxisOrdinate", "IFCREAL", reel(georef.xOrdonnee, 12)), val("Scale", "IFCREAL", reel(georef.echelle, 12))];
     const jmc = e(`IFCPROPERTYSET('${guidIfc("pset-mapconversion")}',${hist},'ePset_MapConversion',$,(${mc.map((x) => `#${x}`).join(",")}))`);
-    const crs = [val("Name", "IFCLABEL", chaineIfc(georef.systeme))];
+    const crs = [val("Name", "IFCLABEL", chaineIfc(georef.systeme)), ...(depuisSite === null ? [] : [val("Description", "IFCTEXT", chaineIfc(`Tiré du site du projet « ${depuisSite} » : origine du dessin à l'emplacement, projetée par Fadi`))])];
     const jcrs = e(`IFCPROPERTYSET('${guidIfc("pset-projectedcrs")}',${hist},'ePset_ProjectedCRS',$,(${crs.map((x) => `#${x}`).join(",")}))`);
     e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-mapconversion")}',${hist},$,$,(#${site}),#${jmc})`);
     e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-projectedcrs")}',${hist},$,$,(#${site}),#${jcrs})`);
@@ -1502,13 +1511,13 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   if ((x.limitesEspaces ?? 0) !== (l.limitesEspaces ?? 0)) ecarts.push({ cle: "limites", attendu: String(x.limitesEspaces ?? 0), lu: String(l.limitesEspaces ?? 0) });
   const g = x.georef;
   const ok = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
-  if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && ok(l.georef.h, g.h) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee)) : l.georef !== null) {
-    ecarts.push({ cle: "georef", attendu: g ? `${g.systeme} ${g.e} ${g.n} ${g.h}` : "-", lu: l.georef ? `${l.georef.systeme} ${l.georef.e} ${l.georef.n} ${l.georef.h}` : "-" });
+  if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && ok(l.georef.h, g.h) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee) && Math.abs(l.georef.echelle - g.echelle) < 1e-9) : l.georef !== null) {
+    ecarts.push({ cle: "georef", attendu: g ? `${g.systeme} ${g.e} ${g.n} ${g.h} × ${g.echelle}` : "-", lu: l.georef ? `${l.georef.systeme} ${l.georef.e} ${l.georef.n} ${l.georef.h} × ${l.georef.echelle}` : "-" });
   }
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes, classifications: l.classifications };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
+export type CleControleIfc = "georef-declare" | "georef-site" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -1519,15 +1528,16 @@ export interface ConstatIfc {
 }
 
 /** Contrôle avant émission : constats sur le modèle et les options ; seul un modèle vide bloque l'export. */
-export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: SchemaIfc; readonly georef: boolean; readonly reference: number | null }): ConstatIfc[] {
+export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: SchemaIfc; readonly georef: boolean; readonly reference: number | null; readonly pointDeBaseSite?: OptionsExportIfcStructure["pointDeBaseSite"] }): ConstatIfc[] {
   const r: ConstatIfc[] = [];
   const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
   if (maillages.length === 0) return [{ cle: "vide", niveau: "bloquant" }];
-  const pb = m.annotations?.reglages?.pointDeBase;
+  const pbPlanche = m.annotations?.reglages?.pointDeBase;
+  const pb = pbPlanche ?? o.pointDeBaseSite?.point;
   if (o.georef) {
     if (!pb) r.push({ cle: "georef-absent", niveau: "attention" });
     else if (o.reference === null) r.push({ cle: "reference-absente", niveau: "attention" });
-    else r.push({ cle: "georef-declare", niveau: "ok" });
+    else r.push(pbPlanche ? { cle: "georef-declare", niveau: "ok" } : { cle: "georef-site", niveau: "ok", noms: o.pointDeBaseSite!.site });
     if (pb && o.reference !== null && o.schema === "IFC2X3") r.push({ cle: "georef-2x3", niveau: "attention" });
   }
   const niveaux = Object.values(m.annotations?.niveaux ?? {});
