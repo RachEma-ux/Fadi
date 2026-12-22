@@ -10049,6 +10049,29 @@
   height: 100%;
   background: #fffaf0;
 }
+/* P.118 bis : ciel de jour clair, les textes et boutons blancs gardent leur lisibilité (ombre portée, fond voilé). */
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-marque,
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-haut,
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-defiler,
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-nav {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-haut button,
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-nav button,
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-pastille {
+  background: rgba(0, 0, 0, 0.5);
+}
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-defiler,
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-scene p {
+  opacity: 1;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+}
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-points button {
+  opacity: 0.8;
+}
+.sandbox-planche .planche-lecteur.est-jour .planche-lecteur-points button.est-courant {
+  opacity: 1;
+}
 .sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-marque {
   left: 20px;
   top: 26px;
