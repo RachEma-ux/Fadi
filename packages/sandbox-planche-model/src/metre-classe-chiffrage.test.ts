@@ -484,10 +484,10 @@ it.each(["unique", "décalée"] as const)("F11.4-R5 : couche %s et plateau histo
       const avant = JSON.stringify(m);
       const calcul = devisDuTemoin(m, "m²");
       expect(calcul).toMatchObject({ evalues: 0, total: null, postes: [
-        { quantite: null, montant: null, motifsQuantite: ["provenance-non-prouvee"] },
+        { quantite: null, montant: null, motifsQuantite: [id === extraite ? "definition-absente" : "provenance-non-prouvee"] },
       ] });
       expect(csvChiffragePublication({ id: "preuve", portee: "metre-classe", bordereau: "1",
-        empreinteBordereau: "preuve", date: "2026-12-20", devise: "CHF", calcul })).toContain('"provenance-non-prouvee"');
+        empreinteBordereau: "preuve", date: "2026-12-20", devise: "CHF", calcul })).toContain(id === extraite ? '"definition-absente"' : '"provenance-non-prouvee"');
       expect(JSON.stringify(m)).toBe(avant);
     }
   }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import {
-  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE,
+  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE, surfaceAncienneRegle,
   type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage,
 } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
@@ -12,7 +12,7 @@ type Projet = { id: string; code: string; name: string; role: string };
 type Bordereau = { revision: string; date: string; devise: string; sha256: string };
 type Detail = Bordereau & { prix: { code: string; libelle: string; unite: string; prixUnitaire: string; source: string }[] };
 type Ligne = Omit<LigneChiffrable, "chemins">;
-type Vue = { portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string; calcul: EstimationChiffrage };
+type Vue = { portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string; regleSurface?: number; calcul: EstimationChiffrage };
 type Publie = Vue & { id: string; partageLe: string; peutRetirer: boolean };
 type Apercu = { vue: Vue; empreinteApercu: string };
 type PlancheSource = { planche: string; version: number; incarnation: string };
@@ -50,6 +50,7 @@ function Calcul({ vue }: { readonly vue: Vue }) {
   return <>
     <p>{mot("revision", { n: vue.bordereau, date: vue.date, devise: vue.devise })}</p>
     <p className="chiffrage-avis">{couverture(r.evalues, r.nombre)}</p>
+    {surfaceAncienneRegle(vue.portee, vue.regleSurface, r.postes) && <p className="chiffrage-avis" role="note" data-chiffrage-regle-surface="">{mot("regle-surface")}</p>}
     <dl className="chiffrage-total">
       {r.lots.map(l => <div key={l.lot}><dt translate="no">{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
       <div><dt>{mot("sous-total")}</dt><dd>{montant(r.sousTotal, vue.devise)}</dd></div>
@@ -240,6 +241,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
               <label>{mot("lot")}<input value={x.lot} disabled={charge} maxLength={120} onChange={e => changer(l, { ...x, lot: e.target.value })} /></label>
               <label>{mot("libelle-partage")}<input value={x.libellePartage ?? ""} disabled={charge} maxLength={200} onChange={e => changer(l, { ...x, libellePartage: e.target.value })} /></label>
             </>}
+            {x?.unite === "m²" && l.motifsQuantite?.map(m => <p key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</p>)}
           </fieldset>;
         })}
         <label>{mot("coefficient")}<input inputMode="decimal" disabled={charge} value={valeurCoef} maxLength={25} onChange={e => { effacerApercu(); setValeurCoef(e.target.value); }} /></label>

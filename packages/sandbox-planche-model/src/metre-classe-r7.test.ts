@@ -43,7 +43,7 @@ it.each([true, false])("R7 : un plateau ne reprend pas le genre de la toiture su
   }
 });
 
-it("limite connue : panneau bois F08 neuf sans provenance de métré, surface non évaluée", () => {
+it("limite connue : panneau bois F08 neuf sans provenance de métré, surface non évaluée faute de définition", () => {
   const r = poserPanneau(modeleVide(), { origine: v3(0, 0, 0), x: v3(1, 0, 0), y: v3(0, 1, 0), z: v3(0, 0, 1) },
     { longueur: 0.8, largeur: 0.4, epaisseur: 0.019 }, { nom: "Panneau" });
   if (!r.ok) throw Error(r.erreur);
@@ -53,7 +53,7 @@ it("limite connue : panneau bois F08 neuf sans provenance de métré, surface no
     affectations: [{ chemin: [r.occurrence], categorieId: "c" }], regles: [],
   })!;
   for (const m of reprises(r.modele, classe)) expect(lignesChiffrables(m, "metre-classe")).toMatchObject([
-    { grandeurs: [{ unite: "m²", quantite: null }], motifsQuantite: ["provenance-non-prouvee"] },
+    { grandeurs: [{ unite: "m²", quantite: null }], motifsQuantite: ["definition-absente"] },
   ]);
 });
 
@@ -63,11 +63,35 @@ it("ancien groupe sans provenance : éclaté puis regroupé, sa surface revient 
   const { provenanceMetre: _retiree, ...definition } = g.modele.definitions[g.definition]!;
   const ancien: Modele = { ...g.modele, definitions: { ...g.modele.definitions, [g.definition]: definition } };
   const avant = calculerMetreClasse(ancien, { portee: "tout" });
-  expect(avant).toMatchObject({ ok: true, nonClasses: { sansProvenance: 1 } });
+  expect(avant).toMatchObject({ ok: true, nonClasses: { sansSurface: [{ motif: "provenance-non-prouvee", n: 1 }] } });
   const nu = eclater(ancien, g.occurrence).modele;
   const refait = grouper(nu, [...Object.keys(nu.racine.faces), ...Object.keys(nu.racine.aretes)], { nom: "Terrasse" });
   const apres = calculerMetreClasse(refait.modele, { portee: "tout" });
   if (!apres.ok) throw Error(apres.motif);
-  expect(apres.nonClasses.sansProvenance).toBeUndefined();
+  expect(apres.nonClasses.sansSurface).toBeUndefined();
   expect(apres.nonClasses.parUnite).toContainEqual({ unite: "m²", quantite: "6", objets: 1, evalues: 1 });
+});
+
+it("ancien groupe dans un groupe récent : refaire le groupe récent ne suffit pas, refaire celui de l'intérieur suffit", () => {
+  const face = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 3, 0)).modele;
+  const g = grouper(face, Object.keys(face.racine.faces), { nom: "Terrasse" });
+  const { provenanceMetre: _retiree, ...definition } = g.modele.definitions[g.definition]!;
+  const ancien: Modele = { ...g.modele, definitions: { ...g.modele.definitions, [g.definition]: definition } };
+  const tout = (m: Modele) => [...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes), ...Object.keys(m.racine.occurrences)];
+  const surface = (m: Modele) => {
+    const r = calculerMetreClasse(m, { portee: "tout" });
+    if (!r.ok) throw Error(r.motif);
+    return r.nonClasses.parUnite.find(v => v.unite === "m²")?.quantite ?? r.nonClasses.sansSurface?.[0]?.motif;
+  };
+  const recent = grouper(ancien, tout(ancien), { nom: "Lot" });
+  expect(surface(recent.modele)).toBe("provenance-non-prouvee");
+  const eclate = eclater(recent.modele, recent.occurrence).modele;
+  expect(surface(grouper(eclate, tout(eclate), { nom: "Lot" }).modele)).toBe("provenance-non-prouvee");
+  // Dans le groupe récent ouvert : éclater l'ancien, puis grouper son contenu.
+  const dans = recent.occurrence;
+  const interieur = Object.keys(recent.modele.definitions[recent.definition]!.contenu.occurrences)[0]!;
+  const ouvert = eclater(recent.modele, interieur, { dans }).modele;
+  const contenu = ouvert.definitions[recent.definition]!.contenu;
+  const refait = grouper(ouvert, [...Object.keys(contenu.faces), ...Object.keys(contenu.aretes)], { nom: "Terrasse", dans }).modele;
+  expect(surface(refait)).toBe("6");
 });

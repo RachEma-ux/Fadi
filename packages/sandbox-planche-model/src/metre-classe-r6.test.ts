@@ -112,7 +112,7 @@ it("limite connue : après annulation, le collage du mur reprend la définition 
   expect(copie.modele.definitions[occ.definition]!.contenu).not.toEqual(source.modele.definitions[d]!.contenu);
 });
 
-it("limite connue : une couche éclatée puis regroupée redevient chiffrable", () => {
+it("une couche éclatée puis regroupée ne se chiffre plus : un solide sans classe n’a pas de surface définie", () => {
   const source = mur(true);
   const separe = eclater(source.modele, source.id).modele;
   const couche = Object.keys(separe.racine.occurrences)[0]!;
@@ -120,5 +120,5 @@ it("limite connue : une couche éclatée puis regroupée redevient chiffrable", 
   const faces = eclater(separe, couche).modele;
   expect(Object.keys(faces.racine.faces)).toHaveLength(6);
   const g = grouper(faces, Object.keys(faces.racine.faces));
-  expect(Number(montant(classer(g.modele, [g.occurrence])))).toBeCloseTo(213, 8);
+  expect(montant(classer(g.modele, [g.occurrence]))).toBeNull();
 });

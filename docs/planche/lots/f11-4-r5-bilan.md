@@ -16,6 +16,8 @@ La publication du métré classé reste désactivée. Une décision du coordinat
 
 Un chevauchement de classement, une grandeur absente, un support non solide, une orientation incohérente ou une relation entre coques non qualifiée restent des motifs d’exclusion selon l’unité. Un prix absent ou une unité incompatible empêche de calculer le montant. Un total entièrement non évalué reste absent. Une ligne non classée ne rejoint pas le devis.
 
+> Depuis le 22 décembre 2026, une surface est celle de la classe de l'objet, et non la somme de ses faces : voir [Surfaces par définition](f11-4/HANDOFF.md#surfaces-par-définition-22-décembre-2026).
+
 ## Limites et vérification
 
 Le noyau enregistre l’opération de groupement à sa création. La lecture, le renommage et le classement ne confèrent aucune preuve rétroactive. Les surfaces des anciens groupes sans preuve restent exclues même après regroupement. Le contrôle vise les m² du métré classé et ne modifie ni la géométrie ni le métré brut. La commande d’attestation explicite reste au backlog F11.4.

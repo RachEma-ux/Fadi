@@ -37,6 +37,11 @@ const complet = { ...vue, id: "4", partageLe: "2026-12-19T21:00:00Z", peutRetire
     postes: ["144", "144", "150"].map((montant, i) => ({ ...vue.calcul.postes[0], code: "A", quantite: i === 2 ? "12.5" : "12", montant })),
   },
 };
+// Publié avant les surfaces par définition : ses m² comptaient toutes les faces ; aucun numéro de règle.
+const ancien = { ...vue, id: "3", portee: "metres", partageLe: "2026-12-18T21:00:00Z", peutRetirer: false,
+  calcul: { ...vue.calcul, evalues: 1, nombre: 1, sousTotal: "336", total: "369.6", lots: [{ lot: "Menuiserie", montant: "336", evalues: 1, nombre: 1 }],
+    postes: [{ ...vue.calcul.postes[0], unite: "m²", quantite: "28", montant: "336" }] },
+};
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 let pageCourante;
 let dernieresErreurs;
@@ -85,7 +90,7 @@ try {
         return json({ vue, empreinteApercu: "abcdef" });
       }
       if (chemin === racine + "/estimatifs") {
-        if (req.method() === "GET") return json({ estimatifs: partage ? [partage, complet] : [complet] });
+        if (req.method() === "GET") return json({ estimatifs: partage ? [partage, complet, ancien] : [complet, ancien] });
         demandesPartage++;
         assert.equal(req.postDataJSON().confirmation, true);
         assert.equal(req.postDataJSON().empreinteApercu, "abcdef");
@@ -177,6 +182,15 @@ try {
     await page.screenshot({ path: `${OUT}/${langue}-${largeur}.png` });
     await apercu.getByRole("checkbox").check();
     await apercu.getByRole("button", { name: en ? "Share this estimate" : "Partager cet estimatif" }).click();
+    // L'ancien estimatif garde ses chiffres et signale que la règle des surfaces a changé ; un estimatif sans m² ne dit rien.
+    const enregistre = panneau.locator("[data-chiffrage-partage='3']");
+    await enregistre.locator("summary").click();
+    await enregistre.locator("[data-chiffrage-regle-surface]").getByText(en ? /Figures kept as saved.*area rule has changed/ : /Chiffres gardés tels qu'enregistrés.*règle des surfaces a changé/).waitFor();
+    await enregistre.getByText(en ? "369.60 CHF" : "369,60 CHF", { exact: true }).waitFor();
+    assert.equal(await panneau.locator("[data-chiffrage-regle-surface]").count(), 1);
+    await enregistre.locator("[data-chiffrage-regle-surface]").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/regle-surface-${langue}-${largeur}.png` });
+    await enregistre.locator("summary").click();
     const visible = panneau.locator("[data-chiffrage-partage='5']");
     await visible.locator("summary").click();
     const [fichier] = await Promise.all([page.waitForEvent("download"), visible.locator("[data-chiffrage-export]").click()]);
