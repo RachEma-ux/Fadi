@@ -109,7 +109,7 @@ export function RemarquesBcfC5({modele,planche,demande,telecharger,appliquer}:{
       const f=e.target.files?.[0];e.target.value="";if(f)void lire(f);
     }}/>
     <button type="button" disabled={!adresse||!hote} onClick={()=>fichier.current?.click()}>Prévisualiser un import</button>
-    <SectionPliable nom="conditions-bcf" titre="Conditions de rapprochement" resume="Même révision, mêmes objets IFC">
+    <SectionPliable nom="conditions-bcf" titre="Conditions de rapprochement" resume="Même révision">
       <p>La révision et chaque identifiant IFC doivent correspondre sans ambiguïté. L’aperçu ne modifie pas la Planche.</p>
       <p>Un sujet BCF 2.1 avec une vue perspective en mètres dans le repère local de la Planche.</p>
     </SectionPliable>
