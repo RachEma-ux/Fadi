@@ -20953,7 +20953,6 @@
  "Hauteur des fenêtres": "Window height",
  "Allège des fenêtres": "Window sill height",
  "Poser le lot de cet étage": "Place this storey batch",
- "Rapport des sources ({n} éléments)": "Source report ({n} items)",
  "Validez ou rejetez les propositions avant de poser. Annuler retire tout le lot de cet étage.": "Accept or reject the proposals before placing them. Undo removes the whole batch for this storey.",
  "Entrée accepter · Suppr rejeter · Tab suivante · l’aperçu ne modifie rien": "Enter accept · Delete reject · Tab next · preview changes nothing",
  "DXF": "DXF",
@@ -21753,5 +21752,9 @@
 "regroupement : entrées sans doublon": "regroupement: entries without duplicates",
 "regroupement cité deux fois": "group cited twice",
 "entrée absente du registre du Sandbox": "entry missing from the Sandbox register",
-"recentes : liste d'au plus {0} entrées sans doublon": "recentes: list of at most {0} entries without duplicates"
+"recentes : liste d'au plus {0} entrées sans doublon": "recentes: list of at most {0} entries without duplicates",
+ "Rapport des sources": "Source report",
+ "Éléments : {n}": "Items: {n}",
+ "Étages : {etages} · Murs : {murs} · Dalles : {dalles} · Poteaux : {poteaux}": "Storeys: {etages} · Walls: {murs} · Slabs: {dalles} · Columns: {poteaux}",
+ "{genre} · {points} points · {longueur} m en plan": "{genre} · {points} points · {longueur} m in plan"
 }

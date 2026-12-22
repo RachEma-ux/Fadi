@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import type { EtageVolume, SignalPoteauVolume, SourcePoteauVolume } from "@parcours/sandbox-planche-model";
+import { SectionPliable } from "./section-pliable";
 import { t } from "../messages";
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -185,7 +186,7 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
         </tbody>
       </table>
       {p.onSourcesPoteaux && (
-        <section data-planche-volume-sources>
+        <section className="planche-champs" data-planche-volume-sources>
           <p className="inspecteur-aide">Poteaux : choisir un groupe de contours ou un calque DXF et son étage.</p>
           <div className="planche-types-murs-boutons">
             <select aria-label="Groupe ou calque de poteaux" data-planche-volume-groupe value={groupe} disabled={p.lecture} onChange={(ev) => setGroupe(ev.target.value)} onKeyDown={arreter}>
@@ -248,10 +249,9 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
           )}
         </tbody>
       </table>
-      {e && <details>
-        <summary>Aperçu en plan par étage</summary>
+      {e && <SectionPliable nom="apercu-plan" titre="Aperçu en plan par étage" resume={t("planche.volume-batiment.apercu.resume", { etages: String(e.length), murs: String(murs), dalles: String(e.length), poteaux: String(poteaux) })}>
         {e.map((x) => <figure key={x.nom} style={{ margin: "0 0 0.5rem" }}><figcaption translate="no">{x.nom}</figcaption><DessinEtageVolume e={x} /></figure>)}
-      </details>}
+      </SectionPliable>}
       <RapportPoteauxVolume signaux={p.rapportPoteaux ?? []} separateur={p.separateur} />
       {p.poteauxBloquants && <p className="planche-scinder-erreur" role="alert">Source de poteaux ou étage non valide : rien n’a été créé.</p>}
       <div className="planche-types-murs-boutons">

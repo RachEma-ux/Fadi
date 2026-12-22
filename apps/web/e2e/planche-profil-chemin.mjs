@@ -107,8 +107,10 @@ check("Ctrl+Maj+Espace, Maj+B, Maj+U choisit l'outil", (await page.evaluate(() =
 const texteBarre = (await barre.textContent()) ?? "";
 const sectionLue = (await barre.locator("[data-planche-profil-chemin-section]").getAttribute("data-planche-profil-chemin-section")) ?? "";
 check(
-  "barre : nom et raccourci, Chemin (Tracé), section courante lue, pose Bas centre, hauteur vide et signalée",
-  texteBarre.includes("Profil le long d'un chemin (Ctrl+Maj+Espace, Maj+B, Maj+U)") &&
+  "barre : nom (raccourci en infobulle), Chemin (Tracé), section courante lue, pose Bas centre, hauteur vide et signalée",
+  texteBarre.includes("Profil le long d'un chemin") &&
+    !texteBarre.includes("Ctrl") &&
+    (await barre.locator(".planche-mur-nom").getAttribute("title")) === "Ctrl+Maj+Espace, Maj+B, Maj+U" &&
     (await barre.locator("[data-planche-profil-chemin-suivre]").inputValue()) === "trace" &&
     sectionLue !== "" &&
     designation.includes(sectionLue) &&
@@ -181,6 +183,49 @@ await champ.press("Enter");
 await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.profilsChemin[id].sections[1].hauteur === 1, p1.id);
 const [p1b] = await profils();
 check("hauteur de la 2e section changée : régénéré en un pas, même identifiant", (await pas()) === pas2 + 1 && p1b.id === p1.id && p1b.sections[0].hauteur === 0.3);
+
+// --- Après rechargement : aucune section courante, le chemin et l'élément répété se modifient encore ------------------------------------
+await page.waitForFunction(() => document.querySelector("[data-planche-brouillon][data-sauvegarde]")?.getAttribute("data-sauvegarde") === "enregistre");
+await page.reload();
+await page.waitForFunction((id) => window.fadiPlanche?.modele().annotations?.profilsChemin?.[id]?.sections[1].hauteur === 1, p1.id);
+const rouvrir = async (p) => {
+  await vue.focus();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Space");
+  const e = await viser(p);
+  await page.mouse.dblclick(e.x, e.y);
+  await panneau.waitFor();
+};
+await rouvrir({ x: 2.3, y: 0, z: 1.095 });
+const pasChemin = await pas();
+await panneau.locator("[data-planche-profil-chemin-action='chemin']").click();
+await page.waitForFunction(() => window.fadiPlanche.outil() === "profil-chemin");
+for (const p of [{ x: 0, y: -1, z: 0 }, { x: 5, y: -1, z: 0 }]) await cliquer(p);
+await page.keyboard.press("Enter");
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.profilsChemin[id].chemin.points.length === 2, p1.id);
+const [p1c] = await profils();
+check("rechargé, « Modifier le chemin » : un pas, sections et élément du profil gardés", (await pas()) === pasChemin + 1 && p1c.sections.length === 2 && p1c.element?.valeur === 2);
+
+await rouvrir({ x: 2.3, y: -1, z: 1.095 });
+const choixElement = panneau.locator("[data-planche-profil-chemin-element-panneau]");
+const valeurElement = panneau.locator("[data-planche-profil-chemin-champ='valeur']");
+const element = async () => (await profils())[0].element;
+await choixElement.selectOption("");
+await page.waitForFunction((id) => !window.fadiPlanche.modele().annotations.profilsChemin[id].element, p1.id);
+const pasElement = await pas();
+await choixElement.selectOption(definitionPoteau);
+await panneau.locator("[data-planche-profil-chemin-attente]").waitFor();
+check("composant choisi sans valeur : champ vide affiché, rien n'est posé", (await valeurElement.inputValue()) === "" && (await pas()) === pasElement && !(await element()));
+await valeurElement.fill("1,25");
+await valeurElement.press("Enter");
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.profilsChemin[id].element?.valeur === 1.25, p1.id);
+await panneau.locator("[data-planche-profil-chemin-repartition-panneau]").selectOption("nombre");
+await panneau.locator("[data-planche-profil-chemin-attente]").waitFor();
+check("pas vers nombre : le pas n'est pas repris comme un nombre", (await valeurElement.inputValue()) === "" && (await element()).repartition === "ajuste");
+await valeurElement.fill("3");
+await valeurElement.press("Enter");
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.profilsChemin[id].element?.repartition === "nombre", p1.id);
+check("nombre tapé : 3 par segment, un pas par valeur", (await element()).valeur === 3 && (await pas()) === pasElement + 2);
 
 const pas3 = await pas();
 await panneau.locator("[data-planche-profil-chemin-action='retirer']").click();

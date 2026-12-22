@@ -6,6 +6,7 @@
  * (`REGISTRE_SANDBOX`, lot 2) : rien n'en est recopié ici. Pur : ni DOM, ni React, ni three.js.
  */
 import { BARRE_GAUCHE_SANDBOX, OUTILS, RACCOURCI_RECHERCHE, RACCOURCIS_FADI_OUTILS, entreeSandbox, entreesSandbox, machineParId, normaliserRaccourci, outilParId, type EntreeSandbox, type Outil, type Pictogramme, type Touche } from "@parcours/sandbox-planche-model";
+import { traduireAffichage } from "../../../lib/i18n";
 import { LANGUE_INTERFACE, t, type CleMessage, type Langue } from "../messages";
 
 /** Outils de caméra pris en charge par l'interface (navigation D-157) ; ils n'ont pas de machine d'états. */
@@ -123,7 +124,9 @@ export function raccourciOutil(o: Pick<Outil, "id" | "raccourci">): string | nul
  * Planche détachée (autre document) garde ainsi ses noms dans la langue choisie.
  */
 export function nomOutil(o: Pick<Outil, "libelle" | "libelleSketchUp">, langue: Langue = LANGUE_INTERFACE): string {
-  return langue === "en" ? o.libelleSketchUp : o.libelle;
+  if (langue !== "en") return o.libelle;
+  // Un outil propre à Fadi n'a pas de nom de référence (« — ») : son libellé français se traduit au dictionnaire.
+  return o.libelleSketchUp === "—" ? traduireAffichage(o.libelle, langue) : o.libelleSketchUp;
 }
 
 /** Noms français des touches (notation canonique) et leur nom anglais. */

@@ -5,6 +5,8 @@
  */
 import type { LigneRapportScan } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
+import { ChampUnite } from "./champ-unite";
+import { SectionPliable } from "./section-pliable";
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
@@ -122,9 +124,9 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
         </tbody>
       </table>
       {lot && (
-        <fieldset data-planche-murs-scan-lot>
+        <fieldset className="planche-champs" data-planche-murs-scan-lot>
           <legend>{t("planche.murs-scan.lot.titre")}</legend>
-          <label>
+          <label className="planche-info-case">
             <input type="checkbox" checked={lot.actif} disabled={p.lecture} onChange={(e) => lot.modifier("actif", e.target.checked)} data-planche-murs-scan-lot-actif />
             {t("planche.murs-scan.lot.activer")}
           </label>
@@ -136,7 +138,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                   <tr><td><label htmlFor="planche-scan-etage">{t("planche.murs-scan.lot.niveau")}</label></td>
                     <td><select id="planche-scan-etage" data-planche-murs-scan-lot-niveau disabled={p.lecture} value={lot.niveau} onChange={(e) => lot.modifier("niveau", e.target.value)}>
                       <option value="">{t("planche.murs-scan.lot.choisir-niveau")}</option>
-                      {lot.niveaux.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
+                      {lot.niveaux.map((x) => <option key={x.id} value={x.id} translate="no">{x.nom}</option>)}
                     </select></td></tr>
                   {(["hauteurMur", "porte", "hauteurPorte", "fenetre", "hauteurFenetre", "allege"] as const).map((champ) => {
                     if ((champ === "hauteurPorte" && !lot.porte) || ((champ === "hauteurFenetre" || champ === "allege") && !lot.fenetre)) return null;
@@ -146,10 +148,10 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                         <td>{champ === "porte" || champ === "fenetre" ? (
                           <select id={`planche-scan-${champ}`} disabled={p.lecture} value={lot[champ]} onChange={(e) => lot.modifier(champ, e.target.value)} data-planche-murs-scan-lot-champ={champ}>
                             <option value="">{t("planche.murs-scan.lot.aucun-groupe")}</option>
-                            {lot.groupes.map((x) => <option key={x.id} value={x.id}>{x.nom} ({x.id})</option>)}
+                            {lot.groupes.map((x) => <option key={x.id} value={x.id} translate="no">{x.nom} ({x.id})</option>)}
                           </select>
                         ) : (
-                          <><input id={`planche-scan-${champ}`} disabled={p.lecture} inputMode="decimal" value={lot[champ]} onChange={(e) => lot.modifier(champ, e.target.value)} data-planche-murs-scan-lot-champ={champ} /> m</>
+                          <ChampUnite unite="m" id={`planche-scan-${champ}`} disabled={p.lecture} inputMode="decimal" value={lot[champ]} onChange={(e) => lot.modifier(champ, e.target.value)} data-planche-murs-scan-lot-champ={champ} />
                         )}</td>
                       </tr>
                     );
@@ -157,8 +159,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                 </tbody>
               </table>
               <button type="button" className="est-principal" disabled={!lot.pret || p.lecture} onClick={lot.appliquer} data-planche-murs-scan-lot-appliquer>{t("planche.murs-scan.lot.appliquer")}</button>
-              <details data-planche-murs-scan-lot-rapport>
-                <summary>{t("planche.murs-scan.lot.rapport", { n: String(lot.rapport.length) })}</summary>
+              <div data-planche-murs-scan-lot-rapport><SectionPliable nom="rapport-sources" titre={t("planche.murs-scan.lot.rapport")} resume={t("planche.murs-scan.lot.rapport.resume", { n: String(lot.rapport.length) })}>
                 <ul>{lot.rapport.map((l, i) => (
                   <li key={`${l.source}:${l.id}:${i}`} data-planche-murs-scan-lot-motif={l.motif}>
                     {t(`planche.murs-scan.lot.source.${l.source}`)} · {l.calque ? `${l.calque} / ` : ""}{l.id}
@@ -167,7 +168,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                     {l.position && ` · (X ${n(l.position.x)} ; Y ${n(l.position.y)}) m`}
                   </li>
                 ))}</ul>
-              </details>
+              </SectionPliable></div>
             </>
           )}
         </fieldset>

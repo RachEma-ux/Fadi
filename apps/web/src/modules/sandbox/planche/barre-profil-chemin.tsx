@@ -6,7 +6,8 @@
  * sa répartition et sa valeur. Aucune section ni aucun pas fournis par Fadi.
  */
 import { POSES_SECTION, REPARTITIONS_ELEMENT, entreeOutil, outilParId, type GenreSourceChemin, type PoseSection, type RepartitionElement, type SectionChemin, type SectionCourante } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { majuscule, t } from "../messages";
+import { ChampUnite } from "./champ-unite";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { afficherRaccourci, nomOutil } from "./outils-planche";
 
@@ -49,9 +50,9 @@ export function BarreProfilChemin({
     onSaisie({ ...saisie, ajoutes: [...saisie.ajoutes, { designation: section.designation, section: section.section, source: section.source, pose: saisie.pose, hauteur: hauteurValable }] });
   };
   return (
-    <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.profil-chemin.barre")} data-planche-options data-planche-profil-chemin-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("profil-chemin")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
+    <div className="planche-options-outil planche-mur-barre planche-profil-chemin-barre" role="toolbar" aria-label={t("planche.profil-chemin.barre")} data-planche-options data-planche-profil-chemin-barre>
+      <b className="planche-mur-nom" title={afficherRaccourci(outil.raccourci ?? "")}>
+        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{nomOutil(outilParId("profil-chemin")!)}</span>
       </b>
       <label className="planche-mur-champ">
         <span>{t("planche.profil-chemin.chemin")}</span>
@@ -65,7 +66,7 @@ export function BarreProfilChemin({
       </label>
       {saisie.ajoutes.length > 0 && (
         <span className="planche-mur-champ" data-planche-profil-chemin-ajoutes={saisie.ajoutes.length}>
-          {saisie.ajoutes.map((s, i) => `${i + 1}. ${s.designation} ${t("planche.profil-chemin.a")} ${ecrire(s.hauteur)}`).join(" ; ")}
+          {saisie.ajoutes.map((s, i) => `${i + 1}. ${s.designation} ${t("planche.profil-chemin.a")} ${ecrire(s.hauteur)} m`).join(" ; ")}
           <button type="button" disabled={lecture} onClick={() => onSaisie({ ...saisie, ajoutes: [] })} data-planche-profil-chemin-vider>
             {t("planche.profil-chemin.vider")}
           </button>
@@ -76,7 +77,7 @@ export function BarreProfilChemin({
         <span className="planche-option-nom">{t("planche.profil-chemin.section.note")}</span>
       </span>
       <label className="planche-mur-champ">
-        <span>{t("planche.profil-chemin.pose")}</span>
+        <span>{majuscule(t("planche.profil-chemin.pose"))}</span>
         <select value={saisie.pose} disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, pose: e.target.value as PoseSection })} data-planche-profil-chemin-pose>
           {POSES_SECTION.map((p) => (
             <option key={p} value={p}>
@@ -86,8 +87,8 @@ export function BarreProfilChemin({
         </select>
       </label>
       <label className="planche-mur-champ">
-        <span>{t("planche.profil-chemin.a")}</span>
-        <input value={saisie.hauteur} inputMode="decimal" disabled={lecture} aria-label={t("planche.profil-chemin.hauteur")} aria-invalid={hauteurValable === null} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, hauteur: e.target.value })} data-planche-profil-chemin-hauteur />
+        <span>{t("planche.profil-chemin.hauteur.court")}</span>
+        <ChampUnite unite="m" value={saisie.hauteur} inputMode="decimal" disabled={lecture} aria-label={t("planche.profil-chemin.hauteur")} aria-invalid={hauteurValable === null} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, hauteur: e.target.value })} data-planche-profil-chemin-hauteur />
       </label>
       <button type="button" disabled={lecture || !section || hauteurValable === null} onClick={ajouter} data-planche-profil-chemin-ajouter>
         {t("planche.profil-chemin.ajouter")}
@@ -97,7 +98,7 @@ export function BarreProfilChemin({
         <select value={saisie.element ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, element: e.target.value === "" ? null : e.target.value })} data-planche-profil-chemin-element>
           <option value="">{t("planche.profil-chemin.element.aucun")}</option>
           {composants.map((c) => (
-            <option key={c.id} value={c.id}>
+            <option key={c.id} value={c.id} translate="no">
               {c.nom}
             </option>
           ))}
@@ -105,16 +106,19 @@ export function BarreProfilChemin({
       </label>
       {saisie.element !== null && (
         <>
-          <select value={saisie.repartition} disabled={lecture} aria-label={t("planche.profil-chemin.repartition")} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, repartition: e.target.value as RepartitionElement })} data-planche-profil-chemin-repartition>
+          <label className="planche-mur-champ">
+            <span>{t("planche.profil-chemin.repartition")}</span>
+          <select value={saisie.repartition} disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, repartition: e.target.value as RepartitionElement })} data-planche-profil-chemin-repartition>
             {REPARTITIONS_ELEMENT.map((r) => (
               <option key={r} value={r}>
                 {t(`planche.profil-chemin.repartition.${r}`)}
               </option>
             ))}
           </select>
+          </label>
           <label className="planche-mur-champ">
-            <span>{t(`planche.profil-chemin.valeur.${saisie.repartition}`)}</span>
-            <input value={saisie.valeur} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, valeur: e.target.value })} data-planche-profil-chemin-valeur />
+            <span>{majuscule(t(`planche.profil-chemin.valeur.${saisie.repartition}`))}</span>
+            <ChampUnite unite={saisie.repartition === "nombre" ? "" : "m"} value={saisie.valeur} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, valeur: e.target.value })} data-planche-profil-chemin-valeur />
           </label>
         </>
       )}

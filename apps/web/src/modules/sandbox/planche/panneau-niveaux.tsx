@@ -184,7 +184,7 @@ export function PanneauNiveaux({
         <table className="planche-debit-table planche-niveaux-table">
           <thead>
             <tr>
-              <th>{t("planche.niveaux.colonne.niveau")}</th>
+              <th className="planche-niveaux-nom">{t("planche.niveaux.colonne.niveau")}</th>
               <th>{t("planche.niveaux.colonne.altitude")}</th>
               <th>{t("planche.niveaux.colonne.sol-fini")}</th>
               <th>{t("planche.niveaux.colonne.fini")}</th>
@@ -203,7 +203,7 @@ export function PanneauNiveaux({
               const finiNgf = finie === null ? null : altitudeNGF(finie, reference);
               return (
                 <tr key={n.id} tabIndex={0} aria-selected={n.id === choisi} className={`${n.id === choisi ? "est-choisi" : ""}${n.id === travail ? " est-travail" : ""}`} onClick={() => onChoisir(n.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onChoisir(n.id))} data-planche-niveau={n.id} data-planche-niveau-travail={n.id === travail ? "" : undefined}>
-                  <td translate="no">{n.id === travail && <span className="planche-niveaux-point" aria-hidden="true" />}{n.nom}</td>
+                  <td className="planche-niveaux-nom" translate="no">{n.id === travail && <span className="planche-niveaux-point" aria-hidden="true" />}{n.nom}</td>
                   <td data-planche-niveau-arase={plageArase(n) ? "" : undefined}>{(() => {
                     const p = plageArase(n);
                     if (!p) return `${texteAltitude(n.altitude, separateur())} m`;
@@ -220,7 +220,7 @@ export function PanneauNiveaux({
                   <td data-planche-niveau-hauteur={n.ifc?.hauteur ?? "declaree"}>
                     {metres(n.hauteur)}
                     {/* Q15 : provenance d'une hauteur importée d'un IFC (un IfcBuildingStorey ne porte pas de hauteur). */}
-                    {n.ifc?.hauteur && <span className="planche-niveaux-arase">{t(n.ifc.hauteur === "non-evaluee" ? "planche.niveaux.hauteur.non-evaluee" : "planche.niveaux.hauteur.deduite")}</span>}
+                    {n.ifc?.hauteur && <span className="planche-niveaux-arase planche-niveaux-motif">{t(n.ifc.hauteur === "non-evaluee" ? "planche.niveaux.hauteur.non-evaluee" : "planche.niveaux.hauteur.deduite")}</span>}
                   </td>
                   <td><CelluleCoupe niveau={n} lecture={lecture} onCoupe={onCoupe} /></td>
                   <td data-planche-niveau-ngf={ngf === null ? "non-evaluee" : ngf}>{ngf === null ? t("planche.niveaux.non-evaluee") : metres(ngf)}</td>

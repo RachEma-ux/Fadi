@@ -132,12 +132,18 @@ try {
           const largeur=a.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
           return a.scrollWidth<=a.clientWidth && ctx.measureText(a.value).width+2<=largeur;
         }),
-        ligne: new Set(axes.map(a => a.offsetTop)).size === 1,
-        dessus: axes.every(a => a.closest("label").getBoundingClientRect().top < a.getBoundingClientRect().top),
+        // Grand écran : trois champs sur une ligne, le nom au-dessus. Téléphone : un champ par ligne, le nom à gauche.
+        ligne: new Set(axes.map(a => a.getBoundingClientRect().top)).size === (innerWidth > 760 ? 1 : 3),
+        dessus: axes.every(a => {
+          const l = a.closest("label").getBoundingClientRect(), c = a.getBoundingClientRect();
+          return innerWidth > 760 ? l.top < c.top : l.left < c.left;
+        }),
+        unite: axes.every(a => a.nextElementSibling?.textContent === "m"),
+        millimetre: axes.every(a => /^-?\d+([.,]\d{1,3})?$/.test(a.value)),
         hauteur: Math.min(...[...el.querySelectorAll("button, input, select")].map(a => a.offsetHeight)),
       };
     });
-    if (!geometrie.lisible || !geometrie.ligne || !geometrie.dessus || geometrie.hauteur < 44) ecarts.push({width,geometrie});
+    if (!geometrie.lisible || !geometrie.ligne || !geometrie.dessus || !geometrie.unite || !geometrie.millimetre || geometrie.hauteur < 44) ecarts.push({width,geometrie});
     const rotation = await page.locator("[data-planche-transformation-rotation]").innerText();
     if (rotation.split("°").length !== 4) ecarts.push({width,rotation});
     await axe("x").fill("abc");

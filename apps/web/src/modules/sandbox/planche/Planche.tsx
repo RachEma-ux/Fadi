@@ -10060,10 +10060,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return { definition: saisie.element, repartition: saisie.repartition, valeur: v ?? Number.NaN };
   };
   const parametresProfilChemin = ((): ParametresOutilProfilChemin | null => {
+    // « Modifier le chemin » : les sections et l'élément sont ceux du profil rouvert, la barre peut être vide.
+    const remplace = profilCheminRemplace ? hist.present.modele.annotations?.profilsChemin?.[profilCheminRemplace] : undefined;
+    if (remplace) return { valeurs: { sections: remplace.sections, element: remplace.element }, suivre: saisieProfilChemin.suivre, niveau: niveauTravailValide, remplace: remplace.id };
     const courante = sectionCourante && hauteurProfilChemin !== null ? [{ designation: sectionCourante.designation, section: sectionCourante.section, source: sectionCourante.source, pose: saisieProfilChemin.pose, hauteur: hauteurProfilChemin }] : [];
     const valeurs: ParametresProfilChemin = { sections: [...saisieProfilChemin.ajoutes, ...courante], element: elementProfilChemin(saisieProfilChemin) };
     if (erreurParametresProfilChemin(valeurs) !== null) return null;
-    return { valeurs, suivre: saisieProfilChemin.suivre, niveau: niveauTravailValide, ...(profilCheminRemplace ? { remplace: profilCheminRemplace } : {}) };
+    return { valeurs, suivre: saisieProfilChemin.suivre, niveau: niveauTravailValide };
   })();
   const cleProfilChemin = parametresProfilChemin ? JSON.stringify(parametresProfilChemin) : "";
   useEffect(() => {
@@ -10094,17 +10097,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (v === null || v < 0) return setMessage(t("planche.profil-chemin.erreur.nombre"));
     regenererProfilChemin(id, t("planche.profil-chemin.modifier"), { sections: sectionsProfil(id).map((s, i) => (i === index ? { ...s, hauteur: v } : s)) });
   };
-  const modifierElementProfil = (id: string, element: ElementRepete | null) => {
-    // Composant choisi sans valeur encore : la répartition et la valeur de la barre d'options, si elles sont saisies.
-    const barre = elementProfilChemin(saisieProfilChemin);
-    const e = element && !Number.isFinite(element.valeur) && barre ? { ...element, repartition: barre.repartition, valeur: barre.valeur } : element;
-    regenererProfilChemin(id, t("planche.profil-chemin.modifier"), { element: e });
-  };
-  const modifierValeurProfil = (id: string, texte: string) => {
-    const e = histRef.current.present.modele.annotations?.profilsChemin?.[id]?.element;
+  const modifierElementProfil = (id: string, element: ElementRepete | null) => regenererProfilChemin(id, t("planche.profil-chemin.modifier"), { element });
+  /** `element` : composant et répartition choisis, qui attendaient leur valeur pour être posés. */
+  const modifierValeurProfil = (id: string, texte: string, element: Omit<ElementRepete, "valeur">) => {
     const v = lireNombreSaisi(texte);
-    if (!e || v === null || !(v > 0)) return setMessage(t("planche.profil-chemin.erreur.nombre"));
-    regenererProfilChemin(id, t("planche.profil-chemin.modifier"), { element: { ...e, valeur: v } });
+    if (v === null || !(v > 0)) return setMessage(t("planche.profil-chemin.erreur.nombre"));
+    regenererProfilChemin(id, t("planche.profil-chemin.modifier"), { element: { definition: element.definition, repartition: element.repartition, valeur: v } });
   };
   const modifierCheminProfil = (id: string) => {
     const g = histRef.current.present.modele.annotations?.profilsChemin?.[id];
@@ -10115,7 +10113,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setMessage(t("planche.profil-chemin.chemin.reprendre", { repere: repereProfilChemin(histRef.current.present.modele, id) }));
   };
   const retirerProfilOuvert = (id: string) =>
-    operer(t("planche.profil-chemin.retirer.operation"), (m) => {
+    operer(nomOperation("planche.profil-chemin.retirer.operation"), (m) => {
       const r = retirerProfilChemin(m, id);
       if (!r.ok) return { modele: m, message: t(`planche.profil-chemin.erreur.${r.erreur}`) };
       return { modele: r.modele, selection: [], message: t("planche.profil-chemin.retire") };
@@ -15864,7 +15862,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!r.ok) return setMessage(t("planche.murs-scan.lot.indisponible"));
     const nombreMurs = Object.keys(r.murs).length;
     const message = t("planche.murs-scan.lot.fait", { murs: String(nombreMurs), baies: String(r.baies.length), rapport: String(r.rapport.length) });
-    if (operer(t("planche.murs-scan.operation"), () => ({ modele: r.modele, selection: [], message }))) {
+    if (operer(nomOperation("planche.murs-scan.operation"), () => ({ modele: r.modele, selection: [], message }))) {
       setLotScanTermine({ cle: cleScan, niveau: lotScanReglages.niveau, murs: Object.values(r.murs), baies: r.baies, rapport: r.rapport });
     }
   };
@@ -16271,7 +16269,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (!delta) continue;
         const courant = histRef.current.present.modele;
         const modele = appliquerDeltaPlanche(courant, { ...delta, prochainId: Math.max(courant.prochainId, r.modele.prochainId) });
-        poserHistorique(enregistrer(histRef.current, modele, t("planche.volume-batiment.operation"), false), { sourceGeste: "local" });
+        poserHistorique(enregistrer(histRef.current, modele, nomOperation("planche.volume-batiment.operation"), false), { sourceGeste: "local" });
       }
       setSelection([]);
       etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
@@ -20176,6 +20174,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 if (!g || !hist.present.modele.racine.occurrences[g.occurrence]) return <p className="inspecteur-aide" data-planche-profil-chemin-absent>{t("planche.profil-chemin.erreur.absent")}</p>;
                 return (
                   <PanneauProfilChemin
+                    key={g.id}
                     modele={hist.present.modele}
                     profil={g}
                     composants={composantsRepetables(hist.present.modele)}
@@ -20185,7 +20184,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     onHauteur={(i, x) => modifierHauteurProfil(g.id, i, x)}
                     onRetirerSection={(i) => regenererProfilChemin(g.id, t("planche.profil-chemin.modifier"), { sections: g.sections.filter((_, k) => k !== i) })}
                     onElement={(e) => modifierElementProfil(g.id, e)}
-                    onValeur={(x) => modifierValeurProfil(g.id, x)}
+                    onValeur={(x, e) => modifierValeurProfil(g.id, x, e)}
                     onRegenerer={() => regenererProfilChemin(g.id, t("planche.profil-chemin.regenerer.operation"), {})}
                     onModifierChemin={() => modifierCheminProfil(g.id)}
                     onRetirer={() => retirerProfilOuvert(g.id)}

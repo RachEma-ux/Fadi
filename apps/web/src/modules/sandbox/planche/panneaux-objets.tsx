@@ -18,6 +18,7 @@ import { resumeAltitudes, SectionAltitudes } from "./panneaux-l5";
 import { nomDateCompleteF17 } from "./panneaux-f17";
 import { PliableInfo, SectionInfo, SectionsInfo } from "./section-info";
 import { SectionPliable } from "./section-pliable";
+import { ChampUnite } from "./champ-unite";
 import { resumeNombreScenes } from "./resumes-sections";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
@@ -1400,7 +1401,9 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
   const [repere,setRepere]=useState<RepereObjet>("modele");
   const valeur=lireTransformationObjet(modele,id,chemin,repere);
   const nombre=(x:number)=>String(Number(x.toFixed(6))).replace(".",separateur);
-  const valeurs = valeur ? AXES_TRANSFORMATION_OBJET.map(k=>nombre(valeur.position[k])) : ["","",""];
+  // Au millimètre à l'affichage ; la valeur exacte reste dans l'infobulle et n'est jamais remplacée par l'arrondi.
+  const millimetre=(x:number)=>String(Number(x.toFixed(3))).replace(".",separateur);
+  const valeurs = valeur ? AXES_TRANSFORMATION_OBJET.map(k=>millimetre(valeur.position[k])) : ["","",""];
   const [x,y,z]=valeurs;
   const [saisie,setSaisie]=useState(valeurs);
   const [erreur,setErreur]=useState(false);
@@ -1408,17 +1411,17 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
   if(!valeur)return <SectionInfo nom="position" titre={t("planche.f05.4.position")} resume={t("planche.f05.4.non-lisible")}><dd role="status">{t("planche.f05.4.motif.absent")}</dd></SectionInfo>;
   const permis=!lecture&&valeur.editable&&appliquer!==undefined;
   const trois=(v:Vec3|null, suffixe: string)=>v ? AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${nombre(v[k])}${suffixe}`).join(" / ") : t("planche.f05.4.non-lisible");
-  const place=AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${String(Number(valeur.position[k].toFixed(3))).replace(".",separateur)}`).join(" · ");
+  const place=AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${millimetre(valeur.position[k])}`).join(" · ");
   return <SectionInfo nom="position" titre={t("planche.f05.4.position")} resume={`${place} (m)`}>
     <dd>
-      <form data-planche-transformation-objet onSubmit={e=>{
+      <form className="planche-champs" data-planche-transformation-objet onSubmit={e=>{
         e.preventDefault();
         if(!permis)return;
         const l=saisie.map(v=>analyserSaisie(v,{attendu:"longueur",uniteModele:"m",separateurDecimal:separateur}));
         const [a,b,c]=l;
         if(a?.genre!=="longueur"||b?.genre!=="longueur"||c?.genre!=="longueur"){setErreur(true);return;}
         setErreur(false);
-        // Les six décimales affichées ne doivent pas remplacer les coordonnées intactes.
+        // L'arrondi affiché ne doit pas remplacer une coordonnée intacte.
         appliquer(id, repere, {
           x: saisie[0] === x ? valeur.position.x : a.valeur,
           y: saisie[1] === y ? valeur.position.y : b.valeur,
@@ -1430,13 +1433,13 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
           const suivant:RepereObjet=e.currentTarget.value==="parent"?"parent":"modele";
           const lu=lireTransformationObjet(modele,id,chemin,suivant);
           setRepere(suivant);
-          setSaisie(lu?AXES_TRANSFORMATION_OBJET.map(k=>nombre(lu.position[k])):["","",""]);
+          setSaisie(lu?AXES_TRANSFORMATION_OBJET.map(k=>millimetre(lu.position[k])):["","",""]);
           setErreur(false);
         }}>
           <option value="modele">{t("planche.f05.4.modele")}</option><option value="parent">{t("planche.f05.4.parent")}</option>
         </select></label>
-        {AXES_TRANSFORMATION_OBJET.map((k,i)=><label key={k}>{k.toUpperCase()} (m) <input disabled={!permis} data-planche-transformation-axe={k} maxLength={32}
-          value={saisie[i]??""} onChange={e=>{const texte=e.currentTarget.value;setSaisie(ancienne=>ancienne.map((s,j)=>j===i?texte:s));setErreur(false);}} /></label>)}
+        {AXES_TRANSFORMATION_OBJET.map((k,i)=><label key={k}>{k.toUpperCase()} <ChampUnite unite="m" disabled={!permis} inputMode="decimal" data-planche-transformation-axe={k} maxLength={32}
+          aria-label={`${k.toUpperCase()} (m)`} title={`${nombre(valeur.position[k])} m`} value={saisie[i]??""} onChange={e=>{const texte=e.currentTarget.value;setSaisie(ancienne=>ancienne.map((s,j)=>j===i?texte:s));setErreur(false);}} /></label>)}
         <button type="submit" data-planche-transformation-appliquer disabled={!permis||saisie.every((s,i)=>s===valeurs[i])}>{t("planche.f05.4.appliquer")}</button>
         {erreur&&<p role="status">{t("planche.f05.4.saisie-invalide")}</p>}
         {valeur.motif&&<p role="status">{t(`planche.f05.4.motif.${valeur.motif}`)}</p>}
