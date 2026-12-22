@@ -13,7 +13,7 @@ import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.j
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { centreRepris, compterObjets, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
+const { centreDuJeu, compterObjets, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
 const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
@@ -198,17 +198,30 @@ describe("T12-2 · gabarit revalidé sous verrou", () => {
   });
 });
 
-describe("T12-2 · site d'origine gardé tant que le centre n'est pas repris", () => {
-  const jeu = { nom: "J", gabaritId: null, centre: { repere: "geographic" as const, longitude: 6.6325, latitude: 46.5195 }, origineCentre: "site" as const, coteM: 600, couches: [] };
-  const avant = { origine_centre: "site", site_id: "A", lon: 6.6325, lat: 46.5195 };
-  it("même centre et même origine : site d'origine gardé", () => {
-    expect(centreRepris(avant, jeu)).toBe(false);
-    expect(centreRepris({ ...avant, lon: 6.63250004 }, jeu)).toBe(false);
+describe("T12-2 · centre d'un jeu et lien à son site (règle R1)", () => {
+  const C = { longitude: 6.6325, latitude: 46.5195 };
+  const jeu = { nom: "J", gabaritId: null, centre: { repere: "geographic" as const, ...C }, origineCentre: "site" as const, coteM: 600, couches: [] };
+  const lien = { siteId: "A", centreSite: C };
+  const site = { id: "B", centre: { longitude: 6.70, latitude: 46.60 } };
+  it("origine « site » : le centre vient du site actif ; un centre envoyé différent est refusé", () => {
+    expect(centreDuJeu({ ...jeu, centre: { ...jeu.centre, ...site.centre } }, null, site)).toEqual({ ok: true, centre: site.centre, lien: { siteId: "B", centreSite: site.centre } });
+    expect(centreDuJeu(jeu, null, site)).toEqual({ ok: false, motif: "site-change" });
+    expect(centreDuJeu(jeu, null, null)).toEqual({ ok: false, motif: "site-introuvable" });
   });
-  it("centre déplacé, origine changée, centre effacé ou site absent : centre repris", () => {
-    expect(centreRepris({ ...avant, lon: 6.64 }, jeu)).toBe(true);
-    expect(centreRepris({ ...avant, origine_centre: "vue" }, jeu)).toBe(true);
-    expect(centreRepris({ ...avant, lon: null, lat: null }, jeu)).toBe(true);
-    expect(centreRepris({ ...avant, site_id: null }, jeu)).toBe(true);
+  it("centre non déplacé : lien gardé et centre d'origine réécrit, quelle que soit l'origine envoyée", () => {
+    expect(centreDuJeu(jeu, lien, site)).toEqual({ ok: true, centre: C, lien });
+    expect(centreDuJeu({ ...jeu, origineCentre: "vue" }, lien, null)).toEqual({ ok: true, centre: C, lien });
+    const petit = { ...jeu, origineCentre: "vue" as const, centre: { ...jeu.centre, longitude: 6.63250004 } };
+    expect(centreDuJeu(petit, lien, null)).toEqual({ ok: true, centre: C, lien });
+  });
+  it("vrai déplacement : lien coupé en « vue », refusé en « site » si le centre n'est pas celui du site actif", () => {
+    const loin = { ...jeu, origineCentre: "vue" as const, centre: { ...jeu.centre, longitude: 6.64 } };
+    expect(centreDuJeu(loin, lien, null)).toEqual({ ok: true, centre: loin.centre, lien: { siteId: null, centreSite: null } });
+    expect(centreDuJeu({ ...loin, origineCentre: "site" }, lien, site)).toEqual({ ok: false, motif: "site-change" });
+  });
+  it("comparé au centre d'origine et non à la dernière valeur : des petits pas successifs finissent par couper", () => {
+    const pas = (lon: number) => ({ ...jeu, origineCentre: "vue" as const, centre: { ...jeu.centre, longitude: lon } });
+    expect(centreDuJeu(pas(6.63250008), lien, null).ok && centreDuJeu(pas(6.63250008), lien, null)).toMatchObject({ lien });
+    expect(centreDuJeu(pas(6.63250016), lien, null)).toMatchObject({ lien: { siteId: null } });
   });
 });

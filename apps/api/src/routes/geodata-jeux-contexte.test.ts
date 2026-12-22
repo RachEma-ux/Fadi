@@ -1,7 +1,9 @@
 /**
  * T12-2 · jeux de contexte contre PostgreSQL (DB-3) : création, révision attendue (409), PUT du corps lu, et règle R1 de
  * la suppression d'un site privé — le centre des jeux d'origine « site » est effacé en base (déclencheur de 0127), le jeu
- * et ses couches restent, révision + 1 ; la suppression d'un compte qui a un site et un tel jeu aboutit toujours.
+ * et ses couches restent, révision + 1 ; la suppression d'un compte qui a un site et un tel jeu aboutit toujours. Le centre
+ * d'origine « site » est pris par le serveur ; le lien au site ne tombe qu'à un vrai déplacement, mesuré depuis le centre
+ * d'origine du site (r1e).
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
@@ -9,7 +11,7 @@ import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { JEUX_CONTEXTE_MAX_PAR_ESPACE } from "@parcours/geodata-model";
+import { centreSite, JEUX_CONTEXTE_MAX_PAR_ESPACE, type GeometrieSite } from "@parcours/geodata-model";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -20,8 +22,10 @@ const JEUX = "/geodata/api/contexte/jeux";
 const carre = (x: number, y: number) => ({ repere: "geographic", type: "Polygon", coordinates: [[[x, y], [x + 0.001, y], [x + 0.001, y + 0.001], [x, y + 0.001], [x, y]]] });
 // Couche OpenStreetMap lue à l'emprise : comptée dans le cache, jamais auprès du fournisseur (aucune maille lue : « non évalué »).
 const voirie = { coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", plafond: 500, filtre: null };
+// Centre du site « Site P », calculé comme l'écran le calcule (le serveur refuse tout autre centre d'origine « site »).
+const CS = centreSite(carre(6.632, 46.519) as unknown as GeometrieSite);
 const jeu = (origineCentre: "site" | "vue") => ({
-  nom: "Voirie autour du site", gabaritId: null, centre: { repere: "geographic", longitude: 6.6325, latitude: 46.5195 },
+  nom: "Voirie autour du site", gabaritId: null, centre: { repere: "geographic", longitude: CS.lon, latitude: CS.lat },
   origineCentre, coteM: 600, couches: [voirie],
 });
 
@@ -137,5 +141,69 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     expect((await pool.query("SELECT site_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].site_id).toBe(siteA);
     expect((await a.delete(`${SITES}/${siteA}`)).status).toBe(204);
     expect((await a.get(`${JEUX}/${j.body.id}`)).body).toMatchObject({ centre: null, motifCentre: "site-supprime", revision: 3 });
+  });
+  it("r1e : origine « site » avec un centre qui n'est pas celui du site actif → 400 site-change ; le centre écrit est celui du serveur", async () => {
+    const a = await compte("jeu-h@example.com");
+    const site = await siteActif(a);
+    const faux = await a.post(JEUX).send({ ...jeu("site"), centre: { repere: "geographic", longitude: 6.7, latitude: 46.6 } });
+    expect(faux.status).toBe(400);
+    expect(faux.body.motifs).toEqual(["site-change"]);
+    const j = await a.post(JEUX).send(jeu("site"));
+    expect(j.status).toBe(201);
+    const [l] = (await pool.query(`SELECT site_id, ST_Equals(centre, centre_site) AS egal FROM geodata_jeux_contexte WHERE id = $1`, [j.body.id])).rows;
+    expect(l).toEqual({ site_id: site, egal: true });
+    // La contrainte tient aussi hors du code : un centre écarté du centre d'origine du site lié est refusé par la base.
+    await expect(pool.query("UPDATE geodata_jeux_contexte SET centre = ST_SetSRID(ST_MakePoint(6.7, 46.6), 4326) WHERE id = $1", [j.body.id]))
+      .rejects.toMatchObject({ code: "23514" });
+    await expect(pool.query("UPDATE geodata_jeux_contexte SET centre_site = NULL WHERE id = $1", [j.body.id])).rejects.toMatchObject({ code: "23514" });
+  });
+
+  it("r1e : « site » → « vue » sans déplacer le centre garde le lien ; la suppression du site efface encore ce centre", async () => {
+    const a = await compte("jeu-i@example.com");
+    const site = await siteActif(a);
+    const j = await a.post(JEUX).send(jeu("site"));
+    const m = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("vue"), revisionAttendue: 1 });
+    expect(m.status).toBe(200);
+    expect((await pool.query("SELECT site_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].site_id).toBe(site);
+    expect((await a.delete(`${SITES}/${site}`)).status).toBe(204);
+    expect((await a.get(`${JEUX}/${j.body.id}`)).body).toMatchObject({ centre: null, motifCentre: "site-supprime", revision: 3 });
+  });
+
+  it("r1e : un vrai déplacement coupe le lien ; en « site », un centre qui n'est pas celui du nouveau site actif est refusé", async () => {
+    const a = await compte("jeu-j@example.com");
+    const siteA = await siteActif(a);
+    const j = await a.post(JEUX).send(jeu("site"));
+    const siteB = await a.post(SITES).send({ nom: "Site B", origine: "dessin", geometrie: carre(7.1, 46.9) });
+    expect((await a.post(`${SITES}/${siteB.body.id}/activer`)).status).toBe(200);
+    const loin = { repere: "geographic", longitude: CS.lon + 0.01, latitude: CS.lat };
+    const refus = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("site"), centre: loin, revisionAttendue: 1 });
+    expect(refus.status).toBe(400);
+    expect(refus.body.motifs).toEqual(["site-change"]);
+    const cB = centreSite(carre(7.1, 46.9) as unknown as GeometrieSite);
+    const versB = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("site"), centre: { repere: "geographic", longitude: cB.lon, latitude: cB.lat }, revisionAttendue: 1 });
+    expect(versB.status).toBe(200);
+    expect((await pool.query("SELECT site_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].site_id).toBe(siteB.body.id);
+    const deplace = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("vue"), centre: loin, revisionAttendue: 2 });
+    expect(deplace.status).toBe(200);
+    expect((await pool.query("SELECT site_id, centre_site FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0]).toEqual({ site_id: null, centre_site: null });
+    expect((await a.delete(`${SITES}/${siteA}`)).status).toBe(204);
+    expect((await a.get(`${JEUX}/${j.body.id}`)).body).toMatchObject({ motifCentre: null, revision: 3, centre: { repere: "geographic" } });
+  });
+
+  it("r1e : de petits déplacements successifs ne dérivent pas — le centre reste celui d'origine du site, puis le lien tombe", async () => {
+    const a = await compte("jeu-k@example.com");
+    const site = await siteActif(a);
+    const j = await a.post(JEUX).send(jeu("site"));
+    let rev = 1;
+    for (let i = 0; i < 3; i++) {
+      const r = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("vue"), centre: { repere: "geographic", longitude: CS.lon + 8e-8, latitude: CS.lat }, revisionAttendue: rev });
+      expect(r.status).toBe(200);
+      rev = r.body.revision;
+    }
+    const [l] = (await pool.query("SELECT site_id, ST_Equals(centre, centre_site) AS egal FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows;
+    expect(l).toEqual({ site_id: site, egal: true });
+    const coupe = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("vue"), centre: { repere: "geographic", longitude: CS.lon + 2e-7, latitude: CS.lat }, revisionAttendue: rev });
+    expect(coupe.status).toBe(200);
+    expect((await pool.query("SELECT site_id FROM geodata_jeux_contexte WHERE id = $1", [j.body.id])).rows[0].site_id).toBeNull();
   });
 });

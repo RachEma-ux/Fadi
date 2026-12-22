@@ -40,8 +40,12 @@ CREATE TABLE geodata_jeux_contexte (
   centre geometry(Point, 4326),
   motif_centre text,
   origine_centre text NOT NULL,
-  -- Site privé actif à l'enregistrement d'un jeu d'origine « site » ; NULL pour un centre de vue ou saisi à la main.
+  -- Site dont vient le centre : posé quand le serveur prend le centre du site actif (origine « site »), gardé tant que le
+  -- centre ne bouge pas, quelle que soit l'origine envoyée ensuite ; NULL pour un centre de vue ou saisi à la main.
   site_id uuid,
+  -- Centre d'origine pris du site (le serveur le calcule) : tant que le lien tient, le centre du jeu lui est égal ; un
+  -- petit déplacement n'est jamais écrit, il est comparé à ce centre d'origine et non à la dernière valeur.
+  centre_site geometry(Point, 4326),
   cote_m double precision NOT NULL,
   -- Jeu posé alors qu'un site privé était actif : son centre n'est rendu qu'au propriétaire.
   site_prive boolean NOT NULL DEFAULT false,
@@ -59,6 +63,9 @@ CREATE TABLE geodata_jeux_contexte (
   CONSTRAINT geodata_jeux_contexte_motif_centre_ck CHECK (motif_centre IS NULL OR motif_centre = 'site-supprime'),
   -- Un jeu d'origine « site » qui a encore son centre désigne son site : jamais de centre de site sans site.
   CONSTRAINT geodata_jeux_contexte_origine_centre_site_id_ck CHECK (centre IS NULL OR origine_centre <> 'site' OR site_id IS NOT NULL),
+  -- Lien au site ⇔ centre d'origine du site connu, et centre du jeu égal à ce centre d'origine.
+  CONSTRAINT geodata_jeux_contexte_site_id_centre_site_ck CHECK ((site_id IS NULL) = (centre_site IS NULL)),
+  CONSTRAINT geodata_jeux_contexte_centre_centre_site_ck CHECK (centre_site IS NULL OR ST_Equals(centre, centre_site)),
   CONSTRAINT geodata_jeux_contexte_nom_ck CHECK (length(btrim(nom)) BETWEEN 1 AND 120),
   CONSTRAINT geodata_jeux_contexte_origine_centre_ck CHECK (origine_centre IN ('site', 'vue')),
   CONSTRAINT geodata_jeux_contexte_cote_m_ck CHECK (cote_m > 0),
@@ -75,11 +82,12 @@ CREATE INDEX geodata_jeux_contexte_site_id_idx ON geodata_jeux_contexte (site_id
 -- parte, le centre des jeux qu'il a posés est effacé en base (motif « site-supprime », révision + 1). Le jeu garde son nom
 -- et ses couches. Le déclencheur passe avant l'action SET NULL de la clé : la contrainte
 -- `origine_centre_site_id_ck` n'est jamais violée, et la suppression d'un compte ne peut pas échouer à cause d'un jeu.
--- Un centre saisi à la main, ou pris à la vue, n'a pas de site_id et n'est pas concerné.
-CREATE FUNCTION geodata_jeux_contexte_site_supprime() RETURNS trigger LANGUAGE plpgsql AS $$
+-- Un centre saisi à la main, ou pris à la vue, n'a pas de site_id et n'est pas concerné ; un centre de site dont seule
+-- l'origine a changé (« site » → « vue » sans déplacement) garde son site_id et reste concerné.
+CREATE FUNCTION geodata_jeux_contexte_site_supprime() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
   UPDATE geodata_jeux_contexte
-     SET centre = NULL, motif_centre = 'site-supprime', site_id = NULL, revision = revision + 1, modifie_le = now()
+     SET centre = NULL, centre_site = NULL, motif_centre = 'site-supprime', site_id = NULL, revision = revision + 1, modifie_le = now()
    WHERE site_id = OLD.id;
   RETURN OLD;
 END;

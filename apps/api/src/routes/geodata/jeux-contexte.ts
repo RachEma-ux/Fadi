@@ -22,9 +22,9 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
+  JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, centreSite, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
   resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
-  type CompteObjets, type CoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type JeuContexte,
+  type CompteObjets, type CoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type GeometrieSite, type JeuContexte,
 } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, introuvable, journal, requete, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
@@ -207,27 +207,44 @@ export function saisieDeCorps(corps: Record<string, unknown>, idAdresse: string)
   return id !== undefined && id !== idAdresse ? { ok: false } : { ok: true, saisie };
 }
 
+type Point = { readonly longitude: number; readonly latitude: number };
+const TOLERANCE_CENTRE_DEGRES = 1e-7;
+const proche = (a: Point, b: Point) => Math.abs(a.longitude - b.longitude) <= TOLERANCE_CENTRE_DEGRES && Math.abs(a.latitude - b.latitude) <= TOLERANCE_CENTRE_DEGRES;
+
+/** Lien au site d'un jeu enregistré : site et centre d'origine pris de ce site (NULL sans lien). */
+export interface LienSite { readonly siteId: string | null; readonly centreSite: Point | null }
+
 /**
- * Site d'un jeu d'origine « site » : le site privé actif de l'espace, lu dans la transaction ; sinon refus. `garde` : le
- * site d'origine d'un jeu enregistré dont le centre n'est pas repris (même centre, même origine) — un PUT renvoyé tel que
- * lu ne rattache jamais le jeu au site devenu actif entre-temps : le centre reste celui de l'ancien site, et sa suppression
- * l'efface toujours.
+ * Centre écrit pour un jeu (règle R1 du coordinateur, 22.12.2026), pur :
+ * 1. Tant que le centre envoyé reste au centre d'origine du site lié (à 10⁻⁷ degré près, comparé au centre d'origine et
+ *    jamais à la dernière valeur), le lien est gardé et le centre d'origine est réécrit tel quel, quelle que soit
+ *    l'origine envoyée : passer de « site » à « vue » sans bouger ne coupe pas le lien.
+ * 2. Sinon, origine « site » : le centre est celui du site actif, calculé par le serveur ; un centre envoyé différent est
+ *    refusé (`site-change`), sans site actif (`site-introuvable`).
+ * 3. Sinon (origine « vue », vrai déplacement) : centre envoyé, aucun lien.
  */
-async function siteDuJeu(ex: Executeur, espaceId: string, jeu: JeuContexte, garde?: string): Promise<string | null> {
-  if (jeu.origineCentre !== "site") return null;
-  if (garde !== undefined) return garde;
-  const [s] = await requete<{ id: string }>("SELECT id FROM geodata_sites WHERE espace_id = $1 AND actif FOR SHARE", [espaceId], ex);
-  if (!s) throw new RefusJeu(400, ["site-introuvable"]);
-  return s.id;
+export function centreDuJeu(jeu: JeuContexte, avant: LienSite | null, siteActif: { id: string; centre: Point } | null):
+  { ok: true; centre: Point; lien: LienSite } | { ok: false; motif: "site-introuvable" | "site-change" } {
+  if (avant?.siteId && avant.centreSite && proche(jeu.centre, avant.centreSite)) return { ok: true, centre: avant.centreSite, lien: avant };
+  if (jeu.origineCentre === "site") {
+    if (!siteActif) return { ok: false, motif: "site-introuvable" };
+    if (!proche(jeu.centre, siteActif.centre)) return { ok: false, motif: "site-change" };
+    return { ok: true, centre: siteActif.centre, lien: { siteId: siteActif.id, centreSite: siteActif.centre } };
+  }
+  return { ok: true, centre: jeu.centre, lien: { siteId: null, centreSite: null } };
 }
 
 /**
- * Le centre est-il repris ? Oui s'il change (au-delà de l'arrondi à 10⁻⁷ degré), si l'origine change, ou si le jeu
- * n'avait plus de centre (site supprimé). Sinon le site d'origine est gardé.
+ * Site actif de l'espace et son centre, calculé par le serveur avec la même fonction que l'écran (`centreSite`, sur la
+ * géométrie à neuf décimales que l'écran reçoit) ; verrou FOR SHARE pris avant celui du jeu, dans l'ordre de la
+ * suppression d'un site (site puis jeu).
  */
-export function centreRepris(avant: { origine_centre: string; site_id: string | null; lon: number | null; lat: number | null }, jeu: JeuContexte): boolean {
-  if (avant.lon === null || avant.lat === null || avant.site_id === null || avant.origine_centre !== jeu.origineCentre) return true;
-  return Math.abs(Number(avant.lon) - jeu.centre.longitude) > 1e-7 || Math.abs(Number(avant.lat) - jeu.centre.latitude) > 1e-7;
+async function siteActifDe(ex: Executeur, espaceId: string): Promise<{ id: string; centre: Point } | null> {
+  const [s] = await requete<{ id: string; g: string }>(
+    "SELECT id, ST_AsGeoJSON(geom, 9) AS g FROM geodata_sites WHERE espace_id = $1 AND actif FOR SHARE", [espaceId], ex);
+  if (!s) return null;
+  const c = centreSite({ repere: "geographic", ...(JSON.parse(s.g) as object) } as GeometrieSite);
+  return { id: s.id, centre: { longitude: c.lon, latitude: c.lat } };
 }
 
 export class RefusJeu extends Error {
@@ -303,16 +320,20 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
   try {
     await transaction(async (client) => {
       // Plafond par espace, compté sous un verrou consultatif propre aux jeux de l'espace : deux créations simultanées ne le
-      // dépassent pas, sans verrouiller la ligne de l'espace (ni import concurrent bloqué, ni interblocage avec la
-      // suppression du compte).
+      // dépassent pas, sans verrouiller la ligne de l'espace (aucun import concurrent bloqué). Une création qui croise la
+      // suppression du compte peut encore être interrompue par PostgreSQL (interblocage détecté, l'une des deux échoue et
+      // rien n'est écrit à moitié) : rare, sans effet sur les données, la création est simplement à refaire.
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('geodata_jeux_contexte:' || $1, 0))", [espaceId]);
       const [n] = await requete<{ n: string }>("SELECT count(*) AS n FROM geodata_jeux_contexte WHERE espace_id = $1", [espaceId], client);
       if (Number(n?.n ?? 0) >= JEUX_CONTEXTE_MAX_PAR_ESPACE) throw new RefusJeu(409, ["plafond-de-jeux"]);
+      const site = j.origineCentre === "site" ? await siteActifDe(client, espaceId) : null;
       await verifierGabarit(client, j, undefined);
-      const siteId = await siteDuJeu(client, espaceId, j);
-      await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive, site_id)
-        VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, $11)`,
-        [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), siteId]);
+      const c = centreDuJeu(j, null, site);
+      if (!c.ok) throw new RefusJeu(400, [c.motif]);
+      await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive, site_id, centre_site)
+        VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, $11,
+          CASE WHEN $11::uuid IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END)`,
+        [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), c.lien.siteId]);
       await ecrireCouches(client, id, espaceId, j.couches);
     });
   } catch (e) {
@@ -342,17 +363,26 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
   let ecrit: boolean;
   try {
     ecrit = await transaction(async (client) => {
-      // « Avant » relu sous verrou : le gabarit qu'il désignait décide seul si un gabarit archivé peut rester rattaché.
-      const [ligne] = await requete<{ gabarit_id: string | null; revision: number; origine_centre: string; site_id: string | null; lon: number | null; lat: number | null }>(
-        `SELECT gabarit_id, revision, origine_centre, site_id, ST_X(centre) AS lon, ST_Y(centre) AS lat
+      // Site actif verrouillé d'abord (ordre de la suppression d'un site : site puis jeu), puis « avant » sous verrou : le
+      // gabarit qu'il désignait décide seul si un gabarit archivé peut rester rattaché ; son lien au site décide du centre.
+      const site = j.origineCentre === "site" ? await siteActifDe(client, espaceId) : null;
+      const [ligne] = await requete<{ gabarit_id: string | null; revision: number; site_id: string | null; sx: number | null; sy: number | null }>(
+        `SELECT gabarit_id, revision, site_id, ST_X(centre_site) AS sx, ST_Y(centre_site) AS sy
            FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 FOR UPDATE`, [id.data, espaceId], client);
       if (!ligne || Number(ligne.revision) !== r.data) return false;
       await verifierGabarit(client, j, ligne.gabarit_id);
-      const siteId = await siteDuJeu(client, espaceId, j, centreRepris(ligne, j) ? undefined : ligne.site_id ?? undefined);
-      await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, centre = ST_SetSRID(ST_MakePoint($6, $7), 4326), motif_centre = NULL,
+      const c = centreDuJeu(j, {
+        siteId: ligne.site_id,
+        centreSite: ligne.sx === null || ligne.sy === null ? null : { longitude: Number(ligne.sx), latitude: Number(ligne.sy) },
+      }, site);
+      if (!c.ok) throw new RefusJeu(400, [c.motif]);
+      // Lien gardé : centre et centre d'origine restent les valeurs en base (aucune dérive par petits pas).
+      await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, motif_centre = NULL,
+          centre = CASE WHEN $11::uuid IS NOT NULL AND site_id = $11::uuid THEN centre_site ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END,
+          centre_site = CASE WHEN $11::uuid IS NULL THEN NULL WHEN site_id = $11::uuid THEN centre_site ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END,
           origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11, revision = revision + 1, modifie_le = now()
         WHERE id = $1 AND espace_id = $2 AND revision = $3`,
-        [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), siteId]);
+        [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), c.lien.siteId]);
       await ecrireCouches(client, id.data, espaceId, j.couches);
       return true;
     });
