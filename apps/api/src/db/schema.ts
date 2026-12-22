@@ -216,7 +216,7 @@ export const projects = pgTable("projects", {
   editingLock: jsonb("editing_lock").$type<EditingLock | null>(),
   /** Données annexes de l'exemple importé (faits, critères, hypothèses, données de zone) — non structurées dans le modèle de domaine, conservées telles quelles pour consultation. */
   sourceAttachment: jsonb("source_attachment").$type<Record<string, unknown> | null>(),
-  /** L'outil Parcelle a-t-il déjà enregistré (ou supprimé) une parcelle ? (`initialized` de son API : sans parcelle ET non initialisé, il propose sa parcelle d'exemple.) */
+  /** L'outil Parcelle a-t-il déjà enregistré (ou supprimé) une parcelle ? (`initialized` de son API : l'outil s'ouvre vide dans les deux cas, l'exemple n'entre dans un projet que sur un geste.) */
   parcelsInitialized: boolean("parcels_initialized").notNull().default(false),
   /** Dernière transmission de la parcelle (étape 01) vers le modèle : statut, motif, signature — voir lib/parcel-transmission.ts. */
   parcelTransmission: jsonb("parcel_transmission").$type<Record<string, unknown> | null>(),
@@ -1029,6 +1029,11 @@ export const atelierPropositions = pgTable("atelier_propositions", {
  */
 export type StudioFusionRevision =
   | { type: "fusion"; sourceVariantId: string; sourceRevisionId: string; ancetreRevisionId: string; resolutions: Record<string, "source" | "cible">; conflits: number; empreinte: string }
+  /**
+   * Mise à jour depuis une Planche (IP-2) : `copie` garde les commandes converties ce jour-là (JSON, gzip, base64), ancêtre
+   * de la mise à jour suivante ; jamais rendue par l'API. Aucune position (`lib/planche-vers-studio.ts`).
+   */
+  | { type: "planche"; plancheId: string; version: number; empreinteSource: string; convertisseur: string; prendre: string[]; desaccords: number; empreinte: string; copie: string }
   | { type: "annulation"; revisionAnnulee: string; revisionRendue: string };
 export interface StudioContext {
   study: { id: string; name: string; projectId: string };
@@ -1313,6 +1318,24 @@ export const studioStudySteps = pgTable("studio_study_steps", {
   index("studio_study_steps_step_idx").on(t.stepNumber),
 ]);
 
+/**
+ * Référence de site GeoData reprise par une étude Studio (migration 0140) : copie figée de la référence d'une étude
+ * studio05 rattachée au même projet, avec son empreinte et son origine (étude studio05, révision). Une seule par étude,
+ * remplacée à la révision attendue (`lib/studio-etude-site.ts`).
+ */
+export const studioEtudesSites = pgTable("studio_etudes_sites", {
+  studyId: text("study_id").primaryKey().references(() => studioStudies.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull().default(1),
+  reference: jsonb("reference").$type<unknown>().notNull(),
+  empreinte: text("empreinte").notNull(),
+  origineEtudeId: bigint("origine_etude_id", { mode: "bigint" }).notNull(),
+  origineRevision: integer("origine_revision").notNull(),
+  reprisePar: text("reprise_par").references(() => users.id, { onDelete: "set null" }),
+  repriseLe: timestamp("reprise_le", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("studio_etudes_sites_reprise_par_idx").on(t.reprisePar),
+]);
+
 /** Statuts d'une publication Studio : travail → soumis → approuve | refuse → diffuse ; retire (jamais supprimée). */
 export type StudioPublicationStatus = "travail" | "soumis" | "approuve" | "refuse" | "diffuse" | "retire";
 export type StudioPublicationAction = "creer" | "soumettre" | "approuver" | "refuser" | "diffuser" | "retirer" | "actualiser" | "remplacer";
@@ -1508,8 +1531,8 @@ export const sandboxToolPreferences = pgTable("sandbox_tool_preferences", {
   groups: jsonb("groups").$type<{ id: string; nom: string; entrees: string[] }[]>().notNull().default([]),
   /** Extensions (25 novembre 2026) : écarts du compte aux défauts, `{ <id>: booléen }` ; vide = défauts. */
   extensions: jsonb("extensions").$type<Record<string, boolean>>().notNull().default({}),
-  /** « Mes scripts » (extension Scripts, 25 novembre 2026) : `[{ id, nom, code }]` ; texte rangé, jamais exécuté ici. */
-  scripts: jsonb("scripts").$type<{ id: string; nom: string; code: string }[]>().notNull().default([]),
+  /** « Mes scripts » : `[{ id, nom, code, macros? }]` ; texte rangé, jamais exécuté ici. Les macros partagent le JSONB existant. */
+  scripts: jsonb("scripts").$type<{ id: string; nom: string; code: string; macros?: number[] }[]>().notNull().default([]),
   /** Récentes (F20, lot 0, 29 novembre 2026) : `["outil:…", "commande:…"]`, la plus récente d'abord, au plus 8. */
   recent: jsonb("recent").$type<string[]>().notNull().default([]),
   /** Choix du compte parmi les extensions ajoutées à la plateforme : `{ <id>: booléen }` ; vide = réglages d'origine. */

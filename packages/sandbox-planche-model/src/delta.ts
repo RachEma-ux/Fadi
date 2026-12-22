@@ -7,6 +7,7 @@
  * obtenue n'est pas celle annoncée (la Planche a changé entre-temps : 409). Les tables sont des `Record<Id, …>` :
  * une entrée du delta est la valeur d'après, ou `null` pour une suppression ; une clé absente est inchangée.
  */
+import { estSchemasParametriques, type SchemasParametriques } from "./schema-parametrique.js";
 import { type NoteProjet, estNoteProjet, estNotesProjet } from "./reperage-feuille.js";
 import { estTableEchelles } from "./echelles.js";
 import { estTableCalques, estTablePlumes } from "./sorties.js";
@@ -34,7 +35,7 @@ import { estMotif } from "./plan-vectoriel.js";
 import { estFeuille } from "./feuilles.js";
 import { estVolumeCompose, volumesCoherents } from "./volume-compose-refs.js";
 import { estReserve, type Reserve } from "./reserves.js";
-import { estFond, type Fond } from "./fonds.js";
+import { estFond, estOriginalFond, type Fond, type OriginalFond } from "./fonds.js";
 import { estImageTexture, estTextureMatiere, type ImageTexture } from "./textures.js";
 import { lireColoris } from "./coloris.js";
 import { lireParametres } from "./matieres-parametriques.js";
@@ -42,6 +43,7 @@ import { estCalageTexture } from "./calage-texture.js";
 import { estReference, type Reference } from "./references.js";
 import { estReglagesEnveloppe, type ReglagesEnveloppe } from "./enveloppe.js";
 import { estPlanDeVol, type PlanDeVol } from "./plan-de-vol.js";
+import { estParcoursVisite, type ParcoursVisite } from "./parcours-visite.js";
 import { estReglagesPresentation, type ReglagesPresentation } from "./presentation.js";
 import { estEnsembleExigences, type EnsembleExigences } from "./exigences-bim.js";
 import { estClassementMetre, type ClassementMetre } from "./metre-classe.js";
@@ -90,6 +92,7 @@ export interface DeltaAnnotations {
   readonly variantes?: DeltaTable<Variante>;
   readonly typesMurs?: DeltaTable<TypeMur>;
   readonly fonds?: DeltaTable<Fond>;
+  readonly imagesVariation?: DeltaTable<OriginalFond>;
   readonly textures?: DeltaTable<ImageTexture>;
   readonly references?: DeltaTable<Reference>;
   readonly circuits?: DeltaTable<Circuit>;
@@ -100,8 +103,10 @@ export interface DeltaAnnotations {
   readonly reglages?: ReglagesPlanche | null;
   readonly enveloppe?: ReglagesEnveloppe | null;
   readonly planDeVol?: PlanDeVol | null;
+  readonly parcoursVisite?: ParcoursVisite | null;
   readonly presentation?: ReglagesPresentation | null;
   readonly exigencesBim?: EnsembleExigences | null;
+  readonly schemasParametriques?: SchemasParametriques | null;
   readonly zonesThermiques?: DonneesZonesThermiques | null;
   readonly classementMetre?: ClassementMetre | null;
 }
@@ -115,7 +120,7 @@ export interface DeltaPlanche {
 }
 
 const CLES_CONTEXTE = ["sommets", "aretes", "faces", "courbes", "occurrences"] as const;
-const CLES_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "variantes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
+const CLES_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "variantes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "imagesVariation", "textures", "references", "circuits", "appareils", "cables"] as const;
 
 function differenceTable<T>(a: Readonly<Record<Id, T>> | undefined, b: Readonly<Record<Id, T>> | undefined): DeltaTable<T> | undefined {
   if (a === b) return undefined;
@@ -196,6 +201,10 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.planDeVol = ab.planDeVol ?? null;
     a = true;
   }
+  if (!memeValeur(aa.parcoursVisite, ab.parcoursVisite)) {
+    an.parcoursVisite = ab.parcoursVisite ?? null;
+    a = true;
+  }
   if (!memeValeur(aa.presentation, ab.presentation)) {
     an.presentation = ab.presentation ?? null;
     a = true;
@@ -204,6 +213,7 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.exigencesBim = ab.exigencesBim ?? null;
     a = true;
   }
+  if (!memeValeur(aa.schemasParametriques, ab.schemasParametriques)) { an.schemasParametriques = ab.schemasParametriques ?? null; a = true; }
   if (!memeValeur(aa.zonesThermiques, ab.zonesThermiques)) {
     an.zonesThermiques = ab.zonesThermiques ?? null;
     a = true;
@@ -254,7 +264,7 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (an["typesMurs"] !== undefined && Object.keys(an["typesMurs"] as object).length === 0) delete an["typesMurs"];
     if (an["fonds"] !== undefined && Object.keys(an["fonds"] as object).length === 0) delete an["fonds"];
     if (an["references"] !== undefined && Object.keys(an["references"] as object).length === 0) delete an["references"];
-    for (const k of ["textures", "circuits", "appareils", "cables"]) if (an[k] !== undefined && Object.keys(an[k] as object).length === 0) delete an[k];
+    for (const k of ["imagesVariation", "textures", "circuits", "appareils", "cables"]) if (an[k] !== undefined && Object.keys(an[k] as object).length === 0) delete an[k];
     if (delta.annotations.repere !== undefined) {
       if (delta.annotations.repere === null) delete an["repere"];
       else an["repere"] = delta.annotations.repere;
@@ -271,6 +281,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
       if (delta.annotations.planDeVol === null) delete an["planDeVol"];
       else an["planDeVol"] = delta.annotations.planDeVol;
     }
+    if (delta.annotations.parcoursVisite !== undefined) {
+      if (delta.annotations.parcoursVisite === null) delete an["parcoursVisite"];
+      else an["parcoursVisite"] = delta.annotations.parcoursVisite;
+    }
     if (delta.annotations.presentation !== undefined) {
       if (delta.annotations.presentation === null) delete an["presentation"];
       else an["presentation"] = delta.annotations.presentation;
@@ -278,6 +292,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (delta.annotations.exigencesBim !== undefined) {
       if (delta.annotations.exigencesBim === null) delete an["exigencesBim"];
       else an["exigencesBim"] = delta.annotations.exigencesBim;
+    }
+    if (delta.annotations.schemasParametriques !== undefined) {
+      if (delta.annotations.schemasParametriques === null) delete an["schemasParametriques"];
+      else an["schemasParametriques"] = delta.annotations.schemasParametriques;
     }
     if (delta.annotations.zonesThermiques !== undefined) {
       if (delta.annotations.zonesThermiques === null) delete an["zonesThermiques"];
@@ -456,6 +474,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["solsPlinthes"] !== undefined && !(estObjet(an["solsPlinthes"]) && Object.entries(an["solsPlinthes"]).every(([id, v]) => estSolPlinthes(id, v)))) return null;
     if (an["typesMurs"] !== undefined && !(estObjet(an["typesMurs"]) && Object.entries(an["typesMurs"]).every(([id, v]) => estTypeMur(id, v)))) return null;
     if (an["variantes"] !== undefined && !(estObjet(an["variantes"]) && Object.entries(an["variantes"]).every(([id, v]) => estVariante(id, v)) && variantesCoherentes(an as never))) return null;
+    if (an["imagesVariation"] !== undefined && !(estObjet(an["imagesVariation"]) && Object.entries(an["imagesVariation"]).every(([id, v]) => estOriginalFond(v) && v.id === id))) return null;
     if (an["fonds"] !== undefined && !(estObjet(an["fonds"]) && Object.entries(an["fonds"]).every(([id, v]) => estFond(id, v)))) return null;
     if (an["textures"] !== undefined && !(estObjet(an["textures"]) && Object.entries(an["textures"]).every(([id, v]) => estImageTexture(id, v)))) return null;
     if (an["materiaux"] !== undefined && estObjet(an["materiaux"]) && Object.values(an["materiaux"]).some((x) => estObjet(x) && ((x["texture"] !== undefined && !estTextureMatiere(x["texture"])) || (x["parametrique"] !== undefined && lireParametres(x["parametrique"]) === null) || (x["coloris"] !== undefined && lireColoris(x["coloris"]) === null)))) return null;
@@ -466,8 +485,10 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["repere"] !== undefined && !(estObjet(an["repere"]) && estVec3(an["repere"]["origine"]))) return null;
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
+    if (an["parcoursVisite"] !== undefined && !estParcoursVisite(an["parcoursVisite"])) return null;
     if (an["presentation"] !== undefined && !estReglagesPresentation(an["presentation"])) return null;
     if (an["exigencesBim"] !== undefined && !estEnsembleExigences(an["exigencesBim"])) return null;
+    if (an["schemasParametriques"] !== undefined && !estSchemasParametriques(an["schemasParametriques"])) return null;
     if (an["classementMetre"] !== undefined && !estClassementMetre(an["classementMetre"])) return null;
     if (an["zonesThermiques"] !== undefined && !estDonneesZones(an["zonesThermiques"])) return null;
     if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
@@ -486,17 +507,21 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
     if (!estObjet(an)) return false;
     for (const [k, t] of Object.entries(an)) {
       if ((CLES_ANNOTATIONS as readonly string[]).includes(k)) {
-        if (!(k === "extrusions" ? table(t, estExtrusion) : k === "pieces" ? table(t, estLienPiece) : k === "reperes" ? table(t, (id, x) => repereEnregistreValide(x) && x.id === id) : k === "niveaux" ? table(t, estNiveau) : k === "locaux" ? table(t, estLocal) : k === "murs" ? table(t, estMur) : k === "dalles" ? table(t, estDalle) : k === "toitures" ? table(t, estToiture) : k === "escaliers" ? table(t, estEscalier) : k === "escaliersV2" ? table(t, estObjetEscalierV2) : k === "variantes" ? table(t, estVariante) : k === "gardeCorps" ? table(t, estGardeCorps) : k === "rampes" ? table(t, estRampe) : k === "menuiseriesGenerees" ? table(t, estMenuiserieGeneree) : k === "solsPlinthes" ? table(t, estSolPlinthes) : k === "typesMurs" ? table(t, estTypeMur) : k === "motifs" ? table(t, estMotif) : k === "notes" ? table(t, estNoteProjet) : k === "feuilles" ? table(t, estFeuille) : k === "reserves" ? table(t, estReserve) : k === "fonds" ? table(t, estFond) : k === "textures" ? table(t, estImageTexture) : k === "materiaux" ? table(t, (_id, x) => estObjet(x) && (x["texture"] === undefined || estTextureMatiere(x["texture"])) && (x["parametrique"] === undefined || lireParametres(x["parametrique"]) !== null) && (x["coloris"] === undefined || lireColoris(x["coloris"]) !== null)) : k === "references" ? table(t, estReference) : k === "circuits" ? table(t, estCircuit) : k === "appareils" ? table(t, estAppareilElectrique) : k === "cables" ? table(t, estCableElectrique) : table(t))) return false;
+        if (!(k === "extrusions" ? table(t, estExtrusion) : k === "pieces" ? table(t, estLienPiece) : k === "reperes" ? table(t, (id, x) => repereEnregistreValide(x) && x.id === id) : k === "niveaux" ? table(t, estNiveau) : k === "locaux" ? table(t, estLocal) : k === "murs" ? table(t, estMur) : k === "dalles" ? table(t, estDalle) : k === "toitures" ? table(t, estToiture) : k === "escaliers" ? table(t, estEscalier) : k === "escaliersV2" ? table(t, estObjetEscalierV2) : k === "variantes" ? table(t, estVariante) : k === "gardeCorps" ? table(t, estGardeCorps) : k === "rampes" ? table(t, estRampe) : k === "menuiseriesGenerees" ? table(t, estMenuiserieGeneree) : k === "solsPlinthes" ? table(t, estSolPlinthes) : k === "typesMurs" ? table(t, estTypeMur) : k === "motifs" ? table(t, estMotif) : k === "notes" ? table(t, estNoteProjet) : k === "feuilles" ? table(t, estFeuille) : k === "reserves" ? table(t, estReserve) : k === "fonds" ? table(t, estFond) : k === "imagesVariation" ? table(t, (id, x) => estOriginalFond(x) && x.id === id) : k === "textures" ? table(t, estImageTexture) : k === "materiaux" ? table(t, (_id, x) => estObjet(x) && (x["texture"] === undefined || estTextureMatiere(x["texture"])) && (x["parametrique"] === undefined || lireParametres(x["parametrique"]) !== null) && (x["coloris"] === undefined || lireColoris(x["coloris"]) !== null)) : k === "references" ? table(t, estReference) : k === "circuits" ? table(t, estCircuit) : k === "appareils" ? table(t, estAppareilElectrique) : k === "cables" ? table(t, estCableElectrique) : table(t))) return false;
       } else if (k === "repere" || k === "reglages") {
         if (!(t === null || estObjet(t))) return false;
       } else if (k === "enveloppe") {
         if (!(t === null || estReglagesEnveloppe(t))) return false;
       } else if (k === "planDeVol") {
         if (!(t === null || estPlanDeVol(t))) return false;
+      } else if (k === "parcoursVisite") {
+        if (!(t === null || estParcoursVisite(t))) return false;
       } else if (k === "presentation") {
         if (!(t === null || estReglagesPresentation(t))) return false;
       } else if (k === "exigencesBim") {
         if (!(t === null || estEnsembleExigences(t))) return false;
+      } else if (k === "schemasParametriques") {
+        if (!(t === null || estSchemasParametriques(t))) return false;
       } else if (k === "classementMetre") {
         if (!(t === null || estClassementMetre(t))) return false;
       } else if (k === "zonesThermiques") {

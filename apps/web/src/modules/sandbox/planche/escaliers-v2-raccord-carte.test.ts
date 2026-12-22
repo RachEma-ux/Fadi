@@ -201,7 +201,7 @@ it("propose la rotation calculée à 120° puis indique la rotation réelle de l
     dialoguer:async (demande, recapitulatif, apercu): Promise<ValeursSaisie | null> => {
       if (recapitulatif) {
         confirmations++;
-        expect(recapitulatif).toContain("Rotation réelle: 120°");
+        expect(recapitulatif).toContain("Rotation réelle : 120°");
         expect(apercu?.faces.length).toBeGreaterThan(0);
         return { confirme:true };
       }

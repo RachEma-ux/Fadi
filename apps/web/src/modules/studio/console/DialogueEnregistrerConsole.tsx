@@ -11,6 +11,7 @@ import type { StudioCommand } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
+import { CommandeTropLourde, nomsDesCommandes } from "../import/envoi";
 import { transfererVersProjet, type Cible, type EtatTransfert } from "./transfert";
 
 const nomPropose = () => `Étude ${new Date().toLocaleDateString(LOCALE)}`;
@@ -44,7 +45,7 @@ export function DialogueEnregistrerConsole({ commandes, surFermer, surEnregistre
       surEnregistre(cible);
     } catch (err) {
       const refuse = err instanceof ApiError && err.status < 500;
-      setEchec(refuse ? "Enregistrement refusé par le serveur." : "Enregistrement non confirmé. Réessayez : la même demande sera rejouée sans doublon.");
+      setEchec(err instanceof CommandeTropLourde ? `Objet trop lourd pour être enregistré : ${nomsDesCommandes(err.commandes)}. Rien n’a été enregistré. Simplifiez-le ou retirez-le.` : refuse ? "Enregistrement refusé par le serveur." : "Enregistrement non confirmé. Réessayez : la même demande sera rejouée sans doublon.");
       setReprise(etat.current !== null);
       void client.invalidateQueries({ queryKey: ["studio-studies", projet.id] });
     } finally {
@@ -57,7 +58,7 @@ export function DialogueEnregistrerConsole({ commandes, surFermer, surEnregistre
         <p>Crée une nouvelle étude dans le projet choisi avec ce que vous avez dessiné. Aucune étude existante n’est modifiée ; la Console n’est pas liée à ce projet.</p>
         {projets.isPending && <p role="status">Chargement des projets…</p>}
         {projets.isError && <p role="alert">Impossible de charger vos projets. <button type="button" onClick={() => void projets.refetch()}>Réessayer</button></p>}
-        {projets.data && liste.length === 0 && <p role="status" data-studio-console-aucun-projet>Aucun projet où vous pouvez créer une étude. <Link to="/projets">Créez un projet dans Projets.</Link></p>}
+        {projets.data && liste.length === 0 && <p role="status" data-studio-console-aucun-projet>Aucun projet où vous pouvez créer une étude. <Link to="/projets#new-project-heading">Créez un projet dans Projets.</Link></p>}
         {liste.length > 0 && <>
           <label htmlFor="studio-console-projet">Projet</label>
           <select id="studio-console-projet" value={projet?.id ?? ""} disabled={enCours || commence} onChange={(e) => setChoix(e.target.value)} data-studio-console-projet translate="no">

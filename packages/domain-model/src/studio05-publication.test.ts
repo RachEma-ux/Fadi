@@ -1,0 +1,210 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { lireContenuK5 } from "./contrat-etudes-studio-k5.js";
+import {
+  canoniqueSite, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT,
+  LIMITE_RESULTATS_SITE, limitesObligatoiresSite, memePublicationSite, publierRapportSite, referenceK5PublicationSite,
+  type RevisionScelleeSite,
+} from "./studio05-publication.js";
+import { cleReferenceRecit, type CarteRecit } from "./studio05-recit.js";
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const configuration = {
+  schema: "studio05-brouillon/1",
+  cadre: { nom: "Étude de recette", territoire: "Territoire", question: "Question ?", scenario: "B", phase: "Faisabilité" },
+  revision: 3,
+  references: [{ id: "v-1", titre: "Source déclarée", empreinte: "e1" }],
+  poids: [10, 20, 30, 40], contraintes: true, mode: "Environnemental", vue: "Perspective",
+  couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" },
+  recit: [],
+};
+const revision: RevisionScelleeSite = {
+  etude: "7", etudeRevision: 2, projet: "p-1", configuration,
+  sources: [{ id: "v-1", revision: "e1" }, { id: "v-site", revision: "e2" }],
+};
+const redaction = { conclusion: "Conclusion de l'auteur.", limites: ["Limite déclarée."] };
+
+describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
+  it("compose depuis la révision scellée seulement, avec les limites obligatoires et sans nombre analytique", () => {
+    const r = composerRapportSite(revision, redaction);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rapport).toEqual({
+      format: "studio05.rapport-site/1", etude: "7", etudeRevision: 2, projet: "p-1",
+      cadre: { nom: "Étude de recette", question: "Question ?", territoire: "Territoire", phase: "Faisabilité", scenario: "B" },
+      referenceSite: null, contexteSite: null,
+      sources: [{ id: "v-1", empreinte: "e1", titre: "Source déclarée" }, { id: "v-site", empreinte: "e2", titre: null }],
+      recit: [],
+      limites: { obligatoires: [LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE], declarees: ["Limite déclarée."] },
+      conclusion: "Conclusion de l'auteur.",
+      statuts: { examen: "non-examine", diffusion: "non-diffuse" },
+    });
+    expect(r.rapport.limites.obligatoires.map((l) => l.texte)).toEqual([
+      "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée",
+      "Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré",
+    ]);
+    // Les poids et l'état de présentation du brouillon ne sont pas des résultats : ils n'entrent pas dans le rapport.
+    expect(JSON.stringify(r.rapport)).not.toContain("poids");
+    // Reproductible : même contenu canonique.
+    const r2 = composerRapportSite(structuredClone(revision), structuredClone(redaction));
+    expect(r2.ok && contenuCanoniqueSite(r2.rapport)).toBe(contenuCanoniqueSite(r.rapport));
+  });
+
+  it("ne publie de la référence du site que le manifeste de ses lectures, et l'origine d'un périmètre sans le site privé", () => {
+    const lecture = {
+      format: "geodata.reference-site/1", constitueeLe: "2026-12-22T10:00:00.000Z",
+      entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: 7.1234567, lat: 46.7654321 },
+        geometrie: { type: "Point", coordinates: [7.1234567, 46.7654321] } },
+      lectures: [{ rubrique: "terrain", versionId: "v-site", empreinteVersion: "e2", methode: "m", parametres: { lon: 7.1234567 },
+        provenance: { versionId: "v-site", empreinte: "e2" } }],
+      exclusions: [], empreinte: "a".repeat(64),
+    };
+    const v2 = { format: "geodata.reference-site/2", lecture, perimetres: [{ id: "z", revision: "1", role: "zone-etude",
+      geometrie: { repere: "geographic", type: "Polygon", coordinates: [[[7.1234567, 46.7654321]]] }, qualification: "q", source: { id: "v-site", revision: "e2" } }] };
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "s-1", revision: "4" }, transformations: [],
+      perimetres: [{ role: "zone-etude", geometrie: { id: "s-1", revision: "4" }, repere: { type: "geographic", crs: "OGC:CRS84" },
+        surfaceDeclaree: null, surfaceMesuree: null, estimee: true, origine: { genre: "kml", geometrie: { id: "prive-9", revision: "3" } } }],
+    };
+    const manifeste = { format: "studio05.manifeste-lectures/1", lectures: [{ rubrique: "terrain", versionId: "v-site", empreinteVersion: "e2" }] };
+    for (const referenceSite of [lecture, v2]) {
+      const r = composerRapportSite({ ...revision, configuration: { ...configuration, schema: "studio05-brouillon/2", contexteSite, referenceSite } }, redaction);
+      if (!r.ok) throw new Error(r.refus);
+      expect(r.rapport.referenceSite).toEqual(manifeste);
+      expect(r.rapport.contexteSite?.perimetres[0]?.origine).toEqual({ genre: "kml" });
+      const texte = contenuCanoniqueSite(r.rapport);
+      expect(texte).not.toMatch(/7\.12|46\.76|prive-9|entree|parametres/);
+    }
+    const illisible = { ...revision, configuration: { ...configuration, referenceSite: { format: "geodata.reference-site/1" } } };
+    expect(composerRapportSite(illisible, redaction)).toEqual({ ok: false, refus: "reference-site-illisible" });
+  });
+
+  it("refuse une révision invalide, une rédaction invalide ou un texte non stockable", () => {
+    expect(composerRapportSite({ ...revision, configuration: { schema: "x" } }, redaction)).toEqual({ ok: false, refus: "configuration-invalide" });
+    expect(composerRapportSite({ ...revision, etudeRevision: 0 }, redaction)).toEqual({ ok: false, refus: "reference-invalide" });
+    expect(composerRapportSite({ ...revision, projet: "" }, redaction)).toEqual({ ok: false, refus: "reference-invalide" });
+    expect(composerRapportSite({ ...revision, sources: [{ id: "a", revision: "1" }, { id: "a", revision: "2" }] }, redaction)).toEqual({ ok: false, refus: "sources-invalides" });
+    expect(composerRapportSite(revision, { ...redaction, conclusion: "" })).toEqual({ ok: false, refus: "conclusion-invalide" });
+    expect(composerRapportSite(revision, { ...redaction, limites: ["x".repeat(2001)] })).toEqual({ ok: false, refus: "limite-invalide" });
+    expect(composerRapportSite(revision, { ...redaction, limites: Array(21).fill("x") })).toEqual({ ok: false, refus: "limite-invalide" });
+    expect(composerRapportSite(revision, { ...redaction, conclusion: "a\uD800b" })).toEqual({ ok: false, refus: "rapport-non-serialisable" });
+    expect(composerRapportSite(revision, { ...redaction, conclusion: "a\u0000b" })).toEqual({ ok: false, refus: "conclusion-invalide" });
+  });
+
+  it("fige la publication sur l'empreinte de son contenu canonique, et refuse une empreinte ou un rapport altérés", () => {
+    const r = composerRapportSite(revision, redaction);
+    if (!r.ok) throw new Error("rapport");
+    const empreinte = sha(contenuCanoniqueSite(r.rapport));
+    const p = publierRapportSite(JSON.parse(JSON.stringify(r.rapport)), empreinte, sha);
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(Object.isFrozen(p.publication.rapport.cadre)).toBe(true);
+    expect(p.publication).toMatchObject({ format: "studio05.publication-site/1", etude: "7", etudeRevision: 2, projet: "p-1", empreinte });
+    expect(publierRapportSite(r.rapport, "0".repeat(64), sha)).toEqual({ ok: false, refus: "empreinte-divergente" });
+    expect(publierRapportSite(r.rapport, "pas-une-empreinte", sha)).toEqual({ ok: false, refus: "empreinte-invalide" });
+    const altere = { ...r.rapport, cadre: { ...r.rapport.cadre, nom: "Autre" } };
+    expect(publierRapportSite(altere, empreinte, sha)).toEqual({ ok: false, refus: "empreinte-divergente" });
+    const sansLimite = { ...r.rapport, limites: { ...r.rapport.limites, obligatoires: [] } };
+    expect(publierRapportSite(sansLimite, sha(canoniqueSite(sansLimite)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    const examine = { ...r.rapport, statuts: { examen: "accepte", diffusion: "non-diffuse" } };
+    expect(publierRapportSite(examine, sha(canoniqueSite(examine)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+  });
+
+  it("cite les cartes de récit relues, dans l'ordre de l'auteur, et jamais les cartes du prototype (ASP-L14b2)", () => {
+    const diagramme = { format: "geospatial-diagram/1" as const, id: "gdd_1", revision: 3, zone: { id: "z1", revision: 1 }, empreinte: "a".repeat(64) };
+    const carte = (id: string, reference: CarteRecit["reference"]): CarteRecit => ({
+      format: "studio05-recit/2", id, titre: `Carte ${id}`, legende: "Texte de l'auteur.", mode: "Environnemental", vue: "Perspective", reference,
+    });
+    const c2 = carte("c2", { genre: "situation", zone: { id: "z1", revision: 2 } });
+    const c1 = carte("c1", { genre: "diagramme", diagramme });
+    const importee = { titre: "Sources et qualité", mode: "Environnemental", vue: "Perspective" };
+    const avecRecit = { ...revision, configuration: { ...configuration, recit: [c2, importee, c1] } };
+    const relues = new Set([cleReferenceRecit(c1.reference), cleReferenceRecit(c2.reference)]);
+    const r = composerRapportSite(avecRecit, redaction, relues);
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.recit).toEqual([c2, c1]);
+    expect(r.rapport.limites.obligatoires).toEqual([LIMITE_CARTES_IMPORTEES, LIMITE_RESULTATS_SITE]);
+    expect(JSON.stringify(r.rapport)).not.toContain("Sources et qualité");
+    // Une référence non relue par le serveur n'est jamais citée : le rapport est refusé.
+    expect(composerRapportSite(avecRecit, redaction, new Set([cleReferenceRecit(c1.reference)]))).toEqual({ ok: false, refus: "recit-non-relu" });
+    expect(composerRapportSite(avecRecit, redaction)).toEqual({ ok: false, refus: "recit-non-relu" });
+    // Relu tel quel une fois figé ; un récit ou des limites altérés ne se figent pas.
+    const empreinte = sha(contenuCanoniqueSite(r.rapport));
+    expect(publierRapportSite(JSON.parse(JSON.stringify(r.rapport)), empreinte, sha).ok).toBe(true);
+    const sansLimiteRecit = { ...r.rapport, recit: [], limites: { ...r.rapport.limites, obligatoires: [LIMITE_RESULTATS_SITE] } };
+    expect(publierRapportSite(sansLimiteRecit, sha(canoniqueSite(sansLimiteRecit)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    const recitAltere = { ...r.rapport, recit: [importee] };
+    expect(publierRapportSite(recitAltere, sha(canoniqueSite(recitAltere)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    const doublon = { ...r.rapport, recit: [c1, c1] };
+    expect(publierRapportSite(doublon, sha(canoniqueSite(doublon)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    expect(limitesObligatoiresSite(2, 0)).toEqual([LIMITE_RESULTATS_SITE]);
+  });
+
+  it("cite une carte « résultat » relue et retire alors la limite sur les résultats (ASP-L14b3)", () => {
+    const carte: CarteRecit = {
+      format: "studio05-recit/2", id: "c-res", titre: "", legende: "", mode: "Environnemental", vue: "Perspective",
+      reference: { genre: "resultat", resultat: { id: "00000000-0000-4000-8000-000000000001", revision: "1" },
+        representation: { id: "00000000-0000-4000-8000-000000000002", revision: "1" } },
+    };
+    const avecResultat = { ...revision, configuration: { ...configuration, recit: [carte] } };
+    expect(composerRapportSite(avecResultat, redaction)).toEqual({ ok: false, refus: "recit-non-relu" });
+    const r = composerRapportSite(avecResultat, redaction, new Set([cleReferenceRecit(carte.reference)]));
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.recit).toEqual([carte]);
+    expect(r.rapport.limites.obligatoires).toEqual([]);
+    expect(publierRapportSite(JSON.parse(JSON.stringify(r.rapport)), sha(contenuCanoniqueSite(r.rapport)), sha).ok).toBe(true);
+    // La limite sur les résultats ne peut pas être ajoutée ni retirée à tort une fois figée.
+    const avecLimite = { ...r.rapport, limites: { ...r.rapport.limites, obligatoires: [LIMITE_RESULTATS_SITE] } };
+    expect(publierRapportSite(avecLimite, sha(canoniqueSite(avecLimite)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    expect(limitesObligatoiresSite(1, 0, 1)).toEqual([]);
+    expect(limitesObligatoiresSite(0, 1, 0)).toEqual([LIMITE_RECIT_ABSENT, LIMITE_CARTES_IMPORTEES, LIMITE_RESULTATS_SITE]);
+  });
+
+  it("canonise les clés dans l'ordre, quel que soit l'ordre d'écriture", () => {
+    expect(canoniqueSite({ b: 1, a: [{ d: 2, c: null }] })).toBe('{"a":[{"c":null,"d":2}],"b":1}');
+  });
+});
+
+describe("Studio 05 · contenu K5 d'une publication (ASP-L14c)", () => {
+  const r = composerRapportSite(revision, redaction);
+  if (!r.ok) throw new Error("rapport");
+  const p = publierRapportSite(r.rapport, sha(contenuCanoniqueSite(r.rapport)), sha);
+  if (!p.ok) throw new Error("publication");
+  const pub = p.publication;
+  const portee = { dossier: "p-1", projetStudio: "p-1" };
+
+  it("désigne la publication par des identifiants préfixés, et la conclusion de l'auteur avec son empreinte", () => {
+    expect(referenceK5PublicationSite(pub, "12")).toEqual({ projet: "p-1", etude: "s05-7", variante: "12", revision: "2" });
+    const c = contenuK5DepuisSite(pub, "12", { id: "conclusion-12", empreinte: sha(redaction.conclusion) }, portee, "s05-3");
+    expect(c).toEqual({ ok: true, contenu: {
+      decision: "s05-3", dossier: "p-1", projetStudio: "p-1",
+      etudes: [{ ref: { projet: "p-1", etude: "s05-7", variante: "12", revision: "2" }, empreinte: pub.empreinte }],
+      conclusions: [{ id: "conclusion-12", source: { projet: "p-1", etude: "s05-7", variante: "12", revision: "2" }, texte: redaction.conclusion, empreinte: sha(redaction.conclusion) }],
+    } });
+    if (!c.ok) return;
+    expect(memePublicationSite(pub, "12", c.contenu)).toBe(true);
+    expect(memePublicationSite(pub, "13", c.contenu)).toBe(false);
+  });
+
+  it("refuse une autre portée, une conclusion absente ou une empreinte invalide", () => {
+    expect(contenuK5DepuisSite(pub, "12", null, { dossier: "p-2", projetStudio: "p-2" }, "s05-3")).toEqual({ ok: false, refus: "portee-divergente" });
+    expect(contenuK5DepuisSite(pub, "12", null, { dossier: "p-1", projetStudio: "p-2" }, "s05-3")).toEqual({ ok: false, refus: "portee-divergente" });
+    expect(contenuK5DepuisSite(pub, "12", { id: "c", empreinte: "x" }, portee, "s05-3")).toEqual({ ok: false, refus: "empreinte-invalide" });
+    const sans = composerRapportSite(revision, { conclusion: null, limites: [] });
+    if (!sans.ok) throw new Error("rapport");
+    const ps = publierRapportSite(sans.rapport, sha(contenuCanoniqueSite(sans.rapport)), sha);
+    if (!ps.ok) throw new Error("publication");
+    expect(contenuK5DepuisSite(ps.publication, "12", { id: "c", empreinte: sha("x") }, portee, "s05-3")).toEqual({ ok: false, refus: "conclusion-absente" });
+  });
+
+  it("n'est lu par le contrat K5 que sous une décision approuvée portant les mêmes références", () => {
+    const c = contenuK5DepuisSite(pub, "12", null, portee, "s05-3");
+    if (!c.ok) throw new Error("contenu");
+    const identite = <T,>(x: T) => structuredClone(x);
+    const droits = { auteur: identite, destinataire: identite };
+    const decision = { id: "s05-3", ...portee, etudes: c.contenu.etudes, conclusions: [] };
+    expect(lireContenuK5(c.contenu, portee, { ...decision, etat: "approuvee" }, droits).ok).toBe(true);
+    expect(lireContenuK5(c.contenu, portee, { ...decision, etat: "non-validee" }, droits).ok).toBe(false);
+    expect(lireContenuK5(c.contenu, portee, { ...decision, etat: "retiree" }, droits).ok).toBe(false);
+  });
+});

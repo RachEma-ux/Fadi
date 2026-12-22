@@ -22,9 +22,13 @@ import { processMailOutbox } from "./mailer/outbox.js";
 import { nettoyageVolumes } from "./volumes-gc-app.js";
 import * as clientBase from "../db/client.js";
 import { configRetention, retentionActive, runRetentionTechnique } from "./retention-technique.js";
+import { purgerOsm } from "./geodata/osm-retention.js";
 import { surveillanceStudio, type SurveillanceStudio } from "./studio-surveillance.js";
 import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS } from "./security/deletion.js";
 import type { Tx } from "./admin-eligibility.js";
+import { purgerEtudesStudio05 } from "./studio05-purge.js";
+import { effacerAuteurScenarios } from "./studio05-scenarios-auteur.js";
+import { purgerEtudesStudio06 } from "./studio06-purge.js";
 
 /** Auteur de l'anonymisation pour le journal : la tâche des 30 jours (système) ou « Anonymiser maintenant » (UM-27). */
 export type AnonymisedBy = { actorId: null; action: "account.anonymized"; ip?: null } | { actorId: string; action: "admin.user.anonymized_now"; ip: string | null };
@@ -46,6 +50,12 @@ export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedB
   if (shared.length) return false;
   const oldEmail = user.email;
   const deletedProjects = await tx.delete(projects).where(eq(projects.ownerId, userId)).returning({ id: projects.id });
+  // ASP-L14a : études de site rattachées aux projets supprimés, effacées avec eux (migration 0116).
+  await purgerEtudesStudio05(tx, deletedProjects.map((p) => p.id));
+  // ECO-L08b-4 : études économiques rattachées aux projets supprimés, effacées avec eux (migration 0115).
+  await purgerEtudesStudio06(tx, deletedProjects.map((p) => p.id));
+  // ASP-L11 : identifiant de l'auteur effacé des reçus de scénarios, qui restent lisibles (migration 0125).
+  await effacerAuteurScenarios(tx, userId);
   // Partages du compte retirés (participations terminées) — lot OP-PONT, `project_members` n'est plus qu'une vue.
   await revokeSharesOfUser(tx, userId);
   // Fiche de personne liée au compte (Issue #262) : fonction et coordonnées professionnelles effacées avec le compte.
@@ -96,7 +106,7 @@ export function startAccountWorkers(log: (line: string) => void = (l) => console
   s.declarerWorker("mail_outbox", PERIODE_COURRIELS_MS);
   // BD-6.1 : purge des données techniques, active seulement si des durées sont fournies (registre de traitement).
   const retention = configRetention();
-  for (const nom of ["account_deletion_job", "studio_access_retention_job", ...(contactRetentionEnabled() ? ["contact_retention_job"] : []), ...(retentionActive(retention) ? ["retention_technique_job"] : [])]) s.declarerWorker(nom, PERIODE_HORAIRE_MS);
+  for (const nom of ["account_deletion_job", "studio_access_retention_job", "geodata_osm_retention_job", ...(contactRetentionEnabled() ? ["contact_retention_job"] : []), ...(retentionActive(retention) ? ["retention_technique_job"] : [])]) s.declarerWorker(nom, PERIODE_HORAIRE_MS);
   let busy = false;
   const mail = setInterval(() => {
     if (busy) return;
@@ -127,6 +137,12 @@ export function startAccountWorkers(log: (line: string) => void = (l) => console
       s.workerReussi("studio_access_retention_job");
       if (p.supprimes) log(JSON.stringify({ level: "info", message: "studio_access_retention_job", supprimes: p.supprimes, limite: p.limite.toISOString() }));
     } catch (err) { s.workerEchoue("studio_access_retention_job", err); log(JSON.stringify({ level: "error", message: "studio_access_retention_job", detail: (err as Error).message })); }
+    // GEO-OSM : journal des requêtes au fournisseur (30 jours) et cache des mailles (90 jours), durées fixes de la migration 0126.
+    try {
+      const o = await purgerOsm(clientBase.pool);
+      s.workerReussi("geodata_osm_retention_job");
+      if (o.requetes || o.mailles) log(JSON.stringify({ level: "info", message: "geodata_osm_retention_job", ...o }));
+    } catch (err) { s.workerEchoue("geodata_osm_retention_job", err); log(JSON.stringify({ level: "error", message: "geodata_osm_retention_job", detail: (err as Error).message })); }
     // Contacts sans compte (Issue #262, OP-D9 / OP-2) : effacés 2 ans après la clôture de tous leurs projets — seulement
     // si l'effacement automatique est activé (OP-4, réserve juridique).
     if (!contactRetentionEnabled()) return;

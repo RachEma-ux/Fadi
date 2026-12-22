@@ -1,0 +1,218 @@
+.overview-head .portfolio-projet {
+  margin-block: 16px;
+}
+
+.portfolio-projet > summary::after {
+  content: none;
+}
+
+.portfolio-projet > summary svg {
+  flex: none;
+}
+
+.portfolio-projet[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.portfolio-projet > summary:focus-visible {
+  outline: 3px solid #1683df;
+  outline-offset: -4px;
+}
+
+.portfolio-projet .fold-card-body {
+  overflow-wrap: anywhere;
+}
+
+.portfolio-projet .portfolio-familles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-block: 14px;
+}
+
+.portfolio-projet .portfolio-famille,
+.portfolio-projet .portfolio-validations {
+  min-inline-size: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.portfolio-projet .portfolio-famille h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.portfolio-projet .portfolio-famille p {
+  margin: 0 0 8px;
+}
+
+.portfolio-projet .portfolio-famille p:last-child {
+  margin-block-end: 0;
+}
+
+.portfolio-projet .portfolio-sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portfolio-projet .portfolio-source + .portfolio-source {
+  margin-block-start: 10px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--line);
+}
+
+.portfolio-projet .portfolio-source li {
+  margin-block: 4px;
+}
+
+.portfolio-projet .portfolio-lien-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: #1e5a55;
+  font-weight: 650;
+}
+
+.portfolio-projet .portfolio-lien-source svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.portfolio-projet .portfolio-versions,
+.portfolio-projet .portfolio-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.portfolio-projet .portfolio-versions label,
+.portfolio-projet .portfolio-validations legend {
+  font-weight: 650;
+}
+
+.portfolio-projet .portfolio-versions select {
+  min-height: 44px;
+  max-inline-size: 100%;
+  padding: 8px 10px;
+  border: 1px solid #b7c9c0;
+  border-radius: 7px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.portfolio-projet .portfolio-motif {
+  color: var(--muted);
+}
+
+.portfolio-projet .portfolio-actions {
+  margin-block: 12px;
+}
+
+.portfolio-projet button {
+  min-height: 44px;
+}
+
+.portfolio-projet button:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
+
+.portfolio-projet .portfolio-validations {
+  margin: 14px 0 0;
+}
+
+.portfolio-projet .portfolio-validations label {
+  display: flex;
+  align-items: flex-start;
+  min-height: 44px;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.portfolio-projet .portfolio-validations input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+
+.portfolio-projet .portfolio-conflit {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--gold);
+  border-radius: 8px;
+  background: var(--cream);
+}
+
+.portfolio-projet .portfolio-conflit p {
+  margin-block: 0 8px;
+}
+
+@media (max-width: 700px) {
+  .portfolio-projet .portfolio-familles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .portfolio-projet .portfolio-versions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .portfolio-projet .portfolio-versions select {
+    width: 100%;
+  }
+}
+
+/* GDE-L12c : diagrammes GeoData cités par une publication Studio 05, section pliée par défaut. */
+.portfolio-projet .portfolio-diagrammes {
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+
+.portfolio-projet .portfolio-diagrammes > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.portfolio-projet .portfolio-diagrammes > summary svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.portfolio-projet .portfolio-diagrammes > summary span {
+  opacity: 0.75;
+}
+
+.portfolio-projet .portfolio-diagrammes p {
+  margin: 4px 0 0;
+}
+
+/* GDE-L12d : adresse directe du diagramme publié dans GeoData. */
+.portfolio-projet .portfolio-lien-diagramme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-inline-start: 8px;
+  color: #1e5a55;
+  font-weight: 650;
+}
+
+.portfolio-projet .portfolio-lien-diagramme svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}

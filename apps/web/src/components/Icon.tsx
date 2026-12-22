@@ -20,11 +20,21 @@ export type IconName =
   | "plus"
   | "cube"
   | "arrow-right"
+  | "external-link"
   | "chevron-right"
   | "chevron-down"
   | "check"
+  | "circle-check"
+  | "circle-x"
+  | "lock"
   | "site"
   | "programme"
+  | "presentation"
+  | "economic-study"
+  | "members"
+  | "attach"
+  | "detach"
+  | "close"
   | "design"
   | "proof"
   | "scale"
@@ -142,6 +152,11 @@ export type IconName =
   | "studio-merge-undo"
   | "studio-import-ifc"
   | "studio-external-models"
+  | "studio-import-planche"
+  | "studio-import-convert"
+  | "studio-planche-maj"
+  | "studio-import-omit"
+  | "info"
   | "studio-illustration"
   | "studio-agents"
   | "studio-non-native-keep"
@@ -164,6 +179,12 @@ const PATHS: Record<IconName, string> = {
   home: "M3 11.5 12 4l9 7.5M5.5 10.5V20h13v-9.5M10 20v-5h4v5",
   // Organisation (espace d'organisation, phase 5) : deux immeubles côte à côte, fenêtres en rangées.
   // Carte pliée en trois volets et repère : entrée GeoData de la barre latérale.
+  presentation: "M3 4h18M4 4v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4M12 16v4M9 20h6M8 12l3-3 2 2 3-3",
+  "economic-study": "M3 13h4v7H3ZM10 9h4v11h-4ZM17 4h4v16h-4Z",
+  members: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2",
+  attach: "M9 15l6-6M11 6l.5-.5a5 5 0 0 1 7 7l-.5.5M13 18l-.4.5a5 5 0 0 1-7.1 0a5 5 0 0 1 0-7l.5-.5",
+  detach: "M17 22v-2M9 15l6-6M11 6l.5-.5a5 5 0 0 1 7 7l-.5.5M13 18l-.4.5a5 5 0 0 1-7.1 0a5 5 0 0 1 0-7l.5-.5M20 17h2M2 7h2M7 2v2",
+  close: "M6 6l12 12M18 6 6 18",
   map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
   organization: "M3 21h18M5 21V5h8v16M13 9h6v12M8 8h2M8 11h2M8 14h2M16 12h1M16 15h1M8 18h2",
   // Extensions : pièce de puzzle (tracé inspiré de Tabler « puzzle », MIT).
@@ -181,9 +202,15 @@ const PATHS: Record<IconName, string> = {
   plus: "M12 5v14M5 12h14",
   cube: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 18V12M4 7.5 12 12l8-4.5",
   "arrow-right": "M4 12h16m-6-6 6 6-6 6",
+  // Tabler 3.x external-link (MIT).
+  "external-link": "M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6M11 13l9 -9M15 4h5v5",
   "chevron-right": "m9 6 6 6-6 6",
   "chevron-down": "m6 9 6 6 6-6",
   check: "m5 12.5 4.5 4.5L19 7.5",
+  // Décision d'administration (L08c), tracés Tabler : cercle coché, cercle barré, cadenas.
+  "circle-check": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M9 12l2 2l4 -4",
+  "circle-x": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M10 10l4 4m0 -4l-4 4",
+  lock: "M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0M8 11v-4a4 4 0 1 1 8 0v4",
   site: "M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
   programme: "M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z",
   design: "m4 20 4-1L19.5 7.5a2.1 2.1 0 0 0-3-3L5 16l-1 4Zm10.5-13.5 3 3",
@@ -343,6 +370,12 @@ const PATHS: Record<IconName, string> = {
   "studio-merge-undo": "M6 3v5a6 6 0 0 0 6 6M18 3v5a6 6 0 0 1-6 6v3M8 21h7a3 3 0 0 0 0-6M8 21l2-2M8 21l2 2",
   // Import IFC (lot F3) : fichier, petit volume et flèche entrant par la gauche (le pendant de l’export IFC).
   "studio-import-ifc": "M9 3h7l4 4v14H9v-4M16 3v4h4M12 10l3-2 3 2v4l-3 2-3-2ZM12 10l3 2 3-2M15 12v4M2 13h7M6 10l3 3-3 3",
+  // Import de la Planche (IP-1b) : flèche entrant dans une feuille ; converti, laissé de côté, information.
+  "studio-import-planche": "M13 3h6v6M19 3l-7 7M11 5H5v14h14v-6M8 16h5M8 13h2",
+  "studio-planche-maj": "M20 11a8 8 0 0 0-14-5L3 9M3 4v5h5M4 13a8 8 0 0 0 14 5l3-3M21 20v-5h-5",
+  "studio-import-convert": "M4 8h13l-3-3M20 16H7l3 3",
+  "studio-import-omit": "M6 6l12 12M18 6 6 18",
+  info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01",
   // Modèles externes (lot F3) : deux maquettes côte à côte reliées par une coche de validation.
   "studio-external-models": "M3 8l4-2 4 2v5l-4 2-4-2ZM3 8l4 2 4-2M7 10v5M13 8l4-2 4 2v5l-4 2-4-2ZM13 8l4 2 4-2M17 10v5M9 19l2 2 4-4",
   // Illustration depuis la vue (lot F) : cadre de rendu et pinceau posé en diagonale (image séparée, jamais le modèle).

@@ -5,11 +5,12 @@
  */
 import { Router, type Request, type Response } from "express";
 import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees, lireDroits, lireQualification, OBJETS_PAR_COUCHE, PLAGES_GLYPHES, regroupementActif, verifierUsage } from "@parcours/geodata-model";
-import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
+import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
 import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
 import type { DescriptionRaster } from "@parcours/geodata-model";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
+import { entreesCatalogueOsm } from "./osm-emprise.js";
 
 export const consultationRouter = Router();
 
@@ -33,7 +34,7 @@ function tuileDejaConnue(req: Request, res: Response, couche: Record<string, unk
 /** Description publique d'une version (fiche obligatoire, concept § 7.2) ; jamais de chemin de fichier interne. */
 export const COLONNES_VERSION = `v.id AS version_id, v.libelle, v.empreinte, v.url_source, v.recupere_le, v.periode, v.licence, v.attribution, v.droits,
   v.crs_source, v.precision_donnees, v.transformations, v.controles, v.synthetique, v.etat, v.publiee_le, v.motif_retrait, (v.espace_id IS NOT NULL) AS privee,
-  v.qualification, v.qualification_motif, v.qualification_decision,
+  v.qualification, v.qualification_motif, v.qualification_decision, v.emprise_couverte_base,
   s.id AS source_id, s.titre AS source_titre, s.producteur, s.theme, s.couverture, s.description AS source_description`;
 
 /**
@@ -50,6 +51,8 @@ export function lireVersion(r: Record<string, unknown>) {
     transformations: r["transformations"], controles: r["controles"], synthetique: r["synthetique"], etat: r["etat"], publieeLe: r["publiee_le"],
     motifRetrait: r["motif_retrait"], privee: r["privee"],
     qualification: lireQualification(r["qualification"], r["qualification_motif"], r["qualification_decision"]),
+    // Null : emprise couverte non déclarée, couverture non évaluée.
+    empriseCouverte: typeof r["emprise_couverte_base"] === "string" ? { base: r["emprise_couverte_base"] } : null,
     source: { id: r["source_id"], titre: r["source_titre"], producteur: r["producteur"], theme: r["theme"], couverture: r["couverture"], description: r["source_description"] },
   };
 }
@@ -94,9 +97,9 @@ const COLONNES_COUCHE = `c.id AS couche_id, c.titre AS couche_titre, c.descripti
      FROM geodata_niveaux_administratifs na WHERE na.fiche_cle = s.cle AND v.espace_id IS NULL ORDER BY na.pays LIMIT 1) AS niveau_administratif, ${COLONNES_VERSION}`;
 
 /** Couche consultable par l'espace, sinon `null` (absente, privée d'un tiers, retirée : même réponse). */
-export async function coucheConsultable(espaceId: string, coucheId: string) {
+export async function coucheConsultable(espaceId: string, coucheId: string, ex?: Executeur) {
   const [r] = await requete(`SELECT ${COLONNES_COUCHE} FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
-    WHERE c.id = $2 AND ${VERSION_CONSULTABLE("v", "$1")}`, [espaceId, coucheId]);
+    WHERE c.id = $2 AND ${VERSION_CONSULTABLE("v", "$1")}`, [espaceId, coucheId], ex);
   return r ?? null;
 }
 
@@ -124,8 +127,11 @@ consultationRouter.get("/catalogue", async (req, res) => {
   const page = lignes.slice(0, 200);
   const ind = await indicateursDe(page.map((l) => l["couche_id"] as string));
   // Versions plus récentes publiées pour une même source : signalées, jamais substituées (INV-07).
+  // GEO-OSM : les couches OpenStreetMap lues à l'emprise (mailles déjà lues) en tête de la première page, sans recherche
+  // ni version demandée ; elles ne sont pas dans les tables des versions (leurs objets vivent dans le cache des mailles).
+  const osm = debut === 0 && q === "" && version === null ? await entreesCatalogueOsm(espaceId) : [];
   res.json({
-    couches: page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] })),
+    couches: [...osm, ...page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] }))],
     suivant: lignes.length > page.length ? debut + page.length : null,
   });
 });
@@ -421,22 +427,26 @@ consultationRouter.get("/couches/:id/codes", async (req, res) => {
 const cacheCategories = new Map<string, { code: string; nom: string | null; rang: number }[]>();
 /** Borne des paires de voisins lues : au-delà (objets superposés en masse), couleurs attribuées sans voisinage. */
 const PAIRES_MAX = 50_000;
-consultationRouter.get("/couches/:id/categories", async (req, res) => {
-  const couche = await coucheConsultable(await espaceDe(req), req.params.id);
-  if (!couche) return introuvable(res);
-  let categories = cacheCategories.get(req.params.id);
+/** Rangs de couleur d'une couche déjà jugée consultable par l'appelant (aussi lus par l'export GDE-L05). */
+export async function categoriesDeCouche(coucheId: string, db?: Executeur) {
+  let categories = cacheCategories.get(coucheId);
   if (!categories) {
-    const objets = await requete<{ code: string; nom: string | null }>(`SELECT o.code, o.nom FROM geodata_objets o WHERE o.couche_id = $1 ORDER BY o.code LIMIT $2`, [req.params.id, OBJETS_PAR_COUCHE]);
+    const objets = await requete<{ code: string; nom: string | null }>(`SELECT o.code, o.nom FROM geodata_objets o WHERE o.couche_id = $1 ORDER BY o.code LIMIT $2`, [coucheId, OBJETS_PAR_COUCHE], db);
     const paires = await requete<{ a: string; b: string }>(
       `SELECT a.code AS a, b.code AS b FROM geodata_objets a JOIN geodata_objets b ON b.couche_id = a.couche_id AND a.code < b.code AND a.geom && b.geom AND ST_Intersects(a.geom, b.geom)
-        WHERE a.couche_id = $1 LIMIT $2`, [req.params.id, PAIRES_MAX + 1]);
+        WHERE a.couche_id = $1 LIMIT $2`, [coucheId, PAIRES_MAX + 1], db);
     // Mémoire bornée : un graphe trop dense n'est pas construit, les couleurs suivent alors l'ordre des noms.
     const rangs = attribuerCategories(objets, paires.length > PAIRES_MAX ? [] : paires.map((p) => [p.a, p.b] as const));
     categories = objets.map((o) => ({ code: o.code, nom: o.nom, rang: rangs.get(o.code) ?? 0 }));
     if (cacheCategories.size >= 50) cacheCategories.delete(cacheCategories.keys().next().value!);
-    cacheCategories.set(req.params.id, categories);
+    cacheCategories.set(coucheId, categories);
   }
-  res.json({ categories });
+  return categories;
+}
+consultationRouter.get("/couches/:id/categories", async (req, res) => {
+  const couche = await coucheConsultable(await espaceDe(req), req.params.id);
+  if (!couche) return introuvable(res);
+  res.json({ categories: await categoriesDeCouche(req.params.id) });
 });
 
 /**

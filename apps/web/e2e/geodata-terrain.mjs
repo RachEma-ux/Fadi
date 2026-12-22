@@ -15,6 +15,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tsImport } from "tsx/esm/api";
 import { deflateSync } from "node:zlib";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -41,7 +42,7 @@ const source = (versionId, titre, pas) => ({
   date: "2026-01-15", publieeLe: "2026-11-01T09:00:00.000Z", attribution: "Fixture de test Fadi", licence: { nom: "Fixture de test", url: null },
 });
 const JEU_A = { ...source("ter-test-a", "Jeu synthétique A", 0.5), couverture: { type: "MultiPolygon", coordinates: COUV }, droits: { consultation: "autorise", calcul: "autorise", tuiles: "autorise", export: "autorise" }, plageAltitude: [480, 620], courbes: { equidistanceMinimale: 0.25, calculees: [0.25] } };
-const JEU_B = { ...source("ter-test-b", "Jeu synthétique B", 2), couverture: { type: "MultiPolygon", coordinates: [[[[7.01, 46.99], [7.03, 46.99], [7.03, 47.01], [7.01, 47.01], [7.01, 46.99]]]] }, droits: JEU_A.droits, plageAltitude: [590, 700], courbes: { equidistanceMinimale: 1, calculees: [1] } };
+const JEU_B = { acces: "local", empreinte: "b".repeat(64), ...source("ter-test-b", "Jeu synthétique B", 2), couverture: { type: "MultiPolygon", coordinates: [[[[7.01, 46.99], [7.03, 46.99], [7.03, 47.01], [7.01, 47.01], [7.01, 46.99]]]] }, droits: JEU_A.droits, plageAltitude: [590, 700], courbes: { equidistanceMinimale: 1, calculees: [1] } };
 
 /** PNG 1 × 1 opaque (tuile d'image valide). */
 function png1x1() {
@@ -71,6 +72,305 @@ let terrainActif = true;
 /** Réponse du catalogue MNT retardée (réponse périmée après un changement de produit) ; statistiques indisponibles. */
 let retardMNT = 0;
 let statistiquesIndisponibles = false;
+// G14. Même témoin que le service, calculé par le noyau et jamais injecté en production.
+const modeleG14 = await tsImport("../../../packages/geodata-model/src/visibilite.ts", import.meta.url);
+let porteeG14 = 10, casG14 = "mur";
+let attentePointG14, attenteCatalogueG14;
+function visibiliteTest(reference) {
+  const p = (x, y) => ({ repere: "local", x, y, z: 0 });
+  const observateur = p(0, 0), cible = p(5, 0), porteeM = porteeG14;
+  const revision = "temoin-" + porteeM;
+  const scene = { revision, observateur, rayonCouvertM: 20, volumes: [
+    { id: "mur", contour: [p(12, -1), p(13, -1), p(13, 1), p(12, 1)], bas: -1, haut: 12 },
+  ] };
+  if (casG14 === "croise") scene.volumes[0].contour = [p(1, 1), p(2, 2), p(1, 2), p(2, 1)];
+  if (casG14 === "interieur") scene.volumes[0].contour = [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)];
+  const piece = { chemin: "test", empreinte: "test" };
+  return { etat: "évalué", valeur: { reference, revision, observateur, cible,
+    provenance: { version: "test", ...piece, fiche: piece, fichierTerrain: piece, terrain: reference.versionId,
+      derive: "test", objet: "test", ficheObjet: "test", empreinteObjet: "test", verticale: "test", interpolee: false,
+      couverture: "test", rayonM: 20, porteeM, attribution: "test", licence: "test", algorithme: "test", divisions: 360 },
+    visee: modeleG14.ligneDeVisee(scene, cible), isoviste: modeleG14.isovisteHorizontale(scene, porteeM, 360),
+    ciel: modeleG14.fractionCielVisible(scene, porteeM, 360) } };
+}
+
+/** Carte Visibilité pliée par défaut : la déplier avant de lire son contenu ; elle reste ouverte pour les points suivants. */
+async function deplierVisibilite(page) {
+  const carte = page.locator("details[data-gd-visibilite]");
+  await carte.waitFor();
+  if (!await carte.evaluate(d => d.open)) await carte.locator(":scope > summary").click();
+}
+
+// Compter à l'entrée de fetch, avant qu'une annulation immédiate puisse masquer le POST au routage Playwright.
+async function verifierConcordance(contexte, langue) {
+  for (const cas of ["consultation refusée", "B simultané", "A simultané", "B après catalogue"]) {
+    const page = await contexte.newPage();
+    page.on("pageerror", e => erreurs.push(e.message));
+    try {
+      const largeur = langue === "fr" ? 1280 : 390;
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.goto(`${BASE}/geodata#v=7,47,14,0`);
+      const carte = page.locator(".maplibregl-canvas");
+      await carte.waitFor();
+      const simultane = cas.endsWith("simultané");
+      const sourceB = cas.startsWith("B");
+      const a = cas === "consultation refusée" ? { ...JEU_A, droits: { ...JEU_A.droits, consultation: "refuse" } } : JEU_A;
+      await page.evaluate(({ jeux, sourcePoint, simultane }) => {
+        const fetchInitial = window.fetch;
+        const banc = window.bancG14 = { posts: [], lectures: {} };
+        window.fetch = async (url, options) => {
+          const chemin = new URL(url, location.href).pathname;
+          if (chemin.endsWith("/terrain/visibilite") && options?.method === "POST") {
+            banc.posts.push(JSON.parse(options.body).versionId);
+          }
+          const reponse = await fetchInitial(url, options);
+          const lecture = chemin.match(/\/terrain\/(jeux|point)$/)?.[1];
+          if (lecture) {
+            const lire = reponse.json.bind(reponse);
+            reponse.json = async () => {
+              const corps = await lire();
+              const resultat = lecture === "jeux" ? { jeux } : { ...corps, source: sourcePoint };
+              if (!simultane && lecture === "jeux") return resultat;
+              return new Promise(resolve => { banc.lectures[lecture] = () => resolve(resultat); });
+            };
+          }
+          return reponse;
+        };
+      }, { jeux: [a, { ...JEU_B, couverture: JEU_A.couverture }], sourcePoint: sourceB ? JEU_B : JEU_A, simultane });
+      await page.locator("[data-gd-terrain-bouton]").click();
+      const fond = page.locator("[data-gd-terrain-jeu='ter-test-a'] input:checked");
+      if (simultane) await page.waitForFunction(() => !!window.bancG14.lectures.jeux);
+      else await fond.waitFor({ state: "attached" });
+      await page.locator("[data-gd-terrain-outil='altitude']").click();
+      if (largeur === 390) {
+        const volet = await page.locator("[data-gd-volet-ouvert='terrain']").boundingBox();
+        await page.mouse.click(largeur / 2, volet.y - 30);
+      } else await carte.click();
+      await page.waitForFunction(() => !!window.bancG14.lectures.point);
+      await page.locator("[data-gd-terrain-point] [role=status]").waitFor({ state: "attached" });
+      // Les deux promesses sont résolues dans la même tâche, avant le rendu du catalogue.
+      await page.evaluate(() => {
+        window.bancG14.lectures.jeux?.();
+        window.bancG14.lectures.point();
+      });
+      await fond.waitFor({ state: "attached" });
+      const permis = cas === "A simultané" || cas === "B après catalogue";
+      if (permis) await page.locator("[data-gd-visibilite] [data-gd-ciel]").waitFor({ state: "attached" });
+      else await page.locator("[data-gd-terrain-point]").waitFor({ state: "detached" });
+      const posts = await page.evaluate(() => window.bancG14.posts);
+      check(`G14 ${langue} ${largeur} ${cas}`, permis
+        ? posts.length === 1 && posts[0] === (sourceB ? JEU_B : JEU_A).versionId
+        : posts.length === 0 && !await page.locator("[data-gd-visibilite]").count(), JSON.stringify(posts));
+    } finally {
+      await page.close();
+    }
+  }
+}
+
+async function verifierCatalogueInitial(contexte, langue) {
+  for (const cas of ["concordant", "vide", "vide en cours", "calcul refusé",
+    "A absent en cours", "source différente en cours", "choix manuel en cours", "calcul refusé en cours", "concordant en cours"]) {
+    await verifierArriveeCatalogue(contexte, langue, cas);
+  }
+}
+
+async function verifierArriveeCatalogue(contexte, langue, cas) {
+  const page = await contexte.newPage();
+  page.on("pageerror", e => erreurs.push(e.message));
+  let liberer, rendrePoint;
+  const lectures = () => appels.filter(a => a.includes("/terrain/visibilite")).length;
+  const initial = lectures();
+  attenteCatalogueG14 = new Promise(resolve => { liberer = resolve; });
+  try {
+    const demande = page.waitForRequest(/\/terrain\/jeux\?/);
+    await page.goto(`${BASE}/geodata#v=7,47,14,0`);
+    const carte = page.locator(".maplibregl-canvas");
+    await carte.waitFor();
+    await page.locator("[data-gd-terrain-bouton]").click();
+    await demande;
+    await page.locator("[data-gd-terrain-outil='altitude']").click();
+    if (cas.endsWith(" en cours")) attentePointG14 = new Promise(resolve => { rendrePoint = resolve; });
+    const demandePoint = page.waitForRequest(/\/terrain\/point\?/);
+    await carte.click();
+    const requete = await demandePoint;
+    const ciel = page.locator("[data-gd-visibilite] [data-gd-ciel]");
+    if (cas.startsWith("vide")) {
+      if (!rendrePoint) await page.locator("[data-gd-terrain-altitude]").waitFor();
+      liberer([]);
+      const motif = page.locator("[data-gd-terrain-aucun]");
+      await motif.filter({ hasText: langue === "fr" ? "Aucun jeu publié" : "No published dataset" }).waitFor();
+      if (rendrePoint) {
+        rendrePoint();
+        await (await requete.response()).finished();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      }
+      check("G14 " + langue + " catalogue " + cas, !await page.locator("[data-gd-terrain-point], [data-gd-visibilite]").count()
+        && lectures() === initial);
+      const avantClic = lectures();
+      await carte.click();
+      const refus = page.locator("[data-gd-terrain-point] [role=alert]");
+      await refus.filter({ hasText: langue === "fr" ? "altitude indisponible" : "elevation unavailable" }).waitFor();
+      check("G14 " + langue + " nouvelle saisie après catalogue " + cas, lectures() === avantClic
+        && !await page.locator("[data-gd-terrain-altitude], [data-gd-visibilite]").count());
+      return;
+    }
+    if (rendrePoint) {
+      const autre = cas === "source différente en cours" || cas === "A absent en cours";
+      const manuel = cas === "choix manuel en cours";
+      const refuse = cas === "calcul refusé en cours";
+      const a = refuse ? { ...JEU_A, droits: { ...JEU_A.droits, calcul: "refuse" } } : JEU_A;
+      // A peut rester consultable dans le catalogue alors que seul B couvre le centre de la vue.
+      const jeux = autre ? [{ ...JEU_B, couverture: JEU_A.couverture }, { ...a, couverture: JEU_B.couverture }] : [a, JEU_B];
+      liberer(cas === "A absent en cours" ? [JEU_B] : jeux);
+      const jeu = id => page.locator("[data-gd-terrain-jeu='ter-test-" + id + "'] input");
+      await page.locator("[data-gd-terrain-jeu='ter-test-" + (autre ? "b" : "a") + "'] input:checked").waitFor({ state: "attached" });
+      if (manuel) {
+        const details = page.locator("details[data-gd-terrain-details]");
+        if (!await details.evaluate(d => d.open)) await details.locator("summary").first().click();
+        await jeu("b").check();
+        await jeu("a").check(); // Revenir à A ne doit pas réactiver la demande initiale.
+      }
+      rendrePoint();
+      const reponse = await requete.response();
+      await reponse.finished();
+      if (autre || manuel) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        check("G14 " + langue + " " + cas, reponse.ok() && lectures() === initial
+          && !await page.locator("[data-gd-terrain-point], [data-gd-visibilite], [data-gd-visibilite-droits]").count());
+      } else {
+        const motif = page.locator("[data-gd-visibilite-droits]").filter({ hasText: langue === "fr"
+          ? "Le calcul n’est pas autorisé pour cette source." : "Calculation is not permitted for this source." });
+        if (!refuse) await deplierVisibilite(page);
+        await (refuse ? motif : ciel).waitFor();
+        check("G14 " + langue + " " + cas, reponse.ok() && await jeu("a").isChecked()
+          && await page.locator("[data-gd-terrain-altitude='512.3456']").isVisible()
+          && lectures() === initial + (refuse ? 0 : 1)
+          && (refuse ? !await page.locator("[data-gd-visibilite]").count()
+            : /ter-test-a/.test(await page.locator("[data-gd-visibilite] [data-gd-references-techniques]").textContent())));
+      }
+      return;
+    }
+    const point = page.locator("[data-gd-terrain-altitude]");
+    await point.waitFor();
+    const altitude = await point.textContent();
+    check("G14 " + langue + " avant le catalogue " + cas, lectures() === initial
+      && !await page.locator("[data-gd-visibilite], [data-gd-visibilite-droits]").count());
+    if (cas === "calcul refusé") {
+      liberer([{ ...JEU_A, droits: { ...JEU_A.droits, calcul: "refuse" } }]);
+      const motif = page.locator("[data-gd-visibilite-droits]");
+      await motif.filter({ hasText: langue === "fr" ? "Visibilité non évaluée. Le calcul n’est pas autorisé pour cette source." : "Visibility not evaluated. Calculation is not permitted for this source." }).waitFor();
+      check("G14 " + langue + " consultation sans calcul", await point.isVisible() && await point.textContent() === altitude
+        && !await page.locator("[data-gd-visibilite]").count() && lectures() === initial);
+      const suivant = page.waitForResponse(/\/terrain\/point\?/);
+      await carte.click();
+      await (await suivant).finished();
+      await motif.waitFor();
+      check("G14 " + langue + " nouveau point sans POST", await point.isVisible() && lectures() === initial);
+      return;
+    }
+    liberer([JEU_B, JEU_A]);
+    const fond = page.locator("[data-gd-terrain-jeu='ter-test-a'] input");
+    await fond.waitFor({ state: "attached" });
+    await deplierVisibilite(page);
+    await ciel.waitFor();
+    check("G14 " + langue + " catalogue initial A après le point A", await fond.isChecked()
+      && await point.isVisible() && await ciel.isVisible() && await point.textContent() === altitude
+      && lectures() === initial + 1
+      && /ter-test-a/.test(await page.locator("[data-gd-visibilite] [data-gd-references-techniques]").textContent()));
+  } finally {
+    liberer([]);
+    rendrePoint?.();
+    attentePointG14 = undefined;
+    attenteCatalogueG14 = undefined;
+    await page.close();
+  }
+}
+
+async function verifierG14(page, libelle, canevas) {
+  const panneau = page.locator("[data-gd-visibilite]");
+  await panneau.waitFor();
+  check("G14 " + libelle + " carte pliée par défaut", !await panneau.evaluate(d => d.open)
+    && (await panneau.locator("[data-gd-visibilite-resume]").innerText()).trim() !== "");
+  await deplierVisibilite(page);
+  for (const portee of [10, 20]) {
+    if (portee === 20) {
+      porteeG14 = 20;
+      await page.mouse.click(canevas.x + canevas.width / 2 + 3, canevas.y + canevas.height / 2);
+    }
+    const ciel = panneau.locator("[data-gd-ciel]");
+    await ciel.locator("[data-gd-portee]").filter({ hasText: libelle }).filter({ hasText: portee + " m" }).waitFor({ timeout: 8000 });
+    const valeur = await ciel.innerText();
+    const preuve = await panneau.locator("[data-gd-preuves] [data-gd-portee]").innerText();
+    check("G14 " + libelle + " " + portee + " m dans le ciel et la provenance", preuve.includes(libelle)
+      && preuve.includes(portee + " m") && (portee === 10 ? valeur.includes("100 %") : /98[,.]1 %/.test(valeur)), valeur);
+    const taille = page.viewportSize();
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await panneau.locator("[data-gd-preuves] summary").first().click();
+      check("G14 " + libelle + " " + portee + " m, largeur " + width,
+        await panneau.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= innerWidth));
+      const prefixe = ["g14", libelle, portee, width].join("-");
+      await panneau.locator("[data-gd-preuves]").screenshot({ path: join(OUT, prefixe + "-preuves.png") });
+      await panneau.locator("[data-gd-preuves] summary").first().click();
+      await ciel.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: join(OUT, prefixe + "-ciel.png") });
+    }
+    await page.setViewportSize(taille);
+    await page.waitForFunction(({ taille, canevas }) => {
+      const rect = document.querySelector(".maplibregl-canvas")?.getBoundingClientRect();
+      return innerWidth === taille.width && innerHeight === taille.height && rect
+        && ["x", "y", "width", "height"].every(cle => Math.abs(rect[cle] - canevas[cle]) < 1);
+    }, { taille, canevas });
+    canevas = await page.locator(".maplibregl-canvas").boundingBox();
+  }
+  porteeG14 = 10;
+  const fr = libelle === "Portée horizontale";
+  for (const [i, cas] of ["croise", "interieur", "revision", "relief", "absent"].entries()) {
+    casG14 = cas;
+    await page.mouse.click(canevas.x + canevas.width / 2 + 5 + i, canevas.y + canevas.height / 2);
+    const attendu = {
+      croise: fr ? "strictement convexe" : "strictly convex",
+      interieur: fr ? "Aire nulle" : "Zero area",
+      revision: fr ? "preuves ont changé" : "evidence changed",
+      relief: fr ? "Le relief mesuré contredit les données de visibilité." : "The measured terrain conflicts with the visibility data.",
+      absent: fr ? "Aucun inventaire" : "No single verified",
+    }[cas];
+    await panneau.getByText(attendu, { exact: false }).first().waitFor({ timeout: 10000 });
+    check("G14 " + libelle + " " + cas, !(await panneau.locator("polygon").count())
+      && (cas === "interieur" ? (await panneau.locator("[data-gd-ciel]").innerText()).includes("0 %")
+        : !(await panneau.locator("[data-gd-ciel]").count())));
+  }
+  casG14 = "mur";
+  for (const action of ["effacer", "changer de fond"]) {
+    const posts = () => appels.filter(a => a.startsWith("POST ") && a.includes("/terrain/visibilite")).length;
+    const avant = posts();
+    const point = /\/terrain\/point\?/;
+    let liberer;
+    attentePointG14 = new Promise(resolve => { liberer = resolve; });
+    const demande = page.waitForRequest(point);
+    await page.mouse.click(canevas.x + canevas.width / 2 + 11, canevas.y + canevas.height / 2);
+    const requete = await demande;
+    const details = page.locator("details[data-gd-terrain-details]");
+    const jeu = id => page.locator("[data-gd-terrain-jeu='ter-test-" + id + "'] input");
+    if (action === "effacer") await page.locator("[data-gd-terrain-effacer]").click();
+    else {
+      if (!await details.evaluate(d => d.open)) await details.locator("summary").first().click();
+      await jeu("b").check();
+    }
+    liberer();
+    attentePointG14 = undefined;
+    const reponse = await requete.response();
+    await reponse.finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    check("G14 " + libelle + " réponse tardive après " + action, reponse.ok() && posts() === avant
+      && !await page.locator("[data-gd-terrain-point], [data-gd-visibilite]").count());
+    if (action !== "effacer") {
+      await jeu("a").check();
+      await details.locator("summary").first().click();
+    }
+  }
+}
+
 async function intercepter(ctx) {
   await ctx.route(/\/geodata\/api\/terrain\//, async (route) => {
     const req = route.request();
@@ -79,6 +379,16 @@ async function intercepter(ctx) {
     const json = (corps, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(corps) });
     if (!terrainActif) return json({ error: "not_found", message: "Le terrain haute résolution n'est pas activé sur ce serveur." }, 404);
     const p = u.pathname.replace(/^\/geodata\/api\/terrain/, "");
+    if (p === "/visibilite") {
+      // Les deux interceptions (pic et descente) ont le même contrat HTTP, sans mesure.
+      if (casG14 === "relief") return json({ etat: "non évalué", motif: "relief", valeur: null });
+      if (casG14 === "absent") return route.continue();
+      if (modeMondial) return json({ etat: "non évalué", motif: "inventaire", valeur: null });
+      const reponse = visibiliteTest(req.postDataJSON());
+      if (casG14 === "revision") reponse.valeur.revision = "remplacee";
+      return json(reponse);
+    }
+    if (p === "/jeux" && attenteCatalogueG14) return json({ jeux: await attenteCatalogueG14 });
     if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
     if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? [] : modeMondial ? [JEU_M, JEU_L] : [JEU_B, JEU_A] });
     if (modeMondial && p === "/point") {
@@ -89,11 +399,19 @@ async function intercepter(ctx) {
     }
     if (modeMondial && tuilesMondialEnPanne && p.startsWith("/tuiles/ter-test-mondial/")) return route.fulfill({ status: 503, contentType: "application/json", headers: { "Retry-After": "3", "X-Terrain-Etat": "indisponible" }, body: JSON.stringify({ error: "source_distante_indisponible", message: "Source distante en erreur (HTTP 500)." }) });
     if (p === "/point") {
+      if (attentePointG14) await attentePointG14;
       const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
       if (lon < 6.99 || lon > 7.03 || lat < 46.99 || lat > 47.01) return json({ disponible: false, lon, lat, altitude: null, motif: "Aucune version publiée ne couvre ce point : altitude indisponible (jamais estimée)." });
       return json({ disponible: true, lon, lat, altitude: 512.3456, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) });
     }
     if (p === "/profil") {
+      const demande = req.postDataJSON();
+      if (demande.versionId === JEU_B.versionId) {
+        const point = { lon: 7.02, lat: 47, source: JEU_B.versionId, interpolee: false };
+        const points = [{ ...point, chainage: 0, altitude: 0 }, { ...point, lon: 7.021, chainage: 100, altitude: 1 }];
+        return json({ points, transitions: [], lacunes: [], sources: [JEU_B], referencesEcartees: [],
+          recu: { versionId: JEU_B.versionId, empreinte: JEU_B.empreinte, droits: JEU_B.droits, echantillons: points } });
+      }
       const pts = [];
       for (let i = 0; i <= 40; i++) pts.push({ chainage: i * 25, lon: 7 + i * 0.0003, lat: 47, altitude: i >= 18 && i <= 22 ? null : 500 + i * 2, source: i >= 18 && i <= 22 ? null : i < 18 ? "ter-test-a" : "ter-test-b", interpolee: i > 30 });
       return json({ points: pts, transitions: [{ chainage: 450, de: "ter-test-a", vers: null }, { chainage: 575, de: null, vers: "ter-test-b" }], lacunes: [{ debut: 450, fin: 550 }], sources: [source("ter-test-a", "Jeu synthétique A", 0.5), source("ter-test-b", "Jeu synthétique B", 2)], referencesEcartees: [], chainage: "mètres, projection transverse de Mercator locale (WGS 84) centrée sur le premier sommet" });
@@ -117,6 +435,8 @@ page.on("pageerror", (e) => erreurs.push(e.message));
 
 await inscrireDansLaPage(page, `gd-terrain-${suffixe}@example.test`, MDP, BASE);
 await page.waitForURL(/\/(accueil|projets)/);
+await verifierConcordance(page.context(), "fr");
+await verifierCatalogueInitial(page.context(), "fr");
 await page.goto(`${BASE}/geodata#v=7,47,14,0`);
 await page.locator("[data-geodata-page]").waitFor();
 await page.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
@@ -140,7 +460,7 @@ const commandes = await page.locator("[data-gd-terrain-outil]").evaluateAll((bs)
 check("règle d'or : Altitude au point (Alt+O) et Profil du terrain (Alt+U), commandes du panneau, chacune son icône (distincte des autres)", commandes.map((c) => `${c.cle}:${c.touche}`).join(",") === "altitude:Alt+O,profil:Alt+U" && new Set([...commandes.map((c) => c.icone), boutonTerrain.icone, ...iconesBarre]).size === new Set(iconesBarre).size + 3, JSON.stringify(commandes.map((c) => c.touche)));
 // Panneau resserré (TER-09) : couches et outils en haut ; jeux et sources repliés par défaut sous « Sources et précision ».
 check("panneau : résumé d'une ligne, couches en haut, « Sources et précision » repliée par défaut", (await page.locator("[data-gd-terrain-resume-jeu]").count()) === 1 && (await page.locator("[data-gd-terrain-couche='altitude']").isVisible()) && !(await page.locator("details[data-gd-terrain-details]").evaluate((d) => d.open)) && !(await page.locator("[data-gd-terrain-jeu='ter-test-a'] input").isVisible()));
-await page.locator("[data-gd-terrain-details-ouvrir]").click();
+await page.locator("[data-gd-terrain-details] > summary").click();
 const ordre = await page.locator("[data-gd-terrain-jeu]").evaluateAll((ls) => ls.map((l) => l.dataset.gdTerrainJeu));
 check("jeux publiés : le plus fin d'abord, choisi par défaut", ordre.join(",") === "ter-test-a,ter-test-b" && (await page.locator("[data-gd-terrain-jeu='ter-test-a'] input").isChecked()), ordre.join(","));
 const etiquettes = await page.locator("[data-gd-terrain-etiquette]").allTextContents();
@@ -167,9 +487,13 @@ check("Adapter à la vue : plage de la vue demandée pour la version, légende 5
 check("tuiles redemandées avec la portée explicite (min / max)", appels.some((a) => /\/tuiles\/ter-test-a\/altitude\/.*\?min=500\.50&max=540\.25$/.test(a)));
 // Nouvelle adaptation en échec : la plage précédente ne survit pas, couleurs et tuiles reviennent à la version.
 statistiquesIndisponibles = true;
-const tuilesAvant = appels.length;
+// Pendant la lecture, l'ancienne plage reste affichée (aucun clignotement) : une tuile à cette portée peut encore partir. La
+// règle porte sur les tuiles demandées une fois l'échec affiché et la première tuile sans portée partie.
+const sansPortee = page.waitForRequest((r) => /\/tuiles\/ter-test-a\/altitude\//.test(r.url()) && !r.url().includes("min="));
 await page.locator("[data-gd-terrain-adapter]").click();
 await page.locator("[data-gd-terrain-adaptation-erreur]").waitFor();
+await sansPortee;
+const tuilesAvant = appels.length;
 await page.waitForTimeout(1200);
 check("adaptation en échec : légende revenue à la plage de la version (480 → 620 m), tuiles sans portée", /480 m/.test(await page.locator("[data-gd-terrain-legende='m']").textContent()) && /620 m/.test(await page.locator("[data-gd-terrain-legende='m']").textContent()) && /verrouillée/.test(await page.locator("[data-gd-terrain-portee]").textContent()) && !appels.slice(tuilesAvant).some((a) => /\/tuiles\/ter-test-a\/altitude\/.*\?min=500/.test(a)));
 statistiquesIndisponibles = false;
@@ -209,6 +533,8 @@ check("altitude au point : bulle à l'endroit touché avec la valeur (« 512,3 m
 check("altitude au point : source, référence verticale et étiquette jointes", (await page.locator("[data-gd-terrain-point] [data-gd-terrain-sources]").count()) === 1 && /test seulement/.test(await page.locator("[data-gd-terrain-point] [data-gd-terrain-etiquette]").textContent()));
 await page.screenshot({ path: join(OUT, "02-altitude-point.png") });
 
+await verifierG14(page, "Portée horizontale", canevas);
+
 // ——— Alt+U : profil ———
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Alt+u");
@@ -223,6 +549,22 @@ check("profil : lacune grisée (jamais comblée), raccords entre jeux, segment i
 check("profil : lacunes listées et raccords nommés", /450 m – 550 m/.test(await page.locator("[data-gd-profil-lacunes]").textContent()) && /Jeu synthétique A/.test(await page.locator("[data-gd-profil-raccords]").textContent()));
 check("G09 : bilan d'échantillonnage distinct de la précision du profil", (await page.locator("[data-gd-profil-natifs]").textContent()) === "26" && (await page.locator("[data-gd-profil-interpoles]").textContent()) === "10" && (await page.locator("[data-gd-profil-sans-altitude]").textContent()) === "5");
 await page.screenshot({ path: join(OUT, "03-profil.png") });
+// La version locale impose le couple choisi. Changer de version retire immédiatement le profil.
+// Les essais de visibilité à 390 px ont recréé le panneau : la liste des jeux est de nouveau pliée.
+if (!await page.locator("[data-gd-terrain-details]").evaluate(d => d.open)) await page.locator("[data-gd-terrain-details] > summary").click();
+await page.locator("[data-gd-terrain-jeu='ter-test-b'] input").check();
+await page.locator("[data-gd-terrain-profil]").waitFor({ state: "detached" });
+await page.evaluate(() => document.activeElement?.blur());
+if ((await page.locator("[data-gd-terrain-outil='profil']").getAttribute("aria-pressed")) !== "true")
+  await page.keyboard.press("Alt+u");
+const appelLocal = page.waitForRequest(r => r.url().endsWith("/terrain/profil"));
+await page.mouse.click(canevas.x + 400, canevas.y + 300);
+await page.mouse.dblclick(canevas.x + 700, canevas.y + 400);
+const local = (await appelLocal).postDataJSON();
+check("Profil local lié à sa version et son empreinte", local.versionId === JEU_B.versionId && local.empreinte === JEU_B.empreinte && !("projectId" in local));
+await page.locator("[data-gd-terrain-profil]").waitFor();
+await page.locator("[data-gd-terrain-jeu='ter-test-a'] input").check();
+await page.locator("[data-gd-terrain-profil]").waitFor({ state: "detached" });
 
 // ——— Point hors couverture : jamais chiffré ———
 await page.evaluate(() => document.activeElement?.blur());
@@ -359,6 +701,8 @@ await en.locator("[data-choix-langue]").selectOption("en");
 await en.waitForFunction(() => document.documentElement.lang === "en");
 await inscrireDansLaPage(en, `gd-terrain-en-${suffixe}@example.test`, MDP, BASE, { dejaSurLaPage: true });
 await en.waitForURL(/\/(accueil|projets)/);
+await verifierConcordance(en.context(), "en");
+await verifierCatalogueInitial(en.context(), "en");
 await en.goto(`${BASE}/geodata#v=7,47,14,0`);
 await en.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
 await en.locator("[data-gd-terrain-bouton]").click();
@@ -369,6 +713,7 @@ await en.locator("[data-gd-terrain-outil='altitude']").click();
 const c2 = await en.locator(".maplibregl-canvas").boundingBox();
 await en.mouse.click(c2.x + c2.width / 2, c2.y + c2.height / 2);
 await en.locator("[data-gd-terrain-altitude]").waitFor();
+await verifierG14(en, "Horizontal range", c2);
 await en.locator("[data-gd-terrain-outil='profil']").click();
 await en.mouse.click(c2.x + 400, c2.y + 300);
 await en.mouse.dblclick(c2.x + 800, c2.y + 400);

@@ -1,0 +1,170 @@
+/**
+ * Origine d'un objet venu d'un fichier IFC ou du site : elle suit l'objet quand on l'éclate, qu'on regroupe ses faces ou
+ * qu'on le range ailleurs. Sans elle, un terrain importé éclaté puis regroupé deviendrait une forme quelconque.
+ *
+ * Deux places, jamais montrées ni exportées :
+ * - sur l'objet (donnée `origine-objets`, clé `objet`) : ce dont il vient ;
+ * - sur un contexte (la définition, ou les données du projet pour la racine, clé `libre`) : ce dont viennent les faces et
+ *   arêtes nues qu'il contient, qui ne portent rien elles-mêmes. Elle s'efface quand il n'y reste plus de géométrie nue.
+ *
+ * Ces traces ne couvrent pas toutes les commandes : un volume calculé (union, coque…) est un objet neuf. Le dessin garde
+ * donc aussi, clé `site-importe` des données du projet, la mémoire d'avoir contenu un site, même effacé ou annulé.
+ */
+import type { Definition, DonneesExtensions, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Cote } from "./annotations.js";
+import { CLE_CONTEXTE_SITE } from "./contexte-site.js";
+import { CLE_DONNEES_IFC } from "./echanges-l6.js";
+import { CLE_PROVENANCE_SOL } from "./etude-solaire.js";
+import { CLE_TERRAIN_SITE } from "./terrain-site.js";
+
+export const CLE_ORIGINE_OBJETS = "origine-objets";
+
+export interface OrigineSuivie {
+  /** Objet du site, du voisinage ou de la parcelle, reconnu par sa marque ou sa classe. */
+  readonly site?: true;
+  /** Classes IFC lues dans le fichier. */
+  readonly classes?: readonly string[];
+  /** Classes des contenants lues dans le fichier ; absentes : import qui ne les enregistrait pas. */
+  readonly parents?: readonly string[];
+  /** Les contenants mènent à un bâtiment. */
+  readonly batiment?: true;
+}
+
+/** Classes IFC du terrain, du sous-sol, des abords et des ouvrages linéaires. */
+export const CLASSE_IFC_SITE = /^IFC(SITE|GEO|BOREHOLE|EARTHWORKS|REINFORCEDSOIL|ALIGNMENT|LINEAR|REFERENT|ROAD|RAILWAY|BRIDGE|MARINE|FACILITY|PAVEMENT|COURSE|KERB|TRACK)/i;
+/** Marques des objets qui décrivent le site, son voisinage ou la parcelle. */
+export const estMarqueSite = (cle: string): boolean =>
+  [CLE_TERRAIN_SITE, CLE_CONTEXTE_SITE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"].includes(cle);
+/** Objets du site désignés depuis les données du projet de l'extension, sans marque sur l'objet. */
+const OBJETS_DESIGNES: Readonly<Record<string, readonly string[]>> = { "contexte-analyses": ["contexte.objet"], "gabarits-servitudes": ["gabarit.objet", "servitudes.zones"] };
+
+const objetDe = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(textesDe) : []);
+
+export function objetsDuSiteDesignes(m: Modele): ReadonlySet<string> {
+  const projet = m.annotations?.reglages?.donneesExtensions ?? {};
+  return new Set(Object.entries(OBJETS_DESIGNES).flatMap(([ext, cles]) => cles.flatMap((c) => textesDe(projet[ext]?.[c]))));
+}
+
+const liste = (donnees: DonneesExtensions | undefined, cle: "objet" | "libre"): readonly OrigineSuivie[] => {
+  const v = objetDe(donnees?.[CLE_ORIGINE_OBJETS])[cle];
+  return Array.isArray(v) ? (v as readonly OrigineSuivie[]) : [];
+};
+
+export function unirOrigines(...listes: readonly (readonly OrigineSuivie[])[]): readonly OrigineSuivie[] {
+  const r = new Map<string, OrigineSuivie>();
+  for (const o of listes.flat()) r.set(JSON.stringify([o.site, o.classes, o.parents, o.batiment]), o);
+  return [...r.values()];
+}
+
+/**
+ * Cotes de la grille d'un terrain chargé, d'après les données de son groupe ; `altitudeZero` : celle de son chargement.
+ * Une grille posée avant que chaque cote porte son zéro n'est connue que par cette liste.
+ */
+export function cotesDuGroupe(o: Pick<Occurrence, "donnees">): { readonly ids: readonly Id[]; readonly altitudeZero: number } {
+  const { cotes, zero } = objetDe(o.donnees?.[CLE_TERRAIN_SITE]);
+  return { ids: Array.isArray(cotes) ? cotes.filter((c): c is Id => typeof c === "string") : [], altitudeZero: typeof zero === "number" ? zero : 0 };
+}
+/** Cote lue sur le terrain (grille ou altitude d'un point) : elle porte le zéro du terrain, copiée ou non. */
+export const estCoteDuTerrain = (c: Cote): boolean => c.genre === "niveau" && c.altitudeZero !== undefined;
+
+type Porteur = Pick<Definition, "donnees" | "classeIfc">;
+
+/** Ce dont vient l'objet : ses données IFC, ses marques et celles reçues d'un objet éclaté ; vide : dessiné dans la Planche. */
+export function originesObjet(o: Occurrence, d: Porteur | undefined, designes: ReadonlySet<string>): readonly OrigineSuivie[] {
+  const r: OrigineSuivie[] = [...liste(o.donnees, "objet"), ...liste(d?.donnees, "objet")];
+  const choisie = objetDe(d?.classeIfc)["classe"];
+  if (designes.has(o.id) || [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some(estMarqueSite) || (typeof choisie === "string" && CLASSE_IFC_SITE.test(choisie))) r.push({ site: true });
+  const ifc = d?.donnees?.[CLE_DONNEES_IFC], lue = objetDe(objetDe(ifc)["origine"]);
+  if (o.ifc || o.donnees?.[CLE_DONNEES_IFC] || ifc) {
+    const classes = [o.ifc, ifc, lue].map(objetDe).flatMap((x) => (typeof x["classe"] === "string" ? [x["classe"]] : []));
+    r.push({ classes: [...new Set(classes)], ...(Array.isArray(lue["parents"]) ? { parents: lue["parents"].map(String) } : {}), ...(lue["batiment"] === true ? { batiment: true as const } : {}) });
+  }
+  return unirOrigines(r);
+}
+
+/** Ce dont viennent les faces et arêtes nues d'un contexte (`null` : la racine). */
+export const originesLibres = (m: Modele, d: Pick<Definition, "donnees"> | null | undefined): readonly OrigineSuivie[] =>
+  liste(d === null ? m.annotations?.reglages?.donneesExtensions : d?.donnees, "libre");
+
+/** Données avec l'origine posée sous `cle` ; une liste vide l'efface. */
+export function avecOrigines(donnees: DonneesExtensions | undefined, cle: "objet" | "libre", origines: readonly OrigineSuivie[]): DonneesExtensions | undefined {
+  const { [CLE_ORIGINE_OBJETS]: mienne, ...autres } = donnees ?? {};
+  const { [cle]: _avant, ...reste } = objetDe(mienne);
+  const suite = origines.length ? { ...reste, [cle]: origines } : reste;
+  const r = Object.keys(suite).length ? { ...autres, [CLE_ORIGINE_OBJETS]: suite } : autres;
+  return Object.keys(r).length ? r : undefined;
+}
+
+/** Origines de tous les contenants d'un chemin d'occurrences, racine vers feuille. */
+export function originesChemin(m: Modele, chemin: readonly Id[]): readonly OrigineSuivie[] {
+  const designes = objetsDuSiteDesignes(m), r: (readonly OrigineSuivie[])[] = [];
+  let c = m.racine;
+  for (const id of chemin) {
+    const o = c.occurrences[id], d = o && m.definitions[o.definition];
+    if (!o || !d) break;
+    r.push(originesObjet(o, d, designes));
+    c = d.contenu;
+  }
+  return unirOrigines(...r);
+}
+
+/**
+ * **Liste blanche** des classes d'un objet venu d'un fichier IFC. `IfcBuildingElementProxy` et `IfcCivilElement` n'y
+ * sont pas : bien des logiciels y rangent le terrain ; `IfcBuilding` et `IfcSpace` ne sont pas des ouvrages.
+ */
+const CLASSES_IMPORTEES: ReadonlySet<string> = new Set([
+  "WALL", "WALLSTANDARDCASE", "WALLELEMENTEDCASE", "SLAB", "SLABSTANDARDCASE", "SLABELEMENTEDCASE", "ROOF", "BEAM", "BEAMSTANDARDCASE", "COLUMN", "COLUMNSTANDARDCASE", "DOOR", "DOORSTANDARDCASE",
+  "WINDOW", "WINDOWSTANDARDCASE", "STAIR", "STAIRFLIGHT", "RAMP", "RAMPFLIGHT", "RAILING", "COVERING", "CURTAINWALL", "PLATE", "PLATESTANDARDCASE", "MEMBER", "MEMBERSTANDARDCASE", "FOOTING", "PILE",
+  "CHIMNEY", "SHADINGDEVICE", "BUILDINGELEMENTPART", "ELEMENTASSEMBLY", "FURNISHINGELEMENT", "FURNITURE", "SYSTEMFURNITUREELEMENT", "TRANSPORTELEMENT", "DISTRIBUTIONELEMENT", "FLOWTERMINAL", "FLOWSEGMENT", "FLOWFITTING",
+].map((c) => `IFC${c}`));
+
+/** Classe d'un ouvrage de bâtiment ; un objet générique, un espace ou une classe inconnue n'en est pas une. */
+export const estClasseOuvrage = (classe: string | undefined): boolean => classe !== undefined && CLASSES_IMPORTEES.has(classe.toUpperCase());
+
+export type MotifOrigine = "site" | "ifc" | "ancien";
+/**
+ * Classe et origine d'un objet, jamais son nom : du site dès qu'une de ses classes ou un de ses contenants l'est, même
+ * reclassé à la main, éclaté puis regroupé ; venu d'un fichier IFC, il ne passe que si sa classe et tous ses contenants
+ * sont connus et mènent à un bâtiment. Sans origine enregistrée (import antérieur), rien ne le prouve : il reste dans la
+ * Planche.
+ */
+export function motifOrigine({ site, classes = [], parents, batiment }: OrigineSuivie): MotifOrigine | null {
+  if (site || [...classes, ...(parents ?? [])].some((c) => CLASSE_IFC_SITE.test(c))) return "site";
+  if (!parents) return "ancien";
+  return batiment && classes.length > 0 && classes.every(estClasseOuvrage) && parents.every((c) => c.toUpperCase() === "IFCSPACE" || estClasseOuvrage(c)) ? null : "ifc";
+}
+/** Le motif le plus grave d'une liste d'origines. */
+export const pireMotif = (origines: readonly OrigineSuivie[]): MotifOrigine | null => { const l = origines.map(motifOrigine); return (["site", "ancien", "ifc"] as const).find((x) => l.includes(x)) ?? null; };
+
+const CLE_SITE_IMPORTE = "site-importe";
+/** Le dessin a reçu un jour un objet du site ou d'origine non prouvée : posé une fois, jamais retiré. */
+const marque = (m: Modele): boolean => objetDe(m.annotations?.reglages?.donneesExtensions?.[CLE_ORIGINE_OBJETS])[CLE_SITE_IMPORTE] === true;
+
+/** L'objet ou les faces nues de sa définition viennent du site ou d'une origine non prouvée. Rapide sans donnée. */
+function objetDuSite(m: Modele, o: Occurrence, designes: ReadonlySet<string>): boolean {
+  const d = m.definitions[o.definition];
+  if (!designes.has(o.id) && !o.ifc && !o.donnees && !d?.donnees && !d?.classeIfc) return false;
+  return pireMotif([...originesObjet(o, d, designes), ...originesLibres(m, d)]) !== null;
+}
+
+/**
+ * Le dessin contient, ou a contenu, un site importé. Un volume calculé à partir du terrain (union, coque, composant
+ * remplacé…) peut alors ne garder aucune trace de son origine : l'import dans Studio le demande au lieu de le supposer.
+ */
+export function aContenuSite(m: Modele): boolean {
+  if (marque(m) || pireMotif(originesLibres(m, null)) !== null) return true;
+  if (Object.values(m.annotations?.correspondances ?? {}).some((c) => c.format === "ifc" && !c.origines)) return true;
+  const designes = objetsDuSiteDesignes(m);
+  return [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)].some((c) => Object.values(c.occurrences).some((o) => objetDuSite(m, o, designes)));
+}
+
+/** Pose la marque ; le même modèle s'il la porte déjà. */
+export function marquerSiteImporte(m: Modele): Modele {
+  if (marque(m)) return m;
+  const annotations = m.annotations ?? ANNOTATIONS_VIDES, reglages = annotations.reglages ?? REGLAGES_DEFAUT, donnees = reglages.donneesExtensions ?? {};
+  return { ...m, annotations: { ...annotations, reglages: { ...reglages, donneesExtensions: { ...donnees, [CLE_ORIGINE_OBJETS]: { ...objetDe(donnees[CLE_ORIGINE_OBJETS]), [CLE_SITE_IMPORTE]: true } } } } };
+}
+
+/** `apres` garde la mémoire du site : marqué dès que lui ou l'état dont il vient en contient, ou en a contenu, un. */
+export const suivreSiteImporte = (avant: Modele, apres: Modele): Modele => (marque(apres) || !(aContenuSite(avant) || aContenuSite(apres)) ? apres : marquerSiteImporte(apres));

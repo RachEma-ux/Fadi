@@ -16,7 +16,8 @@
  * Route publique, montée sous `/consultation/api` (sans compte) :
  *
  *   GET  /:jeton           → { nom, creeLe, mesure, modele } ; révoqué, échu (la veille de l'échéance passée, heure
- *                            suisse) ou inconnu → 404 { error: "indisponible" } — sans dire lequel.
+ *                            suisse), inconnu ou d'un compte qui n'est pas actif → 404 { error: "indisponible" }, sans
+ *                            dire lequel.
  *   GET  /:jeton/textures/:empreinte                → { texture } (F12, lot 5c) : état d'une texture servie par le
  *                            serveur, seulement si une matière du dessin figé l'emploie ;
  *   GET  /:jeton/textures/:empreinte/original       → l'original ; GET /:jeton/textures/:empreinte/derives/:niveau.:format
@@ -26,7 +27,7 @@
  */
 import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
-import { lireModelePlanche } from "@parcours/sandbox-planche-model";
+import { lireModelePlanche, sansRetoursC5 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
@@ -92,7 +93,8 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   if (typeof b["mesure"] !== "boolean") return invalide("mesure", "Mesure : permise ou non.");
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !jourValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
-  const modele = lireModelePlanche(b["modele"]);
+  const dessin = lireModelePlanche(b["modele"]);
+  const modele = dessin && sansRetoursC5(dessin);
   if (!modele) return invalide("modele", "Dessin illisible.");
   const actifs = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_consultations WHERE proprietaire_id = $1 AND ${ACTIF}`, [req.user!.id]);
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
@@ -122,13 +124,18 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton)) return indisponible();
   const r = await pool.query<{ nom: string; cree_le: Date; mesure: boolean; modele: unknown }>(
     `SELECT nom, cree_le, mesure, modele FROM sandbox_consultations
-      WHERE jeton = $1 AND ${ACTIF}`,
+      WHERE jeton = $1 AND ${ACTIF}
+        AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)`,
     [jeton],
   );
   const l = r.rows[0];
   if (!l) return indisponible();
+  // Les anciennes copies peuvent avoir été créées avant le filtrage au dépôt.
+  const dessin=lireModelePlanche(l.modele);
+  const modele=dessin && sansRetoursC5(dessin);
+  if(!modele)return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
-  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure, modele: l.modele });
+  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure, modele });
 });
 
 /**
@@ -143,6 +150,7 @@ async function textureDuLien(jeton: string, empreinte: string): Promise<boolean>
       WHERE jeton = $1
         AND revoque_le IS NULL AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
         -- même condition que ACTIF, écrite en clair (garde BD-2.5 : aucune nouvelle interpolation SQL)
+        AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)
         AND jsonb_typeof(modele->'annotations'->'materiaux') = 'object'
         AND EXISTS (SELECT 1 FROM jsonb_each(modele->'annotations'->'materiaux') m WHERE m.value->'texture'->>'empreinte' = $2)`,
     [jeton, empreinte],

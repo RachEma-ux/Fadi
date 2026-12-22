@@ -10,11 +10,14 @@ import { newId } from "../lib/ids.js";
 import { ensureOwnerParticipation } from "../lib/project-access-db.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS, exampleBaseDocuments } from "../data/parcours.js";
 import { activeLock, projectOr404 } from "../lib/owned-project.js";
+import { FORMES } from "../lib/position-formes.js";
+import { positionReservee, sansPosition } from "../lib/position-projet.js";
 import { APPLICATION_VERSION, ArchiveModeleError, SOURCE_VERSION, exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { StudioArchiveError } from "../lib/studio-archive.js";
 import { seesTeam } from "../lib/audience.js";
 import { parcoursStepsRouter } from "./parcours-steps.js";
 import { projectPlanningRouter } from "./project-planning.js";
+import { portfolioRouter } from "./portfolio.js";
 import { programmeRouter } from "./programme.js";
 import { atelierCommandsRouter } from "./atelier-commands.js";
 import { atelierVersionsRouter } from "./atelier-versions.js";
@@ -27,6 +30,7 @@ import { documentsRouter } from "./documents.js";
 import { collaborationRouter } from "./collaboration.js";
 import { demandesRouter } from "./demandes.js";
 import { comRouter } from "./com.js";
+import { projetContenusRouter } from "./projet-contenus.js";
 import { membersRouter, ownerEmailOf } from "./members.js";
 import { participantsRouter } from "./participants.js";
 import { reviewsTeamRouter } from "./reviews.js";
@@ -40,16 +44,21 @@ import { tempsReelRouter } from "./temps-reel.js";
 import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
+import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
 import { lockProject } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
 import { projectHasSharedReviewPackages, REVUES_PARTAGEES_MESSAGE } from "../lib/reviews-core.js";
 import { owningOrganizationOf } from "../lib/project-organizations.js";
+import { purgerEtudesStudio05 } from "../lib/studio05-purge.js";
+import { purgerEtudesStudio06 } from "../lib/studio06-purge.js";
 
 export const projectsRouter = Router();
 projectsRouter.use(requireAuth);
 // Accès support (D-2) : lecture seule, sans export, chaque lecture journalisée — avant tout sous-routeur.
 projectsRouter.use(supportReadOnlyGuard);
+// Position du terrain : retirée des réponses servies à un compte sans droit d'export, sur toutes les routes du projet.
+projectsRouter.use("/:projectId", positionReservee);
 // L'historique de la plateforme doit précéder la route dynamique /:projectId.
 projectsRouter.use(historyRouter);
 
@@ -78,6 +87,9 @@ async function baseDocumentsOf(project: { id: string; sourceExampleId: string | 
   return files.length ? { caption: base.caption, files } : null;
 }
 
+/** Projet sans la position de son terrain, pour un compte qui n'a pas le droit d'export. */
+const sansProjet = (p: typeof projects.$inferSelect) => sansPosition(p, [], FORMES["projects.ts"]) as typeof p & { positionMasquee: true };
+
 /** Vos projets, puis ceux qui vous sont partagés (avec votre rôle et l'adresse du propriétaire). */
 projectsRouter.get("/", async (req, res) => {
   const owned = await db
@@ -87,7 +99,7 @@ projectsRouter.get("/", async (req, res) => {
     .orderBy(asc(projects.createdAt));
   const shared = await db
     // Phase 2 (Issue #262) : la seule source de l'accès (participation active portant un rôle de projet).
-    .select({ project: projects, role: projectEffectiveAccess.role, ownerEmail: users.email })
+    .select({ project: projects, role: projectEffectiveAccess.role, canExport: projectEffectiveAccess.canExport, ownerEmail: users.email })
     .from(projectEffectiveAccess)
     .innerJoin(projects, eq(projects.id, projectEffectiveAccess.projectId))
     .innerJoin(users, eq(users.id, projects.ownerId))
@@ -105,8 +117,8 @@ projectsRouter.get("/", async (req, res) => {
   const seen = new Set([...owned.map((p) => p.id), ...shared.map((r) => r.project.id)]);
   res.json([
     ...owned.map((p) => ({ ...p, editingLock: activeLock(p), role: "proprietaire" as const, ownerEmail: req.user!.email })),
-    ...shared.map((r) => ({ ...r.project, editingLock: activeLock(r.project), role: r.role, ownerEmail: r.ownerEmail })),
-    ...support.filter((r) => !seen.has(r.project.id)).map((r) => ({ ...r.project, editingLock: activeLock(r.project), role: "support" as const, ownerEmail: r.ownerEmail, supportExpiresAt: r.supportExpiresAt.toISOString() })),
+    ...shared.map((r) => ({ ...(r.role === "editeur" || r.canExport ? r.project : sansProjet(r.project)), editingLock: activeLock(r.project), role: r.role, ownerEmail: r.ownerEmail })),
+    ...support.filter((r) => !seen.has(r.project.id)).map((r) => ({ ...sansProjet(r.project), editingLock: activeLock(r.project), role: "support" as const, ownerEmail: r.ownerEmail, supportExpiresAt: r.supportExpiresAt.toISOString() })),
   ]);
 });
 
@@ -238,9 +250,11 @@ projectsRouter.post("/:projectId/copies", async (req, res) => {
 
 // --- Étapes du Parcours (module Parcours) et répartition (module Programmation)
 projectsRouter.use("/:projectId/steps", parcoursStepsRouter);
+projectsRouter.use("/:projectId/portfolio", portfolioRouter);
 projectsRouter.use("/:projectId/planning", projectPlanningRouter);
 projectsRouter.use("/:projectId/programme", programmeRouter);
 projectsRouter.use("/:projectId/studio", studioRouter);
+projectsRouter.use("/:projectId/sandbox/assistant", sandboxAssistantProjetRouter);
 projectsRouter.use("/:projectId/sandbox/chiffrage/bordereaux", sandboxChiffrageBordereauxRouter);
 projectsRouter.use("/:projectId/sandbox/chiffrage/estimatifs", sandboxChiffrageEstimatifsRouter);
 // Temps réel (Issue #283) : sessions en direct sur le Studio ; 404 sans le drapeau FADI_TEMPS_REEL.
@@ -258,6 +272,7 @@ projectsRouter.use("/:projectId/collaboration/demandes", demandesRouter);
 projectsRouter.use("/:projectId/collaboration", collaborationRouter);
 projectsRouter.use("/:projectId/com", comRouter);
 projectsRouter.use("/:projectId/members", membersRouter);
+projectsRouter.use("/:projectId/contenus", projetContenusRouter);
 projectsRouter.use("/:projectId/participants", participantsRouter);
 // Revue externe (phase 4) : préparation, partage et suivi par l'équipe ; le destinataire passe par `/reviews`.
 projectsRouter.use("/:projectId/reviews", reviewsTeamRouter);
@@ -290,6 +305,10 @@ projectsRouter.delete("/:projectId", async (req, res) => {
     // Revue externe (phase 4) : un paquet partagé (clos ou remplacé compris) est une trace de revue conservée.
     if (await projectHasSharedReviewPackages(tx, project.id)) return "revues_partagees" as const;
     await tx.delete(projects).where(eq(projects.id, project.id));
+    // ASP-L14a : les études de site rattachées au projet partent avec lui (migration 0116).
+    await purgerEtudesStudio05(tx, [project.id]);
+    // ECO-L08b-4 : les études économiques rattachées au projet partent avec lui (migration 0115).
+    await purgerEtudesStudio06(tx, [project.id]);
     return null;
   });
   if (refused === "publications_diffusees") { res.status(409).json({ error: "publications_diffusees", message: PUBLICATIONS_DIFFUSEES_MESSAGE }); return; }

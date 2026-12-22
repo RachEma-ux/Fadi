@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { commandeDeTouche, RACCOURCIS, RACCOURCIS_BARRE, RACCOURCIS_BARRE_BAS, RACCOURCIS_TERRAIN, type ContexteClavier } from "./raccourcis";
+import { actionMenuDiagramme, commandeDeTouche, MENU_DIAGRAMME, RACCOURCIS, RACCOURCIS_BARRE, RACCOURCIS_BARRE_BAS, RACCOURCIS_TERRAIN, type ContexteClavier } from "./raccourcis";
 
-const libre: ContexteClavier = { saisie: false, dansRecherche: false, carteDisponible: true, ficheOuverte: false, niveauChoisi: false, descentePossible: false };
+const libre: ContexteClavier = { saisie: false, dansRecherche: false, carteDisponible: true, ficheOuverte: false, niveauChoisi: false, descentePossible: false, diagrammeOuvert: false };
 const alt = (key: string, code = `Key${key.toUpperCase()}`) => ({ altKey: true, key, code });
 
 describe("table unique des raccourcis (P3)", () => {
@@ -10,10 +10,10 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("w"), { ...libre, carteDisponible: false })).toBeNull();
     expect(commandeDeTouche(alt("w"), { ...libre, saisie: true })).toBeNull();
   });
-  it("22 lettres Alt (Colorgram Alt+W, Champs et récits Alt+F ; groupes Alt+N et Alt+A retirés avec la colonne à plat), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
+  it("23 lettres Alt (Colorgram Alt+W, Champs et récits Alt+F, export du diagramme Alt+N ; groupe Alt+A retiré avec la colonne à plat), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
     const touches = RACCOURCIS.map((x) => x.touche);
     expect(new Set(touches).size).toBe(touches.length);
-    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(22);
+    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(23);
     expect(RACCOURCIS_BARRE).toEqual({ etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K", site: "Alt+Q", colorgram: "Alt+W" });
     expect(RACCOURCIS_TERRAIN).toEqual({ terrain: "Alt+H", altitude: "Alt+O", profil: "Alt+U" });
     expect(RACCOURCIS_BARRE_BAS).toEqual({ carte: "Alt+X", chercher: "Alt+R", couches: "Alt+C", enregistrer: "Alt+E" });
@@ -43,12 +43,21 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("o"), sans)).toBe("altitude");
   });
 
-  it("colonne à plat : Alt+N et Alt+A ne répondent plus ; « ? » ouvre l'aide hors saisie, sans Alt", () => {
+  it("colonne à plat : Alt+N (hors diagramme ouvert) et Alt+A ne répondent plus ; « ? » ouvre l'aide hors saisie, sans Alt", () => {
     expect(commandeDeTouche(alt("n"), libre)).toBeNull();
     expect(commandeDeTouche(alt("a"), libre)).toBeNull();
     expect(commandeDeTouche({ altKey: false, key: "?", code: "Slash" }, libre)).toBe("aide-raccourcis");
     expect(commandeDeTouche({ altKey: false, key: "?", code: "Slash" }, { ...libre, saisie: true })).toBeNull();
     expect(RACCOURCIS.every((x) => x.libelle.length > 0)).toBe(true);
+  });
+
+  it("Alt+N exporte le diagramme (GDE-L05) seulement diagramme ouvert, hors saisie, même sans carte ; listée dans l'aide « ? »", () => {
+    const ouvert = { ...libre, diagrammeOuvert: true };
+    expect(commandeDeTouche(alt("n"), ouvert)).toBe("exporter-diagramme");
+    expect(commandeDeTouche(alt("n"), { ...ouvert, carteDisponible: false })).toBe("exporter-diagramme");
+    expect(commandeDeTouche(alt("n"), { ...ouvert, saisie: true })).toBeNull();
+    expect(commandeDeTouche(alt("n"), libre)).toBeNull();
+    expect(RACCOURCIS.find((x) => x.commande === "exporter-diagramme")).toMatchObject({ touche: "Alt+N", libelle: "Exporter le diagramme" });
   });
 
   it("Alt+F ouvre Champs et récits (SU-6c), hors saisie, même sans carte", () => {
@@ -68,5 +77,28 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche({ altKey: true, key: "ArrowUp", code: "ArrowUp" }, { ...libre, niveauChoisi: true })).toBe("remonter");
     expect(commandeDeTouche({ altKey: true, key: "ArrowDown", code: "ArrowDown" }, { ...libre, descentePossible: true })).toBe("descendre");
     expect(commandeDeTouche({ altKey: true, key: "ArrowDown", code: "ArrowDown" }, { ...libre, saisie: true, descentePossible: true })).toBeNull();
+  });
+});
+
+describe("GDE-L11 : menu du diagramme par familles", () => {
+  const touche = (key: string, options: Partial<KeyboardEvent> = {}) => ({
+    key, code: "", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, repeat: false, isComposing: false, ...options,
+  });
+  it("ouvre le menu, passe par Échanges et déclenche la commande GLB", () => {
+    const espace = touche(" ", { code: "Space", ctrlKey: true, shiftKey: true });
+    expect(MENU_DIAGRAMME.ouverture.raccourci).toBe("Control+Shift+Space");
+    expect(MENU_DIAGRAMME.glb.pictogramme).toBeTruthy();
+    expect(actionMenuDiagramme(espace, "ferme", false)).toBe("familles");
+    expect(actionMenuDiagramme(touche("I", { shiftKey: true }), "familles", false)).toBe("echanges");
+    expect(actionMenuDiagramme(touche("g"), "echanges", false)).toBe("exporter-glb");
+    expect(actionMenuDiagramme(touche("Escape"), "echanges", false)).toBe("ferme");
+  });
+  it("ignore les lettres hors menu, la saisie, la composition et les répétitions", () => {
+    expect(actionMenuDiagramme(touche("g"), "ferme", false)).toBeNull();
+    expect(actionMenuDiagramme(touche("g"), "familles", false)).toBeNull();
+    expect(actionMenuDiagramme(touche("g"), "echanges", true)).toBeNull();
+    expect(actionMenuDiagramme(touche("g", { isComposing: true }), "echanges", false)).toBeNull();
+    expect(actionMenuDiagramme(touche("g", { repeat: true }), "echanges", false)).toBeNull();
+    expect(actionMenuDiagramme(touche(" ", { code: "Space", ctrlKey: true, shiftKey: true, altKey: true }), "ferme", false)).toBeNull();
   });
 });

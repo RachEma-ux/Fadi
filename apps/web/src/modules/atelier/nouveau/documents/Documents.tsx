@@ -5,11 +5,12 @@
  * produits par le serveur à la révision courante et inscrits au catalogue des documents. Chaque vue affiche sa
  * fraîcheur : non produite, à jour, ou périmée — en distinguant « dessin modifié » de « modèle modifié ailleurs ».
  */
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   csvTableau,
   ECHELLES,
+  empreinteAvecSousSections,
   empreinteFeuille,
   empreinteVue,
   FORMATS,
@@ -112,7 +113,7 @@ function Telechargements({ href, formats, onProduit }: { href: (f: string) => st
 }
 
 /** Aperçu SVG généré hors du rendu (la façade d'un grand modèle prend une à deux secondes). */
-function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | null; enCours: boolean; erreur: string | null } {
+function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | null; cleValeur: string | null; enCours: boolean; erreur: string | null } {
   const [etat, setEtat] = useState<{ cle: string; valeur: T | null; erreur: string | null } | null>(null);
   useEffect(() => {
     let annule = false;
@@ -126,7 +127,7 @@ function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
   // Pendant un nouveau calcul, le résultat précédent reste affiché (marqué « en cours »).
-  return { valeur: etat?.valeur ?? null, enCours: etat?.cle !== cle, erreur: etat?.cle === cle ? etat.erreur : null };
+  return { valeur: etat?.valeur ?? null, cleValeur: etat?.cle ?? null, enCours: etat?.cle !== cle, erreur: etat?.cle === cle ? etat.erreur : null };
 }
 
 export function Documents({ projectId, code, nomProjet, etat, revision, readOnly, niveauId, onNiveau, onCommandes, externes }: PropsDocuments) {
@@ -527,8 +528,11 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
 function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreinteFeuille(etat, p, projet);
-  const { valeur: feuille, enCours } = useGeneration<FeuilleComposee>(`${def.id}:${empreinte}:${revision}:${externes ? "x" : "-"}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
-  const svg = useMemo(() => (feuille ? svgFeuille(feuille) : ""), [feuille]);
+  // La révision ne change que le cartouche : elle est confirmée par le serveur après chaque geste, sur un dessin identique.
+  const cleDessin = `${def.id}:${empreinte}:${externes ? "x" : "-"}`;
+  const { valeur: feuille, cleValeur, enCours } = useGeneration<FeuilleComposee>(`${cleDessin}:${revision}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
+  // Aperçu à l'écran : les cellules nommées par l'auteur y portent translate="no" ; les fichiers restent inchangés.
+  const svg = useMemo(() => (feuille ? svgFeuille(feuille, { apercu: true }) : ""), [feuille]);
   const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinte, revision);
   const [form, setForm] = useState(() => ({ titre: p.titre, numero: p.numero, format: p.format, orientation: p.orientation, jeu: p.jeu ?? "", indice: p.indice ?? "", auteur: p.auteur ?? "", date: p.date ?? "" }));
   const [local, setLocal] = useState<string | null>(null);
@@ -555,8 +559,14 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
     const type = tableauAPlacer as TypeTableau;
     if (!type) return;
     const z = zoneUtile(p);
-    const g = grilleTableau(genererTableau(etat, type), z.y1 - z.y0);
-    const taille = { largeur: g.largeur, hauteur: (g.lignes.length + 1) * g.hauteurLigne + 8 };
+    const t = genererTableau(etat, type);
+    const g = grilleTableau(t, z.y1 - z.y0);
+    // Les sous-sections (LOD-4c) sont dessinées sous le tableau : 3 mm d'écart, titre, en-tête et lignes.
+    const sous = (t.sousSections ?? []).map((s) => grilleTableau(s, z.y1 - z.y0));
+    const taille = {
+      largeur: Math.max(g.largeur, ...sous.map((s) => s.largeur)),
+      hauteur: (g.lignes.length + 1) * g.hauteurLigne + 8 + sous.reduce((h, s) => h + 3 + 6 + (s.lignes.length + 1) * s.hauteurLigne, 0),
+    };
     const occupees = [...(feuille?.vues ?? []).map((v) => ({ x0: v.cadre.x0 - 4, y0: v.cadre.y0 - 12, x1: v.cadre.x1 + 4, y1: v.cadre.y1 + 4 })), ...(feuille?.tableaux ?? []).map((t) => ({ x0: t.cadre.x0 - 4, y0: t.cadre.y0 - 4, x1: t.cadre.x1 + 4, y1: t.cadre.y1 + 4 }))];
     const pos = positionLibre(p, occupees, taille);
     // Centre renvoyé par positionLibre → coin haut gauche ; à défaut, en haut à gauche (lignes en trop signalées).
@@ -576,18 +586,21 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
         <Telechargements href={(fo) => `${base}/feuilles/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={onProduit} readOnly={readOnly} />
       </header>
       <div className="docs-apercu docs-apercu-feuille" aria-busy={enCours} aria-label={`Aperçu de la feuille ${p.numero}`}>
-        {enCours && <p role="status" className="docs-generation">Composition de la feuille…</p>}
-        {!enCours && feuille && (
+        {enCours && !cleValeur?.startsWith(`${cleDessin}:`) && <p role="status" className="docs-generation">Composition de la feuille…</p>}
+        {/* La feuille précédente reste en place, saisissable, jusqu'à la suivante : un glissement en cours n'est pas coupé. */}
+        {feuille && (
           <FeuilleInteractive
             feuille={feuille}
             svg={svg}
             readOnly={readOnly}
-            onDeplacer={(c, x, y) =>
+            onDeplacer={(c, x, y) => {
+              // Retiré depuis la composition affichée : le déplacer le replacerait.
+              if (!("vueId" in c ? p.vues.some((v) => v.vueId === c.vueId) : (p.tableaux ?? []).some((t) => t.type === c.tableau))) return;
               void onCommandes(
                 "vueId" in c ? [{ type: "feuille.placer", params: { id: def.id, vueId: c.vueId, x, y } }] : [{ type: "feuille.placerTableau", params: { id: def.id, type: c.tableau, x, y } }],
                 "vueId" in c ? `Vue déplacée sur la feuille ${p.numero}` : `Tableau déplacé sur la feuille ${p.numero}`,
-              )
-            }
+              );
+            }}
           />
         )}
       </div>
@@ -790,7 +803,7 @@ type Cible = { vueId: string } | { tableau: TypeTableau };
 
 function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: FeuilleComposee; svg: string; readOnly: boolean; onDeplacer: (cible: Cible, x: number, y: number) => void }) {
   const hote = useRef<HTMLDivElement | null>(null);
-  const glisse = useRef<{ cible: Cible; depart: { x: number; y: number }; centre: { x: number; y: number }; el: SVGRectElement; bouge: boolean } | null>(null);
+  const glisse = useRef<{ cible: Cible; depart: { x: number; y: number }; centre: { x: number; y: number }; el: SVGRectElement; bouge: boolean; dx: number; dy: number } | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   // Poignées : un rectangle transparent par vue placée, ajouté au SVG produit (le fichier exporté n'en a pas).
   const avecPoignees = useMemo(() => {
@@ -809,6 +822,8 @@ function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: F
       .join("");
     return svg.replace("</svg>", `<g class="feuille-poignees">${poignees}</g></svg>`);
   }, [svg, feuille, readOnly]);
+  // Objet stable : React réécrit le contenu dès que l'objet change, même à texte égal, et remplacerait la poignée tenue.
+  const contenu = useMemo(() => ({ __html: avecPoignees }), [avecPoignees]);
   const versFeuille = (e: { clientX: number; clientY: number }) => {
     const el = hote.current?.querySelector("svg");
     const m = el?.getScreenCTM();
@@ -831,6 +846,17 @@ function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: F
     const pl = t && (feuille.params.tableaux ?? []).find((x) => x.type === t.type);
     return t && pl ? { cible: { tableau: t.type }, point: { x: pl.x, y: pl.y } } : null;
   };
+  // Une composition posée pendant un glissement remplace les poignées : la nouvelle reprend le décalage en cours.
+  useLayoutEffect(() => {
+    const g = glisse.current;
+    if (!g) return;
+    const el = [...(hote.current?.querySelectorAll<SVGRectElement>("[data-poignee]") ?? [])].find((x) => ("vueId" in g.cible ? x.getAttribute("data-poignee-vue") === g.cible.vueId : x.getAttribute("data-tableau") === g.cible.tableau));
+    if (!el) return;
+    g.el = el;
+    // La position de départ est celle de la nouvelle composition : ce qui est vu est ce qui sera posé.
+    g.centre = cibleDe(el)?.point ?? g.centre;
+    if (g.bouge) el.setAttribute("transform", `translate(${g.dx} ${g.dy})`);
+  }, [avecPoignees]);
   const surAppui = (e: ReactPointerEvent<HTMLDivElement>) => {
     const el = (e.target as Element).closest?.("[data-poignee]") as SVGRectElement | null;
     if (!el || readOnly) return;
@@ -839,7 +865,7 @@ function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: F
     if (!c || !p) return;
     e.preventDefault();
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-    glisse.current = { cible: c.cible, depart: p, centre: c.point, el, bouge: false };
+    glisse.current = { cible: c.cible, depart: p, centre: c.point, el, bouge: false, dx: 0, dy: 0 };
   };
   const surMouvement = (e: ReactPointerEvent<HTMLDivElement>) => {
     const g = glisse.current;
@@ -848,6 +874,8 @@ function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: F
     const dx = p.x - g.depart.x;
     const dy = p.y - g.depart.y;
     g.bouge = g.bouge || Math.hypot(dx, dy) > 1;
+    g.dx = dx;
+    g.dy = dy;
     g.el.setAttribute("transform", `translate(${dx} ${dy})`);
     const c = borner(g.centre.x + dx, g.centre.y - dy);
     setInfo(`${"vueId" in g.cible ? "centre" : "coin haut gauche"} ${c.x} ; ${c.y} mm`);
@@ -876,7 +904,7 @@ function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: F
   };
   return (
     <>
-      <div ref={hote} className={`docs-svg${readOnly ? "" : " feuille-editable"}`} onPointerDown={surAppui} onPointerMove={surMouvement} onPointerUp={surRelache} onPointerCancel={surRelache} onKeyDown={surTouche} dangerouslySetInnerHTML={{ __html: avecPoignees }} />
+      <div ref={hote} className={`docs-svg${readOnly ? "" : " feuille-editable"}`} onPointerDown={surAppui} onPointerMove={surMouvement} onPointerUp={surRelache} onPointerCancel={surRelache} onKeyDown={surTouche} dangerouslySetInnerHTML={contenu} />
       {!readOnly && <p className="docs-meta feuille-aide" role="status">{info ?? "Glissez une vue pour la déplacer (flèches : 5 mm, Maj + flèches : 1 mm)."}</p>}
     </>
   );
@@ -906,15 +934,28 @@ function CentreVue({ x, y, vueId, libelle, onValider }: { x: number; y: number; 
 
 // --- Tableau -------------------------------------------------------------------------------------------------------
 
+/** Lecture propre à une sous-section connue : phrase d'aide et ligne de regroupement (dalle avant ses contours). */
+const LECTURE_SOUS_SECTIONS: Record<string, { note: string; regroupement: (l: (string | number | null)[]) => boolean; donnees: readonly number[] }> = {
+  // Niveau et dalle sont nommés par l'auteur ; le contour est un rang et une empreinte : jamais traduits.
+  "Trous de dalle": { note: "Une ligne par dalle, puis une ligne par contour.", regroupement: (l) => l[2] === "", donnees: [0, 1, 2] },
+};
+
 function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; etat: ModeleAtelier; base: string; onProduit: () => void }) {
   const t = useMemo(() => genererTableau(etat, type), [etat, type]);
   const lignes = csvTableau(t).split("\r\n").length - 2;
+  const sousSections = t.sousSections ?? [];
+  const cellule = (donnees: readonly number[]) => (v: string | number | null, j: number) => (
+    <td key={j} className={v === null ? "ne" : undefined} translate={typeof v === "string" && donnees.includes(j) ? "no" : undefined}>{v === null ? "non évaluée" : typeof v === "number" ? fmt(v) : v}</td>
+  );
   return (
     <div className="docs-detail" data-detail="tableau">
       <header className="docs-entete">
         <div>
           <h2>{t.titre}</h2>
           <p className="docs-meta">{t.lignes.length} ligne(s) · empreinte <code>{t.empreinte}</code> · une valeur absente du modèle est « non évaluée »</p>
+          {sousSections.length > 0 && (
+            <p className="docs-meta" data-empreinte-sous-sections>{sousSections.length === 1 ? "1 sous-section rendue" : `${sousSections.length} sous-sections rendues`}, empreinte avec sous-sections <code>{empreinteAvecSousSections(t)}</code></p>
+          )}
         </div>
         <div className="doc-telechargements">
           <a className="doc-bouton" href={`${base}/tableaux/${type}.csv`} download data-format="csv" onClick={onProduit}>CSV</a>
@@ -938,6 +979,30 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
         </table>
         {lignes > 500 && <p className="docs-note">Aperçu limité aux 500 premières lignes ; le CSV les contient toutes.</p>}
       </div>
+      {sousSections.map((s, k) => {
+        const lecture = LECTURE_SOUS_SECTIONS[s.titre];
+        return (
+          <section key={s.titre} className="docs-sous-section" aria-labelledby={`sous-section-${type}-${k}`} data-sous-section={s.titre}>
+            <h3 id={`sous-section-${type}-${k}`}>{s.titre}</h3>
+            <p className="docs-note">Détail de lecture, hors total et hors CSV.{lecture ? ` ${lecture.note}` : ""}</p>
+            <div className="docs-tableau" role="region" aria-label={`Tableau défilant : ${s.titre}`} tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>{s.colonnes.map((c, i) => <th key={c} scope="col">{c}{s.unites[i] ? ` (${s.unites[i]})` : ""}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {s.lignes.map((l, i) => <tr key={i} className={lecture?.regroupement(l) ? "docs-regroupement" : undefined}>{l.map(cellule(lecture?.donnees ?? []))}</tr>)}
+                </tbody>
+                {s.total && (
+                  <tfoot>
+                    <tr>{s.total.map((v, j) => <td key={j}>{v === null ? "" : typeof v === "number" ? fmt(v) : v}</td>)}</tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

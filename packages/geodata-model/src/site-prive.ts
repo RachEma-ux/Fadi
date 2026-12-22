@@ -161,12 +161,15 @@ export function empriseSite(g: GeometrieSite): [number, number, number, number] 
 export function centreSite(g: GeometrieSite): { readonly repere: "geographic"; readonly lon: number; readonly lat: number } {
   if (g.type === "Point") return { repere: "geographic", lon: g.coordinates[0], lat: g.coordinates[1] };
   // Chaque polygone donne son centroïde, pondéré par son aire absolue : le sens de parcours des anneaux est sans effet.
+  // Calcul relatif au premier sommet : en coordonnées absolues, le produit croisé perd l'aire d'un petit site (de l'ordre
+  // de 10⁻⁶ degré²) dans l'arrondi, et un écart de 10⁻⁹ degré sur un sommet déplaçait le centre de près de 10⁻⁶ degré.
+  const [ox, oy] = polygonesSite(g)[0]?.[0]?.[0] ?? [0, 0];
   let A = 0, X = 0, Y = 0, sx = 0, sy = 0, n = 0;
   for (const p of polygonesSite(g)) {
     const ext = p[0] ?? [];
     let a = 0, cx = 0, cy = 0;
     for (let i = 0; i + 1 < ext.length; i++) {
-      const [x0, y0] = ext[i]!, [x1, y1] = ext[i + 1]!;
+      const x0 = ext[i]![0] - ox, y0 = ext[i]![1] - oy, x1 = ext[i + 1]![0] - ox, y1 = ext[i + 1]![1] - oy;
       const k = x0 * y1 - x1 * y0;
       a += k; cx += (x0 + x1) * k; cy += (y0 + y1) * k;
       sx += x0; sy += y0; n++;
@@ -175,8 +178,8 @@ export function centreSite(g: GeometrieSite): { readonly repere: "geographic"; r
     const poids = Math.abs(a) / 2;
     A += poids; X += (cx / (3 * a)) * poids; Y += (cy / (3 * a)) * poids;
   }
-  if (A < 1e-18) return { repere: "geographic", lon: sx / n, lat: sy / n };
-  return { repere: "geographic", lon: X / A, lat: Y / A };
+  if (A < 1e-18) return { repere: "geographic", lon: ox + sx / n, lat: oy + sy / n };
+  return { repere: "geographic", lon: ox + X / A, lat: oy + Y / A };
 }
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -216,12 +219,20 @@ export function geojsonSite(g: GeometrieSite): { type: GeometrieSite["type"]; co
  *    du site. Non bloquées : seul un avertissement est possible, et le fond neutre est proposé.
  *  - `terrain-distant` : lecture du fond mondial du terrain à l'origine (TER-09), faite **par le serveur** ; paramétrée par
  *    l'emprise demandée (dalles 1° × 1°). Suspendue tant qu'un site privé est actif.
+ *  - `fond-relais` : tuiles d'un fournisseur administré en mode `relais` (T11-3), lues **par le serveur** pour le
+ *    navigateur ; paramétrées par la vue affichée. Gardée comme toute lecture du serveur : suspendue tant qu'un site
+ *    privé est actif (le fond neutre reste proposé).
  *  - `geocodeur` : aucun géocodeur externe n'est configuré (rien ne sort).
+ *  - `osm-contexte` : lecture de la voirie et du bâti OpenStreetMap par mailles fixes de 0,01° (GEO-OSM), faite **par le
+ *    serveur** vers le fournisseur Overpass réglé. Site privé actif : seul le bloc anonymisé de 3 × 3 mailles, demandé
+ *    entier sur geste explicite, peut sortir (`decisionLectureOsm`, `osm-emprise.ts`).
  */
 export const SORTIES_RESEAU = Object.freeze([
   Object.freeze({ id: "fond-fournisseur", par: "navigateur", parametre: "vue-affichee", gardee: false }),
   Object.freeze({ id: "terrain-distant", par: "serveur", parametre: "emprise-demandee", gardee: true }),
+  Object.freeze({ id: "fond-relais", par: "serveur", parametre: "vue-affichee", gardee: true }),
   Object.freeze({ id: "geocodeur", par: "aucun", parametre: "aucun", gardee: true }),
+  Object.freeze({ id: "osm-contexte", par: "serveur", parametre: "mailles-fixes", gardee: true }),
 ] as const);
 export type SortieReseau = (typeof SORTIES_RESEAU)[number]["id"];
 

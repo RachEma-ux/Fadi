@@ -1,5 +1,110 @@
 # Reprise — Studio
 
+## Reprise Position et membres — 2026-12-22 (heure suisse 18:00)
+
+PR #915 (`claude/project-thread-yrmaee`) : les lectures d'un projet partagé suivent le droit d'export, y compris dans Studio. Règles : `docs/projets/position-du-terrain.md`. Elle contient le groupe B (#914, 440a4c04) et passe après lui.
+
+- Une route ou un champ nouveau se déclare : `position-formes.test.ts` et `position-hors-projet.test.ts` nomment ce qui manque.
+- Un code ou un nom de projet servi hors de ses routes passe par `identiteDeProjet` ; une route déclare les champs qu'elle contrôle.
+- Mettre à jour une variante depuis une Planche demande le droit d'export, à l'aperçu et à l'application.
+
+## Reprise groupe B — 2026-12-22 (heure suisse 16:30)
+
+PR #914 (`claude/project-thread-1sgn9b-groupe-b3`) réunit IP-2, la suite Studio 05 (soleil, Comparer 1 à 8c, contours lot A), la façade P.118, le déplacement d'un mur et la feuille vide, sur le groupe A (#913).
+
+- Fusion seule si la CI est verte ; #912 et #913 sont alors fermées avec renvoi.
+- La révision 1 de la façade P.118 ajoute la fenêtre `EX118-rdc-windows-22` : le modèle typé de l'exemple compte 1754 objets.
+- Les scénarios de l'essai DB-3 des sites sont rangés sous `apps/api/src/testing/` (INV-010).
+
+## Reprise IP-1b — 2026-12-22 (heure suisse 13:45)
+
+PR #911 porte la saisie gardée, l'aiguillage et IP-1b (import de la Planche dans les cartes 01 à 04). Détail et limites : `IMPORT-PLANCHE.md`.
+
+- Fusion après #909 et #910, CI verte et relecture favorable.
+- Les objets IFC sans origine prouvée et les données hors liste blanche restent dans la Planche.
+
+## Reprise LOD-S2 et LOD-S3 — 2026-12-22 (heure suisse 07:00)
+
+Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3. Relecture demandée sur la tête unique ; aucune PR ouverte.
+
+- Ordre retenu : #890, PC-1, #896, puis cette branche, puis F07.4 suite et LOD-P9. Un seul report de main, après #896.
+- À ce report, la matrice d'échanges prend les révisions 16 (#896), 17 (LOD-S1) et 18 (LOD-S2) : recalculer les empreintes, régénérer `MATRICE-ECHANGES.md`, puis `REVUE-G1-03.md` (`STUDIO_REVUE_G1_ECRIRE=1`).
+
+## Reprise LOD-S1 — 2026-12-22
+
+- La conversion v3 de P.118 ajoute une collection facultative de poteaux de source. Les six variantes reçoivent chacune 20 implantations dans leur révision initiale. Les documents antérieurs restent lisibles et les données d’esquisse demeurent en provenance. [Visa](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931248974)
+- La recette `apps/web/e2e/studio-exemple-p118.mjs` reste en CI. Elle relit les racines, les têtes et l’archive restaurée. Les deux listes `E2E_HORS` l’excluent des recettes préproduction par défaut car elle crée un compte.
+- Avant intégration, réunir le fragment anglais par union et relancer les builds, le typecheck, les tests et la recette. Les validations locales partielles et le passage de relais sont suivis dans l’issue de coordination. [Remise et créneau du catalogue](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7932972284)
+
+## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c intégré, ECO-L09 complété
+
+Branche `claude/project-thread-3as8t1`. ECO-L08c (session serveur) appliqué et intégré, relecture serveur traitée (P1-1 DB-3 Portfolio, P2-2 motif par familles). Recette transversale : volet « publier puis modifier » ; matrice ECO-A18 et A19 « Vérifié ». Studio 06 est complet sur la pile ; la PR attend le signal du fil « Relancer les travaux de Fadi ». Condition d'ordre : à l'intégration de Studio 05 (ASP-L14d), monter une autorité Portfolio composite 05 + 06 avec sa recette DB-3. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L08d
+
+Branche `claude/project-thread-3as8t1`. ECO-L08d livré (rattachement d'une étude à un projet dans Cadrer). Suivant : appliquer ECO-L08c (Publier, Transmettre, page admin) de la session serveur et harmoniser `cadre-etude.ts`, puis le volet « publier puis modifier » de la recette transversale et la matrice (A18, A19).
+
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L09
+
+Branche `claude/project-thread-3as8t1`. ECO-L09 livré (recette transversale et matrice d'acceptation). Reste : ECO-L08c et L08d (interface de publication et de transmission, session serveur), puis volet « publier puis modifier » de la recette transversale et mise à jour de la matrice (A17 exports, A18, A19). Voir la [matrice](../../../Studio/06%20Analyse%20economique/ECO-L09-matrice-acceptation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 14:40) — Studio 06 ECO-L04
+
+Branche `claude/project-thread-3as8t1`. ECO-L04 livré (L04a modèle, L04b refus API, L04c interface ; quantités ressaisies, raccordement K2 réservé au maître d'ouvrage). ECO-L08a (modèle de publication) appliqué ; ECO-L08b (persistance, migration 0113) livré par une session serveur ; reste ECO-L08c (interface, maquette d'abord) puis ECO-L09. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 01:50) — Studio 06 ECO-L05
+
+Branche `claude/project-thread-3as8t1`. ECO-L05 livré (diagnostic territorial et demande potentielle, sans migration). Reste : ECO-L04 et ECO-L08 après fusion de la voie D (contrats K2 et K5), puis ECO-L09 (recette transversale). Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 01:20) — Studio 06 ECO-L07
+
+Branche `claude/project-thread-3as8t1`. ECO-L07 livré (échéancier des postes, flux par période et VAN / TRI enregistrés ; bloc de session retiré de la page Studio 06, conservé pour S03). Prochains lots : ECO-L05 (diagnostic et demande, éventuellement confié à un agent externe), ECO-L04 et ECO-L08 après fusion de la voie D, ECO-L09. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 00:45) — Studio 06 ECO-L06
+
+Branche `claude/project-thread-3as8t1`. ECO-L06 livré (onglet Comparer : comparaison de deux scénarios, écarts attribués, plages de sensibilité justifiées enregistrées dans le document de l'étude, sans migration). Prochains lots : ECO-L07 (flux et calendriers), puis ECO-L05 ; ECO-L04 et ECO-L08 attendent la fusion de la voie D (contrats K2 et K5). Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-21 (heure suisse 00:13) — Studio 06 ECO-L03
+
+Branche `claude/project-thread-3as8t1`. ECO-L03 livré (scénarios et estimation initiale dans l'onglet Analyser, enregistrés avec l'étude, sans migration). Prochain lot : ECO-L04 (métrés, prix et couverture des postes ; dépend du contrat K2 des métrés F11), plan visé et maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-20 (heure suisse 23:50) — Studio 06 ECO-L02
+
+Branche `claude/project-thread-3as8t1`. ECO-L02 livré (migration 0104, sources scellées, droits relus, onglet Données). Prochain lot : ECO-L03 (scénarios, programme et postes de coût), maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-20 (heure suisse 23:35) — Studio 06 ECO-L01
+
+Branche `claude/project-thread-3as8t1`. ECO-L01 livré (migration 0103, `/studio06/api/etudes`, onglet Cadrer). Prochain lot : ECO-L02 (sources et qualification : façades G23/G24, levée du refus `source_not_connected`), plan visé et maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
+## Checkpoint 2026-12-20 (heure suisse 22:55) — Studio 06 ECO-L00
+
+Branche `claude/project-thread-3as8t1` (pile : `claude/project-thread-1sgn9b-s02` puis ce lot). Reprendre par le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md) : prochain lot ECO-L01 (étude autonome enregistrée, migration 0103), après visa de la maquette de l'onglet Cadrer.
+## Checkpoint 2026-12-20 (heure suisse 23:05) — A15.2 : REVUE-G1-03 régénérée pour `studio_emprises`
+
+PR #850 (voie A), branche `claude/project-thread-jhk8tw-a15`.
+
+- A15.2 renomme le témoin `GET /agents/journal` de `routes/studio-agents.test.ts` ; `REVUE-G1-03.md` est régénérée (`STUDIO_REVUE_G1_ECRIRE=1`, revue-g1 6/6). Aucun changement de produit Studio hors outil d'agent en lecture seule.
+
+## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
+
+PR « Q11-R3 sur main b1b12264 », branche `claude/project-thread-jhk8tw-q11r3`, base `main` b1b12264.
+
+- Corrige #843, qui avait été fusionnée sans Q11-R3 (règle 7, A #825 7892666572 : 37 baies au lieu de 38). `import-ifc.ts` vérifie et réserve ensemble l'ID du prisme et ses clés `pset|solid` et `rel-pset|solid`, à chaque suffixe (patch F2 `23f6c0d3`).
+- Le refus d'identité native ajouté dans `preuves-studio.ts` par `d33c516c` est retiré : il gardait l'unicité mais perdait la baie. Le natif garde son StudioId et le prisme prend le suffixe.
+- Témoins `identite-studio.test.ts` : quatre variantes de dalle (pset et rel-pset, en source et en cible, 38 baies sur deux cycles), mur triangulaire au suffixe `-3`, et témoin P2 Codex réécrit. Les six sont rouges sur main b1b12264 et verts avec le correctif.
+- P2 Codex (#845) : les murs et les baies convertis (non natifs) réservent aussi leurs clés dérivées (`pset|wall|`, `pset|opening|`, `rel-voids|`, remplissage), avec un témoin de mur rectangulaire tiers.
+- Contrôles locaux : vitest atelier-model (1 485), revue-g1, recette `studio-p118-q11.mjs`. Non joués localement : tests API sur base DB-3.
+
+## Checkpoint 2026-12-20 (heure suisse 19:05) — LOD-Q11 : identités Studio P.118 à la réimportation IFC
+
+PR [#843](https://github.com/RachEma-ux/Fadi/pull/843), branche `claude/project-thread-jhk8tw-q11`, base `main` e86d3b84.
+
+- Studio : reprise des identités attestées des murs et des baies (Q11a), métré P.118 qualifié sur deux cycles (Q11b), recette `studio-p118-q11.mjs` (Q11c), preuve du vide et de son remplissage à la réimportation (Q11-R), motif natif exact et GlobalId sans collision au réexport (Q11-R2).
+- P2 Codex (#843) : un StudioId natif égal à la clé dérivée d'un produit converti par le même import (`pset|solid|ifc-…`) est refusé ; témoin `identite-studio.test.ts`.
+- `REVUE-G1-03.md` régénéré (champs StudioDocument lus par `maquette-ifc-import`).
+- Contrôles locaux : vitest atelier-model (1 479), web import Studio, revue-g1, recette `studio-p118-q11.mjs` en fr 1 280 px et en 390 px. Non joués localement : tests API sur base DB-3 (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-12-20 (heure suisse 08:55) — LOD-5 : sujets BCF ancrés sur les produits IFC d'une révision
 
 PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-thread-1sgn9b-lod-5`, base `main` b4e2e1dc.
@@ -9,6 +114,18 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 - `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
 - Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
 - Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
+
+La fiche de lot fixe la forme unique `studio.parcours-handoff/1`, les relectures des droits auteur et destinataire et le choix explicite d’une étape existante. Le service Portfolio ne garde que les références et empreintes versionnées. La vérification d’accès à l’écriture est répétée sous les verrous natifs de projet et de participation. La lecture conserve la version demandée au retrait d’une source. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Visa du plan](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881142470)
+
+La migration Portfolio porte le numéro 0069 (`apps/api/src/db/migrations/0069_portfolio_projet.sql`, attribué à l’intégration) ; le test de schéma et la recette API sur la cible DB-3 suivent. L’autorité de production reste nulle. La recette `apps/web/e2e/parcours-portfolio.mjs` couvre le volet avec des services synthétiques. Les recettes `parcours-portfolio.mjs` et `studio-s02-s03.mjs` sont inscrites dans la tranche CI « parcours » ; la preuve en base suit les créneaux d’intégration.
+
+## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
+
+Le calcul de `codex/voie-d-lot-3` part de la base autorisée `f7c35c04`. Les fragments d’interface partent du calcul intégré sous `2d04f199`. Le calculateur et le comparateur ont leurs témoins purs. La recette `apps/web/e2e/studio-s02-s03.mjs` a passé Chromium en FR à 1 280 px et en EN à 390 px avec des services de recette isolés. Rejouer la bascule FR/EN sur un build stable en attendant le chargement observable des écrans. Le stock D1 a documenté une intermittence de chargement des chunks après bascule de langue. [Diagnostic Dot](https://github.com/RachEma-ux/Fadi/commit/ec267b90)
+
+La conservation durable des scénarios et la transmission d’un résultat S01 versionné demandent leurs mandats propres. La [fiche de lot](../../../analyses/missions/voie-d-lot-3-mission.md) conserve la correspondance des fichiers Dot, en particulier les intentions S01 reprises par Studio 05. Les fichiers partagés sont des fragments distincts. [Visa](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880430991)
 
 ## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
 
@@ -522,3 +639,5 @@ Seuls les processus/ressources créés et identifiés par le profil peuvent êtr
 - 2026-11-27 (demande du maître d'ouvrage) : rail du bureau, Collaboration remonte sous Studio dans la navigation principale et GeoData ouvre le groupe secondaire ; barre du bas et feuille « Plus » inchangées. Recettes parcours-scenario (R11) et studio-preuves-d1 (I.5-02) alignées.
 
 Pour la revue de MOTEUR_3D-03 (#691), contrôler les preuves actives du registre et les tests picking/GPU dans le noyau. La scène incrémentale et les intitulés des cas restent inchangés.
+
+- 2026-12-22 (pile Studio 05, PR #896) : matrice d’échanges révision 16 — export HTML d’une publication Studio 05 depuis Livrer (`natif-studio05-publication-html`, export seul) ; routes des résultats Studio 05 renommées `routes/analyse-sites-resultats.ts` (montées sous `/studio05/api`, hors de la revue G1-03 des routes `/projects/:projectId/studio`) ; `REVUE-G1-03.md` et `MATRICE-ECHANGES.md` régénérés. Aucun autre changement Studio.

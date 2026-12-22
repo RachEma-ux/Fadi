@@ -49,6 +49,7 @@ export type AuditAction =
   | "admin.addon.package.updated"
   // Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : cible = le fichier archivé ; nom, empreinte, éléments.
   | "admin.bibliotheque.imported"
+  | "admin.bibliotheque.bois_imported"
   | "admin.bibliotheque_matieres.imported"
   // Nuanciers de la Planche (F12, lot 3) : cible = le fichier archivé ; nom, empreinte, teintes ajoutées et refusées.
   | "admin.nuancier.imported"
@@ -56,6 +57,14 @@ export type AuditAction =
   | "admin.classification.imported"
   // Exigences BIM de la Planche (F16, lot 5) : cible = l'ensemble ; nom, édition, empreinte, exigences.
   | "admin.exigences.imported"
+  // Fournisseurs de fonds de carte (T11-2) : cible = le fournisseur ; type, mode, actif, révision, nature du secret,
+  // résultat d'un essai — jamais une valeur de secret ni une adresse de tuiles.
+  | "admin.fournisseur_carte.created"
+  | "admin.fournisseur_carte.updated"
+  | "admin.fournisseur_carte.deleted"
+  | "admin.fournisseur_carte.secret_set"
+  | "admin.fournisseur_carte.secret_removed"
+  | "admin.fournisseur_carte.tested"
   // Extensions du dépôt déposées en base au démarrage (28 novembre 2026) : acteur nul (la livraison) ; version, empreinte.
   | "platform.addon.package.deposited"
   | "invitation.created"
@@ -94,6 +103,12 @@ export type AuditAction =
   | "person.contact_erased"
   | "project.closed"
   | "project.reopened"
+  // Studio 05, publication et remise (ASP-L14) : cible = le projet ; métadonnées = identifiants (étude, révision,
+  // publication, décision), empreinte et états avant / après — jamais de texte de rapport.
+  | "studio05.study.attached"
+  | "studio05.publication.created"
+  | "studio05.transmission.proposed"
+  | "studio05.transmission.decided"
   // Organisations (phase 5, Issue #262) : cible = l'organisation ; métadonnées = identifiants (adhésion, groupe, gabarit,
   // mandat, projet), rôles et statuts avant / après — jamais d'adresse ni de nom de personne.
   | "organization.created"
@@ -135,12 +150,17 @@ export type AuditAction =
   | "review.decision.recorded"
   // OP-6 (lot OP-AUTOCONTROLE) : approbation Studio, avec sa marque d'auto-contrôle.
   | "review.approval.recorded"
-  | "mail.quota_exceeded";
+  | "mail.quota_exceeded"
+  // Studio 06 ECO-L08b : publication figée d'une étude économique ; cible = l'étude ; publication, révision, empreinte.
+  | "studio06.publication.created"
+  // Studio 06 ECO-L08b-2 : proposition de transmission K5 (compte), décision de l'administrateur ; cible = l'étude.
+  | "studio06.transmission.proposed"
+  | "studio06.transmission.decided";
 
 export interface AuditEntry {
   actorId: string | null;
   action: AuditAction;
-  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble"; id: string } | undefined;
+  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble" | "fournisseur_carte" | "studio06_etude"; id: string } | undefined;
   metadata?: Record<string, unknown> | undefined;
   ip?: string | null | undefined;
 }

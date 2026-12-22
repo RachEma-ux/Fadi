@@ -7,10 +7,12 @@
  * remplace l'ancienne. Visible de l'équipe seulement (le serveur répond 403/404 aux autres : le panneau disparaît).
  * Règle d'or : `commandes-revue.ts` (Préparer, Inviter, Partager, Nouvelle version, Révoquer).
  */
-import { useEffect, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useLocation } from "react-router-dom";
+import { useId, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
+import { viderSiInchange } from "../../lib/saisie-gardee";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, CopyLink } from "../../components/comptes/ComptesUI";
 import {
@@ -56,10 +58,13 @@ function Liens({ mails }: { mails: InvitationMail[] }) {
   );
 }
 
-function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: string; canSend: boolean; onMsg: (m: Msg) => void }) {
+function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDetail; cible: string | null; projectId: string; id: string; canSend: boolean; onMsg: (m: Msg) => void }) {
   const online = useOnline();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["revue-equipe", projectId, id], queryFn: () => revuesApi.teamGet(projectId, id) });
+  const ligne = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (cible) ligne.current?.focus();
+  }, [cible]);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["revue-equipe", projectId] }); void qc.invalidateQueries({ queryKey: ["revues-equipe", projectId] }); };
   const [invite, setInvite] = useState(false);
   const [email, setEmail] = useState("");
@@ -77,9 +82,8 @@ function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: stri
   const share = useMutation({ mutationFn: () => revuesApi.teamShare(projectId, id), onSuccess: (r) => { setMails(r.invitations); refresh(); onMsg({ ok: true, text: "Paquet partagé : contenu figé, empreintes vérifiées." }); }, onError: fail("Le paquet n’a pas pu être partagé.") });
   const version = useMutation({ mutationFn: () => revuesApi.teamVersion(projectId, id), onSuccess: (r) => { refresh(); onMsg({ ok: true, text: `Version ${r.version} préparée (brouillon) : partagée, elle remplacera celle-ci.` }); }, onError: fail("La nouvelle version n’a pas pu être préparée.") });
   const revoke = useMutation({ mutationFn: (a: string) => revuesApi.teamRevoke(projectId, id, a, "Accès révoqué par l’équipe"), onSuccess: () => { refresh(); onMsg({ ok: true, text: "Accès révoqué : il cesse immédiatement ; les constats restent attribués." }); }, onError: fail("La révocation a échoué.") });
-  const addNote = useMutation({ mutationFn: () => revuesApi.teamNote(projectId, id, note.trim()), onSuccess: () => { setNote(""); refresh(); }, onError: fail("La note n’a pas pu être enregistrée.") });
-  const reply = useMutation({ mutationFn: (f: string) => revuesApi.teamReply(projectId, id, f, (replies[f] ?? "").trim()), onSuccess: (_r, f) => { setReplies((x) => ({ ...x, [f]: "" })); refresh(); }, onError: fail("La réponse n’a pas pu être enregistrée.") });
-  const d: TeamPackageDetail | undefined = q.data;
+  const addNote = useMutation({ mutationFn: (texte: string) => revuesApi.teamNote(projectId, id, texte), onSuccess: (_r, texte) => { setNote(viderSiInchange(texte)); refresh(); }, onError: fail("La note n’a pas pu être enregistrée.") });
+  const reply = useMutation({ mutationFn: ({ f, texte }: { f: string; texte: string }) => revuesApi.teamReply(projectId, id, f, texte), onSuccess: (_r, { f, texte }) => { setReplies((x) => ({ ...x, [f]: viderSiInchange(texte)(x[f] ?? "") })); refresh(); }, onError: fail("La réponse n’a pas pu être enregistrée.") });
   const ouvrirInvitation = () => { if (canSend) setInvite(true); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -91,8 +95,6 @@ function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: stri
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  if (q.isPending) return <p role="status">Chargement du paquet…</p>;
-  if (!d) return <p role="alert" className="form-error">Paquet introuvable.</p>;
   const p = d.package;
   const onRowKey = (assignmentId: string) => (e: ReactKeyboardEvent) => { if (declencheRevue(e.nativeEvent, "revoquer-acces") && canSend && online) { e.preventDefault(); revoke.mutate(assignmentId); } };
   return (
@@ -174,11 +176,12 @@ function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: stri
       {d.findings.length === 0 ? <p>Aucun constat reçu.</p> : (
         <ul className="revue-constats">
           {d.findings.map((f) => (
-            <li key={f.id} className="revue-constat" data-revue-constat={f.id}>
+            <li key={f.id} className="revue-constat" data-revue-constat={f.id}
+              {...(f.id === cible ? { ref: ligne, tabIndex: -1 } : {})}>
               <p className="revue-constat-texte" translate="no">{f.body}</p>
               <small className="revue-block"><span translate="no">{f.author}</span> · version {f.packageVersion} · <span className="admin-status revue-status" data-status={f.statut}>{STATUT_CONSTAT[f.statut] ?? f.statut}</span> · responsable <span translate="no">{f.responsable}</span> · révision <code translate="no">{court(f.revisionId)}</code>{f.document && <> · <span translate="no">{f.document.format.toUpperCase()}</span></>}</small>
               {f.replies.length > 0 && <ol className="revue-fil">{f.replies.map((r) => <li key={r.id}><small translate="no">{r.author}</small><p translate="no">{r.body}</p></li>)}</ol>}
-              <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if ((replies[f.id] ?? "").trim()) reply.mutate(f.id); }}>
+              <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if ((replies[f.id] ?? "").trim()) reply.mutate({ f: f.id, texte: (replies[f.id] ?? "").trim() }); }}>
                 <label htmlFor={`revue-rep-${f.id}`}>Réponse visible des destinataires</label>
                 <textarea id={`revue-rep-${f.id}`} rows={2} maxLength={4000} value={replies[f.id] ?? ""} onChange={(e) => setReplies((x) => ({ ...x, [f.id]: e.target.value }))} />
                 <button type="submit" className="button-secondary" disabled={!online || !(replies[f.id] ?? "").trim()}>Répondre</button>
@@ -190,7 +193,7 @@ function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: stri
       <h4>Notes internes</h4>
       <p className="h7-muted">Réservées à l’équipe : jamais montrées aux destinataires.</p>
       <ul className="revue-list">{d.internalNotes.map((n) => <li key={n.id} data-revue-note={n.id}><div><p className="revue-constat-texte" translate="no">{n.body}</p><small translate="no">{n.author}</small></div></li>)}</ul>
-      <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if (note.trim()) addNote.mutate(); }}>
+      <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if (note.trim()) addNote.mutate(note.trim()); }}>
         <label htmlFor="revue-note-interne">Nouvelle note interne</label>
         <textarea id="revue-note-interne" rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />
         <button type="submit" className="button-secondary" disabled={!online || !note.trim()}>Ajouter la note</button>
@@ -200,10 +203,43 @@ function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: stri
 }
 
 export function RevuesExternes({ projectId }: { projectId: string }) {
+  const { key, search } = useLocation();
+  return <RevuesNavigation key={JSON.stringify([projectId, key, search])} projectId={projectId} search={search} />;
+}
+
+function RevuesNavigation({ projectId, search }: { projectId: string; search: string }) {
+  // Même un retour historique doit obtenir sa propre réponse, sans partager une lecture en vol.
+  const navigation = useId();
   const online = useOnline();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["revues-equipe", projectId], queryFn: () => revuesApi.teamList(projectId), retry: false });
-  const [open, setOpen] = useState<string | null>(null);
+  // Une cible ne peut ouvrir que le constat unique d’un paquet actuellement accessible.
+  const params = new URLSearchParams(search);
+  const paquet = params.get("paquet");
+  const constat = params.get("constat");
+  const [choix, setOpen] = useState<string | null | undefined>(undefined);
+  // Lors d’une coupure, garder seulement les données déjà lues pour cette navigation.
+  // Un refus HTTP reste prioritaire sur toute saisie en cours.
+  const echecListe = q.isError && !(q.data && q.error instanceof TypeError);
+  const demande = choix === undefined && !!paquet && !!constat && params.getAll("paquet").length === 1
+    && params.getAll("constat").length === 1 && !echecListe && !!q.data?.packages.some(p => p.id === paquet);
+  const id = demande ? paquet : choix;
+  const cible = useQuery({
+    queryKey: ["revue-equipe", projectId, id, navigation, demande ? constat : null],
+    queryFn: () => revuesApi.teamGet(projectId, id!),
+    enabled: !!id && online && !echecListe, retry: false, gcTime: 0,
+  });
+  const echecDetail = cible.isError && !(cible.data && cible.error instanceof TypeError);
+  useEffect(() => {
+    if (echecListe || echecDetail) {
+      setOpen(null);
+      qc.removeQueries({ queryKey: ["revue-equipe", projectId, ...(echecListe ? [] : [id])] });
+    }
+  }, [qc, projectId, id, echecListe, echecDetail]);
+  const detail = !echecListe && !echecDetail && cible.data?.package.id === id ? cible.data : undefined;
+  const trouve = demande && detail?.findings.filter(f => f.packageId === paquet && f.id === constat).length === 1;
+  const open = choix === undefined ? (trouve ? paquet : null) : choix;
+  const attente = online && (q.isFetching || (!!id && cible.isPending && !echecListe));
   const [msg, setMsg] = useState<Msg>(null);
   const [form, setForm] = useState(false);
   const [publicationId, setPublicationId] = useState("");
@@ -225,7 +261,7 @@ export function RevuesExternes({ projectId }: { projectId: string }) {
   if (q.isError && q.error instanceof ApiError && [403, 404].includes(q.error.status)) return null;
   const packages = q.data?.packages ?? [];
   return (
-    <section className="biz-card" aria-labelledby="collab-revues" data-revues-externes>
+    <section className="biz-card" aria-labelledby="collab-revues" data-revues-externes data-navigation-revue={attente ? "lecture" : open && detail ? "ouverte" : "liste"}>
       <h2 id="collab-revues">Revues externes</h2>
       <p className="h7-muted">Un destinataire nommé examine un paquet figé d’une publication Studio candidate, sans rejoindre l’organisation ni voir le reste du projet. L’approbation et la diffusion restent celles de Studio.</p>
       {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "h7-muted" : "form-error"}>{msg.text}</p>}
@@ -278,7 +314,8 @@ export function RevuesExternes({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
-      {open && <Detail projectId={projectId} id={open} canSend={canSend} onMsg={setMsg} />}
+      {open && cible.isPending && online && <p role="status">Chargement du paquet…</p>}
+      {open && detail && <Detail key={open} d={detail} cible={trouve ? constat : null} projectId={projectId} id={open} canSend={canSend} onMsg={setMsg} />}
     </section>
   );
 }

@@ -24,10 +24,14 @@ export interface FicheSite {
   readonly lieu: string;
 }
 
-/** Valeur déclarée avec sa source (nord vrai, altitude de référence). */
+/** Valeur du site avec sa source (nord vrai, altitude de référence). */
 export interface ValeurDeclaree {
   readonly valeur: number;
   readonly source: string;
+  /** Statut choisi par la personne ; absent = non précisé. */
+  readonly statut?: "declaree" | "estimee";
+  /** Altitude seulement : système vertical (EGM2008, NGM…) ; absent = non déclaré. */
+  readonly systemeVertical?: string;
 }
 
 /** Données du site déclarées : celles de l'étape 01 (sans l'altimétrie, rangée à part) + nord vrai et altitude de référence. */
@@ -43,10 +47,48 @@ export const OBSERVATIONS_SITE_VIDES: ObservationsSite = (() => {
   return { ...reste, nord: null, altitudeReference: null };
 })();
 
+/**
+ * Site privé GeoData d'où la zone a été reprise (revue G2, 21 décembre 2026) : sa nature d'origine, et son identifiant et
+ * sa révision tant que la zone reste sur la plateforme (retirés du fichier d'échange). Jamais un fichier ni un projet.
+ */
+export interface SourceZone {
+  readonly genre: "kml" | "dessin" | "selection";
+  readonly id?: string;
+  readonly revision?: number;
+}
+export const GENRES_SOURCE_ZONE: readonly SourceZone["genre"][] = ["kml", "dessin", "selection"];
+
+/** Borne d'une zone indicative : positions de tous ses anneaux réunis (extérieur et trous), chacun compté fermé. */
+export const SOMMETS_ZONE_MAX = 2000;
+
+/**
+ * Positions d'un anneau tel que la base l'écrit, **fermé** (dernier point = premier) : un anneau ouvert en gagne une.
+ * La borne `SOMMETS_ZONE_MAX` se compte ainsi, à l'écriture comme à la relecture (revue G2, 2e passe : une zone acceptée
+ * ne doit pas disparaître à la relecture pour une position ajoutée par la fermeture).
+ */
+export function positionsAnneauFerme(a: readonly (readonly number[])[]): number {
+  const p0 = a[0];
+  const pn = a[a.length - 1];
+  return a.length + (p0 && pn && a.length > 1 && p0[0] === pn[0] && p0[1] === pn[1] ? 0 : 1);
+}
+
+/** Positions de la zone entière (anneau extérieur et trous), chaque anneau compté fermé. */
+export const positionsZoneFermee = (anneau: readonly (readonly number[])[], trous: readonly (readonly (readonly number[])[])[] = []): number =>
+  positionsAnneauFerme(anneau) + trous.reduce((n, t) => n + positionsAnneauFerme(t), 0);
+
 /** Zone indicative en WGS 84 (`[longitude, latitude]`, anneau fermé ou non) : jamais une parcelle cadastrale. */
 export interface ZoneIndicative {
   readonly anneau: readonly Point2[];
+  /** Anneaux intérieurs (trous) du contour ; absent = aucun. */
+  readonly trous?: readonly (readonly Point2[])[];
+  /**
+   * Le contour d'origine avait des trous que la zone n'a pas pu porter (borne `SOMMETS_ZONE_MAX` ou anneau invalide) :
+   * l'anneau extérieur seul surestime la surface, qui est alors « non évaluée ».
+   */
+  readonly trousNonPortes?: true;
   readonly provenance: "dessin" | "import" | "coordonnees" | "vue";
+  /** Site privé GeoData d'origine (traçabilité) ; absent pour une zone tracée ou saisie dans Sites. */
+  readonly source?: SourceZone;
 }
 
 export type GenreLien = "projet" | "planche" | "zone-geodata";
@@ -80,6 +122,7 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 const texte = (v: unknown, max: number): string | null => (v === undefined || v === null ? "" : typeof v === "string" && v.trim().length <= max ? v.trim() : null);
 const NOM_MAX = 120;
 const SOURCE_MAX = 300;
+const SYSTEME_VERTICAL_MAX = 40;
 
 export function validerFiche(v: unknown): Validation<FicheSite> {
   if (!estObjet(v)) return { ok: false, champ: "nom" };
@@ -100,7 +143,11 @@ function valeurDeclaree(v: unknown, normaliser: (x: number) => number = (x) => x
   if (!estObjet(v) || !fini(v["valeur"])) return undefined;
   const source = texte(v["source"], SOURCE_MAX);
   if (source === null) return undefined;
-  return { valeur: normaliser(v["valeur"]), source };
+  const statut = v["statut"];
+  if (statut !== undefined && statut !== "declaree" && statut !== "estimee") return undefined;
+  const systemeVertical = v["systemeVertical"] === undefined ? "" : texte(v["systemeVertical"], SYSTEME_VERTICAL_MAX);
+  if (systemeVertical === null) return undefined;
+  return { valeur: normaliser(v["valeur"]), source, ...(statut ? { statut } : {}), ...(systemeVertical ? { systemeVertical } : {}) };
 }
 
 /** Données du site déclarées (même contrôle que le formulaire « Données du site » de l'étape 01). */
@@ -192,14 +239,47 @@ export function validerAltimetrie(v: unknown): Validation<SiteElevation | null> 
   return { ok: true, valeur: { points: points.map((p) => (p as number[]).slice(0, 3)), range: v["range"], at: v["at"], ...(source ? { source } : {}), ...(status ? { status } : {}) } };
 }
 
+const anneauValide = (a: unknown): a is number[][] =>
+  Array.isArray(a) && a.length >= 3 &&
+  a.every((p) => Array.isArray(p) && p.length >= 2 && fini(p[0]) && fini(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90) &&
+  positionsAnneauFerme(a as number[][]) <= SOMMETS_ZONE_MAX;
+const points = (a: number[][]): Point2[] => a.map((p) => [p[0]!, p[1]!] as Point2);
+const ID_SOURCE = /^[A-Za-z0-9_.:-]{1,80}$/;
+
+function validerSourceZone(v: unknown): Validation<SourceZone | undefined> {
+  if (v === undefined) return { ok: true, valeur: undefined };
+  if (!estObjet(v) || !(GENRES_SOURCE_ZONE as readonly unknown[]).includes(v["genre"])) return { ok: false, champ: "zone" };
+  const { id, revision } = v;
+  if (id === undefined && revision === undefined) return { ok: true, valeur: { genre: v["genre"] as SourceZone["genre"] } };
+  if (typeof id !== "string" || !ID_SOURCE.test(id) || !Number.isInteger(revision) || (revision as number) < 1 || (revision as number) > 2147483647) return { ok: false, champ: "zone" };
+  return { ok: true, valeur: { genre: v["genre"] as SourceZone["genre"], id, revision: revision as number } };
+}
+
 export function validerZone(v: unknown): Validation<ZoneIndicative | null> {
   if (v === undefined || v === null) return { ok: true, valeur: null };
-  if (!estObjet(v) || !Array.isArray(v["anneau"])) return { ok: false, champ: "zone" };
-  const anneau = v["anneau"] as unknown[];
-  if (anneau.length < 3 || anneau.length > 2000 || !anneau.every((p) => Array.isArray(p) && p.length >= 2 && fini(p[0]) && fini(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90)) return { ok: false, champ: "zone" };
+  if (!estObjet(v) || !anneauValide(v["anneau"])) return { ok: false, champ: "zone" };
+  const anneau = v["anneau"];
   const provenance = v["provenance"];
   if (provenance !== "dessin" && provenance !== "import" && provenance !== "coordonnees" && provenance !== "vue") return { ok: false, champ: "zone" };
-  return { ok: true, valeur: { anneau: anneau.map((p) => [(p as number[])[0]!, (p as number[])[1]!] as Point2), provenance } };
+  // Trous : anneaux valides, dans la borne de la zone (positions de tous les anneaux réunis, chacun compté fermé).
+  const trous = v["trous"];
+  if (trous !== undefined && (!Array.isArray(trous) || !trous.every(anneauValide))) return { ok: false, champ: "zone" };
+  const lus = (trous ?? []) as number[][][];
+  if (positionsZoneFermee(anneau, lus) > SOMMETS_ZONE_MAX) return { ok: false, champ: "zone" };
+  const nonPortes = v["trousNonPortes"];
+  if (nonPortes !== undefined && nonPortes !== true) return { ok: false, champ: "zone" };
+  const source = validerSourceZone(v["source"]);
+  if (!source.ok) return source;
+  return {
+    ok: true,
+    valeur: {
+      anneau: points(anneau),
+      ...(lus.length ? { trous: lus.map(points) } : {}),
+      ...(nonPortes ? { trousNonPortes: true as const } : {}),
+      provenance,
+      ...(source.valeur ? { source: source.valeur } : {}),
+    },
+  };
 }
 
 /** Contenu complet d'un site (création, sauvegarde, import) ; le premier champ fautif est nommé. */
@@ -265,7 +345,10 @@ export function contourGeoJson(c: Pick<ContenuSite, "parcelle" | "zone">, conver
       return { type: "Feature", properties: { nature: "parcelle", source: `Conversion ${parcelle.crs} → WGS84` }, geometry: { type: "Polygon", coordinates: [fermer(ll)] } };
     }
   }
-  if (c.zone) return { type: "Feature", properties: { nature: "zone-indicative", source: `Zone indicative (${c.zone.provenance})` }, geometry: { type: "Polygon", coordinates: [fermer(anneauOuvert(c.zone.anneau))] } };
+  if (c.zone) {
+    const anneaux = [c.zone.anneau, ...(c.zone.trous ?? [])].map((a) => fermer(anneauOuvert(a)));
+    return { type: "Feature", properties: { nature: "zone-indicative", source: `Zone indicative (${c.zone.provenance})` }, geometry: { type: "Polygon", coordinates: anneaux } };
+  }
   return null;
 }
 
@@ -282,7 +365,9 @@ export interface FichierSite extends ContenuSite {
 }
 
 export function fichierSite(c: ContenuSite, convert: GeographicConverter | null, maintenant: string): FichierSite {
-  return { format: FORMAT_FICHIER_SITE, version: VERSION_FICHIER_SITE, exporteLe: maintenant, ...c, contour: contourGeoJson(c, convert) };
+  // L'identifiant et la révision du site privé GeoData d'origine restent sur la plateforme : le fichier garde sa nature.
+  const zone = c.zone?.source ? { ...c.zone, source: { genre: c.zone.source.genre } } : c.zone;
+  return { format: FORMAT_FICHIER_SITE, version: VERSION_FICHIER_SITE, exporteLe: maintenant, ...c, zone, contour: contourGeoJson(c, convert) };
 }
 
 /** Fichier d'échange relu : son contenu validé, ou le champ fautif (`format` quand ce n'est pas un fichier de site). */
@@ -295,7 +380,7 @@ export function lireFichierSite(v: unknown): Validation<ContenuSite> | { readonl
  * Emplacement de la Planche tiré d'un site : position calculée, altitude de référence déclarée, nord vrai, lieu (ou nom).
  * `nordEvalue` faux quand le site n'a pas de nord : la Planche garde alors 0° et doit le dire.
  */
-export function emplacementDepuisSite(c: Pick<ContenuSite, "fiche" | "observations">, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly altitude?: number; readonly lieu: string; readonly nordEvalue: boolean } | null {
+export function emplacementDepuisSite(c: Pick<ContenuSite, "fiche" | "observations">, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly nordStatut?: "declaree" | "estimee"; readonly altitude?: number; readonly lieu: string; readonly nordEvalue: boolean } | null {
   if (!position) return null;
   const nord = c.observations.nord;
   const alt = c.observations.altitudeReference;
@@ -303,6 +388,7 @@ export function emplacementDepuisSite(c: Pick<ContenuSite, "fiche" | "observatio
     latitude: position.latitude,
     longitude: position.longitude,
     nord: nord ? normaliserAngle(nord.valeur) : 0,
+    ...(nord?.statut ? { nordStatut: nord.statut } : {}),
     ...(alt ? { altitude: alt.valeur } : {}),
     lieu: (c.fiche.lieu || c.fiche.nom).slice(0, NOM_MAX),
     nordEvalue: nord !== null,

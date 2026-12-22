@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { LOCALE } from "../../../lib/i18n";
@@ -37,6 +37,17 @@ function texteChiffres(c: { readonly niveaux: number; readonly locaux: number; r
   parties.push(c.surface === null ? t("planche.lecteur.chiffres.sans-surface") : t("planche.lecteur.chiffres.surface", { surface: deux(c.surface) }));
   parties.push(t("planche.lecteur.chiffres.source"));
   return parties.join(" · ");
+}
+
+/** Triangles d'un maillage, placés dans la scène : neuf nombres par triangle (occultation des étiquettes). */
+function trianglesPlaces(m: THREE.Mesh): Float32Array {
+  const p = m.geometry.getAttribute("position");
+  const ordre = m.geometry.getIndex();
+  const n = ordre?.count ?? p.count;
+  const r = new Float32Array(n * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) v.fromBufferAttribute(p, ordre ? ordre.getX(i) : i).applyMatrix4(m.matrixWorld).toArray(r, i * 3);
+  return r;
 }
 
 /** Étiquettes montrées au plan courant : le local visité, les locaux de l'étage traversé, tous pour la vue d'ensemble. */
@@ -261,6 +272,16 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           // Posée à hauteur des yeux (1,2 m au-dessus du sol du local), sous la coupe de l'étage.
           if (e) poses.push({ e, p: o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.2, 0)) });
         });
+        // Une étiquette ne s'affiche que si son local se voit depuis la caméra (22 décembre 2026) : ni toiture ni mur devant.
+        const caches: Float32Array[] = [];
+        if (a.etiquettes && poses.length)
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            const mat = m.isMesh ? (Array.isArray(m.material) ? m.material[0] : m.material) : undefined;
+            if (mat && (!mat.transparent || matiereCache(mat.opacity))) caches.push(trianglesPlaces(m));
+          });
+        const occultation = creerOccultation(caches);
+        const tailles: { l: number; h: number }[] = [];
         if (a.environnement)
           poses.slice(0, 12).forEach((x) => {
             const l = new THREE.PointLight(0xffc07a, 4, 9, 1.6);
@@ -317,16 +338,24 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           if (barre.current) barre.current.style.width = `${(courante * 100).toFixed(2)}%`;
           const r = el.getBoundingClientRect();
           const div = couche.current?.children;
-          if (div)
-            poses.forEach((x, k) => {
+          if (div) {
+            const garde = (q: { y: number }) => c === null || q.y < c;
+            const vues = poses.flatMap((x, k) => {
               const d = div[k] as HTMLElement | undefined;
-              if (!d) return;
-              const visible = a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && (c === null || x.p.y < c);
+              if (!d) return [];
               const v = x.p.clone().project(camera);
-              const dedans = visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
-              d.style.display = dedans ? "" : "none";
-              if (dedans) d.style.transform = `translate(${((v.x + 1) / 2) * r.width}px, ${((1 - v.y) / 2) * r.height}px) translate(0, -50%)`;
+              const visible = a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && garde(x.p) && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !occultation.masque(camera.position, x.p, garde);
+              d.style.display = visible ? "" : "none";
+              if (!visible) return [];
+              const t = (tailles[k] ??= { l: d.offsetWidth, h: d.offsetHeight });
+              return [{ d, t, surface: x.e.surface ?? 0, gauche: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height }];
             });
+            const formes = rangerEtiquettes(vues.map((x) => ({ x: x.gauche + x.t.l / 2, y: x.y, priorite: x.surface, entier: x.t, court: x.t })));
+            for (const [k, x] of vues.entries()) {
+              if (formes[k] === "aucune") x.d.style.display = "none";
+              else x.d.style.transform = `translate(${x.gauche}px, ${x.y}px) translate(0, -50%)`;
+            }
+          }
           // Fluidité : mesurée sur les deux premières secondes de la version complète.
           if (mesure) {
             images++;

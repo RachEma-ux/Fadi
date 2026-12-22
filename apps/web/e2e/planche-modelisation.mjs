@@ -336,9 +336,11 @@ const echelle = racine.locator("[data-planche-echelle-graphique]");
 check("Ctrl+Maj+Espace, Maj+3 : échelle graphique affichée, longueur ronde et 1:n", (await echelle.isVisible()) && /^(1|2|5)(0*|\.0*[125])?/.test((await echelle.getAttribute("data-longueur")) ?? "") && /1:\d+/.test((await echelle.textContent()) ?? ""), `${await echelle.getAttribute("data-longueur")} ; ${await echelle.textContent()}`);
 const avant = JSON.stringify(await modele());
 await champ("data-planche-l8-ecart", "3");
+// Par niveau, une Planche sans niveau est « non évaluée » (voir planche-etages-eclates.mjs) ; par balise, l'affichage d'origine.
+await racine.locator("[data-planche-l8-par]").selectOption("balise");
 await deuxTemps("Shift+Digit2");
-// Sans niveau d'étage, tous les objets forment un seul groupe : rien n'est levé ; l'affichage passe en lecture seule.
-check("Ctrl+Maj+Espace, Maj+2 : axonométrie éclatée (un groupe sans niveau), le modèle ne bouge pas", JSON.stringify(await modele()) === avant && /1 groupe\(s\), écart 3 m/.test(await note()), await note());
+// Tous les objets portent la même balise : un seul groupe : rien n'est levé ; l'affichage passe en lecture seule.
+check("Ctrl+Maj+Espace, Maj+2 : axonométrie éclatée par balise (un groupe), le modèle ne bouge pas", JSON.stringify(await modele()) === avant && /1 groupe\(s\), écart 3 m/.test(await note()), await note());
 await choisir(Object.keys((await modele()).racine.occurrences));
 await vue.focus();
 await page.keyboard.press("Delete");

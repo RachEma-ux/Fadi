@@ -1,0 +1,29 @@
+{
+  "commentaire": "Tranches des tests API du job validate (ci.yml, validate-api). Rééquilibrées le 22.12.2026 sur l'horloge mesurée (run 51071104595, temps entre deux fichiers, mise en route de chaque fichier comprise) : p7 9,4 min, lourds 9,7, reste 14,8 (234 fichiers) ; quelques fichiers du reste passent dans p7 et lourds, ≈ 11,3 min par tranche, sans tranche ajoutée. La tranche « reste » prend tout fichier que `vitest list` trouve et qui n'est dans aucune liste : un nouveau fichier de test n'est jamais oublié. Rééquilibrer sur mesure.",
+  "tranches": [
+    {
+      "nom": "p7",
+      "fichiers": [
+        "src/lib/planche-lod-p7-p118.test.ts",
+        "src/routes/geodata.test.ts",
+        "src/lib/planche-lod-p4-p118.test.ts"
+      ]
+    },
+    {
+      "nom": "lourds",
+      "fichiers": [
+        "src/app.test.ts",
+        "src/routes/atelier-commands.test.ts",
+        "src/lib/planche-lod-p8-p118.test.ts",
+        "src/lib/planche-lod-p5-p118.test.ts",
+        "src/lib/planche-lod-p9-p118.test.ts",
+        "src/routes/geodata-terrain-services.test.ts",
+        "src/routes/sessions-dessin.test.ts"
+      ]
+    },
+    {
+      "nom": "reste",
+      "reste": true
+    }
+  ]
+}

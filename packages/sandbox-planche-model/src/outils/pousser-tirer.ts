@@ -14,6 +14,7 @@
  * l'axe verrouillé ; Alt = des deux côtés. Mêmes gestes ensuite que pour une face : correction par une distance tapée,
  * double-clic sur une autre arête = répéter, Échap.
  */
+import { operationRejouable } from "../operations-rejouables.js";
 import { type Id, type Modele, ERREUR_ETIRER_ISOLEE, instancesEditees, allongerArete, distanceJusquAFace, aretesDeLaCourbe, contexte, couronne, etirerAretes, etirerFace, faceAVoisines, newell, pousserTirer, pousserTirerFaces, tuberFace } from "../geometrie-libre.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -289,6 +290,8 @@ function appliquer(
       modele: r.modele,
       selection: encore && !sansFond ? [face, ...autres.filter((f) => contexte(r.modele, ctx.dans).faces[f] !== undefined)] : idsSelectionnables(r.rapport.crees).filter((id) => id.startsWith("f")),
       operation: "Pousser/Tirer",
+      operationRejouable: etendue ? null : operationRejouable({ genre: "pousser-tirer", distance, mode: sansFond ? "sans-fond" : etirement ? "etirer" : "normal",
+        nouvelleFace: e.nouvelleFace, lier: e.lier, faces: autres.length > 0 && !sansFond && !etirement ? "selection" : "une" }),
       ...(remplace ? { remplaceDernier: true } : {}),
     };
   } catch (err) {

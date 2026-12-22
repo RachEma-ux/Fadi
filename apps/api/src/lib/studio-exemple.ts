@@ -14,7 +14,7 @@
  * `reference-protegee`) : l'étude installée y est lisible, pas modifiable. Une étude déjà complète est renvoyée en
  * LECTURE seule (propriétaire ; aucun 423 pendant le verrou d'édition d'un autre compte, rien n'est écrit).
  *
- * Marquage EXPLICITE (`studio_studies.example_install`) : exemple, version du convertisseur et empreinte des commandes,
+ * Marquage EXPLICITE (`studio_studies.example_install`) : exemple, version du convertisseur et empreinte de la conversion,
  * préfixe des identifiants de requête, état complet, rapport de conversion. Il est écrit avec l'étude (même
  * transaction, `complete: false`) puis passé à `complete: true` après le dernier lot ; l'état de l'exemple d'un projet
  * (`absente | partielle | complete`) se lit dans ce marquage, jamais par déduction.
@@ -29,10 +29,10 @@
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { STUDIO_CONTRACT } from "@parcours/atelier-model";
-import { convertirExempleP118, lotsDeCommandes, type ConversionExempleP118, type ConversionNiveauP118 } from "@parcours/atelier-model/studio-exemples";
+import { convertirExempleP118, lireFacadeRetenueP118, lotsDeCommandes, type ConversionExempleP118, type ConversionNiveauP118 } from "@parcours/atelier-model/studio-exemples";
 import { db } from "../db/client.js";
 import { studioStudies, studioVariants, type StudioExampleInstall } from "../db/schema.js";
-import { exampleNativeModel } from "../data/parcours.js";
+import { exampleFacadeRetenue, exampleNativeModel } from "../data/parcours.js";
 import { loadProjectAccess } from "./owned-project.js";
 import { assertAccess, createStudioStudy, createStudioVariant, readStudioStudy, STUDIO_PREFIXE_EXEMPLE, StudioRequestError, submitStudioCommands, type StudioStudyRead } from "./studio-commands.js";
 
@@ -49,16 +49,31 @@ export function estProjetExempleP118(sourceExampleId: string | null | undefined)
   return sourceExampleId === STUDIO_EXEMPLE_P118.exampleId && exampleNativeModel(STUDIO_EXEMPLE_P118.exampleId) !== null;
 }
 
-/** Conversion des plans de l'exemple et sa signature (version du convertisseur, empreinte des commandes, préfixe). */
+/** Conversion des plans de l'exemple et sa signature (commandes et poteaux de source). */
 export interface ConversionSignee { conversion: ConversionExempleP118; version: number; empreinte: string; prefixe: string }
+/**
+ * Empreinte du résultat entier de la conversion : niveaux convertis (commandes, poteaux de source) ET niveaux refusés
+ * (identité et rapport de leurs motifs) ; un refus qui change donne une autre empreinte, donc d'autres identifiants.
+ */
+export function empreinteConversionP118(conversion: Pick<ConversionExempleP118, "niveaux" | "niveauxRefuses">): string {
+  const contenu = {
+    niveaux: conversion.niveaux.map((n) => [n.niveauId, n.nom, n.commandes, n.poteauxSource]),
+    niveauxRefuses: conversion.niveauxRefuses.map((n) => [n.niveauId, n.nom, n.rapport]),
+  };
+  return createHash("sha256").update(JSON.stringify(contenu)).digest("hex").slice(0, 12);
+}
+
 let memo: ConversionSignee | null = null;
 /** Conversion pure et déterministe, calculée une fois par processus. */
 export function conversionExempleP118(): ConversionSignee {
   if (!memo) {
     const modele = exampleNativeModel(STUDIO_EXEMPLE_P118.exampleId);
     if (!modele) throw new Error("exemple P.118 sans modèle natif");
-    const conversion = convertirExempleP118({ levels: modele.domains["levels"], floorDesign: modele.domains["floorDesign"] });
-    const empreinte = createHash("sha256").update(JSON.stringify(conversion.niveaux.map((n) => [n.niveauId, n.nom, n.commandes]))).digest("hex").slice(0, 12);
+    const conversion = convertirExempleP118(
+      { levels: modele.domains["levels"], floorDesign: modele.domains["floorDesign"] },
+      { facadeRetenue: lireFacadeRetenueP118(exampleFacadeRetenue(STUDIO_EXEMPLE_P118.exampleId)) },
+    );
+    const empreinte = empreinteConversionP118(conversion);
     memo = { conversion, version: conversion.version, empreinte, prefixe: `${STUDIO_EXEMPLE_P118.requete}.v${conversion.version}.${empreinte}` };
   }
   return memo;
@@ -71,7 +86,7 @@ const idLot = (prefixe: string, niveauId: string, k: number) => `${prefixe}:${ni
 export interface RapportExempleStudio {
   version: number;
   empreinte: string;
-  niveaux: { niveauId: string; nom: string; elevation: number; variantId: string | null; comptes: ConversionNiveauP118["comptes"]; rapport: ConversionNiveauP118["rapport"] }[];
+  niveaux: { niveauId: string; nom: string; elevation: number | null; variantId: string | null; comptes: ConversionNiveauP118["comptes"] | null; rapport: ConversionNiveauP118["rapport"] }[];
 }
 export interface StudioExempleInstalle {
   /** Vrai si cet appel a créé ou repris l'étude ; faux si elle existait déjà, complète (rien n'est écrit). */
@@ -118,7 +133,11 @@ async function variantesParNiveau(etude: { id: string; initialVariantId: string 
 function rapportDe(signee: Pick<ConversionSignee, "conversion" | "version" | "empreinte">, variantes: Map<string, string>): RapportExempleStudio {
   return {
     version: signee.version, empreinte: signee.empreinte,
-    niveaux: signee.conversion.niveaux.map((n) => ({ niveauId: n.niveauId, nom: n.nom, elevation: n.elevation, variantId: variantes.get(n.niveauId) ?? null, comptes: n.comptes, rapport: n.rapport })),
+    niveaux: [
+      ...signee.conversion.niveaux.map((n) => ({ niveauId: n.niveauId, nom: n.nom, elevation: n.elevation, variantId: variantes.get(n.niveauId) ?? null, comptes: n.comptes, rapport: n.rapport })),
+      // Niveaux refusés en entier : aucune variante, mais leurs motifs et leurs poteaux restent au rapport.
+      ...signee.conversion.niveauxRefuses.map((n) => ({ niveauId: n.niveauId, nom: n.nom, elevation: null, variantId: null, comptes: null, rapport: n.rapport })),
+    ],
   };
 }
 /** Rapport enregistré d'une installation (sans variantes), complété des variantes retrouvées. */
@@ -155,11 +174,14 @@ export async function installerExempleStudio(projectId: string, actorId: string)
   const ecriture = "installation-exemple" as const;
   const rapportInitial = rapportDe(signee, new Map());
   const marquage: StudioExampleInstall = { exampleId: STUDIO_EXEMPLE_P118.exampleId, version: signee.version, empreinte: signee.empreinte, prefixe, complete: false, rapport: rapportInitial };
-  const creation = await createStudioStudy(projectId, actorId, STUDIO_EXEMPLE_P118.nom, prefixe, { ecriture, nomVarianteInitiale: premier.nom, exampleInstall: marquage });
+  const creation = await createStudioStudy(projectId, actorId, STUDIO_EXEMPLE_P118.nom, prefixe, {
+    ecriture, nomVarianteInitiale: premier.nom, exampleInstall: marquage, initialisationExemple: { poteauxSource: premier.poteauxSource },
+  });
   const studyId = creation.study.id;
   const tetes: { niveau: ConversionNiveauP118; variantId: string; base: string }[] = [{ niveau: premier, variantId: creation.variant.id, base: creation.variant.headRevisionId }];
   for (const niveau of conversion.niveaux.slice(1)) {
-    const v = await createStudioVariant(projectId, studyId, actorId, niveau.nom, idVariante(prefixe, niveau.niveauId), undefined, ecriture);
+    const v = await createStudioVariant(projectId, studyId, actorId, niveau.nom, idVariante(prefixe, niveau.niveauId),
+      undefined, ecriture, { poteauxSource: niveau.poteauxSource });
     tetes.push({ niveau, variantId: v.variant.id, base: v.variant.headRevisionId });
   }
   for (const t of tetes) {

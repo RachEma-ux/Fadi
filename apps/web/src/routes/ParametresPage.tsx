@@ -15,9 +15,13 @@ import { useAuth } from "../lib/auth-context";
 import { localStore, type QuarantaineEntry } from "../lib/local-store";
 import { QUERY_CACHE_VERSION } from "../lib/query-persister";
 import { forgetMaptilerKey, maptilerKey, MAPTILER_KEY_STORAGE, useMaptilerKey } from "../lib/maptiler";
+import { lireFondsFournis } from "../lib/fonds-fournis";
+import { IconeFournisseurs } from "../components/comptes/IconeFournisseurs";
 import { useOnline } from "../components/SyncIndicator";
 import { ChoixLangue } from "../components/ChoixLangue";
 import { LOCALE } from "../lib/i18n";
+import { avisEcart, exigerValeurLue, valeurAttendue } from "../lib/saisie-gardee";
+import { useSaisieGardee } from "../lib/use-saisie-gardee";
 import { api, type NotificationKind, type NotificationPreferencesView } from "../lib/api";
 import { NOTIFICATION_KIND_DESCRIPTION, NOTIFICATION_KIND_LABEL, NOTIFICATION_KINDS } from "../components/notification-kinds";
 import { NOTIFICATION_PREFERENCES_KEY } from "../components/NotificationBell";
@@ -38,24 +42,58 @@ function keyState(): KeyState {
 const KEY_LABEL: Record<KeyState, string> = {
   absente: "Aucune clé : les commandes « Afficher le fond MapTiler » et « Collecter centre + sommets » le diront, sans inventer d’image ni d’altitude.",
   session: "Clé en mémoire de session (oubliée à la fermeture du navigateur).",
-  locale: "Clé conservée dans le stockage local de ce navigateur (réutilisée par l’outil Parcelle).",
+  locale: "Clé conservée dans ce navigateur pour votre compte, même après une déconnexion (réutilisée par l’outil Parcelle). « Oublier la clé » l’efface.",
 };
 
-function MaptilerSettings() {
+/**
+ * T11 (plan §9) : la plateforme fournit-elle la clé MapTiler ? `null` tant que la réponse n'est pas arrivée. Revue de
+ * A (P1) : lu sur `fonds-fournis`, sans jamais demander la clé elle-même (aucune remise journalisée pour un affichage).
+ */
+export function useMaptilerFourni(): boolean | null {
+  const [fourni, setFourni] = useState<boolean | null>(null);
+  useEffect(() => {
+    let actif = true;
+    void lireFondsFournis().then((f) => { if (actif) setFourni(f.some((x) => x.id === "maptiler" && x.mode === "cle-derivee")); });
+    return () => { actif = false; };
+  }, []);
+  return fourni;
+}
+
+export function MaptilerSettings({ fourni }: { fourni: boolean }) {
   const [state, setState] = useState<KeyState>(keyState);
   const [key, setKey] = useState("");
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(() => keyState() === "locale");
   const [notice, setNotice] = useState<string | null>(null);
   return (
     <section className="panel settings-section" aria-labelledby="settings-maptiler">
       <h2 id="settings-maptiler">Connexion MapTiler</h2>
-      <p className="panel-sub">
-        Fond satellite et altimétrie indicative de l’étape 01 et du bilan : appelés depuis votre navigateur avec votre clé, à votre demande seulement. La clé n’est jamais envoyée à l’API Fadi ni
-        incluse dans un rapport.
-      </p>
-      <p className="settings-state" data-key-state={state}>
-        {KEY_LABEL[state]}
-      </p>
+      {fourni ? (
+        <>
+          <p className="panel-sub">Fond satellite et altimétrie indicative de l’étape 01, du bilan et de Parcelle, appelés depuis votre navigateur, à votre demande seulement.</p>
+          <div className="settings-fourni" data-maptiler-fourni>
+            <IconeFournisseurs nom="fourni" taille={22} />
+            <div>
+              <strong>Fond fourni par Fadi</strong>
+              <p>La plateforme fournit la clé MapTiler de ce site : aucune clé à saisir. Elle reste en mémoire de la page, jamais dans ce navigateur, et n’est jamais incluse dans un rapport.</p>
+            </div>
+          </div>
+          <h3 className="settings-sous-titre">Clé personnelle, en repli</h3>
+          <p className="panel-sub">Sert seulement si la plateforme ne fournit plus de clé. Elle reste dans ce navigateur et n’est jamais envoyée à l’API Fadi.</p>
+          <p className="h7-muted" data-key-state={state}>
+            {state === "absente" ? "Aucune clé personnelle." : KEY_LABEL[state]}
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="panel-sub">
+            Fond satellite et altimétrie indicative de l’étape 01 et du bilan : appelés depuis votre navigateur avec votre clé, à votre demande seulement. La clé n’est jamais envoyée à l’API Fadi ni
+            incluse dans un rapport.
+          </p>
+          <p className="settings-state" data-key-state={state}>
+            {KEY_LABEL[state]}
+          </p>
+        </>
+      )}
       <form
         className="settings-form"
         onSubmit={(e) => {
@@ -364,30 +402,34 @@ function NotificationSettings() {
 /** « Nom affiché » : le prénom ou le nom sous lequel l'accueil et la barre latérale vous saluent ; facultatif, effaçable. */
 function DisplayNameForm() {
   const { user, updateProfile } = useAuth();
-  const [value, setValue] = useState(user?.displayName ?? "");
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  useEffect(() => setValue(user?.displayName ?? ""), [user?.displayName]);
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  // Ce qui est tapé pendant l'enregistrement reste dans le champ et s'enregistre à son tour (`lib/saisie-gardee.ts`).
+  const { etat, controle } = useSaisieGardee(user?.displayName ?? "", { cle: `compte:${user?.id ?? ""}:nom-affiche` });
+  const [enregistre, setEnregistre] = useState(false);
+  const value = etat.saisie;
+  const saving = etat.envois.length > 0;
+  const inchange = value.trim() === valeurAttendue(etat);
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setState("saving");
-    try {
-      await updateProfile(value.trim() || null);
-      setState("saved");
-    } catch {
-      setState("error");
-    }
+    const nom = value.trim();
+    void controle.soumettre(nom, async (lu) => {
+      // Même compte sur un autre appareil : le nom relu juste avant l'écriture doit être celui de cet écran.
+      exigerValeurLue(lu, (await api.me()).displayName ?? "", nom);
+      await updateProfile(nom || null);
+      setEnregistre(true);
+      return nom;
+    });
   }
   return (
-    <form className="settings-name-form" onSubmit={(e) => void onSubmit(e)}>
+    <form className="settings-name-form" onSubmit={onSubmit}>
       <label htmlFor="display-name">Nom affiché</label>
       <div className="settings-name-row">
-        <input id="display-name" name="displayName" type="text" maxLength={60} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Prénom ou nom (facultatif)" autoComplete="name" />
-        <button type="submit" className="button-primary" disabled={state === "saving" || (value.trim() || "") === (user?.displayName ?? "")}>
-          {state === "saving" ? "Enregistrement…" : "Enregistrer"}
+        <input id="display-name" name="displayName" type="text" maxLength={60} value={value} onChange={(e) => { controle.taper(e.target.value); setEnregistre(false); }} placeholder="Prénom ou nom (facultatif)" autoComplete="name" />
+        <button type="submit" className="button-primary" disabled={inchange && !etat.autre}>
+          {saving && inchange ? "Enregistrement…" : "Enregistrer"}
         </button>
       </div>
       <small>
-        {state === "saved" ? "Nom enregistré : l’accueil vous salue par ce nom." : state === "error" ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : "Sans nom, l’application reprend le début de votre adresse. Rien d’autre n’est déduit."}
+        {etat.autre ? avisEcart("Nom affiché", etat.autre.valeur) : enregistre && inchange && !saving ? "Nom enregistré : l’accueil vous salue par ce nom." : etat.echec ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : "Sans nom, l’application reprend le début de votre adresse. Rien d’autre n’est déduit."}
       </small>
     </form>
   );
@@ -395,6 +437,7 @@ function DisplayNameForm() {
 
 export function ParametresPage() {
   const { user, logout } = useAuth();
+  const maptilerFourni = useMaptilerFourni();
   return (
     <main className="home-page settings-page">
       <div className="home-greeting">
@@ -428,8 +471,8 @@ export function ParametresPage() {
         <ChoixLangue />
       </section>
       <NotificationSettings />
-      <MaptilerSettings />
-      <FournisseursCarte />
+      <MaptilerSettings fourni={maptilerFourni === true} />
+      <FournisseursCarte maptilerFourni={maptilerFourni === true} />
       <LocalDataSettings />
       <AppSettings />
     </main>

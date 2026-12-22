@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { accountApi, api, ROLE_LABEL } from "../lib/api";
-import { lockedHint, READ_ONLY_HINT, useProjectAccess } from "../lib/access";
+import { lockedHint, messageLecture, useProjectAccess } from "../lib/access";
 import { ConflictPanel } from "../components/ConflictPanel";
 import { EditingLockControl } from "../components/EditingLockControl";
 import { SyncIndicator, useOnline } from "../components/SyncIndicator";
@@ -142,7 +142,7 @@ export function ProjectShell() {
         </p>
       ) : !access.canWrite && (
         <p className="access-banner" role="status">
-          {access.lock && !access.holdsLock && access.mayEdit ? lockedHint(access.lock) : READ_ONLY_HINT}{" "}
+          {access.lock && !access.holdsLock && access.mayEdit ? lockedHint(access.lock) : messageLecture(access)}{" "}
           <button type="button" className="link-button" onClick={() => selectModule("collaboration")}>Voir le partage</button>
         </p>
       )}
@@ -154,7 +154,8 @@ export function ProjectShell() {
       )}
       <ConflictPanel projectId={projectId} />
 
-      <main className={`module-content${activeModule === "parcours" || activeModule === "atelier" ? " module-content-parcours" : ""}`}>
+      {/* `key` : d'un projet à l'autre, les écrans sont recréés ; ni texte en cours ni envoi en attente ne passe dans le second. */}
+      <main key={projectId} className={`module-content${activeModule === "parcours" || activeModule === "atelier" ? " module-content-parcours" : ""}`}>
         {activeModule === "parcours" && <ParcoursModule projectId={projectId} />}
         {activeModule !== "parcours" && notice && <HarmonieToast text={notice} onDone={() => navigate(`${location.pathname}${location.search}`, { replace: true, state: null })} />}
         {activeModule === "atelier" && (

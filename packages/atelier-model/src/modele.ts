@@ -103,6 +103,19 @@ export interface ParamsDalle extends Contour {
   sens?: "bas";
   /** Retombée de rive (D-144) : bande sous la dalle le long du contour extérieur ; absente = aucune. */
   retombee?: { largeur: Longueur; hauteur: Longueur };
+  /**
+   * Fonctions déclarées des trous (LOD-4b), repérées par l'empreinte du contour du trou : écrites par
+   * `escalier.tremie` seulement (création et modification la refusent ; la relecture d'archive la revalide ; une copie
+   * la reporte vers l'escalier copié avec la dalle). Un trou sans déclaration, ou dont le contour a changé, reste non évalué.
+   */
+  fonctionsTrous?: FonctionTrouDalle[];
+}
+
+/** Trémie d'escalier déclarée (LOD-4b) : le trou d'empreinte `empreinteContour` a été percé pour l'escalier `escalierId`. */
+export interface FonctionTrouDalle {
+  empreinteContour: string;
+  nature: "tremie-escalier";
+  escalierId: string;
 }
 
 export interface PenteDalle {

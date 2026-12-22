@@ -9,7 +9,7 @@
 import { Router, type Request } from "express";
 import { lireDroits, validerGeoJSON, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
-import { newId } from "../../lib/ids.js";
+import { idDeDemande, newId } from "../../lib/ids.js";
 import { coucheConsultable } from "./consultation.js";
 
 export const etudesRouter = Router();
@@ -33,6 +33,10 @@ function lireGeometrie(nature: NatureZone, geometrie: unknown) {
 
 const COLONNES_ZONE = `id, nature, nom, texte, provenance, provenance_detail, crs, revision, etat, geometrie_reparee, cree_le, modifie_le, ST_AsGeoJSON(geom, 7) AS geometrie,
   CASE WHEN ST_Dimension(geom) = 2 THEN ST_Area(geom::geography) END AS aire_m2`;
+/** GEO 13 : création idempotente d'une zone ; conflit sans cible (clé primaire et UNIQUE (id, espace_id) arbitrent). */
+export const SQL_CREER_ZONE = `WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($8), 4326) AS g)
+     INSERT INTO geodata_zones (id, espace_id, auteur_id, nature, nom, texte, provenance, provenance_detail, geom, geometrie_reparee)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $9, CASE WHEN ST_IsValid(g) THEN g ELSE ST_MakeValid(g) END, NOT ST_IsValid(g) FROM g ON CONFLICT DO NOTHING RETURNING ${COLONNES_ZONE}`;
 const vueZone = (z: Record<string, unknown>) => ({
   id: z["id"], nature: z["nature"], nom: z["nom"], texte: z["texte"], provenance: z["provenance"], provenanceDetail: z["provenance_detail"], crs: z["crs"],
   revision: z["revision"], etat: z["etat"], geometrieReparee: z["geometrie_reparee"], creeLe: z["cree_le"], modifieLe: z["modifie_le"],
@@ -56,15 +60,18 @@ etudesRouter.post("/zones", async (req, res) => {
   if (prov !== "dessin" && prov !== "import" && prov !== "coordonnees") return erreur(res, 400, "invalid_input", "Provenance : dessin, import ou coordonnees.", { champs: ["provenance"] });
   const g = lireGeometrie(nature, geometrie);
   if (!g.ok) return erreur(res, 400, "geometrie_invalide", "Géométrie refusée.", { champs: ["geometrie"], diagnostics: g.diagnostics });
-  const id = newId("gdzone");
+  const id = idDeDemande("gdzone", espaceId, req.get("idempotency-key"));
   const [z] = await requete(
-    `WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($8), 4326) AS g)
-     INSERT INTO geodata_zones (id, espace_id, auteur_id, nature, nom, texte, provenance, provenance_detail, geom, geometrie_reparee)
-     SELECT $1, $2, $3, $4, $5, $6, $7, $9, CASE WHEN ST_IsValid(g) THEN g ELSE ST_MakeValid(g) END, NOT ST_IsValid(g) FROM g RETURNING ${COLONNES_ZONE}`,
+    SQL_CREER_ZONE,
     [id, espaceId, req.user!.id, nature, nom.trim(), texte ?? "", prov, JSON.stringify(g.geometrie), typeof provenanceDetail === "string" ? provenanceDetail.slice(0, 200) : null],
   );
+  if (!z) {
+    // Même demande renvoyée : la zone déjà créée est rendue, sans double ni seconde ligne au journal.
+    const [creee] = await requete(`SELECT ${COLONNES_ZONE} FROM geodata_zones WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
+    return creee ? void res.json(vueZone(creee)) : introuvable(res);
+  }
   await journal(req.user!.id, "zone.creee", id, "succes", { nature });
-  res.status(201).json(vueZone(z!));
+  res.status(201).json(vueZone(z));
 });
 
 etudesRouter.put("/zones/:id", async (req, res) => {

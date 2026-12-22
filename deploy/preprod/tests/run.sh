@@ -148,6 +148,9 @@ terrain_mut() {
   if muter "$@"; then attendu nz "garde refuse (terrain-import) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
+HC_OFF="    # Aucun serveur HTTP : la sonde de l'image vise l'API (localhost:3001/health) et le marquerait « unhealthy » à tort ;${NL}    # l'état du conteneur (en cours, terminé et son code de sortie) fait foi.${NL}    healthcheck:${NL}      disable: true${NL}"
+terrain_mut "sonde de l'image (aucune sonde propre)" "service terrain-import : sonde de santé désactivée exigée" \
+  "${HC_OFF}${NL}  # Fond mondial" "${NL}  # Fond mondial"
 terrain_mut "montage de l'hôte" "service terrain-import : volume '/mnt/data' interdit (fadi-preprod-terrain seul)" \
   "$TI_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}    # \`front\`"
 terrain_mut "volume externe (production)" "service terrain-import : volume 'prod' interdit (fadi-preprod-terrain seul)" \
@@ -204,6 +207,8 @@ worker_mut() {  # comme terrain_mut, sur une disposition où terrain-worker est 
   if muter "$VOLS" "$WORKER" "$@"; then attendu nz "garde refuse (terrain-worker) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
+worker_mut "sonde de l'image (aucune sonde propre)" "service terrain-worker : sonde de santé désactivée exigée" \
+  "    logging: *logging${NL}${HC_OFF}${NL}volumes:" "    logging: *logging${NL}${NL}volumes:"
 worker_mut "sortie vers l'extérieur (réseau front)" "service terrain-worker : réseaux ['front', 'internal'] (attendu internal seul)" \
   "$TW_NETS" "    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 3g"
 worker_mut "port publié" "service terrain-worker : aucun port publié" \
@@ -277,6 +282,24 @@ distant_mut "image d'un autre commit" "service terrain-distant : image 'fadi-pre
   "$TD_IMG" "  terrain-distant:${NL}    image: fadi-preprod-app:0123456789ab"
 distant_mut "cache plus grand que le volume terrain" "service terrain-distant : quota du cache 40.0 Go hors du quota du volume terrain" \
   "$TD_CACHE" "      GEODATA_TERRAIN_CACHE_QUOTA_GO: \"40\""
+TD_HC="      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:' + process.env.GEODATA_TERRAIN_DISTANT_PORT + '/sante')"
+distant_mut "sonde de l'image (API sur 3001)" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "$TD_HC" "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://localhost:3001/health')"
+distant_mut "sonde désactivée" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "    healthcheck:${NL}$TD_HC" "    healthcheck:${NL}      disable: true${NL}$TD_HC"
+TD_HC_BLOC="    healthcheck:${NL}${TD_HC}.then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))\"]${NL}      interval: 30s${NL}      timeout: 5s${NL}      start_period: 20s${NL}      retries: 3${NL}"
+distant_mut "sonde absente (celle de l'image s'appliquerait)" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "$TD_HC_BLOC" ""
+distant_mut "port littéral différent du port d'écoute" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "$TD_HC" "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:3003/sante')"
+distant_mut "port lu dans une autre variable" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "process.env.GEODATA_TERRAIN_DISTANT_PORT + '/sante'" "process.env.NODE_ENV + '/sante'"
+distant_mut "autre chemin que /sante" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "+ '/sante')" "+ '/health')"
+distant_mut "port d'écoute suivi d'un chiffre (30020)" "service terrain-distant : sonde de santé attendue sur GET /sante" \
+  "+ '/sante')" "+ '0/sante')"
+B=$(dispo "td-litteral"); muter "$TD_HC" "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:3002/sante')"
+attendu 0 "garde : sonde au port d'écoute écrit en littéral (3002) admise" "terrain-distant borné" -- fp garde
 distant_mut "API pointée vers un autre hôte" "service app : GEODATA_TERRAIN_DISTANT_URL 'http://exemple.test:3002'" \
   "$TD_APP" "      GEODATA_TERRAIN_DISTANT_URL: http://exemple.test:3002"
 
@@ -292,6 +315,15 @@ grep ' build app$' "$T/trace-build" | grep -Eq "FADI_BUILD_COMMIT=$SHA_CODES FAD
 grep -n ' build ' "$T/trace-build" | sed -E 's/^([0-9]+):.* build (.*)$/\1 \2/' | tr '\n' ';' | grep -Eq '^[0-9]+ app;[0-9]+ recette;$' \
   && { ok=$((ok + 1)); echo "✓ build : app d'abord, puis la recette (builds copiés de l'image applicative)"; } \
   || { ko=$((ko + 1)); echo "✗ ordre des constructions : $(grep ' build ' "$T/trace-build")"; }
+# Slice fadi-build.slice installée : l'image applicative passe par buildx, plafonnée par --cgroup-parent, avec les
+# contexte, Dockerfile, étiquette et arguments du service app de compose.yml ; la recette suit, toujours par compose.
+mkdir -p "$T/unites"; cp "$ICI/../systemd/fadi-build.slice" "$T/unites/"; : > "$T/trace-slice"
+attendu 0  "build plafonné par la slice" -- fpe FADI_PREPROD_UNITES="$T/unites" MOCK_TRACE="$T/trace-slice" build
+grep -Eq "^FADI_BUILD_COMMIT=$SHA_CODES FADI_BUILD_DATE=[0-9TZ:-]{20} buildx build --load --progress plain --cgroup-parent fadi-build\.slice -t fadi-preprod-app:${SHA_CODES:0:12} -f $B/src/Dockerfile --build-arg FADI_COMMIT=$SHA_CODES --build-arg FADI_BUILD_DATE=[0-9TZ:-]{20} $B/src\$" "$T/trace-slice" \
+  && ! grep -q ' build app$' "$T/trace-slice" && grep -q ' build recette$' "$T/trace-slice" \
+  && { ok=$((ok + 1)); echo "✓ build : slice installée, image applicative par buildx --cgroup-parent fadi-build.slice, recette par compose"; } \
+  || { ko=$((ko + 1)); echo "✗ build plafonné : $(grep -E 'build' "$T/trace-slice")"; }
+attendu nz "build plafonné en échec : propagé" -- fpe FADI_PREPROD_UNITES="$T/unites" MOCK_FAIL=build build
 FADI_SRC=$B/src FADI_COMMIT=0123456789ab PREPROD_POSTGRES_PASSWORD=x PREPROD_ARCHIVE_SIGNING_KEY=x PREPROD_FADI_APP_DB_PASSWORD=x \
   docker compose -f "$B/src/deploy/preprod/compose.yml" --profile recette config --format json 2>/dev/null \
   | python3 -I -c 'import json, sys; b = json.load(sys.stdin)["services"]["recette"]["build"]; sys.exit(0 if b["args"] == {"APP_IMAGE": "fadi-preprod-app:0123456789ab"} and not b.get("additional_contexts") else 1)' \
@@ -316,6 +348,36 @@ rm = sorted(l.split()[-1] for l in open(sys.argv[1]) if " image rm " in l)
 att = sorted(f"{d}:{t}" for d in ("fadi-preprod-app", "fadi-preprod-recette") for t in ("222222222222", "333333333333"))
 sys.exit(0 if rm == att else 1)
 PY
+grep -qE ' builder prune -f --max-used-space 3gb$' "$T/trace-net" && ! grep -qE ' (image|system|volume|container) prune' "$T/trace-net" \
+  && { ok=$((ok + 1)); echo "✓ nettoyer : cache de construction borné à 3gb, ni image ni conteneur purgé en masse"; } \
+  || { ko=$((ko + 1)); echo "✗ nettoyer : cache de construction non borné ou purge trop large"; cat "$T/trace-net"; }
+: > "$T/trace-net2"
+attendu 0 "nettoyer : ancien buildx → --keep-storage" "cache de construction borné à 3gb" -- \
+  fpe MOCK_FAIL=prune-nouveau MOCK_TRACE="$T/trace-net2" nettoyer
+grep -qE ' builder prune -f --keep-storage 3gb$' "$T/trace-net2" \
+  && { ok=$((ok + 1)); echo "✓ nettoyer : repli --keep-storage tracé"; } || { ko=$((ko + 1)); echo "✗ nettoyer : repli --keep-storage absent"; }
+attendu 0 "nettoyer : cache non borné sans échec du nettoyage" "cache de construction non borné" -- fpe MOCK_FAIL=prune nettoyer
+attendu 0 "nettoyer : place libre journalisée" "place libre après nettoyage" -- fp nettoyer
+attendu 0 "build : place libre journalisée avant construction" "Mo (seuil 2048 Mo)" -- fp build
+attendu 0 "place : suffisante, code 0" "place libre : " -- fp place
+# Codes de `place` lus par fadi-preprod-auto : 2 sous le seuil, 1 illisible ; aucune action Docker hors info.
+for c in "2 sous-le-seuil FADI_PREPROD_PLACE_MIN_MO=999999999" "1 illisible MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant"; do
+  set -- $c; : > "$T/trace-pl"
+  fpe "$3" ${4:+"$4"} MOCK_TRACE="$T/trace-pl" place > /dev/null 2>&1; rc=$?
+  if [ "$rc" = "$1" ] && ! grep -qE ' (image|builder|compose|buildx|run) ' "$T/trace-pl"; then ok=$((ok + 1)); echo "✓ place : $2, code $1, aucune action"
+  else ko=$((ko + 1)); echo "✗ place : $2 (code $rc, attendu $1)"; cat "$T/trace-pl"; fi
+done
+attendu 0 "place : repli sur le répertoire déclaré journalisé" "place mesurée sur /tmp" -- fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/tmp place
+attendu nz "nettoyer : liste d'images illisible → erreur, jamais « 0 supprimée »" "liste des images fadi-preprod-app illisible" -- \
+  fpe MOCK_FAIL=image-ls nettoyer $PREC
+attendu 0 "nettoyer : place illisible après nettoyage écrite « illisible »" "place libre après nettoyage : illisible" -- \
+  fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant nettoyer
+attendu nz "build : refusé sous le seuil de place libre" "place disque insuffisante" -- \
+  fpe FADI_PREPROD_PLACE_MIN_MO=999999999 MOCK_TRACE="$T/trace-place" build
+! grep -qE 'buildx build| compose .* build' "$T/trace-place" 2>/dev/null \
+  && { ok=$((ok + 1)); echo "✓ build refusé : aucune construction lancée (version en ligne intacte)"; } \
+  || { ko=$((ko + 1)); echo "✗ build refusé : une construction a quand même démarré"; cat "$T/trace-place"; }
+attendu nz "build : place illisible → refus motivé" "place libre illisible" -- fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant build
 attendu nz "nettoyer : sha à garder invalide refusé" "sha complet" -- fp nettoyer 1234
 attendu 0 "nettoyer : image en usage conservée sans échec" "conservée (en usage ?)" -- fpe "MOCK_IMAGES=222222222222" MOCK_FAIL=image-rm nettoyer
 attendu 0  "check réussi" -- fp check
@@ -348,6 +410,28 @@ attendu nz "e2e avec un scénario en échec → code non nul" "échecs : studio-
 attendu 0  "e2e sans argument : liste lue dans le ci.yml approuvé" "e2e : $(liste_e2e | wc -w) réussi(s)" -- fp e2e
 attendu nz "e2e : scénario inconnu refusé" "scénario inconnu" -- fp e2e inexistant
 attendu nz "e2e : nom de scénario invalide refusé" "scénario invalide" -- fp e2e '../x'
+# Préfixe NODE_OPTIONS de la CI (recettes qui chargent un module TypeScript par tsx) : gardé tel quel en préproduction.
+: > "$T/trace-e2e"
+attendu 0 "e2e sans argument, appels tracés" "e2e : $(liste_e2e | wc -w) réussi(s)" -- fpe MOCK_TRACE="$T/trace-e2e" e2e
+python3 -I - "$REPO/.github/workflows/ci.yml" "$T/trace-e2e" "$(liste_e2e)" <<'PY' && { ok=$((ok + 1)); echo "✓ e2e : chaque recette lancée avec NODE_OPTIONS dans ci.yml le garde en préproduction, les autres sans"; } || { ko=$((ko + 1)); echo "✗ e2e : préfixe NODE_OPTIONS de la CI perdu ou ajouté"; }
+import re, sys
+ci = open(sys.argv[1]).read(); trace = open(sys.argv[2]).read(); lst = sys.argv[3].split()
+avec = {m.group(2) for m in re.finditer(r'^\s+((?:[A-Z_]+=\S+ )*)node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M) if "NODE_OPTIONS=--import=tsx " in m.group(1)}
+avec &= set(lst)
+erreurs = []
+for s in lst:
+    lance = f"node apps/web/e2e/{s}.mjs"
+    if lance not in trace: erreurs.append(f"{s} : jamais lancée")
+    elif (f"NODE_OPTIONS=--import=tsx {lance}" in trace) != (s in avec): erreurs.append(f"{s} : préfixe {'perdu' if s in avec else 'ajouté'}")
+print(f"   {len(avec)} recette(s) avec tsx : {' '.join(sorted(avec))}")
+for e in erreurs: print("   ", e)
+sys.exit(0 if avec and not erreurs else 1)
+PY
+prefixe() { ( die() { echo "$*" >&2; exit 1; }; SRC=$1; eval "$(sed -n '/^prefixe_node() {/,/^}/p' "$SCRIPT")"; prefixe_node "$2" ); }
+mkdir -p "$T/ci-autre/.github/workflows"
+printf '      - run: |\n          OUT=x NODE_OPTIONS=--require=./y.js node apps/web/e2e/essai.mjs\n' > "$T/ci-autre/.github/workflows/ci.yml"
+sortie=$(prefixe "$T/ci-autre" essai 2>&1) && { ko=$((ko + 1)); echo "✗ NODE_OPTIONS hors liste accepté : $sortie"; } \
+  || { case "$sortie" in *"NODE_OPTIONS non admis"*) ok=$((ok + 1)); echo "✓ NODE_OPTIONS autre que --import=tsx dans ci.yml : recette refusée";; *) ko=$((ko + 1)); echo "✗ refus sans motif : $sortie";; esac; }
 
 echo "== Contrôles HTTP (smoke)"
 attendu 0  "smoke conforme" "✓ smoke" -- fp smoke
@@ -686,7 +770,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "studio-exemple-p118", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "parcelle-cle-fournie", "k1-raccord", "v02-chaine-site"}  # base jetable exigée (parcelle-cle-fournie : fiche MapTiler supprimée et promotion administrateur en base ; atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base ; gde-p118 : rôles GeoData, import de fiches et lecture SQL) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

@@ -1,0 +1,9 @@
+.c3-surfaces h3 { display:flex; align-items:center; gap:8px; }
+.c3-surfaces h3 svg { width:22px; height:22px; }
+.c3-surfaces nav { grid-template-columns:repeat(auto-fit,minmax(98px,1fr)); }
+.c3-surfaces nav button { padding:4px; font-size:.85rem; }
+.c3-surfaces article { margin:12px 0; border-top:1px solid var(--atelier-ligne); padding-top:12px; }
+.c3-surfaces img { width:100%; display:block; background:white; }
+.c3-urbanisme summary { padding:12px 0; font-weight:bold; }
+.c3-urbanisme fieldset { margin:12px 0; min-width:0; border:1px solid var(--atelier-ligne); }
+.c3-urbanisme form { display:grid; gap:8px; margin:14px 0; min-width:0; }

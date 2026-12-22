@@ -314,12 +314,15 @@
   inset: 0;
   z-index: 30;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: 1rem;
   background: rgba(20, 30, 28, 0.18);
 }
 .sandbox-planche .planche-serveur-dialogue {
   width: min(35rem, 100%);
+  max-height: 100%;
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 1.4rem 1.5rem;
   color: var(--atelier-encre);
@@ -331,8 +334,22 @@
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
 }
+.sandbox-planche .planche-serveur-dialogue h2:focus {
+  outline: none;
+}
 .sandbox-planche .planche-serveur-dialogue p {
   margin: 0 0 0.4rem;
+}
+.sandbox-planche .planche-serveur-versions {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.6rem 0;
+}
+.sandbox-planche .planche-serveur-versions dt {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-serveur-versions dd {
+  margin: 0;
 }
 .sandbox-planche .planche-serveur-choix {
   display: flex;
@@ -341,9 +358,35 @@
   margin-top: 0.8rem;
 }
 .sandbox-planche .planche-serveur-choix button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  align-items: flex-start;
   min-height: 44px;
   padding: 0.55rem 0.9rem;
   text-align: left;
+}
+.sandbox-planche .planche-serveur-choix button span {
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-serveur-fond {
+    padding: 0.5rem;
+  }
+  .sandbox-planche .planche-serveur-dialogue {
+    padding: 0.8rem 0.9rem;
+  }
+  .sandbox-planche .planche-serveur-dialogue h2 {
+    margin-bottom: 0.3rem;
+    font-size: 1.05rem;
+  }
+  .sandbox-planche .planche-serveur-versions {
+    gap: 0.25rem;
+    margin: 0.4rem 0;
+  }
+  .sandbox-planche .planche-serveur-choix {
+    margin-top: 0.5rem;
+  }
 }
 .sandbox-planche .planche-recherche-carte {
   justify-self: start;
@@ -581,6 +624,11 @@
   background: #fff;
   touch-action: manipulation;
   user-select: none;
+  /* Le voile bleu du navigateur ferait croire la touche encore enfoncée ; seul l'appui en cours la teinte. */
+  -webkit-tap-highlight-color: transparent;
+}
+.sandbox-planche .planche-modificateurs button:active {
+  background: color-mix(in srgb, var(--atelier-encre) 8%, #fff);
 }
 .sandbox-planche .planche-modificateurs button[aria-pressed="true"] {
   background: #1a5fd6;
@@ -858,10 +906,6 @@
     align-items: center;
     gap: 4px;
   }
-  .sandbox-planche .planche-saisie .canevas-bas select {
-    min-height: 44px;
-    max-width: 6rem;
-  }
   .sandbox-planche .planche-saisie .canevas-bas .lien {
     min-width: 44px;
     min-height: 44px;
@@ -922,6 +966,22 @@
   }
   .sandbox-planche .planche-saisie {
     gap: 3px;
+  }
+  .sandbox-planche .planche-saisie .canevas-bas {
+    flex: none;
+    gap: 3px;
+  }
+  .sandbox-planche .planche-saisie .planche-choix-icone {
+    width: 36px;
+    height: 36px;
+    box-sizing: border-box;
+    border: 1px solid var(--atelier-ligne, #dce5df);
+    border-radius: 6px;
+  }
+  /* Zone au toucher de 44 px de haut, plus grande que le dessin et décalée vers le haut (la Planche coupe ce qui
+     dépasse en bas) : la rangée ne s'élargit pas. */
+  .sandbox-planche .planche-saisie .planche-choix-icone > label {
+    inset: -7px -2px -3px;
   }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
@@ -1366,6 +1426,32 @@
   gap: 0.4rem;
   font-size: 0.92rem;
 }
+/* F05.4 : les coordonnées restent lisibles dans le volet étroit. */
+.sandbox-planche [data-planche-transformation-objet] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.sandbox-planche [data-planche-transformation-objet] > :not(label),
+.sandbox-planche [data-planche-transformation-objet] > label:first-child {
+  grid-column: 1 / -1;
+}
+.sandbox-planche [data-planche-transformation-objet] label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.sandbox-planche [data-planche-transformation-objet] input,
+.sandbox-planche [data-planche-transformation-objet] select,
+.sandbox-planche [data-planche-transformation-objet] button,
+.sandbox-planche [data-planche-option="pas-objet"] select {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+.sandbox-planche [data-planche-option="pas-objet"] {
+  max-width: 100%;
+}
 .sandbox-planche .planche-info dl {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -1413,6 +1499,24 @@
 .sandbox-planche .planche-navigateur li.est-actif > button:first-of-type {
   font-weight: 600;
 }
+/* F05.2 : le filtre et son menu sont locaux au Navigateur, pas au menu de sélection du canevas. */
+.sandbox-planche .planche-navigateur-filtres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-navigateur-filtres label { display: grid; min-width: 0; }
+.sandbox-planche .planche-navigateur-filtres select { min-width: 0; }
+.sandbox-planche .planche-navigateur .est-parent-de-resultat > .planche-ligne-choix { opacity: 0.72; }
+.sandbox-planche .planche-navigateur-balise { display: inline-flex; align-items: center; gap: 0.25rem; }
+.sandbox-planche .planche-navigateur-balise > span {
+  inline-size: .68em; block-size: .68em; border: 1px solid currentColor; border-radius: 50%;
+}
+.sandbox-planche .planche-navigateur-menu-ligne { margin-inline-start: auto; }
+.sandbox-planche .planche-navigateur .planche-navigateur-menu li { display: block; }
+.sandbox-planche .planche-navigateur-menu { box-sizing: border-box; inline-size: min(17rem, calc(100vw - 16px)); min-inline-size: 0; max-block-size: calc(100dvh - var(--fd-barre-bas-reelle, 0px) - 16px); overflow-y: auto; }
+.sandbox-planche .planche-navigateur-menu small { display: block; white-space: normal; }
+.sandbox-planche .planche-navigateur-menu button[aria-disabled="true"] { display: grid; gap: 0.15rem; opacity: .65; cursor: not-allowed; }
 .sandbox-planche .planche-navigateur .est-masque {
   opacity: 0.55;
 }
@@ -3535,6 +3639,44 @@
   color: #b54708;
 }
 
+/* Langue et périphérique en icônes, sur ordinateur et sur téléphone. */
+.sandbox-planche .planche-choix-icone {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--atelier-encre);
+}
+@media (hover: hover) {
+  .sandbox-planche .planche-choix-icone:hover {
+    background: color-mix(in srgb, var(--atelier-encre) 8%, transparent);
+  }
+}
+.sandbox-planche .planche-choix-icone:focus-within {
+  outline: 2px solid var(--atelier-accent);
+  outline-offset: 1px;
+}
+.sandbox-planche .planche-choix-icone > svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+/* La liste native couvre l'icône, invisible : un clic l'ouvre, le clavier et le lecteur d'écran la trouvent. */
+.sandbox-planche .planche-choix-icone > label {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+.sandbox-planche .planche-choix-icone select {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 /* Pied de page façon SketchUp (ordinateur, page et fenêtre détachée) : UNE bande pleine largeur collée au bord bas,
    sans carte ni ombre — à gauche aide, langue (globe) et périphérique (souris) en icônes, puis la consigne, qui garde la
    priorité de place ; le contexte des repères tient sur une ligne et se raccourcit le premier ; « Mesures » et son champ à
@@ -3593,41 +3735,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-  }
-  .sandbox-planche .planche-choix-icone {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 4px;
-    color: var(--atelier-encre);
-  }
-  .sandbox-planche .planche-choix-icone:hover {
-    background: color-mix(in srgb, var(--atelier-encre) 8%, transparent);
-  }
-  .sandbox-planche .planche-choix-icone:focus-within {
-    outline: 2px solid var(--atelier-accent);
-    outline-offset: 1px;
-  }
-  .sandbox-planche .planche-choix-icone > svg {
-    width: 20px;
-    height: 20px;
-    pointer-events: none;
-  }
-  /* La liste native couvre l'icône, invisible : un clic l'ouvre, le clavier et le lecteur d'écran la trouvent. */
-  .sandbox-planche .planche-choix-icone > label {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-  }
-  .sandbox-planche .planche-choix-icone select {
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    opacity: 0;
-    cursor: pointer;
   }
   .sandbox-planche .planche-bas .planche-etat {
     flex: 1 1 auto;
@@ -4751,11 +4858,56 @@
   width: 100%;
   min-width: 0;
 }
-.sandbox-planche .planche-etiquette.planche-etiquette-niveau {
-  transform: translate(0, -100%);
+.sandbox-planche .planche-etiquette.planche-etiquette-niveau,
+.sandbox-planche .planche-niveaux-pile.planche-etiquette {
+  left: 0;
+  top: 0;
+  transform: none;
   color: #ffffff;
   background: #1a5fd6;
   font-weight: 700;
+}
+/* « N niveaux » : la pile repliée, vue de très loin. Le seul repère qui prend un clic ; les autres laissent choisir dessous. */
+.sandbox-planche .planche-niveaux-pile.planche-etiquette {
+  min-height: 0;
+  color: #1a5fd6;
+  background: #ffffff;
+  border: 1px solid #1a5fd6;
+  border-radius: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sandbox-planche .planche-niveaux-pile.planche-etiquette[hidden] {
+  display: none;
+}
+.sandbox-planche .planche-niveaux-pile[aria-expanded="true"]:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .sandbox-planche .planche-niveaux-pile::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+.sandbox-planche .planche-niveaux-traits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #1a5fd6;
+  stroke-width: 1.5;
+}
+.sandbox-planche .planche-niveaux-traits path:last-child {
+  fill: #1a5fd6;
+  stroke: none;
 }
 .sandbox-planche .planche-niveaux .planche-debit-barre button.est-principal:not(:disabled) {
   color: #ffffff;
@@ -4910,7 +5062,8 @@
 }
 .sandbox-planche .planche-point-de-base-formulaire {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Coordonnées et codes lisibles en entier : une seule colonne dans la carte étroite (390 px). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: 0.5rem;
 }
 .sandbox-planche .planche-point-de-base-formulaire input {
@@ -4929,6 +5082,7 @@
 }
 /* Cas 4, étape 3 : locaux (panneau et étiquettes liées en plan). */
 .sandbox-planche .planche-etiquette.planche-etiquette-local {
+  width: max-content;
   white-space: pre-line;
   text-align: center;
   padding: 0.15rem 0.45rem;
@@ -6651,6 +6805,27 @@
 .sandbox-planche .planche-ifc-constats .est-bloquant svg {
   color: rgba(178, 106, 0, 1);
 }
+.sandbox-planche .planche-ifc-constats .planche-section-pliable {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable > summary {
+  padding: 0;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable li {
+  display: list-item;
+  padding: 1px 0;
+  border: 0;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-titre {
+  font-weight: inherit;
+}
 .sandbox-planche .planche-ifc-relu {
   margin: 6px 0 0;
   padding: 6px 10px;
@@ -7423,6 +7598,16 @@
 }
 .sandbox-planche .planche-f17-champ input {
   width: 55%;
+}
+.sandbox-planche .planche-f17-champ [data-planche-heures-face-lue] {
+  width: 55%;
+  min-width: 0;
+  min-height: 44px;
+}
+.sandbox-planche .planche-f17-hypotheses summary {
+  align-content: center;
+  min-height: 44px;
+  cursor: pointer;
 }
 .sandbox-planche .planche-f17-legende {
   position: absolute;
@@ -9643,6 +9828,109 @@
   display: none;
 }
 
+/* Visite virtuelle A12, posée sur le canevas natif de la Planche. */
+.sandbox-planche dialog.planche-visite-immersive {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--atelier-encre);
+}
+.sandbox-planche dialog.planche-visite-immersive::backdrop {
+  background: transparent;
+}
+.sandbox-planche .planche-visite-rotation {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.sandbox-planche .planche-visite-rotation:active {
+  cursor: grabbing;
+}
+.sandbox-planche .planche-visite-panneau {
+  position: absolute;
+  inset-block-start: 16px;
+  inset-inline-end: calc(var(--colonne-l) + 16px);
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  width: min(320px, calc(100% - var(--colonne-l) - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: var(--flottant-fond);
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-visite-panneau > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sandbox-planche .planche-visite-panneau h3,
+.sandbox-planche .planche-visite-panneau p {
+  margin: 0;
+}
+.sandbox-planche .planche-visite-panneau h3 {
+  font-size: 1rem;
+}
+.sandbox-planche .planche-visite-panneau label {
+  display: grid;
+  gap: 4px;
+}
+.sandbox-planche .planche-visite-panneau select {
+  min-height: 44px;
+  width: 100%;
+}
+.sandbox-planche .planche-visite-panneau button {
+  min-height: 44px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--flottant-fond);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-visite-panneau button[aria-pressed="true"] {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-survol, rgba(31, 122, 87, 0.12));
+}
+.sandbox-planche .planche-visite-panneau button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.sandbox-planche .planche-visite-panneau [role="group"],
+.sandbox-planche .planche-visite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sandbox-planche .planche-visite-actions button {
+  flex: 1 1 auto;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-visite-panneau {
+    inset-block: auto 8px;
+    inset-inline: 8px;
+    width: auto;
+    max-height: calc(100% - 16px);
+  }
+}
+
 /* Ambiance et son par plan (cas 4, lot C2, volet P, étape 4 ; maquette p4/c2-p4a-ambiance-sons.png). */
 .sandbox-planche .planche-ambiance-interrupteur {
   display: flex;
@@ -10518,6 +10806,59 @@
   justify-content: flex-end;
   margin-top: 0.5rem;
 }
+
+/* F05.3 : le geste tactile est réservé à la poignée, pas aux lignes qui doivent défiler. */
+.sandbox-planche .planche-navigateur-poignee-tactile {
+  display: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (any-pointer: coarse) {
+  .sandbox-planche .planche-navigateur-poignee-tactile {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    cursor: grab;
+  }
+}
+
+/* F11.7 : cotes temporaires de la vue Planche et commande à proximité, sans volet ajouté. */
+.sandbox-planche .planche-jeux-voisins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.sandbox-planche .planche-jeu-cote,
+.sandbox-planche .planche-jeu-saisie {
+  pointer-events: auto;
+  background: var(--flottant-fond);
+  color: var(--atelier-encre);
+  border: 1px solid var(--atelier-encre);
+  border-radius: .35rem;
+  padding: .25rem .45rem;
+}
+.sandbox-planche .planche-jeu-cote {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  visibility: hidden;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-jeu-cote[aria-pressed="true"] {
+  outline: 2px solid var(--atelier-accent);
+}
+.sandbox-planche .planche-jeu-saisie {
+  position: absolute;
+  inset: auto .75rem 1.5rem auto;
+  max-width: min(20rem, 90%);
+}
+.sandbox-planche .planche-jeu-saisie p {
+  margin: .25rem 0;
+}
+
 /* F17, lot 7 (maquettes f17-lot7a à d) : zones thermiques, parois, constructions et export, dans le panneau Locaux. */
 .sandbox-planche .planche-zones {
   display: flex;
@@ -10682,5 +11023,367 @@
   }
   .sandbox-planche .planche-types-murs-matiere select {
     max-width: calc(100% - 2rem);
+  }
+}
+
+/* Schémas paramétriques (panneau Scripts) : pas de surcharge du canevas ni des autres panneaux. */
+.sandbox-planche .planche-schema-graphe {
+  max-height: 16rem;
+  overflow: auto;
+  border: 1px solid currentColor;
+  border-radius: .35rem;
+}
+.sandbox-planche .planche-schema-graphe svg { display: block; }
+.sandbox-planche .planche-schema-graphe rect { fill: transparent; stroke: currentColor; }
+.sandbox-planche .planche-schema-graphe [data-actif="true"] rect { stroke-width: 2.5; }
+.sandbox-planche .planche-schema-graphe [data-erreur="true"] rect { stroke-dasharray: 3 3; stroke-width: 2.5; }
+.sandbox-planche .planche-schema-graphe text { fill: currentColor; font-size: 11px; }
+.sandbox-planche .planche-schema-graphe .planche-schema-id { opacity: .72; }
+.sandbox-planche .planche-schema-graphe circle { fill: currentColor; }
+.sandbox-planche .planche-schema-onglets [aria-pressed="true"] { text-decoration: underline; }
+.sandbox-planche .planche-schemas pre { max-height: 13rem; overflow: auto; }
+/* Les champs gardent la largeur du panneau à 412 px (marge native du curseur, case à cocher élargie par la règle commune = débordement de 4 px). */
+.sandbox-planche .planche-schemas input { box-sizing: border-box; max-width: 100%; }
+.sandbox-planche .planche-schemas input[type="range"] { margin-inline: 0; }
+.sandbox-planche .planche-schemas input[type="checkbox"] { width: auto; margin-inline: 0 0.35rem; }
+
+/* Étages éclatés (22 décembre 2026) : pastilles, poignées de 48 px et bandeau de la vue ; positions écrites par la vue. */
+.sandbox-planche .planche-etages-surcouche {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sandbox-planche .planche-etages-surcouche > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: #5b7468;
+  fill: #5b7468;
+}
+.sandbox-planche .planche-etages-surcouche .est-pris line,
+.sandbox-planche .planche-etages-surcouche .est-pris circle {
+  stroke: #1a5fd6;
+  fill: #1a5fd6;
+}
+.sandbox-planche .planche .planche-etages-surcouche button {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-pastille,
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-ecart {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0.15rem 0.6rem 0.15rem 0.25rem;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #183d32;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  text-align: left;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-pastille {
+  cursor: pointer;
+}
+.sandbox-planche .planche-etages-surcouche button b {
+  display: block;
+  max-width: 7rem;
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-ecart {
+  border-color: #1a5fd6;
+  color: #1a5fd6;
+  cursor: ns-resize;
+}
+.sandbox-planche .planche .planche-etages-surcouche .planche-etages-pastille.est-pris {
+  border-color: #1a5fd6;
+  background: #1a5fd6;
+  color: #ffffff;
+}
+.sandbox-planche .planche-etages-poignees {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.sandbox-planche .planche .planche-etages-poignees > button {
+  position: absolute;
+  left: -24px;
+  top: -24px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #1a5fd6;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.sandbox-planche .planche .planche-etages-poignees > button[data-etage-poignee="hauteur"] {
+  top: -88px;
+  cursor: ns-resize;
+}
+.sandbox-planche .planche .planche-etages-poignees > button[data-etage-poignee="plat"]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 2px;
+  height: 14px;
+  background: #1a5fd6;
+}
+.sandbox-planche .planche .planche-etages-poignees > button:focus-visible {
+  outline: 3px solid #183d32;
+  outline-offset: 2px;
+}
+.sandbox-planche .planche-etages-poignees output {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  transform: translateX(-50%);
+  display: grid;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  background: #1a5fd6;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-etages-poignees[data-bord="droite"] output {
+  left: 34px;
+  transform: translateX(-100%);
+}
+.sandbox-planche .planche-etages-bandeau {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pied-h, 5.5rem) + 0.75rem);
+  z-index: 8;
+  box-sizing: border-box;
+  width: min(46rem, calc(100% - 2 * var(--colonne-l) - 1rem));
+  transform: translateX(-50%);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 10px;
+  background: #ffffff;
+  color: #183d32;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  font-size: 0.85rem;
+  cursor: default;
+}
+.sandbox-planche .planche-etages-barre {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+}
+.sandbox-planche .planche-etages-barre > p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.sandbox-planche .planche-etages-barre > p > * {
+  display: block;
+}
+.sandbox-planche .planche-etages-bandeau.a-avis .planche-etages-barre > p > span {
+  color: #8a3a00;
+  font-weight: 600;
+}
+.sandbox-planche .planche .planche-etages-barre > button,
+.sandbox-planche .planche .planche-etages-avis > button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #183d32;
+  font-weight: 600;
+}
+.sandbox-planche .planche .planche-etages-barre > button:disabled {
+  opacity: 0.4;
+}
+.sandbox-planche .planche .planche-etages-barre > button.est-principal {
+  border-color: #1b4d42;
+  background: #1b4d42;
+  color: #ffffff;
+}
+.sandbox-planche .planche-etages-details {
+  max-height: min(22rem, 45vh);
+  overflow-y: auto;
+  padding: 0.6rem 0.9rem 0.3rem;
+  border-bottom: 1px solid var(--atelier-ligne, #dce5df);
+}
+.sandbox-planche .planche-etages-details > p {
+  margin: 0.4rem 0;
+  color: #5b7468;
+}
+.sandbox-planche .planche-etages-details .planche-etages-curseur {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.7rem;
+}
+.sandbox-planche .planche-etages-details .planche-etages-curseur input {
+  flex: 1 1 6rem;
+  width: auto;
+  min-width: 4rem;
+  min-height: 44px;
+  accent-color: #1a5fd6;
+}
+.sandbox-planche .planche .planche-etages-section {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--atelier-ligne, #dce5df);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.sandbox-planche .planche-etages-section > span {
+  margin-left: auto;
+  color: #5b7468;
+  text-align: right;
+}
+.sandbox-planche .planche-etages-details table {
+  width: 100%;
+  margin-bottom: 0.4rem;
+  border-collapse: collapse;
+}
+.sandbox-planche .planche-etages-details th {
+  text-align: left;
+}
+.sandbox-planche .planche-etages-details thead th {
+  color: #5b7468;
+  font-weight: 400;
+}
+.sandbox-planche .planche-etages-details thead th:not(:first-child),
+.sandbox-planche .planche-etages-details td {
+  text-align: right;
+}
+.sandbox-planche .planche-etages-details tr.est-pris {
+  background: #e9f0f8;
+}
+.sandbox-planche .planche .planche-etages-details table button {
+  min-height: 36px;
+  padding: 0 0.3rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.sandbox-planche .planche .planche-etages-details td button {
+  color: #1a5fd6;
+}
+.sandbox-planche .planche-etages-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-bottom: 0.5rem;
+}
+.sandbox-planche .planche .planche-etages-modes button {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+}
+.sandbox-planche .planche .planche-etages-modes button[aria-checked="true"] {
+  border-color: #1a5fd6;
+  background: #e9f0f8;
+  color: #1a5fd6;
+  font-weight: 700;
+}
+.sandbox-planche .planche-etages-avis {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #8a3a00;
+}
+.sandbox-planche .planche-bandeau-menu > button[data-actif] {
+  box-shadow: inset 0 -3px 0 #5aa0ff;
+}
+.sandbox-planche .planche-vues-telephone {
+  position: absolute;
+  z-index: 60;
+  max-width: calc(100vw - 6rem);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.sandbox-planche .planche .planche-vues-telephone button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0 0.9rem;
+  border: 0;
+  background: transparent;
+  color: #161616;
+  font-weight: 600;
+  text-align: left;
+}
+.sandbox-planche .planche .planche-vues-telephone button[aria-checked="true"] {
+  color: #1a5fd6;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-etages-bandeau {
+    bottom: 0.5rem;
+    width: calc(100% - 1rem);
+  }
+  .sandbox-planche .planche-etages-barre {
+    flex-wrap: wrap;
+  }
+  .sandbox-planche .planche-etages-barre > p {
+    flex-basis: calc(100% - 2.5rem);
+  }
+  .sandbox-planche .planche .planche-etages-barre > button.est-principal {
+    flex: 1 1 auto;
+  }
+}
+/* Menu « Vues » : le raccourci est long, la liste s'élargit au lieu de le poser sur le nom. */
+.sandbox-planche .planche-bandeau-menu-liste[data-planche-menu-bandeau-liste="vues"] {
+  width: max-content;
+}
+
+/* Téléphone : les outils qui modifient sont refusés pendant la vue éclatée ; ils laissent la place aux étages. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche[data-vue-eclatee] .planche-outils,
+  .sandbox-planche .planche[data-vue-eclatee] .planche-recherche-carte,
+  .sandbox-planche .planche[data-vue-eclatee] .barre-actions {
+    display: none;
+  }
+  /* Un étage pris : la colonne laisse toute la largeur au geste ; « Rassembler » reste dans le bandeau. */
+  .sandbox-planche .planche[data-vue-eclatee="pris"] .planche-colonne {
+    display: none;
+  }
+  /* La colonne s'arrête au-dessus du bandeau replié : « Vues » et « Étages » restent à portée de défilement. */
+  .sandbox-planche .planche[data-vue-eclatee] .planche-colonne {
+    max-height: calc(100% - var(--volet-h, 10rem) - 2 * 54px - 1.5rem - 39px - 8.5rem);
   }
 }

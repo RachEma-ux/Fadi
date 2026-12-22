@@ -9,8 +9,10 @@
  * `baliserOccurrences`, `redimensionner`) : elles passent par le chantier `Travail`, donc par un pas d'annulation.
  */
 import type { Reserve } from "./reserves.js";
+import type { ParcoursVisite } from "./parcours-visite.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
+import type { ProfilMurSousToiture } from "./murs-sous-toiture.js";
 import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-electriques.js";
 import type { ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { Escalier } from "./escaliers.js";
@@ -20,7 +22,7 @@ import type { SolPlinthes } from "./sols-plinthes.js";
 import type { Rampe } from "./rampes.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
-import type { Fond } from "./fonds.js";
+import type { Fond, OriginalFond } from "./fonds.js";
 import type { ImageTexture, TextureMatiere } from "./textures.js";
 import type { ParametresMatiere } from "./matieres-parametriques.js";
 import type { Coloris } from "./coloris.js";
@@ -112,9 +114,10 @@ export type Cote =
       /**
        * (Cas 4, C3, recette F09) Altitude du ±0,00 dans laquelle la cote a été posée (terrain GeoData) : elle l'emporte
        * sur l'altitude de l'Emplacement, pour qu'une cote d'altitude lise le même zéro que le terrain qu'elle cote.
+       * Posée par les seules commandes du terrain, elle dit aussi d'où vient la cote (`estCoteDuTerrain`).
        */
       readonly altitudeZero?: number;
-      /** (Cas 4, C3, recette F09) Système vertical déclaré (point de base), affiché à la place de « NGF ». */
+      /** (Cas 4, C3, recette F09) Système vertical déclaré (point de base), affiché après la valeur. */
       readonly systeme?: string;
     })
   /** (Cas 2, lot 1) Cote de pente entre deux points : dénivelé / distance horizontale en %, flèche dans le sens de la descente. */
@@ -252,7 +255,7 @@ export interface Scene {
    */
   readonly repere?: CaptureRepere;
   /** (Cas 2, lot 4) État de la vue mémorisé : balises visibles, plans actifs, objets masqués, style ; absent = caméra seule. */
-  readonly etat?: import("./balises-l4.js").EtatScene;
+  readonly etat?: Partial<import("./balises-l4.js").EtatScene>;
   /** (Cas 2, lot 4) Échelle nominale (dénominateur, 100 pour 1:100) d'une scène en projection parallèle. */
   readonly echelle?: number;
   /** (Cas 2, lot 4) Date et heure du soleil rappelées par la scène (heure locale du projet, saisie). */
@@ -273,6 +276,8 @@ export interface CorrespondanceImport {
   readonly format: "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx";
   readonly fichier: string;
   readonly metresParUnite: number;
+  /** Import IFC : chaque objet porte son origine (`donnees.ifc.origine`) ; absent pour un import antérieur au 22 décembre 2026. */
+  readonly origines?: true;
 }
 
 /** Capture de repère d'une scène (chantier Axes, AX-3). */
@@ -486,6 +491,8 @@ export interface Mur {
   readonly couches?: readonly CoucheMur[];
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Type de mur (`annotations.typesMurs`) dont le mur reprend les couches. */
   readonly type?: Id;
+  /** Sous-face maîtresse du pignon, enregistrée pour toute régénération native des couches et des baies. */
+  readonly profilToiture?: ProfilMurSousToiture;
 }
 
 /**
@@ -541,6 +548,8 @@ export interface FamilleHachure {
  * Identifiant local à la feuille (« v1 », « v2 »…).
  */
 export interface FenetreVue {
+  /** F08.8 : projection d’un caisson vivant, sans changer les scènes de la Planche. */
+  readonly atelierBois?: import("./atelier-bois-projection.js").FenetreAtelierBois;
   /** F10.C2.1 : occurrence native isolée et rôle documentaire, sans copier sa géométrie. */
   readonly ficheObjet?: import("./fiche-objet-geometrie.js").VueFicheObjet;
   readonly facade?: import("./facades-communes.js").FacadePlacee;
@@ -746,6 +755,8 @@ export interface Annotations {
   readonly reserves?: Readonly<Record<Id, Reserve>>;
   /** (Cas 4, lot C4, étape 1) Fonds calés (images posées à plat) ; absent = aucun. */
   readonly fonds?: Readonly<Record<Id, Fond>>;
+  /** Originaux utilisés comme lois par image, archivés avec le dessin, jamais affichés comme fonds. */
+  readonly imagesVariation?: Readonly<Record<Id, OriginalFond>>;
   /** (F12, lot 5a) Images des textures de matières, une par empreinte (`tx-<empreinte>`). */
   readonly textures?: Readonly<Record<Id, ImageTexture>>;
   /** (Cas 4, lot C4, étape 3) Références verrouillées (maquettes reçues, non fusionnées) ; absent = aucune. */
@@ -758,11 +769,14 @@ export interface Annotations {
   readonly enveloppe?: ReglagesEnveloppe;
   /** (Cas 4, lot C2, volet P, étape 1) Plan de vol accepté de la présentation 3D ; absent = aucun. */
   readonly planDeVol?: PlanDeVol;
+  /** (A16b) Parcours privé et ordonné de la visite, au sein de la Planche. */
+  readonly parcoursVisite?: ParcoursVisite;
   /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
   readonly presentation?: ReglagesPresentation;
   /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
   readonly exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
+  readonly schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
   readonly classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
@@ -812,12 +826,15 @@ export interface AnnotationsMutables {
   appareils: Record<Id, AppareilElectrique>;
   cables: Record<Id, CableElectrique>;
   fonds: Record<Id, Fond>;
+  imagesVariation: Record<Id, OriginalFond>;
   textures: Record<Id, ImageTexture>;
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;
   planDeVol?: PlanDeVol;
+  parcoursVisite?: ParcoursVisite;
   presentation?: ReglagesPresentation;
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
+  schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
   classementMetre?: import("./metre-classe.js").ClassementMetre;
 }

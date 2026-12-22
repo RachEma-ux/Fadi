@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -25,6 +25,33 @@ async function compte(email: string) {
 const dessin = () => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele));
 
 describe("Liens de consultation — /sandbox/consultations et /consultation/api", () => {
+  it("101 retire les avis du dépôt et des anciens liens publics, sans modifier la Planche privée", async () => {
+    const a=await compte("consult-visa@example.com");
+    const r=ajouterReference(dessin(),{nom:"Essai",format:"ifc",echelle:1,triangles:1,date:"2026-12-20",
+      fichier:{id:"sbxref_123e4567-e89b-12d3-a456-426614174000",empreinte:"a".repeat(64),taille:1234}});
+    if(!r.ok)throw Error(r.erreur);
+    const piece=pieceVisaC5(r.modele,referencesDe(r.modele)[0]!,[0,0,0,1,0,0,0,1,0],0,"Essai")!;
+    const m=consignerRetourC5(dessin(),{piece:{...piece,sha256:"b".repeat(64)},indice:"A",auteur:"PRIVE_101",source:"Essai",date:"2026-12-20",avis:"À revoir"})!;
+    expect(retoursC5(m)).toHaveLength(1);
+    const plan="/sandbox/planches/p1";
+    const sauve=await a.put(plan).send({nom:"Plan",modele:m,versionBase:0,operations:[]});
+    expect(sauve.status).toBeGreaterThanOrEqual(200);
+    expect(sauve.status).toBeLessThan(300);
+    const c=await a.post("/sandbox/consultations").send({nom:"Test",modele:m,mesure:true,echeance:null}).expect(201);
+    const jeton=c.body.lien.jeton;
+    const publicSansAvis=async()=>{
+      const p=await request(app).get(`/consultation/api/${jeton}`).expect(200);
+      expect(JSON.stringify(p.body)).not.toContain("PRIVE_101");
+      expect(retoursC5(p.body.modele)).toEqual([]);
+    };
+    const depot=await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton=$1",[jeton]);
+    expect(JSON.stringify(depot.rows)).not.toContain("PRIVE_101");
+    await publicSansAvis();
+    await pool.query("UPDATE sandbox_consultations SET modele=$1 WHERE jeton=$2",[JSON.stringify(m),jeton]);
+    await publicSansAvis();
+    expect(retoursC5((await a.get(plan).expect(200)).body.modele)).toEqual(retoursC5(m));
+  });
+
   it("crée une copie figée, la lit sans compte, la révoque", async () => {
     const a = await compte("consult-a@example.com");
     const m = dessin();
@@ -62,6 +89,26 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(lu.status).toBe(200);
     expect(lu.body.mesure).toBe(false);
     expect((await request(app).get("/consultation/api/inconnu")).status).toBe(404);
+  });
+
+  it("le lien suit l'état du compte : actif lisible, sinon même réponse qu'un lien inconnu", async () => {
+    const a = await compte("consult-etat@example.com");
+    const id = (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", ["consult-etat@example.com"])).rows[0]!.id;
+    const jeton = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: dessin(), mesure: true })).body.lien.jeton as string;
+    const lire = async (j: string) => { const r = await request(app).get(`/consultation/api/${j}`); return { statut: r.status, corps: r.body as unknown, robots: r.headers["x-robots-tag"] }; };
+    const inconnu = await lire("x".repeat(32));
+    expect(inconnu.statut).toBe(404);
+    expect((await lire(jeton)).statut).toBe(200);
+    const demande = await a.delete("/auth/me").send({ password: "correct-horse-battery", confirm: "SUPPRIMER" });
+    expect(demande.status).toBe(202);
+    expect(await lire(jeton)).toEqual(inconnu);
+    const annulation = decodeURIComponent((demande.body.mail.link as string).split("#jeton=")[1]!);
+    expect((await request(app).post("/auth/cancel-deletion").send({ token: annulation })).status).toBe(200);
+    expect((await lire(jeton)).statut).toBe(200);
+    for (const etat of ["suspended", "closed"]) {
+      await pool.query("UPDATE users SET status = $1 WHERE id = $2", [etat, id]);
+      expect(await lire(jeton), etat).toEqual(inconnu);
+    }
   });
 
   it("compte exigé pour créer ; un autre compte ne voit ni ne révoque", async () => {
@@ -143,6 +190,14 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const etat = await sansCompte.get(`/consultation/api/${jeton}/textures/${e}`);
     expect(etat.status).toBe(200);
     expect(etat.body.texture).toMatchObject({ empreinte: e, pixels: { largeur: 8000, hauteur: 4000 } });
+    // Les trois adresses de texture suivent aussi l'état du compte.
+    const adresses = ["", "/original", "/derives/1k.webp"].map((f) => `/consultation/api/${jeton}/textures/${e}${f}`);
+    await pool.query("UPDATE users SET deletion_requested_at = now() WHERE email = $1", ["consult-tex@example.com"]);
+    for (const adresse of adresses) {
+      const r = await request(app).get(adresse);
+      expect({ statut: r.status, corps: r.body }, adresse).toEqual({ statut: 404, corps: { error: "indisponible", message: "Lien indisponible." } });
+    }
+    await pool.query("UPDATE users SET deletion_requested_at = NULL WHERE email = $1", ["consult-tex@example.com"]);
     const original = await request(app).get(`/consultation/api/${jeton}/textures/${e}/original`).buffer(true).parse((res, cb) => {
       const morceaux: Buffer[] = [];
       res.on("data", (k: Buffer) => morceaux.push(k));

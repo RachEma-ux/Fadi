@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * même schéma, droits, confirmation et idempotence que l'interface humaine), F.3-02, TR-INV-010 (action d'agent
  * distinguée dans l'historique et le journal), TR-EX-031 / F.3-01 (extensions), transport stdio.
  */
-vi.mock("../db/client.js", async () => ({ db: (await import("../testing/studio-base-simulee.js")).baseSimulee() }));
+vi.mock("../db/client.js", async () => ({
+  db: (await import("../testing/studio-base-simulee.js")).baseSimulee(),
+  // Droit d'export lu par la garde de position avant toute réponse à un agent (`pourCompte`) : ici, tous sauf le lecteur.
+  pool: { query: async (_sql: string, [, compte]: [string, string]) => ({ rows: [{ voit: compte !== "lecteur", origine: null, bornes: [] }] }) },
+}));
 vi.mock("../middleware/require-auth.js", async () => (await import("../testing/studio-base-simulee.js")).authSimulee());
 vi.mock("../lib/owned-project.js", async (original) => (await import("../testing/studio-base-simulee.js")).accesSimule(await original<typeof import("../lib/owned-project.js")>()));
 vi.mock("../lib/step-rows.js", () => ({ lockProject: vi.fn(async () => undefined) }));
@@ -182,6 +186,29 @@ describe("TEST-033 — appel MCP sur une commande protégée : même schéma, m�
   });
 });
 
+describe("A15.2 — consultation spatiale : studio_emprises lit la révision enregistrée, sans rien écrire", () => {
+  it("[+] emprise d'une ligne enregistrée par la personne, identifiant inconnu « introuvable », aucune révision ni proposition, appel journalisé", async () => {
+    await humain("editeur").post(`${V}/commands`, { contractVersion: STUDIO_CONTRACT, requestId: "h-e", baseRevisionId: "r1", commands: [ligne("h", 5)] });
+    const j = await jeton("editeur");
+    const avant = nbRevisions();
+    const r = await outil(j, "studio_emprises", { studyId: "s", variantId: "v", objets: ["h", "absent"] });
+    expect(r).toMatchObject({ isError: false, structuredContent: { revisionId: tete(), source: "revision_enregistree", unite: "m", objetsOmis: 0 } });
+    expect(r.structuredContent.objets).toEqual([
+      { id: "h", famille: "forme", etat: "evalue", emprise: { min: { x: 0, y: 5 }, max: { x: 1, y: 5 }, dimensions: { x: 1, y: 0 } } },
+      { id: "absent", etat: "introuvable" },
+    ]);
+    expect(nbRevisions()).toBe(avant);
+    expect(banc.lignes.get(studioAgentProposals) ?? []).toHaveLength(0);
+    const journal = (await humain("editeur").get(`${S}/agents/journal`)).body.evenements as { acteur: string; action: string; outil: string | null }[];
+    expect(journal.filter((e) => e.acteur === "agent").map((e) => [e.action, e.outil])).toEqual([["outil.appeler", "studio_emprises"]]);
+  });
+  it("[−] révision d'une autre variante ou liste d'objets hors schéma : refus, aucun calcul", async () => {
+    const j = await jeton("editeur");
+    expect((await mcp(j, "tools/call", { name: "studio_emprises", arguments: { studyId: "s", variantId: "v", objets: [] } })).body.error).toMatchObject({ code: -32602 });
+    expect(await outil(j, "studio_emprises", { studyId: "s", variantId: "v", revisionId: "inexistante" })).toMatchObject({ isError: true });
+  });
+});
+
 describe("TR-INV-010 — une action d'agent est distinguée d'une action humaine dans l'historique et le journal", () => {
   it("TR-INV-010 [+] historique des révisions : source « agent-mcp » pour la proposition confirmée, « authenticated-session » pour l'enregistrement humain ; journal : appels de l'agent (jeton) et décisions de la personne", async () => {
     const j = await jeton("editeur");
@@ -214,7 +241,7 @@ describe("TR-EX-031 / F.3-01 — l'adaptateur MCP est une extension déclarée ;
     const r = await humain("lecteur").get(`${S}/extensions`);
     expect(r.body.extensions[0]).toMatchObject({ declaration: { id: "fadi.studio.mcp", provenance: { source: "fadi:integre" }, misesAJour: { politique: "avec-fadi" } }, evaluation: { etat: "autorisee", chargement: "aucun" } });
     const j = await jeton("lecteur");
-    expect((await mcp(j, "tools/list")).body.result.tools).toHaveLength(5);
+    expect((await mcp(j, "tools/list")).body.result.tools).toHaveLength(6);
   });
   it("F.3-01 [−] adaptateur désactivé par l'administrateur : plus aucun outil n'agit ; déclaration avec script : refusée, rien n'est chargé ni écrit", async () => {
     vi.stubEnv("STUDIO_MCP_ACTIF", "0");

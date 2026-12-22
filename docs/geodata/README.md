@@ -133,6 +133,10 @@ contrôles (validation partagée, codes texte uniques et présents) → version 
 - **Relance** : une empreinte déjà importée pour la même source ne crée pas de nouvelle version ; avec `--publier-par`,
   la version restée **en préparation** est alors publiée, aux mêmes conditions (rôle, contrôles réussis, droits). La
   publication peut aussi se faire par l'API : `POST /geodata/api/admin/versions/:id/publier` (compte responsable).
+- **Emprise couverte** (migration 0129) : au moment de publier par l'API, le responsable peut déclarer la zone que la source
+  renseigne vraiment : `{ "empriseCouverte": { "geometrie": <Polygon ou MultiPolygon WGS 84>, "base": "<ce qui la fonde>" } }`.
+  Elle est figée avec la version. Sans déclaration, ou avec une publication par `--publier-par`, elle reste nulle et la
+  couverture est « non évaluée » ; elle n'est jamais déduite de l'étendue des objets.
 - Attendu pour le pilote : ADM1 12 unités, empreinte `6c4e3e25…129f` ; ADM2 75 unités, empreinte `5b3f09cb…1714`. Ces
   limites représentent l'année 2017 (geoBoundaries, d'après OpenStreetMap) : elles ne sont pas un découpage officiel.
 
@@ -142,6 +146,10 @@ Développement (dépôt complet) : `npm run geodata:role --workspace=@fadi/api -
 Fiches de source : `docs/geodata/sources/*.json` (producteur, adresse, empreinte, période, licence, attribution, droits par
 usage, précision, conditions). Le jeu `apps/api/test-corpus/geodata/synthetique-unites.*` est **synthétique** (tests et
 recette uniquement), n'est pas embarqué dans l'image et ne doit jamais être publié sur un environnement réel.
+
+Fiches de connecteur à la demande : `docs/geodata/sources/connecteurs/*.json` (règle du 22.12.2026, sources lues par
+zones à la demande sans version importée ; ce qu'elles qualifient et ce qu'elles ne qualifient pas :
+[CONNECTEURS-A-LA-DEMANDE.md](CONNECTEURS-A-LA-DEMANDE.md)).
 
 ## Sources ouvertes livrées avec leurs données (D-GD-12)
 

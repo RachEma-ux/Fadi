@@ -127,7 +127,7 @@
 
 | Témoin | Jeu natif | Atelier | Studio | Planche |
 | --- | --- | --- | --- | --- |
-| P.118 | 13 zones `paths[role=core-zone]` ; ne pas les assimiler à des noyaux d’ascenseur typés | Zones ; noyau dédié non évalué | Tracés ; noyau dédié non évalué | Non évalué |
+| P.118 | 13 zones `paths[role=core-zone]` ; ne pas les assimiler à des noyaux d’ascenseur typés | Zones ; noyau dédié non évalué | Tracés ; noyau dédié non évalué | Q17 a relevé les zones du STEP sans objet Planche correspondant. Noyau natif, niveaux traversés, membres, dimensions, volume et vue BCF non évalués. [Preuves Q17](../../../analyses/missions/voie-e-lot-17-mission.md) |
 
 ### Toit
 

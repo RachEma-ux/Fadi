@@ -1,0 +1,194 @@
+/**
+ * GEO-OSM · rubrique « Contexte OpenStreetMap (lu à l'emprise) » du Catalogue et légende de la carte (maquette visée le
+ * 22.12.2026, repli visé le 22.12.2026 à 6 h 53). La rubrique et chaque carte sont pliées par défaut, avec un résumé d'une
+ * ligne ; déplier une carte montre son bouton de lecture, tout état « Non évaluée » et la fiche (base, zones,
+ * confidentialité, budget), elle-même pliée. Les raccourcis de la carte restent actifs pliée ; le geste « Lire par emprise
+ * anonymisée » attendu d'un site privé reste visible pliée, et l'attribution d'une couche lue est sous le titre de la
+ * rubrique, même pliée. Attribution avec lien vers la
+ * page de droits d'auteur d'OpenStreetMap, et lien pour signaler une erreur.
+ */
+import { useLayoutEffect, useRef, useState } from "react";
+import { COUCHES_OSM, COUCHES_OSM_EMPRISE, type CoucheOsm } from "@parcours/geodata-model";
+import { detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { IconeTabler } from "./IconeTabler";
+
+const ICONES: Record<CoucheOsm, "road" | "building"> = { voirie: "road", bati: "building" };
+
+/**
+ * Règle d'or (revue E-27, P2-5) : chaque commande de la carte d'une couche a son icône et son raccourci. Les raccourcis
+ * sont propres à la carte qui a le focus (lettre seule, sans Alt) : aucune lettre Alt de la page ni nouvelle porte.
+ */
+export const RACCOURCIS_CARTE_OSM = Object.freeze({ basculer: "A", "lire-bloc": "L", fiche: "F" } as const);
+export type CommandeCarteOsm = keyof typeof RACCOURCIS_CARTE_OSM;
+
+/** Commande d'une touche sur la carte d'une couche OSM qui a le focus, hors champ de saisie et sans modificateur. */
+export function commandeCarteOsm(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; saisie: boolean }): CommandeCarteOsm | null {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.saisie) return null;
+  const k = e.key.toUpperCase();
+  return (Object.keys(RACCOURCIS_CARTE_OSM) as CommandeCarteOsm[]).find((c) => RACCOURCIS_CARTE_OSM[c] === k) ?? null;
+}
+
+/**
+ * Attribution et liens : ceux de la fiche de source rendus par une lecture, seulement (aucune valeur de repli dans le
+ * code, revue P3-1). Sans fiche valide, rien n'est affiché : la couche est alors inactive et le dit.
+ */
+export function AttributionOsm(p: { attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
+  if (!p.attribution || !p.liens) return null;
+  return (
+    <p className="gd-discret gd-attribution-osm" data-gd-attribution-osm>
+      <a href={p.liens.copyright} target="_blank" rel="noreferrer">{p.attribution}</a>
+      {", "}
+      <a href={p.liens.correction} target="_blank" rel="noreferrer">signaler une erreur</a>
+    </p>
+  );
+}
+
+export function CarteCoucheOsm(p: {
+  couche: CoucheOsm; etat: EtatCoucheOsm; zoom: number; sitePriveActif: boolean;
+  onBasculer(): void; onLireBloc(): void; detailOuvert?: boolean; deplie?: boolean;
+}) {
+  const decl = COUCHES_OSM_EMPRISE[p.couche];
+  const [deplie, setDeplie] = useState(p.deplie ?? p.detailOuvert ?? false);
+  const [ouvert, setOuvert] = useState(p.detailOuvert ?? false);
+  const zoomOk = zoomSuffisant(p.couche, p.zoom);
+  const ne = nonEvaluees(p.etat.lecture);
+  // Site privé actif : aucune lecture automatique ; seule une zone manquante appelle le geste explicite.
+  const manque = !p.etat.lecture || p.etat.lecture.mailles.some((m) => m.etat !== "lue");
+  const geste = p.sitePriveActif && p.etat.active && zoomOk && manque;
+  const mention = mentionOsm(p.etat.lecture);
+  // Visa du 22.12.2026 : le geste attendu d'un site privé reste visible sur la carte pliée.
+  const lireBloc = <button type="button" onClick={p.onLireBloc} disabled={p.etat.chargement} title={TEXTE_CONFIDENTIALITE_OSM} aria-keyshortcuts={RACCOURCIS_CARTE_OSM["lire-bloc"]} data-gd-osm-lire-bloc={p.couche}><IconeTabler nom="world" /> Lire par emprise anonymisée <kbd translate="no">{RACCOURCIS_CARTE_OSM["lire-bloc"]}</kbd></button>;
+  const inactive = ficheInactive(p.etat.lecture);
+  return (
+    <li className={`gd-carte-couche${p.etat.active ? " gd-active" : ""}`} data-gd-osm={p.couche} tabIndex={0}
+      aria-keyshortcuts={Object.values(RACCOURCIS_CARTE_OSM).join(" ")}
+      onKeyDown={(ev) => {
+        const cible = ev.target as HTMLElement;
+        const c = commandeCarteOsm({ key: ev.key, altKey: ev.altKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, saisie: /^(INPUT|SELECT|TEXTAREA)$/.test(cible.tagName) || cible.isContentEditable });
+        if (!c) return;
+        if (c === "lire-bloc" && (!geste || p.etat.chargement)) return;
+        if (c === "basculer" && geste) return;
+        ev.preventDefault();
+        if (c === "basculer") p.onBasculer();
+        else if (c === "lire-bloc") p.onLireBloc();
+        else { setDeplie(true); setOuvert(!ouvert); }
+      }}>
+      <div className="gd-ligne-titre gd-titre-osm">
+        <button type="button" className="gd-plier-osm" aria-expanded={deplie} aria-controls={`gd-osm-carte-${p.couche}`} onClick={() => setDeplie(!deplie)} data-gd-osm-plier={p.couche}>
+          <span className={deplie ? "gd-chevron-osm" : "gd-chevron-osm gd-chevron-plie"} aria-hidden="true"><IconeTabler nom="chevron-down" /></span>
+          <IconeTabler nom={ICONES[p.couche]} />
+          <strong>{decl.titre}</strong>
+        </button>
+        {p.etat.active && <span className="gd-badge">Sur la carte</span>}
+      </div>
+      {!deplie && <p className="gd-discret" role="status" data-gd-osm-resume-court>{resumeCourtOsm(p.couche, p.etat, p.zoom, p.sitePriveActif)}</p>}
+      {!deplie && geste && <div className="gd-actions">{lireBloc}</div>}
+      {deplie && <div id={`gd-osm-carte-${p.couche}`} data-gd-osm-deplie>
+      <AttributionOsm attribution={p.etat.lecture?.attribution} liens={p.etat.lecture?.liens} />
+      <p className="gd-discret" role="status" data-gd-osm-resume>{resumeOsm(p.couche, p.etat, p.zoom)}</p>
+      {mention && <p className="gd-discret" data-gd-osm-mention><span>{/[.!?]$/.test(mention.mention) ? mention.mention : `${mention.mention}.`}</span>{" "}<span>{mention.base}</span></p>}
+      {inactive && <p className="gd-alerte" data-gd-osm-fiche-inactive><IconeTabler nom="alert-triangle" /> {`Couche inactive : ${inactive}`}</p>}
+      {p.sitePriveActif && p.etat.active && (
+        <div className="gd-alerte" data-gd-osm-site-prive>
+          <p><IconeTabler nom="shield-lock" /> <strong>Site privé actif : aucune lecture automatique.</strong></p>
+          <p>{TEXTE_CONFIDENTIALITE_OSM}</p>
+        </div>
+      )}
+      {ne.map((x) => (
+        <p key={x.motif} className="gd-alerte" data-gd-osm-non-evaluee>
+          <IconeTabler nom="alert-triangle" /> {ligneNonEvalueeOsm(x)}
+        </p>
+      ))}
+      <div className="gd-actions">
+        {geste
+          ? lireBloc
+          : <button type="button" onClick={p.onBasculer} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.basculer} data-gd-osm-basculer={p.couche}><IconeTabler nom={p.etat.active ? "eye-off" : "plus"} /> {p.etat.active ? "Retirer de la carte" : "Ajouter à la carte"} <kbd translate="no">{RACCOURCIS_CARTE_OSM.basculer}</kbd></button>}
+        <button type="button" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.fiche} data-gd-osm-detail={p.couche}><IconeTabler nom="file-description" /> Fiche de la couche <kbd translate="no">{RACCOURCIS_CARTE_OSM.fiche}</kbd></button>
+      </div>
+      {ouvert && (
+        <ul className="gd-discret gd-osm-detail" data-gd-osm-detail-ouvert>
+          {detailOsm(p.etat.lecture).map((l) => <li key={l}>{l}</li>)}
+          <li>{TEXTE_CONFIDENTIALITE_OSM}</li>
+          <li>{`Visible à partir du zoom ${decl.zoomMin}. Données collaboratives, exhaustivité non garantie.`}</li>
+        </ul>
+      )}
+      </div>}
+    </li>
+  );
+}
+
+export function RubriqueContexteOsm(p: {
+  etats: Readonly<Record<CoucheOsm, EtatCoucheOsm>>; zoom: number; sitePriveActif: boolean;
+  onBasculer(c: CoucheOsm): void; onLireBloc(c: CoucheOsm): void; ouverte?: boolean;
+}) {
+  const [ouverte, setOuverte] = useState(p.ouverte ?? false);
+  const resume = resumeRubriqueOsm(p.etats, p.zoom, p.sitePriveActif);
+  const actives = COUCHES_OSM.filter((c) => p.etats[c].active).length;
+  // Visa du 22.12.2026 : dès qu'une couche OSM affichée a été lue, son attribution (celle de la fiche) est visible sous
+  // le titre de la rubrique, même pliée : au téléphone, panneau ouvert, la légende de la carte est cachée.
+  const lue = COUCHES_OSM.map((c) => p.etats[c]).find((e) => e.active && e.lecture?.attribution && e.lecture.liens)?.lecture;
+  return (
+    <li className="gd-categorie" data-gd-categorie="contexte-osm">
+      <button type="button" className="gd-entete-categorie" aria-expanded={ouverte} aria-controls="gd-categorie-contexte-osm" onClick={() => setOuverte(!ouverte)} data-gd-entete-categorie="contexte-osm">
+        <span aria-hidden="true" className="gd-chevron">{ouverte ? "▾" : "▸"}</span>
+        <span className="gd-nom-categorie">Contexte OpenStreetMap (lu à l'emprise)</span>
+        <span className={`gd-compte${actives ? " gd-compte-actif" : ""}`}>{actives ? `${actives}/2` : "2"}</span>
+      </button>
+      {lue && <div data-gd-osm-attribution-rubrique><AttributionOsm attribution={lue.attribution} liens={lue.liens} /></div>}
+      {!ouverte && <p className="gd-discret gd-resume-rubrique-osm" role="status" data-gd-osm-resume-rubrique>{resume ?? "Aucune couche affichée."}</p>}
+      {ouverte && (
+        <div id="gd-categorie-contexte-osm">
+          <p className="gd-discret">Données collaboratives, exhaustivité non garantie.</p>
+          <ul className="gd-liste">
+            {COUCHES_OSM.map((c) => <CarteCoucheOsm key={c} couche={c} etat={p.etats[c]} zoom={p.zoom} sitePriveActif={p.sitePriveActif} onBasculer={() => p.onBasculer(c)} onLireBloc={() => p.onLireBloc(c)} />)}
+          </ul>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Légende de la carte quand une couche OSM est affichée : voirie par classe (dont « Classe non évaluée »), bâti, zones.
+ * T12-3 r1 (maquette v2) : aussi le bornage du jeu de contexte en préparation et ses zones non lues ; l'attribution
+ * OpenStreetMap n'y figure que si une couche OSM est affichée ou retenue dans le jeu, et seulement celle de la fiche de
+ * source rendue par une lecture (GEO-OSM P3-1 : aucune valeur de repli dans le code). Visa du 22.12.2026 : la légende et
+ * son attribution restent lisibles en entier, à gauche des barres d'outils de la carte, même déplacées.
+ */
+export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean; bornage?: { zonesNonLues: boolean; osm: boolean } | null;
+  attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
+  const visible = p.voirie || p.bati || !!p.bornage;
+  const boite = useRef<HTMLElement | null>(null);
+  const [droite, setDroite] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const carte = boite.current?.parentElement;
+    if (!visible || !carte) return;
+    const barres = () => [...carte.querySelectorAll<HTMLElement>("[data-gd-barre-outils], [data-gd-barre-recherche]")];
+    const placer = () => setDroite(droiteLegendeOsm(carte.getBoundingClientRect(), barres().filter((b) => b.offsetParent !== null).map((b) => b.getBoundingClientRect())));
+    placer();
+    const taille = new ResizeObserver(placer);
+    taille.observe(carte);
+    const deplacement = new MutationObserver(placer);
+    for (const b of barres()) { taille.observe(b); deplacement.observe(b, { attributes: true, attributeFilter: ["style"] }); }
+    return () => { taille.disconnect(); deplacement.disconnect(); };
+  }, [visible]);
+  if (!visible) return null;
+  return (
+    <section ref={boite} className="gd-legende-osm" style={droite === null ? undefined : { right: droite }} aria-label={p.voirie || p.bati ? "Légende du contexte OpenStreetMap" : "Légende du bornage"} data-gd-legende-osm>
+      <strong>Légende</strong>
+      <ul>
+        {p.voirie && <>
+          <li data-gd-legende-voirie="principale"><span className="gd-trait-osm gd-trait-principale" aria-hidden="true" />Voie principale</li>
+          <li data-gd-legende-voirie="secondaire"><span className="gd-trait-osm gd-trait-secondaire" aria-hidden="true" />Voie secondaire</li>
+          <li data-gd-legende-voirie="desserte"><span className="gd-trait-osm gd-trait-desserte" aria-hidden="true" />Desserte</li>
+          <li data-gd-legende-voirie="non-evaluee"><span className="gd-trait-osm gd-trait-non-evaluee" aria-hidden="true" />Classe non évaluée</li>
+        </>}
+        {p.bati && <li data-gd-legende-bati><span className="gd-aplat-osm" aria-hidden="true" />Bâti voisin</li>}
+        {p.nonEvaluees && <li data-gd-legende-maille><span className="gd-hachure-osm" aria-hidden="true" />Zone non évaluée</li>}
+        {p.bornage && <li data-gd-legende-bornage><span className="gd-trait-osm gd-trait-bornage" aria-hidden="true" />Bornage du jeu</li>}
+        {p.bornage?.zonesNonLues && <li data-gd-legende-zone-non-lue><span className="gd-hachure-osm" aria-hidden="true" />Zone non lue · Non évalué</li>}
+      </ul>
+      {(p.voirie || p.bati || p.bornage?.osm) && <AttributionOsm attribution={p.attribution} liens={p.liens} />}
+    </section>
+  );
+}

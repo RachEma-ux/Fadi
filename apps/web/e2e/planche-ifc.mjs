@@ -41,7 +41,7 @@ DATA;
 #4=IFCAXIS2PLACEMENT3D(#3,$,$);
 #5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,$);
 #6=IFCPROJECT('0P000000000000000000a1',$,'Recu',$,$,$,$,(#5),#2);
-#7=IFCPROJECTEDCRS('EPSG:2056',$,$,$,$,$,$);
+#7=IFCPROJECTEDCRS('EPSG:2056',$,$,'LN02',$,$,$);
 #8=IFCMAPCONVERSION(#5,#7,2600120.,1199870.,432.15,0.866025403784,0.5,1.);
 #9=IFCLOCALPLACEMENT($,#4);
 #10=IFCBUILDINGSTOREY('0S000000000000000000a1',$,'Rez',$,$,#9,$,$,.ELEMENT.,0.);
@@ -163,7 +163,7 @@ check("Ctrl+Maj+Espace puis U ouvre « IFC structuré », IFC4 par défaut", (aw
 const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
 check("classes écrites : 2 niveaux, IfcSlab, IfcWall, classe importée", classes.includes("2 niveau(x)") && classes.includes("IfcSlab") && classes.includes("IfcWall") && classes.includes("2 objet(s) réexporté(s)"), classes);
 const georefTexte = ((await exp.locator("[data-planche-ifc-georef-texte]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
-check("géoréférencement : EPSG:2056 · E 2 600 120,000 · H 432,150", georefTexte.includes("E 2 600 120,000") && georefTexte.includes("H 432,150") && (await exp.locator("[data-planche-ifc-georef]").isChecked()), georefTexte);
+check("géoréférencement : EPSG:2056 · E 2 600 120,000 · H 432,15 m avec son système vertical", georefTexte.includes("E 2 600 120,000") && georefTexte.includes("H 432,15 m (LN02") && (await exp.locator("[data-planche-ifc-georef]").isChecked()), georefTexte);
 await deuxTemps("Shift+K");
 await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "") !== "");
 const constats = (await exp.locator("[data-planche-ifc-constats]").getAttribute("data-planche-ifc-constats")) ?? "";
@@ -176,6 +176,7 @@ if (ifc) writeFileSync(`${OUT}/${ifc.nom}`, ifc.octets);
 check("Maj+U : un fichier .ifc IFC4 téléchargé", !!ifc && ifc.nom.endsWith(".ifc") && texte.includes("FILE_SCHEMA(('IFC4'))"), ifc?.nom);
 check("classes et GlobalId réexportés à l'identique", texte.includes("IFCWALL('0W000000000000000000a1'") && texte.includes("IFCSLAB('0D000000000000000000a1'"));
 check("géoréférencé : IfcMapConversion (E, N, H) et IfcProjectedCRS", /IFCMAPCONVERSION\(#\d+,#\d+,2600120\.,1199870\.,432\.15,/.test(texte) && texte.includes("IFCPROJECTEDCRS('EPSG:2056'"));
+check("système vertical écrit, statuts marqués non précisés, jamais déclarés", /IFCPROJECTEDCRS\('EPSG:2056',[^;]*'LN02'/.test(texte) && texte.includes("Fadi_Georeferencement") && /'StatutAltitude',\$,IFCLABEL\('non pr/.test(texte));
 check("deux IfcBuildingStorey (0 et 3 m)", (texte.match(/IFCBUILDINGSTOREY\(/g) ?? []).length === 2);
 check("relu à l'identique avant le téléchargement", ((await exp.locator("[data-planche-ifc-note]").textContent()) ?? "").includes("Relu à l'identique : 2 étage(s), 2 objet(s)"), (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "");
 await exp.locator("[data-planche-ifc-format='ifczip']").check();
@@ -194,6 +195,55 @@ const entreeIfc = entreeZip(zip?.octets);
 check(".ifczip en IFC2X3 : archive ZIP compressée contenant le fichier .ifc", !!zip && zip.nom.endsWith(".ifczip") && entreeIfc?.methode === 8 && entreeIfc.texte.includes("FILE_SCHEMA(('IFC2X3'))") && zip.octets.length < entreeIfc.texte.length, zip ? `${zip.nom} : ${zip.octets.length} o pour ${entreeIfc?.texte.length} o` : "");
 if (zip) writeFileSync(`${OUT}/${zip.nom}`, zip.octets);
 await page.screenshot({ path: `${OUT}/02-export.png` });
+
+// --- Saisir, annuler, rétablir, enregistrer, exporter : le ±0,00 et le point de base restent d'accord --------------------------
+await page.locator("[data-planche-menu-ouvrir]").click();
+await page.locator('[data-planche-menu-item="extensions"]').click();
+await page.locator('[data-planche-extensions] [data-planche-extension-interrupteur="emplacement"]').click();
+await page.locator("[data-planche-panneau-icone='emplacement']").waitFor({ state: "attached" });
+await page.keyboard.press("Escape");
+await page.keyboard.press("Escape");
+await page.locator("[data-planche-panneau-icone='emplacement']").click();
+const zeroProjet = page.locator("[data-planche-zero]");
+await zeroProjet.locator("summary").click();
+const verticalDuPoint = (s) => page.waitForFunction((x) => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === x, s);
+await zeroProjet.locator("[data-planche-zero-systeme]").fill("EGM2008");
+await zeroProjet.locator("[data-planche-zero-systeme]").press("Enter");
+await verticalDuPoint("EGM2008");
+const exporterDatum = async () => {
+  await deuxTemps("u");
+  await exp.waitFor();
+  const desaccord = (await exp.textContent())?.includes("désaccord") ?? true;
+  await exp.locator("[data-planche-ifc-format='ifc']").check();
+  await exp.locator("[data-planche-ifc-schema='IFC4']").check();
+  await exp.locator("[data-planche-commande='exporter-ifc']").click();
+  const [f] = await attendre(1);
+  return `${/IFCPROJECTEDCRS\('EPSG:2056',[^;]*?'(EGM2008|LN02)'/.exec(f?.octets.toString("utf8") ?? "")?.[1]}|${desaccord}`;
+};
+await page.locator("[data-planche-annuler]").click();
+await verticalDuPoint("LN02");
+const datumAnnule = await exporterDatum();
+check("saisie du système annulée : l'IFC reste géoréférencé en LN02, sans désaccord", datumAnnule === "LN02|false", datumAnnule);
+// Le rétablissement n'est pas encore écrit : quitter à cet instant avertit, et l'écran ne dit jamais « enregistré ».
+const quitter = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"]').waitFor({ state: "attached" });
+const avertiAvant = await quitter();
+const surLeChamp = await page.evaluate(async () => {
+  const etat = document.querySelector("[data-planche-brouillon]"), vus = [];
+  new MutationObserver(() => vus.push(etat.dataset.sauvegarde)).observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true });
+  document.querySelector("[data-planche-retablir]").click();
+  const e = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(e);
+  await new Promise((r) => setTimeout(r, 0));
+  return { averti: e.defaultPrevented, premier: vus[0] };
+});
+check("rétablissement pas encore écrit : « en attente » dès son affichage, et quitter la page avertit", !avertiAvant && surLeChamp.averti && surLeChamp.premier === "attente", JSON.stringify({ avertiAvant, ...surLeChamp }));
+await verticalDuPoint("EGM2008");
+await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
+await page.reload({ waitUntil: "load" });
+await page.waitForFunction(() => Object.keys(window.fadiPlanche?.modele().racine.occurrences ?? {}).length === 2);
+const datumRetabli = await exporterDatum();
+check("saisie rétablie, enregistrée et rechargée : l'IFC porte EGM2008, sans désaccord", datumRetabli === "EGM2008|false", datumRetabli);
 
 // --- Règle d'or ----------------------------------------------------------------------------------------------------------------
 let regle = true;

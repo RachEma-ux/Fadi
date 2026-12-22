@@ -2,7 +2,7 @@
 
 > Document **généré** par `node scripts/registre/etat-studio.mjs --ecrire` depuis le registre ; la CI (workflow
 > « Continuité de développement ») le recalcule à chaque commit et échoue s’il diffère : il est donc tenu au HEAD testé.
-> Registre lu : `docs/workstreams/studio/task-register.json`, SHA-256 `eb6b56915c3f64803f8b7a937b97ee215d4f732d5e231cc16b723239bcbfb8e0`.
+> Registre lu : `docs/workstreams/studio/task-register.json`, SHA-256 `08ec67f09537228697175ae631193ea874cfb09ae20e59a1570aaeca98c6ccc7`.
 
 **Une CI verte n’est pas une couverture exhaustive** (X.4-03) : elle prouve seulement que les contrôles listés en partie 1
 ont réussi aux exécutions citées. Les scénarios de la partie 2 ne sont pas couverts, quel que soit l’état de la CI.
@@ -298,6 +298,8 @@ Obligations TEST, NAV, REC, TR et E2E qui ne sont ni « Vérifié » ni « Accep
 | E.5-04 | `apps/web/src/modules/studio/vue3d/scenes/scenes.test.ts` | F.2-03 [+] trois types annoncés ; l'illustration contrainte est disponible avec son déclencheur (honnêtement décrite : locale sans IA par défaut, jamais de mutation) ; l'exploration libre reste indisponible sans bouton ; un seul bouton d'e… |
 | F.2-02 | `apps/web/src/modules/studio/vue3d/scenes/scenes.test.ts` | F.2-03 [+] trois types annoncés ; l'illustration contrainte est disponible avec son déclencheur (honnêtement décrite : locale sans IA par défaut, jamais de mutation) ; l'exploration libre reste indisponible sans bouton ; un seul bouton d'e… |
 
-### 2.3 Recettes Studio présentes mais non branchées en CI (1)
+### 2.3 Recettes Studio présentes mais non branchées en CI (3)
 
+- `apps/web/e2e/studio-facade-p118-captures.mjs`
 - `apps/web/e2e/studio-mesures-p118.mjs`
+- `apps/web/e2e/studio-p118-q11-preuves.mjs`

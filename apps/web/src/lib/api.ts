@@ -1,6 +1,7 @@
 import type {
   StudioDifferenceDocuments, StudioDocument, StudioDossierConception, StudioEnvelope, StudioFeuilleComposeeDefinition, StudioPhaseWorkflow, StudioSheetTitleBlock, StudioVueDocumentaire,
 } from "@parcours/atelier-model";
+import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
 /**
  * Client HTTP minimal vers `apps/api`. Toujours `credentials: "include"`
  * (cookie de session httpOnly) ; jamais de jeton stocké en `localStorage`
@@ -124,6 +125,8 @@ export interface ConceptPreview {
 }
 
 export interface Project {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   id: string;
   ownerId: string;
   code: string;
@@ -273,6 +276,8 @@ export interface MembersView {
   members: ProjectMember[];
   /** Invitations en attente — propriétaire seulement ; `awaiting` : acceptation par un compte existant, ou création du compte. */
   invitations?: (InvitationView & { awaiting?: "acceptation" | "creation-compte" })[];
+  /** Comptes qui voient la position du terrain, et par quel droit — propriétaire seulement. */
+  voientPosition?: { email: string; par: "concepteur" | "export" | "documents" }[];
   /** Responsabilités d'anciens participants à réattribuer (E6) — propriétaire seulement. */
   aReattribuer?: ResponsabiliteOrpheline[];
 }
@@ -637,6 +642,8 @@ export interface HarmonieProposal {
 
 /** Étape 01 — le bloc « site » servi avec l'étape : parcelle, géolocalisation, observations déclarées, proposition de départ. */
 export interface SiteView {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   parcel: {
     parcelNumber: string;
     commune: string;
@@ -1134,7 +1141,20 @@ export interface StudioExempleEtat { etat: "absente" | "partielle" | "complete";
 export interface StudioExempleRapport {
   version: number;
   empreinte: string;
-  niveaux: { niveauId: string; nom: string; variantId: string | null; rapport: { absents: { famille: string; nombre: number; raison: string }[]; refus: { famille: string; id: string; raison: string }[] } }[];
+  niveaux: {
+    niveauId: string;
+    nom: string;
+    variantId: string | null;
+    rapport: {
+      absents: AbsentConversion[];
+      refus: { famille: string; id: string; raison: string; code?: CodeRefusPoteauP118 | CodeRefusDalleP118; sourceId?: string; repere?: string }[];
+      poteaux?: RapportPoteauxP118;
+      /** Conversion 4 (LOD-S2) : dalles reprises, vides, aires en plan dérivées. */
+      dalles?: RapportDallesP118;
+      /** Conversion 6 : baies du projet retenu, motifs écrits, croisements signalés, éléments non représentés. */
+      facade?: RapportFacadeP118;
+    };
+  }[];
 }
 /** Variante d'une étude : sa tête de révision est tenue par le serveur. */
 export interface StudioVariantSummary { id: string; name: string; headRevisionId: string; archived: boolean; derivedFrom: StudioProvenance | null }
@@ -1271,6 +1291,17 @@ export interface StudioStudySteps {
   steps: { number: number; createdAt: string }[];
   available: { number: number; title: string; phase: string }[];
   canWrite: boolean;
+}
+/** Site de l'étude : référence de site GeoData reprise d'une étude d'analyse du projet (copie figée, serveur seul juge). */
+export interface StudioEtudeSite {
+  revision: number;
+  site: {
+    /** Vides (null) sans le droit d'export : le serveur ne montre pas la position. */
+    referenceGeoData: unknown; empreinteGeoData: string | null; origine: { etudeId: string; revision: number };
+    reprisLe: string; reprisPar: string | null; reprisParNom: string | null;
+  } | null;
+  canWrite: boolean;
+  choices: { id: string; nom: string | null; revision: number }[];
 }
 /** Publication Studio d'une révision de variante (statuts, approbation liée, paquet figé ; le serveur fait autorité). */
 export type StudioPublicationStatus = "travail" | "soumis" | "approuve" | "refuse" | "diffuse" | "retire";
@@ -1487,6 +1518,14 @@ export const api = {
   studioStudySteps: (p: string, s: string) => request<StudioStudySteps>(`${studioStudyPath(p, s)}/steps`),
   /** Remplace la liste complète des étapes rattachées (idempotent) ; droit de modification requis. */
   setStudioStudySteps: (p: string, s: string, steps: number[]) => request<StudioStudySteps>(`${studioStudyPath(p, s)}/steps`, { method: "PUT", body: JSON.stringify({ steps }) }),
+  /** Site de l'étude (référence GeoData reprise) et études d'analyse dont la reprendre. */
+  studioEtudeSite: (p: string, s: string) => request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`),
+  /** Reprend (ou remplace) la référence de site d'une étude d'analyse rattachée, à la révision attendue. */
+  reprendreStudioEtudeSite: (p: string, s: string, corps: { etudeAnalyseId: string; revisionAnalyse: number; expectedRevision: number }) =>
+    request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`, { method: "PUT", body: JSON.stringify(corps) }),
+  /** Retire la référence reprise, à la révision attendue. */
+  retirerStudioEtudeSite: (p: string, s: string, expectedRevision: number) =>
+    request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`, { method: "DELETE", body: JSON.stringify({ expectedRevision }) }),
   /** Études Studio rattachées à une étape du Parcours. */
   studioStudiesOfStep: (p: string, step: number) => request<{ studies: { id: string; name: string }[] }>(`/projects/${encodeURIComponent(p)}/studio/steps/${step}/studies`),
   /** Publications d'une étude (tous statuts, plus récentes d'abord). */

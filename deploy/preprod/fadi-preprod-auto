@@ -17,7 +17,7 @@
 #      dernier commit de main dont l'exécution CI du push est entièrement réussie (validate, e2e, image verts) est
 #      déployé s'il est plus récent que la version en ligne (comparaison « ahead ») et pas encore essayé. Des fusions
 #      plus rapprochées que la durée de la CI ne bloquent donc plus la préproduction sur une version ancienne ;
-#   4. fadi-preprod sync <sha>, build, migrate, up, smoke, /version = <sha>, puis un jeu court de scénarios (la CI a
+#   4. fadi-preprod sync <sha>, place (si elle manque : nettoyer <en ligne>, puis nouvelle mesure), build, migrate, up, smoke, /version = <sha>, puis un jeu court de scénarios (la CI a
 #      déjà joué tous les scénarios) ; enfin `fadi-preprod nettoyer <précédent>` (images des anciens commits).
 # Échec : une construction ratée ne remplace rien (le code approuvé revient au commit en ligne) ; un échec après la
 # construction revient à l'image du commit précédent (images étiquetées par commit, conservées) : sync, up, smoke.
@@ -67,6 +67,7 @@ HC_FICHIER=$CONF/healthchecks-url
 OWNER_UID=$(id -u)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+RUNNERS=/usr/local/sbin/fadi-runners-leger
 
 die() { echo "fadi-preprod-auto : $*" >&2; exit "${2:-1}"; }
 log() { echo "── $*"; }
@@ -278,7 +279,34 @@ deployer() {  # $1 = commit
   etat_ecrire "commit=$sha" etape=sync resultat=en-cours message= "dernier_essai=$sha" "journal=$RUNID"
 
   etat_ecrire etape=sync; fp sync "$sha" || echec_construction sync "$sha" "$prec"
+  # Place disque avant la construction (fadi-preprod build refuse sous le seuil). Si elle manque, les images des anciens
+  # commits sont retirées d'abord, en gardant la version en ligne ($prec) et le commit approuvé ; jamais `nettoyer` sans
+  # argument (il retirerait l'image de recette de la version en ligne) ; sans version en ligne connue, aucun nettoyage.
+  # Puis nouvelle mesure : toujours insuffisante → refus, comme un build raté (version en ligne intacte). Sans cela, un
+  # refus se répétait à chaque commit, rien ne libérant la place avant un déploiement réussi.
+  etat_ecrire etape=place
+  if ! fp place; then
+    if [ -n "$prec" ]; then
+      log "place insuffisante ou illisible : nettoyage des anciennes images (gardées : $sha, $prec)" | tee -a "$JOURNAL"
+      fp nettoyer "$prec" || log "⚠ nettoyage avant construction en échec" | tee -a "$JOURNAL"
+      fp place || echec_construction place "$sha" "$prec"
+    else
+      echec_construction place "$sha" "$prec"
+    fi
+  fi
+  # Construction lourde (tas web jusqu'à 6 Go, aucun swap) : les runners légers sont suspendus au repos (15 min au
+  # plus), puis relancés après la construction, réussie ou non, seulement s'ils tournaient avant.
+  local runners=
+  if [ -x "$RUNNERS" ] && systemctl is-active -q fadi-runner-leger@1 fadi-runner-leger@2 2>/dev/null; then
+    runners=1
+    trap '"$RUNNERS" reprendre >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
+    "$RUNNERS" suspendre 900 >>"$JOURNAL" 2>&1 || true
+  fi
   etat_ecrire etape=build; fp build || echec_construction build "$sha" "$prec"
+  if [ -n "$runners" ]; then
+    "$RUNNERS" reprendre >>"$JOURNAL" 2>&1 || true
+    trap 'rm -rf "$TMP"' EXIT
+  fi
   for etape in migrate up smoke version e2e; do
     etat_ecrire "etape=$etape"
     case "$etape" in

@@ -60,6 +60,7 @@ import { codesDesObjets, ecrireVersion, type IndicateurDeclare, type LigneDouar 
 import { chargerTerritoires, NiveauAbsent } from "../lib/geodata/territoires.js";
 import { chargerFournisseurs } from "../lib/geodata/fournisseurs.js";
 import { archiverFichiers, ligneBilanArchive } from "../lib/geodata/archive-fichiers.js";
+import { lireArchivesDeclarees, motifArchivesPublication, verifierAncrageManifeste } from "../lib/geodata/archives-publication.js";
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
@@ -84,6 +85,8 @@ interface AnnexeFichier { fichier: string; empreinte: string; description?: stri
 
 export interface FicheSource {
   cle: string; titre: string; producteur: string; theme: string; couverture: string; description: string;
+  /** Pièces source dont les octets archivés conditionnent la publication de cette édition. */
+  archives?: unknown;
   version: {
     libelle: string; url: string | null; /** Fichier livré avec la fiche (chemin relatif au dossier des fiches), à défaut d'adresse. */ fichier?: string; empreinte: string; periode: string | null; licence: string; attribution: string; droits: Record<string, string>; precision: string | null; synthetique: boolean; conditions?: string;
     /** Qualification de la source (D-GD-54) : absente = qualifiée ; `{ etat: "provisoire", motif, decision }` sinon. */
@@ -531,6 +534,7 @@ async function importer(chemin: string, preparateur: string | null) {
   const qualification = qualificationDe(fiche);
   const admise = qualificationAdmise(qualification, PROVISOIRES);
   if (!admise.ok) throw new Error(`${admise.motif} Rien n'est importé.`);
+  const archives = fiche.archives === undefined ? undefined : lireArchivesDeclarees(fiche.archives);
   if (!argument("fichier")) {
     // Version déjà en base (empreinte attendue, lue dans la fiche) : ni lecture ni téléchargement ; une version encore en
     // préparation suit le chemin normal si --publier-par est donné (reprise de la publication).
@@ -611,6 +615,7 @@ async function importer(chemin: string, preparateur: string | null) {
       crsSource = `${g.crs} (GeoPackage, table ${g.table})`;
       lecture = "GeoPackage (WKB → GeoJSON) ; géométries conservées en WGS 84 sans reprojection";
     } else brut = JSON.parse(octets.toString("utf8"));
+    const manifesteSha256 = verifierAncrageManifeste(brut, archives);
     // Une couche V1 compte au plus OBJETS_PAR_COUCHE objets : c'est la borne des valeurs d'indicateur servies d'un bloc au
     // navigateur (classification, légende, carte thématique) ; au-delà, la couche est refusée plutôt que tronquée.
     const v = validerGeoJSON(brut, { octets: 200 * 1024 * 1024, objets: OBJETS_PAR_COUCHE, sommets: 20_000_000, proprietes: 200, longueurTexte: 2000 });
@@ -620,6 +625,7 @@ async function importer(chemin: string, preparateur: string | null) {
       ok: empreinteOk && v.ok && doublons.length === 0 && manquants === 0 && (!tableau || tableau.ok) && (!douars || douars.ok) && (!concepts || concepts.ok) && (!tableauBord || tableauBord.ok)
         && (!prix || (prix.ok && prix.lecture.erreurs.length === 0 && prix.lecture.agregats.length > 0)),
       empreinte: { attendue: fiche.version.empreinte, calculee: empreinteFichier, conforme: empreinteOk },
+      ...(manifesteSha256 === undefined ? {} : { manifesteSha256 }),
       ...(douars ? { douars: { fichier: fiche.version.annexes!.douars!.fichier, empreinte: douars.empreinte, conforme: douars.ok, lignes: douars.lignes.length } } : {}),
       ...(concepts ? { concepts: { fichier: fiche.version.annexes!.concepts!.fichier, empreinte: concepts.empreinte, conforme: concepts.ok, entrees: listeConcepts!.liste.length } } : {}),
       ...(tableauBord ? { tableauDeBord: { fichier: fiche.version.annexes!.tableau!.fichier, empreinte: tableauBord.empreinte, conforme: tableauBord.ok, blocs: definitionBord!.blocs.length } } : {}),
@@ -637,6 +643,7 @@ async function importer(chemin: string, preparateur: string | null) {
       console.log(`Agrégats de prix publiés : ${lignesPrix.length} ligne(s), ${lignesPrix.filter((l) => l.etatRattachement === "exact").length} rattachée(s), ${lignesPrix.filter((l) => l.etatRattachement !== "exact").length} non rattachée(s).`);
     }
   }
+  if (archives) controles.archives = archives;
   const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
   const client = await pool.connect();
   try {
@@ -649,13 +656,15 @@ async function importer(chemin: string, preparateur: string | null) {
     const publier = async (versionId: string) => {
       const publieurId = publierPar === null ? null : await role(publierPar, "responsable-publication");
       if (publieurId === undefined) throw new Error(`${publierPar} n'a pas le rôle GeoData « responsable-publication » : version ${versionId} laissée en préparation.`);
-      const [v] = (await client.query("SELECT droits, (controles->>'ok')::boolean AS ok, qualification, qualification_motif, qualification_decision FROM geodata_versions WHERE id = $1 AND etat = 'preparation'", [versionId])).rows;
+      const [v] = (await client.query("SELECT droits, controles, (controles->>'ok')::boolean AS ok, qualification, qualification_motif, qualification_decision FROM geodata_versions WHERE id = $1 AND etat = 'preparation' FOR UPDATE", [versionId])).rows;
       if (!v) throw new Error(`Version ${versionId} absente ou déjà hors préparation : rien n'est publié.`);
       const q = qualificationAdmise(lireQualification(v.qualification, v.qualification_motif, v.qualification_decision), PROVISOIRES);
       if (!q.ok) throw new Error(`Publication bloquée : ${q.motif} Version ${versionId} laissée en préparation.`);
       const droits = lireDroits(v.droits);
       const bloque = (["consultation", "tuiles"] as const).map((u) => verifierUsage(droits, u)).filter((d) => !d.ok);
       if (bloque.length || v.ok !== true) throw new Error(`Publication bloquée (droits enregistrés ou contrôles) : version ${versionId} laissée en préparation.`);
+      const motif = await motifArchivesPublication(client, v.controles);
+      if (motif) throw new Error(`Publication bloquée : ${motif} Version ${versionId} laissée en préparation.`);
       await client.query("UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now() WHERE id = $1 AND etat = 'preparation'", [versionId, publieurId]);
       await client.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'version.publiee', $2, 'succes', $3)", [publieurId, versionId, JSON.stringify(publieurId ? {} : { par: "livraison" })]);
     };

@@ -18,6 +18,7 @@ export function useRetenuesSource() {
   const [avis, setAvis] = useState<AvisRetenues>(null);
   const [ecriture, setEcriture] = useState(false);
   const [essai, setEssai] = useState(0);
+  const [essaiLu, setEssaiLu] = useState<number | null>(null);
   const courante = useRef(lecture);
   courante.current = lecture;
   const occupe = useRef(false);
@@ -26,7 +27,8 @@ export function useRetenuesSource() {
     let vivant = true;
     api.retenuesSource()
       .then((r) => { if (vivant) setLecture({ etat: "pret", revision: r.revision, retenues: r.retenues }); })
-      .catch(() => { if (vivant) setLecture({ etat: "erreur" }); });
+      .catch(() => { if (vivant) setLecture({ etat: "erreur" }); })
+      .finally(() => { if (vivant) setEssaiLu(essai); });
     return () => { vivant = false; };
   }, [essai]);
 
@@ -47,7 +49,7 @@ export function useRetenuesSource() {
   }, []);
 
   return {
-    lecture, avis, ecriture,
+    lecture, avis, ecriture, relectureEnCours: essai !== essaiLu,
     relire: () => setEssai((n) => n + 1),
     retenir: (ref: ReferenceRetenueSource) => ecrire((r) => ajouterReference(r, ref)),
     retirer: (cle: string) => ecrire((r) => retirerReference(r, cle)),

@@ -485,7 +485,8 @@ parcoursStepsRouter.get("/:stepNumber/site/site-projet", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
   if (stepOr404(req.params["stepNumber"] as string, res)?.number !== 1) return void (res.headersSent || res.status(404).json({ error: "not_found" }));
-  const [site] = await listerSites(req.user!.id, { genre: "projet", cible: project.id });
+  // Sans le droit de voir la position, plus aucune lecture par le projet ; la copie gardée par la personne lui reste.
+  const [site] = res.locals["positionMasquee"] ? [] : await listerSites(req.user!.id, { genre: "projet", cible: project.id });
   res.json({ site: site ?? null });
 });
 

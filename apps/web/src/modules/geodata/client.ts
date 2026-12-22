@@ -2,11 +2,16 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
+import type { ReponseVisibilite, CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
+import {
+  entreesCanoniquesDiagramme, lireDefinitionDiagramme, type FormatExportDiagramme,
+  type LectureAxonometrie, type LectureAxonometrieTransmise, type RefusGeometrieDiagramme,
+} from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -16,19 +21,36 @@ export class ErreurGeoData extends Error {
   }
 }
 
-async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
-  let r: Response;
+/** Seul appel réseau du module (test d'indépendance) : JSON par défaut, `Accept` remplaçable pour un fichier. */
+async function requete(chemin: string, init: RequestInit = {}): Promise<Response> {
   try {
-    r = await fetch(`${RACINE_API}${chemin}`, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
+    return await fetch(`${RACINE_API}${chemin}`, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
   } catch {
     throw new ErreurGeoData(0, "reseau", "Réseau indisponible : vos modifications locales sont conservées dans cette page.");
   }
-  if (r.status === 204) return undefined as T;
+}
+async function refus(r: Response): Promise<ErreurGeoData> {
   const corps = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!r.ok) throw new ErreurGeoData(r.status, typeof corps["error"] === "string" ? corps["error"] : "erreur", typeof corps["message"] === "string" ? corps["message"] : `Réponse ${r.status}`, corps);
-  return corps as T;
+  return new ErreurGeoData(r.status, typeof corps["error"] === "string" ? corps["error"] : "erreur", typeof corps["message"] === "string" ? corps["message"] : `Réponse ${r.status}`, corps);
+}
+
+export async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
+  const r = await requete(chemin, init);
+  if (r.status === 204) return undefined as T;
+  if (!r.ok) throw await refus(r);
+  return (await r.json().catch(() => ({}))) as T;
+}
+
+/** Fichier binaire servi sous `/geodata/api` (export de diagramme, GDE-L05) : refus rendus comme `appeler`. */
+export async function appelerFichier(chemin: string): Promise<Blob> {
+  const relatif = chemin.startsWith(RACINE_API + "/") ? chemin.slice(RACINE_API.length) : chemin;
+  const r = await requete(relatif, { headers: { Accept: "*/*" } });
+  if (!r.ok) throw await refus(r);
+  return r.blob();
 }
 const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appeler<T>(chemin, { method: methode, ...(corps === undefined ? {} : { body: JSON.stringify(corps) }) });
+/** Création : `cle` identifie la demande ; la même demande renvoyée rend l'objet déjà créé au lieu d'un second. */
+const creer = <T,>(chemin: string, corps: unknown, cle: string) => appeler<T>(chemin, { method: "POST", body: JSON.stringify(corps), headers: { "Idempotency-Key": cle } });
 
 /** Emplacement enregistré (« Emplacements Projets ») : format de l'Emplacement de la Planche, révision pour modifier. */
 export interface EmplacementRecu extends EmplacementGeoData { id: string; revision: number; creeLe: string; modifieLe: string }
@@ -36,6 +58,14 @@ export interface EmplacementRecu extends EmplacementGeoData { id: string; revisi
 export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; revision: number; creeLe: string; modifieLe: string }
 /** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
 export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
+
+/** Réponse de `GET /diagrammes/fond` (GDE-L04b) : un calque sans tracé dit pourquoi (raster, trop d'objets, refusé). */
+export interface FondDiagrammeRecu {
+  zone: { id: string; revision: number };
+  vue: [number, number, number, number];
+  calques: ({ coucheId: string; versionId: string; etat: "dessine"; objets: { code: string; geometrie: { type: string; coordinates?: unknown } }[] }
+    | { coucheId: string; versionId: string; etat: "raster" | "volume" | "refuse" })[];
+}
 
 export interface Fond { id: string; libelle: string; type: "neutre" | "raster"; tuiles: string[] | null; attribution: string; export: boolean; zoomMax: number | null }
 export interface EspaceRecu { espace: { id: string; type: string; creeLe: string }; roles: string[]; capacites: string[]; fonds: Fond[]; geocodage: { externe: boolean; message: string } }
@@ -148,13 +178,19 @@ export interface ResumeCarte { id: string; nom: string; revision: number; etat: 
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
-export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
+export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
 export interface AnalyseRecue {
   id: string; zoneId: string; zoneRevision: number; coucheId: string; versionId: string; methode: string; versionMethode: string; creeLe: string; aRecalculer: boolean; motifsRecalcul: string[];
   resultat: { aireZoneM2: number; unitesIntersectees: number; aireHorsCouvertureM2: number; methode: string; limites: string; couche: { id: string; titre: string }; version: { id: string; libelle: string; attribution: string };
     unites: { code: string; nom: string | null; aireIntersectionM2: number; aireUniteM2: number; partDeLaZone: number | null; partDeLUnite: number | null }[] };
 }
 export interface ImportRecu { id: string; requestId: string; etat: "valide" | "rejete" | "confirme" | "annule" | "expire"; nomFichier: string; taille: number; rapport: RapportImport; versionId: string | null; coucheId?: string | null; expireLe: string }
+export interface DemandeContour {
+  zoneId: string; revision: number; cadre: "rectangle"; coucheId: string; objetCode: string;
+}
+export type VerdictContour = ExportRecu & {
+  planSvg: { contenu: string; nomFichier: string; mediaType: string } | null;
+};
 export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
@@ -182,6 +218,7 @@ export interface ConceptsRecus { langue: "fr" | "ar"; source: string | null; con
 // ——— Terrain haute résolution (plan v1.0, lot TER-05) ———
 /** Métadonnées obligatoires de tout résultat du terrain (source, version, pas, référence verticale, qualité, étiquette). */
 export interface SourceTerrainRecue {
+  empreinte?: string | null;
   versionId: string; cle: string; titre: string; produit: ProduitTerrain; niveau: NiveauTerrain; etiquette: string | null;
   pas: { metres: number; declare: { valeur: number; unite: string } }; referenceVerticale: ReferenceVerticale; unite: "m";
   qualite: { etat: EtatQualite; rmsez: number | null; p95: number | null; n: number };
@@ -204,6 +241,7 @@ export type AltitudeRecue =
   | { disponible: true; lon: number; lat: number; altitude: number; echantillonnage: string; source: SourceTerrainRecue }
   | { disponible: false; lon: number; lat: number; altitude: null; motif: string; etat?: "hors-couverture" | "indisponible" | "chargement" };
 export interface ProfilRecu {
+  recu?: RecuProfilTerrain;
   points: { chainage: number; lon: number; lat: number; altitude: number | null; source: string | null; interpolee: boolean }[];
   transitions: { chainage: number; de: string | null; vers: string | null }[];
   lacunes: { debut: number; fin: number }[];
@@ -417,7 +455,8 @@ export const api = {
   /** Unités du pays courant contenant un point, de la plus élémentaire à la plus globale (clics sur carte vierge, D-GD-34). */
   unitesAuPoint: (pays: string, lon: number, lat: number) => appeler<{ unites: UniteAuPoint[] }>(`/territoires/${encodeURIComponent(pays)}/point?lon=${encodeURIComponent(lon.toFixed(6))}&lat=${encodeURIComponent(lat.toFixed(6))}`),
   uniteTerritorialeDeVersion: (versionId: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/version/${encodeURIComponent(versionId)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
-  espace: () => appeler<EspaceRecu>("/espace"),
+  // Usage déclaré : les fonds dont l'adresse porte un jeton navigateur ne sont rendus qu'avec lui (revue de A, P1).
+  espace: () => appeler<EspaceRecu>("/espace?usage=fond"),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
   catalogue: async (q = "", version?: string) => {
@@ -434,6 +473,9 @@ export const api = {
       const page: { couches: CoucheRecue[]; suivant?: number | null } =
         await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
       for (const couche of page.couches) {
+        // GEO-OSM : les couches OpenStreetMap lues à l'emprise ont leur rubrique (Contexte OpenStreetMap) ; elles ne sont
+        // pas des versions importées (ni empreinte ni nombre d'objets) et ne passent pas par la liste du catalogue.
+        if ((couche as { osmEmprise?: unknown }).osmEmprise) continue;
         const deja = version ? couches.get(couche.id) ?? [] : [];
         if (!deja.some((d) => d.version?.id === couche.version?.id && JSON.stringify(d) === JSON.stringify(couche))) couches.set(couche.id, [...deja, couche]);
       }
@@ -456,7 +498,7 @@ export const api = {
   /** Proximité des équipements (D-GD-49) : objets des couches demandées à moins de `rayon` m de l'objet. */
   proximite: (coucheId: string, code: string, rayon: number, couches: readonly string[]) =>
     appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}/proximite?rayon=${rayon}&couches=${couches.map(encodeURIComponent).join(",")}`),
-  fiche: (coucheId: string, code: string) => appeler<FicheRecue>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}`),
+  fiche: (coucheId: string, code: string) => appeler<FicheRecue>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}`, { cache: "no-store" }),
   /** Proximité d'un point libre (P12, analyse de site) : la coordonnée n'est jamais journalisée par le serveur. */
   proximitePoint: (lon: number, lat: number, rayon: number, couches: readonly string[]) =>
     appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/proximite?${new URLSearchParams({ lon: lon.toFixed(6), lat: lat.toFixed(6), rayon: String(rayon), couches: couches.join(",") })}`),
@@ -478,15 +520,15 @@ export const api = {
   creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1) =>
     envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(palette ? { colorgram: { palette } } : {}) }),
   reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
-  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition } = {}) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, "POST", corps),
+  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition }, cle: string) => creer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, corps, cle),
   archiverCarte: (id: string, restaurer = false) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/${restaurer ? "restaurer" : "archiver"}`, "POST", {}),
   collections: () => appeler<{ collections: CollectionRecue[] }>("/collections"),
   collection: (id: string) => appeler<CollectionDetail>(`/collections/${encodeURIComponent(id)}`),
-  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>("/collections", "POST", corps),
+  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }, cle: string) => creer<CollectionDetail>("/collections", corps, cle),
   enregistrerCollection: (id: string, corps: { revisionAttendue: number; nom?: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>(`/collections/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerCollection: (id: string) => envoyer<void>(`/collections/${encodeURIComponent(id)}`, "DELETE"),
   emplacements: () => appeler<{ emplacements: EmplacementRecu[] }>("/emplacements"),
-  creerEmplacement: (e: EmplacementGeoData) => envoyer<EmplacementRecu>("/emplacements", "POST", e),
+  creerEmplacement: (e: EmplacementGeoData, cle: string) => creer<EmplacementRecu>("/emplacements", e, cle),
   modifierEmplacement: (id: string, revisionAttendue: number, e: EmplacementGeoData) => envoyer<EmplacementRecu>(`/emplacements/${encodeURIComponent(id)}`, "PUT", { ...e, revisionAttendue }),
   supprimerEmplacement: (id: string) => envoyer<void>(`/emplacements/${encodeURIComponent(id)}`, "DELETE"),
   // Sites privés (SU-3) : la géométrie retenue dans le navigateur seulement (le fichier KML / KMZ ne quitte jamais l'appareil).
@@ -497,7 +539,14 @@ export const api = {
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
-  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
+  /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
+  /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */
+  fondDiagramme: (zoneId: string, revision: number, couches: readonly { coucheId: string; versionId: string; filtre: FiltreCouche | null }[]) => {
+    const filtres = couches.flatMap(c => c.filtre ? [{ coucheId: c.coucheId, ...c.filtre }] : []);
+    return appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`
+      + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
+  },
+  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }, cle: string) => creer<ZoneRecue>("/zones", corps, cle),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
   analyser: (zoneId: string, coucheId: string) => envoyer<AnalyseRecue>("/analyses", "POST", { zoneId, coucheId }),
@@ -505,6 +554,8 @@ export const api = {
   deposer: (requestId: string, nomFichier: string, contenu: string) => envoyer<ImportRecu>("/imports", "POST", { requestId, nomFichier, contenu }),
   confirmerImport: (id: string, titre: string) => envoyer<ImportRecu>(`/imports/${encodeURIComponent(id)}/confirmer`, "POST", { titre }),
   annulerImport: (id: string) => envoyer<ImportRecu>(`/imports/${encodeURIComponent(id)}/annuler`, "POST", {}),
+  exporterContour: (carteId: string, revisionAttendue: number, planSvg: DemandeContour) =>
+    envoyer<VerdictContour>("/exports", "POST", { carteId, revisionAttendue, analyseIds: [], planSvg }),
   exporter: (carteId: string, revisionAttendue: number, analyseIds: string[]) => envoyer<ExportRecu>("/exports", "POST", { carteId, revisionAttendue, analyseIds }),
   // Prix immobiliers (lot P7) : registre des sources, état des deux couches, agrégats publiés, instantané, comparaison.
   prixSources: () => appeler<{ sources: SourcePrixRecue[]; dossier: string | null }>("/prix/sources"),
@@ -517,7 +568,17 @@ export const api = {
   terrainJeux: (produit: ProduitTerrain, emprise: readonly [number, number, number, number] | null) =>
     appeler<{ jeux: JeuTerrainRecu[] }>(`/terrain/jeux?${new URLSearchParams({ produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) })}`),
   terrainPoint: (lon: number, lat: number, produit: ProduitTerrain) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`),
-  terrainProfil: (ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain) => envoyer<ProfilRecu>("/terrain/profil", "POST", { ligne, pas, produit }),
+  terrainVisibilite: (reference: { lon: number; lat: number; versionId: string }, signal: AbortSignal) =>
+    appeler<ReponseVisibilite>("/terrain/visibilite", { method: "POST", signal, body: JSON.stringify(reference) }),
+  terrainProfil: async (ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, jeu: JeuTerrainRecu | null, signal: AbortSignal) => {
+    // La consultation exploratoire distante ou multi-source reste distincte du reçu local.
+    const version = jeu && (jeu.empreinte || jeu.acces === "local") ? versionDuProfil(jeu) : null;
+    const lecture = await appeler<ProfilRecu>("/terrain/profil", { method: "POST", signal, cache: "no-store",
+      body: JSON.stringify({ ligne, pas, produit, ...version }) });
+    if (version) verifierRecuProfil(lecture, version, produit);
+    return lecture;
+  },
+  documentK1: (parametres: unknown) => envoyer<{ contrat: unknown }>("/terrain/k1", "POST", parametres),
   /** Plage d'altitude de la vue (légende adaptée à la vue, couleur seulement, lue sur un aperçu). */
   terrainPlage: (versionId: string, e: readonly [number, number, number, number]) =>
     appeler<{ plage: [number, number] | null; portee: "vue" }>(`/terrain/plage?${new URLSearchParams({ versionId, ouest: e[0].toFixed(6), sud: e[1].toFixed(6), est: e[2].toFixed(6), nord: e[3].toFixed(6) })}`),
@@ -577,6 +638,28 @@ export interface FavoriColorgramRecu { genre: GenreFavoriColorgram; paletteId: s
 export interface StyleCarteColorgram { schemaVersion: 1; palette: PaletteV1; style: StyleApplique }
 export type CarteAvecStyleColorgram = CarteRecue & { colorgram: StyleCarteColorgram | null };
 
+/** GEO-OSM : état d'une maille lue à l'emprise (lue, en cache, non évaluée et son motif). */
+export interface MailleOsmRecue {
+  maille: string; etat: "lue" | "non-evaluee"; motif: string | null; cache: boolean; baseOsm: string | null; lueLe: string | null;
+  nbObjets: number; ecartes: number; perimee: boolean;
+}
+/** GEO-OSM : lecture d'un bloc de 3 × 3 mailles d'une couche OpenStreetMap à l'emprise. */
+export interface LectureOsmRecue {
+  couche: "voirie" | "bati"; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
+  sitePriveActif: boolean; fournisseurConfigure: boolean; budget: { faites: number; parJour: number | null };
+  /** Réglage du fournisseur : un refus (hôte hors fiche, adresse IP…) est rendu avec son motif, jamais pris pour une absence. */
+  fournisseur?: { etat: "absent" | "refuse" | "configure"; motif: string | null };
+  /** Fiche de connecteur lue pour l'appel (règle du 22.12.2026) : sans fiche valide, aucune lecture et aucune attribution. */
+  fiche: { etat: "valide" | "usage-non-couvert" | "absente" | "invalide"; cle: string | null; empreinte: string | null; mention: string | null; motif: string | null };
+  attribution: string | null; liens: { copyright: string; correction: string } | null;
+  objets: { type: "FeatureCollection"; features: { type: "Feature"; id: string; geometry: unknown; properties: Record<string, string | number> }[] };
+}
+export const apiOsm = {
+  /** Lit le bloc de la vue : `bloc` = geste explicite « Lire par emprise anonymisée » (site privé actif). */
+  mailles: (couche: "voirie" | "bati", vue: readonly [number, number, number, number], mode: "vue" | "bloc", signal?: AbortSignal) =>
+    appeler<LectureOsmRecue>(`/osm/${couche}/mailles?${new URLSearchParams({ bbox: vue.map((v) => v.toFixed(7)).join(","), mode })}`, signal ? { signal } : {}),
+};
+
 export const apiColorgram = {
   catalogue: () => appeler<CatalogueColorgramRecu>("/colorgram/catalogue"),
   brouillons: () => appeler<{ brouillons: ResumeBrouillonColorgram[]; limite: number }>("/colorgram/brouillons"),
@@ -634,4 +717,107 @@ export const apiChamps = {
     appeler<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon?${new URLSearchParams({ revision, x: String(x), y: String(y), instant })}`),
   recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
   recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
+};
+
+/** GDE-L05 : verdict d'export d'une révision enregistrée de diagramme (SVG, PDF, DXF). */
+export interface RefusExportDiagramme { coucheId: string | null; titre: string; motif: string }
+export interface ExportDiagrammeRecu {
+  id: string; etat: "autorise" | "refuse"; format: FormatExportDiagramme; calque: string | null; diagrammeId: string; revision: number;
+  refus: RefusExportDiagramme[]; attributions: string[];
+  sources: { coucheId: string; titre: string; licence: string; attribution: string }[];
+  fichier: string | null; nomFichier: string | null; expireLe: string;
+}
+export type ExportDiagrammeGlbRecu = Omit<ExportDiagrammeRecu, "format" | "calque"> & {
+  format: "glb"; calque: null; espacementM: number;
+};
+export const apiExportsDiagramme = {
+  /** 409 `indisponible` (révision périmée), 400 (calque non visible) : `ErreurGeoData`. */
+  demander: (id: string, revision: number, format: FormatExportDiagramme, calque: string | null) =>
+    envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", calque === null ? { format } : { format, calque }),
+  demanderGlb: (id: string, revision: number, espacementM: number) =>
+    envoyer<ExportDiagrammeGlbRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", { format: "glb", espacementM }),
+  /** Remise : le serveur relit la révision et régénère le fichier ; 409 `relancer`, 410 `export_expire`. */
+  fichier: (chemin: string) => appelerFichier(chemin),
+};
+
+/** Lecture de la géométrie d'une seule révision, après ouverture de son aperçu. */
+export type LectureAxonometrieRecue =
+  | { etat: "disponible"; lecture: LectureAxonometrie }
+  | { etat: "indisponible"; refus: readonly RefusGeometrieDiagramme[] };
+
+export async function lireAxonometrieDiagramme(id: string, revision: number, signal: AbortSignal): Promise<LectureAxonometrieRecue> {
+  const lecture = await appeler<LectureAxonometrieTransmise>(`/diagrammes/${encodeURIComponent(id)}/${revision}/axonometrie`, { signal });
+  if (lecture?.etat === "indisponible") return { etat: "indisponible", refus: Array.isArray(lecture.refus) ? lecture.refus : [] };
+  if (lecture?.etat !== "disponible") return { etat: "indisponible", refus: [] };
+  const { contexte, geometries, empreinteEntrees } = lecture;
+  const definition = lireDefinitionDiagramme(lecture.definition);
+  if (!definition || definition.id !== id || definition.revision !== revision || !contexte?.demande?.zone ||
+      !Array.isArray(contexte.couches) || contexte.couches.some(c => !c?.source) || !Array.isArray(geometries?.couches) ||
+      typeof empreinteEntrees !== "string" || !/^[0-9a-f]{64}$/.test(empreinteEntrees)) return { etat: "indisponible", refus: [] };
+  const entree = entreesCanoniquesDiagramme(definition);
+  return { etat: "disponible", lecture: {
+    definition, geometries, contexte: { ...contexte, empreinteEntrees: valeur => valeur === entree ? empreinteEntrees : "" },
+  } };
+}
+export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
+  selection?: import("@parcours/geodata-model").SelectionCatalogue) {
+  return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
+}
+
+/** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */
+export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte, "centre"> & {
+  id: string; revision: number; sitePrive: boolean; modifieLe: string; centre: import("@parcours/geodata-model").CentreContexte | null;
+  /** « site-supprime » : le site dont venait le centre a été supprimé ; le jeu doit être recentré. */
+  motifCentre: string | null;
+  /** T12-7 : nom gardé à l'enregistrement, pour les seules couches vraiment retirées du catalogue (champ de lecture). */
+  couchesRetirees?: { coucheId: string; titreEnregistre: string }[];
+};
+export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
+/** Attribution et liens de la fiche de source OSM rendus avec un nombre tiré d'OSM (null sans fiche valide). */
+export interface AttributionFicheRecue { readonly attribution: string; readonly liens: { copyright: string; correction: string } }
+
+export interface EtatJeuContexteRecu {
+  id: string; revision: number; emprise: [number, number, number, number] | null;
+  couches: { coucheId: string; versionId: string; etat: import("@parcours/geodata-model").EtatCoucheJeu }[];
+  resume: { pretes: number; depassement: number; nonEvaluees: number };
+}
+/** T12 : saisie d'un jeu envoyée à l'API (validée par le modèle, puis par le serveur). */
+export type CorpsJeuContexte = import("@parcours/geodata-model").JeuContexte;
+export const apiContexte = {
+  /**
+   * Entrées brutes du catalogue, couches OpenStreetMap lues à l'emprise comprises : le modèle (`coucheCandidate`) décide
+   * seul lesquelles peuvent entrer dans un jeu.
+   */
+  entrees: async (): Promise<unknown[]> => {
+    const entrees: unknown[] = [];
+    let suivant: number | null = 0;
+    do {
+      const page: { couches: unknown[]; suivant?: number | null } = await appeler(`/catalogue${suivant ? `?debut=${suivant}` : ""}`);
+      entrees.push(...page.couches);
+      suivant = page.suivant ?? null;
+    } while (suivant !== null);
+    return entrees;
+  },
+  /** Compte des objets d'une couche dans l'emprise, arrêté à la limite plus un ; jamais d'objet rendu. */
+  compte: (coucheId: string, versionId: string, emprise: readonly [number, number, number, number],
+    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(",") });
+    // Une valeur par paramètre `valeurs` répété : une valeur réelle peut contenir une virgule.
+    if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
+    return appeler<import("@parcours/geodata-model").CompteObjets & { attributionOsm?: AttributionFicheRecue | null }>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
+  },
+  /** `utilisations` (nombre de jeux par gabarit, absent = aucun) n'est rendu qu'à l'administrateur GeoData. */
+  gabarits: () => appeler<{ gabarits: import("@parcours/geodata-model").GabaritContexte[]; administrateur: boolean; utilisations?: Record<string, number> }>("/contexte/gabarits"),
+  creerGabarit: (corps: import("@parcours/geodata-model").GabaritContexteSaisi) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>("/contexte/gabarits", "POST", corps),
+  /** Saisie complète, révision attendue (409 sinon) ; `etat` archive ou réactive. */
+  enregistrerGabarit: (id: string, corps: import("@parcours/geodata-model").GabaritContexteSaisi & { revisionAttendue: number; etat?: "actif" | "archive" }) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>(`/contexte/gabarits/${encodeURIComponent(id)}`, "PUT", corps),
+  jeux: () => appeler<{ jeux: ResumeJeuContexteRecu[] }>("/contexte/jeux"),
+  jeu: (id: string) => appeler<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`),
+  etatJeu: (id: string) => appeler<EtatJeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}/etat`),
+  creerJeu: (corps: CorpsJeuContexte) => envoyer<JeuContexteRecu>("/contexte/jeux", "POST", corps),
+  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number }) =>
+    envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
+  supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
 };

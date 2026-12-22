@@ -127,6 +127,12 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       14: "953b82979b011d0430a39a97438339d5a2c8c7ad7f3084b28276039addb7fd6a",
       // Révision 15 (19.12.2026) : reprise d’un brouillon Studio 05 par lireImportEtude (brouillon ou référence de site).
       15: "ecc7f83dd38911fd795b483ed1655c9ff639ee54dcaff9fe33c35c3b2b058499",
+      // LOD-S1 : implantations des poteaux P.118 conservées dans la révision, hors SVG, DXF et IFC.
+      16: "0e81600af39ff2e62efb6d2b5a9f53821f7bf8c948deb194091c76393d63c526",
+      // LOD-S2 : dalles percées (profil à vides) et épaisseur de représentation sans volume dans Fadi_StudioSlab.
+      17: "97a147474a8f3d88a665dacf5e3514df6cd063037d1a0cc3e5ac56a98f68083f",
+      // Révision 18 (22.12.2026) : publication Studio 05 exportée en HTML autonome depuis Livrer (ASP-L14), export seul.
+      18: "947fdaed1e8d31134760f8496a908d94e2c000ee99766f4fcfa16564e26b9ff4",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};
@@ -344,6 +350,10 @@ const complet = (): StudioDocument => ({
   ],
   // Source importée (EX-014) : provenance déclarée (empreinte SYNTHÉTIQUE).
   sources: [{ id: "src1", type: "source", format: "dxf", versionFormat: "AC1009", nomFichier: "plan.dxf", empreinteSha256: "0".repeat(64), recuLe: "2026-10-25T10:00:00.000Z", auteur: null, uniteLue: "mm", uniteRetenue: "mm", facteur: 0.001, repereSource: null, transformation: "identite", restrictions: null, objets: 3 }],
+  poteauxSource: [{
+    id: "col-source", niveauId: "niveau-natif", position: { x: 0, y: 0 },
+    provenance: { exampleId: "p118-exemple-complet", width: null, depth: null, height: 3.2 },
+  }],
   // Lot W3-A (X.1-01) : un bloc défini par l'utilisateur, une insertion, une contrainte (ligne l1 horizontale).
   blocs: [{ id: "bl1", type: "bloc", nom: "Repère", base: { x: 0, y: 0 }, elements: [{ id: "e1", type: "line", start: { x: 0, y: 0 }, end: { x: 1, y: 0 } }] }],
   insertions: [{ id: "in1", type: "insertion", bloc: "bl1", position: { x: 90, y: 0 }, rotation: 0, echelle: 1 }],

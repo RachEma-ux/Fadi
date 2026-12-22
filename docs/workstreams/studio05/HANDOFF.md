@@ -1,27 +1,49 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-08 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## Point de reprise
 
-Reprendre la revue des lots ASP-L00 et ASP-L01 dans #788 sur la base 8903e129.
+Reprendre [ASP-L06 / J2](ASP-L06/HANDOFF.md) depuis la tête intégrée `84af4652` et les preuves du fragment de repli de légende. Les visas et preuves de transfert passent par #692.
 
 ## Dernier état vérifié
 
-La navigation et le cadrage sont exécutés par Chromium. Le scénario de catalogue utilise des réponses HTTP simulées.
+La recette Studio 05 a passé en Chromium avec le contour exact et les garde-fous de représentation. Le scénario utilise des services HTTP de recette.
 
 ## Prochaine action
 
-Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
+Pour la suite de la légende, qualifier le résultat L05 persisté, le fournisseur autorisé et le point d’entrée vers G06. Reprendre les contrats K2/K3/K4 selon l’ordre visé dans #692. [Visa du découpage](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879158082)
+
+Importer en préproduction des couches au profil ASP-L08 pour la recette authentifiée. Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
 
 ## Tests et preuves
 
-Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs.
+Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (panneau et routeur montés) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs. ASP-L08 : ASP-L08/STATUS.md et apps/web/e2e/studio05-mobilite.mjs. ASP-L11 : ASP-L11/STATUS.md et apps/web/e2e/studio05-scenarios.mjs.
 
 ## Risques et blocages
 
-La CI de main est rouge et la parité visuelle complète reste à vérifier.
+La parité visuelle complète reste à vérifier. Le correctif du témoin Terrain L04a est livré en fragment séparé pour l’intégration L05. [Correctif](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878262620)
 
 ## Arrêt sûr
 
 Les branches de lots et les références d’origine sont conservées pour relecture.
+
+## Reprise GDE-L12 b à d (22.12.2026)
+
+Les fiches [L12b](GDE-L12/GDE-L12b.md), [L12c](GDE-L12/GDE-L12c.md) et [L12d](GDE-L12/GDE-L12d.md) partent avec le groupe A. Fusion après CI verte et relectures favorables ; la suite Studio 05 (groupe B) se reporte ensuite sur ce groupe.
+
+## Reprise ASP-L14 (21.12.2026)
+
+Routes : `apps/api/src/routes/analyse-sites-publications.ts` (rattachement, publications, transmissions, décisions de
+l'administrateur sous `/studio05/api/decisions`). Modèle : `packages/domain-model/src/studio05-publication.ts`.
+Autorité Portfolio : `apps/api/src/lib/autorite-portfolio-studio05.ts`, non montée. Relecture du récit :
+`apps/api/src/lib/studio05-recit-relecture.ts` (complète hors transaction, confirmée sous verrou ; les cartes
+« résultat » par `lignesResultats05` et `relireResultat05` de `routes/analyse-sites-resultats.ts`, mode fort, L14b3). Onglet Livrer :
+`apps/web/src/modules/studio/analyse-sites/LivrerEtude.tsx` et `livrer-client.ts`. Prochaine action : à l'intégration
+avec la pile Studio 06, monter `composerAutoritesPortfolio` (05 + 06) dans `routes/portfolio.ts` ; la ligne est donnée
+dans `transmission-studio-parcours.ts`. Les identifiants K5 de Studio 05 sont préfixés `s05-`.
+Après le correctif L07+L08 du 22.12.2026 : appliquer le même motif plié (`SectionPliee`) aux cartes des lots suivants d’Analyser.
+
+## Reprise ASP-L12 (22.12.2026)
+
+Comparer lit la comparaison scellée avec la révision : voir [ASP-L12/HANDOFF.md](ASP-L12/HANDOFF.md).

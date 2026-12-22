@@ -52,9 +52,12 @@ try {
   if (amorcage) for (const role of ["gestionnaire-donnees", "responsable-publication"]) npmApi("geodata:role", ["--email", gestionnaire, "--role", role]);
   const sortie = amorcage && npmApi("geodata:import-reference", ["--fiche", join(RACINE, "apps/api/test-corpus/geodata/synthetique-unites.fiche.json"),
     "--fichier", join(RACINE, "apps/api/test-corpus/geodata/synthetique-unites.geojson"), "--preparateur", gestionnaire, "--publier-par", gestionnaire]);
-  if (amorcage) assert.match(sortie, /Version (\S+ )?publiée|Version déjà présente/, "Jeu synthétique publié");
+  if (amorcage) assert.match(sortie, /Version (\S+ )?publiée|Version déjà présente .* \(publiee\)/, "Jeu synthétique publié");
 
-  await page.goto(`${BASE}/geodata/source`);
+  // Distinguer la lecture au montage de celle demandée par l’onglet, même si leurs réponses se croisent.
+  const urlCatalogue = new URL("/geodata/api/catalogue", BASE).href;
+  const catalogue = (r) => r.method() === "GET" && r.url() === urlCatalogue;
+  await Promise.all([page.waitForRequest(catalogue), page.goto(`${BASE}/geodata/source`)]);
   const panneau = page.locator("[data-gd-source-panel]");
   await panneau.waitFor();
   const retenues = panneau.locator("[data-gd-source-retenues]");
@@ -63,13 +66,20 @@ try {
   assert.equal(await panneau.locator("[data-gd-presentation-mode]:disabled").count(), 6, "Sans retenue, aucun mode n'est actif");
 
   // Retenir une couche publiée depuis « Couches publiées ».
-  await panneau.locator("[data-gd-source-mode='publie']").click();
+  // Au clic, le panneau affiche brièvement les anciennes couches puis les retire pendant le rechargement.
+  const [relecture] = await Promise.all([
+    page.waitForRequest(catalogue),
+    panneau.locator("[data-gd-source-mode='publie']").click(),
+  ]);
+  const reponse = await relecture.response();
+  assert.ok(reponse?.ok(), "Le rechargement du catalogue doit réussir");
   // Cas amorcé : viser le témoin publié ci-dessus, pas la première couche venue (revue Codex C #832).
   const toutes = panneau.locator("[data-gd-couche-publiee]");
   const couche = (amorcage ? toutes.filter({ has: page.locator("summary", { hasText: "Unités synthétiques (test)" }) }) : toutes).first();
-  await couche.or(panneau.getByText("Aucune couche publiée accessible.", { exact: true })).first().waitFor();
-  if (!(await couche.count())) {
+  const { couches, suivant } = await reponse.json();
+  if (couches.length === 0 && suivant === null) {
     assert.ok(!amorcage, "Le jeu synthétique publié doit apparaître dans « Couches publiées »");
+    await panneau.getByText("Aucune couche publiée accessible.", { exact: true }).waitFor();
     assert.deepEqual(erreurs, []);
     console.log("· Aucune couche publiée sur ce serveur : état vide vérifié, retenue non vérifiée ici");
     await navigateur.close();
@@ -94,8 +104,25 @@ try {
   await mode("tableau").click();
   assert.equal(await mode("tableau").getAttribute("aria-pressed"), "true");
   await panneau.locator(".gd-source-presentation table").first().waitFor();
-  for (const m of ["diagramme", "serie", "profil", "3d"]) assert.equal(await mode(m).isDisabled(), true, `${m} reste indisponible avec son motif`);
+  for (const m of ["serie", "profil", "3d"]) assert.equal(await mode(m).isDisabled(), true, `${m} reste indisponible avec son motif`);
   await page.screenshot({ path: join(OUT, "source-retenues-tableau.png") });
+
+  // SRC-4c : le jeu synthétique publie un effectif, sans dénominateur, avec zéro et absence.
+  if (amorcage || titre.includes("Unités synthétiques (test)")) {
+    await mode("diagramme").click();
+    assert.equal(await mode("diagramme").getAttribute("aria-pressed"), "true", "Diagramme consultable sur le jeu chiffré retenu");
+    const diagramme = panneau.locator("[data-gd-source-diagramme]");
+    await diagramme.getByRole("heading", { name: "Effectif synthétique" }).waitFor();
+    const meta = await diagramme.locator("dl").innerText();
+    assert.match(meta, /Unité\s+unités/, "Unité exacte lue de l’indicateur");
+    assert.doesNotMatch(meta, /Dénominateur/, "L’effectif n’a pas de dénominateur déclaré");
+    const graphique = diagramme.locator('[data-gd-graphique="barres-horizontales"]');
+    assert.ok((await graphique.locator("title").allTextContents()).some((t) => /:\s*0(?:[,.]0+)?$/.test(t)), "Le zéro publié est représenté");
+    // L12a-R : l'absence porte le libellé motivé « Non évaluée » (plus « n. d. »), jamais zéro.
+    const absences = await graphique.locator(".gd-txt-nd").allTextContents();
+    assert.ok(absences.includes("Non évaluée") && !absences.includes("n. d."), "L’absence reste distincte du zéro, libellée « Non évaluée »");
+    await page.screenshot({ path: join(OUT, "source-retenues-diagramme.png") });
+  }
   // Cas amorcé : la version retenue est publiée et rendable, la Carte doit être exercée (pas de réussite annoncée sans elle).
   const amorce = process.env.GEODATA_AMORCAGE === "1";
   // Attendre le moteur prêt (bouton Carte activé) avant de sonder : MapLibre démarre après le Tableau.

@@ -60,6 +60,7 @@ export const MESSAGES_TERRAIN = {
   sourcePosition: "Source de la position",
   sources: "Sources",
   surfaceEllipsoidale: "Surface ellipsoïdale (m²)",
+  surfaceEllipsoidaleEstimee: "Surface ellipsoïdale estimée (m²)",
   surfacePlane: "Surface plane mesurée (m²)",
   surfaceReference: "Surface de référence (m²)",
   transectInvalide: "Transect ou pas invalide.",
@@ -70,6 +71,7 @@ export const MESSAGES_TERRAIN = {
   volumes: "Volumes",
   zone: "Zone",
   zoneEtude: "Zone d’étude",
+  zoneEtudeEstimee: "Zone d’étude estimée (contour indicatif du site, non cadastral)",
   zoneNonQualifiee: "Géométrie ou repère non qualifié.",
   zonesIndisponibles: "Zones indisponibles.",
 } as const;

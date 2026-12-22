@@ -13,6 +13,7 @@ import { CLASSES_IFC_CHOISIES, SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, classerO
 import { mursDuModele, poserMurs } from "./murs.js";
 import { typeDepuisMur } from "./types-murs.js";
 import { lireModelePlanche } from "./delta.js";
+import { empreinteFaces } from "./preuve-ouvrage.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserToiture } from "./toitures.js";
 import { v3 } from "./vecteur.js";
@@ -126,6 +127,11 @@ describe("F16 lot 0 : classe IFC de chaque objet", () => {
       choisies: {},
       proprietes: { jeux: 0, objets: 0, proprietes: 0, nonEvaluees: 0 },
       classifications: { tables: 0, objets: 0 },
+      escaliersSansVolees: 0,
+      escaliersDecomposables: 0,
+      voleesDeclarees: 0,
+      escaliersDecomposes: 0,
+      voleesDecomposees: 0,
     });
     expect(controlerAvantEmissionIfc(m, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "generiques")).toEqual({ cle: "generiques", niveau: "attention", nombre: 1, noms: "Armoire" });
   });
@@ -179,7 +185,7 @@ describe("F16 lot 1 : classe choisie, type et types de murs", () => {
     expect(classerObjetIfc(m, armoire, "IfcColumn", "x".repeat(65))).toEqual({ ok: false, erreur: "type" });
     const r = ok(classerObjetIfc(m, armoire, "IfcColumn", " Poteau 30×30 "));
     const def = r.modele.definitions[r.modele.racine.occurrences[armoire]!.definition]!;
-    expect(def.classeIfc).toEqual({ classe: "IfcColumn", type: "Poteau 30×30" });
+    expect(def.classeIfc).toEqual({ classe: "IfcColumn", type: "Poteau 30×30", faces: empreinteFaces(def.contenu) });
     expect(classeurIfc(r.modele)(armoire)).toEqual({ classe: "IfcColumn", origine: "choisie", ramenee: false, type: "Poteau 30×30" });
     // Relu tel quel d'un document (brouillon, delta).
     expect(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))?.definitions[def.id]?.classeIfc).toEqual(def.classeIfc);

@@ -15,6 +15,7 @@
  *
  * Pur : ni React, ni DOM, ni base.
  */
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 import { REGISTRE_SANDBOX, entreeSandbox, type EntreeSandbox, type NatureEntree } from "./registre-sandbox.js";
 
 export interface ExtensionSandbox {
@@ -55,7 +56,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     entrees: [
       "outil:profile", "outil:profiles-aretes", "outil:onglet", "outil:coupe-profil", "outil:allonger-piece", "outil:aligner-face",
       // F08, lot 0 : le panneau, pièce de débit.
-      "outil:panneau", "commande:declarer-panneau",
+      "outil:panneau", "commande:declarer-panneau", "outil:caisson", "outil:boite-en-caisson", "outil:facades-tiroirs", "outil:lineaire-niche", "outil:quincaillerie-percages", "outil:charpente-bois", "commande:plan-atelier-bois", "commande:liste-commande-bois",
       "commande:liste-debit", "commande:renumeroter", "commande:etiquettes", "commande:effacer-etiquettes", "commande:exporter-debit", "commande:optimiser-decoupe", "commande:exporter-plans-decoupe", "panneau:plan-decoupe",
       "panneau:debit",
     ],
@@ -82,12 +83,12 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
   {
     // D'après les Dynamic Components de SketchUp : paramètres, options et règles par formules, sans code.
     id: "dynamiques",
-    version: "1.0.0",
+    version: "1.1.0",
     libelle: "Composants dynamiques",
     description: "Composants paramétrés : options à choisir, tailles, positions et répétitions calculées par formules.",
     pictogramme: "commande:composant-dynamique",
     activeParDefaut: false,
-    entrees: ["outil:interagir", "commande:composant-dynamique", "commande:redessiner-composant", "panneau:dynamique"],
+    entrees: ["outil:interagir", "commande:composant-dynamique", "commande:redessiner-composant", "commande:disperser-faces", "commande:varier-hasard", "commande:varier-loi", "commande:ajuster-face-dynamique", "panneau:dynamique"],
   },
   {
     // D'après Add Location et Solar North de SketchUp, fusionnés (décision du 25 novembre 2026).
@@ -107,7 +108,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     description: "Vos propres scripts JavaScript : ils dessinent sur une copie isolée, sans accès au réseau, et s'annulent en une fois.",
     pictogramme: "commande:scripts",
     activeParDefaut: false,
-    entrees: ["commande:scripts", "commande:executer-script", "panneau:scripts"],
+    entrees: ["commande:scripts", "commande:executer-script", ...NUMEROS_MACRO.map(n=>`commande:macro-${n}` as const), "panneau:scripts"],
   },
   {
     // Famille F22 (29 novembre 2026, point 29) : mise à plat et export pour la découpe ; dépliage et impression 3D ensuite.
@@ -118,6 +119,15 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     pictogramme: "commande:mettre-a-plat",
     activeParDefaut: false,
     entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit", "commande:deplier", "commande:reunir-patron", "commande:separer-patron", "commande:editer-languette"],
+  },
+  {
+    id: "visite-virtuelle",
+    version: "1.0.0",
+    libelle: "Visite virtuelle",
+    description: "Visiter les locaux et passages renseignés de la Planche.",
+    pictogramme: "commande:visite-virtuelle",
+    activeParDefaut: false,
+    entrees: ["commande:visite-virtuelle"],
   },
 ]);
 

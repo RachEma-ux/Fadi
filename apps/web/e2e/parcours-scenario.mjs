@@ -68,7 +68,7 @@
  *      main rendue), passage éditeur (saisie enregistrée), départ du projet ;
  *   6o. Harmonie, page transversale : état des choix du projet choisi (lu
  *      des étapes servies), 21 lignes, renvoi vers l'étape, synthèse ;
- *   6p. Paramètres : compte, clé MapTiler (absente après la purge du 401, BD-1.7 ; session / locale / oubliée),
+ *   6p. Paramètres : compte, clé MapTiler (clé de session effacée au 401, clé conservée retirée avant 6p ; session / locale / oubliée),
  *      données conservées par le navigateur (compteurs conformes à
  *      IndexedDB, caches vidés sans toucher aux écritures en attente),
  *      version du build ;
@@ -91,7 +91,9 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ouvrirVoletProjets } from "./lib-projets.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:4173";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "../../../docs/migration/captures/webapp");
@@ -393,7 +395,13 @@ check("étape 12 retenue → étape 19 repasse « À reprendre » et n'est plus 
 
 // 6. Exemple P.118 importé
 await page.goto(`${BASE}/projets`);
-await page.waitForSelector('.example-card button:has-text("Importer")');
+await page.waitForSelector(".project-list");
+await page.waitForSelector('[data-projets-volet="exemples"]');
+check("page Projets : les projets d'abord, « Nouveau projet » et « Exemples » repliés dessous", (await page.locator("#project-list-heading, [data-projets-volet]:not([open])").evaluateAll((e) => e.map((x) => x.id || x.dataset.projetsVolet).join(","))) === "project-list-heading,nouveau,exemples");
+await page.goto(`${BASE}/accueil`);
+await page.locator('.workspace-entry-actions a:has-text("Nouveau projet")').click();
+check("accueil → « Nouveau projet » : le formulaire replié s'ouvre", await page.locator("#project-code").waitFor({ state: "visible", timeout: 10000 }).then(() => true).catch(() => false));
+await ouvrirVoletProjets(page, "exemples");
 let importProgressSeen = false;
 await measure("import de l'exemple P.118 → vue d'ensemble affichée", async () => {
   await page.locator('.example-card button:has-text("Importer")').first().click();
@@ -1085,7 +1093,7 @@ check("analyses : en-tête tagué de la révision du modèle, des empreintes et 
 check("analyses : 26 contrôles traçables (10 règles de conception, 14 transmissions, chiffrage, structure), chacun avec sa source et sa version", (await page.locator(".analyses-checks tbody tr").count()) === 26 && (await page.locator(".analyses-checks tbody tr td:nth-child(5)").allTextContents()).every((t) => /· v\d/.test(t)));
 const checkStatus = async (id) => page.locator(`.analyses-checks tr[data-check="${id}"]`).getAttribute("data-status");
 check("analyses : HEIGHT « à vérifier » (réserve du dossier), IMPLANTATION « conforme », structure « non évalué » (non calculée), chiffrage « conforme »", (await checkStatus("design:HEIGHT")) === "a-verifier" && (await checkStatus("design:IMPLANTATION")) === "conforme" && (await checkStatus("structure:dimensionnement")) === "non-evalue" && (await checkStatus("finance:complet")) === "conforme");
-check("analyses : quantités dérivées — 6 niveaux, 74 zones, parcelle 1 345,55 m² (1 346 m² déclarés), 673 m² d'emprise dans le contour", (await page.locator(".analyses-levels tbody tr").count()) === 6 && /1 345,55 m²1 346 m² déclarés/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /673 m²dans le contour/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /74 zone\(s\)/.test(await page.locator(".biz-kpis").first().textContent()));
+check("analyses : quantités dérivées — 6 niveaux, 74 zones, parcelle 1 345,55 m² (1 346 m² déclarés), 671,91 m² d'emprise dans le contour (DALLES-P118)", (await page.locator(".analyses-levels tbody tr").count()) === 6 && /1 345,55 m²1 346 m² déclarés/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /671,91 m²dans le contour/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /74 zone\(s\)/.test(await page.locator(".biz-kpis").first().textContent()));
 check("analyses : structure déclarée (3 exigences, 1 hypothèse, 2 représentations, 1 état), 12 circulations mesurées, variante courante révision 6", (await page.locator('.analyses-structure tr[data-kind="exigence"]').count()) === 3 && (await page.locator('.analyses-structure tr[data-kind="hypothese"]').count()) === 1 && (await page.locator(".analyses-circulation tbody tr").count()) === 12 && /^6EXEMPLE COMPLET/.test(await page.locator(".analyses-scenarios tbody tr").first().textContent()));
 await page.locator(".analyses-module .biz-card").first().screenshot({ path: `${OUT}/analyses-desktop.png` });
 
@@ -1295,7 +1303,7 @@ const decisionConflict = (await page.locator('.conflict-banner li[data-kind="arb
 check("arbitrage refusé (409) : votre arbitrage (retenue, version 0) face à la version courante du serveur (1), « Réappliquer sur la version courante » proposé", /Étape 03 · arbitrage H02-B/.test(decisionConflict) && /Votre arbitrage : retenue/.test(decisionConflict) && /fondé sur la version 0, le serveur est à la version 1/.test(decisionConflict), decisionConflict.slice(0, 220));
 await page.locator('.conflict-banner button:has-text("Réappliquer sur la version courante")').click();
 await page.waitForFunction(() => document.querySelectorAll(".conflict-banner").length === 0, null, { timeout: 10000 });
-await page.waitForFunction(async (pid) => (await (await fetch(`/projects/${pid}/steps/3`, { credentials: "include" })).json()).content.harmonie.proposals["H02-B"]?.decisionVersion === 2, testPid, { timeout: 10000 }).catch(() => {});
+await attendreDansLaPage(page, async (pid) => (await (await fetch(`/projects/${pid}/steps/3`, { credentials: "include" })).json()).content.harmonie.proposals["H02-B"]?.decisionVersion === 2, testPid, { timeout: 10000 }).catch(() => {});
 const bDecision = (await (await page.request.get(`${BASE}/projects/${testPid}/steps/3`)).json()).content.harmonie.proposals["H02-B"];
 check("« Réappliquer » : B retenue sur la version courante (version 2, historique conservé), en-tête sans écriture en attente sur cet appareil", bDecision.status === "retained" && bDecision.decisionVersion === 2 && bDecision.history.some((h) => h.status === "adapted") && (await page.locator('.sync-indicator[data-pending="0"]').textContent()).trim() === "Aucune écriture en attente sur cet appareil", JSON.stringify({ status: bDecision.status, version: bDecision.decisionVersion, history: bDecision.history.length }));
 await page.goto(`${projectUrl}?module=parcours&etape=3`);
@@ -1311,7 +1319,7 @@ await page.waitForFunction(() => !document.querySelector(".offline-banner-inline
   throw err;
 });
 const readF2 = () => page.evaluate(async (pid) => (await (await fetch(`/projects/${pid}/steps/3`, { credentials: "include" })).json()).content.fields.f2, testPid);
-await page.waitForFunction(async (pid) => (await (await fetch(`/projects/${pid}/steps/3`, { credentials: "include" })).json()).content.fields.f2 === "Offre concurrente (hors-ligne)", testPid, { timeout: 10000 }).catch(() => {});
+await attendreDansLaPage(page, async (pid) => (await (await fetch(`/projects/${pid}/steps/3`, { credentials: "include" })).json()).content.fields.f2 === "Offre concurrente (hors-ligne)", testPid, { timeout: 10000 }).catch(() => {});
 const replayed = await readF2();
 page.off("response", logPatch);
 check("retour du réseau sans concurrence : la saisie en attente est enregistrée sur le serveur", replayed === "Offre concurrente (hors-ligne)", `${String(replayed).slice(0, 60)} | PATCH : ${patchLog.join(" ; ")}`);
@@ -1356,6 +1364,8 @@ await page.reload();
 await page.waitForSelector("#biz-f1, .overview-step", { timeout: 20000 });
 check("démarrage avec /auth/me en 503 : l'utilisateur mémorisé est conservé, l'étape se relit (pas de renvoi à la connexion)", !page.url().includes("/connexion") && (await page.locator("#biz-f1").count()) === 1);
 await page.unroute(/\/auth\/me(\?|$)/);
+// Clé MapTiler que l'utilisateur a demandé de conserver : mise de côté pour son compte, rendue à son retour.
+await page.evaluate(() => localStorage.setItem("parcelle-maptiler-key-v1", "cle-conservee-test"));
 await page.route(/\/auth\/me(\?|$)/, (route) => route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "authentication_required" }) }));
 await page.reload();
 await page.waitForURL(/\/connexion/, { timeout: 20000 });
@@ -1377,11 +1387,19 @@ check("démarrage avec /auth/me en 401 : renvoi à la connexion (session réelle
   }));
   // BD-1.7 (chantier base-donnees) : la clé MapTiler saisie (un secret) est oubliée avec la session.
   check("démarrage avec /auth/me en 401 : appareil purgé (modèles et files de l'Atelier, utilisateur mémorisé, clé MapTiler de session)", purge?.lots === 0 && purge?.modelCache === 0 && purge?.lastUser === null && purge?.cleMapTiler === null, JSON.stringify(purge));
+  const conservee = await page.evaluate(() => ({ cle: localStorage.getItem("parcelle-maptiler-key-v1"), deCote: Object.keys(localStorage).filter((k) => k.startsWith("fadi.maptiler.conservee.")).map((k) => localStorage.getItem(k)) }));
+  check("démarrage avec /auth/me en 401 : la clé MapTiler conservée n'est plus active, mise de côté pour le compte expiré", conservee.cle === null && conservee.deCote.length === 1 && conservee.deCote[0] === "cle-conservee-test", `${conservee.deCote.length} clé(s) mise(s) de côté`);
 }
 await page.unroute(/\/auth\/me(\?|$)/);
 // La session serveur est intacte (seule la réponse était simulée) : l'Atelier rouvert remet le modèle en cache local.
 await page.goto(`${atelierUrl}?module=atelier`);
 await atelierPret();
+{
+  const rendue = await page.evaluate(() => ({ cle: localStorage.getItem("parcelle-maptiler-key-v1"), deCote: Object.keys(localStorage).filter((k) => k.startsWith("fadi.maptiler.conservee.")).map((k) => localStorage.getItem(k)) }));
+  check("session du même compte retrouvée : la clé MapTiler conservée lui est rendue", rendue.cle === "cle-conservee-test" && rendue.deCote.length === 0);
+  // La suite du scénario (étape 6p) part d'un appareil sans clé.
+  await page.evaluate(() => localStorage.removeItem("parcelle-maptiler-key-v1"));
+}
 await page.goto(`${projectUrl}?module=parcours&etape=3`);
 await page.waitForSelector("#biz-f1", { timeout: 20000 });
 
@@ -1442,7 +1460,7 @@ const inviterDepuisLeFormulaire = async (adresse) => {
 const apercuSansCompte = await inviterDepuisLeFormulaire("personne@example.com");
 // Gestion des comptes (#253, UM-3) : une adresse sans compte reçoit une invitation nominative en attente — aucun compte
 // n'est créé et la personne n'est pas membre tant qu'elle n'a pas accepté.
-check("collaboration : aperçu d'une adresse sans compte (création du compte, nouvelle fiche, lecteur)", /aucun compte/.test(apercuSansCompte) && /nouvelle fiche/.test(apercuSansCompte) && /lecteur · export non/.test(apercuSansCompte), apercuSansCompte);
+check("collaboration : aperçu d'une adresse sans compte (création du compte, nouvelle fiche, lecteur)", /aucun compte/.test(apercuSansCompte) && /nouvelle fiche/.test(apercuSansCompte) && /lecteur · export et position du terrain non/.test(apercuSansCompte), apercuSansCompte);
 check("collaboration : inviter une adresse sans compte → invitation en attente de création du compte, aucun membre ajouté", (await page.locator('[data-project-invitations] li[data-invitation="personne@example.com"]').getAttribute("data-invitation-etat")) === "creation-compte" && /Aucun membre invité/.test(await page.locator(".members-table").textContent()));
 const apercuCompte = await inviterDepuisLeFormulaire(readerEmail);
 check("collaboration : aperçu d'un compte existant (acceptation requise)", /compte existant/.test(apercuCompte), apercuCompte);
@@ -1465,6 +1483,8 @@ await page.screenshot({ path: `${OUT}/collaboration-partage-desktop.png`, fullPa
 // Le lecteur : projet partagé listé, bandeau de lecture seule, formulaires et arbitrages inactifs, commentaire possible, Atelier en lecture seule.
 await page2.goto(`${BASE}/projets`);
 await page2.waitForSelector(".shared-projects", { timeout: 10000 });
+await page2.waitForSelector('[data-projets-volet="exemples"]');
+check("page Projets du membre : les projets partagés d'abord, sans rubrique « Vos projets » vide, création et exemples repliés dessous", (await page2.locator("#project-list-heading, #shared-list-heading, [data-projets-volet]:not([open])").evaluateAll((e) => e.map((x) => x.id || x.dataset.projetsVolet).join(","))) === "shared-list-heading,nouveau,exemples");
 check("partage : « Projets partagés avec vous » — P.TEST, lecteur, partagé par le propriétaire", new RegExp(`P\\.TEST.*lecteur · partagé par ${email}`).test((await page2.locator(".shared-projects").textContent()).replace(/\s+/g, " ")));
 // Notifications dans l'application : l'accès reçu est signalé au second compte (cloche, compteur), consulté à l'ouverture ; aucun courriel.
 await page2.waitForSelector(".notification-count", { timeout: 15000 });
@@ -1540,7 +1560,7 @@ const editorPatch = page2.waitForResponse((r) => r.request().method() === "PATCH
 await page2.fill("#biz-f1", "Zone UA (saisie de l'éditeur)");
 await page2.locator("#biz-f1").blur();
 const editorPatchResponse = await editorPatch;
-await page.waitForFunction(async (pid) => (await (await fetch(`/projects/${pid}/steps/2`, { credentials: "include" })).json()).content.fields.f1 === "Zone UA (saisie de l'éditeur)", testPid, { timeout: 10000 }).catch(() => {});
+await attendreDansLaPage(page, async (pid) => (await (await fetch(`/projects/${pid}/steps/2`, { credentials: "include" })).json()).content.fields.f1 === "Zone UA (saisie de l'éditeur)", testPid, { timeout: 10000 }).catch(() => {});
 check("éditeur : la saisie est enregistrée sur le projet partagé et lue par le propriétaire", (await (await page.request.get(`${BASE}/projects/${testPid}/steps/2`)).json()).content.fields.f1 === "Zone UA (saisie de l'éditeur)", `PATCH ${editorPatchResponse ? editorPatchResponse.status() : "non vu"} · indicateur « ${await page2.locator(".sync-indicator").textContent()} » · conflits ${await page2.locator(".conflict-banner").count()} · valeur du champ « ${await page2.inputValue("#biz-f1")} »`);
 await page.goto(`${projectUrl}?module=collaboration`);
 await page.waitForFunction((e) => new RegExp(`Commentaire · ${e}`).test(document.querySelector(".journal-table")?.textContent || ""), readerEmail, { timeout: 15000 }).catch(() => {});
@@ -1611,8 +1631,8 @@ await page.waitForSelector(".fadi-topbar-title h1");
 check("Paramètres · nom affiché « Roch Démo » → accueil « Bonjour Roch Démo, », avatar « RD », barre latérale au nom", (await page.locator(".fadi-topbar-title h1").textContent()).trim() === "Bonjour Roch Démo," && (await page.locator(".app-user .avatar").textContent()) === "RD" && (await page.locator(".app-user-name").textContent()).startsWith("Roch Démo"));
 await page.goto(`${BASE}/parametres`);
 await page.waitForSelector(".settings-page", { timeout: 30000 });
-// BD-1.7 : la clé de session de 6c a été oubliée avec la purge du 401 ; une clé est ressaisie pour éprouver « Oublier la clé ».
-check("Paramètres : adresse du compte, aucune clé MapTiler après la purge du 401 (BD-1.7)", (await page.locator(".settings-page").textContent()).includes(email) && (await page.locator(".settings-state").getAttribute("data-key-state")) === "absente");
+// BD-1.7 : la clé de session de 6c a été effacée au 401 et la clé conservée retirée après son contrôle ; une clé est ressaisie pour éprouver « Oublier la clé ».
+check("Paramètres : adresse du compte, aucune clé MapTiler (clé de session effacée au 401, clé conservée retirée par la préparation de 6p)", (await page.locator(".settings-page").textContent()).includes(email) && (await page.locator(".settings-state").getAttribute("data-key-state")) === "absente");
 await page.fill("#settings-maptiler-key", "cle-de-test-scenario");
 await page.locator('.settings-form button:has-text("Utiliser cette clé")').click();
 check("Paramètres : clé MapTiler de session reconnue", (await page.locator(".settings-state").getAttribute("data-key-state")) === "session");

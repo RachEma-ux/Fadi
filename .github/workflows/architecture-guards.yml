@@ -5,8 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+# Main : un groupe par commit, jamais annulé (un run de main en attente ne doit pas être remplacé par le suivant).
 concurrency:
-  group: architecture-guards-${{ github.ref }}
+  group: architecture-guards-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   architecture-guards:
@@ -27,6 +28,10 @@ jobs:
       # témoins sur fixtures (un mauvais import fait échouer) et exceptions périmées refusées.
       - name: Table des frontières Studio — témoins sur fixtures
         run: node --test scripts/check-frontieres.test.mjs
+      # Gardes de scripts/validation (E-16 attentes des recettes, porte G4, cartographie A15…) : `npm run test:scripts`
+      # n'était joué par aucun workflow.
+      - name: Gardes des scripts (npm run test:scripts)
+        run: npm run test:scripts
       - name: Frontières et cycles sur le dépôt réel
         run: node scripts/check-module-deps.mjs
       - name: Isolation nominale sur le dépôt réel

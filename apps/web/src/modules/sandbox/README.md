@@ -65,6 +65,12 @@ comportement ni d'apparence.
   extensions actives). Motif « Menubar » : clic, survol d'un titre voisin, flèches, Échap, clic ailleurs ; une case ou
   un choix radio laisse le menu ouvert. Les quatre titres restent visibles à toute largeur, comme sur la maquette (resserrés sous 1180 px). Rien n'est écrit dans
   la Planche par Affichage et Caméra (R10).
+- **Étages éclatés** (22 décembre 2026, `planche/etages-eclates.tsx`, calcul pur `etages-eclates.ts` du paquet) : « Éclater
+  l'axonométrie », seule entrée du menu « Vues » (après Caméra ; bouton « Vues » de la colonne au téléphone), et bouton
+  « Étages » de la colonne, second accès à la même commande, gardé dans un premier temps (le retirer ne change rien à
+  « Vues »). Une pastille par étage : l'étage pris se déplace à plat ou en hauteur. Affichage seulement : le modèle, les
+  cotes, les métrés et les exports ne changent pas ; les outils sont refusés avec leur raison ; Ctrl+Z agit sur la vue ;
+  l'image exportée est annoncée éclatée ; « Rassembler » remet tout. Sans niveau d'étage déclaré : « non évalué ».
 - **Nom de la Planche dans le fil d'Ariane** (26 novembre 2026, maquette validée, `fil-ariane-planche.ts`) : dans la
   page, le bandeau ne porte que « Planche » ; le nom de la Planche ouverte termine le fil « Studio / Console / Sandbox /
   <nom> ». Détachée (fenêtre ou plein écran), la Planche remet son nom dans son bandeau.
@@ -469,6 +475,14 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     en degrés autour de la verticale, échelle uniforme > 0) ; l'`origine` des objets va au point de la pose. Les copies
     d'un composant gardent sa définition : ce sont des instances. 2 000 poses par appel au plus ; refus motivé sinon.
     Rien ne change pour une extension de protocole plus ancien.
+  - *Protocole 1.15 — schémas* (A14.3, contrat CG-9). `planche.schemas.lister()` (permission `modele.lire`) rend les
+    schémas paramétriques enregistrés (identifiant, nom, version, groupe posé, paramètres du projet lus, contrôles).
+    `planche.schemas.executer(id, { parametres })` (permission `modele.modifier`, pendant une commande) lance le schéma
+    dans le Worker de script de la Planche et pose son groupe dans l'opération de la commande, en remplaçant le précédent ;
+    `parametres` (`{ nom: mètres }`, 32 au plus) surcharge pour cet appel seul les paramètres du projet que le schéma lit,
+    sans rien écrire. Refus nommé `schema_refuse` (motif : forme, référence, cycle, type, limite, unité, panne, délai,
+    arrêt, exécution, périmé, pose, paramètre), ou `objet_introuvable`. Rien ne change pour une extension de protocole
+    plus ancien.
   - *Extension « Échanges DXF » 1.2* (protocole 1.12, F03 lot 3) : à l'export, la case « Arcs, cercles et courbes libres
     en vraies courbes » écrit chaque courbe libre entière en SPLINE exacte de degré 3 (marqueurs de sous-classe écrits) ;
     une courbe figée, ou dont une partie seulement est exportée, s'écrit en traits. À l'import, une SPLINE non rationnelle

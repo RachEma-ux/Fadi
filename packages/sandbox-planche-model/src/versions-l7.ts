@@ -12,6 +12,7 @@
  * Aucune valeur n'est inventée : statut, indice, champs de la fiche et destinataires sont saisis ; les statuts proposés
  * viennent du gabarit de l'agence ou des jalons déjà posés.
  */
+import { suivreSiteImporte } from "./origine-objets.js";
 import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Annotations } from "./annotations.js";
 import { sha256Hex } from "./empreinte.js";
 import { type Contexte, type Definition, type Id, type Occurrence, effacerEntites, modeleVide, type Matrice4, type Modele, type Resultat, appliquer, composer, matriceMonde, modifierAnnotations } from "./geometrie-libre.js";
@@ -126,8 +127,8 @@ export interface Emission {
 }
 
 /** (Cas 4, étape 7e) Sorties qu'un lot d'échange peut contenir. */
-export type SortieLot = "ifc" | "dxf" | "pdf" | "csv" | "png";
-export const SORTIES_LOT: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png"];
+export type SortieLot = "ifc" | "dxf" | "pdf" | "csv" | "png" | "images-scenes";
+export const SORTIES_LOT: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png", "images-scenes"];
 
 /** (Cas 4, étape 7e) Jeu d'échange nommé : quelles sorties produire ensemble. */
 export interface JeuLot {
@@ -327,6 +328,9 @@ function ficheOccurrence(m: Modele, id: Id, o: Occurrence): Fiche {
   };
 }
 
+/** Nombre d'objets d'un dessin (objets posés et annotations), comme pour un jalon. */
+export const nombreObjets = (m: Modele): number => objetsDe(m).size;
+
 function objetsDe(m: Modele): Map<Id, Fiche> {
   const r = new Map<Id, Fiche>();
   for (const [id, o] of Object.entries(m.racine.occurrences)) r.set(id, ficheOccurrence(m, id, o));
@@ -474,7 +478,7 @@ export function extraireObjets(m: Modele, ids: readonly Id[]): { readonly extrai
   if (!ids.length || ids.some((id) => !m.racine.occurrences[id])) return null;
   let extrait: Modele = { ...modeleVide(), prochainId: m.prochainId };
   for (const id of ids) extrait = poserObjet(m, extrait, id)!;
-  return { extrait, reste: effacerEntites(m, ids).modele };
+  return { extrait: suivreSiteImporte(m, extrait), reste: effacerEntites(m, ids).modele };
 }
 
 function poserObjet(source: Modele, cible: Modele, id: Id): Modele | null {

@@ -14,7 +14,7 @@ import { z } from "zod";
 import {
   catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   type ClePropositionAgent,
-  dansPorteeJeton, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
+  dansPorteeJeton, emprisesPourAgent, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
@@ -128,7 +128,7 @@ export async function resoudreJetonAgentPlanche(entete: string | undefined, main
   const r = await pool.query<{ id: string; proprietaire_id: string; planche_id: string | null }>(
     `SELECT j.id, j.proprietaire_id, j.planche_id
        FROM sandbox_agents_jetons j JOIN users u ON u.id = j.proprietaire_id
-      WHERE j.empreinte = $1 AND j.revoque_le IS NULL AND j.expire_le > $2 AND u.status = 'active'`,
+      WHERE j.empreinte = $1 AND j.revoque_le IS NULL AND j.expire_le > $2 AND u.status = 'active' AND u.deletion_requested_at IS NULL`,
     [sha(m[1]!), maintenant],
   );
   const l = r.rows[0];
@@ -185,6 +185,22 @@ async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string, quantit
     unites: { aretes: "m", faces: "m²", volume: "m³" }, total: { ...mesures.total, volumeEtat }, encombrement: mesures.encombrement,
     lignes: mesures.lignes.slice(0, 200), lignesOmises: Math.max(0, mesures.lignes.length - 200),
   }, erreur: false };
+}
+
+/**
+ * A15.1, `planche_emprises` : boîtes englobantes calculées sur la version enregistrée (décision D2), jamais sur la copie
+ * du navigateur. Traçabilité : identifiant, version et empreinte de la Planche lue. Hors portée ou absente : introuvable.
+ */
+async function lireEmprises(ctx: ContexteAgentPlanche, plancheId: string, objets: readonly string[] | undefined): Promise<ResultatOutilMcpPlanche> {
+  const introuvable = { contenu: { error: "not_found", message: "Planche introuvable dans la portée du jeton, ou pas encore enregistrée sur le serveur." }, erreur: true };
+  if (!dansPorteeJeton(ctx.portee, plancheId)) return introuvable;
+  const r = await pool.query<LignePlanche & { modele: unknown }>("SELECT id, nom, version, modifie_le, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [ctx.proprietaireId, plancheId]);
+  const l = r.rows[0];
+  if (!l) return introuvable;
+  const modele = lireModelePlanche(l.modele);
+  if (!modele) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue", motif: "modele_non_lisible" }, erreur: false };
+  return { contenu: { ...fiche(l), source: "version_enregistree", empreinte: empreintePlanche(modele), unite: "m",
+    coordonnees: "locales_planche", ...emprisesPourAgent(modele, objets) }, erreur: false };
 }
 
 async function versionJetonPont(cle:Omit<ClePont,"version"|"incarnation">):Promise<{version:number;incarnation:string;nom_jeton:string}|null>{
@@ -247,7 +263,7 @@ async function donnerBaseProposition(cle:ClePropositionAgent){
     [cle.compte,cle.planche,cle.jeton]);
   return r.rows[0]??null;
 }
-async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,script=false):Promise<ResultatOutilMcpPlanche>{
+async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,script=false,incarnationAttendue?:string):Promise<ResultatOutilMcpPlanche>{
   const absent={contenu:{error:"not_found"},erreur:true};
   if(!dansPorteeJeton(ctx.portee,planche))return absent;
   const cle={compte:ctx.proprietaireId,planche,jeton:ctx.jetonId};
@@ -255,6 +271,7 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
   if(propositionsAgents.lister(cle.compte,cle.planche).length>=4)return {contenu:{etat:"indisponible"},erreur:false};
   const b=await donnerBaseProposition(cle);
   if(!b)return absent;
+  if(incarnationAttendue!==undefined&&b.incarnation!==incarnationAttendue)return {contenu:{etat:"refusee",motif:"perimee"},erreur:false};
   const m=lireModelePlanche(b.modele);
   if(!m)return {contenu:{etat:"refusee",motif:"modele"},erreur:false};
   let p;
@@ -313,17 +330,19 @@ export function refuserPropositionAgent(compte:string,planche:string,id:string,e
   a.fermer("refusee");return "refusee";
 }
 
-export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): GestionnairesMcpPlanche {
+/** L’assistant peut en plus verrouiller l’incarnation consentie. Elle ne vient pas des arguments MCP publics. */
+export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche, incarnationProposition?: string): GestionnairesMcpPlanche {
   return {
     appelerOutil: async (nom: NomOutilMcpPlanche, args) => {
       // Chaque appel est noté au journal ; une Planche n'y est nommée que si l'agent l'a effectivement lue (une demande
       // hors de la portée ou d'une Planche absente est notée sans Planche).
       const planche=String(args["plancheId"]);
       const r: ResultatOutilMcpPlanche = nom==="planche_catalogue" ? {contenu:{actions:catalogueMcpProposition()},erreur:false}
-        : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script")
+        : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script",incarnationProposition)
         : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
           propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }
+        : nom === "planche_emprises" ? await lireEmprises(ctx, planche, Array.isArray(args["objets"]) ? args["objets"].map(String) : undefined)
         : nom === "planche_selection" || nom === "planche_capture"
           ? await lireVueAgent(ctx, nom === "planche_capture" ? "capture" : "selection", String(args["plancheId"]), typeof args["demandeId"]==="string"?args["demandeId"]:undefined)
           : await lirePlanche(ctx, String(args["plancheId"]), nom === "planche_quantites");

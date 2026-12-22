@@ -1302,6 +1302,16 @@
   margin: 1rem;
   color: var(--atelier-doux);
 }
+/* Feuille précédente affichée : le message se pose dessus, sans la décaler sous un glissement. */
+.docs-apercu-feuille:has(.docs-svg) > .docs-generation {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  background: #fff;
+  pointer-events: none;
+}
 .docs-avertissements {
   margin: 0 0 0.6rem;
   padding-left: 1.1rem;
@@ -1387,15 +1397,24 @@
 }
 .docs-placer {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: end;
 }
+/* À 390 px, la liste prend la largeur de son plus long libellé : elle se resserre et « Placer » passe à la ligne. */
 .docs-placer label {
   display: grid;
+  /* Une piste à 0 de minimum : sans elle, la piste prend la largeur intrinsèque du select (son plus long nom de vue). */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   font-size: 0.82rem;
 }
 .docs-placer select {
   min-height: 34px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 .docs-erreur {
   color: #a0351f;
@@ -1432,6 +1451,24 @@
   color: #8a5a00;
   font-style: italic;
 }
+/* Sous-sections d'un tableau (LOD-4c) : sous le tableau, hors total et hors CSV, même grille. */
+.docs-sous-section {
+  margin-top: 1rem;
+  border-left: 3px solid var(--atelier-ligne);
+  padding-left: 0.6rem;
+}
+.docs-sous-section h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.docs-sous-section .docs-note {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+}
+.docs-tableau tr.docs-regroupement td {
+  font-weight: 600;
+  background: #f8faf9;
+}
 @media (max-width: 760px) {
   .atelier-n.mode-documents {
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -1446,6 +1483,9 @@
     border-right: 0;
     border-bottom: 1px solid var(--atelier-ligne);
     max-height: 38vh;
+  }
+  .docs-sous-section {
+    padding-left: 0.45rem;
   }
   .docs-item,
   .doc-bouton,

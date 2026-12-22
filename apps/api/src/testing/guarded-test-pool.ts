@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { ecrituresDiffereesAuRepos } from "../lib/ecritures-differees.js";
 import { capturedTestTarget, refuse, TestDatabaseRefusal, type AuthorizedTestTarget, type TestConnectionOptions } from "./test-target.js";
 
 /**
@@ -159,5 +160,7 @@ export function countTestOperations(pool: Pool): number {
 export async function resetTestDatabase(pool: Pool, tables: readonly string[]): Promise<void> {
   const reset = resetters.get(pool);
   if (!reset) refuse("SESSION_NOT_VERIFIED");
+  // Le journal d'accès Studio écrit après la réponse : une insertion en vol croiserait le TRUNCATE (interblocage 40P01).
+  await ecrituresDiffereesAuRepos();
   await reset(tables);
 }

@@ -43,7 +43,7 @@ describe("Boîte « Importer IFC » (TEST-028)", () => {
     expect(html).toContain('data-studio-import-ifc-non-natifs="3"');
     expect(html).toContain('data-studio-import-ifc-pertes="5"');
     expect(html).toContain("Unité du fichier : MILLI METRE · 1 unité = 0,001 m");
-    expect(html).toContain("5 objet(s) natif(s) à ajouter : 2 mur(s), 2 ouverture(s) dont 1 porte(s) et 1 fenêtre(s), 1 prisme(s) libre(s).");
+    expect(html).toContain("5 objet(s) natif(s) à ajouter : 2 mur(s), 2 ouverture(s) dont 1 porte(s) et 1 fenêtre(s), 0 dalle(s), 1 prisme(s) libre(s).");
     expect(html).toContain('<li data-studio-import-ifc-non-natif="IfcSpace" data-nombre="1"><span translate="no">IfcSpace</span>');
     expect(html).toContain('data-studio-import-ifc-perte="IfcSlab" data-motif="prisme-libre"');
   });
@@ -108,9 +108,9 @@ describe("Traductions anglaises (import IFC, éléments non natifs, modèles ext
   it("chaque texte d'interface a sa traduction dans en.json", () => {
     const textes = [
       "Importer IFC", "Modèles externes", "Fichier IFC", "Schéma :", "Unité du fichier : {0} · 1 unité = {1} m", "Comparaison avec la révision", "Format", "Fichier", "Unité lue", "Schéma", "SHA-256", "Lecture de l’IFC en cours", "Rapport d’import et de pertes", "Aucun élément non natif.", "Aucune perte relevée.",
-      "IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».",
+      "IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles Studio reconnues aussi, les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».",
       "Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.",
-      "{0} objet(s) natif(s) à ajouter : {1} mur(s), {2} ouverture(s) dont {3} porte(s) et {4} fenêtre(s), {5} prisme(s) libre(s).", "{0} niveau(x) lu(s).",
+      "{0} objet(s) natif(s) à ajouter : {1} mur(s), {2} ouverture(s) dont {3} porte(s) et {4} fenêtre(s), {5} dalle(s), {6} prisme(s) libre(s).", "{0} niveau(x) lu(s).",
       "Éléments non natifs conservés : {0}, listés par type (non éditables, exclus des métrés).", "Pertes : {0} information(s) non reprise(s), par type.",
       "Transformation déclarée appliquée : translation ({0} ; {1} ; {2}) m, rotation {3}°.", "calque implicite",
       "Import IFC ajouté au brouillon : {0} objet(s) natif(s), {1} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.",
@@ -139,4 +139,33 @@ describe("Traductions anglaises (import IFC, éléments non natifs, modèles ext
     expect(Object.keys(LIBELLES_RAISON_NON_NATIF).sort()).toEqual([...STUDIO_RAISONS_NON_NATIF].sort());
     expect(textes.filter((t) => !en[t])).toEqual([]);
   });
+});
+
+it("Q11 : les raisons Studio sont traduisibles, le nom d’attribut IFC et le détail tiers restent littéraux", () => {
+  const document = newStudioDocument("q11-raison");
+  const motifs = [
+    "StudioId déjà pris dans le document.",
+    "GlobalId absent, invalide ou dupliqué.",
+    "HostId Studio contredit le mur de la relation IfcRelVoidsElement.",
+    "Unité explicite de mesure non compatible avec le mètre Studio.",
+    "StudioId incompatible avec un GlobalId dérivé au réexport.",
+    "Le profil du vide ne traverse pas le mur hôte à son emplacement déclaré.",
+    "Dimensions ou corps du remplissage IFC incompatibles avec le vide.",
+    "Le remplissage et le vide IFC ne partagent pas leur placement dans le mur hôte.",
+    "Le placement du remplissage IFC ne concorde pas avec celui du vide.",
+    "La mesure native Studio ne concorde pas avec le corps IFC : Width.",
+    "IfcArbitraryProfileDefWithVoids",
+  ];
+  document.nonNatifs = motifs.map((detail, i) => ({
+    id: "q11-" + i, type: "non-native", origine: { format: "ifc", entite: "IfcOpeningElement" },
+    raison: "representation-non-interpretable", detail,
+  }));
+  const html = renderToStaticMarkup(createElement(NonNatifs, { doc: document, modifiable: false }));
+  for (const motif of motifs.slice(0, -2)) {
+    expect(html).toContain("<span>" + motif + "</span>");
+    expect(en[motif]).toBeTruthy();
+  }
+  expect(en["La mesure native Studio ne concorde pas avec le corps IFC :"]).toBe("The native Studio measurement does not match the IFC body:");
+  expect(html).toContain('<code translate="no">Width</code>');
+  expect(html).toContain('<code translate="no">IfcArbitraryProfileDefWithVoids</code>');
 });

@@ -26,6 +26,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* Case de la série (F17) : sa largeur propre, sinon la règle des champs du panneau l'étire et écrase la vignette. */
+.sandbox-planche .planche-liste-scenes-ligne input[type="checkbox"] {
+  flex: none;
+  inline-size: auto;
+}
 .sandbox-planche .planche-liste-scenes-dossier {
   font-weight: 600;
 }
@@ -158,5 +163,79 @@
   }
   .sandbox-planche .planche-liste-scenes-menu kbd {
     display: none;
+  }
+}
+
+[data-planche-scenes-lot] {
+  border-block: 1px solid var(--atelier-ligne);
+  margin-block-end: .6rem;
+  padding: .35rem .15rem;
+}
+
+[data-planche-scenes-lot] summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: .2rem;
+}
+
+[data-planche-scenes-lot] label {
+  display: block;
+  margin: .2rem 0;
+  overflow-wrap: anywhere;
+}
+
+[data-planche-scenes-lot] fieldset {
+  min-width: 0;
+  margin: .4rem 0;
+  padding: .3rem .5rem;
+}
+
+[data-planche-scenes-lot] input:not([type="checkbox"]),
+[data-planche-scenes-lot] select {
+  max-width: 100%;
+}
+
+.planche-liste-scenes-vignette {
+  display: block;
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+
+/* Vignette pas encore calculée : son cadre vide, à la même taille. */
+.planche-liste-scenes-attente {
+  display: block;
+  inline-size: 80px;
+  max-inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px dashed var(--atelier-ligne);
+  border-radius: 4px;
+}
+
+.planche-liste-scenes .planche-liste-scenes-grille-mobile {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .planche-liste-scenes .planche-liste-scenes-grille-mobile {
+    display: inline-flex;
+  }
+
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-arbre {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: .35rem;
+  }
+
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-ligne.est-dossier {
+    grid-column: 1 / -1;
+  }
+
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-attente {
+    inline-size: 100%;
+  }
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-vignette {
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 16 / 9;
   }
 }

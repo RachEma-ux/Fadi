@@ -20,8 +20,21 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
 - Locaux : un IfcSpace par local (numéro, nom, usage), rattaché à l'étage mesuré, **sans géométrie**.
 - Géoréférencement depuis le point de base (E, N, système, nord du quadrillage) et le niveau de référence de la Planche
   (H) : IfcMapConversion et IfcProjectedCRS en IFC4 et IFC4X3 ; en IFC2X3, jeux de propriétés ePset_MapConversion et
-  ePset_ProjectedCRS posés sur le site (usage du guide buildingSMART). Aucune projection n'est calculée. Sans point de
+  ePset_ProjectedCRS posés sur le site (usage du guide buildingSMART). Sans point de
   base ou sans niveau de référence : export non géoréférencé, signalé.
+- Sans point de base (IFC-GEO), la position du site rattaché est projetée dans le système de sa parcelle, avec le facteur
+  d'échelle de la projection ; la convergence est retirée une fois du nord vrai saisi. Un nord de 0° sans statut ni
+  déclaration du site est « Non évalué » : rien n'est écrit.
+- Système vertical : une seule valeur, saisie au ±0,00 et reprise par le point de base, écrite dans IfcProjectedCRS
+  (VerticalDatum). Absente, ou deux valeurs en désaccord dans un projet ancien : export non géoréférencé, signalé.
+- Statuts de l'altitude et du nord (déclaré, estimé, non précisé) écrits dans le Pset `Fadi_Georeferencement` de l'IfcSite
+  et relus ; une valeur estimée ou sans statut n'est jamais présentée comme déclarée.
+- Le ±0,00 (valeur, système vertical, statut) et le système du point de base changent en un seul pas d'historique :
+  Annuler et Rétablir rendent les deux ensemble. Une altitude sans système déclaré s'affiche « système non évalué » ;
+  aucun référentiel (NGF compris) n'est supposé.
+- En session partagée, le ±0,00 est en lecture seule : il n'est pas transmis aux autres participants.
+- Une cote d'altitude posée à la main lit l'altitude de l'Emplacement, enregistrée sans système vertical : elle dit
+  toujours « système non évalué », même quand le ±0,00 du projet a un système déclaré.
 - IFC2X3 exige un historique (IfcOwnerHistory) : application « Fadi Planche », personne « Non renseigné ».
 - `.ifczip` : archive ZIP **stockée** (sans compression : aucune dépendance ajoutée). Fichier reproductible : même
   modèle et même date, mêmes octets.
@@ -46,6 +59,12 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   point de base existant ; H n'est pas reporté (le niveau de référence reste celui de la Planche).
 - Le fichier reçu est archivé tel quel en base (`sandbox_references_fichiers`, format `ifc` ou `ifczip`) avant la pose.
 - La référence verrouillée de l'étape 3 reste le moyen de poser un IFC sans le modifier.
+- Escalier décomposé (IfcStair sans corps, agrégeant volées, paliers et supports) : ses pièces sont posées, et chacune garde
+  le lien lu. À l'export, l'IfcStair et son agrégation reviennent avec leurs GlobalId si toutes les pièces sont là, de même
+  forme, au même étage et déplacées d'un même mouvement. Sinon ils ne sont pas écrits : la pièce et le motif sont dits au
+  contrôle avant export. Les valeurs de foulée ne sont gardées que si le fichier les porte et que la volée n'a pas changé.
+- Nos escaliers décomposés : contremarches et marches déclarées, contrôlées sur le corps ; hauteur de marche et giron sur la
+  foulée mesurés, écrits seulement s'ils sont les mêmes sur toute la volée (à un micromètre), sinon vides avec leur motif.
 
 ## Raccourcis
 En deux temps après Ctrl+Maj+Espace : U (IFC structuré), Maj+U (exporter), Maj+K (contrôler), O (import IFC structuré),

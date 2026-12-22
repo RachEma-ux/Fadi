@@ -4,7 +4,7 @@
  * avec la même règle de report que la route (`reporterOperation`).
  */
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, appliquerDeltaPlanche, differencePlanche, modeleVide, reporterOperation, v3, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
+import { aContenuSite, ajouterRectangle, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
 import { ApiSessionsDessin, SuiviSession, couleursParticipants, operationAAnnulerSession, operationARetablirSession, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
@@ -62,6 +62,16 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(s.ops.map((o) => o.auteurId)).toEqual(["lea", "moi", "moi"]);
     expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(4);
     expect(dessins.at(-1)).toBe(sv.dessin);
+  });
+
+  it("annuler l'import d'un site retire ses objets, pas la mémoire du dessin", async () => {
+    const base = json(rectangle(modeleVide(), 0)), s = serveur(base), { sv, dessins } = suivi(base, s);
+    sv.operer("Importer", base, suivreSiteImporte(base, marquerSiteImporte(rectangle(base, 2))));
+    await attendre(() => sv.enAttente === 0 && dessins.length > 0);
+    expect(sv.annuler(sv.operations[0]!, "Annuler")).toBe(true);
+    await attendre(() => sv.seq === 2);
+    expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(1);
+    expect(aContenuSite(sv.dessin)).toBe(true);
   });
 
   it("conflit : annoncé, la file est vidée, rien n'est fusionné en silence", async () => {

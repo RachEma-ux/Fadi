@@ -17,6 +17,8 @@ import { AnnulerSuppressionPage, InvitationPage, MotDePasseOubliePage, Reinitial
 // Les pages lourdes (projet ouvert avec ses sept modules, bibliothèque des bâtiments) sont chargées à leur première ouverture ;
 // l'enveloppe (connexion, accueil, liste des projets) reste légère. Le moteur de l'Atelier est lui-même un morceau séparé.
 const PageConsultation = lazy(() => import("./modules/sandbox/consultation/PageConsultation").then((m) => ({ default: m.PageConsultation })));
+// Contenu d'un projet montré par un autre membre : lecteurs de la Planche, chargés à la demande.
+const PageContenu = lazy(() => import("./modules/projet-contenus/PageContenu").then((m) => ({ default: m.PageContenu })));
 const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
 const PageEditionFeuille = lazy(() => import("./modules/sandbox/planche/page-edition-feuille").then((m) => ({ default: m.PageEditionFeuille })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
@@ -35,6 +37,8 @@ const ExtensionsPage = lazy(() => import("./routes/addons/ExtensionsPage").then(
 const OrganisationPage = lazy(() => import("./routes/organisations/OrganisationsPage").then((m) => ({ default: m.OrganisationPage })));
 const AdminUsersPage = lazy(() => import("./routes/admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })));
 const AdminJournalPage = lazy(() => import("./routes/admin/AdminJournalPage").then((m) => ({ default: m.AdminJournalPage })));
+const AdminFournisseursPage = lazy(() => import("./routes/admin/AdminFournisseursPage").then((m) => ({ default: m.AdminFournisseursPage })));
+const AdminTransmissionsStudio06Page = lazy(() => import("./routes/admin/AdminTransmissionsStudio06Page").then((m) => ({ default: m.AdminTransmissionsStudio06Page })));
 const BuildingCasePage = lazy(() => import("./modules/bibliotheque/BuildingLibraryPage").then((m) => ({ default: m.BuildingCasePage })));
 
 const Loading = () => (
@@ -103,6 +107,17 @@ export function App() {
             <Suspense fallback={<Loading />}>
               <PagePresentation />
             </Suspense>
+          }
+        />
+        {/* Planche, carte ou présentation montrée aux membres d'un projet : lecture seule, plein écran, hors de l'enveloppe. */}
+        <Route
+          path="/projets/:projectId/contenus/:contenuId/:genre"
+          element={
+            <RequireAuth>
+              <Suspense fallback={<Loading />}>
+                <PageContenu />
+              </Suspense>
+            </RequireAuth>
           }
         />
 
@@ -179,6 +194,8 @@ export function App() {
           <Route path="/organisations/:orgId" element={<Suspense fallback={<Loading />}><OrganisationPage /></Suspense>} />
           <Route path="/admin/utilisateurs" element={<AdminRoute><Suspense fallback={<Loading />}><AdminUsersPage /></Suspense></AdminRoute>} />
           <Route path="/admin/journal" element={<AdminRoute><Suspense fallback={<Loading />}><AdminJournalPage /></Suspense></AdminRoute>} />
+          <Route path="/admin/cartes" element={<AdminRoute><Suspense fallback={<Loading />}><AdminFournisseursPage /></Suspense></AdminRoute>} />
+          <Route path="/admin/transmissions-studio06" element={<AdminRoute><Suspense fallback={<Loading />}><AdminTransmissionsStudio06Page /></Suspense></AdminRoute>} />
         </Route>
 
         <Route path="/" element={<Navigate to="/accueil" replace />} />

@@ -490,6 +490,7 @@
 .geodata-page .gd-aide-raccourcis{position:absolute;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:#fff;border:1px solid var(--gd-ligne);border-radius:10px;box-shadow:0 12px 36px rgba(23,59,67,.18);padding:10px 14px}
 .geodata-page .gd-aide-raccourcis h2{font-size:16px;margin:0}
 .geodata-page .gd-aide-raccourcis kbd{font:inherit;font-size:12px;border:1px solid var(--gd-ligne);border-radius:4px;padding:0 6px;background:#f7faf9;white-space:nowrap}
+.geodata-page .gd-carte-couche kbd{font:inherit;font-size:11px;border:1px solid var(--gd-ligne);border-radius:4px;padding:0 4px;margin-left:4px;white-space:nowrap}
 /* Analyse de site (P13) : rubriques du volet « Que sait-on d'ici ? ». */
 .geodata-page .gd-site-rubrique{border-top:1px solid var(--gd-ligne);padding:6px 0;margin:0}
 .geodata-page .gd-site-rubrique h3{margin:0 0 4px;font-size:.9rem}
@@ -715,3 +716,98 @@
 .geodata-page [data-gd-import] input[type=file]{width:100%}
 .geodata-page [data-gd-export] .gd-action-style{overflow-wrap:anywhere}
 .geodata-page [data-gd-export] svg,.geodata-page [data-gd-import] svg{flex-shrink:0}
+
+.geodata-page [data-gd-contour]{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;overflow-wrap:anywhere}
+.geodata-page [data-gd-contour] p,.geodata-page [data-gd-contour] h3{margin:0}
+.geodata-page [data-gd-contour] select{display:block;width:100%;margin-top:6px;min-height:44px}
+.geodata-page [data-gd-contour] [data-gd-svg]{justify-content:center;min-height:44px}
+.geodata-page [data-gd-contour] [data-gd-svg]:enabled{background:var(--gd-accent);color:white}
+.geodata-page [data-gd-contour] [role] svg{vertical-align:middle;margin-right:6px}
+/* GEO-OSM : contexte OpenStreetMap lu à l'emprise (couleurs déjà employées par GeoData). */
+.geodata-page .gd-attribution-osm a{color:inherit}
+.geodata-page [data-gd-osm-attribution-rubrique] .gd-attribution-osm{margin:4px 0 0}
+.geodata-page [data-gd-osm] .gd-ligne-titre svg{color:var(--gd-accent);flex:none}
+/* Visa du 22.12.2026 : titre aligné à gauche contre son icône, la pastille « Sur la carte » seule à droite. */
+.geodata-page [data-gd-osm] .gd-titre-osm{justify-content:flex-start;flex-wrap:nowrap}
+.geodata-page .gd-plier-osm{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;justify-content:flex-start;text-align:left;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer}
+.geodata-page .gd-plier-osm strong{min-width:0}
+.geodata-page .gd-titre-osm .gd-badge{margin-left:auto;flex:none}
+.geodata-page .gd-chevron-osm{display:inline-flex;flex:none}
+.geodata-page .gd-chevron-plie svg{transform:rotate(-90deg)}
+.geodata-page .gd-resume-rubrique-osm{margin:4px 0 0}
+.geodata-page [data-gd-osm] .gd-alerte svg{vertical-align:-3px}
+.geodata-page .gd-osm-detail{margin:6px 0 0;padding-left:16px}
+.geodata-page .gd-legende-osm{position:absolute;right:12px;bottom:40px;z-index:3;background:var(--surface);border:1px solid var(--gd-ligne);border-radius:8px;padding:8px 12px;font-size:12px;max-width:260px}
+.geodata-page .gd-legende-osm ul{list-style:none;margin:6px 0;padding:0}
+.geodata-page .gd-legende-osm li{display:flex;align-items:center;gap:8px;margin:3px 0}
+.geodata-page .gd-trait-osm{display:inline-block;width:36px;border-top:3px solid #577079}
+.geodata-page .gd-trait-principale{border-top-width:7px}
+.geodata-page .gd-trait-desserte{border-top-width:1.6px}
+.geodata-page .gd-trait-non-evaluee{border-top-style:dashed;border-top-width:2px}
+.geodata-page .gd-aplat-osm,.geodata-page .gd-hachure-osm{display:inline-block;width:36px;height:14px;background:#e3ecee;border:1px solid #8aa3a8}
+.geodata-page .gd-hachure-osm{background:repeating-linear-gradient(45deg,#e3ecee 0 4px,#8aa3a8 4px 6px)}
+.geodata-page .gd-trait-osm.gd-trait-bornage{border-top:3px dashed var(--gd-accent)}
+.geodata-page .gd-bornage-etiquette{background:#fff;border:1px solid var(--gd-ligne);border-radius:6px;padding:2px 8px;margin:0 0 4px 2px;font-size:12px;color:var(--gd-encre);white-space:nowrap;pointer-events:none}
+@media (max-width:720px){.geodata-page .gd-legende-osm{left:8px;right:8px;bottom:calc(34px + var(--gd-barre-bas, 0px));max-width:none}}
+
+/* T12-3 · onglet « Mettre à disposition » (jeu de contexte pour Studio 05), maquette v2 visée le 22.12.2026. */
+.geodata-page .gd-jeu-contexte h3{display:flex;align-items:center;gap:6px;margin:4px 0 8px}
+.geodata-page .gd-jeu-sommaire{display:flex;align-items:flex-start;gap:6px;list-style:none;cursor:pointer;padding:4px 0}
+.geodata-page .gd-jeu-sommaire::-webkit-details-marker{display:none}
+.geodata-page .gd-jeu-chevron{flex:none;display:inline-flex;margin-top:1px;transition:transform .15s}
+.geodata-page details[open]>.gd-jeu-sommaire .gd-jeu-chevron{transform:rotate(90deg)}
+.geodata-page .gd-jeu-texte{display:flex;flex-direction:column;min-width:0;gap:2px}
+.geodata-page .gd-jeu-sommaire .gd-discret{font-weight:400}
+.geodata-page .gd-jeu-titre{display:flex;align-items:center;gap:6px;font-weight:600}
+.geodata-page .gd-jeu-rangee{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.geodata-page .gd-jeu-rangee .gd-champ{flex:1 1 150px}
+.geodata-page .gd-jeu-chiffres{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12px;margin:6px 0}
+.geodata-page .gd-jeu-chiffres dt{color:#577079}
+.geodata-page .gd-jeu-chiffres dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.geodata-page .gd-carte-couche.gd-jeu-depasse{border-color:#fdba74}
+.geodata-page .gd-carte-couche.gd-jeu-ne{border-style:dashed}
+.geodata-page .gd-jeu-filtre{border:1px solid var(--gd-ligne);border-radius:6px;padding:6px 8px;margin:6px 0}
+.geodata-page .gd-jeu-filtre legend{display:flex;align-items:center;gap:4px;font-size:13px}
+@media (max-width:700px){.geodata-page .gd-liste-onglets{flex:1 1 100%}.geodata-page .gd-liste-onglets button{flex:0 1 auto}}
+/* T12-4 · écran « Gabarits de contexte » de l'administrateur GeoData : par-dessus la carte, couleurs existantes. */
+.geodata-page .gd-ecran-gabarits{position:absolute;inset:0;z-index:12;overflow:auto;background:var(--gd-fond);padding:16px max(16px,calc((100% - 960px)/2))}
+.geodata-page .gd-gabarits-entete{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.geodata-page .gd-gabarits-entete h2{display:flex;align-items:center;gap:6px;margin:0;font-size:18px}
+.geodata-page .gd-gabarit-formulaire{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.geodata-page .gd-gabarit-formulaire label{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.geodata-page .gd-gabarit-couche{border-bottom:1px dashed var(--gd-ligne);padding-bottom:6px}
+.geodata-page .gd-gabarit-nouveau{margin-top:10px}
+.geodata-page .gd-gabarit-nouveau h3{margin:0 0 6px;font-size:15px}
+
+/* GDE-L12d : diagramme ouvert depuis son adresse directe, avis et retour à la page d'origine. */
+.geodata-page .gd-diagramme-adresse{display:grid;gap:6px;margin:0 0 10px}
+.geodata-page .gd-diagramme-adresse p{margin:0}
+.geodata-page .gd-diagramme-adresse [data-gd-retour]{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:44px}
+.geodata-page .gd-diagramme-adresse svg{flex-shrink:0;vertical-align:middle}
+.geodata-page .gd-diagramme-retour{margin:0 0 6px}
+.geodata-page .gd-diagramme-retour button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.geodata-page .gd-diagramme-retour svg{flex-shrink:0}
+.geodata-page .gd-visibilite{overflow-wrap:anywhere}
+.geodata-page .gd-visibilite h3,.geodata-page .gd-visibilite h4{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
+.geodata-page .gd-visibilite summary{min-height:44px;box-sizing:border-box}
+.geodata-page .gd-visibilite summary h3{margin:0;font-size:inherit}
+.geodata-page .gd-visibilite p{margin:5px 0}
+.geodata-page .gd-visibilite [data-gd-preuves]{padding:0 8px 8px;background:var(--gd-fond);border:1px solid var(--gd-ligne);border-radius:8px}
+.geodata-page .gd-vue-visibilite{display:block;max-height:210px;background:var(--gd-fond);margin-top:8px}
+.geodata-page .gd-visibilite [data-gd-ciel]{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+/* G22 : rapport territorial privé de la fiche ouverte. */
+.geodata-page .gd-rapport{border-block:1px solid var(--gd-ligne);margin:12px 0;padding-bottom:6px;overflow-wrap:anywhere}
+.geodata-page .gd-rapport summary{min-height:44px;padding:8px 0;box-sizing:border-box}
+.geodata-page .gd-rapport summary .gd-jeu-titre{color:var(--gd-accent)}
+.geodata-page .gd-rapport svg{vertical-align:-4px}
+.geodata-page .gd-rapport button:not(:disabled){background:var(--gd-accent);color:white}
+.geodata-page .gd-rapport [role=status]{background:var(--gd-fond);padding:10px;border-radius:6px}
+.geodata-page .gd-rapport article{padding:12px;margin-top:12px;border:1px solid var(--gd-ligne);border-radius:8px}
+.geodata-page .gd-rapport dl div{padding:7px 0;border-bottom:1px solid var(--gd-ligne)}
+.geodata-page .gd-rapport dd{margin:0;font-weight:600}
+.geodata-page .gd-rapport small{font-weight:normal}
+@media print{.geodata-page .gd-rapport{display:none}}
+/* K1-R : transmission du site, pliée par défaut. */
+.geodata-page .gd-k1{border-block:1px solid var(--gd-ligne);margin:12px 0}
+.geodata-page .gd-k1>summary{min-height:44px;padding:8px 0;box-sizing:border-box}
+.geodata-page .gd-k1 button{display:inline-flex;align-items:center;gap:6px}

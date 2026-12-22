@@ -15,6 +15,7 @@
 import { compositionMur } from "./compositions.js";
 import { interferences } from "./interferences.js";
 import { collisionsOntologies, controlesSpecification } from "./coordination.js";
+import { ecartsDallesEmprise } from "./dalles-emprise.js";
 import { CLASSES } from "./ontologie.js";
 import type { Commande, InstantaneDiff } from "./commandes/index.js";
 import { appliquerDifferentiel, ErreurCommande, TYPE_RESTAURER } from "./commandes/index.js";
@@ -226,7 +227,7 @@ export function analyserFusion(tronc: readonly EffetsJournal[], variante: readon
 
 // --- Collisions d'architecture -----------------------------------------------------------------------------------
 
-export type TypeCollision = "ouverture-hors-mur" | "ouverture-trop-haute" | "ouvertures-chevauchantes" | "escalier-contre-dalle" | "composition-incoherente" | "piece-batiment" | "ontologies" | "specification";
+export type TypeCollision = "ouverture-hors-mur" | "ouverture-trop-haute" | "ouvertures-chevauchantes" | "escalier-contre-dalle" | "composition-incoherente" | "piece-batiment" | "ontologies" | "specification" | "dalle-emprise";
 
 export interface Collision {
   type: TypeCollision;
@@ -312,6 +313,15 @@ export function collisions(etat: ModeleAtelier): Collision[] {
     if (p.classe === "piece-mecanique" || q.classe === "piece-mecanique") continue; // déjà signalée (piece-batiment)
     const nom = (o: OccurrenceQuelconque) => `${CLASSES[o.classe].libelle.toLowerCase()} ${(o.params as { nom?: string | null }).nom ?? o.id}`;
     out.push({ type: "ontologies", objets: [p.id, q.id], niveauId: c.niveauId, message: `${nom(p)} × ${nom(q)} : ${Math.round(c.volume * 1000) / 1000} m³ en commun (${c.familles[0]} / ${c.familles[1]}) — réservation ou déplacement à décider` });
+  }
+  // Écart dalle / emprise (DALLES-P118) : débord hors de l'emprise, ou rive d'une dalle de plateau qui ne la suit pas.
+  const m3 = (v: number) => Math.round(v * 1000) / 1000;
+  for (const e of ecartsDallesEmprise(etat)) {
+    if (e.etat !== "ecart") continue;
+    const niveau = e.niveauId ? etat.niveaux[e.niveauId]?.nom : null;
+    const ou = niveau ? ` du niveau « ${niveau} »` : "";
+    const rive = e.debord > 0 ? `déborde de l'emprise de ${m3(e.debord)} m` : `rive à ${m3(e.ecartRive ?? 0)} m de l'emprise`;
+    out.push({ type: "dalle-emprise", objets: [e.dalleId], niveauId: e.niveauId, message: `dalle ${e.dalleId}${ou} : ${rive} (dalle ${m3(e.aireDalle)} m², emprise ${m3(e.aireEmprise)} m²)` });
   }
   // Contrôles de spécification (DA-17-14).
   for (const s of controlesSpecification(etat)) out.push({ type: "specification", objets: [s.objetId], niveauId: etat.objets[s.objetId]?.niveauId ?? null, message: `${s.objetId} : ${s.motif}` });

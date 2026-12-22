@@ -11,7 +11,7 @@ import type { InfoPlanche } from "./registre-planches";
 import { chargerRegistre, contenuJalonIci, enregistrerRegistre } from "./versions-stockage";
 
 /** Informations de l'index qui suivent la Planche sur le compte. */
-export const infosCompteDe = (p: InfoPlanche): InfosPlancheCompte => ({ altitudeRef: p.altitudeRef, ...(p.origine ? { origine: p.origine } : {}), ...(p.brouillonDe ? { brouillonDe: p.brouillonDe } : {}) });
+export const infosCompteDe = (p: InfoPlanche): InfosPlancheCompte => ({ altitudeRef: p.altitudeRef, ...(p.altitudeQualite ? { altitudeQualite: p.altitudeQualite } : {}), ...(p.origine ? { origine: p.origine } : {}), ...(p.brouillonDe ? { brouillonDe: p.brouillonDe } : {}) });
 
 export interface SuiviVersionsCompte {
   /** Demande l'envoi des informations, du registre et des jalons manquants de la Planche `id` (regroupé, en fond). */

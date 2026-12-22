@@ -3,6 +3,7 @@
  * écrits en français (traduits à l'affichage par `en.json`). Adresse du rapport servi par l'API. Pur : ni React ni DOM.
  */
 import type { StudioFormatEchange, StudioRaisonFidelite, StudioRapportFidelite, StudioStatutFidelite, StudioTraitementCalquesMasques } from "@parcours/atelier-model";
+import { MESSAGES_EXEMPLE_STUDIO } from "../exemple/messages";
 
 export const LIBELLES_STATUT_FIDELITE: Readonly<Record<StudioStatutFidelite, string>> = Object.freeze({
   exact: "Exact", approche: "Approché", "non-couvert": "Non couvert",
@@ -35,6 +36,7 @@ export const LIBELLES_RAISON_FIDELITE: Readonly<Record<StudioRaisonFidelite, str
   "solide-hors-2d": "Solide 3D absent du fichier 2D",
   "visualisation-hors-export": "Réglage de visualisation (scène, apparence d’affichage), jamais exporté",
   "type-sans-capacite": "Type sans capacité déclarée, non exporté",
+  "poteau-source-hors-export": MESSAGES_EXEMPLE_STUDIO.fidelitePoteauSource,
   "non-natif-hors-export": "Élément non natif (import sans équivalent natif), jamais exporté",
   "spline-decoupee": "Spline découpée en polyligne (16 segments par morceau de Bézier)",
   "transparence-non-portee": "Transparence non portée par ce format (déclarée)",
@@ -61,6 +63,7 @@ export const LIBELLES_TYPE_ELEMENT: Readonly<Record<string, string>> = Object.fr
   dimension: "Cote", "angular-dimension": "Cote angulaire", text: "Texte", box: "Boîte", prism: "Prisme", exact: "Solide exact",
   wall: "Mur", opening: "Ouverture", ladder: "Échelle d’accès", "face-dimension": "Cote de face 3D", "surface-libre": "Surface libre NURBS", "surface-subdivision": "Surface de subdivision", propriete: "Propriété", scene: "Scène", appearance: "Apparence d’affichage", "non-native": "Élément non natif",
   spline: "Spline", hachure: "Hachure", symbole: "Symbole", source: "Source importée",
+  "poteau-source": MESSAGES_EXEMPLE_STUDIO.typePoteauSource,
   column: "Poteau", beam: "Poutre", slab: "Dalle", niveau: "Niveau", composant: "Composant", occurrence: "Occurrence de composant",
   bloc: "Définition de bloc", insertion: "Insertion de bloc", contrainte: "Contrainte géométrique",
 });

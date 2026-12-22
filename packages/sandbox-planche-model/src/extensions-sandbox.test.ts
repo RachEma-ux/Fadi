@@ -1,3 +1,4 @@
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 import { describe, expect, it } from "vitest";
 import {
   EXTENSIONS_SANDBOX,
@@ -34,10 +35,10 @@ describe("Extensions du Sandbox — liste", () => {
     expect(defauts.some((d) => d.includes("déjà dans"))).toBe(true);
   });
 
-  it("regroupe des outils existants : « Bois et menuiserie » (7 outils, 8 commandes, 2 panneaux) et « Volumes et solides » (7 outils)", () => {
+  it("regroupe des outils existants : « Bois et menuiserie » (13 outils, 10 commandes, 2 panneaux) et « Volumes et solides » (7 outils)", () => {
     const bois = EXTENSIONS_SANDBOX.find((x) => x.id === "bois")!;
     const volumes = EXTENSIONS_SANDBOX.find((x) => x.id === "volumes")!;
-    expect(contenuExtension(bois)).toEqual({ outil: 7, commande: 8, panneau: 2 });
+    expect(contenuExtension(bois)).toEqual({ outil: 13, commande: 10, panneau: 2 });
     expect(contenuExtension(volumes)).toEqual({ outil: 7, commande: 0, panneau: 0 });
     expect(extensionDeCle("panneau:debit")?.id).toBe("bois");
     expect(extensionDeCle("outil:ligne")).toBeUndefined();
@@ -52,10 +53,14 @@ describe("Extensions du Sandbox — choix du compte", () => {
   it("sans choix, les extensions faites d'outils existants sont actives : personne ne perd un outil", () => {
     expect(extensionsActives({}).map((x) => x.id)).toEqual(["bois", "volumes"]);
     // Seules les extensions nouvelles attendent d'être activées : rien d'existant n'est masqué.
-    expect([...clesMasquees({})].sort()).toEqual(["commande:afficher-nord", "commande:composant-dynamique", "commande:controle-impression-3d", "commande:controler", "commande:corriger-defaut", "commande:defaut-precedent", "commande:defaut-suivant", "commande:deplier", "commande:designer-cote-fond-dao", "commande:editer-languette", "commande:emplacement", "commande:executer-script", "commande:exporter-gabarit", "commande:fusionner-volumes", "commande:mettre-a-plat", "commande:nettoyer", "commande:nord-arete", "commande:objets-lourds", "commande:pieces-permis", "commande:point-de-base", "commande:preparer-fond-dao", "commande:redessiner-composant", "commande:reparer-solide", "commande:reunir-patron", "commande:scripts", "commande:separer-patron", "commande:verifier-exigences-bim", "outil:interagir", "panneau:controle", "panneau:dynamique", "panneau:emplacement", "panneau:scripts"]);
-    expect(entreesOffertes({})).toHaveLength(REGISTRE_SANDBOX.length - 32);
+    expect([...clesMasquees({})].sort()).toEqual(["commande:afficher-nord", "commande:ajuster-face-dynamique", "commande:composant-dynamique", "commande:controle-impression-3d", "commande:controler", "commande:corriger-defaut", "commande:defaut-precedent", "commande:defaut-suivant", "commande:deplier", "commande:designer-cote-fond-dao", "commande:disperser-faces", "commande:editer-languette", "commande:emplacement", "commande:executer-script", "commande:exporter-gabarit", "commande:fusionner-volumes", "commande:macro-1", "commande:macro-2", "commande:macro-3", "commande:macro-4", "commande:macro-5", "commande:macro-6", "commande:macro-7", "commande:macro-8", "commande:macro-9", "commande:mettre-a-plat", "commande:nettoyer", "commande:nord-arete", "commande:objets-lourds", "commande:pieces-permis", "commande:point-de-base", "commande:preparer-fond-dao", "commande:redessiner-composant", "commande:reparer-solide", "commande:reunir-patron", "commande:scripts", "commande:separer-patron", "commande:varier-hasard", "commande:varier-loi", "commande:verifier-exigences-bim", "commande:visite-virtuelle", "outil:interagir", "panneau:controle", "panneau:dynamique", "panneau:emplacement", "panneau:scripts"]);
+    expect(entreesOffertes({})).toHaveLength(REGISTRE_SANDBOX.length - 37 - NUMEROS_MACRO.length);
     expect(extensionsActives(basculerExtension({}, "controle", true)).map((x) => x.id)).toEqual(["bois", "volumes", "controle"]);
     expect(basculerExtension({}, "controle", true)).toEqual({ controle: true });
+    expect(entreeOfferte("commande", "visite-virtuelle", {})).toBe(false);
+    expect(entreeOfferte("commande", "visite-virtuelle", basculerExtension({}, "visite-virtuelle", true))).toBe(true);
+    expect(entreeOfferte("commande","macro-1",{})).toBe(false);
+    expect(entreeOfferte("commande","macro-1",basculerExtension({},"scripts",true))).toBe(true);
   });
 
   it("une extension désactivée retire ses entrées, et seulement elles", () => {
@@ -68,7 +73,7 @@ describe("Extensions du Sandbox — choix du compte", () => {
     expect(entreeOfferte("outil", "panneau", choix)).toBe(false);
     expect(entreeOfferte("outil", "union", choix)).toBe(true);
     expect(entreeOfferte("outil", "ligne", choix)).toBe(true);
-    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 17 - 32);
+    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 25 - 37 - NUMEROS_MACRO.length);
   });
 
   it("retient le geste du compte tel quel, même quand il rejoint le réglage d'origine", () => {

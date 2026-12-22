@@ -7,6 +7,7 @@
 import type { ConstatIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
+import { SectionPliable } from "./section-pliable";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_IFC, type Disponibilite, type IdCommandeIfc } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -47,7 +48,7 @@ export function PanneauIfcStructure({
   onGeoref: (g: boolean) => void;
   /** Valeurs du géoréférencement, ou motif s'il est impossible. */
   georefTexte: { readonly possible: boolean; readonly texte: string };
-  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number }; readonly classifications: { readonly tables: number; readonly objets: number } };
+  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number }; readonly classifications: { readonly tables: number; readonly objets: number }; readonly escaliersSansVolees?: number; readonly escaliersDecomposables?: number; readonly voleesDeclarees?: number; readonly escaliersDecomposes?: number; readonly voleesDecomposees?: number };
   constats: readonly ConstatIfc[] | null;
   executer: (id: IdCommandeIfc) => void;
   disponibilite: (id: IdCommandeIfc) => Disponibilite;
@@ -100,6 +101,12 @@ export function PanneauIfcStructure({
         ))}
       </dl>
       {classes.typesMurs > 0 && <p className="inspecteur-aide" data-planche-ifc-types-note="">{t("planche.ifc.types.note")}</p>}
+      {/* Revue de A sur #890 : les escaliers à volées déclarées sont écrits avec leurs volées, comme l'export dédié. */}
+      {(classes.escaliersDecomposes ?? 0) > 0 && <p className="inspecteur-aide" data-planche-ifc-escaliers-decomposes="">{t("planche.ifc.escaliers.decomposes", { escaliers: String(classes.escaliersDecomposes), nombre: String(classes.voleesDecomposees ?? 0) })}</p>}
+      {(classes.escaliersSansVolees ?? 0) > 0 && <p className="inspecteur-aide" data-planche-ifc-escaliers-note="">{t("planche.ifc.escaliers.note", { nombre: String(classes.escaliersSansVolees) })}
+        {/* Déclarés mais décomposition refusée : dits non vérifiés ; sans déclaration : non évalués. */}
+        {(classes.escaliersDecomposables ?? 0) > 0 && <> {t("planche.ifc.escaliers.decomposables", { nombre: String(classes.voleesDeclarees ?? 0), escaliers: String(classes.escaliersDecomposables) })}</>}
+        {(classes.escaliersSansVolees ?? 0) > (classes.escaliersDecomposables ?? 0) && <> {t("planche.ifc.escaliers.non-evalues", { nombre: String((classes.escaliersSansVolees ?? 0) - (classes.escaliersDecomposables ?? 0)) })}</>}</p>}
       <label className="planche-ifc-georef">
         <input type="checkbox" checked={georef && georefTexte.possible} disabled={!georefTexte.possible} onKeyDown={arreter} onChange={(e) => onGeoref(e.target.checked)} data-planche-ifc-georef /> {t("planche.ifc.georef")}
       </label>
@@ -119,7 +126,22 @@ export function PanneauIfcStructure({
         <ul className="planche-ifc-constats" data-planche-ifc-constats={constats.map((c) => c.cle).join(" ")}>
           {constats.map((c) => (
             <li key={c.cle} className={`est-${c.niveau}`} data-planche-ifc-constat={c.cle}>
-              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? "", objets: String(c.objets ?? 0) })}
+              {c.motifs ? (
+                <SectionPliable nom="baies-modifiees" titre={t("planche.ifc.controle.baies-modifiees")} resume={<span data-planche-ifc-baies-modifiees={c.nombre}>{c.nombre}</span>} alerte>
+                  <p>{t("planche.ifc.controle.baies-modifiees.texte")}</p>
+                  <ul>{c.motifs.map(({ motif, nombre }) => <li key={motif} data-planche-ifc-baie-motif={motif}>{t(`planche.ifc.baie-modifiee.${motif}`, { nombre: String(nombre) })}</li>)}</ul>
+                </SectionPliable>
+              ) : c.pieces ? (
+                <SectionPliable nom="escaliers-modifies" titre={t("planche.ifc.controle.escaliers-modifies")} resume={<span data-planche-ifc-escaliers-modifies={c.nombre}>{[
+                  ...(c.nombre ? [t(c.nombre === 1 ? "planche.ifc.controle.escaliers-modifies.un" : "planche.ifc.controle.escaliers-modifies.plusieurs", { nombre: String(c.nombre) })] : []),
+                  ...(c.isolees ? [t(c.isolees === 1 ? "planche.ifc.controle.escaliers-modifies.piece" : "planche.ifc.controle.escaliers-modifies.pieces", { nombre: String(c.isolees) })] : []),
+                ].join(", ")}</span>} alerte>
+                  <p>{t("planche.ifc.controle.escaliers-modifies.texte")}</p>
+                  <ul>{c.pieces.map(({ motif, nom }, i) => <li key={i} data-planche-ifc-escalier-motif={motif}>{t(`planche.ifc.escalier-modifie.${motif}`, { nom })}</li>)}</ul>
+                </SectionPliable>
+              ) : (<>
+              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? c.champs?.map((x) => t(`planche.ifc.controle.champ.${x}`)).join(", ") ?? "", objets: String(c.objets ?? 0) })}
+              </>)}
             </li>
           ))}
         </ul>

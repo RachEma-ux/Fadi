@@ -1,10 +1,84 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
+
+
+## GDE-L04 · gabarits, preuve L02 et témoins DB-3 (21.12.2026)
+
+- **Intégré sur la pile GDE, non fusionné.** Suite DB-3 `geodata-gde-gabarits-postgis` (T07, R3, `preuves()`, topographie et COG avec les témoins L04-R4), jouée en local sur base migrée (4/4) ; tuile d'altitude décodée par `pngjs`. Écart `preuves()` / `VERSION_CONSULTABLE` (consultation, stockage, tuiles, registre des prix) documenté. [Fiche](GDE-L04-GABARITS.md)
 
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## GDE-L13, fin du démonstrateur P.118 (22.12.2026)
+
+- **Codé, non fusionné** : mesures de l'axonométrie, robustesse, récit de démonstration, partiels levés, sections du récit et légende pliées par défaut (visa), récit gardé quand la preuve est à refaire. Recette `gde-p118.mjs` sur base jetable locale : 14 vérifiés, 3 partiels (L06, L08, L09), 0 échec ; la CI fait foi. Vraie carte graphique non évaluée. [Fiche](GDE-L13-FIN-P118.md)
+
+## GDE-L13b, lots L06 à L11 sur P.118 (22.12.2026)
+
+- Recette `gde-p118.mjs` : emplacements « à compléter » remplacés par des contrôles écrits, joués sur base locale le 22.12 : 9 vérifiés, 6 partiels, 0 échec (axonométrie, éclaté, repères, catalogue, lecteur de timeline, GLB) ; état `partiel` pour ce qui ne peut être prouvé sur ce jeu, nommé. L08 lit la preuve du serveur ; sélection gardée en Plan (défaut d'écran corrigé). [Fiche](GDE-L13b-P118.md)
+
+## GDE-L13a, jeu P.118 et recette transversale (21.12.2026)
+
+- **Reporté sur main** `e3747d47` avec GDE-L11 (22.12.2026), L04 et L10a désormais vérifiés par la recette. Remis d'abord sur `f5d7e0ba` : manifeste `apps/web/e2e/donnees/gde-p118.json` (références et empreintes de fiches qualifiées), recette `gde-p118.mjs` (L01 à L05, L10a si présent ; L06 à L09, L10b, L11 « à compléter »), rapport par lot. En `E2E_HORS`, CI `complements`. Non jouée sur le poste (ni PostgreSQL ni Chromium). [Fiche](GDE-L13a-P118.md)
+
+## A14.3, appel d'un schéma par un paquet métier (21.12.2026)
+
+- **Livré en patch, non fusionné** sur `claude/project-thread-6oy8qh-f18-angles@7990a7cc` : protocole des extensions
+  1.15, `schemas.lister` et `schemas.executer` (CG-9), refus `schema_refuse` (CG-7). Preuves locales : tsc modèle et web,
+  12 tests de modèle et 5 tests de l'hôte (CG §12). Écarts visés : pas de graine, pas de recette navigateur.
+  [Fiche](../../../analyses/missions/voie-a-lot-14-mission.md#a143--appel-dun-schéma-par-un-paquet-protocole-115-21122026)
+
+## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
+
+- **Codé, non fusionné (22.12.2026, K1-R)** : comparaison emplacement / nord / ±0,00 / système vertical (`comparaison-k1.ts`), relief partiel (`raccord-k1.ts`), garde `k1-cloture.test.mjs` 4/4 resserrée au producteur et au lecteur nommés ; recette `k1-raccord.mjs`. Section « Terrain du site » retirée de l'Atelier (aucune position déclarée), gardée dans la Planche ; recette `a10-terrain-scenes.mjs` adaptée.
+- **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
+
+## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
+
+## GDE-L05, exports SVG, PDF et DXF du diagramme (21.12.2026)
+
+- **Remis pour vérification** sur la base GDE `4b94e4c7`. Export d'une révision enregistrée sous verdict serveur (migration 0078, remise revérifiée : 409 relancer, 410 ; le 403 initial est retiré à l'intégration, car il était inatteignable), bouton Exporter et Alt+N, panneau `ExportDiagramme.tsx`. [Fiche](GDE-L05-EXPORTS.md)
+- **GDE-L05-R3 proposé** (sur `-gde-l05-r2` `33835da9`, sans migration) : composition et encodage hors transaction, débit par compte (demande et remise, 429), purge des exports expirés au fil des demandes, noms de calques DXF uniques, textes DXF sur une ligne. Preuves : `export-diagramme.test.ts` (11), `exports-diagramme-debit.test.ts` (2) ; T04 complété, non joué par l'auteur. [Fiche](GDE-L05-EXPORTS.md)
+- **GDE-L05-R4 en vérification** sur `b0d49d53`. Reçu périmé retiré, bouton de nouvelle vérification, refus motivé des feuilles L04, filtre des objets paramétré. T07 Chromium réussi en FR 1 280 et EN 390. T04 étendu, à exécuter sur la base attestée DB-3. [Fiche](GDE-L05-EXPORTS.md)
+- Preuves de l'auteur : tests du modèle, typecheck web et API, tests GeoData web, contrôles de frontières et de migration. T04 (PostGIS) et T07 (Chromium) écrits mais non joués sur le poste : à attester par l'intégration. Intégration (21.12) : T04 converti en suite DB-3 `geodata-diagrammes-exports.test.ts`, joué en local sur base migrée ; T07 joué en Chromium FR 1 280 et EN 390.
+
+## GDE-L04b · repli SVG du fond 2D sans WebGL (21.12.2026)
+
+- **Livré en patch, non fusionné**, sur la base GDE `ae0d5613`. Sans WebGL, le plan du diagramme dessine les calques vectoriels en SVG (titre, description, avis visible) au lieu de « Rendu cartographique indisponible » ; aucun pixel inventé. [Fiche](GDE-L04b-REPLI-SVG.md)
+- **Vérifié localement** : tsc API et Web, vitest `geodata-model` et Web ciblés, régressions, dépendances, continuité. **Non vérifié** : suite DB-3 (PostgreSQL) et recette Chromium sans WebGL, non jouées sur cet hôte.
+- **L04b-R livré en patch** sur `a5deb7f1` : P2-1 (filtre côté serveur avant la borne) et P2-2 (état `refuse` par calque, existence non révélée), avec témoins. Mêmes contrôles locaux ; DB-3 et Chromium non joués ici.
+
+## GDE-d · L06, aperçu axonométrique (20.12.2026)
+
+- **Livré en patch, non fusionné.** [Fiche](GDE-L09-0-SOURCES.md) et [table](GDE-L09-0-SOURCES.tsv) relevées sur `main@465f026c` : 11 producteurs raccordés, 3 testés non raccordés, 6 blocages qualifiés, 8 imports génériques, 8 indisponibles. Comble l'écart GDE-07 de l'audit GDE-L00 (`6b296557`). **Vérifié localement** : garde `gde-l09-0-sources` 5/5. **Non vérifié** : aucune activation de gabarit (lot L09, après L04).
+
+## A15.1 et A15.2, Voie A · consultation spatiale des agents, Planche et Studio (20.12.2026)
+
+- **Livré en patch, non fusionné.** A15.1 : outil Planche `planche_emprises` en lecture seule et `destructiveHint: true` sur les deux propositions (D1 à D4). A15.2 : outil Studio `studio_emprises` en lecture seule, emprises par objet en mètres sur la révision enregistrée, par les seules fonctions géométriques livrées ; familles sans fonction en `non_evalue`. [Fiche A15](A15-AGENT-SPATIAL.md)
+- **Vérifié localement** : vitest `atelier-model` `studio/agents` 19/19, API `routes/studio-agents.test.ts` sur base simulée 16/16, garde `a15-cartographie` 4/4. **Non vérifié** : recettes Chromium des agents, suite `sandbox-agents.test.ts` (PostGIS), préproduction.
+
+## A15.0, Voie A · Agent spatial IA, cartographie des outils d'agent (20.12.2026)
+
+- **Livré en patch, non fusionné.** [Cartographie A15.0](A15-AGENT-SPATIAL.md) et [table](A15-CARTOGRAPHIE.tsv) : 14 outils MCP (9 Planche, 5 Studio) classés par niveau, aucun outil d'agent n'écrit. Les trois preuves du concept V3 (ext. 12 : traçabilité, prévisualisation, refus) sont présentes sur les deux serveurs ; aucun outil n'atteint le noyau 3D (manques M1 à M5). Garde `a15-cartographie.test.mjs` dans `test:scripts`. Vitest ciblés 65 + 15 + 23 verts ; suites API sur base et recettes Chromium non jouées. A15.1 attend les décisions listées.
+
+## CE-04, Voie B · B4-c, clôture du cycle global (20.12.2026)
+
+- **Clos côté navigateur et paquets** à `465f026c` : Atelier et Studio déjà sur le client OCCT commun, typecheck et build verts, suites pures et Web sans échec (8 456 réussis : paquets purs 6 037, Web 2 419 ; à part, 1 508 tests API locaux, 48 fichiers API refusés faute de base attestée), licence OCCT 5/5 sur l'artefact. Les délais des tranches 1 et 2 ne se reproduisent ni au repos ni sur un cœur ; aucun délai relevé. **Reste ouvert** : DB-3 en CI, recettes Chromium `p2-noyau-exact` et `studio-exact`. [Fiche B4-c](../../../analyses/missions/voie-b-lot-4-mission.md#b4--ce-04--b4-c--clôture-du-cycle-global-20122026)
+
+## A9, visionneuse Planche : garder (20.12.2026)
+
+- **Décision documentée, visée** : la visionneuse hors ligne reste autonome (WebGL 1, 17 101 octets de script), sans convergence sur `lib/moteur-3d`. Mesures : three réduit 539 755 octets, lecteur commun 1 450 504 octets, échec de three sans WebGL2. [Fiche A9](A9-VISIONNEUSE.md). Garde `visionneuse-a9.test.ts` (CSP, aucune ressource externe, octets reproductibles, WebGL 1, plafond 20 480 octets). Aucun changement de produit.
+
+## GDE-d · L06, aperçu axonométrique (20.12.2026)
+
+- **Remis pour vérification** sur la base GDE `e83d2ac1`. L’aperçu Études charge l’adaptateur GeoData à la demande et installe le lecteur WebGL2 commun après qualification. Picking par couche, version et objet, caméra orthographique et repli sur le plan courant.
+- L01-R2 et L02-R sont présents sur la branche GDE. Une géométrie de production suppose un repère et une provenance attestés. Le témoin de recette est synthétique. Les témoins ciblés de l’adaptateur et du lecteur sont vérifiés. Le cycle applicatif et Chromium restent à attester par l’intégration. [Visa](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895992586) · [Créneau](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896433128)
+
+## G17, diagramme multicouche des Études (20.12.2026)
+
+- **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
 
 ## CE-04, Voie B · Client OCCT commun (20.12.2026)
 

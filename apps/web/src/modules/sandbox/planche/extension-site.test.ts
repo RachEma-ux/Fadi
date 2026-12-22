@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireDonneesExtension, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -89,7 +89,7 @@ const MOTEUR: AdaptateurBooleens = {
 };
 
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
-function planche(modele: Modele, dans?: Id) {
+function planche(modele: Modele, dans?: Id, paquet: PaquetExtension = PAQUET) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
   let reponses: (ValeursSaisie | null)[] = [];
   let aOuvrir: { nom: string; texte: string } | null = null;
@@ -106,7 +106,7 @@ function planche(modele: Modele, dans?: Id) {
     selectionner: (ids) => void (etat.selection = [...ids]),
     booleens: () => MOTEUR,
   };
-  const h = creerHoteExtension(PAQUET, {
+  const h = creerHoteExtension(paquet, {
     creer: creerFaux,
     acces,
     surAvis: (a) => void etat.avis.push(a),
@@ -196,7 +196,18 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(40);
+    expect(new Set(actions).size).toBe(42);
+    const historiques = [
+      "ajouter-exclusion", "basculer-dispersion", "calculer-volumes", "charger-dxf", "charger-regles-urbanisme",
+      "charger-releve", "charger-vehicules", "colorer-terrain", "cote-equilibre", "courbes-terrain",
+      "declarer-hauteurs", "declarer-parcelle", "disperser", "draper-trace", "exporter-ratios",
+      "extruder", "grille-coordonnees", "imposer-rupture", "modele-regles-urbanisme", "modele-vehicules",
+      "nouveau-tirage", "poser-arbres", "poser-courbes", "poser-plateforme", "poser-selection",
+      "prendre-composants", "prendre-obstacles", "prendre-trace", "prendre-zone", "profil-voirie",
+      "retirer-analyse", "retirer-parcelle", "reunir-parcelles", "rogner-perimetre", "saisir-coefficients",
+      "terrain-fini", "tracer-giration", "tracer-terrain", "vider-exclusions", "vider-obstacles",
+    ];
+    expect([...new Set(actions)].sort()).toEqual([...historiques, "pinceau-annuler", "pinceau-appliquer"].sort());
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1224,6 +1235,99 @@ describe("extension « Site et terrain » — retouches du terrain (famille F09,
     expect(p.etat.pas.length).toBe(n);
   });
 
+  const gestePinceau = async (p: P, ev: string, point?: readonly number[], appuye = false) => {
+    const r = await p.h.appeler("demande", `outil.pinceau-terrain.${ev}`, { langue: "fr", ...(point ? { point } : {}), appuye });
+    expect(r.genre, JSON.stringify(r)).toBe("fini");
+    return (r as { resultat: Apercu & { apercu: { contours: unknown[] } } }).resultat;
+  };
+  const regler = (p: P, rayon = "3", delta = "+0,30") => p.action("etat", { onglet: "retouches", valeurs: { pinceauRayon: rayon, pinceauDelta: delta } });
+
+  it("pinceau : survol libre, puis un aperçu unique, même trajet avec ou sans points intermédiaires", async () => {
+    const traces = [];
+    for (const etapes of [[], [[9, 10, 0], [10, 10, 0], [11, 10, 0]]]) {
+      const p = await tracer();
+      const fini = occ(p, "Terrain fini")[0]!.id;
+      const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+      await regler(p);
+      await gestePinceau(p, "activation");
+      const avant = p.etat.modele, n = p.etat.pas.length, survol = await gestePinceau(p, "deplacement", [10, 10, 0]);
+      expect(survol.apercu.contours).toHaveLength(1);
+      expect(survol.apercu.points).toHaveLength(1);
+      await gestePinceau(p, "appui", [8, 10, 0]);
+      for (const point of etapes) await gestePinceau(p, "deplacement", point, true);
+      await gestePinceau(p, "relachement", [12, 10, 0]);
+      expect(p.etat.modele).toBe(avant);
+      const e = (await p.action("pinceau-appliquer")) as EtatR;
+      expect(e.inactifs["pinceau-appliquer"]).toBeTruthy();
+      expect(p.etat.pas.slice(n)).toEqual(["Retoucher le terrain au pinceau"]);
+      expect(occ(p, "Terrain fini")[0]!.id).toBe(fini);
+      expect(sommets(p, "Terrain fini").get("10,10")).toEqual([10, 10, 13.3]);
+      expect(monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id)).toEqual(naturel);
+      traces.push(monde(p.etat.modele, fini));
+    }
+    expect(traces[0]).toEqual(traces[1]);
+  });
+
+  it("pinceau : clic, témoins à influence pondérée ; Échap, réglage vide et trajectoire hors emprise n'écrivent rien", async () => {
+    const p = await tracer();
+    const avant = p.etat.modele;
+    await regler(p, "", "-0,5");
+    expect((await gestePinceau(p, "activation")).etat).toMatch(/rayon positif/);
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "relachement", [10, 10, 0]);
+    expect(p.etat.modele).toBe(avant);
+    await regler(p, "5", "-0,5");
+    await gestePinceau(p, "appui", [12.5, 10, 0]);
+    await gestePinceau(p, "relachement", [12.5, 10, 0]);
+    await gestePinceau(p, "annulation");
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "deplacement", [40, 10, 0], true);
+    await gestePinceau(p, "relachement", [11, 10, 0]);
+    expect(p.derniereAlerte()).toMatch(/sans traverser/);
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
+    await gestePinceau(p, "appui", [12.5, 10, 0]);
+    await gestePinceau(p, "relachement", [12.5, 10, 0]);
+    await p.action("pinceau-appliquer");
+    expect(sommets(p, "Terrain fini").get("10,10")).toEqual([10, 10, 12.71875]);
+    expect(sommets(p, "Terrain fini").get("20,10")).toEqual([20, 10, 12]);
+  });
+
+  it("pinceau : la variation affichée est celle appliquée, jamais arrondie à zéro (revue F2 #866)", async () => {
+    const p = await tracer();
+    await regler(p, "3", "+0,004");
+    await gestePinceau(p, "activation");
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "relachement", [10, 10, 0]);
+    const e = (await p.action("etat", { onglet: "retouches", valeurs: { pinceauRayon: "3", pinceauDelta: "+0,004" } })) as EtatR;
+    expect(e.resultats.map((r) => r.valeur).join(" | ")).toMatch(/\+0,004 m/);
+    const avant = p.etat.modele;
+    await regler(p, "3", "+0,0000001");
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "relachement", [10, 10, 0]);
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
+  });
+
+  it("pinceau : même avec des extrémités valides, le geste ne traverse pas un trou entre deux événements", async () => {
+    const p = await tracer(false);
+    const s = occ(p, "Terrain naturel")[0]!.id;
+    const a = [v3(0, 0, 10), v3(20, 0, 10), v3(20, 20, 10), v3(0, 20, 10)];
+    const b = [v3(9.9, 9, 10), v3(9.9, 11, 10), v3(10.1, 11, 10), v3(10.1, 9, 10)];
+    const fini = creerGroupeDepuisFaces(p.etat.modele, [[a, b]], { nom: "Terrain avec trou" });
+    p.etat.modele = definirDonneesOccurrence(fini.modele, fini.occurrence, { site: { "terrain-fini": { source: s } } }).modele;
+    await regler(p, "4", "+1");
+    await gestePinceau(p, "activation");
+    const avant = p.etat.modele;
+    await gestePinceau(p, "appui", [8, 10, 0]);
+    await gestePinceau(p, "relachement", [12, 10, 0]);
+    expect(p.derniereAlerte()).toMatch(/sans traverser/);
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
+  });
+
   it("cote d'un sommet au pointage : aperçu de la cote, saisie, groupe refait en un pas ; terrain naturel intact", async () => {
     const p = await tracer();
     const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
@@ -1451,8 +1555,8 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
 describe("extension « Site et terrain » — disperser des composants (famille F09, lot 7)", () => {
   // Terrain plat de 40 m × 40 m à la cote 10 ; composant « Arbre » (carré de 1 m, origine du dessin) posé hors du terrain.
   const plat = ["# points", "n;x;y;z", "1;0;0;10", "2;40;0;10", "3;40;40;10", "4;0;40;10"].join("\n");
-  const tracer = async () => {
-    const p = planche(modeleVide());
+  const tracer = async (paquet: PaquetExtension = PAQUET) => {
+    const p = planche(modeleVide(), undefined, paquet);
     p.fichierAOuvrir({ nom: "releve.csv", texte: plat });
     await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
     await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
@@ -1503,6 +1607,44 @@ describe("extension « Site et terrain » — disperser des composants (famille 
     return { p, arbre, def };
   };
 
+  it("F18.2 : la boucle commune et le repli historique donnent toutes les poses F09 bit à bit et dans l’ordre", async () => {
+    const garde = 'typeof planche.geometrie.tirerSurfaceSite === "function"';
+    expect(PAQUET.code).toContain(garde);
+    const ancien = { ...PAQUET, code: PAQUET.code.replace(garde, "false") };
+    const jouer = async (paquet: PaquetExtension, manque: boolean, graine: string) => {
+      const p = await tracer(paquet);
+      const a = composant(p, "Parité A", 100), b = composant(p, "Parité B", 103);
+      const defs = new Set([p.etat.modele.racine.occurrences[a]!.definition, p.etat.modele.racine.occurrences[b]!.definition]);
+      p.etat.selection = [a, b];
+      await p.action("prendre-composants", { onglet: "disperser" });
+      p.etat.selection = [nouvelleFace(p, manque ? -10 : 4, 3, 20, 20)];
+      await p.action("prendre-zone", { onglet: "disperser" });
+      p.etat.selection = [nouvelleFace(p, 9, 9, 3, 4, 5)];
+      await p.action("ajouter-exclusion", { onglet: "disperser" });
+      const pas = p.etat.pas.length;
+      await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, graine, densite: "17", distanceMin: "0,8", proportions: "2;1", rotationMax: "80" } });
+      expect(p.etat.pas.length).toBe(pas + 1);
+      const poses: { definition: string; bits: string }[] = [];
+      const parcourir = (c: typeof p.etat.modele.racine) => {
+        for (const o of Object.values(c.occurrences)) {
+          if (o.id === a || o.id === b) continue;
+          if (defs.has(o.definition)) {
+            const bits = Buffer.alloc(o.transformation.length * 8);
+            o.transformation.forEach((x, i) => bits.writeDoubleBE(x, 8 * i));
+            poses.push({ definition: o.definition, bits: bits.toString("hex") });
+          } else parcourir(p.etat.modele.definitions[o.definition]!.contenu);
+        }
+      };
+      parcourir(p.etat.modele.racine);
+      expect(poses.length).toBeGreaterThan(8);
+      expect(new Set(poses.map((x) => x.definition)).size).toBe(2);
+      return poses;
+    };
+    for (const [manque, graine] of [[false, "1"], [true, "782473"]] as const) {
+      expect(await jouer(PAQUET, manque, graine)).toEqual(await jouer(ancien, manque, graine));
+    }
+  }, 30000);
+
   it("disperse sur la zone à la densité saisie : instances du même composant, à la cote du terrain, en un pas, reproductibles", async () => {
     const { p, def } = await preparer();
     const pas = p.etat.pas.length;
@@ -1524,6 +1666,10 @@ describe("extension « Site et terrain » — disperser des composants (famille 
     expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))).toHaveLength(1);
     const apres = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
     expect(apres).toEqual(avant);
+    // A14.2 (CG v1.0, CG-5 et décision D3) : la variante garde sa graine et la version de l'algorithme qui l'a tirée.
+    const groupe = occurrences(p.etat.modele).find((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))!;
+    const donnee = lireDonneesExtension(p.etat.modele, "site", { genre: "objet", id: groupe.id });
+    expect(donnee.ok && donnee.valeur.dispersion).toMatchObject({ versionAlgorithme: `dispersion@${PAQUET.fiche.version}`, graine: 1 });
     await p.action("nouveau-tirage", { onglet: "disperser", valeurs: { ...reglages, graine: "1" } });
     const autre = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
     expect(autre).not.toEqual(avant);

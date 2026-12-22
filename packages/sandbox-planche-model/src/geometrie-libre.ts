@@ -57,10 +57,11 @@ import {
 import { erreurPlanche, exigerComplexite } from "./diagnostics.js";
 import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS_LIBRE_MAX, compterAncres, echantillonner, estPlane, msgSegmentsLibre, normaleDesPoints, segmentsMinimum, seCroise, transformerControle } from "./courbes-libres.js";
 import { triangulerFace } from "./maillage.js";
+import { avecOrigines, cotesDuGroupe, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin, originesLibres, originesObjet, type OrigineSuivie, suivreSiteImporte, unirOrigines } from "./origine-objets.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
 import type { CalageTexture } from "./calage-texture.js";
-import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation } from "./annotations.js";
+import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation, REGLAGES_DEFAUT } from "./annotations.js";
 import {
   type BoutPiece,
   type PlacementPiece,
@@ -176,6 +177,9 @@ export interface Occurrence {
 
 /** Identité IFC d'un objet : classe IFC en casse d'origine et GlobalId (22 caractères). */
 export interface IdentiteIfc {
+  readonly baie?: import("./qualification-baies-ifc.js").BaiePoseeIfc;
+  /** Volée, palier ou support d'un escalier décomposé lu dans un fichier, avec le lien à son escalier. */
+  readonly escalier?: import("./ifc-escalier-importe.js").PieceEscalierLue | import("./ifc-escalier-importe.js").PieceEscalierPosee;
   readonly classe: string;
   readonly globalId: string;
 }
@@ -295,11 +299,14 @@ export const estJeuxProprietesIfc = (v: unknown): v is readonly JeuProprietesIfc
 export interface ClasseIfcDefinition {
   readonly classe: string;
   readonly type?: string;
+  /** Empreinte des faces au moment où la personne a posé la classe : elle ne prouve que ces faces-là. */
+  readonly faces?: string;
 }
 
 /** Classe IFC de définition reçue (document, delta) : une classe non vide, un type texte s'il y en a un. */
 export const estClasseIfcDefinition = (v: unknown): v is ClasseIfcDefinition =>
-  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string");
+  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string") &&
+  ((v as { faces?: unknown }).faces === undefined || typeof (v as { faces?: unknown }).faces === "string");
 
 /** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
 export interface ComposantAgenceDefinition {
@@ -315,10 +322,12 @@ export interface ComposantAgenceDefinition {
   readonly texte: string;
 }
 
-/** Option montrée à l'utilisateur pour un paramètre : zone de texte, ou liste quand `choix` est donné. */
+export interface PlageOptionDynamique { readonly minimum:number; readonly maximum:number; readonly pas:number }
+/** Option montrée à l'utilisateur : texte, liste de choix ou curseur borné numérique. */
 export interface OptionDynamique {
   readonly libelle: string;
   readonly choix?: readonly { readonly libelle: string; readonly valeur: string }[];
+  readonly plage?: PlageOptionDynamique;
 }
 /** Paramètre d'un composant dynamique : un nom, une valeur ou une formule (« =… »), exposé ou non comme option. */
 export interface ParametreDynamique {
@@ -854,6 +863,9 @@ class Travail {
   /** Contextes d'origine, réutilisés tels quels s'ils n'ont pas été ouverts en écriture. */
   private readonly origines = new Map<Ctx, Contexte>();
   private readonly sales = new Set<Ctx>();
+  /** Définitions copiées d'une autre (I7) : elles gardent les origines de celle-ci. */
+  private readonly copiees = new Set<Id>();
+  private readonly nonConverties = new WeakMap<DefTravail, Contexte>();
 
   annotations: AnnotationsMutables;
   annotationsSales = false;
@@ -861,21 +873,54 @@ class Travail {
   constructor(private readonly modele: Modele, conserverProvenances = true) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, imagesVariation: { ...(a.imagesVariation ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.parcoursVisite ? { parcoursVisite: a.parcoursVisite } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
-    for (const d of Object.values(modele.definitions)) {
-      const contenu = versCtx(d.contenu);
-      this.origines.set(contenu, d.contenu);
-      this.definitions.set(d.id, { id: d.id, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
-    }
     // Un document antérieur ne portait le mur que dans ses annotations. Attester sa provenance
     // avant toute opération susceptible de détacher, supprimer ou rendre unique l'original.
-    if (conserverProvenances) for (const id of definitionsNativesMurs(modele)) {
-      const d = this.definitions.get(id);
-      if (d && d.provenanceMetre !== "mur") this.definitions.set(id, { ...d, provenanceMetre: "mur" });
+    const natifs = conserverProvenances ? definitionsNativesMurs(modele) : new Set<Id>();
+    for (const d of Object.values(modele.definitions)) {
+      const meta = metaDe(d);
+      this.definitions.set(d.id, this.definitionParesseuse({ id: d.id, nom: d.nom, genre: d.genre, ...meta, ...(natifs.has(d.id) && meta.provenanceMetre !== "mur" ? { provenanceMetre: "mur" } : {}) }, d.contenu));
     }
+  }
+
+  /**
+   * Définition dont le contenu n'est converti en structure d'édition qu'à sa première lecture (une opération n'en lit
+   * que quelques-unes) ; non lue, elle se fige en son contenu d'origine, comme une définition lue et non modifiée.
+   */
+  private definitionParesseuse(def: Omit<DefTravail, "contenu">, origine: Contexte): DefTravail {
+    const d = def as DefTravail;
+    this.nonConverties.set(d, origine);
+    Object.defineProperty(d, "contenu", {
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        const contenu = versCtx(origine);
+        this.origines.set(contenu, origine);
+        this.nonConverties.delete(d);
+        Object.defineProperty(d, "contenu", { value: contenu, writable: true, enumerable: true, configurable: true });
+        return contenu;
+      },
+      set: (v: Ctx) => {
+        this.nonConverties.delete(d);
+        Object.defineProperty(d, "contenu", { value: v, writable: true, enumerable: true, configurable: true });
+      },
+    });
+    return d;
+  }
+
+  /** Contenu d'origine d'une définition encore jamais lue (sinon `undefined`). */
+  nonConvertie(d: DefTravail): Contexte | undefined {
+    return this.nonConverties.get(d);
+  }
+
+  /** Occurrences d'un contexte de travail ou, sans le convertir, d'une définition encore jamais lue. */
+  private *occurrencesDe(d: DefTravail): Iterable<Occurrence> {
+    const o = this.nonConverties.get(d);
+    if (o) yield* Object.values(o.occurrences);
+    else yield* d.contenu.occurrences.values();
   }
 
   salir(c: Ctx): Ctx {
@@ -892,16 +937,31 @@ class Travail {
   }
 
   occurrence(id: Id): { ctx: Ctx; occ: Occurrence } {
-    for (const ctx of this.tousContextes()) {
-      const occ = ctx.occurrences.get(id);
-      if (occ) return { ctx, occ };
+    // Même ordre que tousContextes ; une définition jamais lue n'est convertie que si elle contient l'occurrence.
+    const r = this.racine.occurrences.get(id);
+    if (r) return { ctx: this.racine, occ: r };
+    for (const d of this.definitions.values()) {
+      const o = this.nonConverties.get(d);
+      if (o && !Object.hasOwn(o.occurrences, id)) continue;
+      const occ = d.contenu.occurrences.get(id);
+      if (occ) return { ctx: d.contenu, occ };
     }
     throw new Error(`Occurrence inconnue : ${id}`);
   }
 
   nombreOccurrences(def: Id): number {
     let n = 0;
-    for (const ctx of this.tousContextes()) for (const o of ctx.occurrences.values()) if (o.definition === def) n++;
+    for (const o of this.racine.occurrences.values()) if (o.definition === def) n++;
+    for (const d of this.definitions.values()) for (const o of this.occurrencesDe(d)) if (o.definition === def) n++;
+    return n;
+  }
+
+  /** Nombre d'occurrences de chaque définition, en un seul parcours (fermer en demandait un par définition). */
+  comptesOccurrences(): Map<Id, number> {
+    const n = new Map<Id, number>();
+    const compter = (o: Occurrence): void => { n.set(o.definition, (n.get(o.definition) ?? 0) + 1); };
+    for (const o of this.racine.occurrences.values()) compter(o);
+    for (const d of this.definitions.values()) for (const o of this.occurrencesDe(d)) compter(o);
     return n;
   }
 
@@ -928,17 +988,17 @@ class Travail {
   }
 
   /** Copie privée de la définition pour `occId` ; `garderIds` : l'occurrence garde le contenu d'origine. */
-  rendreUnique(occId: Id, garderIds = false): Ctx {
+  rendreUnique(occId: Id, garderIds = false, map = new Map<Id, Id>()): Ctx {
     const { ctx, occ } = this.occurrence(occId);
     const def = this.definitions.get(occ.definition);
     if (!def) throw new Error(`Définition inconnue : ${occ.definition}`);
     this.salir(ctx);
-    const map = new Map<Id, Id>();
     const copie = cloner(this, def.contenu, map);
     const id = this.id("d");
     const pourOcc = garderIds ? def.contenu : copie;
     // Composants dynamiques : la définition qui reçoit le clone voit ses règles suivre les nouveaux identifiants.
     if (garderIds) this.definitions.set(def.id, reporterDynamique({ ...def, contenu: copie }, map));
+    this.copiees.add(id);
     this.definitions.set(id, { id, nom: this.nomUnique(def.nom), genre: def.genre, contenu: pourOcc, ...metaDe(garderIds ? def : reporterDynamique(def, map)) });
     ctx.occurrences.set(occId, { ...occ, definition: id });
     return this.salir(pourOcc);
@@ -949,15 +1009,97 @@ class Travail {
     return o && !this.sales.has(c) ? o : versContexte(c);
   }
 
+  /** Pose des origines sur des objets : sur leur définition si elle n'est posée que par eux, sinon sur chacun. */
+  marquerOrigines(ctx: Ctx, ids: readonly Id[], origines: readonly OrigineSuivie[]): void {
+    if (!origines.length) return;
+    const memes = new Set(ids);
+    for (const id of ids) {
+      const occ = ctx.occurrences.get(id), def = occ && this.definitions.get(occ.definition);
+      if (!occ || !def) continue;
+      const ailleurs = this.tousContextes().some((c) => [...c.occurrences.values()].some((o) => o.definition === def.id && !(c === ctx && memes.has(o.id))));
+      if (ailleurs) {
+        const donnees = avecOrigines(occ.donnees, "objet", unirOrigines(origines, originesPosees(occ.donnees)));
+        ctx.occurrences.set(id, { ...occ, ...(donnees ? { donnees } : {}) });
+      } else this.marquerDefinition(def, origines);
+    }
+  }
+
+  private marquerDefinition(def: DefTravail, origines: readonly OrigineSuivie[]): void {
+    const donnees = avecOrigines(def.donnees, "objet", unirOrigines(origines, originesPosees(def.donnees)));
+    if (donnees) this.definitions.set(def.id, { ...def, donnees });
+  }
+
+  /** Origine des faces et arêtes nues d'un contexte ouvert ; vide : effacée. */
+  poserOriginesLibres(ctx: Ctx, origines: readonly OrigineSuivie[]): void {
+    if (ctx === this.racine) {
+      const { donneesExtensions, ...reste } = this.annotations.reglages ?? REGLAGES_DEFAUT;
+      const donnees = avecOrigines(donneesExtensions, "libre", origines);
+      this.annotations.reglages = { ...reste, ...(donnees ? { donneesExtensions: donnees } : {}) };
+      this.annotationsSales = true;
+      return;
+    }
+    const def = [...this.definitions.values()].find((d) => d.contenu === ctx);
+    if (!def) return;
+    const { donnees: _avant, ...reste } = def, donnees = avecOrigines(def.donnees, "libre", origines);
+    this.definitions.set(def.id, { ...reste, ...(donnees ? { donnees } : {}) });
+  }
+
+  /**
+   * L'origine IFC ou du site suit la matière, quelle que soit la commande : ce qui remplace un objet disparu (éclaté,
+   * fusionné) reçoit la sienne ; un groupe tiré des faces nues d'un contexte reçoit celle de ces faces.
+   */
+  private suivreOrigines(): void {
+    const m = this.modele, designes = objetsDuSiteDesignes(m);
+    const restants = new Set<Id>(this.racine.occurrences.keys());
+    for (const d of this.definitions.values()) for (const o of this.occurrencesDe(d)) restants.add(o.id);
+    const recues: (readonly OrigineSuivie[])[] = [], reprises: (readonly OrigineSuivie[])[] = [];
+    const ouverts = [...this.sales].flatMap((ctx) => { const avant = this.origines.get(ctx); return avant ? [{ ctx, avant }] : []; });
+    const defDe = (avant: Contexte): Definition | null => (avant === m.racine ? null : Object.values(m.definitions).find((d) => d.contenu === avant) ?? null);
+    for (const { ctx, avant } of ouverts) {
+      for (const o of Object.values(avant.occurrences)) if (!restants.has(o.id)) {
+        const d = m.definitions[o.definition];
+        this.marquerCotes(o);
+        recues.push(originesObjet(o, d, designes), d ? originesLibres(m, d) : []);
+      }
+      const libres = originesLibres(m, defDe(avant));
+      if (libres.length && (Object.keys(avant.faces).some((id) => !ctx.faces.has(id)) || Object.keys(avant.aretes).some((id) => !ctx.aretes.has(id)))) reprises.push(libres);
+    }
+    const recu = unirOrigines(...recues);
+    if (recu.length) for (const { ctx, avant } of ouverts) {
+      this.marquerOrigines(ctx, [...ctx.occurrences.keys()].filter((id) => !Object.hasOwn(avant.occurrences, id)), recu);
+      if ([...ctx.faces.keys()].some((id) => !Object.hasOwn(avant.faces, id)) || [...ctx.aretes.keys()].some((id) => !Object.hasOwn(avant.aretes, id)))
+        this.poserOriginesLibres(ctx, unirOrigines(originesLibres(m, defDe(avant)), recu));
+    }
+    const pourNeuves = unirOrigines(recu, ...reprises);
+    if (pourNeuves.length) for (const d of [...this.definitions.values()]) {
+      // Une définition qui porte déjà l'origine lue dans un fichier (import) dit elle-même d'où elle vient.
+      if (!m.definitions[d.id] && !this.copiees.has(d.id) && !d.donnees?.["ifc"]) this.marquerDefinition(d, pourNeuves);
+    }
+    for (const { ctx, avant } of ouverts) if (!ctx.faces.size && !ctx.aretes.size && originesLibres(m, defDe(avant)).length) this.poserOriginesLibres(ctx, []);
+  }
+
+  /** Les cotes d'une ancienne grille ne sont connues que du groupe du terrain : quand il disparaît, chacune reçoit son zéro. */
+  private marquerCotes(o: Occurrence): void {
+    const { ids, altitudeZero } = cotesDuGroupe(o);
+    for (const id of ids) {
+      const c = this.annotations.cotes[id];
+      if (c?.genre !== "niveau" || c.altitudeZero !== undefined) continue;
+      this.annotations.cotes[id] = { ...c, altitudeZero };
+      this.annotationsSales = true;
+    }
+  }
+
   fermer(): Modele {
+    this.suivreOrigines();
     const definitions: Record<Id, Definition> = {};
     // (F04) Les définitions citées par un volume composé gardé (sources, résultat rangé) ne sont jamais purgées.
-    const posees = [...this.definitions.values()].filter((d) => this.nombreOccurrences(d.id) > 0).map((d) => d.id);
+    const comptes = this.comptesOccurrences();
+    const posees = [...this.definitions.values()].filter((d) => (comptes.get(d.id) ?? 0) > 0).map((d) => d.id);
     const citees = definitionsCitees(Object.fromEntries(this.definitions), posees);
     for (const d of this.definitions.values()) {
-      if (this.nombreOccurrences(d.id) === 0 && !citees.has(d.id)) continue;
+      if ((comptes.get(d.id) ?? 0) === 0 && !citees.has(d.id)) continue;
       const ancienne = this.modele.definitions[d.id];
-      const contenu = this.figer(d.contenu);
+      const contenu = this.nonConverties.get(d) ?? this.figer(d.contenu);
       definitions[d.id] =
         ancienne && ancienne.contenu === contenu && ancienne.nom === d.nom && ancienne.genre === d.genre && memeMeta(ancienne, d)
           ? ancienne
@@ -997,6 +1139,7 @@ class Travail {
       ...(Object.keys(a.notes).length ? { notes: Object.freeze({ ...a.notes }) } : {}),
       ...(Object.keys(a.feuilles).length ? { feuilles: Object.freeze({ ...a.feuilles }) } : {}),
       ...(Object.keys(a.reserves).length ? { reserves: Object.freeze({ ...a.reserves }) } : {}),
+      ...(Object.keys(a.imagesVariation).length ? { imagesVariation: Object.freeze({ ...a.imagesVariation }) } : {}),
       ...(Object.keys(a.fonds).length ? { fonds: Object.freeze({ ...a.fonds }) } : {}),
       ...(Object.keys(a.textures).length ? { textures: Object.freeze({ ...a.textures }) } : {}),
       ...(Object.keys(a.references).length ? { references: Object.freeze({ ...a.references }) } : {}),
@@ -1005,9 +1148,10 @@ class Travail {
       ...(Object.keys(a.cables).length ? { cables: Object.freeze({ ...a.cables }) } : {}),
       ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}),
       ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}),
+      ...(a.parcoursVisite ? { parcoursVisite: a.parcoursVisite } : {}),
       ...(a.presentation ? { presentation: a.presentation } : {}),
       ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}),
-      ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
+      ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
       ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}),
     });
     return suivreAnnotations(this.modele, Object.freeze({ ...base, annotations }));
@@ -1026,6 +1170,11 @@ class Travail {
     }
   }
 }
+
+const originesPosees = (donnees: DonneesExtensions | undefined): readonly OrigineSuivie[] => {
+  const v = donnees?.[CLE_ORIGINE_OBJETS]?.["objet"];
+  return Array.isArray(v) ? (v as readonly OrigineSuivie[]) : [];
+};
 
 /** Copie d'un contexte avec de nouveaux identifiants (I2). */
 /** Description dynamique d'une définition dont le contenu vient d'être cloné : règles et copies suivent les nouveaux identifiants. */
@@ -1060,49 +1209,204 @@ function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
   return r;
 }
 
-function aplatir(m: Modele): Map<Id, string> {
-  const r = new Map<Id, string>();
+// Entrée du modèle aplati : l'objet tel quel (texte JSON calculé seulement s'il le faut), ou un texte déjà fait.
+type Aplati = { readonly v: unknown } | { readonly t: string };
+
+/**
+ * Modèle aplati par identifiant, dans l'ordre et avec les écrasements de toujours ; aucune sérialisation ici.
+ * (Avant : JSON.stringify de chaque entrée, avant et après chaque opération, soit tout le modèle deux fois.)
+ */
+function aplatir(m: Modele): Map<Id, Aplati> {
+  const r = new Map<Id, Aplati>();
   const ajouter = (c: Contexte): void => {
     for (const rec of [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences]) {
-      for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
+      for (const [id, v] of Object.entries(rec)) r.set(id, { v });
     }
   };
   ajouter(m.racine);
   for (const d of Object.values(m.definitions)) {
-    r.set(d.id, JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }));
+    r.set(d.id, { t: JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }) });
     ajouter(d.contenu);
   }
   const a = m.annotations;
   if (a) {
     for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
-      for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
+      for (const [id, v] of Object.entries(rec)) r.set(id, { v });
     }
-    if (a.repere) r.set("repere", JSON.stringify(a.repere));
-    if (a.reglages) r.set("reglages", JSON.stringify(a.reglages));
-    if (a.enveloppe) r.set("enveloppe", JSON.stringify(a.enveloppe));
-    if (a.planDeVol) r.set("planDeVol", JSON.stringify(a.planDeVol));
-    if (a.presentation) r.set("presentation", JSON.stringify(a.presentation));
-    if (a.exigencesBim) r.set("exigencesBim", JSON.stringify(a.exigencesBim));
-    if (a.zonesThermiques) r.set("zonesThermiques", JSON.stringify(a.zonesThermiques));
-    if (a.classementMetre) r.set("classementMetre", JSON.stringify(a.classementMetre));
+    if (a.repere) r.set("repere", { v: a.repere });
+    if (a.reglages) r.set("reglages", { v: a.reglages });
+    if (a.enveloppe) r.set("enveloppe", { v: a.enveloppe });
+    if (a.planDeVol) r.set("planDeVol", { v: a.planDeVol });
+    if (a.parcoursVisite) r.set("parcoursVisite", { v: a.parcoursVisite });
+    if (a.presentation) r.set("presentation", { v: a.presentation });
+    if (a.exigencesBim) r.set("exigencesBim", { v: a.exigencesBim });
+    if (a.schemasParametriques) r.set("schemasParametriques", { v: a.schemasParametriques });
+    if (a.zonesThermiques) r.set("zonesThermiques", { v: a.zonesThermiques });
+    if (a.classementMetre) r.set("classementMetre", { v: a.classementMetre });
   }
   return r;
 }
 
-function differences(avant: Modele, apres: Modele): Rapport {
+const texte = (e: Aplati): string | undefined => ("t" in e ? e.t : JSON.stringify(e.v));
+// Un objet à toJSON peut rendre un texte variable : jamais de raccourci par identité pour lui.
+const aToJson = (v: unknown): boolean => typeof v === "object" && v !== null && typeof (v as { toJSON?: unknown }).toJSON === "function";
+// JSON.stringify rend undefined pour ces valeurs : l'entrée comptait alors comme absente.
+const sansTexte = (e: Aplati): boolean => "v" in e && (e.v === undefined || typeof e.v === "function" || typeof e.v === "symbol");
+
+/**
+ * Rapport identique à la comparaison des textes JSON de toutes les entrées : un même objet des deux côtés a le même
+ * texte (le modèle est relu au même instant), il n'est donc sérialisé que s'il diffère d'objet. Calcul complet, gardé
+ * comme repli et comme référence du calcul par segments.
+ */
+function differencesCompletes(avant: Modele, apres: Modele): Rapport {
   const a = aplatir(avant);
   const b = aplatir(apres);
   const crees: Id[] = [];
   const supprimes: Id[] = [];
   const modifies: Id[] = [];
-  for (const [id, v] of b) {
-    const w = a.get(id);
-    if (w === undefined) crees.push(id);
-    else if (w !== v) modifies.push(id);
-  }
+  for (const [id, e] of b) comparerEntree(id, a.get(id), e, crees, modifies);
   for (const id of a.keys()) if (!b.has(id)) supprimes.push(id);
   return { crees, supprimes, modifies };
 }
+
+function comparerEntree(id: Id, f: Aplati | undefined, e: Aplati, crees: Id[], modifies: Id[]): void {
+  if (f === undefined || sansTexte(f)) { crees.push(id); return; }
+  if ("v" in f && "v" in e && f.v === e.v && !aToJson(f.v)) return;
+  const w = texte(f);
+  if (w === undefined) crees.push(id);
+  else if (w !== texte(e)) modifies.push(id);
+}
+
+// Enregistrements d'un contexte, dans l'ordre d'`aplatir`.
+const enregistrements = (c: Contexte): readonly Readonly<Record<Id, unknown>>[] => [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences];
+const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
+const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "classementMetre"] as const;
+const ENREGISTREMENT_VIDE: Readonly<Record<Id, unknown>> = Object.freeze({});
+const enregistrementAnnotation = (a: Annotations | undefined, n: (typeof NOMS_ANNOTATIONS)[number]): Readonly<Record<Id, unknown>> =>
+  (a as unknown as Readonly<Record<string, Readonly<Record<Id, unknown>> | undefined>> | undefined)?.[n] ?? ENREGISTREMENT_VIDE;
+const uniqueAnnotation = (a: Annotations | undefined, n: (typeof UNIQUES_ANNOTATIONS)[number]): unknown => (a as unknown as Readonly<Record<string, unknown>> | undefined)?.[n];
+const enTete = (d: Definition): Aplati => ({ t: JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }) });
+
+// Enregistrement dont une valeur n'a pas de texte stable (toJSON) ou pas de texte du tout : toujours comparé entrée par entrée.
+const particuliers = new WeakMap<object, boolean>();
+function particulier(rec: Readonly<Record<Id, unknown>>): boolean {
+  let r = particuliers.get(rec);
+  if (r === undefined) {
+    r = false;
+    for (const v of Object.values(rec)) if (sansTexte({ v }) || aToJson(v)) { r = true; break; }
+    particuliers.set(rec, r);
+  }
+  return r;
+}
+const valeurParticuliere = (v: unknown): boolean => sansTexte({ v }) || aToJson(v);
+
+/**
+ * Parcourt les segments d'aplatir (enregistrements, en-têtes de définition, annotations uniques) d'un modèle, dans leur
+ * ordre, en ne rendant que ceux qui ne sont pas le même objet (ou la même définition) dans l'autre modèle.
+ */
+function segmentsChanges(m: Modele, autre: Modele, rendre: (id: Id, e: Aplati) => void): void {
+  const rec = (r: Readonly<Record<Id, unknown>>, r2: Readonly<Record<Id, unknown>> | undefined): void => {
+    if (r === r2 && !particulier(r)) return;
+    for (const [id, v] of Object.entries(r)) rendre(id, { v });
+  };
+  const ctx = (c: Contexte, c2: Contexte | undefined): void => {
+    if (c === c2 && !enregistrements(c).some(particulier)) return;
+    const e2 = c2 ? enregistrements(c2) : undefined;
+    enregistrements(c).forEach((r, i) => rec(r, e2?.[i]));
+  };
+  ctx(m.racine, autre.racine);
+  for (const d of Object.values(m.definitions)) {
+    const d2 = Object.hasOwn(autre.definitions, d.id) ? autre.definitions[d.id] : undefined;
+    if (d !== d2) rendre(d.id, enTete(d));
+    ctx(d.contenu, d2?.contenu);
+  }
+  const a = m.annotations;
+  if (!a) return;
+  const a2 = autre.annotations;
+  for (const n of NOMS_ANNOTATIONS) rec(enregistrementAnnotation(a, n), a2 ? enregistrementAnnotation(a2, n) : undefined);
+  for (const n of UNIQUES_ANNOTATIONS) {
+    const v = uniqueAnnotation(a, n);
+    if (v && (v !== uniqueAnnotation(a2, n) || valeurParticuliere(v))) rendre(n, { v });
+  }
+}
+
+/** Index du dernier modèle comparé (sans identifiant répété) : une opération part presque toujours du résultat de la précédente. */
+let dernierIndex: { readonly modele: Modele; readonly ids: Map<Id, Aplati> } | null = null;
+
+function indexer(m: Modele): Map<Id, Aplati> | null {
+  const ids = new Map<Id, Aplati>();
+  let double = false;
+  for (const [id, e] of aplatirEnOrdre(m)) {
+    if (ids.has(id)) { double = true; break; }
+    ids.set(id, e);
+  }
+  return double ? null : ids;
+}
+
+function* aplatirEnOrdre(m: Modele): Iterable<readonly [Id, Aplati]> {
+  const vide = { racine: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} }, definitions: {}, prochainId: 0 } as unknown as Modele;
+  const tout: [Id, Aplati][] = [];
+  segmentsChanges(m, vide, (id, e) => tout.push([id, e]));
+  yield* tout;
+}
+
+/**
+ * Passage de l'index d'un modèle sans identifiant répété (`ids`, modifié sur place) à celui d'un autre modèle : seuls les
+ * segments qui ne sont pas le même objet des deux côtés sont relus. `null` si l'autre modèle répète un identifiant.
+ * Sans répétition, l'ordre d'aplatir est l'ordre des segments, et une entrée d'un segment commun a la même valeur des
+ * deux côtés : seuls les segments changés comptent. `rendre` reçoit les entrées changées, avant et après, dans l'ordre.
+ */
+function avancerIndex(ids: Map<Id, Aplati>, de: Modele, vers: Modele, rendre?: (idsA: ReadonlySet<Id>, entreesB: readonly (readonly [Id, Aplati])[]) => void): Map<Id, Aplati> | null {
+  const idsA = new Set<Id>();
+  segmentsChanges(de, vers, (id) => { idsA.add(id); });
+  const entreesB: (readonly [Id, Aplati])[] = [];
+  const idsB = new Set<Id>();
+  let double = false;
+  segmentsChanges(vers, de, (id, e) => {
+    // Répété après : dans deux segments changés, ou aussi dans un segment commun (présent avant hors segments changés).
+    if (idsB.has(id) || (ids.has(id) && !idsA.has(id))) double = true;
+    idsB.add(id);
+    entreesB.push([id, e]);
+  });
+  if (double) return null;
+  rendre?.(idsA, entreesB);
+  for (const id of idsA) ids.delete(id);
+  for (const [id, e] of entreesB) ids.set(id, e);
+  return ids;
+}
+
+/**
+ * Même rapport que `differencesCompletes`, sans parcourir les segments restés le même objet, quand aucun identifiant
+ * n'est répété ni avant ni après ; sinon `null` (calcul complet). L'index d'avant vient du dernier modèle comparé
+ * (une opération part presque toujours de lui ou d'un modèle qui en dérive), sinon d'une lecture complète. Les
+ * modèles du noyau sont gelés à la fermeture d'une opération : seul un modèle gelé est gardé comme point de départ.
+ */
+function differencesParSegments(avant: Modele, apres: Modele): Rapport | null {
+  const cache = dernierIndex;
+  dernierIndex = null;
+  const ids = !cache ? indexer(avant) : cache.modele === avant ? cache.ids : avancerIndex(cache.ids, cache.modele, avant) ?? indexer(avant);
+  if (!ids) return null;
+  let rapport: Rapport | null = null;
+  const suivant = avancerIndex(ids, avant, apres, (idsA, entreesB) => {
+    const crees: Id[] = [];
+    const supprimes: Id[] = [];
+    const modifies: Id[] = [];
+    for (const [id, e] of entreesB) comparerEntree(id, ids.get(id), e, crees, modifies);
+    const idsB = new Set(entreesB.map(([id]) => id));
+    for (const id of idsA) if (!idsB.has(id)) supprimes.push(id);
+    rapport = { crees, supprimes, modifies };
+  });
+  if (!suivant) return null;
+  if (Object.isFrozen(apres)) dernierIndex = { modele: apres, ids: suivant };
+  return rapport;
+}
+
+function differences(avant: Modele, apres: Modele): Rapport {
+  return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
+}
+
+/** Pour les tests : le calcul complet, référence du calcul par segments. */
+export const differencesPourTest = { parSegments: differences, completes: differencesCompletes };
 
 function operer<X>(m: Modele, dans: Id | undefined, fn: (t: Travail, c: Ctx) => X): Resultat & { extra: X } {
   const t = new Travail(m);
@@ -1698,11 +2002,12 @@ export function ajouterSegment(m: Modele, p: Vec3, q: Vec3, o: OptionsContexte =
 /**
  * (Protocole des extensions 1.1) Plusieurs segments en une seule opération — un plan importé (DXF) en compte des
  * milliers : un segment par opération recopierait le modèle à chaque fois. Mêmes règles que `ajouterSegment`
- * (découpe aux croisements, faces automatiques) ; un segment de longueur nulle est ignoré.
+ * (découpe aux croisements, faces automatiques) ; un segment de longueur nulle est ignoré. Exception : `sansFaces`
+ * (F09.9) n'insère que des arêtes, sans face automatique (axes de voirie : une boucle n'est pas une surface).
  */
-export function ajouterSegments(m: Modele, segments: readonly (readonly [Vec3, Vec3])[], o: OptionsContexte = {}): Resultat {
+export function ajouterSegments(m: Modele, segments: readonly (readonly [Vec3, Vec3])[], o: OptionsContexte & { readonly sansFaces?: boolean } = {}): Resultat {
   return operer(m, o.dans, (t, c) => {
-    insererGeometrie(t, c, segments.filter(([p, q]) => dist(p, q) > TOL).map(([a, b]) => ({ a, b })), [], true);
+    insererGeometrie(t, c, segments.filter(([p, q]) => dist(p, q) > TOL).map(([a, b]) => ({ a, b })), [], !o.sansFaces);
   });
 }
 
@@ -3540,6 +3845,9 @@ export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: r
     if (occurrence) ajouterDefinition(occurrence.definition);
   }
   copierTransforme(t, c, entites, [translation(vecteur)], versCtx(lecture));
+  // Faces et arêtes coupées puis collées : leur origine est restée dans l'instantané.
+  const libres = originesLibres(instantane, o.dans === undefined ? null : instantane.definitions[trouverOccurrence(instantane, o.dans)?.definition ?? ""]);
+  if (libres.length && entites.some((id) => lecture.faces[id] || lecture.aretes[id] || lecture.courbes[id])) t.poserOriginesLibres(c, unirOrigines(libres, originesLibres(m, contexteActif ? m.definitions[contexteActif] : null)));
   const apres = versContexte(c);
   const contient = <T>(a: Readonly<Record<Id, T>>, b: Readonly<Record<Id, T>>) =>
     Object.entries(a).every(([id, v]) => b[id] === v || JSON.stringify(b[id]) === JSON.stringify(v));
@@ -3550,7 +3858,8 @@ export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: r
   if (Object.entries(m.definitions).some(([id, d]) => id !== contexteActif && resultat.definitions[id] !== d)) return inchange;
   const rapport = differences(m, resultat);
   const selection = rapport.crees.filter(id => apres.sommets[id] || apres.aretes[id] || apres.faces[id] || apres.courbes[id] || apres.occurrences[id]);
-  return selection.length ? { modele: resultat, rapport, selection } : inchange;
+  // La mémoire d'un site importé suit ce qu'on en copie vers un autre dessin.
+  return selection.length ? { modele: suivreSiteImporte(instantane, resultat), rapport, selection } : inchange;
 }
 
 /**
@@ -3562,16 +3871,88 @@ export interface PoseDisperser {
   readonly position: Vec3;
   readonly angle: number;
   readonly echelle: number;
+  /** Facultative : l'axe Z local est aligné sur cette normale avant la rotation d'angle. */
+  readonly normale?: Vec3;
 }
 export function matricePose(origine: Vec3, p: PoseDisperser): Matrice4 {
   const e = p.echelle;
-  return composer(translation(p.position), composer(rotation(v3(0, 0, 0), v3(0, 0, 1), (p.angle * Math.PI) / 180), composer(echelle(v3(0, 0, 0), v3(e, e, e)), translation(scale(origine, -1)))));
+  const rotationAngle = rotation(v3(0, 0, 0), v3(0, 0, 1), (p.angle * Math.PI) / 180);
+  let orientation = rotationAngle;
+  if (p.normale !== undefined) {
+    const n = normalize(p.normale);
+    if (len(n) < 0.9 || ![n.x, n.y, n.z].every(Number.isFinite)) throw new RangeError("Normale de pose invalide.");
+    const axe = cross(AXE_Z, n);
+    const sinus = len(axe);
+    if (sinus > 1e-12) orientation = composer(rotation(v3(0, 0, 0), scale(axe, 1 / sinus), Math.atan2(sinus, n.z)), rotationAngle);
+    else if (n.z < 0) orientation = composer(rotation(v3(0, 0, 0), AXE_X, Math.PI), rotationAngle);
+  }
+  return composer(translation(p.position), composer(orientation, composer(echelle(v3(0, 0, 0), v3(e, e, e)), translation(scale(origine, -1)))));
 }
 export function disposer(m: Modele, entites: readonly Id[], origine: Vec3, poses: readonly PoseDisperser[], o: OptionsContexte = {}): Resultat {
   if (poses.length === 0) throw new RangeError("Aucune pose : rien n'a été copié.");
   for (const p of poses) if (!(p.echelle > 0) || !Number.isFinite(p.echelle) || !Number.isFinite(p.angle)) throw new RangeError("Pose invalide : échelle positive et angle fini attendus.");
   const ms = poses.map((p) => matricePose(origine, p));
   return operer(m, o.dans, (t, c) => copierTransforme(t, c, entites, ms));
+}
+
+/** Transforme, remplace et retire des occurrences dans une seule transaction native. */
+export interface ModificationVariationOccurrence {
+  readonly id: Id;
+  readonly translation: Vec3;
+  readonly angle: number;
+  readonly echelle: number;
+  readonly definition?: Id;
+  readonly materiau?: Id;
+}
+export function appliquerVariationOccurrences(m: Modele, variations: readonly ModificationVariationOccurrence[], retires: readonly Id[], o: OptionsContexte = {}): Resultat {
+  const ids = [...variations.map((v) => v.id), ...retires];
+  if (ids.length === 0 || ids.length > 2000 || new Set(ids).size !== ids.length) throw new RangeError("Variation : sélection vide, en double ou hors plafond.");
+  const ici = contexte(m, o.dans);
+  const defContexte = o.dans === undefined ? undefined : trouverOccurrence(m, o.dans)?.definition;
+  const boucle = (id: Id): boolean => {
+    if (defContexte === undefined) return false;
+    const vus = new Set<Id>();
+    const pile = [id];
+    while (pile.length) {
+      const d = pile.pop()!;
+      if (d === defContexte) return true;
+      if (vus.has(d)) continue;
+      vus.add(d);
+      const definition = m.definitions[d];
+      if (definition) for (const e of Object.values(definition.contenu.occurrences)) pile.push(e.definition);
+    }
+    return false;
+  };
+  for (const id of ids) {
+    const objet = ici.occurrences[id];
+    if (!objet || objet.masquee || objet.verrouille || objet.copieDe) throw new RangeError("Variation : objet absent, masqué, verrouillé ou lié.");
+  }
+  for (const v of variations) {
+    const objet = ici.occurrences[v.id]!;
+    if (![v.translation.x, v.translation.y, v.translation.z, v.angle, v.echelle].every(Number.isFinite) || v.echelle <= 0 || v.echelle ** 3 < EPS) throw new RangeError("Variation : transformation invalide.");
+    if (v.materiau !== undefined && !m.annotations?.materiaux[v.materiau]) throw new RangeError("Variation : matière inconnue.");
+    if (v.definition !== undefined && (m.definitions[v.definition]?.genre !== "composant" || boucle(v.definition) || objet.ouverture || objet.ifc || objet.donnees)) throw new RangeError("Variation : définition ou remplacement incompatible.");
+  }
+  return operer(m, o.dans, (t, c) => {
+    refuserVerrouilles(c, ids, t);
+    for (const v of variations) {
+      const objet = c.occurrences.get(v.id)!;
+      const pivot = appliquer(objet.transformation, v3(0,0,0));
+      const M = composer(translation(v.translation), composer(rotation(pivot, AXE_Z, (v.angle * Math.PI) / 180), echelle(pivot, v3(v.echelle, v.echelle, v.echelle))));
+      transformerSurPlace(t, c, [v.id], M);
+      const actualise = c.occurrences.get(v.id)!;
+      if (v.definition !== undefined || v.materiau !== undefined) c.occurrences.set(v.id, { ...actualise, ...(v.definition !== undefined ? { definition: v.definition } : {}), ...(v.materiau !== undefined ? { materiau: v.materiau } : {}) });
+    }
+    for (const id of retires) c.occurrences.delete(id);
+    if (o.dans === undefined) {
+      for (const [id, escalier] of Object.entries(t.annotations.escaliersV2)) {
+        if (!retires.includes(escalier.occurrence)) continue;
+        delete t.annotations.escaliersV2[id];
+        t.annotationsSales = true;
+      }
+    }
+    t.effacerAnnotations(retires);
+  });
 }
 
 export interface OptionsRotation extends OptionsContexte {
@@ -3928,6 +4309,67 @@ export function isolerGroupesEdition(m: Modele, dans: Id, chemin?: readonly Id[]
   return t.fermer();
 }
 
+/** F05.3 : rend privé le chemin physique, du premier parent partagé à la cible. */
+export function specialiserCheminRangement(m: Modele, chemin: readonly Id[]): { readonly modele: Modele; readonly chemin: readonly Id[] } {
+  if (!matriceChemin(m, chemin)) throw new RangeError("Chemin de rangement introuvable.");
+  const t = new Travail(m);
+  const ids = [...chemin];
+  let change = false;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i]!;
+    const { occ } = t.occurrence(id);
+    if (t.nombreOccurrences(occ.definition) > 1) {
+      const remap = new Map<Id, Id>();
+      t.rendreUnique(id, false, remap);
+      const suivant = ids[i + 1];
+      if (suivant !== undefined) ids[i + 1] = remap.get(suivant) ?? suivant;
+      change = true;
+    }
+  }
+  return { modele: change ? t.fermer() : m, chemin: ids };
+}
+
+/** Échange plusieurs définitions sur des chemins déjà contrôlés, sans propager une édition partielle aux copies. */
+export function remplacerDefinitionsParChemin(m: Modele, chemins: readonly (readonly Id[])[], destination: Id): {
+  readonly modele: Modele; readonly chemins: readonly (readonly Id[])[];
+} {
+  type Noeud = { index?: number; enfants: Map<Id, Noeud> };
+  const racine: Noeud = { enfants: new Map() };
+  chemins.forEach((ch,index) => {
+    let n = racine;
+    for (const id of ch) {
+      const e = n.enfants.get(id) ?? { enfants: new Map<Id,Noeud>() };
+      n.enfants.set(id,e);
+      n=e;
+    }
+    n.index=index;
+  });
+  const t = new Travail(m);
+  const remplaces: Id[][] = [];
+  const parcourir = (c: Ctx, arcs: Map<Id,Noeud>, prefixe: readonly Id[], translations: ReadonlyMap<Id,Id>) => {
+    for (const [id, no] of arcs) {
+      const actuel = translations.get(id) ?? id;
+      const occ = c.occurrences.get(actuel);
+      if (!occ) throw new RangeError("Chemin de remplacement introuvable.");
+      const ch = [...prefixe,actuel];
+      if (no.index !== undefined) {
+        t.salir(c);
+        c.occurrences.set(actuel,{...occ,definition:destination});
+        remplaces[no.index]=ch;
+        continue;
+      }
+      const def = t.definitions.get(occ.definition);
+      if (!def) throw new RangeError("Contexte de remplacement introuvable.");
+      if (def.volumeCompose && !def.volumeCompose.ouvert) throw new RangeError(MOTIF_RETOUCHE_VOLUME);
+      const remap = new Map<Id,Id>();
+      const sous = t.nombreOccurrences(def.id)>1 ? t.rendreUnique(actuel,false,remap) : def.contenu;
+      parcourir(sous,no.enfants,ch,remap);
+    }
+  };
+  parcourir(t.racine,racine.enfants,[],new Map());
+  return { modele:t.fermer(), chemins:remplaces };
+}
+
 /** Rendre unique (Make Unique) : l'occurrence reçoit une copie privée de sa définition. */
 export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   const t = new Travail(m);
@@ -4252,7 +4694,7 @@ export function identifierOccurrencesIfc(m: Modele, identites: Readonly<Record<I
   return operer(m, undefined, (_t, c) => {
     for (const [id, ifc] of Object.entries(identites)) {
       const occ = c.occurrences.get(id);
-      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId } });
+      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}), ...(ifc.escalier ? { escalier: ifc.escalier } : {}) } });
     }
   });
 }
@@ -4705,10 +5147,12 @@ export interface DeplacementContexte {
  * Refus : objet verrouillé, objet inconnu du contexte, cible égale au contexte source, cible dans un objet déplacé
  * (cycle), cible non inversible.
  */
-export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | undefined, o: OptionsContexte = {}): Resultat & { extra: DeplacementContexte } {
+export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | undefined, o: OptionsContexte & { readonly cheminSource?: readonly Id[]; readonly cheminCible?: readonly Id[] } = {}): Resultat & { extra: DeplacementContexte } {
   if (ids.length === 0) throw new RangeError("Déplacer vers un groupe demande au moins un objet.");
   if (cible === o.dans) throw new RangeError("Les objets sont déjà dans ce contexte.");
-  const chemin = cible === undefined ? [] : cheminVers(m, cible);
+  const chemin = o.cheminCible ?? (cible === undefined ? [] : cheminVers(m, cible));
+  const cheminSrc = o.cheminSource ?? (o.dans === undefined ? [] : cheminVers(m, o.dans));
+  if ((o.cheminCible && chemin.at(-1) !== cible) || (o.cheminSource && cheminSrc.at(-1) !== o.dans)) throw new RangeError("Chemin de rangement invalide.");
   if (cible !== undefined && chemin.length === 0) throw new Error(`Occurrence inconnue : ${cible}`);
   if (ids.some((id) => chemin.includes(id))) throw new RangeError("Un objet ne peut pas être déplacé dans lui-même ni dans un de ses objets.");
   if (cible !== undefined && cheminVers(m, cible).length && new Travail(m).occurrence(cible).occ.verrouille) throw new RangeError("Le groupe d'arrivée est verrouillé : déverrouillez-le pour y ranger des objets.");
@@ -4719,14 +5163,14 @@ export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | 
     const ici = contexte(m, o.dans).occurrences;
     if (ids.some((id) => ici[id] !== undefined && definitionsAtteintes(m, (ici[id] as Occurrence).definition).has(defCible))) throw new RangeError(ERREUR_DEPLACER_CYCLE);
   }
-  const source = o.dans === undefined ? IDENTITE : matriceMonde(m, o.dans);
-  const arrivee = cible === undefined ? IDENTITE : matriceMonde(m, cible);
+  const source = o.cheminSource ? matriceChemin(m, cheminSrc) : o.dans === undefined ? IDENTITE : matriceMonde(m, o.dans);
+  const arrivee = o.cheminCible ? matriceChemin(m, chemin) : cible === undefined ? IDENTITE : matriceMonde(m, cible);
   const inverse = arrivee ? inverserMatrice(arrivee) : null;
   if (!source || !inverse) throw new RangeError("Le repère de la cible n'est pas inversible : déplacement refusé.");
   const t = new Travail(m);
   // Les groupes partagés sur les deux chemins sont rendus uniques de haut en bas (I7) : sinon un groupe parent copié
   // recevrait ou perdrait l'objet avec celui qu'on édite.
-  for (const id of [...(o.dans === undefined ? [] : cheminVers(m, o.dans)), ...chemin]) t.ouvrir(id);
+  for (const id of [...cheminSrc, ...chemin]) t.ouvrir(id);
   const src = t.ouvrir(o.dans);
   // Revue O-4 : deux occurrences d'un même composant ouvrent le même contenu — « déplacer » de l'une à l'autre n'est pas
   // un rangement (l'objet bougerait dans toutes) : refus.
@@ -4743,6 +5187,8 @@ export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | 
   const dst = t.ouvrir(cible);
   const passage = composer(inverse, source);
   for (const occ of occs) dst.occurrences.set(occ.id, { ...occ, transformation: composer(passage, occ.transformation) });
+  // Un objet sorti d'un objet importé ou du site garde l'origine de ses contenants.
+  t.marquerOrigines(dst, ids, originesChemin(m, cheminSrc.filter((id) => !chemin.includes(id))));
   actualiserExtrusions(t);
   actualiserPieces(t);
   const modele = t.fermer();
@@ -4794,7 +5240,7 @@ export function matriceMonde(m: Modele, occurrence: Id): Matrice4 | null {
     }
     return null;
   };
-  return chercher(m.racine, IDENTITE, 0);
+  return m.racine.occurrences[occurrence]?.transformation ?? chercher(m.racine, IDENTITE, 0);
 }
 
 /**
@@ -5726,6 +6172,9 @@ export function boiteOccurrence(m: Modele, occurrence: Id, chemin?: readonly Id[
       c = d.contenu;
     }
   }
+  // À la racine, l'occurrence se lit directement : la parcourir coûtait un temps proportionnel au dessin.
+  const directe = trouvee ? undefined : m.racine.occurrences[occurrence];
+  if (directe) trouvee = { M: directe.transformation, occ: directe };
   const chercher = (c: Contexte, M: Matrice4, profondeur: number): void => {
     if (trouvee || profondeur > 32) return;
     for (const o of Object.values(c.occurrences)) {
@@ -7013,7 +7462,7 @@ export function effiler(m: Modele, profil: Id, o: OptionsEffiler): Resultat {
 /**
  * Lot L22 : loft entre deux profils (faces sans trou, même nombre de sommets) — les sommets sont appariés dans le même
  * sens de parcours, en partant du couple le plus proche ; `segments` anneaux intermédiaires interpolés linéairement.
- * Les deux profils sont consommés et remplacés par la coque (parois gauches coupées en triangles), fermée par deux
+ * Les deux profils sont consommés et remplaces par la coque (parois gauches coupées en triangles), fermée par deux
  * capuchons sauf `bouchons: false` (surface ouverte, revue de #135).
  */
 export function loft(m: Modele, profilA: Id, profilB: Id, o: OptionsContexte & { readonly segments?: number; readonly plafondTriangles?: number; readonly bouchons?: boolean } = {}): Resultat {

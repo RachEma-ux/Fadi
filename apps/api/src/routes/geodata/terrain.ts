@@ -9,12 +9,17 @@
  * Chaque résultat numérique porte sa source : version, pas, référence verticale, état de qualité, étiquette, attribution.
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
+import rateLimit from "express-rate-limit";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
+import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
-import { capacites, erreur, journal } from "../../lib/geodata/acces.js";
+import { capacites, erreur, espacePersonnel, journal, rolesDe } from "../../lib/geodata/acces.js";
+import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
+import { resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
+import { etatsDeVersions } from "./cartes.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
-  altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
+  altitudePoint, empreinteAltitude, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
@@ -79,7 +84,7 @@ terrainRouter.get("/terrain/jeux", service(async (req, res) => {
   for (const s of filtrees) {
     const minimale = await equidistanceExigeeVersion(pool as unknown as import("pg").PoolClient, s.id);
     jeux.push({
-      ...metadonnees(s), couverture: couvertures.get(s.id) ?? null, droits: s.droits, plageAltitude: await plage(s),
+      ...metadonnees(s), empreinte: await empreinteAltitude(pool, s), couverture: couvertures.get(s.id) ?? null, droits: s.droits, plageAltitude: await plage(s),
       courbes: { equidistanceMinimale: minimale, calculees: s.distant ? equidistancesDistantes(minimale) : (calculees.get(s.id) ?? []) },
       // Fond mondial lu à la demande (TER-09) : zooms minimaux d'affichage, couverture déclarée (lacunes possibles).
       fondMondial: s.distant ? { zoomMinimal: zoomMinimalTuiles(s.distant), zoomMinimalCourbes: LIMITES_FOND_MONDIAL.zoomMinCourbes, couverture: "declaree" as const } : null,
@@ -87,6 +92,42 @@ terrainRouter.get("/terrain/jeux", service(async (req, res) => {
   }
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ jeux });
+}));
+
+/** Émission et réouverture suivent la même vérification. Le contexte ne confère aucun accès. */
+/** Relecture K1 bornée par compte : chaque appel relit le contrat, les droits et le terrain en base. */
+const relecturesK1 = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-k1:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de relectures du document K1 : réessayez dans une minute." },
+});
+
+terrainRouter.post("/terrain/k1", relecturesK1, service(async (req,res) => {
+  res.setHeader("Cache-Control","private, no-store");
+  const compte = req.user!.id;
+  const sortie = await resoudreK1(pool,stockageSiConfigure(),req.body,async site => {
+    if (!site.sources.length) return;
+    const ids = [...new Set(site.sources.map(s => s.versionId))];
+    const etats = await etatsDeVersions((await espacePersonnel(compte)).id,ids);
+    const caps = capacitesPrixDe(await rolesDe(compte));
+    const { rows } = await pool.query<{ id: string; source_id: string; empreinte: string; prix: boolean }>(
+      `SELECT v.id, v.source_id, v.empreinte,
+        EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata=s.cle) AS prix
+       FROM geodata_versions v JOIN geodata_sources s ON s.id=v.source_id
+       WHERE v.id=ANY($1::text[]) AND v.espace_id IS NULL AND v.etat='publiee'
+         AND v.droits->>'consultation'='autorise' AND v.droits->>'partage'='autorise'
+         AND v.droits->>'export'='autorise'`,[ids]);
+    if (!site.sources.every(s => etats.get(s.versionId)?.etat === "publiee" &&
+      rows.some(v => v.id === s.versionId && v.empreinte === s.empreinteVersion &&
+        (s.sourceId === null || s.sourceId === v.source_id) &&
+        ((!v.prix && s.rubrique !== "prix") || caps.has("prix-exporter"))))) {
+      throw new ServiceRefuse(403,"k1_indisponible","Une version du site n’est plus transmissible.");
+    }
+  });
+  res.json(sortie);
 }));
 
 /**
@@ -108,14 +149,31 @@ terrainRouter.get("/terrain/point", service(async (req, res) => {
   res.json(await altitudePoint(pool, stockageSiConfigure(), lon, lat, produitDe(req.query["produit"])));
 }));
 
+terrainRouter.post("/terrain/visibilite", service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const controle = new AbortController();
+  res.once("close", () => controle.abort());
+  const lecture = await lireVisibilite(pool, stockageSiConfigure(), req.body, controle.signal);
+  if (!controle.signal.aborted) res.json(lecture);
+}));
+
 terrainRouter.post("/terrain/profil", service(async (req, res) => {
-  const b = (req.body ?? {}) as { ligne?: unknown; pas?: unknown; produit?: unknown };
+  const b = (req.body ?? {}) as { ligne?: unknown; pas?: unknown; produit?: unknown; versionId?: unknown; empreinte?: unknown };
   if (!Array.isArray(b.ligne) || !b.ligne.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && Number.isFinite(v)) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90)) {
     throw new ServiceRefuse(400, "invalid_input", "Ligne [[lon, lat], …] en WGS 84 attendue.");
   }
-  const r = await profilTerrain(pool, stockageSiConfigure(), b.ligne as [number, number][], nombre(b.pas ?? 10, "pas", 0.05, 10_000), produitDe(b.produit));
+  let demande;
+  if (b.versionId !== undefined || b.empreinte !== undefined) {
+    if (typeof b.versionId !== "string" || !b.versionId.trim() || typeof b.empreinte !== "string" || !/^[a-f0-9]{64}$/.test(b.empreinte)) {
+      throw new ServiceRefuse(400, "invalid_input", "Version et empreinte SHA-256 du dérivé altitude requises ensemble.");
+    }
+    demande = { versionId: b.versionId, empreinte: b.empreinte };
+  }
+  const r = await profilTerrain(pool, stockageSiConfigure(), b.ligne as [number, number][], nombre(b.pas ?? 10, "pas", 0.05, 10_000), produitDe(b.produit), demande);
+  const points = r.profil.points.map((p, i) => ({ chainage: p.chainage, lon: r.lonLat[i]![0], lat: r.lonLat[i]![1], altitude: p.altitude, source: p.source, interpolee: p.interpolee }));
   res.json({
-    points: r.profil.points.map((p, i) => ({ chainage: p.chainage, lon: r.lonLat[i]![0], lat: r.lonLat[i]![1], altitude: p.altitude, source: p.source, interpolee: p.interpolee })),
+    points,
+    ...(r.recu && { recu: { ...r.recu, echantillons: points.filter(p => p.altitude !== null) } }),
     transitions: r.profil.transitions, lacunes: r.profil.lacunes, sources: r.sources, referencesEcartees: r.referencesEcartees,
     chainage: "mètres, projection transverse de Mercator locale (WGS 84) centrée sur le premier sommet",
   });

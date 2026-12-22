@@ -9,11 +9,15 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import "./liste-scenes.css";
+import { LotScenes, type ActionsLotsScenes } from "./lot-scenes-ui";
 
 /** Élément en cours de renommage dans la ligne. */
 export type EditionListe = CibleListe | null;
 
 export interface ActionsListeScenes {
+  lots?: ActionsLotsScenes;
+  vignettes?: { readonly urls: ReadonlyMap<Id,string>; readonly attente?: ReadonlySet<Id>; readonly montrer?: (id: Id, visible: boolean) => void; readonly recalculer: () => void };
+
   appliquer: (s: Scene) => void;
   renommer: (cible: CibleListe, nom: string) => void;
   dupliquer: (id: Id) => void;
@@ -47,6 +51,7 @@ function lignes(elements: readonly ElementListeScenes[], replies: ReadonlySet<Id
 
 export function ListeMesScenes({ modele, lecture, active, edition, onEdition, actions, exclues, onCocher }: { modele: Modele; lecture: boolean; active: Id | null; edition: EditionListe; onEdition: (e: EditionListe) => void; actions: ActionsListeScenes; exclues?: ReadonlySet<Id>; onCocher?: (id: Id, coche: boolean) => void }) {
   const elements = listeScenes(modele);
+  const [grille,setGrille] = useState(false);
   const [replies, setReplies] = useState<ReadonlySet<Id>>(new Set());
   const [menu, setMenu] = useState<{ cible: CibleListe; page: "actions" | "ranger" } | null>(null);
   const [tenu, setTenu] = useState<CibleListe | null>(null);
@@ -57,6 +62,21 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
     if (dossierEdite && replies.has(dossierEdite)) setReplies((r) => new Set([...r].filter((id) => id !== dossierEdite)));
   }, [dossierEdite, replies]);
   const lignesAffichees = lignes(elements, replies);
+  // Seules les lignes à l'écran demandent leur vignette ; les autres la demandent en y arrivant.
+  const arbre = useRef<HTMLUListElement | null>(null);
+  const montrer = actions.vignettes?.montrer;
+  const scenesAffichees = JSON.stringify(lignesAffichees.flatMap((l) => (l.scene ? [l.scene.id] : [])));
+  useEffect(() => {
+    if (!montrer || !arbre.current) return;
+    const idDe = (e: Element) => (e as HTMLElement).dataset["plancheScene"]!;
+    const observateur = new IntersectionObserver((entrees) => entrees.forEach((e) => montrer(idDe(e.target), e.isIntersecting)));
+    const suivies = [...arbre.current.querySelectorAll("li[data-planche-scene]")];
+    suivies.forEach((e) => observateur.observe(e));
+    return () => {
+      observateur.disconnect();
+      suivies.filter((e) => !e.isConnected).forEach((e) => montrer(idDe(e), false));
+    };
+  }, [montrer, scenesAffichees]);
   const dossiers = elements.flatMap((e) => (e.genre === "dossier" ? [e.dossier] : []));
   const basculer = (id: Id) => setReplies((r) => {
     const n = new Set(r);
@@ -90,18 +110,30 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
   const conteneurMenu = ligneMenu ? (ligneMenu.dossier === null ? elements.length : (elements.find((e) => e.genre === "dossier" && e.dossier.id === ligneMenu.dossier) as { scenes: readonly Scene[] } | undefined)?.scenes.length ?? 0) : 0;
 
   return (
-    <div className="planche-liste-scenes" data-planche-liste-scenes>
+    <div className="planche-liste-scenes" data-planche-liste-scenes data-planche-scene-grille={grille ? "oui" : "non"}>
       <div className="barre-groupe">
         <button type="button" disabled={lecture} onClick={actions.creerDossier} data-planche-scene-dossier-nouveau>
           <IconeSandbox nom="dossierNouveau" /> {t("planche.scenes.dossier.nouveau")}
         </button>
+        {actions.vignettes && <>
+          <button type="button" disabled={!Object.keys(modele.annotations?.scenes ?? {}).length}
+            onClick={actions.vignettes.recalculer} data-planche-scene-vignettes-actualiser>
+            {t("planche.scene.recalculer-vignettes-scenes")}
+          </button>
+          <button type="button" className="planche-liste-scenes-grille-mobile" aria-pressed={grille}
+            onClick={()=>setGrille(v=>!v)}>{t("planche.scene.vignettes-grille")}</button>
+        </>}
+
       </div>
+      {!lecture && actions.lots && <LotScenes modele={modele} active={active} actions={actions.lots} />}
       {elements.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
-      <ul className="planche-liste-panneau planche-liste-scenes-arbre">
+      <ul ref={arbre} className="planche-liste-panneau planche-liste-scenes-arbre">
         {lignesAffichees.map((l) => {
           const k = cle(l.cible);
           const enEdition = memeCible(edition, l.cible);
           const nom = l.scene?.nom ?? l.dossierScenes?.nom ?? "";
+          const image = l.scene ? actions.vignettes?.urls.get(l.scene.id) : undefined;
+
           const classes = ["planche-liste-scenes-ligne", l.dossier !== null ? "est-dans-dossier" : "", l.cible.genre === "dossier" ? "est-dossier" : "", l.scene && active === l.scene.id ? "est-actif" : "", memeCible(tenu, l.cible) ? "est-tenu" : "", depot?.cle === k ? `depot-${depot.ou}` : ""].filter(Boolean).join(" ");
           return (
             <li
@@ -152,6 +184,10 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                 />
               ) : l.scene ? (
                 <button type="button" className="planche-ligne-choix" onClick={() => actions.appliquer(l.scene!)} data-planche-scene-choisir={l.scene.id}>
+                  {image && <img src={image} alt="" width={80} height={45} loading="lazy" decoding="async"
+                    draggable={false} className="planche-liste-scenes-vignette" data-planche-scene-vignette={l.scene.id} />}
+                  {!image && actions.vignettes?.attente?.has(l.scene.id) && <span className="planche-liste-scenes-attente" aria-hidden="true"
+                    title={t("planche.scenes.vignette-attente")} data-planche-scene-vignette-attente={l.scene.id} />}
                   <span className="planche-liste-scenes-nom">{l.scene.nom}</span>{" "}
                   <span className="inspecteur-aide planche-liste-scenes-detail">
                     {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°`}

@@ -6,13 +6,14 @@
  * Suivante. L'étape ouverte vit dans l'URL (`?etape=N`) pour survivre à un
  * rechargement et aux boutons Précédent/Suivant du navigateur.
  */
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, api, type ParcoursStep, type Project, type SiteObservationsInput } from "../../lib/api";
+import { ApiError, api, type ParcoursFieldValue, type ParcoursStep, type Project, type SiteObservationsInput } from "../../lib/api";
 import { ReferenceAnswers, ReferenceHarmoniePanel } from "./ReferenceExample";
 import { useImmersive } from "../../lib/use-immersive";
-import { MUTATION_KEYS, adoptStep, recordConflict, type DecideVars, type StepPatchVars } from "../../lib/mutations";
+import { MUTATION_KEYS, adoptStep, attendLeReseau, envoyerChampEtape, recordConflict, type DecideVars, type StepPatchVars } from "../../lib/mutations";
+import { EcartServeur, exigerValeurLue, memeContenu } from "../../lib/saisie-gardee";
 import { AtelierHarmonyPage } from "../atelier/AtelierHarmonyPage";
 import { DesignReviewFold } from "../atelier/DesignReview";
 import { useProjectAccess } from "../../lib/access";
@@ -26,7 +27,9 @@ import { ProgrammeRepartition, ProgrammeTransfer } from "../programmation/Progra
 import { LibraryFold, SiteQualitiesFold } from "../programmation/ProgrammeCase";
 import { ProgrammeTransferFold } from "../programmation/ProgrammeTransferFold";
 import { HarmoniePanel, HarmonieToast, type HarmonieTab } from "./HarmoniePanel";
-import { StepForm } from "./StepForm";
+import { PortfolioProjet } from "./PortfolioProjet";
+import { ecartObservations, observationsDe, type ObservationsSaisies } from "./SiteHarmonie";
+import { StepForm, toInputValue, type EnvoyerChamp } from "./StepForm";
 import { useReachable } from "../../components/SyncIndicator";
 
 // Le moteur de l'Atelier (scripts, markup, feuille de style) n'est chargé qu'à la première ouverture des étapes 10 / 11 ou de l'Atelier.
@@ -163,6 +166,26 @@ function StepDetail({
     onSuccess: adopt,
     onError: (err, v) => recordConflict(queryClient, projectId, err, `Étape ${pad2(step.number)} · saisie`, step.number, { attempted: v.body.fields ?? {} }),
   });
+  // Champs saisis au clavier : un envoi par champ et dans l'ordre ; un envoi en échec garde la saisie et le dit.
+  const [champsEnEchec, setChampsEnEchec] = useState<ReadonlySet<string>>(new Set());
+  const [messageEchec, setMessageEchec] = useState<string | null>(null);
+  const envoyerChamp: EnvoyerChamp = async (key, value, baseline) => {
+    try {
+      return toInputValue(await envoyerChampEtape(queryClient, { projectId, stepNumber: step.number, key, value, baseline }));
+    } catch (err) {
+      if (err instanceof EcartServeur) throw new EcartServeur(toInputValue(err.actuel as ParcoursFieldValue), err.consigne);
+      setMessageEchec(err instanceof ApiError ? err.serverMessage : null);
+      throw err;
+    }
+  };
+  const suivreEchec = useCallback((key: string, echec: boolean) => {
+    setChampsEnEchec((s) => {
+      if (s.has(key) === echec) return s;
+      const n = new Set(s);
+      if (echec) n.add(key); else n.delete(key);
+      return n;
+    });
+  }, []);
   const decide = useMutation({
     mutationKey: MUTATION_KEYS.decide,
     mutationFn: (v: DecideVars) => api.decideHarmonie(v.projectId, v.stepNumber, v.proposalId, v.input),
@@ -192,10 +215,15 @@ function StepDetail({
     filters: {
       status: "pending",
       predicate: (m) =>
-        m.state.isPaused &&
+        attendLeReseau(m, queryClient.getMutationCache().getAll()) &&
         (m.state.variables as { projectId?: string; stepNumber?: number } | undefined)?.projectId === projectId &&
         (m.state.variables as { stepNumber?: number } | undefined)?.stepNumber === step.number,
     },
+    select: (m) => m.mutationId,
+  });
+  // Champs en cours d'envoi (hors envois en pause) : « Marquer terminée » attend, comme pour tout envoi de l'étape.
+  const envoisEnCours = useMutationState({
+    filters: { mutationKey: MUTATION_KEYS.stepPatch, status: "pending", predicate: (m) => !m.state.isPaused && (m.state.variables as StepPatchVars | undefined)?.projectId === projectId && (m.state.variables as StepPatchVars | undefined)?.stepNumber === step.number },
     select: (m) => m.mutationId,
   });
   const generate = useMutation({
@@ -209,19 +237,31 @@ function StepDetail({
 
   const [siteError, setSiteError] = useState<string | null>(null);
   const saveSite = useMutation({
-    mutationFn: (input: SiteObservationsInput) => api.putSiteObservations(projectId, input),
+    // Relecture avant l'écriture : les données du site n'ont pas de contrôle de version côté serveur.
+    mutationFn: async ({ input, lues, voulues }: { input: SiteObservationsInput; lues: ObservationsSaisies; voulues: ObservationsSaisies }) => {
+      const actuel = (await api.listSteps(projectId)).find((s) => s.number === 1);
+      if (actuel?.site) exigerValeurLue(lues, observationsDe(actuel.site), voulues, memeContenu);
+      return api.putSiteObservations(projectId, input);
+    },
     onSuccess: (updated) => {
       setSiteError(null);
       adopt(updated);
       setToast("Données du site enregistrées ; propositions actualisées sous leurs hypothèses.");
     },
-    onError: (err) => setSiteError(err instanceof ApiError && err.serverMessage ? err.serverMessage : "Les données du site n’ont pas pu être enregistrées."),
+    onError: (err, { lues }) => {
+      if (err instanceof EcartServeur) {
+        setSiteError(ecartObservations(lues, err.actuel as ObservationsSaisies));
+        void queryClient.invalidateQueries({ queryKey: ["steps", projectId] });
+        return;
+      }
+      setSiteError(err instanceof ApiError && err.serverMessage ? err.serverMessage : "Les données du site n’ont pas pu être enregistrées.");
+    },
   });
 
   // Un envoi en pause (hors-ligne) ne bloque pas la suite du travail : il attend le réseau.
   // Projet partagé en lecture : les commandes d'écriture sont désactivées (le serveur les refuserait, 403).
   const access = useProjectAccess(projectId);
-  const pending = !access.canWrite || (patch.isPending && !patch.isPaused) || (decide.isPending && !decide.isPaused) || generate.isPending || saveSite.isPending;
+  const pending = !access.canWrite || envoisEnCours.length > 0 || (decide.isPending && !decide.isPaused) || generate.isPending || saveSite.isPending;
   const done = step.status === "termine";
   const intro =
     step.number === 1 ? "Point de départ autonome : importez directement la parcelle. Aucun PMO préalable n’est requis." : "Cette étape poursuit le dossier maître créé à partir de la parcelle.";
@@ -259,7 +299,7 @@ function StepDetail({
             onDecide={(proposalId, input) => decide.mutate({ projectId, stepNumber: step.number, proposalId, input })}
             onGenerate={() => generate.mutate()}
             onGoto={onOpen}
-            onSaveSite={step.number === 1 ? (input) => saveSite.mutate(input) : null}
+            onSaveSite={step.number === 1 ? (input, lues, voulues) => saveSite.mutateAsync({ input, lues, voulues }) : null}
             siteError={siteError}
             afterProposals={step.number === 7 ? <ProgrammeTransferFold projectId={projectId} onApplied={setToast} /> : null}
             initialOpen={harmonieOpen ? true : null}
@@ -313,11 +353,14 @@ function StepDetail({
         <ReferenceAnswers step={step} allSteps={allSteps} />
       ) : (
         <StepForm
+          projectId={projectId}
           step={step}
           allSteps={allSteps}
           pending={pending}
           readOnly={!access.canWrite}
           onCommit={(fields, baseline) => patch.mutate({ projectId, stepNumber: step.number, body: { fields, baseline } })}
+          onEnvoyer={envoyerChamp}
+          onEchec={suivreEchec}
         />
       )}
       {(step.number === 6 || step.number === 7) && <ProgrammeRepartition projectId={projectId} />}
@@ -330,9 +373,9 @@ function StepDetail({
       {/* Études Studio liées à cette étape : bloc facultatif, absent sans lien (l'étape elle-même est inchangée). */}
       <EtudesStudioLiees projectId={projectId} stepNumber={step.number} />
 
-      {patch.isError && !(patch.error instanceof ApiError && patch.error.status === 409) && (
+      {(champsEnEchec.size > 0 || (patch.isError && !(patch.error instanceof ApiError && patch.error.status === 409))) && (
         <p role="alert" className="h7-error">
-          {patch.error instanceof ApiError && patch.error.serverMessage ? patch.error.serverMessage : "La saisie n’a pas pu être enregistrée."}
+          {(champsEnEchec.size > 0 ? messageEchec : patch.error instanceof ApiError ? patch.error.serverMessage : null) ?? "La saisie n’a pas pu être enregistrée."}
         </p>
       )}
 
@@ -460,6 +503,7 @@ export function ParcoursModule({ projectId }: { projectId: string }) {
         <section className="overview-head">
           <div className="overview-kicker">PARCOURS DU PROJET</div>
           <BaseDocuments project={project} />
+          {project?.id === projectId && !projectQuery.isError ? <PortfolioProjet dossier={projectId} /> : null}
           <h1>Étude du potentiel de la parcelle</h1>
           <p className="overview-sub">Un flux métier unique, de la parcelle existante jusqu’à la décision puis à l’engagement du projet.</p>
           <div className="overview-progress">

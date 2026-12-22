@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { api } from "./client";
+import { api, apiExportsDiagramme, lireAxonometrieDiagramme } from "./client";
 
 const RACINE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(RACINE, "../..");
@@ -16,9 +16,12 @@ const fichiers = (d: string): string[] => readdirSync(d).flatMap((n) => { const 
 const sources = fichiers(RACINE).filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith(".test.ts"));
 const code = (f: string) => readFileSync(f, "utf8");
 const imports = (f: string) => [...code(f).matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]!);
+const imports2 = (s: string) => [...s.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]!);
 const rel = (f: string) => relative(RACINE, f).split(sep).join("/");
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|ProjectShell|useProject\w*)(?![\wÀ-ÿ])/i;
+const HOTE_AXONOMETRIE = "panneaux/DiagrammeAxonometrie.tsx";
+const NOYAU_AXONOMETRIE = new Set(["lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
 
 describe("GeoData — module autonome (GEO 04)", () => {
   it("le module existe", () => expect(sources.length).toBeGreaterThanOrEqual(8));
@@ -26,9 +29,22 @@ describe("GeoData — module autonome (GEO 04)", () => {
   it("aucun import de projet, du client d'API général, ni d'un autre module", () => {
     for (const f of sources) for (const i of imports(f)) {
       expect(i, `${rel(f)} → ${i}`).not.toMatch(/modules\/(atelier|studio|parcours|sandbox|projets-sources|pilotage|collaboration|programmation|analyses|documents|bibliotheque)|routes\/|lib\/api|@parcours\/(atelier-model|planche-model|sandbox-planche-model|domain-model)/);
-      // Bouton « Sites » (27 novembre 2026) : seul module partagé admis, celui des sites (client `/sites/api`, sans projet).
-      if (i.startsWith(".")) expect(relative(SRC, resolve(dirname(f), i)).split(sep).join("/"), `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$)/);
+      if (!i.startsWith(".")) continue;
+      const chemin = relative(SRC, resolve(dirname(f), i)).split(sep).join("/");
+      const moteur = "lib/moteur-3d/";
+      if (chemin.startsWith(moteur)) {
+        expect(rel(f), `${rel(f)} → ${i}`).toBe(HOTE_AXONOMETRIE);
+        expect(NOYAU_AXONOMETRIE.has(chemin.slice(moteur.length)), i).toBe(true);
+      } else {
+        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$)/);
+      }
     }
+  });
+
+  // Mécanisme commun de saisie et d'envoi unique (22 décembre 2026) : admis parce qu'il ne connaît que React.
+  it("le mécanisme partagé de saisie n'importe ni projet, ni client d'API, ni module", () => {
+    expect(imports(join(SRC, "lib/saisie-gardee.ts"))).toEqual([]);
+    expect(new Set(imports(join(SRC, "lib/use-saisie-gardee.ts")))).toEqual(new Set(["react", "./saisie-gardee"]));
   });
 
   it("aucune notion de projet dans le code du module", () => {
@@ -52,6 +68,20 @@ describe("GeoData — module autonome (GEO 04)", () => {
     expect(client).not.toMatch(/https?:\/\//);
   });
 
+  it("T11 (revue de A, P3) : les accès aux clés de carte hors du module sont recensés, chacun à une seule adresse", () => {
+    const geodata = (s: string) => [...new Set([...s.matchAll(/\/geodata\/api\/[\w-]+/g)].map((m) => m[0]))];
+    const maptiler = code(join(SRC, "lib/maptiler.ts"));
+    expect(geodata(sansCommentaires(maptiler))).toEqual(["/geodata/api/cle-maptiler"]);
+    expect(maptiler).toMatch(/fetch\(adresse, \{ credentials: "include", cache: "no-store", signal: annulation\.signal \}\)/);
+    const fournis = code(join(SRC, "lib/fonds-fournis.ts"));
+    expect(geodata(sansCommentaires(fournis))).toEqual(["/geodata/api/fonds-fournis"]);
+    const parcelle = readFileSync(resolve(SRC, "../public/parcelle/index.html"), "utf8");
+    expect(geodata(parcelle)).toEqual(["/geodata/api/cle-maptiler"]);
+    expect(parcelle.match(/fetch\(CLE_FOURNIE_URL/g)).toEqual(["fetch(CLE_FOURNIE_URL"]);
+    expect(parcelle).toContain("fetch(CLE_FOURNIE_URL+'?usage=parcelle'");
+    for (const f of [maptiler, fournis]) expect(imports2(f)).not.toContainEqual(expect.stringMatching(/modules\/geodata/));
+  });
+
   it("D-GD-60 : lit les Blocs en GET avec la seule référence exacte du quartier", async () => {
     const quartier = { coucheId: "couche/1", code: "001 & A", versionId: "v+1" };
     const selection = { ...quartier, nom: "Libellé local" };
@@ -69,12 +99,53 @@ describe("GeoData — module autonome (GEO 04)", () => {
     }
   });
 
+  it("demande le ticket GLB sous /geodata/api avec la révision et la pose seules", async () => {
+    const reponse = { id: "recu-synthetique", etat: "refuse", format: "glb", calque: null, espacementM: 1.25 };
+    const appel = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(reponse));
+    try {
+      await expect(apiExportsDiagramme.demanderGlb("diagramme-synthetique", 2, 1.25)).resolves.toEqual(reponse);
+      expect(appel).toHaveBeenCalledTimes(1);
+      const [url, options] = appel.mock.calls[0]!;
+      expect(url).toBe("/geodata/api/diagrammes/diagramme-synthetique/2/exports");
+      expect(options?.method).toBe("POST");
+      expect(JSON.parse(String(options?.body))).toEqual({ format: "glb", espacementM: 1.25 });
+    } finally {
+      appel.mockRestore();
+    }
+  });
+
+  it("lit la géométrie de la seule révision demandée sous /geodata/api", async () => {
+    const signal = new AbortController().signal;
+    const appel = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ etat: "indisponible" }));
+    try {
+      await expect(lireAxonometrieDiagramme("diagramme-synthetique", 2, signal)).resolves.toEqual({ etat: "indisponible", refus: [] });
+      expect(appel).toHaveBeenCalledTimes(1);
+      const [url, options] = appel.mock.calls[0]!;
+      expect(url).toBe("/geodata/api/diagrammes/diagramme-synthetique/2/axonometrie");
+      expect(options?.method ?? "GET").toBe("GET");
+      expect(options?.body).toBeUndefined();
+      expect(options?.signal).toBe(signal);
+    } finally {
+      appel.mockRestore();
+    }
+  });
+
   it("le moteur cartographique n'est importé que par son adaptateur, lui-même chargé à la demande", () => {
     const parMaplibre = sources.filter((f) => imports(f).some((i) => i.startsWith("maplibre-gl"))).map(rel);
     expect(parMaplibre).toEqual(["carte/moteur-maplibre.ts"]);
     const statiques = sources.filter((f) => /from\s+["'][^"']*moteur-maplibre["']/.test(code(f)));
     expect(statiques).toEqual([]);
     expect(code(join(RACINE, "PageGeoData.tsx"))).toContain('import("./carte/moteur-maplibre")');
+  });
+
+  it("le moteur 3D n'est importé que par l'aperçu axonométrique, chargé à la demande", () => {
+    const parThree = sources.filter(f => imports(f).some(i => i === "three" || i.startsWith("three/"))).map(rel);
+    expect(parThree).toEqual([HOTE_AXONOMETRIE]);
+    const statiques = sources.filter(f => /from\s+["'][^"']*DiagrammeAxonometrie["']/.test(code(f)));
+    expect(statiques).toEqual([]);
+    const apercu = code(join(RACINE, "panneaux/DiagrammeEtude.tsx"));
+    expect(apercu).toContain('import("./DiagrammeAxonometrie")');
+    expect(apercu).toContain('import("../etat/adaptateur-axonometrie")');
   });
 
   it("aucun autre module ni route n'importe GeoData (seul App.tsx le charge à la demande)", () => {

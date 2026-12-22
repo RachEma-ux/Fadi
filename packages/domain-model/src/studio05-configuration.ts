@@ -1,5 +1,38 @@
 import { familles, modes, vues } from "./studio05-choix.js";
-import { SiteContextSchema, type ContexteSiteStudio05 } from "./studio-etude.js";
+import { ReferenceDiagrammeEtudeSchema, SiteContextSchema, type ContexteSiteStudio05, type ReferenceDiagrammeEtude } from "./studio-etude.js";
+import { lireRecit, type EntreeRecit } from "./studio05-recit.js";
+import { z } from "zod";
+
+/**
+ * T12-5b · référence d'un jeu de contexte GeoData retenue par l'étude : identifiant, révision, couches importées et date,
+ * jamais une copie des objets, ni géométrie, centre ou emprise (objets stricts : tout autre champ est refusé). L'étude
+ * relit le jeu dans GeoData à chaque retour.
+ */
+export const FORMAT_CONTEXTE_GEODATA_STUDIO05 = "studio05.contexte-geodata/1";
+export const CONTEXTES_GEODATA_MAX_STUDIO05 = 10;
+const identifiantGeoData = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
+export const ContexteGeoDataStudio05Schema = z.strictObject({
+  format: z.literal(FORMAT_CONTEXTE_GEODATA_STUDIO05),
+  jeuId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+  revision: z.int().positive().max(2147483647),
+  /** Nom du jeu à l'import, privé à son propriétaire : absent d'un export, retiré par le serveur pour un autre lecteur. */
+  nom: z.string().trim().min(1).max(120).optional(),
+  couches: z.array(z.strictObject({ coucheId: identifiantGeoData, versionId: identifiantGeoData, objets: z.int().min(0).max(1_000_000) }))
+    .min(1).max(50).refine((c) => new Set(c.map((x) => x.coucheId)).size === c.length),
+  importeLe: z.iso.datetime(),
+});
+export type ContexteGeoDataStudio05 = z.infer<typeof ContexteGeoDataStudio05Schema>;
+
+/**
+ * Configuration avec ses jeux retenus : sans jeu, le champ est absent (jamais une liste vide), pour que l'empreinte
+ * d'une étude scellée ou comparée sans jeu ne change pas.
+ */
+export function avecContextesGeoData<T extends { contextesGeoData?: ContexteGeoDataStudio05[] }>(configuration: T, jeux: readonly ContexteGeoDataStudio05[]): T {
+  const { contextesGeoData: _avant, ...reste } = configuration;
+  return (jeux.length ? { ...reste, contextesGeoData: [...jeux] } : reste) as T;
+}
+export const ContextesGeoDataStudio05Schema = z.array(ContexteGeoDataStudio05Schema).max(CONTEXTES_GEODATA_MAX_STUDIO05)
+  .refine((l) => new Set(l.map((x) => x.jeuId)).size === l.length);
 
 interface ReferenceBrouillonStudio05 {
   id: string;
@@ -37,11 +70,19 @@ export interface ConfigurationStudio05 {
   mode: string;
   vue: string;
   couleurs: Record<"Bâti" | "Végétation" | "Eau" | "Voirie", string>;
-  recit: { titre: string; mode: string; vue: string }[];
+  /** Cartes du prototype (sans référence) et cartes `studio05-recit/2` à référence enregistrée (ASP-L13a). */
+  recit: EntreeRecit[];
   globe?: EtatGlobeStudio05;
+  /**
+   * Diagramme GeoData publié choisi dans Présenter › Vues (GDE-L12b). Facultatif et absent sans choix :
+   * une étude sans diagramme garde sa configuration à l'identique. Relu par GeoData à chaque affichage.
+   */
+  diagramme?: ReferenceDiagrammeEtude;
   famille?: number;
   formulaire?: CadreBrouillonStudio05;
   onglet?: string;
+  /** T12-5b : jeux de contexte GeoData retenus (références seulement). */
+  contextesGeoData?: ContexteGeoDataStudio05[];
 }
 
 const objet = (v: unknown): v is Record<string, unknown> =>
@@ -135,15 +176,13 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   ) {
     throw new Error("Présentation invalide.");
   }
-  if (
-    !Array.isArray(raw.recit) ||
-    raw.recit.length > 24 ||
-    !raw.recit.every((r) => objet(r) && contient(familles, r.titre) && contient(modes, r.mode) && contient(vues, r.vue))
-  ) {
-    throw new Error("Récit invalide.");
-  }
+  // Le format de brouillon (/1 sans contexte, /2 avec contexte) ne change pas : chaque carte porte son propre format.
+  lireRecit(raw.recit);
   if (raw.globe !== undefined && !estGlobe(raw.globe)) {
     throw new Error("Globe invalide.");
+  }
+  if (raw.diagramme !== undefined && !ReferenceDiagrammeEtudeSchema.safeParse(raw.diagramme).success) {
+    throw new Error("Diagramme invalide.");
   }
   if (
     raw.famille !== undefined &&
@@ -159,6 +198,9 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
     !contient(["globe-map", "cadrer", "donnees", "analyser", "comparer", "presenter", "livrer"], raw.onglet)
   ) {
     throw new Error("Onglet invalide.");
+  }
+  if (raw.contextesGeoData !== undefined && !ContextesGeoDataStudio05Schema.safeParse(raw.contextesGeoData).success) {
+    throw new Error("Contextes GeoData invalides.");
   }
   return raw as unknown as ConfigurationStudio05;
 }

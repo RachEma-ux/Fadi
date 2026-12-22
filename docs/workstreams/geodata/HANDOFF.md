@@ -1,10 +1,12 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 État relevé après la fusion de la PR #339.
+Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
 ## Point de reprise
 
+- SRC-4e (20.12.2026) : contrat surfacique du mode 3D de Source en blocage qualifié, voir `source-v4/SRC-4E-BLOCAGE.md`.
 - Chantier : geodata. Délégation totale (ADR-GEODATA-02).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/299.
 - Code fusionné dans `main` par la PR #301 (`1d92920`) ; aucune branche de réalisation ouverte.
@@ -14,6 +16,56 @@ Mis à jour : 2026-12-06 (UTC).
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de
+  main, reposés un à un sur la branche `claude/project-thread-mubwy4` ; V02 est posé sur la PR 915 (position et membres),
+  migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), G21 (aucun hôte ne fournit de
+  bilan de fabrication), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
+  d'intégration. Détail de V02 : [V02-CHAINE-SITE](V02-CHAINE-SITE.md).
+
+- **T12 (22 décembre 2026)** : jeux de contexte (Mettre à disposition, gabarits, Studio 05, Planche C3 mode « Jeu de
+  contexte ») ; captures visées par le coordinateur (`analyses/t12-voirie/captures-22-12-r1/`), relecture E-27 favorable.
+  Recettes : `geodata-jeux-contexte.mjs` (parcours complet) et `planche-contexte-jeu.mjs` (C3, FR 1 280 / EN 390).
+  Backlog issu du visa : garder le nom d'une couche avec le jeu (aujourd'hui « Couche retirée du catalogue ») ; Studio 05,
+  « Brouillon de session · r1 » affiché après la réouverture d'une étude enregistrée. Prochaine action : PR T12 à son tour.
+
+- **GEO-OSM (22 décembre 2026)** : contexte OpenStreetMap lu à l'emprise par mailles fixes, empilé sur F09.9 (#895).
+  Prochaine action : revue E-27, PR après fusion de #895, puis réglage du fournisseur en préproduction sur accord du
+  coordinateur. [GEO-OSM](GEO-OSM.md)
+
+- **F09.9 (21 décembre 2026)** : route `objets-emprise` (`apps/api/src/routes/geodata/objets-emprise.ts`) servie
+  à la Planche pour poser la voirie et le bâti (couche qualifiée, propriétés exposées) autour de l'emplacement,
+  empilée sur GL-OSM-R2. Prochaine action : jouer le
+  scénario « F09.9 » de `geodata-diagrammes.scenarios.ts` sur base jetable (DB-3) avant fusion. [Écarts](../../planche/reference/ecarts-fadi-contexte-emplacement.md)
+
+- **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** : connecteur de voirie OpenStreetMap autour de P.118
+  (`scripts/geodata/preparer_osm_contexte.py`), manifeste de provenance `/2` attesté et contrôle de complétude des
+  pièces archivées, commun à la CLI et à l'API. Pour préparer une édition, conserver ensemble le manifeste, les sommes
+  du fournisseur et les originaux qu'il référence, puis suivre le guide. Une publication refusée laisse la version en
+  préparation : examiner le motif, vérifier l'inventaire et les octets archivés avant de relancer. La voirie seule est
+  préparée : le bâti est déclaré (absent de la source sur l'emprise, ou présent hors du périmètre du lot) sans couche ;
+  Overture reste non joué. [Guide](OSM-P118-CONTEXTE.md), mandats
+  [R](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551) et
+  [R2](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236).
+
+- **Mission Design Source V4.2, SRC-6b (20 décembre 2026)** : cahier [`source-v4/ESSAIS.md`](source-v4/ESSAIS.md)
+  relu sur `465f026c`, sans base ni banc. Seuls Carte et Tableau sont exerçables ; Diagramme, Série temporelle, Profil
+  et 3D sont désactivés avec un motif fixe que le cahier recopie. Le scénario 10.2 attend `indisponible` pour le point
+  HCP sur une édition publiée après SRC-6c. Garde `scripts/validation/src-6b-essais.test.mjs` dans `test:scripts` :
+  quatre scénarios, rubriques obligatoires, verdicts en liste fermée, « non joué » sans preuve datée, liens existants,
+  motifs et mappage HCP alignés sur le code. Backlog SRC-6b.2 à .5 toujours bloqué (banc autorisé, porte Q). Prochaine
+  action : désigner et autoriser le banc, puis jouer les scénarios.
+
+- **G25 (20 décembre 2026)** : branche locale `claude/project-thread-g25` sur `465f026c`, livrée en patch. Enveloppe de
+  site G25 renommée `geodata.enveloppe-site/1` (`contrats.ts`) ; `geodata.reference-site/2` reste à Studio 05
+  (`reference-etude.ts`, constante `FORMAT_REFERENCE_SITE_ETUDE`) ; `FORMAT_PLAN_ZONE` centralisé. Garde
+  `packages/geodata-model/src/formats-contrats.test.ts`. Prochaine action : aligner K1 (fiche `K1-CLOTURE.md`, branche de
+  regroupement) à l'intégration ; producteur serveur de l'enveloppe hors lot. [Fiche](G25-CONTRAT-SITE.md)
+- **SRC-7-R2 (20 décembre 2026).** Appliquer le renvoi sur `e897ba23` et reprendre la recette testée sur `3afd8128`. Déclarer `SRC7_SHA_4C` quand SRC-4c est intégré à la cible de recette. Le workflow partagé reste au créneau d’intégration. [Renvoi](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896432969) · [Contre-épreuves SRC-7-R2](source-v4/RECETTE.md#src-7-r2--description-accessible-et-cible-native-déclarée)
+
+- **SRC-7-R (20 décembre 2026).** Reprendre le correctif de recette sur `6eeed7f4`, code contrôlé `3f07d4fa`. Les deux parcours intacts et quatre rejets ciblés sont consignés dans le relevé. La coordination et les prochaines attestations restent dans #847. [Renvoi](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895763577) · [Contre-épreuves](source-v4/RECETTE.md#src-7-r--contre-épreuves-des-quatre-défauts-signalés)
+
+- **Design Source V4.2, SRC-7 (20 décembre 2026).** Reprendre dans [l’issue de coordination #847](https://github.com/RachEma-ux/Fadi/issues/847) à partir du visa et du [relevé de recette](source-v4/RECETTE.md). Branche locale `claude/project-thread-38ykf3-src-7`, base `cc22d74c`, cycle sur `91f9b22d`. La contre-revue E vise l’arbre composé sur `465f026c`, selon le [mandat du coordinateur](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895077466). L’intégration décide du créneau et reprend les quatre fragments dans l’ordre. Conserver les preuves historiques à leur SHA. Pour les portes encore ouvertes, rejouer le job `complements` sur le SHA intégré, les quatre consommateurs sur leurs bancs, et les essais SRC-6b après qualification. Si SRC-4c est intégré, relever son SHA et rejouer ses modes sur cette cible.
 
 - **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
   /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
@@ -46,6 +98,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   L8-A/L8-B. `/version` en préproduction retourne HTTP 401. La maquette jointe a l’empreinte validée.
   Le [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md) indique les écarts constatés et la portée des preuves locales.
 
+- V01 (20 décembre 2026) : matrice de clôture `V01-MATRICE-CLOTURE.tsv` et note `V01-CLOTURE.md` sur `cc22d74c`.
+  5 exigences recettées, 135 blocages qualifiés, parité ArchiMap non évaluée. Prochaine action : rejouer V01 après
+  G11, G14, G18, G21, G22, les recettes Chromium et sur base de la tête intégrée, et l'inventaire ArchiMap légitime.
 - Lots G00+G01 (audit de périmètre, matrice de conformité), G05+G07 (couches filtrées par rangement, saisie de repère
   sans conversion inventée, tampon ponctuel indicatif) et G09 (topographie 2D : version publiée, unité verticale, preuve
   de couverture, contrôle du profil) livrés par Dot (#692, 6 décembre 2026), intégrés sur
@@ -351,6 +406,7 @@ Reprise après les deux échecs navigateur de 57e0954ff. Vérifier le retour de 
 La décision du maître d’ouvrage valide la matrice métier de référence du plan. La chaîne `geodata:import-reference -- --registre-sources` installe la génération validée, la réimportation est idempotente. La projection métier est disponible dans Données → Domaine et famille → Classement des domaines. La consultation des références documentaires conserve les décisions SU-5.
 
 Vérifier les contrôles du SHA courant de la PR et le rapport lié dans STATUS. Après intégration par le circuit Fadi, vérifier /version avec une session autorisée, puis L8-A et L8-B en préproduction avec des jeux réels. Le test navigateur local L8-B utilise deux diagnostics synthétiques.
+
 ## Design Source · Reprise SRC-6ab (7 décembre 2026, UTC)
 
 - Reprendre la branche `codex/src-6ab-qualification-essais` et relire [le backlog](../../../analyses/missions/SRC-6ab-backlog.md) et [l'instruction dans #692](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177). La revue croisée Codex A porte sur la tête publiée `34ce8caa`. Son P2 est documenté dans le dossier de qualification et le scénario 10.2.

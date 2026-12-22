@@ -1,0 +1,677 @@
+/**
+ * ASP-L14 (Studio 05) : rattachement, publication figée, décision K5 et réception Portfolio (DB-3).
+ */
+import { randomBytes, randomUUID } from "node:crypto";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ReferenceDiagrammeEtudeSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
+import { createApp } from "../app.js";
+import { db, pool } from "../db/client.js";
+import { anonymiseAccount } from "../lib/account-jobs.js";
+import { autoritePortfolioStudio05 } from "../lib/autorite-portfolio-studio05.js";
+import { espacePersonnel } from "../lib/geodata/acces.js";
+import { validationsPortfolio } from "../lib/portfolio-projet.js";
+import { composerAutoritesPortfolio, possedeStudio05, possedeStudio06, type AutoritePortfolio } from "../lib/transmission-studio-parcours.js";
+import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
+import { inscrire } from "../test-helpers/inscription.js";
+import { exportAccordeEnBase, partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
+import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+
+const app = createApp();
+const etudes = "/studio05/api/studies";
+const sourcesDeRecette = new Set<string>();
+
+/** Version publiée d'une source commune de recette, exportable ou non. */
+async function versionDeRecette(exportable: boolean): Promise<{ id: string; revision: string }> {
+  const source = "asp-l14-" + randomUUID();
+  sourcesDeRecette.add(source);
+  await pool.query(
+    `INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture) VALUES ($1, $1, 'Essai', 'Essai', 'climat', 'Essai')`, [source]);
+  const id = source + "-v1";
+  const empreinte = "e".repeat(64);
+  await pool.query(
+    `INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+     VALUES ($1, $2, 'Essai', $3, 'Essai', 'Essai', $4::jsonb, 'EPSG:4326', 'publiee', 'qualifiee')`,
+    [id, source, empreinte, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: exportable ? "autorise" : "refuse" })]);
+  return { id, revision: empreinte };
+}
+
+/**
+ * Retrait d'usage d'une source commune après publication (QA-28). Les droits d'une version publiée sont immuables
+ * (INV-07, déclencheur geodata_version_immuable) : le retrait passe par la fiche de prix de la source, suspendue puis
+ * rétablie, que verifierSources relit à chaque lecture comme les droits.
+ */
+async function sourceSuspendue(versionId: string, suspendue: boolean): Promise<void> {
+  const cle = versionId.replace(/-v1$/, "");
+  await pool.query(
+    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
+     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1)
+     ON CONFLICT (cle) DO UPDATE SET statut = EXCLUDED.statut`, [cle, suspendue ? "suspendue" : "active"]);
+}
+
+beforeEach(async () => {
+  await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+});
+
+afterAll(async () => {
+  try {
+    await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+    await pool.query("DELETE FROM geodata_prix_sources WHERE cle = ANY($1::text[])", [[...sourcesDeRecette]]);
+    await pool.query("DELETE FROM geodata_sources WHERE id = ANY($1::text[])", [[...sourcesDeRecette]]);
+  } finally {
+    await pool.end();
+  }
+});
+
+type Client = ReturnType<typeof request.agent>;
+
+async function compte(nom: string): Promise<{ client: Client; id: string }> {
+  const client = request.agent(app);
+  expect((await inscrire(client, nom + "@example.com", "correct-horse-battery")).status).toBe(201);
+  return { client, id: String((await client.get("/auth/me")).body.id) };
+}
+
+async function projet(client: Client, code: string): Promise<string> {
+  const r = await client.post("/projects").send({ code, name: "Projet de recette " + code });
+  expect(r.status).toBe(201);
+  return String(r.body.id);
+}
+
+function configuration(nom: string): ConfigurationStudio05 {
+  return {
+    schema: "studio05-brouillon/1",
+    cadre: { nom, territoire: "Territoire de recette", question: "Question de recette", scenario: "A", phase: "Opportunité" },
+    revision: 0,
+    references: [],
+    poids: [0, 0, 0, 0],
+    contraintes: true,
+    mode: "Environnemental",
+    vue: "Perspective",
+    couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" },
+    recit: [],
+  };
+}
+
+async function etude(client: Client, nom: string, sources: { id: string; revision: string }[] = []): Promise<string> {
+  const config = { ...configuration(nom), references: sources.map((s) => ({ id: s.id, titre: "Source " + s.id, empreinte: s.revision })) };
+  const r = await client.post(etudes).send({ creationId: randomUUID(), configuration: config, sources });
+  expect(r.status).toBe(201);
+  return String(r.body.id);
+}
+
+describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)", () => {
+  it("rattache une fois, avec le droit d'écriture, et n'en change plus", async () => {
+    const a = await compte("asp-l14a-auteur");
+    const b = await compte("asp-l14a-tiers");
+    const pa = await projet(a.client, "P.141");
+    const pb = await projet(b.client, "P.142");
+    const id = await etude(a.client, "Étude rattachée");
+    const chemin = `${etudes}/${id}/rattachement`;
+
+    expect((await a.client.get(chemin)).body).toEqual({
+      projet: null, projetCode: null, projetNom: null, rattachee: false, lecture: false, ecriture: false, diffusion: false,
+    });
+    // Projet d'un tiers, non partagé : refusé.
+    expect([(await a.client.put(chemin).send({ projectId: pb })).status]).toEqual([422]);
+    // Lecteur seulement : refusé aussi.
+    await partagerEnBase(pb, a.id, "lecteur");
+    const lecteur = await a.client.put(chemin).send({ projectId: pb });
+    expect([lecteur.status, lecteur.body.error]).toEqual([422, "project_not_accessible"]);
+
+    const pose = await a.client.put(chemin).send({ projectId: pa });
+    expect([pose.status, pose.body]).toEqual([200, { projet: pa }]);
+    expect((await a.client.put(chemin).send({ projectId: pa })).status).toBe(200);
+    const autre = await a.client.put(chemin).send({ projectId: pb });
+    expect([autre.status, autre.body.error]).toEqual([409, "attachment_immutable"]);
+    await expect(pool.query("UPDATE studio05_etudes SET projet_id = $2 WHERE id = $1", [id, pb])).rejects.toThrow();
+    await expect(pool.query("UPDATE studio05_etudes SET projet_id = NULL WHERE id = $1", [id])).rejects.toThrow();
+    expect((await a.client.get(chemin)).body).toEqual({
+      projet: pa, projetCode: "P.141", projetNom: "Projet de recette P.141", rattachee: true, lecture: true, ecriture: true, diffusion: true,
+    });
+
+    // L'étude d'un autre compte reste introuvable, rattachée ou non.
+    expect((await b.client.put(chemin).send({ projectId: pb })).status).toBe(404);
+    expect((await b.client.get(chemin)).status).toBe(404);
+
+    const trace = await pool.query("SELECT actor_id, target_type, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.study.attached' AND metadata->>'etude' = $1", [String(id)]);
+    expect(trace.rows).toEqual([{ actor_id: a.id, target_type: "project", target_id: pa, metadata: { etude: id, revision: 1 } }]);
+  });
+
+  it("masque le projet d'une étude rattachée quand son auteur ne le lit plus", async () => {
+    const a = await compte("asp-l14a-editeur");
+    const p = await compte("asp-l14a-proprietaire");
+    const pp = await projet(p.client, "P.143");
+    await partagerEnBase(pp, a.id, "editeur");
+    const id = await etude(a.client, "Étude d'un éditeur");
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pp })).status).toBe(200);
+    expect(await retirerPartageEnBase(pp, a.id)).toBe(true);
+    expect((await a.client.get(`${etudes}/${id}/rattachement`)).body).toEqual({ projet: null, projetCode: null, projetNom: null, rattachee: true, lecture: false, ecriture: false, diffusion: false });
+  });
+
+  it("efface les études rattachées avec leur projet, et garde les études non rattachées de l'auteur", async () => {
+    const a = await compte("asp-l14a-purge");
+    const pa = await projet(a.client, "P.144");
+    const rattachee = await etude(a.client, "Rattachée");
+    const libre = await etude(a.client, "Libre");
+    expect((await a.client.put(`${etudes}/${rattachee}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    // Sans projet supprimé, la garde refuse toujours l'effacement direct.
+    await expect(pool.query("DELETE FROM studio05_etudes WHERE id = $1", [rattachee])).rejects.toThrow();
+
+    expect((await a.client.delete(`/projects/${pa}`)).status).toBe(204);
+    const restantes = await pool.query("SELECT id FROM studio05_etudes ORDER BY id");
+    expect(restantes.rows.map((r) => String(r.id))).toEqual([libre]);
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio05_etudes_versions WHERE etude_id = $1", [rattachee])).rows[0].n).toBe(0);
+  });
+
+  it("efface à l'anonymisation les études rattachées aux projets du compte", async () => {
+    const a = await compte("asp-l14a-anonyme");
+    const pa = await projet(a.client, "P.145");
+    const rattachee = await etude(a.client, "Rattachée");
+    expect((await a.client.put(`${etudes}/${rattachee}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    await pool.query("UPDATE users SET deletion_requested_at = now() - interval '31 days' WHERE id = $1", [a.id]);
+    expect(await anonymiseAccount(a.id)).toBe(true);
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio05_etudes WHERE id = $1", [rattachee])).rows[0].n).toBe(0);
+  });
+});
+
+const demande = (revision: number, conclusion: string | null = "Conclusion de recette.") =>
+  ({ requestId: randomUUID(), revision, conclusion, limites: ["Limite déclarée."] });
+
+describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
+  it("publie une révision exportable d'une étude rattachée, la rejoue, et ne la modifie jamais", async () => {
+    const a = await compte("asp-l14b-auteur");
+    const pa = await projet(a.client, "P.146");
+    const source = await versionDeRecette(true);
+    const id = await etude(a.client, "Étude publiée", [source]);
+    const base = `${etudes}/${id}/publications`;
+
+    const libre = await a.client.post(base).send(demande(1));
+    expect([libre.status, libre.body.error]).toEqual([422, "study_not_attached"]);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+
+    const d = demande(1);
+    const pub = await a.client.post(base).send(d);
+    expect(pub.status).toBe(201);
+    expect(pub.body.empreinte).toMatch(/^[a-f0-9]{64}$/);
+    // Même demande : rejouée ; demande réutilisée pour autre chose : refusée.
+    expect((await a.client.post(base).send(d)).body).toEqual(pub.body);
+    expect((await a.client.post(base).send({ ...d, conclusion: "Autre." })).status).toBe(409);
+
+    const lu = await a.client.get(`${base}/${pub.body.id}`);
+    expect(lu.status).toBe(200);
+    expect(lu.body).toMatchObject({ id: pub.body.id, situation: "a-jour", publication: {
+      format: "studio05.publication-site/1", etude: id, etudeRevision: 1, projet: pa, empreinte: pub.body.empreinte,
+      rapport: { cadre: { nom: "Étude publiée" }, sources: [{ id: source.id, empreinte: source.revision, titre: "Source " + source.id }],
+        conclusion: "Conclusion de recette.", statuts: { examen: "non-examine", diffusion: "non-diffuse" } },
+    } });
+    // Sans carte de récit à référence : récit vide, et une limite obligatoire le dit (ASP-L14b2).
+    expect(lu.body.publication.rapport.recit).toEqual([]);
+    expect(lu.body.publication.rapport.limites.obligatoires.map((l: { texte: string }) => l.texte)).toEqual([
+      "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée",
+      "Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré",
+    ]);
+
+    // Immuable en base, même en écriture directe.
+    await expect(pool.query("UPDATE studio05_publications SET empreinte = $2 WHERE id = $1", [pub.body.id, "0".repeat(64)])).rejects.toThrow();
+    await expect(pool.query("DELETE FROM studio05_publications WHERE id = $1", [pub.body.id])).rejects.toThrow();
+
+    // Une révision postérieure ne touche pas la publication (QA-27).
+    const config = { ...configuration("Étude modifiée"), references: [{ id: source.id, titre: "Source " + source.id, empreinte: source.revision }] };
+    expect((await a.client.put(`${etudes}/${id}`).send({ requestId: randomUUID(), expectedRevision: 1, configuration: config, sources: [source] })).status).toBe(200);
+    const apres = await a.client.get(`${base}/${pub.body.id}`);
+    expect(apres.body.situation).toBe("revision-posterieure");
+    expect(apres.body.publication).toEqual(lu.body.publication);
+    const liste = await a.client.get(base);
+    expect(liste.body).toMatchObject({ revisionCourante: 2, publications: [{ id: pub.body.id, revision: 1, empreinte: pub.body.empreinte }] });
+
+    const trace = await pool.query("SELECT actor_id, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.publication.created' AND actor_id = $1", [a.id]);
+    expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte } }]);
+  });
+
+  it("publie une révision scellée par une comparaison (ASP-L12), et celle qui en hérite l'intention", async () => {
+    const a = await compte("asp-l12-publication");
+    const pa = await projet(a.client, "P.149");
+    const id = await etude(a.client, "Étude comparée");
+    const base = `${etudes}/${id}/publications`;
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const comparaison = { format: "studio.comparison-intent/1", variantes: [], criteres: [], contraintes: [], profils: [] };
+    // Révision 2 : comparaison demandée ; révision 3 : intention reprise de la révision précédente.
+    for (const [expectedRevision, demandee] of [[1, { comparaison }], [2, {}]] as const) {
+      const r = await a.client.put(`${etudes}/${id}`).send({
+        requestId: randomUUID(), expectedRevision, configuration: configuration("Étude comparée"), sources: [], ...demandee });
+      expect(r.status).toBe(200);
+      const revision = expectedRevision + 1;
+      const { rows: [v] } = await pool.query("SELECT configuration->>'schema' AS schema FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2", [id, revision]);
+      expect(v.schema).toBe("studio05-revision-comparaison/1");
+      const pub = await a.client.post(base).send(demande(revision));
+      expect([pub.status, pub.body.error]).toEqual([201, undefined]);
+      const lu = await a.client.get(`${base}/${pub.body.id}`);
+      expect(lu.body.publication).toMatchObject({ etudeRevision: revision, rapport: { cadre: { nom: "Étude comparée" } } });
+    }
+  });
+
+  it("relit les droits courants : une source retirée de l'export n'est plus servie, sans modifier la publication (QA-28)", async () => {
+    const a = await compte("asp-l14b-droits");
+    const pa = await projet(a.client, "P.147");
+    const source = await versionDeRecette(true);
+    const id = await etude(a.client, "Étude aux droits relus", [source]);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);
+    await droits(false);
+    const refus = await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`);
+    expect([refus.status, refus.body.error]).toEqual([422, "source_reference_unavailable"]);
+    // Et une nouvelle publication est refusée.
+    const nouvelle = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect([nouvelle.status, nouvelle.body.error]).toEqual([422, "source_reference_unavailable"]);
+    await droits(true);
+    expect((await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).status).toBe(200);
+    // Revue P3 : une version publiée dont les droits refusent l'export n'est jamais publiable (droits.export relus).
+    const fermee = await versionDeRecette(false);
+    const idFermee = await etude(a.client, "Étude à source non exportable", [fermee]);
+    expect((await a.client.put(`${etudes}/${idFermee}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const refusee = await a.client.post(`${etudes}/${idFermee}/publications`).send(demande(1));
+    expect([refusee.status, refusee.body.error]).toEqual([422, "source_reference_unavailable"]);
+  });
+
+  it("exige le droit d'écriture sur le projet pour publier, et la lecture pour relire", async () => {
+    const a = await compte("asp-l14b-editeur");
+    const p = await compte("asp-l14b-proprietaire");
+    const pp = await projet(p.client, "P.148");
+    await partagerEnBase(pp, a.id, "editeur");
+    const id = await etude(a.client, "Étude d'un éditeur");
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pp })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1, null));
+    expect(pub.status).toBe(201);
+    expect(await retirerPartageEnBase(pp, a.id)).toBe(true);
+    await partagerEnBase(pp, a.id, "lecteur");
+    const lecteur = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect([lecteur.status, lecteur.body.error]).toEqual([422, "project_not_accessible"]);
+    expect((await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).status).toBe(200);
+    expect(await retirerPartageEnBase(pp, a.id)).toBe(true);
+    expect((await a.client.get(`${etudes}/${id}/publications`)).status).toBe(404);
+    expect((await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).status).toBe(404);
+    // Un tiers ne voit rien.
+    expect((await p.client.get(`${etudes}/${id}/publications`)).status).toBe(404);
+  });
+
+  it("efface les publications avec l'étude quand le projet est supprimé", async () => {
+    const a = await compte("asp-l14b-purge");
+    const pa = await projet(a.client, "P.149");
+    const id = await etude(a.client, "Étude purgée");
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    expect((await a.client.post(`${etudes}/${id}/publications`).send(demande(1))).status).toBe(201);
+    expect((await a.client.delete(`/projects/${pa}`)).status).toBe(204);
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio05_publications")).rows[0].n).toBe(0);
+  });
+});
+
+describe("Studio 05 · récit cité dans la publication (ASP-L14b2, DB-3)", () => {
+  const carte = (id: string, reference: unknown) => ({
+    format: "studio05-recit/2", id, titre: "Carte " + id, legende: "Texte de l'auteur.", mode: "Environnemental", vue: "Perspective", reference,
+  });
+  const situation = carte("c1", { genre: "situation", zone: { id: "z-l14b2", revision: 2 } });
+  const importee = { titre: "Sources et qualité", mode: "Environnemental", vue: "Perspective" };
+  const resultat = carte("c2", { genre: "resultat", resultat: { id: "r", revision: "1" }, representation: { id: "v", revision: "1" } });
+  const diagramme = carte("c3", { genre: "diagramme", diagramme: {
+    format: "geospatial-diagram/1", id: "gdd_absent", revision: 1, zone: { id: "z-l14b2", revision: 2 }, empreinte: "a".repeat(64) } });
+
+  it("cite les cartes relues, refuse une référence qui ne se relit pas, et ne cite jamais une carte du prototype", async () => {
+    const a = await compte("asp-l14b2-auteur");
+    const pa = await projet(a.client, "P.155");
+    // Zone de l'auteur, dans son espace GeoData personnel, à la révision 2.
+    const espace = await espacePersonnel(a.id);
+    await pool.query(`INSERT INTO geodata_zones(id, espace_id, nature, nom, provenance, geom, revision)
+      VALUES ('z-l14b2', $1, 'zone', 'Zone de recette', 'dessin', ST_MakeEnvelope(6, 46, 6.01, 46.01, 4326), 2)`, [espace.id]);
+    const config = { ...configuration("Étude racontée"), recit: [situation, importee, resultat, diagramme] };
+    const cree = await a.client.post(etudes).send({ creationId: randomUUID(), configuration: config, sources: [] });
+    expect(cree.status).toBe(201);
+    const id = String(cree.body.id);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const base = `${etudes}/${id}/publications`;
+
+    // Un résultat n'est pas enregistré, un diagramme absent ne se relit pas : refus, chaque carte avec son motif.
+    const refus = await a.client.post(base).send(demande(1));
+    expect([refus.status, refus.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    expect(refus.body.cartes).toEqual([
+      { carte: "c2", genre: "resultat", motif: "resultat_non_enregistre" },
+      { carte: "c3", genre: "diagramme", motif: "absent" },
+    ]);
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio05_publications")).rows[0].n).toBe(0);
+
+    // Révision sans ces cartes : la carte Situation relue est citée, la carte du prototype ne l'est pas.
+    const sans = { ...configuration("Étude racontée"), recit: [situation, importee] };
+    expect((await a.client.put(`${etudes}/${id}`).send({ requestId: randomUUID(), expectedRevision: 1, configuration: sans, sources: [] })).status).toBe(200);
+    const pub = await a.client.post(base).send(demande(2));
+    expect(pub.status).toBe(201);
+    const rapport = (await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport;
+    expect(rapport.recit).toEqual([situation]);
+    expect(rapport.limites.obligatoires.map((l: { code: string }) => l.code)).toEqual(["recit-cartes-importees", "resultats-non-cites"]);
+    expect(JSON.stringify(rapport)).not.toContain("Sources et qualité");
+
+    // La zone a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
+    await pool.query("UPDATE geodata_zones SET revision = 3 WHERE id = 'z-l14b2'");
+    const perimee = await a.client.post(base).send(demande(2));
+    expect([perimee.status, perimee.body.cartes]).toEqual([422, [{ carte: "c1", genre: "situation", motif: "zone_divergente" }]]);
+    expect((await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport.recit).toEqual([situation]);
+  });
+});
+
+// L14c : administrateur à double authentification simulée (même procédé que les recettes d'administration).
+describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-3)", () => {
+  const saved = { admin: process.env["FADI_ADMIN_ENABLED"], key: process.env["FADI_ENCRYPTION_KEY"] };
+  beforeAll(() => {
+    process.env["FADI_ADMIN_ENABLED"] = "true";
+    process.env["FADI_ENCRYPTION_KEY"] = randomBytes(32).toString("base64");
+  });
+  afterAll(() => {
+    if (saved.admin === undefined) delete process.env["FADI_ADMIN_ENABLED"]; else process.env["FADI_ADMIN_ENABLED"] = saved.admin;
+    if (saved.key === undefined) delete process.env["FADI_ENCRYPTION_KEY"]; else process.env["FADI_ENCRYPTION_KEY"] = saved.key;
+  });
+
+  const PASSWORD = "correct-horse-battery";
+  const plancher = () => stepAt(Date.now() + 10_000) - 1;
+  function codes(secret: string) {
+    let dernier: number | undefined;
+    return async () => {
+      let pas = dernier === undefined ? plancher() : dernier + 1;
+      while (pas > stepAt(Date.now()) + 1) await new Promise((r) => setTimeout(r, 1000));
+      if (pas < plancher()) pas = plancher();
+      dernier = pas;
+      return hotp(base32Decode(secret), pas);
+    };
+  }
+  async function administrateur(nom: string): Promise<{ id: string; client: Client; session: Client }> {
+    const { client, id } = await compte(nom);
+    await pool.query("UPDATE users SET platform_role = 'admin' WHERE id = $1", [id]);
+    expect((await client.get("/studio05/api/decisions")).body.error).toBe("mfa_required");
+    const setup = await client.post("/auth/me/mfa/setup");
+    expect(setup.status).toBe(200);
+    const code = codes(setup.body.secret as string);
+    expect((await client.post("/auth/me/mfa/enable").send({ password: PASSWORD, code: await code() })).status).toBe(200);
+    const session = request.agent(app);
+    expect((await session.post("/auth/login").send({ email: nom + "@example.com", password: PASSWORD })).status).toBe(202);
+    expect((await session.post("/auth/login/mfa").send({ code: await code() })).status).toBe(200);
+    return { id, client, session };
+  }
+
+  async function publicationRattachee(a: { client: Client }, code: string, sources: { id: string; revision: string }[] = []) {
+    const pa = await projet(a.client, code);
+    const id = await etude(a.client, "Étude " + code, sources);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    return { pa, id, pid: String(pub.body.id), base: `${etudes}/${id}/publications/${pub.body.id}/transmissions` };
+  }
+
+  it("propose avec le droit de diffusion, une seule proposition vivante, et ne sert le K5 qu'approuvé", async () => {
+    const a = await compte("asp-l14c-auteur");
+    const { pa, pid, base } = await publicationRattachee(a, "P.150");
+    const d = { requestId: randomUUID(), conclusion: true };
+    const t = await a.client.post(base).send(d);
+    expect([t.status, t.body.etat]).toEqual([201, "non-validee"]);
+    expect(t.body.decision).toBe("s05-" + t.body.id);
+    expect((await a.client.post(base).send(d)).body).toMatchObject({ id: t.body.id });
+    expect((await a.client.post(base).send({ ...d, conclusion: false })).status).toBe(409);
+    const seconde = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect([seconde.status, seconde.body.error, seconde.body.decision]).toEqual([409, "transmission_pending", t.body.id]);
+    // La base tient aussi la règle d'une seule proposition vivante.
+    await expect(pool.query(
+      "INSERT INTO studio05_decisions_k5 (publication_id, projet_id, requete_id, demandeur_id, etudes, conclusions) SELECT publication_id, projet_id, $2, demandeur_id, etudes, '[]' FROM studio05_decisions_k5 WHERE id = $1",
+      [t.body.id, randomUUID()])).rejects.toThrow();
+
+    const k5 = await a.client.get(`${base}/${t.body.id}/k5`);
+    expect([k5.status, k5.body.error]).toEqual([409, "decision-non-valide"]);
+    const liste = await a.client.get(base);
+    expect(liste.body.transmissions).toMatchObject([{ id: t.body.id, decision: "s05-" + t.body.id, etat: "non-validee" }]);
+    const trace = await pool.query("SELECT target_id, metadata FROM admin.audit_log WHERE action = 'studio05.transmission.proposed' AND target_id = $1", [pa]);
+    expect(trace.rows).toEqual([{ target_id: pa, metadata: { etude: expect.any(String), publication: pid, decision: t.body.id } }]);
+  });
+
+  it("refuse la proposition d'un éditeur sans droit de diffusion", async () => {
+    const p = await compte("asp-l14c-proprietaire");
+    const e = await compte("asp-l14c-editeur");
+    const pp = await projet(p.client, "P.151");
+    await partagerEnBase(pp, e.id, "editeur");
+    const id = await etude(e.client, "Étude d'un éditeur");
+    expect((await e.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pp })).status).toBe(200);
+    const pub = await e.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const t = await e.client.post(`${etudes}/${id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect([t.status, t.body.error]).toEqual([403, "publish_not_allowed"]);
+  });
+
+  it("fait approuver par l'administrateur, quatre yeux compris, puis sert le K5 jusqu'au retrait", async () => {
+    const a = await compte("asp-l14c-auteur2");
+    const source = await versionDeRecette(true);
+    const { pa, id, pid, base } = await publicationRattachee(a, "P.152", [source]);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect(t.status).toBe(201);
+
+    // Un compte ordinaire n'atteint pas les décisions.
+    expect((await a.client.get("/studio05/api/decisions")).status).not.toBe(200);
+    const admin = await administrateur("asp-l14c-admin");
+    const liste = await admin.session.get("/studio05/api/decisions?etat=non-validee");
+    expect(liste.body).toMatchObject({ suite: null, decisions: [{ id: t.body.id, decision: "s05-" + t.body.id, projet: pa, publication: pid, propre: false }] });
+    // Sans accès au projet, l'administrateur décide sur les références et les empreintes seulement.
+    const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
+    expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
+    expect(detail.body.etudes).toHaveLength(1);
+    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence seule.
+    expect(detail.body.conclusions).toHaveLength(1);
+    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["id", "source"]);
+    expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette.");
+
+    // Membre du projet sans droit d'export : le rapport sans le site, l'empreinte contrôlée par le serveur ; avec ce droit, l'original.
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
+    const sansSite = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee;
+    expect(sansSite).toMatchObject({ positionRetiree: true, empreinteControlee: true, rapport: { referenceSite: null, contexteSite: null, conclusion: "Conclusion de recette." } });
+    await exportAccordeEnBase(pa, admin.id, true);
+    const entiere = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee;
+    expect(entiere.positionRetiree).toBeUndefined();
+    expect(entiere.empreinte).toBe(sansSite.empreinte);
+
+    // Une source retirée de l'export bloque l'approbation (QA-28).
+    const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);
+    await droits(false);
+    const bloquee = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([bloquee.status, bloquee.body.error]).toEqual([422, "source_reference_unavailable"]);
+    await droits(true);
+
+    const ok = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: "Relu." });
+    expect([ok.status, ok.body]).toEqual([200, { id: t.body.id, decision: "s05-" + t.body.id, etat: "approuvee" }]);
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(409);
+    const k5 = await a.client.get(`${base}/${t.body.id}/k5`);
+    expect(k5.status).toBe(200);
+    expect(k5.body.contenu).toMatchObject({ decision: "s05-" + t.body.id, dossier: pa, projetStudio: pa, etudes: [{ ref: { projet: pa, variante: pid, revision: "1" } }] });
+    expect(k5.body.contenu.conclusions).toHaveLength(1);
+    // ASP-L14b2 : une étude transmise ne s'archive pas (aligné sur Studio 06, ECO-L08b-4).
+    const archive = await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 });
+    expect([archive.status, archive.body.error]).toEqual([422, "transmission_approved"]);
+
+    // Une source retirée après l'approbation : le K5 n'est plus servi.
+    await droits(false);
+    expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
+    await droits(true);
+
+    const retrait = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." });
+    expect(retrait.status).toBe(200);
+    expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
+    // Retirée : l'étude s'archive.
+    expect((await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 })).status).toBe(204);
+    // Le contenu d'une décision ne change jamais en base.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET conclusions = '[]' WHERE id = $1", [t.body.id])).rejects.toThrow();
+    const traces = await pool.query("SELECT actor_id, metadata->>'apres' AS apres FROM admin.audit_log WHERE action = 'studio05.transmission.decided' AND actor_id = $1 ORDER BY id", [admin.id]);
+    expect(traces.rows).toEqual([{ actor_id: admin.id, apres: "approuvee" }, { actor_id: admin.id, apres: "retiree" }]);
+  });
+
+  const recevoir = (dossier: string, utilisateur: string, ecriture = false) => db.transaction(
+    (tx) => validationsPortfolio(tx, autoritePortfolioStudio05, { dossier, projetStudio: dossier, utilisateur }),
+    ecriture ? { isolationLevel: "read committed" } : { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+
+  it("fait recevoir par le Portfolio la seule publication approuvée, sous les droits courants, jusqu'au retrait (ASP-L14d)", async () => {
+    const a = await compte("asp-l14d-auteur");
+    const tiers = await compte("asp-l14d-tiers");
+    const source = await versionDeRecette(true);
+    const { pa, id, pid, base } = await publicationRattachee(a, "P.154", [source]);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect(t.status).toBe(201);
+    // Avant décision : rien n'est reçu.
+    expect(await recevoir(pa, a.id)).toEqual([]);
+    const admin = await administrateur("asp-l14d-admin");
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+
+    const recus = await recevoir(pa, a.id);
+    expect(recus).toEqual([{
+      ref: { famille: "k5", decision: "s05-" + t.body.id, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      titre: "Étude P.154", revision: "1", chemin: null, conclusions: ["Conclusion de recette."],
+    }]);
+    // Même résultat en transaction d'écriture (décision verrouillée en partage).
+    expect(await recevoir(pa, a.id, true)).toEqual(recus);
+    // ASP-L14e : composée avec une autre part K5 (identifiants numériques, comme Studio 06), l'autorité 05 sert la même
+    // réception ; l'identité de l'autre part, qu'elle ne qualifie pas, n'ajoute rien.
+    const autre: AutoritePortfolio = {
+      familles: ["k5"], identifiants: async () => [{ famille: "k5", decision: "99" }],
+      decision: async () => null, droits: async () => null, source: async () => null,
+    };
+    const composite = composerAutoritesPortfolio([
+      { autorite: autoritePortfolioStudio05, possede: possedeStudio05 }, { autorite: autre, possede: possedeStudio06 },
+    ]);
+    for (const ecriture of [false, true]) {
+      expect(await db.transaction((tx) => validationsPortfolio(tx, composite, { dossier: pa, projetStudio: pa, utilisateur: a.id }),
+        ecriture ? { isolationLevel: "read committed" } : { isolationLevel: "repeatable read", accessMode: "read only" })).toEqual(recus);
+    }
+    // Un compte qui ne lit pas le projet ne reçoit rien ; ni un autre dossier.
+    expect(await recevoir(pa, tiers.id)).toEqual([]);
+    expect(await recevoir("autre-projet", a.id)).toEqual([]);
+    // Une source retirée de l'export : plus rien n'est reçu (QA-28).
+    await sourceSuspendue(source.id, true);
+    expect(await recevoir(pa, a.id)).toEqual([]);
+    await sourceSuspendue(source.id, false);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    // Une révision postérieure de l'étude ne change pas ce qui est reçu (QA-27).
+    const config = { ...configuration("Étude modifiée"), references: [{ id: source.id, titre: "Source " + source.id, empreinte: source.revision }] };
+    expect((await a.client.put(`${etudes}/${id}`).send({ requestId: randomUUID(), expectedRevision: 1, configuration: config, sources: [source] })).status).toBe(200);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    expect(recus[0]!.revision).toBe("1");
+    expect(pid).toMatch(/^[1-9]\d*$/);
+    // Retrait : plus rien n'est reçu.
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." })).status).toBe(200);
+    expect(await recevoir(pa, a.id)).toEqual([]);
+  });
+
+  /**
+   * GDE-L12c-r1 : diagramme GeoData publié par l'auteur, sur une couche d'une source commune, dans sa zone
+   * (même montage que les scénarios GeoData des diagrammes).
+   */
+  async function diagrammePublie(a: { client: Client; id: string }) {
+    const espace = await espacePersonnel(a.id);
+    const zoneId = randomUUID(), source = "gde-l12c-" + randomUUID(), versionId = source + "-v1", coucheId = randomUUID();
+    sourcesDeRecette.add(source);
+    await pool.query(`INSERT INTO geodata_zones(id, espace_id, nature, nom, provenance, geom)
+      VALUES ($1, $2, 'zone', 'Zone de recette', 'dessin', ST_MakeEnvelope(0, 0, 0.01, 0.01, 4326))`, [zoneId, espace.id]);
+    await pool.query(`INSERT INTO geodata_sources(id, cle, titre, producteur, theme, couverture)
+      VALUES ($1, $1, 'Essai', 'Essai', 'Essai', 'Essai')`, [source]);
+    await pool.query(`INSERT INTO geodata_versions(id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+      VALUES ($1, $2, 'Essai', $3, 'Essai', 'Essai', $4, 'CRS84', 'preparation', 'qualifiee')`,
+    [versionId, source, "e".repeat(64), DROITS_IMPORT_PERSONNEL]);
+    await pool.query(`INSERT INTO geodata_couches(id, version_id, titre, type_geometrie, nombre_objets)
+      VALUES ($1, $2, 'Essai', 'point', 1)`, [coucheId, versionId]);
+    await pool.query("INSERT INTO geodata_objets(couche_id, code, geom) VALUES ($1, 'L12C', ST_GeomFromText('POINT(0 0)', 4326))", [coucheId]);
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = now() WHERE id = $1", [versionId]);
+    const carte = { ...COMPOSITION_INITIALE, couches: [{ coucheId, versionId, style: { mode: "categories" }, visible: false, opacite: 1, filtre: null }] };
+    const brouillon = await a.client.post("/geodata/api/diagrammes").send({
+      zoneId, revisionZone: 1, nom: "Diagramme de recette", mode: "cercle", carte,
+      traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })),
+    });
+    expect(brouillon.status).toBe(200);
+    expect((await a.client.post(`/geodata/api/diagrammes/${brouillon.body.id}/publier`).send({ attendue: 1 })).status).toBe(200);
+    const publies = await a.client.get(`/geodata/api/diagrammes/publies?zoneId=${zoneId}`);
+    return { zoneId, versionId, reference: ReferenceDiagrammeEtudeSchema.parse(publies.body.publies[0].reference) };
+  }
+
+  it("contrôle le diagramme cité à la proposition, à l'approbation et à chaque lecture de la décision (GDE-L12c-r1)", async () => {
+    const a = await compte("gde-l12c-auteur");
+    const { zoneId, versionId, reference } = await diagrammePublie(a);
+    const pa = await projet(a.client, "P.156");
+    const recit = [{ format: "studio05-recit/2", id: "c-diagramme", titre: "Plan", legende: "Texte de l'auteur.",
+      mode: "Territorial / SIG", vue: "Plan 2D", reference: { genre: "diagramme", diagramme: reference } }];
+    const cree = await a.client.post(etudes).send({ creationId: randomUUID(), configuration: { ...configuration("Étude P.156"), recit }, sources: [] });
+    expect(cree.status).toBe(201);
+    const id = String(cree.body.id);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const base = `${etudes}/${id}/publications/${pub.body.id}/transmissions`;
+    const zone = (pas: number) => pool.query("UPDATE geodata_zones SET revision = revision + $2 WHERE id = $1", [zoneId, pas]);
+    const prix = (fiche: boolean) => fiche
+      ? sourceSuspendue(versionId, true)
+      : pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [versionId.replace(/-v1$/, "")]);
+
+    // Lecture de la publication par l'auteur (relecture E-27 de L12c-r1, P2) : 200, puis 422 quand la zone du diagramme
+    // cité a changé, puis 200 quand elle est revenue. Rouge sans droitsCourantsPublication05 sur cette route.
+    const lirePublication = () => a.client.get(`${etudes}/${id}/publications/${pub.body.id}`);
+    expect((await lirePublication()).status).toBe(200);
+
+    // Proposition : zone changée depuis la publication, refus ; zone revenue, proposition acceptée.
+    await zone(1);
+    const illisible = await lirePublication();
+    expect([illisible.status, illisible.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    const refusee = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect([refusee.status, refusee.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    await zone(-1);
+    expect((await lirePublication()).status).toBe(200);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect(t.status).toBe(201);
+
+    // Lecture de la décision par l'administrateur, puis approbation, sous le même contrôle.
+    const admin = await administrateur("gde-l12c-admin");
+    const detail = () => admin.session.get(`/studio05/api/decisions/${t.body.id}`);
+    expect((await detail()).body.referencesCourantes).toBe("lisibles");
+    await prix(true);
+    expect((await detail()).body.referencesCourantes).toBe("recit_reference_unavailable");
+    const bloquee = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([bloquee.status, bloquee.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    await prix(false);
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+
+    // Après approbation : K5 et Portfolio relisent le diagramme (droitsK5Studio05) à chaque lecture.
+    const k5 = () => a.client.get(`${base}/${t.body.id}/k5`);
+    expect((await k5()).status).toBe(200);
+    const recus = await recevoir(pa, a.id);
+    expect(recus).toMatchObject([{ titre: "Étude P.156", diagrammes: [{ id: reference.id, zoneId: reference.zone.id, revision: reference.revision, zoneRevision: 1 }] }]);
+    const refuse = async () => {
+      expect((await k5()).status).toBe(409);
+      expect(await recevoir(pa, a.id)).toEqual([]);
+      expect((await detail()).body.referencesCourantes).toBe("recit_reference_unavailable");
+    };
+    // Zone changée.
+    await zone(1);
+    await refuse();
+    await zone(-1);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    // Couche d'une source suspendue.
+    await prix(true);
+    await refuse();
+    await prix(false);
+    expect((await k5()).status).toBe(200);
+    // Révision de la couche retirée : définitif.
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'GDE-L12c-r1' WHERE id = $1", [versionId]);
+    await refuse();
+  });
+
+  it("refuse qu'un administrateur tranche sa propre proposition", async () => {
+    const admin = await administrateur("asp-l14c-admin-auteur");
+    const { base } = await publicationRattachee({ client: admin.session }, "P.153");
+    const t = await admin.session.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect(t.status).toBe(201);
+    const refus = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([refus.status, refus.body.error]).toEqual([422, "four_eyes"]);
+    expect((await admin.session.get("/studio05/api/decisions")).body.decisions).toMatchObject([{ id: t.body.id, propre: true }]);
+    // La base tient aussi la règle.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET etat = 'approuvee', decide_par = demandeur_id, decide_le = now() WHERE id = $1", [t.body.id])).rejects.toThrow();
+  });
+});

@@ -188,6 +188,7 @@ export interface Presque {
 }
 
 export interface AreteVisible {
+  /** Chemin physique de l’occurrence, distinct de l’ID local d’une définition partagée. */
   readonly cheminOccurrence?: readonly Id[];
   /** Option d’export DXF seulement : composant racine auquel appartient l’arête. */
   readonly occurrenceDxf?: { readonly occurrence: Id; readonly definition: Id };
@@ -219,6 +220,7 @@ function calageMonde(M: Matrice4, k: CalageTexture): CalageTexture {
 }
 
 export interface FaceVisible {
+  /** Chemin physique de l’occurrence, distinct de l’ID local d’une définition partagée. */
   readonly cheminOccurrence?: readonly Id[];
   readonly id: Id;
   readonly exterieur: readonly Vec3[];
@@ -256,6 +258,8 @@ export interface GeometrieVisible {
   readonly aretes: readonly AreteVisible[];
   readonly faces: readonly FaceVisible[];
   readonly centres: readonly CentreVisible[];
+  /** Faces de la racine affichées mais non dessinées : un calepinage visible les couvre (F12, lot 4). */
+  readonly couvertes?: ReadonlySet<Id>;
 }
 
 export interface AxesModele {
@@ -1081,6 +1085,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
   const aretes: AreteVisible[] = [];
   const faces: FaceVisible[] = [];
   const centres: CentreVisible[] = [];
+  const sousCalepinage = new Set<Id>();
   const balises = m.annotations?.balises;
   // Objets O-2 : avec le chemin du contexte ouvert (racine → occurrence), tout ce qui n'est pas dessous est marqué.
   const ouvert = o.chemin ?? [];
@@ -1158,7 +1163,11 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     // (F12, lot 4) Une face sous un calepinage plat visible n'est pas dessinée : le revêtement la couvre.
     const couvertes = facesSousCalepinage(m, c, (oc) => occurrenceMontree(oc, pile, statut));
     for (const f of Object.values(c.faces)) {
-      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id) || couvertes.has(f.id)) continue;
+      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id)) continue;
+      if (couvertes.has(f.id)) {
+        if (pile.length === 0) sousCalepinage.add(f.id);
+        continue;
+      }
       const mat = f.materiauRecto ?? materiau;
       const balF = f.balise ?? balise;
       faces.push({
@@ -1201,5 +1210,5 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     }
   };
   parcourir(m.racine, IDENTITE, false, 0, undefined, undefined);
-  return { aretes, faces, centres };
+  return { aretes, faces, centres, ...(sousCalepinage.size ? { couvertes: sousCalepinage } : {}) };
 }

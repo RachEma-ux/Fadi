@@ -7,7 +7,7 @@
 // largeur, exigences d'accessibilité) viennent d'un fichier de règles chargé par l'utilisateur, où chaque règle cite sa
 // source ; une règle non relue est marquée « à vérifier ». Sans règle, le critère est « non évaluable ».
 
-var VERSION = "2.0.0";
+var VERSION = "2.1.0";
 var PANNEAU = "escaliers";
 var ONGLETS = ["generer", "solutions", "verifier", "accessibilite", "rouvrir"];
 var FORMAT_REGLES = "fadi-regles-escaliers/1";
@@ -29,9 +29,9 @@ var valeurs = {
   tremie: "", epaisseur: "",
   vh: "", vg: "", vl: "", ve: "",
   matiere:"",materiau:"",revetement:"",construction:"",usage:"",fonction:"",exposition:"",depart:"",arrivee:"",afficherDalles:"non",
-  modeHauteur:"fixe",hauteurCible:"",sens:"gauche",rangPalier:"",profondeurPalier:"",videCentral:"",rayon:"",rotation:"",foulee:"",
+  modeHauteur:"fixe",hauteurCible:"",sens:"",rangPalier:"",profondeurPalier:"",videCentral:"",rayon:"",rotation:"",foulee:"",
   epaisseurMarche:"",longueurDisponible:"",largeurDisponible:"",ouverture:"",echappeeCible:"",gardeCote:"",gardeHauteur:"",
-  implantationX:"",implantationY:"",implantationAngle:"",
+  implantationX:"",implantationY:"",implantationAngle:"",inverserTrajet:"non",
 };
 
 // ——————————————————————————————————————————————— Textes (français, langue source ; anglais)
@@ -73,6 +73,7 @@ var T = {
     // Messages
     nombresInvalides: "Hauteur, nombre de marches, giron et largeur doivent être des nombres positifs.",
     tropDeMarches: "Entre 2 et 40 hauteurs de marche.",
+    marchesEtude: "Entre 3 et 150 hauteurs de marche pour cette forme.",
     tropPeuPourType: "Ce type demande au moins 6 hauteurs de marche (deux volées et le tournant).",
     opGenerer: "Générer un escalier",
     opRegenerer: "Régénérer l'escalier",
@@ -139,6 +140,7 @@ var T = {
     oui: "yes", non: "no",
     nombresInvalides: "Height, number of risers, going and width must be positive numbers.",
     tropDeMarches: "Between 2 and 40 risers.",
+    marchesEtude: "Between 3 and 150 risers for this shape.",
     tropPeuPourType: "This type needs at least 6 risers (two flights and the turn).",
     opGenerer: "Generate a stair",
     opRegenerer: "Regenerate the stair",
@@ -281,19 +283,8 @@ async function enregistrerModele() {
   if (await planche.fichiers.enregistrer(x.fichierModele, JSON.stringify(modele, null, 2) + "\n")) await info(x.modeleEnregistre);
 }
 
-/** État d'une valeur au regard d'une règle numérique : « dans », « limite », « hors » ; null sans règle. */
-function juger(v, regle, marge) {
-  if (!regle || typeof v !== "number" || !isFinite(v)) return null;
-  if ((regle.min !== null && v < regle.min - EPS) || (regle.max !== null && v > regle.max + EPS)) return "hors";
-  if (marge > 0 && ((regle.min !== null && v < regle.min + marge - EPS) || (regle.max !== null && v > regle.max - marge + EPS))) return "limite";
-  return "dans";
-}
-/** Pire état d'une liste (null ignorés) ; null si aucun critère n'est évaluable. */
-function pire(etats) {
-  var l = etats.filter(function (e) { return e; });
-  if (!l.length) return null;
-  return l.indexOf("hors") >= 0 ? "hors" : l.indexOf("limite") >= 0 ? "limite" : "dans";
-}
+var juger = FadiEscaliersCalcul.juger;
+var pire = FadiEscaliersCalcul.pire;
 var libelleEtat = function (e, relu) {
   var x = tx();
   if (!e) return x.nonEvaluable;
@@ -305,23 +296,7 @@ function porteeChoisie(regles) {
   return regles.portees.filter(function (p) { return p.id === valeurs.portee; })[0] || regles.portees[0] || null;
 }
 
-/** Évalue un escalier { h, g, largeur, echappee } sur une portée : par critère, et l'état d'ensemble. */
-function evaluer(esc, portee) {
-  var criteres = [];
-  if (!portee) return { etat: null, relu: true, criteres: criteres };
-  var r = portee.regles;
-  var ajouter = function (cle, v) {
-    var e = juger(v, r[cle], portee.marge);
-    criteres.push({ cle: cle, valeur: v, etat: e, regle: r[cle] || null });
-  };
-  ajouter("hauteurMarche", esc.h);
-  ajouter("giron", esc.g);
-  ajouter("blondel", typeof esc.h === "number" && typeof esc.g === "number" ? 2 * esc.h + esc.g : null);
-  ajouter("echappee", esc.echappee);
-  ajouter("largeur", esc.largeur);
-  var evalues = criteres.filter(function (c) { return c.etat; });
-  return { etat: pire(evalues.map(function (c) { return c.etat; })), relu: evalues.every(function (c) { return c.regle.relu; }), criteres: criteres };
-}
+var evaluer = FadiEscaliersCalcul.evaluer;
 
 // ——————————————————————————————————————————————— Géométrie de l'escalier
 
@@ -329,51 +304,7 @@ function evaluer(esc, portee) {
  * Marches d'un escalier : liste de { contour (points du plan), dessus (cote du dessus) }. La dernière hauteur arrive
  * sur le plancher haut : n hauteurs, n − 1 marches (le palier compte pour une marche).
  */
-function marches(p) {
-  var l= marchesBrutes(p);
-  if(p.sens==="droite")l.forEach(function(m){m.contour=m.contour.map(function(q){return [q[0],-q[1]];}).reverse();});
-  return l;
-}
-function marchesBrutes(p) {
-  var n = p.n;
-  var h = p.H / n;
-  var g = p.g;
-  var w = p.w;
-  var l = [];
-  var rect = function (x0, y0, dx, dy, k) { l.push({ contour: [[x0, y0], [x0 + dx, y0], [x0 + dx, y0 + dy], [x0, y0 + dy]], dessus: (k + 1) * h }); };
-  var nb = n - 1;
-  if (p.type === "droit") {
-    for (var k = 0; k < nb; k++) rect(k * g, 0, g, w, k);
-    return l;
-  }
-  // Première volée : la moitié des marches avant le tournant (ou le palier).
-  var m1 = p.rangPalier ? p.rangPalier-1 : Math.floor((nb - (p.type === "balance" ? 3 : 1)) / 2);
-  var x = 0;
-  for (var i = 0; i < m1; i++) { rect(x, 0, g, w, i); x += g; }
-  var reste = nb - m1 - (p.type === "balance" ? 3 : 1);
-  if (p.type === "palier") {
-    var profondeur=p.profondeurPalier||w;
-    rect(x,0,profondeur,w,m1);
-    x+=profondeur;
-    for (var j = 0; j < reste; j++) rect(x + j * g, 0, g, w, m1 + 1 + j);
-  } else if (p.type === "l") {
-    rect(x, 0, w, w, m1);
-    for (var a = 0; a < reste; a++) rect(x, w + a * g, w, g, m1 + 1 + a);
-  } else if (p.type === "u") {
-    // Palier sur toute la largeur des deux volées, retour vers −x.
-    var vide=p.videCentral||0;
-    rect(x,0,p.profondeurPalier||w,2*w+vide,m1);
-    for(var b=0;b<reste;b++)rect(x-(b+1)*g,w+vide,g,w,m1+1+b);
-  } else {
-    // Balancé : trois marches en éventail autour de l'angle intérieur (x, w), sur le carré du tournant.
-    var c = [x, w];
-    l.push({ contour: [c, [x, 0], [x + (2 * w) / 3, 0]], dessus: (m1 + 1) * h });
-    l.push({ contour: [c, [x + (2 * w) / 3, 0], [x + w, 0], [x + w, w / 3]], dessus: (m1 + 2) * h });
-    l.push({ contour: [c, [x + w, w / 3], [x + w, w]], dessus: (m1 + 3) * h });
-    for (var q = 0; q < reste; q++) rect(x, w + q * g, w, g, m1 + 3 + q);
-  }
-  return l;
-}
+var marches = FadiEscaliersCalcul.marchesHistoriques;
 
 /** Longueur au sol (encombrement en x et en y). */
 function encombrement(l) {
@@ -439,7 +370,8 @@ function lireParametres() {
     p.n=Math.round(p.H/cible);
   }
   p.etude=TYPES_ETUDE.indexOf(p.type)>=0;
-  p.sens=valeurs.sens==="droite"?"droite":"gauche";
+  // Sens jamais complété : non déclaré, il reste vide et la pose native est refusée côté hôte.
+  p.sens=valeurs.sens==="droite"||valeurs.sens==="gauche"?valeurs.sens:"";
   p.rangPalier=lireNombre(valeurs.rangPalier);
   p.profondeurPalier=lireNombre(valeurs.profondeurPalier);
   p.videCentral=lireNombre(valeurs.videCentral);
@@ -448,7 +380,14 @@ function lireParametres() {
   if(valeurs.epaisseurMarche&&(!(p.epaisseur>0)||p.epaisseur>p.H/p.n))return {erreur:tr("Épaisseur de marche incompatible avec la hauteur de contremarche.","Tread thickness incompatible with riser height.")};
   if(valeurs.rangPalier&&p.type!=="droit"&&(!Number.isInteger(p.rangPalier)||p.rangPalier<2||p.rangPalier>p.n-(p.type==="balance"?4:2)))return {erreur:tr("Répartition des volées invalide.","Invalid flight split.")};
   if((valeurs.profondeurPalier&&!(p.profondeurPalier>0))||(valeurs.videCentral&&!(p.videCentral>=0)))return {erreur:x.nombresInvalides};
+  // Études hélicoïdale et courbe : une rotation déclarée fixe le giron, comme dans le calcul affiché.
+  if(TYPES_SIMULATION_PAQUET.indexOf(p.type)>=0&&lireNombre(valeurs.rotation)>0){
+    var gironRotation=simulationEtudeRadiale(p.type,valeurs).giron;
+    if(gironRotation>0)p.g=gironRotation;
+  }
   if (![p.H, p.n, p.g, p.w].every(function (v) { return Number.isFinite(v) && v > 0; })) return { erreur: x.nombresInvalides };
+  // Bornes du calcul des études (conception v2), distinctes de celles des escaliers générés.
+  if (p.etude) return Number.isSafeInteger(p.n) && p.n >= 3 && p.n <= 150 ? p : { erreur: x.marchesEtude };
   if (p.n !== Math.floor(p.n) || p.n < 2 || p.n > MAX_MARCHES) return { erreur: x.tropDeMarches };
   if (p.type !== "droit" && p.n < 6) return { erreur: x.tropPeuPourType };
   return p;
@@ -702,7 +641,7 @@ async function declarerAccessibilite() {
 
 // ——————————————————————————————————————————————— États des onglets
 
-var CLES_DESIGN=["matiere","materiau","revetement","construction","usage","fonction","exposition","depart","arrivee","afficherDalles","modeHauteur","hauteurCible","sens","rangPalier","profondeurPalier","videCentral","rayon","rotation","foulee","epaisseurMarche","longueurDisponible","largeurDisponible","ouverture","echappeeCible","epaisseur","gardeCote","gardeHauteur","implantationX","implantationY","implantationAngle"];
+var CLES_DESIGN=["matiere","materiau","revetement","construction","usage","fonction","exposition","depart","arrivee","afficherDalles","modeHauteur","hauteurCible","sens","rangPalier","profondeurPalier","videCentral","rayon","rotation","foulee","epaisseurMarche","longueurDisponible","largeurDisponible","ouverture","echappeeCible","epaisseur","gardeCote","gardeHauteur","implantationX","implantationY","implantationAngle","inverserTrajet"];
 var DESIGN_INITIAL={};CLES_DESIGN.forEach(function(k){DESIGN_INITIAL[k]=valeurs[k];});
 function tr(fr,en){return langue==="en"?en:fr;}
 function choixDesign(id,fr,en,options){
@@ -734,13 +673,19 @@ async function champsGenerer(regles) {
     {id:"arrivee",libelle:tr("Niveau d’arrivée","Arrival level"),valeur:valeurs.arrivee,choix:niveaux},
     choixDesign("modeHauteur","Méthode de calcul","Rise calculation",[["fixe","Nombre fixe","Fixed count"],["cible","Hauteur cible","Target rise"]]),
     champDesign("hauteurCible","Hauteur cible (m)","Target rise (m)"),
-    choixDesign("sens","Sens de montée","Direction",[["gauche","Gauche / antihoraire","Left / anticlockwise"],["droite","Droite / horaire","Right / clockwise"]]),
+    choixDesign("sens","Sens de montée","Direction",[["","Non renseigné","Not specified"],["gauche","Gauche / antihoraire","Left / anticlockwise"],["droite","Droite / horaire","Right / clockwise"]]),
     champDesign("rangPalier","Contremarches jusqu’au palier","Risers to landing"),
     champDesign("profondeurPalier","Profondeur de palier (m)","Landing depth (m)"),
     champDesign("videCentral","Vide central (m)","Flight gap (m)"),
     champDesign("rayon","Rayon intérieur (m)","Inner radius (m)"),
     champDesign("rotation","Rotation totale (°)","Total rotation (°)"),
     champDesign("foulee","Distance de foulée depuis le bord intérieur (m)","Walking-line offset (m)"),
+    ...(valeurs.type === "courbe" ? [choixDesign("inverserTrajet","Inverser le tracé sélectionné","Reverse selected path",[["non","Non","No"],["oui","Oui","Yes"]])] : []),
+    ...(["palier", "l", "u", "balance", "helicoidal"].indexOf(valeurs.type) >= 0 ? [
+      champDesign("implantationX","Origine de pose X (m)","Placement origin X (m)"),
+      champDesign("implantationY","Origine de pose Y (m)","Placement origin Y (m)"),
+      champDesign("implantationAngle","Orientation de pose (°)","Placement angle (°)"),
+    ] : []),
     choixDesign("gardeCote","Rive de garde-corps (axe indicatif)","Guard side (indicative axis)",[["","Non renseignée","Not specified"],["gauche","Gauche","Left"],["droite","Droite","Right"],["deux","Deux côtés","Both sides"]]),
     champDesign("gardeHauteur","Hauteur de garde-corps (m)","Guard height (m)"),
     champDesign("longueurDisponible","Longueur disponible (m)","Available length (m)"),
@@ -775,7 +720,53 @@ async function etatGenerer(sep, regles) {
     resultats.push({ libelle: x.resultat, valeur: libelleEtat(ev.etat, ev.relu), ton: tonEtat(ev.etat) });}
     else resultats.push({libelle:x.resultat,valeur:tr("Contrôle réglementaire de l’étude non évalué.","Study regulatory check not assessed.")});
   }
-  return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : p.etude?{type:p.type,hauteur:p.H,nombre:p.n,giron:p.g,largeur:p.w}:simulationV2(p) };
+  return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: TYPES_SIMULATION_PAQUET.indexOf(valeurs.type)>=0 ? simulationEtudeRadiale(valeurs.type, valeurs) : p.erreur ? null : p.etude?{type:p.type,hauteur:p.H,nombre:p.n,giron:p.g,largeur:p.w}:simulationV2(p) };
+}
+
+// Simulation hors ligne des études hélicoïdale et courbe sur rayon : même lecture des champs et
+// mêmes contrôles que la simulation de l’hôte (conception v2), marches de la librairie commune.
+// La courbe sur tracé et le divergent restent calculés par l’hôte.
+var TYPES_SIMULATION_PAQUET=["helicoidal","courbe"];
+function nombreSimulation(d,k,defaut,min,max){
+  var s=d[k];var v=s&&s.trim()?Number(s.replace(",",".")):NaN;
+  return Number.isFinite(v)&&v>=min&&v<=max?v:defaut;
+}
+function simulationEtudeRadiale(type,valeursFormulaire){
+  var d={};
+  Object.keys(valeursFormulaire||{}).forEach(function(k){var x=valeursFormulaire[k];if(k.length<=40&&typeof x==="string"&&x.length<=120)d[k]=x;});
+  var n=function(k){return nombreSimulation(d,k,NaN,0,1e4);};
+  var H=n("hauteur"),N=n("nombre"),w=n("largeur");
+  var r=nombreSimulation(d,"rayon",type==="helicoidal"?0.35:1.5,0.01,100);
+  var offset=nombreSimulation(d,"foulee",w/2,0.001,w);
+  var angle=n("rotation");
+  var g=angle>0?(r+offset)*angle*Math.PI/180/(N-1):n("giron");
+  var epaisseur=nombreSimulation(d,"epaisseurMarche",NaN,0.001,1);
+  var garde=d.gardeCote==="gauche"||d.gardeCote==="droite"||d.gardeCote==="deux";
+  var refus=function(erreur){return {erreur:erreur,source:"paquet"};};
+  var dimension=function(v){return Number.isFinite(v)&&v>1e-6&&v<=1e4;};
+  if(![H,g,w,epaisseur].every(dimension))return refus("dimensions");
+  if(!(Number.isSafeInteger(N)&&N>=3&&N<=150))return refus("hauteurs");
+  var h=H/N;
+  if(h<=1e-6||epaisseur>h)return refus("dimensions");
+  if(garde&&!dimension(nombreSimulation(d,"gardeHauteur",NaN,0.001,100)))return refus("garde-corps");
+  var entree={type:type,n:N,H:H,g:g,w:w,epaisseur:epaisseur,rayonInterieur:r,sens:d.sens==="droite"?"droite":"gauche",foulee:offset};
+  if(type==="helicoidal")entree.degagementEntreTours=nombreSimulation(d,"echappeeCible",NaN,0.01,20);
+  var calc=FadiEscaliersCalcul.marchesRadiales(entree);
+  if(!calc.ok)return refus(calc.erreur);
+  var marchesEtude=calc.marches.map(function(m,i){return {contour:m.contour,dessus:m.dessus,role:"marche",volee:"principale",rang:i+1};});
+  var aire=function(m){return Math.abs(m.contour.reduce(function(a,q,i){var b=m.contour[(i+1)%m.contour.length];return a+q[0]*b[1]-q[1]*b[0];},0))/2;};
+  var surfaceM2=marchesEtude.reduce(function(a,m){return a+aire(m);},0);
+  // Coupe développée le long de la foulée, découpée en traits de 150 points comme côté hôte.
+  var profil=[[0,0]],abscisse=0;
+  marchesEtude.forEach(function(m){profil.push([abscisse,m.dessus],[abscisse+g,m.dessus]);abscisse+=g;});
+  profil.push([abscisse,H]);
+  var coupe=[];
+  for(var i=0;i<profil.length-1;i+=149)coupe.push(profil.slice(i,i+150));
+  return {type:type,unite:"m",hauteur:H,nombre:N,giron:g,largeur:w,marches:marchesEtude,surfaceM2:surfaceM2,volumeM3:surfaceM2*epaisseur,
+    coupe:coupe,coupeDeveloppee:true,voleesProfil:1,
+    detail:marchesEtude.length?[marchesEtude[0].contour.concat([marchesEtude[0].contour[0]])]:[],
+    tableau:marchesEtude.map(function(m){return {rang:m.rang,altitude:m.dessus,surface:aire(m)};}),
+    source:"paquet"};
 }
 
 async function etatSolutions(sep, regles) {
@@ -1009,6 +1000,7 @@ async function etat() {
   if (page >= pages) page = pages - 1;
   return {
     onglet: onglet,
+    exemples: exemplesNonTouches.slice(),
     note: x.note[onglet],
     formulaire: e.formulaire || [],
     resultats: e.resultats || [],
@@ -1025,14 +1017,26 @@ async function etat() {
     pages: pages,
   };
 }
-async function rafraichir() {
-  await planche.panneau.envoyer(PANNEAU, await etat());
+async function rafraichir(actualisation) {
+  var depart = onglet;
+  var contenu = await etat();
+  if (depart !== onglet) return;
+  if (actualisation !== true) contenu.navigation = true;
+  await planche.panneau.envoyer(PANNEAU, contenu);
 }
 
+// Déclarations encore à leur valeur d'exemple (matière, exposition…) : la provenance suit les valeurs gardées ici, pour
+// qu'une carte fermée puis rouverte ne transmette jamais une valeur d'exemple comme une saisie à la pose.
+var exemplesNonTouches = [];
 var retenirValeurs = function (d) {
   var v = d && d.valeurs;
   if (!v || typeof v !== "object") return;
-  Object.keys(valeurs).forEach(function (k) { if (typeof v[k] === "string") valeurs[k] = v[k].slice(0, 120); });
+  // Une saisie de plus de 120 caractères est écartée, comme côté hôte : jamais tronquée en un autre nombre.
+  Object.keys(valeurs).forEach(function (k) { if (typeof v[k] === "string") valeurs[k] = v[k].length <= 120 ? v[k] : ""; });
+  // Un document neuf (réouverture par l'icône) envoie d'abord un état vide : il ne remplace jamais la provenance gardée.
+  if (Array.isArray(d.exemples) && Object.keys(v).length > 0) {
+    exemplesNonTouches = d.exemples.filter(function (k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(valeurs, k); }).slice(0, 40);
+  }
 };
 
 var action = function (nom, fn) {
@@ -1088,5 +1092,6 @@ commande("solutions", "solutions", null);
 commande("verifier-escalier", "verifier", function () { valeurs.vh = ""; valeurs.vg = ""; valeurs.vl = ""; valeurs.ve = ""; });
 commande("accessibilite", "accessibilite", declarerAccessibilite);
 commande("rouvrir-escalier", "rouvrir", function () { choisie = null; });
-planche.sur("modele.change", rafraichir);
-planche.sur("selection.change", rafraichir);
+function actualiserPanneau() { return rafraichir(true); }
+planche.sur("modele.change", actualiserPanneau);
+planche.sur("selection.change", actualiserPanneau);

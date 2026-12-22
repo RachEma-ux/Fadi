@@ -21,7 +21,7 @@
 :is(.studio-shell,.studio-workspace) label.studio-choix{flex-direction:row;align-items:center;gap:8px;margin:0;min-height:36px;padding:2px 6px;border-radius:6px}
 :is(.studio-shell,.studio-workspace) label.studio-choix input{width:20px;height:20px;margin:0}
 .studio-choix-planche{grid-auto-flow:column;justify-content:start}
-.studio-nouvelle-etude-actions{display:flex;gap:8px;flex-wrap:wrap}
+.studio-nouvelle-etude-actions{display:flex;gap:8px;flex-wrap:wrap}.studio-nouvelle-etude-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .studio-nouvelle-etude label[for=studio-etude-nom]{margin:0}
 .studio-lanceur-section{padding:0 2px}.studio-lanceur-liste{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .studio-lanceur-liste a{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:10px 12px;background:#f5f8f8;border:1px solid #dae6e6;border-radius:8px;color:inherit;text-decoration:none}
@@ -48,3 +48,37 @@
 .studio-etat-contenu-a-recalculer, .studio-etat-contenu-en-calcul { font-style: italic; }
 .studio-etat-contenu-echec { border-style: dashed; font-weight: 600; }
 .studio-etat-contenu-non-applicable { opacity: 0.8; }
+
+/* Site de l'étude (lot V02) : maquette visée V02-site-etude-ordinateur / -telephone. */
+.studio-site{max-width:760px;margin-top:30px;border-top:1px solid #e3e8eb;padding-top:20px}
+.studio-site summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none}
+.studio-site summary::-webkit-details-marker{display:none}
+.studio-site summary>svg{flex:none;color:var(--studio-accent)}
+.studio-site[open]>summary>svg,.studio-site-references[open]>summary>svg{transform:rotate(90deg)}
+.studio-site>summary h3{font-size:17px;margin:0 4px 0 0}
+.studio-site>summary .studio-site-aide{margin:0}
+.studio-site-references>summary{font-weight:600}
+.studio-site-aide{font-size:13px;color:#4f666d;margin:4px 0 12px}
+.studio-site-fiche,.studio-site-vide{background:#fff;border:1px solid #dde6e8;border-radius:12px;padding:18px;margin:0 0 18px}
+.studio-site-vide p{font-size:13px;color:#4f666d;margin:6px 0 0}
+.studio-site-ligne{display:grid;grid-template-columns:170px 1fr;gap:4px 0;padding:6px 0}
+.studio-site-ligne dt{font-size:13px;color:#4f666d}
+.studio-site-ligne dd{margin:0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.studio-site-ligne small{font-size:13px;color:#4f666d}
+.studio-site-ligne dd span{overflow-wrap:anywhere}
+.studio-site-actions{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin:0 0 12px}
+.studio-site-vide .studio-site-actions{margin:14px 0 0}
+.studio-site .studio-site-choix{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0}
+.studio-site-libelle{font-size:13px;color:#4f666d;white-space:nowrap}
+.studio-site-choix select{width:290px;min-height:44px}
+.studio-site-retirer{margin-left:auto;color:#9a3412}
+.studio-site-erreur{color:#9a3412}
+.studio-site-conflit{color:#8a5a00}
+@media (max-width:640px){
+  .studio-site-ligne{grid-template-columns:1fr}
+  .studio-site-ligne dd{flex-direction:column;gap:2px}
+  .studio-site-actions{flex-direction:column;align-items:stretch}
+  .studio-site-choix select{width:100%}
+  .studio-site-retirer{margin-left:0}
+}
+.studio-site button.primary,.studio-site button.primary:hover:not(:disabled){background:var(--studio-accent);border-color:var(--studio-accent);color:#fff;font-weight:700}

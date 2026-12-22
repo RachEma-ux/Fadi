@@ -16,7 +16,41 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SITE_OBSERVATION_LABELS, SITE_SVG_EMPTY, fmtFr, siteLegend, siteSvg } from "@parcours/domain-model";
 import { ApiError, api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
 import { estMotifUniteParcelle, MOTIFS_UNITE_PARCELLE } from "../../lib/sites/messages";
+import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
+import { useSaisieGardee } from "../../lib/use-saisie-gardee";
+import { POSITION_MASQUEE } from "../../lib/access";
 import { MapTilerCard } from "./MapTilerCard";
+
+/** Les données du site telles que le formulaire les saisit (côté d'approche en texte, vide = non documenté). */
+export type ObservationsSaisies = Pick<SiteView["observations"], "approachStatus" | "priority" | "frontContext" | "backContext" | "source" | "note"> & { frontageEdge: string };
+interface RepereSaisi { longitude: string; latitude: string; geoSource: string }
+/** `lues` : les données que l'écran avait reçues ; l'écriture est refusée (`EcartServeur`) si le serveur en porte d'autres. */
+export type EnregistrerSite = (input: SiteObservationsInput, lues: ObservationsSaisies, voulues: ObservationsSaisies) => Promise<ParcoursStep>;
+
+export function observationsDe(site: SiteView): ObservationsSaisies {
+  const s = site.observations;
+  return { frontageEdge: s.frontageEdge === null ? "" : String(s.frontageEdge), approachStatus: s.approachStatus, priority: s.priority, frontContext: s.frontContext, backContext: s.backContext, source: s.source, note: s.note };
+}
+function repereDe(site: SiteView): RepereSaisi {
+  const g = site.observations.geographic;
+  return { longitude: g ? String(g.longitude) : "", latitude: g ? String(g.latitude) : "", geoSource: g?.source ?? "" };
+}
+
+const LIBELLES_OBSERVATIONS: Record<keyof ObservationsSaisies, string> = {
+  frontageEdge: "Côté d’approche étudié", approachStatus: "Nature de l’approche", priority: "Priorité du scénario", frontContext: "Contexte côté approche",
+  backContext: "Contexte à l’arrière", source: "Source / date / portée", note: "Observation ou hypothèse de contexte",
+};
+/** Ce que le serveur porte maintenant pour chaque donnée changée par quelqu'un d'autre. */
+export function ecartObservations(lues: ObservationsSaisies, actuelles: ObservationsSaisies): string {
+  const lire = (k: keyof ObservationsSaisies) => {
+    const v = actuelles[k];
+    if (v === "") return "vide";
+    if (k === "frontageEdge") return `n° ${Number(v) + 1}`;
+    return k === "source" || k === "note" ? v : SITE_OBSERVATION_LABELS[k].find(([x]) => x === v)?.[1] ?? v;
+  };
+  const changees = (Object.keys(LIBELLES_OBSERVATIONS) as (keyof ObservationsSaisies)[]).filter((k) => lues[k] !== actuelles[k]);
+  return `Données du site modifiées entre-temps. Le serveur porte : ${changees.map((k) => `${LIBELLES_OBSERVATIONS[k]} « ${lire(k)} »`).join(" ; ")}. Votre saisie est gardée ; enregistrez de nouveau pour les remplacer.`;
+}
 
 function download(name: string, type: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -92,7 +126,7 @@ export function SiteDataFold({
   step: ParcoursStep;
   /** Variante de site affichée (« Voir le schéma »), superposée au fond MapTiler. */
   active?: HarmonieProposal | null;
-  onSave: (input: SiteObservationsInput) => void;
+  onSave: EnregistrerSite;
   pending: boolean;
   error: string | null;
   /** État du pli, conservé par le panneau pour survivre à la régénération après enregistrement. */
@@ -100,40 +134,45 @@ export function SiteDataFold({
   onToggle: (open: boolean) => void;
 }) {
   const site = step.site!;
-  const s = site.observations;
+  const masquee = site.positionMasquee === true;
   const ids = site.parcel.vertexIds;
   const n = site.parcel.vertexCount;
-  const [frontageEdge, setFrontageEdge] = useState<string>(s.frontageEdge === null ? "" : String(s.frontageEdge));
-  const [approachStatus, setApproachStatus] = useState(s.approachStatus);
-  const [priority, setPriority] = useState(s.priority);
-  const [frontContext, setFrontContext] = useState(s.frontContext);
-  const [backContext, setBackContext] = useState(s.backContext);
-  const [source, setSource] = useState(s.source);
-  const [note, setNote] = useState(s.note);
-  const [longitude, setLongitude] = useState(s.geographic ? String(s.geographic.longitude) : "");
-  const [latitude, setLatitude] = useState(s.geographic ? String(s.geographic.latitude) : "");
-  const [geoSource, setGeoSource] = useState(s.geographic?.source ?? "");
+  // La réponse d'un enregistrement ne remplace pas ce qui a été saisi depuis (`lib/saisie-gardee.ts`).
+  const obs = useSaisieGardee(observationsDe(site), { cle: `site:${projectId}`, egal: memeContenu });
+  const geo = useSaisieGardee(repereDe(site), { cle: `site-repere:${projectId}`, egal: memeContenu });
+  const { frontageEdge, approachStatus, priority, frontContext, backContext, source, note } = obs.etat.saisie;
+  const { longitude, latitude, geoSource } = geo.etat.saisie;
+  // Données ou repère changés par quelqu'un d'autre pendant la saisie : dits, jamais remplacés en silence.
+  const ecart = obs.etat.autre ? ecartObservations(obs.etat.base, obs.etat.autre.valeur)
+    : geo.etat.autre ? avisEcart("Repère géographique du centre", [geo.etat.autre.valeur.longitude, geo.etat.autre.valeur.latitude, geo.etat.autre.valeur.geoSource].filter(Boolean).join(" / ")) : null;
+  const saisir = (patch: Partial<ObservationsSaisies>) => obs.controle.taper({ ...obs.controle.etat().saisie, ...patch });
+  const saisirRepere = (patch: Partial<RepereSaisi>) => geo.controle.taper({ ...geo.controle.etat().saisie, ...patch });
 
-  const base = (): SiteObservationsInput => ({
-    frontageEdge: frontageEdge === "" ? null : Number(frontageEdge),
-    approachStatus,
-    priority,
-    frontContext,
-    backContext,
-    source,
-    note,
-  });
+  /** Une seule requête porte les données du site (et le repère quand il est enregistré) ; chaque saisie suit sa réponse. */
+  function enregistrer(avecRepere: boolean) {
+    const o = obs.controle.etat(), g = geo.controle.etat();
+    const lon = Number(g.saisie.longitude), lat = Number(g.saisie.latitude);
+    const input: SiteObservationsInput = {
+      ...o.saisie,
+      frontageEdge: o.saisie.frontageEdge === "" ? null : Number(o.saisie.frontageEdge),
+      ...(avecRepere ? { geographic: g.saisie.longitude.trim() === "" && g.saisie.latitude.trim() === "" ? null : { longitude: lon, latitude: lat, source: g.saisie.geoSource } } : {}),
+    };
+    const reponse = onSave(input, o.autre?.valeur ?? o.base, o.saisie);
+    // L'échec est dit par `error` ; chaque saisie le reçoit ci-dessous.
+    reponse.catch(() => undefined);
+    void obs.controle.soumettre(o.saisie, async () => observationsDe((await reponse).site ?? site));
+    if (avecRepere) void geo.controle.soumettre(g.saisie, async () => {
+      try { return repereDe((await reponse).site ?? site); }
+      catch (err) { throw err instanceof EcartServeur ? new Error("Données du site modifiées entre-temps") : err; }
+    });
+  }
 
   function saveSite(e: FormEvent) {
     e.preventDefault();
-    onSave(base());
+    enregistrer(false);
   }
 
-  function saveGeographic() {
-    const lon = Number(longitude);
-    const lat = Number(latitude);
-    onSave({ ...base(), geographic: longitude.trim() === "" && latitude.trim() === "" ? null : { longitude: lon, latitude: lat, source: geoSource } });
-  }
+  const saveGeographic = () => enregistrer(true);
 
   return (
     <details className="h7-fold" open={open} onToggle={(e) => onToggle((e.target as HTMLDetailsElement).open)}>
@@ -141,23 +180,29 @@ export function SiteDataFold({
       <div className="h7-fold-body">
         <div className="h7-facts">
           <div>
-            Parcelle<strong>{site.parcel.parcelNumber || "À renseigner"}</strong>
+            Parcelle<strong>{masquee ? "Non montrée" : site.parcel.parcelNumber || "À renseigner"}</strong>
           </div>
           <div>
             Contour calculé<strong>{fmtFr(site.parcel.area)} m²</strong>
           </div>
           <div>
-            Contenance source<strong>{fmtFr(site.parcel.officialArea, 0)} m²</strong>
+            Contenance source<strong>{site.parcel.officialArea === null ? "À renseigner" : `${fmtFr(site.parcel.officialArea, 0)} m²`}</strong>
           </div>
           <div>
-            Géolocalisation<strong>{site.geo.center ? `${fmtFr(site.geo.center.lon, 6)} / ${fmtFr(site.geo.center.lat, 6)}` : "À renseigner"}</strong>
+            Géolocalisation<strong>{site.geo.center ? `${fmtFr(site.geo.center.lon, 6)} / ${fmtFr(site.geo.center.lat, 6)}` : masquee ? "Non montrée" : "À renseigner"}</strong>
           </div>
         </div>
-        <p className="h7-muted">{site.geo.source}. Coordonnées affichées : longitude / latitude. Ni visite ni lecture satellite automatique.</p>
+        {masquee ? (
+          <p className="h7-callout" data-position-masquee>
+            {POSITION_MASQUEE} <span>Le numéro de parcelle, la commune, la source et les observations du site ne sont pas affichés non plus. Le contour, les surfaces et le projet restent visibles.</span>
+          </p>
+        ) : (
+          <p className="h7-muted">{site.geo.source}. Coordonnées affichées : longitude / latitude. Ni visite ni lecture satellite automatique.</p>
+        )}
         <form className="h7-form" onSubmit={saveSite}>
           <label>
             Côté d’approche étudié
-            <select value={frontageEdge} onChange={(e) => setFrontageEdge(e.target.value)}>
+            <select value={frontageEdge} onChange={(e) => saisir({ frontageEdge: e.target.value })}>
               <option value="">Non documenté · repère provisoire</option>
               {Array.from({ length: n }, (_, i) => (
                 <option key={i} value={String(i)}>
@@ -168,7 +213,7 @@ export function SiteDataFold({
           </label>
           <label>
             Nature de l’approche
-            <select value={approachStatus} onChange={(e) => setApproachStatus(e.target.value as typeof approachStatus)}>
+            <select value={approachStatus} onChange={(e) => saisir({ approachStatus: e.target.value as typeof approachStatus })}>
               {SITE_OBSERVATION_LABELS.approachStatus.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -178,7 +223,7 @@ export function SiteDataFold({
           </label>
           <label>
             Priorité du scénario
-            <select value={priority} onChange={(e) => setPriority(e.target.value as typeof priority)}>
+            <select value={priority} onChange={(e) => saisir({ priority: e.target.value as typeof priority })}>
               {SITE_OBSERVATION_LABELS.priority.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -188,7 +233,7 @@ export function SiteDataFold({
           </label>
           <label>
             Contexte côté approche
-            <select value={frontContext} onChange={(e) => setFrontContext(e.target.value as typeof frontContext)}>
+            <select value={frontContext} onChange={(e) => saisir({ frontContext: e.target.value as typeof frontContext })}>
               {SITE_OBSERVATION_LABELS.frontContext.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -198,7 +243,7 @@ export function SiteDataFold({
           </label>
           <label>
             Contexte à l’arrière
-            <select value={backContext} onChange={(e) => setBackContext(e.target.value as typeof backContext)}>
+            <select value={backContext} onChange={(e) => saisir({ backContext: e.target.value as typeof backContext })}>
               {SITE_OBSERVATION_LABELS.backContext.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -206,14 +251,16 @@ export function SiteDataFold({
               ))}
             </select>
           </label>
+          {!masquee && (<>
           <label>
             Source / date / portée
-            <input value={source} maxLength={1000} placeholder="Photo, relevé, lecture MapTiler datée ou scénario explicite" onChange={(e) => setSource(e.target.value)} />
+            <input value={source} maxLength={1000} placeholder="Photo, relevé, lecture MapTiler datée ou scénario explicite" onChange={(e) => saisir({ source: e.target.value })} />
           </label>
           <label className="wide">
             Observation ou hypothèse de contexte
-            <textarea value={note} maxLength={6000} rows={3} onChange={(e) => setNote(e.target.value)} />
+            <textarea value={note} maxLength={6000} rows={3} onChange={(e) => saisir({ note: e.target.value })} />
           </label>
+          </>)}
           <p className="h7-callout">
             Un scénario saisi n’est pas une observation. Ni bruit, ni vents, ni sol, ni risque d’inondation ne sont déduits d’une simple image. L’eau éventuelle ne justifie aucun bassin automatique.
           </p>
@@ -222,27 +269,28 @@ export function SiteDataFold({
               Enregistrer ces données
             </button>
           </div>
-          {error && (
+          {(ecart ?? error) && (
             <p className="h7-error" role="alert">
-              {error}
+              {ecart ?? error}
             </p>
           )}
         </form>
+        {!masquee && (<>
         <MapTilerCard projectId={projectId} step={step} active={active} />
         <details className="h7-fold">
           <summary>Repère géographique du centre — si la conversion manque</summary>
           <div className="h7-form">
             <label>
               Longitude WGS84
-              <input type="number" min={-180} max={180} step="any" value={longitude} onChange={(e) => setLongitude(e.target.value)} />
+              <input type="number" min={-180} max={180} step="any" value={longitude} onChange={(e) => saisirRepere({ longitude: e.target.value })} />
             </label>
             <label>
               Latitude WGS84
-              <input type="number" min={-85} max={85} step="any" value={latitude} onChange={(e) => setLatitude(e.target.value)} />
+              <input type="number" min={-85} max={85} step="any" value={latitude} onChange={(e) => saisirRepere({ latitude: e.target.value })} />
             </label>
             <label className="wide">
               Source de localisation
-              <input value={geoSource} maxLength={500} onChange={(e) => setGeoSource(e.target.value)} />
+              <input value={geoSource} maxLength={500} onChange={(e) => saisirRepere({ geoSource: e.target.value })} />
             </label>
             <div className="h7-actions">
               <button type="button" className="button-secondary" disabled={pending} onClick={saveGeographic}>
@@ -253,6 +301,7 @@ export function SiteDataFold({
           </div>
         </details>
         <SiteProjetBloc projectId={projectId} />
+        </>)}
       </div>
     </details>
   );

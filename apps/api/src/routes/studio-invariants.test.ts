@@ -346,7 +346,14 @@ describe("INV-010 — une requête IA ou extension passe par les mêmes validati
     // Exception déclarée (lot F) : `lib/studio-agents.ts` applique les commandes d'une proposition d'agent **à blanc** sur
     // la tête (validation par le même noyau, sans écriture) ; elle n'insère aucune révision : la confirmation humaine
     // passe par `submitStudioCommands`.
-    expect(ecrivains).toEqual(["lib/studio-agents.ts", "lib/studio-archive.ts", "lib/studio-commands.ts"]);
+    // Exception déclarée (IP-1b) : `lib/planche-vers-studio.ts` essaie **à blanc**, sur un document neuf, les commandes
+    // qu'il propose à l'import ; il ne lit aucune variante et n'écrit rien : l'envoi passe par `submitStudioCommands`.
+    expect(ecrivains).toEqual(["lib/planche-vers-studio.ts", "lib/studio-agents.ts", "lib/studio-archive.ts", "lib/studio-commands.ts", "lib/studio-planche-maj.ts"]);
+    // IP-2 : la mise à jour depuis la Planche recompose deux copies **en mémoire** pour les comparer ; sa révision passe par `ecrireRevisionFusionStudio` (`lib/studio-commands.ts`).
+    const maj = readFileSync(`${racine}lib/studio-planche-maj.ts`, "utf8");
+    expect(maj).not.toMatch(/\binsert\(|update\(studio|INSERT\s+INTO|UPDATE\s/);
+    expect(maj).toMatch(/ecrireRevisionFusionStudio\(/);
+    expect(readFileSync(`${racine}lib/planche-vers-studio.ts`, "utf8")).not.toMatch(/db\/client|insert\(|update\(|INSERT\s+INTO|UPDATE\s/);
     const agents = readFileSync(`${racine}lib/studio-agents.ts`, "utf8");
     expect(agents).not.toMatch(/insert\(studioRevisions\)|update\(studioVariants\)|INSERT\s+INTO\s+"?studio_revisions/i);
     expect(agents).toMatch(/submitStudioCommands\(scope, userId, structuredClone\(p\.envelope\), "modify", \{\s*source: "agent-mcp"/);

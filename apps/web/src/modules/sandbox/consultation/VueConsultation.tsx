@@ -1,0 +1,142 @@
+/**
+ * Vue d'une Planche en lecture seule : nom et version toujours visibles, scènes, vue 3D, barre Orbiter / Mesurer /
+ * Cadrer. Servie par la page d'un lien de consultation (`PageConsultation`, cas 4, étape 7d) et par la Planche montrée aux
+ * membres d'un projet. Rien n'est écrit ; ce composant n'appelle aucun serveur lui-même.
+ */
+import { geometrieVisible, inferer, type Modele, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LOCALE } from "../../../lib/i18n";
+import { NAVIGATION_DEFAUT } from "../etat-ui";
+import { t } from "../messages";
+import { VuePlanche, type RappelsVuePlanche } from "../planche/vue-planche";
+import "../sandbox.css";
+import "./page-consultation.css";
+
+type Mode = "orbiter" | "mesurer";
+
+/** Longueur affichée à 2 décimales ; « ≈ » quand l'arrondi change la valeur (au-delà du micromètre). */
+export function texteMesure(d: number, locale = LOCALE): string {
+  const arrondi = Math.round(d * 100) / 100;
+  const texte = arrondi.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${Math.abs(arrondi - d) > 1e-6 ? "≈ " : ""}${texte} m`;
+}
+
+/** Instrumentation de la recette (lecture seule) : projection écran de la vue. */
+/** Accès de recette : projection à l'écran et (F12, lot 5c) source chargée de chaque texture. */
+interface AccesRecetteConsultation {
+  readonly versEcran: (p: Vec3) => { x: number; y: number } | null;
+  readonly sourcesTextures: () => Record<string, string | null>;
+}
+const fenetreRecette = (): { fadiConsultation?: AccesRecetteConsultation } => window as unknown as { fadiConsultation?: AccesRecetteConsultation };
+
+const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+export interface ProprietesVueConsultation {
+  readonly nom: string;
+  /** Ligne sous le nom : version et date. */
+  readonly mention: string;
+  readonly mesure: boolean;
+  readonly modele: Modele;
+  /** Textures hors du dessin ; absent : elles gardent la couleur unie de leur matière. Identité stable attendue. */
+  readonly textures?: RappelsVuePlanche["resoudreTexture"];
+  readonly dossier?: ReactNode;
+  readonly retour?: ReactNode;
+}
+
+export function VueConsultation({ nom, mention, mesure, modele, textures, dossier, retour }: ProprietesVueConsultation) {
+  const [mode, setMode] = useState<Mode>("orbiter");
+  const [sceneActive, setSceneActive] = useState<string | null>(null);
+  const [points, setPoints] = useState<readonly Vec3[]>([]);
+  const hoteRef = useRef<HTMLDivElement | null>(null);
+  const vueRef = useRef<VuePlanche | null>(null);
+  const modeRef = useRef<Mode>("orbiter");
+  modeRef.current = mode;
+  const pointsRef = useRef<readonly Vec3[]>([]);
+  pointsRef.current = points;
+
+  const geometrie = useMemo(() => geometrieVisible(modele), [modele]);
+  const scenes: readonly Scene[] = useMemo(() => Object.values(modele.annotations?.scenes ?? {}), [modele]);
+
+  // Vue 3D : créée une fois le dessin lu ; les événements ne servent qu'à la mesure (lecture seule).
+  useEffect(() => {
+    const hote = hoteRef.current;
+    if (!hote) return;
+    const v = new VuePlanche(hote, {
+      evenement: (ev) => {
+        if (modeRef.current !== "mesurer" || (ev.genre !== "clic" && ev.genre !== "survol")) return;
+        const inference = inferer({ rayon: ev.rayon, tolerance: ev.tolerance, geometrie });
+        if (ev.genre === "survol") return afficher(v, pointsRef.current, inference);
+        const avant = pointsRef.current.length >= 2 ? [] : pointsRef.current;
+        const suite = [...avant, inference.point];
+        setPoints(suite);
+        afficher(v, suite, null);
+      },
+      outilCamera: () => (modeRef.current === "orbiter" ? "orbite" : null),
+      navigation: () => NAVIGATION_DEFAUT,
+      ...(textures ? { resoudreTexture: textures } : {}),
+    });
+    vueRef.current = v;
+    fenetreRecette().fadiConsultation = { versEcran: (p) => v.versEcran(p), sourcesTextures: () => v.sourcesTextures() };
+    v.majModele(modele);
+    const e = v.emprise();
+    if (e) v.cadrer(e);
+    v.rendre();
+    return () => {
+      v.detruire();
+      vueRef.current = null;
+      delete fenetreRecette().fadiConsultation;
+    };
+  }, [modele, geometrie, textures]);
+
+  const afficher = (v: VuePlanche, pts: readonly Vec3[], inference: ReturnType<typeof inferer> | null) => {
+    const etiquettes = pts.length === 2 ? [{ point: { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2, z: (pts[0]!.z + pts[1]!.z) / 2 }, texte: texteMesure(distance(pts[0]!, pts[1]!)) }] : [];
+    const vue: VueOutil = { consigne: "", mesures: null, inference, selection: [], survol: [], erreur: null, apercu: { lignes: pts.length === 2 ? [[pts[0]!, pts[1]!]] : [], faces: [], points: [...pts], etiquettes, teinte: "#1a5fd6" } };
+    v.majSurcouche(vue, []);
+  };
+
+  const choisirMode = (m: Mode) => {
+    setMode(m);
+    setPoints([]);
+    vueRef.current?.majSurcouche(null, []);
+  };
+  const cadrer = () => {
+    const v = vueRef.current;
+    const e = v?.emprise();
+    if (v && e) v.cadrer(e);
+    setSceneActive(null);
+  };
+  const appliquer = (s: Scene) => {
+    vueRef.current?.appliquerScene(s);
+    setSceneActive(s.id);
+  };
+
+  const longueur = points.length === 2 ? texteMesure(distance(points[0]!, points[1]!)) : null;
+  return (
+    <main className="consultation sandbox-planche" data-consultation="pret" data-consultation-mesure={mesure ? "permise" : "interdite"}>
+      <header className="consultation-tete">
+        <h1 data-consultation-nom>{nom}</h1>
+        <p data-consultation-version>{mention}</p>
+        {retour}
+      </header>
+      <nav className="consultation-scenes" aria-label={t("consultation.scenes")}>
+        <button type="button" className={sceneActive === null ? "est-actif" : ""} onClick={cadrer} data-consultation-scene="ensemble">{t("consultation.vue-ensemble")}</button>
+        {scenes.map((s) => (
+          <button key={s.id} type="button" className={sceneActive === s.id ? "est-actif" : ""} onClick={() => appliquer(s)} data-consultation-scene={s.id}>{s.nom}</button>
+        ))}
+      </nav>
+      <div className="consultation-vue" ref={hoteRef} data-planche-vue>
+        {mode === "mesurer" && (
+          <p className="consultation-consigne" data-consultation-consigne>
+            {longueur ? <strong data-consultation-longueur>{longueur}</strong> : t(points.length === 1 ? "consultation.mesure.second" : "consultation.mesure.consigne")} <small>{t("consultation.mesure.aide")}</small>
+          </p>
+        )}
+      </div>
+      {dossier}
+      <footer className="consultation-barre" role="toolbar">
+        <button type="button" aria-pressed={mode === "orbiter"} onClick={() => choisirMode("orbiter")} data-consultation-mode="orbiter">{t("consultation.orbiter")}</button>
+        <button type="button" aria-pressed={mode === "mesurer"} disabled={!mesure} title={mesure ? undefined : t("consultation.mesure.interdite")} onClick={() => choisirMode("mesurer")} data-consultation-mode="mesurer">{t("consultation.mesurer")}</button>
+        <button type="button" onClick={cadrer} data-consultation-cadrer>{t("consultation.cadrer")}</button>
+      </footer>
+    </main>
+  );
+}

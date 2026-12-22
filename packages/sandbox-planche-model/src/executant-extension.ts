@@ -52,6 +52,11 @@
  *   planche.fichiers.enregistrer(nom, texte)    au-delà de 1 000 000 caractères, envoyé par morceaux sans rien changer
  *                                               pour l'extension
  *
+ * Protocole 1.14 (famille F09, lot 5) : demandes réservées à l'extension Site.
+ *   site.terrain-fini-lire { id }  sommets/faces du groupe fini et jeton de version d'aperçu, ou motif.
+ *   site.terrain-fini-relever { id, version, altitudes: [[idSommet, z], …], langue }  Z seulement, en un pas.
+ *   Le groupe, ses références et sa connectivité restent inchangés ; toute écriture périmée est refusée.
+ *
  * Protocole 1.13 (famille F09, lot 7) :
  *   planche.modele.disposer(objets, origine, poses)   copies des objets en une opération, une par pose [x, y, z, angle
  *                                               en degrés autour de la verticale, échelle uniforme] : l'origine va au
@@ -108,12 +113,23 @@
  * (F12, lot 5a) planche.matieres.lire() rend aussi `texture` : { empreinte, largeur, hauteur (m), licence, auteur } pour
  *                                               une matière texturée ; lecture seule, l'image ne passe pas par l'extension
  *   planche.fichiers.ouvrir([".geojson", ".osm"]) types admis en plus (contexte bâti, servitudes)
+ * Protocole 1.15 (A14.3, contrat CG-9) :
+ *   planche.schemas.lister()                    [{ id, nom, version, groupe, parametres, controles }] : schémas
+ *                                               paramétriques enregistrés ; `parametres` : noms des paramètres du projet
+ *                                               lus ; `controles` : bornes, unité et valeur déclarées ; lecture seule
+ *   planche.schemas.executer(id, { parametres }) pendant une commande : lance le schéma (Worker de la Planche) et pose
+ *                                               son groupe dans l'opération, en remplaçant le précédent ; `parametres`
+ *                                               { nom: mètres } surcharge, pour cet appel seul, des paramètres lus ; rend
+ *                                               { groupe, schema: { id, version }, parametres, crees } ; refus nommé
+ *                                               `schema_refuse` (motif en détail) ou `objet_introuvable`
  */
 import { FONCTIONS_MODIFICATION, type FicheExtension, type MessageProtocole, VERSION_PROTOCOLE, demandeProtocole, lireMessageProtocole, refusProtocole, reponseProtocole } from "./protocole-extensions.js";
 import { MAX_LONGUEUR_LIGNE_JOURNAL } from "./scripts.js";
 
 const estObjetSimple = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 import { BORNES_FICHIER } from "./fichiers-extensions.js";
+
+import { tirerSurfaceSiteLocale } from "./site-calc.js";
 
 export type ErreurDemarrageExtension = { readonly genre: "import" } | { readonly genre: "syntaxe" | "execution"; readonly texte: string };
 
@@ -228,7 +244,12 @@ export function creerExecutantExtension(
     site: Object.freeze({
       lire: () => demander("site.lire"),
     }),
+    schemas: Object.freeze({
+      lister: () => demander("schemas.lister"),
+      executer: (id: unknown, options?: unknown) => demander("schemas.executer", { id, ...(estObjetSimple(options) && options["parametres"] !== undefined ? { parametres: options["parametres"] } : {}) }),
+    }),
     geometrie: Object.freeze({
+      tirerSurfaceSite: tirerSurfaceSiteLocale,
       intersection: (objets: unknown, contre?: unknown) => demander("geometrie.intersection", { objets: typeof objets === "string" ? [objets] : objets, ...(contre === undefined || contre === null ? {} : { contre: typeof contre === "string" ? [contre] : contre }) }),
       rayon: (rayons: unknown, options?: unknown) => demander("geometrie.rayon", { rayons: Array.isArray(rayons) ? rayons : [rayons], ...(estObjetSimple(options) ? options : {}) }),
       coupe: (hauteur: unknown, objets?: unknown, sansBalises?: unknown) => demander("geometrie.coupe", { hauteur, ...(objets === undefined || objets === null ? {} : { objets: typeof objets === "string" ? [objets] : objets }), ...(sansBalises === undefined ? {} : { sansBalises }) }),

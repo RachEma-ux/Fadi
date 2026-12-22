@@ -1,13 +1,92 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 État relevé après la fusion de la PR #301.
+Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## État
 
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** — visibilité au point ; Atelier ouvert sans le modèle
+  de la Planche (contrôle au build) ; rapport territorial privé ; site et relief raccordés à la Planche et à l'Atelier ;
+  site d'une étude Studio (migration 0140, table `studio_etudes_sites`). **Vérifié localement** : tsc web et API 0 ; tests
+  web GeoData, i18n et liens Studio ; tests API de position, contrats et droits Studio 215/215 ; recettes
+  `geodata-terrain`, `geodata-g22-rapport`, `k1-raccord`, `planche-terrain`, `studio05-terrain`, `a10-terrain-scenes`,
+  `v02-chaine-site`. **Non joué ici** : suites DB-3 (CI).
+
+- **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
+  `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et
+  modèle 0, vitest web 2 817 ; recettes `planche-contexte-jeu`, 12 recettes Planche C3 / contexte, `studio06-cadrer`,
+  `studio-quantites`, `geodata-source-retenues` vertes (essai sur base locale). **Non joué ici** : suites DB-3 (CI).
+
+- **T12-2, jeux de contexte et gabarits côté serveur (22 décembre 2026)** — migration 0127 (`geodata_gabarits_contexte`,
+  `geodata_jeux_contexte`, `geodata_jeux_contexte_couches`, contraintes nommées, identifiants UUIDv7, jeu supprimé avec son espace ; à la suppression d'un site privé, un déclencheur efface en base le centre des jeux d'origine « site », qui restent avec leurs couches) ; routes
+  `GET /couches/:id/objets-emprise/compte` (compte arrêté à la limite plus un, filtre par propriété exposée, couche
+  OpenStreetMap comptée depuis le cache sans fournisseur, maille non lue « non évaluée »), `/contexte/gabarits`
+  (écriture réservée à la capacité `gerer-gabarits-contexte`) et `/contexte/jeux` (409 sur révision ; chaque couche
+  contrôlée par la même lecture que `objets-emprise`, refus = même 404 ; site privé noté, centre rendu au seul
+  propriétaire). Choix provisoires : [T12-DECISION-CHOIX](T12-DECISION-CHOIX.md). **Vérifié localement** : tsc API 0,
+  tests sans base 9/9 (`jeux-contexte.test.ts`). **Non joué ici** : contraintes, cascades et 409 en base jetable (DB-3, CI).
+
+- **GEO-OSM, voirie et bâti OpenStreetMap lus à l'emprise (22 décembre 2026)** — mailles fixes de 0,01°, bloc anonymisé
+  de 3 × 3 mailles, cache en base (migration 0126 : `geodata_osm_mailles`, `geodata_osm_requetes`), route
+  `GET /osm/:couche/mailles`, couches servies à `objets-emprise` (409 nommant chaque maille non évaluée). Fournisseur réglé
+  par l'environnement, sans valeur par défaut ; réglage du serveur après fusion et accord du coordinateur.
+  [GEO-OSM](GEO-OSM.md). **Vérifié localement** : tsc modèle / API / web 0, tests modèle 603, API sans base 1 619,
+  web 2 726. **Non joué ici** : suites DB-3 (CI seulement).
+
+- **F09.9, lecture des objets exacts d'une emprise (21 décembre 2026)** — route en lecture seule
+  `GET /couches/:id/objets-emprise?version=&bbox=` : géométrie exacte (GeoJSON, sept décimales, ni découpe ni
+  simplification), source, licence et attribution de la version. Couche consultable, version publiée attendue, droits
+  consultation **et** export, et capacité `prix-exporter` si la source est une source de prix ; un refus rend le
+  même 404 que l'absence ; emprise bornée à 0,02° ; au-delà de 5 000
+  objets, 413 sans objet. Aucune écriture, aucune migration, aucun contexte de projet. Écart déclaré à la règle
+  « aucun code GeoData modifié » (visa du plan F09.9). **Vérifié localement** : validation sans base 3/3, tsc api.
+  **Tranche bâti (22 décembre 2026)** : la route rend aussi les propriétés **exposées** par la couche (valeurs
+  scalaires telles quelles), dont `height` et `building:levels` d'une couche bâtie OSM ; témoin pur 2/2 et témoin
+  base jetable ajouté au scénario « F09.9 ».
+  **Non joué ici** : scénario base jetable de la suite des diagrammes (DB-3). [Écarts](../../planche/reference/ecarts-fadi-contexte-emplacement.md)
+
+- **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** — connecteur de voirie OpenStreetMap autour de
+  P.118 (la couche se génère depuis l'archive de référence, elle n'est pas versionnée). Le manifeste normalisé `/2`
+  attesté par le GeoJSON fournit la mention exacte du CRS de la parcelle et, lorsqu'elles y figurent, les métadonnées
+  Overture ; il détermine les pièces attendues à la publication. Le contrôle est commun à la CLI et à l'API : un
+  inventaire incomplet ou divergent laisse la version en préparation avec un motif de refus. Le bâti n'est jamais
+  couvert par ce lot : absent de la source sur l'emprise à la base du 21 décembre, ou déclaré présent hors périmètre
+  si une base ultérieure en contient, sans bloquer la voirie. **Vérifié sur base jetable (fil d'origine)** : refus
+  d'écrasement, refus de publication par la CLI et l'API pour une pièce retirée ou des octets divergents, puis
+  publication après réarchivage des octets attestés. **Vérifié en relecture** : tests du connecteur 25/25, archives
+  29/29. [Guide](OSM-P118-CONTEXTE.md), mandats [R](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
+  et [R2](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236).
+
+- **V01, validation de la parité ArchiMap (20 décembre 2026)** — **Implémenté (contrôle documentaire)** sur
+  `main@cc22d74c` : [matrice de clôture](V01-MATRICE-CLOTURE.tsv) des 140 exigences G01 et [note](V01-CLOTURE.md).
+  5 lignes recettées par un test vert (A02, A11, C02, T02, T05), 135 en blocage qualifié sur une liste fermée de
+  motifs ; aucun taux de parité ; parité ArchiMap **non évaluée** (INT-10). Garde `v01-matrice.test.mjs` raccordée à
+  `test:scripts`. **Vérifié localement** : typecheck, Vitest geodata-model 482/482, web GeoData 318/318.
+  **Non vérifié localement** : 14 fichiers API sur base (refusés hors cible), recettes Chromium. **V01 reste ouvert.**
+
+- **Design Source V4.2, SRC-4e (20 décembre 2026)** — **Blocage qualifié, documentation seule** : [fiche](source-v4/SRC-4E-BLOCAGE.md) du contrat surfacique du mode 3D de Source. Aucun changement de produit.
+- **Design Source V4.2, SRC-6b (20 décembre 2026)** — **Documenté** : cahier d'essais relu sur `main` à `465f026c`
+  (base courante, préconditions et attendu par scénario, mappage du point HCP corrigé après SRC-6c : `.` livré en
+  `indisponible` au niveau communal, `NOT VALID` sans réécriture des éditions déjà publiées).
+  **Vérifié localement** : huit SHA-256 du dossier SRC-6a et comptages du CSV HCP rejoués et concordants ; garde
+  `scripts/validation/src-6b-essais.test.mjs` (5 tests) et `npm run test:scripts` verts. **Non joué** : les quatre
+  scénarios, faute de banc autorisé et de porte Q. [Cahier](source-v4/ESSAIS.md)
+
+- **G25, contrat GeoData → Studio (20 décembre 2026)** — **Corrigé** : `geodata.reference-site/2` désignait deux
+  contrats. La référence d'étude Studio 05 (persistée) le garde ; l'enveloppe G25, ni produite ni stockée, passe à
+  `geodata.enveloppe-site/1`. Garde `formats-contrats.test.ts` (un module par format). **Vérifié localement** : vitest
+  geodata-model 485/485, web contrats-projet et analyse-sites 64/64, tsc geodata-model, api, web. **Non vérifié** :
+  suite DB-3 `analyse-sites-etudes.test.ts`. K1 à aligner à l'intégration. [Fiche](G25-CONTRAT-SITE.md)
+- **SRC-7-R2 (20 décembre 2026).** Vérifié sur `3afd8128`. FR et EN passent sur la cible SRC-4c intégrée et sur le socle sans SHA déclaré. Le socle avec ce SHA échoue dans les deux profils. L’enfant `aria-hidden` fait échouer le contrôle de la description accessible en EN. Portes R, N et Q en attente. [Contre-épreuves SRC-7-R2](source-v4/RECETTE.md#src-7-r2--description-accessible-et-cible-native-déclarée)
+
+- **SRC-7-R (20 décembre 2026).** Le contrôle intact passe 2/2 sur `3f07d4fa`. Quatre défauts injectés rendent la recette rouge pour l’identité du canevas, l’état WebGL, le motif ARIA et le corps HTTP tardif. Rejeu compatible SRC-4c natif sur `bfc6179d`, FR et EN 2/2. Portes R, N et Q en attente. [Contre-épreuves SRC-7-R](source-v4/RECETTE.md#src-7-r--contre-épreuves-des-quatre-défauts-signalés)
+
+- **Design Source V4.2, SRC-7 (20 décembre 2026).** La recette de bout en bout, son étape CI et la matrice des 29 critères sont livrées pour revue sur `claude/project-thread-38ykf3-src-7`. Base `cc22d74c`, cycle local sur `91f9b22d`. Build, typecheck et recette FR/EN 2/2 verts sur le banc synthétique. Suite racine rouge (20 échecs exécutés, 48 suites DB-3 hors cible). Les portes R, N et Q restent en attente. SRC-4c absent de la base est couvert par un témoin comparatif R4 distinct. [Recette et résultats](source-v4/RECETTE.md) · [Coordination](https://github.com/RachEma-ux/Fadi/issues/847)
 
 - **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
   raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.
@@ -554,6 +633,7 @@ Le passage Source → Cartes restaure la caméra du moteur et la composition dan
 ### Assemblage des lots Source de la PR #790 — 9 décembre 2026
 
 Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les écrans. L1 et L7 conservent le contexte de navigation et le focus pendant la lecture d’une fiche ou du guide. L2 traite la sélection territoriale et les commandes accessibles du globe. L3 importe la matrice validée par le maître d’ouvrage, propose ses 15 domaines et conserve les 267 identifiants natifs et les 333 rattachements. L4 lit les familles et les versions consultables depuis le catalogue. L5 distingue les références documentaires des jeux qualifiés et L6 isole les plans soumis aux préférences de l’espace. L8 complète le contrôle navigateur des deux motifs fournisseur avec données de test. Les conditions et preuves de recette figurent dans le [rapport Source](../../geodata/RECETTE-SOURCE-790.md).
+
 ## Design Source · Point SRC-6ab (7 décembre 2026, UTC)
 
 - **SRC-6a · Vérifications documentaires locales.** Le dossier atteste huit empreintes et deux grilles livrées à 0,01°. La revue croisée relève 1 741 marqueurs HCP d'indisponibilité dans le CSV. Le mappage livré les range avec le vide sous `non-publiee`. La correction éventuelle de ce mappage relève d'un lot distinct sur décision du coordinateur. [Dossier de qualification](../../geodata/sources/references/src-6a-qualification.json) · [Revue croisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481)

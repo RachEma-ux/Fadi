@@ -7,6 +7,8 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { estRoleGeoData, lireDroits, lireQualification, qualificationAdmise, verifierUsage, type Capacite } from "@parcours/geodata-model";
 import { capacites, erreur, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
+import { motifArchivesPublication } from "../../lib/geodata/archives-publication.js";
+import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
 
@@ -28,29 +30,51 @@ adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version")
 });
 
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
-  const [v] = await requete(`SELECT id, etat, droits, controles, qualification, qualification_motif, qualification_decision FROM geodata_versions WHERE id = $1 AND espace_id IS NULL`, [String(req.params["id"])]);
-  if (!v) return introuvable(res);
-  if (v["etat"] !== "preparation") return erreur(res, 409, "deja_publiee", "Seule une version en préparation se publie.", { etat: v["etat"] });
-  const motifs: string[] = [];
-  const droits = lireDroits(v["droits"]);
-  for (const u of ["consultation", "tuiles"] as const) { const d = verifierUsage(droits, u); if (!d.ok) motifs.push(d.motif); }
-  if ((v["controles"] as Record<string, unknown>)?.["ok"] !== true) motifs.push("Contrôles de qualité non réussis.");
-  // Source provisoire (D-GD-54) : publiée seulement sur un environnement qui admet les sources provisoires.
-  const q = qualificationAdmise(lireQualification(v["qualification"], v["qualification_motif"], v["qualification_decision"]), sourcesProvisoiresAdmises());
-  if (!q.ok) motifs.push(q.motif);
-  if (motifs.length) {
-    await journal(req.user!.id, "version.publication_refusee", String(req.params["id"]), "refus", { motifs });
-    return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs });
-  }
-  // BD-3 : la mise à jour ne vaut que pour une version encore en préparation — deux publications simultanées ne
-  // passent pas toutes deux le contrôle ci-dessus ; la seconde reçoit le même 409 qu'une version déjà publiée.
-  const publiee = await transaction(async (c) => {
-    const r = await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now() WHERE id = $1 AND etat = 'preparation' RETURNING id`, [String(req.params["id"]), req.user!.id], c);
-    if (r.length) await journal(req.user!.id, "version.publiee", String(req.params["id"]), "succes", {}, c);
-    return r.length > 0;
+  const demande = lireDemandePublication(req.body);
+  if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
+  const { emprise } = demande;
+  const id = String(req.params["id"]);
+  const acteur = req.user!.id;
+  const resultat = await transaction(async (c) => {
+    const [v] = await requete(`SELECT etat, droits, controles, qualification, qualification_motif, qualification_decision
+      FROM geodata_versions WHERE id = $1 AND espace_id IS NULL FOR UPDATE`, [id], c);
+    if (!v) return { genre: "absente" } as const;
+    if (v["etat"] !== "preparation") return { genre: "hors_preparation", etat: v["etat"] } as const;
+
+    const motifs: string[] = [];
+    const droits = lireDroits(v["droits"]);
+    for (const u of ["consultation", "tuiles"] as const) {
+      const d = verifierUsage(droits, u);
+      if (!d.ok) motifs.push(d.motif);
+    }
+    if ((v["controles"] as Record<string, unknown>)?.["ok"] !== true) motifs.push("Contrôles de qualité non réussis.");
+    // Source provisoire (D-GD-54) : publiée seulement sur un environnement qui admet les sources provisoires.
+    const q = qualificationAdmise(lireQualification(v["qualification"], v["qualification_motif"], v["qualification_decision"]), sourcesProvisoiresAdmises());
+    if (!q.ok) motifs.push(q.motif);
+    if (!motifs.length) {
+      const motif = await motifArchivesPublication(c, v["controles"]);
+      if (motif) motifs.push(motif);
+    }
+    if (motifs.length) {
+      await journal(acteur, "version.publication_refusee", id, "refus", { motifs }, c);
+      return { genre: "refusee", motifs } as const;
+    }
+
+    const invalide = emprise && await motifEmpriseInvalide(emprise, c);
+    if (invalide) return { genre: "emprise_invalide", motif: invalide } as const;
+
+    // Le contrôle et la publication relisent la version préparée sous le même verrou.
+    await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now(),
+        emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($3::text), 4326)), emprise_couverte_base = $4
+      WHERE id = $1 AND etat = 'preparation'`, [id, acteur, emprise?.geojson ?? null, emprise?.base ?? null], c);
+    await journal(acteur, "version.publiee", id, "succes", emprise ? { empriseCouverte: emprise.base } : {}, c);
+    return { genre: "publiee" } as const;
   });
-  if (!publiee) return erreur(res, 409, "deja_publiee", "Seule une version en préparation se publie.", { etat: "publiee" });
-  res.json({ id: String(req.params["id"]), etat: "publiee" });
+  if (resultat.genre === "absente") return introuvable(res);
+  if (resultat.genre === "hors_preparation") return erreur(res, 409, "deja_publiee", "Seule une version en préparation se publie.", { etat: resultat.etat });
+  if (resultat.genre === "refusee") return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs: resultat.motifs });
+  if (resultat.genre === "emprise_invalide") return erreur(res, 400, "invalid_input", resultat.motif, { champs: ["empriseCouverte.geometrie"] });
+  res.json({ id, etat: "publiee" });
 });
 
 adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async (req, res) => {

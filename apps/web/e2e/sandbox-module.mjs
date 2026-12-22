@@ -20,6 +20,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox";
@@ -217,14 +218,14 @@ async function bandeau(page, racine, contexte) {
 }
 
 /**
- * Menus du bandeau (26 novembre 2026 ; « Sites » ajouté le 27) : Édition, Affichage, Caméra, Fenêtres, Sites après le nom de la Planche, avant le centre ;
+ * Menus du bandeau (26 novembre 2026 ; « Sites » ajouté le 27, « Vues » le 22 décembre) : Édition, Affichage, Caméra, Vues, Fenêtres, Sites après le nom de la Planche, avant le centre ;
  * chaque entrée appelle une fonction existante ; une case laisse le menu ouvert, une commande le ferme ; survoler un
- * autre titre l'ouvre à sa place ; Échap referme ; à 1100 px, les cinq titres restent visibles.
+ * autre titre l'ouvre à sa place ; Échap referme ; à 1100 px, les six titres restent visibles.
  */
 async function menusBandeau(page, racine, contexte, ba) {
   const titres = await racine.locator('[data-planche-menus-bandeau] > .planche-bandeau-menu > button').evaluateAll((l) => l.map((b) => ({ id: b.getAttribute("data-planche-menu-bandeau"), texte: b.textContent.trim(), r: b.getBoundingClientRect().right, l: b.getBoundingClientRect().left })));
   const nom = await racine.locator("[data-planche-bandeau-nom]").evaluate((e) => e.getBoundingClientRect().right);
-  check(`${contexte} : menus Édition, Affichage, Caméra, Fenêtres, Sites après le nom, avant le centre du bandeau`, JSON.stringify(titres.map((x) => x.texte)) === JSON.stringify(["Édition", "Affichage", "Caméra", "Fenêtres", "Sites"]) && titres[0].l >= nom - 1 && titres.at(-1).r <= ba.actions.l + 1 && (await racine.locator('[data-planche-menus-bandeau][role="menubar"]').count()) === 1, JSON.stringify({ titres, nom, actions: ba.actions?.l }));
+  check(`${contexte} : menus Édition, Affichage, Caméra, Vues, Fenêtres, Sites après le nom, avant le centre du bandeau`, JSON.stringify(titres.map((x) => x.texte)) === JSON.stringify(["Édition", "Affichage", "Caméra", "Vues", "Fenêtres", "Sites"]) && titres[0].l >= nom - 1 && titres.at(-1).r <= ba.actions.l + 1 && (await racine.locator('[data-planche-menus-bandeau][role="menubar"]').count()) === 1, JSON.stringify({ titres, nom, actions: ba.actions?.l }));
   const titre = (id) => racine.locator(`[data-planche-menu-bandeau="${id}"]`);
   const entree = (id) => racine.locator(`[data-planche-menu-bandeau-entree="${id}"]`);
   const options = () => page.evaluate(() => window.fadiPlanche.options());
@@ -259,12 +260,12 @@ async function menusBandeau(page, racine, contexte, ba) {
   check(`${contexte} : menu ouvert à la souris, Flèche bas fait entrer le focus dans le menu`, await page.evaluate(() => /^menuitem/.test(document.activeElement?.getAttribute("role") ?? "") && !!document.activeElement?.closest('[data-planche-menu-bandeau-liste="edition"]')));
   await page.mouse.click(700, 600);
   check(`${contexte} : un clic ailleurs referme le menu`, (await racine.locator("[data-planche-menu-bandeau-liste]").count()) === 0);
-  // Fenêtre plus étroite (1100 px) : les cinq titres restent visibles (maquette validée), sans « Menus ▾ » ni zoom − / +.
+  // Fenêtre plus étroite (1100 px) : les six titres restent visibles (maquette validée), sans « Menus ▾ » ni zoom − / +.
   const vp = page.viewportSize();
   await page.setViewportSize({ width: 1100, height: vp.height });
   await page.waitForTimeout(300);
   const etroits = await racine.locator('[data-planche-menus-bandeau] > .planche-bandeau-menu > button').evaluateAll((l) => l.map((b) => ({ texte: b.textContent.trim(), visible: b.getBoundingClientRect().width > 0 })));
-  check(`${contexte} : à 1100 px, Édition, Affichage, Caméra, Fenêtres, Sites restent visibles`, JSON.stringify(etroits.map((x) => x.texte)) === JSON.stringify(["Édition", "Affichage", "Caméra", "Fenêtres", "Sites"]) && etroits.every((x) => x.visible), JSON.stringify(etroits));
+  check(`${contexte} : à 1100 px, Édition, Affichage, Caméra, Vues, Fenêtres, Sites restent visibles`, JSON.stringify(etroits.map((x) => x.texte)) === JSON.stringify(["Édition", "Affichage", "Caméra", "Vues", "Fenêtres", "Sites"]) && etroits.every((x) => x.visible), JSON.stringify(etroits));
   check(`${contexte} : pas de zoom − / + dans le bandeau`, (await racine.locator("[data-planche-bandeau-actions] [data-planche-zoom]").count()) === 0);
   await page.setViewportSize(vp);
 }
@@ -491,7 +492,7 @@ try {
       const fenetre = racine.locator("[data-planche-extensions]");
       await fenetre.waitFor({ state: "visible" });
       const lignes = await fenetre.locator("[data-planche-extension]").evaluateAll((l) => l.map((e) => `${e.getAttribute("data-planche-extension")}:${e.getAttribute("data-planche-extension-active")}`));
-      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication inactive par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false"]), lignes.join(", "));
+      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication et Visite virtuelle inactives par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false", "visite-virtuelle:false"]), lignes.join(", "));
       await p3.screenshot({ path: join(OUT, "sandbox-extensions-fenetre.png") });
       await fenetre.locator('[data-planche-extension-interrupteur="volumes"]').click();
       await fenetre.locator('[data-planche-extensions-etat="compte"]').waitFor();
@@ -559,6 +560,8 @@ try {
       await fenetre.locator('[data-planche-extension-interrupteur="dynamiques"]').click();
       await p3.waitForTimeout(600);
       const etagere = readFileSync(new URL("./donnees/sandbox-etagere-dynamique.json", import.meta.url), "utf8").trim();
+      // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
+      await attendreSynchroAuRepos(p3, { envoiAccepte: true });
       await p3.evaluate((valeur) => new Promise((ok, ko) => {
         const r = indexedDB.open("fadi-local");
         r.onerror = () => ko(r.error);
@@ -714,6 +717,67 @@ try {
       await scripts.locator("[data-planche-scripts-supprimer]").click();
       await p3.waitForTimeout(1200);
       check("scripts : supprimé, il quitte le compte", (await api("get")).corps.scripts.length === 0 && (await scripts.locator('[data-planche-scripts-choix] option[value="personnel:mon-essai"]').count()) === 0);
+
+      // F20.2 : mêmes modèle, historique, panneaux et Worker que l'usage courant ; lecture seule du crochet de recette.
+      const panneauF20 = async (id) => racine.locator(`[data-planche-panneau-icone="${id}"]`).click();
+      const nomMatiereF20 = "Matière témoin F20.2";
+      const nomBaliseF20 = "Balise témoin F20.2";
+      const nomsF20 = ["Cible F20.2", "Intact F20.2"];
+      await panneauF20("materiaux");
+      await racine.locator('[data-planche-matieres-onglet="modele"]').click();
+      await racine.locator("[data-planche-materiau-nom]").fill(nomMatiereF20);
+      await racine.locator("[data-planche-materiau-creer]").click();
+      await p3.waitForFunction((nom) => Object.values(window.fadiPlanche.modele().annotations?.materiaux ?? {}).some((m) => m.nom === nom), nomMatiereF20);
+      await panneauF20("balises");
+      await racine.locator("[data-planche-balise-nom]").fill(nomBaliseF20);
+      await racine.locator("[data-planche-balise-nom]").press("Enter");
+      await p3.waitForFunction((nom) => Object.values(window.fadiPlanche.modele().annotations?.balises ?? {}).some((b) => b.nom === nom), nomBaliseF20);
+      await racine.locator("[data-planche-balise-courante]").selectOption("");
+      await p3.waitForFunction(() => window.fadiPlanche.balise() === null);
+      await panneauF20("scripts");
+      const codeF20 = `planche.grouper(planche.boite([20,20,0],1,1,1), ${JSON.stringify(nomsF20[0])});
+planche.grouper(planche.boite([24,20,0],1,1,1), ${JSON.stringify(nomsF20[1])});`;
+      check("F20.2 : deux objets témoins posés par le Worker", (await lancer(codeF20)) === "modifie");
+      const lireF20 = () => p3.evaluate(({ noms, nomMatiere, nomBalise }) => {
+        const p = window.fadiPlanche;
+        const m = p.modele();
+        const objets = Object.values(m.racine.occurrences);
+        return {
+          cible: objets.find((o) => m.definitions[o.definition]?.nom === noms[0]),
+          temoin: objets.find((o) => m.definitions[o.definition]?.nom === noms[1]),
+          matiere: Object.values(m.annotations?.materiaux ?? {}).find((x) => x.nom === nomMatiere)?.id,
+          balise: Object.values(m.annotations?.balises ?? {}).find((x) => x.nom === nomBalise)?.id,
+          pas: p.pas(),
+        };
+      }, { noms: nomsF20, nomMatiere: nomMatiereF20, nomBalise: nomBaliseF20 });
+      const avantF20 = await lireF20();
+      check("F20.2 : départ des témoins sans peinture ni balise", !!avantF20.cible && !!avantF20.temoin &&
+        !avantF20.cible.materiau && !avantF20.cible.balise && avantF20.cible.transformation[0] === 1);
+      const selectionF20 = async () => {
+        await panneauF20("navigateur");
+        await racine.locator(`[data-planche-navigateur-objet="${avantF20.cible.id}"] .planche-ligne-choix`).click();
+        await p3.waitForFunction((id) => window.fadiPlanche.selection().length === 1 && window.fadiPlanche.selection()[0] === id, avantF20.cible.id);
+        await panneauF20("scripts");
+      };
+      await selectionF20();
+      const modifierF20 = `planche.peindre(${JSON.stringify(nomMatiereF20)});
+planche.changerBalise(${JSON.stringify(nomBaliseF20)});
+planche.mettreAEchelle([20,20,0], 2);`;
+      const issueF20 = await lancer(modifierF20);
+      const apresF20 = await lireF20();
+      check("F20.2 : peinture, balise et échelle sur la seule sélection, en un pas", issueF20 === "modifie" &&
+        apresF20.cible.materiau === avantF20.matiere && apresF20.cible.balise === avantF20.balise && apresF20.cible.transformation[0] === 2 &&
+        JSON.stringify(apresF20.temoin) === JSON.stringify(avantF20.temoin) && apresF20.pas === avantF20.pas + 1);
+      await racine.locator("[data-planche-vue]").focus();
+      await p3.keyboard.press("Control+z");
+      await p3.waitForFunction((pas) => window.fadiPlanche.pas() === pas, avantF20.pas);
+      const annuleF20 = await lireF20();
+      check("F20.2 : un Ctrl+Z restaure les trois attributs", JSON.stringify(annuleF20) === JSON.stringify(avantF20));
+      await selectionF20();
+      const refusF20 = await lancer(modifierF20.replace("20,20,0], 2", "20,20,0], 0"));
+      check("F20.2 : un facteur invalide annule aussi peinture et balise", refusF20 === "erreur" &&
+        (await scripts.locator("[data-planche-scripts-erreur]").getAttribute("data-planche-scripts-erreur")) === "echelle-script" &&
+        JSON.stringify(await lireF20()) === JSON.stringify(avantF20));
     }
     await c3.close();
   }

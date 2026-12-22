@@ -153,6 +153,10 @@ services:
       # Dérogation TER-D26 (une version distante n'est pas archivée telle quelle, D-GD-29) : « accordee » seulement après
       # la décision écrite du maître d'ouvrage ; sinon la publication d'une version distante est refusée.
       GEODATA_TERRAIN_DEROGATION_TER_D26: ${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}
+      # Contexte OpenStreetMap lu à l'emprise (GEO-OSM) : vides par défaut, aucune requête ne part (« Aucun fournisseur
+      # Overpass configuré »). L'API contrôle l'hôte contre la fiche de connecteur et refuse overpass-api.de.
+      OSM_OVERPASS_URL: ${PREPROD_OSM_OVERPASS_URL:-}
+      OSM_OVERPASS_BUDGET_JOUR: ${PREPROD_OSM_OVERPASS_BUDGET_JOUR:-}
     volumes:
       - fadi-preprod-terrain:/data/terrain:ro
       - fadi-preprod-courriels:/data/courriels
@@ -230,6 +234,10 @@ services:
     mem_limit: 1g
     cpus: 1
     logging: *logging
+    # Aucun serveur HTTP : la sonde de l'image vise l'API (localhost:3001/health) et le marquerait « unhealthy » à tort ;
+    # l'état du conteneur (en cours, terminé et son code de sortie) fait foi.
+    healthcheck:
+      disable: true
 
   # Fond mondial à la demande (TER-09) : seul service du terrain qui lit les sources distantes, par plages HTTP, vers les
   # seules adresses des fiches livrées « distant » (liste fermée, aucune redirection, budget borné) ; écrit seulement le
@@ -250,6 +258,14 @@ services:
       GEODATA_TERRAIN_DISTANT_GO_PAR_JOUR: ${PREPROD_GEODATA_TERRAIN_DISTANT_GO_PAR_JOUR:-5}
       GEODATA_TERRAIN_DISTANT_SIMULTANEES: ${PREPROD_GEODATA_TERRAIN_DISTANT_SIMULTANEES:-6}
       GEODATA_TERRAIN_DISTANT_PORT: "3002"
+    # Sonde propre au service : l'image applicative sonde l'API (localhost:3001/health), absente ici ; on interroge
+    # GET /sante sur le port configuré (GEODATA_TERRAIN_DISTANT_PORT), sinon Docker le marque « unhealthy » à tort.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.GEODATA_TERRAIN_DISTANT_PORT + '/sante').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     volumes:
       - fadi-preprod-terrain:/data/terrain
     networks:
@@ -288,6 +304,10 @@ services:
     mem_limit: 3g
     cpus: 2
     logging: *logging
+    # Aucun serveur HTTP : la sonde de l'image vise l'API (localhost:3001/health) et le marquerait « unhealthy » à tort ;
+    # l'état du conteneur (en cours, terminé et son code de sortie) fait foi.
+    healthcheck:
+      disable: true
 
 volumes:
   fadi-preprod-db:

@@ -1,5 +1,160 @@
 # État — Studio
 
+## Position et membres — lectures selon le droit d'export · 2026-12-22 (heure suisse 18:00)
+
+PR #915 (`claude/project-thread-yrmaee`), sur le groupe B (#914).
+
+- **Implémenté.** Garde des réponses par déclaration, écritures d'un Concepteur sans export, mise à jour depuis la Planche et aperçu de fusion, canal de dessin.
+- **Vérifié localement.** Types, modèles, suite API sans base, construction, recettes `position-membres`, `projet-contenus`, `studio06-publier` et `studio-import-planche`.
+- **Non vérifié.** CI complète et suites DB-3 (CI seulement).
+
+## Groupe B — Mise à jour depuis la Planche, Studio 05, façade P.118 · 2026-12-22 (heure suisse 16:30)
+
+PR #914 (`claude/project-thread-1sgn9b-groupe-b3`), sur le groupe A (#913).
+
+- **Implémenté.** IP-2, suite Studio 05 (soleil, Comparer 1 à 8c, contours lot A), façade P.118 révision 1, déplacement d'un mur, feuille vide.
+- **Vérifié localement.** Types (web, API, modèles), suite API sans base, suite web, modèle GeoData, contrôles de continuité et du registre.
+- **Non vérifié.** CI complète et suites DB-3 (CI seulement).
+
+## IP-1b — Importer une Planche dans Studio 01 à 04 · 2026-12-22 (heure suisse 13:45)
+
+PR #911 (`claude/project-thread-1sgn9b-ip1b-saisie`) : saisie gardée, aiguillage et IP-1b, sur #910. Détail : `IMPORT-PLANCHE.md`.
+
+- **Implémenté.** Conversion de la Planche vers Studio au serveur, bilan « Repris », « Converti », « Ne passe pas » ; dalles percées à vides jointifs (surface nette).
+- **Vérifié localement.** Types (web, API, modèles), tests i18n, garde SQL BD-2.5, `ifc-classes.test.ts`.
+- **Non vérifié.** CI complète et suites DB-3 (CI seulement).
+
+## LOD-S2 et LOD-S3 — Dalles et niveaux de P.118 · 2026-12-22 (heure suisse 07:00)
+
+Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3.
+
+- **Implémenté.** S2 : les dalles de P.118, percées de leurs vides, sont reprises dans Studio (conversion 4). S3 : chaque feuille porte son niveau de document, clé, nom et cote de la source (conversion 5) ; les bases restent absolues.
+- **Vérifié localement.** Types, construction, 1 589 tests d'atelier-model, recettes `studio-exemple-p118.mjs` et `studio-exemple-p118-dalles.mjs`. Témoin de croisement `apps/api/src/lib/ifc-niveaux-georef-p118.test.ts` : étage nommé et géoréférencement ensemble, ±0,00 compté une seule fois, 6 niveaux et 3 schémas IFC.
+- **Non vérifié.** CI et suites sur base de données (DB-3).
+
+## LOD-S1 — Poteaux de source de P.118 · 2026-12-22
+
+- **Implémenté.** La conversion v3 enregistre les 120 implantations natives dans les révisions initiales des six variantes, avec leur position, leur niveau et leur provenance. Les sections et matériaux restent non évalués. Les 120 hauteurs déclarées d’esquisse ne servent à aucun calcul. Aucune migration.
+- **Vérifié localement.** La suite Atelier Model passe 1 553 tests sur le miroir avec les documents d’échange générés. Les 7 tests API simulés couvrent la reprise, la relecture et l’archivage. Les 2 témoins du volet vérifient l’affichage historique et les données non évaluées. [Point de validation](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931901468)
+- **À vérifier sur le banc intégral.** Produire les builds, exécuter le garde de dépendances sur une arborescence complète et jouer la recette P.118 avec une base jetable. Le fragment anglais est remis séparément pour une union à l’intégration. [Décision](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7932972284)
+
+## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c et fin de ECO-L09
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L08d, ECO-L08c de la session serveur et son intégration 38d44329, ce lot).
+- Recettes `studio06-transversale.mjs` (volet publier puis modifier), `studio06-publier.mjs`, `studio06-rattachement.mjs`, `studio06-cadrer.mjs`, `parcours-portfolio.mjs` (refus `source_indisponible` expliqué par les familles) vertes en local.
+- DB-3 ajoutée : version du Portfolio de production avec la référence K5 06 approuvée (`analyse-economique-transmissions.test.ts`) ; elle tourne en CI, qui fait foi.
+- Matrice : A18 et A19 vérifiés ; A17 vérifié pour l'étude, publications en suite hors lot ; aucun critère déclaré accepté.
+
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L08d : rattachement à un projet
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L09, ECO-L08b-4 et L08b-5 de la session serveur, ce lot). Maquette visée en quatre états ; décision du maître d'ouvrage : chaque projet a sa propre étude.
+
+- Web : champ « Rattachement » de l'onglet Cadrer (projets lus à la demande, modifiables seuls, avis définitif, refus 422 `project_not_accessible`, rattachement relu en lecture avec sa révision) ; `cadre-etude.ts` (`projet`, `projetsRattachables`, `revisionDuRattachement`) ; icônes `link` et `x`.
+- Recette `apps/web/e2e/studio06-rattachement.mjs` branchée en CI (complements) ; recettes Studio 06 voisines vertes.
+
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L09 : recette transversale
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L04b/c 8afd47d6, ECO-L08b-1 à 3 de la session serveur, ce lot). Plan visé tel quel ; pas d'écran nouveau ni de migration.
+
+- Recette `apps/web/e2e/studio06-transversale.mjs` branchée en CI (tranche complements) : autonomie, poste incomplet, affichage sans recalcul, reprise, concurrence, révocation, service worker.
+- Matrice `Studio/06 Analyse economique/ECO-L09-matrice-acceptation.md` : A02/A08 modèle seul (K2 réservé), A18/A19 en attente de L08c/L08d, aucun critère déclaré accepté.
+- Contrôles locaux : recette verte FR 1 280 / EN 390 ; voir le compte rendu de livraison du fil.
+
+## Checkpoint 2026-12-21 (heure suisse 14:40) — Studio 06 ECO-L04 : quantités ressaisies, origine du montant
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L05, report de main eb110e2d, ECO-L04a 0c0efd16, ECO-L08a 3934d3eb, ce lot). Maquette réduite L04c visée dans ses quatre états ; refus 422 validé. Raccordement K2 réservé au maître d'ouvrage : quantités ressaisies.
+
+- API (L04b) : poste lié à un métré refusé en 422 `metre_origin_not_connected` (origine planche ou atelier), cas DB-3 ajoutés.
+- Web (L04c) : aide « Quantité ressaisie », colonne « Origine du montant », total partiel avec postes non évalués et motifs, détail de l'origine (révision du scénario, changement depuis l'enregistrement), refus annoncé et contrôlé avant l'envoi ; traductions.
+- Contrôles locaux : voir le compte rendu de livraison du fil (typecheck, vitest, recette `studio06-cadrer.mjs` FR 1 280 / EN 390 ; DB-3 en CI).
+
+## Checkpoint 2026-12-21 (heure suisse 01:50) — Studio 06 ECO-L05 : diagnostic territorial et demande
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L07, correctifs de relecture f1de66f7, ce lot). Plan visé (points 1 à 4 ; lecture automatique G23 inscrite au plan 06 comme suite possible) et maquette visée dans ses quatre états.
+
+- Contrat : `studio06-diagnostic.ts` (territoires, indicateurs, agrégations, demandes ; `controlerDiagnostic`, `evaluerAgregation`, `evaluerDemande`), champ facultatif `diagnostic` de l'étude, valeurs partagées dans `studio06-valeur.ts`. Sans migration.
+- API : sources du diagnostic contrôlées, auteurs des hypothèses, taux et transformations fixés au compte connecté, `inconsistent_study` avec `diagnostic:<code>`.
+- Web : bloc « Diagnostic territorial » dans Données (`DiagnosticEtude.tsx`), bloc « Demande potentielle » avant l'estimation dans Analyser (`DemandeEtude.tsx`), rubriques Démographie et Demande selon l'état réel, traductions.
+- Contrôles locaux : voir le compte rendu de livraison du fil (typecheck, vitest, recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` vertes FR 1 280 / EN 390 ; DB-3 en CI).
+
+## Checkpoint 2026-12-21 (heure suisse 01:20) — Studio 06 ECO-L07 : flux et calendriers
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L06, correctifs de relecture 29eb4c63, ce lot). Plan visé (points 1 à 3) et maquette visée dans ses quatre états ; retrait du bloc de session accepté avec la table de correspondance (`Studio/06 Analyse economique/ECO-L07-correspondance-bloc-session.md`).
+
+- Contrat : poste `echeancier` (parts par période, somme exactement 1) et `sens` (ajustement) ; scénario `actualisation` (taux justifié) ; `studio06-flux.ts` (`fluxScenario` : sorties, entrées, solde, cumul par période, postes incomplets nommés) ; Comparer gagne l'origine « calendrier » (ECO-A21). Sans migration.
+- API : auteur du taux fixé au compte connecté.
+- Web : bloc « Flux par période » (`FluxEtude.tsx`, `flux.ts`) sous l'estimation, fieldset Échéancier dans le formulaire de poste ; VAN / TRI par `evaluerScenario` sur les soldes (limite portée à 1 201 périodes pour les flux enregistrés, 61 pour la session). Bloc de session retiré de la page, conservé pour S03 (`ScenarioEconomique.tsx`). Corpus VAN / TRI à solution fermée.
+- Contrôles locaux : typecheck racine, vitest web (2 478), domain-model (164), API hors base (1 508 ; DB-3 en CI), recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` (migrée) vertes FR 1 280 / EN 390.
+
+## Checkpoint 2026-12-21 (heure suisse 00:45) — Studio 06 ECO-L06 : comparaison et sensibilités
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00 à L03, correctifs de relecture 85923e7f, ce lot). Plan visé avec deux précisions (plage justifiée comme toute hypothèse ; plage dont la valeur actuelle tombe hors des bornes refusée avec son motif) ; maquette visée avec une demande (ligne Couverture : écart « +1 poste valorisé » ou « non comparable »).
+
+- Contrat : `packages/domain-model/src/studio06-comparaison.ts` (`comparerScenarios` : écarts des totaux et de la couverture, écart par poste avec son origine — quantité, prix unitaire, montant, catégorie, couverture, mode, poste d'un seul côté, non évalué ; `controlerSensibilites`, `evaluerSensibilite` : valorisation aux deux bornes). Champ facultatif `sensibilites` de l'étude (scénario, poste, valeur, bornes, justification, auteur), sans migration : le document de révision le porte.
+- API : plage refusée → 422 `sensitivity_refused` avec le détail `refus` ; auteur des plages fixé au compte connecté.
+- Web : 4ᵉ onglet Comparer (`ComparaisonEtude.tsx`, logique pure `comparaison.ts`) ; un seul scénario : comparaison indisponible avec son motif ; textes qui portent un nombre formaté ou une donnée de l'étude rendus hors traduction (`TEXTES_CHIFFRES_STUDIO06`), sinon la virgule anglaise des milliers serait lue comme une décimale. Mention « Plage exploratoire déclarée par l’utilisateur, pas une probabilité. » (ECO-A20). Onglets non coupés à 390 px.
+- Contrôles locaux : typecheck racine, vitest web (2 469), domain-model (159), API hors base (1 508 ; suites DB-3 refusées sans attestation), recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` vertes FR 1 280 / EN 390. Tests DB-3 (nouveaux cas L06) : la CI fait foi.
+
+## Checkpoint 2026-12-21 (heure suisse 00:13) — Studio 06 ECO-L03 : scénarios et estimation initiale
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00 à L02, ce lot). Plan et maquette visés par le coordinateur (devise sans défaut, totaux « Non évaluée » tant qu'elle manque ; forfait aux mêmes états ; poste manquant exclu du total et compté dans la couverture ; montant d'un poste manquant affiché « Non évaluée » avec son motif).
+
+- Web : onglet Analyser, bloc « Scénarios et estimation initiale » enregistré avec l'étude (`EstimationEtude.tsx`, modèle pur `estimation.ts`) : scénarios (nom par défaut = la lettre, donnée neutre), postes quantité × prix unitaire ou forfait, valeurs hypothèse (justification), observée (source de l'étude) ou manquante (motif), couverture ; résultat par `valoriserScenario` du contrat (totaux, couverture n/m, avertissement de double comptage). « Montant » reçoit un libellé bilingue propre (la clé partagée vaut « Stud » en charpente).
+- API : valeur observée admise seulement si sa source est une source de l'étude (422 `source_not_in_study`) ; programme toujours refusé (`source_not_connected`) ; auteur des hypothèses fixé au compte. Aucune migration.
+- Contrôles locaux : typecheck racine, vitest web (2 464), domain-model (152), API hors base (1 508 ; suites DB-3 refusées sans attestation), recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` vertes FR 1 280 / EN 390. Tests DB-3 (nouveaux cas L03) : la CI fait foi.
+
+## Checkpoint 2026-12-20 (heure suisse 23:50) — Studio 06 ECO-L02 : sources de l'étude, onglet Données
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00, ECO-L01, ce lot). Maquette visée par le coordinateur avec deux corrections appliquées : focus du titre retiré des captures, onglet Cadrer de Studio 06 en anglais « Scope » (libellé propre, la clé « Cadrer » de Studio 05 reste « Fit »).
+
+- Migration `0104_studio06_etudes_sources.sql` : une ligne par source de la révision, scellée sur `geodata_versions (id, empreinte)` ; au COMMIT chaque source du document a sa ligne au même rang ; lignes immuables, ajout tardif refusé, purge avec le compte. Éprouvée sur PostgreSQL 16 local (8 cas : scellement, ajout tardif, modification, suppression, source manquante, empreinte inconnue, rang inversé, révision sans source).
+- API : `GET /studio06/api/etudes/donnees-retenues` (données retenues dans l'onglet Source de GeoData, avec leur référence versionnée) ; droits relus au serveur (`apps/api/src/lib/studio06-sources.ts`) : stockage à chaque enregistrement (422 `source_reference_unavailable` avec le motif par source), consultation à chaque ouverture (l'étude s'ouvre, la source indisponible reste listée avec son motif). Une valeur qui renvoie à une source reste refusée jusqu'à ECO-L05. Contrat : doublon de source signalé (`source-en-double`).
+- Web : onglet Données (Sources de l'étude avec version, période, licence, attribution et droits ; Rubriques de l'étude « Non évaluée » avec le lot qui les livre ; Données retenues dans GeoData, « Utiliser dans l'étude », lien vers l'onglet Source) ; en 390 px chaque source devient une carte étiquetée.
+- Contrôles locaux : voir le compte rendu du lot dans le fil ; tests API DB-3 (`analyse-economique-etudes.test.ts`, nouveau scénario ECO-L02) non joués localement, la CI fait foi.
+
+## Checkpoint 2026-12-20 (heure suisse 23:35) — Studio 06 ECO-L01 : étude autonome enregistrée, onglet Cadrer
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00, ce lot). Maquette visée par le coordinateur (date au format de la langue, bouton principal aux couleurs du Studio).
+
+- Migration `0103_studio06_etudes.sql` : études par compte, révisions immuables, format et rattachement autonome contrôlés par la base ; éprouvée sur PostgreSQL 16 local (refus de modification, de suppression, de changement de propriétaire, de format et de rattachement à un projet ; purge du compte).
+- API `/studio06/api/etudes` (`apps/api/src/routes/analyse-economique-etudes.ts`) : liste, lecture d'une révision, création et révision rejouables, conflit de révision, archivage ; responsable fixé au compte ; document refusé s'il renvoie à une source (raccord ECO-L02) ou s'il se contredit. Préfixe ajouté au service worker et au proxy Vite.
+- Web : onglets Cadrer et Analyser, formulaire Étude et Conventions sans valeur par défaut, avis des conventions requises non déclarées, Mes études, Révisions ; date saisie et affichée en JJ.MM.AAAA (FR) ou DD/MM/YYYY (EN).
+- Contrôles locaux : typecheck racine, vitest web complet (2 456), domain-model (152), recettes `studio06-cadrer.mjs` (FR 1 280 px, EN 390 px) et partie S02 de `studio-s02-s03.mjs`. Non joués localement : tests API sur base DB-3 (`analyse-economique-etudes.test.ts`, la CI fait foi). La recette `studio06-cadrer.mjs` n'est pas encore inscrite à `ci.yml` (créneau à obtenir).
+- Écart hérité, hors de ce lot : `studio-s02-s03.mjs` échoue en anglais à 390 px au lien S01 (lecture `GET /projects`), déjà sur la base `8f55b469` (reprise S02 fusionnée avec main).
+
+## Checkpoint 2026-12-20 (heure suisse 22:55) — Studio 06 ECO-L00 : contrat de l'étude économique
+
+Branche `claude/project-thread-3as8t1`, empilée sur la reprise S02/S03 (`claude/project-thread-1sgn9b-s02`) fusionnée avec main `465f026c`.
+
+- `packages/domain-model/src/studio06-etude.ts` : contrat `studio06.etude-economique/1` (étude autonome ou rattachée, conventions sans défaut, six états d'une valeur, postes et couverture, valorisation, résultat gelé, clé canonique, refus d'un calcul tardif). Tests `studio06-etude.test.ts` (ECO-A04, A05, A06, A09, A14, A15, A22).
+- Plan des lots ECO-L00 à L09 : [Fadi-06-Plan-Implementation.md](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md). L01 attend sa maquette visée ; migration réservée 0103.
+- Aucune interface, aucune migration, aucun statut du registre changé.
+## Checkpoint 2026-12-20 (heure suisse 23:05) — A15.2 : REVUE-G1-03 régénérée pour `studio_emprises`
+
+PR #850 (voie A), branche `claude/project-thread-jhk8tw-a15`.
+
+- A15.2 renomme le témoin `GET /agents/journal` de `routes/studio-agents.test.ts` ; `REVUE-G1-03.md` est régénérée (`STUDIO_REVUE_G1_ECRIRE=1`, revue-g1 6/6). Aucun changement de produit Studio hors outil d'agent en lecture seule.
+
+## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
+
+PR « Q11-R3 sur main b1b12264 », branche `claude/project-thread-jhk8tw-q11r3`, base `main` b1b12264.
+
+- Corrige #843, qui avait été fusionnée sans Q11-R3 (règle 7, A #825 7892666572 : 37 baies au lieu de 38). `import-ifc.ts` vérifie et réserve ensemble l'ID du prisme et ses clés `pset|solid` et `rel-pset|solid`, à chaque suffixe (patch F2 `23f6c0d3`).
+- Le refus d'identité native ajouté dans `preuves-studio.ts` par `d33c516c` est retiré : il gardait l'unicité mais perdait la baie. Le natif garde son StudioId et le prisme prend le suffixe.
+- Témoins `identite-studio.test.ts` : quatre variantes de dalle (pset et rel-pset, en source et en cible, 38 baies sur deux cycles), mur triangulaire au suffixe `-3`, et témoin P2 Codex réécrit. Les six sont rouges sur main b1b12264 et verts avec le correctif.
+- P2 Codex (#845) : les murs et les baies convertis (non natifs) réservent aussi leurs clés dérivées (`pset|wall|`, `pset|opening|`, `rel-voids|`, remplissage), avec un témoin de mur rectangulaire tiers.
+- Contrôles locaux : vitest atelier-model (1 485), revue-g1, recette `studio-p118-q11.mjs`. Non joués localement : tests API sur base DB-3.
+
+## Checkpoint 2026-12-20 (heure suisse 19:05) — LOD-Q11 : identités Studio P.118 à la réimportation IFC
+
+PR [#843](https://github.com/RachEma-ux/Fadi/pull/843), branche `claude/project-thread-jhk8tw-q11`, base `main` e86d3b84.
+
+- Studio : reprise des identités attestées des murs et des baies (Q11a), métré P.118 qualifié sur deux cycles (Q11b), recette `studio-p118-q11.mjs` (Q11c), preuve du vide et de son remplissage à la réimportation (Q11-R), motif natif exact et GlobalId sans collision au réexport (Q11-R2).
+- P2 Codex (#843) : un StudioId natif égal à la clé dérivée d'un produit converti par le même import (`pset|solid|ifc-…`) est refusé ; témoin `identite-studio.test.ts`.
+- `REVUE-G1-03.md` régénéré (champs StudioDocument lus par `maquette-ifc-import`).
+- Contrôles locaux : vitest atelier-model (1 479), web import Studio, revue-g1, recette `studio-p118-q11.mjs` en fr 1 280 px et en 390 px. Non joués localement : tests API sur base DB-3 (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-12-20 (heure suisse 08:55) — LOD-5 : sujets BCF ancrés sur les produits IFC d'une révision
 
 PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-thread-1sgn9b-lod-5`, base `main` b4e2e1dc.
@@ -9,6 +164,20 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 - `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
 - Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
 - Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
+
+Le Portfolio se trouve dans la vue d’ensemble du Parcours après les Documents de base. La réception distingue la qualification K4 et K5. L’historique garde le numéro de version demandé et relit les preuves et les droits de chaque source. Une famille sans autorité reste non évaluée avec son motif. Une source retirée ne fournit plus ses conclusions ni son adresse.
+
+L’autorité de production est nulle. L’activation nécessite un registre métier qualifié et la décision de rattachement. La migration Portfolio porte le numéro 0069, attribué à l’intégration. La validation sur base dépend de DB-3 en CI. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881391997)
+
+La recette locale `parcours-portfolio.mjs` passe ses sept scénarios Chromium avec des services synthétiques, en FR à 1 280 et 390 px et en EN à 390 px. Elle contrôle notamment le conflit et le retrait du droit d’édition. Les recettes Studio 05 et Terrain passent sur le même bundle.
+
+## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
+
+La carte 06 ouvre une session économique autonome. Le formulaire réutilise le scénario VAN/TRI de Dot avec la correction des zéros terminaux. Dans la page d’un projet autorisé, le volet S03 relit les sources natives de celui-ci et compare les hypothèses à la demande. Le lien S01 ouvre Studio 05. Le retour garde les saisies du même compte et du même dossier en mémoire et replace le focus sur le volet économique.
+
+Le site reste non évalué en l’absence de limite d’emprise qualifiée. Les rubriques démographiques et de marché attendent leurs façades autorisées. Le raccord de données de S01 attend un contrat de reprise de révision. [Mission et traçabilité](../../../analyses/missions/voie-d-lot-3-mission.md) · [Plan visé](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880254496) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880430991)
 
 ## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
 
@@ -515,3 +684,5 @@ Vérifier la CI au SHA exact, faire constater le parcours au propriétaire et re
 - 2026-11-27 (demande du maître d'ouvrage) : rail du bureau, Collaboration remonte sous Studio dans la navigation principale et GeoData ouvre le groupe secondaire ; barre du bas et feuille « Plus » inchangées. Recettes parcours-scenario (R11) et studio-preuves-d1 (I.5-02) alignées.
 
 MOTEUR_3D-03 : les preuves de picking C.2-03, RISQ-06, TEST-023 et TR-EX-050 suivent le test partagé dans le registre. Les champs historiques de méthode conservent leurs chemins au SHA d’origine.
+
+- 2026-12-22 (pile Studio 05, PR #896) : matrice d’échanges révision 16 — export HTML d’une publication Studio 05 depuis Livrer (`natif-studio05-publication-html`, export seul) ; routes des résultats Studio 05 renommées `routes/analyse-sites-resultats.ts` (montées sous `/studio05/api`, hors de la revue G1-03 des routes `/projects/:projectId/studio`) ; `REVUE-G1-03.md` et `MATRICE-ECHANGES.md` régénérés. Aucun autre changement Studio.

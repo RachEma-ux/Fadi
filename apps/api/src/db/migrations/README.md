@@ -62,7 +62,9 @@ Jamais de contraction dans la même Release que le code qui en a besoin. Chaque 
 - Toujours `timestamptz`, `jsonb` (jamais `json`), `text` plutôt que `varchar(n)`.
 - Indexer la colonne enfant de toute clé étrangère avec `ON DELETE CASCADE` ou filtrée par l'application.
 - Nommage : `<table>_<colonnes>_<suffixe>` (`_pkey`, `_fk`, `_uq`, `_ck`, `_idx`), en snake_case.
-- Journal en ajout seul : déclencheur `*_no_update` et `REVOKE DELETE … FROM fadi_app` dans la même migration.
+- Journal en ajout seul : déclencheur `*_no_update` (BEFORE UPDATE OR DELETE) dans la même migration, avec, s'il faut
+  une purge, la seule suppression permise écrite dans le déclencheur (âge minimal). Pas de `REVOKE` : un droit retiré
+  dans une migration est perdu à la restauration, qui réapplique `init.sql` (D-7 ; modèles 0011, 0032, 0126).
 - Données : jamais de référentiel, de liste territoriale, de statistique ni de catalogue dans une migration
   (D-GD-29) ; les données passent par la chaîne d'import et sont archivées. Catalogues du Parcours (BD-9.6) :
   `db/catalogues-chargement.ts`, lancé par `migrate.ts` / le service `migrate` après les migrations, et par

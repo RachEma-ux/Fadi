@@ -2,6 +2,7 @@
 import { signalerTempsReel } from "./temps-reel-signaux.js";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { applyStudioCommands, comparerDocumentsStudio, exportStudioBlender, exportStudioDxf, exportStudioGltf, exportStudioIfc, exportStudioObj, exportStudioStl, exportStudioSvg, newStudioDocument, STUDIO_COMMAND_TOOL_IDS, STUDIO_CONTRACT, studioChevauchements, studioCopieIndependante, studioElementsModifies, StudioValidationError, validateStudioDocument, type StudioModeDerivation, type StudioDifferenceDocuments, type StudioDocument, type StudioEnvelope, type StudioPhaseWorkflow } from "@parcours/atelier-model";
 import { db } from "../db/client.js";
@@ -9,6 +10,7 @@ import { projects, studioRevisions, studioStudies, studioStudyContexts, studioVa
 import { newId } from "./ids.js";
 import { lockAccessRows } from "./access-locks.js";
 import { loadProjectAccess, projectAccessRefusal, type AccessibleProject, type ProjectNeed } from "./owned-project.js";
+import { garderCommandes } from "./position-valeurs.js";
 import type { CiblePortee } from "@parcours/domain-model";
 import { orchestrerCommandesDansTransaction, type Tx } from "./atelier-validation.js";
 import { lockProject, type Querier } from "./step-rows.js";
@@ -355,18 +357,43 @@ async function replayCreation(tx: Tx, variantId: string, sources: InitialSource[
  * Options internes d'une création (jamais lues du corps d'une requête) : droit d'écriture, nom de la variante initiale,
  * marquage d'étude exemple (`example_install`, écrit dans la même transaction que l'étude).
  */
-export interface StudioCreationOptions { ecriture?: StudioEcriture; nomVarianteInitiale?: string; exampleInstall?: StudioExampleInstall; contexte?: StudioContexteDeclare }
+interface StudioInitialisationExemple {
+  poteauxSource: NonNullable<StudioDocument["poteauxSource"]>;
+}
+
+export interface StudioCreationOptions {
+  ecriture?: StudioEcriture;
+  nomVarianteInitiale?: string;
+  exampleInstall?: StudioExampleInstall;
+  contexte?: StudioContexteDeclare;
+  initialisationExemple?: StudioInitialisationExemple;
+}
+
+/** Les données de source sont validées puis stockées dans la révision initiale, côté installateur uniquement. */
+function documentInitialExemple(initialisation: StudioInitialisationExemple | undefined, autorisee: boolean): StudioDocument | undefined {
+  if (!initialisation) return undefined;
+  if (!autorisee) throw new StudioRequestError(400, { error: "invalid_input", path: "poteauxSource" });
+  return validateStudioDocument({ ...newStudioDocument(newId("studio_document")), poteauxSource: initialisation.poteauxSource });
+}
+
+function memeInitialisationExemple(stocke: StudioDocument, attendu: StudioDocument | undefined): boolean {
+  return isDeepStrictEqual(stocke.poteauxSource ?? [], attendu?.poteauxSource ?? []);
+}
 
 export async function createStudioStudy(projectId: string, actorId: string, name: string, requestId?: string, options: StudioCreationOptions = {}): Promise<StudioCreation> {
-  refuserPrefixeReserve(requestId, options.ecriture ?? "modify");
+  const ecriture = options.ecriture ?? "modify";
+  refuserPrefixeReserve(requestId, ecriture);
   return db.transaction(async (tx) => {
     // Verrou du projet avant la recherche du rejeu : deux créations concurrentes du même requestId sont sérialisées.
-    assertEcriture(await lockedAccess(tx, projectId, actorId), actorId, options.ecriture ?? "modify");
+    assertEcriture(await lockedAccess(tx, projectId, actorId), actorId, ecriture);
+    const documentExemple = documentInitialExemple(options.initialisationExemple,
+      ecriture === "installation-exemple" && requestId !== undefined && requestId === options.exampleInstall?.prefixe);
     if (requestId !== undefined) {
       const [previous] = await tx.select({ initialVariantId: studioStudies.initialVariantId }).from(studioStudies)
         .where(and(eq(studioStudies.projectId, projectId), eq(studioStudies.creationRequestId, requestId))).limit(1);
       if (previous) {
-        const rejeu = await replayCreation(tx, previous.initialVariantId, ["study-initialization"], actorId, name, (r) => r.study.name);
+        const rejeu = await replayCreation(tx, previous.initialVariantId, ["study-initialization"], actorId, name, (r) => r.study.name,
+          (r) => memeInitialisationExemple(r.revision.document, documentExemple));
         // IF-001 : un rejeu porte le même contexte déclaré (ou aucun), sinon c'est une autre demande.
         const stocke = await lireContexteEtude(tx, rejeu.study.id);
         const declare = (c: { site: { parcelles: { id: string; revision: number }[] }; sources: { id: string }[] } | null | undefined) =>
@@ -381,13 +408,15 @@ export async function createStudioStudy(projectId: string, actorId: string, name
     const response: StudioContext = {
       study: { id: studyId, name, projectId },
       variant: { id: variantId, name: options.nomVarianteInitiale ?? "Variante initiale", studyId, headRevisionId: revisionId },
-      revision: { id: revisionId, parentRevisionId: null, document: newStudioDocument(newId("studio_document")) }, canWrite: true,
+      revision: { id: revisionId, parentRevisionId: null, document: documentExemple ?? newStudioDocument(newId("studio_document")) }, canWrite: true,
     };
     await tx.insert(studioStudies).values({ id: studyId, projectId, name, initialVariantId: variantId, creationRequestId: requestId ?? null, exampleInstall: options.exampleInstall ?? null });
     await tx.insert(studioVariants).values({ id: variantId, studyId, name: response.variant.name, headRevisionId: revisionId });
     await tx.insert(studioRevisions).values({
       id: revisionId, variantId, parentRevisionId: null, document: response.revision.document, envelope: null,
-      requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({ projectId, studyId, variantId, name })).digest("hex"),
+      requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({
+        projectId, studyId, variantId, name, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource } : {}),
+      })).digest("hex"),
       source: "study-initialization", authorId: actorId, response,
     });
     if (contexte) await tx.insert(studioStudyContexts).values({ studyId, projectId, version: contexte.version, context: contexte as unknown as Record<string, unknown>, validatedBy: actorId });
@@ -407,27 +436,29 @@ export interface StudioDerivationSource { variantId: string; revisionId?: string
  * la provenance est enregistrée sur la variante et renvoyée (`derivedFrom`). Rejeu par `requestId` : même auteur, même
  * nom et même source, sinon 409 request_conflict ; une étude archivée refuse toute nouvelle variante (409 archived).
  */
-export async function createStudioVariant(projectId: string, studyId: string, actorId: string, name: string, requestId?: string, from?: StudioDerivationSource, ecriture: StudioEcriture = "modify"): Promise<StudioCreation> {
+export async function createStudioVariant(projectId: string, studyId: string, actorId: string, name: string, requestId?: string, from?: StudioDerivationSource, ecriture: StudioEcriture = "modify", initialisationExemple?: StudioInitialisationExemple): Promise<StudioCreation> {
   refuserPrefixeReserve(requestId, ecriture);
   return db.transaction(async (tx) => {
     const access = await lockedAccess(tx, projectId, actorId);
     const study = await studyOf(tx, projectId, studyId);
     // Concepteur de l'étude (portée étroite) : crée et dérive des variantes dans CETTE étude.
     assertEcriture(access, actorId, ecriture, { studyId: study.id });
+    const documentExemple = documentInitialExemple(initialisationExemple, ecriture === "installation-exemple" && !from
+      && study.exampleInstall != null && requestId?.startsWith(`${study.exampleInstall.prefixe}:`) === true);
     if (requestId !== undefined) {
       const [previous] = await tx.select({ id: studioVariants.id }).from(studioVariants)
         .where(and(eq(studioVariants.studyId, study.id), eq(studioVariants.creationRequestId, requestId))).limit(1);
       if (previous) {
         return replayCreation(tx, previous.id, ["variant-initialization", "variant-derivation"], actorId, name, (r) => r.variant.name, (r) => {
           const stored = r.derivedFrom ?? null;
-          if (!from) return stored === null;
+          if (!from) return stored === null && memeInitialisationExemple(r.revision.document, documentExemple);
           return stored !== null && stored.variantId === from.variantId && (from.revisionId === undefined || stored.revisionId === from.revisionId)
             && (stored.mode ?? "version") === (from.mode ?? "version");
         });
       }
     }
     if (study.archivedAt !== null) return studioArchivedRefusal();
-    let document = newStudioDocument(newId("studio_document"));
+    let document = documentExemple ?? newStudioDocument(newId("studio_document"));
     let derivedFrom: StudioProvenance | null = null;
     const variantId = newId("studio_variant"), revisionId = newId("studio_revision");
     if (from) {
@@ -459,7 +490,9 @@ export async function createStudioVariant(projectId: string, studyId: string, ac
     });
     await tx.insert(studioRevisions).values({
       id: revisionId, variantId, parentRevisionId: null, document, envelope: null,
-      requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({ projectId, studyId: study.id, variantId, name, derivedFrom })).digest("hex"),
+      requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({
+        projectId, studyId: study.id, variantId, name, derivedFrom, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource } : {}),
+      })).digest("hex"),
       source: derivedFrom ? "variant-derivation" : "variant-initialization", authorId: actorId, response,
     });
     return { ...response, replayed: false };
@@ -467,7 +500,14 @@ export async function createStudioVariant(projectId: string, studyId: string, ac
 }
 
 /** Réponse d'une écriture de fusion ou d'annulation (lot W3-D) : contexte, rejeu, effets, provenance de la fusion. */
-export type StudioFusionEcrite = StudioContext & { replayed: boolean; effects?: StudioEffetsCommande; eventId?: string; fusion: StudioFusionRevision };
+export type StudioFusionEcrite = StudioContext & { replayed: boolean; effects?: StudioEffetsCommande; eventId?: string; fusion: StudioProvenanceFusion };
+/** Provenance rendue à l'appelant : sans la copie de la Planche (IP-2), lue par le serveur seul. */
+export type StudioProvenanceFusion = Exclude<StudioFusionRevision, { type: "planche" }> | Omit<Extract<StudioFusionRevision, { type: "planche" }>, "copie">;
+function provenanceFusion(f: StudioFusionRevision): StudioProvenanceFusion {
+  if (f.type !== "planche") return f;
+  const { copie: _copie, ...reste } = f;
+  return reste;
+}
 
 export type StudioEcritureFusion = { document: StudioDocument; fusion: StudioFusionRevision; source: "variant-merge" | "variant-merge-undo" };
 
@@ -509,7 +549,7 @@ export async function ecrireRevisionFusionStudio(scope: StudioScope, actorId: st
         if (previous.authorId !== actorId || previous.payloadHash !== payloadHash || !previous.fusion) {
           throw new StudioRequestError(409, { error: "request_conflict", message: "Cet identifiant de requête est déjà utilisé pour un autre contenu ou auteur." });
         }
-        return { ...structuredClone(previous.response), replayed: true, fusion: previous.fusion };
+        return { ...structuredClone(previous.response), replayed: true, fusion: provenanceFusion(previous.fusion) };
       },
       cheminEcriture: async (t, captured) => {
         const refus = await controlerCheminEcriture(t, captured);
@@ -533,7 +573,7 @@ export async function ecrireRevisionFusionStudio(scope: StudioScope, actorId: st
           transactionId, projectId: scope.projectId, studyId: scope.studyId, variantId: scope.variantId, baseRevisionId: tete.variant.headRevisionId,
           revisionId: id, authorId: actorId, requestId, effects, jobId: null,
         });
-        return { ...response, replayed: false, effects, eventId, fusion: e.fusion };
+        return { ...response, replayed: false, effects, eventId, fusion: provenanceFusion(e.fusion) };
       },
     });
   }), (r) => {
@@ -726,6 +766,7 @@ async function essaiEnveloppe(scope: StudioScope, actorId: string, envelope: Stu
   if (envelope.baseRevisionId !== current.variant.headRevisionId) {
     throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: current.variant.headRevisionId, baseRevisionId: envelope.baseRevisionId });
   }
+  envelope = { ...envelope, commands: await garderCommandes(scope.projectId, actorId, access, envelope.commands, current.revision.document) };
   const refusExact = await revaliderBooleensStudio(current.revision.document, envelope.commands, applyStudioCommands);
   if (refusExact) throw new StudioRequestError(refusExact.status, refusExact.body);
   const document = appliquerEtControler(current.revision.document, envelope, attributs);
@@ -772,7 +813,8 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
   // EX-003 : aucune géométrie sans variante propriétaire — un contexte incomplet est refusé avant toute lecture ou
   // écriture (sans s'en remettre à la sémantique de NULL de la requête).
   if ([scope.projectId, scope.studyId, scope.variantId].some((x) => typeof x !== "string" || x === "")) return notFound();
-  const { envelope, attributs } = parseStudioEnvelopeMetier(input);
+  const { envelope: recue, attributs } = parseStudioEnvelopeMetier(input);
+  let envelope = recue;
   refuserPrefixeReserve(envelope.requestId, ecriture);
   // IF-006 : la portée déclarée doit être celle de l'adresse (jamais lue comme portée) ; refus avant toute lecture.
   const ecartPortee = studioControlerPortee(attributs.scope, scope);
@@ -784,13 +826,13 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
   const source: StudioSourceEcriture = options.source ?? "authenticated-session";
   // IF-011 : la notification part après l'engagement de la transaction, jamais avant ni après un échec.
   return engagerPuisNotifier(() => db.transaction(async (tx) => {
-    let current: StudioRead | undefined;
+    let current: StudioRead | undefined, acces: AccessibleProject | undefined;
     const transactionId = nouvelleTransaction();
     return orchestrerCommandesDansTransaction<StudioSoumission>(tx, { kind: "studio", ...scope }, {
       prepare: async (transaction) => {
         // BD-4.8 (D-BD-7) : projet en FOR SHARE, puis variante en FOR UPDATE — le lot ne touche que sa variante, deux
         // variantes du même projet avancent en parallèle ; les écritures de portée projet (FOR UPDATE) restent exclues.
-        const access = await lockedAccess(transaction, scope.projectId, actorId, "variante");
+        const access = acces = await lockedAccess(transaction, scope.projectId, actorId, "variante");
         const [study] = await transaction.select({ id: studioStudies.id }).from(studioStudies)
           .where(and(eq(studioStudies.id, scope.studyId), eq(studioStudies.projectId, scope.projectId))).limit(1);
         if (!study) return notFound();
@@ -815,7 +857,7 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
         if (refus) throw new StudioRequestError(409, refus);
       },
       execute: async (transaction) => {
-        if (!current) throw new Error("studio_scope_not_prepared");
+        if (!current || !acces) throw new Error("studio_scope_not_prepared");
         // Lu sous les verrous du projet (partagé) et de la variante : un (dés)archivage concurrent, qui prend le projet en
         // FOR UPDATE, est sérialisé avec ce lot.
         if (current.archived) return studioArchivedRefusal();
@@ -830,6 +872,8 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
         }
         // Booléens exacts (lot F2) : recalculés par le noyau du serveur, qui remplace le résultat annoncé (R9).
         await options.avantEcriture?.(transaction, current);
+        // Un texte masqué à ce compte revient avec l'objet : la valeur rangée reste. L'empreinte du rejeu garde l'envoi reçu.
+        envelope = { ...recue, commands: await garderCommandes(scope.projectId, actorId, acces, recue.commands, current.revision.document) };
         const refusExact = await revaliderBooleensStudio(current.revision.document, envelope.commands, applyStudioCommands);
         if (refusExact) throw new StudioRequestError(refusExact.status, refusExact.body);
         const document = appliquerEtControler(current.revision.document, envelope, attributs);

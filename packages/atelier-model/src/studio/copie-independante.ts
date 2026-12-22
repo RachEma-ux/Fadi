@@ -59,7 +59,8 @@ function nouvelIdentifiant(source: string, suffixe: string, pris: Set<string>): 
 export function studioCopieIndependante(source: StudioDocument, documentId: string, suffixe: string): StudioCopieIndependante {
   if (!/^[A-Za-z0-9._-]{1,32}$/.test(suffixe)) throw new Error("studio-copie : suffixe d'identité invalide");
   const anciens = studioIdentitesDocument(source);
-  const pris = new Set<string>([...anciens, ...(source.layers ?? []).map((l) => l.id)]);
+  // Les identités natives des poteaux repris restent des identités de source dans la copie.
+  const pris = new Set<string>([...anciens, ...(source.layers ?? []).map((l) => l.id), ...(source.poteauxSource ?? []).map((p) => p.id)]);
   const vers = new Map<string, string>();
   for (const id of anciens) if (!vers.has(id)) vers.set(id, nouvelIdentifiant(id, suffixe, pris));
   const reporter = (v: unknown, cibleCalque: boolean): unknown => {

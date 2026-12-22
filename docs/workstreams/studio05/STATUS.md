@@ -1,23 +1,64 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-08 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## État
 
-Première paire de lots en revue de recette. J0 reste ouvert.
+Les sous-parties 1 et 2 d’ASP-L06 / J2 et le raccord Présenter sont intégrés sur `84af4652`. La sous-partie 3 couvre le repli de légende dans Présenter et sa recette. [État ASP-L06](ASP-L06/STATUS.md) · [Visa du découpage](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879158082)
 
 ## Faits vérifiés
 
-Quarante-deux écrans Chromium contrôlés sur six formats. Origine, Fin et flèches vérifiées. Voir les bilans de L00 et L01.
+Chromium a joué la recette Studio 05 avec le nouveau contour Situation, les 36 capacités GDE et la stabilité de la mesure L05 lors d’un changement d’affichage. Les bilans de L00 et L01 conservent les preuves des quarante-deux écrans et de la navigation au clavier.
+
+ASP-L10/J3 et ASP-L10-R (21.12) : profil documentaire GeoData des familles P20 et P21 et lecture API bornée, fin de validité masquée rendue indéterminée. Tests sans base verts ; recette PostGIS portée en suite DB-3 `geodata-contraintes-site-postgis.test.ts`, verte sur base locale migrée, rouge sans le correctif R. Voir ASP-L10/STATUS.md.
+
+ASP-L07 (trajectoires solaires et masques) livré sur la base 9b04bffb : familles 09 et 10, site retenu ou saisie libre, exposition et irradiation non évaluées. Voir ASP-L07/STATUS.md.
+
+ASP-L08 (mobilité et services) livré sur ASP-L07 : familles 07 et 08, route GeoData sans migration, capacité et isochrones non évaluées. Voir ASP-L08/STATUS.md.
+
+ASP-L11 (scénarios Sandbox et Dessin) livré sur la base 9b04bffb : migration 0125, reçus figés par révision d’étude, section pliée par défaut. Voir ASP-L11/STATUS.md.
 
 ## Points ouverts
 
-La comparaison pixel à pixel et les validations sur matériel mobile sont ouvertes.
+Le témoin positif de légende attend une révision persistée du résultat L05 et un fournisseur autorisé pour cette portée. La comparaison pixel à pixel et les validations sur matériel mobile restent ouvertes. Le correctif du témoin Terrain L04a est vérifié à part sur la base L05 et remis à l’intégration. [Suite légende](ASP-L06/STATUS.md#sous-partie-3--repli-de-légende) · [Correctif](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878262620)
 
 ## Liens de suivi
 
-Issue #788 pour la première paire, #786 pour le plan et #787 pour ses références.
+Issue #692 pour le plan d’exécution et les visas du lot L06. Issue #788 pour la première paire, #786 pour le plan et #787 pour ses références. [Visa L06](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877827823)
 
 ## Préconditions de clôture
 
 Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la préproduction.
+
+## GDE-L12 b à d (22.12.2026), groupe A
+
+Diagramme GeoData publié dans Présenter › Vues (L12b), transmis au Portfolio sans recalcul (L12c) et ouvert par une adresse directe (L12d) : [L12b](GDE-L12/GDE-L12b.md), [L12c](GDE-L12/GDE-L12c.md), [L12d](GDE-L12/GDE-L12d.md). Intégrés avec T12 et GDE-L11/L13 dans la branche du groupe A (`claude/project-thread-1sgn9b-suite-911`). Vérifié localement : types et tests web Studio, GeoData et i18n. Non vérifié : CI complète et suites DB-3 (CI seulement).
+
+## ASP-L14 (21.12.2026), tranches a à e
+
+- a : rattachement immuable d'une étude à un projet (migration 0116), purge avec le projet.
+- b : publication figée `studio05.rapport-site/1` depuis la révision scellée, droits courants relus (0117).
+- c : proposition K5 et décision de l'administrateur de Fadi, quatre yeux (0118).
+- d : autorité Portfolio de Studio 05, écrite et testée, non montée (montage composite avec Studio 06 après L08c).
+- Tests DB-3 écrits dans `analyse-sites-publications.test.ts`, à confirmer en CI DB-3.
+- b2 : le rapport cite les cartes de récit L13a à référence enregistrée, relues avant le gel (diagramme par la
+  relecture GeoData, zone Situation à sa révision) ; une carte qui ne se relit pas (dont tout résultat, non enregistré)
+  refuse la publication (422 `recit_reference_unavailable`). Une étude dont une remise est approuvée ne s'archive pas
+  (422 `transmission_approved`), comme Studio 06. Aucune migration.
+- e : onglet Livrer d'après la maquette visée (projet, publier, publications avec voir / imprimer / export HTML,
+  destinataires), sans raccourci propre ; autorité Portfolio composite (`composerAutoritesPortfolio`, 05 préfixé
+  `s05-`, 06 numérique), montée à l'intégration des piles 05 et 06.
+- b3 : une carte « résultat » (ASP-L15) est citée après la relecture forte de L15c (propriété, zone à sa révision,
+  version et droits de la couche, recalcul PostGIS qui reproduit les valeurs), hors transaction, puis confirmée sous
+  verrou partagé (résultat, zone, couche) dans la transaction qui fige. `resultat_non_enregistre` ne reste que pour un
+  résultat absent ou qui ne se relit plus ; zone changée, version changée et preuve altérée gardent leur motif. La
+  limite obligatoire devient « Résultats analytiques non cités » (`resultats-non-cites`) et tombe quand le récit cite
+  un résultat. Livrer affiche un titre vide par le libellé par défaut du genre (ASP-L13c), sans l'enregistrer.
+  Aucune migration. Test DB-3 dans `geodata.test.ts`, à confirmer en CI.
+- Ouverts : montage composite dans `portfolio.ts` à l'intégration avec la pile Studio 06, index de `projet_id`
+  (0119 prise par ASP-L15a).
+Correctif commun L07+L08 du 22.12.2026 : sections pliées par défaut (maquette validée), course solaire interactive, fuseau sans défaut, G15 rétabli, nœud de départ contrôlé par le serveur, témoin PostGIS DB-3. Voir ASP-L07/STATUS.md et ASP-L08/STATUS.md.
+
+## ASP-L12 (22.12.2026)
+
+Comparaison de scénarios portée sur la pile, sections pliées par défaut. Preuves : [ASP-L12/STATUS.md](ASP-L12/STATUS.md).

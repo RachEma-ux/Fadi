@@ -12,6 +12,7 @@ import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { pool } from "../db/client.js";
 import { basculerAncienMoteur } from "../db/bascule.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { exampleNativeModel } from "../data/parcours.js";
 
 const app = createApp();
 const CONTRAT = "atelier-commands/3";
@@ -202,7 +203,7 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     expect(modele.body.revision).toBe(1);
     expect(modele.body.nativeId).toBe("p118-demo-v819");
     expect(Object.keys(modele.body.modele.niveaux)).toHaveLength(6);
-    expect(Object.keys(modele.body.modele.objets)).toHaveLength(1753);
+    expect(Object.keys(modele.body.modele.objets)).toHaveLength(1754);
     expect(modele.body.modele.site.parcelle.crs).toBe("EPSG:26191");
     const rdc = await client.get(`/projects/${pid}/atelier/model/niveaux/rdc`);
     expect(rdc.status).toBe(200);
@@ -213,6 +214,29 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     const problemes = (await client.get(`/projects/${pid}/atelier/problemes`)).body;
     expect(problemes.problemes.length).toBe(37);
   });
+
+  it("un projet déjà importé ne suit pas le corpus de l'exemple : le modèle est copié à l'import (Façade P.118)", async () => {
+    const client = await registerAndLogin("p118-copie@example.com");
+    const pid = (await client.post("/examples/p118-exemple-complet/import")).body.id as string;
+    const avant = (await client.get(`/projects/${pid}/atelier/model`)).body;
+    // Le jeu natif en mémoire est altéré (un mur de façade déplacé de 1 m) : le projet importé n'en voit rien.
+    const natif = exampleNativeModel("p118-exemple-complet")!;
+    const niveaux = (natif.domains["floorDesign"] as { levels: Record<string, { walls: { id: string; a: [number, number] }[] }> }).levels;
+    const mur = niveaux["rdc"]!.walls.find((w) => w.id === "EX118-rdc-EXT-0")!;
+    const a = mur.a;
+    mur.a = [a[0] + 1, a[1]];
+    try {
+      const apres = (await client.get(`/projects/${pid}/atelier/model`)).body;
+      expect(apres.revision).toBe(avant.revision);
+      expect(apres.modele).toEqual(avant.modele);
+      // Un nouvel import, lui, lit le jeu courant : la copie est bien faite à l'import, pas à la lecture.
+      const pid2 = (await client.post("/examples/p118-exemple-complet/import")).body.id as string;
+      const neuf = (await client.get(`/projects/${pid2}/atelier/model`)).body.modele;
+      expect(neuf).not.toEqual(avant.modele);
+    } finally {
+      mur.a = a;
+    }
+  }, 30_000);
 
   it("périme les documents produits avant une commande validée (T07) et ne réécrit que le différentiel", async () => {
     const client = await registerAndLogin("fresh@example.com");
@@ -282,7 +306,7 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     const r = await basculerAncienMoteur(pool);
     expect(r).toEqual({ convertis: 1, supprimees: true });
     const model = (await client.get(`/projects/${pid}/atelier/model`)).body;
-    expect(Object.keys(model.modele.objets)).toHaveLength(1753);
+    expect(Object.keys(model.modele.objets)).toHaveLength(1754);
     expect(model.revision).toBe(3);
     const journal = (await client.get(`/projects/${pid}/atelier/journal?apres=0`)).body.entrees;
     expect(journal[0].label).toBe("Reprise du dessin de l'ancien Atelier (bascule)");
@@ -1083,6 +1107,58 @@ describe("LOD-5 · réouverture native BCF en DB-3", () => {
     expect(vues3D(rouvert.body.modele).find(v => v.id === "v-importee")?.params.liaisonBcf).toEqual(vue.liaisonBcf);
     expect(historique.body.modele).toEqual(modele);
   });
+
+  it("Q07-b P.118 : révision privée relue, liaison BCF conservée et écriture interdite au lecteur", async () => {
+    const { appliquerLot, atelierIfcAncragesBcf, exporterBcf, importerBcf, vues3D } = await import("@parcours/atelier-model");
+    const auteur = await registerAndLogin("q07b-auteur@example.com");
+    const lecteur = await registerAndLogin("q07b-lecteur@example.com");
+    const importe = await auteur.post("/examples/p118-exemple-complet/import");
+    expect(importe.status).toBe(201);
+    expect(importe.body.exampleMode).toBe("reference");
+    const original = `/projects/${importe.body.id}/atelier/model`;
+    const originalAvant = (await auteur.get(original)).body;
+    const cree = await auteur.post(`/projects/${importe.body.id}/copies`).send({ name: "Q07-b · copie privée" });
+    expect(cree.status).toBe(201);
+    const pid = cree.body.id as string;
+    // La réponse de création de copie ne porte que id, code et nom : le mode se lit sur le projet.
+    expect((await auteur.get(`/projects/${pid}`)).body.exampleMode).toBe("editable");
+    const base = `/projects/${pid}/atelier`;
+    expect((await partager(auteur, pid, "q07b-lecteur@example.com", "lecteur")).status).toBe(201);
+    const r1 = await auteur.get(`${base}/model?revision=1`);
+    expect(r1.status).toBe(200);
+    expect(r1.body.revision).toBe(1);
+    const { modele, nativeId } = r1.body;
+    expect(modele.objets).toEqual(originalAvant.modele.objets);
+    const source = { flux: "atelier" as const, projet: pid, modele: nativeId, revision: 1 };
+    const projet = { id: pid, nom: cree.body.name as string, code: cree.body.code as string };
+    const horodatage = "2026-12-20T00:00:00.000Z";
+    const preuve = { source, ...atelierIfcAncragesBcf(modele, { projet, revision: 1, horodatage }) };
+    const mur = "EX118-rdc-W-009", ne = "EX118-rdc-EXT-0";
+    expect(preuve.produits.has(mur)).toBe(true);
+    expect(preuve.produits.has(ne)).toBe(false);
+    const camera = { position: { x: 2, y: -3, z: 4 }, cible: { x: 0, y: 0, z: 1 } };
+    const vueLocale = appliquerLot(modele, { requestId: "q07b-source", baseRevision: 1, contract: CONTRAT, label: "Q07-b",
+      commands: [{ type: "vue3d.enregistrer", params: {
+        id: "q07b-source", nom: "Revue P.118", camera, liaisonBcf: { source, objets: [mur] },
+      } }],
+    }).etat;
+    const bcf = exporterBcf(vueLocale, { projet, horodatage, auteur: "Recette", champDeVision: 45, preuves: [preuve] }).fichiers;
+    const vue = importerBcf(bcf, 10, [preuve]).vues[0]!;
+    expect(vue).toMatchObject({ camera, liaisonBcf: { objets: [mur], source } });
+    expect(importerBcf(bcf, 10, [{ ...preuve, source: { ...source, revision: 2 } }]).vues[0]?.liaisonBcf?.objets).toEqual([]);
+    const commande = enveloppe("q07b-reprise", 1, [{ type: "vue3d.enregistrer", params: {
+      id: "q07b-reprise", nom: vue.nom, camera: vue.camera, liaisonBcf: vue.liaisonBcf,
+    } }]);
+    expect((await lecteur.post(`${base}/commands`).send(commande)).status).toBe(403);
+    expect((await auteur.get(`${base}/model`)).body.revision).toBe(1);
+    expect((await auteur.post(`${base}/commands`).send(commande)).status).toBe(200);
+    const relu = await auteur.get(`${base}/model`);
+    expect(relu.body.revision).toBe(2);
+    expect(relu.body.modele.objets).toEqual(modele.objets);
+    expect(vues3D(relu.body.modele).find(v => v.id === "q07b-reprise")?.params.liaisonBcf).toEqual(vue.liaisonBcf);
+    expect((await auteur.get(`${base}/model?revision=1`)).body.modele).toEqual(modele);
+    expect((await auteur.get(original)).body).toEqual(originalAvant);
+  }, 120_000);
 
   it("Studio : le sujet BCF ancre object_ids et revision_id sur le produit exact, jamais après changement de tête", async () => {
     const { STUDIO_CONTRACT, studioExporterBcf, studioGuidBcf, studioLireBcf, studioSujetsBcf } = await import("@parcours/atelier-model");

@@ -1,11 +1,14 @@
 export * from "./coordonnees.js";
 export * from "./mesures.js";
 export * from "./valeurs.js";
+export * from "./statistiques-territoriales.js";
 export * from "./classification.js";
 export * from "./legende-lue.js";
 export * from "./site.js";
 export * from "./reference-site.js";
+export * from "./contrats.js";
 export * from "./composition.js";
+export * from "./catalogue-thematique.js";
 export * from "./geojson.js";
 export * from "./droits.js";
 export * from "./categories.js";
@@ -43,6 +46,29 @@ export * from "./registre/index.js";
 export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";
 export * from "./analytique-environnement.js";
 export * from "./champs-recit.js";
+export * from "./contexte-champ.js";
 
 export * from "./source/selection-croisee.js";
 export * from "./reference-etude.js";
+export * from "./contrat-diagramme-ce01.js";
+export * from "./cadre-diagramme.js";
+export * from "./fond-diagramme-svg.js";
+export * from "./export-zone-svg.js";
+
+export type * from "./analytique-vent.js";
+export * from "./contrats-diagramme.js";
+export * from "./gabarits-plan.js";
+export * from "./crs-diagramme.js";
+export * from "./export-diagramme.js";
+export * from "./annotations-plan.js";
+
+export * from "./presentation-diagramme.js";
+export * from "./axonometrie-diagramme.js";
+export * from "./gltf-ecriture.js";
+export * from "./timeline-diagramme.js";
+export * from "./filtre-classe.js";
+export * from "./osm-emprise.js";
+export * from "./fiche-connecteur.js";
+export * from "./jeu-contexte.js";
+
+export * from "./visibilite.js";

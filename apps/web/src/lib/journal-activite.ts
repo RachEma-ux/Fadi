@@ -100,9 +100,16 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "admin.addon.package.updated": "Réglage d'une extension ajoutée modifié",
   "admin.bibliotheque.imported": "Fichier de la bibliothèque d’éléments importé",
   "admin.bibliotheque_matieres.imported": "Fichier de la bibliothèque de matières importé",
+  "admin.bibliotheque.bois_imported": "Fichier du catalogue bois importé",
   "admin.nuancier.imported": "Fichier de nuancier importé",
   "admin.classification.imported": "Table de classification importée",
   "admin.exigences.imported": "Ensemble d’exigences BIM importé",
+  "admin.fournisseur_carte.created": "Fournisseur de cartes ajouté",
+  "admin.fournisseur_carte.updated": "Fournisseur de cartes modifié",
+  "admin.fournisseur_carte.deleted": "Fournisseur de cartes supprimé",
+  "admin.fournisseur_carte.secret_set": "Clé d’un fournisseur de cartes posée",
+  "admin.fournisseur_carte.secret_removed": "Clé d’un fournisseur de cartes retirée",
+  "admin.fournisseur_carte.tested": "Fournisseur de cartes essayé",
   "platform.addon.package.deposited": "Extension du dépôt déposée par la livraison",
   "invitation.created": "Invitation envoyée",
   "invitation.resent": "Invitation renouvelée",
@@ -157,6 +164,15 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "person.contact_erased": "Contact sans compte effacé",
   "project.closed": "Projet clos",
   "project.reopened": "Projet rouvert",
+  // Studio 05, publication et remise (ASP-L14).
+  "studio05.study.attached": "Étude de site rattachée au projet",
+  "studio05.publication.created": "Révision d’une étude de site publiée pour le projet",
+  "studio05.transmission.proposed": "Remise d’une étude de site au Parcours proposée",
+  "studio05.transmission.decided": "Remise d’une étude de site au Parcours décidée par l’administrateur",
+  // Studio 06, publication et remise (ECO-L08b), libellées depuis que le relevé des actions lit les chiffres.
+  "studio06.publication.created": "Révision d’une étude économique publiée pour le projet",
+  "studio06.transmission.proposed": "Remise d’une étude économique au Parcours proposée",
+  "studio06.transmission.decided": "Remise d’une étude économique au Parcours décidée par l’administrateur",
   // Revue externe (phase 4).
   "review.package.created": "Paquet de revue préparé",
   "review.package.updated": "Paquet de revue modifié",
@@ -239,6 +255,7 @@ export const DETAIL_LABEL: Readonly<Record<string, string>> = {
   accessExpiresAt: "échéance d’accès", invitationExpiresAt: "échéance de l’invitation", statusBefore: "statut avant", statusAfter: "statut après",
   wasActive: "déjà active", link: "liaison",
   selfControl: "auto-contrôle", revisionsAuteur: "révisions produites par l’approbateur", soumisParLui: "soumis par l’approbateur",
+  type: "type", mode: "mode d’accès", actif: "actif", revision: "révision", nature: "nature du secret", resultat: "résultat de l’essai",
 };
 
 export const SUBJECT_LABEL: Readonly<Record<string, string>> = {

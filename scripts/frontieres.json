@@ -41,8 +41,8 @@
       }
     ],
     "interfacesPubliques": {
-      "$commentaire": "Points d'entrée publics ouverts à travers la frontière : aucun n'est décidé. Une entrée s'ajoute ici avec sa décision.",
-      "liste": []
+      "$commentaire": "Points d'entrée publics ouverts à travers la frontière. Une entrée s'ajoute ici avec sa décision. modules/geodata/public/diagramme : décision D6 (ASP-L13, 21 décembre 2026), rendu d'un diagramme GeoData publié, en lecture seule, à partir de sa référence d'étude (relecture à chaque affichage) ; utilisé par les cartes de récit du Studio 05 (ASP-L13b) et par GDE-L12b. Aucun autre import de modules/geodata n'est permis.",
+      "liste": ["modules/geodata/public/diagramme"]
     }
   },
   "studioModele": {
@@ -117,10 +117,10 @@
     }
   },
   "modelePur": {
-    "$commentaire": "Le modèle pur (packages/*) n'importe ni React, ni le DOM, ni three, ni apps/*, même si un manifeste venait à le déclarer. Les globals du navigateur sont refusés par BROWSER_API ; apps/* par FORBIDDEN_BOUNDARY (tous deux déjà en place).",
+    "$commentaire": "Le modèle pur (packages/*) n'importe ni React, ni le DOM, ni three, ni MapLibre, ni apps/*, même si un manifeste venait à le déclarer. Les globals du navigateur sont refusés par BROWSER_API ; apps/* par FORBIDDEN_BOUNDARY (tous deux déjà en place).",
     "de": "packages",
-    "paquetsInterdits": ["react", "react-dom", "react-dom/*", "react/*", "three", "three/*", "@react-three/*", "@fadi/web", "@fadi/api"],
-    "motif": "le modèle pur reste indépendant de React, du DOM, de three et des applications",
+    "paquetsInterdits": ["maplibre-gl", "react", "react-dom", "react-dom/*", "react/*", "three", "three/*", "@react-three/*", "@fadi/web", "@fadi/api"],
+    "motif": "le modèle pur reste indépendant de React, du DOM, de three, de MapLibre et des applications",
     "libDom": {
       "$commentaire": "La bibliothèque de types DOM ne doit pas être déclarée dans le tsconfig d'un paquet pur. Les paquets listés la déclarent aujourd'hui : exception explicite, à retirer après vérification (hors lot X.4 : changement de configuration produit).",
       "exceptions": [

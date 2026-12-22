@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { DefinitionEtudeSchema, HandoffEtudeSchema, ouvrirTransfertPrive, RepresentationEtudeSchema, ResultatEtudeSchema, SiteContextSchema } from "./studio-etude.js";
+import { DefinitionEtudeSchema, HandoffEtudeSchema, ouvrirTransfertPrive, ReferenceDiagrammeEtudeSchema, RepresentationEtudeSchema, ResultatEtudeSchema, SiteContextSchema } from "./studio-etude.js";
 
 const ref = { id: "r", revision: "v1" };
 const transfert = { format: "fadi.private-transfer/1", requeteId: "t1", ressource: ref, espaceSource: "a", destinataireId: "b", usage: "partage" };
@@ -49,4 +49,29 @@ it("valide l'intégrité du manifeste attendu pour une remise", () => {
   };
   expect(HandoffEtudeSchema.parse(remise)).toEqual(remise);
   expect(HandoffEtudeSchema.safeParse({ ...remise, artefacts: [{ fichier: ref, sha256: "absent" }] }).success).toBe(false);
+});
+it("désigne une révision publiée d'un diagramme sans la copier (GDE-L12b-0)", () => {
+  const vue = {
+    format: "studio.representation/1", representation: ref, resultats: [ref], vue: "plan",
+    camera: {}, style: null, legendes: [], annotations: [], narration: null,
+  };
+  const diagramme = { format: "geospatial-diagram/1", id: "gdd_1", revision: 2, zone: { id: "z1", revision: 3 }, empreinte: "c".repeat(64) };
+  expect(RepresentationEtudeSchema.parse({ ...vue, diagramme })).toEqual({ ...vue, diagramme });
+  expect(RepresentationEtudeSchema.parse(vue)).toEqual(vue);
+  for (const diff of [
+    { format: "geospatial-diagram-reference/1" }, { revision: 0 }, { revision: "2" }, { id: "../x" },
+    { zone: { id: "z1" } }, { empreinte: "C".repeat(64) }, { definition: {} }, { projet: "p" },
+  ]) expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, ...diff }).success, JSON.stringify(diff)).toBe(false);
+  expect(RepresentationEtudeSchema.safeParse({ ...vue, diagramme: { ...diagramme, etat: "publie" } }).success).toBe(false);
+});
+it("borne la révision d'une référence de diagramme à la colonne integer (GDE-L12b-0)", () => {
+  const diagramme = { format: "geospatial-diagram/1", id: "gdd_1", revision: 2, zone: { id: "z1", revision: 3 }, empreinte: "c".repeat(64) };
+  for (const n of [1, 2147483647]) {
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, revision: n }).success, String(n)).toBe(true);
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, zone: { id: "z1", revision: n } }).success, String(n)).toBe(true);
+  }
+  for (const n of [2147483648, Number.MAX_SAFE_INTEGER]) {
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, revision: n }).success, String(n)).toBe(false);
+    expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, zone: { id: "z1", revision: n } }).success, String(n)).toBe(false);
+  }
 });

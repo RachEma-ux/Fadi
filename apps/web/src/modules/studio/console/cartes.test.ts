@@ -1,5 +1,5 @@
 /**
- * Cartes de la Console : six cartes, dans l'ordre demandé, aux libellés exacts ; « 00 » mène au module Sandbox (`/sandbox`) ;
+ * Cartes de la Console : sept cartes, dans l'ordre demandé, aux libellés exacts ; « 00 » mène au module Sandbox (`/sandbox`) ;
  * « 01 » à « 04 » ouvrent l'outil de leur domaine sans projet (aucun identifiant de projet, d'étude ni de variante).
  */
 import { describe, expect, it } from "vitest";
@@ -14,9 +14,9 @@ const lire = (chemin: string) => {
 };
 
 describe("cartes de la Console", () => {
-  it("six cartes : 00 Sandbox, puis les quatre domaines sous leur libellé exact", () => {
+  it("préserve les six cartes et ajoute l'analyse économique en 06", () => {
     expect(CARTES_CONSOLE.map((c) => `${c.numero} ${c.libelleFR}`)).toEqual([
-      "00 Sandbox", "01 Dessin et modélisation", "02 BIM et coordination", "03 Visualisation, rendu et immersion", "04 Documentation, métrés et collaboration", "05 Analyse de sites de projets",
+      "00 Sandbox", "01 Dessin et modélisation", "02 BIM et coordination", "03 Visualisation, rendu et immersion", "04 Documentation, métrés et collaboration", "05 Analyse de sites de projets", "06 Analyse Économique",
     ]);
   });
 
@@ -26,7 +26,7 @@ describe("cartes de la Console", () => {
   });
 
   it("chaque carte de domaine ouvre l'outil de son domaine, sans charger de projet", () => {
-    const domaines = CARTES_CONSOLE.filter(c => c.id !== "sandbox" && c.id !== "analyse-sites");
+    const domaines = CARTES_CONSOLE.filter(c => DOMAINES_STUDIO.some(domaine => domaine.id === c.id));
     expect(domaines.map((c) => c.id)).toEqual(DOMAINES_STUDIO.map((d) => d.id));
     for (const c of domaines) {
       const r = lire(c.chemin);
@@ -40,6 +40,17 @@ describe("cartes de la Console", () => {
     expect(a.canWrite).toBe(true);
     expect(a.revision.document.objects).toEqual([]);
     expect(a.revision.document).not.toBe(b.revision.document);
+  });
+});
+
+describe("Studio 06 autonome", () => {
+  it("ouvre la route économique sans identifiant et refuse les paramètres", () => {
+    const carte = CARTES_CONSOLE.find(c => c.id === "analyse-economique");
+    expect(carte?.chemin).toBe("/studio/analyse-economique");
+    expect(lire(carte!.chemin)).toEqual({ vue: "analyse-economique", etude: null });
+    for (const suffixe of ["?projectId=p1", "?onglet=analyser", "/p1"]) {
+      expect(lire(carte!.chemin + suffixe).vue).toBe("inconnue");
+    }
   });
 });
 

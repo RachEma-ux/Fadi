@@ -4,19 +4,28 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { choixDeVariante, definitionDeCritere, type IntentionComparaison } from "@parcours/domain-model";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, validerGeoJSON, type DroitsVersion, type Qualification } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { soclePourRejeu } from "../db/schema-migrations.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { transaction } from "../lib/geodata/acces.js";
 import { ecrireVersion } from "../lib/geodata/versions.js";
 import { chargerTerritoires } from "../lib/geodata/territoires.js";
 import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
+import { sqlBordVariante } from "../lib/geodata/contrainte-variante.js";
+import { calculerRatioVariante } from "./geodata/ratio-variante.js";
+import { SQL_COPIE_CARTE, SQL_CREER_COLLECTION } from "./geodata/cartes.js";
+import { SQL_CREER_ZONE } from "./geodata/etudes.js";
+import { lireApercuVariantes, sqlApercuCouche } from "../lib/studio05-apercu-variantes.js";
+import { autoriteVariantesStudio05 } from "../lib/studio05-autorite-variantes.js";
+import { relireComparaisonStudio05, scellerComparaisonStudio05 } from "../lib/studio05-comparaison.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
 const app = createApp();
@@ -37,9 +46,20 @@ const carre = (x: number, y: number, d = 0.2) => [[[x, y], [x + d, y], [x + d, y
 const TOUT: DroitsVersion = { consultation: "autorise", stockage: "autorise", calcul: "autorise", tuiles: "autorise", commercial: "autorise", partage: "autorise", telechargement: "autorise", export: "autorise" };
 
 /** Version commune publiée de six unités (codes à zéros initiaux, une valeur zéro, une valeur absente). */
-async function publierReference(opts: { cle?: string; libelle?: string; droits?: DroitsVersion; valeurs?: (number | null)[]; publier?: boolean; qualification?: Qualification; point?: "indisponible" | "non-publiee" } = {}) {
-  const valeurs = opts.valeurs ?? [0, 12, null, 45, 0, 7];
-  const fc = { type: "FeatureCollection", features: valeurs.map((v, i) => ({ type: "Feature", properties: { code: `00${i + 1}`, nom: `Unité ${String.fromCharCode(65 + i)}`, effectif: v }, geometry: { type: "Polygon", coordinates: carre(-9 + (i % 3) * 0.2, 30 + Math.floor(i / 3) * 0.2) } })) };
+async function publierReference(opts: {
+  cle?: string;
+  libelle?: string;
+  droits?: DroitsVersion;
+  valeurs?: (number | null)[];
+  publier?: boolean;
+  qualification?: Qualification;
+  espaceId?: string;
+  polygones?: number[][][][];
+  point?: "indisponible" | "non-publiee";
+} = {}) {
+  const valeurs = opts.valeurs ?? opts.polygones?.map(() => 1) ?? [0, 12, null, 45, 0, 7];
+  const contenuVersion = [opts.cle ?? "test-unites", opts.libelle ?? "v1", valeurs, ...(opts.polygones ? [opts.polygones] : [])];
+  const fc = { type: "FeatureCollection", features: valeurs.map((v, i) => ({ type: "Feature", properties: { code: `00${i + 1}`, nom: `Unité ${String.fromCharCode(65 + i)}`, effectif: v }, geometry: { type: "Polygon", coordinates: opts.polygones?.[i] ?? carre(-9 + (i % 3) * 0.2, 30 + Math.floor(i / 3) * 0.2) } })) };
   const v = validerGeoJSON(fc);
   if (!v.ok) throw new Error("jeu de test invalide");
   const client = await pool.connect();
@@ -47,10 +67,10 @@ async function publierReference(opts: { cle?: string; libelle?: string; droits?:
     await client.query("BEGIN");
     const e = await ecrireVersion(client, {
       source: { cle: opts.cle ?? "test-unites", titre: "Unités de test", producteur: "Test", theme: "test", couverture: "Fictive", description: "Jeu synthétique" },
-      espaceId: null,
+      espaceId: opts.espaceId ?? null,
       // Empreinte du contenu (comme la chaîne d'import) : une même source n'a jamais deux versions de même empreinte
       // (index unique geodata_versions_source_empreinte_uq, BD-8.1).
-      version: { libelle: opts.libelle ?? "v1", empreinte: createHash("sha256").update(JSON.stringify([opts.cle ?? "test-unites", opts.libelle ?? "v1", valeurs])).digest("hex"), fichierNom: "t.geojson", fichierTaille: 1, urlSource: null, recupereLe: null, periode: null, licence: "Test", attribution: "Attribution de test", droits: opts.droits ?? TOUT, crsSource: "CRS84", precision: null, transformations: [], controles: { ok: true }, synthetique: true, ...(opts.qualification ? { qualification: opts.qualification } : {}) },
+      version: { libelle: opts.libelle ?? "v1", empreinte: createHash("sha256").update(JSON.stringify(contenuVersion)).digest("hex"), fichierNom: "t.geojson", fichierTaille: 1, urlSource: null, recupereLe: null, periode: null, licence: "Test", attribution: "Attribution de test", droits: opts.droits ?? TOUT, crsSource: "CRS84", precision: null, transformations: [], controles: { ok: true }, synthetique: true, ...(opts.qualification ? { qualification: opts.qualification } : {}) },
       couche: { titre: "Unités", description: "", niveau: "TEST", champCode: "code", champNom: "nom", proprietesExposees: ["code", "nom", "effectif"], styleDefaut: { mode: "simple", couleur: "#123456" } },
       objets: v.objets, indicateurs: [{ propriete: "effectif", titre: "Effectif", unite: "u", periode: null, denominateur: null, description: "", motifSiAbsente: opts.point ? "non-appariee" : "secret-statistique",
         ...(opts.point ? {
@@ -105,6 +125,696 @@ describe("GEO 01 / GEO 02 — compte sans projet", () => {
     expect(cible.body.couches).toMatchObject([{ id: origine.coucheId, version: { id: origine.versionId } }]);
     expect((await client.get(`${API}/catalogue`).query({ version: preparation.versionId })).body.couches).toEqual([]);
     expect((await client.get(`${API}/catalogue`).query({ debut: -1 })).status).toBe(400);
+  });
+});
+
+
+async function projectionRatio(wkt: string): Promise<{ type: "Polygon"; coordinates: number[][][] }> {
+  const { rows: [ligne] } = await pool.query<{ geometrie: { type: "Polygon"; coordinates: number[][][] } }>(
+    "SELECT ST_AsGeoJSON(ST_Transform(ST_GeomFromText($1, 6933), 4326), 15)::jsonb AS geometrie", [wkt],
+  );
+  return ligne!.geometrie;
+}
+
+describe("ASP-L05 — mesure native des ratios spatiaux", () => {
+  it("mesure l'union sur la version épinglée face à une version plus récente", async () => {
+    const auteur = await compte("gd-ratio-auteur@example.com");
+    const zone = await auteur.client.post(API + "/zones").send({
+      nature: "zone", nom: "Périmètre synthétique avec trou",
+      geometrie: await projectionRatio("POLYGON((0 0,10 0,10 10,0 10,0 0),(4 4,4 6,6 6,6 4,4 4))"),
+    }).expect(201);
+    const premiere = await projectionRatio("POLYGON((-1 -1,5 -1,5 11,-1 11,-1 -1))");
+    const seconde = await projectionRatio("POLYGON((3 -1,7 -1,7 11,3 11,3 -1))");
+    const horsZone = await projectionRatio("POLYGON((20 0,21 0,21 1,20 1,20 0))");
+    const ensemble = await projectionRatio("POLYGON((-1 -1,11 -1,11 11,-1 11,-1 -1))");
+    const v1 = await publierReference({
+      cle: "ratio-oracle", libelle: "v1",
+      polygones: [premiere.coordinates, seconde.coordinates, seconde.coordinates, horsZone.coordinates],
+    });
+    const v2 = await publierReference({ cle: "ratio-oracle", libelle: "v2", polygones: [ensemble.coordinates] });
+    const catalogue = await auteur.client.get(API + "/catalogue").expect(200);
+    expect(catalogue.body.couches.map((couche: { id: string }) => couche.id)).toEqual([v2.coucheId]);
+    const fiche = await auteur.client.get(API + "/couches/" + v1.coucheId).expect(200);
+    const demande = {
+      zoneId: zone.body.id, revisionZone: zone.body.revision,
+      coucheId: v1.coucheId, versionId: v1.versionId, empreinte: fiche.body.version.empreinte,
+    };
+    const { body } = await auteur.client.post(API + "/ratios-spatiaux").send(demande).expect(200);
+    expect(body).toMatchObject({
+      definition: { id: "emprise-couche-sur-perimetre", version: 1, repere: "EPSG:6933" },
+      resultat: { etat: "mesure" },
+      provenance: { ...demande, sourceId: v1.sourceId, periode: null, attribution: "Attribution de test" },
+    });
+    for (const [champ, valeur] of [["denominateurM2", 96], ["numerateurM2", 66], ["nonClasseM2", 30], ["pourcentage", 68.75]] as const) {
+      expect(Math.abs(body.resultat[champ] - valeur)).toBeLessThanOrEqual(1e-6);
+    }
+    const deuxiemeFiche = await auteur.client.get(API + "/couches/" + v2.coucheId).expect(200);
+    const autreVersion = { ...demande, coucheId: v2.coucheId, versionId: v2.versionId,
+      empreinte: deuxiemeFiche.body.version.empreinte };
+    const v2Mesuree = await auteur.client.post(API + "/ratios-spatiaux").send(autreVersion).expect(200);
+    expect(Math.abs(v2Mesuree.body.resultat.pourcentage - 100)).toBeLessThanOrEqual(1e-6);
+    await auteur.client.post(API + "/ratios-spatiaux").send({ ...demande, versionId: v2.versionId }).expect(404);
+    await auteur.client.post(API + "/ratios-spatiaux").send({ ...demande, empreinte: deuxiemeFiche.body.version.empreinte }).expect(409);
+    await auteur.client.post(API + "/ratios-spatiaux").send({ ...demande, revisionZone: zone.body.revision + 1 }).expect(409);
+    await auteur.client.post(API + "/ratios-spatiaux").send({ ...demande, option: "inconnue" }).expect(400);
+
+    const autre = await compte("gd-ratio-autre@example.com");
+    await request(app).post(API + "/ratios-spatiaux").send(demande).expect(401);
+    await autre.client.post(API + "/ratios-spatiaux").send(demande).expect(404);
+    const { rows: [espace] } = await pool.query<{ existe: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM geodata_espaces WHERE proprietaire_id = $1) AS existe", [autre.id],
+    );
+    expect(espace?.existe).toBe(false);
+    await autre.client.get(API + "/espace").expect(200);
+    await autre.client.post(API + "/ratios-spatiaux").send(demande).expect(404);
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [auteur.id]);
+    await auteur.client.post(API + "/admin/versions/" + v1.versionId + "/retirer")
+      .send({ motif: "Retrait de la version synthétique" }).expect(200);
+    await auteur.client.post(API + "/ratios-spatiaux").send(demande).expect(404);
+    await auteur.client.post(API + "/zones/" + zone.body.id + "/archiver").expect(200);
+    await auteur.client.post(API + "/ratios-spatiaux").send(autreVersion).expect(404);
+  });
+
+  // Révision suivante d'une étude qui retient ces zones (revue L15, P3-4) : écrite comme le ferait l'enregistrement
+  // d'un contexte natif, sans créer de site (le contexte d'étude a sa propre suite, analyse-sites-etudes.test.ts).
+  async function retenirZones(etudeId: string, revision: number, zones: { id: string; revision: number }[]) {
+    const { rows: [version] } = await pool.query<{ configuration: Record<string, unknown> }>(
+      "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2", [etudeId, revision - 1]);
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "site-l15", revision: "1" }, transformations: [],
+      perimetres: zones.map((zone, i) => ({
+        role: ["zone-etude", "contexte", "comparaison"][i], geometrie: { id: zone.id, revision: String(zone.revision) },
+        repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null, surfaceMesuree: null,
+      })),
+    };
+    await pool.query(
+      `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+       VALUES ($1, $2, gen_random_uuid(), $3::jsonb, 0)`,
+      [etudeId, revision, JSON.stringify({ ...version!.configuration, schema: "studio05-brouillon/2", contexteSite })]);
+    await pool.query("UPDATE studio05_etudes SET revision = $2 WHERE id = $1", [etudeId, revision]);
+  }
+
+  async function poser(client: ReturnType<typeof request.agent>, nom: string, wkt: string) {
+    const { body } = await client.post(API + "/zones").send({ nature: "zone", nom, geometrie: await projectionRatio(wkt) }).expect(201);
+    return { id: body.id as string, revision: body.revision as number };
+  }
+
+  async function etudeVide(client: ReturnType<typeof request.agent>): Promise<string> {
+    const { body } = await client.post("/studio05/api/studies").send({ creationId: randomUUID(), configuration: configurationVariantes }).expect(201);
+    return body.id;
+  }
+
+  /** Publie une version avec son emprise couverte, comme la route de publication (0129). */
+  async function publierAvecEmprise(versionId: string, wkt: string) {
+    await pool.query(`UPDATE geodata_versions SET emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($2), 4326)),
+      emprise_couverte_base = 'Emprise de test', etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1`,
+    [versionId, JSON.stringify(await projectionRatio(wkt))]);
+  }
+
+  const configurationVariantes = {
+    schema: "studio05-brouillon/1",
+    cadre: { nom: "Variantes", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+    revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+    couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+  };
+
+  it("Comparer, étape 2 : mesure une variante de la zone d'étude, sa couverture vient de l'emprise déclarée", async () => {
+    const auteur = await compte("gd-variante@example.com");
+    const perimetre = await poser(auteur.client, "Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    const trouee = await poser(auteur.client, "Variante trouée", "POLYGON((0 0,10 0,10 10,0 10,0 0),(4 4,4 6,6 6,6 4,4 4))");
+    const contact = await poser(auteur.client, "Variante au contact", "POLYGON((10 0,20 0,20 10,10 10,10 0))");
+    const dehors = await poser(auteur.client, "Variante hors zone", "POLYGON((15 0,25 0,25 10,15 10,15 0))");
+
+    // La source couvre 0 à 5 ; son emprise déclarée couvre les trois quarts de la zone d'étude.
+    const objet = await projectionRatio("POLYGON((-1 -1,5 -1,5 11,-1 11,-1 -1))");
+    const bord = await projectionRatio("POLYGON((8 -1,10 -1,10 11,8 11,8 -1))");
+    const publiee = await publierReference({ cle: "variante", polygones: [objet.coordinates, bord.coordinates], publier: false });
+    await publierAvecEmprise(publiee.versionId, "POLYGON((-1 -1,15 -1,15 11,-1 11,-1 -1))");
+    const sans = await publierReference({ cle: "variante-sans-emprise", polygones: [objet.coordinates] });
+    const couche = async (c: { coucheId: string; versionId: string }) => ({
+      id: c.coucheId, version: c.versionId,
+      empreinte: (await auteur.client.get(API + "/couches/" + c.coucheId).expect(200)).body.version.empreinte as string,
+    });
+
+    const etude = await etudeVide(auteur.client);
+    await retenirZones(etude, 2, [perimetre]);
+    const route = "/studio05/api/studies/" + etude + "/versions/2/mesures-variantes";
+    const envoyer = async (variante: { id: string; revision: number }, source = publiee, client = auteur.client) =>
+      client.post(route).send({ requeteId: randomUUID(), entrees: { perimetre, variante, couche: await couche(source) } });
+    const valeur = (r: request.Response, grandeur: string) =>
+      r.body.resultat.valeurs.find((v: { grandeur: string }) => v.grandeur === grandeur).valeur as number;
+
+    const a = await envoyer(trouee);
+    expect(a.status).toBe(201);
+    // 50 + 20 couverts, moins la moitié du trou (4 à 5), sur 96 m².
+    expect(valeur(a, "numerateur")).toBeCloseTo(68, 5);
+    expect(valeur(a, "denominateur")).toBeCloseTo(96, 5);
+    expect(a.body.resultat.couverture).toBeCloseTo(0.75, 8);
+    // Contact de bord : la limite commune n'a pas d'aire.
+    const b = await envoyer(contact);
+    expect(b.status).toBe(201);
+    expect(valeur(b, "pourcentage")).toBeCloseTo(0, 6);
+    expect(b.body.resultat.couverture).toBe(a.body.resultat.couverture);
+    // Les mêmes entrées rendent le même résultat ; sans emprise déclarée, la couverture reste non évaluée.
+    const repris = await envoyer(trouee);
+    expect(repris.status).toBe(200);
+    expect(repris.body.resultat).toEqual(a.body.resultat);
+    expect((await envoyer(trouee, sans)).body.resultat.couverture).toBeNull();
+
+    expect((await envoyer(dehors)).body).toMatchObject({ error: "variant_outside_study", message: "La variante sort de la zone d’étude." });
+    // Côté oblique de 5 km, sommets à 7 décimales comme dans GeoData : un point au milieu du côté n'est pas un dépassement,
+    // 5 cm au-delà le restent.
+    const milieu = (dx: number) => [Number((-7.6 + 0.025 + dx).toFixed(7)), Number((33.5 + 0.0186667).toFixed(7))];
+    const reelle = async (nom: string, sommets: number[][]) => {
+      const { body } = await auteur.client.post(API + "/zones")
+        .send({ nature: "zone", nom, geometrie: { type: "Polygon", coordinates: [[...sommets, sommets[0]]] } }).expect(201);
+      return { id: body.id as string, revision: body.revision as number };
+    };
+    const zoneReelle = await reelle("Zone réelle", [[-7.6, 33.5], [-7.55, 33.5373333], [-7.6, 33.55]]);
+    const secondeEtude = await etudeVide(auteur.client);
+    await retenirZones(secondeEtude, 2, [zoneReelle]);
+    for (const [nom, sommets, statut] of [
+      ["Sur le côté oblique", [[-7.6, 33.5], milieu(0), [-7.6, 33.54]], 201],
+      ["Cinq centimètres dehors", [[-7.6, 33.5], milieu(9e-7), [-7.6, 33.54]], 409],
+    ] as const) {
+      const r = await auteur.client.post("/studio05/api/studies/" + secondeEtude + "/versions/2/mesures-variantes")
+        .send({ requeteId: randomUUID(), entrees: { perimetre: zoneReelle, variante: await reelle(nom, sommets as unknown as number[][]), couche: await couche(publiee) } });
+      expect(r.status).toBe(statut);
+    }
+
+    const autre = await compte("gd-variante-autre@example.com");
+    expect((await envoyer(trouee, publiee, autre.client)).status).toBe(404);
+    await auteur.client.put(API + "/zones/" + trouee.id).send({ revisionAttendue: trouee.revision, nom: "Renommée" }).expect(200);
+    expect((await envoyer(trouee)).body).toMatchObject({ error: "revision_conflict", message: "La variante a changé depuis sa sélection." });
+    const { rows } = await pool.query("SELECT methode, zone_id, variante_id FROM studio05_resultats WHERE etude_id = $1 ORDER BY enregistre_le", [etude]);
+    expect(rows.map(r => [r.methode, r.zone_id, r.variante_id])).toEqual([trouee, contact, trouee]
+      .map(v => ["emprise-couche-sur-variante/1", perimetre.id, v.id]));
+  });
+
+  it("Comparer, étape 3 : départage deux variantes par leurs mesures enregistrées, une fois la méthode admise", async () => {
+    const auteur = await compte("gd-comparer@example.com");
+    const perimetre = await poser(auteur.client, "Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    const variantes = [
+      await poser(auteur.client, "Variante ouest", "POLYGON((0 0,10 0,10 10,0 10,0 0))"),
+      await poser(auteur.client, "Variante est", "POLYGON((10 0,20 0,20 10,10 10,10 0))"),
+    ];
+    // Un quart de l'ouest, trois quarts de l'est.
+    const polygones = [(await projectionRatio("POLYGON((0 0,2.5 0,2.5 10,0 10,0 0))")).coordinates,
+      (await projectionRatio("POLYGON((12.5 0,20 0,20 10,12.5 10,12.5 0))")).coordinates];
+    const v = await publierReference({ cle: "comparer", polygones, publier: false });
+    await publierAvecEmprise(v.versionId, "POLYGON((-1 -1,21 -1,21 11,-1 11,-1 -1))");
+    const { body: fiche } = await auteur.client.get(API + "/couches/" + v.coucheId).expect(200);
+    const couche = { id: v.coucheId, version: v.versionId, empreinte: fiche.version.empreinte as string };
+    const id = await etudeVide(auteur.client);
+    await retenirZones(id, 2, [perimetre]);
+
+    const intention: IntentionComparaison = {
+      format: "studio.comparison-intent/2", variantes: variantes.map(choixDeVariante), contraintes: [],
+      criteres: [{ id: "c", intitule: "Couvert", definition: definitionDeCritere(couche), repere: { bas: 0, haut: 100, unite: "%", sens: "maximiser" } }],
+      profils: [{ id: "p", poids: [{ critereId: "c", points: 1 }] }],
+    };
+    const { rows: [version] } = await pool.query("SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = 2", [id]);
+    const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1"]));
+    const sceller = (autorite = admise) => transaction(ex => scellerComparaisonStudio05(ex, auteur.id,
+      { etudeId: id, revision: 3, configuration: version.configuration, sources: [] }, intention, autorite));
+    const motifs = async (autorite?: typeof admise) => (await sceller(autorite)).evaluation.variantes
+      .map(x => x.criteres[0] ? ("motif" in x.criteres[0] ? x.criteres[0].motif : x.criteres[0].etat) : "motif" in x && x.motif);
+
+    expect(await motifs(autoriteVariantesStudio05(new Set()))).toEqual(["methode_indisponible", "methode_indisponible"]);
+    expect(await motifs()).toEqual(["resultat_introuvable", "resultat_introuvable"]);
+    for (const variante of variantes) {
+      await auteur.client.post("/studio05/api/studies/" + id + "/versions/2/mesures-variantes")
+        .send({ requeteId: randomUUID(), entrees: { perimetre, variante, couche } }).expect(201);
+    }
+    const sceau = await sceller();
+    expect(sceau.evaluation.variantes.map(x => x.titre)).toEqual(["Variante ouest", "Variante est"]);
+    expect(sceau.evaluation.variantes.map(x => Math.round((x.criteres[0] as { valeur: number }).valeur))).toEqual([25, 75]);
+    expect(sceau.evaluation.profils[0]!.classement.map(c => c.scenarios[0]!.id)).toEqual([variantes[1]!.id, variantes[0]!.id]);
+
+    // La zone révisée ne se compare plus ; la comparaison déjà scellée reste lisible, jamais par un autre compte.
+    await auteur.client.put(API + "/zones/" + variantes[0]!.id).send({ revisionAttendue: variantes[0]!.revision, nom: "Renommée" }).expect(200);
+    await auteur.client.post(API + "/zones/" + variantes[1]!.id + "/archiver").send({});
+    expect(await motifs()).toEqual(["revision_incompatible", "definition_introuvable"]);
+    const relire = (utilisateur: string) => transaction(ex => relireComparaisonStudio05(ex, utilisateur, sceau, "consultation", admise));
+    expect(await relire(auteur.id)).toEqual(sceau);
+    const autre = await compte("gd-comparer-autre@example.com");
+    expect(await relire(autre.id)).toEqual({ etat: "non_evaluee", motif: "droit_indisponible" });
+  });
+
+  it("Comparer, étape 6 : une contrainte tranche 0 % et 100 % par la distance, jamais au contact", async () => {
+    const auteur = await compte("gd-contrainte@example.com");
+    const perimetre = await poser(auteur.client, "Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    const variantes = [
+      await poser(auteur.client, "Séparée", "POLYGON((0 0,10 0,10 10,0 10,0 0))"),
+      await poser(auteur.client, "Au contact", "POLYGON((2 0,12 0,12 10,2 10,2 0))"),
+      await poser(auteur.client, "Contenue", "POLYGON((13 1,19 1,19 9,13 9,13 1))"),
+    ];
+    // Deux morceaux joints : leur limite commune, à 16, n'est pas un bord de la couche.
+    const polygones = [(await projectionRatio("POLYGON((12 -1,16 -1,16 11,12 11,12 -1))")).coordinates,
+      (await projectionRatio("POLYGON((16 -1,21 -1,21 11,16 11,16 -1))")).coordinates];
+    const v = await publierReference({ cle: "contrainte", polygones, publier: false });
+    await publierAvecEmprise(v.versionId, "POLYGON((-1 -1,21 -1,21 11,-1 11,-1 -1))");
+    const { body: fiche } = await auteur.client.get(API + "/couches/" + v.coucheId).expect(200);
+    const couche = { id: v.coucheId, version: v.versionId, empreinte: fiche.version.empreinte as string };
+    const id = await etudeVide(auteur.client);
+    await retenirZones(id, 2, [perimetre]);
+    for (const variante of variantes) {
+      await auteur.client.post("/studio05/api/studies/" + id + "/versions/2/mesures-variantes")
+        .send({ requeteId: randomUUID(), entrees: { perimetre, variante, couche } }).expect(201);
+    }
+    const definition = definitionDeCritere(couche);
+    const intention: IntentionComparaison = {
+      format: "studio.comparison-intent/2", variantes: variantes.map(choixDeVariante), criteres: [], profils: [],
+      contraintes: [
+        { id: "aucun", definition, controle: { type: "seuil", comparateur: "<=", seuil: 0, unite: "%" } },
+        { id: "tout", definition, controle: { type: "seuil", comparateur: ">=", seuil: 100, unite: "%" } },
+      ],
+    };
+    const { rows: [version] } = await pool.query("SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = 2", [id]);
+    const admise = autoriteVariantesStudio05(new Set(["emprise-couche-sur-variante/1", "seuil-emprise-couche-sur-variante/1"]));
+    const sceau = await transaction(ex => scellerComparaisonStudio05(ex, auteur.id,
+      { etudeId: id, revision: 3, configuration: version.configuration, sources: [] }, intention, admise));
+    expect(sceau.evaluation.variantes.map(x => x.contraintes.map(c => "motif" in c ? c.motif : c.etat))).toEqual([
+      ["satisfaite", "echouee"], ["seuil_indistinct", "echouee"], ["echouee", "satisfaite"],
+    ]);
+    expect(await transaction(ex => relireComparaisonStudio05(ex, auteur.id, sceau, "consultation", admise))).toEqual(sceau);
+  });
+
+  it("Comparer, étape 8 : un objet non mesurable n'empêche rien au-delà de 3,6e-7 degré, de chaque côté", async () => {
+    const auteur = await compte("gd-voisinage@example.com");
+    // Longitude -20 : l'index, en simple précision, y voit bien plus loin que 3,6e-7 degré.
+    const [x0, x1, y0, y1] = [-20, -19.999, 33, 33.001];
+    const { body: zone } = await auteur.client.post(API + "/zones").send({ nature: "zone", nom: "Variante",
+      geometrie: { type: "Polygon", coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] } }).expect(201);
+    const { body: { espace } } = await auteur.client.get(API + "/espace").expect(200);
+    const v = await publierReference({ cle: "voisinage", publier: false, polygones: [[[[0, 0], [1, 0], [1, 1], [0, 0]]]] });
+    const COTE = 1e-4;
+    /** Nœud papillon, jamais mesurable, dont l'enveloppe est à `ecart` d'un côté de la variante. */
+    const refuses = async (cote: "est" | "ouest" | "nord" | "sud", ecart: number) => {
+      const x = cote === "est" ? x1 + ecart : cote === "ouest" ? x0 - ecart - COTE : x0;
+      const y = cote === "nord" ? y1 + ecart : cote === "sud" ? y0 - ecart - COTE : y0;
+      await pool.query("UPDATE geodata_objets SET geom = ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) WHERE couche_id = $2", [
+        JSON.stringify({ type: "Polygon", coordinates: [[[x, y], [x + COTE, y + COTE], [x + COTE, y], [x, y + COTE], [x, y]]] }), v.coucheId]);
+      const { rows: [bord] } = await pool.query<{ refuses: number }>(sqlBordVariante, [espace.id, zone.id, zone.revision, v.coucheId]);
+      return bord!.refuses;
+    };
+    for (const cote of ["est", "ouest", "nord", "sud"] as const) {
+      const lus: number[] = [];
+      for (const ecart of [1e-7, 3.5e-7, 3.7e-7, 2e-6]) lus.push(await refuses(cote, ecart));
+      expect(lus, cote).toEqual([1, 1, 0, 0]);
+    }
+  });
+
+  it("Comparer, aperçu : même cadre pour toutes, en mètres relatifs, sans aucune coordonnée", async () => {
+    const auteur = await compte("gd-apercu@example.com");
+    // Loin de l'origine : une coordonnée oubliée dans la réponse se verrait.
+    const decaler = (wkt: string) => wkt.replace(/(-?\d+) (-?\d+)/g, (_, x, y) => `${Number(x) + 1_200_000} ${Number(y) + 3_400_000}`);
+    const poserLoin = (nom: string, wkt: string) => poser(auteur.client, nom, decaler(wkt));
+    const etude = await poserLoin("Zone d'étude", "POLYGON((0 0,400 0,400 200,0 200,0 0))");
+    const ouest = await poserLoin("Ouest", "POLYGON((0 0,100 0,100 100,0 100,0 0),(40 40,40 60,60 60,60 40,40 40))");
+    const est = await poserLoin("Est", "POLYGON((300 0,400 0,400 100,300 100,300 0))");
+    const polygone = async (wkt: string) => (await projectionRatio(decaler(wkt))).coordinates;
+    // Deux morceaux qui se superposent, et un troisième qui dépasse la zone d'étude.
+    const v = await publierReference({ cle: "apercu", publier: false, polygones: [
+      await polygone("POLYGON((50 50,150 50,150 150,50 150,50 50))"), await polygone("POLYGON((100 50,200 50,200 150,100 150,100 50))"),
+      await polygone("POLYGON((390 90,900 90,900 110,390 110,390 90))")] });
+    const { empreinte } = (await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [v.versionId])).rows[0];
+    await pool.query(`UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1`, [v.versionId]);
+    const intention = (variantes: { id: string; revision: number }[], coucheIds = [v.coucheId]): IntentionComparaison => ({
+      format: "studio.comparison-intent/2", variantes: variantes.map(choixDeVariante), profils: [], contraintes: [],
+      criteres: coucheIds.map((id, i) => ({ id: `c${i}`, intitule: "Critère", definition: definitionDeCritere({ id, empreinte }) })),
+    });
+    const lire = (zone: { id: string; revision: number }, voulue: IntentionComparaison, utilisateur = auteur.id) =>
+      transaction(ex => lireApercuVariantes(ex, utilisateur, "0", zone, voulue));
+    const apercu = await lire(etude, intention([ouest, est]));
+    if (apercu.etat !== "dessine") throw new Error("Aperçu attendu.");
+    const [a, b] = apercu.variantes;
+    const [couche] = apercu.couches;
+    if (a?.etat !== "dessinee" || b?.etat !== "dessinee" || couche?.etat !== "dessinee") throw new Error("Contours attendus.");
+    expect([apercu.resserre, a.traces.length, b.traces.length, apercu.couchesIllisibles]).toEqual([false, 2, 1, 0]);
+    // L'emprise n'est pas déclarée ; les deux morceaux superposés ne font qu'un contour, et la découpe suit la zone d'étude.
+    expect([couche.emprise, couche.traces.length]).toEqual(["non_declaree", 2]);
+    const etendue = (traces: number[][][], axe: 0 | 1) => {
+      const valeurs = traces.flat().map(point => point[axe]!);
+      return { min: Math.min(...valeurs), max: Math.max(...valeurs) };
+    };
+    const zone = etendue(apercu.etude, 0);
+    // Centrée, à la largeur du cadre près de la marge ; l'ouest est à gauche et le sud en bas.
+    expect(zone.min + zone.max).toBeCloseTo(0, 0);
+    expect(etendue(a.traces, 0).min).toBeCloseTo(zone.min, 0);
+    expect(etendue(b.traces, 0).max).toBeCloseTo(zone.max, 0);
+    expect(etendue(a.traces, 1).min).toBeCloseTo(etendue(apercu.etude, 1).min, 0);
+    expect(etendue(couche.traces, 0).max <= zone.max + 0.5).toBe(true);
+    // La largeur rendue est celle du terrain : la variante « Ouest » mesure 1/4 de la zone d'étude.
+    const { rows: [mesure] } = await pool.query<{ m: number }>(`SELECT ST_Distance(ST_SetSRID(ST_MakePoint(ST_XMin(geom), ST_YMin(geom)), 4326)::geography,
+      ST_SetSRID(ST_MakePoint(ST_XMax(geom), ST_YMin(geom)), 4326)::geography) AS m FROM geodata_zones WHERE id = $1`, [ouest.id]);
+    expect(Math.abs(etendue(a.traces, 0).max - etendue(a.traces, 0).min - mesure!.m) < 0.5).toBe(true);
+
+    // Le dessin et la mesure disent la même part : elle est recalculée ici sur les seules géométries envoyées au dessin.
+    const lignes = (traces: number[][][]) => JSON.stringify({ type: "MultiLineString", coordinates: traces });
+    for (const [zone, traces, attendue] of [[ouest, a.traces, 25], [est, b.traces, 1]] as const) {
+      const calcul = await transaction(ex => calculerRatioVariante(ex, auteur.id,
+        { perimetre: etude, variante: zone, couche: { id: v.coucheId, versionId: v.versionId, empreinte } }));
+      if (calcul.statut !== 200 || calcul.mesure.etat !== "mesure") throw new Error("Mesure attendue.");
+      const { rows: [dessin] } = await pool.query<{ part: number; ecart: number }>(`
+        WITH d AS (SELECT ST_BuildArea(ST_SetSRID(ST_GeomFromGeoJSON($1), 0)) AS variante, ST_BuildArea(ST_SetSRID(ST_GeomFromGeoJSON($2), 0)) AS couche)
+        SELECT 100 * ST_Area(ST_Intersection(variante, couche)) / ST_Area(variante) AS part,
+          -- Chaque sommet dessiné bouge d'au plus une demi-diagonale du pas : l'aire suit la longueur des contours.
+          100 * $3::float8 / 2000 / sqrt(2) * (ST_Perimeter(variante) + ST_Perimeter(ST_Intersection(variante, couche))) / ST_Area(variante) AS ecart
+        FROM d`, [lignes(traces), lignes(couche.traces), apercu.largeurM]);
+      expect(calcul.mesure.pourcentage).toBeCloseTo(attendue, 3);
+      expect([dessin!.ecart < 1.5, Math.abs(dessin!.part - calcul.mesure.pourcentage) <= dessin!.ecart]).toEqual([true, true]);
+    }
+
+    // Témoin : aucun nombre de la réponse n'est une longitude, une latitude ni une coordonnée projetée de la base.
+    const texte = JSON.stringify(apercu);
+    const { rows: points } = await pool.query<{ x: number; y: number; px: number; py: number }>(`
+      SELECT ST_X(p) AS x, ST_Y(p) AS y, ST_X(ST_Transform(p, 6933)) AS px, ST_Y(ST_Transform(p, 6933)) AS py
+        FROM (SELECT (ST_DumpPoints(geom)).geom AS p FROM geodata_zones WHERE id = ANY($1)
+              UNION ALL SELECT (ST_DumpPoints(geom)).geom FROM geodata_objets WHERE couche_id = $2) t`,
+    [[etude.id, ouest.id, est.id], v.coucheId]);
+    // Trois décimales de degré, ou un mètre dans la projection, situeraient déjà le site.
+    const coordonnees = points.flatMap(({ x, y, px, py }) => [x.toFixed(3), y.toFixed(3), px.toFixed(0), py.toFixed(0)]);
+    expect([points.length > 10, coordonnees.filter(c => texte.includes(c))]).toEqual([true, []]);
+    const plusGrand = Math.max(...[apercu.etude, a.traces, b.traces, couche.traces].flat(3).map(Math.abs));
+    expect(plusGrand <= apercu.largeurM / 2).toBe(true);
+    expect(/crs|srid|epsg|bbox|centre|origine|proj/i.test(texte)).toBe(false);
+    // Le même site déplacé en longitude rend le même dessin : la réponse ne dit pas où il se trouve.
+    await pool.query("UPDATE geodata_zones SET geom = ST_Translate(geom, 5, 0) WHERE id = ANY($1)", [[etude.id, ouest.id, est.id]]);
+    const deplace = await lire(etude, intention([ouest, est], []));
+    if (deplace.etat !== "dessine") throw new Error("Aperçu attendu.");
+    expect(Math.abs(deplace.largeurM - apercu.largeurM) < 1e-3).toBe(true);
+    expect(deplace.etude.flat().every((point, i) => point.every((n, axe) => Math.abs(n - apercu.etude.flat()[i]![axe]!) < 0.5))).toBe(true);
+
+    // Même site, trois degrés plus au nord : les degrés y changent de longueur, les mètres dessinés restent les mêmes.
+    const { rows: origine } = await pool.query("SELECT id, geom::text AS geom FROM geodata_zones WHERE id = ANY($1)", [[etude.id, ouest.id, est.id]]);
+    await pool.query(`
+      WITH c AS (SELECT (ST_XMin(geom) + ST_XMax(geom)) / 2 AS x, (ST_YMin(geom) + ST_YMax(geom)) / 2 AS y FROM geodata_zones WHERE id = $2),
+      k AS (SELECT x, y,
+        ST_Distance(ST_SetSRID(ST_MakePoint(x, y), 4326)::geography, ST_SetSRID(ST_MakePoint(x + 0.001, y), 4326)::geography)
+          / ST_Distance(ST_SetSRID(ST_MakePoint(x, y + 3), 4326)::geography, ST_SetSRID(ST_MakePoint(x + 0.001, y + 3), 4326)::geography) AS kx,
+        ST_Distance(ST_SetSRID(ST_MakePoint(x, y - 0.0005), 4326)::geography, ST_SetSRID(ST_MakePoint(x, y + 0.0005), 4326)::geography)
+          / ST_Distance(ST_SetSRID(ST_MakePoint(x, y + 2.9995), 4326)::geography, ST_SetSRID(ST_MakePoint(x, y + 3.0005), 4326)::geography) AS ky FROM c)
+      UPDATE geodata_zones z SET geom = ST_Affine(z.geom, k.kx, 0, 0, k.ky, k.x - k.kx * k.x, k.y + 3 - k.ky * k.y) FROM k WHERE z.id = ANY($1)`,
+    [[etude.id, ouest.id, est.id], etude.id]);
+    const auNord = await lire(etude, intention([ouest, est], []));
+    if (auNord.etat !== "dessine") throw new Error("Aperçu attendu.");
+    expect(Math.abs(auNord.largeurM - apercu.largeurM) < 0.01).toBe(true);
+    expect(auNord.etude.flat().every((point, i) => point.every((n, axe) => Math.abs(n - apercu.etude.flat()[i]![axe]!) < 0.5))).toBe(true);
+    for (const { id, geom } of origine) await pool.query("UPDATE geodata_zones SET geom = $2::geometry WHERE id = $1", [id, geom]);
+
+    // Petites variantes : cadre resserré, le même pour toutes. Loin du bord, la zone d'étude n'y passe pas.
+    const petites = [await poserLoin("Petite", "POLYGON((100 100,104 100,104 104,100 104,100 100))"),
+      await poserLoin("Voisine", "POLYGON((110 100,114 100,114 104,110 104,110 100))")];
+    await pool.query("UPDATE geodata_zones SET geom = ST_Translate(geom, 5, 0) WHERE id = ANY($1)", [petites.map(z => z.id)]);
+    const serre = await lire(etude, intention(petites, []));
+    expect(serre.etat === "dessine" && [serre.resserre, serre.etude, serre.largeurM < 30]).toEqual([true, [], true]);
+
+    // Droits : un autre compte n'a rien ; une couche sans droit de consultation compte, sans son nom.
+    const tiers = await compte("gd-apercu-tiers@example.com");
+    expect(await lire(etude, intention([ouest, est]), tiers.id)).toEqual({ etat: "indisponible" });
+    const refusee = await publierReference({ cle: "apercu-refusee", droits: { ...TOUT, consultation: "refuse" } });
+    const { rows: [autre] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [refusee.versionId]);
+    const sansDroit = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+      { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: refusee.coucheId, empreinte: autre.empreinte }) }] });
+    expect(sansDroit.etat === "dessine" && [sansDroit.couches, sansDroit.couchesDisparues, sansDroit.couchesIllisibles]).toEqual([[], 0, 1]);
+
+    // Plafond : une couche de plus de 5 000 objets est nommée, sans qu'aucun objet soit validé, projeté ni découpé.
+    const lourde = await publierReference({ cle: "apercu-lourde", publier: false });
+    await pool.query(`INSERT INTO geodata_objets (couche_id, code, nom, geom)
+      SELECT $1, 'lourd-' || i, 'Objet ' || i, ST_Multi(ST_MakeEnvelope(x, y, x + 1e-6, y + 1e-6, 4326)) FROM generate_series(1, 5001) i,
+        (SELECT ST_XMin(geom) + 1e-5 AS x, ST_YMin(geom) + 1e-5 AS y FROM geodata_zones WHERE id = $2) coin`, [lourde.coucheId, etude.id]);
+    const { rows: [pesee] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [lourde.versionId]);
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [lourde.versionId]);
+    const espace = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1", [auteur.id])).rows[0].id;
+    const { rows: [brute] } = await pool.query(sqlApercuCouche, [espace, etude.id, etude.revision, [ouest.id], [ouest.revision], "0", lourde.coucheId]);
+    expect(brute).toEqual({ trop: true, refuses: null, traces: null, entiere: null });
+    const chargee = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+      { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: lourde.coucheId, empreinte: pesee.empreinte }) },
+      { id: "r", intitule: "Remplacée", definition: definitionDeCritere({ id: v.coucheId, empreinte: "0".repeat(64) }) }] });
+    expect(chargee.etat === "dessine" && [chargee.couches.map(c => c.etat), chargee.couchesDisparues, chargee.couchesIllisibles]).toEqual([["trop_detaillee"], 1, 0]);
+
+    const etudeId = await etudeVide(auteur.client);
+    const chemin = `/studio05/api/studies/${etudeId}/versions/1`;
+    const reponse = await auteur.client.get(`${chemin}/apercu-variantes`).expect(200);
+    expect([reponse.body, reponse.headers["cache-control"]]).toEqual([{ etat: "indisponible" }, "private, no-store"]);
+    await tiers.client.get(`${chemin}/apercu-variantes`).expect(404);
+    await request(app).get(`${chemin}/apercu-variantes`).expect(401);
+    const { text: exporte } = await auteur.client.get(`${chemin}/export`).expect(200);
+    expect(/apercu|traces/i.test(exporte)).toBe(false);
+
+    // Révisions : seule la géométrie courante d'une zone est conservée.
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1 WHERE id = $1", [ouest.id]);
+    const revisee = await lire(etude, intention([ouest, est], []));
+    expect(revisee.etat === "dessine" && revisee.variantes.map(z => z.etat)).toEqual(["non_conservee", "dessinee"]);
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1 WHERE id = $1", [etude.id]);
+    expect(await lire(etude, intention([est], []))).toEqual({ etat: "indisponible", motif: "zone_etude_non_conservee" });
+  });
+
+  it("ASP-L15b : enregistre la mesure recalculée comme résultat figé d'une révision d'étude", async () => {
+    const auteur = await compte("gd-ratio-resultat@example.com");
+    const zone = await auteur.client.post(API + "/zones").send({
+      nature: "zone", nom: "Périmètre du résultat",
+      geometrie: await projectionRatio("POLYGON((0 0,10 0,10 10,0 10,0 0),(4 4,4 6,6 6,6 4,4 4))"),
+    }).expect(201);
+    const moitie = await projectionRatio("POLYGON((-1 -1,5 -1,5 11,-1 11,-1 -1))");
+    const v1 = await publierReference({ cle: "ratio-resultat", libelle: "v1", polygones: [moitie.coordinates] });
+    const fiche = await auteur.client.get(API + "/couches/" + v1.coucheId).expect(200);
+    const etude = await auteur.client.post("/studio05/api/studies").send({
+      creationId: "5d3c1b2a-4e6f-4a8b-9c0d-1e2f3a4b5c6d",
+      configuration: {
+        schema: "studio05-brouillon/1",
+        cadre: { nom: "Résultat", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+        revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+        couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+      },
+    }).expect(201);
+    const route = "/studio05/api/studies/" + etude.body.id + "/versions/2/resultats";
+    const corps = {
+      requeteId: "8e4d2c1b-5f7a-4b9c-8d0e-2f3a4b5c6d7e",
+      zone: { id: zone.body.id, revision: zone.body.revision },
+      couche: { id: v1.coucheId, version: v1.versionId, empreinte: fiche.body.version.empreinte }, vue: "plan",
+    };
+    // La révision 1 ne retient aucune zone : la mesure y est refusée, avant tout calcul (revue L15, P3-4).
+    const sansZone = await auteur.client.post(route.replace("/versions/2/", "/versions/1/")).send(corps).expect(409);
+    expect(sansZone.body.error).toBe("zone_outside_study");
+    await retenirZones(etude.body.id, 2, [corps.zone]);
+    // La révision 1 n'est plus la courante (revue L15, P3-5).
+    const passee = await auteur.client.post(route.replace("/versions/2/", "/versions/1/"))
+      .send({ ...corps, requeteId: "3d9c7e5f-0ab1-4c2d-9e3f-7a8b9c0d1e2f" }).expect(409);
+    expect(passee.body.error).toBe("revision_conflict");
+    const cree = await auteur.client.post(route).send(corps).expect(201);
+    expect(cree.body.resultat).toMatchObject({
+      format: "studio.analysis-result/1", definition: { id: etude.body.id, revision: "2" },
+      sources: [{ id: v1.versionId, revision: fiche.body.version.empreinte }], qualite: "mesure", couverture: null,
+    });
+    const pourcentage = cree.body.resultat.valeurs.find((v: { grandeur: string }) => v.grandeur === "pourcentage").valeur;
+    expect(Math.abs(pourcentage - 100 * 48 / 96)).toBeLessThanOrEqual(1e-6);
+    expect((await auteur.client.post(route).send(corps).expect(200)).body.resultat).toEqual(cree.body.resultat);
+    const memeEntrees = await auteur.client.post(route).send({ ...corps, requeteId: "9f5e3d2c-6a8b-4c0d-9e1f-3a4b5c6d7e8f" }).expect(200);
+    expect(memeEntrees.body.resultat.resultat).toEqual(cree.body.resultat.resultat);
+    await auteur.client.post(route).send({ ...corps, valeur: 99 }).expect(400);
+    await auteur.client.post(route).send({ ...corps, requeteId: "0a6f4e3d-7b9c-4d1e-8f2a-4b5c6d7e8f90", zone: { ...corps.zone, revision: corps.zone.revision + 1 } }).expect(409);
+
+    const lu = await auteur.client.get("/studio05/api/studies/" + etude.body.id + "/resultats/" + cree.body.resultat.resultat.id).expect(200);
+    expect(lu.body).toEqual({ resultat: cree.body.resultat, representation: cree.body.representation, revisionEtude: 2 });
+    const autre = await compte("gd-ratio-resultat-autre@example.com");
+    await autre.client.get("/studio05/api/studies/" + etude.body.id + "/resultats/" + cree.body.resultat.resultat.id).expect(404);
+    await autre.client.post(route).send(corps).expect(404);
+
+    const relecture = "/studio05/api/studies/" + etude.body.id + "/resultats/relecture";
+    const carte = { resultat: cree.body.resultat.resultat, representation: cree.body.representation.representation };
+    for (const mode of ["legere", "forte"]) {
+      const { body } = await auteur.client.post(relecture).send({ cartes: [carte], mode }).expect(200);
+      expect(body.lectures).toEqual([{
+        etat: "disponible", resultat: cree.body.resultat, representation: cree.body.representation, enregistreLe: expect.any(String),
+        provenance: { zone: corps.zone, couche: corps.couche, sourceId: v1.sourceId },
+      }]);
+    }
+    expect((await autre.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
+      .toEqual([{ etat: "indisponible", motif: "absent" }]);
+    await auteur.client.put(API + "/zones/" + zone.body.id).send({ revisionAttendue: zone.body.revision, nom: "Renommé" }).expect(200);
+    expect((await auteur.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
+      .toEqual([{ etat: "indisponible", motif: "zone_divergente" }]);
+
+    // Double envoi concurrent de la même requête : un seul résultat, jamais d'erreur 500 (revue L15, P2-1).
+    const seconde = await auteur.client.post("/studio05/api/studies").send({
+      creationId: "1b7a5c3d-8e9f-4a0b-9c1d-5e6f7a8b9c0d",
+      configuration: {
+        schema: "studio05-brouillon/1",
+        cadre: { nom: "Concurrence", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+        revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+        couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+      },
+    }).expect(201);
+    const routeSeconde = "/studio05/api/studies/" + seconde.body.id + "/versions/2/resultats";
+    // La zone a été renommée plus haut : sa révision courante est la suivante.
+    const concurrent = { ...corps, requeteId: "2c8b6d4e-9fa0-4b1c-8d2e-6f7a8b9c0d1e", zone: { id: zone.body.id, revision: zone.body.revision + 1 } };
+    await retenirZones(seconde.body.id, 2, [concurrent.zone]);
+    const envois = await Promise.all([auteur.client.post(routeSeconde).send(concurrent), auteur.client.post(routeSeconde).send(concurrent)]);
+    expect(envois.map(r => r.status).sort()).toEqual([200, 201]);
+    expect(envois[0]!.body.resultat).toEqual(envois[1]!.body.resultat);
+    const { rows: [compte05] } = await pool.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM studio05_resultats WHERE etude_id = $1", [seconde.body.id]);
+    expect(compte05?.n).toBe(1);
+
+    // La garde DB-3 masque les erreurs SQL en QUERY_FAILED : le SQLSTATE et le message des déclencheurs
+    // d'immuabilité sont vérifiés en base, dans un bloc DO (comme geodata-diagrammes-stockage.test.ts).
+    await pool.query(`DO $$
+      DECLARE message text;
+      BEGIN
+        BEGIN
+          UPDATE studio05_resultats SET zone_revision = zone_revision + 1;
+          RAISE EXCEPTION 'Modification d''un résultat non refusée';
+        EXCEPTION WHEN check_violation THEN
+          GET STACKED DIAGNOSTICS message = MESSAGE_TEXT;
+          IF message <> 'studio05_resultat_immuable' THEN RAISE EXCEPTION 'Refus inattendu : %', message; END IF;
+        END;
+        BEGIN
+          DELETE FROM studio05_representations;
+          RAISE EXCEPTION 'Suppression d''une représentation non refusée';
+        EXCEPTION WHEN check_violation THEN
+          GET STACKED DIAGNOSTICS message = MESSAGE_TEXT;
+          IF message <> 'studio05_representation_immuable' THEN RAISE EXCEPTION 'Refus inattendu : %', message; END IF;
+        END;
+      END $$`);
+    // TRUNCATE (revue L15, P3-2) : le rôle applicatif n'a pas ce droit (init.sql le retire sur tout le schéma).
+    // Un déclencheur par instruction ne retiendrait que le propriétaire, qui peut aussi le retirer, et bloquerait
+    // la remise à zéro par TRUNCATE … CASCADE des suites sur base.
+    const { rowCount: roleApplicatif } = await pool.query("SELECT 1 FROM pg_roles WHERE rolname = 'fadi_app'");
+    if (roleApplicatif) {
+      // Le privilège passe en paramètre : la garde DB-3 refuse tout texte SQL qui contient le mot (RUN_OR_SCOPE_REJECTED).
+      const { rows: [droits] } = await pool.query<{ resultats: boolean; representations: boolean }>(`
+        SELECT has_table_privilege('fadi_app', 'studio05_resultats', $1) AS resultats,
+               has_table_privilege('fadi_app', 'studio05_representations', $1) AS representations`, ["TRUNCATE"]);
+      expect(droits).toEqual({ resultats: false, representations: false });
+    }
+    expect(cree.body.resultat.geometries).toEqual([
+      { geometrie: { id: zone.body.id, revision: String(zone.body.revision) }, repere: { type: "geographic", crs: "OGC:CRS84" } },
+    ]);
+  });
+
+  it("ASP-L14b3 : la publication Studio 05 cite un résultat relu en mode fort, et le refuse quand sa zone a changé", async () => {
+    const auteur = await compte("gd-ratio-publication@example.com");
+    const zone = await auteur.client.post(API + "/zones").send({
+      nature: "zone", nom: "Périmètre publié",
+      geometrie: await projectionRatio("POLYGON((0 0,10 0,10 10,0 10,0 0))"),
+    }).expect(201);
+    const v1 = await publierReference({ cle: "ratio-publication", libelle: "v1",
+      polygones: [(await projectionRatio("POLYGON((-1 -1,5 -1,5 11,-1 11,-1 -1))")).coordinates] });
+    const fiche = await auteur.client.get(API + "/couches/" + v1.coucheId).expect(200);
+    const configuration = {
+      schema: "studio05-brouillon/1",
+      cadre: { nom: "Publication d'un résultat", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+      revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+      couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [] as unknown[],
+    };
+    const etude = await auteur.client.post("/studio05/api/studies")
+      .send({ creationId: "6e4d2c3b-5f7a-4b9c-8d0e-1f2a3b4c5d6e", configuration }).expect(201);
+    const id = String(etude.body.id);
+    // La mesure n'est reçue que sur une zone retenue par la révision courante (L15) : la révision 2 la retient.
+    await retenirZones(id, 2, [zone.body]);
+    const cree = await auteur.client.post("/studio05/api/studies/" + id + "/versions/2/resultats").send({
+      requeteId: "7f5e3d4c-6a8b-4c0d-9e1f-2a3b4c5d6e7f",
+      zone: { id: zone.body.id, revision: zone.body.revision },
+      couche: { id: v1.coucheId, version: v1.versionId, empreinte: fiche.body.version.empreinte }, vue: "plan",
+    }).expect(201);
+    const projet = await auteur.client.post("/projects").send({ code: "P.193", name: "Projet de recette L14b3" }).expect(201);
+    await auteur.client.put("/studio05/api/studies/" + id + "/rattachement").send({ projectId: String(projet.body.id) }).expect(200);
+
+    // Révision 3 : une carte « résultat » sans titre (rien n'est inventé à sa place) cite le résultat enregistré.
+    const carte = {
+      format: "studio05-recit/2", id: "c-resultat", titre: "", legende: "Texte de l'auteur.", mode: "Environnemental", vue: "Perspective",
+      reference: { genre: "resultat", resultat: cree.body.resultat.resultat, representation: cree.body.representation.representation },
+    };
+    await auteur.client.put("/studio05/api/studies/" + id).send({
+      requestId: "8a6f4e5d-7b9c-4d1e-8f2a-3b4c5d6e7f80", expectedRevision: 2, configuration: { ...configuration, recit: [carte] }, sources: [],
+      // Le site de la révision 2 est posé en base pour la recette (sans fiche de site) : la révision 3 ne le reprend pas.
+      selectionContexte: null,
+    }).expect(200);
+    const publications = "/studio05/api/studies/" + id + "/publications";
+    const demande = () => ({ requestId: randomUUID(), revision: 3, conclusion: null, limites: [] });
+    const pub = await auteur.client.post(publications).send(demande()).expect(201);
+    const { rapport } = (await auteur.client.get(publications + "/" + pub.body.id).expect(200)).body.publication;
+    expect(rapport.recit).toEqual([carte]);
+    // Le récit cite un résultat : la limite « aucun résultat cité » ne s'applique plus.
+    expect(rapport.limites.obligatoires).toEqual([]);
+
+    // Une carte citant un résultat d'une autre étude n'est pas relue : elle n'est pas enregistrée pour celle-ci.
+    const autreEtude = await auteur.client.post("/studio05/api/studies")
+      .send({ creationId: "9b7a5f6e-8c0d-4e2f-9a3b-4c5d6e7f8091", configuration: { ...configuration, recit: [carte] } }).expect(201);
+    await auteur.client.put("/studio05/api/studies/" + autreEtude.body.id + "/rattachement").send({ projectId: String(projet.body.id) }).expect(200);
+    const etrangere = await auteur.client.post("/studio05/api/studies/" + autreEtude.body.id + "/publications")
+      .send({ ...demande(), revision: 1 }).expect(422);
+    expect(etrangere.body.cartes).toEqual([{ carte: "c-resultat", genre: "resultat", motif: "resultat_non_enregistre" }]);
+
+    // La zone change : le résultat ne se relit plus à sa révision, la publication est refusée avec ce motif,
+    // et la publication figée reste lisible telle quelle.
+    await auteur.client.put(API + "/zones/" + zone.body.id).send({ revisionAttendue: zone.body.revision, nom: "Renommé" }).expect(200);
+    const perimee = await auteur.client.post(publications).send(demande()).expect(422);
+    expect([perimee.body.error, perimee.body.cartes])
+      .toEqual(["recit_reference_unavailable", [{ carte: "c-resultat", genre: "resultat", motif: "zone_divergente" }]]);
+    expect((await auteur.client.get(publications + "/" + pub.body.id).expect(200)).body.publication.rapport.recit).toEqual([carte]);
+  });
+
+  it("contrôle les usages, la qualification et la disponibilité de l'espace", async () => {
+    const compteRatio = await compte("gd-ratio-droits@example.com");
+    const zone = await compteRatio.client.post(API + "/zones").send({
+      nature: "zone", nom: "Zone de recette des droits",
+      geometrie: { type: "Polygon", coordinates: carre(1, 2) },
+    }).expect(201);
+    const { body: { espace } } = await compteRatio.client.get(API + "/espace").expect(200);
+    async function demandePour(ref: Awaited<ReturnType<typeof publierReference>>) {
+      const { rows: [version] } = await pool.query<{ empreinte: string }>(
+        "SELECT empreinte FROM geodata_versions WHERE id = $1", [ref.versionId],
+      );
+      return {
+        zoneId: zone.body.id, revisionZone: zone.body.revision,
+        coucheId: ref.coucheId, versionId: ref.versionId, empreinte: version!.empreinte,
+      };
+    }
+    async function verifierRefus(demande: Awaited<ReturnType<typeof demandePour>>, statut: number) {
+      const { body } = await compteRatio.client.post(API + "/ratios-spatiaux").send(demande).expect(statut);
+      expect(body).not.toHaveProperty("resultat");
+      expect(body).not.toHaveProperty("provenance");
+    }
+
+    for (const calcul of ["refuse", "inconnu"] as const) {
+      const ref = await publierReference({ cle: "ratio-droit-" + calcul, droits: { ...TOUT, calcul } });
+      await verifierRefus(await demandePour(ref), 403);
+    }
+    const priveeSansConsultation = await publierReference({
+      cle: "ratio-prive-sans-consultation", espaceId: espace.id,
+      droits: { ...TOUT, consultation: "refuse" },
+    });
+    await verifierRefus(await demandePour(priveeSansConsultation), 404);
+    const preparation = await publierReference({ cle: "ratio-preparation", publier: false });
+    await verifierRefus(await demandePour(preparation), 404);
+
+    const envAvant = process.env["GEODATA_SOURCES_PROVISOIRES"];
+    try {
+      process.env["GEODATA_SOURCES_PROVISOIRES"] = "oui";
+      const provisoire = await publierReference({
+        cle: "ratio-provisoire", qualification: {
+          etat: "provisoire", motif: "Qualification d’une source synthétique en attente", decision: "D-GD-54",
+        },
+      });
+      await verifierRefus(await demandePour(provisoire), 422);
+    } finally {
+      if (envAvant === undefined) delete process.env["GEODATA_SOURCES_PROVISOIRES"];
+      else process.env["GEODATA_SOURCES_PROVISOIRES"] = envAvant;
+    }
+
+    const autorisee = await demandePour(await publierReference({ cle: "ratio-autorise-hors-zone" }));
+    const { body } = await compteRatio.client.post(API + "/ratios-spatiaux").send(autorisee).expect(200);
+    expect(body.resultat).toMatchObject({ etat: "mesure", numerateurM2: 0, pourcentage: 0 });
+    expect(body.resultat.nonClasseM2).toBe(body.resultat.denominateurM2);
+    expect(body.resultat.denominateurM2).toBeGreaterThan(0);
+
+    await pool.query(
+      "UPDATE geodata_espaces SET etat = 'archive' WHERE id = $1 AND proprietaire_id = $2", [espace.id, compteRatio.id],
+    );
+    await verifierRefus(autorisee, 404);
   });
 });
 
@@ -170,6 +880,70 @@ describe("GEO 13 — modifications concurrentes", () => {
     expect(copie.status).toBe(201);
     expect(copie.body.composition.camera).toEqual({ lon: 1, lat: 2, zoom: 3, cap: 0 });
     expect((await alice.client.put(`${API}/cartes/${c.body.id}`).send({ nom: "sans révision" })).status).toBe(400);
+  });
+  it("la même demande renvoyée (Idempotency-Key) ne crée pas deux zones, deux collections ni deux copies de carte", async () => {
+    const alice = await compte("gd-cle@example.com");
+    const carte = await alice.client.post(`${API}/cartes`).send({ nom: "Source" });
+    const demandes: [string, object][] = [
+      ["/zones", { nature: "zone", nom: "Zone", geometrie: { type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) } }],
+      ["/collections", { nom: "Études", cartes: [carte.body.id] }],
+      [`/cartes/${carte.body.id}/dupliquer`, {}],
+    ];
+    for (const [chemin, corps] of demandes) {
+      const envoyer = () => alice.client.post(`${API}${chemin}`).set("Idempotency-Key", "demande-0001").send(corps);
+      const [un, deux] = await Promise.all([envoyer(), envoyer()]);
+      expect([un.status, deux.status].sort(), chemin).toEqual([200, 201]);
+      expect(deux.body, chemin).toEqual(un.body);
+    }
+    expect((await alice.client.get(`${API}/zones`)).body.zones).toHaveLength(1);
+    expect((await alice.client.get(`${API}/collections`)).body.collections).toHaveLength(1);
+    expect((await alice.client.get(`${API}/cartes`)).body.cartes).toHaveLength(2);
+  });
+  it("(#914) la même création écrite en même temps sur deux connexions : une ligne, jamais d'erreur d'unicité (zones, collections, copies)", async () => {
+    // Cause du 500 de #914 : avec ON CONFLICT (id), l'index UNIQUE (id, espace_id) n'arbitrait pas ; deux insertions
+    // simultanées du même identifiant passaient la vérification de la clé primaire et la seconde levait 23505 sur cet
+    // index. Rejoué ici directement sur deux connexions, en paires simultanées : environ une paire sur dix échouait.
+    const alice = await compte("gd-course@example.com");
+    const carte = (await alice.client.post(`${API}/cartes`).send({ nom: "Source" })).body;
+    const espace = (await pool.query<{ espace_id: string }>("SELECT espace_id FROM geodata_cartes WHERE id = $1", [carte.id])).rows[0]!.espace_id;
+    const zone = JSON.stringify({ type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) });
+    const ecritures: [string, (id: string) => [string, unknown[]]][] = [
+      ["copie", (id) => [SQL_COPIE_CARTE, [id, espace, alice.id, "Copie", JSON.stringify(carte.composition), null]]],
+      ["collection", (id) => [SQL_CREER_COLLECTION, [id, espace, alice.id, "Collection", ""]]],
+      ["zone", (id) => [SQL_CREER_ZONE, [id, espace, alice.id, "zone", "Zone", "", "dessin", zone, null]]],
+    ];
+    const PAIRES = 120, EN_MEME_TEMPS = 4;
+    for (const [nature, ecriture] of ecritures) {
+      const refus: string[] = [];
+      let creees = 0;
+      for (let i = 0; i < PAIRES; i += EN_MEME_TEMPS) {
+        const lot = Array.from({ length: Math.min(EN_MEME_TEMPS, PAIRES - i) }, (_, k) => `gd914_${nature}_${i + k}`);
+        const issues = await Promise.allSettled(lot.flatMap((id) => { const [texte, valeurs] = ecriture(id); return [pool.query(texte, valeurs), pool.query(texte, valeurs)]; }));
+        for (const issue of issues) {
+          if (issue.status === "rejected") refus.push(String((issue.reason as Error)?.message ?? issue.reason));
+          else creees += issue.value.rows.length;
+        }
+      }
+      expect(refus, nature).toEqual([]);
+      expect(creees, nature).toBe(PAIRES);
+    }
+  });
+  it("« Dupliquer » renvoyé après une modification de la source crée la copie à jour, jamais l'ancienne rendue comme une réussite", async () => {
+    const alice = await compte("gd-cle-revision@example.com");
+    const source = (await alice.client.post(`${API}/cartes`).send({ nom: "Source" })).body;
+    const dupliquer = () => alice.client.post(`${API}/cartes/${source.id}/dupliquer`).set("Idempotency-Key", "demande-0001").send({});
+    const ancienne = await dupliquer();
+    expect(ancienne.status).toBe(201);
+    const composition = { ...source.composition, camera: { lon: 1, lat: 2, zoom: 3, cap: 0 } };
+    expect((await alice.client.put(`${API}/cartes/${source.id}`).send({ revisionAttendue: source.revision, composition })).status).toBe(200);
+    const nouvelle = await dupliquer();
+    expect(nouvelle.status).toBe(201);
+    expect(nouvelle.body.id).not.toBe(ancienne.body.id);
+    expect(nouvelle.body.composition.camera).toEqual(composition.camera);
+    // La même demande, source inchangée : toujours une seule copie.
+    const renvoi = await dupliquer();
+    expect([renvoi.status, renvoi.body.id]).toEqual([200, nouvelle.body.id]);
+    expect((await alice.client.get(`${API}/cartes`)).body.cartes).toHaveLength(3);
   });
   it("collections : une carte ne se classe que dans une collection de son espace", async () => {
     const alice = await compte("gd-col@example.com");
@@ -497,6 +1271,35 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     } finally {
       if (avant === undefined) delete process.env["GEODATA_SOURCES_PROVISOIRES"]; else process.env["GEODATA_SOURCES_PROVISOIRES"] = avant;
     }
+  });
+  it("emprise couverte (0129) : déclarée à la publication avec sa base, figée ensuite ; absente, elle reste nulle", async () => {
+    const pub = await compte("gd-emprise@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
+    const publier = (id: string, corps?: object) => pub.client.post(`${API}/admin/versions/${id}/publier`).send(corps);
+    const enBase = async (id: string) => (await pool.query(
+      "SELECT etat, ST_AsText(emprise_couverte) AS emprise, emprise_couverte_base AS base FROM geodata_versions WHERE id = $1", [id])).rows[0];
+    const geometrie = { type: "Polygon", coordinates: [[[-9, 30], [-8, 30], [-8, 31], [-9, 31], [-9, 30]]] };
+    const base = "Zone couverte indiquée dans la notice du producteur";
+
+    const avec = await publierReference({ cle: "test-emprise", publier: false });
+    // Papillon : refusé avec son motif, jamais réparé ; la version reste en préparation.
+    const papillon = { type: "Polygon", coordinates: [[[-9, 30], [-8, 31], [-8, 30], [-9, 31], [-9, 30]]] };
+    const refus = await publier(avec.versionId, { empriseCouverte: { geometrie: papillon, base } });
+    expect(refus.status).toBe(400);
+    expect(refus.body.message).toMatch(/^Emprise couverte invalide/);
+    expect((await publier(avec.versionId, { empriseCouverte: { geometrie } })).status).toBe(400);
+    expect(await enBase(avec.versionId)).toEqual({ etat: "preparation", emprise: null, base: null });
+
+    expect((await publier(avec.versionId, { empriseCouverte: { geometrie, base } })).status).toBe(200);
+    expect(await enBase(avec.versionId)).toEqual({ etat: "publiee", emprise: "MULTIPOLYGON(((-9 30,-8 30,-8 31,-9 31,-9 30)))", base });
+    expect((await pub.client.get(`${API}/couches/${avec.coucheId}`)).body.version.empriseCouverte).toEqual({ base });
+    await expect(pool.query("UPDATE geodata_versions SET emprise_couverte = NULL, emprise_couverte_base = NULL WHERE id = $1", [avec.versionId])).rejects.toThrow();
+    expect((await enBase(avec.versionId)).base).toBe(base);
+
+    const sans = await publierReference({ cle: "test-sans-emprise", publier: false });
+    expect((await publier(sans.versionId)).status).toBe(200);
+    expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: null, base: null });
+    expect((await pub.client.get(`${API}/couches/${sans.coucheId}`)).body.version.empriseCouverte).toBeNull();
   });
   it("version publiée immuable et non effaçable ; retrait motivé : la carte garde la référence et l'explique", async () => {
     const alice = await compte("gd-ret@example.com");

@@ -22,6 +22,16 @@ export const SiteContextSchema = z.strictObject({
   perimetres: z.array(z.strictObject({
     role: z.enum(["parcelle-juridique", "zone-etude", "contexte", "comparaison"]),
     geometrie: revision, repere, surfaceDeclaree: surface.nullable(), surfaceMesuree: surface.nullable(),
+    /**
+     * Périmètre tiré du contour indicatif du site (zone WGS 84, KML / KMZ importé ou tracé), jamais d'une zone GeoData
+     * choisie ni d'une parcelle cadastrale : géométrie et surface sont des estimations (arbitrage du 21 décembre 2026).
+     */
+    estimee: z.literal(true).optional(),
+    /**
+     * Revue G2 (21 décembre 2026) : site privé GeoData d'où vient ce contour estimé (KML, tracé ou sélection), avec son
+     * identifiant et sa révision en consultation et en stockage ; à l'export, la nature seule.
+     */
+    origine: z.strictObject({ genre: z.enum(["kml", "dessin", "selection"]), geometrie: revision.optional() }).optional(),
   })),
   transformations: z.array(z.strictObject({ depuis: repere, vers: repere, methode: revision })),
 });
@@ -39,7 +49,8 @@ export type SelectionContexteStudio05 = z.infer<typeof SelectionContexteStudio05
 export function selectionDuContexteStudio05(contexte: ContexteSiteStudio05): SelectionContexteStudio05 {
   return {
     site: contexte.site,
-    zones: contexte.perimetres.flatMap(perimetre => perimetre.role === "parcelle-juridique"
+    // Ni la parcelle ni le contour estimé du site ne sont des zones GeoData choisies : le serveur les relit du site.
+    zones: contexte.perimetres.flatMap(perimetre => perimetre.role === "parcelle-juridique" || perimetre.estimee
       ? []
       : [{ role: perimetre.role, zone: perimetre.geometrie }]),
   };
@@ -58,10 +69,47 @@ export const ResultatEtudeSchema = z.strictObject({
   geometries: z.array(z.strictObject({ geometrie: revision, repere })),
   couverture: z.number().min(0).max(1).nullable(), qualite: texte, limites: z.array(texte),
 });
+/**
+ * GDE-L12b-0 : une révision **publiée** d'un diagramme GeoData, désignée sans copie.
+ * L'empreinte est le SHA-256 de la définition `geospatial-diagram/1` sous forme canonique.
+ * La référence n'autorise rien : GeoData relit la révision, l'empreinte et les droits à chaque ouverture.
+ */
+const identifiantDiagramme = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
+// Colonnes `integer` de PostgreSQL (0076) : une révision au-delà de 2 147 483 647 est refusée à la saisie, jamais en 500.
+const numero = z.int().positive().max(2147483647);
+export const ReferenceDiagrammeEtudeSchema = z.strictObject({
+  format: z.literal("geospatial-diagram/1"), id: identifiantDiagramme, revision: numero,
+  zone: z.strictObject({ id: identifiantDiagramme, revision: numero }), empreinte: hash,
+});
+export type ReferenceDiagrammeEtude = z.infer<typeof ReferenceDiagrammeEtudeSchema>;
+
+/** Page d'où l'on ouvre un diagramme dans GeoData, pour y revenir (GDE-L12d). */
+export type RetourDiagrammeGeoData = "etude" | "portfolio";
+
+/**
+ * GDE-L12d-r1 : état de navigation posé par le lien vers GeoData (`state` du routeur, lu dans `history.state.usr`). GeoData
+ * ne revient par l'historique que s'il le trouve : un onglet neuf ou une arrivée depuis un autre site va à l'adresse
+ * par défaut. Même clé que `CLE_ETAT_RETOUR_DIAGRAMME` de geodata-model (GeoData n'importe pas ce module ; test).
+ */
+export const etatNavigationDiagramme = (retour: RetourDiagrammeGeoData) => ({ diagrammeGeoData: retour }) as const;
+
+/**
+ * Adresse directe d'un diagramme publié dans GeoData (GDE-L12d) : zone, diagramme, révision et révision de zone, rien
+ * d'autre. Aucune position ni cadrage : GeoData relit la révision avec les droits du lecteur à l'ouverture. Forme lue par
+ * `lireAdresseVue` (geodata-model, paramètres `z`, `d` et `retour`).
+ */
+export function adresseDiagrammeGeoData(
+  ref: Pick<ReferenceDiagrammeEtude, "id" | "revision" | "zone">, retour: RetourDiagrammeGeoData,
+): string {
+  const p = new URLSearchParams({ z: ref.zone.id, d: [ref.id, ref.revision, ref.zone.revision].join("~"), retour });
+  return "/geodata#" + p.toString();
+}
+
 export const RepresentationEtudeSchema = z.strictObject({
   format: z.literal("studio.representation/1"), representation: revision, resultats: z.array(revision),
   vue: texte, mode: texte.optional(), camera: z.record(texte, z.json()), style: revision.nullable(),
   legendes: z.array(texte), annotations: z.array(texte), narration: revision.nullable(),
+  diagramme: ReferenceDiagrammeEtudeSchema.optional(),
 });
 export const TransfertPriveSchema = z.strictObject({
   format: z.literal("fadi.private-transfer/1"), requeteId: texte, ressource: revision,
@@ -76,6 +124,7 @@ export type DefinitionEtude = z.infer<typeof DefinitionEtudeSchema>;
 export type ResultatEtude = z.infer<typeof ResultatEtudeSchema>;
 export type RepresentationEtude = z.infer<typeof RepresentationEtudeSchema>;
 export type TransfertPrive = z.infer<typeof TransfertPriveSchema>;
+export type HandoffEtude = z.infer<typeof HandoffEtudeSchema>;
 
 /** Le serveur injecte la session et les décisions actuelles pour la ressource et le destinataire. */
 export interface AutoriteTransfert {

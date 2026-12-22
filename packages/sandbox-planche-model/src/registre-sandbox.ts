@@ -16,6 +16,7 @@
  * recopie rien et ne leur ajoute que ce que le relevé n'a pas — pictogramme et raccourci de la couche Fadi.
  */
 import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-outils.js";
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
@@ -127,6 +128,12 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "aligner-face": "fadi:aligner",
   // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
   panneau: "fadi:panneau",
+  caisson: "fadi:caisson",
+  "quincaillerie-percages": "fadi:quincaillerie-percages",
+  "charpente-bois": "fadi:charpente-bois",
+  "facades-tiroirs": "fadi:facades-tiroirs",
+  "lineaire-niche": "fadi:lineaire-niche",
+  "boite-en-caisson": "fadi:boite-en-caisson",
   epaissir: "fadi:epaissir",
   interagir: "hand-click",
   "pousser-tirer": "fadi:pousser",
@@ -256,6 +263,12 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "aligner-face": "Alt+Maj+F",
   // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
   panneau: "Ctrl+Maj+Espace, Maj+B, 1",
+  caisson: "Ctrl+Maj+Espace, Maj+B, 3",
+  "quincaillerie-percages": "Ctrl+Maj+Espace, Maj+B, 7",
+  "charpente-bois": "Ctrl+Maj+Espace, Maj+B, 8",
+  "facades-tiroirs": "Ctrl+Maj+Espace, Maj+B, 5",
+  "lineaire-niche": "Ctrl+Maj+Espace, Maj+B, 6",
+  "boite-en-caisson": "Ctrl+Maj+Espace, Maj+B, 4",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
   // Phase 1, lot 1 : outil de l'extension « Composants dynamiques » (Interact de SketchUp n'a pas de raccourci par
@@ -343,6 +356,10 @@ const commandes: EntreeSandbox[] = [
   // Famille F05, lot 1 (point 37, 29 novembre 2026) : Filtrer la sélection, porte « Modification » (Maj+Q), touche N ;
   // dans la barre d'actions seulement quand la sélection mêle au moins deux types.
   c("filtrer-selection", "objet", "filter", "Ctrl+Maj+Espace, Maj+Q, N", "actions", true),
+  c("boucle-faces", "objet", "circle-dashed", "Ctrl+Maj+Espace, Maj+Q, O", "actions", true),
+  c("jeu-voisins", "objet", "arrow-narrow-right", "Ctrl+Maj+Espace, Maj+Q, Z", "actions", true),
+  c("reinitialiser-echelle", "objet", "square", "Ctrl+Maj+Espace, Maj+Q, G", "actions", true),
+  c("reinitialiser-inclinaison", "objet", "skew-x", "Ctrl+Maj+Espace, Maj+Q, H", "actions", true),
   // Contexte d'édition (O-2) : fil d'Ariane.
   c("fermer", "contexte", "arrow-back-up", "Maj+Échap", "fil-ariane"),
   c("fermer-tout", "contexte", "arrow-bar-to-up", "Maj+Origine", "fil-ariane"),
@@ -361,6 +378,9 @@ const commandes: EntreeSandbox[] = [
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
   c("renommer", "navigateur", "cursor-text", "F2", "panneau-navigateur"),
+  // F05.2 (revue F2 de #866, décision du coordinateur 21.12) : Remonter d'un niveau, porte Modification, lettre M
+  // (registre des lettres : « M = Remonter d'un niveau, F05 lot 2 »), sans nouvelle porte (règle 21a).
+  c("remonter-navigateur", "navigateur", "corner-left-up", "Ctrl+Maj+Espace, Maj+Q, M", "panneau-navigateur"),
   // Vue (O-5).
   c("isoler", "vue", "focus-2", "Alt+Maj+I", "actions"),
   c("masquer-reste", "vue", "eye-off", "Alt+Maj+R", "outils"),
@@ -377,6 +397,8 @@ const commandes: EntreeSandbox[] = [
   // F08, lot 2 (validation 101) : optimiser la découpe des panneaux, exporter les plans de coupe ; porte Mise en page.
   c("optimiser-decoupe", "debit", "chart-treemap", "Ctrl+Maj+Espace, Maj+S, O", "outils", true),
   c("exporter-plans-decoupe", "debit", "layout-board", "Ctrl+Maj+Espace, Maj+S, Maj+O", "panneau-plan-decoupe", true),
+  c("plan-atelier-bois", "debit", "fadi:plan-atelier-bois", "Ctrl+Maj+Espace, Maj+S, J", "outils", true),
+  c("liste-commande-bois", "debit", "fadi:liste-commande-bois", "Ctrl+Maj+Espace, Maj+S, Maj+J", "outils", true),
   // Édition d'une pièce (L17) : bloc de la pièce dans l'Info entité.
   c("piece-section", "piece", "arrows-left-right", "Alt+Maj+S", "barre-piece"),
   c("piece-rotation", "piece", "rotate", "Alt+Maj+H", "barre-piece"),
@@ -419,6 +441,10 @@ const commandes: EntreeSandbox[] = [
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
+  c("disperser-faces", "dynamique", "chart-dots-3", "Ctrl+Maj+Espace, Maj+Q, I", "panneau-dynamique", true),
+  c("varier-hasard", "dynamique", "arrows-random", "Ctrl+Maj+Espace, Maj+Q, V", "panneau-dynamique", true),
+  c("ajuster-face-dynamique", "dynamique", "adjustments-alt", "Ctrl+Maj+Espace, Maj+Q, A", "panneau-dynamique", true),
+  c("varier-loi", "dynamique", "math-integral", "Ctrl+Maj+Espace, Maj+Q, Y", "panneau-dynamique", true),
   c("composant-dynamique", "dynamique", "math-function", "Maj+F7", "panneau-dynamique", true),
   c("redessiner-composant", "dynamique", "refresh", "Maj+F11", "panneau-dynamique", true),
   // Extension « Emplacement » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
@@ -457,6 +483,17 @@ const commandes: EntreeSandbox[] = [
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
   c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
   c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
+  c("inserer-position", "emplacement", "map-pin-share", "Ctrl+Maj+Espace, Maj+T, Maj+U", "outils", true),
+  c("limite-coordonnees", "emplacement", "polygon", "Ctrl+Maj+Espace, Maj+T, Maj+B", "outils", true),
+  c("parcelle-fadi", "emplacement", "map-pin-down", "Ctrl+Maj+Espace, Maj+T, Maj+K", "outils", true),
+  c("fusionner-leve", "emplacement", "topology-full", "Ctrl+Maj+Espace, Maj+T, Y", "outils", true),
+  // F09.9 (plan visé le 21.12.2026) : contexte (voirie) lu dans GeoData autour de l'Emplacement. Maj+W, seule lettre
+  // retenue parmi les libres de la porte Site (registre des portes `docs/planche/analyses/familles/portes-lettres.md`) ;
+  // `map-down`, icône Tabler inutilisée jusqu'ici.
+  // MODES de cette commande (décision du coordinateur, 22 décembre 2026, revue E-27 T12-6) : « Côté libre » (F09.9) et
+  // « Jeu de contexte » (T12-6) sont deux modes de la même commande, choisis dans sa boîte par deux boutons atteignables
+  // au clavier. Un mode n'est pas une commande : aucune entrée de registre, aucun raccourci, aucune entrée de menu propre.
+  c("contexte-emplacement", "emplacement", "map-down", "Ctrl+Maj+Espace, Maj+T, Maj+W", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
   c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
@@ -494,6 +531,14 @@ const commandes: EntreeSandbox[] = [
   // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
   c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
   c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
+  c("surfaces-regles", "local", "file-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+S", "panneau-locaux", true),
+  c("unite-de-vie", "local", "home-move", "Ctrl+Maj+Espace, Maj+B, 0", "panneau-locaux", true),
+  c("cheminement-accessible", "local", "route-square-2", "Ctrl+Maj+Espace, Maj+B, Maj+0", "panneau-locaux", true),
+  c("hauteurs-libres", "local", "arrows-move-vertical", "Ctrl+Maj+Espace, Maj+B, Maj+W", "panneau-locaux", true),
+  c("fiche-programme", "local", "clipboard-data", "Ctrl+Maj+Espace, Maj+B, Maj+B", "panneau-locaux", true),
+  c("confronter-surfaces", "local", "report-search", "Ctrl+Maj+Espace, Maj+B, Maj+D", "panneau-locaux", true),
+  c("plan-surfaces", "local", "map-search", "Ctrl+Maj+Espace, Maj+B, Maj+K", "panneau-locaux", true),
+  c("attestation-surfaces", "local", "signature", "Ctrl+Maj+Espace, Maj+B, Maj+I", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
@@ -582,6 +627,9 @@ const commandes: EntreeSandbox[] = [
   c("afficher-reference", "reference", "eye-table", "Ctrl+Maj+Espace, M", "panneau-references", true),
   c("controler-recolement", "reference", "radar-2", "Ctrl+Maj+Espace, K", "panneau-references", true),
   c("supprimer-reference", "reference", "box-off", "Ctrl+Maj+Espace, S", "panneau-references", true),
+  // Cas 4, C5 groupe 1 (056, revue Codex de #836) : écarts pour le visa et pièce de visa, porte Échanges (Maj+I, J et Q).
+  c("reperer-ecarts-visa", "reference", "viewfinder", "Ctrl+Maj+Espace, Maj+I, J", "panneau-references", true),
+  c("piece-visa", "reference", "certificate", "Ctrl+Maj+Espace, Maj+I, Q", "panneau-references", true),
   // Lot C4, étape 4 : PDF reçu (page vectorielle en arêtes, échelle proposée puis confirmée, page scannée en fond).
   c("pdf-recu", "pdf", "file-arrow-right", "Ctrl+Maj+Espace, P", "outils", true),
   c("ouvrir-pdf", "pdf", "file-upload", "Ctrl+Maj+Espace, Maj+P", "panneau-pdf-recu", true),
@@ -751,6 +799,7 @@ const commandes: EntreeSandbox[] = [
   // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
   // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
   c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
+  ...NUMEROS_MACRO.map(n=>c(`macro-${n}`, "productivite", `square-number-${n}`, `Ctrl+Maj+Espace, Maj+L, ${n}`, "panneau-scripts", true)),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.
@@ -783,6 +832,9 @@ const commandes: EntreeSandbox[] = [
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
   c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
   c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
+  c("visite-virtuelle", "scene", "navigation", "Ctrl+Maj+Espace, Maj+M, Maj+Z", "outils", true),
+  c("exporter-images-scenes", "scene", "photo-share", "Ctrl+Maj+Espace, Maj+M, V", "panneau-scenes", true),
+  c("recalculer-vignettes-scenes", "scene", "photo-up", "Ctrl+Maj+Espace, Maj+M, Maj+V", "panneau-scenes", true),
   c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
   c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
   c("enregistrer-gabarit", "gabarit", "file-pencil", "Alt+7", "panneau-gabarit", true),
@@ -817,7 +869,7 @@ const commandes: EntreeSandbox[] = [
   c("miroir-lisible", "modelisation", "flip-horizontal", "Ctrl+Maj+Espace, 0", "panneau-soustraire", true),
   c("ecreter-enveloppe", "modelisation", "crop", "Ctrl+Maj+Espace, Maj+0", "panneau-soustraire", true),
   c("vue-ortho", "modelisation", "perspective-off", "Ctrl+Maj+Espace, Maj+1", "panneau-vues-mesures", true),
-  c("eclater-axonometrie", "modelisation", "arrows-split", "Ctrl+Maj+Espace, Maj+2", "panneau-vues-mesures", true),
+  c("eclater-axonometrie", "modelisation", "stack-backward", "Ctrl+Maj+Espace, Maj+2", "panneau-vues-mesures", true),
   c("echelle-graphique", "modelisation", "tallymarks", "Ctrl+Maj+Espace, Maj+3", "panneau-vues-mesures", true),
   c("aire-projetee", "modelisation", "chart-area", "Ctrl+Maj+Espace, Maj+4", "panneau-vues-mesures", true),
 ];
@@ -846,7 +898,7 @@ const panneaux: EntreeSandbox[] = [
   p("balises", "tag", "colonne"),
   p("scenes", "movie", "colonne"),
   p("ombres", "sun", "colonne"),
-  p("affichage", "adjustments", "colonne"),
+  p("affichage", "eye-cog", "colonne"),
   p("adoucir", "blur", "colonne"),
   p("navigateur", "list-tree", "colonne"),
   p("debit", "fadi:debit", "colonne"),

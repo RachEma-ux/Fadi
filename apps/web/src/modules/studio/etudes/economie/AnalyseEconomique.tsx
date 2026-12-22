@@ -1,0 +1,130 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { DiagnosticTerritorial } from "@parcours/domain-model";
+import { LANGUE } from "../../../../lib/i18n";
+import { IconeAnalyse } from "../IconeAnalyse";
+import { MESSAGES_ANALYSES } from "../messages";
+import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
+import { conventionsDeSaisie, dateAffichee } from "./cadre-etude";
+import { DonneesEtude, ListeRubriques } from "./DonneesEtude";
+import { DemandeEtude } from "./DemandeEtude";
+import { sansDemandesOrphelines } from "./diagnostic";
+import { sourcesDuDocument } from "./donnees-etude";
+import { sansPlagesOrphelines } from "./comparaison";
+import { ComparaisonEtude } from "./ComparaisonEtude";
+import { EstimationEtude } from "./EstimationEtude";
+import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
+import { PublierEtude } from "./PublierEtude";
+import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
+import "./analyse-economique.css";
+
+/**
+ * Rubriques « Territoire et sources » de l'onglet Analyser : mêmes états que l'onglet Données, la Démographie et
+ * la Demande suivant le diagnostic déclaré (ECO-L05).
+ */
+function SourcesEconomiques({ diagnostic }: { diagnostic: DiagnosticTerritorial }) {
+  const declare = diagnostic.territoires.length > 0 || diagnostic.indicateurs.length > 0;
+  return (
+    <details className="studio-economie-sources" data-studio-analyse-economique-rubriques data-etat={declare ? "declare" : "non-qualifie"}>
+      <summary><IconeAnalyse nom="chevron-down" taille={18} />{M.sources}</summary>
+      <div className="studio-economie-sources-corps">
+        {diagnostic.territoires.length === 0 ? <p>{M.territoire}</p>
+          : <p translate="no">{diagnostic.territoires.map((t) => t.nom).join(", ")}</p>}
+        <h2>{M.statutSources}</h2>
+        <ListeRubriques diagnostic={diagnostic} />
+      </div>
+    </details>
+  );
+}
+
+const ONGLETS = ["cadrer", "donnees", "analyser", "comparer", "publier"] as const;
+/** Devise déclarée dans Cadrer, seulement si c'est un code à trois lettres ; sinon aucune. */
+const deviseDeclaree = (d: string | null) => (d !== null && /^[A-Z]{3}$/.test(d) ? d : null);
+type Onglet = (typeof ONGLETS)[number];
+/** Horizon de Cadrer retenu seulement s'il est un entier de 1 à 1 200 périodes (sinon Cadrer le signale). */
+const validHorizon = (h: number | null) => (h !== null && Number.isSafeInteger(h) && h >= 1 && h <= 1200 ? h : null);
+
+export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeInitiale?: string | null }) {
+  const [onglet, setOnglet] = useState<Onglet>("cadrer");
+  const etude = useEtudeEconomique();
+  const titre = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { titre.current?.focus(); }, []);
+  // Étude demandée par l'adresse (page du projet) : ouverte à l'arrivée, comme depuis la liste.
+  const { ouvrir } = etude;
+  useEffect(() => { if (etudeInitiale) void ouvrir(etudeInitiale); }, [etudeInitiale, ouvrir]);
+  // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
+  const { scenarios, setSensibilites, setDiagnostic } = etude;
+  useEffect(() => {
+    setSensibilites((c) => { const r = sansPlagesOrphelines(scenarios, c); return r.length === c.length ? c : r; });
+    // ECO-L05 : la demande d'un scénario retiré disparaît avec lui.
+    setDiagnostic((d) => sansDemandesOrphelines(d, scenarios));
+  }, [scenarios, setSensibilites, setDiagnostic]);
+  const conventions = conventionsDeSaisie(etude.saisie, LANGUE);
+  const devise = deviseDeclaree(conventions.devise);
+  const version = `${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`;
+  const indisponibles = useMemo(() => indisponiblesDe(etude.sources), [etude.sources]);
+  const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = ONGLETS.indexOf(onglet) + (e.key === "ArrowRight" ? 1 : ONGLETS.length - 1);
+    const suivant = ONGLETS[i % ONGLETS.length]!;
+    setOnglet(suivant);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-economie-onglet="${suivant}"]`)?.focus();
+  };
+  return (
+    <section className="studio-welcome studio-page studio-economie" data-studio-analyse-economique>
+      <header className="studio-page-entete">
+        <h1 ref={titre} id="studio-analyse-economique-titre" tabIndex={-1}>{MESSAGES_ANALYSES.titreEconomique}</h1>
+        <span className="studio-badge" data-studio-economie-mode={etude.ouverte ? "enregistree" : "session"}>
+          {etude.ouverte ? MC.enregistree.replace("{0}", String(etude.ouverte.revision)) : MC.sessionVide}
+        </span>
+      </header>
+      <div className="studio-economie-actions">
+        <button type="button" className="studio-bouton-principal" disabled={etude.occupe} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
+          <IconeAnalyse nom="device-floppy" taille={18} />{etude.ouverte ? MC.enregistrerRevision : MC.enregistrer}
+        </button>
+        <button type="button" onClick={etude.nouvelle} data-studio-etude-nouvelle>
+          <IconeAnalyse nom="file-plus" taille={18} />{MC.nouvelle}
+        </button>
+      </div>
+      {etude.avis && (
+        <p className="studio-economie-message" role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>
+          {etude.avis.texte}
+        </p>
+      )}
+      <div className="studio-economie-onglets" role="tablist" aria-label={MC.onglets} onKeyDown={clavier}>
+        {ONGLETS.map((id) => (
+          <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}
+            aria-selected={onglet === id} tabIndex={onglet === id ? 0 : -1} onClick={() => setOnglet(id)} data-studio-economie-onglet={id}>
+            {id === "cadrer" ? <span translate="no">{ONGLET_CADRER_STUDIO06[LANGUE]}</span> : id === "donnees" ? MD.onglet : id === "analyser" ? MC.analyser : id === "comparer" ? MK.onglet : MP.onglet}
+          </button>
+        ))}
+      </div>
+      <SourcesIndisponibles.Provider value={indisponibles}>
+      <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
+        <div className="studio-economie-grille">
+          <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
+          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)} />
+        </div>
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-donnees" aria-labelledby="studio-economie-onglet-donnees" hidden={onglet !== "donnees"}>
+        <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"}
+          diagnostic={etude.diagnostic} modifierDiagnostic={etude.setDiagnostic} />
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
+        <DemandeEtude key={`demande-${version}`} diagnostic={etude.diagnostic} modifier={etude.setDiagnostic} scenarios={etude.scenarios}
+          sources={sourcesDuDocument(etude.sources)} />
+        <EstimationEtude key={version} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
+          date={conventions.dateReference === null ? null : dateAffichee(conventions.dateReference, LANGUE)} scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
+          devise={devise} enregistres={etude.enregistres} />
+        <SourcesEconomiques diagnostic={etude.diagnostic} />
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-comparer" aria-labelledby="studio-economie-onglet-comparer" hidden={onglet !== "comparer"}>
+        <ComparaisonEtude key={version} scenarios={etude.scenarios}
+          sensibilites={etude.sensibilites} modifier={etude.setSensibilites} sources={sourcesDuDocument(etude.sources)} devise={devise} />
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
+        {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} occupe={etude.occupe} />}
+      </div>
+      </SourcesIndisponibles.Provider>
+    </section>
+  );
+}

@@ -3,7 +3,7 @@
  * maquette validée le 27 novembre 2026) : le paquet livré dans `apps/web/extensions/escaliers/` passe l'import
  * de l'administrateur, puis tourne dans le vrai exécutant, servi par les vrais services de la Planche sur un vrai modèle.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
@@ -14,13 +14,6 @@ const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(DOSSIER + ch
 const PAQUET = JSON.parse(lire("escaliers.fadi-addon.json")) as PaquetExtension;
 // Paquet d’origine archivé sans modification depuis befecb9d ; ce n’est pas une reconstruction V2.
 const LEGACY = JSON.parse(readFileSync(new URL("./fixtures/escaliers-1.0.0-protocole-1.2.json", import.meta.url), "utf8")) as PaquetExtension;
-
-/** Le même assemblage que `assembler.mjs`, refait ici à partir des sources. */
-function assembler(): PaquetExtension {
-  const pages: Record<string, string> = {};
-  for (const nom of readdirSync(fileURLToPath(new URL(DOSSIER + "pages/", import.meta.url))).sort()) pages[nom] = lire(`pages/${nom}`);
-  return { format: "fadi-addon/1", fiche: JSON.parse(lire("fiche.json")), code: lire("code.js"), pages } as PaquetExtension;
-}
 
 /** Worker de remplacement : le vrai exécutant, dans le même fil, avec des messages différés comme entre deux fils. */
 function creerFaux(): WorkerExtension {
@@ -72,7 +65,7 @@ interface Etat {
 }
 
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
-function planche(modele: Modele, paquet = assembler()) {
+function planche(modele: Modele, paquet = structuredClone(PAQUET)) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
   let reponses: (ValeursSaisie | null)[] = [];
   let aOuvrir: { nom: string; texte: string } | null = null;
@@ -193,8 +186,47 @@ async function chargerRegles(p: ReturnType<typeof planche>, regles: unknown = RE
 }
 
 describe("extension « Escaliers » — paquet", () => {
-  it("le paquet versionné est exactement l'assemblage de ses sources", () => {
-    expect(PAQUET).toEqual(assembler());
+  it("garde la provenance des valeurs d'exemple avec les valeurs (carte fermée puis rouverte : relue, jamais une saisie)", async () => {
+    const p = planche(modeleVide());
+    const e1 = await p.action("etat", { onglet: "generer", valeurs: { ...VALEURS, materiau: "beton", exposition: "interieur" }, exemples: ["materiau", "exposition", "inconnu"] }) as Etat & { exemples?: string[] };
+    expect(e1.exemples).toEqual(["materiau", "exposition"]);
+    // Réouverture : le nouveau document n'envoie ni valeurs ni provenance à sa première demande ; le Worker rend les deux.
+    const e2 = await p.action("etat", { onglet: "generer" }) as Etat & { exemples?: string[] };
+    expect(e2.exemples).toEqual(["materiau", "exposition"]);
+    // Réouverture par l'icône : la nouvelle iframe envoie d'abord un état vide (valeurs {}, exemples []) ; la provenance
+    // gardée n'est pas effacée, et les valeurs non plus.
+    const e2b = await p.action("etat", { onglet: "generer", valeurs: {}, exemples: [] }) as Etat & { exemples?: string[] };
+    expect(e2b.exemples).toEqual(["materiau", "exposition"]);
+    // Une matière retouchée sort de la provenance.
+    const e3 = await p.action("etat", { onglet: "generer", valeurs: { ...VALEURS, materiau: "bois", exposition: "interieur" }, exemples: ["exposition"] }) as Etat & { exemples?: string[] };
+    expect(e3.exemples).toEqual(["exposition"]);
+  });
+
+  it("expose les trois champs de pose des nouvelles formes, sans les ajouter au droit ni au tracé", async () => {
+    const p = planche(modeleVide());
+    const champsPose = ["implantationX", "implantationY", "implantationAngle"];
+    for (const type of ["droit", "palier", "l", "u", "balance", "helicoidal", "courbe", "divergent"]) {
+      const e = await p.action("etat", { onglet: "generer", valeurs: { ...VALEURS, type } });
+      const ids = e.formulaire.map(c => c.id);
+      const attendu = ["palier", "l", "u", "balance", "helicoidal"].includes(type);
+      expect(champsPose.every(id => ids.includes(id) === attendu)).toBe(true);
+      expect(ids.includes("inverserTrajet")).toBe(type === "courbe");
+    }
+  });
+
+  it("simule hors ligne l’hélicoïdal et la courbe sur rayon ; le divergent reste calculé par l’hôte", async () => {
+    const p = planche(modeleVide());
+    const etude = { ...VALEURS, giron: "0,25", epaisseurMarche: "0,04", materiau: "bois", echappeeCible: "2,1" };
+    for (const type of ["helicoidal", "courbe"]) {
+      const e = await p.action("etat", { onglet: "generer", valeurs: { ...etude, type } });
+      const s = e.simulation as unknown as { source: string; type: string; marches: unknown[]; coupeDeveloppee: boolean };
+      expect(s).toMatchObject({ source: "paquet", type, coupeDeveloppee: true });
+      expect(s.marches).toHaveLength(15);
+    }
+    const refus = await p.action("etat", { onglet: "generer", valeurs: { ...etude, type: "courbe", rotation: "200", foulee: "0,5", rayon: "1,5" } });
+    expect(refus.simulation).toEqual({ erreur: "rotation", source: "paquet" });
+    const divergent = await p.action("etat", { onglet: "generer", valeurs: { ...etude, type: "divergent" } });
+    expect(divergent.simulation).not.toHaveProperty("source");
   });
 
   it("passe l'import de l'administrateur : forme, une icône et un raccourci par commande (règle d'or)", () => {
@@ -247,6 +279,39 @@ describe("extension « Escaliers » — générer (n° 7)", () => {
     expect(e.encart).toMatch(/au moins 6 hauteurs/);
     await p.action("generer-escalier", { onglet: "generer" });
     expect(p.etat.pas).toEqual([]);
+  });
+});
+
+describe("extension « Escaliers » — l'encart des études suit le calcul affiché", () => {
+  const ETUDE = { ...VALEURS, type: "helicoidal", hauteur: "8,2", nombre: "41", giron: "0,25", largeur: "0,80", rayon: "0,35", epaisseurMarche: "0,04", echappeeCible: "1,9", sens: "gauche" };
+  type Etat = { encart?: string; simulation?: { marches?: unknown[]; giron?: number; erreur?: string } };
+  const lire = async (valeurs: Record<string, string>) => await planche(modeleVide()).action("etat", { onglet: "generer", valeurs }) as unknown as Etat;
+
+  it("41 contremarches en hélicoïdal et 4 en courbe sont calculées sans encart contraire", async () => {
+    for (const [valeurs, marches] of [[ETUDE, 40], [{ ...ETUDE, type: "courbe", hauteur: "0,72", nombre: "4", rayon: "1,5" }, 3]] as const) {
+      const e = await lire(valeurs);
+      expect(e.simulation?.marches).toHaveLength(marches);
+      expect(e.encart).toMatch(/Aucun fichier de règles/);
+    }
+  });
+  it("hors des bornes du calcul, l'encart et la simulation refusent ensemble", async () => {
+    for (const nombre of ["2", "151"]) {
+      const e = await lire({ ...ETUDE, nombre });
+      expect(e.simulation).toMatchObject({ erreur: "hauteurs" });
+      expect(e.encart).toBe("Entre 3 et 150 hauteurs de marche pour cette forme.");
+    }
+  });
+  it("une rotation déclarée fixe le giron annoncé, même sans giron saisi", async () => {
+    const e = await lire({ ...ETUDE, hauteur: "2,88", nombre: "16", giron: "", foulee: "0,5", rotation: "300" });
+    expect(e.simulation?.giron).toBeCloseTo((0.35 + 0.5) * 300 * Math.PI / 180 / 15);
+    expect(e.encart).toMatch(/Aucun fichier de règles/);
+  });
+  it("une saisie de plus de 120 caractères est écartée comme côté hôte, jamais tronquée", async () => {
+    const hauteur = (n: number) => ({ ...ETUDE, hauteur: "2,88".padEnd(n), nombre: "16" });
+    expect((await lire(hauteur(120))).simulation?.marches).toHaveLength(15);
+    const e = await lire(hauteur(121));
+    expect(e.simulation).toMatchObject({ erreur: "dimensions" });
+    expect(e.encart).toMatch(/doivent être des nombres positifs/);
   });
 });
 

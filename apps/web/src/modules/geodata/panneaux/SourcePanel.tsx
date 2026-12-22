@@ -10,10 +10,10 @@
  * les seules versions retenues consultables (Carte sur le canevas hôte, Tableau natif). Retenir, retirer ou changer de
  * mode ne publie rien et ne lance aucune acquisition.
  */
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CoucheComposee } from "@parcours/geodata-model";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
-import { api, type CoucheRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
+import { api, ErreurGeoData, type CoucheRecue, type ZoneRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
@@ -24,13 +24,17 @@ import { FILTRES_AXES_VIDES, rangNatureSelectionnee, type FiltresAxesSource } fr
 import { useInstantaneSource } from "./source/use-instantane-source";
 import { enrichissementsFiche } from "./source/instantane-source";
 import { BlocRetenues } from "./source/BlocRetenues";
-import { BlocPresentation, type ModePresentationSource } from "./source/BlocPresentation";
+import { BlocPresentation, type EtatModePresentationSource, type ModePresentationSource } from "./source/BlocPresentation";
 import { BoutonRetenir } from "./source/BoutonRetenir";
-import { ModeTableau } from "./source/ModeTableau";
+import { AvisTableauIndisponible, ModeTableau } from "./source/ModeTableau";
+import { ModeDiagramme, preparerDiagrammesSource, useLecturesModesSource } from "./source/ModeDiagramme";
+import { ModeSerie, preparerSeriesSource } from "./source/ModeSerie";
+import { motifsModesNatifs, presentationNative } from "./source/messages";
+import type { EtatModeNatif } from "./source/modes-natifs";
 import { modesPresentationSource } from "./source/modes-presentation";
-import type { ReferenceCoucheRetenue } from "./source/presentation-retenues";
+import { cleCoucheRetenue, couchesRetenuesPourPresentation, type ReferenceCoucheRetenue } from "./source/presentation-retenues";
 import { couchesRetenuesRenduesCarte } from "./source/ModeCarte";
-import { couchesRetenuesLisibles, croiserDroitsRetenues, ligneRetenue, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
+import { couchesRetenuesLisibles, croiserDroitsRetenues, ligneRetenue, MOTIFS_RETENUE, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
 import { useRetenuesSource } from "./source/use-retenues-source";
 import "./source/source-panel.css";
 
@@ -39,6 +43,16 @@ const lienHttps = (x: string | null) => { try { return x && new URL(x).protocol 
 const etatDroit = (e: string | undefined) => (e === "autorise" ? "autorisé" : e === "refuse" ? "refusé" : "non qualifié");
 
 type EtatDiagnostic = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; d: DiagnosticSourceRecu };
+type ModeAvecChoix = "tableau" | "diagramme" | "serie";
+
+const cleReferenceCouche = ({ coucheId, versionId }: ReferenceCoucheRetenue) => cleCoucheRetenue(coucheId, versionId);
+const cleCouche = ({ id, version }: CoucheRecue) => cleCoucheRetenue(id, version.id);
+const refusCatalogue = (erreur: unknown) => erreur instanceof ErreurGeoData && [403, 404, 410].includes(erreur.statut);
+
+function couplesInaccessibles(references: readonly ReferenceCoucheRetenue[], couches: readonly CoucheRecue[]) {
+  const accessibles = new Set(couchesRetenuesPourPresentation(references, couches, "tableau").map(cleCouche));
+  return references.map(cleReferenceCouche).filter((cle) => !accessibles.has(cle));
+}
 
 /** Présentation des retenues sur le canevas hôte (mode Carte) : références et couches relues, ou rien. */
 export interface PresentationCarteSource {
@@ -46,7 +60,8 @@ export interface PresentationCarteSource {
   readonly couches: readonly CoucheRecue[];
 }
 
-export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
+export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
+  zoneEtude?: ZoneRecue | null;
   contexte?: ReactNode;
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
   /** Territoire de la matrice de disponibilité (SU-4) : pays courant, unité choisie s'il y en a une. */
@@ -63,42 +78,132 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   const listeRetenues = useMemo(() => selection.lecture.etat === "pret" ? selection.lecture.retenues : [], [selection.lecture]);
   const selectionPrete = selection.lecture.etat === "pret" && !selection.ecriture;
   const refsCouches = useMemo(() => couchesRetenuesLisibles(listeRetenues), [listeRetenues]);
-  const sourcesRet = useMemo(() => sourcesRetenues(listeRetenues), [listeRetenues]);
   const versionsRet = useMemo(() => versionsRetenues(listeRetenues), [listeRetenues]);
+  const versionsRetenuesCourantes = useRef<ReadonlySet<string> | null>(null);
+  useLayoutEffect(() => {
+    versionsRetenuesCourantes.current = versionsRet;
+    return () => { versionsRetenuesCourantes.current = null; };
+  }, [versionsRet]);
+  // Un retrait constaté reste valable tant que le panneau est ouvert, même si une réponse concurrente revient plus tard.
+  const [couplesRetires, setCouplesRetires] = useState<ReadonlySet<string>>(() => new Set());
+  const invaliderCouples = useCallback((cles: readonly string[]) => {
+    const courantes = versionsRetenuesCourantes.current;
+    if (!courantes) return;
+    const retenues = cles.filter((cle) => courantes.has(cle));
+    if (retenues.length === 0) return;
+    setCouplesRetires((precedents) => retenues.some((cle) => !precedents.has(cle)) ? new Set([...precedents, ...retenues]) : precedents);
+  }, []);
+  const signalerRetraitCouche = useCallback((reference: ReferenceCoucheRetenue) => {
+    invaliderCouples([cleReferenceCouche(reference)]);
+  }, [invaliderCouples]);
+  useEffect(() => {
+    invaliderCouples(listeRetenues.flatMap(({ reference, motif }) => reference.type === "couche" &&
+      (motif === "version_retiree" || motif === "consultation_refusee" || motif === "reference_introuvable")
+      ? [cleReferenceCouche(reference)] : []));
+  }, [listeRetenues, invaliderCouples]);
+  const lignesRetenues = listeRetenues.map((retenue) => {
+    const ligne = ligneRetenue(retenue);
+    if (retenue.reference.type !== "couche" || !couplesRetires.has(cleReferenceCouche(retenue.reference)) ||
+      (ligne.etat !== "consultable" && ligne.etat !== "obsolete")) return ligne;
+    return { ...ligne, etat: "indisponible" as const, motif: MOTIFS_RETENUE.reference_introuvable, ficheAccessible: false, droits: null };
+  });
+  const sourcesRet = useMemo(() => sourcesRetenues(listeRetenues), [listeRetenues]);
   // Relecture rattachée à la révision de la sélection : une nouvelle révision invalide aussitôt la projection, et les
   // droits courants de la sélection sont croisés avec la version relue (refus prioritaire).
   const revisionSelection = selection.lecture.etat === "pret" ? selection.lecture.revision : null;
   const [relues, setRelues] = useState<{ revision: number | null; couches: CoucheRecue[] }>({ revision: null, couches: [] });
   const couchesRetenuesRelues = useMemo(() => relues.revision !== null && relues.revision === revisionSelection
-    ? croiserDroitsRetenues(relues.couches, listeRetenues) : [], [relues, revisionSelection, listeRetenues]);
+    ? croiserDroitsRetenues(relues.couches.filter((c) => !couplesRetires.has(cleCouche(c))), listeRetenues)
+    : [], [relues, revisionSelection, listeRetenues, couplesRetires]);
   // Échec de relecture d'une version retenue : signalé, avec une relecture (jamais confondu avec « aucune présentation »).
   const [relectureEchouee, setRelectureEchouee] = useState(false);
   const [relectureRetenues, relireRetenues] = useState(0);
   const cleVersionsRetenues = JSON.stringify(refsCouches);
   useEffect(() => {
     let vivant = true;
-    const versions = [...new Set(refsCouches.map((r) => r.versionId))];
+    const aRelire = refsCouches.filter((r) => !couplesRetires.has(cleReferenceCouche(r)));
+    const versions = [...new Set(aRelire.map((r) => r.versionId))];
     setRelectureEchouee(false);
     const revision = revisionSelection;
     setRelues({ revision: null, couches: [] });
     if (!versions.length) { setRelues({ revision, couches: [] }); return; }
     let echec = false;
     // Chaque version retenue est relue explicitement, dans la portée du compte (jamais la plus récente à sa place).
-    Promise.all(versions.map((v) => api.catalogue("", v).then((r) => r.couches).catch(() => { echec = true; return [] as CoucheRecue[]; })))
+    Promise.all(versions.map(async (version) => {
+      const references = aRelire.filter((r) => r.versionId === version);
+      try {
+        const { couches } = await api.catalogue("", version);
+        if (vivant) invaliderCouples(couplesInaccessibles(references, couches));
+        return couches;
+      } catch (erreur) {
+        if (refusCatalogue(erreur)) {
+          if (vivant) invaliderCouples(references.map(cleReferenceCouche));
+        } else echec = true;
+        return [];
+      }
+    }))
       .then((lots) => {
         if (!vivant) return;
-        const voulues = new Set(refsCouches.map((r) => JSON.stringify([r.coucheId, r.versionId])));
-        setRelues({ revision, couches: lots.flat().filter((c) => voulues.has(JSON.stringify([c.id, c.version.id]))) });
+        const voulues = new Set(aRelire.map(cleReferenceCouche));
+        setRelues({ revision, couches: lots.flat().filter((c) => voulues.has(cleCouche(c))) });
         setRelectureEchouee(echec);
       });
     return () => { vivant = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- la clé sérialise les références lues.
-  }, [cleVersionsRetenues, revisionSelection, relectureRetenues]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- la clé sérialise les références. Un retrait filtre déjà la présentation, sans redéclencher le catalogue.
+  }, [cleVersionsRetenues, revisionSelection, relectureRetenues, invaliderCouples]);
   // Bloc 4 : un seul mode actif, et seulement s'il reste disponible pour les retenues relues.
   // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
   const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
-  const modesPresentation = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives);
+  const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives, {
+    etatSelection: selection.relectureEnCours ? "chargement" : selection.lecture.etat,
+    revisionSelection,
+    revisionRelue: relues.revision,
+    ecriture: selection.ecriture,
+    echecCatalogue: relectureEchouee,
+  });
+  const couchesConsultables = useMemo(() => couchesRetenuesPourPresentation(refsCouches, couchesRetenuesRelues, "tableau"),
+    [refsCouches, couchesRetenuesRelues]);
+  const lecturesNatives = useLecturesModesSource(couchesConsultables, zone?.code ?? null, zone?.rang ?? null, zone?.pays ?? null, signalerRetraitCouche);
+  const diagrammes = preparerDiagrammesSource(lecturesNatives.lectures);
+  // Une retenue devenue indisponible bloque la série entière, sans déclencher de lecture supplémentaire.
+  const refsSerie = listeRetenues.flatMap(({ reference }) => reference.type === "couche" ? [reference] : []);
+  const series = preparerSeriesSource(refsSerie, couchesConsultables, lecturesNatives.lectures, zone?.code ?? null);
+  const presenterMode = (etat: EtatModeNatif, aide: string, exigeToutesLesLectures = false): EtatModePresentationSource => {
+    if (couchesConsultables.length === 0) return { disponible: false, motif: motifsModesNatifs["aucune-retenue-consultable"] };
+    if (lecturesNatives.chargement) return { disponible: false, motif: presentationNative.chargement };
+    if (lecturesNatives.territoireNonConfirme) return { disponible: false, motif: presentationNative.territoireNonConfirme };
+    if ((exigeToutesLesLectures && relectureEchouee) || (lecturesNatives.erreur && (exigeToutesLesLectures || !etat.disponible))) {
+      return { disponible: false, motif: presentationNative.erreur };
+    }
+    return etat.disponible ? { disponible: true, aide } : { disponible: false, motif: motifsModesNatifs[etat.motif] };
+  };
+  const modesPresentation = {
+    ...modesExistants,
+    diagramme: presenterMode(diagrammes.etat, presentationNative.comparer),
+    serie: presenterMode(series.etat, presentationNative.lirePeriodes, true),
+    profil: { disponible: false as const, motif: motifsModesNatifs["lecture-native-non-garantie"] },
+  };
   const [modeChoisi, choisirMode] = useState<ModePresentationSource | null>(null);
+  const territoireChoix = JSON.stringify(zone ? [zone.pays, zone.rang, zone.code] : [territoire]);
+  const couplesChoix = selection.lecture.etat === "pret" ? JSON.stringify([...versionsRet].sort()) : null;
+  const [choixPresentation, setChoixPresentation] = useState<{
+    territoire: string;
+    couples: string | null;
+    choix: Partial<Record<ModeAvecChoix, string | null>>;
+  }>({ territoire: territoireChoix, couples: couplesChoix, choix: {} });
+  // Une relecture ne change pas les choix. Un autre territoire ou ensemble de couples les réinitialise.
+  const contexteChoixStable = choixPresentation.territoire === territoireChoix &&
+    (couplesChoix === null || choixPresentation.couples === couplesChoix);
+  const choixCourants = contexteChoixStable ? choixPresentation.choix : null;
+  if (!contexteChoixStable) {
+    setChoixPresentation({ territoire: territoireChoix, couples: couplesChoix, choix: {} });
+  }
+  const choisirDansMode = (mode: ModeAvecChoix, cle: string | null) => {
+    setChoixPresentation((precedent) => ({
+      ...precedent,
+      choix: { ...precedent.choix, [mode]: cle },
+    }));
+  };
   const modeActif = modeChoisi && modesPresentation[modeChoisi].disponible ? modeChoisi : null;
   const presentationCarte = useMemo(() => modeActif === "carte" ? { retenues: refsCouches, couches: couchesRetenuesRelues } : null,
     [modeActif, refsCouches, couchesRetenuesRelues]);
@@ -132,13 +237,21 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   useEffect(() => {
     if (!ciblePublication) return;
     let actif = true;
+    const references = refsCouches.filter((r) => r.versionId === ciblePublication);
     setDetailPublication(null);
     api.catalogue("", ciblePublication).then(({ couches }) => {
+      // Le retrait suit le couple encore retenu. Seule la mise à jour de la fiche dépend de son activité.
+      invaliderCouples(couplesInaccessibles(references, couches));
       if (actif) setDetailPublication({ version: ciblePublication, couches: couches.filter((c) => c.version.id === ciblePublication) });
-    }).catch(() => { if (actif) setDetailPublication({ version: ciblePublication, couches: null }); });
+    }).catch((erreur) => {
+      const retiree = refusCatalogue(erreur);
+      if (retiree) invaliderCouples(references.map(cleReferenceCouche));
+      if (actif) setDetailPublication({ version: ciblePublication, couches: retiree ? [] : null });
+    });
     return () => { actif = false; };
-  }, [ciblePublication, reessai]);
+  }, [ciblePublication, reessai, refsCouches, invaliderCouples]);
   const detail = detailPublication?.version === ciblePublication ? detailPublication : null;
+  const couchesFiche = detail?.couches?.filter((c) => !couplesRetires.has(cleCouche(c)));
   const [source, setSource] = useState<string | null>(null);
   const [famillePubliee, setFamillePubliee] = useState("");
   const [q, setQ] = useState(""), [texte, setTexte] = useState("");
@@ -294,7 +407,8 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
     }
   };
   const recherchePublication = normaliser(qPublie.trim());
-  const couchesFiltrees = publication ? detail?.couches ?? [] : (couches ?? []).filter((c) => {
+  const couchesFiltrees = publication ? couchesFiche ?? [] : (couches ?? []).filter((c) => {
+    if (couplesRetires.has(cleCouche(c))) return false;
     const texte = [c.titre, c.version.source.producteur, c.version.source.titre].join(" ");
     const familleConforme = famillePubliee === "sans-rattachement"
       ? c.familles?.length === 0 : !famillePubliee || c.familles?.includes(famillePubliee);
@@ -485,7 +599,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
       {!publication && !erreurCatalogue && couches?.length && !couchesFiltrees.length ? <p>Aucune couche publiée ne correspond aux filtres.</p> : null}
       {!erreurCatalogue && publication && !detail && <p>Chargement du catalogue…</p>}
       {!erreurCatalogue && publication && detail?.couches === null && <div role="alert"><p>Catalogue indisponible</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}
-      {!erreurCatalogue && publication && detail?.couches?.length === 0 &&
+      {!erreurCatalogue && publication && couchesFiche?.length === 0 &&
         <p role="status">Version publiée retirée ou inaccessible.</p>}
       {!erreurCatalogue && couchesFiltrees.map((c) => <details key={c.id} data-gd-couche-publiee={c.id} open={c.version.id === publication || undefined}>
         <summary translate="no">{c.titre}</summary>
@@ -514,7 +628,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
       {selection.lecture.etat === "chargement" && <p role="status">Chargement des données retenues…</p>}
       {selection.lecture.etat === "erreur" && <div role="alert"><p>Impossible de lire les données retenues.</p>
         <button type="button" onClick={selection.relire}>Réessayer</button></div>}
-      {selection.lecture.etat === "pret" && <BlocRetenues retenues={listeRetenues.map(ligneRetenue)}
+      {selection.lecture.etat === "pret" && <BlocRetenues retenues={lignesRetenues}
         onRetirer={selection.retirer} onRetrouverFiche={(cle) => {
           const r = listeRetenues.find((x) => x.cle === cle)?.reference;
           if (r?.type === "source") ouvrir("registre", r.sourceId);
@@ -526,13 +640,21 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
     </div>
     <div className="gd-source-bloc" data-gd-source-bloc="presentation">
       {relectureEchouee && <p role="alert" data-gd-source-retenues-relecture>Les données retenues n’ont pas pu être relues. <button type="button" onClick={() => relireRetenues((n) => n + 1)}>Relire</button></p>}
+      {lecturesNatives.erreur && <p role="alert">{presentationNative.erreur} <button type="button" onClick={lecturesNatives.relire}>{presentationNative.relire}</button></p>}
       <BlocPresentation modeActif={modeActif} modes={modesPresentation} choisirMode={choisirMode}
         note="Seules les données retenues consultables sont présentées.">
         {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>{omisesCarte === 0
           ? "Les données retenues sont affichées sur la carte de Source."
           : `Les données retenues affichables sont sur la carte de Source. ${omisesCarte} donnée(s) retenue(s) non affichée(s) : couche masquée, autre version sur la carte ou rendu en carte impossible.`}</p>}
-        {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues} />}
+        {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues}
+          couplesRetires={couplesRetires} onIndisponible={signalerRetraitCouche}
+          selection={choixCourants?.tableau ?? null} onSelection={(cle) => choisirDansMode("tableau", cle)} />}
+        {modeActif === "diagramme" && <ModeDiagramme key={territoireChoix} zoneEtude={zoneEtude} diagrammes={diagrammes.diagrammes}
+          selection={choixCourants?.diagramme ?? null} onSelection={(cle) => choisirDansMode("diagramme", cle)} />}
+        {modeActif === "serie" && <ModeSerie series={series.series}
+          selection={choixCourants?.serie ?? null} onSelection={(cle) => choisirDansMode("serie", cle)} />}
       </BlocPresentation>
+      {modeChoisi === "tableau" && !modeActif && refsCouches.some((r) => couplesRetires.has(cleReferenceCouche(r))) && <AvisTableauIndisponible />}
     </div>
   </aside>;
 }
