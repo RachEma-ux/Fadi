@@ -22,3 +22,10 @@
 .c3-dossier > h3:first-child { margin-top:0; }
 .c3-dossier .c5-revoque { font-weight:600; }
 .c3-dossier [data-verifie-par-deposant] { display:block; }
+.c3-dossier dl { margin:6px 0; }
+.c3-dossier dt { margin-top:8px; font-weight:600; }
+.c3-dossier dd { margin:0; }
+.c3-dossier details:not(.planche-section-pliable) > summary { display:flex; align-items:center; min-height:44px; cursor:pointer; }
+.c3-dossier details:not(.planche-section-pliable) > summary::before { content:""; flex:none; width:7px; height:7px; margin:0 10px 0 4px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(-45deg); }
+.c3-dossier details[open]:not(.planche-section-pliable) > summary::before { transform:rotate(45deg); }
+.c3-dossier button > kbd { margin-left:8px; }

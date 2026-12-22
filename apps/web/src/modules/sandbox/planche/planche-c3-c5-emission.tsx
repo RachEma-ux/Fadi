@@ -3,6 +3,7 @@ import { entreeCommande, preparerEmissionC5, type Jalon, type JeuJalonC5 } from 
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ApiSessionsDessin, type ProjetDessin } from "./session-dessin";
 import { Signature } from "./signatures-emission";
+import "./planche-c3-consultation.css";
 import { chargerJalon } from "./versions-stockage";
 import { apiEmissionC5, type DepotC5, type EtapeC5, type ListeC5, type PieceC5 } from "./planche-c3-c5-emission-client";
 
@@ -127,7 +128,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
   // La demande est consommée une seule fois (traitee la remet à null).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[demande]);
-  return <section data-emission-jalon onKeyDown={e=>e.stopPropagation()} style={{overflowWrap:"anywhere"}}>
+  return <section data-emission-jalon className="c3-dossier" onKeyDown={e=>e.stopPropagation()}>
     <h3>Préparer depuis un jalon</h3>
     <label>Jalon du dessin<select data-jalon-source disabled={occupe} value={source} onChange={e=>{
       choisir(e.target.value);preparer(null);signaler("");selectionner("");
@@ -185,7 +186,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       const statut=etape==="verifier"&&sansVerification ? attente
         : piece?.valides?.[etape]!==true ? (etape==="approuver"?"Prérequis non valides":attente)
         : d?.accord ? "Confirmée" : null;
-      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{statut} <Signature d={d}/></>:attente}</dd></div>;
+      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée</span>}{!d.accord&&statut&&" · "}{statut&&<span>{statut}</span>} · <Signature d={d}/></>:attente}</dd></div>;
     })}</dl>
     <p>Les décisions restent dans l’historique. Les prérequis sont contrôlés à chaque actualisation.</p>
     {sansVerification&&<p id={motifPublication} role="status">{motifs.verification}</p>}

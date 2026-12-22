@@ -78,7 +78,9 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     await a.post(decisions).send(verifier).expect(200);
     const relue=(await a.get(url).expect(200)).body.pieces[0];
     expect(relue.valides).toEqual({verifier:true,approuver:false,publier:false});
-    expect(relue.decisions).toMatchObject([{etape:"verifier",accord:true,auteur,deposant:true}]);
+    expect(relue.decisions).toHaveLength(1);
+    const [verification]=relue.decisions;
+    expect(verification).toMatchObject({etape:"verifier",accord:true,auteur,deposant:true});
     await a.post(decisions).send(publier).expect(409,{error:"decision"});
     await a.post(decisions).send({...verifier,etape:"approuver"}).expect(200);
     await a.post(decisions).send({...publier,sha256:"0".repeat(64)}).expect(409);

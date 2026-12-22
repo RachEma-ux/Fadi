@@ -33,7 +33,7 @@ const {outputFiles}=await build({
     window.formats=sorties=>root.render(<EmissionJalonC5 planche="p" jalons={[jalon,{...jalon,id:"j2"}]}
       options={{jeu:"Essai",destinataire:"",schema:"IFC4",sorties}} telecharger={telecharger}/>);
     window.formats(["pdf","png"]);
-  `},jsx:"automatic",bundle:true,write:false,format:"esm",external:["node:module"],
+  `},jsx:"automatic",bundle:true,outfile:"test.js",write:false,format:"esm",external:["node:module"],
   define:{"process.env.NODE_ENV":'"production"'},
 });
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -50,8 +50,9 @@ try{
     const actions=[];
     await page.route("**/*",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
-      if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
-      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
+      if(path==="/")return route.fulfill({contentType:"text/html",body:'<link rel="stylesheet" href="/test.css"><main></main><script type="module" src="/test.js"></script>'});
+      if(path==="/test.css")return route.fulfill({contentType:"text/css",body:outputFiles.find(f=>f.path.endsWith(".css")).text});
+      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles.find(f=>f.path.endsWith(".js")).text});
       if(path==="/projects")return route.fulfill({json:[{id:"projet",code:"A",name:"Essai",role:"proprietaire"}]});
       if(path===projet&&req.method()==="GET")return route.fulfill({json:{droits:droits(),pieces:piece?[piece]:[]}});
       if(path===projet&&req.method()==="POST"){
