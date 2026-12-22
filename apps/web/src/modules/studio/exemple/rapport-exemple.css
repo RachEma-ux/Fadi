@@ -1,0 +1,18 @@
+/* LOD-S2 : bilans des poteaux et des dalles de source repliés, résumé sur sa propre ligne sous le titre ;
+   lignes libellé / valeur et tableau par niveau resserré. */
+[data-studio-poteaux-source],[data-studio-dalles-source]{margin:12px 0}
+[data-studio-poteaux-source]>summary,[data-studio-dalles-source]>summary,[data-studio-dalles-par-niveau]>summary{cursor:pointer}
+[data-studio-poteaux-source]>summary>span:first-child,[data-studio-dalles-source]>summary>span:first-child{font-weight:600}
+[data-studio-poteaux-resume],[data-studio-dalles-resume],[data-studio-dalles-par-niveau-resume]{display:block;margin-left:1.2em;font-weight:400;color:#577079;font-size:.92em}
+[data-studio-poteaux-source] dl,[data-studio-dalles-source] dl{display:grid;grid-template-columns:minmax(9em,1fr) minmax(0,max-content);gap:3px 12px;margin:8px 0}
+[data-studio-poteaux-source] dl>div,[data-studio-dalles-source] dl>div{display:contents}
+[data-studio-poteaux-source] dt,[data-studio-poteaux-source] dd,[data-studio-dalles-source] dt,[data-studio-dalles-source] dd{border-bottom:1px dotted #dde6e8;padding:2px 0}
+[data-studio-poteaux-source] dd,[data-studio-dalles-source] dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-studio-dalles-source] dd small{display:block;text-align:left;color:#577079;max-width:13em;font-size:12px}
+[data-studio-dalles-par-niveau] table{width:100%;border-collapse:collapse;word-break:normal;overflow-wrap:normal;font-size:12px;font-variant-numeric:tabular-nums;margin-top:6px}
+[data-studio-dalles-par-niveau] th,[data-studio-dalles-par-niveau] td{padding:3px 4px;text-align:right;border-bottom:1px solid #e3e8eb;vertical-align:top}
+[data-studio-dalles-par-niveau] th:nth-child(-n+2),[data-studio-dalles-par-niveau] td:nth-child(-n+2){text-align:left}
+[data-studio-dalles-par-niveau] code{font-size:11px}
+[data-studio-dalles-par-niveau] td:nth-child(n+3){white-space:nowrap}
+[data-studio-dalles-par-niveau] p{font-size:12px;color:#577079}
+@media (max-width:480px){[data-studio-dalles-par-niveau] table{font-size:11px}[data-studio-dalles-par-niveau] th,[data-studio-dalles-par-niveau] td{padding:3px 2px}[data-studio-dalles-par-niveau] code{font-size:10px}}

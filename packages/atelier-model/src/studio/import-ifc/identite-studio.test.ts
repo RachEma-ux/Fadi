@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { applyStudioCommands } from "../composition/commandes.js";
 import { newStudioDocument, validateStudioDocument } from "../composition/document.js";
 import { exportStudioIfc, studioIfcGuid } from "../ifc.js";
@@ -18,7 +18,7 @@ export function temoinArchitectureQ11() {
     { toolId: "studio.architecture.ouverture", params: { id: "baie-p118", type: "opening", hostId: "mur-p118", position: 4, width: 1.2, height: 1.1, sill: 0.9, kind: "baie" } },
   ]);
 }
-const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCOPENINGELEMENT", "IFCDOOR", "IFCWINDOW"].includes(e.type))
+const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCSLAB", "IFCOPENINGELEMENT", "IFCDOOR", "IFCWINDOW"].includes(e.type))
   .map(e => [e.type, e.attrs[0]]);
 
 it("reprend les StudioId et les trois classes de GlobalId à clé d’export inchangée, jamais par Name ou Tag", () => {
@@ -90,33 +90,50 @@ it.each(["relation", "host", "global", "occupe", "dimension"] as const)(
 
 it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet et sur deux cycles", () => {
   const fichier = readFileSync(new URL("../../../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url));
-  expect(createHash("sha256").update(fichier).digest("hex")).toBe("590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+  expect(createHash("sha256").update(fichier).digest("hex")).toBe("160c85667780b7dd67034b46d46293d47766e1d1270f9678f54547cde80c3ef7");
   const entree = JSON.parse(fichier.toString("utf8")).domains;
   const { niveaux } = convertirExempleP118({ levels: entree.levels, floorDesign: entree.floorDesign });
   const es = 1e-8; // 10 valeurs au nm au plus par reconstruction géométrique locale ; aucun écart global n'est comparé.
   const borneProduit = (...facteurs: number[]) => facteurs.reduce((p, f) => p * (f + es), 1) - facteurs.reduce((p, f) => p * f, 1);
-  let totalMurs = 0, totalBaies = 0, totalPortes = 0, totalFenetres = 0;
+  let totalMurs = 0, totalBaies = 0, totalPortes = 0, totalFenetres = 0, totalDalles = 0;
   for (const niveau of niveaux) {
     let d = newStudioDocument("q11-p118-" + niveau.niveauId);
     for (const lot of lotsDeCommandes(niveau.commandes)) d = applyStudioCommands(d, lot);
-    const ref = d.architecture ?? [];
+    // Murs et baies : identité et métré relus. Dalles (LOD-S2) : identité, contour, vides et statut d'épaisseur relus.
+    const ref = (d.architecture ?? []).filter((x) => x.type === "wall" || x.type === "opening");
+    const dalles = (d.architecture ?? []).filter((x) => x.type === "slab");
+    expect(dalles.length + ref.length, niveau.niveauId).toBe((d.architecture ?? []).length);
     const meta = { studyName: "P.118 Q11", variantName: niveau.nom, timestamp: "2026-12-20T00:00:00Z" };
     const original = exportStudioIfc(d, meta);
     if (niveau.niveauId === "rdc") expect(createHash("sha256").update(original).digest("hex"))
-      .toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
+      .toBe("b9ff693bf3b8790472a264656dff42d0195d20fea66bd3908f1043d916c83556");
     const quantites = new Map(studioQuantitesArchitecture(ref).map(x => [x.id, x]));
     let donnees = original;
     const idIfc = (data: string) => idsIfc(data).map(x => JSON.stringify(x)).sort();
     const identites = idIfc(original);
     for (let cycle = 1; cycle <= 2; cycle++) {
       const lecture = lireIfcStudio(donnees);
+      expect(lecture.commandes.filter((c) => c.toolId === "studio.nonnatif.conserver" && (c.params as { origine: { entite: string } }).origine.entite === "IfcSlab"), niveau.niveauId).toEqual([]);
       let copie = newStudioDocument(d.id);
       for (const lot of lotsDeCommandes(lecture.commandes)) copie = applyStudioCommands(copie, lot);
       // Sauvegarde/relecture réelle du format document, avant le second export.
       copie = validateStudioDocument(JSON.parse(JSON.stringify(copie)));
       const retour = new Map((copie.architecture ?? []).map(o => [o.id, o]));
       const q = new Map(studioQuantitesArchitecture(copie.architecture ?? []).map(o => [o.id, o]));
-      expect(retour.size, niveau.niveauId).toBe(ref.length);
+      expect(retour.size, niveau.niveauId).toBe(ref.length + dalles.length);
+      for (const dalle of dalles) {
+        const lu = retour.get(dalle.id);
+        if (dalle.type !== "slab" || lu?.type !== "slab") throw new Error("Dalle non retrouvée : " + niveau.niveauId + " " + dalle.id);
+        expect([lu.statutEpaisseur, lu.holes?.length], dalle.id).toEqual([dalle.statutEpaisseur, dalle.holes?.length]);
+        const memeAnneau = (a: readonly { x: number; y: number }[], b: readonly { x: number; y: number }[]) => {
+          expect(b.length, dalle.id).toBe(a.length);
+          for (const p of a) expect(Math.min(...b.map((q) => Math.hypot(p.x - q.x, p.y - q.y))), dalle.id).toBeLessThanOrEqual(es);
+        };
+        memeAnneau(dalle.contour, lu.contour);
+        for (const [i, vide] of (dalle.holes ?? []).entries()) memeAnneau(vide, lu.holes![i]!);
+        expect(Math.abs(lu.thickness - dalle.thickness) + Math.abs(lu.base - dalle.base), dalle.id).toBeLessThanOrEqual(es);
+        if (cycle === 1) totalDalles++;
+      }
       for (const obj of ref) {
         const lu = retour.get(obj.id), a = quantites.get(obj.id), b = q.get(obj.id);
         const contexte = niveau.niveauId + " " + obj.id + " cycle " + cycle;
@@ -152,7 +169,20 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
     }
   }
   expect([totalMurs, totalBaies, totalPortes, totalFenetres]).toEqual([220, 210, 84, 126]);
+  expect(totalDalles).toBe(6);
 });
+
+/** Dalle d'un autre logiciel : le lien vers ses propriétés Studio est retiré, le corps reste (conversion en prisme). */
+function sansPreuveDalle(ifc: string, id: string): string {
+  const { entites } = lireStep(ifc);
+  const liens = [...entites.values()].filter(e => {
+    const jeu = e.type === "IFCRELDEFINESBYPROPERTIES" && e.attrs[5]?.t === "ref" ? entites.get(e.attrs[5].n) : undefined;
+    return jeu?.attrs[2]?.t === "str" && jeu.attrs[2].v === "Fadi_StudioSlab"
+      && e.attrs[4]?.t === "list" && e.attrs[4].v.some(x => { const o = x.t === "ref" ? entites.get(x.n) : undefined; return o?.attrs[2]?.t === "str" && o.attrs[2].v === id; });
+  }).map(e => "#" + e.n + "=");
+  expect(liens).toHaveLength(1);
+  return ifc.split("\n").filter(l => !liens.some(x => l.startsWith(x))).join("\n");
+}
 
 const guidRdc = "18MaOeKpDtdGdL5xspBIci"; // remplissage D-002, dans le témoin RDC figé
 function temoinRdcQ11() {
@@ -162,11 +192,46 @@ function temoinRdcQ11() {
   let doc = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(rdc.commandes)) doc = applyStudioCommands(doc, lot);
   const ifc = exportStudioIfc(doc, meta);
-  expect(createHash("sha256").update(ifc).digest("hex")).toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
+  // LOD-S3 : le niveau de document « RDC » (cote 0) ajoute un IfcBuildingStorey nommé et son placement, l'agrégation
+  // bâtiment → deux étages, la contenance déplacée de « Niveau de référence » vers « RDC », DeclaredLevels = 1, et
+  // renumérote les lignes suivantes. Sans le niveau ni les rattachements, l'export LOD-S2 se retrouve OCTET POUR OCTET :
+  // aucune géométrie ne change, seul le rattachement diffère.
+  const sansNiveau = rdc.commandes.filter((c) => c.toolId !== "studio.niveau.definir").map((c) => {
+    if (!("params" in c) || typeof c.params !== "object" || c.params === null || !("niveauId" in c.params)) return c;
+    const { niveauId: _n, ...params } = c.params as unknown as Record<string, unknown>;
+    return { ...c, params } as typeof c;
+  });
+  expect(rdc.commandes.length - sansNiveau.length).toBe(1);
+  let docS2 = newStudioDocument("q11-p118-rdc");
+  for (const lot of lotsDeCommandes(sansNiveau)) docS2 = applyStudioCommands(docS2, lot);
+  expect(createHash("sha256").update(exportStudioIfc(docS2, meta)).digest("hex")).toBe("5d37f90e2b9dcaf02f79e2fc1a7c1c81fb07e8bb90463ab77901d09fddfc8bb2");
+  // LOD-S2 : la dalle percée EX118-rdc-SLAB-0 (IfcSlab, profil à vides, pset Fadi_StudioSlab, propriété « Nom ») remplace
+  // ses cinq polylignes non extrudées d'avant (contour et quatre vides). Sans elle, l'export d'avant LOD-S2 se retrouve
+  // octet pour octet, au seul compte NonExtrudedObjects près (moins ces cinq polylignes) : murs et baies inchangés.
+  const dallesRdc = (doc.architecture ?? []).filter((x) => x.type === "slab");
+  const dalles = new Set(dallesRdc.map((x) => x.id));
+  expect([...dalles]).toEqual(["EX118-rdc-SLAB-0"]);
+  const polylignesAvant = dallesRdc.reduce((n, d) => n + 1 + (d.type === "slab" ? d.holes?.length ?? 0 : 0), 0);
+  expect(polylignesAvant).toBe(5);
+  let sansDalle = newStudioDocument("q11-p118-rdc");
+  const commandesSansDalle = sansNiveau.filter((c) => !(c.toolId === "studio.structure.element" && dalles.has((c.params as { id: string }).id))
+    && !(c.toolId === "studio.propriete.definir" && dalles.has((c.params as { cibleId: string }).cibleId)));
+  for (const lot of lotsDeCommandes(commandesSansDalle)) sansDalle = applyStudioCommands(sansDalle, lot);
+  const avant = exportStudioIfc(sansDalle, meta).replace(/('NonExtrudedObjects',\$,IFCINTEGER\()(\d+)/, (_, t: string, n: string) => t + String(Number(n) + polylignesAvant));
+  expect(createHash("sha256").update(avant).digest("hex")).toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
+  expect(createHash("sha256").update(ifc).digest("hex")).toBe("b9ff693bf3b8790472a264656dff42d0195d20fea66bd3908f1043d916c83556");
   return { ifc, doc, meta };
 }
 
+/**
+ * Numéros d'entité du témoin RDC relevés avant LOD-S3. Le niveau « RDC » insère 4 lignes après #21 (point, axes et
+ * placement de l'étage, puis l'étage) : les numéros suivants sont décalés de 4, les contenus sont inchangés (contrôle
+ * octet pour octet sans le niveau dans `temoinRdcQ11`). Les numéros ajoutés par un test (#99999) ne sont pas décalés.
+ */
+const entiteQ11 = (n: number) => (n > 21 && n < 90000 ? n + 4 : n);
+const renvoisQ11 = (texte: string) => texte.replace(/#(\d+)/g, (_, n: string) => "#" + entiteQ11(Number(n)));
 function changerEntiteQ11(ifc: string, n: number, ancien: string, nouveau: string): string {
+  n = entiteQ11(n); ancien = renvoisQ11(ancien); nouveau = renvoisQ11(nouveau);
   const lignes = ifc.split("\n"), i = lignes.findIndex(l => l.startsWith("#" + n + "="));
   expect(i).toBeGreaterThan(0);
   expect(lignes[i]).toContain(ancien);
@@ -197,7 +262,7 @@ it.each([
   expect(apres.find(o => o.id === domaine)).toBeUndefined();
   const volume = (q: typeof avant) => q.find(x => x.id === "EX118-rdc-W-009" && x.type === "wall") as Extract<typeof q[number], { type: "wall" }>;
   expect(volume(avant).deduction - volume(apres).deduction).toBeCloseTo(0.588, 8);
-  const guid = lireStep(ifc).entites.get(60)?.attrs[0];
+  const guid = lireStep(ifc).entites.get(entiteQ11(60))?.attrs[0];
   expect(guid?.t).toBe("str");
   expect(retour.nonNatifs?.find(o => guid?.t === "str" && o.origine.identifiant === guid.v)?.detail).toMatch(motif);
 });
@@ -211,11 +276,15 @@ it("accepte une unité explicite SI mètre cohérente avec la mesure du corps", 
 
 it("ne rétrograde pas un IFC Studio privé du lien projet vers son marqueur", () => {
   const { ifc, doc } = temoinRdcQ11();
-  const partiel = ifc.split("\n").filter(l => !l.startsWith("#2392=")).join("\n");
+  // Lien projet → marqueur, repéré par son GlobalId (stable) et non par son numéro d'entité (les dalles LOD-S2 l'ont décalé).
+  const lien = "IFCRELDEFINESBYPROPERTIES('0PwfDBjPSdCjan79uc6sWb'";
+  expect(ifc.split("\n").filter(l => l.includes(lien))).toHaveLength(1);
+  const partiel = ifc.split("\n").filter(l => !l.includes(lien)).join("\n");
   const r = lireIfcStudio(partiel, { document: doc });
   let retour = doc;
   for (const lot of lotsDeCommandes(r.commandes)) retour = applyStudioCommands(retour, lot);
-  expect(doc.architecture).toHaveLength(77);
+  expect(doc.architecture?.filter(o => o.type === "wall" || o.type === "opening")).toHaveLength(77);
+  expect(doc.architecture?.filter(o => o.type === "slab")).toHaveLength(1);
   expect(retour.architecture).toEqual(doc.architecture);
   expect(studioQuantitesArchitecture(retour.architecture ?? [])).toEqual(studioQuantitesArchitecture(doc.architecture ?? []));
   expect(retour.nonNatifs?.filter(o => o.origine.entite === "IfcOpeningElement")).toHaveLength(38);
@@ -261,12 +330,14 @@ it("refuse un remplissage dont la clé dérivée écraserait une sortie IFC déj
 
 it("RDC sans #61 : indique exactement la relation native manquante avant rechargement", () => {
   const { ifc } = temoinRdcQ11();
-  const sansLien = ifc.replace(/^#61=IFCRELVOIDSELEMENT.*$/m, "");
+  const sansLien = ifc.replace(new RegExp(`^#${entiteQ11(61)}=IFCRELVOIDSELEMENT.*$`, "m"), "");
   expect(sansLien).not.toBe(ifc);
   let copie = newStudioDocument("q11-sans-lien");
   for (const lot of lotsDeCommandes(lireIfcStudio(sansLien).commandes)) copie = applyStudioCommands(copie, lot);
-  expect(copie.architecture).toHaveLength(76);
+  expect(copie.architecture).toHaveLength(77);
+  // La relation absente ne touche que sa baie et son remplissage : la dalle percée (LOD-S2) reste native.
   expect(copie.nonNatifs).toHaveLength(2);
+  expect(copie.architecture?.filter(o => o.type === "slab").map(o => o.id)).toEqual(["EX118-rdc-SLAB-0"]);
   expect(copie.nonNatifs?.find(o => o.origine.entite === "IfcOpeningElement")?.detail)
     .toBe("Relation IfcRelVoidsElement absente ou ambiguë.");
 });
@@ -322,7 +393,7 @@ it("garde un StudioId natif égal à la clé dérivée d'un produit converti par
   const source = validateStudioDocument(JSON.parse(JSON.stringify(temoinArchitectureQ11()).replaceAll("mur-p118", cle)));
   const doc = validateStudioDocument({ ...source, architecture: [...source.architecture ?? [],
     { id: "slab1", type: "slab", contour: [{ x: 20, y: 0 }, { x: 26, y: 0 }, { x: 26, y: 5 }, { x: 20, y: 5 }], thickness: 0.2, base: 3 }] });
-  const ifc = exportStudioIfc(doc, META_IFC_Q11);
+  const ifc = sansPreuveDalle(exportStudioIfc(doc, META_IFC_Q11), "slab1");
   verifierGuidDuFichier(ifc);
   let copie = newStudioDocument("q11-collision-prisme");
   for (const lot of lotsDeCommandes(lireIfcStudio(ifc).commandes)) copie = applyStudioCommands(copie, lot);
@@ -348,6 +419,7 @@ it.each([
   expect(attendues).toHaveLength(38);
   const enSource = emplacement === "source";
   let fichier = exportStudioIfc(enSource ? avecDalle(origine) : origine, { ...meta, key: cleDalle });
+  if (enSource) fichier = sansPreuveDalle(fichier, "d1");
   verifierGuidDuFichier(fichier);
   for (const cycle of [1, 2]) {
     let cible = newStudioDocument("q11-prisme-" + cycle);
@@ -356,6 +428,7 @@ it.each([
     for (const lot of lotsDeCommandes(importation.commandes)) cible = applyStudioCommands(cible, lot);
     expect(baies(cible)).toEqual(attendues);
     fichier = exportStudioIfc(cible, { ...meta, key: !enSource && cycle === 1 ? cleDalle : "q11-cycle-" + cycle });
+    if (!enSource && cycle === 1) fichier = sansPreuveDalle(fichier, "d1");
     verifierGuidDuFichier(fichier);
     if (cycle === (enSource ? 1 : 2)) {
       expect(cible.solides?.map(s => s.id)).toEqual([idPrisme + "-2"]);
@@ -420,4 +493,62 @@ it.each(["pset", "rel-pset"] as const)("mur rectangulaire sans axe converti : la
   expect(copie.architecture?.some(o => o.id === baie && o.type === "opening")).toBe(true);
   expect(copie.architecture?.some(o => o.id === id + "-2" && o.type === "wall")).toBe(true);
   verifierGuidDuFichier(exportStudioIfc(copie, META_IFC_Q11));
+});
+
+describe("dalle Studio : son identité survit à l'aller-retour IFC (PR 902, réimport du RDC de P.118)", () => {
+  const meta = { studyName: "S", variantName: "V", timestamp: "2026-12-22T00:00:00Z" };
+  const carre = (x: number, y: number, c: number) => [{ x, y }, { x: x + c, y }, { x: x + c, y: y + c }, { x, y: y + c }];
+  const pleine = { id: "d1", type: "slab", contour: carre(0, 0, 6), thickness: 0.25, base: 3 };
+  const percee = { ...pleine, id: "d2", holes: [carre(1, 1, 1), carre(3, 3, 2)], statutEpaisseur: "representation" };
+  const ifcDe = (...dalles: object[]) => exportStudioIfc(validateStudioDocument({ ...newStudioDocument("doc-dalles"), architecture: dalles }), meta);
+  const relire = (ifc: string, options?: Parameters<typeof lireIfcStudio>[1]) => {
+    const r = lireIfcStudio(ifc, options);
+    let d = newStudioDocument("doc-relu");
+    for (const lot of lotsDeCommandes(r.commandes)) d = applyStudioCommands(d, lot);
+    return { r, d };
+  };
+
+  it("pleine ou percée, saisie ou de représentation : même objet, même GlobalId", () => {
+    const ifc = ifcDe(pleine, percee), { r, d } = relire(ifc);
+    const nu = (x: object) => { const { layerId: _l, ...o } = x as { layerId?: string }; return o; };
+    // L'export écrit les vides en sens horaire ; l'anneau est le même, parcouru dans l'autre sens.
+    const horaire = { ...percee, holes: percee.holes.map((h) => [...h].reverse()) };
+    expect(d.architecture?.map(nu)).toEqual([pleine, horaire]);
+    expect([r.rapport.entites.dalles, r.rapport.entites.prismes, r.rapport.entites.total, r.rapport.nonNatifsTotal]).toEqual([2, 0, 2, 0]);
+    expect(idsIfc(exportStudioIfc({ ...d, id: "doc-dalles" }, meta))).toEqual(idsIfc(ifc));
+  });
+
+  it("transformation déclarée : la dalle et ses vides suivent, l'identité reste", () => {
+    const { d } = relire(ifcDe(percee), { transformation: { dx: 10, dy: 20, dz: 1, rotation: 0 } });
+    expect(d.architecture?.[0]).toMatchObject({ id: "d2", base: 4, contour: carre(10, 20, 6) });
+  });
+
+  // Altérations hors de l'appel it.each : le relevé des titres de tests (sources-tracabilite) lit les parenthèses et
+  // ne sait pas lire une expression régulière qui en contient.
+  const preuvesDiscordantes = [
+    ["épaisseur", (l: string) => l.replace(/('RepresentationThickness',\$,IFCLENGTHMEASURE\()0\.25/, "$10.3"), /RepresentationThickness/],
+    ["vide retiré", (l: string) => l.replace(/(IFCARBITRARYPROFILEDEFWITHVOIDS\(.*,\(#\d+),#\d+\)/, "$1)"), /contour ou les vides/],
+    ["statut inconnu", (l: string) => l.replace("IFCLABEL('representation')", "IFCLABEL('structure')"), /Statut de l’épaisseur/],
+    ["aire", (l: string) => l.replace(/('Area',\$,IFCAREAMEASURE\()31/, "$130"), /aire nette/],
+    ["marqueur d'export perdu", (l: string) => l.replace("'Fadi_StudioExport'", "'Autre'"), /Preuve de l’export natif/],
+  ] as const;
+  it.each(preuvesDiscordantes)("preuve discordante (%s) : conservée non native avec son motif, jamais un prisme", (_nom, alterer, motif) => {
+    const ifc = ifcDe(percee), altere = alterer(ifc);
+    expect(altere).not.toBe(ifc);
+    const { r, d } = relire(altere);
+    expect([d.architecture ?? [], d.solides ?? []]).toEqual([[], []]);
+    expect(d.nonNatifs).toHaveLength(1);
+    expect(r.commandes.find((c) => c.toolId === "studio.nonnatif.conserver")!.params).toMatchObject({ origine: { entite: "IfcSlab" }, detail: expect.stringMatching(motif) });
+  });
+
+  it("identifiant déjà pris dans le document : refusée, jamais renommée ni écrasée", () => {
+    const { r } = relire(ifcDe(pleine), { document: validateStudioDocument({ ...newStudioDocument("doc-pris"), architecture: [pleine] }) });
+    expect(r.rapport.entites.dalles).toBe(0);
+    expect(r.commandes.at(-1)!.params).toMatchObject({ detail: "StudioId déjà pris dans le document." });
+  });
+
+  it("dalle d'un autre logiciel : prisme libre comme avant ; percée, non native avec le nom du profil", () => {
+    expect(relire(sansPreuveDalle(ifcDe(pleine), "d1")).r.rapport.entites).toMatchObject({ dalles: 0, prismes: 1 });
+    expect(relire(sansPreuveDalle(ifcDe(percee), "d2")).d.nonNatifs?.map((n) => n.detail)).toEqual(["IfcArbitraryProfileDefWithVoids"]);
+  });
 });

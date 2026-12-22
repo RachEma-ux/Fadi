@@ -49,7 +49,11 @@ export const SCHEMA_POUTRE = {
 } as const;
 export const SCHEMA_DALLE = {
   type: "object", additionalProperties: false, required: ["id", "type", "contour", "thickness", "base"],
-  properties: { id, type: { const: "slab" }, layerId, niveauId: id, contour: { type: "array", minItems: 3, maxItems: 1024, items: point }, thickness: positive, base: number },
+  properties: {
+    id, type: { const: "slab" }, layerId, niveauId: id, contour: { type: "array", minItems: 3, maxItems: 1024, items: point },
+    holes: { type: "array", maxItems: 1024, items: { type: "array", minItems: 3, maxItems: 1024, items: point } },
+    thickness: positive, statutEpaisseur: { enum: ["representation"] }, base: number,
+  },
 } as const;
 export const SCHEMA_ELEMENT_STRUCTUREL = { oneOf: [SCHEMA_POTEAU, SCHEMA_POUTRE, SCHEMA_DALLE] } as const;
 

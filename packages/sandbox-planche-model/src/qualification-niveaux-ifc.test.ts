@@ -275,7 +275,7 @@ function temoinImporte(schema: SchemaIfc) {
 describe.each(["IFC4", "IFC4X3_ADD2"] as const)("LOD-P4 · datum au retour en %s", schema => {
   const reference = 432.15;
   it.each([
-    { cas: "import sans système vertical", hauteur: reference, motif: "datum-absent" },
+    { cas: "système vertical retiré après l'import", hauteur: reference, motif: "datum-absent" },
     { cas: "LN02 avec une référence différente", hauteur: reference + 1, motif: "datum-divergent" },
     { cas: "LN02 et même référence", hauteur: reference, motif: null },
   ] as const)("$cas", ({ hauteur, motif }) => {
@@ -286,12 +286,16 @@ describe.each(["IFC4", "IFC4X3_ADD2"] as const)("LOD-P4 · datum au retour en %s
     const entree = { ...source, modele, contenu, preuves };
     expect(qualifierNiveauxIfc(entree).lignes[0]).toMatchObject({ datum: true, datumVertical: "LN02" });
 
-    // Le lecteur stock restitue le repère horizontal sans rétablir la référence verticale.
+    // Le lecteur restitue le repère horizontal et le système vertical écrit dans le fichier.
     const retour = importerIfcStructure(modeleVide(), lireIfcStructure(contenu),
       { niveaux: true, trame: false, georef: true }, "temoin.ifc");
     expect(retour.pointDeBase).toBe(true);
-    expect(retour.modele.annotations?.reglages?.pointDeBase?.systemeVertical).toBeUndefined();
-    const cible = motif === "datum-absent" ? retour.modele : declarerRepere(retour.modele);
+    expect(retour.modele.annotations?.reglages?.pointDeBase?.systemeVertical).toBe("LN02");
+    const sansVertical = modifierAnnotations(retour.modele, (a) => {
+      const { systemeVertical: _retire, ...point } = a.reglages!.pointDeBase!;
+      a.reglages = { ...a.reglages!, pointDeBase: point };
+    }).modele;
+    const cible = motif === "datum-absent" ? sansVertical : declarerRepere(retour.modele);
     const reexport = { modele: cible, contenu: exporter(cible, schema, hauteur).contenu };
     const attendu = { datum: motif === null, datumVertical: motif === null ? "LN02" : null };
     const seul = qualifierNiveauxIfc({ ...entree, ...reexport }).lignes[0]!;

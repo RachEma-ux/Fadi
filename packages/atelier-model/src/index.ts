@@ -62,6 +62,7 @@ export * from "./cintres.js";
 export * from "./espaces-volume.js";
 export * from "./reservations.js";
 export * from "./dalles.js";
+export * from "./dalles-emprise.js";
 export * from "./presse-papiers.js";
 export * from "./solides-forme.js";
 export * from "./profils-verticaux.js";

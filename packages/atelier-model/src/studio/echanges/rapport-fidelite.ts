@@ -2,6 +2,7 @@ import { studioDxfLayerNames } from "../export.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { validateStudioDocument } from "../composition/document.js";
 import type { StudioDocument } from "../composition/types.js";
+import type { StudioPoteauSource } from "../architecture/poteaux-source.js";
 import type { StudioAnnotation, StudioShape } from "../objets/formes.js";
 import type { StudioDimension } from "../objets/cote.js";
 import type { StudioSolid } from "../objets-3d/solides.js";
@@ -54,6 +55,7 @@ export const STUDIO_RAISONS_FIDELITE = Object.freeze([
   "non-extrude", "cote-hors-ifc", "annotation-hors-ifc", "solide-hors-2d", "visualisation-hors-export", "type-sans-capacite",
   // Élément non natif (lot F3) : conservé tel que l’import l’a lu, écrit dans aucun format.
   "non-natif-hors-export",
+  "poteau-source-hors-export",
   // Propriétés BIM déclarées (E.1-01) : jeu de projet `Fadi_ProprietesDeclarees` en IFC ; ni SVG ni DXF ; une propriété
   // sans valeur (« non évaluée ») n'est écrite nulle part.
   "propriete-non-exportee", "propriete-en-pset", "propriete-non-evaluee",
@@ -82,9 +84,9 @@ export type StudioRaisonFidelite = (typeof STUDIO_RAISONS_FIDELITE)[number];
 
 /** Catégorie = liste du document qui porte l'élément. */
 /** Liste du document de chaque catégorie connue (clé de `StudioDocument`). */
-export type StudioCategorieEchange = "objets" | "cotes" | "annotations" | "solides" | "exacts" | "surfaces" | "subdivisions" | "cotesFaces" | "architecture" | "proprietes" | "scenes" | "nonNatifs" | "graphismes" | "sources" | "blocs" | "insertions" | "contraintes" | "niveaux" | "composants" | "occurrences" | "inconnue";
+export type StudioCategorieEchange = "objets" | "cotes" | "annotations" | "solides" | "exacts" | "surfaces" | "subdivisions" | "cotesFaces" | "architecture" | "poteauxSource" | "proprietes" | "scenes" | "nonNatifs" | "graphismes" | "sources" | "blocs" | "insertions" | "contraintes" | "niveaux" | "composants" | "occurrences" | "inconnue";
 /** Liste du document de chaque catégorie connue (clé de `StudioDocument`). */
-export const STUDIO_LISTES_ECHANGE = Object.freeze({ objets: "objects", cotes: "dimensions", annotations: "annotations", solides: "solides", exacts: "exacts", surfaces: "surfaces", subdivisions: "subdivisions", cotesFaces: "cotesFaces", architecture: "architecture", proprietes: "proprietes", scenes: "scenes", nonNatifs: "nonNatifs", graphismes: "graphismes", sources: "sources", blocs: "blocs", insertions: "insertions", contraintes: "contraintes", niveaux: "niveaux", composants: "composants", occurrences: "occurrences" } as const);
+export const STUDIO_LISTES_ECHANGE = Object.freeze({ objets: "objects", cotes: "dimensions", annotations: "annotations", solides: "solides", exacts: "exacts", surfaces: "surfaces", subdivisions: "subdivisions", cotesFaces: "cotesFaces", architecture: "architecture", poteauxSource: "poteauxSource", proprietes: "proprietes", scenes: "scenes", nonNatifs: "nonNatifs", graphismes: "graphismes", sources: "sources", blocs: "blocs", insertions: "insertions", contraintes: "contraintes", niveaux: "niveaux", composants: "composants", occurrences: "occurrences" } as const);
 
 export interface StudioJugementFidelite { statut: StudioStatutFidelite; raison: StudioRaisonFidelite }
 type Juge<T> = (item: T) => StudioJugementFidelite;
@@ -152,6 +154,7 @@ export const STUDIO_CAPACITES_EXPORT: {
   /** Cotes de faces 3D (lot G2, INV-013) : annotations du modèle 3D, écrites dans aucun format de dessin ni en IFC. */
   readonly cotesFaces: { readonly "face-dimension": ParFormat<StudioCoteFace> };
   readonly architecture: { readonly [K in StudioArchitectureItem["type"]]: ParFormat<Extract<StudioArchitectureItem, { type: K }>> };
+  readonly poteauxSource: { readonly "poteau-source": ParFormat<StudioPoteauSource> };
   /** Propriétés déclarées (E.1-01) : sans discriminant de type, un seul type « propriete ». */
   readonly proprietes: { readonly propriete: ParFormat<StudioPropriete> };
   readonly scenes: { readonly [K in StudioElementVisualisation["type"]]: ParFormat<Extract<StudioElementVisualisation, { type: K }>> };
@@ -215,6 +218,9 @@ export const STUDIO_CAPACITES_EXPORT: {
     column: { svg: () => approche("extrusion-non-portee"), dxf: () => approche("extrusion-non-portee"), ifc: () => exact("extrusion-exacte") },
     beam: { svg: () => approche("extrusion-non-portee"), dxf: () => approche("extrusion-non-portee"), ifc: () => exact("extrusion-exacte") },
     slab: { svg: () => approche("extrusion-non-portee"), dxf: () => approche("extrusion-non-portee"), ifc: () => exact("extrusion-exacte") },
+  },
+  poteauxSource: {
+    "poteau-source": { svg: () => nonCouvert("poteau-source-hors-export"), dxf: () => nonCouvert("poteau-source-hors-export"), ifc: () => nonCouvert("poteau-source-hors-export") },
   },
   // Propriétés déclarées : ni le SVG ni le DXF ne les portent ; l'IFC écrit celles qui ont une valeur.
   proprietes: {
@@ -356,6 +362,10 @@ export function studioRapportFidelite(input: StudioDocument, format: StudioForma
   const avecCalque = (layerId: string | undefined): { layerId?: string } => (layerId === undefined ? {} : { layerId });
   const calqueMur = new Map((doc.architecture ?? []).filter((e) => e.type === "wall").map((m) => [m.id, (m as { layerId?: string }).layerId]));
   parcourir("architecture", (doc.architecture ?? []).map((e) => (e.type === "opening" ? { ...e, ...avecCalque(calqueMur.get(e.hostId)) } : e)));
+  // Implantations P.118 : données de source, sans calque.
+  for (const p of doc.poteauxSource ?? []) {
+    poser("poteauxSource", "poteau-source", STUDIO_CAPACITES_EXPORT.poteauxSource["poteau-source"][format](p), p.id);
+  }
   // Propriétés déclarées : identifiées par « cible#nom » ; elles n'ont pas de calque propre (non comptées sur les calques).
   for (const p of doc.proprietes ?? []) poser("proprietes", "propriete", STUDIO_CAPACITES_EXPORT.proprietes.propriete[format](p), `${p.cibleId}#${p.nom}`);
   // Scènes et apparences : sans calque propre (une apparence de calque ne pose rien sur ce calque).

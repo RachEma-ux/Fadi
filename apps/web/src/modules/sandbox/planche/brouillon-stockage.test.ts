@@ -10,7 +10,7 @@ describe("Sandbox — confirmation réelle du stockage", () => {
   });
 });
 
-import { creerSauvegardeBrouillon, type EtatSauvegarde } from "./sauvegarde-brouillon";
+import { changementEnAttente, creerSauvegardeBrouillon, etatPour, type AnnonceSauvegarde, type EtatSauvegarde } from "./sauvegarde-brouillon";
 
 describe("Sandbox — écritures ordonnées et confirmation", () => {
   it("annonce l'échec, conserve le brouillon en mémoire et permet un nouvel essai", async () => {
@@ -39,6 +39,20 @@ describe("Sandbox — écritures ordonnées et confirmation", () => {
     await dernier;
     expect(etats.at(-1)).toBe("enregistre");
     expect(ecrire).toHaveBeenCalledTimes(2);
+  });
+  it("« enregistré » ne vaut que pour le dessin écrit : un rétablissement est en attente dès son affichage, et protégé", async () => {
+    let annonce: AnnonceSauvegarde = { etat: "chargement", modele: null };
+    const s = creerSauvegardeBrouillon((etat, modele) => { annonce = { etat, modele }; }, async () => undefined);
+    const ecrit = modeleVide(), retabli = modeleVide();
+    expect(changementEnAttente(annonce, ecrit, false)).toBe(false);
+    await s.sauver(ecrit, s.modifier());
+    expect([etatPour(annonce, ecrit, true), changementEnAttente(annonce, ecrit, true)]).toEqual(["enregistre", false]);
+    // Aucune nouvelle annonce : le dessin affiché a changé, l'enregistrement ne le sait pas encore.
+    expect([etatPour(annonce, retabli, true), changementEnAttente(annonce, retabli, true)]).toEqual(["attente", true]);
+    await s.sauver(retabli, s.modifier());
+    expect(etatPour(annonce, retabli, true)).toBe("enregistre");
+    // Lecture seule : rien ne s'enregistre, rien n'est annoncé en attente.
+    expect(etatPour(annonce, ecrit, false)).toBe("enregistre");
   });
 });
 

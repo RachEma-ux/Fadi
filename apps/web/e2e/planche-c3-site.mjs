@@ -97,12 +97,16 @@ try {
     await lieu.locator("[data-planche-lieu-enregistrer]").click();
     await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.emplacement?.latitude===46.5191);
     const zero = racine.locator("[data-planche-zero]");
+    // Section pliée par défaut : on l'ouvre pour saisir.
+    await zero.locator("summary").click();
     await zero.locator("[data-planche-zero-valeur]").click();
     await zero.locator("[data-planche-zero-saisie]").fill("410,00");
     await zero.locator("[data-planche-zero-saisie]").press("Enter");
     await racine.locator('[data-planche-zero="410"] [data-planche-zero-valeur]').waitFor();
+    await zero.locator("[data-planche-zero-systeme]").fill("NGF-IGN69");
+    await zero.locator("[data-planche-zero-systeme]").press("Enter");
     const enregistrerBase = async systeme => {
-      for (const [champ, valeur] of [["e", "500000"], ["n", "300000"], ["systeme", systeme], ["systemeVertical", "NGF-IGN69"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
+      for (const [champ, valeur] of [["e", "500000"], ["n", "300000"], ["systeme", systeme], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
       await racine.locator("[data-planche-point-de-base-enregistrer]").click();
       await page.waitForFunction(systeme=>window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme===systeme,systeme);
     };

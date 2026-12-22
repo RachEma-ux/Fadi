@@ -28,14 +28,14 @@ const revisionSource = createHash("sha256").update(fichier).digest("hex");
 const maintenant = new Date("2026-12-20T00:00:00Z");
 // Projections des six corps réémis par l'import Planche complet de la recette à 676001a5.
 const EMPREINTES_RETOUR_COMPLET = {
-  IFC2X3: "dbeb3562fe67936353ec02fab5454ead0761fe295181dd84b32afded602acf2f",
-  IFC4: "cb23c416f72b8a0378d7b3a8230272445a205776f7cab2ec4d6790171e55b94a",
-  IFC4X3_ADD2: "861ff71bf376c16175eb95625c4ff5d24737e15dc2dff6e382f97318cd4a7d28",
+  IFC2X3: "60817c6284abbbb05d9f94e3fe7aa8961f2e95cc979721e4d76745d268f5abf3",
+  IFC4: "779b5dee7e517eedec702bfcbbac839b493741c865f4e3afc7bda524df5cc2fc",
+  IFC4X3_ADD2: "4893840f97477207bf4e0f3baf4a96f65d48a8186c1a17369715db2b3f83bc50",
 };
 const points = (contour: readonly Paire[]) => contour.map(([x, y]) => ({ x, y }));
 
 function preparerP118() {
-  expect(revisionSource).toBe("590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+  expect(revisionSource).toBe("160c85667780b7dd67034b46d46293d47766e1d1270f9678f54547cde80c3ef7");
   const dalles = Object.values(jeu.domains.floorDesign.levels).flatMap(niveau => niveau.paths
     .filter(p => p.role === "floor-slab").map(p => ({ dalle: p, niveau })));
   expect(dalles.length).toBe(6);
@@ -114,7 +114,7 @@ it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118 et refuse l
   assert(sansTrou);
   expect(sansTrou).toMatchObject({ aireVidesM2: 0, motifs: [], trous: [] });
   // Aire calculée indépendamment sur les quatre points du contour source exact.
-  expect(sansTrou.aireNetteM2).toBeCloseTo(673, 6);
+  expect(sansTrou.aireNetteM2).toBeCloseTo(671.9078228062665, 6);
   // Le lecteur structuré stock ne conserve que le contour extérieur de ces extrusions.
   const surfacesIncompletes = releve.filter(r => r !== invalide && r !== sansTrou);
   expect(surfacesIncompletes.length).toBe(4);

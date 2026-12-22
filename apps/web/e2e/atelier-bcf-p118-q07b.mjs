@@ -23,7 +23,7 @@ const base = new URL(process.env.BASE_URL).origin;
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const fichierNatif = new URL("../../api/src/data/examples/p118-native-model.json", import.meta.url);
 const empreinteSource = sha256(await readFile(fichierNatif));
-assert.equal(empreinteSource, "590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+assert.equal(empreinteSource, "160c85667780b7dd67034b46d46293d47766e1d1270f9678f54547cde80c3ef7");
 const historique = process.env.Q07B_IFC_HISTORIQUE;
 const shaHistorique = "df62dd88d37ff6a1ddccd87f26219055f60eff1326c456d048ce2cdb2cb444ce";
 async function verifierIfcHistorique() {

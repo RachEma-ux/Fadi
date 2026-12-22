@@ -68,6 +68,59 @@ export function prism(base: StudioPoint[], zMin: number, zMax: number, convexe =
   return { vertices, triangles, edges };
 }
 
+/**
+ * Décomposition de la surface nette d'un contour percé de vides en trapèzes (ou triangles) convexes, sens
+ * trigonométrique, entre les ordonnées successives des sommets, par la règle pair-impair. Contour et vides sont des
+ * anneaux simples, les vides strictement intérieurs et d'intérieurs disjoints (ils peuvent se toucher) : aucun morceau
+ * dans un vide, aucune surface comptée deux fois, la somme des aires vaut l'aire nette. Pur.
+ */
+export function studioTrapezesPerces(contour: readonly StudioPoint[], vides: readonly (readonly StudioPoint[])[]): StudioPoint[][] {
+  const anneaux = [contour, ...vides];
+  const cotes = anneaux.flatMap((r) => r.map((a, i) => [a, r[(i + 1) % r.length]!] as const)).filter(([a, b]) => a.y !== b.y)
+    .map(([a, b]) => (a.y < b.y ? { bas: a, haut: b } : { bas: b, haut: a }));
+  const xEn = (c: { bas: StudioPoint; haut: StudioPoint }, y: number) => (y === c.bas.y ? c.bas.x : y === c.haut.y ? c.haut.x : c.bas.x + ((c.haut.x - c.bas.x) * (y - c.bas.y)) / (c.haut.y - c.bas.y));
+  const ys = [...new Set(anneaux.flat().map((p) => p.y))].sort((a, b) => a - b);
+  const out: StudioPoint[][] = [];
+  for (let k = 0; k + 1 < ys.length; k++) {
+    const y0 = ys[k]!, y1 = ys[k + 1]!, ym = (y0 + y1) / 2;
+    const coupes = cotes.filter((c) => c.bas.y <= y0 && c.haut.y >= y1).map((c) => ({ x0: xEn(c, y0), x1: xEn(c, y1), xm: xEn(c, ym) })).sort((a, b) => a.xm - b.xm);
+    for (let i = 0; i + 1 < coupes.length; i += 2) {
+      const g = coupes[i]!, d = coupes[i + 1]!;
+      if (d.xm <= g.xm) continue; // deux vides qui se touchent : bande de largeur nulle
+      const morceau = [{ x: g.x0, y: y0 }, ...(d.x0 > g.x0 ? [{ x: d.x0, y: y0 }] : []), { x: d.x1, y: y1 }, ...(d.x1 > g.x1 ? [{ x: g.x1, y: y1 }] : [])];
+      if (morceau.length >= 3) out.push(morceau);
+    }
+  }
+  return out;
+}
+
+/**
+ * Prisme droit d'un contour percé de vides (dalle, LOD-S2). Faces latérales sur chaque anneau (vides tournés en sens
+ * horaire : normales vers l'intérieur du vide, donc vers l'extérieur du solide) ; dessus et dessous sur la
+ * décomposition `studioTrapezesPerces`. Arêtes : celles des anneaux seulement.
+ */
+export function prismeAvecVides(contour: readonly StudioPoint[], vides: readonly (readonly StudioPoint[])[], zMin: number, zMax: number): Geometrie3d {
+  const anneaux = [signedArea(contour) < 0 ? [...contour].reverse() : [...contour], ...vides.map((v) => (signedArea(v) > 0 ? [...v].reverse() : [...v]))];
+  const vertices: StudioPoint3[] = [];
+  const triangles: [number, number, number][] = [];
+  const edges: [number, number][] = [];
+  for (const ring of anneaux) {
+    const o = vertices.length, n = ring.length;
+    vertices.push(...ring.map((p) => studioLocal2dVers3d(p, zMin)), ...ring.map((p) => studioLocal2dVers3d(p, zMax)));
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      triangles.push([o + i, o + j, o + n + j], [o + i, o + n + j, o + n + i]);
+      edges.push([o + i, o + j], [o + n + i, o + n + j], [o + i, o + n + i]);
+    }
+  }
+  for (const m of studioTrapezesPerces(contour, vides)) {
+    const o = vertices.length, n = m.length;
+    vertices.push(...m.map((p) => studioLocal2dVers3d(p, zMin)), ...m.map((p) => studioLocal2dVers3d(p, zMax)));
+    for (let i = 1; i < n - 1; i++) triangles.push([o, o + i + 1, o + i], [o + n, o + n + i, o + n + i + 1]);
+  }
+  return { vertices, triangles, edges };
+}
+
 export function wallSurface(a: StudioPoint, b: StudioPoint, zMin: number, zMax: number): Geometrie3d {
   const vertices = [studioLocal2dVers3d(a, zMin), studioLocal2dVers3d(b, zMin), studioLocal2dVers3d(b, zMax), studioLocal2dVers3d(a, zMax)];
   return { vertices, triangles: [[0, 1, 2], [0, 2, 3]], edges: [[0, 1], [1, 2], [2, 3], [3, 0]] };

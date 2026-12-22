@@ -118,9 +118,22 @@ export interface StudioSlab {
   layerId?: string;
   niveauId?: string;
   contour: StudioPoint[];
+  /**
+   * Vides (LOD-S2, extension additive) : anneaux simples strictement intérieurs au contour, d'intérieurs disjoints
+   * (deux vides peuvent se toucher, jamais se recouvrir). Absent : dalle pleine, comme avant.
+   */
+  holes?: StudioPoint[][];
   thickness: number;
+  /**
+   * Statut de `thickness` (LOD-S2, extension additive). Absent : épaisseur saisie, sens inchangé. `"representation"` :
+   * épaisseur d'esquisse servant au seul dessin ; l'épaisseur structurelle et toute quantité qui en dépend (volume)
+   * restent non évaluées.
+   */
+  statutEpaisseur?: "representation";
   base: number;
 }
+/** Statuts admis de l'épaisseur d'une dalle (LOD-S2). */
+export const STUDIO_STATUTS_EPAISSEUR_DALLE: readonly NonNullable<StudioSlab["statutEpaisseur"]>[] = Object.freeze(["representation"] as const);
 export type StudioStructuralElement = StudioColumn | StudioBeam | StudioSlab;
 export const STUDIO_TYPES_STRUCTURELS: readonly StudioStructuralElement["type"][] = Object.freeze(["column", "beam", "slab"] as const);
 

@@ -62,7 +62,7 @@ describe("Table des capacités : source unique, couvre chaque type du modèle", 
       const table = STUDIO_CAPACITES_EXPORT[categorie] as Record<string, Record<string, unknown>>;
       // Les propriétés déclarées (E.1-01) n'ont pas de discriminant `type` : un seul type, « propriete ».
       // Les contraintes (X.1-01) non plus (leur `type` est la nature de la contrainte) : un seul type, « contrainte ».
-      const types = cle === "proprietes" ? ["propriete"] : cle === "contraintes" ? ["contrainte"] : cle === "niveaux" ? ["niveau"] : cle === "composants" ? ["composant"] : typesDuSchema((schema as { items: unknown }).items);
+      const types = cle === "poteauxSource" ? ["poteau-source"] : cle === "proprietes" ? ["propriete"] : cle === "contraintes" ? ["contrainte"] : cle === "niveaux" ? ["niveau"] : cle === "composants" ? ["composant"] : typesDuSchema((schema as { items: unknown }).items);
       expect(Object.keys(table).sort(), cle).toEqual([...types].sort());
       for (const t of types) for (const f of STUDIO_FORMATS_ECHANGE) expect(typeof table[t]![f], `${cle}.${t}.${f}`).toBe("function");
     }
@@ -74,6 +74,27 @@ describe("Table des capacités : source unique, couvre chaque type du modèle", 
 });
 
 describe("Rapport de fidélité par format", () => {
+  it("signale le poteau de source par son identité et conserve les octets des trois exports", () => {
+    const avant = complet();
+    const document: StudioDocument = { ...avant, poteauxSource: [{
+      id: "col-source", niveauId: "niveau-natif", position: { x: 1000, y: -1000 },
+      provenance: { exampleId: "p118-exemple-complet", width: 0.35, depth: 0.35, height: 3.2 },
+    }] };
+    for (const format of STUDIO_FORMATS_ECHANGE) {
+      const a = studioRapportFidelite(avant, format);
+      const b = studioRapportFidelite(document, format);
+      expect(b.lignes).toContainEqual({
+        categorie: "poteauxSource", type: "poteau-source", statut: "non-couvert", raison: "poteau-source-hors-export",
+        nombre: 1, ids: ["col-source"],
+      });
+      expect(b.calques).toEqual(a.calques);
+      expect(b.totaux).toEqual({ ...a.totaux, elements: a.totaux.elements + 1, nonCouvert: a.totaux.nonCouvert + 1 });
+    }
+    const meta = { studyName: "Étude", variantName: "Variante", timestamp: "2026-10-19T00:00:00" };
+    expect(exportStudioSvg(document)).toBe(exportStudioSvg(avant));
+    expect(exportStudioDxf(document)).toBe(exportStudioDxf(avant));
+    expect(exportStudioIfc(document, meta)).toBe(exportStudioIfc(avant, meta));
+  });
   it("totaux : chaque élément du document compté une fois, dans une seule ligne, pour chaque format", () => {
     const doc = complet();
     const n = doc.objects.length + doc.dimensions!.length + doc.annotations!.length + doc.solides!.length;

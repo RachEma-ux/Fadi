@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const c = () => ({ sommets:{},aretes:{},faces:{},courbes:{},occurrences:{} });
@@ -23,6 +24,8 @@ try {
   await page.waitForURL(/\/(accueil|projets)$/);
   await page.goto(`${base}/sandbox`);
   await page.waitForFunction(()=>!!window.fadiPlanche);
+  // Planche au repos avant de semer : sinon son propre enregistrement (dessin vide) écrase la graine (E-16, 22.12).
+  await attendreSynchroAuRepos(page, { envoiAccepte: true });
   await page.evaluate((g)=>new Promise((reussir,refuser)=>{
     const r=indexedDB.open("fadi-local");
     r.onerror=()=>refuser(r.error);

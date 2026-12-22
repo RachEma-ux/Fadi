@@ -1,9 +1,14 @@
 /** Triangulation des faces à plusieurs vides : témoins réels (deux dalles à quatre trémies), cas construits, refus. */
 import { describe, expect, it } from "vitest";
-import { nonEtanchesDe } from "./echanges.js";
+import { exporterGltf } from "./echanges-gltf.js";
+import { exporterIfc } from "./echanges-ifc.js";
+import { rapportExport, texteRapport } from "./echanges-l6.js";
+import { exporterObj, exporterStl, exporterStlImpression, nonEtanchesDe } from "./echanges.js";
+import { controlerEnveloppe, definirEnveloppe } from "./enveloppe.js";
 import { creerGroupeDepuisFaces, modeleVide, type Id, type Modele } from "./geometrie-libre.js";
 import { type Maillage, TriangulationInexacte, maillageDuSolide, maillageDuSolideControle, triangulerFace, triangulerFaceControlee, volumeDuMaillage } from "./maillage.js";
-import { maillagesPlanche, maillagesPourImpression } from "./representation.js";
+import { encombrementImpression } from "./impression-3d.js";
+import { donneesPourImpression, maillagesPlanche, maillagesPourImpression } from "./representation.js";
 import { v3, type Vec3 } from "./vecteur.js";
 
 type P = readonly [number, number];
@@ -154,5 +159,57 @@ describe("face sans triangulation exacte : jamais un volume faux", () => {
     expect(maillages).toMatchObject([{ solide: false, volume: null, facesNonTriangulees: 2 }]);
     expect(nonEtanchesDe(maillages)).toBe(1);
     expect(maillagesPourImpression(m, "tout")).toMatchObject([{ solide: false, volume: null, facesNonTriangulees: 2 }]);
+  });
+});
+
+describe("objet non mesurable : déclaré comme tel, jamais comme une surface ouverte", () => {
+  const cas: [string, { m: Modele; occ: Id }, number][] = [
+    ["deux trémies qui se touchent en un point", dalle(carre(0, 0, 6), [carre(1, 1, 2), carre(3, 3, 2)], 0.2), 1],
+    ["deux trémies au bord commun", dalle(carre(0, 0, 6), [carre(1, 1, 2), carre(3, 1, 2)], 0.2), 2],
+    ["trémie qui sort de la dalle", dalle(carre(0, 0, 4), [carre(3, 1, 2)], 0.2), 2],
+  ];
+
+  it.each(cas)("%s : volume non évalué, motif de l'enveloppe, bilan d'impression", (_, { m, occ }, faces) => {
+    const [mesh] = maillagesPlanche(m);
+    expect(mesh).toMatchObject({ solide: false, volume: null, facesNonTriangulees: faces });
+    const d = definirEnveloppe(m, occ);
+    if (!d.ok) throw new Error("enveloppe");
+    expect(controlerEnveloppe(d.modele).lignes[0]).toMatchObject({ etat: "non-evaluee", motif: "enveloppe-non-mesurable", valeur: null });
+    const donnees = donneesPourImpression(m, "tout");
+    expect(encombrementImpression(donnees.maillages, [200, 200, 200], 100)).toMatchObject({ ok: true, ouverts: [], volumesNuls: [], nonMesurables: [{ id: occ }] });
+    expect(exporterStlImpression(donnees, 100)).toMatchObject({ ok: false, raison: "non-mesurable", objets: [{ id: occ }] });
+  });
+
+  it.each(cas)("%s : « Exporter quand même » écrit le STL ; seul un vrai écrasement par l'échelle est refusé", (_, { m }) => {
+    const donnees = donneesPourImpression(m, "tout");
+    expect(exporterStlImpression(donnees, 100, true)).toMatchObject({ ok: true, export: { objets: 1, nonMesurables: 1 } });
+    expect(exporterStlImpression(donnees, 1e10, true)).toEqual({ ok: false, raison: "degenerescence" });
+  });
+
+  it("loin de l'origine : l'arrondi binaire ne fait pas passer un triangle déjà plat pour un écrasement d'échelle", () => {
+    const donnees = donneesPourImpression(cas[0]![1].m, "tout");
+    for (const k of [0.1, 0.2, 0.3, 0.7]) {
+      // Trois sommets alignés en diagonale, comme un triangle de secours entre trois trémies.
+      const plat = [1, 2.3, 4.9].flatMap((d) => [1000000 + k + d, 2000000 + 3 * k + d, 0]);
+      const maillages = donnees.maillages.map((x) => ({ ...x, positions: [...x.positions, ...plat], triangles: [...x.triangles, ...[0, 1, 2].map((i) => x.positions.length / 3 + i)] }));
+      expect(exporterStlImpression({ ...donnees, maillages }, 100, true)).toMatchObject({ ok: true });
+    }
+  });
+
+  it.each(cas)("%s : tous les exports le déclarent, glTF compris", (_, { m }) => {
+    for (const r of [exporterObj(m), exporterStl(m), exporterIfc(m, "Dalle"), exporterGltf(m)]) {
+      expect(r).toMatchObject({ objets: 1, nonEtanches: 1, nonMesurables: 1 });
+      const rap = rapportExport("glb", "d.glb", r, 0, "2026-12-22", { unite: "mètre", repere: "Planche" });
+      expect(rap.lignes.find((l) => l.cle === "surfaces-ouvertes")?.approches).toBe(0);
+      expect(rap.lignes.find((l) => l.cle === "non-mesurables")?.approches).toBe(1);
+      expect(texteRapport(rap)).toContain("Objets non mesurables");
+    }
+  });
+
+  it("une dalle mesurable ne porte ni la ligne ni le compte", () => {
+    const { m } = dalle(carre(0, 0, 6), [carre(1, 1, 1), carre(3, 3, 1)], 0.2);
+    const g = exporterGltf(m);
+    expect(g).toMatchObject({ nonEtanches: 0, nonMesurables: 0 });
+    expect(rapportExport("glb", "d.glb", g, 0, "2026-12-22", { unite: "mètre", repere: "Planche" }).lignes.some((l) => l.cle === "non-mesurables")).toBe(false);
   });
 });
