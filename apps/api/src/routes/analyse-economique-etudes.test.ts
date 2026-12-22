@@ -349,3 +349,34 @@ describe("Studio 06 · révisions : repartir d'une révision passée (DB-3)", ()
     expect((await a.get(chemin + "/versions/1")).body.sources[0]).toMatchObject({ id: V1, disponible: false, motif: "version_retiree" });
   });
 });
+
+// Le conflit d'enregistrement écrit « par vous, depuis un autre onglet ou un autre appareil » :
+// cette phrase tient seulement si aucun autre compte ne peut lire ni écrire l'étude.
+describe("Studio 06 · conflit d'enregistrement : lecture et écriture limitées au compte (DB-3)", () => {
+  it("aucun autre compte ne lit, n'écrit, ne rejoue ni ne repart d'une étude", async () => {
+    const a = await compte("eco-conflit-proprietaire");
+    const b = await compte("eco-conflit-autre-compte");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("Initiale") });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const demande = { requestId: randomUUID(), expectedRevision: 1, etude: etude("Révisée") };
+    expect((await a.put(chemin).send(demande)).body).toEqual({ id: cree.body.id, revision: 2 });
+
+    expect((await b.get(chemin)).status).toBe(404);
+    expect((await b.get(chemin + "/versions/1")).status).toBe(404);
+    expect((await b.get(etudes)).body.etudes).toEqual([]);
+    // Ni écriture nouvelle, ni rejeu d'une demande du propriétaire, ni reprise d'une révision passée.
+    expect((await b.put(chemin).send({ requestId: randomUUID(), expectedRevision: 2, etude: etude("Intrus") })).status).toBe(404);
+    expect((await b.put(chemin).send(demande)).status).toBe(404);
+    expect((await b.post(chemin + "/versions/1/repartir").send({ requestId: randomUUID(), expectedRevision: 2 })).status).toBe(404);
+    // L'étude créée par l'autre compte reste distincte de celle du propriétaire.
+    const autre = await b.post(etudes).send({ creationId: randomUUID(), etude: etude("Autre compte") });
+    expect(autre.status).toBe(201);
+    expect(autre.body.id).not.toBe(cree.body.id);
+
+    const lue = await a.get(chemin);
+    expect(lue.body).toMatchObject({ revision: 2, tete: 2, etude: { question: "Révisée" } });
+    expect(lue.body.revisions.map((r: { revision: number }) => r.revision)).toEqual([2, 1]);
+    expect((await a.get(etudes)).body.etudes).toMatchObject([{ id: cree.body.id, revision: 2 }]);
+  });
+});
