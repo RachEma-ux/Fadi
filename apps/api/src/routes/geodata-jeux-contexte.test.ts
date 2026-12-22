@@ -367,8 +367,11 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
       await pool.query("DELETE FROM users WHERE id = $1", [u.id]);
       expect((await pool.query("SELECT count(*)::int AS n FROM geodata_jeux_contexte_couches WHERE jeu_id = $1", [j.body.id])).rows[0].n).toBe(0);
     } finally {
-      // Même nettoyage que les scénarios GeoData : la source emporte sa version et sa couche.
+      // Une version publiée ou retirée ne s'efface pas (déclencheur geodata_version_publiee_non_effacable) et sa clé vers la
+      // source n'est pas en cascade : comme analyse-sites-etudes, la remise à zéro des comptes (TRUNCATE … CASCADE, qui
+      // emporte geodata_versions par ses colonnes preparee_par / publiee_par) passe avant l'effacement de la source.
       await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [source]);
+      await resetTestDatabase(pool, ["projects", "sessions", "users"]);
       await pool.query("DELETE FROM geodata_sources WHERE id = $1", [source]);
     }
   });
