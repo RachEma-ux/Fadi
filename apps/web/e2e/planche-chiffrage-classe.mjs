@@ -92,6 +92,9 @@ try {
   await panneau.locator("[data-chiffrage-projet]").selectOption("f114-estimation");
   await panneau.locator("[data-chiffrage-bordereau]").selectOption("12");
   await panneau.locator("[data-chiffrage-portee]").selectOption("metre-classe");
+  // La date déclarée se lit dans le format de la langue, jamais sous sa forme technique.
+  assert.match(await panneau.locator("[data-section-pliable='bordereau'] > summary").textContent(), /20\/12\/2026/);
+  assert.ok(!(await panneau.textContent()).includes("2026-12-20"));
   const groupes = panneau.locator("[data-chiffrage-classe]");
   const refusee = panneau.locator("[data-chiffrage-mesure='refusee']");
   for (const [motif, texte] of [
