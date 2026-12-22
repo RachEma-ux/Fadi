@@ -3,7 +3,7 @@
  * et du menu principal, en français (langue source) et en anglais. Le reste de l'interface est traduit à
  * l'affichage par le dictionnaire `lib/i18n/en.json`. Pur.
  */
-import { LANGUE, type Langue } from "../../lib/i18n";
+import { declarerTextesAnglais, LANGUE, type Langue } from "../../lib/i18n";
 
 export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
@@ -1957,11 +1957,11 @@ const FR = {
   "planche.option.retourner.axes": "Axes",
   "planche.option.retourner.axes.contexte": "Du contexte",
   "planche.option.retourner.axes.objet": "De l'objet",
-  "planche.instructeur.statut-modificateur": "relevé : {statut}",
-  "planche.instructeur.statut.observe": "observé en direct",
-  "planche.instructeur.statut.instructor": "texte de l'Instructeur, effet non constaté",
   "planche.instructeur.statut.non-verifie": "non vérifié",
   "planche.instructeur.statut.fadi": "écart propre à Fadi",
+  "planche.instructeur.mode.bascule": "bascule",
+  "planche.instructeur.mode.maintenu": "maintenu",
+  "planche.instructeur.mode.appui": "à chaque appui",
   "planche.option.suivez-moi.bouchons": "Capuchons",
   "planche.option.suivez-moi.bouchons.avec": "Avec",
   "planche.option.suivez-moi.bouchons.sans": "Sans",
@@ -15637,11 +15637,11 @@ const EN: Record<CleMessage, string> = {
   "planche.option.retourner.axes": "Axes",
   "planche.option.retourner.axes.contexte": "Context",
   "planche.option.retourner.axes.objet": "Object",
-  "planche.instructeur.statut-modificateur": "survey: {statut}",
-  "planche.instructeur.statut.observe": "observed live",
-  "planche.instructeur.statut.instructor": "Instructor text, effect not observed",
   "planche.instructeur.statut.non-verifie": "not verified",
   "planche.instructeur.statut.fadi": "Fadi-specific deviation",
+  "planche.instructeur.mode.bascule": "toggle",
+  "planche.instructeur.mode.maintenu": "held",
+  "planche.instructeur.mode.appui": "on each press",
   "planche.option.suivez-moi.bouchons": "End caps",
   "planche.option.suivez-moi.bouchons.avec": "With",
   "planche.option.suivez-moi.bouchons.sans": "Without",
@@ -19363,6 +19363,9 @@ const EN: Record<CleMessage, string> = {
 };
 
 export const CATALOGUE: Record<Langue, Record<CleMessage, string>> = { fr: FR, en: EN };
+// En anglais, le catalogue anglais est déjà dans la langue de l'écran : la traduction de l'affichage ne le relit pas
+// (« Close » ne devient pas « Closed »). Les textes avec paramètres ne sont pas déclarés.
+if (LANGUE_INTERFACE === "en") declarerTextesAnglais(Object.values(EN).filter((x) => !/\{\w+\}/.test(x)));
 
 /** Message du catalogue, avec remplacement des paramètres `{nom}` ; une clé sans paramètre fourni reste visible. */
 export function t(cle: CleMessage, params: Record<string, string> = {}, langue: Langue = LANGUE_INTERFACE): string {

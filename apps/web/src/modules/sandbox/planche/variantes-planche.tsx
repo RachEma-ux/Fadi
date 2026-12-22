@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { type ColonneComparatif, type Id, type Pictogramme as PictogrammeSandbox, type Variante } from "@parcours/sandbox-planche-model";
 import { type KeyboardEvent, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
+import { afficherRaccourci } from "./outils-planche";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_NIVEAUX, type Disponibilite, type IdCommandeNiveau } from "./commandes-objets";
 
@@ -44,7 +45,7 @@ export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir
 function BoutonCommande({ id, texte, executer, disponibilite, donnees }: { id: IdCommandeNiveau; texte: string; executer: (id: IdCommandeNiveau) => void; disponibilite: (id: IdCommandeNiveau) => Disponibilite; donnees: Record<string, string> }) {
   const c = COMMANDES_NIVEAUX.find((x) => x.id === id)!;
   const d = disponibilite(id);
-  const bulle = `${t(c.libelle)} (${c.raccourci})${d.motif ? ` : ${t(d.motif as "planche.variantes.motif.base")}` : ""}`;
+  const bulle = `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` : ${t(d.motif as "planche.variantes.motif.base")}` : ""}`;
   return (
     <button type="button" disabled={!d.disponible} title={bulle} aria-label={t(c.libelle)} onClick={() => executer(id)} data-planche-commande={id} {...donnees}>
       <Pictogramme picto={c.picto} />

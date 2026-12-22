@@ -22,8 +22,7 @@ positifs (messages de développeur, textes jamais affichés). Familles, par nomb
 - Noms d'outils : aucun renommage, ni en français ni en anglais (registre, raccourcis et recettes en dépendent). Quinze
   noms anglais restent proches de ceux de l'autre logiciel.
 - En-têtes des CSV et documents produits : en français (D-163, pas d'exception).
-- Valeurs entre guillemets : jamais traduites, sauf les gabarits déclarés « choix de Fadi » (`GABARITS_CHOIX_FADI`,
-  `apps/web/src/lib/i18n/traduire.ts`).
+- Valeurs entre guillemets : jamais traduites, sans exception (les gabarits « choix de Fadi » du lot 3 sont retirés).
 
 ## Laissé tel quel
 

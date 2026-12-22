@@ -1,3 +1,4 @@
+import { citer } from "../../../lib/i18n";
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
@@ -2411,7 +2412,7 @@ export function NavigateurPlanche({
                   {n.masqueEffectif && <span className="inspecteur-aide"> ({t("planche.info.masque")})</span>}
                 </button>
               )}
-              <button type="button" className="canevas-icone planche-navigateur-menu-ligne" aria-label={t("planche.navigateur.menu-ligne", { nom: n.nom })} aria-haspopup="menu" aria-expanded={menu?.cle === cle} data-planche-navigateur-menu-bouton
+              <button type="button" className="canevas-icone planche-navigateur-menu-ligne" aria-label={t("planche.navigateur.menu-ligne", { nom: citer(n.nom) })} aria-haspopup="menu" aria-expanded={menu?.cle === cle} data-planche-navigateur-menu-bouton
                 onClick={(e) => menu?.cle === cle ? fermerMenu(true) : ouvrirMenu(cle, e.currentTarget)}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowDown" || e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
@@ -2437,7 +2438,7 @@ export function NavigateurPlanche({
           supprimer: () => onSupprimer(n.id, n.parent),
         };
         return (
-          <div ref={refMenu} role="menu" aria-label={t("planche.navigateur.menu-ligne", { nom: n.nom })} className="planche-menu planche-navigateur-menu" data-planche-navigateur-menu
+          <div ref={refMenu} role="menu" aria-label={t("planche.navigateur.menu-ligne", { nom: citer(n.nom) })} className="planche-menu planche-navigateur-menu" data-planche-navigateur-menu
             onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== boutonMenu.current) fermerMenu(false); }}
             onKeyDown={(e) => {
               e.stopPropagation();

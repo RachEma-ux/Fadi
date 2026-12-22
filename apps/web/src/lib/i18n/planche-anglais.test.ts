@@ -6,9 +6,10 @@
 import { describe, expect, it } from "vitest";
 import { LIBELLES, LIBELLES_MODE_ALT, LIBELLE_DEPUIS_POINT, LIBELLE_LIGNE_CONTRAINTE, LIBELLE_PLAN_CONTRAINT, OUTILS } from "@parcours/sandbox-planche-model";
 import { readFileSync, readdirSync } from "node:fs";
-import { estCite, GABARITS_CHOIX_FADI, Traducteur } from "./traduire";
+import { estCite, Traducteur } from "./traduire";
 import en from "./en.json";
 import { citer } from "./index";
+import { CATALOGUE } from "../../modules/sandbox/messages";
 
 const dico = en as Record<string, string>;
 const tr = new Traducteur(dico);
@@ -135,16 +136,14 @@ describe("Planche en anglais, lot 2", () => {
   });
 });
 
-describe("Planche en anglais, lot 3 : choix de Fadi entre guillemets", () => {
-  it("un libellé fourni par Fadi entre guillemets se traduit dans les gabarits déclarés (thèmes GeoData)", () => {
-    for (const g of GABARITS_CHOIX_FADI) expect(dico[g], g).toBeTruthy();
-    expect(tr.traduire("Thème « Porte » affiché")).toBe("“Door” theme shown");
-    // Un nom saisi, lui, reste tel quel.
+describe("Planche en anglais, lot 3 : valeurs entre guillemets", () => {
+  it("une valeur entre guillemets n'est jamais traduite, sans exception (gabarits « choix de Fadi » retirés)", () => {
+    expect(tr.traduire("Thème « Porte » affiché")).not.toMatch(/Door/);
     expect(tr.traduire("Calque « Porte » verrouillé.")).not.toMatch(/Door/);
   });
   it("Planche : toute valeur mise entre guillemets dans un texte français est un nom, un identifiant ou une saisie (relevé revu)", () => {
     // Relevé du 22.12.2026 : aucune n'est un choix de liste de Fadi. Une nouvelle valeur entre guillemets doit être revue
-    // ici : nom saisi (reste tel quel) ou choix de Fadi (à passer par t() ou par GABARITS_CHOIX_FADI).
+    // ici : nom saisi (reste tel quel) ou choix de Fadi (à passer par t(), hors guillemets).
     const revues = new Set<string>(["FORMAT_GABARIT", "FORMAT_PAQUET_EXTENSION", "String(a.action)", "String(e)", "String(p)", "String(v)", "autre", "b[\"nom\"]", "balise.nom", "c[\"valeur\"]", "cle", "cle.slice(0, 40)", "d[champ]", "depuisSite", "e.id", "e.ref", "e.valeurs[e.repartition]", "etat.texte", "etat.texte.replace(/\\s+/g, \" \").trim()", "ev.texte", "f.nom", "fmt ?? \"absent\"", "g", "hors", "horsFiche", "horsP", "id", "k", "ligne", "lu.id", "modele.attributs[\"unit\"]", "modele.type", "n", "nom", "nomCourant", "occ.nom", "p", "p.fiche.id", "p.nom", "pa", "pid", "propre(o.jeu)", "propre(o.planche)", "q.nom", "r", "r.type", "s", "t", "texte", "texte.slice(i, i + 30)", "type", "uri", "v", "version || \"absente\"", "x.fiche.id", "x.id"]);
     const dossiers = ["../../modules/sandbox/", "../../../../../packages/sandbox-planche-model/src/"].map((d) => new URL(d, import.meta.url));
     const trouvees = new Set<string>();
@@ -186,3 +185,35 @@ describe("Planche en anglais, lot 3 : panneau Instructeur, noms d'opération, in
   });
 });
 
+
+describe("Planche en anglais, avis P3 : le catalogue anglais ne repasse pas par la traduction", () => {
+  it("un texte du catalogue anglais reste tel quel (« Close » ne devient pas « Closed ») ; ses milliers passent à l'anglaise", () => {
+    const sans = new Traducteur(dico);
+    expect(sans.traduire("Close")).toBe("Closed"); // le dictionnaire lit « Close » comme français
+    const anglais = new Set(Object.values(CATALOGUE.en).filter((x) => !/\{\w+\}/.test(x)).map((x) => x.trim()));
+    const avec = new Traducteur(dico, anglais);
+    for (const x of ["Close", "Location", "Surface", "New Planche"]) expect(avec.traduire(x), x).toBe(x);
+    expect(avec.traduire(CATALOGUE.en["planche.metre-classe.fermer"])).toBe("Close");
+    expect(avec.traduire(CATALOGUE.en["planche.reserves.erreur.description"])).toBe("Description: 2,000 characters at most.");
+    // Tout le catalogue : aucun mot changé, seuls les milliers en espace fine deviennent des virgules.
+    const changes = [...anglais].filter((x) => avec.traduire(x) !== x.replace(/(\d)[\u202f\u00a0](?=\d{3})/g, "$1,"));
+    expect(changes).toEqual([]);
+    // Un texte français hors catalogue se traduit toujours.
+    expect(avec.traduire("Déplacer")).toBe("Move");
+  });
+  it("le catalogue de la Planche se déclare en anglais seulement", () => {
+    const src = readFileSync(new URL("../../modules/sandbox/messages.ts", import.meta.url), "utf8");
+    expect(src).toContain('if (LANGUE_INTERFACE === "en") declarerTextesAnglais(');
+  });
+});
+
+describe("Planche en anglais, avis P3 : Instructeur", () => {
+  it("modes et touches dans la langue de l'écran ; ni relevé direct ni texte de référence affichés", () => {
+    const planche = readFileSync(new URL("../../modules/sandbox/planche/Planche.tsx", import.meta.url), "utf8");
+    expect(planche).toContain('<kbd translate="no">{afficherRaccourci(m.touche)}</kbd>');
+    expect(planche).toContain('maintenu: "planche.instructeur.mode.maintenu"');
+    expect(CATALOGUE.en["planche.instructeur.mode.maintenu"]).toBe("held");
+    const textes = Object.values(CATALOGUE.en).join("\n") + Object.values(CATALOGUE.fr).join("\n");
+    expect(textes).not.toMatch(/observed live|Instructor text, effect not observed|observé en direct|texte de l'Instructeur, effet non constaté/);
+  });
+});

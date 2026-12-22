@@ -28,13 +28,6 @@ interface Motif {
 
 /** Texte entièrement entre guillemets : un nom, jamais traduit. */
 export const estCite = (s: string) => /^(«[^«»]*»|“[^“”]*”|"[^"]*"|‘[^‘’]*’)$/.test(s.trim());
-/**
- * Gabarits dont la valeur entre guillemets est un libellé fourni par Fadi (catalogue), jamais un nom saisi : elle se
- * traduit, pour qu'aucun choix de Fadi ne reste en français au milieu d'une phrase anglaise. Relevé du 22.12.2026 :
- * thèmes du catalogue GeoData.
- */
-export const GABARITS_CHOIX_FADI: readonly string[] = ["Thème « {0} » masqué", "Thème « {0} » affiché", "Thème « {0} » affiché ; {1} couche(s) non ajoutée(s) : 20 couches au plus par carte."];
-const choixFadi = new Set(GABARITS_CHOIX_FADI);
 /** Indices des valeurs `{n}` encadrées de guillemets dans un gabarit. */
 const valeursCitees = (fr: string) => new Set([...fr.matchAll(/(?:«[\s\u00a0\u202f]*|“|"|‘)\{(\d+)\}(?:[\s\u00a0\u202f]*»|”|"|’)/g)].map((m) => m[1]!));
 
@@ -68,7 +61,16 @@ export class Traducteur {
   // français (« Location » après « Emplacement ») ou un nombre français (« 12,345 m »). L'idempotence est tenue par
   // l'appelant, nœud par nœud (`dom.ts` : valeur écrite retenue par nœud et par attribut, jamais retraduite).
 
-  constructor(dico: Dictionnaire) {
+  /**
+   * Textes déclarés déjà en anglais (catalogue anglais de la Planche, `declarerTextesAnglais`) : un texte entier qui en
+   * est un ne se traduit pas, seuls ses milliers s'écrivent à l'anglaise. Sans cela, « Close » (fermer) deviendrait
+   * « Closed » et « Location » « Rental », le dictionnaire les lisant comme français. Un texte de la liste est de
+   * l'anglais par construction : le laisser tel quel ne laisse jamais de français à l'écran.
+   */
+  private readonly anglais: ReadonlySet<string>;
+
+  constructor(dico: Dictionnaire, anglais: ReadonlySet<string> = new Set()) {
+    this.anglais = anglais;
     for (const [fr, en] of Object.entries(dico)) {
       if (!en) continue;
       if (/\{\d+\}/.test(fr)) {
@@ -88,7 +90,7 @@ export class Traducteur {
         });
         src += "$";
         try {
-          this.motifs.push({ re: new RegExp(src), en, indice: parts.reduce((a, b) => (b.length > a.length ? b : a), ""), lettres: lettres.length, citees: choixFadi.has(fr) ? new Set() : valeursCitees(fr) });
+          this.motifs.push({ re: new RegExp(src), en, indice: parts.reduce((a, b) => (b.length > a.length ? b : a), ""), lettres: lettres.length, citees: valeursCitees(fr) });
         } catch {
           /* motif illisible : ignoré */
         }
@@ -157,6 +159,8 @@ export class Traducteur {
   /** Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. */
   traduire(texte: string): string {
     if (!/[A-Za-zÀ-ÿ0-9]/.test(texte)) return texte;
+    // Avant le cache : un catalogue anglais peut être déclaré après une première lecture du même texte.
+    if (this.anglais.size && this.anglais.has(texte.trim())) return decimales(texte);
     const c = this.cache.get(texte);
     if (c !== undefined) return c ?? decimales(texte);
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;

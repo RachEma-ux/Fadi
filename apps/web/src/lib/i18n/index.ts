@@ -57,12 +57,22 @@ let anglais: Promise<import("./traduire").Traducteur> | undefined;
 /** Traducteur chargé, pour une traduction immédiate à l'affichage (null tant que le dictionnaire n'est pas lu). */
 let pret: import("./traduire").Traducteur | null = null;
 
+/**
+ * Textes déjà écrits en anglais par un catalogue (Planche : `modules/sandbox/messages.ts`) : la traduction de
+ * l'affichage les laisse tels quels (`Traducteur`, « Close » ne devient pas « Closed »). Déclarés au chargement du
+ * catalogue, en anglais seulement ; un texte avec paramètres ne se déclare pas.
+ */
+export const TEXTES_ANGLAIS = new Set<string>();
+export function declarerTextesAnglais(textes: Iterable<string>): void {
+  for (const x of textes) if (x.trim()) TEXTES_ANGLAIS.add(x.trim());
+}
+
 /** Traduit un libellé hors du DOM principal, par exemple une réponse envoyée à un panneau isolé. */
 export async function traduireTexteInterface(texte: string, langue: Langue = LANGUE): Promise<string> {
   if (langue !== "en") return texte;
   try {
     anglais ??= Promise.all([import("./traduire"), import("./en.json")])
-      .then(([{ Traducteur }, { default: dictionnaire }]) => (pret = new Traducteur(dictionnaire)));
+      .then(([{ Traducteur }, { default: dictionnaire }]) => (pret = new Traducteur(dictionnaire, TEXTES_ANGLAIS)));
     return (await anglais).traduire(texte);
   } catch {
     // Une traduction indisponible ne doit pas masquer la réponse d’origine.
