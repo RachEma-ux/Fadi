@@ -1,13 +1,16 @@
+/* Même dessin que les sections pliables des panneaux de la Planche. */
 .terrain-a10 {
-  margin-block-start: .75rem;
-  border-block-start: 1px solid var(--line);
+  margin-block-start: .5rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
 }
 
 .terrain-a10 > summary {
   display: flex;
   align-items: center;
-  gap: .5rem;
+  gap: .4rem;
   min-block-size: 44px;
+  padding: .35rem .45rem;
   list-style: none;
   cursor: pointer;
   font-weight: 600;
@@ -18,8 +21,8 @@
 }
 
 .terrain-a10 > summary svg {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+  inline-size: 1rem;
+  block-size: 1rem;
   flex: none;
 }
 
@@ -33,15 +36,12 @@
   font-weight: 400;
 }
 
-.terrain-a10-chevron {
-  margin-inline-start: auto;
-}
-
-.terrain-a10[open] .terrain-a10-chevron {
-  transform: rotate(180deg);
+.terrain-a10[open] > summary svg {
+  transform: rotate(90deg);
 }
 
 .terrain-a10-contenu {
+  padding: 0 .45rem .45rem;
   overflow-wrap: anywhere;
 }
 

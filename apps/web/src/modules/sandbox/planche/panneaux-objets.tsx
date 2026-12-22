@@ -1727,7 +1727,7 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
     <div className="planche-options" data-planche-ombres data-planche-ombres-heure={s.legale ? "legale" : "solaire"}>
       <Bascule cle="ombres" libelle={t("planche.ombres.activer")} options={options} onOptions={onOptions} />
       <Bascule cle="ombresSol" libelle={t("planche.ombres.sol")} options={options} onOptions={onOptions} />
-      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} resume={t(s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
+      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} resume={t(s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
       <label>
         {t("planche.l5.ombres.date")}
         <input
