@@ -1,6 +1,7 @@
 // Exceptions de l'essai « vrais pluriels » (pluriels.test.ts) : fichier → nombre de textes « mot(s) » encore permis et
 // motif (« web:… » = apps/web/src/modules/…). La liste ne peut que diminuer ; un texte corrigé baisse le nombre, un fichier à zéro sort de la liste.
 export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; motif: string }>> = {
+  "apps/api/src/db/contenus-montres-controle.ts": { textes: 2, motif: "Journal d'un contrôle lancé à la main sur le serveur, aucun texte d'interface." },
   "packages/atelier-model/src/automatisation/graphes.ts": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "packages/atelier-model/src/documents/feuilles.ts": { textes: 2, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
   "packages/atelier-model/src/documents/rendu-svg.ts": { textes: 1, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },

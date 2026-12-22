@@ -20,7 +20,7 @@ import express from "express";
 import request from "supertest";
 import { STUDIO_CONTRACT, type StudioCommand } from "@parcours/atelier-model";
 import { ajouterNiveau, ajouterScenes, creerGroupeDepuisFaces, marquerSiteImporte, modeleVide, poserBaie, poserMurs, v3, type Modele } from "@parcours/sandbox-planche-model";
-import { studioRevisions } from "../db/schema.js";
+import { projectMembers, studioRevisions } from "../db/schema.js";
 import { banc, initialiserProjet, type Acteur } from "../testing/studio-base-simulee.js";
 import { STUDIO_CONTRAT_ENTETE } from "../lib/studio-contrats.js";
 import * as CONTRATS_PLANCHES from "./planches-studio.js";
@@ -100,6 +100,36 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
       expect((await apercu([], "v", acteur)).status).toBe(404);
       expect((await appliquer({ baseRevisionId: "r1", empreinte: "0".repeat(64) }, [], "v", acteur)).status).toBe(404);
     }
+  });
+
+  it("la comparaison nomme des objets du projet : un lecteur l'ouvre avec le droit d'export, jamais sans", async () => {
+    await importer();
+    publier(2, elargir(maison(0.9), 1.1));
+    const membre = banc.lignes.get(projectMembers)!.find((m) => m["projectId"] === "p" && m["role"] === "lecteur")!;
+    planches.lignes[0]!["proprietaire_id"] = membre["userId"];
+    membre["canExport"] = true;
+    expect((await apercu([], "v", "lecteur")).body).toMatchObject({ canWrite: false, planche: { version: 2 } });
+    membre["canExport"] = false;
+    const refus = await apercu([], "v", "lecteur");
+    expect(refus.status).toBe(403);
+    expect(Object.keys(refus.body).sort()).toEqual(["error", "message"]);
+  });
+
+  it("l'application demande le même droit que la comparaison, avant toute lecture ; sa réponse ne porte pas le document", async () => {
+    await importer();
+    publier(2, elargir(maison(0.9), 1.1));
+    const a = (await apercu()).body, membre = banc.lignes.get(projectMembers)!.find((m) => m["projectId"] === "p" && m["role"] === "lecteur")!;
+    const proprietaire = planches.lignes[0]!["proprietaire_id"];
+    planches.lignes[0]!["proprietaire_id"] = membre["userId"];
+    membre["canExport"] = false;
+    // Une empreinte juste ou fausse, une tête à jour ou non : la même réponse.
+    const refus = [await appliquer(a, [], "v", "lecteur"), await appliquer({ baseRevisionId: "r1", empreinte: "0".repeat(64) }, [], "v", "lecteur"), await apercu([], "v", "lecteur")];
+    expect(refus.map((r) => [r.status, r.body.error, Object.keys(r.body).sort()])).toEqual(Array(3).fill([403, "export-requis", ["error", "message"]]));
+    planches.lignes[0]!["proprietaire_id"] = proprietaire;
+    const fait = await appliquer(a);
+    expect(fait.status).toBe(200);
+    expect(fait.body.revision).toEqual({ id: (await lire()).revision.id });
+    expect(Object.keys(fait.body).sort()).toEqual(["fusion", "replayed", "revision"]);
   });
 
   it("import interrompu : « Terminer » ajoute ce qui manque sans doublon, garde Studio et pose la « Source » ; proposé au propriétaire seul", async () => {

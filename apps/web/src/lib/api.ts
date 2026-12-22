@@ -126,6 +126,8 @@ export interface ConceptPreview {
 }
 
 export interface Project {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   id: string;
   ownerId: string;
   code: string;
@@ -275,6 +277,8 @@ export interface MembersView {
   members: ProjectMember[];
   /** Invitations en attente — propriétaire seulement ; `awaiting` : acceptation par un compte existant, ou création du compte. */
   invitations?: (InvitationView & { awaiting?: "acceptation" | "creation-compte" })[];
+  /** Comptes qui voient la position du terrain, et par quel droit — propriétaire seulement. */
+  voientPosition?: { email: string; par: "concepteur" | "export" | "documents" }[];
   /** Responsabilités d'anciens participants à réattribuer (E6) — propriétaire seulement. */
   aReattribuer?: ResponsabiliteOrpheline[];
 }
@@ -639,6 +643,8 @@ export interface HarmonieProposal {
 
 /** Étape 01 — le bloc « site » servi avec l'étape : parcelle, géolocalisation, observations déclarées, proposition de départ. */
 export interface SiteView {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   parcel: {
     parcelNumber: string;
     commune: string;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NON_PERSISTED_QUERIES } from "../../lib/query-persister";
 import type { Contenu, ContenusDuProjet } from "./client";
-import { adresse, detail, etendue, resume, genreDe } from "./textes";
+import { adresse, detail, etendue, facesNonMontrees, resume, genreDe } from "./textes";
 
 const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, auteur: "", montre: false, present: true, detacheLe: null, refus: null, ...x });
 const page = (contenus: Contenu[], prives: Partial<ContenusDuProjet["prives"]> = {}): ContenusDuProjet => ({ role: "lecteur", membres: 1, contenus, prives: { planche: 0, carte: 0, site: 0, presentation: 0, etude: 0, ...prives } });
@@ -29,6 +29,8 @@ describe("contenus du projet : textes et adresses", () => {
   });
 
   it("dit ce qui n'est pas connu", () => {
+    expect(facesNonMontrees(1234)).toMatch(/^1\s234 faces sans groupe ne seront pas montrées : /);
+    expect(facesNonMontrees(1)).toMatch(/^1 face sans groupe ne sera pas montrée : /);
     expect(detail({ genre: "site", nombre: 0 }, null)).toBe("altitude non évaluée");
     expect(etendue(null)).toBe("emprise inconnue");
   });

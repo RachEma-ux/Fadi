@@ -237,6 +237,35 @@ describe("ASP-L14e : autorité composite Studio 05 + Studio 06", () => {
   });
 });
 
+describe("publication Studio 05 reçue par le Portfolio", () => {
+  it("ne transmet du rapport que le titre et la conclusion approuvée, jamais la référence du site", async () => {
+    const ref = { projet: "A", etude: "s05-12", variante: "40", revision: "3" };
+    const c: ContenuK5 = {
+      dossier: "A", projetStudio: "A", decision: "s05-7", etudes: [{ ref, empreinte: h("1") }],
+      conclusions: [{ id: "c", source: ref, texte: "Conclusion de recette.", empreinte: h("2") }],
+    };
+    const publication05 = {
+      format: "studio05.publication-site/1", etude: "12", etudeRevision: 3, projet: "A", empreinte: h("1"),
+      rapport: {
+        cadre: { nom: "Étude de recette", question: "Q", territoire: "Lieu-Fictif", phase: "", scenario: "" },
+        recit: [], referenceSite: { entree: { point: [-20.1234567, 30.7654321] } }, contexteSite: { perimetres: [{ anneau: [[-20.1234567, 30.7654321]] }] },
+        conclusion: "Conclusion de recette.",
+      },
+    } as unknown as PublicationSite;
+    const element = await qualifierElementPortfolio(tx, {
+      ...autoriteDeRecette(
+        { famille: "k5", origine: "studio05", publicationId: "40", publication: publication05, contenu: c },
+        { famille: "k5", origine: "studio05", decision: { id: "s05-7", etat: "approuvee", dossier: "A", projetStudio: "A", etudes: c.etudes, conclusions: c.conclusions } },
+        { famille: "k5", origine: "studio05", contexte: { dossier: "A", projetStudio: "A" }, lecteur: "destinataire", droitsK5: relectures },
+      ), familles: ["k5"],
+    }, contexte, { famille: "k5", decision: "s05-7" });
+    expect(element).toEqual({
+      ref: { famille: "k5", decision: "s05-7", sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      titre: "Étude de recette", revision: "3", chemin: null, conclusions: ["Conclusion de recette."],
+    });
+  });
+});
+
 // ECO-L08b-3 : réception d'une publication figée de Studio 06 (aucune remise Studio, aucun montant).
 const pub06 = {
   format: "studio06.publication-economique/1", etude: "12", etudeRevision: 3,

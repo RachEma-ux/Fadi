@@ -1461,7 +1461,7 @@ const inviterDepuisLeFormulaire = async (adresse) => {
 const apercuSansCompte = await inviterDepuisLeFormulaire("personne@example.com");
 // Gestion des comptes (#253, UM-3) : une adresse sans compte reçoit une invitation nominative en attente — aucun compte
 // n'est créé et la personne n'est pas membre tant qu'elle n'a pas accepté.
-check("collaboration : aperçu d'une adresse sans compte (création du compte, nouvelle fiche, lecteur)", /aucun compte/.test(apercuSansCompte) && /nouvelle fiche/.test(apercuSansCompte) && /lecteur · export non/.test(apercuSansCompte), apercuSansCompte);
+check("collaboration : aperçu d'une adresse sans compte (création du compte, nouvelle fiche, lecteur)", /aucun compte/.test(apercuSansCompte) && /nouvelle fiche/.test(apercuSansCompte) && /lecteur · export et position du terrain non/.test(apercuSansCompte), apercuSansCompte);
 check("collaboration : inviter une adresse sans compte → invitation en attente de création du compte, aucun membre ajouté", (await page.locator('[data-project-invitations] li[data-invitation="personne@example.com"]').getAttribute("data-invitation-etat")) === "creation-compte" && /Aucun membre invité/.test(await page.locator(".members-table").textContent()));
 const apercuCompte = await inviterDepuisLeFormulaire(readerEmail);
 check("collaboration : aperçu d'un compte existant (acceptation requise)", /compte existant/.test(apercuCompte), apercuCompte);

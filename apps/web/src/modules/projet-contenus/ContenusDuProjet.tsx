@@ -13,7 +13,7 @@ import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
 import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type ACorriger, type Contenu, type Genre, type GenreRattachable } from "./client";
-import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
+import { adresse, DETACHES, detail, etatDe, etendue, facesNonMontrees, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
 import "./projet-contenus.css";
 
 const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { timeZone: "Europe/Zurich", day: "numeric", month: "short", year: "numeric" }) : null);
@@ -194,6 +194,7 @@ function Accord({ projectId, contenu, occupe, onConfirmer, onAnnuler }: { projec
           <ul>{q.data.sonsRetires.map((s) => <li key={s} translate="no">{s}</li>)}</ul>
         </div>
       )}
+      {q.data && q.data.facesRetirees > 0 && <p className="pc-alerte" role="status" data-contenu-faces-retirees={q.data.facesRetirees}>{facesNonMontrees(q.data.facesRetirees)}</p>}
       {refus && <p className="pc-erreur" role="alert" data-contenu-empechement><span>{refus.message}</span><ObjetsACorriger genre={contenu.genre} de={refus} /></p>}
       {q.isError && <p className="pc-erreur" role="alert">{messageDe(q.error)}</p>}
       <div className="pc-actions">

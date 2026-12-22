@@ -13,7 +13,7 @@ export type ContenuALire =
   | { readonly genre: "presentation"; readonly publication: PresentationLue };
 export interface Demande { readonly contenu: ContenuALire; readonly avecCopie: boolean }
 /** `copie` : JSON de la copie montrable, déjà écrit ; vide si seul le verdict est demandé. */
-export type Reponse = { readonly ok: true; readonly copie: string; readonly sonsRetires: readonly string[] } | CopieRefusee;
+export type Reponse = { readonly ok: true; readonly copie: string; readonly sonsRetires: readonly string[]; readonly facesRetirees: number } | CopieRefusee;
 /** `interrompue` : arrêtée au délai ou à la limite de mémoire ; `indisponible` : la lecture n'a pas pu commencer. */
 export type Issue = { readonly etat: "lu"; readonly reponse: Reponse } | { readonly etat: "interrompue" } | { readonly etat: "indisponible" };
 

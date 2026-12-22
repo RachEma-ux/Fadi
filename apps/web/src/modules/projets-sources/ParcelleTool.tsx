@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ParcelTransmission } from "../../lib/api";
 import { atelierClientExistant } from "../atelier/bus/atelier-client";
-import { useProjectAccess } from "../../lib/access";
+import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { LOCALE, NOMBRES, traduirePanneau } from "../../lib/i18n";
 
 const SLOT_ID = "fadi-harmonie-slot";
@@ -232,7 +232,8 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
   const summary = current
     ? [current.name, `${current.boundaryCount} bornes`, current.area !== null ? m2(current.area) : null, current.perimeter !== null ? m(current.perimeter) : null].filter(Boolean).join(" · ")
     : null;
-  const status = !ready ? "Chargement de l’outil…" : transmitting ? "Transmission au modèle…" : transmission ? `${STATUS_LABEL[transmission.status]} · ${new Date(transmission.at).toLocaleString(LOCALE)}` : parcelsQuery.data?.files.length === 0 ? "Aucune parcelle enregistrée" : "Fichiers enregistrés dans ce projet";
+  const masquee = access.positionMasquee === true;
+  const status = !ready && !masquee ? "Chargement de l’outil…" : transmitting ? "Transmission au modèle…" : transmission ? `${STATUS_LABEL[transmission.status]} · ${new Date(transmission.at).toLocaleString(LOCALE)}` : !masquee && parcelsQuery.data?.files.length === 0 ? "Aucune parcelle enregistrée" : "Fichiers enregistrés dans ce projet";
 
   return (
     <section className="parcelle-tool" aria-label="Parcelle / Site existant">
@@ -251,7 +252,7 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
           {refus}
         </p>
       )}
-      {!access.canWrite && <p className="h7-muted access-readonly-hint">Lecture seule : la parcelle se consulte et s’exporte ; son enregistrement est réservé au propriétaire et aux éditeurs (le serveur refuse toute écriture).</p>}
+      {!access.canWrite && !masquee && <p className="h7-muted access-readonly-hint">Lecture seule : la parcelle se consulte et s’exporte ; son enregistrement est réservé au propriétaire et aux éditeurs (le serveur refuse toute écriture).</p>}
       <div className="module">
         <div className="module-head">
           <b>Parcelle-1 · Import KML/KMZ + MapTiler</b>
@@ -260,12 +261,18 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
             {status}
           </small>
         </div>
-        <iframe
-          ref={frame}
-          title="Parcelle — Atelier satellite"
-          src={`/parcelle/index.html?project=${encodeURIComponent(projectId)}`}
-          sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-modals"
-        />
+        {masquee ? (
+          <p className="h7-callout" data-position-masquee>
+            {POSITION_MASQUEE} <span>La carte de la parcelle et ses fichiers ne s’ouvrent pas pour votre compte.</span>
+          </p>
+        ) : (
+          <iframe
+            ref={frame}
+            title="Parcelle — Atelier satellite"
+            src={`/parcelle/index.html?project=${encodeURIComponent(projectId)}`}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-modals"
+          />
+        )}
       </div>
       {harmonie && (slot ? createPortal(harmonie, slot) : <div className="parcelle-harmonie-fallback">{harmonie}</div>)}
     </section>

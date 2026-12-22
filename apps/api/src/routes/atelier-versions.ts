@@ -48,7 +48,8 @@ import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
-import { loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
+import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
+import { nomSansPosition } from "../lib/position-projet.js";
 import { exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { lockProject } from "../lib/step-rows.js";
 import { etatReferences, modelesPourMiseAJour } from "../lib/atelier-refexterne.js";
@@ -219,11 +220,14 @@ atelierVersionsRouter.get("/variantes", async (req, res) => {
     .orderBy(asc(atelierVariants.createdAt));
   // Seules les variantes que l'utilisateur peut lire sont listées.
   const lisibles = [];
-  for (const e of enfants) if (await loadProjectAccess(e.id, req.user!.id)) lisibles.push({ ...e, createdAt: e.createdAt.toISOString(), modifications: e.revision - e.baseRevision });
-  const tronc = parent ? await loadProjectAccess(parent.parentId, req.user!.id) : null;
+  for (const e of enfants) {
+    const acces = await loadProjectAccess(e.id, req.user!.id, db, "existence");
+    if (acces) lisibles.push({ ...e, name: accessAllows(acces, "export") ? e.name : nomSansPosition(e.name), createdAt: e.createdAt.toISOString(), modifications: e.revision - e.baseRevision });
+  }
+  const tronc = parent ? await loadProjectAccess(parent.parentId, req.user!.id, db, "existence") : null;
   res.json({
     revision: project.modelRevision,
-    tronc: parent ? { id: parent.parentId, name: tronc?.name ?? null, accessible: !!tronc, nom: parent.nom, forkRevision: parent.forkRevision, baseRevision: parent.baseRevision, statut: parent.statut, fusionRevision: parent.fusionRevision, syncRevision: parent.syncRevision ?? null } : null,
+    tronc: parent ? { id: parent.parentId, name: tronc ? (accessAllows(tronc, "export") ? tronc.name : nomSansPosition(tronc.name)) : null, accessible: !!tronc, nom: parent.nom, forkRevision: parent.forkRevision, baseRevision: parent.baseRevision, statut: parent.statut, fusionRevision: parent.fusionRevision, syncRevision: parent.syncRevision ?? null } : null,
     variantes: lisibles,
   });
 });
@@ -255,9 +259,14 @@ async function contexteFusion(req: Request, res: Response, need: "read" | "modif
   if (!tronc) return null;
   const varianteId = req.params["varianteId"] as string;
   const lien = (await db.select().from(atelierVariants).where(and(eq(atelierVariants.projectId, varianteId), eq(atelierVariants.parentId, tronc.id))).limit(1))[0];
-  const acces = lien ? await loadProjectAccess(varianteId, req.user!.id) : null;
+  const acces = lien ? await loadProjectAccess(varianteId, req.user!.id, db, "existence") : null;
   if (!lien || !acces || !roleAllows(acces.role, "read")) {
     res.status(404).json({ erreur: "variante-inconnue" });
+    return null;
+  }
+  // Fusionner et mettre à jour font passer le contenu d'un projet dans l'autre, dans les deux sens.
+  if (!accessAllows(tronc, "export") || !accessAllows(acces, "export")) {
+    res.status(403).json(EXPORT_DE_LA_SOURCE);
     return null;
   }
   return { tronc, lien, variante: acces };
@@ -670,9 +679,10 @@ const repriseSchema = z.object({
 type Refus = { status: number; reponse: Record<string, unknown> };
 
 async function planDeReprise(req: Request, cible: AccessibleProject, corps: z.infer<typeof repriseSchema>, etatCible: ModeleAtelier): Promise<ReturnType<typeof planifierReprise> | Refus> {
-  // Lire suffit sur la source (R13) ; un projet inaccessible est inconnu (404).
-  const source = await loadProjectAccess(corps.source.projectId, req.user!.id);
+  // Le contenu de la source entre dans un autre projet : l'export est exigé sur elle ; un projet inaccessible est inconnu (404).
+  const source = await loadProjectAccess(corps.source.projectId, req.user!.id, db, "existence");
   if (!source || source.id === cible.id) return { status: 404, reponse: { erreur: "source-inconnue", message: source ? "La source doit être un autre projet." : "Projet source inconnu." } };
+  if (!accessAllows(source, "export")) return { status: 403, reponse: EXPORT_DE_LA_SOURCE };
   let etat: ModeleAtelier | null = null;
   let revision = source.modelRevision;
   let nom = source.name;
