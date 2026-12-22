@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const pilote = vi.hoisted(() => ({ taille: 1000, attendre: null as Promise<void> | null, arrivees: 0 }));
+const pilote = vi.hoisted(() => ({ panne: null as Error | null, taille: 1000, attendre: null as Promise<void> | null, arrivees: 0 }));
 vi.mock("./export.js", async () => {
   const { writeFile } = await import("node:fs/promises");
   return {
@@ -15,13 +15,14 @@ vi.mock("./export.js", async () => {
       await writeFile(chemin, Buffer.alloc(pilote.taille, 7));
       pilote.arrivees++;
       await pilote.attendre;
+      if (pilote.panne) throw pilote.panne;
       if (abandon()) throw new Error("abandon");
       return { taille: pilote.taille, bilan: { extraits: [], projets: [] } };
     }),
   };
 });
 import {
-  BILLET_MS, EN_ATTENTE_PAR_ADRESSE, envoyerExport, GARANTIE_MS, type LimitesDisque, menageExports, oublierExport, PREPARATION_MS, PRISE_MS,
+  BILLET_MS, EN_ATTENTE_MAX, EN_ATTENTE_PAR_ADRESSE, envoyerExport, GARANTIE_MS, type LimitesDisque, menageExports, oublierExport, PREPARATION_MS, PREPARATIONS_LONGUES_MAX, PRISE_MS,
   preparerExport, prendreExport, reseau,
 } from "./preparation.js";
 
@@ -46,6 +47,7 @@ const rien = async () => undefined;
 
 afterEach(async () => {
   vi.useRealTimers();
+  pilote.panne = null;
   pilote.taille = 1000;
   pilote.attendre = null;
   for (const c of ["a", "b", ...Array.from({ length: 12 }, (_, i) => `c${i}`)]) await oublierExport(c);
@@ -179,6 +181,52 @@ describe("préparation de l'export personnel", () => {
     finir();
     expect(await Promise.all(longues)).toEqual(["abandon", "abandon"]);
     expect(await troisieme).toBeTruthy();
+  });
+
+  it("une adresse n'a qu'une préparation, même longue : elle ne prend pas toutes les places", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let finir = () => {};
+    pilote.attendre = new Promise((r) => { finir = r; });
+    const lourdes = [preparer("c0", "s", "x")];
+    for (let i = 1; i < PREPARATIONS_LONGUES_MAX; i++) {
+      vi.advanceTimersByTime(GARANTIE_MS);
+      expect(await refus(`c${i}`, "x")).toEqual({ refus: "serveur" });
+    }
+    // D'autres adresses gardent les autres places, jusqu'au nombre total.
+    for (let i = 1; i < PREPARATIONS_LONGUES_MAX; i++) {
+      vi.advanceTimersByTime(GARANTIE_MS);
+      lourdes.push(preparer(`c${i}`));
+    }
+    vi.advanceTimersByTime(GARANTIE_MS);
+    expect(await refus("a")).toEqual({ refus: "serveur" });
+    finir();
+    expect(await Promise.all(lourdes)).toHaveLength(PREPARATIONS_LONGUES_MAX);
+    expect(await preparer("a")).toBeTruthy();
+  });
+
+  it("la file d'attente est bornée", async () => {
+    let finir = () => {};
+    pilote.attendre = new Promise((r) => { finir = r; });
+    const deux = [preparer("c0"), preparer("c1")];
+    let parti = false;
+    const attente = Array.from({ length: EN_ATTENTE_MAX }, (_, i) => preparerExport(`f${i}`, "s", `f${i}`, new Date(), () => parti));
+    let repondu = false;
+    void preparerExport("a", "s", "a", new Date(), () => false).then((r) => { repondu = "refus" in r; });
+    await vi.waitFor(() => expect(repondu).toBe(true));
+    parti = true;
+    expect(await Promise.all(attente)).toEqual(attente.map(() => ({ refus: "serveur" })));
+    finir();
+    expect(await Promise.all(deux)).toHaveLength(2);
+  });
+
+  it("un disque plein malgré la réserve se dit, une autre panne remonte ; la place est rendue", async () => {
+    pilote.panne = Object.assign(new Error("write"), { code: "ENOSPC" });
+    expect(await refus("a")).toEqual({ refus: "disque" });
+    pilote.panne = Object.assign(new Error("fichier perdu"), { code: "ENOENT" });
+    await expect(refus("a")).rejects.toThrow("fichier perdu");
+    expect(siens()).toEqual([]);
+    pilote.panne = null;
+    expect(await preparer("a")).toBeTruthy();
   });
 
   it("coupe un client qui retient les derniers octets d'un fichier déjà lu", async () => {

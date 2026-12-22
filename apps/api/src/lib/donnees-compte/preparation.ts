@@ -2,7 +2,7 @@
  * Préparation et remise de l'export personnel : le mot de passe donne un billet, le billet donne l'archive, une seule fois.
  *
  * - une place n'est prise que pendant la préparation, au rythme du serveur. Quand tout est pris, les demandes attendent
- *   leur tour dans l'ordre d'arrivée, connexion ouverte ; une adresse n'a qu'une préparation récente à la fois ;
+ *   leur tour dans l'ordre d'arrivée, connexion ouverte ; une adresse n'a qu'une préparation à la fois, longue ou non ;
  * - une archive prête ou en cours d'envoi ne tient aucune place : elle occupe du disque, borné par archive et au total. S'il
  *   manque, une archive que personne ne prend est effacée, puis l'envoi le plus lent est coupé, une fois `GARANTIE_MS` passé ;
  * - une seule archive par compte, et un envoi avance d'au moins 1 Mio par minute ;
@@ -42,7 +42,7 @@ export const ATTENTE_S = 60;
 export const LIMITES_ENVOI = { periodeMs: 60_000, octetsParPeriode: 1024 * 1024, totalMs: 60 * 60_000 } as const;
 const MIO = 1024 * 1024;
 /** Disque : au plus `total` pour toutes les archives, `archive` pour une seule, et `libre` laissé au reste du serveur. */
-export const LIMITES_DISQUE = { total: 8192 * MIO, archive: 2048 * MIO, bloc: 16 * MIO, libre: 2048 * MIO } as const;
+export const LIMITES_DISQUE = { total: 8192 * MIO, archive: 2_000_000_000, bloc: 16 * MIO, libre: 2048 * MIO } as const;
 export type LimitesDisque = { readonly [k in keyof typeof LIMITES_DISQUE]: number };
 export interface LimitesEnvoi { readonly periodeMs: number; readonly octetsParPeriode: number; readonly totalMs: number }
 
@@ -96,13 +96,24 @@ async function ecrire(compte: string, date: Date, abandon: () => boolean, reserv
   // Le sien, mais ouvert à d'autres : refermé, sinon plus aucun export ne passerait.
   if ((racine.mode & 0o077) !== 0) await chmod(RACINE, 0o700);
   const dossier = await mkdtemp(join(RACINE, `${process.pid}-`));
+  let archive: Archive | undefined;
   try {
     const chemin = join(dossier, "export.zip");
     const { taille } = await ecrireExportCompte(compte, chemin, date, abandon, reserver);
-    return { fichier: await open(chemin, "r"), taille, date };
+    archive = { fichier: await open(chemin, "r"), taille, date };
   } finally {
-    await rm(dossier, { recursive: true, force: true });
+    // Une archive qu'on ne peut pas retirer du disque n'est pas remise.
+    await rm(dossier, { recursive: true, force: true }).catch(async (e: unknown) => { await fermer(archive); throw e; });
   }
+  return archive;
+}
+
+/** Ferme une archive ; une panne ici ne concerne plus personne et ne doit pas arrêter le serveur. */
+async function fermer(archive: Archive | null | undefined): Promise<void> {
+  await archive?.fichier.close().catch((e: unknown) => {
+    // eslint-disable-next-line no-console
+    console.error(JSON.stringify({ level: "error", message: "Export personnel : fermeture d'une archive impossible.", detail: (e as Error).name }));
+  });
 }
 
 function retirer(compte: string): Archive | null {
@@ -117,6 +128,8 @@ export type RefusExport = "compte" | "serveur" | "disque" | "taille";
 class DisqueRefuse extends Error {
   constructor(readonly refus: "disque" | "taille") { super(refus); }
 }
+/** Le disque plein malgré la réserve : un autre programme l'a pris entre-temps. */
+const disquePlein = (e: unknown) => ["ENOSPC", "EDQUOT"].includes((e as NodeJS.ErrnoException | null)?.code ?? "");
 
 /** Libère du disque : l'archive jamais prise la plus ancienne, sinon l'envoi le plus lent hors garantie. */
 function cederDisque(maintenant: number): void {
@@ -129,7 +142,7 @@ function cederDisque(maintenant: number): void {
     if (e.etat === "prete" && age >= PRISE_MS && (!prete || e.depuis < prete.depuis)) prete = { compte, depuis: e.depuis };
     if (e.etat === "envoi" && age >= GARANTIE_MS && (!lent || e.octets / age < lent.debit)) lent = { envoi: e, debit: e.octets / age };
   }
-  if (prete) void retirer(prete.compte)?.fichier.close();
+  if (prete) void fermer(retirer(prete.compte));
   else if (lent) {
     lent.envoi.cede = true;
     lent.envoi.couper();
@@ -161,7 +174,7 @@ function reserverDisque(e: Etat, limites: LimitesDisque, attenteMs: number, aban
 function placeLibre({ adresse }: Demande, maintenant: number): boolean {
   const preparations = [...etats.values()].flatMap((e) => (e.etat === "preparation" ? [e] : []));
   const recentes = preparations.filter((e) => maintenant - e.depuis < GARANTIE_MS);
-  return !recentes.some((e) => e.adresse === adresse) && recentes.length < PREPARATIONS_MAX && preparations.length < PREPARATIONS_LONGUES_MAX;
+  return !preparations.some((e) => e.adresse === adresse) && recentes.length < PREPARATIONS_MAX && preparations.length < PREPARATIONS_LONGUES_MAX;
 }
 
 /** Sert la file dans l'ordre d'arrivée ; une demande que sa seule adresse retient ne bloque pas les suivantes. */
@@ -212,7 +225,7 @@ export async function preparerExport(compte: string, session: string, adresse: s
   if ("refus" in tour) return tour;
   const fin = Date.now() + PREPARATION_MS;
   try {
-    await tour.ancienne?.fichier.close();
+    await fermer(tour.ancienne);
     const arret = () => abandon() || Date.now() > fin;
     const archive = await ecrire(compte, date, arret, reserverDisque(tour.place, disque, attenteMs, arret));
     const billet = randomBytes(32).toString("base64url");
@@ -224,13 +237,14 @@ export async function preparerExport(compte: string, session: string, adresse: s
   } catch (e) {
     liberer(compte);
     if (e instanceof DisqueRefuse) return { refus: e.refus };
+    if (disquePlein(e)) return { refus: "disque" };
     throw e;
   }
 }
 
 /** Abandonne une archive prête que personne ne viendra chercher. */
 export async function oublierExport(compte: string): Promise<void> {
-  await retirer(compte)?.fichier.close();
+  await fermer(retirer(compte));
 }
 
 /** Consomme le billet. `null` : inconnu, déjà servi, échu, ou d'une autre session ; l'archive d'un autre billet reste. */
@@ -275,7 +289,7 @@ export async function envoyerExport(compte: string, archive: Archive, vers: Writ
   } finally {
     minuteries.forEach((m) => clearTimeout(m));
     // Le disque n'est rendu qu'une fois le fichier fermé.
-    await archive.fichier.close().catch(() => undefined);
+    await fermer(archive);
     etats.delete(compte);
   }
 }

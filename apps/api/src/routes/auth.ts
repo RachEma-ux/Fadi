@@ -47,7 +47,7 @@ import {
   activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterAccountActive, inviterStillAuthorized, projectParticipationRefusal,
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
-import { ATTENTE_S, envoyerExport, oublierExport, prendreExport, preparerExport, reseau } from "../lib/donnees-compte/preparation.js";
+import { ATTENTE_S, EnvoiInterrompu, envoyerExport, LIMITES_DISQUE, oublierExport, prendreExport, preparerExport, reseau } from "../lib/donnees-compte/preparation.js";
 import { organizationNameOf } from "../lib/organizations.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
@@ -886,11 +886,11 @@ authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
     throw e;
   }
   if ("refus" in fait) {
-    if (res.destroyed) return;
-    // Ces refus ne sont pas des essais de mot de passe : ils ne comptent pas.
+    // Ces refus ne sont pas des essais de mot de passe : ils ne comptent pas, même si le navigateur est parti entre-temps.
     if (fait.refus !== "compte") await essaisExport.decrement(cleExport(req));
+    if (res.destroyed) return;
     if (fait.refus === "taille") {
-      res.status(413).json({ error: "export_too_large", message: "Vos données dépassent la taille d’une archive (2 Go). Écrivez à l’administrateur de Fadi pour les recevoir." });
+      res.status(413).json({ error: "export_too_large", limiteOctets: LIMITES_DISQUE.archive, message: "Vos données dépassent la taille d’une archive (2 Go). Écrivez à l’administrateur de Fadi pour les recevoir." });
       return;
     }
     res.setHeader("Retry-After", String(ATTENTE_S));
@@ -927,7 +927,10 @@ authRouter.get("/me/export/complet", async (req, res) => {
   } catch (e) {
     // Envoi commencé, coupé par le navigateur ou par le délai : la réponse est déjà fermée.
     if (res.destroyed || res.headersSent) return;
-    throw e;
+    // Rien n'est parti : l'erreur ne doit pas s'enregistrer comme une archive.
+    for (const nom of ["Content-Type", "Content-Length", "Content-Disposition"]) res.removeHeader(nom);
+    if (!(e instanceof EnvoiInterrompu)) throw e;
+    res.status(410).json({ error: "export_expired", message: "Cette archive n’est plus disponible : redemandez l’export." });
   }
 });
 
