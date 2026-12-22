@@ -876,7 +876,7 @@ import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
 import { ProgrammeC3, type CommandeProgramme } from "./planche-c3-programme";
 import { LogementC3, type CommandeLogement } from "./planche-c3-logement";
 import { instantSolaireCivil, instantsSolairesCivils, motifHeureCivile } from "./fuseau-solaire-serveur";
-import { decalageServeur, useFuseauSolaire } from "./use-fuseau-solaire";
+import { decalageServeur, texteMotifDecalage, useFuseauSolaire } from "./use-fuseau-solaire";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
@@ -11316,7 +11316,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Une image d'ombres à une heure légale qui ne désigne pas un instant unique serait fausse : elle n'est pas produite.
       if(poleActif&&(x.scene.ombres??v.lireOptions().ombres))throw Error(`${x.scene.nom} : ${t("planche.f17.pole")}`);
       if(typeof decalage==="string"&&(x.scene.ombres??v.lireOptions().ombres))
-        throw Error(`${x.scene.nom} : ${decalage==="non-evalue"?t("planche.f17.fuseau.non-lue"):t(`planche.f17.ombre.refus.heure-${decalage}`)}`);
+        throw Error(`${x.scene.nom} : ${t(texteMotifDecalage(decalage))}`);
       const transparent=config.format==="png"&&config.transparent;
       const brute=await v.capturerImageScene(x.scene,m,d.largeur,d.hauteur,transparent,decalage);
       const image=brute?await encoderImageScene(brute,config.format,transparent,lignes):null;

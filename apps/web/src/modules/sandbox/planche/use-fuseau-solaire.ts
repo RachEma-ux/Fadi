@@ -1,4 +1,6 @@
+import { estFuseauLieu } from "@parcours/sandbox-planche-model";
 import { useCallback, useEffect, useState } from "react";
+import type { CleMessage } from "../messages";
 import { lireFuseauSolaireServeur } from "../preferences/client";
 import { instantsSolairesCivils, motifHeureCivile, type TableFuseauSolaire } from "./fuseau-solaire-serveur";
 
@@ -21,11 +23,18 @@ async function lireTable(zone: string, annee: number, signal?: AbortSignal): Pro
   return table;
 }
 
-/** Décalage (minutes) d'une heure légale d'après le serveur, ou le motif : table absente, heure sautée, heure répétée. */
-export async function decalageServeur(zone: string, annee: number, mois: number, jour: number, heure: number): Promise<number | "non-evalue" | "sautee" | "repetee"> {
+/** Pourquoi une heure légale n'a pas de décalage : fuseau à préciser, table non lue, heure sautée, heure répétée. */
+export type MotifDecalage = "ambigu" | "non-lue" | "sautee" | "repetee";
+/** Texte du refus d'une image d'ombres à cette heure. */
+export const texteMotifDecalage = (motif: MotifDecalage): CleMessage =>
+  motif === "ambigu" || motif === "non-lue" ? `planche.f17.fuseau.${motif}` : `planche.f17.ombre.refus.heure-${motif}`;
+
+/** Décalage (minutes) d'une heure légale d'après le serveur, ou le motif. Un fuseau ambigu n'est pas demandé au serveur. */
+export async function decalageServeur(zone: string, annee: number, mois: number, jour: number, heure: number): Promise<number | MotifDecalage> {
+  if (!estFuseauLieu(zone)) return "ambigu";
   const table = await lireTable(zone, annee);
   const instants = table && instantsSolairesCivils(table, annee, mois, jour, heure);
-  return instants ? (motifHeureCivile(instants) ?? instants[0]!.minutes) : "non-evalue";
+  return instants ? (motifHeureCivile(instants) ?? instants[0]!.minutes) : "non-lue";
 }
 
 /** `lecture` : pas encore de réponse ; `echec` : lecture manquée, à refaire ; `lue` : table disponible, ou aucun fuseau à lire. */
