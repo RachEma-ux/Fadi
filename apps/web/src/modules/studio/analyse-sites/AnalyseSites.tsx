@@ -14,6 +14,8 @@ import Globe from "./Globe";
 import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { ComparerEtude } from "./ComparerEtude";
+import type { EnregistrementEtude } from "./CriteresEtPoids";
+import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { useComparaisonRevision } from "./comparaison-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
@@ -174,6 +176,12 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
   useEffect(() => { setDerniereMesure(null); }, [idEtude]);
   const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
+  const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(null);
+  const criteresAEnregistrer = useMemo(() => saisieCriteres && saisieModifiee(saisieCriteres)
+    ? { saisie: saisieCriteres, intention: saisieValide(saisieCriteres) ? intentionDeSaisie(saisieCriteres) : undefined }
+    : null, [saisieCriteres]);
+  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false });
+  const commandeEnregistrer = useRef<(() => void) | null>(null);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
@@ -284,6 +292,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
 
   function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false) {
     lectureImport.current++;
+    setSaisieCriteres(null);
     const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
     const contexteLu = sources && c.schema === "studio05-brouillon/2" ? c.contexteSite ?? null : null;
     setContexte({
@@ -593,6 +602,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             lecture={lectureComparaison}
             historique={versionLiee?.historique}
             revisionLue={versionLiee && versionLiee.revision !== revision ? versionLiee.revision : undefined}
+            saisie={saisieCriteres}
+            modifierCriteres={setSaisieCriteres}
+            enregistrement={enregistrement}
+            enregistrer={() => commandeEnregistrer.current?.()}
           />
         )}
         {onglet === "presenter" && (
@@ -686,6 +699,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           lier={setVersionLiee}
           restaurer={appliquerImport}
           confirmerContexte={confirmerContexte}
+          criteres={criteresAEnregistrer}
+          confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
+          signaler={setEnregistrement}
+          commande={commandeEnregistrer}
         />
       </div>
     </section>

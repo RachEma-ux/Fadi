@@ -1,4 +1,5 @@
-import type { IntentionComparaison, PreuvesComparaison } from "@parcours/domain-model";
+import { IntentionComparaisonSchema, type IntentionComparaison, type PreuvesComparaison } from "@parcours/domain-model";
+import { createHash } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Executeur } from "./geodata/acces.js";
 import {
@@ -128,4 +129,30 @@ it("refuse une sortie scellée qui injecte une référence ou une valeur étrang
   expect(SceauComparaisonStudio05Schema.safeParse({
     ...sceau, evaluation: { ...sceau.evaluation, variantes: [{ ...premiere, scenario: ref("variante-etrangere") }, ...suite] },
   }).success).toBe(false);
+});
+
+const empreinte = (valeur: unknown) => createHash("sha256").update(JSON.stringify(valeur)).digest("hex");
+
+it("scelle et relit une intention /1 à l'octet près, comme avant les intitulés", async () => {
+  // Empreinte relevée sur le code d'avant le format /2 (d9106264), avec la même intention et les mêmes preuves.
+  const sceau = await scellerComparaisonStudio05(ex, "compte-recette", contexte, intention, autorite);
+  expect(empreinte(sceau)).toBe("587cea8f6ef7bb0658391ea5dec09bab9aaca48cd49c4d4641f80189f411f295");
+  const stocke = JSON.parse(JSON.stringify(sceau)) as unknown;
+  const relu = await relireComparaisonStudio05(ex, "compte-recette", stocke, "export", autorite);
+  expect(empreinte(relu)).toBe(empreinte(sceau));
+});
+
+it("scelle un critère nommé sans définition et refuse une ligne qui lui en prête une", async () => {
+  const nommee = IntentionComparaisonSchema.parse({
+    format: "studio.comparison-intent/2", variantes, contraintes: [], profils: [],
+    criteres: [{ id: "saisi", intitule: "Critère de recette" }],
+  });
+  const sceau = await scellerComparaisonStudio05(ex, "compte-recette", contexte, nommee);
+  expect(sceau.intention).toEqual(nommee);
+  const ligne = { critereId: "saisi", etat: "non_evaluee", motif: "critere_non_relie" };
+  expect(sceau.evaluation.variantes.map(v => v.criteres)).toEqual([[ligne], [ligne]]);
+  expect(await relireComparaisonStudio05(ex, "compte-recette", JSON.parse(JSON.stringify(sceau)), "consultation")).toEqual(sceau);
+  const pretee = structuredClone(sceau) as { evaluation: { variantes: { criteres: unknown[] }[] } };
+  pretee.evaluation.variantes[0]!.criteres = [{ ...ligne, motif: "preuve_absente", definition: ref("inventee") }];
+  expect(SceauComparaisonStudio05Schema.safeParse(pretee).success).toBe(false);
 });

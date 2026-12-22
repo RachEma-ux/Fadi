@@ -37,14 +37,24 @@ export interface AutoriteComparaisonStudio05 {
 }
 
 const memeRevision = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
+type CritereDeclare = IntentionComparaison["criteres"][number];
+type CritereLu = ComparaisonEvaluee["variantes"][number]["criteres"][number];
+
+/** Un critère /2 sans définition publiée ne correspond qu'à une ligne sans définition. */
+function memeCritere(critere: CritereDeclare, ligne: CritereLu): boolean {
+  const attendue = critere.definition;
+  const lue = "definition" in ligne ? ligne.definition : undefined;
+  return critere.id === ligne.critereId
+    && (attendue === undefined || lue === undefined ? attendue === lue : memeRevision(attendue, lue));
+}
 const memeVariante = (a: IntentionComparaison["variantes"][number], b: IntentionComparaison["variantes"][number]) =>
   memeRevision(a.scenario, b.scenario) && memeRevision(a.definition, b.definition);
 
 function preuvesDansIntention(intention: IntentionComparaison, preuves: PreuvesComparaison): boolean {
   return preuves.every(preuve => intention.variantes.some(variante => memeVariante(variante, preuve))
     && (preuve.etat !== "qualifiee" || (
-      preuve.criteres.every(ligne => intention.criteres.some(critere =>
-        critere.id === ligne.critereId && memeRevision(critere.definition, ligne.definition)))
+      preuve.criteres.every(ligne => intention.criteres.some(critere => critere.id === ligne.critereId
+        && critere.definition !== undefined && memeRevision(critere.definition, ligne.definition)))
       && preuve.contraintes.every(ligne => intention.contraintes.some(contrainte =>
         contrainte.id === ligne.contrainteId && memeRevision(contrainte.definition, ligne.definition)))
     )));
@@ -58,8 +68,7 @@ function sortiesDansIntention(intention: IntentionComparaison, evaluation: Compa
   const { sensibilite } = evaluation;
   return memesEntrees(intention.variantes, evaluation.variantes, memeVariante)
     && evaluation.variantes.every(variante =>
-      memesEntrees(intention.criteres, variante.criteres, (critere, ligne) =>
-        critere.id === ligne.critereId && memeRevision(critere.definition, ligne.definition))
+      memesEntrees<CritereDeclare, CritereLu>(intention.criteres, variante.criteres, memeCritere)
       && memesEntrees(intention.contraintes, variante.contraintes, (contrainte, ligne) =>
         contrainte.id === ligne.contrainteId && memeRevision(contrainte.definition, ligne.definition)))
     && memesEntrees(intention.profils, evaluation.profils, (a, b) => a.id === b.id)

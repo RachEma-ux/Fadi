@@ -235,11 +235,55 @@ export const MComparaison = {
   lienPreuves: "Consulter les preuves",
   variantes: "Variantes à comparer",
   nonEvalue: "Non évalué",
-  parametres: "Paramètres de comparaison",
+  criteres: {
+    titre: "Critères et poids",
+    aucun: "Aucun critère déclaré",
+    aidePoids: "Un poids est relatif : il est divisé par le total déclaré, qui n’a pas à faire 100.",
+    ancienne: "Ces critères viennent d’une révision enregistrée sans intitulé. Elle reste inchangée : une modification s’enregistre dans une nouvelle révision.",
+    ajouter: "Ajouter un critère",
+    retirer: "Retirer ce critère",
+    retablir: "Rétablir ce critère",
+    retire: "Retiré au prochain enregistrement",
+    revenir: "Revenir à la dernière révision",
+    evalue: "Évalué",
+    aCorriger: "À corriger",
+    nombreACorriger: "À corriger : {0}",
+    poidsNonSaisi: "Poids non saisi",
+    poidsNonSaisis: "Poids non saisis : {0}",
+    nonComptes: "Poids non saisis, non comptés : {0}",
+    total: "Total {0} points",
+    points: "{0} points",
+    part: "{0} points sur {1}, soit {2}",
+    poids1: "Poids, premier jeu (0 à 100)",
+    poids2: "Poids, second jeu (0 à 100)",
+    aidePoids2: "Facultatif, sert à tester la sensibilité du classement.",
+    repere: "Repère de normalisation, facultatif",
+    sensAbsent: "Non déclaré",
+    valeurNonSaisie: "Une valeur ne se saisit pas ici.",
+    nonEnregistre: "Modifications non enregistrées.",
+    corriger: "Corrigez les critères signalés avant d’enregistrer.",
+    corrigerDansComparer: "Des critères sont à corriger dans Comparer avant l’enregistrement.",
+    inchange: "Aucune modification des critères.",
+    champs: {
+      intitule: "Intitulé",
+      poids1: "Poids, premier jeu",
+      poids2: "Poids, second jeu",
+      sens: "Sens",
+      unite: "Unité",
+      bas: "Repère bas",
+      haut: "Repère haut"
+    },
+    erreurs: {
+      intitule: "Donnez un intitulé à ce critère.",
+      poids: "Saisissez un nombre entier de 0 à 100, ou laissez vide.",
+      repereIncomplet: "Complétez les quatre champs du repère, ou videz-les tous.",
+      nombre: "Saisissez un nombre.",
+      ordre: "Le repère haut doit dépasser le repère bas."
+    }
+  },
   poids: {
     jeu1: "Premier jeu de poids",
-    jeu2: "Second jeu de poids",
-    absents: "Jeu de poids non déclaré."
+    jeu2: "Second jeu de poids"
   },
   total: {
     absent: "Total non évalué. Aucun poids saisi.",
@@ -247,11 +291,6 @@ export const MComparaison = {
     declare: "Total {0} points."
   },
   reperes: {
-    titre: "Repères de normalisation",
-    absents: "Repères non confirmés.",
-    declares: "Repères déclarés : {0}",
-    bas: "Repère bas",
-    haut: "Repère haut",
     maximiser: "Maximiser",
     minimiser: "Minimiser"
   },
@@ -273,8 +312,7 @@ export const MComparaison = {
     critere: "Critère",
     motif: "Motif",
     critereSansTitre: "Critère sans intitulé ({0})",
-    normalisee: "Valeur normalisée : {0}",
-    intitulesIndisponibles: "Les intitulés des critères sont indisponibles."
+    normalisee: "Valeur normalisée : {0}"
   },
   contraintes: {
     titre: "Contraintes dures",
@@ -342,6 +380,7 @@ export const MComparaison = {
     denominateur_invalide: "Dénominateur invalide.",
     donnee_non_qualifiee: "Donnée non qualifiée.",
     preuve_inapplicabilite_absente: "Aucune preuve d’inapplicabilité.",
+    critere_non_relie: "Aucun résultat qualifié n’est relié à ce critère.",
     repere_absent: "Repères de normalisation absents.",
     unite_incompatible: "Unité incompatible.",
     base_incomparable: "Bases incomparables.",

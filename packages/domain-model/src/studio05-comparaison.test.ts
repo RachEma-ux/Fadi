@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
+  ComparaisonEvalueeSchema,
   evaluerComparaison,
   IntentionComparaisonSchema,
   PreuvesComparaisonSchema,
@@ -29,7 +30,9 @@ function profil(id: string, premier: number, second: number) {
   return { id, poids: [{ critereId: "premier", points: premier }, { critereId: "second", points: second }] };
 }
 
-function intention(changements: Partial<IntentionComparaison> = {}): IntentionComparaison {
+type IntentionAncienne = Extract<IntentionComparaison, { format: "studio.comparison-intent/1" }>;
+
+function intention(changements: Partial<IntentionAncienne> = {}): IntentionAncienne {
   return {
     format: "studio.comparison-intent/1",
     variantes,
@@ -493,4 +496,50 @@ it("conserve scores, rangs et sensibilité quand l’affichage ou l’ordre des 
     }
   }
   expect(permute.sensibilite).toEqual(initial.sensibilite);
+});
+
+describe("format /2 des critères", () => {
+  const nomme = (criteres: unknown[], profils: unknown[] = []) => ({
+    format: "studio.comparison-intent/2", variantes, criteres, contraintes: [], profils,
+  });
+
+  it("garde le format /1 fermé : ni intitulé, ni définition absente", () => {
+    const ancienne = intention();
+    expect(JSON.stringify(IntentionComparaisonSchema.parse(ancienne).criteres)).toBe(JSON.stringify(ancienne.criteres));
+    const [premier, ...suite] = ancienne.criteres;
+    const { definition: _definition, ...sansDefinition } = premier!;
+    for (const criteres of [[{ ...premier, intitule: "Nom" }, ...suite], [sansDefinition, ...suite]]) {
+      expect(IntentionComparaisonSchema.safeParse({ ...ancienne, criteres }).success).toBe(false);
+    }
+  });
+
+  it("exige en /2 un intitulé quand aucune définition n'existe", () => {
+    expect(IntentionComparaisonSchema.safeParse(nomme([{ id: "c1", intitule: "Nom de recette" }])).success).toBe(true);
+    expect(IntentionComparaisonSchema.safeParse(nomme([{ id: "c1", definition: ref("definition") }])).success).toBe(true);
+    for (const critere of [{ id: "c1" }, { id: "c1", intitule: "  " }, { id: "c1", intitule: "x".repeat(151) }]) {
+      expect(IntentionComparaisonSchema.safeParse(nomme([critere])).success).toBe(false);
+    }
+  });
+
+  it("n'évalue jamais un critère saisi sans définition, même devant des variantes qualifiées", () => {
+    const poids = criteres.map(({ id }) => ({ critereId: id, points: 50 }));
+    const declaree = IntentionComparaisonSchema.parse(nomme(
+      [{ ...criteres[0]!, intitule: "Relié" }, { id: "second", intitule: "Saisi", repere: reperes }],
+      [{ id: "p1", poids }],
+    ));
+    const lue = evaluerComparaison(declaree, preuves());
+    expect(lue.variantes).toHaveLength(2);
+    for (const variante of lue.variantes) {
+      expect(variante.criteres[0]).toMatchObject({ critereId: "premier", etat: "evaluee" });
+      expect(variante.criteres[1]).toEqual({ critereId: "second", etat: "non_evaluee", motif: "critere_non_relie" });
+    }
+    expect(lue.profils[0]).toMatchObject({ etat: "non_evaluee", classement: [], total: 100 });
+    expect(ComparaisonEvalueeSchema.parse(lue)).toEqual(lue);
+  });
+
+  it("donne le même résultat en /2 qu'en /1 pour des critères repris avec leur définition", () => {
+    const ancienne = intention();
+    expect(evaluerComparaison({ ...ancienne, format: "studio.comparison-intent/2" }, preuves()))
+      .toEqual(evaluerComparaison(ancienne, preuves()));
+  });
 });

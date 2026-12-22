@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   RevisionEtudeSchema,
+  type IntentionComparaison,
   selectionDuContexteStudio05,
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
-import { MESSAGES_PERSISTANCE as M } from "./messages";
+import type { EnregistrementEtude } from "./CriteresEtPoids";
+import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
+import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
 import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
+import type { SaisieCriteres } from "./saisie-criteres";
 import { ScenariosSite } from "./ScenariosSite";
 
 const API_ETUDES = "/studio05/api/studies";
@@ -115,18 +118,31 @@ function resumeCadrage(cadre: BrouillonEtude["cadre"]): string {
   return [cadre.nom, cadre.question, cadre.territoire, cadre.phase, cadre.scenario].filter(Boolean).join(" / ");
 }
 
+/** Critères modifiés dans Comparer, à enregistrer avec l'étude. */
+export interface CriteresAEnregistrer {
+  saisie: SaisieCriteres;
+  /** `undefined` : un critère est à corriger, rien ne s'enregistre. */
+  intention: IntentionComparaison | null | undefined;
+}
+
 export function PersistanceEtude({
-  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible,
-  lier, restaurer, confirmerContexte, visible,
+  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres,
+  lier, restaurer, confirmerContexte, confirmerCriteres, signaler, commande, visible,
 }: {
   configuration: BrouillonEtude;
   sources: RevisionEtude[];
   selectionContexte: SelectionContexteStudio05 | null;
   contexteModifie: boolean;
   contexteIndisponible: boolean;
+  /** `null` : critères inchangés, le serveur reprend ceux de la révision précédente. */
+  criteres: CriteresAEnregistrer | null;
   lier: (version: VersionLiee) => void;
   restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
+  confirmerCriteres: (enregistree: SaisieCriteres) => void;
+  signaler: (etat: EnregistrementEtude) => void;
+  /** « Enregistrer » de l'onglet Comparer : la même action que celle du panneau. */
+  commande: RefObject<(() => void) | null>;
   visible: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -144,7 +160,8 @@ export function PersistanceEtude({
   const panneau = useRef<HTMLDetailsElement>(null);
   const actionEnCours = useRef<ActionEnCours | null>(null);
   const demande = useRef<DemandeEcriture | null>(null);
-  const empreinteBrouillon = signature({ configuration, sources, selectionContexte, contexteIndisponible });
+  const empreinteEtude = signature({ configuration, sources, selectionContexte, contexteIndisponible });
+  const empreinteBrouillon = criteres ? empreinteEtude + signature(criteres.saisie.lignes) : empreinteEtude;
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -270,18 +287,27 @@ export function PersistanceEtude({
       setMessage(M.referenceIndisponible);
       return;
     }
+    if (criteres && criteres.intention === undefined) {
+      setMessage(MComparaison.criteres.corrigerDansComparer);
+      return;
+    }
     const cible = copie ? null : etude;
+    const origine = copie && !criteres ? etude : null;
     const precedente = etude ? configurationTravailEtude(etude.configuration) : null;
     const contenu = {
       configuration: { ...precedente, ...configuration },
       sources,
       selectionContexte: copie ? selectionContexte ?? undefined : contexteModifie ? selectionContexte : undefined,
+      ...(criteres ? { comparaison: criteres.intention } : {}),
     };
     const cibleId = cible?.id;
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
     const cle = signature({ chemin, revision: cible?.revision, contenu });
-    const avant = empreinteBrouillon;
+    const avant = empreinteEtude;
     void executer("ecriture", async signal => {
+      // Une copie garde les critères de l'étude dupliquée. Le serveur ne les reprend de lui-même que pour une révision.
+      const lue = origine ? await lireComparaisonRevision(origine, signal) : null;
+      const comparaisonCopiee = lue?.etat === "scellee" ? { comparaison: lue.sceau.intention } : {};
       const precedente = demande.current;
       const id = precedente?.signature === cle ? precedente.id : crypto.randomUUID();
       demande.current = { id, signature: cle };
@@ -291,7 +317,7 @@ export function PersistanceEtude({
         signal,
         body: JSON.stringify(cible
           ? { ...contenu, requestId: id, expectedRevision: cible.revision }
-          : { ...contenu, creationId: id }),
+          : { ...contenu, ...comparaisonCopiee, creationId: id }),
       });
       if (signal.aborted) return;
       const version = lireVersion(reponse);
@@ -302,6 +328,7 @@ export function PersistanceEtude({
       setEtude({ ...version, configuration: contenu.configuration, sources: contenu.sources, historique: false });
       lier({ ...version, sources: contenu.sources });
       confirmerContexte(selectionContexte);
+      if (criteres) confirmerCriteres(criteres.saisie);
       setApercu(null);
       retenirTete(version);
       setInstantane(avant);
@@ -327,6 +354,15 @@ export function PersistanceEtude({
       }
     });
   }
+
+  const historique = etude?.historique === true;
+  useLayoutEffect(() => {
+    commande.current = () => enregistrer(false);
+    return () => { commande.current = null; };
+  });
+  useEffect(() => {
+    signaler({ message, occupe, bloque: conflit || historique });
+  }, [signaler, message, occupe, conflit, historique]);
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];
   const selectionnee = etudes.find(item => item.id === selection);

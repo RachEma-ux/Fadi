@@ -1,8 +1,11 @@
+import { useState } from "react";
 import type { ComparaisonEvaluee, IntentionComparaison, RevisionEtude } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import type { EtatLectureComparaison } from "./comparaison-client";
+import { CriteresEtPoids, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
+import { ouvrirSaisie, type SaisieCriteres } from "./saisie-criteres";
 import { SectionPliee } from "./SectionPliee";
 import "./comparer-etude.css";
 
@@ -21,6 +24,8 @@ interface Colonne {
 const entier = new Intl.NumberFormat(LOCALE);
 const nombre = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 17 });
 const pourcentage = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 2 });
+/** Séparateur décimal des nombres repris dans les champs, celui de la langue affichée. */
+const SEPARATEUR = nombre.formatToParts(0.5).find(partie => partie.type === "decimal")?.value ?? ",";
 const memesReferences = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
 const cleReference = (ref: RevisionEtude): string => JSON.stringify([ref.id, ref.revision]);
 
@@ -43,11 +48,6 @@ function allerA(id: string) {
 /** « Libellé : nombre » pour chaque compte non nul, dans l'ordre donné. */
 function comptes(lignes: readonly (readonly [message: string, nombre: number])[]): string {
   return lignes.filter(([, n]) => n > 0).map(([message, n]) => texte(message, entier.format(n))).join(" · ");
-}
-
-function resumeTotal(total: number | null | undefined): string {
-  return total === undefined || total === null ? M.total.absent
-    : total === 0 ? M.total.nul : texte(M.total.declare, entier.format(total));
 }
 
 /** Ce qui manque ou échoue vient en premier : le résumé se lit sans déplier, sur une ligne à 390 px. */
@@ -92,8 +92,20 @@ function IdentiteReference({ reference }: { reference: RevisionEtude }) {
   return <span translate="no">{reference.id} / {reference.revision}</span>;
 }
 
+/** Un critère nommé par la personne garde son nom ; les autres sont numérotés. */
+function NomCritere({ critere, index }: { critere: Critere; index: number }) {
+  return "intitule" in critere && critere.intitule
+    ? <span translate="no">{critere.intitule}</span>
+    : <span>{texte(M.preuves.critereSansTitre, entier.format(index + 1))}</span>;
+}
+
 function retrouverMesure(colonne: Colonne, critere: Critere): Mesure | undefined {
-  return colonne.analyse?.criteres.find(c => c.critereId === critere.id && memesReferences(c.definition, critere.definition));
+  return colonne.analyse?.criteres.find(c => {
+    if (c.critereId !== critere.id) return false;
+    const lue = "definition" in c ? c.definition : undefined;
+    return lue === undefined || critere.definition === undefined
+      ? lue === critere.definition : memesReferences(lue, critere.definition);
+  });
 }
 
 function BaseCommune({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readonly Critere[] }) {
@@ -110,7 +122,7 @@ function BaseCommune({ colonnes, criteres }: { colonnes: Colonne[]; criteres: re
       </dl>}
       {elements.map(({ colonne, mesure: { base, preuve }, index }) => (
         <section key={colonne.emplacement + index} className="as-comparaison-provenance">
-          <h3><NomVariante colonne={colonne} /> <small>{texte(M.preuves.critereSansTitre, entier.format(index + 1))}</small></h3>
+          <h3><NomVariante colonne={colonne} /> <small><NomCritere critere={criteres[index]!} index={index} /></small></h3>
           <dl>
             <dt>{M.preuves.geometrie}</dt>
             <dd><IdentiteReference reference={base.perimetre} /> / <IdentiteReference reference={base.repere} /></dd>
@@ -155,7 +167,7 @@ function Matrice({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readon
             const mesures = colonnes.map(colonne => retrouverMesure(colonne, critere));
             return (
               <tr key={critere.id}>
-                <th scope="row">{texte(M.preuves.critereSansTitre, entier.format(index + 1))}</th>
+                <th scope="row"><NomCritere critere={critere} index={index} /></th>
                 {mesures.map((mesure, i) => <td key={colonnes[i]!.emplacement}>
                   {mesure && "valeur" in mesure && <span translate="no">{nombre.format(mesure.valeur)} {mesure.unite}</span>}
                   <div>{mesure?.etat === "evaluee"
@@ -227,42 +239,6 @@ function Contraintes({ colonnes }: { colonnes: Colonne[] }) {
   </SectionPliee>;
 }
 
-function Poids({ titre, criteres, profil, total }: {
-  titre: string;
-  criteres: readonly Critere[];
-  profil: IntentionComparaison["profils"][number] | undefined;
-  total: number | null | undefined;
-}) {
-  return <>
-    <h3>{titre}</h3>
-    {profil ? <dl className="as-comparaison-parametres">
-      {criteres.map((critere, index) => {
-        const poids = profil.poids.find(p => p.critereId === critere.id);
-        return <div key={critere.id}>
-          <dt>{texte(M.preuves.critereSansTitre, entier.format(index + 1))}</dt>
-          <dd>{poids === undefined ? M.poids.absents : entier.format(poids.points)}</dd>
-        </div>;
-      })}
-    </dl> : <p>{M.poids.absents}</p>}
-    <p>{resumeTotal(total)}</p>
-  </>;
-}
-
-function Reperes({ criteres }: { criteres: readonly Critere[] }) {
-  const avecRepere = criteres.filter(c => c.repere);
-  if (!avecRepere.length) return <p>{M.reperes.absents}</p>;
-  return <dl className="as-comparaison-parametres">
-    {criteres.map((critere, index) => critere.repere && <div key={critere.id}>
-      <dt>{texte(M.preuves.critereSansTitre, entier.format(index + 1))}</dt>
-      <dd>
-        <div>{M.reperes.bas} <span translate="no">{nombre.format(critere.repere.bas)} {critere.repere.unite}</span></div>
-        <div>{M.reperes.haut} <span translate="no">{nombre.format(critere.repere.haut)} {critere.repere.unite}</span></div>
-        <div>{M.reperes[critere.repere.sens]}</div>
-      </dd>
-    </div>)}
-  </dl>;
-}
-
 function Sensibilite({ sensibilite, colonnes, criteres }: {
   sensibilite: ComparaisonEvaluee["sensibilite"] | undefined;
   colonnes: Colonne[];
@@ -283,7 +259,7 @@ function Sensibilite({ sensibilite, colonnes, criteres }: {
           {paire.contributions.flatMap(contribution => {
             const index = criteres.findIndex(c => c.id === contribution.critereId);
             return index < 0 ? [] : [<div key={contribution.critereId}>
-              <dt>{texte(M.preuves.critereSansTitre, entier.format(index + 1))}</dt>
+              <dt><NomCritere critere={criteres[index]!} index={index} /></dt>
               <dd>{texte(M.sensibilite.ecartInitial, pourcentage.format(contribution.ecartInitial))}</dd>
               <dd>{texte(M.sensibilite.ecartVarie, pourcentage.format(contribution.ecartVarie))}</dd>
             </div>];
@@ -294,12 +270,31 @@ function Sensibilite({ sensibilite, colonnes, criteres }: {
   </ul>;
 }
 
-export function ComparerEtude({ lecture, historique = false, revisionLue }: {
+/** Pour chaque critère de la révision lue : évalué partout ou non, et les valeurs qualifiées de ses variantes. */
+function lireCriteres(colonnes: Colonne[], criteres: readonly Critere[]): Map<string, LectureCritere> {
+  return new Map(criteres.map(critere => {
+    const mesures = colonnes.map(colonne => ({ colonne, mesure: retrouverMesure(colonne, critere) }));
+    return [critere.id, {
+      evalue: mesures.length > 0 && mesures.every(({ mesure }) => mesure?.etat === "evaluee"),
+      valeurs: mesures.flatMap(({ colonne, mesure }) => mesure && "valeur" in mesure
+        ? [<><NomVariante colonne={colonne} />{" "}<span translate="no">{nombre.format(mesure.valeur)} {mesure.unite}</span></>] : []),
+    }];
+  }));
+}
+
+export function ComparerEtude({ lecture, historique = false, revisionLue, saisie, modifierCriteres, enregistrement, enregistrer }: {
   lecture: EtatLectureComparaison;
   historique?: boolean;
   /** Révision relue quand elle diffère de celle du brouillon ouvert. */
   revisionLue?: number;
+  /** Critères en cours de saisie ; `null` tant que la révision lue n'est pas modifiée. */
+  saisie: SaisieCriteres | null;
+  modifierCriteres: (saisie: SaisieCriteres | null) => void;
+  enregistrement: EnregistrementEtude;
+  enregistrer: () => void;
 }) {
+  // La révision créée est relue : la section d'où l'on enregistre reste ouverte et le confirme.
+  const [enregistre, setEnregistre] = useState(false);
   const sceau = lecture.etat === "scellee" ? lecture.sceau : undefined;
   const criteres = sceau?.intention.criteres ?? [];
   const evaluation = sceau?.evaluation;
@@ -307,10 +302,8 @@ export function ComparerEtude({ lecture, historique = false, revisionLue }: {
     scenario, emplacement: String.fromCharCode("A".charCodeAt(0) + index),
     analyse: evaluation?.variantes.find(v => memesReferences(v.scenario, scenario) && memesReferences(v.definition, definition)),
   }));
-  const [profilPrincipal, profilSecondaire] = sceau?.intention.profils ?? [];
-  const totalProfil = (id: string | undefined) => evaluation?.profils.find(p => p.id === id)?.total;
+  const [profilPrincipal] = sceau?.intention.profils ?? [];
   const resultats = evaluation?.variantes.some(v => v.criteres.some(c => "base" in c));
-  const reperes = criteres.filter(critere => critere.repere).length;
   const classe = evaluation?.profils.some(profil => profil.classement.length) ?? false;
   const limites = classe ? M.harmonie.limite : M.harmonie.limitesAbsentes;
   const visible = lecture.etat === "absente" || lecture.etat === "scellee";
@@ -336,16 +329,14 @@ export function ComparerEtude({ lecture, historique = false, revisionLue }: {
       {visible && <>
         <Cartes colonnes={colonnes} profil={evaluation?.profils.find(p => p.id === profilPrincipal?.id)} />
         <div className="as-sections-pliees">
-          <SectionPliee titre={M.parametres} resume={profilPrincipal ? resumeTotal(totalProfil(profilPrincipal.id)) : M.poids.absents}>
-            <Poids titre={M.poids.jeu1} criteres={criteres} profil={profilPrincipal} total={totalProfil(profilPrincipal?.id)} />
-          </SectionPliee>
-          <SectionPliee titre={M.reperes.titre} resume={reperes > 0 ? texte(M.reperes.declares, entier.format(reperes)) : M.reperes.absents}>
-            <Reperes criteres={criteres} />
-          </SectionPliee>
+          <CriteresEtPoids saisie={saisie ?? ouvrirSaisie(sceau?.intention ?? null, SEPARATEUR)}
+            lectures={lireCriteres(colonnes, criteres)} lectureSeule={historique}
+            modifier={modifierCriteres} enregistrement={enregistrement}
+            enregistre={enregistre} enregistrer={() => { setEnregistre(true); enregistrer(); }} />
           <section id="preuves-comparaison" tabIndex={-1} className="as-sections-pliees" aria-label={M.preuves.titre}>
             <SectionPliee titre={M.preuves.titre} resume={resultats ? resumePreuves(colonnes, criteres) : M.preuves.resumeBaseAbsente}>
               {!resultats && <p>{M.preuves.baseAbsente}</p>}
-              {criteres.length === 0 ? <p>{M.aucunCritere}</p> : <p>{M.preuves.intitulesIndisponibles}</p>}
+              {criteres.length === 0 && <p>{M.aucunCritere}</p>}
               {criteres.length > 0 && colonnes.length > 0 && <Matrice colonnes={colonnes} criteres={criteres} />}
             </SectionPliee>
             <BaseCommune colonnes={colonnes} criteres={criteres} />
@@ -354,7 +345,6 @@ export function ComparerEtude({ lecture, historique = false, revisionLue }: {
           <div id="sensibilite-comparaison" tabIndex={-1}>
             <SectionPliee titre={M.sensibilite.titre} resume={resumeSensibilite(evaluation?.sensibilite)}>
               <p>{M.sensibilite.aide}</p>
-              <Poids titre={M.poids.jeu2} criteres={criteres} profil={profilSecondaire} total={totalProfil(profilSecondaire?.id)} />
               <Sensibilite sensibilite={evaluation?.sensibilite} colonnes={colonnes} criteres={criteres} />
             </SectionPliee>
           </div>

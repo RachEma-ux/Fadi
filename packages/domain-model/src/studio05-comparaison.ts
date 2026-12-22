@@ -21,6 +21,13 @@ const repere = z.strictObject({
   bas: nombre, haut: nombre, unite: identifiant, sens: z.enum(["maximiser", "minimiser"]),
 }).refine(v => v.bas < v.haut, { path: ["haut"] });
 const choixCritere = z.strictObject({ id: identifiant, definition: reference, repere: repere.optional() });
+/**
+ * Critère /2 : un intitulé saisi, et une définition seulement quand un producteur l'a publiée. Un critère repris d'une
+ * intention /1 garde sa définition et peut rester sans intitulé ; un critère nouveau est nommé.
+ */
+const choixCritereNomme = z.strictObject({
+  id: identifiant, intitule: identifiant.max(150).optional(), definition: reference.optional(), repere: repere.optional(),
+}).refine(c => c.intitule !== undefined || c.definition !== undefined, { path: ["intitule"] });
 const seuil = z.strictObject({
   type: z.literal("seuil"), comparateur: z.enum(["<", "<=", "=", ">=", ">"]), seuil: nombre, unite: identifiant,
 });
@@ -35,14 +42,30 @@ const choixProfil = z.strictObject({
   poids: z.array(poids).refine(liste => uniques(liste, p => p.critereId)),
 });
 
-/** Seuls ces paramètres et références peuvent entrer depuis l'interface. */
-export const IntentionComparaisonSchema = z.strictObject({
-  format: z.literal("studio.comparison-intent/1"),
-  variantes: z.array(choixVariante).max(3).refine(liste => uniques(liste, v => cleReference(v.scenario))),
-  criteres: z.array(choixCritere).refine(liste => uniques(liste, c => c.id)),
+const variantesChoisies = z.array(choixVariante).max(3).refine(liste => uniques(liste, v => cleReference(v.scenario)));
+const controlesEtProfils = {
   contraintes: z.array(choixContrainte).refine(liste => uniques(liste, c => c.id)),
   profils: z.array(choixProfil).max(2).refine(liste => uniques(liste, p => p.id)),
-}).refine(intention => {
+};
+
+/**
+ * Seuls ces paramètres et références peuvent entrer depuis l'interface. Le format /1 reste lu et réécrit tel quel :
+ * une révision scellée avant les intitulés n'est jamais convertie.
+ */
+export const IntentionComparaisonSchema = z.discriminatedUnion("format", [
+  z.strictObject({
+    format: z.literal("studio.comparison-intent/1"),
+    variantes: variantesChoisies,
+    criteres: z.array(choixCritere).refine(liste => uniques(liste, c => c.id)),
+    ...controlesEtProfils,
+  }),
+  z.strictObject({
+    format: z.literal("studio.comparison-intent/2"),
+    variantes: variantesChoisies,
+    criteres: z.array(choixCritereNomme).refine(liste => uniques(liste, c => c.id)),
+    ...controlesEtProfils,
+  }),
+]).refine(intention => {
   const criteres = new Set(intention.criteres.map(c => c.id));
   return intention.profils.every(profil => profil.poids.every(p => criteres.has(p.critereId)));
 }, { path: ["profils"] });
@@ -108,7 +131,7 @@ export type PreuvesComparaison = z.infer<typeof PreuvesComparaisonSchema>;
 export type PreuveCritereComparaison = z.infer<typeof preuveCritere>;
 export type PreuveContrainteComparaison = z.infer<typeof preuveContrainte>;
 
-const motifsCritere = [...motifsPreuve, "repere_absent", "unite_incompatible", "base_incomparable", "hors_domaine"] as const;
+const motifsCritere = [...motifsPreuve, "critere_non_relie", "repere_absent", "unite_incompatible", "base_incomparable", "hors_domaine"] as const;
 const motifCritere = z.enum(motifsCritere);
 const motifVariante = z.enum([...motifsPreuve, "contrainte_echouee", "contrainte_non_evaluee"]);
 const motifProfil = z.enum(["aucun_critere_declare", "poids_absent", "total_nul", "variantes_insuffisantes"]);
@@ -119,6 +142,8 @@ const critereEvalue = z.union([
   z.strictObject({ ...identiteCritere, ...preuveMesure, etat: z.literal("evaluee"), normalisee: fraction })
     .refine(sourcesCouvertes, { path: ["base", "sources"] }),
   z.strictObject({ ...identiteCritere, etat: z.literal("non_evaluee"), motif: motifCritere }),
+  // Critère /2 sans définition publiée : aucune mesure ne peut lui être associée.
+  z.strictObject({ critereId: identifiant, etat: z.literal("non_evaluee"), motif: z.literal("critere_non_relie") }),
   z.strictObject({ ...identiteCritere, ...preuveMesure, etat: z.literal("non_evaluee"), motif: motifCritere })
     .refine(sourcesCouvertes, { path: ["base", "sources"] }),
 ]);
@@ -173,7 +198,8 @@ export const ComparaisonEvalueeSchema = z.strictObject({
 export type ComparaisonEvaluee = z.infer<typeof ComparaisonEvalueeSchema>;
 
 type ChoixContrainte = z.infer<typeof choixContrainte>;
-type ChoixCritere = z.infer<typeof choixCritere>;
+type ChoixCritere = z.infer<typeof choixCritereNomme>;
+type ChoixCritereDefini = ChoixCritere & { definition: RevisionEtude };
 type CritereEvalue = z.infer<typeof critereEvalue>;
 type ContrainteEvaluee = z.infer<typeof contrainteEvaluee>;
 type VarianteEvaluee = z.infer<typeof varianteEvaluee>;
@@ -275,7 +301,11 @@ function evaluerContrainte(choix: ChoixContrainte, source?: PreuveContrainteComp
   return { ...source, etat: satisfait(source.valeur, choix.controle) ? "satisfaite" : "echouee" };
 }
 
-function verifierCritere(choix: ChoixCritere, source: PreuveCritereComparaison | undefined): PreuveCritereComparaison {
+function estDefini(choix: ChoixCritere): choix is ChoixCritereDefini {
+  return choix.definition !== undefined;
+}
+
+function verifierCritere(choix: ChoixCritereDefini, source: PreuveCritereComparaison | undefined): PreuveCritereComparaison {
   const identite = { critereId: choix.id, definition: choix.definition, etat: "non_evaluee" as const };
   if (!source) return { ...identite, motif: "preuve_absente" };
   if (!memeRevision(source.definition, choix.definition)) return { ...identite, motif: "revision_incompatible" };
@@ -300,6 +330,7 @@ function evaluerCritere(
 function lireVariante(
   intention: IntentionComparaison, choix: z.infer<typeof choixVariante>, source?: PreuvesComparaison[number],
 ): { variante: VarianteEvaluee; mesures: Map<string, PreuveCritereComparaison> } {
+  const definis = (intention.criteres as readonly ChoixCritere[]).filter(estDefini);
   let motif: MotifPreuve | undefined;
   if (!source) motif = "definition_introuvable";
   else if (!memeRevision(choix.definition, source.definition)) motif = "revision_incompatible";
@@ -307,7 +338,7 @@ function lireVariante(
   if (motif || source?.etat !== "qualifiee") {
     const cause = motif ?? "definition_introuvable";
     const lecture = { etat: "non_evaluee" as const, motif: cause };
-    const mesures = new Map(intention.criteres.map(c => [c.id, { ...lecture, critereId: c.id, definition: c.definition }]));
+    const mesures = new Map(definis.map(c => [c.id, { ...lecture, critereId: c.id, definition: c.definition }]));
     const contraintes = intention.contraintes.map(c => ({ ...lecture, contrainteId: c.id, definition: c.definition }));
     return { variante: { ...choix, ...lecture, contraintes, criteres: [] }, mesures };
   }
@@ -315,7 +346,7 @@ function lireVariante(
   const parContrainte = new Map(source.contraintes.map(c => [c.contrainteId, c]));
   const parCritere = new Map(source.criteres.map(c => [c.critereId, c]));
   const contraintes = intention.contraintes.map(c => evaluerContrainte(c, parContrainte.get(c.id)));
-  const mesures = new Map(intention.criteres.map(c => [c.id, verifierCritere(c, parCritere.get(c.id))]));
+  const mesures = new Map(definis.map(c => [c.id, verifierCritere(c, parCritere.get(c.id))]));
   const lecture = { ...choix, titre: source.titre, criteres: [], contraintes };
   if (contraintes.some(c => c.etat === "echouee")) {
     return { variante: { ...lecture, etat: "ecartee", motif: "contrainte_echouee" }, mesures };
@@ -457,8 +488,10 @@ export function evaluerComparaison(intention: IntentionComparaison, preuves: Pre
   const variantes = lectures.map(({ variante, mesures }) => {
     const scenario = cleReference(variante.scenario);
     const valeurs = new Map<string, Fraction>();
-    const criteres = intention.criteres.map(critere => {
-      const mesure = evaluerCritere(critere, mesures.get(critere.id)!, !incompatibles.get(critere.id)?.has(scenario));
+    const criteres = intention.criteres.map((critere): CritereEvalue => {
+      const source = mesures.get(critere.id);
+      if (!source) return { critereId: critere.id, etat: "non_evaluee", motif: "critere_non_relie" };
+      const mesure = evaluerCritere(critere, source, !incompatibles.get(critere.id)?.has(scenario));
       if (mesure.exacte) valeurs.set(critere.id, mesure.exacte);
       return mesure.lecture;
     });

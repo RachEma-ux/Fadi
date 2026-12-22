@@ -627,6 +627,31 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     ]);
   });
 
+  it("scelle des critères déclarés sans définition et laisse la révision précédente inchangée", async () => {
+    const client = await compte("asp-l12-criteres-nommes");
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Critères nommés"), comparaison: comparaisonDeRecette,
+    });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const avant = await client.get(chemin + "/versions/1");
+    const nommee = {
+      ...comparaisonDeRecette, format: "studio.comparison-intent/2",
+      criteres: [...comparaisonDeRecette.criteres, { id: "critere2", intitule: "Bruit de la rue" }],
+    };
+    const ecrire = (comparaison: unknown) => client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Critères nommés"), comparaison,
+    });
+    // Un critère sans intitulé ni définition ne désigne rien ; en /1, l'intitulé n'existe pas.
+    expect((await ecrire({ ...nommee, criteres: [{ id: "critere2" }], profils: [] })).status).toBe(400);
+    expect((await ecrire({ ...nommee, format: "studio.comparison-intent/1" })).status).toBe(400);
+    expect((await ecrire(nommee)).status).toBe(200);
+
+    const apres = await client.get(chemin + "/versions/2");
+    expect(apres.body.comparaison).toMatchObject({ format: "studio.comparison-seal/1", intention: nommee, preuves: [] });
+    expect((await client.get(chemin + "/versions/1")).body).toEqual(avant.body);
+  });
+
   it("traite une ancienne extension comparaison comme historique et conserve le JSONB scellé", async () => {
     const client = await compte("asp-l12-extension-historique");
     const initiale = configuration("Ancienne étude");
