@@ -1,6 +1,6 @@
 /** Réouverture d'une Planche que le serveur a déjà : ni envoi, ni date qui avance, ni incarnation perdue. */
 import { describe, expect, it } from "vitest";
-import { dejaSurServeurSelonSuivi, lireSuiviServeur, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
+import { creerSuiviServeur, dejaSurServeurSelonSuivi, lireSuiviServeur, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
 
 const E = "a".repeat(64);
 const vide: SuiviServeur = { versions: {}, envois: {}, empreintes: {} };
@@ -67,5 +67,37 @@ describe("réouverture : la liste légère du serveur confirme, sinon l'ancien c
   });
   it("serveur muet (liste illisible ou injoignable) : null, l'envoi part comme avant", () => {
     expect(dejaSurServeurSelonSuivi(s, "p", E, { nom: "P", liste: null })).toBeNull();
+  });
+});
+
+describe("suivi du serveur tenu en mémoire", () => {
+  const empreinte = (x: SuiviServeur) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), p: E } });
+
+  it("un envoi accepté note l'empreinte, la version et la réponse dans le même instant : aucune n'efface l'autre", async () => {
+    const ecrits: SuiviServeur[] = [];
+    const suivi = creerSuiviServeur(async () => vide, async (s) => void ecrits.push(s));
+    await suivi.lire();
+    await Promise.all([
+      suivi.ecrire(empreinte),
+      suivi.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 1 } })),
+      suivi.ecrire((x) => suiviApresEnregistre(x, "p", { version: 1, modifieLe: "2026-12-22T10:00:04Z" }, "2026-12-22T10:00:05Z")),
+    ]);
+    const attendu = { versions: { p: 1 }, empreintes: { p: E }, acceptes: { p: { version: 1 } } };
+    expect(await suivi.lire()).toMatchObject(attendu);
+    expect(ecrits.at(-1)).toMatchObject(attendu);
+  });
+
+  it("changé pendant la première lecture : le suivi lu est gardé, il est lu une seule fois", async () => {
+    let lectures = 0;
+    const suivi = creerSuiviServeur(async () => { lectures++; await new Promise((f) => setTimeout(f, 5)); return { versions: { q: 4 }, envois: {} }; }, async () => undefined);
+    await Promise.all([suivi.lire(), suivi.ecrire(empreinte), suivi.lire(), suivi.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 1 } }))]);
+    expect(await suivi.lire()).toMatchObject({ versions: { q: 4, p: 1 }, empreintes: { p: E } });
+    expect(lectures).toBe(1);
+  });
+
+  it("stockage illisible ou refusé : le suivi reste tenu en mémoire", async () => {
+    const suivi = creerSuiviServeur(async () => { throw new Error("illisible"); }, async () => { throw new Error("refusé"); });
+    await suivi.ecrire(empreinte);
+    expect((await suivi.lire()).empreintes).toEqual({ p: E });
   });
 });
