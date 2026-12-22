@@ -6,7 +6,7 @@ import fichier from "@tabler/icons/outline/file-description.svg";
 import ligne from "@tabler/icons/outline/line.svg";
 import contour from "@tabler/icons/outline/polygon.svg";
 import nuage from "@tabler/icons/outline/cloud.svg";
-import { api, type AltitudeRecue } from "../client";
+import { api, ErreurGeoData, type AltitudeRecue } from "../client";
 import { SommairePliable } from "./SommairePliable";
 
 type Point = Extract<AltitudeRecue, { disponible: true }>;
@@ -20,6 +20,7 @@ const motifs: Record<string, string> = {
   revision: "Les preuves ont changé pendant la lecture.",
   budget: "Le relevé dépasse le budget de calcul.",
   annulation: "Lecture interrompue.",
+  debit: "Trop de demandes en une minute. Choisissez le point à nouveau dans un instant.",
   indisponible: "Le service de visibilité est indisponible.",
 };
 const icone = (src: string) => <img alt="" width="19" height="19" src={src} />;
@@ -91,8 +92,8 @@ export function Visibilite({ point, ouvert, onOuvert }: { point: Point; ouvert: 
     void api.terrainVisibilite({ lon, lat, versionId: source.versionId }, controle.signal).then(r => {
       if (!controle.signal.aborted) afficher(r.valeur === null || coherente(r.valeur, point)
         ? r : { etat: "non évalué", valeur: null, motif: "revision" });
-    }).catch(() => {
-      if (!controle.signal.aborted) afficher({ etat: "non évalué", valeur: null, motif: "indisponible" });
+    }).catch(e => {
+      if (!controle.signal.aborted) afficher({ etat: "non évalué", valeur: null, motif: e instanceof ErreurGeoData && e.statut === 429 ? "debit" : "indisponible" });
     }).finally(() => clearTimeout(delai));
     return () => { clearTimeout(delai); controle.abort(); };
   }, [point]);

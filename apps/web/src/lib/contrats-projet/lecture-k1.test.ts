@@ -56,6 +56,8 @@ it("compare emplacement, nord, ±0,00 et système vertical, sans valeur par déf
   expect(comparer({ zero: null })).toEqual({ etat: "site-non-compare", manques: ["zero"] });
   expect(comparer({ nord: null })).toEqual({ etat: "site-non-compare", manques: ["nord"] });
   expect(comparer({ systemeVertical: "EPSG:5720" })).toEqual({ etat: "site-different", ecarts: [{ nature: "systeme-vertical" }] });
+  expect(comparer({ systemeVertical: "NF02 (altitudes) (EPSG:5728)" })).toEqual({ etat: "conforme" });
+  expect(comparer({ systemeVertical: "NF02 (altitudes) (EPSG:5720)" })).toMatchObject({ etat: "site-different" });
   expect(comparer({ systemeVertical: null })).toEqual({ etat: "site-non-compare", manques: ["systeme-vertical"] });
   // Un écart l'emporte sur une valeur manquante.
   expect(comparer({ zero: null, latitude: 0 })).toMatchObject({ etat: "site-different" });

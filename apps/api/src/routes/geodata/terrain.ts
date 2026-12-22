@@ -149,7 +149,17 @@ terrainRouter.get("/terrain/point", service(async (req, res) => {
   res.json(await altitudePoint(pool, stockageSiConfigure(), lon, lat, produitDe(req.query["produit"])));
 }));
 
-terrainRouter.post("/terrain/visibilite", service(async (req, res) => {
+/** Visibilité bornée par compte : chaque appel relit les pièces du relief et refait le calcul. */
+const calculsVisibilite = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-visibilite:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de calculs de visibilité : réessayez dans une minute." },
+});
+
+terrainRouter.post("/terrain/visibilite", calculsVisibilite, service(async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   const controle = new AbortController();
   res.once("close", () => controle.abort());

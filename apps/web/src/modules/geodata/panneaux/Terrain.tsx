@@ -399,7 +399,7 @@ function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [nu
           ))}
         </ul>
       )}
-      {recu.lacunes.length > 0 && <p className="gd-alerte" data-gd-profil-lacunes><span>Lacunes (hors couverture ou sans valeur) :</span> <span translate="no">{recu.lacunes.map((l) => `${distanceFr(l.debut)} – ${distanceFr(l.fin)}`).join(" ; ")}</span></p>}
+      {recu.lacunes.length > 0 && <p className="gd-alerte" data-gd-profil-lacunes><span>Lacunes (hors couverture ou sans valeur) :</span> <span translate="no">{recu.lacunes.map((l) => `${distanceFr(l.debut)} – ${distanceFr(l.fin)}`).join(" ; ")}</span>{recu.recu && <>{" "}<span data-gd-profil-lacunes-version>Lacunes de la version choisie : un autre jeu peut couvrir ces points.</span></>}</p>}
       {recu.referencesEcartees.length > 0 && <p className="gd-alerte" data-gd-profil-references><span>Jeux écartés (autre référence verticale, aucun mélange) :</span> <span translate="no">{recu.referencesEcartees.join(", ")}</span></p>}
       <p className="gd-discret"><span>Chaînage :</span> <span>{recu.chainage}</span></p>
     </figure>

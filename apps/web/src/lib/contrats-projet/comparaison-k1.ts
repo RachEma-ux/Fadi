@@ -37,6 +37,12 @@ function distance(a: { longitude: number; latitude: number }, b: { lon: number; 
   return 2 * RAYON_TERRE_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** Noms admis d'une même référence : code seul, libellé seul, ou « libellé (code) » tel que la Planche l'affiche. */
+function memeSysteme(saisi: string, noms: readonly string[]): boolean {
+  const s = normaliser(saisi), admis = noms.map(normaliser);
+  return admis.includes(s) || admis.some(libelle => admis.some(code => code !== libelle && s === `${libelle}(${code})`));
+}
+
 /**
  * Le document décrit-il le site du dessin ? Un écart l'emporte sur une valeur manquante. Le ±0,00 et le système vertical
  * ne se comparent que si le document porte un relief ; `nomsVerticaux` : code et libellé de la même référence.
@@ -58,7 +64,7 @@ export function comparerSiteK1(repere: RepereK1, dessin: RepereDessinK1 | null, 
       if (!(ecart <= TOLERANCES_K1.zeroM + ARRONDI)) ecarts.push({ nature: "zero", ecart });
     }
     if (!dessin.systemeVertical?.trim()) manques.push("systeme-vertical");
-    else if (!relief.nomsVerticaux.map(normaliser).includes(normaliser(dessin.systemeVertical))) ecarts.push({ nature: "systeme-vertical" });
+    else if (!memeSysteme(dessin.systemeVertical, relief.nomsVerticaux)) ecarts.push({ nature: "systeme-vertical" });
   }
   return ecarts.length ? { etat: "site-different", ecarts } : manques.length ? { etat: "site-non-compare", manques } : { etat: "conforme" };
 }
