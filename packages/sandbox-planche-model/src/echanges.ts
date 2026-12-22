@@ -147,7 +147,19 @@ export function defautsMaillagesImpression(maillages: readonly MaillageImpressio
   return { ouverts, nonMesurables, volumesNuls };
 }
 
-/** Vérifie les facettes sur la grille décimale réellement écrite, sans erreur de colinéarité binaire. */
+/** Triangle plat dans le modèle lui-même (2 × l'aire ≤ 1e-12 m², plus l'arrondi binaire loin de l'origine) : `a`, `b`, `c` sont des indices dans `p`. */
+function dejaPlat(p: readonly number[], a: number, b: number, c: number): boolean {
+  const u = [0, 1, 2].map((i) => p[b + i]! - p[a + i]!) as [number, number, number];
+  const v = [0, 1, 2].map((i) => p[c + i]! - p[a + i]!) as [number, number, number];
+  const portee = Math.max(...[a, b, c].flatMap((k) => [Math.abs(p[k]!), Math.abs(p[k + 1]!), Math.abs(p[k + 2]!)]));
+  const bruit = 8 * Number.EPSILON * portee * (Math.hypot(...u) + Math.hypot(...v));
+  return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) <= 1e-12 + bruit;
+}
+
+/**
+ * Un objet non mesurable garde des triangles de secours déjà plats : l'échelle n'y est pour rien, ils ne comptent pas ici.
+ * Vérifie les facettes sur la grille décimale réellement écrite, sans erreur de colinéarité binaire.
+ */
 function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boolean {
   const positions = mesh.positions.map(p => {
     const [entier, fraction = ""] = reel(p * facteur).split(".");
@@ -161,7 +173,7 @@ function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boole
     const vx = positions[c]! - positions[a]!;
     const vy = positions[c + 1]! - positions[a + 1]!;
     const vz = positions[c + 2]! - positions[a + 2]!;
-    if (uy * vz === uz * vy && uz * vx === ux * vz && ux * vy === uy * vx) return true;
+    if (uy * vz === uz * vy && uz * vx === ux * vz && ux * vy === uy * vx && !(mesh.facesNonTriangulees && dejaPlat(mesh.positions, a, b, c))) return true;
   }
   return false;
 }
