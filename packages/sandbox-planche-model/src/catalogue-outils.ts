@@ -802,7 +802,7 @@ export const OUTILS: readonly Outil[] = [
     raccourci: null,
     emplacement: "grille",
     etapes: [
-      e(null, null, null, null, null, { condition: "boîte de dialogue « CREATE 3D TEXT »" }),
+      e(null, null, null, null, null, { condition: "boîte de dialogue « Créer un texte 3D »" }),
       e("Place 3D text 3D Text.", "Placez le texte 3D.", null, null, null),
     ],
     modificateurs: [],
@@ -1485,7 +1485,7 @@ export const OUTILS: readonly Outil[] = [
         "Distance",
         "Distance",
         null,
-        { condition: "mode tampon (Stamp)" },
+        { condition: "mode tampon" },
       ),
       e(
         `Click to place the items you're moving or enter a distance. | Alt = Toggle Autofold. | ${FLECHES_DIR_EN}`,
@@ -1816,7 +1816,7 @@ export const OUTILS: readonly Outil[] = [
       etapes: [e(null, null, null, null, null)],
       modificateurs: [],
       inferences: [],
-      apresFin: `${effet} (d'après la documentation, non observé).`,
+      apresFin: effet,
       offre: "payante",
       sourceReference: `${R_DOC} § 3.8 ; ${R_DESSIN} § 0`,
       statutReleve: "non-verifie",
@@ -1985,7 +1985,7 @@ export const OUTILS: readonly Outil[] = [
         "Angle",
         null,
       ),
-      e(null, null, "Angle", "Angle", null, { condition: "après le clic du centre (consigne non relevée)" }),
+      e(null, null, "Angle", "Angle", null, { condition: "après le clic du centre" }),
       e(
         "Click to place guide or enter angle. | Ctrl = Toggle Create Guides.",
         "Cliquez pour placer le guide ou saisissez l'angle. | Ctrl = Créer des guides.",
@@ -2151,7 +2151,7 @@ export const OUTILS: readonly Outil[] = [
         null,
         null,
         null,
-        { condition: "balise choisie dans le panneau Tags" },
+        { condition: "balise choisie dans le panneau Balises" },
       ),
     ],
     modificateurs: [

@@ -22113,8 +22113,11 @@ function libelleOption(outil: string, option: string, valeur?: string): string {
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);
 }
 
-/** Statuts affichés seulement quand ils regardent l'utilisateur : ni le relevé direct ni le texte de référence d'un autre logiciel. */
-const STATUTS: Partial<Record<Outil["statutReleve"], CleMessage>> = { "non-verifie": "planche.instructeur.statut.non-verifie", fadi: "planche.instructeur.statut.fadi" };
+/**
+ * Statuts affichés seulement quand ils regardent l'utilisateur : l'écart propre à Fadi. Le relevé (direct, texte de
+ * référence d'un autre logiciel, non vérifié) parle de notre relevé, pas de l'outil : il reste dans les données.
+ */
+const STATUTS: Partial<Record<Outil["statutReleve"], CleMessage>> = { fadi: "planche.instructeur.statut.fadi" };
 const MODES: Record<string, CleMessage> = { bascule: "planche.instructeur.mode.bascule", maintenu: "planche.instructeur.mode.maintenu", appui: "planche.instructeur.mode.appui" };
 
 /** Instructeur (§6.3) : l'outil actif expliqué depuis le catalogue — étapes, touches modificatrices, suite. */

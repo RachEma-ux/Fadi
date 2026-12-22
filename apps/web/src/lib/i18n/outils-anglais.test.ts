@@ -110,6 +110,11 @@ describe("Planche en anglais, lot A : outils", () => {
     expect(t.traduire("24 segments, écart de facettage ≈ 1,25 mm.")).toBe("24 segments, faceting deviation ≈ 1.25 mm.");
     expect(t.traduire("1 segment, écart de facettage ≈ 1,25 mm.")).toBe("1 segment, faceting deviation ≈ 1.25 mm.");
   });
+  it("aucune trace du relevé de l'autre logiciel dans les textes affichés, en français comme en anglais", () => {
+    const traces = /consigne non relevée|non observé|d'après la documentation|\(Stamp\)|CREATE 3D TEXT|panneau Tags|SketchUp|Trimble|not observed|Instructor text/;
+    const fautes = textesOutils().flatMap(({ champ, fr }) => [fr, t.traduire(fr)].filter((x) => traces.test(x)).map((x) => `${champ} : ${x}`));
+    expect(fautes).toEqual([]);
+  });
   it("les phrases assemblées se traduisent entières", () => {
     expect(t.traduire("Déformer : tordre autour du bleu (Z), point fixe cliqué ; glissez la poignée ou tapez l'angle (°). Entrée : appliquer.")).toMatch(/^Deform: twist around/);
     expect(t.traduire("Saisie « 3m » non reconnue : attendu un rayon (ex. 1m) ou un nombre de segments (ex. 24s).")).toBe("Entry “3m” not recognised: a radius (e.g. 1m) or a number of segments (e.g. 24s) expected.");
