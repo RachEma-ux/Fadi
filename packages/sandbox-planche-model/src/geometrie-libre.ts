@@ -1050,7 +1050,8 @@ class Travail {
    */
   private suivreOrigines(): void {
     const m = this.modele, designes = objetsDuSiteDesignes(m);
-    const restants = new Set(this.tousContextes().flatMap((c) => [...c.occurrences.keys()]));
+    const restants = new Set<Id>(this.racine.occurrences.keys());
+    for (const d of this.definitions.values()) for (const o of this.occurrencesDe(d)) restants.add(o.id);
     const recues: (readonly OrigineSuivie[])[] = [], reprises: (readonly OrigineSuivie[])[] = [];
     const ouverts = [...this.sales].flatMap((ctx) => { const avant = this.origines.get(ctx); return avant ? [{ ctx, avant }] : []; });
     const defDe = (avant: Contexte): Definition | null => (avant === m.racine ? null : Object.values(m.definitions).find((d) => d.contenu === avant) ?? null);
