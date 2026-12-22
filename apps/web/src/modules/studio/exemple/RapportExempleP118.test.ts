@@ -44,4 +44,45 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(html).toContain('<li><span>Identifiant invalide</span></li>');
     expect(html).toContain('<li><span>Identifiant invalide</span> <code translate="no">C\\u0000-01</code></li>');
   });
+
+  const dalle = (id: string, vides: string[], nette: number) => ({ id, sommets: 4, vides, aireContour: 673, aireNette: nette, base: -0.25, epaisseurRepresentation: 0.25, epaisseurDeclaree: 0.1 });
+  const bilan = (dalles: ReturnType<typeof dalle>[], refusees = 0) => ({
+    source: dalles.length + refusees, converties: dalles.length, refusees, planSeul: 0,
+    vides: dalles.reduce((n, d) => n + d.vides.length, 0), videsConvertis: dalles.reduce((n, d) => n + d.vides.length, 0),
+    epaisseursStructurellesNonEvaluees: dalles.length, materiauxNonEvalues: dalles.length, dalles,
+  });
+
+  it("LOD-S2 : dalles de source pliées par défaut, résumé d’une ligne, détail par niveau plié", () => {
+    const html = render(4,
+      niveau({ dalles: bilan([dalle("EX118-ss-SLAB-0", [], 673)]) }),
+      { ...niveau({ dalles: bilan([dalle("EX118-rdc-SLAB-0", ["V1", "V2", "V3", "V4"], 635.084)]) }), niveauId: "rdc2", nom: "RDC" },
+    );
+    expect(html).toContain('<details data-studio-dalles-source="true"><summary><span>Dalles de source</span> <span data-studio-dalles-resume="true">2 dalles · 4 vides · 0 refusée</span></summary>');
+    expect(html).toContain('<details data-studio-dalles-par-niveau="true"><summary>Dalles par niveau</summary>');
+    expect(html).not.toMatch(/data-studio-dalles-(source|par-niveau)="true" open/);
+    expect(html).toContain('data-studio-dalles-converties="true">2</dd>');
+    expect(html).toContain('data-studio-dalles-vides="true">4</dd>');
+    expect(html).toContain("<dt>Épaisseur structurelle</dt><dd>Non évalué</dd>");
+    expect(html).toContain("<dt>Matériau</dt><dd>Non évalué</dd>");
+    expect(html).toContain("<dt>Quantités structurelles</dt><dd>Non évalué</dd>");
+    expect(html).toContain('data-studio-dalles-representation="true">0,25 m</dd>');
+    // L’écart avec la valeur thickness de l’exemple est montré, avec son motif.
+    expect(html).toMatch(/data-studio-dalles-epaisseur-declaree="true"><dt>Épaisseur déclarée par l’exemple, non reprise<\/dt><dd>0,1 m<br\/><small>Elle diffère/);
+    expect(html).toContain('<tr data-studio-dalle="EX118-rdc-SLAB-0">');
+    expect(html).toMatch(/data-studio-dalle-aire-nette="true">635,084</);
+  });
+
+  it("LOD-S2 : refus de dalle et de vide identifiés ; rapport antérieur sans section des dalles", () => {
+    const html = render(4, niveau({
+      dalles: bilan([], 1),
+      refus: [
+        { famille: "paths · floor-slab · holes", id: "V9", raison: "vide hors du contour", code: "vides-incompatibles" },
+        { famille: "paths · floor-slab", id: "S1", raison: "vide V9 : vide hors du contour", code: "vides-incompatibles" },
+      ],
+    }));
+    expect(html).toContain("0 dalle · 0 vide · 1 refusée");
+    expect(html).toContain('<ul aria-label="Dalles refusées"><li><span>Vide hors du contour ou qui en recouvre un autre</span> <code translate="no">V9</code></li><li><span>Vide hors du contour ou qui en recouvre un autre</span> <code translate="no">S1</code></li></ul>');
+    expect(html).not.toContain("Éléments refusés");
+    expect(render(3, niveau())).not.toContain("data-studio-dalles-source");
+  });
 });

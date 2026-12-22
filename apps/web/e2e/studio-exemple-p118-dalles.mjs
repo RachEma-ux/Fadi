@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+/**
+ * Recette LOD-S2 : dalles de P.118 reprises dans Studio, par l'API et l'interface réelles (même origine, base migrée).
+ * Toutes les attentes sont DÉRIVÉES du corpus à l'exécution (identités, vides, aires de Gauss) : rien n'est figé.
+ *   1. import de l'exemple : chaque variante porte une dalle par tracé floor-slab de son niveau, avec ses vides, statut
+ *      d'épaisseur « representation », base = altitude + baseOffset ; aucune polyligne en double ; rapport version 4,
+ *      bilan des dalles, aires nettes = corpus, valeur thickness rapportée non reprise ; poteaux S1 inchangés ;
+ *   2. relecture : le document en tête se relit identique (GET deux fois) ; installation idempotente (200, rien écrit) ;
+ *   3. interface (1280 puis 390) : sur une copie sans étude, « Charger l'exemple » → rapport ; « Dalles de source » et
+ *      « Dalles par niveau » repliés par défaut, résumé d'une ligne, puis ouverts ; variante RDC : dalle percée en plan
+ *      (surface nette en pair-impair, un bord tireté par vide) ; fiche de la dalle (vides, épaisseur structurelle et
+ *      matériau non évalués). Captures dans OUT si fourni.
+ *
+ * BASE_URL=http://localhost:3001 OUT=/chemin node apps/web/e2e/studio-exemple-p118-dalles.mjs
+ */
+import { chromium } from "playwright";
+import { mkdir, readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "";
+const corpus = JSON.parse(await readFile(new URL("../../api/src/data/examples/p118-native-model.json", import.meta.url), "utf8"));
+const aire = (pts) => Math.abs(pts.reduce((s, a, i) => { const b = pts[(i + 1) % pts.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2);
+const attendues = new Map(corpus.domains.levels.map(({ id }) => {
+  const n = corpus.domains.floorDesign.levels[id];
+  return [id, n.paths.filter((p) => p.role === "floor-slab").map((p) => ({
+    id: p.id, elevation: n.elevation, p, vides: (p.holes ?? []).map((h) => h.id),
+    nette: aire(p.points) - (p.holes ?? []).reduce((s, h) => s + aire(h.poly), 0),
+  }))];
+}));
+const totalDalles = [...attendues.values()].flat().length;
+const totalVides = [...attendues.values()].flat().reduce((s, d) => s + d.vides.length, 0);
+const proche = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+const erreurs = [];
+let echecs = 0;
+function check(nom, ok, detail = "") {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${String(detail).slice(0, 400)}` : ""}`);
+  if (!ok) echecs += 1;
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await inscrireDansLaPage(page, `studio-dalles-p118-${Date.now()}@example.com`, "studio-dalles-ci-123", BASE);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  const api = async (method, path, data) => {
+    const r = await page.request[method](`${BASE}${path}`, data === undefined ? { timeout: 120000 } : { data, timeout: 120000 });
+    return { status: r.status(), body: await r.json().catch(() => null) };
+  };
+  const studio = (pid) => `/projects/${pid}/studio`;
+
+  // 1. Import : dalles par niveau = corpus.
+  const imp = await api("post", "/examples/p118-exemple-complet/import");
+  check("import de l'exemple P.118 : étude installée", imp.status === 201 && imp.body?.studio?.installe === true, String(imp.status));
+  const pid = imp.body.id;
+  const sid = (await api("get", `${studio(pid)}/studies`)).body.studies[0].id;
+  const installe = await api("post", `${studio(pid)}/exemple`);
+  const rapport = installe.body?.rapport;
+  check("rapport de conversion version 4", rapport?.version === 4, String(rapport?.version));
+  check(`corpus : ${totalDalles} dalles et ${totalVides} vides attendus (dérivés)`, totalDalles > 0, `${totalDalles} / ${totalVides}`);
+  let dallesLues = 0, videsLus = 0;
+  for (const n of rapport.niveaux) {
+    const att = attendues.get(n.niveauId) ?? [];
+    const ctx = (await api("get", `${studio(pid)}/studies/${sid}/variants/${n.variantId}`)).body;
+    const doc = ctx.revision.document;
+    const dalles = (doc.architecture ?? []).filter((x) => x.type === "slab");
+    dallesLues += dalles.length;
+    videsLus += dalles.reduce((s, d) => s + (d.holes?.length ?? 0), 0);
+    check(`${n.niveauId} : dalles = tracés floor-slab du corpus, mêmes identités`, isDeepStrictEqual(dalles.map((d) => d.id), att.map((a) => a.id)), dalles.map((d) => d.id).join(","));
+    for (const a of att) {
+      const d = dalles.find((x) => x.id === a.id);
+      check(`${a.id} : ${a.vides.length} vides, épaisseur de représentation ${a.p.height} m, base ${a.elevation + a.p.baseOffset} m`,
+        d && (d.holes?.length ?? 0) === a.vides.length && d.statutEpaisseur === "representation" && d.thickness === a.p.height && d.base === a.elevation + a.p.baseOffset);
+      const ids = new Set([a.id, ...a.vides]);
+      check(`${a.id} : ni contour ni vide doublé en polyligne`, doc.objects.every((o) => !ids.has(o.id)));
+      const ligne = n.rapport.dalles?.dalles.find((x) => x.id === a.id);
+      check(`${a.id} : aire nette en plan = corpus (${a.nette.toFixed(3)} m²)`, ligne && proche(ligne.aireNette, a.nette), String(ligne?.aireNette));
+      check(`${a.id} : thickness ${a.p.thickness} m rapportée non reprise`, ligne?.epaisseurDeclaree === (a.p.thickness ?? null)
+        && n.rapport.absents.some((x) => x.famille === "paths · floor-slab · thickness" && x.raison.includes("non reprise")));
+    }
+    check(`${n.niveauId} : poteaux de source inchangés (20, aucun refus)`, n.rapport.poteaux?.convertis === 20 && n.rapport.poteaux?.refuses === 0);
+    const relu = (await api("get", `${studio(pid)}/studies/${sid}/variants/${n.variantId}`)).body.revision.document;
+    check(`${n.niveauId} : relecture identique`, isDeepStrictEqual(relu, doc));
+  }
+  check(`total : ${totalDalles} dalles, ${totalVides} vides, aucun refus de dalle`, dallesLues === totalDalles && videsLus === totalVides
+    && rapport.niveaux.every((n) => n.rapport.refus.every((r) => !r.famille.startsWith("paths · floor-slab"))), `${dallesLues} / ${videsLus}`);
+  const encore = await api("post", `${studio(pid)}/exemple`);
+  check("installation idempotente : 200, created false, même empreinte", encore.status === 200 && encore.body?.created === false && encore.body?.rapport?.empreinte === rapport.empreinte);
+
+  // 3. Interface, à 1280 puis à 390.
+  if (OUT) await mkdir(OUT, { recursive: true });
+  const capture = async (p, nom) => { if (OUT) await p.screenshot({ path: `${OUT}/${nom}.png`, fullPage: true }); };
+  for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
+    const ctx = largeur === 1280 ? context : await browser.newContext({ viewport: { width: largeur, height: hauteur }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await context.storageState() });
+    const p = largeur === 1280 ? page : await ctx.newPage();
+    if (p !== page) p.on("pageerror", (e) => erreurs.push(e.message));
+    const cid = (await api("post", `/projects/${pid}/copies`, {})).body.id;
+    await p.goto(`${BASE}/studio/projets/${cid}`);
+    await p.locator("[data-studio-charger-exemple]").click();
+    await p.locator("[data-studio-ouvrir-exemple]").waitFor({ timeout: 120000 });
+    const rapportUi = p.locator("[data-studio-exemple-rapport]");
+    await rapportUi.locator(":scope > summary").click();
+    const dallesUi = rapportUi.locator("[data-studio-dalles-source]");
+    const parNiveau = dallesUi.locator("[data-studio-dalles-par-niveau]");
+    check(`${largeur} : « Dalles de source » et « Dalles par niveau » repliés par défaut`, !(await dallesUi.evaluate((d) => d.open)) && !(await parNiveau.evaluate((d) => d.open)));
+    const resume = (await dallesUi.locator("[data-studio-dalles-resume]").textContent())?.trim();
+    check(`${largeur} : résumé d'une ligne « ${totalDalles} dalles · ${totalVides} vides · 0 refusée »`, resume === `${totalDalles} dalles · ${totalVides} vides · 0 refusée`, resume);
+    await dallesUi.scrollIntoViewIfNeeded();
+    await capture(p, `lod-s2-rapport-plie-${largeur}`);
+    await dallesUi.locator(":scope > summary").click();
+    await parNiveau.locator(":scope > summary").click();
+    check(`${largeur} : bilan ouvert, épaisseur structurelle, matériau et quantités « Non évalué »`,
+      (await dallesUi.locator("dd", { hasText: "Non évalué" }).count()) === 3 && (await dallesUi.locator("[data-studio-dalles-converties]").textContent())?.trim() === String(totalDalles));
+    check(`${largeur} : écart d'épaisseur montré (valeur non reprise et motif)`, await dallesUi.locator("[data-studio-dalles-epaisseur-declaree]").isVisible());
+    check(`${largeur} : une ligne par dalle dans « Dalles par niveau »`, (await parNiveau.locator("[data-studio-dalle]").count()) === totalDalles);
+    await dallesUi.scrollIntoViewIfNeeded();
+    await capture(p, `lod-s2-rapport-ouvert-${largeur}`);
+
+    // Variante RDC : plan percé, puis fiche de la dalle.
+    await p.locator("[data-studio-ouvrir-exemple]").click();
+    await p.waitForURL(/\/etudes\/studio_study_/, { timeout: 120000 });
+    const sidCopie = decodeURIComponent(p.url().split("/etudes/")[1].split(/[/?]/)[0]);
+    const vRdc = ((await api("get", `${studio(cid)}/studies/${sidCopie}/variants`)).body.variants).find((v) => v.name === "RDC");
+    await p.goto(`${BASE}/studio/projets/${cid}/etudes/${sidCopie}/variantes/${vRdc.id}?domaine=dessin&planche=2d`);
+    const rdcAtt = attendues.get("rdc")[0];
+    const dalle2d = p.locator(`[aria-label="Planche de dessin 2D"] [data-studio-architecture="${rdcAtt.id}"]`);
+    await dalle2d.waitFor({ state: "attached" });
+    check(`${largeur} : plan RDC, dalle percée en pair-impair et ${rdcAtt.vides.length} bords de vide`,
+      (await dalle2d.locator('path[fill-rule="evenodd"]').count()) === 1 && (await dalle2d.locator("[data-studio-dalle-vide]").count()) === rdcAtt.vides.length);
+    await capture(p, `lod-s2-plan-perce-${largeur}`);
+    const choisir = p.locator(`[data-studio-architecture-choisir="${rdcAtt.id}"]`);
+    if (!(await choisir.isVisible())) await p.locator("[data-studio-replier-panneaux], [data-studio-onglet-panneaux]").first().click().catch(() => undefined);
+    await choisir.scrollIntoViewIfNeeded().catch(() => undefined);
+    await choisir.click();
+    const fiche = p.locator("[data-studio-dalle-fiche]");
+    await fiche.waitFor();
+    check(`${largeur} : fiche de la dalle, ${rdcAtt.vides.length} vides, statut de représentation`, (await fiche.getAttribute("data-studio-vides")) === String(rdcAtt.vides.length)
+      && (await fiche.getAttribute("data-studio-statut-epaisseur")) === "representation" && (await fiche.locator("dd", { hasText: "Non évalué" }).count()) === 2);
+    await fiche.scrollIntoViewIfNeeded();
+    await capture(p, `lod-s2-fiche-dalle-${largeur}`);
+    if (p !== page) await ctx.close();
+  }
+  check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
+} finally {
+  await browser.close();
+}
+if (echecs) {
+  console.error(`${echecs} contrôle(s) en échec`);
+  process.exit(1);
+}
+console.log("Recette LOD-S2 (dalles P.118) : tous les contrôles passent.");
