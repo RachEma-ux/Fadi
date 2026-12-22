@@ -12395,7 +12395,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Pourquoi une extension a été arrêtée d'office : sans réponse dans son délai, ou Planche occupée au-delà du plafond. */
   const texteDelai = (i: Extract<IssueAppelExtension, { genre: "delai" }>, delaiMs: number) =>
     i.plafond
-      ? t("extensions.avis.plafond", { secondes: String(Math.round((delaiMs * BORNES_EXTENSION.plafondDelais) / 1000)) })
+      ? t("extensions.avis.plafond", { secondes: String(Math.round(i.plafond / 1000)) })
       : t("extensions.avis.delai", { secondes: String(Math.round(delaiMs / 1000)) });
   /** Une réaction (événement, minuterie) arrêtée d'office ou en panne est dite à l'utilisateur ; une erreur ordinaire reste au journal de l'extension. */
   const signalerArretReaction = (nom: string, i: IssueAppelExtension) => {

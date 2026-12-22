@@ -1,7 +1,7 @@
 /** Hôte d'une extension (protocole 1.0, lot 1) : espace isolé durable, limites de temps, arrêt et redémarrage. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ajouterRectangle, creerExecutantExtension, demandeProtocole, enregistrerSchemaParametrique, executerScript, modifierAnnotations, REGLAGES_DEFAUT, type SchemaParametrique, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 import type { ExecutionScript, IssueScript } from "./scripts-execution";
@@ -162,34 +162,6 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
     expect(Date.now() - debut).toBeLessThan(1500);
   });
 
-  it("une extension qui occupe elle-même la Planche par ses demandes est arrêtée à dix fois le délai", async () => {
-    let servies = 0, termine = false, id = 0;
-    const creer = (): WorkerExtension => {
-      const w: WorkerExtension = {
-        onmessage: null,
-        onerror: null,
-        terminate: () => void (termine = true),
-        postMessage: (m) => {
-          if ("demarrer" in m) return void setTimeout(() => w.onmessage?.({ data: { demarre: true, erreur: null } }), 0);
-          if (!termine) setImmediate(() => w.onmessage?.({ data: demandeProtocole(++id, "modele.lire", null) }));
-        },
-      };
-      return w;
-    };
-    const acces: AccesPlanche = { ...plancheFausse().acces, modele: () => {
-      servies++;
-      for (const fin = Date.now() + 5; Date.now() < fin; );
-      return modeleVide();
-    } };
-    const h = creerHoteExtension(ESSAI_MODELE, { creer, acces, delaiEvenementMs: 30 });
-    const debut = Date.now();
-    expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai", plafond: true });
-    const duree = Date.now() - debut;
-    expect(duree).toBeGreaterThanOrEqual(100);
-    expect(duree).toBeLessThan(2000);
-    expect([termine, servies > 5]).toEqual([true, true]);
-  });
-
   it("demande sans traitement : erreur nommée du protocole, l'extension reste en marche", async () => {
     const f = faux();
     const h = creerHoteExtension(ESSAI, { creer: f.creer });
@@ -264,6 +236,172 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
     expect(await h.appeler("demande", "commande.compter")).toEqual({ genre: "fini", resultat: "fait" });
     await new Promise((r) => setTimeout(r, 5));
     expect(recus).toEqual([{ protocole: VERSION_PROTOCOLE, sorte: "reponse", id: 7, ok: false, resultat: null, erreur: { nom: "demande_inconnue", detail: "serveur.appeler" } }]);
+  });
+});
+
+describe("plafonds de temps, à l'horloge simulée", () => {
+  const vraiImmediat = setImmediate;
+  /** Horloge simulée : le temps n'avance que par les minuteurs et par le travail déclaré (`t += …`). */
+  function horloge() {
+    const h = { t: 0 };
+    let n = 0;
+    const file = new Map<number, { quand: number; f: () => void }>();
+    vi.stubGlobal("performance", { now: () => h.t });
+    vi.spyOn(Date, "now").mockImplementation(() => h.t);
+    vi.stubGlobal("setTimeout", (f: () => void, ms = 0) => (file.set(++n, { quand: h.t + ms, f }), n));
+    vi.stubGlobal("clearTimeout", (id: number) => void file.delete(id));
+    /** Joue les minuteurs jusqu'à `fin` ou jusqu'à ce que `arret` soit vrai. */
+    const jouer = async (fin: number, arret: () => boolean = () => false) => {
+      while (!arret()) {
+        await new Promise((r) => vraiImmediat(r));
+        const [id, x] = [...file].reduce<[number, { quand: number; f: () => void }] | []>((a, b) => (!a[1] || b[1].quand < a[1].quand ? b : a), []);
+        if (!x || x.quand > fin) return void (h.t = Math.max(h.t, arret() ? h.t : fin));
+        file.delete(id!);
+        h.t = Math.max(h.t, x.quand);
+        x.f();
+      }
+      await new Promise((r) => vraiImmediat(r));
+    };
+    return { h, jouer };
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Extension de remplacement : chaque message met 1 ms à arriver ; `code` reçoit les appels, `repondu` les réponses. */
+  function extension(code: (x: { demander: (nom: string, donnees?: unknown) => void; finir: (id: number) => void }, appel: { id: number; nom: string }) => void, repondu?: Parameters<typeof code>[0] extends infer X ? (x: X, reponse: { id: number; resultat: unknown }) => void : never) {
+    const etat = { termine: 0, demandes: 0 };
+    const creer = (): WorkerExtension => {
+      let mort = false;
+      const w: WorkerExtension = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => {
+          mort = true;
+          etat.termine++;
+        },
+        postMessage: (m) => {
+          const recu = m as { demarrer?: unknown; sorte?: string; id: number; nom: string; resultat: unknown };
+          if (recu.demarrer) return rendre({ demarre: true, erreur: null });
+          if (recu.sorte === "reponse") repondu?.(x, recu);
+          else code(x, recu);
+        },
+      };
+      const rendre = (data: unknown) => void setTimeout(() => !mort && w.onmessage?.({ data }), 1);
+      const x = {
+        demander: (nom: string, donnees: unknown = null) => rendre(demandeProtocole(++etat.demandes, nom, donnees)),
+        finir: (id: number) => rendre({ protocole: VERSION_PROTOCOLE, sorte: "reponse", id, ok: true, resultat: null }),
+      };
+      return w;
+    };
+    return { etat, creer };
+  }
+  const paquet = avecCode("", ["modele.lire", "messages", "evenements"]);
+  const dix = (f: () => void) => { for (let i = 0; i < 10; i++) f(); };
+  const polygone = [{ exterieur: [[0, 0], [2, 0], [2, 3], [0, 3]] }];
+  /** Planche où chaque lecture du modèle, ou chaque calcul géométrique, prend 20 ms. */
+  const planche = (h: { t: number }): AccesPlanche => {
+    const plans: AdaptateurPlans = { coupe: () => [], projection: () => [], union: (ps) => ((h.t += 20), [...ps]) };
+    return { ...plancheFausse().acces, modele: () => ((h.t += 20), modeleVide()), booleens: () => ({ union: (a) => a, difference: (a) => a, intersection: (a) => a, plans }) };
+  };
+
+  for (const [sorte, plafond] of [["evenement", 10_000], ["demande", 50_000]] as const)
+    for (const nom of ["modele.lire", "geometrie.union"])
+      it(`rafale de ${nom} dans un appel (${sorte}) : arrêtée au plafond de l'appel`, async () => {
+        const { h, jouer } = horloge();
+        const donnees = nom === "modele.lire" ? null : { polygones: polygone };
+        const e = extension((x) => dix(() => x.demander(nom, donnees)), (x) => x.demander(nom, donnees));
+        const hote = creerHoteExtension(paquet, { creer: e.creer, acces: planche(h), chargerGeometrie: () => Promise.resolve() });
+        let issue: unknown;
+        void hote.appeler(sorte, "essai").then((i) => (issue = i));
+        await jouer(80_000, () => issue !== undefined);
+        expect(issue).toEqual({ genre: "delai", plafond });
+        expect(h.t).toBeGreaterThan(plafond * 0.95);
+        expect(h.t).toBeLessThan(plafond * 1.05);
+        expect([e.etat.termine, e.etat.demandes > 100]).toEqual([1, true]);
+      });
+
+  it("le chargement du module ne compte pas, même demandé dix fois en parallèle ; le calcul qui suit compte", async () => {
+    const { h, jouer } = horloge();
+    let recues = 0, appel = 0;
+    const e = extension((x, a) => { appel = a.id; dix(() => x.demander("geometrie.union", { polygones: polygone })); }, (x) => { if (++recues === 10) x.finir(appel); });
+    const hote = creerHoteExtension(paquet, { creer: e.creer, acces: planche(h), chargerGeometrie: () => new Promise((r) => void setTimeout(() => r(null), 30_000)) });
+    let issue: unknown;
+    void hote.appeler("evenement", "essai").then((i) => (issue = i));
+    await jouer(60_000, () => issue !== undefined);
+    expect(issue).toMatchObject({ genre: "fini" });
+    expect(h.t).toBeGreaterThan(30_000);
+  });
+
+  it("fenêtre ouverte : l'attente de la personne ne compte pas, une rafale servie pendant ce temps est arrêtée", async () => {
+    const demande = { titre: "T", champs: [{ id: "a", libelle: "A", genre: "case" }] };
+    for (const rafale of [false, true]) {
+      const { h, jouer } = horloge();
+      let appel = 0;
+      const fermer = vi.fn();
+      const e = extension((x, a) => { appel = a.id; x.demander("saisie.demander", demande); if (rafale) dix(() => x.demander("modele.lire")); }, (x) => (rafale ? x.demander("modele.lire") : x.finir(appel)));
+      const hote = creerHoteExtension(paquet, { creer: e.creer, acces: planche(h), saisir: () => ({ reponse: new Promise((r) => void setTimeout(() => r({ a: true }), 600_000)), fermer }) });
+      let issue: unknown;
+      void hote.appeler("demande", "essai").then((i) => (issue = i));
+      await jouer(700_000, () => issue !== undefined);
+      if (!rafale) {
+        expect(issue).toMatchObject({ genre: "fini" });
+        expect(h.t).toBeGreaterThan(600_000);
+      } else {
+        expect(issue).toEqual({ genre: "delai", plafond: 10_000 });
+        expect(h.t).toBeLessThan(11_000);
+        expect(fermer).toHaveBeenCalled();
+      }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rafale hors de tout appel (journal, minuterie à annuler) : l'extension est arrêtée et l'utilisateur prévenu une fois", async () => {
+    for (const [nom, donnees] of [["journal.afficher", { ligne: "x" }], ["minuterie.annuler", { id: 9 }]] as const) {
+      const { h, jouer } = horloge();
+      const surEcheance = vi.fn();
+      const e = extension((x, a) => { x.finir(a.id); dix(() => x.demander(nom, donnees)); }, (x) => x.demander(nom, donnees));
+      const hote = creerHoteExtension(paquet, { creer: e.creer, surEcheance });
+      void hote.appeler("demande", "essai");
+      await jouer(60_000, () => e.etat.termine > 0);
+      expect(h.t).toBeLessThan(11_000);
+      expect(hote.enMarche()).toBe(false);
+      expect(surEcheance.mock.calls).toEqual([[{ genre: "delai", plafond: 10_000 }]]);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("chaîne de minuteries : chaque échéance finit à temps, mais l'extension est arrêtée au plafond commun", async () => {
+    const { h, jouer } = horloge();
+    let appel = 0, reste = 0;
+    const e = extension((x, a) => { appel = a.id; reste = 100; x.demander("modele.lire"); }, (x) => {
+      if (reste-- > 0) return x.demander(reste === 0 ? "minuterie.armer" : "modele.lire", reste === 0 ? { delaiMs: 0 } : null);
+      x.finir(appel);
+    });
+    const issues: unknown[] = [];
+    const hote = creerHoteExtension(paquet, { creer: e.creer, acces: planche(h), surEcheance: (i) => issues.push(i) });
+    void hote.appeler("evenement", "selection.change");
+    await jouer(60_000, () => e.etat.termine > 0);
+    expect(h.t).toBeLessThan(11_000);
+    expect(issues.at(-1)).toEqual({ genre: "delai", plafond: 10_000 });
+    expect(issues.length).toBeGreaterThan(2);
+  });
+
+  it("une extension mesurée n'est jamais arrêtée : 200 ms de demandes par seconde, en réaction et en minuterie, pendant cinq minutes", async () => {
+    const { h, jouer } = horloge();
+    let appel = 0, reste = 0;
+    const e = extension((x, a) => { appel = a.id; reste = 10; x.demander("modele.lire"); }, (x) => {
+      if (reste-- > 0) return x.demander(reste === 0 ? "minuterie.armer" : "modele.lire", reste === 0 ? { delaiMs: 1000 } : null);
+      x.finir(appel);
+    });
+    const issues: { genre: string }[] = [];
+    const hote = creerHoteExtension(paquet, { creer: e.creer, acces: planche(h), surEcheance: (i) => issues.push(i) });
+    void hote.appeler("evenement", "selection.change");
+    await jouer(300_000);
+    expect(e.etat.termine).toBe(0);
+    expect(issues.length).toBeGreaterThan(200);
+    expect(new Set(issues.map((i) => i.genre))).toEqual(new Set(["fini"]));
   });
 });
 

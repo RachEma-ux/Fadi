@@ -1,6 +1,7 @@
 # Extensions de la Planche : limites de temps
 
-À lire par qui écrit une extension. Deux limites s'appliquent à chaque appel. Elles sont fixées dans
+À lire par qui écrit une extension. Deux limites s'appliquent à chaque appel, une troisième à
+l'extension entière. Elles sont fixées dans
 `BORNES_EXTENSION` (`packages/sandbox-planche-model/src/protocole-extensions.ts`) et tenues par l'hôte
 (`apps/web/src/modules/sandbox/planche/hote-extensions.ts`).
 
@@ -20,12 +21,22 @@ est occupée à dessiner. Une extension qui a répondu à temps n'est donc pas a
 
 Il compte le temps réel depuis le début de l'appel, y compris les demandes servies par la Planche. Seules les attentes
 qui ne viennent pas de l'extension en sont retirées : fenêtre ouverte, chargement du module de géométrie, schéma en
-cours. Au-delà, la demande suivante arrête l'extension.
+cours. Le calcul géométrique lui-même compte. Au-delà, la demande suivante arrête l'extension.
+
+## Plafond de l'extension
+
+Tous appels confondus, une extension ne prend pas à la Planche plus de 10 s sur 20 s glissantes. Comptent : les
+événements, les minuteries, les messages envoyés hors de tout appel (`planche.afficher` compris) et les demandes servies
+pendant qu'une commande attend (fenêtre ouverte, schéma en cours). Le temps que la personne prend pour répondre ne compte
+pas, ni le travail d'une commande ou d'un geste d'outil, qui a son propre plafond.
+
+Chaque message compte pour la durée de son service, plus la pause depuis le précédent, dans la limite de 20 ms. Pendant
+une échéance de minuterie, la pause compte en entier.
 
 ## À l'arrêt
 
-L'espace isolé est fermé et l'opération en cours est abandonnée. L'utilisateur lit laquelle des deux limites est
-dépassée : l'extension n'a pas répondu dans son délai, ou elle occupait encore la Planche au plafond. Elle redémarre à
+L'espace isolé est fermé et l'opération en cours est abandonnée. L'utilisateur lit laquelle des limites est
+dépassée : l'extension n'a pas répondu dans son délai, ou elle occupait encore la Planche au bout du plafond. Elle redémarre à
 neuf à l'appel suivant : ses variables sont perdues.
 
 ## Conseils
