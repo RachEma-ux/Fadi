@@ -49,6 +49,8 @@ export interface ParticipantDessin {
   nom: string;
   droit: DroitDessin;
   hote: boolean;
+  /** Hôte dont le compte est supprimé ou qui n'a plus accès au projet : la session est sans hôte. */
+  parti?: true;
   connecte: boolean;
 }
 
@@ -57,7 +59,8 @@ export type MessageServeurDessin =
   | { v: 1; type: "etat"; sessionId: string; seq: number; participants: ParticipantDessin[] }
   | { v: 1; type: "participants"; participants: ParticipantDessin[] }
   | { v: 1; type: "operation"; seq: number; de: string }
-  | { v: 1; type: "session-close" }
+  /** `par` et `le` : close par le propriétaire du projet, l'hôte étant parti. */
+  | { v: 1; type: "session-close"; par?: string; le?: string }
   /** (F19, lot 4) Réservations changées : chacun les relit par `GET …/:id`. */
   | { v: 1; type: "reservations" }
   | { v: 1; type: "curseur"; de: string; point: { x: number; y: number; z: number }; inference?: string; saisie?: string; outil?: string }

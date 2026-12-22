@@ -221,6 +221,8 @@ async function comptesMeles() {
     const [x, y] = [sansNom(vueAvant[v]), sansNom(vueApres[v])];
     // La réservation de A est levée : personne d'autre ne pourrait le faire.
     if (v.includes("sessions-dessin")) for (const k of [x, y]) delete k.corps.reservations;
+    // La session est désormais sans hôte : A, et A seul, y est « parti ».
+    if (v.includes("/sessions-dessin/")) for (const p of x.corps.participants) if (p.userId === a.id) p.parti = true;
     expect(y, v).toEqual(x);
   }
   const detail = JSON.stringify(vueApres[vues[2]!]);

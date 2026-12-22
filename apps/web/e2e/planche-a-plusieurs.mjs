@@ -9,7 +9,9 @@
  * - le curseur de Léa, nommé, apparaît chez l'hôte avec ce qu'elle tape dans Mesures ; son tracé en cours aussi ;
  * - la dalle de Léa, terminée, arrive chez l'hôte (un pas d'historique à son nom) ;
  * - Annuler chez l'hôte ne retire rien de Léa ; Annuler chez Léa retire sa dalle partout, Rétablir la remet ;
- * - l'hôte met Léa en lecture : sa Planche passe en lecture seule ; l'hôte arrête la session ; aucune erreur JavaScript.
+ * - l'hôte met Léa en lecture : sa Planche passe en lecture seule ; l'hôte arrête la session ;
+ * - Léa ouvre une session, y invite Noé, puis perd l'accès au projet : Noé n'a pas de bouton pour clore ; le propriétaire du
+ *   projet, non invité, la clôt après confirmation ; Noé lit qui l'a close et quand ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs
  */
@@ -42,6 +44,7 @@ const ouvrir = async (nom) => {
 };
 const hote = await ouvrir("hote");
 const lea = await ouvrir("lea");
+const noe = await ouvrir("noe");
 await hote.appel("PATCH", "/auth/me", { displayName: "Hôte" });
 await lea.appel("PATCH", "/auth/me", { displayName: "Léa M." });
 
@@ -49,8 +52,9 @@ const projet = await hote.appel("POST", "/projects", { code: `AP-${Date.now().to
 check("projet créé par l'hôte", projet.status === 201, String(projet.status));
 const pid = projet.body?.id;
 check("Léa éditrice du projet", (await inviterEtAccepter(hote.appel, lea.appel, pid, lea.email, "editeur")).ok);
+check("Noé lecteur du projet", (await inviterEtAccepter(hote.appel, noe.appel, pid, noe.email, "lecteur")).ok);
 
-for (const q of [hote, lea]) {
+for (const q of [hote, lea, noe]) {
   await q.page.goto(`${BASE}/sandbox`);
   await q.page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
   await q.page.waitForFunction(() => !!window.fadiPlanche);
@@ -90,6 +94,14 @@ const commandeSession = async (q) => {
   await q.page.locator("[data-planche-session]").waitFor();
 };
 
+/** Les listes hors session sont pliées par défaut. */
+const ouvrirListe = async (q, cle) => {
+  const liste = q.page.locator(`[data-planche-session-liste='${cle}']`);
+  await liste.waitFor();
+  if (!(await liste.evaluate((e) => e.open))) await liste.locator("summary").click();
+  return liste;
+};
+
 // --- Une dalle dessinée par l'hôte, puis la session ---------------------------------------------------------------------
 await dalle(hote, 0, 0, 6, 4);
 await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1);
@@ -115,6 +127,7 @@ check("Léa invitée (membre du projet, droit de dessiner)", (await hote.page.lo
 
 // --- Léa rejoint ------------------------------------------------------------------------------------------------------
 await commandeSession(lea);
+await ouvrirListe(lea, "invitations");
 await lea.page.locator("[data-planche-session-rejoindre]").first().click();
 await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
 await lea.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1);
@@ -186,6 +199,55 @@ for (const cote of [hote, lea]) await cote.page.waitForFunction(() => !document.
 const bandeaux = [await hote.page.locator("[data-planche-session-bandeau]").count(), await lea.page.locator("[data-planche-session-bandeau]").count()];
 check("session arrêtée : le bandeau disparaît chez chacun", bandeaux[0] === 0 && bandeaux[1] === 0, `hôte ${bandeaux[0]} / Léa ${bandeaux[1]}`);
 check("la Planche de Léa reste à elle, avec le dessin de la session", (await dalles(lea)) === 2);
+
+// --- Session sans hôte : close par le propriétaire du projet, qui n'y est pas invité -----------------------------------------
+await commandeSession(lea);
+await lea.page.locator("[data-planche-session='hors-session']").waitFor();
+await lea.page.locator("[data-planche-session-projet]").selectOption(pid);
+await lea.page.locator("[data-planche-session-ouvrir]").click();
+await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+const optionNoe = await lea.page.locator("[data-planche-session-membre] option", { hasText: noe.email }).getAttribute("value");
+await lea.page.locator("[data-planche-session-membre]").selectOption(optionNoe);
+await lea.page.locator("[data-planche-session-inviter]").click();
+await lea.page.locator(`[data-planche-session-participant='${optionNoe}']`).waitFor();
+await commandeSession(noe);
+const invitations = await ouvrirListe(noe, "invitations");
+check("listes pliées : le résumé donne le nombre", (await invitations.locator("summary").textContent()).includes("1 session"));
+await noe.page.locator("[data-planche-session-rejoindre]").first().click();
+await noe.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+check("Léa perd l'accès au projet", (await hote.appel("DELETE", `/projects/${pid}/members/${optionLea}`)).status === 204);
+// Le panneau relit les participants à son ouverture.
+await famille(noe);
+await noe.page.locator("[data-planche-deux-temps-commande='session-dessin']").waitFor();
+await noe.page.keyboard.press("m");
+await noe.page.waitForFunction(() => window.fadiPlanche.panneau() !== "session-dessin");
+await commandeSession(noe);
+await noe.page.locator("[data-planche-session-orpheline]").waitFor();
+check("Noé lit que la session n'a plus d'hôte, sans bouton pour la clore", (await noe.page.locator("[data-planche-session-clore]").count()) === 0);
+// Le panneau de l'hôte est resté ouvert depuis l'arrêt de la première session : rouvert, il relit ses projets.
+await famille(hote);
+await hote.page.locator("[data-planche-deux-temps-commande='session-dessin']").waitFor();
+await hote.page.keyboard.press("m");
+await hote.page.waitForFunction(() => window.fadiPlanche.panneau() !== "session-dessin");
+await commandeSession(hote);
+const sansHote = await ouvrirListe(hote, "sans-hote");
+check("le propriétaire lit « 1 session à clore »", (await sansHote.locator("summary").textContent()).includes("1 session à clore"));
+await hote.page.locator("[data-planche-session-clore]").click();
+await hote.page.locator("[data-planche-session-confirmer]").waitFor();
+await hote.page.screenshot({ path: `${OUT}/sans-hote-confirmation.png` });
+await hote.page.locator("[data-planche-session-clore-confirmer]").click();
+await noe.page.waitForFunction(() => document.querySelector("[data-planche-session] [role=status]")?.textContent?.includes("a été close par Hôte le "));
+check("Noé lit qui a clos la session et quand", / a été close par Hôte le \d{2}\.\d{2}\.\d{4} à \d{2}:\d{2}\./.test(await noe.page.locator("[data-planche-session] [role=status]").textContent()));
+await noe.page.waitForFunction(() => !document.querySelector("[data-planche-session-bandeau]"));
+check("la Planche de Noé garde le dessin de la session", (await dalles(noe)) === (await dalles(lea)));
+await famille(noe);
+await noe.page.locator("[data-planche-deux-temps-commande='session-dessin']").waitFor();
+await noe.page.keyboard.press("m");
+await noe.page.waitForFunction(() => window.fadiPlanche.panneau() !== "session-dessin");
+await commandeSession(noe);
+const closes = await ouvrirListe(noe, "closes");
+check("la session close reste citée à la réouverture", (await closes.locator("[data-planche-session-close]").textContent()).includes("Close par Hôte le "));
+await noe.page.screenshot({ path: `${OUT}/sans-hote-close.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

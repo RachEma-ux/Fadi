@@ -23,10 +23,10 @@ export async function droitDansSession(sessionId: string, userId: string): Promi
 
 /** Participants enregistrés d'une session, avec leur nom (l'état « connecté » vient du canal). */
 export async function participantsDe(sessionId: string): Promise<Omit<ParticipantDessin, "connecte">[]> {
-  const r = await pool.query<{ user_id: string; droit: DroitDessin; hote_id: string }>(
-    `SELECT p.user_id, p.droit, s.hote_id FROM sandbox_sessions_dessin_participants p JOIN sandbox_sessions_dessin s ON s.id = p.session_id
+  const r = await pool.query<{ user_id: string; droit: DroitDessin; hote_id: string; parti: boolean }>(
+    `SELECT p.user_id, p.droit, s.hote_id, p.user_id = s.hote_id AND session_dessin_sans_hote(s.projet_id, s.hote_id) AS parti FROM sandbox_sessions_dessin_participants p JOIN sandbox_sessions_dessin s ON s.id = p.session_id
       WHERE p.session_id = $1 ORDER BY p.ajoute_le, p.user_id`, [sessionId]);
   const noms = await nomsDe(r.rows.map((l) => l.user_id));
-  return r.rows.map((l) => ({ userId: l.user_id, nom: noms.get(l.user_id) ?? "", droit: l.droit, hote: l.user_id === l.hote_id }));
+  return r.rows.map((l) => ({ userId: l.user_id, nom: noms.get(l.user_id) ?? "", droit: l.droit, hote: l.user_id === l.hote_id, ...(l.parti ? { parti: true as const } : {}) }));
 }
 

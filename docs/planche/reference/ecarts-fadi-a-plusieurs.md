@@ -11,7 +11,12 @@ membres du projet rattaché rejoignent, chacun n'annule que ses propres opérati
 - **Session de dessin** : Ctrl+Maj+Espace, Maj+B, M (famille Bâtiment du menu par familles ; icône et entrée dans Outils,
   panneau du même nom). Rejouer la commande ferme le panneau.
 - **Hors session** : choisir le projet (ceux dont on modifie le dessin), « Ouvrir une session sur cette Planche » ; liste
-  des sessions où l'on est invité, « Rejoindre ».
+  des sessions où l'on est invité, « Rejoindre ». Les listes sont pliées, leur nombre reste visible.
+- **Session sans hôte** (22.12.2026) : le compte de l'hôte est supprimé, ou il n'a plus accès au projet ; un compte ou une
+  participation suspendus gardent la session. Le propriétaire du projet, invité ou non, la clôt après confirmation ; aucun
+  autre membre ne le peut. Les opérations restent, au nom de chacun. Les participants lisent qui a clos et quand (heure
+  suisse), sur le moment ou à la prochaine ouverture du panneau (les dix dernières). `close_par` (migration 0137) reste vide
+  pour les sessions closes avant.
 - **En session** (maquette 6b) : participants (pastille colorée, droit « dessine » ou « lecture », état « connecté » ou
   « invité, absent ») ; l'hôte invite un membre du projet, donne ou retire le droit de dessiner, retire, arrête la session ;
   un invité quitte la session.

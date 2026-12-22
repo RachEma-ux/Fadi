@@ -1031,7 +1031,7 @@ import { DialogueDeplier } from "./dialogue-deplier";
 import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliageVisee, plisGabarit, poserPatronDepliage, relireApercuPatron, type ActionPatron, type CibleDepliage, type MotifDepliage } from "@parcours/sandbox-planche-model";
 import { COMMANDES_FABRICATION, disponibiliteFabrication, estCommandePatron, type IdCommandeFabrication, type IdCommandePatron } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
-import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
+import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee, type SessionOrpheline, type SessionTerminee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
@@ -1043,7 +1043,7 @@ import { PanneauPropositions } from "./panneau-propositions";
 import { PanneauBlender } from "./panneau-blender";
 import { ErreurBlender } from "./blender-client";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
-import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { type ClotureSession, ApiSessionsDessin, CanalDessin, SuiviSession, dateHeureSuisse, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
@@ -16415,6 +16415,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [sesErreur, setSesErreur] = useState<string | null>(null);
   const [sesNote, setSesNote] = useState<string | null>(null);
   const [sesOccupe, setSesOccupe] = useState(false);
+  /** Session dont la note annonce la clôture (la liste ne la redit pas). */
+  const [sesAnnoncee, setSesAnnoncee] = useState<string | null>(null);
   const [distants, setDistants] = useState<Readonly<Record<string, { readonly curseur?: CurseurDistant; readonly trace?: TraceDistant }>>>({});
   const couleursSession = useMemo(() => couleursParticipants(sessionUi?.participants ?? [], sessionUi?.moi ?? null), [sessionUi?.participants, sessionUi?.moi]);
   /** (F19, lot 4) Réservations de la session en cours. */
@@ -16503,6 +16505,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
   };
 
+  /** Session close : la phrase dit par qui et quand si ce n'est pas l'hôte. */
+  const sortirSessionClose = (cloture?: ClotureSession) => {
+    const s = sessionUiRef.current;
+    if (!s) return;
+    setSesAnnoncee(cloture ? s.session.id : null);
+    sortirSession(cloture ? t("planche.session.close.par", { nom: s.session.nom, par: cloture.par, ...dateHeureSuisse(cloture.le) }) : t("planche.session.close"));
+  };
+  /** Session devenue indisponible pendant une coupure : close entre-temps, ou plus invité. */
+  const relireSessionIndisponible = async () => {
+    const s = sessionUiRef.current;
+    if (!s) return;
+    const r = await apiSession.lire(s.projet.id, s.session.id, s.session.seq);
+    if (sessionUiRef.current?.session.id !== s.session.id) return;
+    if (r.genre === "ok" && r.valeur.session.statut === "close") return sortirSessionClose(r.valeur.session.cloture);
+    if (r.genre === "refus") sortirSession(t("planche.session.retire"));
+  };
+
   const recevoirCanal = (m: MessageCanalDessin) => {
     const s = sessionUiRef.current;
     if (!s) return;
@@ -16526,7 +16545,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (m.type === "operation") return suiviSessionRef.current?.annonce(m.seq);
-    if (m.type === "session-close") return sortirSession(t("planche.session.close"));
+    if (m.type === "session-close") {
+      sortirSessionClose(m.par !== undefined && m.le !== undefined ? { par: m.par, le: m.le } : undefined);
+      return void chargerHorsSession();
+    }
+    if (m.type === "erreur" && m.code === "session-indisponible") return void relireSessionIndisponible();
     if (m.type === "reservations") return void relireReservations();
     if (m.type === "curseur") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], curseur: { point: m.point, ...(m.inference ? { inference: m.inference } : {}), ...(m.saisie ? { saisie: m.saisie } : {}), ...(m.outil ? { outil: m.outil } : {}) } } }));
     if (m.type === "trace") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], trace: { genre: m.genre, points: m.points } } }));
@@ -16636,7 +16659,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             poserDessinSession(suivi.dessin, []);
           });
         }
-        if (x.genre === "refus" && x.code === "session_close") sortirSession(t("planche.session.close"));
+        if (x.genre === "refus" && x.code === "session_close") void relireSessionIndisponible();
         if (x.genre === "refus" && x.code === "reservee") void relireReservations();
       },
       etat: () => {},
@@ -16671,16 +16694,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const p = await apiSession.projets();
     if (p.genre !== "ok") {
       setSesErreur(motifRefus(p));
-      return setEtatHorsSession({ genre: "hors-session", projets: [], invitations: [] });
+      return setEtatHorsSession({ genre: "hors-session", projets: [], invitations: [], sansHote: [], closes: [] });
     }
     const invitations: SessionInvitee[] = [];
+    const sansHote: SessionOrpheline[] = [];
+    const closes: SessionTerminee[] = [];
     for (const projet of p.valeur) {
       const r = await apiSession.sessions(projet.id);
       if (r.genre !== "ok") continue;
       if (!r.valeur.actif) return setEtatHorsSession({ genre: "inactif" });
       for (const session of r.valeur.sessions) invitations.push({ projet, session });
+      for (const session of r.valeur.sansHote) sansHote.push({ projet, session });
+      for (const session of r.valeur.closes) closes.push({ projet, session });
     }
-    setEtatHorsSession({ genre: "hors-session", projets: p.valeur, invitations });
+    // Les dix dernières, tous projets confondus.
+    closes.sort((a, b) => b.session.le.localeCompare(a.session.le)).splice(10);
+    setEtatHorsSession({ genre: "hors-session", projets: p.valeur, invitations, sansHote, closes });
     if (!sesProjet) setSesProjet(p.valeur.find((x) => x.ecrit)?.id ?? "");
   };
   // Famille F12, lot 1 : matières du modèle (porte Maj+M). Remplacer et Sélectionner agissent sur la matière choisie
@@ -16906,8 +16935,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setPanneau("session-dessin");
     setSesErreur(null);
     setSesNote(null);
+    setSesAnnoncee(null);
     if (!sessionUiRef.current) void chargerHorsSession();
-    else void chargerMembresSession(sessionUiRef.current.projet.id);
+    else {
+      void chargerMembresSession(sessionUiRef.current.projet.id);
+      void relireParticipantsSession();
+    }
   };
   const ouvrirSession = async () => {
     const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
@@ -16969,8 +17002,35 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       const r = await apiSession.clore(s.projet.id, s.session.id);
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
-      sortirSession(t("planche.session.close"));
+      sortirSessionClose(r.valeur.session.cloture);
       void chargerHorsSession();
+    } finally {
+      setSesOccupe(false);
+    }
+  };
+  /** Le départ de l'hôte n'est annoncé par aucun message : participants relus à l'ouverture du panneau. */
+  const relireParticipantsSession = async () => {
+    const s = sessionUiRef.current;
+    if (!s) return;
+    const r = await apiSession.lire(s.projet.id, s.session.id, suiviSessionRef.current?.seq ?? s.session.seq);
+    if (r.genre === "ok") majSession((x) => (x.session.id === s.session.id ? { ...x, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })) } : x));
+  };
+  /** Session sans hôte d'un de ses projets, close depuis la liste. */
+  const cloreSessionSansHote = async (x: SessionOrpheline) => {
+    if (sesOccupe) return;
+    setSesOccupe(true);
+    setSesErreur(null);
+    setSesNote(null);
+    try {
+      const r = await apiSession.clore(x.projet.id, x.session.id);
+      if (r.genre !== "ok") setSesErreur(motifRefus(r));
+      else {
+        const note = t("planche.session.clore.faite", { nom: x.session.nom });
+        setSesAnnoncee(x.session.id);
+        setSesNote(note);
+        setMessage(note);
+      }
+      if (r.genre !== "hors-ligne") await chargerHorsSession();
     } finally {
       setSesOccupe(false);
     }
@@ -20069,6 +20129,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onRetirer={(u) => void geste(() => apiSession.retirer(sessionUi!.projet.id, sessionUi!.session.id, u))}
                 onArreter={() => void arreterSession()}
                 onQuitter={() => void quitterSessionUi()}
+                onClore={(x) => void cloreSessionSansHote(x)}
+                annoncee={sesAnnoncee}
                 reservations={sessionUi ? reservationsSession.map((x) => ({ ...x, nom: nomReservation(x), heure: heureReservation(x.depuis) })) : []}
                 onLiberer={(x) => void liberer(x)}
               />

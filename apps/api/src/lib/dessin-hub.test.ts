@@ -110,6 +110,14 @@ describe("dessiner à plusieurs — canal", () => {
     expect(h.prise.fermeture?.code).toBe(FERMETURE.sessionIndisponible);
   });
 
+  it("session sans hôte close par le propriétaire : l'annonce dit par qui et quand", async () => {
+    const m = monde();
+    const a = m.connecter("alice");
+    await a.envoyer({ type: "rejoindre", sessionId: "sd_1" });
+    m.hub.close("sd_1", { par: "Marie Dupont", le: "2026-12-22T12:05:00.000Z" });
+    expect(a.prise.de("session-close")).toEqual([{ v: 1, type: "session-close", par: "Marie Dupont", le: "2026-12-22T12:05:00.000Z" }]);
+  });
+
   it("un droit qui n'est plus frais ne reçoit rien ; débit borné ; message forgé refusé", async () => {
     const m = monde();
     const h = m.connecter("hote"), a = m.connecter("alice");
