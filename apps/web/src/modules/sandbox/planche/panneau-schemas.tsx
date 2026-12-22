@@ -1,7 +1,7 @@
 import { useEffect,useMemo,useRef,useState,type ReactNode } from "react";
 import { compilerSchema,FONCTIONS_SCHEMA,lireSchemaImporte,MAX_NOEUDS,MAX_OCTETS_SCHEMA_IMPORT,SIGNATURES_SCHEMA,validerSchema,type FonctionSchema,type ImportSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
-import { libelleNoeudSchema,SchemaGraphe,toucheRetenueSchema } from "./schema-parametrique-graphe";
+import { libelleNoeudSchema,SchemaGraphe,retientToucheSchema } from "./schema-parametrique-graphe";
 import { modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
 import { appliquerPortsSchema,changementsPortsSchema,type ChangementPortSchema } from "./schema-parametrique-liens";
 import type { IssueSchema } from "./schema-parametrique-execution";
@@ -64,7 +64,9 @@ export interface ProprietesSchemas {
   readonly raison:Extract<IssueSchema,{ok:false}>["raison"]|null;
   readonly onBrouillon:(schema:SchemaParametrique|null)=>void;
   readonly onAppliquer:(schema:SchemaParametrique)=>boolean;
-  /** Tenu par la Planche : lu à l'ouverture du panneau, écrit à chaque changement du brouillon. */
+  /** Planche ouverte : le panneau repart de son propre brouillon quand elle change. */
+  readonly planche?:string;
+  /** Tenu par la Planche, un par document : lu à l'ouverture du panneau, écrit à chaque changement du brouillon. */
   readonly brouillonGarde?:{current:BrouillonSchemas|null};
 }
 /** Ce qui prendrait la place d'un brouillon non appliqué et attend l'accord. */
@@ -80,7 +82,7 @@ const afficherNombre=(v:number)=>Number.isFinite(v)?v:"";
 // choisi ou changeraient d'outil.
 const couper=(e:{target:EventTarget;key:string;ctrlKey:boolean;metaKey:boolean;altKey:boolean;stopPropagation():void})=>{
   if(!(e.target instanceof Element))return;
-  if(toucheRetenueSchema(e))return e.stopPropagation();
+  if(retientToucheSchema(e))return e.stopPropagation();
   if(e.target.closest("input,select,textarea,summary")||(e.target.closest("button")&&(e.key==="Enter"||e.key===" ")))e.stopPropagation();
 };
 function noeudNeuf(id:string,type:Famille|FonctionSchema):NoeudSchema {

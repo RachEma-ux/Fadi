@@ -135,6 +135,27 @@ try{
   await panneau.waitFor({state:"detached"});
   await ouvrirSchemas();
   assert.equal(await nomSchema.inputValue(),"Le mien","Fermer le panneau garde le brouillon");
+  // Un clic sur un onglet, puis Suppr ou une lettre : la sélection et l'outil de la Planche ne bougent pas.
+  const selection=()=>p.evaluate(()=>window.fadiPlanche.selection());
+  for(const onglet of [p.locator("[data-planche-schema-onglet]"),p.locator(".planche-schema-onglets button").first()]){
+    await p.locator("[data-planche-vue]").focus();
+    await p.keyboard.press("Control+a");
+    const [m0,s0,o0]=[await modele(),await selection(),await p.evaluate(()=>window.fadiPlanche.outil())];
+    assert(s0.length>0);
+    await onglet.click();
+    await p.keyboard.press("Delete");await p.keyboard.press("Backspace");await p.keyboard.press("l");
+    assert.deepEqual(await modele(),m0,"Suppr depuis un onglet n'efface rien");
+    assert.deepEqual(await selection(),s0,"La sélection reste");
+    assert.equal(await p.evaluate(()=>window.fadiPlanche.outil()),o0,"L'outil reste");
+    // Le menu par familles, lui, reçoit ses lettres même quand l'onglet a le focus.
+    await p.keyboard.press("Control+Shift+Space");
+    await p.locator("[data-planche-deux-temps]").waitFor();
+    await p.keyboard.press("Shift+B");
+    await p.locator("[data-planche-deux-temps-famille]").waitFor();
+    await p.keyboard.press("Escape");await p.keyboard.press("Escape");
+    await p.locator("[data-planche-deux-temps]").waitFor({state:"detached"});
+  }
+  await ouvrirSchemas();
   await nomSchema.fill("Nouveau schéma");
   await panneau.locator("[data-planche-schema-exemple]").click();
   assert.equal(await question.count(),0,"Un brouillon vide se remplace sans question");
@@ -152,6 +173,25 @@ try{
   await p.waitForFunction(()=>!!window.fadiPlanche.modele().annotations?.schemasParametriques?.["autre-volume"]);
   assert.equal(await pas(),pasImport+1);
   console.log("F18 : import reçu, renommé, refusé, confirmé avant de remplacer un brouillon, appliqué en un pas.");
+  // Le brouillon appartient à sa Planche : une autre, ouverte sans recharger, ne le montre pas ; il attend au retour.
+  await panneau.locator("[data-planche-schema-nouveau]").click();
+  await nomSchema.fill("Le mien");
+  const autre="recette-editeur-schemas-deux";
+  const rAutre=await ctx.request.put(`${base}/sandbox/planches/${autre}`,{data:{nom:"Éditeur de schémas, deux",modele:fixture.modele,versionBase:0,operations:[]}});
+  assert(rAutre.ok(),`${rAutre.status()} ${await rAutre.text()}`);
+  async function basculer(plancheId,nom){
+    await p.locator("[data-planche-menu-ouvrir]").click();
+    await p.locator("[data-planche-menu-item='ouvrir']").click();
+    await p.locator(`[data-planche-ouvrir-compte='${plancheId}']`).or(p.locator(`[data-planche-ouvrir='${plancheId}']`)).first().click();
+    await p.getByText(`« ${nom} »`).first().waitFor();
+    await ouvrirSchemas();
+  }
+  await basculer(autre,"Éditeur de schémas, deux");
+  assert.equal(await nomSchema.count(),0,"Le brouillon d'une Planche ne paraît pas dans une autre");
+  await panneau.locator("[data-planche-schema-nouveau]").click();
+  await nomSchema.fill("Celui de deux");
+  await basculer(id,"Éditeur de schémas");
+  assert.equal(await nomSchema.inputValue(),"Le mien","De retour, la première Planche retrouve son brouillon");
   await ouvrir();await ouvrirSchemas();
   await panneau.getByRole("combobox",{name:"Choisir un schéma",exact:true}).selectOption(entree.schema.id);
   await p.setViewportSize({width:412,height:860});
