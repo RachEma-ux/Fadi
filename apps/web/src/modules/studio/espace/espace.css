@@ -123,7 +123,8 @@
   .studio-espace-plus-menu[hidden]{display:none}
   :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-espace-plus-menu button{width:100%;justify-content:flex-start;gap:10px;padding:4px 10px;font-size:13px}
   .studio-espace-plus-menu button>span{display:inline}
-  .studio-espace-plus-menu .tr-flottant{position:static;width:auto}
+  .studio-espace-plus-menu .tr-direct{margin:0 5px 0 4px}
+  .studio-espace-plus-menu .tr-flottant{box-shadow:none;position:static;width:auto}
   /* Le fil ne garde que l'étude et sa phase : variante et révision sont dans la barre d'état. */
   .studio-fil:has([data-studio-fil-variante]){flex-wrap:nowrap}
   .studio-fil:has([data-studio-fil-variante])>:is([data-studio-fil-accueil],[data-studio-fil-variante]),.studio-fil:has([data-studio-fil-variante]) [data-studio-fil-parents],.studio-fil:has([data-studio-fil-variante]) .studio-fil-separateur{display:none}

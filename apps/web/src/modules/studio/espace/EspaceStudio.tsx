@@ -29,18 +29,21 @@ const ACTIONS_DIRECTES: ReadonlySet<IdCommandeEditeur> = new Set(["annuler", "re
  * Actions de l'espace (barre du haut) : mêmes commandes, icônes et raccourcis que le registre de l'éditeur. `children` :
  * ce qui suit (session en direct, commentaires), à la suite des actions, ou sous « Plus » quand la rangée est `compacte`.
  */
-export function ActionsEspace({ disponible, raison, libelle, surCommande, compacte = false, children }: {
+export function ActionsEspace({ disponible, raison, libelle, surCommande, compacte = false, enSession = false, children }: {
   disponible: (c: CommandeEditeur) => boolean;
   raison?: (id: IdCommandeEditeur) => RaisonIndisponible | null;
   /** Libellé courant d'une commande quand il change (« Réessayer la sauvegarde »). */
   libelle?: Partial<Record<IdCommandeEditeur, string>>;
   surCommande: (id: IdCommandeEditeur) => void;
   compacte?: boolean;
+  /** Session en direct rejointe ou quittée : le menu se referme, le bandeau de la session est dessous. */
+  enSession?: boolean;
   children?: ReactNode;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const menu = useId();
   const plus = useRef<HTMLDivElement>(null);
+  useEffect(() => setOuvert(false), [enSession]);
   useEffect(() => {
     if (!ouvert) return;
     const dehors = (e: PointerEvent) => { if (plus.current && !plus.current.contains(e.target as Node)) setOuvert(false); };

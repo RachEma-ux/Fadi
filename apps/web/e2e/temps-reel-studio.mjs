@@ -19,12 +19,15 @@
  */
 import { chromium } from "playwright";
 import { randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
 
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "";
+if (OUT) mkdirSync(OUT, { recursive: true });
 let echecs = 0;
 const erreurs = [];
 function check(nom, ok, detail = "") {
@@ -175,9 +178,23 @@ try {
   const T = await compte("telephone", { width: 390, height: 844 });
   await T.context.addCookies(await B.context.cookies());
   await T.page.goto(url);
-  await T.page.locator("[data-tr-entree-bouton]").click();
+  await T.page.locator("[data-studio-espace-plus]").click();
+  const menuT = T.page.locator("[data-studio-espace-plus-menu]"), entreeT = menuT.locator("[data-tr-entree-bouton]");
+  await entreeT.filter({ hasText: "En direct (1)" }).waitFor();
+  const largeurs = await menuT.evaluate((m) => [...m.children].map((e) => (e.matches("button") ? e : e.querySelector("button")).getBoundingClientRect()).map((r) => [Math.round(r.width), Math.round(r.height)]));
+  check("téléphone : « En direct (1) » est une ligne du menu comme les autres, d'au moins 44 px", largeurs.length === 4 && largeurs.every(([l, h]) => l === largeurs[0][0] && h >= 44), JSON.stringify(largeurs));
+  if (OUT) await T.page.screenshot({ path: `${OUT}/direct-menu-390.png` });
+  await entreeT.click();
   await bandeau(T.page).waitFor();
+  const dansT = await menuT.evaluate((m) => { const r = m.getBoundingClientRect(); return { dans: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, deborde: m.scrollWidth > m.clientWidth + 1, lisibles: [...m.querySelectorAll("[data-tr-bandeau] button")].every((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height >= 44) }; });
+  check("téléphone : les sessions s'ouvrent dans le menu, en entier, sans défiler de côté", dansT.dans && !dansT.deborde && dansT.lisibles, JSON.stringify(dansT));
   check("téléphone : aucun débordement horizontal", await T.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  if (OUT) await T.page.screenshot({ path: `${OUT}/direct-sessions-390.png` });
+  await menuT.locator('[data-tr-session] button[data-commande-collaboration="rejoindre-session"]').click();
+  await T.page.locator('[data-tr-connexion="connecte"]').waitFor();
+  check("téléphone : session rejointe depuis le menu, qui se referme ; bandeau sous la rangée, aucun débordement", (await T.page.locator("[data-tr-entree]").count()) === 0 && !(await menuT.isVisible())
+    && await T.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector("[data-tr-bandeau]").getBoundingClientRect().top >= document.querySelector("[data-studio-barre-espace]").getBoundingClientRect().bottom - 1));
+  if (OUT) await T.page.screenshot({ path: `${OUT}/direct-rejoint-390.png` });
   await T.context.close();
 
   // 7. Quitter, clore.
