@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { SelectionContexteStudio05 } from "@parcours/domain-model";
+import { ApiError, apiRequest } from "../../../lib/api";
+import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
+import { MESSAGES_MOBILITE as M, MOTIFS_MOBILITE } from "./messages-mobilite";
+import { lectureSite } from "./SoleilSite";
+import "./mobilite.css";
+
+export const ROUTE_MOBILITE = "/geodata/api/studio05/mobilite";
+
+export interface CoucheCatalogue {
+  readonly id: string;
+  readonly titre: string;
+  readonly typeGeometrie: string;
+  readonly proprietesExposees: readonly string[] | null;
+  readonly version: {
+    readonly periode: string | null;
+    readonly synthetique: boolean;
+    readonly qualification: { readonly etat: string };
+    readonly source?: { readonly producteur?: string | null };
+  };
+}
+interface PageCatalogue { readonly couches: readonly CoucheCatalogue[]; readonly suivant: number | null }
+interface Source { readonly source: string; readonly producteur: string | null; readonly version: string; readonly periode: string; readonly empreinte: string | null }
+export interface ResultatMobilite {
+  readonly motif?: string;
+  readonly valeur?: number | null;
+  readonly unite?: "m" | "s";
+  readonly offre?: { readonly nom: string; readonly categorie: string; readonly portee: string; readonly horaires: string | null; readonly accessibilite: string | null };
+  readonly sources?: readonly Source[];
+}
+type Methode = "directe" | "distance-reseau" | "temps-reseau";
+type Lecture = { etat: "chargement" } | { etat: "erreur" } | { etat: "revision" } | { etat: "prete"; valeur: SiteOuvert };
+
+const PAGES_MAX = 20;
+const CHAMPS_EQUIPEMENT = ["categorie", "portee_service"];
+const CHAMPS_RESEAU = ["noeud_depart", "noeud_arrivee", "mode"];
+
+/** Couche employable : qualifiée, datée, non synthétique, du bon type, avec les propriétés publiées requises. */
+export function coucheEmployable(c: CoucheCatalogue, type: "point" | "ligne", champs: readonly string[]): boolean {
+  return c.typeGeometrie === type && c.version.qualification.etat === "qualifiee" && !c.version.synthetique &&
+    !!c.version.periode?.trim() && champs.every(k => c.proprietesExposees?.includes(k));
+}
+
+const nombre = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+/** Valeur rendue par la route : mètres, ou secondes écrites en minutes et secondes. */
+export function texteValeur(valeur: number, unite: "m" | "s"): string {
+  if (unite === "m") return `${nombre.format(valeur)} m`;
+  const total = Math.round(valeur);
+  const minutes = Math.floor(total / 60);
+  return minutes ? `${minutes} min ${String(total % 60).padStart(2, "0")} s` : `${total} s`;
+}
+
+function motifErreur(e: unknown): string {
+  if (e instanceof ApiError) {
+    const corps = e.body as { motif?: unknown } | null | undefined;
+    if (corps && typeof corps.motif === "string") return corps.motif;
+    if (e.status === 404) return "introuvable";
+  }
+  return "indisponible";
+}
+
+/** Familles 07 (trajet vers un équipement) et 08 (offre de services) : lectures GeoData par le client API partagé. */
+export function MobiliteServices({ selectionContexte, offreSeule }: { selectionContexte: SelectionContexteStudio05 | null; offreSeule: boolean }) {
+  const [catalogue, definirCatalogue] = useState<readonly CoucheCatalogue[] | null>(null);
+  const [erreur, definirErreur] = useState(false);
+  const [methode, definirMethode] = useState<Methode>("directe");
+  const [resultat, definirResultat] = useState<ResultatMobilite | null>(null);
+  const [attente, definirAttente] = useState(false);
+  const active = useRef<AbortController | undefined>(undefined);
+  const site = selectionContexte?.site ?? null;
+  const [lecture, definirLecture] = useState<Lecture>({ etat: "chargement" });
+
+  useEffect(() => {
+    const controleur = new AbortController();
+    void (async () => {
+      const couches: CoucheCatalogue[] = [];
+      let debut: number | null = 0;
+      for (let page = 0; debut !== null && page < PAGES_MAX; page++) {
+        const lue: PageCatalogue = await apiRequest<PageCatalogue>(`/geodata/api/catalogue?debut=${debut}`, { signal: controleur.signal, cache: "no-store" });
+        couches.push(...lue.couches);
+        debut = lue.suivant;
+      }
+      if (!controleur.signal.aborted) definirCatalogue(couches);
+    })().catch(() => { if (!controleur.signal.aborted) definirErreur(true); });
+    return () => { controleur.abort(); active.current?.abort(); };
+  }, []);
+
+  useEffect(() => {
+    if (!site || offreSeule) return;
+    let courant = true;
+    definirLecture({ etat: "chargement" });
+    void lireSite(site.id).then(valeur => { if (courant) definirLecture(lectureSite(site, valeur)); })
+      .catch(() => { if (courant) definirLecture({ etat: "erreur" }); });
+    return () => { courant = false; };
+  }, [site?.id, site?.revision, offreSeule]);
+
+  const equipements = catalogue?.filter(c => coucheEmployable(c, "point", CHAMPS_EQUIPEMENT)) ?? [];
+  const reseaux = catalogue?.filter(c => coucheEmployable(c, "ligne", methode === "temps-reseau" ? [...CHAMPS_RESEAU, "duree_s"] : CHAMPS_RESEAU)) ?? [];
+  const reseau = !offreSeule && methode !== "directe";
+  const positionSite = site && lecture.etat === "prete" ? lecture.valeur.position : null;
+  const departSiteIndisponible = !offreSeule && !reseau && !!site && !positionSite;
+
+  function effacer() { active.current?.abort(); definirAttente(false); definirResultat(null); }
+
+  async function envoyer(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    effacer();
+    const f = new FormData(e.currentTarget);
+    const texte = (k: string) => String(f.get(k) ?? "").trim();
+    const commun = { equipements: texte("equipements"), code: texte("code") };
+    const corps = offreSeule ? { ...commun, methode: "offre" }
+      : reseau ? { ...commun, methode, reseau: texte("reseau"), depart: texte("depart"), mode: texte("mode") }
+      : { ...commun, methode, lon: positionSite ? positionSite.longitude : Number(f.get("lon")), lat: positionSite ? positionSite.latitude : Number(f.get("lat")) };
+    const requete = new AbortController();
+    active.current = requete;
+    definirAttente(true);
+    try {
+      const r = await apiRequest<ResultatMobilite>(ROUTE_MOBILITE, { method: "POST", body: JSON.stringify(corps), signal: requete.signal });
+      if (!requete.signal.aborted) definirResultat(r);
+    } catch (err) {
+      if (!requete.signal.aborted) definirResultat({ motif: motifErreur(err) });
+    } finally {
+      if (!requete.signal.aborted) definirAttente(false);
+    }
+  }
+
+  const titre = offreSeule ? M.offre : M.trajet;
+  return (
+    <article className="as-mobilite" aria-label={titre}>
+      <h3>{titre}</h3>
+      {erreur && <p role="alert">{M.sourcesIndisponibles}</p>}
+      {!erreur && !catalogue && <p role="status">{M.chargement}</p>}
+      {catalogue && !equipements.length && <p role="status">{M.aucunEquipement}</p>}
+      {catalogue && equipements.length > 0 && (
+        <form onSubmit={envoyer} onChange={effacer}>
+          <fieldset className="as-mobilite-saisie" disabled={attente}>
+            <label>{M.coucheEquipements}
+              <select required name="equipements">{equipements.map(c => (
+                <option key={c.id} value={c.id} translate="no">{c.titre} · {c.version.periode}</option>
+              ))}</select>
+            </label>
+            <label>{M.code}<input required name="code" maxLength={200} translate="no" /></label>
+            {!offreSeule && (
+              <label>{M.methode}
+                <select value={methode} onChange={e => definirMethode(e.target.value as Methode)}>
+                  <option value="directe">{M.distanceDirecte}</option>
+                  <option value="distance-reseau">{M.distanceReseau}</option>
+                  <option value="temps-reseau">{M.tempsReseau}</option>
+                </select>
+              </label>
+            )}
+            {reseau && (
+              <>
+                <label>{M.reseau}
+                  <select required name="reseau" defaultValue="">
+                    <option value="">{M.choisirReseau}</option>
+                    {reseaux.map(c => <option key={c.id} value={c.id} translate="no">{c.titre} · {c.version.periode}</option>)}
+                  </select>
+                </label>
+                <label>{M.depart}<input required name="depart" maxLength={200} translate="no" /></label>
+                <label>{M.mode}
+                  <select name="mode">
+                    <option value="marche">{M.modeMarche}</option>
+                    <option value="pmr">{M.modePmr}</option>
+                    <option value="velo">{M.modeVelo}</option>
+                    <option value="voiture">{M.modeVoiture}</option>
+                  </select>
+                </label>
+              </>
+            )}
+          </fieldset>
+          {reseau && !reseaux.length && <p role="status">{M.aucunReseau}</p>}
+          {!offreSeule && !reseau && site && lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
+          {!offreSeule && !reseau && site && lecture.etat === "revision" && <p role="alert">{M.revisionModifiee}</p>}
+          {!offreSeule && !reseau && site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
+          {!offreSeule && !reseau && site && lecture.etat === "prete" && !positionSite && <p role="status">{M.positionNonEvaluee}</p>}
+          {!offreSeule && !reseau && positionSite && site && (
+            <p>
+              <strong>{M.departSite}</strong>{" "}
+              <code translate="no">{site.id} / {site.revision}</code>{" "}·{" "}
+              <span translate="no">{positionSite.latitude}, {positionSite.longitude}</span>{" "}·{" "}
+              <span translate="no">{positionSite.source}</span>
+              {positionSite.hypothese && <> · {M.hypothese}</>}
+            </p>
+          )}
+          {!offreSeule && !reseau && !site && (
+            <fieldset className="as-mobilite-saisie">
+              <legend>{M.pointAcces}</legend>
+              <label>{M.longitude}<input name="lon" required type="number" min="-180" max="180" step="any" /></label>
+              <label>{M.latitude}<input name="lat" required type="number" min="-90" max="90" step="any" /></label>
+            </fieldset>
+          )}
+          <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible}>{offreSeule ? M.consulter : M.calculer}</button>
+        </form>
+      )}
+      <div aria-live="polite">
+        {resultat && (
+          <section aria-label={M.resultat}>
+            <dl className="as-mobilite-resultat">
+              {!offreSeule && (
+                <div><dt>{M.resultat}</dt><dd>{resultat.motif
+                  ? <>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></>
+                  : typeof resultat.valeur === "number" && resultat.unite
+                    ? <output translate="no">{texteValeur(resultat.valeur, resultat.unite)}</output>
+                    : M.nonEvalue}</dd></div>
+              )}
+              {offreSeule && resultat.motif && <div><dt>{M.offre}</dt><dd>{M.nonEvalue} : <span>{MOTIFS_MOBILITE[resultat.motif] ?? MOTIFS_MOBILITE["indisponible"]}</span></dd></div>}
+              {resultat.offre && ([[M.equipement, resultat.offre.nom], [M.categorie, resultat.offre.categorie], [M.portee, resultat.offre.portee],
+                [M.horaires, resultat.offre.horaires], [M.accessibilite, resultat.offre.accessibilite]] as const).map(([k, v]) => (
+                <div key={k}><dt>{k}</dt><dd>{v === null ? M.nonDocumente : <span translate="no">{v}</span>}</dd></div>
+              ))}
+              {resultat.offre && <div><dt>{M.capacite}</dt><dd>{M.capaciteNonEvaluee}</dd></div>}
+            </dl>
+            {!!resultat.sources?.length && (
+              <>
+                <h4>{M.sources}</h4>
+                <ul>{resultat.sources.map(s => (
+                  <li key={s.version} translate="no">{s.source} · {s.producteur ?? M.nonDocumente} · {s.periode} · {s.version}{s.empreinte ? <> · <code>{s.empreinte}</code></> : null}</li>
+                ))}</ul>
+              </>
+            )}
+          </section>
+        )}
+      </div>
+      {!offreSeule && <dl className="as-mobilite-resultat"><div><dt>{M.isochrones}</dt><dd>{M.isochronesNonEvaluees}</dd></div></dl>}
+    </article>
+  );
+}
