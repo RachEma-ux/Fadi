@@ -80,9 +80,9 @@ describe("Carte des morceaux et contrôle du découpage (B.3-06)", () => {
     expect(v).toMatch(/rendu-3d : .*« manifold »/);
   });
 
-  it("modèle de l'Atelier ou de la Planche dans l'entrée du site : violation nommée (première ouverture au téléphone)", () => {
+  it("modèle de l'Atelier ou de la Planche, ou zod, dans l'entrée du site : violation nommée (première ouverture au téléphone)", () => {
     const P = "/w/packages";
-    for (const [module, famille] of [[`${P}/atelier-model/src/index.ts`, "modele-atelier"], [`${P}/planche-model/src/import-planche.ts`, "modele-planche"]] as const) {
+    for (const [module, famille] of [[`${P}/atelier-model/src/index.ts`, "modele-atelier"], [`${P}/planche-model/src/import-planche.ts`, "modele-planche"], ["/w/node_modules/zod/v4/classic/schemas.js", "zod"]] as const) {
       const s = sortiesConformes().map((o) => (o.fileName === "assets/index-a.js" ? { ...o, moduleIds: [...(o.moduleIds ?? []), module] } : o));
       expect(construireCarte(s, "b1").verification.violations.join("\n")).toMatch(new RegExp(`initial : /assets/index-a\\.js contient « ${famille} »`));
     }
@@ -92,7 +92,7 @@ describe("Carte des morceaux et contrôle du découpage (B.3-06)", () => {
   });
 
   it("bundle initial au-delà du plafond : violation chiffrée ; au plafond : conforme", () => {
-    expect(PLAFOND_INITIAL_OCTETS).toBe(1_150_000);
+    expect(PLAFOND_INITIAL_OCTETS).toBe(1_000_000);
     const avec = (taille: number) => sortiesConformes().map((o) => (o.fileName === "assets/index-a.js" ? { ...o, taille } : o));
     expect(construireCarte(avec(PLAFOND_INITIAL_OCTETS - 10), "b1").verification.ok).toBe(true);
     const v = construireCarte(avec(PLAFOND_INITIAL_OCTETS), "b1").verification.violations;

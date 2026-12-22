@@ -23,7 +23,7 @@
  */
 import { MOTEURS, type IdMoteur } from "./moteurs";
 
-export type Famille = "three" | "occt" | "manifold" | "atelier" | "studio-planche" | "studio-3d" | "maplibre" | "modele-atelier" | "modele-planche";
+export type Famille = "three" | "occt" | "manifold" | "atelier" | "studio-planche" | "studio-3d" | "maplibre" | "modele-atelier" | "modele-planche" | "zod";
 
 /**
  * Modules de `planche2d/` partagés avec la coquille de Studio (B.3-02) : le catalogue léger des outils et le profil du
@@ -50,6 +50,9 @@ export const MOTIFS_FAMILLES: Readonly<Record<Famille, RegExp>> = Object.freeze(
   // venaient par le bandeau des conflits. Ils se chargent avec l'écran qui s'en sert.
   "modele-atelier": /\/packages\/atelier-model\/src\//,
   "modele-planche": /\/packages\/planche-model\/src\//,
+  // Validation de schémas (22.12) : seuls l'API et les écrans Studio 05 / 06, chargés à la demande, s'en servent.
+  // domain-model et geodata-model sont déclarés sans effet de bord pour que leurs index ne l'entraînent pas.
+  zod: /\/node_modules\/zod\//,
 });
 
 /** Morceau de sortie tel que Rollup le décrit (sous-ensemble utile de `OutputChunk` / `OutputAsset`). */
@@ -231,7 +234,7 @@ function fichierDuMoteur(sorties: readonly SortieBuild[], source: string, nature
 
 /** Règles du découpage : familles interdites dans la fermeture statique de chaque point de chargement. */
 export const REGLES_DECOUPAGE: readonly { readonly cible: "initial" | IdMoteur; readonly interdites: readonly Famille[]; readonly motif: string }[] = Object.freeze([
-  { cible: "initial", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre", "modele-atelier", "modele-planche"], motif: "démarrage léger (EX-038) : aucun moteur lourd, ni la planche, ni les modèles de l'Atelier et de la Planche dans le bundle initial" },
+  { cible: "initial", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre", "modele-atelier", "modele-planche", "zod"], motif: "démarrage léger (EX-038) : aucun moteur lourd, ni la planche, ni les modèles de l'Atelier et de la Planche, ni zod dans le bundle initial" },
   { cible: "coquille-studio", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre"], motif: "la coquille de Studio charge le catalogue et le profil, pas la planche ni la 3D (B.3-02)" },
   { cible: "planche-2d", interdites: ["three", "occt", "manifold", "studio-3d", "atelier"], motif: "ouvrir une planche 2D ne force ni three.js ni un noyau exact (EX-039)" },
   { cible: "rendu-3d", interdites: ["occt", "manifold", "atelier"], motif: "la vue 3D de Studio n'embarque aucun noyau exact (EX-040, D.3-04)" },
@@ -241,10 +244,11 @@ export const REGLES_DECOUPAGE: readonly { readonly cible: "initial" | IdMoteur; 
 
 /**
  * Plafond du bundle initial (entrée du site et ses styles, octets non compressés). Mesure du 22.12 après retrait des
- * modèles de l'Atelier et de la Planche : 1 011 563 octets (avant : ≈ 2,4 Mo). Le plafond laisse ≈ 14 % de marge ;
- * le dépasser demande de charger à la demande ce qui vient d'être ajouté, pas de relever le plafond.
+ * modèles de l'Atelier et de la Planche : 1 011 563 octets (avant : ≈ 2,4 Mo) ; après retrait de zod : 871 419. Le
+ * plafond laisse ≈ 15 % de marge ; le dépasser demande de charger à la demande ce qui vient d'être ajouté, pas de
+ * relever le plafond.
  */
-export const PLAFOND_INITIAL_OCTETS = 1_150_000;
+export const PLAFOND_INITIAL_OCTETS = 1_000_000;
 
 /** Contrôle du découpage d'une carte ; la liste vide signifie conforme. */
 export function verifierDecoupage(carte: Pick<CarteChargement, "initial" | "moteurs" | "morceaux">, plafondInitial = PLAFOND_INITIAL_OCTETS): string[] {
