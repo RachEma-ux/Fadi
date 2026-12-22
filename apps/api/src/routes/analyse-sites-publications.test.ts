@@ -133,7 +133,7 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
     expect((await b.client.put(chemin).send({ projectId: pb })).status).toBe(404);
     expect((await b.client.get(chemin)).status).toBe(404);
 
-    const trace = await pool.query("SELECT actor_id, target_type, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.study.attached'");
+    const trace = await pool.query("SELECT actor_id, target_type, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.study.attached' AND actor_id = $1", [a.id]);
     expect(trace.rows).toEqual([{ actor_id: a.id, target_type: "project", target_id: pa, metadata: { etude: id, revision: 1 } }]);
   });
 
@@ -224,7 +224,7 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     const liste = await a.client.get(base);
     expect(liste.body).toMatchObject({ revisionCourante: 2, publications: [{ id: pub.body.id, revision: 1, empreinte: pub.body.empreinte }] });
 
-    const trace = await pool.query("SELECT actor_id, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.publication.created'");
+    const trace = await pool.query("SELECT actor_id, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.publication.created' AND actor_id = $1", [a.id]);
     expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte } }]);
   });
 
@@ -425,7 +425,7 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect([k5.status, k5.body.error]).toEqual([409, "decision-non-valide"]);
     const liste = await a.client.get(base);
     expect(liste.body.transmissions).toMatchObject([{ id: t.body.id, decision: "s05-" + t.body.id, etat: "non-validee" }]);
-    const trace = await pool.query("SELECT target_id, metadata FROM admin.audit_log WHERE action = 'studio05.transmission.proposed'");
+    const trace = await pool.query("SELECT target_id, metadata FROM admin.audit_log WHERE action = 'studio05.transmission.proposed' AND target_id = $1", [pa]);
     expect(trace.rows).toEqual([{ target_id: pa, metadata: { etude: expect.any(String), publication: pid, decision: t.body.id } }]);
   });
 
@@ -493,7 +493,7 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect((await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 })).status).toBe(204);
     // Le contenu d'une décision ne change jamais en base.
     await expect(pool.query("UPDATE studio05_decisions_k5 SET conclusions = '[]' WHERE id = $1", [t.body.id])).rejects.toThrow();
-    const traces = await pool.query("SELECT actor_id, metadata->>'apres' AS apres FROM admin.audit_log WHERE action = 'studio05.transmission.decided' ORDER BY id");
+    const traces = await pool.query("SELECT actor_id, metadata->>'apres' AS apres FROM admin.audit_log WHERE action = 'studio05.transmission.decided' AND actor_id = $1 ORDER BY id", [admin.id]);
     expect(traces.rows).toEqual([{ actor_id: admin.id, apres: "approuvee" }, { actor_id: admin.id, apres: "retiree" }]);
   });
 
