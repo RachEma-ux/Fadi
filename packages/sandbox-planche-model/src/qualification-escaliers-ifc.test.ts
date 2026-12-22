@@ -93,8 +93,8 @@ describe("LOD-P9 · qualifierEscaliersIfc", () => {
 
   it("une altitude d'étage, une unité ou un schéma divergents sont relevés", () => {
     expect(qualifierEscaliersIfc(demande(step({ elevation: 3 }))).lignes[0]!.motifs).toContain("altitude-etage-divergente");
-    const mm = qualifierEscaliersIfc(demande(step({ unite: ".FOOT." })));
-    expect([mm.unite, mm.lignes[0]!.statut, mm.lignes[0]!.motifs.includes("unite-ifc-non-concordante")]).toEqual([false, "non évaluée", true]);
+    const pieds = qualifierEscaliersIfc(demande(step({ unite: ".FOOT." })));
+    expect([pieds.unite, pieds.lignes[0]!.statut, pieds.lignes[0]!.motifs.includes("unite-ifc-non-concordante")]).toEqual([false, "non évaluée", true]);
     expect(qualifierEscaliersIfc(demande(step(), { schema: "IFC2X3" })).motifs).toContain("export illisible ou d'un autre schéma");
     expect(qualifierEscaliersIfc(demande("pas un fichier")).lignes[0]!.motifs).toContain("export-illisible");
   });
@@ -112,6 +112,63 @@ describe("LOD-P9 · qualifierEscaliersIfc", () => {
     expect(sans.lignes[0]!.motifs).toContain("globalid-absent");
     const double = step().replace("#21=IFCSTAIRFLIGHT", `#99=IFCSTAIR('${G.esc}',$,'A',$,$,$,#12,$,.NOTDEFINED.);\n#21=IFCSTAIRFLIGHT`);
     expect(qualifierEscaliersIfc(demande(double)).lignes[0]).toMatchObject({ statut: "non évaluée", motifs: expect.arrayContaining(["globalid-ambigu"]) });
+  });
+});
+
+describe("LOD-P9 · acceptation et pièces agrégées", () => {
+  const sansPalier: Partial<DemandeEscaliersIfc> = { paliers: [],
+    releve: { ...releve, liaisons: releve.liaisons.map((l) => ({ ...l, paliers: [] })) } };
+  const accepter = (contenu: string, plus: Partial<DemandeEscaliersIfc> = {}) =>
+    qualifierEscaliersIfc(demande(contenu, { ...sansPalier, reexport: { contenu }, ...plus }));
+
+  it("OK seulement si tout est relu, décomposé et conservé", () => {
+    expect(accepter(step()).acceptationP118).toBe("OK");
+    expect(qualifierEscaliersIfc(demande(step(), sansPalier)).acceptationP118).toBe("NE");
+  });
+
+  it("une entrée ou un tracé sans identifiant a sa ligne, non évaluée, et empêche l'acceptation", () => {
+    const anonyme = { id: "", niveau: "rdc", statut: "non évaluée", motifs: ["id absent"] } as unknown as ReleveEscaliersP118["entrees"][number];
+    const r = accepter(step(), { releve: { ...sansPalier.releve!, entrees: [...releve.entrees, anonyme] } });
+    expect(r.lignes).toHaveLength(3);
+    expect(r.lignes[2]).toMatchObject({ sourceId: null, globalId: null, statut: "non évaluée", motifs: ["releve-non-documente", "identifiant-absent"] });
+    expect(r.acceptationP118).toBe("NE");
+    const p = accepter(step(), { paliers: [{ ...paliers[0]!, id: null }] });
+    expect(p.lignes.at(-1)).toMatchObject({ genre: "palier", sourceId: null, statut: "non évaluée", motifs: ["identifiant-absent"] });
+    expect(p.acceptationP118).toBe("NE");
+  });
+
+  it("une seule volée décomposée ne vaut pas pour les autres, et un palier déclaré sans tracé empêche l'acceptation", () => {
+    const autre = "0kkkkkkkkkkkkkkkkkkkkk";
+    const deux = step().replace("#21=IFC", `#25=IFCSTAIR('${autre}',$,'B',$,$,$,#12,$,.NOTDEFINED.);\n#21=IFC`).replace("(#20,#22),#4", "(#20,#25,#22),#4");
+    const r = accepter(deux, { attendus: [{ sourceId: "V1", globalId: G.esc }, { sourceId: "V2", globalId: autre }],
+      releve: { ...sansPalier.releve!, entrees: [releve.entrees[0]!, { ...releve.entrees[0]!, id: "V2" }] } });
+    expect(r.bilan.voleesQualifiees).toBe(2);
+    expect(r.motifs).toEqual(["décomposition volée / palier non prouvée pour 1 volée(s) qualifiée(s)"]);
+    expect(r.acceptationP118).toBe("NE");
+    expect(accepter(step(), { releve }).acceptationP118).toBe("NE");
+  });
+
+  const sansCorpsPropre = (s: string) => s.replace("'A',$,$,$,#12", "'A',$,$,$,$");
+  const membre = (corps: string) => sansCorpsPropre(step()).replace("#30=", `#23=IFCMEMBER('0mmmmmmmmmmmmmmmmmmmmm',$,'S',$,$,$,${corps},$,.NOTDEFINED.);\n#30=`).replace("(#21,#22)", "(#21,#22,#23)");
+  it.each([
+    ["volée sans corps", sansCorpsPropre(step()).replace("'V',$,$,$,#12", "'V',$,$,$,$"), "corps-absent"],
+    ["support sans corps", membre("$"), "corps-absent"],
+    ["enfant absent du fichier", sansCorpsPropre(step()).replace("(#21,#22)", "(#21,#22,#99)"), "decomposition-ambigue"],
+    ["enfant cité deux fois", step().replace("(#21,#22)", "(#21,#22,#21)"), "decomposition-ambigue"],
+    ["dalle qui n'est pas un palier", step({ landing: false }), "partie-non-reconnue"],
+  ])("%s : relevé avec son motif", (_nom, contenu, motif) => {
+    const r = accepter(contenu);
+    expect(r.lignes[0]!.motifs).toContain(motif);
+    expect(r.acceptationP118).toBe("NE");
+  });
+
+  it("un support avec corps est une pièce reconnue", () => {
+    expect(accepter(membre("#12")).acceptationP118).toBe("OK");
+  });
+
+  it("une décomposition changée au réexport n'est pas conservée", () => {
+    const r = accepter(step(), { reexport: { contenu: step({ decompose: false }) } });
+    expect(r.lignes[0]).toMatchObject({ conserve: false, statut: "non évaluée" });
   });
 });
 

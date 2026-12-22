@@ -91,25 +91,27 @@ export interface DemandeEscaliersIfc {
 export type MotifEscalierIfc =
   | "releve-non-documente" | "reference-de-plan" | "globalid-absent" | "globalid-ambigu" | "export-illisible" | "unite-ifc-non-concordante"
   | "objet-absent-de-l-export" | "classe-inattendue" | "corps-absent" | "contenance-non-unique" | "altitude-etage-divergente"
-  | "decomposition-absente" | "palier-sans-classe-landing" | "parente-palier-non-declaree" | "identite-non-conservee";
+  | "decomposition-absente" | "decomposition-ambigue" | "partie-non-reconnue" | "identifiant-absent" | "palier-sans-classe-landing" | "parente-palier-non-declaree" | "identite-non-conservee";
 
 export interface LigneEscalierIfc {
   readonly genre: "volee" | "palier";
-  readonly sourceId: string;
+  /** Identifiant source ; `null` = absent du relevé, la ligne reste non évaluée et n'est rattachée à aucun objet. */
+  readonly sourceId: string | null;
   readonly niveau: string;
   readonly statutReleve: string;
   readonly globalId: string | null;
   /** Classe IFC relue dans l'export, sinon `null`. */
   readonly classe: string | null;
-  /** Corps `Body` porté par l'objet, ou par toutes les volées et tous les paliers qu'il agrège. */
+  /** Corps `Body` porté par l'objet, ou par toutes les pièces qu'il agrège, dont au moins une volée. */
   readonly corps: boolean;
   /** GlobalId de l'étage de contenance unique, sinon `null`. */
   readonly etage: string | null;
   readonly altitudeEtage: number | null;
+  /** Altitude de l'étage de contenance égale à celle du niveau source ; la cote de l'objet lui-même n'est pas contrôlée. */
   readonly zLocal: boolean;
-  /** Agrégation relue sous l'objet : volées et paliers ; `null` = non évaluée (aucune décomposition écrite). */
+  /** Agrégation relue sous l'objet : volées et paliers ; `null` = non évaluée (aucune décomposition écrite, ou ambiguë). */
   readonly decomposition: { readonly volees: number; readonly paliers: number } | null;
-  /** GlobalId, classe, corps et contenance retrouvés au réexport ; `null` sans réexport. */
+  /** GlobalId, classe, corps, contenance et décomposition retrouvés au réexport ; `null` sans réexport. */
   readonly conserve: boolean | null;
   readonly statut: "qualifiée" | "non évaluée" | "hors décompte physique";
   readonly motifs: readonly MotifEscalierIfc[];
@@ -140,6 +142,8 @@ function lireExport(contenu: string, schema: SchemaIfc) {
   const parGuid = new Map<string, EntiteIfcStep | null>();
   const contenus = new Map<number, number[]>();
   const agregats = new Map<number, number[]>();
+  /** Nombre de fois où un objet est cité comme membre d'une agrégation : au-delà d'une, sa parenté est ambiguë. */
+  const citations = new Map<number, number>();
   for (const e of entites.values()) {
     const g = candidatGlobalIdStep(e);
     if (g !== null) parGuid.set(g, parGuid.has(g) ? null : e);
@@ -150,6 +154,7 @@ function lireExport(contenu: string, schema: SchemaIfc) {
     if (e.type === "IFCRELAGGREGATES") {
       const parent = refDe(e.args[4]);
       if (parent !== null) agregats.set(parent, [...(agregats.get(parent) ?? []), ...refsDe(e.args[5])]);
+      for (const id of refsDe(e.args[5])) citations.set(id, (citations.get(id) ?? 0) + 1);
     }
   }
   const suivre = (a: ArgStep | undefined, type: string) => {
@@ -170,22 +175,29 @@ function lireExport(contenu: string, schema: SchemaIfc) {
   }
   function produit(guid: string) {
     const e = parGuid.get(guid);
-    // Un GlobalId répété est retiré de la carte par lireStep : il reste connu par ses ambiguïtés.
+    // Un GlobalId répété est noté dans les ambiguïtés du fichier : il n'identifie plus rien.
     if (e === null || fichier.ambiguites?.globalIds.has(guid)) return { etat: "ambigu" as const };
     if (e === undefined) return { etat: "absent" as const };
     const etages = contenus.get(e.id) ?? [];
     const etage = etages.length === 1 ? entites.get(etages[0]!) : undefined;
-    const enfants = (agregats.get(e.id) ?? []).map((id) => entites.get(id));
-    const parties = enfants.filter((x) => x?.type === "IFCSTAIRFLIGHT" || (x?.type === "IFCSLAB" && enumDe(x.args[8]) === "LANDING"));
-    const volees = parties.filter((x) => x?.type === "IFCSTAIRFLIGHT").length;
-    const paliers = parties.length - volees;
-    // Un IfcStair décomposé par la Planche ne porte pas de corps : ses volées et ses paliers le portent, tous.
-    const corpsDesParties = volees > 0 && !enfants.includes(undefined) && parties.every((x) => !!x && corps(x));
+    const ids = agregats.get(e.id) ?? [];
+    const enfants = ids.map((id) => entites.get(id));
+    const genre = (x: EntiteIfcStep | undefined) => (x?.type === "IFCSTAIRFLIGHT" ? "volee"
+      : x?.type === "IFCSLAB" && enumDe(x.args[8]) === "LANDING" ? "palier" : x?.type === "IFCMEMBER" || x?.type === "IFCRAILING" ? "accessoire" : null);
+    const volees = enfants.filter((x) => genre(x) === "volee").length;
+    const paliers = enfants.filter((x) => genre(x) === "palier").length;
+    const ambigue = fichier.ambiguites?.parentsAgregations.has(e.id) === true || enfants.some((x, i) => {
+      const g = x && candidatGlobalIdStep(x);
+      return !x || !g || parGuid.get(g) !== x || fichier.ambiguites?.globalIds.has(g) === true || citations.get(ids[i]!) !== 1;
+    });
+    // Un IfcStair décomposé par la Planche ne porte pas de corps : ses pièces le portent, toutes.
+    const corpsDesParties = volees > 0 && !ambigue && enfants.every((x) => !!x && corps(x));
     return {
       etat: "present" as const, classe: e.type, corps: corps(e) || corpsDesParties, landing: e.type === "IFCSLAB" && enumDe(e.args[8]) === "LANDING",
       etage: etage?.type === "IFCBUILDINGSTOREY" ? texteDe(etage.args[0]) : null,
       altitude: etage?.type === "IFCBUILDINGSTOREY" ? nombreDe(etage.args[9]) : null,
-      decomposition: volees + paliers > 0 ? { volees, paliers } : null,
+      decomposition: volees + paliers > 0 && !ambigue ? { volees, paliers } : null,
+      ambigue, nonReconnue: enfants.some((x) => genre(x) === null),
     };
   }
   return { unite, produit };
@@ -208,8 +220,12 @@ export function qualifierEscaliersIfc(d: DemandeEscaliersIfc): RapportEscaliersI
   for (const a of d.attendus) guids.set(a.sourceId, guids.has(a.sourceId) ? null : a.globalId);
   const unite = premier?.unite === true;
 
-  const relire = (genre: "volee" | "palier", sourceId: string, niveau: string, statutReleve: string, motifsReleve: MotifEscalierIfc[], horsDecompte: boolean): LigneEscalierIfc => {
+  const relire = (genre: "volee" | "palier", sourceId: string | null, niveau: string, statutReleve: string, motifsReleve: MotifEscalierIfc[], horsDecompte: boolean): LigneEscalierIfc => {
     const motifs: MotifEscalierIfc[] = [...motifsReleve];
+    if (sourceId === null) {
+      return { genre, sourceId, niveau, statutReleve, globalId: null, classe: null, corps: false, etage: null, altitudeEtage: null, zLocal: false,
+        decomposition: null, conserve: null, statut: "non évaluée", motifs: [...motifs, "identifiant-absent"] };
+    }
     const globalId = guids.get(sourceId) ?? null;
     if (!guids.has(sourceId)) motifs.push("globalid-absent");
     else if (globalId === null) motifs.push("globalid-ambigu");
@@ -227,13 +243,15 @@ export function qualifierEscaliersIfc(d: DemandeEscaliersIfc): RapportEscaliersI
     const attendue = d.altitudes[niveau];
     const zLocal = !!present && present.altitude !== null && attendue !== undefined && present.altitude === attendue;
     if (present && present.etage !== null && !zLocal) motifs.push("altitude-etage-divergente");
-    if (present && genre === "volee" && present.decomposition === null) motifs.push("decomposition-absente");
+    if (present && genre === "volee" && present.decomposition === null) motifs.push(present.ambigue ? "decomposition-ambigue" : "decomposition-absente");
+    if (present && genre === "volee" && !present.ambigue && present.nonReconnue) motifs.push("partie-non-reconnue");
     if (genre === "palier") motifs.push("parente-palier-non-declaree");
     let conserve: boolean | null = null;
     if (d.reexport) {
       const s = globalId && second ? second.produit(globalId) : null;
       conserve = !!present && s?.etat === "present" && s.classe === present.classe && s.corps === present.corps
-        && s.etage !== null && s.altitude === present.altitude;
+        && s.etage !== null && s.altitude === present.altitude
+        && s.decomposition?.volees === present.decomposition?.volees && s.decomposition?.paliers === present.decomposition?.paliers;
       if (present && !conserve) motifs.push("identite-non-conservee");
     }
     const ifcOk = !!present && unite && present.corps && present.etage !== null && zLocal && (genre !== "volee" || present.classe === "IFCSTAIR") && conserve !== false;
@@ -247,18 +265,20 @@ export function qualifierEscaliersIfc(d: DemandeEscaliersIfc): RapportEscaliersI
 
   const lignes: LigneEscalierIfc[] = [];
   for (const e of d.releve.entrees) {
-    if (!e.id) continue;
     const ref = e.statut === "référence de plan";
     const motifs: MotifEscalierIfc[] = ref ? ["reference-de-plan"] : e.statut === "documentée" ? [] : ["releve-non-documente"];
-    lignes.push(relire("volee", e.id, e.niveau, e.statut === "documentée" ? "documenté" : e.statut, motifs, ref));
+    lignes.push(relire("volee", e.id || null, e.niveau, e.statut === "documentée" ? "documenté" : e.statut, motifs, ref));
   }
   for (const p of d.paliers) {
-    if (!p.id) continue;
-    lignes.push(relire("palier", p.id, p.niveau, p.statut, p.statut === "documenté" ? [] : ["releve-non-documente"], false));
+    lignes.push(relire("palier", p.id || null, p.niveau, p.statut, p.statut === "documenté" ? [] : ["releve-non-documente"], false));
   }
   const entrees = d.releve.entrees;
   const volees = lignes.filter((l) => l.genre === "volee");
   if (volees.every((l) => l.decomposition === null)) motifsGlobaux.push("décomposition volée / palier non prouvée : aucune agrégation IfcStair → IfcStairFlight relue");
+  else {
+    const sans = volees.filter((l) => l.statut === "qualifiée" && l.decomposition === null).length;
+    if (sans) motifsGlobaux.push(`décomposition volée / palier non prouvée pour ${sans} volée(s) qualifiée(s)`);
+  }
   const bilan = {
     entrees: entrees.length,
     documentees: entrees.filter((e) => e.statut === "documentée").length,
@@ -272,6 +292,11 @@ export function qualifierEscaliersIfc(d: DemandeEscaliersIfc): RapportEscaliersI
     paliersQualifies: lignes.filter((l) => l.genre === "palier" && l.statut === "qualifiée").length,
     perdusAuReexport: lignes.filter((l) => l.classe !== null && l.conserve === false).length,
   };
-  const acceptationP118 = motifsGlobaux.length === 0 && volees.every((l) => l.statut !== "non évaluée") && bilan.paliersQualifies === bilan.tracesPaliers ? "OK" : "NE";
+  // « OK » exige que chaque entrée et chaque tracé soit relu, sans aucun motif, et que les paliers déclarés soient qualifiés.
+  const complet = lignes.length === bilan.entrees + bilan.tracesPaliers && bilan.nonEvaluees === 0
+    && bilan.voleesQualifiees === bilan.documentees && bilan.voleesQualifiees > 0
+    && bilan.paliersQualifies === bilan.tracesPaliers && bilan.paliersQualifies >= bilan.paliersDeclares;
+  const acceptationP118 = motifsGlobaux.length === 0 && complet
+    && lignes.every((l) => l.statut === "hors décompte physique" || (l.statut === "qualifiée" && l.conserve === true && l.motifs.length === 0)) ? "OK" : "NE";
   return { piece: d.piece, version: d.version, schema: d.schema, unite, lignes, bilan, acceptationP118, motifs: motifsGlobaux };
 }
