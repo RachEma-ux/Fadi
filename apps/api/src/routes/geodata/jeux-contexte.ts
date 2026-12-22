@@ -22,14 +22,14 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, centreSite, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
+  COUCHES_OSM_EMPRISE, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, centreSite, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
   resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
-  type CompteObjets, type CoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type GeometrieSite, type JeuContexte,
+  type CompteObjets, type CoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type GeometrieSite, type JeuContexte, type LectureFicheConnecteur,
 } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, introuvable, journal, requete, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
 import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
-import type { StockageOsm } from "../../lib/geodata/osm-emprise.js";
+import { ficheOsm, type StockageOsm } from "../../lib/geodata/osm-emprise.js";
 import { newUuidV7, RE_UUID } from "../../lib/ids.js";
 import { coucheLisibleEmprise, demandeEmprise, filtreExpose, lireEmprise, selectionEmprise } from "./objets-emprise.js";
 
@@ -48,15 +48,20 @@ type Filtre = FiltreClasse | null;
  * Compte des objets d'une couche lisible dans l'emprise, arrêté à la limite plus un, par la même sélection que la
  * lecture des objets (`selectionEmprise`, `selectionObjetsOsm`) : même filtre, même limite. `null` = couche non lisible
  * (404). Une propriété de filtre que la couche n'expose pas est refusée (`"filtre-refuse"`). Une couche OpenStreetMap est
- * comptée dans le cache, sans appel au fournisseur : une maille non lue ou non évaluée donne « non évalué ».
+ * comptée dans le cache, sans appel au fournisseur : une maille non lue ou non évaluée donne « non évalué ». Le cache lu
+ * est celui de l'espace du compte (GEO-OSM, cache par espace) : une maille lue par un autre espace est ici « non lue »,
+ * exactement comme une maille jamais lue. Fiche de source non valide : couche non lisible (`null`).
  */
 export async function compterObjets(userId: string, coucheId: string, version: string, emprise: EmpriseContexte, filtre: Filtre,
-  stockage: StockageOsm = stockagePg, maintenant = new Date()): Promise<CompteObjets | null | "filtre-refuse"> {
+  stockage?: StockageOsm, maintenant = new Date(), fiche: LectureFicheConnecteur = ficheOsm()): Promise<CompteObjets | null | "filtre-refuse"> {
   const max = LIMITES_LECTURE_EMPRISE.objetsMax;
   const osm = coucheOsmDeId(coucheId);
   if (osm) {
     const mailles = maillesDeEmprise(emprise, MAILLES_MAX_EMPRISE_OSM) ?? [];
-    const r = selectionObjetsOsm(osm, version, emprise, await stockage.lire(osm, mailles), max, maintenant, filtre);
+    // Filtre sur une propriété que la couche n'expose pas : refusé avant toute lecture du cache.
+    if (!filtreExpose(filtre, COUCHES_OSM_EMPRISE[osm].proprietesExposees)) return "filtre-refuse";
+    const st = stockage ?? stockagePg((await espacePersonnel(userId)).id);
+    const r = selectionObjetsOsm(osm, version, emprise, await st.lire(osm, mailles), max, maintenant, fiche, filtre);
     if (r.statut === 404) return null;
     if (r.statut === 409) {
       // Emprises des mailles à lire (grille publique de 0,03°, dans le bornage que l'écran connaît déjà) : l'écran dit

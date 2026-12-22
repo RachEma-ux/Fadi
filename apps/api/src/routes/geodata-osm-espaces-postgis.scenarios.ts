@@ -18,6 +18,7 @@ import { ficheOsm, lireMaillesOsm, type TransportOsm } from "../lib/geodata/osm-
 import { maillesLues, stockagePg } from "../lib/geodata/osm-emprise-pg.js";
 import { entreesCatalogueOsm, osmEmpriseRouter } from "./geodata/osm-emprise.js";
 import { objetsEmpriseRouter } from "./geodata/objets-emprise.js";
+import { compterObjets } from "./geodata/jeux-contexte.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
 
@@ -75,6 +76,16 @@ async function temoin(pool: Pool) {
     assert.equal(pa.status, 409);
     assert.deepEqual(pa, pc);
     assert.equal(pb.status, 200, JSON.stringify(pb).slice(0, 400));
+
+    // T12-2, compte d'une couche pour un jeu de contexte : même règle. Pour A, les mailles lues par B sont « non lues »
+    // (non évalué, motif maille-non-lue), comme pour C ; B a son compte.
+    const v = { id: "osm-emprise-voirie", version: "osm-emprise-voirie-lecture" };
+    const emprisePlanche = [-7.319, 33.704, -7.315, 33.712] as const;
+    const [ca, cb, cc] = [await compterObjets(a, v.id, v.version, emprisePlanche, null), await compterObjets(b, v.id, v.version, emprisePlanche, null),
+      await compterObjets(c, v.id, v.version, emprisePlanche, null)];
+    assert.deepEqual([(ca as { etat: string }).etat, (ca as { motif?: string }).motif], ["non-evalue", "maille-non-lue"]);
+    assert.deepEqual(ca, cc);
+    assert.equal((cb as { etat: string }).etat, "compte", JSON.stringify(cb));
   } finally {
     serveur.close();
     // Les mailles partent avec l'espace (clé étrangère) ; le journal reste (ajout seul, 30 jours).

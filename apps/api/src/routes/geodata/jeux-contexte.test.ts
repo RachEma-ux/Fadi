@@ -8,7 +8,10 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { COUCHES_OSM_EMPRISE, empriseMaille, LIMITES_LECTURE_EMPRISE, lireFiltreClasse, maillesDeEmprise, reponseObjetsEmpriseOsm, type ObjetOsm } from "@parcours/geodata-model";
-import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.js";
+import { ficheOsm, type MailleStockee, type StockageOsm } from "../../lib/geodata/osm-emprise.js";
+
+/** Fiche de source livrée (dépôt), lue comme le serveur la lit. */
+const FICHE = ficheOsm();
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
@@ -73,7 +76,7 @@ describe("T12-2 · compte d'une couche OpenStreetMap depuis le cache", () => {
       async lire(_c: unknown, mailles: readonly string[]): Promise<MailleStockee[]> {
         s.appels += 1;
         return lues ? mailles.map((m, i) => ({ maille: m, etat: "lue" as const, motif: null, baseOsm: "2026-12-20", lueLe: T.toISOString(),
-          tenteeLe: T.toISOString(), nbObjets: i === 0 ? objets.length : 0, ecartes: 0, objets: i === 0 ? objets : [] })) : [];
+          tenteeLe: T.toISOString(), ficheEmpreinte: "a".repeat(64), nbObjets: i === 0 ? objets.length : 0, ecartes: 0, objets: i === 0 ? objets : [] })) : [];
       },
       ecrireLue: vi.fn(), ecrireNonEvaluee: vi.fn(), requetesDepuis: vi.fn(), noterRequete: vi.fn(),
     };
@@ -105,8 +108,8 @@ describe("T12-2 · compte d'une couche OpenStreetMap depuis le cache", () => {
     expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, null, s, T)).toEqual({ etat: "compte", nombre: max, auDela: true });
     expect(await compterObjets("a", voirie.id, voirie.versionId, emprise, filtre, s, T)).toEqual({ etat: "compte", nombre: 3, auDela: false });
     const stockLu = await s.lire("voirie", maillesDeEmprise(emprise, 16) ?? []);
-    expect(reponseObjetsEmpriseOsm("voirie", voirie.versionId, emprise, stockLu, max, T).statut).toBe(413);
-    const lu = reponseObjetsEmpriseOsm("voirie", voirie.versionId, emprise, stockLu, max, T, filtre);
+    expect(reponseObjetsEmpriseOsm("voirie", voirie.versionId, emprise, stockLu, max, T, FICHE).statut).toBe(413);
+    const lu = reponseObjetsEmpriseOsm("voirie", voirie.versionId, emprise, stockLu, max, T, FICHE, filtre);
     expect(lu.statut).toBe(200);
     expect(lu.statut === 200 && (lu.corps["objets"] as unknown[]).length).toBe(3);
   });
