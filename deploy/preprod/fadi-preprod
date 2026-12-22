@@ -47,13 +47,21 @@ if [ "$(id -u)" -eq 0 ]; then
   BASE=/opt/fadi-preprod
   UNITES=/etc/systemd/system
   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  PLACE_MIN_MO=2048
+  RACINE_DOCKER=/var/lib/docker
 else
   BASE=${FADI_PREPROD_BASE:-/opt/fadi-preprod}
   UNITES=${FADI_PREPROD_UNITES:-$BASE/systemd}   # tests : jamais les unités de l'hôte
   REPO_URL=${FADI_PREPROD_REPO:-$REPO_URL}
   PATH=${FADI_PREPROD_TEST_BIN:+$FADI_PREPROD_TEST_BIN:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  PLACE_MIN_MO=${FADI_PREPROD_PLACE_MIN_MO:-2048}
+  RACINE_DOCKER=${FADI_PREPROD_RACINE_DOCKER:-/var/lib/docker}
 fi
 export PATH
+# Place disque (22.12.2026 : disque de la préproduction à 84 %, 3,0 Go libres sur 19). Une construction ne démarre pas
+# sous PLACE_MIN_MO Mo libres dans le répertoire de Docker : refus motivé, la version en ligne reste intacte (un build
+# raté ne remplace rien). Après un déploiement réussi, `nettoyer` borne le cache de construction à CACHE_MAX.
+CACHE_MAX=3gb
 SRC=$BASE/src
 ENVF=$BASE/env/.env.preprod
 OUTROOT=$BASE/out
@@ -120,7 +128,7 @@ Opérateur (code approuvé seulement) :
   garde               rend la configuration et vérifie l'isolation (aucune action Docker)
   build               construit les images fadi-preprod-app et fadi-preprod-recette (qui reprend les builds de app)
   nettoyer [<sha>…]   supprime les images fadi-preprod-app / fadi-preprod-recette des anciens commits ; garde le commit
-                      approuvé et les commits donnés (version de retour arrière)
+                      approuvé et les commits donnés (version de retour arrière) ; borne le cache de construction
   up-db | up          démarre la base seule | base + application (fadi_app, MIGRATE_ON_START=0, sans migration)
   migrate             service à usage unique `migrate` (D-7) : schéma et rôles sur la base de la préproduction, puis
                       démarrage de l'application en fadi_app
@@ -214,6 +222,21 @@ construire_app() {
   FADI_BUILD_COMMIT=$c FADI_BUILD_DATE=${FADI_BUILD_DATE:-inconnu} docker buildx build --load --progress plain \
     --cgroup-parent fadi-build.slice -t "fadi-preprod-app:${c:0:12}" -f "$SRC/Dockerfile" \
     --build-arg "FADI_COMMIT=$c" --build-arg "FADI_BUILD_DATE=${FADI_BUILD_DATE:-inconnu}" "$SRC"
+}
+
+# Place libre (Mo) du système de fichiers qui porte les données de Docker ; vide si illisible.
+place_libre_mo() {
+  local racine
+  racine=$(docker info --format '{{.DockerRootDir}}' 2> /dev/null) || racine=""
+  [ -n "$racine" ] && [ -d "$racine" ] || racine=$RACINE_DOCKER
+  df -Pm -- "$racine" 2> /dev/null | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4 }'
+}
+controler_place() {
+  local libre
+  libre=$(place_libre_mo)
+  [ -n "$libre" ] || die "place libre illisible (docker info, df) : construction refusée, version en ligne inchangée"
+  log "place libre avant construction : $libre Mo (seuil $PLACE_MIN_MO Mo)"
+  [ "$libre" -ge "$PLACE_MIN_MO" ] || die "place disque insuffisante : $libre Mo libres, $PLACE_MIN_MO Mo exigés ; construction refusée, version en ligne inchangée (fadi-preprod nettoyer, puis place à libérer par l'administrateur)"
 }
 
 # ── exécutions et journaux ───────────────────────────────────────────────────────────────────────────────────────────
@@ -623,6 +646,7 @@ case "$cmd" in
   garde) verifier_disposition; garde ;;
   build)
     verifier_disposition; nouveau_run build; garde
+    journal build.log controler_place
     # Dans cet ordre : la recette copie les builds de l'image applicative du même commit (FROM ${APP_IMAGE}), aucun
     # second `npm run build`.
     export FADI_BUILD_DATE; FADI_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -631,7 +655,9 @@ case "$cmd" in
   nettoyer)
     # Images par commit (étiquette = 12 premiers caractères) : sans nettoyage, chaque déploiement en ajoute deux et le
     # disque du VPS se remplit. Seuls les dépôts fadi-preprod-app et fadi-preprod-recette sont touchés, jamais la
-    # production ni le cache de construction ; une image utilisée par un conteneur n'est pas supprimée (docker refuse).
+    # production ; une image utilisée par un conteneur n'est pas supprimée (docker refuse). Le cache de construction
+    # n'est pas vidé, il est BORNÉ (CACHE_MAX) : il évite de refaire npm ci et les couches inchangées à chaque commit,
+    # mais il n'avait aucune limite. `builder prune` ne touche que le cache : ni image (de base comprise) ni conteneur.
     verifier_disposition
     garder=" $(commit | cut -c1-12) "
     for g in "$@"; do
@@ -646,7 +672,15 @@ case "$cmd" in
         if docker image rm "$depot:$etiquette" > /dev/null; then n=$((n + 1)); else log "⚠ $depot:$etiquette conservée (en usage ?)"; fi
       done < <(docker image ls "$depot" --format '{{.Tag}}')
     done
-    log "nettoyage : $n image(s) supprimée(s) ; conservées :$garder" ;;
+    log "nettoyage : $n image(s) supprimée(s) ; conservées :$garder"
+    # Option nouvelle (buildx ≥ 0.17) puis ancienne ; un échec n'en est pas un pour le déploiement.
+    if docker builder prune -f --max-used-space "$CACHE_MAX" > /dev/null 2>&1 \
+      || docker builder prune -f --keep-storage "$CACHE_MAX" > /dev/null 2>&1; then
+      log "cache de construction borné à $CACHE_MAX"
+    else
+      log "⚠ cache de construction non borné (docker builder prune en échec)"
+    fi
+    log "place libre après nettoyage : $(place_libre_mo || true) Mo" ;;
   up-db)
     verifier_disposition; garde; dc up -d db; attendre_sante db 120 ;;
   migrate)
