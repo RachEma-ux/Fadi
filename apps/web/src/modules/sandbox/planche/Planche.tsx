@@ -1064,7 +1064,7 @@ import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type Systeme
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
-import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, revoquerLien, type LienConsultation } from "./consultations-client";
+import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, positionExportable, revoquerLien, type LienConsultation } from "./consultations-client";
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
@@ -19869,7 +19869,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 cible={emplacement && !nordSuppose(emplacement.nord) ? { origine:emplacement, zero:zeroTerrain(), systemeVertical:systemeVerticalTerrain ?? "" } : null}
                 choix={choixPlanche} ouvrir={ouvrirChoixPlanche} inserer={insererC3} erreur={erreurReference}
                 choisir={executerTerrain} appliquer={(avant, apres, titre) =>
-                  operer(titre, m => m === avant ? { modele: apres, message: titre } : null)} />
+                  operer(titre, m => m === avant ? { modele: apres, message: titre } : null)}
+                exporter={sessionUi && sessionUi.moi !== sessionUi.session.hoteId ? undefined : async (csv, nom) => {
+                  if (!(await positionExportable(indexPlanches.courante))) return false;
+                  telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom);
+                  return true;
+                }} />
             )}
             {panneau === "terrain-site" && !commandeC3 && (
               <PanneauTerrain

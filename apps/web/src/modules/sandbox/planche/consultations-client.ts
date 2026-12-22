@@ -54,6 +54,13 @@ export const revoquerLien = async (jeton: string): Promise<LienConsultation> =>
 
 export const lireConsultation = (jeton: string): Promise<ConsultationPublique> => appeler<ConsultationPublique>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}`);
 
+/**
+ * Droit de sortir la position de cette Planche (elle est à ce compte, avec le droit d'export sur chaque projet où il l'a
+ * rattachée), dit par le serveur. Sans réponse claire : non.
+ */
+export const positionExportable = async (planche: string): Promise<boolean> =>
+  appeler<{ accordee?: unknown }>(`${ADRESSE_CONSULTATIONS}/position/${encodeURIComponent(planche)}`).then((r) => r.accordee === true, () => false);
+
 /** Adresse publique du lien (page de l'application, servie sans compte). */
 export const adresseLien = (jeton: string, origine: string): string => `${origine}/consultation/${jeton}`;
 

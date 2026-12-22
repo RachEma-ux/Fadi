@@ -41,5 +41,6 @@
 .c3-programme section label > input, .c3-programme section label > select { display: block; margin-top: 4px; }
 .c3-programme .planche-section-corps > div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--atelier-ligne); }
 .c3-programme .planche-section-corps > div span { text-align: right; }
-.planche-c3.c3-programme .planche-section-resume { flex-wrap: nowrap; white-space: normal; }
-.planche-c3.c3-programme .planche-section-resume > span { flex: 1; min-width: 0; }
+.planche-c3 .planche-section-resume { flex-wrap: nowrap; white-space: normal; }
+.planche-c3 .planche-section-resume > span { flex: 1; min-width: 0; }
+.planche-c3 textarea { box-sizing: border-box; display: block; width: 100%; margin-top: 4px; padding: 6px; resize: vertical; font: inherit; }
