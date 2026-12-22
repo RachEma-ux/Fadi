@@ -18,7 +18,7 @@ import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
 import { requeteDeProjet } from "./requete-projet.js";
 
-type Origine = readonly [number, number];
+export type Origine = readonly [number, number];
 type Json = Record<string, unknown>;
 
 export const REPERE_LOCAL = "repère local";
@@ -167,6 +167,9 @@ async function lire(projet: string, compte: string): Promise<{ voit: boolean; or
   });
   return { voit: l.voit, origines };
 }
+
+/** Repères du projet tels que la garde les emploie : une même réponse, relue ici, rend la même copie. */
+export const originesDuProjet = async (projet: string, compte: string): Promise<readonly Origine[]> => (await lire(projet, compte))?.origines ?? [];
 
 interface RouteDeclaree { readonly forme: Forme; readonly document: Document | undefined }
 /** Routes déclarées, la plus précise d'abord : `/bcf` avant `/:observationId`. */

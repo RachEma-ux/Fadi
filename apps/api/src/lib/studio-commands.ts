@@ -10,6 +10,7 @@ import { projects, studioRevisions, studioStudies, studioStudyContexts, studioVa
 import { newId } from "./ids.js";
 import { lockAccessRows } from "./access-locks.js";
 import { loadProjectAccess, projectAccessRefusal, type AccessibleProject, type ProjectNeed } from "./owned-project.js";
+import { garderCommandes } from "./position-valeurs.js";
 import type { CiblePortee } from "@parcours/domain-model";
 import { orchestrerCommandesDansTransaction, type Tx } from "./atelier-validation.js";
 import { lockProject, type Querier } from "./step-rows.js";
@@ -758,6 +759,7 @@ async function essaiEnveloppe(scope: StudioScope, actorId: string, envelope: Stu
   if (envelope.baseRevisionId !== current.variant.headRevisionId) {
     throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: current.variant.headRevisionId, baseRevisionId: envelope.baseRevisionId });
   }
+  envelope = { ...envelope, commands: await garderCommandes(scope.projectId, actorId, access, envelope.commands, current.revision.document) };
   const refusExact = await revaliderBooleensStudio(current.revision.document, envelope.commands, applyStudioCommands);
   if (refusExact) throw new StudioRequestError(refusExact.status, refusExact.body);
   const document = appliquerEtControler(current.revision.document, envelope, attributs);
@@ -804,7 +806,8 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
   // EX-003 : aucune géométrie sans variante propriétaire — un contexte incomplet est refusé avant toute lecture ou
   // écriture (sans s'en remettre à la sémantique de NULL de la requête).
   if ([scope.projectId, scope.studyId, scope.variantId].some((x) => typeof x !== "string" || x === "")) return notFound();
-  const { envelope, attributs } = parseStudioEnvelopeMetier(input);
+  const { envelope: recue, attributs } = parseStudioEnvelopeMetier(input);
+  let envelope = recue;
   refuserPrefixeReserve(envelope.requestId, ecriture);
   // IF-006 : la portée déclarée doit être celle de l'adresse (jamais lue comme portée) ; refus avant toute lecture.
   const ecartPortee = studioControlerPortee(attributs.scope, scope);
@@ -816,13 +819,13 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
   const source: StudioSourceEcriture = options.source ?? "authenticated-session";
   // IF-011 : la notification part après l'engagement de la transaction, jamais avant ni après un échec.
   return engagerPuisNotifier(() => db.transaction(async (tx) => {
-    let current: StudioRead | undefined;
+    let current: StudioRead | undefined, acces: AccessibleProject | undefined;
     const transactionId = nouvelleTransaction();
     return orchestrerCommandesDansTransaction<StudioSoumission>(tx, { kind: "studio", ...scope }, {
       prepare: async (transaction) => {
         // BD-4.8 (D-BD-7) : projet en FOR SHARE, puis variante en FOR UPDATE — le lot ne touche que sa variante, deux
         // variantes du même projet avancent en parallèle ; les écritures de portée projet (FOR UPDATE) restent exclues.
-        const access = await lockedAccess(transaction, scope.projectId, actorId, "variante");
+        const access = acces = await lockedAccess(transaction, scope.projectId, actorId, "variante");
         const [study] = await transaction.select({ id: studioStudies.id }).from(studioStudies)
           .where(and(eq(studioStudies.id, scope.studyId), eq(studioStudies.projectId, scope.projectId))).limit(1);
         if (!study) return notFound();
@@ -847,7 +850,7 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
         if (refus) throw new StudioRequestError(409, refus);
       },
       execute: async (transaction) => {
-        if (!current) throw new Error("studio_scope_not_prepared");
+        if (!current || !acces) throw new Error("studio_scope_not_prepared");
         // Lu sous les verrous du projet (partagé) et de la variante : un (dés)archivage concurrent, qui prend le projet en
         // FOR UPDATE, est sérialisé avec ce lot.
         if (current.archived) return studioArchivedRefusal();
@@ -862,6 +865,8 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
         }
         // Booléens exacts (lot F2) : recalculés par le noyau du serveur, qui remplace le résultat annoncé (R9).
         await options.avantEcriture?.(transaction, current);
+        // Un texte masqué à ce compte revient avec l'objet : la valeur rangée reste. L'empreinte du rejeu garde l'envoi reçu.
+        envelope = { ...recue, commands: await garderCommandes(scope.projectId, actorId, acces, recue.commands, current.revision.document) };
         const refusExact = await revaliderBooleensStudio(current.revision.document, envelope.commands, applyStudioCommands);
         if (refusExact) throw new StudioRequestError(refusExact.status, refusExact.body);
         const document = appliquerEtControler(current.revision.document, envelope, attributs);
