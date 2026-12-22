@@ -130,3 +130,16 @@ describe("T12-5b · jeux de contexte GeoData retenus par l'étude (références 
     expect(avecContextesGeoData(dossier, [jeu]).contextesGeoData).toEqual([jeu]);
   });
 });
+
+describe("Studio 05 · T12-5b, revue E-27 P2-b : empreinte d'une étude sans jeu GeoData inchangée", () => {
+  it("sans jeu, la configuration sérialisée est identique octet pour octet à celle d'avant T12-5b (ni clé, ni null, ni [])", () => {
+    const avant = lireConfigurationStudio05(structuredClone(dossier));
+    expect("contextesGeoData" in avant).toBe(false);
+    const apres = avecContextesGeoData(avant, []);
+    expect(JSON.stringify(apres)).toBe(JSON.stringify(avant));
+    // Retenir puis retirer le dernier jeu revient exactement au même texte, donc à la même empreinte.
+    const jeu = { format: "studio05.contexte-geodata/1", jeuId: "0193f3a0-0000-7000-8000-000000000001", revision: 1,
+      couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", objets: 3 }], importeLe: "2026-12-22T06:00:00.000Z" } as ContexteGeoDataStudio05;
+    expect(JSON.stringify(avecContextesGeoData(avecContextesGeoData(avant, [jeu]), []))).toBe(JSON.stringify(avant));
+  });
+});

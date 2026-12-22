@@ -7,7 +7,7 @@ import {
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
-import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
+import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -260,7 +260,7 @@ export function PersistanceEtude({
     const cible = copie ? null : etude;
     const precedente = etude ? configurationTravailEtude(etude.configuration) : null;
     const contenu = {
-      configuration: { ...precedente, ...configuration },
+      configuration: configurationAEnregistrer(precedente, configuration),
       sources,
       selectionContexte: copie ? selectionContexte ?? undefined : contexteModifie ? selectionContexte : undefined,
     };

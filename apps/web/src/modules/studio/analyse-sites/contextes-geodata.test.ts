@@ -243,3 +243,11 @@ describe("T12-5 · revue E-27 (P2-a, P2-b)", () => {
     expect(source).not.toMatch(/[☰›]/);
   });
 });
+
+describe("T12-5b · revue E-27 (P2-a)", () => {
+  it("« retenue le » : date de l'import en heure suisse, jamais la date UTC", () => {
+    const ref: ContexteGeoDataStudio05 = { format: "studio05.contexte-geodata/1", jeuId: "0193f3a0-0000-7000-8000-000000000001", revision: 2,
+      couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", objets: 54 }], importeLe: "2026-12-22T23:30:00.000Z" } as ContexteGeoDataStudio05;
+    expect(ops.texteRetenu(ref, { cas: "a-jour" })).toBe("À jour : révision 2 retenue le 23.12.2026, 1 couche.");
+  });
+});

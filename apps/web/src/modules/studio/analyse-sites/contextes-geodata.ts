@@ -250,7 +250,8 @@ export const titreRetenu = (r: ContexteGeoDataStudio05, e: EtatRetenu): string =
 
 /** Mise en mots de l'état d'un jeu retenu. */
 export function texteRetenu(r: ContexteGeoDataStudio05, e: EtatRetenu): string {
-  const date = r.importeLe.slice(0, 10).split("-").reverse().join(".");
+  // Date de l'import en heure suisse, jamais la date UTC (revue E-27 de T12-5b, P2-a : 23.12 à 0 h 30 n'est pas le 22.12).
+  const date = heureSuisse(r.importeLe).slice(0, 10);
   if (e.cas === "inaccessible") return "Ce jeu n'existe plus dans GeoData ou n'est pas lisible avec votre compte.";
   if (e.cas === "revision") return `Le jeu a changé dans GeoData (révision ${r.revision} retenue le ${date}, maintenant ${e.actuelle}) : relisez-le à la révision actuelle.`;
   if (e.cas === "couches") return `Révision ${r.revision} retenue le ${date} : une couche n'est plus prête.`;
