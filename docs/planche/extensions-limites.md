@@ -50,6 +50,12 @@ sans pause. Part de la page prise par l'extension :
 Une extension qui ne s'arrête jamais prend de 90 à 100 % de la page. Le plafond, 90 %, passe entre les deux. En dessous, la page
 reste utilisable et l'extension n'est pas arrêtée.
 
+### Ce que le plafond n'arrête pas
+
+- Une extension qui occupe 80 à 85 % du temps n'est jamais arrêtée : gels de 0,4 s au plus, mesurés sur 80 s.
+- La page d'un panneau qui tourne en boucle ne gèle pas la Planche, grâce au processus séparé que Chromium donne à la
+  page isolée. Ce n'est pas garanti dans un autre navigateur, et ce temps n'est pas compté.
+
 ## Ajouter une porte
 
 Tout ce qui se fait dans la page pour une extension passe par `occuper`. `hote-extensions.test.ts` le vérifie : chaque
