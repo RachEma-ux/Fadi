@@ -111,12 +111,9 @@ function relierTrou(contour: number[], trou: number[], pts: readonly P2[]): numb
 }
 
 function signeContour(idx: readonly number[], pts: readonly P2[]): number {
+  // Relatif au premier sommet : loin de l'origine, l'aire signée en absolu perd le sens d'une petite trémie.
   let s = 0;
-  for (let i = 0; i < idx.length; i++) {
-    const a = pts[idx[i] as number] as P2;
-    const b = pts[idx[(i + 1) % idx.length] as number] as P2;
-    s += a.x * b.y - b.x * a.y;
-  }
+  for (let i = 1; i + 1 < idx.length; i++) s += aire2(pts[idx[0] as number] as P2, pts[idx[i] as number] as P2, pts[idx[i + 1] as number] as P2);
   return s;
 }
 

@@ -124,6 +124,17 @@ describe("triangulation d'une face à plusieurs vides", () => {
     const r = triangulerFaceControlee(en3d(loin(REZ.ext)), REZ.trous.map((t) => en3d(loin(t))), v3(0, 0, 1));
     expect(r.exacte).toBe(true);
   });
+
+  it("loin de l'origine : une trémie de 1 à 3 cm garde son sens", () => {
+    const loin = (b: readonly P[]): P[] => b.map(([x, y]) => [x + 1000000, y + 1000000]);
+    for (const c of [0.01, 0.02, 0.03]) for (const sens of [1, -1]) for (let k = 0; k < 20; k++) {
+      const trou = carre(1 + k * 0.137, 2 + k * 0.071, c);
+      const t = sens > 0 ? trou : [...trou].reverse();
+      const r = triangulerFaceControlee(en3d(loin(carre(0, 0, 10))), [en3d(loin(t))], v3(0, 0, 1));
+      expect(r.exacte).toBe(true);
+      expect(aireTriangles(carre(0, 0, 10), [t], r.triangles)).toBeCloseTo(100 - c * c, 6);
+    }
+  });
 });
 
 describe("face sans triangulation exacte : jamais un volume faux", () => {
