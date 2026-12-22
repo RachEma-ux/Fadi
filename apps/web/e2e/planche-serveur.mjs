@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { choisirJalon } from "./lib-versions.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-serveur";
@@ -290,7 +291,7 @@ try {
       await p2.locator("[data-planche-vue]").focus();
       for (const k of ["Control+Shift+Space", "v"]) await p2.keyboard.press(k);
     }
-    await p2.locator("[data-planche-versions-jalon]").first().waitFor();
+    await p2.locator("[data-planche-versions-jalon]").first().waitFor({ state: "attached" });
     return p2.locator("[data-planche-versions-jalons]").textContent();
   };
   await ecrireAilleurs(VIDE);
@@ -338,7 +339,7 @@ try {
   check("garder la mienne : celle du serveur est rangée dans « Versions et jalons »", liste2.includes(`Version ${versionAilleurs} du serveur, mise de côté`), liste2);
   await p2.screenshot({ path: `${OUT}/7-versions-mises-de-cote.png` });
   // Elle se rouvre vraiment : une Planche dérivée de ce jalon porte le dessin d'avant.
-  await p2.locator("[data-planche-versions-jalon]", { hasText: `Version ${versionAilleurs} du serveur` }).locator("button").click();
+  await choisirJalon(p2, `Version ${versionAilleurs} du serveur`);
   await p2.locator("[data-planche-versions-deriver]").click();
   await p2.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nbCompte);
   check("la version mise de côté se rouvre avec son dessin", true, `${nbCompte} faces, ${nbIci} ici avant`);

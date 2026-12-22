@@ -42,19 +42,35 @@ export async function contenuJalonIci(planche: string, jalon: string): Promise<s
   return localStore.getValueChecked(cleJalon(planche, jalon));
 }
 
+/** Jalon dont le contenu, relu dans ce navigateur, a cette empreinte ; `null` s'il n'y en a pas. */
+export async function jalonDuContenu(planche: string, r: RegistreVersions, empreinte: string): Promise<Jalon | null> {
+  for (const j of r.jalons) if (j.empreinte === empreinte && lireContenuJalon(j, await contenuJalonIci(planche, j.id))) return j;
+  return null;
+}
+
 /**
  * Met un dessin de côté avant qu'une autre version ne le remplace : jalon de la Planche, relu avant de répondre. Le même
- * dessin déjà gardé n'est pas rangé deux fois. Lève une erreur si le jalon n'a pas pu être écrit : rien ne doit alors être remplacé.
+ * dessin déjà gardé n'est pas rangé deux fois : le jalon qui le garde est rendu (`cree` faux).
+ * Lève une erreur si le jalon n'a pas pu être écrit : rien ne doit alors être remplacé.
  */
-export async function mettreDeCote(planche: string, m: Modele, o: { readonly nom: string; readonly date: string; readonly id: string }): Promise<RegistreVersions> {
+export async function garderDessin(
+  planche: string,
+  m: Modele,
+  o: { readonly nom: string; readonly date: string; readonly id: string; readonly altitudeZero?: number | null },
+): Promise<{ readonly registre: RegistreVersions; readonly jalon: Jalon; readonly cree: boolean }> {
   const r = await chargerRegistre(planche);
   const pose = poserJalon(r, m, o);
-  for (const j of r.jalons) if (j.empreinte === pose.jalon.empreinte && lireContenuJalon(j, await contenuJalonIci(planche, j.id))) return r;
+  const deja = await jalonDuContenu(planche, r, pose.jalon.empreinte);
+  if (deja) return { registre: r, jalon: deja, cree: false };
   await enregistrerContenuJalon(planche, pose.jalon.id, pose.contenu);
   if (!lireContenuJalon(pose.jalon, await contenuJalonIci(planche, pose.jalon.id))) throw new Error("jalon illisible");
   await enregistrerRegistre(planche, pose.registre);
-  return pose.registre;
+  return { registre: pose.registre, jalon: pose.jalon, cree: true };
 }
+
+/** `garderDessin`, pour qui n'a besoin que du registre. */
+export const mettreDeCote = async (planche: string, m: Modele, o: { readonly nom: string; readonly date: string; readonly id: string }): Promise<RegistreVersions> =>
+  (await garderDessin(planche, m, o)).registre;
 
 /** Retire le registre et les jalons d'une Planche supprimée. */
 export async function supprimerVersions(planche: string): Promise<void> {

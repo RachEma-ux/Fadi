@@ -19,6 +19,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { choisirJalon, deplierVersions } from "./lib-versions.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-versions";
@@ -119,7 +120,9 @@ await page.locator("[data-planche-mesures]").fill("Dépôt permis");
 await page.locator("[data-planche-mesures]").press("Enter");
 await racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 5000 });
 const ligneJalon = (await racine.locator("[data-planche-versions-jalon]").first().textContent()) ?? "";
-check("jalon « Dépôt permis » posé, figé : statut, indice et empreinte affichés", ligneJalon.includes("Dépôt permis") && ligneJalon.includes("Permis") && ligneJalon.includes("B") && /empreinte [0-9a-f]{4}…[0-9a-f]{4}/.test(ligneJalon), ligneJalon);
+await deplierVersions(page, ["jour-", "references-"]);
+const empreinteJalon = await racine.locator("[data-planche-versions-empreinte]").innerText();
+check("jalon « Dépôt permis » posé, figé : statut, indice et empreinte affichés", ligneJalon.includes("Dépôt permis") && ligneJalon.includes("Permis") && ligneJalon.includes("B") && /^[0-9a-f]{4}…[0-9a-f]{4}$/.test(empreinteJalon), `${ligneJalon} | ${empreinteJalon}`);
 check("message : jalon posé, indice B, empreinte", /Jalon « Dépôt permis » posé : figé, indice B, empreinte/.test(await message()), await message());
 await page.screenshot({ path: `${OUT}/lot7-1-jalons.png` });
 
@@ -178,7 +181,8 @@ await racine.locator("[data-planche-natif-exporter]").click();
 await dl;
 await deuxTemps("v");
 await panneau("versions-jalons").waitFor();
-await racine.locator("[data-planche-versions-emission]").first().waitFor({ timeout: 5000 });
+await racine.locator("[data-planche-versions-emission]").first().waitFor({ state: "attached", timeout: 5000 });
+await deplierVersions(page, ["registre-"]);
 const emission = (await racine.locator("[data-planche-versions-emission]").first().textContent()) ?? "";
 check("registre : l'export du fichier natif est noté (état courant, indice B, émission)", emission.includes("état courant") && emission.includes("(B)") && emission.includes(".planche") && emission.includes("émission"), emission);
 const dest = racine.locator("[data-planche-versions-destinataire]").first();
@@ -250,6 +254,7 @@ check("Ouvrir l'origine : retour à la Planche d'origine, jalon présent", (awai
 check("l'origine liste sa variante", (await racine.locator("[data-planche-versions-variante]").count()) === 1);
 
 // Dériver une variante du jalon.
+await choisirJalon(page, "Dépôt permis");
 await racine.locator("[data-planche-versions-deriver]").click();
 await page.waitForTimeout(1200);
 if ((await panneau("versions-jalons").count()) === 0) await deuxTemps("v");

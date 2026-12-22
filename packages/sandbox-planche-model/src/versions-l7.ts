@@ -109,6 +109,8 @@ export interface Jalon {
   readonly empreinte: string;
   /** Nombre d'objets au moment de la pose (affichage). */
   readonly objets: number;
+  /** ±0,00 du projet à la pose (m) ; `null` = aucun n'était défini. Absent = non noté (jalon d'avant le 22.12.2026). */
+  readonly altitudeZero?: number | null;
 }
 
 export interface Emission {
@@ -173,7 +175,7 @@ export function lireRegistreVersions(t: string | null): RegistreVersions | null 
     const jalons: Jalon[] = [];
     for (const x of j["jalons"]) {
       if (!estObjet(x) || !texte(x["id"]) || !texte(x["nom"]) || !texte(x["date"]) || !texte(x["statut"]) || !texte(x["indice"]) || !texte(x["empreinte"]) || typeof x["objets"] !== "number") return null;
-      jalons.push({ id: x["id"], nom: x["nom"], date: x["date"], statut: x["statut"], indice: x["indice"], empreinte: x["empreinte"], objets: x["objets"] });
+      jalons.push({ id: x["id"], nom: x["nom"], date: x["date"], statut: x["statut"], indice: x["indice"], empreinte: x["empreinte"], objets: x["objets"], ...(x["altitudeZero"] === null || (typeof x["altitudeZero"] === "number" && Number.isFinite(x["altitudeZero"])) ? { altitudeZero: x["altitudeZero"] } : {}) });
     }
     const emissions: Emission[] = [];
     for (const x of j["emissions"]) {
@@ -232,13 +234,13 @@ export function lireContenuJalon(j: Jalon, contenu: string | null): Modele | nul
 const NOM_JALON_MAX = 80;
 
 /** Nouveau jalon (n° 38, n° 40) : nom propre exigé ; statut et indice recopiés de la Planche. */
-export function poserJalon(r: RegistreVersions, m: Modele, o: { readonly nom: string; readonly date: string; readonly id: string }): { readonly registre: RegistreVersions; readonly jalon: Jalon; readonly contenu: string } {
+export function poserJalon(r: RegistreVersions, m: Modele, o: { readonly nom: string; readonly date: string; readonly id: string; readonly altitudeZero?: number | null }): { readonly registre: RegistreVersions; readonly jalon: Jalon; readonly contenu: string } {
   const nom = propre(o.nom).slice(0, NOM_JALON_MAX);
   if (!nom) throw new RangeError("Un jalon demande un nom.");
   if (r.jalons.some((j) => j.id === o.id)) throw new RangeError("Identifiant de jalon déjà pris.");
   const contenu = contenuJalon(m);
   const rev = revisionDe(m);
-  const jalon: Jalon = { id: o.id, nom, date: o.date, statut: rev?.statut ?? "", indice: rev?.indice ?? "", empreinte: sha256Hex(contenu), objets: objetsDe(m).size };
+  const jalon: Jalon = { id: o.id, nom, date: o.date, statut: rev?.statut ?? "", indice: rev?.indice ?? "", empreinte: sha256Hex(contenu), objets: objetsDe(m).size, ...(o.altitudeZero !== undefined ? { altitudeZero: o.altitudeZero } : {}) };
   return { registre: { ...r, jalons: [jalon, ...r.jalons] }, jalon, contenu };
 }
 

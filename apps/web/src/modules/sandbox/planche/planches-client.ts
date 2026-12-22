@@ -16,6 +16,8 @@ export interface PlancheServeur {
   readonly version: number;
   readonly modifieLe: string;
   readonly incarnation?: string;
+  /** Octets du dessin sur le serveur ; rendu par la liste et la lecture, pas par l'enregistrement. */
+  readonly taille?: number;
 }
 
 export type IssueEnvoi =
@@ -34,9 +36,10 @@ const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 export function lireFichePlanche(v: unknown): PlancheServeur | null {
   if (!estObjet(v)) return null;
-  const { id, nom, version, modifieLe, incarnation } = v;
+  const { id, nom, version, modifieLe, incarnation, taille } = v;
+  const octets = typeof taille === "number" && Number.isInteger(taille) && taille >= 0 ? { taille } : {};
   const edition = typeof incarnation === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(incarnation) ? { incarnation } : {};
-  return typeof id === "string" && typeof nom === "string" && typeof version === "number" && Number.isInteger(version) && version >= 1 && typeof modifieLe === "string" ? { id, nom, version, modifieLe, ...edition } : null;
+  return typeof id === "string" && typeof nom === "string" && typeof version === "number" && Number.isInteger(version) && version >= 1 && typeof modifieLe === "string" ? { id, nom, version, modifieLe, ...edition, ...octets } : null;
 }
 
 async function appeler(adresse: string, init?: RequestInit): Promise<Response | null> {

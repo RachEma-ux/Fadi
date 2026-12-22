@@ -2385,6 +2385,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-versions node apps/web/e2e/planche-versions.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Restaurer un jalon » (Versions et jalons) — jours pliés, ouvrir en lecture, dessin actuel gardé avant, jalon existant nommé, ±0,00 inchangé, refus si rien ne peut être gardé, Annuler, conflit montré, session ; 390 et 1280 px, français et anglais (apps/web/e2e/planche-versions-restaurer.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-versions-restaurer node apps/web/e2e/planche-versions-restaurer.mjs 2>&1 | tee -a e2e.log
       - name: Recette des points de sauvegarde et variantes parallèles (F19, lot R) — deux jalons nommés, variante dérivée, origine intacte, tout retrouvé après rechargement (apps/web/e2e/planche-points-de-sauvegarde.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

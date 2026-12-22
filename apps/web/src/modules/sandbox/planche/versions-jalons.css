@@ -1,0 +1,81 @@
+/* « Versions et jalons » : jalons pliés par jour et restauration (maquette au visa le 22.12.2026). */
+.sandbox-planche .planche-versions .planche-versions-resume {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-versions-regle {
+  display: flex;
+  gap: 0.35rem;
+  align-items: flex-start;
+}
+.sandbox-planche .planche-versions-regle > svg {
+  flex: none;
+}
+.sandbox-planche .planche-versions-jour {
+  margin: 0;
+}
+.sandbox-planche .planche-versions-jour > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.sandbox-planche .planche-versions-jour .planche-versions-ligne {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-versions-actions {
+  display: grid;
+  gap: 6px;
+}
+.sandbox-planche .planche-versions-actions > button,
+.sandbox-planche .planche-restauration button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 8px;
+  text-align: center;
+}
+.sandbox-planche .planche-restauration {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--atelier-ligne, currentColor);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-restauration.est-refus {
+  border-color: var(--picto-mesure, var(--atelier-accent));
+}
+.sandbox-planche .planche-restauration.est-refus svg {
+  color: var(--picto-mesure, var(--atelier-accent));
+}
+.sandbox-planche .planche-restauration p {
+  margin: 0;
+}
+.sandbox-planche .planche-restauration > b {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.sandbox-planche .planche-restauration > b > svg {
+  flex: none;
+}
+.sandbox-planche .planche-restauration-choix {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.sandbox-planche .planche-restauration button.est-principal {
+  color: var(--surface);
+  background: var(--ink);
+  font-weight: 700;
+}
+.sandbox-planche .planche-versions > .planche-accrochage-champ > input,
+.sandbox-planche .planche-versions > .planche-gabarit-barre > button {
+  min-height: 44px;
+}

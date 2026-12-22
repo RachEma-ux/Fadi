@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { choisirJalon, deplierVersions, jalonsAffiches } from "./lib-versions.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-jalons-compte";
@@ -47,10 +48,7 @@ function outils(page) {
     if ((await panneau("versions-jalons").count()) === 0) await deuxTemps("v");
     await panneau("versions-jalons").waitFor({ timeout: 5000 });
   };
-  const jalons = () =>
-    racine.locator("[data-planche-versions-jalon]").evaluateAll((l) =>
-      l.map((x) => ({ id: x.getAttribute("data-planche-versions-jalon"), nom: x.querySelector("b")?.textContent ?? "", empreinte: (x.querySelector("small")?.textContent ?? "").match(/empreinte ([0-9a-f]{4}…[0-9a-f]{4})/)?.[1] ?? null })),
-    );
+  const jalons = () => jalonsAffiches(page);
   return {
     racine,
     vue,
@@ -93,10 +91,7 @@ function outils(page) {
       await page.locator("[data-planche-mesures]").press("Enter");
       await page.waitForFunction((k) => document.querySelectorAll("[data-planche-versions-jalon]").length === k, n + 1, { timeout: 5000 });
     },
-    async choisirJalon(nom) {
-      await racine.locator("[data-planche-versions-jalon]").filter({ has: page.locator("b", { hasText: nom }) }).locator("button").click();
-      await page.waitForTimeout(150);
-    },
+    choisirJalon: (nom) => choisirJalon(page, nom),
     async ouvrir(id, duCompte = false) {
       await page.locator("[data-planche-menu-ouvrir]").click();
       const sel = duCompte ? `[data-planche-ouvrir-compte='${id}']` : `[data-planche-ouvrir='${id}']`;
@@ -174,7 +169,7 @@ try {
   await pageB.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, varianteNom, { timeout: 10000 });
   check("B : la variante s'ouvre depuis le compte, avec son dessin", JSON.stringify((await B.modele()).racine.occurrences) === modeleVariante);
   await B.versions();
-  await B.racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 10000 });
+  await B.racine.locator("[data-planche-versions-jalon]").first().waitFor({ state: "attached", timeout: 10000 });
   const origineB = (await B.racine.locator("[data-planche-versions-origine]").textContent().catch(() => "")) ?? "";
   check("B : origine de la variante affichée (jalon « Esquisse »)", origineB.includes("jalon « Esquisse »"), origineB);
   const jalonsB = await B.jalons();
@@ -200,6 +195,7 @@ try {
   await pageA.waitForFunction(() => document.querySelectorAll("[data-planche-versions-jalon]").length === 2, null, { timeout: 10000 }).catch(() => undefined);
   const jalonsA2 = await A.jalons();
   check("A : les deux jalons (« Retour B » et « Variante 1 »), rien perdu", JSON.stringify(jalonsA2) === JSON.stringify(jalonsB2), JSON.stringify(jalonsA2));
+  await deplierVersions(pageA);
   await pageA.screenshot({ path: `${OUT}/a-jalons-reunis.png` });
 
   // ——— Jalon lourd : refusé, il le dit ; accepté, il se relit sur l'autre appareil.

@@ -14,6 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { choisirJalon as choisir, jalonsAffiches } from "./lib-versions.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-points-de-sauvegarde";
@@ -91,14 +92,8 @@ const poserJalon = async (nom, attendus) => {
   await page.waitForFunction((n) => document.querySelectorAll("[data-planche-versions-jalon]").length === n, attendus, { timeout: 5000 }).catch(() => undefined);
 };
 /** Jalons listés : nom et empreinte courte, dans l'ordre du panneau. */
-const jalons = () =>
-  racine.locator("[data-planche-versions-jalon]").evaluateAll((l) =>
-    l.map((x) => ({ id: x.getAttribute("data-planche-versions-jalon"), nom: x.querySelector("b")?.textContent ?? "", empreinte: (x.querySelector("small")?.textContent ?? "").match(/empreinte ([0-9a-f]{4}…[0-9a-f]{4})/)?.[1] ?? null })),
-  );
-const choisirJalon = async (nom) => {
-  await racine.locator("[data-planche-versions-jalon]").filter({ has: page.locator("b", { hasText: nom }) }).locator("button").click();
-  await page.waitForTimeout(150);
-};
+const jalons = () => jalonsAffiches(page);
+const choisirJalon = (nom) => choisir(page, nom);
 const nomCourant = () => page.locator("[data-planche-menu-ouvrir]").getAttribute("data-planche-nom");
 const ouvrirDepuisMenu = async (id) => {
   await page.locator("[data-planche-menu-ouvrir]").click();
@@ -151,7 +146,7 @@ await ouvrirPlanche();
 await page.waitForFunction((n) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === n, origineNom, { timeout: 10000 }).catch(() => undefined);
 check("rechargement : la Planche d'origine se rouvre, intacte", (await nomCourant()) === origineNom && (await occurrences()) === origineModele, String(await nomCourant()));
 await versions();
-await racine.locator("[data-planche-versions-jalon]").first().waitFor({ timeout: 10000 }).catch(() => undefined);
+await racine.locator("[data-planche-versions-jalon]").first().waitFor({ state: "attached", timeout: 10000 }).catch(() => undefined);
 const apres = await jalons();
 check("rechargement : les deux points de sauvegarde, mêmes noms et mêmes empreintes", JSON.stringify(apres) === JSON.stringify(avant), JSON.stringify(apres));
 check("rechargement : la variante est toujours listée", (await racine.locator(`[data-planche-versions-variante="${varianteId}"]`).count()) === 1);

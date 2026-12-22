@@ -1180,7 +1180,8 @@ import {
   type RegistreVersions,
   type Revision,
 } from "@parcours/sandbox-planche-model";
-import { PanneauBrouillon, PanneauComparer, PanneauFicheProjet, PanneauVersions, RACCOURCI_PANNEAU_L7, type ChoixComparaison, type VarianteAffichee } from "./panneaux-l7";
+import { PanneauBrouillon, PanneauComparer, PanneauFicheProjet, PanneauVersions, RACCOURCI_PANNEAU_L7, type ChoixComparaison, type VarianteAffichee, type VersionCourante } from "./panneaux-l7";
+import { offreRestauration, preparerRestauration, questionRestauration, type EtatRestauration } from "./restauration-jalon";
 import { chargerJalon, chargerRegistre, enregistrerContenuJalon, enregistrerRegistre, mettreDeCote, supprimerVersions } from "./versions-stockage";
 import { historiqueObjet, type LigneHistorique } from "./historique-objet";
 import { SectionHistoriqueObjet, dateHistorique } from "./section-historique-objet";
@@ -11580,12 +11581,71 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setMessage(t("planche.lecture.fin"));
   };
 
+  // Restaurer un jalon : le dessin actuel est d'abord gardé (jalon relu), puis l'ancien devient un pas de l'historique,
+  // enregistré comme tout changement. Seul le propriétaire le peut, hors session de dessin.
+  const [restauration, setRestauration] = useState<EtatRestauration | null>(null);
+  const offre = offreRestauration({ lecture: lectureProp, invite: estInvite(sessionUi), session: sessionUi !== null, vueEclatee: eclatement !== null || etagesEclates !== null });
+  const offreRef = useRef(offre);
+  offreRef.current = offre;
+  const restaurable = offre.offerte && offre.motif === null;
+  const dessinActuel = () => consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
+  useEffect(() => setRestauration(null), [plancheCourante]);
+  useEffect(() => { if (!restaurable || panneau !== "versions-jalons") setRestauration(null); }, [restaurable, panneau]);
+  const demanderRestauration = async (jalon: Jalon) => {
+    if (!restaurable) return;
+    const planche = indexRef.current.courante;
+    const question = await questionRestauration(planche, registreRef.current, jalon, dessinActuel(), plancheDe(indexRef.current).altitudeRef ?? null);
+    if (indexRef.current.courante === planche && offreRef.current.offerte && offreRef.current.motif === null) setRestauration(question);
+  };
+  const confirmerRestauration = async () => {
+    const jalon = restauration?.jalon;
+    if (!jalon || !restaurable) return;
+    setRestauration((r) => (r?.phase === "question" ? { ...r, occupe: true } : r));
+    const planche = indexRef.current.courante;
+    const actuel = dessinActuel();
+    const r = await preparerRestauration({ planche, jalon, actuel, nom: t("planche.version.restaurer.nom-garde"), date: new Date().toISOString(), id: idVersion("j"), altitudeZero: plancheDe(indexRef.current).altitudeRef ?? null });
+    if (indexRef.current.courante !== planche) return;
+    if (r.genre === "echec") return setRestauration({ phase: "echec", jalon, cause: r.cause });
+    registreRef.current = r.registre;
+    setRegistre(r.registre);
+    versionsCompteRef.current?.signaler(planche);
+    // Dessin changé, ou session ouverte, pendant l'écriture du jalon : ce qui est à l'écran n'est pas remplacé.
+    if (dessinActuel() !== actuel || !offreRef.current.offerte || offreRef.current.motif !== null) return setRestauration({ phase: "echec", jalon, cause: "change" });
+    if (consultationRef.current) quitterConsultation();
+    etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
+    poserDans(undefined, undefined, { restaurer: true });
+    setSelection([]);
+    poserHistorique(enregistrer(histRef.current, r.modele, nomOperation("planche.version.operation-restaurer")), { sourceGeste: "local" });
+    rafraichir();
+    setRestauration({ phase: "faite", jalon, garde: r.garde, cree: r.cree });
+    setMessage(t("planche.version.restaurer.faite", { nom: jalon.nom }));
+  };
+  /** « Ouvrir en lecture » : le jalon seul, sans pouvoir le modifier ; le même bouton rend le dessin actuel. */
+  const lireJalon = (jalon: Jalon) => {
+    setJalonChoisi(jalon.id);
+    if (consultationRef.current?.jalon?.id === jalon.id) return quitterConsultation();
+    void entrerConsultation(jalon);
+  };
+  // Version courante : numéro et date du dernier enregistrement accepté ; la taille vient de la liste du compte.
+  const [tailleServeur, setTailleServeur] = useState<{ readonly cle: string; readonly octets: number } | null>(null);
+  const cleTaille = panneau === "versions-jalons" && etatServeur.genre === "enregistre" ? `${plancheCourante}/${etatServeur.version}` : null;
+  useEffect(() => {
+    if (!cleTaille) return;
+    let annule = false;
+    void listerPlanchesServeur().then((l) => {
+      const p = l?.find((x) => `${x.id}/${x.version}` === cleTaille);
+      if (!annule && p?.taille !== undefined) setTailleServeur({ cle: cleTaille, octets: p.taille });
+    });
+    return () => { annule = true; };
+  }, [cleTaille]);
+  const versionCourante: VersionCourante | null = etatServeur.genre === "enregistre" ? { numero: etatServeur.version, date: etatServeur.modifieLe, taille: tailleServeur?.cle === cleTaille ? (tailleServeur?.octets ?? null) : null } : null;
+
   const poserUnJalon = (nom: string) => {
     if (readOnly) return setMessage(t("planche.lecture.message"));
     if (!nom.trim()) return setMessage(t("planche.version.jalon-nom-requis"));
     const planche = indexRef.current.courante;
     try {
-      const r = poserJalon(registreRef.current, histRef.current.present.modele, { nom, date: new Date().toISOString(), id: idVersion("j") });
+      const r = poserJalon(registreRef.current, histRef.current.present.modele, { nom, date: new Date().toISOString(), id: idVersion("j"), altitudeZero: plancheDe(indexRef.current).altitudeRef ?? null });
       enregistrerContenuJalon(planche, r.jalon.id, r.contenu).then(
         () => {
           if (indexRef.current.courante !== planche) return;
@@ -19929,13 +19989,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {panneau && PANNEAUX_COMMUNS.has(panneau) && (
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
-            <h3>
+            <h3 title={panneau === "versions-jalons" ? afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!) : undefined}>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
               {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
-              {RACCOURCI_PANNEAU_L7[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!)}</small>}
+              {RACCOURCI_PANNEAU_L7[panneau] && panneau !== "versions-jalons" && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!)}</small>}
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
             {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
@@ -21240,9 +21300,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onRevision={poserUneRevision}
                 lecture={readOnly}
                 jalons={registre.jalons}
+                courante={versionCourante}
                 sorts={sortsJalons?.planche === plancheCourante ? sortsJalons.sorts : null}
+                lu={consultation?.jalon?.id ?? null}
+                onLire={lireJalon}
+                offre={offre}
+                restauration={restauration}
+                onRestaurer={(j) => void demanderRestauration(j)}
+                onConfirmerRestauration={() => void confirmerRestauration()}
+                onFermerRestauration={() => setRestauration(null)}
                 choisi={jalonChoisi}
-                onChoisir={setJalonChoisi}
+                onChoisir={(id) => { setJalonChoisi(id); setRestauration(null); }}
                 onPoserJalon={demanderNomJalon}
                 onDeriver={(j) => void actionsVersions.deriver(j)}
                 variantes={variantesDe(indexPlanches, plancheCourante).map(varianteAffichee)}

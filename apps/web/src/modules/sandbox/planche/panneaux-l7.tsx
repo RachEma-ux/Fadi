@@ -1,19 +1,24 @@
 /**
  * Cas 2 du catalogue, lot 7 (27 novembre 2026) : panneaux des versions, selon les maquettes acceptées le 27 novembre.
- * - « Versions et jalons » : statut et indice de révision, jalons figés avec leur empreinte, variantes dérivées, registre
- *   des émissions et partages (n° 38, 40, 62, 76) ;
+ * - « Versions et jalons » : statut et indice de révision, version courante, jalons figés pliés par jour, ouverts en
+ *   lecture ou restaurés, variantes dérivées, registre des émissions et partages (n° 38, 40, 62, 76) ;
  * - « Comparer » : deux états, objets ajoutés, supprimés et modifiés, surlignage dans la vue 3D (n° 33, 41, 48) ;
  * - « Brouillon » : essai sans toucher l'original, puis appliquer, garder comme variante ou abandonner (n° 73, 76) ;
  * - « Fiche du projet » : saisie une fois, reprise dans les pièces émises (n° 109).
  * Aucune donnée : tout vient de la Planche, de ses jalons ou de la saisie ; un champ vide reste « non renseigné ».
  */
 import { useEffect, useState } from "react";
-import { CHAMPS_FICHE, empreinteCourte, secondTemps, type ChampFiche, type Comparaison, type Emission, type FicheProjet, type Jalon, type ObjetCompare, type Revision } from "@parcours/sandbox-planche-model";
-import { t, type CleMessage } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { CHAMPS_FICHE, empreinteCourte, secondTemps, texteAltitudeZero, type ChampFiche, type Comparaison, type Emission, type FicheProjet, type Jalon, type ObjetCompare, type Revision } from "@parcours/sandbox-planche-model";
+import { NOMBRES } from "../../../lib/i18n";
+import { LANGUE_INTERFACE, t, tn, type CleMessage } from "../messages";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_VERSION, type Disponibilite, type IdCommandeVersion } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { formaterTaille } from "./informations-planche";
 import type { SortJalon } from "./planches-client";
+import { heureJalon, jalonsParJour, type EtatRestauration, type OffreRestauration } from "./restauration-jalon";
+import { SectionPliable } from "./section-pliable";
+import "./versions-jalons.css";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const commande = (id: IdCommandeVersion) => COMMANDES_VERSION.find((c) => c.id === id)!;
@@ -67,17 +72,80 @@ const MOTIF_SORT: Readonly<Record<Exclude<SortJalon, "range">, CleMessage>> = {
 const SortDuJalon = ({ sort }: { sort: SortJalon | undefined }) =>
   sort && sort !== "range" ? <small className="planche-versions-sort" data-planche-versions-sort={sort}>{t(MOTIF_SORT[sort])}</small> : null;
 
+/** Version courante, telle que le serveur la rend ; `taille` : `null` tant qu'elle n'est pas lue. */
+export interface VersionCourante {
+  readonly numero: number;
+  readonly date: string;
+  readonly taille: number | null;
+}
+
+const altitudeZero = (v: number | null) => (v === null ? t("planche.version.restaurer.zero-absent") : t("planche.version.restaurer.zero-valeur", { valeur: texteAltitudeZero(v, LANGUE_INTERFACE === "en" ? "." : ",") }));
+
+/** Restauration d'un jalon : confirmation, refus ou résultat. Les noms saisis ne sont jamais traduits. */
+function CarteRestauration({ etat, onConfirmer, onFermer }: { etat: EtatRestauration; onConfirmer: () => void; onFermer: () => void }) {
+  const nom = etat.jalon.nom;
+  if (etat.phase === "faite") {
+    return (
+      <div className="planche-restauration" role="status" data-planche-restauration="faite">
+        <b translate="no"><IconeSandbox nom="coche" /> <span>{t("planche.version.restaurer.faite", { nom })}</span></b>
+        <p translate="no">{t(etat.cree ? "planche.version.restaurer.faite.garde" : "planche.version.restaurer.faite.garde-deja", { garde: etat.garde.nom })}</p>
+        <p>{t("planche.version.restaurer.faite.annuler")}</p>
+      </div>
+    );
+  }
+  if (etat.phase === "echec") {
+    return (
+      <div className="planche-restauration est-refus" role="alert" data-planche-restauration="echec">
+        <b><IconeSandbox nom="constatAttention" /> <span>{t("planche.version.restaurer.echec")}</span></b>
+        <p>{t(`planche.version.restaurer.echec.${etat.cause}`)}</p>
+        <div className="planche-restauration-choix">
+          <button type="button" onClick={onFermer} data-planche-restauration-annuler>{t("planche.version.restaurer.annuler")}</button>
+          <button type="button" onClick={onConfirmer} data-planche-restauration-confirmer>{t("planche.version.restaurer.reessayer")}</button>
+        </div>
+      </div>
+    );
+  }
+  if (etat.identique) {
+    return (
+      <div className="planche-restauration" role="status" data-planche-restauration="identique">
+        <p translate="no">{t("planche.version.restaurer.identique", { nom })}</p>
+        <button type="button" onClick={onFermer} data-planche-restauration-annuler>{t("planche.version.restaurer.fermer")}</button>
+      </div>
+    );
+  }
+  return (
+    <div className="planche-restauration" role="group" aria-label={t("planche.version.restaurer.question", { nom })} data-planche-restauration="question">
+      <b translate="no">{t("planche.version.restaurer.question", { nom })}</b>
+      <p translate="no" data-planche-restauration-garde>{etat.garde ? t("planche.version.restaurer.garde-deja", { garde: etat.garde.nom }) : t("planche.version.restaurer.garde")}</p>
+      <p translate="no">{t("planche.version.restaurer.effet", { nom })}</p>
+      {etat.zero && <p translate="no" data-planche-restauration-zero>{t("planche.version.restaurer.zero", { projet: altitudeZero(etat.zero.projet), jalon: altitudeZero(etat.zero.jalon) })}</p>}
+      <div className="planche-restauration-choix">
+        <button type="button" onClick={onFermer} disabled={etat.occupe} data-planche-restauration-annuler>{t("planche.version.restaurer.annuler")}</button>
+        <button type="button" className="est-principal" onClick={onConfirmer} disabled={etat.occupe} autoFocus data-planche-restauration-confirmer>{t("planche.version.restaurer.confirmer")}</button>
+      </div>
+    </div>
+  );
+}
+
 export function PanneauVersions({
   revision,
   statuts,
   onRevision,
   lecture,
+  courante,
   jalons,
   sorts = null,
   choisi,
   onChoisir,
   onPoserJalon,
   onDeriver,
+  lu,
+  onLire,
+  offre,
+  restauration,
+  onRestaurer,
+  onConfirmerRestauration,
+  onFermerRestauration,
   variantes,
   emissions,
   onDestinataire,
@@ -89,6 +157,8 @@ export function PanneauVersions({
   statuts: readonly string[];
   onRevision: (r: Revision) => void;
   lecture: boolean;
+  /** `null` : le serveur n'a pas confirmé ce dessin. */
+  courante: VersionCourante | null;
   jalons: readonly Jalon[];
   /** Contenu de chaque jalon sur le compte ; `null` : pas encore su. Seul ce qui n'y est pas se dit. */
   sorts?: ReadonlyMap<string, SortJalon> | null;
@@ -97,6 +167,14 @@ export function PanneauVersions({
   /** Pose d'un jalon : son nom se tape ensuite dans Mesures (réglage interactif, aucun champ ajouté au panneau). */
   onPoserJalon: () => void;
   onDeriver: (jalon: Jalon) => void;
+  /** Jalon ouvert en lecture (« Consultation seule »), sinon `null`. */
+  lu: string | null;
+  onLire: (jalon: Jalon) => void;
+  offre: OffreRestauration;
+  restauration: EtatRestauration | null;
+  onRestaurer: (jalon: Jalon) => void;
+  onConfirmerRestauration: () => void;
+  onFermerRestauration: () => void;
   variantes: readonly VarianteAffichee[];
   emissions: readonly Emission[];
   onDestinataire: (id: string, destinataire: string) => void;
@@ -113,8 +191,13 @@ export function PanneauVersions({
   const valider = () => {
     if (statut.trim() !== (revision?.statut ?? "") || indice.trim() !== (revision?.indice ?? "")) onRevision({ statut, indice });
   };
-  const jalon = jalons.find((j) => j.id === choisi) ?? jalons[0] ?? null;
+  const jours = jalonsParJour(jalons);
+  // Le jour du jalon choisi (posé, restauré ou touché) s'ouvre ; les autres restent comme la personne les a laissés.
+  const [ouverts, setOuverts] = useState<Readonly<Record<string, boolean>>>({});
+  const jourChoisi = jours.find((d) => d.jalons.some((j) => j.id === choisi))?.jour ?? null;
+  useEffect(() => { if (jourChoisi) setOuverts((o) => ({ ...o, [jourChoisi]: true })); }, [jourChoisi, choisi]);
   const nomJalon = (id: string | null) => jalons.find((j) => j.id === id)?.nom ?? null;
+  const ligne = (j: Jalon) => [heureJalon(j.date), j.statut || t("planche.version.ligne.sans-statut"), j.indice ? t("planche.version.ligne.indice", { indice: j.indice }) : ""].filter(Boolean).join(" · ");
   return (
     <div className="planche-accrochage planche-versions" data-planche-versions>
       {origine && (
@@ -134,55 +217,99 @@ export function PanneauVersions({
       <p className="inspecteur-aide">{t("planche.version.statuts.note")}</p>
       <div className="planche-debit-barre planche-gabarit-barre" role="toolbar" aria-label={t("planche.version.versions")}>
         <BoutonVersion id="poser-jalon" libelle={t("planche.version.poser-jalon")} principal d={disponibilite("poser-jalon")} onClick={onPoserJalon} attribut="data-planche-versions-poser" />
-        <button type="button" disabled={!jalon} onClick={() => jalon && onDeriver(jalon)} data-planche-versions-deriver>{t("planche.version.deriver")}</button>
       </div>
+      <SectionPliable nom="version-courante" titre={t("planche.version.courante")}
+        resume={<span className="planche-versions-resume" translate="no" data-planche-versions-courante>{courante ? t("planche.version.courante.resume", { numero: courante.numero.toLocaleString(NOMBRES), date: dateCourte(courante.date) }) : t("planche.version.courante.inconnue")}</span>}>
+        <dl className="planche-accrochage-genres">
+          <div className="planche-accrochage-ligne"><dt>{t("planche.version.courante.numero")}</dt><dd>{courante ? courante.numero.toLocaleString(NOMBRES) : t("planche.version.non-evalue")}</dd></div>
+          <div className="planche-accrochage-ligne"><dt>{t("planche.version.courante.date")}</dt><dd>{courante ? dateCourte(courante.date) : t("planche.version.non-evalue")}</dd></div>
+          <div className="planche-accrochage-ligne"><dt>{t("planche.version.courante.taille")}</dt><dd translate="no" data-planche-versions-taille>{courante && courante.taille !== null ? formaterTaille(courante.taille) : t("planche.version.non-evalue")}</dd></div>
+        </dl>
+      </SectionPliable>
       <h4>{t("planche.version.jalons")}</h4>
+      <p className="inspecteur-aide planche-versions-regle"><IconeSandbox nom="menuInformations" /><span>{t("planche.version.regle")}</span></p>
       {jalons.length === 0 && <p className="inspecteur-aide">{t("planche.version.aucun-jalon")}</p>}
-      <ul className="planche-versions-liste" data-planche-versions-jalons>
-        {jalons.map((j) => (
-          <li key={j.id} className={j.id === jalon?.id ? "planche-versions-choisi" : undefined} data-planche-versions-jalon={j.id}>
-            <button type="button" className="planche-versions-ligne" aria-pressed={j.id === jalon?.id} onClick={() => onChoisir(j.id)}>
-              <span>
-                <b translate="no">{j.nom}</b>
-                <small>{dateCourte(j.date)} · {t("planche.version.empreinte", { empreinte: empreinteCourte(j.empreinte) })}</small>
-                <SortDuJalon sort={sorts?.get(j.id)} />
+      <div data-planche-versions-jalons>
+        {jours.map((d) => (
+          <SectionPliable key={d.jour} nom={`jour-${d.jour}`} titre={d.jour} etat={{ ouverte: ouverts[d.jour] ?? false, poser: (o) => setOuverts((x) => (x[d.jour] === o ? x : { ...x, [d.jour]: o })) }}
+            resume={<span className="planche-versions-resume" translate="no">{tn("planche.version.jour", d.jalons.length, { nom: d.jalons[0]!.nom })}</span>}>
+            <ul className="planche-versions-liste planche-versions-jour">
+              {d.jalons.map((j) => {
+                const actif = j.id === choisi;
+                return (
+                  <li key={j.id} className={actif ? "planche-versions-choisi" : undefined} data-planche-versions-jalon={j.id} data-planche-versions-jalon-empreinte={empreinteCourte(j.empreinte)}>
+                    <button type="button" className="planche-versions-ligne" aria-pressed={actif} onClick={() => onChoisir(j.id)}>
+                      <span>
+                        <b translate="no">{j.nom}</b>
+                        <small translate="no">{ligne(j)}</small>
+                        <SortDuJalon sort={sorts?.get(j.id)} />
+                      </span>
+                    </button>
+                    {actif && restauration?.phase === "faite" && restauration.jalon.id === j.id && <CarteRestauration etat={restauration} onConfirmer={onConfirmerRestauration} onFermer={onFermerRestauration} />}
+                    {actif && (restauration && restauration.phase !== "faite" && restauration.jalon.id === j.id ? (
+                      <CarteRestauration etat={restauration} onConfirmer={onConfirmerRestauration} onFermer={onFermerRestauration} />
+                    ) : (
+                      <div className="planche-versions-actions">
+                        <button type="button" onClick={() => onLire(j)} data-planche-versions-lire>{t(lu === j.id ? "planche.version.fermer-lecture" : "planche.version.ouvrir-lecture")}</button>
+                        {offre.offerte && (
+                          <>
+                            <button type="button" disabled={offre.motif !== null} title={offre.motif ? t(offre.motif) : undefined} aria-describedby={offre.motif ? "planche-versions-motif" : undefined} onClick={() => onRestaurer(j)} data-planche-versions-restaurer>{t("planche.version.restaurer")}</button>
+                            {offre.motif && <small id="planche-versions-motif" data-planche-versions-motif>{t(offre.motif)}</small>}
+                          </>
+                        )}
+                        <button type="button" onClick={() => onDeriver(j)} data-planche-versions-deriver>{t("planche.version.deriver")}</button>
+                      </div>
+                    ))}
+                    {actif && (
+                      <SectionPliable nom={`references-${j.id}`} titre={t("planche.version.references")} resume={t("planche.version.references.resume")}>
+                        <dl className="planche-accrochage-genres">
+                          <div className="planche-accrochage-ligne"><dt>{t("planche.version.references.empreinte")}</dt><dd translate="no" title={j.empreinte} data-planche-versions-empreinte>{empreinteCourte(j.empreinte)}</dd></div>
+                          <div className="planche-accrochage-ligne"><dt>{t("planche.version.references.objets")}</dt><dd>{j.objets.toLocaleString(NOMBRES)}</dd></div>
+                        </dl>
+                      </SectionPliable>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </SectionPliable>
+        ))}
+      </div>
+      <SectionPliable nom="variantes-derivees" titre={t("planche.version.variantes")} resume={variantes.length ? tn("planche.version.variantes.resume", variantes.length) : t("planche.version.variantes.aucune")}>
+        <ul className="planche-versions-liste">
+          {variantes.map((v) => (
+            <li key={v.id} data-planche-versions-variante={v.id}>
+              <span className="planche-versions-ligne">
+                <span>
+                  <b translate="no">{v.nom}</b>
+                  <small>{dateCourte(v.creeA)}{v.jalon ? ` · ${t("planche.version.derivee", { nom: nomJalon(v.jalon) ?? v.jalon })}` : ""}</small>
+                </span>
               </span>
-              <span>{j.statut || t("planche.version.non-renseigne")}</span>
-              <b className="planche-versions-indice">{j.indice || "—"}</b>
-            </button>
-          </li>
-        ))}
-        {variantes.map((v) => (
-          <li key={v.id} data-planche-versions-variante={v.id}>
-            <span className="planche-versions-ligne">
+            </li>
+          ))}
+        </ul>
+      </SectionPliable>
+      <SectionPliable nom="registre-emissions" titre={t("planche.version.registre")} resume={emissions.length ? tn("planche.version.registre.resume", emissions.length) : t("planche.version.registre.aucune")}>
+        {emissions.length === 0 && <p className="inspecteur-aide">{t("planche.version.aucune-emission")}</p>}
+        <ul className="planche-versions-registre" data-planche-versions-registre>
+          {emissions.map((e) => (
+            <li key={e.id} data-planche-versions-emission={e.id}>
               <span>
-                <b translate="no">{v.nom}</b>
-                <small>{dateCourte(v.creeA)}{v.jalon ? ` · ${t("planche.version.derivee", { nom: nomJalon(v.jalon) ?? v.jalon })}` : ""}</small>
+                {dateCourte(e.date)} · {e.jalon ?? t("planche.version.etat-courant")}{e.indice ? ` (${e.indice})` : ""} · {e.format} · {t(`planche.version.genre.${e.genre}`)}
               </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <h4>{t("planche.version.registre")}</h4>
-      {emissions.length === 0 && <p className="inspecteur-aide">{t("planche.version.aucune-emission")}</p>}
-      <ul className="planche-versions-registre" data-planche-versions-registre>
-        {emissions.map((e) => (
-          <li key={e.id} data-planche-versions-emission={e.id}>
-            <span>
-              {dateCourte(e.date)} · {e.jalon ?? t("planche.version.etat-courant")}{e.indice ? ` (${e.indice})` : ""} · {e.format} · {t(`planche.version.genre.${e.genre}`)}
-            </span>
-            <input
-              aria-label={t("planche.version.destinataire")}
-              placeholder={t("planche.version.non-renseigne")}
-              defaultValue={e.destinataire ?? ""}
-              disabled={lecture}
-              onBlur={(x) => { if ((x.target.value.trim() || null) !== e.destinataire) onDestinataire(e.id, x.target.value); }}
-              onKeyDown={arreter}
-              data-planche-versions-destinataire
-            />
-          </li>
-        ))}
-      </ul>
+              <input
+                aria-label={t("planche.version.destinataire")}
+                placeholder={t("planche.version.non-renseigne")}
+                defaultValue={e.destinataire ?? ""}
+                disabled={lecture}
+                onBlur={(x) => { if ((x.target.value.trim() || null) !== e.destinataire) onDestinataire(e.id, x.target.value); }}
+                onKeyDown={arreter}
+                data-planche-versions-destinataire
+              />
+            </li>
+          ))}
+        </ul>
+      </SectionPliable>
     </div>
   );
 }
