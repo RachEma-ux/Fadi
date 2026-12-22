@@ -36,6 +36,7 @@ import { SoleilSite } from "./SoleilSite";
 import { MobiliteServices } from "./MobiliteServices";
 import { ContexteRepris } from "./ContexteRepris";
 import { ReferencesTechniques } from "./ReferencesTechniques";
+import { SectionPliee } from "./SectionPliee";
 import { ChampEnvironnement } from "./ChampEnvironnement";
 import { ContraintesSite } from "./ContraintesSite";
 import { SituationEtude } from "./SituationEtude";
@@ -446,8 +447,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           <>
             <h1>Une étude, un contexte clair.</h1>
             <div className="as-grid">
-              <section>
-                <h2>Contexte et usages du site</h2>
+              <SectionPliee titre={M.contexteUsages} entier data-cadrer-section="contexte"
+                resume={!referenceSite ? M.resumeSiteAbsent
+                  : siteCouvert(referenceSite, liaisons.sources) ? M.resumeSiteRepris : M.resumeSiteAQualifier}>
                 {referenceSite ? (
                   <>
                     <SiteRepris reference={referenceSite} />
@@ -464,7 +466,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                     <p>Géométrie à référencer</p>
                   </article>
                 ))}
-              </section>
+              </SectionPliee>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -474,6 +476,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                 }}
               >
                 <h2>Cadrage de l’étude</h2>
+                {/* La question de l'étude est le travail de l'étape : le formulaire reste ouvert ; l'import se plie. */}
+                <SectionPliee titre={M.importerConfiguration} entier data-cadrer-section="import"
+                  ouvrirSi={importation !== null || erreur !== ""}
+                  resume={erreur ? M.resumeImportErreur : importation ? M.resumeImportLu : M.resumeImportAucun}>
                 <label>
                   Importer une configuration
                   <input
@@ -532,6 +538,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                     <button type="button" onClick={() => setImportation(null)}>Annuler</button>
                   </article>
                 )}
+                </SectionPliee>
                 <label>
                   Nom de l’étude
                   <input
