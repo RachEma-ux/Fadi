@@ -7,6 +7,7 @@
  * Composants React purs : ils reçoivent le modèle et des rappels ; la Planche applique les opérations (un pas
  * d'historique chacune). Aucune valeur réglementaire n'est fournie : sans valeur saisie, rien n'est évalué.
  */
+import { SectionInfo } from "./section-info";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   type GenreAccrochage,
@@ -23,7 +24,7 @@ import {
   formaterLongueurUnite,
   repartition,
 } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { LANGUE_INTERFACE, t } from "../messages";
 import { SectionPliable } from "./section-pliable";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ACCROCHAGE, GENRE_FORCE, type Disponibilite, type IdCommandeAccrochage } from "./commandes-objets";
@@ -319,6 +320,8 @@ export function SectionAreteSommets({ debut, fin, lecture, separateur, unite, on
   onLongueur: (l: number) => void;
   onSommet: (id: Id, p: Vec3) => void;
 }) {
+  // La lecture admet le point et la virgule ; seul l'affichage suit la langue de l'interface.
+  const affiche = LANGUE_INTERFACE === "en" ? "." : separateur;
   const a = debut.position;
   const b = fin.position;
   const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
@@ -328,21 +331,21 @@ export function SectionAreteSommets({ debut, fin, lecture, separateur, unite, on
     <>
       <dt>{t("planche.info.longueur")}</dt>
       <dd>
-        <ChampValide valeur={formaterLongueurUnite(L, unite, separateur, 3)} lecture={lecture} nom={t("planche.info.longueur")} donnee="arete-longueur" onValider={(s) => { const v = lireLongueurUnite(s, unite, separateur); if (v !== null) onLongueur(v); }} />
+        <ChampValide valeur={formaterLongueurUnite(L, unite, affiche, 3)} lecture={lecture} nom={t("planche.info.longueur")} donnee="arete-longueur" onValider={(s) => { const v = lireLongueurUnite(s, unite, separateur); if (v !== null) onLongueur(v); }} />
       </dd>
       <dt>{t("planche.arete.direction")}</dt>
       <dd data-planche-arete-direction>{axe ? t("planche.arete.axe", { axe: axe.toUpperCase() }) : t("planche.arete.oblique")}</dd>
       <dd className="inspecteur-aide planche-info-large">{t("planche.arete.aide")}</dd>
-      <dt className="planche-info-titre">{t("planche.arete.sommets")}</dt>
-      <dd />
+      <SectionInfo nom="sommets" titre={t("planche.arete.sommets")} resume={<><span>{`${textePoint(a, affiche)} – `}</span><span>{textePoint(b, affiche)}</span></>}>
       <dt>{t("planche.arete.debut")}</dt>
       <dd>
-        <ChampValide valeur={textePoint(a, separateur)} lecture={lecture} nom={t("planche.arete.debut")} donnee="sommet-debut" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(debut.id, p); }} />
+        <ChampValide valeur={textePoint(a, affiche)} lecture={lecture} nom={t("planche.arete.debut")} donnee="sommet-debut" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(debut.id, p); }} />
       </dd>
       <dt>{t("planche.arete.fin")}</dt>
       <dd>
-        <ChampValide valeur={textePoint(b, separateur)} lecture={lecture} nom={t("planche.arete.fin")} donnee="sommet-fin" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(fin.id, p); }} />
+        <ChampValide valeur={textePoint(b, affiche)} lecture={lecture} nom={t("planche.arete.fin")} donnee="sommet-fin" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(fin.id, p); }} />
       </dd>
+      </SectionInfo>
     </>
   );
 }
@@ -357,9 +360,7 @@ export function SectionAccrochageObjet({ nom, exclu, balise, lecture, onExclure,
     </select>
   );
   return (
-    <>
-      <dt className="planche-info-titre">{t("planche.accrochage.titre")}</dt>
-      <dd />
+    <SectionInfo nom="accrochage" titre={t("planche.accrochage.titre")} resume={t(exclu || balise?.exclue ? "planche.accrochage.objet.exclu" : "planche.accrochage.objet.inclus")}>
       <dt>{t("planche.accrochage.objet", { nom })}</dt>
       <dd>{choix(exclu, onExclure, t("planche.accrochage.objet", { nom }), "accrochage-objet")}</dd>
       {balise && (
@@ -369,7 +370,7 @@ export function SectionAccrochageObjet({ nom, exclu, balise, lecture, onExclure,
         </>
       )}
       <dd className="inspecteur-aide planche-info-large">{t("planche.accrochage.objet.aide")}</dd>
-    </>
+    </SectionInfo>
   );
 }
 
@@ -385,9 +386,7 @@ export function SectionRemiseEchelle({ mesureeDefaut, separateur, mesuree, reell
   note: string | null;
 }) {
   return (
-    <>
-      <dt className="planche-info-titre">{t("planche.echelle.titre")}</dt>
-      <dd />
+    <SectionInfo nom="echelle" titre={t("planche.echelle.titre")} resume={reelle.trim() ? t("planche.info.resume.echelle", { mesuree: mesuree.trim() || (mesureeDefaut === null ? "?" : nb(mesureeDefaut, separateur, 2)), reelle: reelle.trim() }) : t("planche.info.resume.echelle-vide")}>
       <dt>{t("planche.echelle.mesuree")}</dt>
       <dd>
         <input inputMode="decimal" value={mesuree} placeholder={mesureeDefaut === null ? "" : nb(mesureeDefaut, separateur, 2)} aria-label={t("planche.echelle.mesuree")} onKeyDown={arreter} onChange={(e) => onMesuree(e.target.value)} data-planche-echelle-mesuree />
@@ -400,6 +399,6 @@ export function SectionRemiseEchelle({ mesureeDefaut, separateur, mesuree, reell
         <BoutonCommande id="remettre-echelle" disponibilite={disponibilite} executer={executer} plein />
       </dd>
       {note && <dd className="inspecteur-aide planche-info-large" role="status" data-planche-echelle-note>{note}</dd>}
-    </>
+    </SectionInfo>
   );
 }

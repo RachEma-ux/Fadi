@@ -13,8 +13,8 @@ import { CLASSES_IFC_CHOISIES, SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, choixCla
 import { mursDuModele, poserMurs } from "./murs.js";
 import { typeDepuisMur } from "./types-murs.js";
 import { lireModelePlanche } from "./delta.js";
-import { peindreProprietesIfc } from "./pinceau-proprietes.js";
 import { empreinteFaces } from "./preuve-ouvrage.js";
+import { peindreProprietesIfc } from "./pinceau-proprietes.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserToiture } from "./toitures.js";
 import { v3 } from "./vecteur.js";
@@ -321,7 +321,7 @@ describe("IP-4c : volée, palier et rampe déclarés à la main", () => {
     const copie = Object.keys(seul.racine.occurrences).find((id) => !avant.has(id))! as Id;
     const deux = ok(classerObjetIfc(seul, copie, "IfcColumn", "Type B")).modele;
     const ids = [armoire, copie, mur];
-    expect(selectionAClasser(deux, ids)).toMatchObject({ modifiables: [armoire, copie], fixes: 1, choix: "IfcColumn", liees: 0 });
+    expect(selectionAClasser(deux, ids)).toMatchObject({ modifiables: [armoire, copie], fixes: 1, choix: "IfcColumn", liees: 0, classes: expect.arrayContaining([{ classe: "IfcColumn", origine: "choisie", nombre: 2 }]) });
     const r = ok(classerObjetsIfc(deux, ids, "IfcRampFlight"));
     expect(r.classes).toBe(2);
     expect([armoire, copie].map((id) => classeurIfc(r.modele)(id))).toEqual(["Type A", "Type B"].map((type) => ({ classe: "IfcRampFlight", origine: "choisie", ramenee: false, type })));

@@ -17,6 +17,7 @@
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -153,6 +154,9 @@ check("le groupe posé est choisi", JSON.stringify(await selection()) === JSON.s
 // --- Info entité, CSV ----------------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-calepinage-info]");
+const resumeCalepinage = (await info.locator(".planche-section-resume").textContent()) ?? "";
+check("section Calepinage pliée : motif et nombre d'éléments", /^\d+ éléments · Décalé/.test(resumeCalepinage) && !(await info.locator("details").evaluate((d) => d.open)), resumeCalepinage);
+await deplierInfo(page, "calepinage");
 await info.waitFor();
 await info.scrollIntoViewIfNeeded();
 const txtElements = (await info.locator("[data-planche-calepinage-info-elements]").textContent()) ?? "";
@@ -186,6 +190,7 @@ await cliquer({ x: 1, y: 1, z: 0 });
 const selG = await selection();
 check("un clic sur le revêtement choisit le groupe", JSON.stringify(selG) === JSON.stringify([groupe]), JSON.stringify(selG));
 if ((await info.count()) === 0) await page.locator("[data-planche-panneau-icone='info-entite']").click();
+await deplierInfo(page, "calepinage");
 await info.locator("[data-planche-calepinage-modifier]").click();
 await barre.waitFor();
 check("Modifier le calepinage : la barre rouvre les réglages gardés", (await barre.locator("[data-planche-calepinage-champ='longueur']").inputValue()) === "600" && (await barre.locator("[data-planche-calepinage-motif='decale']").getAttribute("aria-pressed")) === "true");
@@ -203,6 +208,7 @@ check("Modifier remplace le groupe en un pas (même groupe, réglages nouveaux)"
 const hasard1 = matieresDuGroupe(gs[0]);
 // Même graine, même répartition : rouvrir et recalepiner sans rien changer.
 if ((await info.count()) === 0) await page.locator("[data-planche-panneau-icone='info-entite']").click();
+await deplierInfo(page, "calepinage");
 await info.locator("[data-planche-calepinage-modifier]").click();
 await barre.waitFor();
 await barre.locator("[data-planche-calepinage-poser]").click();
