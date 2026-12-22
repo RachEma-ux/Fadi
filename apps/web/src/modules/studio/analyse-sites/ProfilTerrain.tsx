@@ -78,7 +78,7 @@ export function ProfilTerrain() {
         </fieldset>
       </form>
       {charge && (
-        <p role="status">{M.chargement}{" "}
+        <p role="status"><span>{M.chargement}</span>{" "}
           <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
         </p>
       )}

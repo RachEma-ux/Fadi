@@ -249,7 +249,7 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           </section>
         )}
         {attente && (
-          <p role="status">{M.calculEnCours}{" "}
+          <p role="status"><span>{M.calculEnCours}</span>{" "}
             <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
           </p>
         )}

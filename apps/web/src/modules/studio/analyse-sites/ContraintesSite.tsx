@@ -159,7 +159,7 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
           <div className="as-sections-pliees" data-testid="studio05-contraintes-resultat" aria-live="polite">
             <SectionPliee titre={M.constats} resume={resumeConstats}>
               {courante?.etat === "chargement" && (
-                <p role="status">{M.chargement}{" "}
+                <p role="status"><span>{M.chargement}</span>{" "}
                   <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
                 </p>
               )}

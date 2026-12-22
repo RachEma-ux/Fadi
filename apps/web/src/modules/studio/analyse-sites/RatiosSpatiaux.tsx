@@ -340,7 +340,7 @@ export default function RatiosSpatiaux({
         <button type="submit" disabled={!choix || calculCourant?.etat === "chargement"}>{M.calculer}</button>
       </form>
       {calculCourant?.etat === "chargement" && (
-        <p role="status">{M.calculEnCours}{" "}
+        <p role="status"><span>{M.calculEnCours}</span>{" "}
           <button type="button" onClick={annulerCalcul}>{P.annulerCalcul}</button>
         </p>
       )}
