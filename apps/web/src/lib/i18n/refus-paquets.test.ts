@@ -17,7 +17,7 @@ const t = new Traducteur(dico);
 export function textesErreurs(source: string): string[] {
   const out: string[] = [];
   for (const ligne of source.split("\n")) {
-    const debut = ligne.search(/new \w*(?:Erreur|Refuse|Error)\w*\(|\brefuse\(|\bfail\(|\berreur\(res, |\brefus\(\d|\b(?:detail|message|erreur|error): ["`]|\bfail\(\d/);
+    const debut = ligne.search(/new \w*(?:Erreur|Refuse|Error)\w*\(|\brefuse\(|\bfail\(|\berreur\(res, |\brefus\(\d|\b(?:detail|message|erreur|error): ["`]|\bfail\(\d|\bnew Refus\(/);
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
       // `${test ? "a" : "b"}` compte pour sa première branche ; les phrases composées (`${nom} invalide.`, `Image source : …`, nombres accordés) sont contrôlées en entier plus bas.
@@ -75,6 +75,12 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["atelier-model/src/studio/commandes/modification.ts", 3],
     ["atelier-model/src/studio/commandes/division.ts", 3],
     ["atelier-model/src/studio/commandes/scenes.ts", 3],
+    ["../apps/api/src/routes/sessions-dessin.ts", 1],
+    ["../apps/api/src/routes/studio-preferences.ts", 1],
+    ["../apps/api/src/routes/support-grants.ts", 1],
+    ["../apps/api/src/routes/temps-reel.ts", 1],
+    ["../apps/api/src/lib/studio-observations-bcf.ts", 1],
+    ["../apps/api/src/lib/atelier-exact.ts", 1],
     ["../apps/api/src/routes/com.ts", 2],
     ["../apps/api/src/routes/sandbox-planches.ts", 2],
     ["../apps/api/src/routes/sandbox-presentations.ts", 2],
@@ -160,7 +166,7 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["exigences[0].unite : unité sans espace de bord attendu", "exigences[0].unite: remove the space at the start or end of the unit"],
     ["champ « Surface » : valeur de 40 caractères au plus", "field “Surface”: enter a value of 40 characters at most"],
     ["Fusionner deux pièces refusé : l'assemblage a1 contient 2 pièces : indiquer avecPieces = true pour les supprimer avec lui", "Merge two rooms refused: assembly a1 contains 2 parts: set avecPieces = true to delete them as well"],
-    ["Approbation refusée : vous avez produit 2 révisions de ce dossier et vous l'avez soumis, et l'auto-contrôle n'est pas autorisé pour votre compte. Demandez à un autre approbateur du projet.", "Approval refused: you produced 2 revisions of this set and submitted it, and self-checking is not allowed for your account. Ask another approver of the project."],
+    ["Approbation refusée : vous avez produit 2 révisions de ce dossier et vous l'avez soumis, et l'auto-contrôle n'est pas autorisé pour votre compte. Demandez à un autre approbateur du projet.", "Approval refused: you produced 2 revisions of this dossier and submitted it, and self-checking is not allowed for your account. Ask another approver of the project."],
     ["p1 n'est pas une armature", "p1 is not a reinforcement"],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toEqual(en);
