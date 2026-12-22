@@ -9,6 +9,8 @@ import { Ordonnanceur, type DemandeTache } from "./ordonnanceur";
 import { executeurHotes, versErreurTache } from "./pool-studio";
 import { assurerPossede, ErreurTransfert, estTransfere, posterAvecTransfert, preparerTransfert } from "./transferts";
 import { ErreurHote } from "../workers/hote-worker";
+import { perfStudio } from "../chargement/perf";
+import { ressourcesStudio } from "../chargement/ressources-studio";
 
 class FauxWorker {
   static instances: FauxWorker[] = [];
@@ -65,6 +67,19 @@ describe("groupe de Workers sous l'ordonnanceur", () => {
     await expect(p.issue).resolves.toEqual({ etat: "done", valeur: "ok" });
     expect(remis).toEqual(["ok"]);
     expect(p.tache.tentatives).toBe(2);
+  });
+
+  it("abonné de la mesure PERF-08 qui lève : le moteur « calcul » est tout de même rendu", async () => {
+    const { hotes } = groupe(1);
+    const retirer = perfStudio.abonner(() => { throw new Error("abonné défaillant"); });
+    try {
+      const envoi = Promise.resolve(executeurHotes(hotes)({ nature: "feuille.composer", charge: 1, emplacement: 0, signal: new AbortController().signal } as never));
+      expect(ressourcesStudio.lire("calcul").usages).toHaveLength(1);
+      dernier().repondre("ok");
+      await envoi.catch(() => undefined);
+      await flush();
+      expect(ressourcesStudio.lire("calcul").usages).toEqual([]);
+    } finally { retirer(); }
   });
 
   it("deux plantages : échec explicite ; la tâche suivante repart sur un Worker neuf", async () => {
