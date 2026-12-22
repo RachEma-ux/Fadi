@@ -1,6 +1,6 @@
 /**
  * Refus des paquets partagés affichés à l'écran (anglais) : géométrie exacte, lecture de fichiers de
- * la Planche, commandes de l'Atelier. Le paquet
+ * la Planche, commandes de l'Atelier, import et lecture de GeoData. Le paquet
  * garde son texte français ; la traduction se fait à l'affichage (`en.json`). Une erreur nouvelle sans anglais fait
  * échouer l'essai. Les noms de champs et de colonnes (`epaisseur`, « libellé ») restent tels qu'ils s'écrivent dans le fichier.
  */
@@ -21,8 +21,8 @@ export function textesErreurs(source: string): string[] {
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
       const lit = (m[1] ?? m[2])!.replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "3");
-      // Reste d'un gabarit imbriqué (`….join(", ")`) : du code, pas un texte.
-      if (/^\)\./.test(lit)) continue;
+      // Reste d'un gabarit imbriqué : du code, pas un texte. La phrase entière est contrôlée plus bas.
+      if (/^\)\.|^\}|\$\{|^ : \(/.test(lit)) continue;
       if (/[a-zà-ÿ]{3}/i.test(lit) && /\s/.test(lit.trim())) out.push(lit);
     }
   }
@@ -39,6 +39,9 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["atelier-model/src/commandes/transformer.ts", 60],
     ["atelier-model/src/commandes/objets.ts", 10],
     ["atelier-model/src/commandes/planches.ts", 8],
+    ["../apps/api/src/lib/geodata/prix/pipeline.ts", 20],
+    ["../apps/api/src/lib/geodata/terrain/distant.ts", 15],
+    ["../apps/api/src/lib/geodata/geopackage.ts", 5],
   ])("%s : chaque erreur levée a sa traduction", (fichier, minimum) => {
     const textes = textesErreurs(readFileSync(join(PAQUETS, fichier), "utf8"));
     expect(textes.length).toBeGreaterThanOrEqual(minimum);
@@ -56,6 +59,9 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["Fusionner deux pièces refusé : catalogue inconnu : bois-1", "Merge two rooms refused: unknown catalogue: bois-1"],
     ["Fusionner deux pièces refusé : mur-12 : échelle d'une ossature refusée (entraxe typé)", "Merge two rooms refused: mur-12: framing cannot be scaled; change its spacing"],
     ["Générer la trame Bloc A refusé : port « a » : système requis (soufflage | reprise) — aucun système n'est supposé", "Generate the grid Bloc A refused: port “a”: choose a system (soufflage | reprise); none is assumed"],
+    ["Système EPSG:2056 non pris en charge : EPSG:4326 seulement, aucune reprojection n'est devinée.", "System EPSG:2056 not supported: convert the file to EPSG:4326; no reprojection is guessed."],
+    ["Source distante injoignable (délai de 8000 ms dépassé).", "Remote source unreachable (time limit of 8000 ms exceeded). Try again later."],
+    ["Source distante injoignable (fetch failed).", "Remote source unreachable (fetch failed)."],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toBe(en);
   });
