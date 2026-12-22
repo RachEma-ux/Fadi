@@ -12,6 +12,8 @@ import { projects } from "../../db/schema.js";
 import { exportProjectArchive } from "../project-archive.js";
 import { contenuFichier } from "../stockage-objet/index.js";
 import { ArchiveZip } from "./archive-zip.js";
+import { originesDuProjet, sansPosition, type Origine } from "../position-projet.js";
+import { COLONNES_RELUES } from "./colonnes.js";
 import { lisezMoi, nomDansArchive, sansAcces, type BilanExport, type BilanExtrait } from "./contenu.js";
 import { EXTRAITS_COMPTE, type Extrait } from "./registre.js";
 
@@ -41,22 +43,48 @@ async function* lignes(client: PoolClient, e: Extrait, compte: string): AsyncGen
   await client.query("CLOSE extrait_compte");
 }
 
-/** Projets que le compte peut exporter maintenant : même règle que les routes du projet (`accessAllows`, besoin « export »). */
+/**
+ * Projets dont le compte voit la position, donc peut exporter le contenu : la règle de `position-projet.ts` (propriétaire,
+ * éditeur, ou lecteur à qui l'export est accordé). Tout autre projet est fermé, par défaut.
+ */
 async function projetsExportables(client: PoolClient, compte: string): Promise<ReadonlySet<string>> {
-  const { rows } = await client.query<{ project_id: string }>("SELECT project_id FROM project_effective_access WHERE user_id = $1 AND (role <> 'lecteur' OR can_export)", [compte]);
+  const { rows } = await client.query<{ project_id: string }>(
+    "SELECT a.project_id FROM project_effective_access a JOIN projects p ON p.id = a.project_id WHERE a.user_id = $1 AND (p.owner_id = $1 OR a.role = 'editeur' OR a.can_export)", [compte]);
   return new Set(rows.map((r) => r.project_id));
 }
 
-async function ecrireExtrait(client: PoolClient, zip: ArchiveZip, e: Extrait, compte: string, exportables: ReadonlySet<string>, abandon: () => boolean): Promise<BilanExtrait> {
+/** Projet cité par une ligne qui n'en porte pas le contenu (texte de l'auteur, droit, journal) : `CITE_SEULEMENT`. */
+const projetCite = (ligne: Record<string, unknown>): string | null => {
+  const id = ligne["project_id"] ?? ligne["projet_id"];
+  return typeof id === "string" && id !== "" ? id : null;
+};
+
+/**
+ * Ligne qui cite un projet dont le compte ne voit pas la position : relue par la garde de position, comme une réponse de
+ * l'application. Seules les colonnes relues de sa table (`colonnes.ts`) passent ; textes et nombres qui situent le terrain
+ * sont retirés. Refus par défaut : une colonne absente de `colonnes.ts` ne sort pas.
+ */
+export function ligneSansPosition(table: string, ligne: Record<string, unknown>, origines: readonly Origine[]): Record<string, unknown> {
+  const champs = new Set((COLONNES_RELUES[table] ?? "").split(" ").filter(Boolean));
+  const relue = sansPosition(ligne, origines, { champs });
+  return relue !== null && typeof relue === "object" && !Array.isArray(relue) ? relue as Record<string, unknown> : {};
+}
+
+async function ecrireExtrait(client: PoolClient, zip: ArchiveZip, e: Extrait & { readonly table: string }, compte: string, exportables: ReadonlySet<string>, abandon: () => boolean): Promise<BilanExtrait> {
   let n = 0;
   let retenus = 0;
   let fichiers = 0;
   let manquants = 0;
   const avecFichier = e.sql.includes(" AS fichier_contenu");
+  const origines = new Map<string, readonly Origine[]>();
   const joints = async function* () {
     for await (const l of lignes(client, e, compte)) {
-      if (l.projet != null && !exportables.has(l.projet)) retenus++;
-      else yield l;
+      if (l.projet != null && !exportables.has(l.projet)) { retenus++; continue; }
+      const cite = l.projet == null ? projetCite(l.ligne) : null;
+      if (cite !== null && !exportables.has(cite)) {
+        if (!origines.has(cite)) origines.set(cite, await originesDuProjet(cite, compte));
+        yield { ...l, ligne: ligneSansPosition(e.table, sansAcces(l.ligne), origines.get(cite)!) };
+      } else yield l;
     }
   };
   if (avecFichier) {

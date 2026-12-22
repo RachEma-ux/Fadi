@@ -49,6 +49,16 @@ const versionNonCitee = (t: string, c: string) => `NOT EXISTS (
    WHERE s.version_id = ${t}.id AND NOT (x.utilisateur_id = ${c} AND ${sansPublication("studio06", "x")}))`;
 
 export const EFFACEMENT_COMPTE: Readonly<Record<string, SortEffacement>> = {
+  // Copie de contour gardée avec une comparaison (0133) : part avec l'étude (ON DELETE CASCADE), ou avec sa zone.
+  "public.studio05_contours": avec("public.studio05_etudes", (t, p) => `${t}.etude_id = ${p}.id`),
+  "public.fournisseurs_carte": garde("journaux", "cree_par", "modifie_par"),
+  "public.fournisseurs_carte_secrets": garde("journaux", "pose_par"),
+  "public.geodata_gabarits_contexte": garde("journaux", "cree_par"),
+  "public.geodata_jeux_contexte": efface("geodata", (t, c) => `${t}.proprietaire_id = ${c}`),
+  "public.geodata_jeux_contexte_couches": avec("public.geodata_jeux_contexte", (t, p) => `(${t}.jeu_id, ${t}.espace_id) = (${p}.id, ${p}.espace_id)`),
+  "public.geodata_osm_mailles": avec("public.geodata_espaces", (t, p) => `${t}.espace_id = ${p}.id`),
+  "public.geodata_osm_requetes": sans("Quota des demandes à OpenStreetMap, par espace ; retiré par le ménage après 30 jours."),
+  "public.studio05_scenarios": avec("public.studio05_etudes_versions", (t, p) => `(${t}.etude_id, ${t}.revision_etude) = (${p}.etude_id, ${p}.revision)`),
   "admin.atelier_mesures_verrou": sans(COMMUN),
   "admin.audit_log": garde("journaux", "actor_id"),
   "admin.mail_outbox": fermeture("Adresse et contenu vidés."),
@@ -332,7 +342,7 @@ export const ORDRE_EFFACEMENT: readonly string[] = [
   "public.sandbox_fonds_originaux", "public.sandbox_references_fichiers", "public.sandbox_fichiers_extensions",
   "public.sites_projet",
   "public.geodata_terrain_exports", "public.geodata_diagrammes", "public.geodata_decoupages", "public.geodata_imports", "public.geodata_cartes", "public.geodata_collections",
-  "public.geodata_zones", "public.geodata_sites", "public.geodata_emplacements", "public.geodata_source_retenues", "public.geodata_fournisseurs_preferences",
+  "public.geodata_jeux_contexte", "public.geodata_zones", "public.geodata_sites", "public.geodata_emplacements", "public.geodata_source_retenues", "public.geodata_fournisseurs_preferences",
   "public.geodata_versions", "public.geodata_sources", "public.geodata_espaces", "public.geodata_membres", "public.geodata_roles",
   "public.geodata_colorgram_brouillons", "public.geodata_colorgram_favoris", "public.geodata_colorgram_palettes",
   "public.sandbox_profils_impression", "public.sandbox_tool_preferences", "public.studio_tool_preferences",

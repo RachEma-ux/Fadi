@@ -53,6 +53,23 @@ const BIBLIOTHEQUE = "Bibliothèque commune de la Planche.";
 const EXTENSIONS = "Extensions proposées à tous les comptes.";
 
 export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
+  // Contours des variantes conservés par une comparaison (0133) : copie de la géométrie d'une zone GeoData. Refus par défaut :
+  // seule sort la copie d'une zone que le compte a tracée, ou d'une zone de son espace personnel (même règle que geodata/zones).
+  "public.studio05_contours": exporte("etudes/site-contours", "Contours des variantes gardés avec une comparaison (zones du compte seulement)",
+    "SELECT to_jsonb(t) AS ligne FROM studio05_contours t JOIN studio05_etudes e ON e.id = t.etude_id JOIN geodata_zones z ON z.id = t.zone_id WHERE e.utilisateur_id = $1 AND (z.auteur_id = $1 OR z.espace_id IN (SELECT id FROM geodata_espaces WHERE proprietaire_id = $1 AND type = 'personnel')) ORDER BY t.etude_id, t.zone_id, t.revision", 20),
+  "public.fournisseurs_carte": commun("Fournisseurs de fonds de carte, tenus par l'exploitation."),
+  "public.fournisseurs_carte_secrets": secret("Clés des fournisseurs de fonds de carte, scellées."),
+  "public.geodata_gabarits_contexte": commun("Gabarits de contexte, tenus par l'exploitation et proposés à tous les comptes."),
+  "public.geodata_jeux_contexte": exporte("geodata/jeux-de-contexte", "Jeux de contexte, avec leur centre",
+    "SELECT to_jsonb(t) AS ligne FROM geodata_jeux_contexte t WHERE t.proprietaire_id = $1 ORDER BY t.cree_le"),
+  "public.geodata_jeux_contexte_couches": exporte("geodata/jeux-de-contexte-couches", "Couches des jeux de contexte",
+    "SELECT to_jsonb(t) - 'titre_enregistre' AS ligne FROM geodata_jeux_contexte_couches t JOIN geodata_jeux_contexte j ON j.id = t.jeu_id WHERE j.proprietaire_id = $1 ORDER BY t.jeu_id, t.rang"),
+  "public.geodata_osm_mailles": exporte("geodata/osm-mailles", "Voirie et bâti OpenStreetMap lus pour l'espace",
+    "SELECT to_jsonb(t) AS ligne FROM geodata_osm_mailles t JOIN geodata_espaces e ON e.id = t.espace_id WHERE e.proprietaire_id = $1 AND e.type = 'personnel' ORDER BY t.couche, t.maille", 5),
+  "public.geodata_osm_requetes": exporte("geodata/osm-requetes", "Demandes faites à OpenStreetMap pour l'espace",
+    "SELECT to_jsonb(t) AS ligne FROM geodata_osm_requetes t JOIN geodata_espaces e ON e.id = t.espace_id WHERE e.proprietaire_id = $1 AND e.type = 'personnel' ORDER BY t.id", 200),
+  "public.studio05_scenarios": exporte("etudes/site-scenarios", "Scénarios repris dans les études de site",
+    "SELECT to_jsonb(t) - 'auteur_source' AS ligne FROM studio05_scenarios t JOIN studio05_etudes e ON e.id = t.etude_id WHERE e.utilisateur_id = $1 ORDER BY t.id", 5),
   "public.projets_contenus": exporte("projets/contenus-rattaches", "Contenus rattachés par le compte à des projets",
     "SELECT to_jsonb(t) AS ligne FROM projets_contenus t WHERE t.auteur_id = $1 ORDER BY t.rattache_le"),
   "public.studio05_publications": exporte("etudes/site-publications", "Publications des études de site",
