@@ -2423,6 +2423,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-publier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 révisions — consulter une révision passée en lecture seule (sections pliées, comparaison avec la révision actuelle), repartir de cette révision (confirmation, Renoncer sans écriture, modifications non enregistrées refusées, révision créée et provenance affichée, refus du serveur sans révision, réponse perdue avant et après création relue au serveur, même demande rejouée), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-revisions.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-revisions.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

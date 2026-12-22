@@ -19,6 +19,7 @@ const L = {
     confirmation: "La révision 3 est gardée ; une révision 4 reprendra le contenu de la révision 1.",
     modifications: "Enregistrez ou abandonnez vos modifications avant de repartir d’une révision.",
     creee: "Révision 4 créée à partir de la révision 1.", repriseDe: "reprise de la révision 1",
+    creeeN: (n, r) => `Révision ${n} créée à partir de la révision ${r}.`, nonCreee: "Le serveur n’a pas créé de révision. Vous pouvez réessayer.",
     refusSource: "Une source de cette révision n’est plus disponible. Elle reste consultable ; aucune révision n’a été créée.",
   },
   en: {
@@ -30,6 +31,7 @@ const L = {
     confirmation: "Revision 3 is kept; a revision 4 will take the content of revision 1.",
     modifications: "Save or discard your changes before starting again from a revision.",
     creee: "Revision 4 created from revision 1.", repriseDe: "taken from revision 1",
+    creeeN: (n, r) => `Revision ${n} created from revision ${r}.`, nonCreee: "The server did not create a revision. You can try again.",
     refusSource: "A source of this revision is no longer available. It can still be viewed; no revision was created.",
   },
 };
@@ -90,7 +92,10 @@ async function intercepter(context, appels, etat) {
       const corps = requete.postDataJSON();
       if (corps.expectedRevision !== v.length) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: v.length }, 409);
       if (etat.refus) return json({ error: etat.refus, message: "Refus de recette.", sources: [] }, 422);
+      // Réponse perdue (coupure réseau) avant ou après la création : l'écran ne sait pas ce que le serveur a fait.
+      if (etat.perdre === "avant") { etat.perdre = null; return route.abort("connectionreset"); }
       v.push({ etude: structuredClone(v[r - 1].etude), le: "2026-12-22T10:30:00Z", repriseDe: r });
+      if (etat.perdre === "apres") { etat.perdre = null; return route.abort("connectionreset"); }
       return json({ id: "1", revision: v.length, repriseDe: r });
     }
     return json({ error: "not_found" }, 404);
@@ -109,8 +114,12 @@ async function verifier(page, appels, etat, langue, largeur) {
   // « Consulter » : icône et mot sur une seule ligne, le mot jamais coupé.
   const boutons = await liste.locator("[data-studio-revision-consulter]").evaluateAll((bs) => bs.map((b) => {
     const r = document.createRange(); r.selectNodeContents(b);
-    const lignes = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)));
-    return { lignes: lignes.size, deborde: b.scrollWidth > b.clientWidth + 1 };
+    // Une ligne par groupe de boîtes dont les centres sont à moins d'une demi-hauteur de ligne : l'icône et le mot
+    // d'une même ligne diffèrent d'une fraction de pixel (791,72 et 791,47), qu'un arrondi séparerait.
+    const demi = (parseFloat(getComputedStyle(b).lineHeight) || parseFloat(getComputedStyle(b).fontSize) * 1.2) / 2;
+    const centres = [...r.getClientRects()].filter((x) => x.width > 0).map((x) => x.top + x.height / 2).sort((a, c) => a - c);
+    const lignes = centres.reduce((n, c, i) => (i === 0 || c - centres[i - 1] >= demi ? n + 1 : n), 0);
+    return { lignes, deborde: b.scrollWidth > b.clientWidth + 1 };
   }));
   assert.equal(boutons.length, 2);
   for (const b of boutons) assert.ok(b.lignes === 1 && !b.deborde, `« Consulter » sur une ligne : ${JSON.stringify(b)}`);
@@ -182,6 +191,39 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(etat.versions.length, 4, "Aucune révision créée.");
   await deux.getByRole("button", { name: T.fermer, exact: true }).click();
   await deux.waitFor({ state: "detached" });
+
+  // Réponse perdue avant la création : l'écran relit le serveur et dit qu'aucune révision n'a été créée ; le nouvel
+  // essai rejoue la même demande (même identifiant) au lieu d'en ouvrir une autre.
+  etat.refus = null;
+  etat.perdre = "avant";
+  const confirmer = async (panneauRevision) => {
+    await panneauRevision.getByRole("button", { name: T.repartir, exact: true }).click();
+    await panneauRevision.locator("[data-studio-revision-confirmation]").getByRole("button", { name: T.confirmer, exact: true }).click();
+  };
+  await page.getByRole("button", { name: T.consulter(2), exact: true }).click();
+  await deux.waitFor();
+  await confirmer(deux);
+  await deux.getByRole("alert").filter({ hasText: T.nonCreee }).waitFor();
+  assert.equal(etat.versions.length, 4, "Aucune révision créée.");
+  await capturer(page, `revisions-reponse-perdue-${langue}-${largeur}`);
+  await confirmer(deux);
+  await page.locator("[data-studio-etude-avis]").filter({ hasText: T.creeeN(5, 2) }).waitFor();
+  const essais = ecritures().filter((a) => a.pathname === "/studio06/api/etudes/1/versions/2/repartir");
+  assert.equal(essais.length, 3, "Refus, réponse perdue, nouvel essai.");
+  assert.equal(essais[2].corps.requestId, essais[1].corps.requestId, "Le nouvel essai rejoue la demande sans réponse.");
+  assert.notEqual(essais[1].corps.requestId, essais[0].corps.requestId, "Une demande refusée n'est pas rejouée.");
+  assert.equal(etat.versions.length, 5);
+
+  // Réponse perdue après la création : l'écran relit le serveur et dit la révision créée, sans en créer une autre.
+  etat.perdre = "apres";
+  await page.getByRole("button", { name: T.consulter(1), exact: true }).click();
+  const un = page.locator('[data-studio-revision-consultee="1"][data-etat="ouverte"]');
+  await un.waitFor();
+  await confirmer(un);
+  await page.locator("[data-studio-etude-avis]").filter({ hasText: T.creeeN(6, 1) }).waitFor();
+  assert.equal(etat.versions.length, 6, "Une seule révision créée.");
+  assert.equal(await page.locator("[data-studio-revision-consultee]").count(), 0, "La consultation se ferme.");
+  await liste.locator('[data-studio-revision="6"] [data-studio-revision-reprise-de="1"]').waitFor();
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
@@ -197,7 +239,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { refus: null, versions: [
+      const etat = { refus: null, perdre: null, versions: [
         { etude: etude(420, "Investissement initial"), le: "2026-12-20T09:00:00Z" },
         { etude: etude(440, "Investissement initial"), le: "2026-12-21T09:00:00Z" },
         { etude: etude(465, "Investissement initial"), le: "2026-12-22T09:00:00Z" },
@@ -211,7 +253,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · révisions : consulter, refuser avec modifications, confirmer, repartir, refus du serveur vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · révisions : consulter, refuser avec modifications, confirmer, repartir, refus du serveur, réponse perdue vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }
