@@ -79,6 +79,11 @@ export interface StudioBilanExport3d {
   masques: number;
   /** Comptes des éléments non écrits, par raison. */
   nonEcrits: Readonly<Record<string, number>>;
+  /**
+   * Remarques au lecteur du fichier (IP-1a), ASCII, absentes s'il n'y en a pas : une dalle percée est écrite en STEP
+   * comme une pièce de prismes juxtaposés ; la remarque dit qu'il s'agit d'une seule dalle, au volume net exact.
+   */
+  remarques?: string[];
 }
 
 /** Élément 3D écrit par les exports maillés (OBJ, STL, glTF) : identité, calque, catégorie, maillage. */
@@ -121,6 +126,7 @@ export function studioHorsGeometrie3d(doc: StudioDocument): Record<string, numbe
 const bilanEntete = (b: StudioBilanExport3d): string[] => [
   `ecrits : ${b.ecrits} (dont ${b.masques} sur un calque masque)`,
   ...Object.entries(b.nonEcrits).sort(([a], [z]) => a.localeCompare(z)).map(([k, v]) => `non ecrits, ${k} : ${v}`),
+  ...(b.remarques ?? []),
 ];
 
 /** Bilan seul (sans écrire le fichier) ; mêmes comptes que l'en-tête du fichier. */
@@ -252,6 +258,7 @@ export function studioPiecesStep(document: StudioDocument): { pieces: StudioPiec
   const nonEcrits = studioHorsGeometrie3d(doc);
   const ajouter = (k: string) => { nonEcrits[k] = (nonEcrits[k] ?? 0) + 1; };
   let nMasques = 0;
+  const remarques: string[] = [];
   const poser = (p: StudioPieceStep, layerId: string | undefined) => { pieces.push(p); if (layerId !== undefined && masques.has(layerId)) nMasques++; };
   const plan = (pts: readonly StudioPoint3[]) => pts.map((v) => ({ x: v.x, y: v.y }));
   for (const o of doc.objects) {
@@ -293,6 +300,10 @@ export function studioPiecesStep(document: StudioDocument): { pieces: StudioPiec
         const { zMin, zMax } = cotesStructurelles(a);
         // Dalle percée (LOD-S2) : réunion de prismes sur la décomposition en trapèzes de sa surface nette (vides exclus).
         const profils = a.type === "slab" && a.holes?.length ? studioTrapezesPerces(a.contour, a.holes) : [empriseStructurelle(a)];
+        if (a.type === "slab" && a.holes?.length) {
+          const r = `dalle ${studioNomEchange3d(a.id)} : une seule dalle, ecrite en ${profils.length} prismes juxtaposes de sa surface nette (${a.holes.length} vide(s) deduit(s)), volume net exact`;
+          remarques.push(r.length <= 256 ? r : "dalle percee : une seule dalle, ecrite en prismes juxtaposes de sa surface nette, volume net exact");
+        }
         poser({ nom: studioNomEchange3d(a.id), categorie: "structure", solides: profils.map((profil) => ({ extrusion: { profil: profil.map((p) => ({ x: p.x, y: p.y })), z0: zMin, hauteur: zMax - zMin } })) }, a.layerId);
       }
     }
@@ -307,5 +318,5 @@ export function studioPiecesStep(document: StudioDocument): { pieces: StudioPiec
     });
     poser({ nom: studioNomEchange3d(o.id), categorie: "occurrence", solides }, o.layerId);
   }
-  return { pieces, bilan: { format: "step", ecrits: pieces.length, masques: nMasques, nonEcrits } };
+  return { pieces, bilan: { format: "step", ecrits: pieces.length, masques: nMasques, nonEcrits, ...(remarques.length ? { remarques: remarques.slice(0, 64) } : {}) } };
 }

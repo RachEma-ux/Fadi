@@ -108,6 +108,10 @@ describe("IP-1a · dalle à 0, 1 et 2 vides : volume et maillage fermé (fiche �
       const piece = studioPiecesStep(d).pieces.find((p) => p.nom === "d1")!;
       const vol = piece.solides.reduce((s, x) => s + ("extrusion" in x ? Math.abs(studioSignedArea(x.extrusion.profil)) * x.extrusion.hauteur : 0), 0);
       expect(vol).toBeCloseTo(attendu, 9);
+      // Rapport d'export STEP : une dalle percée est annoncée comme une seule dalle, au volume net exact.
+      const bilan = studioPiecesStep(d).bilan;
+      if (n === 0) expect(bilan).not.toHaveProperty("remarques");
+      else expect(bilan.remarques).toEqual([`dalle d1 : une seule dalle, ecrite en ${piece.solides.length} prismes juxtaposes de sa surface nette (${n} vide(s) deduit(s)), volume net exact`]);
     });
   }
 });
