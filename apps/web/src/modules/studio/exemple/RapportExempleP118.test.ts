@@ -30,6 +30,8 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     for (const champ of ["convertis", "sections", "hauteurs", "refuses"]) {
       expect(html).toContain(`data-studio-poteaux-${champ}="true">Non évalué</dd>`);
     }
+    // Bilan incomplet : « Poteaux de source » plié, résumé « Non évalué » une seule fois, aucune somme partielle.
+    expect(html).toContain('<details data-studio-poteaux-source="true"><summary><span>Poteaux de source</span> <span data-studio-poteaux-resume="true">Non évalué</span></summary>');
     expect(html).toContain("Entrée invalide");
     expect(html).toContain("Implantation invalide");
     expect(html).toContain('<code translate="no">natif-1</code>');
@@ -45,6 +47,15 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(html).toContain('<li><span>Identifiant invalide</span> <code translate="no">C\\u0000-01</code></li>');
   });
 
+  it("« Poteaux de source » plié par défaut, avec un résumé d’une ligne sous le titre", () => {
+    const poteaux = (convertis: number, refuses: number) => ({ source: convertis + refuses, convertis, refuses, sectionsNonEvaluees: convertis, hauteursDeclarees: convertis, hauteursNonEvaluees: 0, materiauxNonEvalues: convertis });
+    const html = render(3, niveau({ poteaux: poteaux(100, 0) }), { ...niveau({ poteaux: poteaux(20, 1) }), niveauId: "r1", nom: "R+1" });
+    expect(html).toContain('<details data-studio-poteaux-source="true"><summary><span>Poteaux de source</span> <span data-studio-poteaux-resume="true">120 poteaux · 1 refusé</span></summary>');
+    expect(html).not.toMatch(/data-studio-poteaux-source="true" open/);
+    expect(html).toContain('data-studio-poteaux-convertis="true">120</dd>');
+    expect(render(3, niveau({ poteaux: poteaux(1, 2) }))).toContain('data-studio-poteaux-resume="true">1 poteau · 2 refusés</span>');
+  });
+
   const dalle = (id: string, vides: string[], nette: number) => ({ id, sommets: 4, vides, aireContour: 673, aireNette: nette, base: -0.25, epaisseurRepresentation: 0.25, epaisseurDeclaree: 0.1 });
   const bilan = (dalles: ReturnType<typeof dalle>[], refusees = 0) => ({
     source: dalles.length + refusees, converties: dalles.length, refusees, planSeul: 0,
@@ -58,7 +69,8 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
       { ...niveau({ dalles: bilan([dalle("EX118-rdc-SLAB-0", ["V1", "V2", "V3", "V4"], 635.084)]) }), niveauId: "rdc2", nom: "RDC" },
     );
     expect(html).toContain('<details data-studio-dalles-source="true"><summary><span>Dalles de source</span> <span data-studio-dalles-resume="true">2 dalles · 4 vides · 0 refusée</span></summary>');
-    expect(html).toContain('<details data-studio-dalles-par-niveau="true"><summary>Dalles par niveau</summary>');
+    // Résumé « N niveaux » : niveaux qui portent au moins une dalle, comptés par identifiant (deux niveaux de même nom ici).
+    expect(html).toContain('<details data-studio-dalles-par-niveau="true"><summary><span>Dalles par niveau</span> <span data-studio-dalles-par-niveau-resume="true">2 niveaux</span></summary>');
     expect(html).not.toMatch(/data-studio-dalles-(source|par-niveau)="true" open/);
     expect(html).toContain('data-studio-dalles-converties="true">2</dd>');
     expect(html).toContain('data-studio-dalles-vides="true">4</dd>');

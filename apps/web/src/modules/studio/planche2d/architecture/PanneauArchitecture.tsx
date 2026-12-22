@@ -30,6 +30,8 @@ export interface PropsPanneauArchitecture {
   surCommandes: (cs: StudioCommand[]) => boolean;
   surErreur: (message: string) => void;
   surSelection: (id: string | null) => void;
+  /** Nom de la feuille (variante) affichée : porte le rattachement quand le document ne définit aucun niveau. */
+  feuille?: string;
 }
 
 const m3 = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} m³`;
@@ -52,7 +54,7 @@ function TypeOuverture({ valeur, surValeur }: { valeur: StudioOpeningKind | ""; 
   </select></label>;
 }
 
-export function PanneauArchitecture({ doc, outil, selection, modifiable, parametres, surParametres, contexte, surCommandes, surErreur, surSelection }: PropsPanneauArchitecture) {
+export function PanneauArchitecture({ doc, outil, selection, modifiable, parametres, surParametres, contexte, surCommandes, surErreur, surSelection, feuille }: PropsPanneauArchitecture) {
   const choisi = elementArchitectural(doc, selection);
   const murs = mursDu(doc);
   const echelles = echellesDu(doc);
@@ -162,7 +164,7 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
     </div>}
 
     {choisi && edition && <form onSubmit={modifier} data-studio-architecture-choisi={choisi.id} data-studio-type={choisi.type} aria-label="Objet architectural sélectionné">
-      <h3><Icon name="studio-architecture-edit" size={18} /> {choisi.type === "wall" ? "Mur sélectionné" : choisi.type === "ladder" ? "Échelle d’accès sélectionnée" : choisi.type === "opening" ? "Ouverture sélectionnée" : `${LIBELLES_STRUCTURE[choisi.type]} sélectionné(e)`}</h3>
+      <h3><Icon name="studio-architecture-edit" size={18} /> {choisi.type === "wall" ? "Mur sélectionné" : choisi.type === "ladder" ? "Échelle d’accès sélectionnée" : choisi.type === "opening" ? "Ouverture sélectionnée" : `${LIBELLES_STRUCTURE[choisi.type]} ${choisi.type === "column" ? "sélectionné" : "sélectionnée"}`}</h3>
       {q?.type === "wall" && <dl data-studio-architecture-metre="" data-studio-volume-brut={q.volumeBrut} data-studio-volume-deduit={q.deduction} data-studio-volume-net={q.volumeNet}>
         <dt>Volume brut</dt><dd translate="no">{m3(q.volumeBrut)}</dd>
         <dt>{`Déduction des ouvertures déclarées (${q.ouvertures})`}</dt><dd translate="no">{m3(q.deduction)}</dd>
@@ -186,6 +188,8 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
         <option value="">Aucun niveau</option>
         {[...(doc.niveaux ?? [])].sort((a, b) => a.cote - b.cote).map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
       </select></label>}
+      {/* Sans niveau de document, l'objet appartient à sa feuille, à sa cote absolue (exemple P.118 : une feuille par niveau). */}
+      {choisi.type !== "opening" && !(doc.niveaux ?? []).length && feuille && <p data-studio-rattachement-feuille="">{"Rattachement : feuille {0}, cote absolue".replace("{0}", feuille)}</p>}
       <fieldset disabled={!modifiable}>
         {edition.type === "column" ? <>
           <label>Position (x y)<input type="text" required value={edition.position} onChange={(e) => setEdition({ ...edition, position: e.target.value })} data-studio-champ-architecture="edition-position-poteau" /></label>

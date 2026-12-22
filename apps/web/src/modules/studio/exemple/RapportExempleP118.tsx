@@ -11,7 +11,7 @@ const metres = (v: number) => messages.metres.replace("{0}", LONGUEUR.format(v))
 const compte = (n: number, un: string, plusieurs: string) => (n > 1 ? plusieurs : un).replace("{0}", String(n));
 const valeurs = (liste: (number | null)[]) => [...new Set(liste.filter((v): v is number => v !== null))].sort((a, b) => a - b);
 
-/** Dalles de source (conversion 4, LOD-S2) : bilan replié par défaut, résumé d’une ligne, détail par niveau replié. */
+/** Dalles de source (conversion 4, LOD-S2) : bilan replié par défaut, résumé d’une ligne sous le titre, détail par niveau replié. */
 function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) {
   const parNiveau = niveaux.flatMap((n) => (n.rapport.dalles ? [{ n, d: n.rapport.dalles }] : []));
   if (!parNiveau.length) return null;
@@ -46,7 +46,7 @@ function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
       </dl>
       {dalles.length > 0 && (
         <details data-studio-dalles-par-niveau>
-          <summary>{messages.dallesParNiveau}</summary>
+          <summary><span>{messages.dallesParNiveau}</span> <span data-studio-dalles-par-niveau-resume>{compte(parNiveau.filter(({ d }) => d.dalles.length > 0).length, messages.resumeNiveau, messages.resumeNiveaux)}</span></summary>
           <table>
             <thead><tr>
               <th scope="col">{messages.colNiveau}</th><th scope="col">{messages.colDalle}</th><th scope="col">{messages.colSommets}</th>
@@ -94,9 +94,14 @@ function BilanPoteaux({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] })
     ? bilans.reduce((nombre, bilan) => nombre + bilan[champ], 0)
     : messages.nonEvalue;
   const hauteursNonEvaluees = total("hauteursNonEvaluees");
+  const convertis = total("convertis"), refuses = total("refuses");
+  // Résumé d’une ligne : sans bilan complet, « Non évalué » une fois, jamais une somme partielle.
+  const resume = typeof convertis === "number" && typeof refuses === "number"
+    ? `${compte(convertis, messages.resumePoteau, messages.resumePoteaux)} · ${compte(refuses, messages.resumeRefuse, messages.resumeRefuses)}`
+    : messages.nonEvalue;
   return (
-    <section data-studio-poteaux-source>
-      <h4>{messages.poteaux}</h4>
+    <details data-studio-poteaux-source>
+      <summary><span>{messages.poteaux}</span> <span data-studio-poteaux-resume>{resume}</span></summary>
       <dl>
         <div><dt>{messages.enregistres}</dt><dd data-studio-poteaux-convertis>{total("convertis")}</dd></div>
         <div><dt>{messages.sections}</dt><dd data-studio-poteaux-sections>{total("sectionsNonEvaluees")}</dd></div>
@@ -106,7 +111,7 @@ function BilanPoteaux({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] })
         <div><dt>{messages.materiau}</dt><dd>{messages.nonEvalue}</dd></div>
         <div><dt>{messages.source}</dt><dd>{messages.modelNatif}</dd></div>
       </dl>
-    </section>
+    </details>
   );
 }
 

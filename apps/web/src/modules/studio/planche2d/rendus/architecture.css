@@ -19,3 +19,5 @@
 /* LOD-S2 : dalle percée (surface nette, pair-impair) et bord tireté de ses vides. */
 .studio-architecture-slab path{fill:#e8e2d4;fill-opacity:.35;stroke:#6e675a;stroke-width:1px}
 .studio-architecture-slab .studio-architecture-dalle-vide{fill:none;stroke:#a33a2a;stroke-dasharray:.4 .25;stroke-width:1px}
+/* LOD-S2 : rattachement porté par la feuille quand le document ne définit aucun niveau. */
+[data-studio-rattachement-feuille]{margin:4px 0 8px;font-size:.92em;color:#577079}

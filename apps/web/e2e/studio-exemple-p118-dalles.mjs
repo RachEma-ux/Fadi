@@ -31,6 +31,8 @@ const attendues = new Map(corpus.domains.levels.map(({ id }) => {
 }));
 const totalDalles = [...attendues.values()].flat().length;
 const totalVides = [...attendues.values()].flat().reduce((s, d) => s + d.vides.length, 0);
+const niveauxAvecDalle = [...attendues.values()].filter((d) => d.length > 0).length;
+const totalPoteaux = corpus.domains.levels.reduce((s, { id }) => s + (corpus.domains.floorDesign.levels[id].columns ?? []).length, 0);
 const proche = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
 const erreurs = [];
 let echecs = 0;
@@ -117,6 +119,9 @@ try {
     await rapportUi.locator(":scope > summary").click();
     const dallesUi = rapportUi.locator("[data-studio-dalles-source]");
     const parNiveau = dallesUi.locator("[data-studio-dalles-par-niveau]");
+    const poteauxUi = rapportUi.locator("[data-studio-poteaux-source]");
+    check(`${largeur} : « Poteaux de source » replié par défaut, résumé « ${totalPoteaux} poteaux · 0 refusé »`, !(await poteauxUi.evaluate((d) => d.open))
+      && (await poteauxUi.locator("[data-studio-poteaux-resume]").textContent())?.trim() === `${totalPoteaux} poteaux · 0 refusé`);
     check(`${largeur} : « Dalles de source » et « Dalles par niveau » repliés par défaut`, !(await dallesUi.evaluate((d) => d.open)) && !(await parNiveau.evaluate((d) => d.open)));
     const resume = (await dallesUi.locator("[data-studio-dalles-resume]").textContent())?.trim();
     check(`${largeur} : résumé d'une ligne « ${totalDalles} dalles · ${totalVides} vides · 0 refusée »`, resume === `${totalDalles} dalles · ${totalVides} vides · 0 refusée`, resume);
@@ -127,6 +132,7 @@ try {
     check(`${largeur} : bilan ouvert, épaisseur structurelle, matériau et quantités « Non évalué »`,
       (await dallesUi.locator("dd").filter({ hasText: /^Non évalué$/ }).count()) === 3 && (await dallesUi.locator("[data-studio-dalles-converties]").textContent())?.trim() === String(totalDalles));
     check(`${largeur} : écart d'épaisseur montré (valeur non reprise et motif)`, await dallesUi.locator("[data-studio-dalles-epaisseur-declaree]").isVisible());
+    check(`${largeur} : résumé « ${niveauxAvecDalle} niveaux » de « Dalles par niveau »`, (await parNiveau.locator("[data-studio-dalles-par-niveau-resume]").textContent())?.trim() === `${niveauxAvecDalle} niveaux`);
     check(`${largeur} : une ligne par dalle dans « Dalles par niveau »`, (await parNiveau.locator("[data-studio-dalle]").count()) === totalDalles);
     await dallesUi.scrollIntoViewIfNeeded();
     await captureRapport(p, `lod-s2-rapport-ouvert-${largeur}`, dallesUi);
@@ -147,6 +153,21 @@ try {
     await p.keyboard.press("Shift+Z");
     await p.waitForTimeout(600);
     await capture(p, `lod-s2-plan-perce-${largeur}`);
+    if (largeur === 1280 && OUT) {
+      // Vue rapprochée d'une trémie du RDC : molette sur le centre du premier vide, puis découpe autour de lui.
+      const vide = dalle2d.locator("[data-studio-dalle-vide]").first();
+      const b0 = await vide.boundingBox();
+      await p.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2);
+      for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(150); }
+      await p.waitForTimeout(400);
+      const b = await vide.boundingBox(), vp = p.viewportSize();
+      const marge = Math.max(b.width, b.height) * 0.6;
+      const x = Math.max(0, b.x - marge), y = Math.max(0, b.y - marge);
+      await p.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+      await p.screenshot({ path: `${OUT}/lod-s2-tremie-rdc-${largeur}.png`, clip: { x, y, width: Math.min(vp.width - x, b.width + 2 * marge), height: Math.min(vp.height - y, b.height + 2 * marge) } });
+      await p.locator('[aria-label="Planche de dessin 2D"]').first().focus().catch(() => undefined);
+      await p.keyboard.press("Shift+Z");
+    }
     const choisir = p.locator(`[data-studio-architecture-choisir="${rdcAtt.id}"]`);
     if (!(await choisir.isVisible())) await p.locator("[data-studio-replier-panneaux], [data-studio-onglet-panneaux]").first().click().catch(() => undefined);
     await choisir.scrollIntoViewIfNeeded().catch(() => undefined);
@@ -155,6 +176,9 @@ try {
     await fiche.waitFor();
     check(`${largeur} : fiche de la dalle, ${rdcAtt.vides.length} vides, statut de représentation`, (await fiche.getAttribute("data-studio-vides")) === String(rdcAtt.vides.length)
       && (await fiche.getAttribute("data-studio-statut-epaisseur")) === "representation" && (await fiche.locator("dd").filter({ hasText: /^Non évalué$/ }).count()) === 2);
+    const fiche2 = p.locator(`[data-studio-architecture-choisi="${rdcAtt.id}"]`);
+    check(`${largeur} : titre « Dalle sélectionnée », rattachement porté par la feuille RDC`, ((await fiche2.locator("h3").textContent()) ?? "").trim() === "Dalle sélectionnée"
+      && ((await fiche2.locator("[data-studio-rattachement-feuille]").textContent()) ?? "").trim() === `Rattachement : feuille ${vRdc.name}, cote absolue`);
     await fiche.scrollIntoViewIfNeeded();
     await capture(p, `lod-s2-fiche-dalle-${largeur}`, p.locator("[data-studio-dalle-fiche]").locator("xpath=.."));
     if (p !== page) await ctx.close();
