@@ -24,8 +24,8 @@ export type IssueEnvoi =
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null }
   /** Refus du serveur après relecture : champ fautif, ou opération d'extension refusée. */
   | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
-  /** Dessin plus lourd que ce que le serveur accepte : octets de l'envoi, octets admis. Rien n'est écrit. */
-  | { readonly genre: "trop-lourd"; readonly octets: number; readonly limite: number }
+  /** Dessin refusé pour sa taille : octets de l'envoi, octets admis (`null` : refus sans limite dite). Rien n'est écrit. */
+  | { readonly genre: "trop-lourd"; readonly octets: number; readonly limite: number | null }
   | { readonly genre: "limite" }
   /** Serveur injoignable ou compte absent : la copie du navigateur fait foi, l'envoi sera repris. */
   | { readonly genre: "hors-ligne" };
@@ -47,11 +47,16 @@ async function appeler(adresse: string, init?: RequestInit): Promise<Response | 
   }
 }
 
+/** Octets admis par dessin, tels que le serveur les dit ; ceux de cette version tant qu'il ne les a pas dits. */
+let octetsAdmis: number = BORNES_PLANCHE_SERVEUR.octets;
+const lireLimite = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
+
 /** Planches du compte sur le serveur ; `null` si la lecture a échoué. */
 export async function listerPlanchesServeur(): Promise<readonly PlancheServeur[] | null> {
   const r = await appeler(ADRESSE_PLANCHES);
   if (!r?.ok) return null;
-  const corps = (await r.json().catch(() => null)) as { planches?: unknown } | null;
+  const corps = (await r.json().catch(() => null)) as { planches?: unknown; octetsMax?: unknown } | null;
+  octetsAdmis = lireLimite(corps?.octetsMax) ?? octetsAdmis;
   if (!corps || !Array.isArray(corps.planches)) return null;
   return corps.planches.map(lireFichePlanche).filter((p): p is PlancheServeur => p !== null);
 }
@@ -74,8 +79,7 @@ export async function envoyerPlanche(id: string, nom: string, modele: Modele, ve
   if (!local.ok) return { genre: "refus", champ: local.champ, operation: null };
   // Pesé avant l'envoi : un dessin que le serveur refusera pour sa taille ne monte pas à chaque enregistrement.
   const envoi = new Blob([texte], { type: "application/json" });
-  const tropLourd: IssueEnvoi = { genre: "trop-lourd", octets: envoi.size, limite: BORNES_PLANCHE_SERVEUR.octets };
-  if (envoi.size > BORNES_PLANCHE_SERVEUR.octets) return tropLourd;
+  if (envoi.size > octetsAdmis) return { genre: "trop-lourd", octets: envoi.size, limite: octetsAdmis };
   const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: envoi });
   if (!r) return { genre: "hors-ligne" };
   const rep: unknown = await r.json().catch(() => null);
@@ -86,7 +90,12 @@ export async function envoyerPlanche(id: string, nom: string, modele: Modele, ve
   }
   if (r.status === 409 && b["error"] === "conflit") return { genre: "conflit", serveur: lireFichePlanche(b["serveur"]) };
   if (r.status === 409 && b["error"] === "limite") return { genre: "limite" };
-  if (r.status === 413) return tropLourd;
+  if (r.status === 413) {
+    // Une limite que le dessin ne dépasse pas n'explique pas le refus (relais devant le serveur) : elle n'est pas montrée.
+    const limite = lireLimite(b["limite"]);
+    octetsAdmis = limite ?? octetsAdmis;
+    return { genre: "trop-lourd", octets: envoi.size, limite: limite !== null && envoi.size > limite ? limite : null };
+  }
   if (r.status === 400) return { genre: "refus", champ: Array.isArray(b["champs"]) && typeof b["champs"][0] === "string" ? b["champs"][0] : null, operation: null };
   if (r.status === 422 && estObjet(b["operation"])) {
     const o = b["operation"];
@@ -145,7 +154,7 @@ export type SortJalon = "range" | "taille" | "refus" | "attente" | "ailleurs";
 
 /** Range le contenu figé d'un jalon ; pesé avant l'envoi, un contenu trop lourd ne monte pas à chaque enregistrement. */
 export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<Exclude<SortJalon, "ailleurs">> {
-  if (new Blob([contenu]).size > BORNES_PLANCHE_SERVEUR.octets) return "taille";
+  if (new Blob([contenu]).size > octetsAdmis) return "taille";
   const r = await appeler(adresseJalon(id, jalon), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contenu }) });
   if (!r) return "attente";
   if (r.status === 200 || r.status === 201) return "range";

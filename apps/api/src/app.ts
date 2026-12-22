@@ -220,7 +220,9 @@ export function createApp() {
     // Corps au-delà de la limite de sa route (lecture JSON d'express) : refus explicite 413, jamais une erreur interne
     // (EX-087 : taille d'entrée contrôlée ; rien n'a été lu ni écrit).
     if ((err as { type?: string } | null)?.type === "entity.too.large") {
-      res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise." });
+      // La limite de la route part avec le refus : l'interface la montre sans la recopier.
+      const limite = (err as { limit?: unknown }).limit;
+      res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise.", ...(typeof limite === "number" ? { limite } : {}) });
       return;
     }
     // Corps JSON illisible : 400 générique. Le message natif du lecteur peut reprendre un extrait de la saisie (une clé,

@@ -119,9 +119,9 @@ const poidsEnMo = (octets: number): string => (Math.ceil((octets / (1024 * 1024)
 export function BandeauRefusServeur({ refus }: { refus: Refus }) {
   const [details, setDetails] = useState(false);
   const op = refus.operation;
-  const poids = refus.poids ? { taille: poidsEnMo(refus.poids.octets), limite: poidsEnMo(refus.poids.limite) } : null;
-  const texte = poids ? t("planche.serveur.refus.taille", poids) : op ? t(`planche.serveur.refus.${op.motif}`, { operation: op.nom }) : t("planche.serveur.refus.champ", { champ: refus.champ ?? "modele" });
-  const resume = poids ? t("planche.serveur.refus.resume.taille", poids) : t("planche.serveur.refus.resume");
+  const poids = refus.poids ? { taille: poidsEnMo(refus.poids.octets), limite: refus.poids.limite === null ? null : poidsEnMo(refus.poids.limite) } : null;
+  const texte = poids ? (poids.limite === null ? t("planche.serveur.refus.taille-sans-limite", { taille: poids.taille }) : t("planche.serveur.refus.taille", { taille: poids.taille, limite: poids.limite })) : op ? t(`planche.serveur.refus.${op.motif}`, { operation: op.nom }) : t("planche.serveur.refus.champ", { champ: refus.champ ?? "modele" });
+  const resume = poids ? (poids.limite === null ? t("planche.serveur.refus.resume.taille-sans-limite", { taille: poids.taille }) : t("planche.serveur.refus.resume.taille", { taille: poids.taille, limite: poids.limite })) : t("planche.serveur.refus.resume");
   return (
     <div className="planche-sauvegarde-erreur planche-serveur-refus" role="alert" data-planche-serveur-refus={poids ? "taille" : op?.motif ?? "champ"}>
       <button type="button" className="planche-serveur-resume" aria-expanded={details} onClick={() => setDetails((d) => !d)} data-planche-serveur-details>

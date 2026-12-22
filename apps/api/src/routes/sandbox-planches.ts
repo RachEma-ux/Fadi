@@ -77,7 +77,7 @@ const introuvable = (res: Response) => void res.status(404).json({ error: "not_f
 
 sandboxPlanchesRouter.get("/", async (req, res) => {
   const r = await pool.query<LignePlanche>(`SELECT ${COLONNES} FROM sandbox_planches WHERE proprietaire_id = $1 ORDER BY modifie_le DESC, id`, [req.user!.id]);
-  res.json({ planches: r.rows.map(fiche) });
+  res.json({ planches: r.rows.map(fiche), octetsMax: LIMITE_PLANCHE });
 });
 
 sandboxPlanchesRouter.get("/:id", async (req, res) => {

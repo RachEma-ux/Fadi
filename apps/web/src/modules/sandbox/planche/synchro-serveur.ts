@@ -24,7 +24,7 @@ export type EtatServeur =
   | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
   | { readonly genre: "attente" }
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null; readonly versionBase: number }
-  | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null; readonly poids?: { readonly octets: number; readonly limite: number } }
+  | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null; readonly poids?: { readonly octets: number; readonly limite: number | null } }
   | { readonly genre: "limite" };
 
 /** Issue de la reprise d'une Planche vierge : `absente` du serveur, dessinée entre-temps (`modifiee`) ou serveur injoignable. */

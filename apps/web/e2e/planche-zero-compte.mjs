@@ -206,6 +206,8 @@ try {
   await rectangle(B, 0.35, 0.6);
   const refus = B.locator("[data-planche-serveur-refus]");
   await refus.waitFor({ timeout: 15000 }).catch(() => undefined);
+  const dit = (await refus.locator(".planche-serveur-resume > span").textContent()) ?? "";
+  check("Refus de taille sans limite dite : aucune limite n'est inventée", /^Non enregistré : \d+(,\d+)? Mo refusés, limite non dite$/.test(dit), dit);
   for (const [l, h] of [[1440, 900], [1280, 800], [820, 1180], [390, 844]]) {
     await B.setViewportSize({ width: l, height: h });
     await B.waitForTimeout(700);
@@ -221,6 +223,18 @@ try {
     check(`Refus du dessin et informations non lues ensemble, à ${l} px : les deux se lisent, rien n'est recouvert`, !!vu && vu.suivis && vu.libres && vu.recouverts.length === 0, JSON.stringify(vu));
     await B.screenshot({ path: `${OUT}/b-deux-avis-${l}.png` });
   }
+  await B.setViewportSize({ width: 1440, height: 900 });
+  // Tablette debout, au doigt.
+  const tactile = await B.context().newCDPSession(B);
+  await tactile.send("Emulation.setDeviceMetricsOverride", { width: 820, height: 1180, deviceScaleFactor: 1, mobile: true });
+  await tactile.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await B.waitForTimeout(500);
+  const doigt = await refus.locator(".planche-serveur-resume").evaluate((e) => ({ doigt: matchMedia("(hover: none) and (pointer: coarse)").matches, largeur: innerWidth, hauteur: Math.round(e.getBoundingClientRect().height) }));
+  check("Tablette au doigt : la ligne du refus fait 44 px", doigt.doigt && doigt.largeur > 760 && doigt.hauteur >= 44, JSON.stringify(doigt));
+  await tactile.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await tactile.send("Emulation.clearDeviceMetricsOverride");
+  await tactile.detach();
+  await B.setViewportSize({ width: 1441, height: 900 });
   await B.setViewportSize({ width: 1440, height: 900 });
   await B.unroute(`**/sandbox/planches/${autre.id}`);
   await rectangle(B, 0.65, 0.65);

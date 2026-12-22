@@ -360,6 +360,8 @@
   .sandbox-planche .planche-avis > .planche-sauvegarde-erreur {
     border-width: 1px 0 0;
   }
+}
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
   .sandbox-planche .planche-avis button.planche-serveur-resume {
     min-height: 44px;
   }
