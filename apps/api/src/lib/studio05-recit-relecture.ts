@@ -22,6 +22,7 @@ import { droitsCouchePlan } from "./geodata/controle-couche-plan.js";
 import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
 import { espacePersonnel, requete, transaction, type Executeur } from "./geodata/acces.js";
 import { referenceDe, type MotifRelecture } from "./geodata/reference-diagramme.js";
+import { memeContour } from "./geodata/zone-contour.js";
 import { relireReference, transactionDiagramme, type Portee } from "../routes/geodata/diagrammes.js";
 import { coucheConsultable } from "../routes/geodata/consultation.js";
 import {
@@ -103,10 +104,11 @@ async function confirmerResultat(ex: Executeur, espaceId: string, ligne: LigneRe
 
 async function motifZone(ex: Executeur | undefined, espaceId: string, zone: { id: string; revision: number }, verrou: boolean):
   Promise<MotifRecitIndisponible | null> {
-  const [z] = await requete<{ revision: number }>(`SELECT revision FROM geodata_zones WHERE id = $1 AND espace_id = $2
+  const [z] = await requete<{ revision: number; revision_contour: number | null }>(`SELECT revision, revision_contour FROM geodata_zones WHERE id = $1 AND espace_id = $2
     AND nature = 'zone' AND etat = 'active'${verrou ? " FOR SHARE" : ""}`, [zone.id, espaceId], ex);
   if (!z) return "zone_absente";
-  return z.revision === zone.revision ? null : "zone_divergente";
+  // Migration 0136 : seul un changement de contour depuis la révision citée la rend divergente (un renommage, non).
+  return memeContour(z, zone.revision) ? null : "zone_divergente";
 }
 
 /**

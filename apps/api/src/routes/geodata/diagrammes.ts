@@ -19,6 +19,7 @@ import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.
 import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { newId } from "../../lib/ids.js";
 import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
+import { memeContour } from "../../lib/geodata/zone-contour.js";
 
 export const diagrammesRouter = Router();
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
@@ -316,7 +317,7 @@ async function compositionCourante(db: Executeur, espace: string, carte: Composi
 }
 
 /** Exporté pour GDE-L05 : l'export relit la révision par le même chemin que la réouverture. */
-export async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
+export async function charger(db: Executeur, p: Portee, id: string, numero?: number, citee?: { contour: true }) {
   const { rows: [r] } = await db.query(`SELECT id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe",definition,traces,feuille FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND ($4::int IS NULL OR revision=$4)
     ORDER BY revision DESC LIMIT 1`, [p.espaceId,p.auteur,id,numero ?? null]);
@@ -328,7 +329,9 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
   const feuille = page.data;
   const def = lireDefinitionDiagramme(r.definition);
   exiger(def && def.id === id && def.revision === r.revision && def.demande.zone.zoneId === r.zoneId);
-  const zone = await zoneCourante(db,p,r.zoneId);
+  // Relecture d'une référence citée (Studio 05, migration 0136) : la zone vaut à la révision citée si son contour n'a
+  // pas changé depuis ; l'éditeur et l'export gardent la révision courante.
+  const zone = await zoneCourante(db,p,r.zoneId,citee ? def.demande.zone.revision : undefined);
   const couches = await preuves(db,p.espaceId,def.presentation.carte);
   exiger(def.gabarit.id===(feuille?.gabarit??"libre") && def.gabarit.version==="1");
   await verifierFeuille(db,p,zone,def.presentation.carte,couches,feuille);
@@ -361,11 +364,12 @@ async function zoneAttendue(db: Executeur, p: Portee, zoneId: string, attendue: 
   return zone;
 }
 
-async function zoneCourante(db: Executeur, p: Portee, zoneId: string) {
-  const { rows:[z] } = await db.query(`SELECT revision FROM geodata_zones WHERE id=$1 AND espace_id=$2
+async function zoneCourante(db: Executeur, p: Portee, zoneId: string, citee?: number) {
+  const { rows:[z] } = await db.query(`SELECT revision,revision_contour FROM geodata_zones WHERE id=$1 AND espace_id=$2
     AND nature='zone' AND etat='active' AND crs='EPSG:4326' FOR SHARE`, [zoneId,p.espaceId]);
   exiger(z);
-  return { zoneId, revision:z.revision as number, crsSource:"OGC:CRS84" as const };
+  const revision = citee !== undefined && memeContour(z, citee) ? citee : z.revision as number;
+  return { zoneId, revision, crsSource:"OGC:CRS84" as const };
 }
 
 // Une composition autonome est identifiée par le couple diagramme/révision.
@@ -523,7 +527,7 @@ export async function relireReference(db: Executeur, p: Portee, ref: ReferenceDi
   if (lue.zone.id !== ref.zone.id || lue.zone.revision !== ref.zone.revision) return indisponible("zone_divergente");
   try {
     // Même chemin que la réouverture : zone courante, droits des couches, feuille, preuve L02 et repères.
-    return { etat: "disponible" as const, reference: lue, diagramme: await charger(db, p, ref.id, ref.revision) };
+    return { etat: "disponible" as const, reference: lue, diagramme: await charger(db, p, ref.id, ref.revision, { contour: true }) };
   } catch (e) {
     if (e instanceof Refus) return indisponible(e.motif?.code === "actualisation_requise" ? "actualisation_requise" : "indisponible");
     if (e instanceof PreuveInvalide) return indisponible("preuve_alteree");

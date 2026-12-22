@@ -372,8 +372,11 @@ describe("Studio 05 · récit cité dans la publication (ASP-L14b2, DB-3)", () =
     expect(rapport.limites.obligatoires.map((l: { code: string }) => l.code)).toEqual(["recit-cartes-importees", "resultats-non-cites"]);
     expect(JSON.stringify(rapport)).not.toContain("Sources et qualité");
 
-    // La zone a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
-    await pool.query("UPDATE geodata_zones SET revision = 3 WHERE id = 'z-l14b2'");
+    // Renommée seulement : la même révision se publie encore (migration 0136).
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1, nom = 'Zone renommée' WHERE id = 'z-l14b2'");
+    expect((await a.client.post(base).send(demande(2))).status).toBe(201);
+    // Son contour a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1, geom = ST_Translate(geom, 0.0001, 0) WHERE id = 'z-l14b2'");
     const perimee = await a.client.post(base).send(demande(2));
     expect([perimee.status, perimee.body.cartes]).toEqual([422, [{ carte: "c1", genre: "situation", motif: "zone_divergente" }]]);
     expect((await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport.recit).toEqual([situation]);
@@ -618,7 +621,9 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
     expect(pub.status).toBe(201);
     const base = `${etudes}/${id}/publications/${pub.body.id}/transmissions`;
-    const zone = (pas: number) => pool.query("UPDATE geodata_zones SET revision = revision + $2 WHERE id = $1", [zoneId, pas]);
+    // Contour déplacé (pas = 1) puis remis (pas = -1) : seul un changement de contour compte (migration 0136).
+    const zone = (pas: number) => pool.query(
+      "UPDATE geodata_zones SET revision = revision + $2, geom = ST_Translate(geom, 0.0001 * $2, 0) WHERE id = $1", [zoneId, pas]);
     const prix = (fiche: boolean) => fiche
       ? sourceSuspendue(versionId, true)
       : pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [versionId.replace(/-v1$/, "")]);
@@ -665,6 +670,13 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await refuse();
     await zone(-1);
     expect(await recevoir(pa, a.id)).toEqual(recus);
+    // Zone renommée dans GeoData (vraie route) : la publication approuvée reste au Portfolio, le K5 reste servi.
+    const courante = (await pool.query("SELECT revision FROM geodata_zones WHERE id = $1", [zoneId])).rows[0].revision as number;
+    const renommee = await a.client.put(`/geodata/api/zones/${zoneId}`).send({ revisionAttendue: courante, nom: "Zone renommée" });
+    expect(renommee.status).toBe(200);
+    expect((await k5()).status).toBe(200);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    expect((await detail()).body.referencesCourantes).toBe("lisibles");
     // Couche d'une source suspendue.
     await prix(true);
     await refuse();

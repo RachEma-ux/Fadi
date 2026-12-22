@@ -552,9 +552,12 @@ export const scenariosDiagrammes: Scenario[] = [
     for (const invalide of [{ ...ref, projet: "p" }, { ...ref, empreinte: "x" }, { ...ref, format: "geospatial-diagram-reference/1" }])
       assert.equal((await relire(invalide)).status, 400);
 
-    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    // Migration 0136 : un renommage (révision sans contour changé) ne retire rien ; un contour changé, si.
+    await pool.query("UPDATE geodata_zones SET revision=revision+1, nom='Zone renommée' WHERE id=$1", [zoneId]);
+    assert.equal((await relire(ref)).etat, "disponible", "renommée : toujours lisible");
+    await pool.query("UPDATE geodata_zones SET revision=revision+1, geom=ST_Translate(geom,0.0001,0) WHERE id=$1", [zoneId]);
     assert.equal((await relire(ref)).motif, "actualisation_requise");
-    await pool.query("UPDATE geodata_zones SET revision=revision-1 WHERE id=$1", [zoneId]);
+    await pool.query("UPDATE geodata_zones SET revision=revision-2, geom=ST_Translate(geom,-0.0001,0) WHERE id=$1", [zoneId]);
     assert.equal((await relire(ref)).etat, "disponible");
 
     // Suite P3 de #879 : une révision publiée dont la définition ne se relit plus est « preuve_alteree », sans contenu.
@@ -618,10 +621,17 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(await lisible(cite({ ...ref, empreinte: "0".repeat(64) })), false);
     assert.equal(await lisible(cite({ ...ref, zone: { ...ref.zone, revision: 2 } })), false);
     assert.equal(await lisible(cite({ ...ref, revision: 9 })), false);
-    // La zone change : plus lisible ; elle revient : lisible de nouveau.
-    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    // Migration 0136 : renommée, toujours lisible ; son contour change : plus lisible ; il revient : lisible de nouveau.
+    await pool.query("UPDATE geodata_zones SET revision=revision+1, nom='Zone renommée' WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), true);
+    await pool.query("UPDATE geodata_zones SET revision=revision+1, geom=ST_Translate(geom,0.0001,0) WHERE id=$1", [zoneId]);
     assert.equal(await lisible(cite(ref)), false);
-    await pool.query("UPDATE geodata_zones SET revision=revision-1 WHERE id=$1", [zoneId]);
+    await pool.query("UPDATE geodata_zones SET revision=revision-2, geom=ST_Translate(geom,-0.0001,0) WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), true);
+    // Archivée : plus lisible.
+    await pool.query("UPDATE geodata_zones SET revision=revision+1, etat='archivee' WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), false);
+    await pool.query("UPDATE geodata_zones SET revision=revision-1, etat='active' WHERE id=$1", [zoneId]);
     assert.equal(await lisible(cite(ref)), true);
     // La version de la couche est retirée : la source n'est plus lisible, sans calcul.
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
