@@ -100,6 +100,19 @@ export async function traduirePanneau(racine: Element, langue: Langue = LANGUE):
   }
 }
 
+let suivi: ((n: Node) => void) | null = null;
+/** Posé par la traduction de l'affichage (`dom.ts`) à son démarrage ; `null` à son arrêt. */
+export function definirSuiviTraduction(f: ((n: Node) => void) | null): void {
+  suivi = f;
+}
+/**
+ * Garde un nœud traduit même s'il part dans une autre fenêtre : la Planche détachée quitte le document que la traduction
+ * suit, et ses textes changés là-bas (aide de l'outil…) resteraient en français. Sans effet en français.
+ */
+export function suivreTraduction(n: Node): void {
+  suivi?.(n);
+}
+
 /** Traduit un libellé hors du DOM principal, par exemple une réponse envoyée à un panneau isolé. */
 export async function traduireTexteInterface(texte: string, langue: Langue = LANGUE, catalogueAnglais = false): Promise<string> {
   if (langue !== "en") return texte;
