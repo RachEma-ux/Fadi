@@ -131,16 +131,17 @@ function designationPar({ famille, nom, type }: CroisementBaieP118["par"]): stri
 }
 /**
  * Références du modèle (identifiants EX118-…) d'une liste de baies ou de portes : repliées à part, en petit, chacune
- * dans son propre code ; le texte courant n'en montre aucune.
+ * dans son propre code ; le texte courant n'en montre aucune. Seuls le nom d'étage et les codes viennent de la source :
+ * la désignation (« Fenêtre 12 ») est un libellé d'écran, traduit.
  */
-function ReferencesModele({ lignes }: { lignes: { cle: string; designation: string; ids: string[] }[] }) {
+function ReferencesModele({ lignes }: { lignes: { cle: string; etage: string; designation: string; ids: string[] }[] }) {
   if (lignes.length === 0) return null;
   return (
     <div data-studio-facade-references>
       <SectionPliee titre={messages.referencesModele} resume={compte(lignes.length, messages.resumeReference, messages.resumeReferences)}>
         <ul className="rapport-facade-id">
           {lignes.map((l) => (
-            <li key={l.cle}><span translate="no">{l.designation}</span> : {l.ids.map((id, i) => <span key={`${i}-${id}`}>{i > 0 && " · "}<code translate="no">{id}</code></span>)}</li>
+            <li key={l.cle}><span translate="no">{l.etage}</span> · {l.designation} : {l.ids.map((id, i) => <span key={`${i}-${id}`}>{i > 0 && " · "}<code translate="no">{id}</code></span>)}</li>
           ))}
         </ul>
       </SectionPliee>
@@ -212,7 +213,7 @@ function BilanFacade({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
   const ligneRampe = (c: (typeof conflits)[number], gabarit: string) => (
     <><span translate="no">{c.nom}</span> · {designationBaie(c.baieId, c.repere)} · {gabarit.replace("{0}", metres(c.distanceBord))}</>
   );
-  const reference = (nom: string, baieId: string, repere: string | null, ids: string[]) => ({ cle: `${nom}-${ids.join("-")}`, designation: `${nom} · ${designationBaie(baieId, repere)}`, ids });
+  const reference = (nom: string, baieId: string, repere: string | null, ids: string[]) => ({ cle: `${nom}-${ids.join("-")}`, etage: nom, designation: designationBaie(baieId, repere), ids });
   return (
     <div data-studio-facade-source>
       <SectionPliee titre={messages.facade} resume={resume}>

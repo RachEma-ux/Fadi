@@ -148,8 +148,8 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(html).not.toMatch(/<li data-studio-facade-[a-z-]+="[^"]*">[^<]*(<span[^>]*>[^<]*<\/span>[^<]*)*<code/);
     expect(html).toContain('<div data-studio-facade-references="true"><details class="as-section-pliee"><summary>');
     expect(html).toContain('<span class="as-section-titre">Références du modèle</span><span class="as-section-ligne">3 références</span>');
-    expect(html).toContain('<li><span translate="no">RDC · Fenêtre 3 (F02)</span> : <span><code translate="no">EX-rdc-windows-3</code></span><span> · <code translate="no">EX-rdc-W-7</code></span></li>');
-    expect(html).toContain('<li><span translate="no">RDC · Porte 11 (P02)</span> : <span><code translate="no">EX-rdc-doors-11</code></span></li>');
+    expect(html).toContain('<li><span translate="no">RDC</span> · Fenêtre 3 (F02) : <span><code translate="no">EX-rdc-windows-3</code></span><span> · <code translate="no">EX-rdc-W-7</code></span></li>');
+    expect(html).toContain('<li><span translate="no">RDC</span> · Porte 11 (P02) : <span><code translate="no">EX-rdc-doors-11</code></span></li>');
     expect(html).not.toContain(" × ");
     expect(html).toContain('<h5 translate="no">R+1</h5>');
     expect(html).toContain(">Fenêtre 1 croisée par poteau de source · à 0,25 m du centre</li>");
