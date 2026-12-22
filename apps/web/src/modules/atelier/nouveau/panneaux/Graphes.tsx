@@ -28,7 +28,7 @@ import {
 } from "@parcours/atelier-model";
 import { api, type AtelierGraphe, type AtelierProposition } from "../../../../lib/api";
 import { messageErreur } from "./Versions";
-import { ChampDecimal, nombreIllisible } from "../../../../lib/saisie-decimale";
+import { ChampDecimal } from "../../../../lib/saisie-decimale";
 
 export type PropositionGraphe = AtelierProposition & { documentsARecalculer?: { kind: string; label: string }[]; graphe?: { id: string; nom: string; version: number } };
 
@@ -277,9 +277,6 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
   const verdict = useMemo(() => {
     try {
       const g = validerGraphe({ ...b, version: 1 });
-      // Un nombre tapé illisible (NaN) est refusé sur son nœud : enregistré, JSON l'écrirait null, perdu sans avertissement.
-      for (const nd of g.noeuds)
-        if (nd.type === "parametre") for (const c of ["defaut", "min", "max"] as const) if (nombreIllisible(nd[c])) throw new ErreurScript(`noeuds.${nd.id}.${c}`, "nombre illisible");
       const script = compilerGraphe(g);
       const valeurs = Object.fromEntries(script.parametres.map((p) => [p.nom, p.defaut ?? (p.type === "niveau" ? niveaux[0]?.id : undefined)]));
       try {

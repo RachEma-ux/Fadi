@@ -1,5 +1,5 @@
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
-import { ChampDecimal, nombreIllisible } from "../../../lib/saisie-decimale";
+import { ChampDecimal } from "../../../lib/saisie-decimale";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
  * Lot 5 — interface des objets (cahier-planche §5.6, §5.8, §6) : menu contextuel de Sélection, boîte « Créer un
@@ -1957,8 +1957,6 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
   const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
   const [brouillon, setBrouillon] = useState(r);
   const [nomStyle, setNomStyle] = useState("");
-  // Accrochage tapé illisible : refusé avec son motif, la valeur précédente reste dans la Planche, le texte à l'écran.
-  const [refusAccrochage, setRefusAccrochage] = useState<string | null>(null);
   const [ressautTexte, setRessautTexte] = useState(r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "");
   const [ressautSource, setRessautSource] = useState(r.ressautMax?.source ?? "");
   useEffect(() => {
@@ -1981,9 +1979,6 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       data-planche-info-modele
       onSubmit={(e) => {
         e.preventDefault();
-        const illisible = nombreIllisible(brouillon.accrochageLongueur) ? "planche.infomodele.accrochage-longueur" : nombreIllisible(brouillon.accrochageAngle) ? "planche.infomodele.accrochage-angle" : null;
-        setRefusAccrochage(illisible === null ? null : t("planche.infomodele.illisible", { champ: t(illisible) }));
-        if (illisible !== null) return;
         // Ressaut maximal : une valeur sans source est refusée (jamais de seuil sans origine) ; vide = non évalué.
         const v = Number(ressautTexte.trim().replace(",", "."));
         const { ressautMax: _r, ...sans } = brouillon;
@@ -2012,7 +2007,6 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         {t("planche.infomodele.accrochage-angle")}
         <ChampDecimal disabled={lecture} valeur={brouillon.accrochageAngle ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageAngle: v })} data-planche-accrochage-angle />
       </label>
-      {refusAccrochage && <p className="planche-info-note" role="alert" data-planche-accrochage-refus>{refusAccrochage}</p>}
       {parametres}
       {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}
       <h4>{t("planche.ressaut.titre")}</h4>
