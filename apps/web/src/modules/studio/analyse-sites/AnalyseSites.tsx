@@ -14,6 +14,7 @@ import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
+import { SoleilSite } from "./SoleilSite";
 import { ContexteRepris } from "./ContexteRepris";
 import {
   configurationTravailEtude,
@@ -482,6 +483,8 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
                   contexteIndisponible={contexte.indisponible}
                   modifierContexte={modifierContexte}
                 />
+              ) : famille === 8 || famille === 9 ? (
+                <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} />
               ) : (
                 <article>
                   <h3>Résultat indisponible</h3>
