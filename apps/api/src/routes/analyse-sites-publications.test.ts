@@ -459,9 +459,9 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
     expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
     expect(detail.body.etudes).toHaveLength(1);
-    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence et empreinte seules.
+    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence seule.
     expect(detail.body.conclusions).toHaveLength(1);
-    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["empreinte", "id", "source"]);
+    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["id", "source"]);
     expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette.");
 
     // Membre du projet sans droit d'export : le rapport sans le site, l'empreinte contrôlée par le serveur ; avec ce droit, l'original.

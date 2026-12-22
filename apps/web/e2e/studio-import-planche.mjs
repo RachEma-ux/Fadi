@@ -209,9 +209,24 @@ try {
   const r2 = await tete();
   check("7i. mise à jour écrite : refend retiré, mur de Studio et porte de Studio gardés", porteDe(r2).width === 0.8 && r2.document.architecture.some((x) => x.id === "mur-studio") && r2.document.architecture.filter((x) => x.type === "wall").length === r1.document.architecture.filter((x) => x.type === "wall").length);
   await bouton.waitFor({ state: "detached" });
+  // La mesure se prend aussi à l'instant du redimensionnement, avant que l'écran ne passe à sa forme de téléphone.
+  await page.evaluate(() => {
+    window.__debords = [];
+    window.__nommerDebord = () => {
+      const largeur = document.documentElement.scrollWidth;
+      if (largeur <= innerWidth) return null;
+      const coupe = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true; return false; };
+      const fautifs = [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !coupe(e));
+      return { ecran: innerWidth, page: largeur, elements: fautifs.slice(0, 4).map((e) => `${e.tagName.toLowerCase()} de ${e.closest("[class]")?.getAttribute("class")} : ${(e.textContent ?? "").trim().slice(0, 40)}`) };
+    };
+    addEventListener("resize", () => { const d = window.__nommerDebord(); if (d) window.__debords.push(d); });
+  });
+  for (const width of [360, 1280]) { await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(300); }
   await page.setViewportSize({ width: 390, height: 844 });
-  const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > .studio-info")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth }; });
+  const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > .studio-info")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth, fautifs: window.__nommerDebord() }; });
   check("7i bis. les deux messages empilés, en entier", avis.n === 2 && avis.empiles && avis.entiers && avis.debord <= 0, JSON.stringify(avis));
+  const debords = await page.evaluate(() => window.__debords);
+  check("7i ter. aucun débordement au passage à 360 ou 390 px", debords.length === 0, JSON.stringify(debords));
   await photo(page, "maj-messages-390");
   await page.setViewportSize({ width: 1280, height: 900 });
   const suite = await api("post", "/studio/api/planches/maison/mise-a-jour/apercu", { ...portee, prendre: [] });

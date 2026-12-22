@@ -15,7 +15,7 @@ import { parse } from "cookie";
 import { WebSocketServer, type WebSocket } from "ws";
 import { resolveSession, sessionTokenFrom } from "./auth.js";
 import { accessAllows, loadProjectAccess } from "./owned-project.js";
-import { nomDeProjetPour } from "./position-projet.js";
+import { identiteDeProjet } from "./position-projet.js";
 import { HubTempsReel, type DependancesHub, type SessionConnue } from "./temps-reel-hub.js";
 import { BORNES_TEMPS_REEL, CHEMIN_CANAL } from "./temps-reel-protocole.js";
 import { abonnerSignaux } from "./temps-reel-signaux.js";
@@ -43,7 +43,8 @@ export const dependancesServeur: DependancesHub = {
     const s = await lireSessionParId(sessionId);
     return s ? { ...sessionPublique(s), projectId: s.projectId } satisfies SessionConnue : null;
   },
-  titrePour: nomDeProjetPour,
+  // Le titre d'une session suit la règle du nom de son projet.
+  titrePour: async (projet, compte, titre) => (await identiteDeProjet(compte, { id: projet, code: null, nom: titre })).nom ?? titre,
   async chargerObjets(variantId, revisionId) {
     const doc = await documentRevision(variantId, revisionId);
     return doc ? objetsDuDocument(doc) : null;
