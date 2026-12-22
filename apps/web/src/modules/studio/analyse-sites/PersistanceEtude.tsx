@@ -393,9 +393,11 @@ export function PersistanceEtude({
     commande.current = () => enregistrer(false, true);
     return () => { commande.current = null; };
   });
+  const revisionEnregistree = etude?.revision ?? null;
+  const modifiee = revisionEnregistree !== null && (conflit || instantane !== empreinteBrouillon);
   useEffect(() => {
-    signaler({ message, occupe, bloque: conflit || historique });
-  }, [signaler, message, occupe, conflit, historique]);
+    signaler({ message, occupe, bloque: conflit || historique, revision: revisionEnregistree, modifiee });
+  }, [signaler, message, occupe, conflit, historique, revisionEnregistree, modifiee]);
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];
   const selectionnee = etudes.find(item => item.id === selection);

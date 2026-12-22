@@ -64,6 +64,9 @@ export const MESSAGES_PERSISTANCE = {
   resumeImportAucun: "Aucun fichier lu",
   resumeImportLu: "Configuration lue, à confirmer",
   resumeImportErreur: "Fichier refusé, motif à lire",
+  revisionEnregistree: "Révision {0} enregistrée",
+  modificationsNonEnregistrees: "modifications non enregistrées",
+  etudeNonEnregistree: "Étude non enregistrée",
   perimetresNonEvalues: "Périmètres non évalués.",
   parcelleJuridique: "Parcelle juridique",
   zoneEtude: "Zone d’étude",
@@ -314,6 +317,22 @@ export const MESSAGES_LIVRER = {
   refusDemande: "Cette demande a déjà été utilisée.",
   refusGenerique: "Demande refusée.",
   refusRedaction: "Conclusion ou limites trop longues (2 000 caractères, 20 limites au plus).",
+} as const;
+
+/** ASP-L16-7 : valeurs figées des mesures citées par le récit d'une publication. */
+export const MESSAGES_MESURES_PUBLIEES = {
+  grandeurs: {
+    pourcentage: "Part du périmètre", numerateur: "Emprise après union",
+    denominateur: "Surface du périmètre mesuré", "non-classe": "Surface non classée",
+  },
+  unites: { "%": "{0} %", m2: "{0} m²" },
+  methode: "Méthode",
+  methodes: { "emprise-couche-sur-perimetre/1": "Emprise d’une couche dans le périmètre, version 1" },
+  date: "Mesure enregistrée le",
+  valeur: "Valeur",
+  nonFigee: "Non évalué : cette publication a été figée sans ses valeurs.",
+  illisible: "Non évalué : la mesure enregistrée est illisible.",
+  references: "Références des mesures",
 } as const;
 
 /** ASP-L12 : onglet Comparer. Traduits dans en.json. */

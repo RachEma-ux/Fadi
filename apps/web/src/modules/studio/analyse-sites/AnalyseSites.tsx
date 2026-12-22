@@ -19,6 +19,7 @@ import { globeInitial } from "./etat-globe";
 import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { ComparerEtude } from "./ComparerEtude";
+import { remplir } from "./messages-recit";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { useApercuVariantes } from "./apercu-variantes";
@@ -229,7 +230,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         .some(c => c.etat === "non_evaluee" && c.motif === "resultat_introuvable"))
     && !mesuresRefusees.some(refus => refus.code !== null && refus.critereId === critereId && refus.contrainteId === contrainteId
       && refus.entrees.variante.id === entrees.variante.id));
-  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false });
+  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false, revision: null, modifiee: false });
   const commandeEnregistrer = useRef<(() => void) | null>(null);
   // La commande lit la saisie affichée : elle part une fois celle-ci en place.
   const [saisieAEnregistrer, setSaisieAEnregistrer] = useState<SaisieCriteres | null>(null);
@@ -451,7 +452,12 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       </nav>
       <div className="as-context">
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
-        <span>Brouillon de session · r{revision}</span>
+        <span data-etat-etude="">
+          {enregistrement.revision === null ? <span>{M.etudeNonEnregistree}</span> : <>
+            <span>{remplir(M.revisionEnregistree, String(enregistrement.revision))}</span>
+            {enregistrement.modifiee && <> · <span>{M.modificationsNonEnregistrees}</span></>}
+          </>}
+        </span>
       </div>
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (

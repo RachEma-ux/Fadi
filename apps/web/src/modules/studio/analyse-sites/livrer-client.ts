@@ -5,7 +5,7 @@
  * Rien n'est inventé : une réponse mal formée est ignorée (liste) ou refusée (`null`), jamais complétée. Le rapport
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
-import { MESSAGES_LIVRER as M } from "./messages";
+import { MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { MESSAGES_RECIT } from "./messages-recit";
 
 export interface Rattachement {
@@ -29,6 +29,16 @@ export interface CarteCitee { readonly id: string; readonly titre: string; reado
 const genreCarte = (g: unknown): g is GenreCarte => typeof g === "string" && Object.hasOwn(MESSAGES_RECIT.titresDefaut, g);
 /** Titre affiché : celui de l'auteur, sinon le libellé par défaut du genre (jamais enregistré). */
 export const titreAffiche = (c: CarteCitee) => c.titre || MESSAGES_RECIT.titresDefaut[c.genre];
+/** Mesure figée d'une carte « résultat » (ASP-L16-7) ; `valeurs` à `null` si la mesure enregistrée était illisible. */
+export interface MesurePubliee {
+  readonly carte: string;
+  readonly methode: string;
+  readonly mesureLe: string;
+  readonly valeurs: readonly { readonly libelle: string; readonly texte: string }[] | null;
+  readonly limites: readonly string[];
+  /** Identifiants, version et empreinte : seulement dans « Références techniques ». */
+  readonly references: readonly string[];
+}
 export interface LimiteRapport { readonly code: string; readonly texte: string }
 
 export interface RapportLu {
@@ -38,6 +48,8 @@ export interface RapportLu {
   readonly cadre: { readonly nom: string; readonly question: string; readonly territoire: string; readonly phase: string; readonly scenario: string };
   readonly sources: readonly { readonly id: string; readonly empreinte: string; readonly titre: string | null }[];
   readonly recit: readonly CarteCitee[];
+  /** Mesures citées, par carte ; une carte « résultat » absente vient d'une publication figée sans ses valeurs. */
+  readonly mesures: readonly MesurePubliee[];
   readonly obligatoires: readonly LimiteRapport[];
   readonly declarees: readonly string[];
   readonly conclusion: string | null;
@@ -118,6 +130,43 @@ function lireRecit(v: unknown): CarteCitee[] | null {
   return cartes.every((c) => c !== null) ? cartes as CarteCitee[] : null;
 }
 
+const revisionLue = (v: unknown): v is { id: string; revision: string } => objet(v) && texte(v.id) && texte(v.revision);
+const majuscule = (t: string) => t.charAt(0).toLocaleUpperCase("fr-FR") + t.slice(1);
+
+/** Mesures figées : absentes d'une publication antérieure (liste vide), refusées (`null`) si l'une est mal formée. */
+function lireMesures(v: unknown): MesurePubliee[] | null {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) return null;
+  const T = P;
+  const mesures = v.map((m: unknown): MesurePubliee | null => {
+    if (!objet(m) || !texte(m.carte) || !revisionLue(m.resultat) || !revisionLue(m.methode) || !texte(m.mesureLe) || Number.isNaN(Date.parse(m.mesureLe))
+      || !(m.projection === null || texte(m.projection)) || !Array.isArray(m.sources) || !m.sources.every(revisionLue)
+      || !Array.isArray(m.limites) || !m.limites.every(texte) || !(m.valeurs === null || Array.isArray(m.valeurs))) return null;
+    const valeurs = m.valeurs?.map((x: unknown) => objet(x) && texte(x.grandeur) && typeof x.valeur === "number" && Number.isFinite(x.valeur) && texte(x.unite)
+      ? {
+        libelle: Object.hasOwn(T.grandeurs, x.grandeur) ? T.grandeurs[x.grandeur as keyof typeof T.grandeurs] : x.grandeur,
+        // Écrit à la française ; le traducteur de l'interface convertit le nombre avec sa phrase.
+        texte: (Object.hasOwn(T.unites, x.unite) ? T.unites[x.unite as keyof typeof T.unites] : "{0} " + x.unite)
+          .replace("{0}", x.valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 })),
+      } : null) ?? null;
+    if (valeurs?.some((x) => x === null)) return null;
+    const methode = m.methode.id + "/" + m.methode.revision;
+    return {
+      carte: m.carte, mesureLe: m.mesureLe, valeurs: valeurs as MesurePubliee["valeurs"],
+      methode: Object.hasOwn(T.methodes, methode) ? T.methodes[methode as keyof typeof T.methodes] : methode,
+      limites: m.limites.map(majuscule),
+      references: [m.resultat.id + " / " + m.resultat.revision, methode + (m.projection ? " / " + m.projection : ""), ...m.sources.map((x) => x.id + " / " + x.revision)],
+    };
+  });
+  return mesures.every((m) => m !== null) ? mesures as MesurePubliee[] : null;
+}
+
+/** Limites des méthodes citées, sans répétition. */
+export const limitesDesMesures = (r: Pick<RapportLu, "mesures">) => [...new Set(r.mesures.flatMap((m) => m.limites))];
+/** Phrase « Non évalué : motif » d'une carte « résultat » sans valeurs ; `null` si ses valeurs sont figées. */
+export const mesureNonEvaluee = (m: MesurePubliee | undefined) => !m ? P.nonFigee : m.valeurs === null ? P.illisible : null;
+export const dateMesure = (iso: string) => new Date(iso).toLocaleString("fr-CH", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" });
+
 /** Publication figée relue par le serveur ; `null` si la réponse ne porte pas un rapport complet. */
 export function lirePublication(v: unknown): PublicationLue | null {
   if (!objet(v) || !identifiant(v.id) || !texte(v.publieLe) || (v.situation !== "a-jour" && v.situation !== "revision-posterieure")) return null;
@@ -132,16 +181,17 @@ export function lirePublication(v: unknown): PublicationLue | null {
   const obligatoires = r.limites.obligatoires.map((l: unknown) => objet(l) && texte(l.code) && texte(l.texte) ? { code: l.code, texte: l.texte } : null);
   const declarees = r.limites.declarees.filter(chaine);
   const recit = lireRecit(r.recit);
+  const mesures = lireMesures(r.resultats);
   const zoneEtude = lireZoneEtude(r.zoneEtude);
   if (zoneEtude === undefined) return null;
   if (sources.some((s) => s === null) || obligatoires.some((l) => l === null) || declarees.length !== r.limites.declarees.length
-    || recit === null || !(r.conclusion === null || texte(r.conclusion))) return null;
+    || recit === null || mesures === null || !(r.conclusion === null || texte(r.conclusion))) return null;
   return {
     id: v.id, publieLe: v.publieLe, situation: v.situation,
     rapport: {
       etudeRevision: p.etudeRevision, projet: p.projet, empreinte: p.empreinte,
       cadre: { nom: c.nom as string, question: c.question as string, territoire: c.territoire as string, phase: c.phase as string, scenario: c.scenario as string },
-      sources: sources as RapportLu["sources"], recit, obligatoires: obligatoires as LimiteRapport[], declarees, conclusion: r.conclusion as string | null,
+      sources: sources as RapportLu["sources"], recit, mesures, obligatoires: obligatoires as LimiteRapport[], declarees, conclusion: r.conclusion as string | null,
       zoneEtude,
     },
   };
@@ -209,6 +259,14 @@ export function cartesRefusees(corps: unknown): { carte: string; motif: string }
 const ECHAPPEMENTS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ECHAPPEMENTS[c]!);
 
+/** Valeurs d'une mesure dans le document exporté, ou « Non évalué : motif ». */
+function mesureHtml(m: MesurePubliee | undefined): string {
+  const absente = mesureNonEvaluee(m);
+  const ligne = (nom: string, valeur: string) => `<dt>${echapper(nom)}</dt><dd>${echapper(valeur)}</dd>`;
+  return `<dl>${absente !== null ? ligne(P.valeur, absente) : m!.valeurs!.map((v) => ligne(v.libelle, v.texte)).join("")}${
+    m ? ligne(P.methode, m.methode) + ligne(P.date, dateMesure(m.mesureLe)) : ""}</dl>`;
+}
+
 /**
  * Export HTML autonome d'une publication figée : aucune ressource externe, aucun script. Le texte est échappé ; le
  * fichier reste sur l'appareil et n'est pas une remise (la mention le dit).
@@ -222,7 +280,7 @@ export function htmlPublication(p: PublicationLue, projet: string): string {
     items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(vide)}</p>`;
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>${e(r.cadre.nom || M.sansTitre)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}</style>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .8rem;margin:.3rem 0 .6rem}dd{margin:0}</style>
 </head><body>
 <p><small>STUDIO 05 · ${e(M.publicationRevision)} ${r.etudeRevision} · ${e(M.figee)}</small></p>
 <h1>${e(r.cadre.nom || M.sansTitre)}</h1>
@@ -233,10 +291,10 @@ ${r.zoneEtude ? `<p>${e(texteZoneEtude(r.zoneEtude, "fr-FR"))}</p>` : ""}
 <h2>${e(M.sources)}</h2>
 ${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`), M.aucuneSourceRetenue)}
 <h2>${e(M.recit)}</h2>
-${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}`), M.aucun)}
+${liste(r.recit.map((c) => `<strong>${e(titreAffiche(c))}</strong>${c.legende ? " · " + e(c.legende) : ""}${c.genre === "resultat" ? mesureHtml(r.mesures.find((m) => m.carte === c.id)) : ""}`), M.aucun)}
 <h2>${e(M.limites)}</h2>
-${liste([...r.obligatoires.map((l) => e(l.texte)), ...r.declarees.map(e)])}
-<h2>${e(M.conclusion)}</h2>
+${liste([...r.obligatoires.map((l) => l.texte), ...limitesDesMesures(r), ...r.declarees].map(e))}
+${r.mesures.length ? `<h2>${e(P.references)}</h2>\n${liste(r.mesures.flatMap((m) => m.references).map((x) => `<code>${e(x)}</code>`))}\n` : ""}<h2>${e(M.conclusion)}</h2>
 <p>${e(r.conclusion ?? M.aucune)}</p>
 <h2>${e(M.statuts)}</h2>
 <p>${e(M.statutsTexte)}</p>

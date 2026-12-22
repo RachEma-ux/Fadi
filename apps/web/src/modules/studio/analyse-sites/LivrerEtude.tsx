@@ -6,18 +6,18 @@
  * les autres Studios sont « Non qualifié » avec leur motif). Aucun raccourci clavier propre : boutons seuls, chacun
  * avec son icône. Les droits affichés sont ceux que le serveur renvoie ; le serveur les relit à chaque geste.
  */
-import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
-  cartesRefusees, corpsPublication, htmlPublication, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
-  type ApercuPublication, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
+  cartesRefusees, corpsPublication, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
+  mesureNonEvaluee, messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
+  type ApercuPublication, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
 import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
-import { MESSAGES_LIVRER as M } from "./messages";
+import { MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { remplir } from "./messages-recit";
 import { erreurProjet, limiteEnAttente, resumeLimites } from "./etats-sections";
 import "./livrer-etude.css";
@@ -416,13 +416,18 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                 <ol>{vue.rapport.recit.map((c) => <li key={c.id}>
                   <strong>{c.titre ? <span translate="no">{c.titre}</span> : <span data-livrer-titre-defaut="">{titreAffiche(c)}</span>}</strong>
                   {c.legende && <> · <span translate="no">{c.legende}</span></>}
+                  {c.genre === "resultat" && <Mesure mesure={vue.rapport.mesures.find((m) => m.carte === c.id)} />}
                 </li>)}</ol>
               )}
               <h3>{M.limites}</h3>
               <ul>
                 {vue.rapport.obligatoires.map((l) => <li key={l.code}>{l.texte}</li>)}
+                {limitesDesMesures(vue.rapport).map((l) => <li key={"m" + l}>{l}</li>)}
                 {vue.rapport.declarees.map((l, i) => <li key={"d" + i} translate="no">{l}</li>)}
               </ul>
+              {vue.rapport.obligatoires.length + limitesDesMesures(vue.rapport).length + vue.rapport.declarees.length === 0 && <p>{M.aucune}</p>}
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={P.references} data-livrer-references-mesures="" impression={impression}
+                lignes={vue.rapport.mesures.flatMap((m) => m.references.map((texte, i) => ({ cle: m.carte + i, texte })))} />
               <h3>{M.conclusion}</h3>
               {vue.rapport.conclusion ? <p translate="no">{vue.rapport.conclusion}</p> : <p>{M.aucune}</p>}
               <h3>{M.statuts}</h3>
@@ -432,6 +437,18 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         ) : apercu}
       </div>
     </div>
+  );
+}
+
+/** Mesure figée d'une carte « résultat » : valeurs et unités, méthode, date ; ou « Non évalué : motif » (ASP-L16-7). */
+function Mesure({ mesure }: { mesure: MesurePubliee | undefined }) {
+  const absente = mesureNonEvaluee(mesure);
+  return (
+    <dl className="as-mesure-publiee" data-livrer-mesure="">
+      {absente !== null ? <><dt>{P.valeur}</dt><dd>{absente}</dd></>
+        : mesure!.valeurs!.map((v) => <Fragment key={v.libelle}><dt>{v.libelle}</dt><dd>{v.texte}</dd></Fragment>)}
+      {mesure && <><dt>{P.methode}</dt><dd>{mesure.methode}</dd><dt>{P.date}</dt><dd>{dateMesure(mesure.mesureLe)}</dd></>}
+    </dl>
   );
 }
 

@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } from "@parcours/domain-model";
 import dico from "../../../lib/i18n/en.json";
 import {
-  cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
+  cartesRefusees, corpsPublication, htmlPublication, limitesDesMesures, lirePublication, lirePublications, lireRattachement, lireTransmissions,
   lireApercuPublication, messageRefus, surfaceZoneEtude, texteZoneEtude, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
 import { MESSAGES_RECIT } from "./messages-recit";
-import { MESSAGES_LIVRER } from "./messages";
+import { MESSAGES_LIVRER, MESSAGES_MESURES_PUBLIEES } from "./messages";
 
 const E = "a".repeat(64);
 const publication = (rapport: Record<string, unknown> = {}) => ({
@@ -137,9 +137,36 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(lirePublication(publication({ recit: [{ ...resultat, reference: { genre: "autre" } }] }))).toBeNull();
   });
 
+  it("publie la valeur d'une mesure citée, sa méthode, sa date et ses limites, ou « Non évalué : motif » (ASP-L16-7)", () => {
+    const carte = { format: "studio05-recit/2", id: "c-res", titre: "", legende: "", mode: "Environnemental", vue: "Plan 2D",
+      reference: { genre: "resultat", resultat: { id: "res-1", revision: "1" }, representation: { id: "rep-1", revision: "1" } } };
+    const mesure = {
+      carte: "c-res", resultat: { id: "res-1", revision: "1" }, methode: { id: "emprise-couche-sur-perimetre", revision: "1" }, projection: "EPSG:6933",
+      mesureLe: "2026-12-22T15:00:00.000Z", sources: [{ id: "gdver_1", revision: "b".repeat(64) }],
+      valeurs: [{ grandeur: "pourcentage", valeur: 62.7712, unite: "%" }, { grandeur: "denominateur", valeur: 40215.585, unite: "m2" }],
+      limites: ["mesure descriptive de couverture polygonale"],
+    };
+    const avec = (resultats?: unknown) => lirePublication(publication({ recit: [carte], limites: { obligatoires: [], declarees: [] }, resultats }));
+    const lue = avec([mesure])!;
+    expect(lue.rapport.mesures[0]).toMatchObject({
+      methode: "Emprise d’une couche dans le périmètre, version 1", limites: ["Mesure descriptive de couverture polygonale"],
+      valeurs: [{ libelle: "Part du périmètre", texte: "62,77 %" }, { libelle: "Surface du périmètre mesuré", texte: "40\u202f215,59 m²" }],
+      references: ["res-1 / 1", "emprise-couche-sur-perimetre/1 / EPSG:6933", "gdver_1 / " + "b".repeat(64)],
+    });
+    const html = htmlPublication(lue, "P.118");
+    for (const t of ["<dd>62,77 %</dd>", "22.12.26 16:00", "<li>Mesure descriptive de couverture polygonale</li>", "gdver_1"]) expect(html).toContain(t);
+    expect(limitesDesMesures({ mesures: [lue.rapport.mesures[0]!, lue.rapport.mesures[0]!] })).toHaveLength(1);
+    // Publication d'avant ce lot, puis mesure enregistrée illisible : jamais un zéro ni un vide.
+    expect(htmlPublication(avec()!, "P.118")).toContain(MESSAGES_MESURES_PUBLIEES.nonFigee);
+    expect(htmlPublication(avec([{ ...mesure, valeurs: null }])!, "P.118")).toContain(MESSAGES_MESURES_PUBLIEES.illisible);
+    expect(avec([{ ...mesure, valeurs: [{ grandeur: "pourcentage", valeur: "62", unite: "%" }] }])).toBeNull();
+    expect(avec([{ ...mesure, mesureLe: "hier" }])).toBeNull();
+  });
+
   it("a une traduction anglaise pour chaque texte de l'onglet et chaque limite posée par le serveur", () => {
     const en = dico as Record<string, string>;
-    const textes = [...Object.values(MESSAGES_LIVRER), LIMITE_RECIT_ABSENT.texte, LIMITE_CARTES_IMPORTEES.texte, LIMITE_RESULTATS_SITE.texte]
+    const textes = [...Object.values(MESSAGES_LIVRER), ...Object.values(MESSAGES_MESURES_PUBLIEES).flatMap((m) => typeof m === "string" ? [m] : Object.values(m)),
+      LIMITE_RECIT_ABSENT.texte, LIMITE_CARTES_IMPORTEES.texte, LIMITE_RESULTATS_SITE.texte]
       .filter((t) => /[a-zà-ÿ]{2}/i.test(t));
     expect(textes.filter((t) => !en[t])).toEqual([]);
   });

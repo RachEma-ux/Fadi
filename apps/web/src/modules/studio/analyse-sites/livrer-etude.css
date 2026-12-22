@@ -81,6 +81,13 @@
   margin: 0;
 }
 .as-publications dd { margin: 0; }
+.as-mesure-publiee {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: 2px 16px;
+  margin: 6px 0 10px;
+}
+.as-mesure-publiee dd { margin: 0; }
 .as-destinataire {
   border-top: 1px solid var(--line);
   padding-top: 10px;
