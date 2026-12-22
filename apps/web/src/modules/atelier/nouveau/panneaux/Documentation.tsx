@@ -5,7 +5,8 @@
  * Aucune valeur de tolérance, de rugosité ni de repère n'est supposée.
  */
 import { useState } from "react";
-import { champObjet, LIBELLES_CARACTERISTIQUE, LIBELLES_CORDON, texteAnnotation, texteCotation, texteEtiquette, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { champObjet, LIBELLES_CARACTERISTIQUE, LIBELLES_CORDON, texteCotation, texteEtiquette, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { texteAnnotationEcran } from "../../bus/texte-annotation";
 import { type EtatUi } from "../etat-ui";
 import { api, ApiError } from "../../../../lib/api";
 import { NOMBRES } from "../../../../lib/i18n";
@@ -50,7 +51,7 @@ export function OutilAnnotationFabrication({ etat, ui, readOnly, onCommandes }: 
     return famille.trim() && texte.trim() ? { ...commun, type, famille: famille.trim(), texte: texte.trim() } : null;
   };
   const pret = params();
-  const apercu = pret ? texteAnnotation(pret as never) : null;
+  const apercu = pret ? texteAnnotationEcran(pret as never) : null;
   return (
     <section className="outil-structure" aria-label="Annotation de fabrication" data-outil-annotation-fabrication>
       <p className="inspecteur-aide">Sélectionnez l'objet annoté (la flèche s'y attache) ; le symbole est dessiné dans les vues à partir des seules valeurs saisies ; aucune tolérance ni rugosité n'est supposée.</p>
@@ -101,7 +102,7 @@ export function FicheAnnotationFabrication({ o, etat }: { o: Occurrence<"annotat
   return (
     <div className="fiche-mecanique" data-fiche-annotation-fabrication={t.type}>
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>Texte dérivé</dt><dd data-annotation-texte-derive>{texteAnnotation(t)}</dd></div>
+        <div className="champ"><dt>Texte dérivé</dt><dd data-annotation-texte-derive>{texteAnnotationEcran(t)}</dd></div>
         <div className="champ"><dt>Type</dt><dd>{t.type === "tolerance-geometrique" ? `Tolérance géométrique · ${LIBELLES_CARACTERISTIQUE[t.caracteristique]}` : t.type === "soudure" ? `Soudure · ${LIBELLES_CORDON[t.cordon]}` : t.type === "etat-de-surface" ? `État de surface · ${t.parametre}` : `Symbole spécialiste · ${t.famille}`}</dd></div>
         <div className="champ"><dt>Objet annoté</dt><dd>{cible ? nomDe(cible) : "aucun"}</dd></div>
         <div className="champ"><dt>Altitude</dt><dd>{t.z === null ? "annotation de plan" : `${fmt(t.z)} m (dessinée aussi en axonométrie)`}</dd></div>

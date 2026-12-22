@@ -145,7 +145,7 @@ const REGLES: readonly Regle[] = [
   R(/^Support (.+) sur (.+)$/, "Support posé sur $2 : $~1", "Support placed on $2: $~1"),
   R(/^Raccord (.+)$/, "Raccord posé : $~1", "Fitting placed: $~1"),
   R(/^Cote mécanique$/, "Cote mécanique modifiée", "Mechanical dimension edited"),
-  R(/^Étiquette intelligente$/, "Étiquette intelligente modifiée", "Smart tag edited"),
+  R(/^Étiquette intelligente$/, "Étiquette intelligente modifiée", "Smart label edited"),
   R(/^Tranche du nuage$/, "Tranche du nuage modifiée", "Point cloud slice edited"),
 
   // Actions sur la sélection, sans nom d'objet.
@@ -236,8 +236,8 @@ const REGLES: readonly Regle[] = [
   R(/^Convertir le groupe « (.+) » en bloc$/, "Groupe « $1 » converti en bloc", "Group “$1” converted to a block"),
   R(/^Recalculer le réseau$/, "Réseau recalculé", "Array recalculated"),
   R(/^Dissocier le réseau$/, "Réseau dissocié", "Array dissociated"),
-  R(/^Repère altimétrique : cote 0 = (.+)$/, "Repère altimétrique fixé : cote 0 = $1", "Height datum set: level 0 = $1"),
-  R(/^Retirer le repère altimétrique$/, "Repère altimétrique retiré", "Height datum removed"),
+  R(/^Repère altimétrique : cote 0 = (.+)$/, "Repère altimétrique fixé : cote 0 = $1", "Elevation datum set: datum 0 = $1"),
+  R(/^Retirer le repère altimétrique$/, "Repère altimétrique retiré", "Elevation datum removed"),
   R(/^Confirmer les liens du noyau d’ascenseur$/, "Liens du noyau d’ascenseur confirmés", "Lift core links confirmed"),
   R(/^Retirer le noyau d’ascenseur$/, "Noyau d’ascenseur retiré", "Lift core removed"),
 
@@ -245,7 +245,7 @@ const REGLES: readonly Regle[] = [
   R(/^Activer l'ontologie (.+)$/, "Ontologie $1 activée", "Ontology $~1 enabled"),
   R(/^Désactiver l'ontologie (.+)$/, "Ontologie $1 désactivée", "Ontology $~1 disabled"),
   R(/^Annotation tolerance-geometrique$/, "Tolérance géométrique posée", "Geometric tolerance placed"),
-  R(/^Annotation soudure$/, "Symbole de soudure posé", "Weld symbol placed"),
+  R(/^Annotation soudure$/, "Symbole de soudure posé", "Welding symbol placed"),
   R(/^Annotation etat-de-surface$/, "État de surface posé", "Surface finish placed"),
   R(/^Annotation specialiste$/, "Symbole spécialiste posé", "Specialist symbol placed"),
   R(/^(\S+) (.+ \/ .+)$/, "Liaison créée : $1 $2", "Created: $~1 $2", /^liaison\.creer$/),

@@ -3,7 +3,7 @@ import {
   CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, comparerScenarios, controlerSensibilite, evaluerSensibilite, type CategoriePoste,
   type EtudeEconomique, type LignePoste, type PosteEconomique, type ScenarioEconomique, type Sensibilite, type SourceEconomique,
 } from "@parcours/domain-model";
-import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { LANGUE, nombreEcran, NOMBRES } from "../../../../lib/i18n";
 import {
   avecPlage, cleSensibilite, ecartCouverture, libelleValeur, motifRefus, origineAffichee, plageDeSaisie, saisieDePlage,
   valeursVariables, type SaisiePlage, type ValeurVariable,
@@ -13,8 +13,8 @@ import { MESSAGES_COMPARER as M, MESSAGES_ESTIMATION as ME, TEXTES_CHIFFRES_STUD
 import { requalifierScenarios, useIndisponibles } from "./requalification";
 import { gabarit } from "./gabarit";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
-const format = (n: number) => NOMBRE.format(n);
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 4 });
+const format = (n: number) => nombreEcran(NOMBRE.format(n));
 const CATEGORIES: Record<CategoriePoste, string> = {
   investissement: ME.investissement, exploitation: ME.exploitation, recette: ME.recette, ajustement: ME.ajustement,
 };

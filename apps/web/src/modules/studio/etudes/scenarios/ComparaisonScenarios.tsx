@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
-import { LOCALE } from "../../../../lib/i18n";
+import { nombreEcran, NOMBRES } from "../../../../lib/i18n";
 import { MESSAGES_ECONOMIE as E } from "../economie/messages";
 import {
   comparerScenarios, scenarioVide, type CompatibiliteSite, type SaisieExploratoire,
 } from "./comparaison-scenarios";
 import { MESSAGES_SCENARIOS as M } from "./messages";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
-const NOMBRE_SIGNE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4, signDisplay: "exceptZero" });
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 4 });
+const NOMBRE_SIGNE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 4, signDisplay: "exceptZero" });
 
 function Valeur({ nombre, unite, signee = false }: { nombre: number | null; unite: string; signee?: boolean }) {
   return nombre === null ? M.nonEvaluee : (
-    <span translate="no">{(signee ? NOMBRE_SIGNE : NOMBRE).format(nombre)}{" "}{unite}</span>
+    <span translate="no">{nombreEcran((signee ? NOMBRE_SIGNE : NOMBRE).format(nombre))}{" "}{unite}</span>
   );
 }
 

@@ -37,7 +37,7 @@ describe("noms-lisibles : aucun nom interne montré à une personne", () => {
     ["HEA 200 : hauteur_mm absente du catalogue (non évaluée)", "HEA 200 : hauteur (mm) absente du catalogue (non évaluée)", "HEA 200: height (mm) is missing from the catalogue (not evaluated)"],
     ["Poteau refusé : commands[0].hauteur : « hauteur » doit être strictement positive", "Poteau refusé : « Hauteur » doit être strictement positive", "Column refused: “Height” must be strictly positive"],
     ["commands[1].params.operation.entrees.operandes[1].extrusion.hauteur : ≥ 0.1 attendu", "Hauteur (opérande 2) : ≥ 0.1 attendu", "Height (operand 2): enter a value ≥ 0.1"],
-    ["Supprimer le calque Murs refusé : commands[0].id : le calque c1 porte 1 objet : déplacez-le d'abord vers un autre calque", "Supprimer le calque Murs refusé : le calque c1 porte 1 objet : déplacez-le d'abord vers un autre calque", "Delete layer Walls refused: layer c1 carries 1 object: move it to another layer first"],
+    ["Supprimer le calque Murs refusé : commands[0].id : le calque c1 porte 1 objet : déplacez-le d'abord vers un autre calque", "Supprimer le calque Murs refusé : le calque c1 porte 1 objet : déplacez-le d'abord vers un autre calque", "Delete layer Walls refused: layer c1 contains 1 object: move it to another layer first"],
     ["Poteau refusé : commands[0].entraxe : paramètre « entraxe » requis", "Poteau refusé : paramètre « Entraxe » requis", "Column refused: parameter “Spacing” required"],
     ["Modifier deux murs refusé : commands[3].id : objet inconnu : m9", "Modifier deux murs refusé : objet inconnu : m9", expect.stringMatching(/: unknown object: m9$/) as unknown as string],
   ])("phrase entière : %s", (code, fr, en) => {

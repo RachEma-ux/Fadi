@@ -3,7 +3,7 @@ import {
   evaluerAgregation, METHODES_AGREGATION, NATURES_INDICATEUR, ROLES_TERRITOIRE, type DiagnosticTerritorial, type MethodeAgregation,
   type NatureIndicateur, type RoleTerritoire, type SourceEconomique, type ValeurEconomique,
 } from "@parcours/domain-model";
-import { LOCALE } from "../../../../lib/i18n";
+import { nombreEcran, NOMBRES } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   agregationDeSaisie, agregationVide, indicateurDeSaisie, indicateurVide, METHODES, motifAgregation, NATURES, ROLES, sansElement,
@@ -14,7 +14,7 @@ import { MESSAGES_ESTIMATION as ME } from "./messages";
 import { MESSAGES_DIAGNOSTIC as M } from "./messages";
 import { requalifierDiagnostic, sourceIndisponible, useIndisponibles } from "./requalification";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
+const NOMBRE = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 4 });
 
 /** Statut d'une valeur déclarée : observée (avec le titre de sa source), hypothèse, ou autre état du contrat avec son motif. */
 export function StatutValeur({ v, sources }: { v: ValeurEconomique; sources: readonly SourceEconomique[] }) {
@@ -31,7 +31,7 @@ export function StatutValeur({ v, sources }: { v: ValeurEconomique; sources: rea
 
 /** Valeur déclarée hors traduction (nombre et unité), ou « Non évaluée ». */
 export function ValeurDeclaree({ v }: { v: ValeurEconomique }) {
-  return "valeur" in v ? <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span> : <>{M.nonEvaluee}</>;
+  return "valeur" in v ? <span translate="no">{nombreEcran(NOMBRE.format(v.valeur))} {v.unite}</span> : <>{M.nonEvaluee}</>;
 }
 
 function Tableau({ colonnes, lignes, etiquette }: { colonnes: ReactNode[]; lignes: ReactNode[][]; etiquette: string }) {
@@ -219,7 +219,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
                 <div key={a.id} data-studio-agregation={a.id} data-etat={r.ok ? "evaluee" : "refusee"}>
                   <dt><span translate="no">{a.nom}</span><br /><span>{METHODES[a.methode]}</span></dt>
                   <dd>
-                    {r.ok ? <strong translate="no" data-studio-agregation-valeur>{NOMBRE.format(r.valeur)} {r.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
+                    {r.ok ? <strong translate="no" data-studio-agregation-valeur>{nombreEcran(NOMBRE.format(r.valeur))} {r.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
                     {r.ok && r.transformation && <span className="studio-economie-etat" data-studio-agregation-transformee>{M.avecTransformation}</span>}
                     <small>{r.ok ? (r.transformation ? M.calculeeTransformee : M.calculee) : motifAgregation(r)}</small>
                     <Retirer cible={a.id} action={() => retirer("agregation", a.id, a.nom)} />
