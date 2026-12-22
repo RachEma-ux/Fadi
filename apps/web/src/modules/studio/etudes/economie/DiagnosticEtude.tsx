@@ -94,7 +94,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
 }) {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [motif, setMotif] = useState<string | null>(null);
-  useBrouillon(useModifieeDepuis(edition?.type ?? null, edition));
+  useBrouillon(useModifieeDepuis(edition?.type ?? null, edition), "donnees", `donnees-${edition?.type ?? "territoire"}s`, "[data-studio-diagnostic-formulaire]");
   const d = diagnostic;
   const sectionDiagnostic = useSection("donnees-diagnostic");
   const sectionTerritoires = useSection("donnees-territoires");

@@ -35,7 +35,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
   const f = fluxScenario(document, scenario.id);
   const devise = document.conventions.devise;
   const lecture = tauxDeSaisie(saisie);
-  useBrouillon(lecture.etat === "incomplet");
+  useBrouillon(lecture.etat === "incomplet", "analyser", "analyser-flux", "[data-studio-flux]");
   const ind = indicateursFlux(f, devise, scenario.actualisation, scenario.postes);
   const motifs = f.ok ? motifsFlux(f, scenario.postes) : [];
   const modifierTaux = (s: SaisieTaux) => {

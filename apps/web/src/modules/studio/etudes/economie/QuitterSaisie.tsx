@@ -12,7 +12,7 @@ const TEXTES: Record<EtatSaisieQuittee, string> = { envoi: M.envoi, echec: M.ech
 /**
  * « Nouvelle étude » ou « Ouvrir » pendant qu'une saisie n'est pas enregistrée : rien ne s'efface sans un choix.
  * « Enregistrer d'abord » attend l'envoi en cours, enregistre ce qui reste, puis continue ; sans réponse du serveur, la
- * fenêtre reste et le dit. Un refus à corriger sur la page (champ, conflit) la referme et la page le montre.
+ * fenêtre reste et le dit. Un formulaire commencé n'est pas dans l'étude : le bouton y ramène. Un refus à corriger sur la page (champ, conflit) la referme et la page le montre.
  */
 export function QuitterSaisie({ vers, etat, brouillon, enregistrer, continuer, corriger, annuler }: {
   vers: "nouvelle" | "ouvrir"; etat: EtatSaisieQuittee;
@@ -41,7 +41,8 @@ export function QuitterSaisie({ vers, etat, brouillon, enregistrer, continuer, c
   const libre = etat === "enregistree" && !brouillon;
   // Hors de la page de l'étude : ses règles de boutons ne s'appliquent pas à la fenêtre commune de Fadi.
   return createPortal(
-    <ConfirmDialog title={vers === "nouvelle" ? M.titreNouvelle : M.titreOuvrir} confirmLabel={libre ? M.continuer : M.enregistrer} busy={occupe}
+    <ConfirmDialog title={vers === "nouvelle" ? M.titreNouvelle : M.titreOuvrir} busy={occupe} sansAnnuler={brouillon}
+      confirmLabel={brouillon ? M.formulaire : libre ? M.continuer : etat === "envoi" ? M.attendre : M.enregistrer}
       onConfirm={() => void dabord()} onClose={annuler} alternative={libre ? undefined : { label: M.abandonner, onClick: continuer }}>
       <div data-studio-quitter-saisie={etat}>
         {echec ? <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-quitter-echec>{MC.echecGarde}</p>

@@ -44,7 +44,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
   // Un autre scénario affiché ferme l'étape en cours de saisie sur le précédent.
   const [vu, setVu] = useState(scenario?.id ?? null);
   if ((scenario?.id ?? null) !== vu) { setVu(scenario?.id ?? null); setSaisie(null); setMotif(null); }
-  useBrouillon(useModifieeDepuis(saisie ? scenario?.id ?? "" : null, saisie));
+  useBrouillon(useModifieeDepuis(saisie ? scenario?.id ?? "" : null, saisie), "analyser", "analyser-demande", "[data-studio-demande-formulaire]");
   const section = useSection("analyser-demande");
   const bases = basesPossibles(diagnostic);
   const demande = scenario ? diagnostic.demandes.find((x) => x.scenario === scenario.id) ?? null : null;

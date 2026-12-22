@@ -17,12 +17,12 @@ import { BarreScenarios, EstimationEtude } from "./EstimationEtude";
 import { nouveauScenario } from "./estimation";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
-import { FournisseurBrouillons, useBrouillons } from "./brouillons";
+import { FournisseurBrouillons, useBrouillons, type LieuFormulaire } from "./brouillons";
 import { QuitterSaisie } from "./QuitterSaisie";
 import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
 import { FournisseurSections, useSection, useSectionsEtude } from "./sections-etude";
 import { ID_AVIS_ETUDE, pointerChamp, type ChampErreur } from "./champ-erreur";
-import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, MESSAGES_QUITTER as MQ, ONGLET_CADRER_STUDIO06 } from "./messages";
+import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
 /**
@@ -87,7 +87,25 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   // « Nouvelle étude » et « Ouvrir » : rien de saisi ne disparaît sans un choix (relecture du 22.12.2026, P2).
   const brouillons = useBrouillons();
   const [depart, setDepart] = useState<{ vers: "nouvelle" } | { vers: "ouvrir"; id: string } | null>(null);
-  const [rappel, setRappel] = useState<{ raison: "brouillon" | "page" } | null>(null);
+  const [rappel, setRappel] = useState<object | null>(null);
+  /** « Revenir au formulaire » : le formulaire commencé reçoit la vue et le focus, onglet et section ouverts. */
+  const formulaire = useRef<LieuFormulaire | null>(null);
+  const revenir = () => {
+    const l = brouillons.premier();
+    if (!l) return;
+    formulaire.current = l;
+    setOnglet(l.onglet);
+    basculer(l.section, true);
+  };
+  useEffect(() => {
+    const l = formulaire.current;
+    if (!l || onglet !== l.onglet) return;
+    const champ = document.querySelector(`#studio-economie-panneau-${l.onglet} ${l.bloc}`)?.querySelector<HTMLElement>("input, select, textarea");
+    if (!champ || champ.closest("details:not([open])")) return;
+    formulaire.current = null;
+    champ.scrollIntoView({ block: "center" });
+    champ.focus({ preventScroll: true });
+  });
   const partir = (d: NonNullable<typeof depart>) => {
     setDepart(null);
     setRappel(null);
@@ -100,8 +118,8 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
     if (!rappel) return;
     const c = avisRefus?.champ;
     const panneau = c ? document.getElementById(`studio-economie-panneau-${c.onglet}`) : null;
-    if (rappel.raison === "page" && c && panneau && pointerChamp(panneau, c)) return;
-    document.getElementById(rappel.raison === "brouillon" ? "studio-economie-rappel" : ID_AVIS_ETUDE)?.scrollIntoView({ block: "center" });
+    if (c && panneau && pointerChamp(panneau, c)) return;
+    document.getElementById(ID_AVIS_ETUDE)?.scrollIntoView({ block: "center" });
   }, [rappel, avisRefus]);
   // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
   const { scenarios, setSensibilites, setDiagnostic } = etude;
@@ -140,10 +158,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
       </div>
       {depart && (
         <QuitterSaisie vers={depart.vers} etat={etude.etatSaisie} brouillon={!brouillons.aucun()} enregistrer={etude.enregistrerDabord}
-          continuer={() => partir(depart)} annuler={() => setDepart(null)} corriger={(raison) => { setDepart(null); setRappel({ raison }); }} />
-      )}
-      {rappel?.raison === "brouillon" && (
-        <p className="studio-economie-message" id="studio-economie-rappel" role="alert" data-ton="avertissement" data-studio-etude-rappel>{MQ.rappelBrouillon}</p>
+          continuer={() => partir(depart)} annuler={() => setDepart(null)} corriger={(raison) => { setDepart(null); if (raison === "brouillon") revenir(); else setRappel({}); }} />
       )}
       {etude.avis && (
         <p className="studio-economie-message" id={ID_AVIS_ETUDE} role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>

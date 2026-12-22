@@ -1,13 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import type { ChampErreur } from "./champ-erreur";
+
+/** Où se trouve un formulaire : onglet, section (`data-section`) et sélecteur de son bloc. */
+export interface LieuFormulaire { onglet: ChampErreur["onglet"]; section: string; bloc: string }
 
 /**
  * Studio 06 · formulaires commencés mais pas encore dans l'étude (poste, étape, territoire, plage ou taux incomplet). Ils
  * ne partent pas avec un enregistrement : la page demande avant de les effacer.
  */
 export class Brouillons {
-  private readonly actifs = new Set<object>();
-  ajouter(o: object): () => void { this.actifs.add(o); return () => { this.actifs.delete(o); }; }
+  private readonly actifs = new Set<LieuFormulaire>();
+  ajouter(lieu: LieuFormulaire): () => void { const l = { ...lieu }; this.actifs.add(l); return () => { this.actifs.delete(l); }; }
   aucun(): boolean { return this.actifs.size === 0; }
+  /** Formulaire commencé en premier, où « Revenir au formulaire » ramène ; `null` sans formulaire. */
+  premier(): LieuFormulaire | null { return this.actifs.values().next().value ?? null; }
 }
 const Contexte = createContext<Brouillons | null>(null);
 export function useBrouillons(): Brouillons { return useMemo(() => new Brouillons(), []); }
@@ -16,9 +22,9 @@ export function FournisseurBrouillons({ valeur, children }: { valeur: Brouillons
 }
 
 /** Déclare un formulaire en cours tant que `actif` est vrai. Hors page (essais d'un composant seul), sans effet. */
-export function useBrouillon(actif: boolean): void {
+export function useBrouillon(actif: boolean, onglet: LieuFormulaire["onglet"], section: string, bloc: string): void {
   const b = useContext(Contexte);
-  useEffect(() => (actif && b ? b.ajouter({}) : undefined), [actif, b]);
+  useEffect(() => (actif && b ? b.ajouter({ onglet, section, bloc }) : undefined), [actif, b, onglet, section, bloc]);
 }
 
 /** Vrai si `saisie` a changé depuis l'ouverture du formulaire `cle` (`null` : fermé). */

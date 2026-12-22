@@ -118,8 +118,9 @@ export const MESSAGES_QUITTER = {
   nonEnregistree: "Votre saisie n’est pas enregistrée.",
   enregistree: "Votre étude est enregistrée.",
   brouillon: "Un formulaire est commencé : appliquez-le ou annulez-le pour l’enregistrer avec l’étude.",
-  rappelBrouillon: "Rien n’est effacé. Appliquez ou annulez d’abord le formulaire commencé, puis enregistrez l’étude.",
   enregistrer: "Enregistrer d’abord",
+  attendre: "Attendre l’enregistrement",
+  formulaire: "Revenir au formulaire",
   abandonner: "Abandonner la saisie",
   continuer: "Continuer",
 } as const;

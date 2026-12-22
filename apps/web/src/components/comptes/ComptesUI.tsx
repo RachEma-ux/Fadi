@@ -32,18 +32,20 @@ export function PasswordField({ id, label, value, onChange, autoComplete = "new-
 /** Le dictionnaire rend « Annuler » par « Undo » (dernière action) : ici, c'est renoncer. Libellé posé hors traduction. */
 const ANNULER = { fr: "Annuler", en: "Cancel" } as const;
 
-export function ConfirmDialog({ title, children, confirmLabel, danger = false, busy = false, confirmDisabled = false, alternative, onConfirm, onClose }: {
+export function ConfirmDialog({ title, children, confirmLabel, danger = false, busy = false, confirmDisabled = false, alternative, sansAnnuler = false, onConfirm, onClose }: {
   title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean;
   /** Confirmation incomplète (ex. adresse à ressaisir) : le bouton reste inactif. */
   confirmDisabled?: boolean;
   /** Troisième choix, qui efface quelque chose (« Abandonner… »), entre « Annuler » et la confirmation. */
-  alternative?: { label: string; onClick: () => void }; onConfirm: () => void; onClose: () => void;
+  alternative?: { label: string; onClick: () => void };
+  /** La confirmation n'efface rien et ramène à l'écran : « Annuler » ferait double emploi (la croix et Échap restent). */
+  sansAnnuler?: boolean; onConfirm: () => void; onClose: () => void;
 }) {
   return (
     <Dialog title={title} onClose={onClose} className="confirm-dialog">
       <div>{children}</div>
       <div className="h7-actions">
-        <button type="button" className="button-secondary" onClick={onClose} translate="no" data-annuler>{ANNULER[LANGUE]}</button>
+        {!sansAnnuler && <button type="button" className="button-secondary" onClick={onClose} translate="no" data-annuler>{ANNULER[LANGUE]}</button>}
         {alternative && <button type="button" className="danger-button" onClick={alternative.onClick} data-alternative>{alternative.label}</button>}
         <button type="button" className={danger ? "danger-button" : "button-primary"} disabled={busy || confirmDisabled} onClick={onConfirm} data-confirm>
           {busy ? "En cours…" : confirmLabel}

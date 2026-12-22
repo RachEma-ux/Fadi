@@ -193,7 +193,7 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
 }) {
   const [s, modifier] = useState(initiale);
   const [motif, setMotif] = useState<string | null>(null);
-  useBrouillon(useModifieeDepuis(s.id, s));
+  useBrouillon(useModifieeDepuis(s.id, s), "analyser", "analyser-postes", "[data-studio-poste-formulaire]");
   const valider = () => {
     const r = posteDeSaisie(s, sources);
     if (!r.ok) { setMotif(r.motif); return; }

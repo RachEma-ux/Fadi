@@ -671,7 +671,7 @@ async function quitter(page, appels, etat, langue, largeur) {
       non: "Votre saisie n’est pas enregistrée.", envoi: "Un enregistrement est en cours. Si vous abandonnez maintenant, il peut ne pas aboutir.",
       echec: "Le dernier enregistrement n’a pas abouti : votre saisie n’est gardée que sur cette page.", enregistree: "Votre étude est enregistrée.",
       brouillon: "Un formulaire est commencé : appliquez-le ou annulez-le pour l’enregistrer avec l’étude.",
-      rappel: "Rien n’est effacé. Appliquez ou annulez d’abord le formulaire commencé, puis enregistrez l’étude.",
+      attendre: "Attendre l’enregistrement", formulaire: "Revenir au formulaire",
       nonConfirme: "L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».",
       archivee: "Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.",
     },
@@ -679,7 +679,7 @@ async function quitter(page, appels, etat, langue, largeur) {
       non: "Your input is not saved.", envoi: "A save is in progress. If you discard now, it may not complete.",
       echec: "The last save did not complete: your input is kept on this page only.", enregistree: "Your study is saved.",
       brouillon: "A form is in progress: apply or cancel it to save it with the study.",
-      rappel: "Nothing is erased. Apply or cancel the form in progress first, then save the study.",
+      attendre: "Wait for the save", formulaire: "Back to the form",
       nonConfirme: "The previous save was not confirmed. If it completed, the study is listed under “My studies”.",
       archivee: "This study was archived in the meantime. Your input is kept: save again to create a new study.",
     },
@@ -770,7 +770,7 @@ async function quitter(page, appels, etat, langue, largeur) {
   await texte(Q.envoi);
   await vue("envoi");
   const unSeul = ecritures().length;
-  await choisir(Q.dabord);
+  await choisir(Q.attendre);
   assert.equal(await perimetre.inputValue(), "Envoi en cours", "Rien n'est effacé pendant l'attente.");
   liberer(etat);
   await fermee();
@@ -866,7 +866,7 @@ async function quitter(page, appels, etat, langue, largeur) {
   const [refusee, acceptee] = ecritures().slice(-2);
   assert.notEqual(acceptee.corps.creationId, refusee.corps.creationId, "Une autre création.");
 
-  // Formulaire de poste commencé : il n'est pas dans l'étude ; « Enregistrer d'abord » le dit et n'envoie rien.
+  // Formulaire de poste commencé : il n'est pas dans l'étude ; « Revenir au formulaire » y ramène depuis un autre onglet, sans rien envoyer.
   await repartir();
   await ouvrirEtude();
   await page.getByRole("tab", { name: T.analyser, exact: true }).click();
@@ -875,12 +875,14 @@ async function quitter(page, appels, etat, langue, largeur) {
   const libelle = analyser.getByLabel(T.libelle, { exact: true });
   await libelle.fill("Honoraires");
   const sansBrouillon = ecritures().length;
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
   await nouvelle.click();
   await texte(Q.brouillon);
+  assert.equal(await fenetre.getByRole("button", { name: Q.annuler, exact: true }).count(), 0, "« Annuler » ferait double emploi.");
   await vue("formulaire");
-  await choisir(Q.dabord);
+  await choisir(Q.formulaire);
   await fermee();
-  await page.locator("[data-studio-etude-rappel]", { hasText: Q.rappel }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest("[data-studio-poste-formulaire]"));
   assert.equal(await libelle.inputValue(), "Honoraires", "Le formulaire commencé reste.");
   assert.equal(ecritures().length, sansBrouillon);
   await nouvelle.click();
