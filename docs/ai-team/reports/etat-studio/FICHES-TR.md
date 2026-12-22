@@ -1,7 +1,7 @@
 # Fiches de traçabilité TR-* (annexe C) — preuve et contre-preuve individuelles
 
 > Document **généré** par `node scripts/registre/etat-studio.mjs --ecrire` depuis le registre et les fiches M004 ; la CI le
-> recalcule à chaque commit. Registre SHA-256 `eb6b56915c3f64803f8b7a937b97ee215d4f732d5e231cc16b723239bcbfb8e0` ; fiches `docs/ai-team/reports/mission-004/A1/studio-141-fiches-v2.json`.
+> recalcule à chaque commit. Registre SHA-256 `08ec67f09537228697175ae631193ea874cfb09ae20e59a1570aaeca98c6ccc7` ; fiches `docs/ai-team/reports/mission-004/A1/studio-141-fiches-v2.json`.
 
 Règle C (Checklist, annexe C) appliquée à chaque fiche : libellé exact, source, responsable, contrat, composant, tests
 positifs et négatifs, preuves, décisions, état et verdict ; **une preuve absente reste « à produire »**. Preuve = contrôle
@@ -237,7 +237,7 @@ Cette fiche ne déclare pas, à elle seule, l’exigence conforme ni la fonction
   - EX-001 : la même session lit le projet Fadi et son catalogue des Documents (aucune connexion propre au Studio) — `apps/web/e2e/studio-persistance.mjs`, commit bf775d9, 2026-10-25 22:03
   - EX-001 : un membre invité dans le projet Fadi (rôle lecteur) lit l'étude sans écrire ; un compte hors projet est refusé — `apps/web/e2e/studio-persistance.mjs`, commit bf775d9, 2026-10-25 22:03
   - EX-001 [−] aucune table Studio de comptes, de sessions, de membres ou de rôles ; aucune colonne d'identifiant de connexion — `apps/api/src/testing/studio-comptes.preuves-a.test.ts`, commit bf775d9, 2026-10-25 21:58
-  - NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier — `apps/web/e2e/studio-navigation.mjs`, commit 779e082, 2026-10-18 23:02
+  - NAV-002 : seules lectures admises, le programme et le site du projet ; aucune écriture, ni Parcours ni Atelier — `apps/web/e2e/studio-navigation.mjs`, commit 779e082, 2026-10-18 23:02
   - étude : aucune lecture du Parcours ni de l'Atelier — `apps/web/e2e/studio-navigation.mjs`, commit 779e082, 2026-10-18 23:02
   - NAV-004 : projet d'autrui refusé sans divulguer son code ni son nom — `apps/web/e2e/studio-navigation.mjs`, commit 779e082, 2026-10-18 23:02
 - **État** : Vérifié · **Tests** : Exécuté · **Verdict de conformité** : Non évaluée pour le produit Studio
