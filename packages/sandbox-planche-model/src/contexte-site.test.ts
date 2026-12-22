@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contexte, modeleVide } from "./geometrie-libre.js";
-import { COTE_MAX_CONTEXTE_SITE, ETENDUE_MAX_DEGRES_CONTEXTE_SITE, type ContexteLu, axesDuContexte, contexteSiteDe, empriseAutour, poserContexteSite } from "./contexte-site.js";
+import { COTE_MAX_CONTEXTE_SITE, ETENDUE_MAX_DEGRES_CONTEXTE_SITE, type ContexteLu, axesDuContexte, batiDuContexte, contexteSiteDe, hauteurBati, niveauxBati, empriseAutour, poserContexteSite } from "./contexte-site.js";
 import { depuisDessin, versDessin } from "./terrain-site.js";
 
 const E = { latitude: 46.52, longitude: 6.63, nord: 0 };
@@ -102,5 +102,77 @@ describe("F09.9 · pose dans la Planche", () => {
     const m = modeleVide();
     expect(poserContexteSite(m, E, lu([{ code: "p", nom: null, geometrie: { type: "Point", coordinates: [6.63, 46.52] } }]), 300, "Voirie")).toEqual({ ok: false, erreur: "vide" });
     expect(poserContexteSite(m, E, lu([]), 300, "Voirie")).toEqual({ ok: false, erreur: "vide" });
+  });
+});
+
+/** Polygone fermé depuis le dessin (premier sommet répété). */
+const polygone = (...pts: [number, number][]) => ({ type: "Polygon", coordinates: [[...pts, pts[0]!].map(([x, y]) => depuisDessin(E, x, y))] });
+const batiLu = (objets: ContexteLu["objets"]): ContexteLu => ({ ...lu(objets), coucheId: "b1", versionId: "vb1", titre: "Bâti témoin", licence: "ODbL 1.0", attribution: "© bâti" });
+
+describe("F09.9 · bâti : hauteur et niveaux lus, jamais supposés", () => {
+  it("hauteur depuis height en mètres seulement", () => {
+    expect(hauteurBati({ height: "12" })).toEqual({ etat: "evaluee", metres: 12, propriete: "height", ecrit: "12" });
+    expect(hauteurBati({ height: "12.5 m" })).toMatchObject({ etat: "evaluee", metres: 12.5 });
+    expect(hauteurBati({ height: "7m" })).toMatchObject({ etat: "evaluee", metres: 7 });
+    expect(hauteurBati({ height: 9 })).toMatchObject({ etat: "evaluee", metres: 9, ecrit: "9" });
+    for (const ecrit of ["40'", "12 ft", "12,5", "10-12", "12;15", "0", "", "haut"]) {
+      expect(hauteurBati({ height: ecrit }), ecrit).toEqual({ etat: "non-evaluee", motif: "illisible", ecrit });
+    }
+    expect(hauteurBati({})).toEqual({ etat: "non-evaluee", motif: "absente", ecrit: null });
+    expect(hauteurBati(undefined)).toEqual({ etat: "non-evaluee", motif: "absente", ecrit: null });
+  });
+  it("niveaux relus sans conversion en hauteur", () => {
+    expect(hauteurBati({ "building:levels": "4" })).toEqual({ etat: "non-evaluee", motif: "absente", ecrit: null });
+    expect(niveauxBati({ "building:levels": "4" })).toEqual({ etat: "lus", nombre: 4, ecrit: "4" });
+    expect(niveauxBati({ "building:levels": "2.5" })).toEqual({ etat: "non-evalues", motif: "illisibles", ecrit: "2.5" });
+    expect(niveauxBati({})).toEqual({ etat: "non-evalues", motif: "absents", ecrit: null });
+  });
+  it("emprise au sol en arêtes ; hauteur évaluée : contour haut et arêtes verticales", () => {
+    const r = batiDuContexte(E, [
+      { code: "way/1", nom: null, geometrie: polygone([0, 0], [10, 0], [10, 8], [0, 8]), proprietes: { height: "12" } },
+      { code: "way/2", nom: null, geometrie: polygone([20, 0], [30, 0], [30, 5]), proprietes: { "building:levels": "3" } },
+      { code: "node/3", nom: null, geometrie: { type: "Point", coordinates: [6.63, 46.52] } },
+      { code: "way/4", nom: null, geometrie: { type: "Polygon", coordinates: [[[6.63, 46.52], [6.631, 46.52], [6.631, 46.521]]] } },
+    ]);
+    expect(r.ignores).toBe(2);
+    expect(r.batiments.map((b) => [b.code, b.hauteur.etat, b.niveaux.etat])).toEqual([["way/1", "evaluee", "non-evalues"], ["way/2", "non-evaluee", "lus"]]);
+    // 4 arêtes au sol + 4 en haut + 4 verticales pour way/1 ; 3 au sol pour way/2 (aucune hauteur supposée depuis ses niveaux).
+    expect(r.segments).toHaveLength(15);
+    expect(Math.max(...r.segments.flatMap(([a, b]) => [a.z, b.z]))).toBe(12);
+    const sol = r.segments.filter(([a, b]) => a.z === 0 && b.z === 0);
+    expect(sol).toHaveLength(7);
+    expect(sol[0]![0].x).toBeCloseTo(0, 6);
+    expect(sol[0]![1].x).toBeCloseTo(10, 6);
+  });
+  it("lit les anneaux intérieurs et les MultiPolygon", () => {
+    const ext = polygone([0, 0], [20, 0], [20, 20], [0, 20]).coordinates[0]!;
+    const cour = polygone([5, 5], [15, 5], [15, 15], [5, 15]).coordinates[0]!;
+    const r = batiDuContexte(E, [{ code: "rel/1", nom: null, geometrie: { type: "MultiPolygon", coordinates: [[ext, cour], [polygone([30, 0], [40, 0], [40, 10]).coordinates[0]!]] } }]);
+    expect(r.batiments).toHaveLength(1);
+    expect(r.segments).toHaveLength(11);
+  });
+});
+
+describe("F09.9 · pose du bâti avec la voirie", () => {
+  it("pose voirie et bâti dans le même groupe, provenance du bâti gardée", () => {
+    const r = poserContexteSite(modeleVide(), E, lu([{ code: "w", nom: null, geometrie: ligne([-50, -20], [50, -20]) }]), 300, "Contexte",
+      batiLu([{ code: "way/1", nom: null, geometrie: polygone([0, 0], [10, 0], [10, 8], [0, 8]), proprietes: { height: "6.5", "building:levels": "2" } },
+        { code: "way/2", nom: null, geometrie: polygone([20, 0], [30, 0], [30, 5]), proprietes: {} }]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const c = contexte(r.modele, r.occurrence);
+    expect(Object.keys(c.faces)).toHaveLength(0);
+    expect(Object.keys(c.aretes)).toHaveLength(1 + 12 + 3);
+    expect(r.info.bati).toMatchObject({ etat: "evalue", coucheId: "b1", versionId: "vb1", licence: "ODbL 1.0", attribution: "© bâti", emprises: 2, ignores: 0, hauteursEvaluees: 1 });
+    if (r.info.bati.etat !== "evalue") return;
+    expect(r.info.bati.batiments[0]).toEqual({ code: "way/1", hauteur: { etat: "evaluee", metres: 6.5, propriete: "height", ecrit: "6.5" }, niveaux: { etat: "lus", nombre: 2, ecrit: "2" } });
+    expect(r.info.bati.batiments[1]!.hauteur).toEqual({ etat: "non-evaluee", motif: "absente", ecrit: null });
+    expect(contexteSiteDe(r.modele)?.info.bati.etat).toBe("evalue");
+  });
+  it("pose le bâti seul quand l'emprise n'a aucun axe ; refuse si ni axe ni emprise", () => {
+    const seul = poserContexteSite(modeleVide(), E, lu([]), 300, "Contexte", batiLu([{ code: "way/1", nom: null, geometrie: polygone([0, 0], [10, 0], [10, 8]) }]));
+    expect(seul.ok && seul.info.axes === 0 && seul.info.bati.etat === "evalue").toBe(true);
+    const m = modeleVide();
+    expect(poserContexteSite(m, E, lu([]), 300, "Contexte", batiLu([{ code: "p", nom: null, geometrie: { type: "Point", coordinates: [6.63, 46.52] } }]))).toEqual({ ok: false, erreur: "vide" });
   });
 });

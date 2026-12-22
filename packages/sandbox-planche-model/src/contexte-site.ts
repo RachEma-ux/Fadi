@@ -1,5 +1,5 @@
 /**
- * Contexte du site depuis l'emplacement (F09.9, voirie seule ; plan visé le 21.12.2026).
+ * Contexte du site depuis l'emplacement (F09.9 : voirie, puis bâti ; plan visé le 21.12.2026, bâti le 22.12.2026).
  * Pur : ni React, ni DOM, ni réseau.
  *
  * Les axes de voirie d'une couche GeoData publiée sont lus autour de l'Emplacement (rectangle centré, côté saisi), en
@@ -7,8 +7,13 @@
  * tangent à l'Emplacement, nord vrai). Ils sont posés au sol (z = 0) comme des arêtes, sans face : un axe n'a aucune
  * largeur supposée, une boucle d'axes ne devient pas une surface.
  *
- * Le bâti n'est pas lu par cette commande : il reste « non évalué (non lu par cette commande) », aucun volume ni hauteur
- * par défaut. Le chargement par fichier (extension Contexte) n'est pas touché.
+ * Bâti : lu seulement depuis une couche de polygones publiée **et qualifiée** dans GeoData, choisie à côté de la voirie.
+ * Chaque emprise (anneaux des Polygon / MultiPolygon) est posée au sol en arêtes. Sa hauteur vient du seul attribut OSM
+ * `height` écrit en mètres (« 12 », « 12.5 », « 12 m ») ; tout autre écrit (pieds, virgule, plage, liste) ou son absence
+ * la laisse « non évaluée ». `building:levels` est relu comme un nombre de niveaux, jamais converti en mètres (aucune
+ * hauteur d'étage supposée). Une hauteur évaluée ajoute le contour haut et les arêtes verticales, sans face. Sans couche
+ * bâtie choisie, le bâti reste « non évalué (non lu par cette commande) ». Le chargement par fichier (extension Contexte)
+ * n'est pas touché.
  */
 import type { Emplacement } from "./emplacement.js";
 import { type Id, type Modele, ajouterSegments, definirDonneesOccurrence, effacerEntites, grouperVide, verrouillerOccurrences } from "./geometrie-libre.js";
@@ -37,6 +42,8 @@ export interface ObjetContexteLu {
   readonly code: string;
   readonly nom: string | null;
   readonly geometrie: unknown;
+  /** Propriétés exposées par la couche, telles que la source les écrit (absentes : aucune). */
+  readonly proprietes?: Readonly<Record<string, string | number | boolean>>;
 }
 
 /** Réponse relue de la lecture GeoData des objets d'une emprise. */
@@ -70,8 +77,61 @@ export interface InfoContexteSite {
   readonly ignores: number;
   /** Largeur des voies : jamais supposée. */
   readonly largeur: "non-evaluee";
-  /** Bâti : non lu par cette commande. */
-  readonly bati: { readonly etat: "non-evalue"; readonly motif: "non-lu" };
+  /** Bâti : non lu (aucune couche bâtie choisie), ou lu depuis une couche qualifiée. */
+  readonly bati: BatiNonLu | BatiLu;
+}
+
+export interface BatiNonLu { readonly etat: "non-evalue"; readonly motif: "non-lu" }
+
+/** Hauteur d'un bâtiment : depuis `height` en mètres seulement, sinon non évaluée (motif et écrit de la source gardés). */
+export type HauteurBati =
+  | { readonly etat: "evaluee"; readonly metres: number; readonly propriete: "height"; readonly ecrit: string }
+  | { readonly etat: "non-evaluee"; readonly motif: "absente" | "illisible"; readonly ecrit: string | null };
+
+/** Niveaux d'un bâtiment : `building:levels` entier, jamais converti en hauteur. */
+export type NiveauxBati =
+  | { readonly etat: "lus"; readonly nombre: number; readonly ecrit: string }
+  | { readonly etat: "non-evalues"; readonly motif: "absents" | "illisibles"; readonly ecrit: string | null };
+
+export interface BatimentContexte {
+  readonly code: string;
+  readonly hauteur: HauteurBati;
+  readonly niveaux: NiveauxBati;
+}
+
+export interface BatiLu {
+  readonly etat: "evalue";
+  readonly coucheId: string;
+  readonly versionId: string;
+  readonly titre: string | null;
+  readonly source: string | null;
+  readonly libelle: string | null;
+  readonly licence: string | null;
+  readonly attribution: string | null;
+  /** Emprises posées (objets surfaciques lus). */
+  readonly emprises: number;
+  /** Objets lus qui ne sont pas des polygones : comptés, jamais posés. */
+  readonly ignores: number;
+  readonly hauteursEvaluees: number;
+  readonly batiments: readonly BatimentContexte[];
+}
+
+const ecritDe = (v: unknown): string | null => (typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : null);
+
+/** Hauteur lue de l'attribut OSM `height` : nombre décimal à point, unité absente ou « m ». Pur, testé. */
+export function hauteurBati(proprietes: ObjetContexteLu["proprietes"]): HauteurBati {
+  const ecrit = ecritDe(proprietes?.["height"]);
+  if (ecrit === null) return { etat: "non-evaluee", motif: "absente", ecrit: null };
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:m)?\s*$/.exec(ecrit);
+  const metres = m ? Number(m[1]) : Number.NaN;
+  return Number.isFinite(metres) && metres > 0 ? { etat: "evaluee", metres, propriete: "height", ecrit } : { etat: "non-evaluee", motif: "illisible", ecrit };
+}
+
+/** Nombre de niveaux lu de l'attribut OSM `building:levels` (entier positif ou nul). Pur, testé. */
+export function niveauxBati(proprietes: ObjetContexteLu["proprietes"]): NiveauxBati {
+  const ecrit = ecritDe(proprietes?.["building:levels"]);
+  if (ecrit === null) return { etat: "non-evalues", motif: "absents", ecrit: null };
+  return /^\s*\d{1,3}\s*$/.test(ecrit) ? { etat: "lus", nombre: Number(ecrit), ecrit } : { etat: "non-evalues", motif: "illisibles", ecrit };
 }
 
 /**
@@ -125,6 +185,50 @@ export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[
   return { segments, axes, ignores };
 }
 
+/** Anneaux d'une géométrie GeoJSON : Polygon et MultiPolygon seulement, anneaux fermés d'au moins trois sommets ; sinon `null`. */
+function anneauxDe(g: unknown): (readonly (readonly [number, number])[])[] | null {
+  const r = (typeof g === "object" && g !== null ? g : {}) as { type?: unknown; coordinates?: unknown };
+  const anneau = (c: unknown) => (Array.isArray(c) ? c.map(position) : []);
+  const ferme = (a: (readonly [number, number] | null)[]): a is (readonly [number, number])[] =>
+    a.length >= 4 && a.every((p) => p !== null) && a[0]![0] === a[a.length - 1]![0] && a[0]![1] === a[a.length - 1]![1];
+  const polygone = (c: unknown) => {
+    if (!Array.isArray(c) || c.length === 0) return null;
+    const as = c.map(anneau);
+    return as.every(ferme) ? (as as (readonly [number, number])[][]) : null;
+  };
+  if (r.type === "Polygon") return polygone(r.coordinates);
+  if (r.type === "MultiPolygon" && Array.isArray(r.coordinates) && r.coordinates.length > 0) {
+    const ps = r.coordinates.map(polygone);
+    return ps.every((p) => p !== null) ? ps.flat() : null;
+  }
+  return null;
+}
+
+/**
+ * Arêtes (repère du dessin) du bâti lu : contour au sol de chaque anneau ; si la hauteur est évaluée, contour haut et
+ * arêtes verticales. Un objet qui n'est pas un polygone fermé est compté dans `ignores`, jamais converti ni deviné.
+ */
+export function batiDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[]):
+  { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly batiments: readonly BatimentContexte[]; readonly ignores: number } {
+  const segments: [Vec3, Vec3][] = [];
+  const batiments: BatimentContexte[] = [];
+  let ignores = 0;
+  for (const o of objets) {
+    const anneaux = anneauxDe(o.geometrie);
+    if (!anneaux) { ignores++; continue; }
+    const hauteur = hauteurBati(o.proprietes);
+    batiments.push({ code: o.code, hauteur, niveaux: niveauxBati(o.proprietes) });
+    for (const a of anneaux) {
+      const bas = a.slice(0, -1).map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }));
+      for (let i = 0; i < bas.length; i++) segments.push([bas[i]!, bas[(i + 1) % bas.length]!]);
+      if (hauteur.etat !== "evaluee") continue;
+      const haut = bas.map((p): Vec3 => ({ ...p, z: hauteur.metres }));
+      for (let i = 0; i < haut.length; i++) segments.push([haut[i]!, haut[(i + 1) % haut.length]!], [bas[i]!, haut[i]!]);
+    }
+  }
+  return { segments, batiments, ignores };
+}
+
 /** Le groupe du contexte chargé depuis l'emplacement (racine), s'il existe. */
 export function contexteSiteDe(m: Modele): { readonly occurrence: Id; readonly info: InfoContexteSite } | null {
   for (const o of Object.values(m.racine.occurrences)) {
@@ -137,14 +241,16 @@ export function contexteSiteDe(m: Modele): { readonly occurrence: Id; readonly i
 export type ErreurContexteSite = "vide";
 
 /**
- * Pose la voirie lue (sans historique ; l'appelant en fait un seul pas) : groupe verrouillé `nom`, arêtes au sol sans
- * face, avec sa provenance. Un contexte déjà chargé depuis l'emplacement est remplacé ; rien d'autre n'est touché.
- * Aucun axe dans l'emprise : refus `vide`, le modèle reste tel quel.
+ * Pose la voirie lue, et le bâti lu s'il est fourni (sans historique ; l'appelant en fait un seul pas) : groupe verrouillé
+ * `nom`, arêtes sans face, avec la provenance de chaque couche. Un contexte déjà chargé depuis l'emplacement est
+ * remplacé ; rien d'autre n'est touché. Ni axe ni emprise bâtie : refus `vide`, le modèle reste tel quel.
  */
-export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, nom: string):
+export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, nom: string, bati: ContexteLu | null = null):
   { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly info: InfoContexteSite; readonly remplace: boolean } | { readonly ok: false; readonly erreur: ErreurContexteSite } {
-  const { segments, axes, ignores } = axesDuContexte(e, lu.objets);
-  if (axes === 0) return { ok: false, erreur: "vide" };
+  const { segments: voies, axes, ignores } = axesDuContexte(e, lu.objets);
+  const b = bati ? batiDuContexte(e, bati.objets) : null;
+  if (axes === 0 && !b?.batiments.length) return { ok: false, erreur: "vide" };
+  const segments = [...voies, ...(b?.segments ?? [])];
   let modele = m;
   const avant = contexteSiteDe(m);
   if (avant) {
@@ -156,7 +262,11 @@ export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cot
   const info: InfoContexteSite = {
     coucheId: lu.coucheId, versionId: lu.versionId, titre: lu.titre, source: lu.source, libelle: lu.libelle, licence: lu.licence,
     attribution: lu.attribution, emprise: lu.emprise, cote, axes, ignores, largeur: "non-evaluee",
-    bati: { etat: "non-evalue", motif: "non-lu" },
+    bati: bati && b ? {
+      etat: "evalue", coucheId: bati.coucheId, versionId: bati.versionId, titre: bati.titre, source: bati.source, libelle: bati.libelle,
+      licence: bati.licence, attribution: bati.attribution, emprises: b.batiments.length, ignores: b.ignores,
+      hauteursEvaluees: b.batiments.filter((x) => x.hauteur.etat === "evaluee").length, batiments: b.batiments,
+    } : { etat: "non-evalue", motif: "non-lu" },
   };
   modele = definirDonneesOccurrence(modele, g.occurrence, { [CLE_CONTEXTE_SITE]: info as unknown as Readonly<Record<string, unknown>> }).modele;
   modele = verrouillerOccurrences(modele, [g.occurrence], true).modele;
