@@ -13,7 +13,16 @@
  */
 
 export type Egal<T> = (a: T, b: T) => boolean;
-export const memeContenu: Egal<unknown> = (a, b) => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
+
+/** Contenu écrit toujours de la même façon : clés d'objet triées, fichier décrit par son nom, sa taille, son type et sa date. */
+function empreinte(contenu: unknown): string {
+  return JSON.stringify(contenu, (_cle, v: unknown) => {
+    if (v instanceof File) return { fichier: v.name, taille: v.size, type: v.type, date: v.lastModified };
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return v;
+    return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  }) ?? "";
+}
+export const memeContenu: Egal<unknown> = (a, b) => Object.is(a, b) || empreinte(a) === empreinte(b);
 
 /** Un envoi sans réponse : le texte tel qu'il était à l'envoi, et la valeur attendue du serveur (« 1,50 » → « 1.5 »). */
 interface Envoi<T> { id: number; saisie: T; attendu: T }
@@ -33,7 +42,11 @@ export interface EtatSaisie<T> {
 export const ouvrirSaisie = <T>(valeur: T): EtatSaisie<T> => ({ saisie: valeur, base: valeur, envois: [], autre: null, echec: false });
 
 /** Ce que le serveur portera une fois les envois en cours aboutis. */
-export const valeurAttendue = <T>(e: EtatSaisie<T>): T => e.envois.at(-1)?.attendu ?? e.base;
+export const valeurAttendue = <T>(e: EtatSaisie<T>): T => {
+  // La présence d'un envoi, pas sa valeur : `null` est une valeur envoyée comme une autre (nombre vidé).
+  const dernier = e.envois.at(-1);
+  return dernier ? dernier.attendu : e.base;
+};
 
 /** Une réponse (ou une relecture) porte la valeur de l'envoi `i` : la saisie ne la suit que si elle n'a pas changé depuis. */
 function confirmer<T>(e: EtatSaisie<T>, i: number, serveur: T, egal: Egal<T>): EtatSaisie<T> {
@@ -54,7 +67,12 @@ export function recevoir<T>(e: EtatSaisie<T>, serveur: T, egal: Egal<T> = Object
 export function reussir<T>(e: EtatSaisie<T>, id: number, serveur: T, egal: Egal<T> = Object.is): EtatSaisie<T> {
   const i = e.envois.findIndex((x) => x.id === id);
   // Déjà confirmé par une relecture : la réponse n'apprend rien de plus.
-  return i < 0 ? e : confirmer(e, i, serveur, egal);
+  if (i < 0) return e;
+  const n = confirmer(e, i, serveur, egal);
+  // Une autre valeur lue pendant l'envoi reste connue : elle a pu être écrite juste après la nôtre. Elle remplace un
+  // champ intact, comme toute valeur du serveur ; sinon elle reste montrée. Une relecture de la nôtre l'efface.
+  if (!e.autre || egal(e.autre.valeur, serveur)) return n;
+  return n.envois.length === 0 && egal(n.saisie, n.base) ? ouvrirSaisie(e.autre.valeur) : { ...n, autre: e.autre };
 }
 
 export function echouer<T>(e: EtatSaisie<T>, id: number): EtatSaisie<T> {
@@ -79,6 +97,15 @@ export class EcartServeur<T> extends Error {
   }
 }
 
+/** Relecture juste avant d'écrire, là où l'API n'a pas de contrôle de version : refuse si le serveur porte autre chose que la valeur lue. */
+export function exigerValeurLue<T>(lue: T, actuelle: T, egal: Egal<T> = Object.is): void {
+  if (!egal(lue, actuelle)) throw new EcartServeur(actuelle);
+}
+
+/** Ce que l'écran dit quand le serveur porte autre chose que la valeur lue. */
+export const avisEcart = (libelle: string, actuelle: string): string =>
+  `${libelle} : modifié entre-temps, le serveur porte « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; validez de nouveau pour la remplacer.`;
+
 export interface OptionsEnvoi {
   /**
    * Les envois partent aussitôt vers une file qui garde elle-même l'ordre et survit au rechargement (mutations à
@@ -92,6 +119,8 @@ export class SaisieGardee<T> {
   private courant: EtatSaisie<T>;
   private vue: T;
   private suivant = 1;
+  /** Change quand la saisie est oubliée (`fermer`) : ce qui attendait encore son tour ne part plus. */
+  private epoque = 0;
   private chaine: Promise<void> = Promise.resolve();
   private readonly ecouteurs = new Set<() => void>();
 
@@ -114,6 +143,12 @@ export class SaisieGardee<T> {
     return this.courant.envois.length === 0 && this.egal(this.courant.saisie, this.courant.base);
   }
 
+  affichee(): boolean { return this.ecouteurs.size > 0; }
+  /** Repart de la valeur donnée, sans rien garder. */
+  reprendre(valeur: T) { this.vue = valeur; this.poser(ouvrirSaisie(valeur)); }
+  /** Déconnexion ou changement de compte : les envois encore en attente derrière un autre ne partent pas sous le compte suivant. */
+  fermer() { this.epoque++; }
+
   taper(saisie: T) { this.poser({ ...this.courant, saisie }); }
   /** À appeler à chaque affichage : une valeur déjà vue est sans effet (l'écran peut retarder sur une réponse reçue). */
   recevoir(serveur: T) {
@@ -125,20 +160,24 @@ export class SaisieGardee<T> {
   /**
    * Envoie la saisie courante si elle diffère de ce que le serveur porte ou va porter. `envoi` reçoit la valeur sur
    * laquelle l'écriture se fonde et rend celle que le serveur a enregistrée ; il lève `EcartServeur` sur un refus.
-   * Valider alors que `autre` est montrée est une décision : l'écriture se fonde sur cette autre valeur.
+   * Valider alors que `autre` est montrée est une décision : l'écriture se fonde sur cette autre valeur. Une révision
+   * attendue se lit dans `envoi`, au départ : lue à la validation, elle ferait refuser le second envoi en file.
    */
   soumettre(attendu: T, envoi: (base: T) => Promise<T>, { file = false }: OptionsEnvoi = {}): Promise<void> {
     const e = this.courant;
-    // Dans une file, le serveur compare et le refus montre les deux valeurs : la base reste celle qui a été lue.
-    const base = !file && e.autre ? e.autre.valeur : e.base;
-    if (this.egal(attendu, e.envois.at(-1)?.attendu ?? base)) {
-      if (e.envois.length === 0) this.poser(ouvrirSaisie(base));
+    const base = e.autre ? e.autre.valeur : e.base;
+    const dernier = e.envois.at(-1);
+    const fondee = dernier ? dernier.attendu : base;
+    if (this.egal(attendu, fondee)) {
+      // Même valeur écrite autrement (« 1,5 » puis « 1,50 ») : l'envoi en cours vaut pour la saisie telle qu'elle est maintenant.
+      this.poser(dernier ? { ...e, envois: [...e.envois.slice(0, -1), { ...dernier, saisie: e.saisie }] } : ouvrirSaisie(base));
       return Promise.resolve();
     }
-    const fondee = file ? valeurAttendue(e) : base;
+    const epoque = this.epoque;
     const id = this.suivant++;
     this.poser({ saisie: e.saisie, base, envois: [...e.envois, { id, saisie: e.saisie, attendu }], autre: null, echec: false });
     const partir = async () => {
+      if (epoque !== this.epoque) return;
       try {
         const serveur = await envoi(file ? fondee : this.courant.base);
         this.poser(reussir(this.courant, id, serveur, this.egal));
@@ -157,12 +196,21 @@ export class SaisieGardee<T> {
 const gardees = new Map<string, SaisieGardee<unknown>>();
 export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGardee<T> {
   const connue = gardees.get(cle) as SaisieGardee<T> | undefined;
-  if (connue && !connue.propre()) return connue;
+  if (connue) {
+    // Rien à garder et plus aucun écran dessus : elle repart de la valeur du serveur. Jamais remplacée par une autre :
+    // un second affichage de la même clé partage la même saisie.
+    if (connue.propre() && !connue.affichee()) connue.reprendre(valeur);
+    return connue;
+  }
   const s = new SaisieGardee(valeur, egal);
   gardees.set(cle, s as SaisieGardee<unknown>);
   return s;
 }
-export const oublierSaisies = () => gardees.clear();
+/** À la déconnexion et au changement de compte. */
+export function oublierSaisies() {
+  for (const s of gardees.values()) s.fermer();
+  gardees.clear();
+}
 
 /**
  * Champ vidé après un envoi accepté (commentaire, note) : seulement s'il contient encore ce qui a été envoyé.
@@ -170,10 +218,13 @@ export const oublierSaisies = () => gardees.clear();
  */
 export const viderSiInchange = (envoye: string) => (courant: string): string => (courant.trim() === envoye.trim() ? "" : courant);
 
+/** Même règle pour un formulaire repris de la réponse : `setSaisie(reprendreSiInchange(envoyee, recue))`. */
+export const reprendreSiInchange = <T>(envoyee: T, recue: T, egal: Egal<T> = memeContenu) => (courante: T): T => (egal(courante, envoyee) ? recue : courante);
+
 /**
  * Un seul envoi à la fois pour un bouton qui crée. Le blocage est immédiat (un double clic arrive avant le nouvel
- * affichage) ; un appel pendant l'envoi ne fait rien et rend `undefined`. `cle(contenu)` identifie la demande : la même
- * demande renvoyée après un échec garde sa clé, le serveur peut donc reconnaître l'objet déjà créé.
+ * affichage) ; un appel pendant l'envoi ne fait rien et rend `undefined`. `cle` identifie la demande (son contenu) : la même
+ * demande renvoyée après un échec garde sa clé. Cela n'évite un doublon que si la route du serveur la reconnaît.
  */
 export class UnSeulEnvoi {
   private occupe = false;
@@ -183,10 +234,10 @@ export class UnSeulEnvoi {
   readonly lancer = async <R>(contenu: unknown, envoi: (cle: string) => Promise<R>): Promise<R | undefined> => {
     if (this.occupe) return undefined;
     this.occupe = true;
-    this.surChangement(true);
-    const texte = JSON.stringify(contenu) ?? "";
-    if (this.demande?.contenu !== texte) this.demande = { contenu: texte, cle: this.nouvelleCle() };
     try {
+      this.surChangement(true);
+      const texte = empreinte(contenu);
+      if (this.demande?.contenu !== texte) this.demande = { contenu: texte, cle: this.nouvelleCle() };
       const r = await envoi(this.demande.cle);
       this.demande = null;
       return r;

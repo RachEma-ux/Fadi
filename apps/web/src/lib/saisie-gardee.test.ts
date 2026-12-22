@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EcartServeur, SaisieGardee, UnSeulEnvoi, memeContenu, oublierSaisies, saisiePour, viderSiInchange } from "./saisie-gardee";
+import { EcartServeur, SaisieGardee, UnSeulEnvoi, memeContenu, oublierSaisies, reprendreSiInchange, saisiePour, viderSiInchange } from "./saisie-gardee";
 
 /** Réponse commandée par l'essai : aucune attente fixe. */
 function reponse<T>() {
@@ -163,10 +163,107 @@ describe("saisie gardée pendant l'enregistrement", () => {
   });
 });
 
+/** Constats de la relecture indépendante du mécanisme (22.12.2026). */
+describe("saisie gardée : constats de relecture", () => {
+  it("la valeur d'un autre membre lue pendant l'envoi ne disparaît pas à notre réponse", async () => {
+    const intact = new SaisieGardee("a"), r = reponse<string>();
+    intact.taper("b");
+    const f = intact.soumettre("b", () => r.promesse);
+    intact.recevoir("x");
+    expect(intact.etat().autre).toEqual({ valeur: "x" });
+    r.rendre("b"); await f;
+    intact.recevoir("x");
+    expect(intact.etat().saisie).toBe("x");
+    const modifie = new SaisieGardee("a"), r2 = reponse<string>();
+    modifie.taper("b");
+    const f2 = modifie.soumettre("b", () => r2.promesse);
+    modifie.recevoir("x"); modifie.taper("b suite");
+    r2.rendre("b"); await f2;
+    expect(modifie.etat()).toMatchObject({ saisie: "b suite", base: "b", autre: { valeur: "x" } });
+    modifie.recevoir("b"); // relecture : le serveur porte bien la nôtre
+    expect(modifie.etat()).toMatchObject({ saisie: "b suite", autre: null });
+  });
+
+  it("un nombre vidé (null) puis remis pendant l'envoi part aussi", async () => {
+    const s = new SaisieGardee<number | null>(5), r = reponse<number | null>(), ecrits: unknown[] = [];
+    s.taper(null);
+    const f = s.soumettre(null, () => { ecrits.push(null); return r.promesse; });
+    s.taper(5);
+    const g = s.soumettre(5, async () => { ecrits.push(5); return 5; });
+    r.rendre(null); await Promise.all([f, g]);
+    expect(ecrits).toEqual([null, 5]);
+  });
+
+  it("dans une file, valider après un refus montré aboutit", async () => {
+    let serveur = "x";
+    const envoi = async (base: string) => { if (base !== serveur) throw new EcartServeur(serveur); return (serveur = "b"); };
+    const s = new SaisieGardee("a");
+    s.taper("b");
+    await s.soumettre("b", envoi, { file: true });
+    expect(s.etat()).toMatchObject({ saisie: "b", autre: { valeur: "x" } });
+    await s.soumettre("b", envoi, { file: true });
+    expect(serveur).toBe("b");
+    expect(s.propre()).toBe(true);
+  });
+
+  it("le même nombre écrit autrement pendant l'envoi n'est pas une modification", async () => {
+    const s = new SaisieGardee("1"), r = reponse<string>(), second = vi.fn(async () => "1.5");
+    s.taper("1,5");
+    const f = s.soumettre("1.5", () => r.promesse);
+    s.taper("1,50");
+    await s.soumettre("1.5", second);
+    r.rendre("1.5"); await f;
+    expect(second).not.toHaveBeenCalled();
+    expect(s.propre()).toBe(true);
+  });
+
+  it("l'ordre des clés d'un objet n'en change pas le contenu", () => {
+    expect(memeContenu({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 })).toBe(true);
+    expect(memeContenu([1, 2], [2, 1])).toBe(false);
+  });
+
+  it("une clé ouverte deux fois partage une seule saisie, même propre", () => {
+    oublierSaisies();
+    const un = saisiePour("k", "a"), deux = saisiePour("k", "a");
+    expect(deux).toBe(un);
+    const fin = un.abonner(() => undefined);
+    un.taper("b");
+    fin();
+    expect(saisiePour("k", "a").etat().saisie).toBe("b");
+  });
+
+  it("une saisie propre rouverte part de la valeur du serveur", () => {
+    oublierSaisies();
+    saisiePour("k", "a");
+    expect(saisiePour("k", "z").etat().saisie).toBe("z");
+  });
+
+  it("à la déconnexion, un envoi encore en attente ne part pas", async () => {
+    oublierSaisies();
+    const s = saisiePour("k", "a"), r = reponse<string>(), second = vi.fn(async () => "c");
+    s.taper("b");
+    const f = s.soumettre("b", () => r.promesse);
+    await tour();
+    s.taper("c");
+    const g = s.soumettre("c", second);
+    oublierSaisies();
+    r.rendre("b"); await Promise.all([f, g]);
+    expect(second).not.toHaveBeenCalled();
+  });
+});
+
 describe("champ vidé après l'envoi", () => {
   it("se vide s'il contient encore le texte envoyé, garde le message suivant sinon", () => {
     expect(viderSiInchange("Premier")("Premier ")).toBe("");
     expect(viderSiInchange("Premier")("Second")).toBe("Second");
+  });
+});
+
+describe("formulaire repris de la réponse", () => {
+  it("suit la réponse s'il n'a pas changé depuis l'envoi, garde la saisie sinon", () => {
+    const reprendre = reprendreSiInchange({ lieu: "A", nord: "0" }, { lieu: "A", nord: "0,00" });
+    expect(reprendre({ lieu: "A", nord: "0" })).toEqual({ lieu: "A", nord: "0,00" });
+    expect(reprendre({ lieu: "A bis", nord: "0" })).toEqual({ lieu: "A bis", nord: "0" });
   });
 });
 
@@ -192,5 +289,18 @@ describe("un seul envoi à la fois", () => {
     await expect(v.lancer("b", echec)).rejects.toThrow();
     await v.lancer("c", succes);
     expect(cles).toEqual(["cle-1", "cle-1", "cle-2", "cle-3", "cle-4"]);
+  });
+  it("deux fichiers différents n'ont jamais la même clé d'envoi", async () => {
+    let n = 0;
+    const cles: string[] = [], v = new UnSeulEnvoi(undefined, () => `cle-${++n}`);
+    await v.lancer(new File(["1"], "un.kmz"), async (c) => { cles.push(c); throw new Error("réseau"); }).catch(() => undefined);
+    await v.lancer(new File(["2"], "deux.kmz"), async (c) => { cles.push(c); });
+    expect(cles).toEqual(["cle-1", "cle-2"]);
+  });
+  it("un contenu illisible ne bloque pas le bouton", async () => {
+    const v = new UnSeulEnvoi(), boucle: Record<string, unknown> = {};
+    boucle["soi"] = boucle;
+    await expect(v.lancer(boucle, async () => 1)).rejects.toThrow();
+    expect(await v.lancer("a", async () => "ok")).toBe("ok");
   });
 });
