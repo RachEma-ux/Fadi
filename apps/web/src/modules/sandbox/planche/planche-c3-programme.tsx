@@ -36,7 +36,8 @@ const intituleDeFadi = (e:LigneProgramme)=>e.fiche==="hauteurs" && e.libelle===l
 const sansAccents = (s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 /** « Poutre P1 » dit déjà que c'est une poutre : la nature n'est écrite devant le nom que si elle y manque. */
 function Sous({ligne}:{ligne:MesureLocal}) {
-  const nature = obstacleDe(ligne);
+  const brute = obstacleDe(ligne);
+  const nature = brute.charAt(0).toUpperCase()+brute.slice(1);
   const nom = ligne.plusBasse.nom;
   const dessus = ligne.plusBasse.etat==="evaluee" && ligne.plusBasse.auSol && ` · ${t("planche.c3.hauteurs.au-dessus")}`;
   if (!nom) return <>{nature}{dessus}</>;
