@@ -10,7 +10,7 @@ Conversion au serveur (`apps/api/src/lib/planche-vers-studio.ts`), par le propri
 
 - L'Emplacement, le point de base, le terrain, la limite, le voisinage, les gabarits et les surfaces libres.
 - Tout objet qui porte une donnée absente de la liste blanche.
-- Les objets venus d'un fichier IFC, sauf si leur origine est prouvée. L'import IFC enregistre la classe et les contenants lus dans le fichier (`donnees.ifc.origine`). L'objet passe si sa classe est un ouvrage connu et si tous ses contenants mènent à un bâtiment. Ni le nom ni une classe choisie à la main ne changent cette décision.
+- Les objets venus d'un fichier IFC, sauf si leur origine est prouvée. L'import IFC enregistre la classe et les contenants lus dans le fichier (`donnees.ifc.origine`). L'objet passe si sa classe est un ouvrage connu et si tous ses contenants mènent à un bâtiment. Ni le nom ni une classe choisie à la main ne changent cette décision. Chaque contenant n'est remonté qu'une fois ; une boucle, ou une suite de contenants de plus de 64 classes différentes, ne prouve rien.
 - `IfcSite`, `IfcGeographicElement`, les classes géotechniques et d'infrastructure, `IfcBuilding`, `IfcSpace`, `IfcCivilElement` et `IfcBuildingElementProxy` : ce dernier sert souvent à ranger le terrain.
 
 ### Dessin qui a contenu un site : seul le bâtiment prouvé part d'office
@@ -83,6 +83,7 @@ Un volume fermé de la Planche qui n'est ni un mur, ni une dalle, ni un poteau, 
 - La classe n'est jamais proposée ni déduite du nom : sans classe à la source, « Classe non déclarée ».
 - Le type écrit à la main reste un texte. Une « Réservation » ne perce pas les dalles ; elle n'est comptée comme vide que si la Planche la déclare ainsi.
 - La règle d'origine IFC d'IP-1b s'applique aussi aux ouvrages.
+- Escalier et rampe en pièces : une volée d'escalier (`IfcStairFlight`), une volée de rampe (`IfcRampFlight`) et un palier (`IfcSlab`, type prédéfini `LANDING`) gardent leur classe de la Planche. Un palier n'est jamais compté avec les dalles : il a son propre total, et ressort en IFC comme palier. La classe vient de la déclaration dans la Planche, jamais du nom.
 - Quantités : les ouvrages sont comptés à part, jamais dans les totaux des murs, dalles et poteaux. Un total par classe ; aucun total pour « Objet générique », détaillé par type déclaré. Un volume que la source dit « estimé » garde la mention, jusque dans le total de sa classe.
 - Superpositions entre ouvrages (`superpositions.ts`) : volume commun calculé sur les faces, signalé à partir de 0,001 m³ et de 1 % du plus petit volume. Au-delà du plafond de calcul (1 000 000 de couples de faces par paire, 5 000 000 en tout), la paire est « Non évalué », jamais « aucune superposition ». Rien n'est corrigé ni déduit.
 

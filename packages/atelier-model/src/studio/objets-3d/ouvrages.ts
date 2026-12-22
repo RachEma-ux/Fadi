@@ -5,7 +5,8 @@ import { fail, nomSaisi, record } from "../noyau/validation.js";
  * quel. Rien n'est déduit : ni la classe d'après le nom, ni un « estimé » d'après la forme.
  *
  * - `nom` : nom de l'objet à la source ;
- * - `classe` : classe IFC déclarée à la source ; `null` = classe non déclarée ;
+ * - `classe` : classe IFC déclarée à la source ; `null` = classe non déclarée. Un palier est une `IfcSlab` de type prédéfini
+ *   LANDING : il s'écrit `IfcSlab.LANDING`, pour n'être jamais compté avec les planchers ;
  * - `type` : type écrit à la main à la source, non interprété (« Réservation proposée (estimé) » reste ce texte) ;
  *   `null` = aucun.
  *
@@ -23,7 +24,10 @@ export const STUDIO_LIMITES_OUVRAGES = Object.freeze({ nom: 200, classe: 64, typ
 /** Classe « objet générique » : elle ne classe rien, ses objets n'ont donc jamais de total commun. */
 export const STUDIO_CLASSE_NON_CLASSEE = "IfcBuildingElementProxy" as const;
 
-const CLASSE = /^Ifc[A-Z][A-Za-z0-9]*$/;
+/** Palier : la seule classe écrite avec son type prédéfini. */
+export const STUDIO_CLASSE_PALIER = "IfcSlab.LANDING" as const;
+
+const CLASSE = /^(?:Ifc[A-Z][A-Za-z0-9]*|IfcSlab\.LANDING)$/;
 
 export function validerOuvrage(value: unknown, path: string): StudioOuvrage {
   const o = record(value, ["nom", "classe", "type"], path);

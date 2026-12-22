@@ -134,6 +134,15 @@ describe("IP-4a : export IFC", () => {
     const garde = /#(\d+)=IFCRAILING/.exec(texte)![1], etage = /#(\d+)=IFCBUILDINGSTOREY\('[^']+',\$,'R\+1'/.exec(texte)![1];
     expect(texte).toMatch(new RegExp(`IFCRELCONTAINEDINSPATIALSTRUCTURE\\([^;]*\\(#${garde}\\),#${etage}\\);`));
   });
+  it("volée, palier, rampe et volée de rampe : leur entité, leur nombre d'attributs IFC4X3, le palier en LANDING", () => {
+    const classes = ["IfcStairFlight", "IfcSlab.LANDING", "IfcSlab", "IfcRamp", "IfcRampFlight"];
+    const p = doc(...classes.map((c, i) => creer(`p${i}`, oeuvre(`Pièce ${i}`, c), boite(3 * i, 0, 0, 1, 1, 1))));
+    const t = exportStudioIfc(p, { studyName: "Étude", variantName: "V1", timestamp: "2026-12-22T10:00:00" });
+    const fin = (i: number) => new RegExp(`=(IFC[A-Z]+)\\([^;]*,'p${i}',([^;]*)\\);`).exec(t)!.slice(1);
+    expect(classes.map((_, i) => fin(i))).toEqual([["IFCSTAIRFLIGHT", "$,$,$,$,.NOTDEFINED."], ["IFCSLAB", ".LANDING."], ["IFCSLAB", ".NOTDEFINED."], ["IFCRAMP", ".NOTDEFINED."], ["IFCRAMPFLIGHT", ".NOTDEFINED."]]);
+    expect(quantitesStudio(p).ouvrages!.groupes.map((g) => [g.classe, g.nombre]).sort()).toEqual(classes.map((c) => [c, 1]).sort());
+    for (const c of ["IfcSlab.ROOF", "IfcRamp.LANDING", "IfcSlab.LANDING.X", ".LANDING"]) expect(refus(() => doc(creer("a", oeuvre("X", c))))).toContain("classe IFC déclarée");
+  });
   it("les formes sans déclaration restent hors IFC, et comptées ; la fidélité le dit", () => {
     expect(studioIfcSummary(d).ouvrages).toBe(3);
     expect(texte).toContain("IFCPROPERTYSINGLEVALUE('SubdivisionSurfacesNotExported',$,IFCINTEGER(1),$)");

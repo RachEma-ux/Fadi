@@ -7,7 +7,7 @@ import { LOCALE } from "../../../lib/i18n";
 
 const CLASSES: Readonly<Record<string, string>> = {
   IfcRailing: "Garde-corps", IfcCovering: "Revêtement", IfcPlate: "Panneau", IfcMember: "Élément linéaire", IfcBuildingElementProxy: "Objet générique", IfcColumn: "Poteau", IfcBeam: "Poutre",
-  IfcFooting: "Fondation", IfcSlab: "Dalle", IfcWall: "Mur", IfcRoof: "Toiture", IfcStair: "Escalier", IfcRamp: "Rampe", IfcCurtainWall: "Façade rideau",
+  IfcFooting: "Fondation", IfcSlab: "Dalle", "IfcSlab.LANDING": "Palier", IfcWall: "Mur", IfcRoof: "Toiture", IfcStair: "Escalier", IfcRamp: "Rampe", IfcCurtainWall: "Façade rideau",
   IfcWallStandardCase: "Mur", IfcDoor: "Porte", IfcWindow: "Fenêtre", IfcStairFlight: "Volée d’escalier", IfcRampFlight: "Volée de rampe", IfcPile: "Pieu", IfcChimney: "Cheminée", IfcShadingDevice: "Brise-soleil",
   IfcBuildingElementPart: "Partie d’ouvrage", IfcElementAssembly: "Assemblage", IfcFurnishingElement: "Ameublement", IfcFurniture: "Meuble", IfcTransportElement: "Appareil de transport",
 };

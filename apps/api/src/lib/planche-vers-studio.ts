@@ -28,7 +28,7 @@ import {
   type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
 } from "@parcours/atelier-model";
 import {
-  CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
+  choixClasseIfc, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
   type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 
@@ -409,7 +409,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   for (const g of objetsMailles) {
     const occ = g.id as Id, o = occurrences[occ];
     if (poses.has(occ) || !o) continue;
-    const declaree = m.definitions[o.definition]?.classeIfc as { classe?: string; type?: string } | undefined, classe = declaree?.classe, cible = id(occ), corps = souder(g);
+    const declaree = m.definitions[o.definition]?.classeIfc, classe = declaree && choixClasseIfc(declaree), cible = id(occ), corps = souder(g);
     if (classe === "IfcColumn") {
       const s = sectionPoteau(corps);
       if (s && typer(occ, cible, [{ toolId: "studio.structure.element", params: { id: cible, type: "column", ...lieu(o), ...s } }], "poteaux")) continue;

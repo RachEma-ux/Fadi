@@ -3,6 +3,7 @@
  * objet puis sur 150 volumes choisis ensemble (un seul pas, une seule annulation), un mur de la sélection restant un mur ;
  * export IFC4. En français et en anglais, à 1 280 et 390 px. OUT=<dossier> garde les captures.
  */
+import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -48,7 +49,7 @@ try {
   const page = await ctx.newPage(), erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
   page.setDefaultTimeout(30000);
-  await inscrireDansLaPage(page, `ip4c-${Date.now()}@example.com`, "planche-ip4c-ci-123", base);
+  await inscrireDansLaPage(page, `ip4c-${Date.now()}@example.com`, randomBytes(18).toString("base64url"), base);
   await page.waitForURL(/\/(accueil|projets)$/);
   for (const langue of (process.env.LANGUES ?? "fr,en").split(",")) {
     const T = TEXTES[langue];
@@ -154,7 +155,7 @@ try {
       await page.waitForFunction((n) => window.fadiPlanche.pas() === n, depart);
       assert.deepEqual(await classes(), { aucune: 151 });
     }
-    console.log(`✓ IP-4c ${langue} : quatre pièces en liste, 150 volumes classés et annulés en un pas, mur inchangé, export IFC4.`);
+    console.log(`IP-4c ${langue} : quatre pièces en liste, 150 volumes classés et annulés en un pas, mur inchangé, export IFC4.`);
   }
   assert.deepEqual(erreurs, []);
 } finally { await browser.close(); }

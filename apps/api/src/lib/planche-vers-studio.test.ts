@@ -64,6 +64,24 @@ describe("convertirPlanche", () => {
     expect(r.bilan.converti.some((l) => l.code.startsWith("formes-"))).toBe(true);
   });
 
+  it("volée, palier, rampe et volée de rampe déclarés : un palier n'est jamais compté avec les dalles", () => {
+    let m = maison();
+    const classes = ["IfcStairFlight", "IfcSlab.LANDING", "IfcRamp", "IfcRampFlight"];
+    classes.forEach((classe, i) => {
+      const p = (a: number, b: number, z: number) => v3(5 * i + a, 20 + b, z);
+      const faces = [[p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0)], [p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)], [p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1)], [p(1, 1, 0), p(0, 1, 0), p(0, 1, 1), p(1, 1, 1)], [p(0, 1, 0), p(0, 0, 0), p(0, 0, 1), p(0, 1, 1)], [p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), p(1, 0, 1)]];
+      const g = creerGroupeDepuisFaces(m, faces.map((f) => [f]), { nom: `Pièce ${i}`, tolerance: 1e-6 }), r = classerObjetIfc(g.modele, g.occurrence, classe, i === 1 ? "PAL-1" : "");
+      if (!r.ok) throw new Error(r.erreur);
+      m = r.modele;
+    });
+    // Dans un dessin qui a contenu un site, une pièce déclarée est prouvée : elle part d'office.
+    for (const x of [m, marquerSiteImporte(m)]) {
+      const q = studioQuantitesOuvrages(ouvrir(pret(convertirPlanche(x, "pl-a"))))!;
+      expect(q.ouvrages.map((o) => [o.nom, o.classe, o.type])).toEqual(classes.map((c, i) => [`Pièce ${i}`, c, i === 1 ? "PAL-1" : null]));
+      expect(q.groupes.map((g) => [g.classe, g.nombre]).sort()).toEqual(classes.map((c) => [c, 1]).sort());
+    }
+  });
+
   it("rend les mêmes commandes pour la même Planche, et des identifiants propres à chaque préfixe", () => {
     const m = maison();
     expect(convertirPlanche(m, "pl-a")).toEqual(convertirPlanche(m, "pl-a"));

@@ -573,6 +573,7 @@ function ChoixClasseIfc({ choix, fige, choisir }: { choix: string | null; fige: 
     <>
       <select value={choix ?? "plusieurs"} disabled={fige} aria-label={t("planche.bim.classe")} onChange={(e) => choisir(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-choix>
         {choix === null && <option disabled value="plusieurs">{t("planche.info.multiple")}</option>}
+        {choix !== null && !(CLASSES_IFC_CHOISIES as readonly string[]).includes(choix) && <option disabled value={choix}>{choix}</option>}
         {CLASSES_IFC_CHOISIES.filter((c) => !circulation.includes(c)).map(option)}
         <optgroup label={t("planche.bim.classe.circulation")}>{circulation.map(option)}</optgroup>
         <option disabled value="">{t("planche.bim.classe.outils")}</option>
