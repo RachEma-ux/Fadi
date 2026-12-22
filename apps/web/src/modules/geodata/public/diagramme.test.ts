@@ -21,8 +21,8 @@ describe("D6 · entrée publique GeoData, rendu du diagramme en lecture seule", 
     const source = readFileSync(new URL("diagramme.tsx", ici), "utf8");
     const imports = [...source.matchAll(/from "([^"]+)"/g)].map(m => m[1]);
     expect(imports).toEqual([
-      "react", "@parcours/geodata-model", "../client", "../etat/diagramme", "../etat/revisions-diagramme",
-      "../panneaux/AnnotationsPlan", "../panneaux/MiseEnPage", "../panneaux/DessinDiagramme",
+      "react", "@parcours/geodata-model", "../client", "../etat/diagramme", "../etat/legende-effective", "../etat/revisions-diagramme",
+      "../panneaux/AnnotationsPlan", "../panneaux/consultation", "../panneaux/MiseEnPage", "../panneaux/DessinDiagramme",
     ]);
     expect(source).not.toMatch(/method: "(PUT|PATCH|DELETE)"/);
   });

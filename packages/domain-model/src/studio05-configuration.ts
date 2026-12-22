@@ -1,5 +1,5 @@
 import { familles, modes, vues } from "./studio05-choix.js";
-import { SiteContextSchema, type ContexteSiteStudio05 } from "./studio-etude.js";
+import { ReferenceDiagrammeEtudeSchema, SiteContextSchema, type ContexteSiteStudio05, type ReferenceDiagrammeEtude } from "./studio-etude.js";
 import { lireRecit, type EntreeRecit } from "./studio05-recit.js";
 
 interface ReferenceBrouillonStudio05 {
@@ -41,6 +41,11 @@ export interface ConfigurationStudio05 {
   /** Cartes du prototype (sans référence) et cartes `studio05-recit/2` à référence enregistrée (ASP-L13a). */
   recit: EntreeRecit[];
   globe?: EtatGlobeStudio05;
+  /**
+   * Diagramme GeoData publié choisi dans Présenter › Vues (GDE-L12b). Facultatif et absent sans choix :
+   * une étude sans diagramme garde sa configuration à l'identique. Relu par GeoData à chaque affichage.
+   */
+  diagramme?: ReferenceDiagrammeEtude;
   famille?: number;
   formulaire?: CadreBrouillonStudio05;
   onglet?: string;
@@ -141,6 +146,9 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   lireRecit(raw.recit);
   if (raw.globe !== undefined && !estGlobe(raw.globe)) {
     throw new Error("Globe invalide.");
+  }
+  if (raw.diagramme !== undefined && !ReferenceDiagrammeEtudeSchema.safeParse(raw.diagramme).success) {
+    throw new Error("Diagramme invalide.");
   }
   if (
     raw.famille !== undefined &&

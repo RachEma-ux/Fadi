@@ -103,6 +103,49 @@ export const MESSAGES_PRESENTER = {
   vueSouhaitee: "Vue souhaitée",
   commencerRecit: "Commencez par une vue.",
   ajouterVue: "Ajouter la vue au récit",
+  // Section pliée des préférences (règle des cartes : sections pliées par défaut, résumé d'une ligne).
+  preferences: "Mode et vue souhaités",
+} as const;
+
+/** Présenter › Vues : diagramme GeoData publié (GDE-L12b, maquette v2 visée le 22.12.2026). */
+export const MESSAGES_VUES = {
+  diagrammePublie: "Diagramme GeoData publié",
+  diagrammeIndisponible: "Diagramme indisponible",
+  choisirDiagramme: "Choisir un diagramme publié",
+  optionRevision: "révision {0}",
+  diagrammeRetenu: "Diagramme retenu, révision {0}",
+  zoneAucune: "Retenez une zone dans Cadrer pour choisir un diagramme.",
+  allerCadrer: "Aller à Cadrer",
+  lectureListe: "Lecture des diagrammes publiés de la zone",
+  listeIndisponible: "Les diagrammes publiés de la zone ne peuvent pas être lus pour l’instant.",
+  aucunPublie: "Aucun diagramme publié pour la zone retenue.",
+  creerPublier: "Créez et publiez un diagramme de cette zone dans GeoData.",
+  autresRevisions: "Les diagrammes publiés pour une autre révision de la zone ne sont pas proposés.",
+  ouvrirGeoData: "Ouvrir GeoData",
+  ouvrirDansGeoData: "Ouvrir dans GeoData",
+  retirer: "Retirer de la représentation",
+  verification: "Vérification du diagramme",
+  lectureSeule: "Lecture seule",
+  verifie: "Vérifié à l’ouverture",
+  sansCalcul: "Changer de vue, de mode ou de style ne relance aucun calcul.",
+  legende: "Légende du diagramme",
+  entreesUne: "{0} entrée",
+  entreesPlusieurs: "{0} entrées",
+  provenanceResume: "Révision {0}, publié le {1}",
+  provenanceRevision: "Révision {0}",
+  provenance: "Provenance",
+  source: "Source",
+  sourceValeur: "GeoData, diagramme publié",
+  revision: "Révision",
+  revisionValeur: "{0}, zone révision {1}",
+  empreinte: "Empreinte",
+  publieLe: "Publié le",
+} as const;
+
+/** Motifs d'un diagramme choisi et indisponible ; seuls la zone et la source changent de texte par rapport au Récit. */
+export const MOTIFS_VUES_PROPRES = {
+  zone: "La zone a changé depuis la publication. Publiez une nouvelle révision dans GeoData, puis choisissez-la ici.",
+  source: "Une source du diagramme n’est plus autorisée.",
 } as const;
 
 export const MESSAGES_COLORGRAM = {

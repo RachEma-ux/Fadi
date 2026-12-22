@@ -96,3 +96,22 @@ describe("Studio 05 · enveloppe du contexte typé", () => {
       .toThrow(/Contexte de site invalide|projectId/);
   });
 });
+
+describe("Studio 05 · diagramme GeoData publié choisi dans Vues (GDE-L12b)", () => {
+  const diagramme = { format: "geospatial-diagram/1", id: "d-1", revision: 3, zone: { id: "z-1", revision: 1 }, empreinte: "a".repeat(64) };
+  it("relit la référence du diagramme avec les autres champs de l’étude", () => {
+    const etude = { ...dossier, diagramme };
+    expect(lireConfigurationStudio05(JSON.parse(JSON.stringify(etude)))).toEqual(etude);
+  });
+  it("laisse une étude sans diagramme identique, octet pour octet", () => {
+    const texte = JSON.stringify(dossier);
+    expect(JSON.stringify(lireConfigurationStudio05(JSON.parse(texte)))).toBe(texte);
+    expect(texte).not.toContain("diagramme");
+  });
+  it.each([
+    null, "d-1", { ...diagramme, format: "autre" }, { ...diagramme, revision: 0 }, { ...diagramme, empreinte: "" },
+    { ...diagramme, zone: { id: "z-1" } }, { ...diagramme, image: "data:" },
+  ])("refuse une référence de diagramme invalide", valeur => {
+    expect(() => lireConfigurationStudio05({ ...dossier, diagramme: valeur })).toThrow("Diagramme invalide.");
+  });
+});
