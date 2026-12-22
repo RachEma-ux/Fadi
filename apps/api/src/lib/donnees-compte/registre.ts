@@ -72,7 +72,7 @@ export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
     // Un acte d'un autre compte (administrateur) sur celui-ci sort sans son auteur ni son adresse.
     "SELECT CASE WHEN t.actor_id = $1 THEN to_jsonb(t) ELSE to_jsonb(t) - ARRAY['actor_id', 'ip'] END AS ligne FROM admin.audit_log t WHERE t.actor_id = $1 OR (t.target_type = 'user' AND t.target_id = $1) ORDER BY t.id", 200),
   "admin.mail_outbox": exporte("compte/courriels", "Courriels envoyés par Fadi à l'adresse du compte (sans leur contenu)",
-    "SELECT jsonb_build_object('id', t.id, 'modele', t.template, 'langue', t.locale, 'etat', t.status, 'cree_le', t.created_at, 'envoye_le', t.sent_at) AS ligne FROM admin.mail_outbox t JOIN users u ON lower(u.email) = lower(t.to_address) WHERE u.id = $1 ORDER BY t.created_at", 200),
+    "SELECT jsonb_build_object('id', t.id, 'modele', t.template, 'langue', t.locale, 'etat', t.status, 'cree_le', t.created_at, 'envoye_le', t.sent_at) AS ligne FROM admin.mail_outbox t JOIN users u ON lower(u.email) = lower(t.to_address) AND t.created_at >= u.created_at WHERE u.id = $1 ORDER BY t.created_at", 200),
   "public.people": exporte("compte/fiche-personne", "Fiche de contact liée au compte",
     "SELECT to_jsonb(t) - 'created_by' AS ligne FROM people t WHERE t.user_id = $1"),
   "public.studio_access_events": exporte("compte/acces-studio", "Accès du compte aux données Studio",

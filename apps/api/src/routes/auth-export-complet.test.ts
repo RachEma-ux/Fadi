@@ -11,6 +11,7 @@ import { pool } from "../db/client.js";
 import { sha256Hex } from "../lib/security/tokens.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -154,6 +155,28 @@ describe("/auth/me/export/complet", () => {
     const nouveau = (await demander(a)).body.billet as string;
     expect((await prendre(a, ancien)).status).toBe(410);
     expect((await prendre(a, nouveau)).status).toBe(200);
+  });
+
+  it("une adresse ne tient que deux places, et ce refus n'use pas les essais de mot de passe", async () => {
+    const [a, b, c] = [await compte("export-h@example.com"), await compte("export-i@example.com"), await compte("export-j@example.com")];
+    const billets = [(await demander(a)).body.billet as string, (await demander(b)).body.billet as string];
+    for (let i = 0; i < 12; i++) expect((await demander(c)).body.error).toBe("export_busy");
+    expect((await prendre(a, billets[0]!)).status).toBe(200);
+    const billet = (await demander(c)).body.billet as string;
+    expect((await prendre(c, billet)).status).toBe(200);
+    expect((await prendre(b, billets[1]!)).status).toBe(200);
+  });
+
+  it("un lecteur sans droit d'export, ou dont l'accès est retiré, ne reçoit pas le contenu du projet", async () => {
+    const [a, b] = [await compte("export-k@example.com"), await compte("export-l@example.com")];
+    const cas = [["ouvert", true], ["ferme", false], ["retire", true]] as const;
+    for (const [nom, droit] of cas) {
+      const projet = (await b.client.post("/projects").send({ code: nom, name: nom })).body.id as string;
+      await partagerEnBase(projet, a.id, "lecteur", { canExport: droit });
+      if (nom === "retire") await retirerPartageEnBase(projet, a.id);
+      await pool.query("INSERT INTO drawing_exports (id, project_id, kind, file_name, mime, content, size, view, model_revision, native_hash, created_by) VALUES ($1, $2, 'plan', $3, 'image/svg+xml', 'x', 1, '{}', 1, 'h', $4)", [randomUUID(), projet, nom, a.id]);
+    }
+    expect(json(await exporter(a), "projets/dessins-produits").map((d) => d["nom"])).toEqual(["ouvert"]);
   });
 
   it("compte les mots de passe refusés comme la connexion, jusqu'au verrouillage", async () => {

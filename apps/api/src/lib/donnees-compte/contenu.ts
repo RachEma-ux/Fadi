@@ -42,7 +42,7 @@ function tronque(texte: string, octets: number): string {
  * Windows), et moins de 255 octets ; le rang évite toute collision.
  */
 export function nomDansArchive(chemin: string, rang: number, nom: string | null | undefined): string {
-  const propre = (nom ?? "").normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\\/:*?"<>|]+/gu, "_").replace(/^\.+/, "").replace(/[. ]+$/, "").trim();
+  const propre = (nom ?? "").normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\\/:*?"<>|]+/gu, "_").replace(/^[.\s]+|[.\s]+$/gu, "");
   const point = propre.lastIndexOf(".");
   const extension = point > 0 ? tronque(propre.slice(point), 24) : "";
   const base = tronque(point > 0 ? propre.slice(0, point) : propre, 180);
@@ -86,6 +86,7 @@ export function lisezMoi(b: BilanExport, date: Date): string {
     "  Les référentiels communs (cartes, prix, bibliothèques), même si vous avez aidé à les tenir.",
     "",
     "À savoir avant de transmettre cette archive",
+    "  Vos études et vos feuilles transmises y figurent même si leur projet ne vous est plus ouvert : elles sont votre travail.",
     "  Un message partagé recopie les messages d'autres personnes. Un motif de décision ou une délégation peut les nommer.",
     "",
   ];
