@@ -10,13 +10,21 @@
  * Ce qui reste peut encore dire une position d'une façon que Fadi ne sait pas retirer : un dessin tracé en coordonnées
  * projetées, ou des coordonnées écrites dans un nom ou un texte. La copie est alors refusée, avec un motif qui ne répète
  * pas la donnée. Une adresse postale écrite à la main n'est pas reconnaissable : l'auteur en est averti avant de montrer.
+ *
+ * Limite : un terrain n'est reconnu que par sa marque ou par l'origine que Fadi en garde. Éclaté avant que cette origine
+ * soit enregistrée, ou lu d'un fichier IFC qui ne le déclare pas comme un site, il reste dans la copie comme une géométrie
+ * ordinaire. `reliefs-possibles.ts` signale les formes qui y ressemblent, pour une relecture.
  */
 import type { AnnotationsMutables, Cote, Materiau, Scene, TexteAnnotation } from "./annotations.js";
 import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
-import { terrainSiteDe } from "./terrain-site.js";
+import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
+import { cotesDuGroupe, estCoteDuTerrain, motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
 import type { ImageTexture } from "./textures.js";
+
+/** Marque d'une scène publiée dont les objets situés sont reconnus par leur origine, même éclatés (`scene-presentation.ts`). */
+export const MARQUE_SITUES = "origines";
 
 /** `a-republier` : présentation publiée sans la marque de ses objets situés (`presentation-sans-position.ts`). */
 export type MotifPosition = "illisible" | "a-republier" | "geometrie-projetee" | "texte-coordonnees" | "image-illisible";
@@ -25,7 +33,11 @@ export type GenreObjetSitue = "planche" | "texte" | "cote" | "objet" | "composan
 export interface ObjetSitue { readonly genre: GenreObjetSitue; readonly texte: string }
 /** `objets` : renseigné pour `texte-coordonnees`. À l'auteur seulement, jamais dans une réponse faite à un membre. */
 export interface CopieRefusee { readonly ok: false; readonly motif: MotifPosition; readonly objets?: readonly ObjetSitue[] }
-export type CopieSansPosition = { readonly ok: true; readonly modele: Modele } | CopieRefusee;
+/**
+ * `facesRetirees` : faces sans groupe retirées avec un terrain éclaté parmi elles, celles du bâtiment comprises ; rien ne
+ * les distingue plus. Dit à l'auteur avant de montrer.
+ */
+export type CopieSansPosition = { readonly ok: true; readonly modele: Modele; readonly facesRetirees: number } | CopieRefusee;
 
 /**
  * Éloignement de l'origine (m) au-delà duquel un dessin est tenu pour tracé en coordonnées projetées : aucune Planche ne
@@ -64,26 +76,39 @@ const parId = <T extends { readonly id: Id }>(r: Readonly<Record<Id, T>> | undef
   return sortie;
 };
 
-/** Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite). */
-export const estObjetSitue = (o: Occurrence): boolean => Object.keys(o.donnees ?? {}).some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite";
+/** Ce qui vient du site dans un dessin : ses objets, et les faces et arêtes nues d'un contexte (`null` : la racine). */
+export interface Situes { readonly objet: (o: Occurrence) => boolean; readonly libre: (d: Definition | null) => boolean }
+const duSite = (origines: readonly OrigineSuivie[]): boolean => origines.some((o) => motifOrigine(o) === "site");
+/** Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite), ou qui en garde l'origine : éclaté, regroupé, rangé ailleurs. */
+export function situesDe(m: Modele): Situes {
+  const designes = objetsDuSiteDesignes(m);
+  return {
+    objet: (o) => {
+      const d = m.definitions[o.definition];
+      return [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite" || duSite(originesObjet(o, d, designes));
+    },
+    libre: (d) => duSite(originesLibres(m, d)),
+  };
+}
 
-const copierContexte = (c: Contexte): Contexte => ({
-  sommets: parId(c.sommets, (s) => garder(s, ["id", "position"])),
-  aretes: parId(c.aretes, (a) => garder(a, ["id", "a", "b", "adoucie", "masquee", "courbe", "balise"])),
-  faces: parId(c.faces, (f) => garder(f, ["id", "exterieur", "trous", "normale", "materiauRecto", "materiauVerso", "masquee", "balise", "calage"])),
-  courbes: parId(c.courbes, (k) => garder(k, ["id", "genre", "aretes", "centre", "rayon", "normale"])),
-  occurrences: parId(c.occurrences, (o) => (estObjetSitue(o) ? null : garder(o, ["id", "definition", "transformation", "materiau", "balise", "nom", "masquee", "verrouille"]))),
+/** `nu` : les faces et arêtes propres au contexte viennent du site ; seuls ses objets sont gardés. */
+const copierContexte = (c: Contexte, situes: Situes, nu: boolean): Contexte => ({
+  sommets: nu ? {} : parId(c.sommets, (s) => garder(s, ["id", "position"])),
+  aretes: nu ? {} : parId(c.aretes, (a) => garder(a, ["id", "a", "b", "adoucie", "masquee", "courbe", "balise"])),
+  faces: nu ? {} : parId(c.faces, (f) => garder(f, ["id", "exterieur", "trous", "normale", "materiauRecto", "materiauVerso", "masquee", "balise", "calage"])),
+  courbes: nu ? {} : parId(c.courbes, (k) => garder(k, ["id", "genre", "aretes", "centre", "rayon", "normale"])),
+  occurrences: parId(c.occurrences, (o) => (situes.objet(o) ? null : garder(o, ["id", "definition", "transformation", "materiau", "balise", "nom", "masquee", "verrouille"]))),
 });
 
 /** Définitions encore posées depuis la racine : celle d'un objet retiré part avec lui. */
-function definitionsPosees(racine: Contexte, toutes: Readonly<Record<Id, Definition>>): Record<Id, Definition> {
+function definitionsPosees(racine: Contexte, toutes: Readonly<Record<Id, Definition>>, situes: Situes): Record<Id, Definition> {
   const posees: Record<Id, Definition> = {};
   const aVoir: Contexte[] = [racine];
   for (let c = aVoir.pop(); c; c = aVoir.pop()) {
     for (const { definition } of Object.values(c.occurrences)) {
       const d = toutes[definition];
       if (!d || posees[definition]) continue;
-      posees[definition] = { ...garder(d, ["id", "nom", "genre", "faceCamera"]), contenu: copierContexte(d.contenu) };
+      posees[definition] = { ...garder(d, ["id", "nom", "genre", "faceCamera"]), contenu: copierContexte(d.contenu, situes, situes.libre(d)) };
       aVoir.push(posees[definition].contenu);
     }
   }
@@ -112,6 +137,16 @@ function copierMatiere(m: Materiau, images: Readonly<Record<Id, ImageTexture>>):
   return garder(x, ["id", "nom", "couleur", "opacite"]);
 }
 
+/** Matières que porte encore le dessin copié : celle d'un objet retiré part avec lui, son nom et son image compris. */
+function matieresPosees(contextes: readonly Contexte[]): ReadonlySet<Id> {
+  const posees = new Set<Id>();
+  for (const c of contextes) {
+    for (const f of Object.values(c.faces)) for (const m of [f.materiauRecto, f.materiauVerso]) if (m) posees.add(m);
+    for (const o of Object.values(c.occurrences)) if (o.materiau) posees.add(o.materiau);
+  }
+  return posees;
+}
+
 // ————————————————————————————————————————————————————————————— Images : métadonnées
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -123,63 +158,8 @@ export function enBase64(o: Uint8Array): string {
   }
   return morceaux.join("");
 }
-function assembler(parts: readonly Uint8Array[]): Uint8Array {
-  const r = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let i = 0;
-  for (const p of parts) {
-    r.set(p, i);
-    i += p.length;
-  }
-  return r;
-}
-
-/** JPEG sans ses segments d'application (EXIF, XMP, IPTC) ni commentaires ; le JFIF et l'Adobe, utiles au rendu, restent. */
-function jpegSansMetadonnees(o: Uint8Array): Uint8Array | null {
-  if (o[0] !== 0xff || o[1] !== 0xd8) return null;
-  const parts = [o.subarray(0, 2)];
-  let i = 2;
-  while (i + 4 <= o.length) {
-    if (o[i] !== 0xff) return null;
-    const m = o[i + 1]!;
-    if (m === 0xff) {
-      i += 1;
-      continue;
-    }
-    if (m === 0xda) {
-      // Après l'image, tout octet de plus (vignette, seconde image) est laissé.
-      let fin = -1;
-      for (let j = i + 2; j + 1 < o.length; j += 1) if (o[j] === 0xff && o[j + 1] === 0xd9) { fin = j + 2; break; }
-      if (fin < 0) return null;
-      return assembler([...parts, o.subarray(i, fin)]);
-    }
-    const longueur = (o[i + 2]! << 8) | o[i + 3]!;
-    if (longueur < 2 || i + 2 + longueur > o.length) return null;
-    if (!((m >= 0xe1 && m <= 0xed) || m === 0xef || m === 0xfe)) parts.push(o.subarray(i, i + 2 + longueur));
-    i += 2 + longueur;
-  }
-  return null;
-}
-
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** Blocs PNG nécessaires au rendu ; les autres (textes, EXIF, date, blocs privés) sont laissés. */
-const BLOCS_PNG = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "pHYs"]);
-function pngSansMetadonnees(o: Uint8Array): Uint8Array | null {
-  if (!PNG.every((v, k) => o[k] === v)) return null;
-  const parts = [o.subarray(0, 8)];
-  let i = 8;
-  while (i + 12 <= o.length) {
-    const longueur = ((o[i]! << 24) | (o[i + 1]! << 16) | (o[i + 2]! << 8) | o[i + 3]!) >>> 0;
-    const fin = i + 12 + longueur;
-    if (fin > o.length) return null;
-    const type = String.fromCharCode(o[i + 4]!, o[i + 5]!, o[i + 6]!, o[i + 7]!);
-    if (BLOCS_PNG.has(type)) parts.push(o.subarray(i, fin));
-    if (type === "IEND") return assembler(parts);
-    i = fin;
-  }
-  return null;
-}
-
-function imageSansMetadonnees(image: string): string | null {
+/** Image d'un dessin (`data:image/…;base64,`) sans ses métadonnées. */
+export function imageSansMetadonnees(image: string): string | null {
   const virgule = image.indexOf(",");
   const entete = image.slice(0, virgule + 1);
   const o = decoderBase64(image.slice(virgule + 1));
@@ -189,20 +169,50 @@ function imageSansMetadonnees(image: string): string | null {
 
 // ————————————————————————————————————————————————————————————— Ce qui ne sait pas être retiré
 
+/**
+ * Coordonnée projetée : 6 ou 7 chiffres, d'un seul tenant ou par milliers (espace, apostrophe, point suivi
+ * d'une virgule, virgule suivie d'un point).
+ * Suivie d'une monnaie ou d'une unité de mesure, c'est un prix ou une quantité.
+ */
+const ENTIER = String.raw`(?:\d{6,7}|\d{3}[ '’]\d{3}|\d[ '’]\d{3}[ '’]\d{3}|\d{3}\.\d{3}(?=,\d)|\d\.\d{3}\.\d{3}|(?:\d,)?\d{3},\d{3}(?=\.\d))`;
+const DECIMALES = String.raw`[.,]\d+(?!\d)`;
+const PAS_UNE_QUANTITE = String.raw`(?!\s*(?:DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|m[²³]|m[23]\b|ha\b|kg\b|k?Wh?\b|[kMG]?Pa\b|(?:da|k|M)N\b|N\/mm|l\b|BTU\b|%))`;
+const PROJETEE = String.raw`(?<![\d.,])${ENTIER}(?:${DECIMALES}|(?![.,]?\d|[ '’]\d{3}(?!\d)))${PAS_UNE_QUANTITE}`;
+const AXE = String.raw`(?:(?:[YENX]|Est|Nord|Ouest|Sud)\s*[:=]?\s*)`;
+
+/** Ce qui suit un nombre avant son séparateur : l'unité, puis la lettre d'axe (« 111111.25 m E »). */
+const APRES = String.raw`\s*(?:m\b)?\s*(?:(?:[EWONS]|Est|Nord|Ouest|Sud)\b)?`;
+
+/** Deux grands nombres suivis chacun de sa lettre d'axe : l'axe suffit, quels que soient les milliers et la liaison. */
+const GRAND = String.raw`(?<![\d.,])(?:\d{6,7}|\d{3}[ '’.,]\d{3}|\d[ '’.,]\d{3}[ '’.,]\d{3})(?:[.,]\d+)?\s*(?:m\b)?\s*\(?`;
+const LIAISON = String.raw`\)?[\s,;:/|–—-]*(?:(?:et|and)\s+)?`;
+
 const COORDONNEES: readonly RegExp[] = [
+  new RegExp(String.raw`${GRAND}[EO]\b${LIAISON}${GRAND}[NS]\b|${GRAND}[NS]\b${LIAISON}${GRAND}[EOW]\b`),
+  new RegExp(String.raw`\b(?:easting|northing)\b\s*(?:\(m\)\s*)?[:=]?\s*${GRAND}`, "i"),
+  new RegExp(String.raw`(?<![\p{L}\d])[xyen]\s+(?:\d{6,7}|\d{3}[ '’]\d{3})${DECIMALES}${PAS_UNE_QUANTITE}`, "u"),
+  // Identifiants qui désignent un lieu à eux seuls : parcelle suisse, carroyage militaire, trois mots, geohash.
+  /\bCH ?\d{12}\b/, /\b\d{1,2}[C-HJ-NP-X] ?[A-HJ-NP-Z]{2} ?(?:(?:\d{2}){2,5}|\d{2,5} \d{2,5})\b/, /\/\/\/\p{L}+\.\p{L}+\.\p{L}+/u, /\bgeohash\b/i,
+  /\d{1,3}\s*d\s*\d{1,2}\s*m\s*(?:\d{1,2}(?:[.,]\d+)?\s*s\s*)?[NSEOW]\b/i,
   /\bEPSG\b/i,
   /\b(NGF|NGM|EGM ?\d*|WGS ?84|Lambert|Merchich|UTM)\b/i,
   /\b(lat|latitude|lon|lng|longitude)\b\.?\s*[:=]?\s*[-−+]?\d/i,
-  /\d{1,3}\s*°\s*\d{1,2}(?:[.,]\d+)?\s*['’′]/,
+  /\d{1,3}\s*(?:°|º|deg\b\.?|degrés?(?!\p{L}))\s*\d{1,2}(?:[.,]\d+)?\s*(?:['’′]|min)/iu,
   /[-−]?\d{1,3}[.,]\d{4,}\s*°?\s*[NSEOW]?[\s,;/|]+[-−]?\d{1,3}[.,]\d{4,}/i,
-  /\b\d{6,7}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{6,7}(?:[.,]\d+)?\b/i,
+  new RegExp(String.raw`${PROJETEE}${APRES}\s*[,;/|]\s*${AXE}?${PROJETEE}`, "i"),
+  new RegExp(String.raw`(?<![\d.,])(?:\d{6,7}|${ENTIER}${DECIMALES})${APRES}\s+${AXE}?(?:\d{6,7}(?!\d)|${ENTIER}${DECIMALES})${PAS_UNE_QUANTITE}`, "i"),
+  // « et » relie aussi deux quantités : il ne compte qu'entre deux nombres à décimales.
+  new RegExp(String.raw`(?<![\d.,])${ENTIER}${DECIMALES}${APRES}\s+(?:et|and)\s+${AXE}?${ENTIER}${DECIMALES}${PAS_UNE_QUANTITE}`, "i"),
+  new RegExp(String.raw`\b(?:[XYEN]\s*[:=]?|[xyen]\s*[:=]|(?:[Ee]st|[Nn]ord|[Oo]uest|[Ss]ud|EST|NORD|OUEST|SUD|[Aa]bscisse|[Oo]rdonnée)\s*[:=]?)\s*${PROJETEE}`),
   /\b(geo:|maps\.|goo\.gl|openstreetmap|plus\.codes)/i,
-  /\d{1,3}[.,]\d+\s*°?\s*[NS]\b.{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
-  /\d{1,3}(?:['’]\d{3}){1,2}(?:[.,]\d+)?\s*(?:m\b)?[\s,;/|]+(?:[YENX]\s*[:=]?\s*)?\d{1,3}(?:['’]\d{3}){1,2}\b/i,
-  /\b[XYEN]\s*[:=]?\s*\d{6,7}(?:[.,]\d+)?\b/,
+  /\d{1,3}[.,]\d+\s*°?\s*[NS](?![A-Za-z]).{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
+  /\b[NS]\s*\d{1,2}(?:[.,]\d{2,}|[ °]\s?\d{1,2}\b).{0,14}?[EWO]\s*\d{1,3}(?:[.,]\d{2,}|[ °]\s?\d{1,2}\b)/,
+  /\b\d{1,2}[ °:]\d{1,2}(?:[ :'’′]\d{1,2})?(?:[.,]\d+)?["”″]?\s*[NS]\b[\s,;/]*\d{1,3}[ °:]\d{1,2}(?:[ :'’′]\d{1,2})?(?:[.,]\d+)?["”″]?\s*[EWO]\b/,
   /\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/,
+  // Un titre foncier ou une réquisition d'immatriculation désigne un terrain à lui seul.
+  /(?:\bT\.? ?F\.?|\b[Tt]itres? [Ff]onciers?|\bTITRE FONCIER|\b[Rr]équisition)(?: d.immatriculation)?\s*(?:[Nn](?:°|º|o|uméro)?\.?\s*)?[:#]?\s*[A-Z]?\d(?:[ .]?\d){2,}/,
 ];
-/** Un texte porte-t-il des coordonnées, un système de repérage ou un lien de carte ? */
+/** Un texte porte-t-il des coordonnées, un système de repérage, un lien de carte ou un titre foncier ? */
 export function texteSitue(t: string): boolean {
   // Une suite de blancs vaut un blanc : sinon le temps de lecture croît avec le cube de sa longueur.
   const serre = t.replace(/\s+/g, " ");
@@ -317,9 +327,11 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
   const source = lireModelePlanche(brut);
   if (!source) return { ok: false, motif: "illisible" };
   const a = source.annotations;
-  const racine = copierContexte(source.racine);
-  const definitions = definitionsPosees(racine, source.definitions);
-  const materiauxSource = Object.values(a?.materiaux ?? {});
+  const situes = situesDe(source);
+  const racine = copierContexte(source.racine, situes, situes.libre(null));
+  const definitions = definitionsPosees(racine, source.definitions, situes);
+  const matieres = matieresPosees([racine, ...Object.values(definitions).map((d) => d.contenu)]);
+  const materiauxSource = Object.values(a?.materiaux ?? {}).filter((m) => matieres.has(m.id));
   const images: Record<Id, ImageTexture> = {};
   for (const m of materiauxSource) {
     const t = m.texture && a?.textures?.[`tx-${m.texture.empreinte}`];
@@ -328,14 +340,15 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
     if (!image) return { ok: false, motif: "image-illisible" };
     images[t.id] = { ...garder(t, ["id", "empreinte", "reduction"]), image };
   }
-  // La grille de cotes posée sur un terrain chargé part avec lui.
-  const cotesDuTerrain = new Set<Id>(terrainSiteDe(source)?.info.cotes ?? []);
+  // Les cotes lues sur le terrain partent avec lui, même quand il a été éclaté, rangé ailleurs ou effacé.
+  const contextes = [source.racine, ...Object.values(source.definitions).map((d) => d.contenu)];
+  const cotesDuTerrain = new Set<Id>(contextes.flatMap((c) => Object.values(c.occurrences).flatMap((o) => cotesDuGroupe(o).ids)));
   const annotations: Partial<AnnotationsMutables> = {
     guides: {},
-    cotes: parId(a?.cotes, (c) => (cotesDuTerrain.has(c.id) ? null : copierCote(c))),
+    cotes: parId(a?.cotes, (c) => (estCoteDuTerrain(c) || cotesDuTerrain.has(c.id) ? null : copierCote(c))),
     textes: parId(a?.textes, copierTexte),
     plansDeCoupe: parId(a?.plansDeCoupe, (p) => garder(p, ["id", "origine", "normale", "u", "w", "demiU", "demiW", "actif", "inverse", "nom", "profondeur", "balise"])),
-    materiaux: parId(a?.materiaux, (m) => copierMatiere(m, images)),
+    materiaux: parId(a?.materiaux, (m) => (matieres.has(m.id) ? copierMatiere(m, images) : null)),
     balises: parId(a?.balises, (b) => garder(b, ["id", "nom", "couleur", "visible", "epaisseur", "trait"])),
     scenes: parId(a?.scenes, copierScene),
     textures: images,
@@ -348,6 +361,8 @@ function copier(brut: unknown, nom: string): CopieSansPosition {
   if (contexteLoin(racine) || Object.values(definitions).some((d) => contexteLoin(d.contenu)) || pointsLoin(annotations)) return { ok: false, motif: "geometrie-projetee" };
   const objets = objetsSitues(nom, racine, definitions, annotations);
   if (objets.length) return { ok: false, motif: "texte-coordonnees", objets };
+  const facesRetirees = [null, ...Object.values(source.definitions).filter((d) => definitions[d.id])]
+    .reduce((n, d) => n + (situes.libre(d) ? Object.keys((d?.contenu ?? source.racine).faces).length : 0), 0);
   const modele = lireModelePlanche({ racine, definitions, prochainId: source.prochainId, annotations });
-  return modele && !tropImbrique(modele) ? { ok: true, modele } : { ok: false, motif: "illisible" };
+  return modele && !tropImbrique(modele) ? { ok: true, modele, facesRetirees } : { ok: false, motif: "illisible" };
 }
