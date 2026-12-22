@@ -29,3 +29,18 @@
 .planche-impression-relief .planche-impression-actions > button {
   min-height: 2.75rem;
 }
+
+/* Liste « Périmètre » et profils : style commun des champs de l'application, cible de 44 px. */
+.sandbox-planche [data-planche-impression-3d] select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  margin-top: 0.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--atelier-ligne, currentColor);
+  border-radius: 6px;
+  background: var(--surface, Canvas);
+  color: inherit;
+}

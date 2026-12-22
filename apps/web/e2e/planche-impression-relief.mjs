@@ -192,7 +192,7 @@ try {
       assert.equal(espaces(await resume(page, "impression-socle").innerText()), en ? "Thickness to enter" : "Épaisseur à saisir");
       assert.equal(espaces(await resume(page, "impression-bilan").innerText()), en ? "Not checked" : "Non contrôlé");
       await ouvrirSection(page, "impression-plateau");
-      for (const [k, v] of Object.entries({ x: "220", y: "220", z: "250", echelle: "100", seuil: "0,8" })) await page.locator(`[data-impression-champ='${k}']`).fill(v);
+      for (const [k, v] of Object.entries({ x: "220", y: "220", z: "250", echelle: "100", seuil: en ? "0.8" : "0,8" })) await page.locator(`[data-impression-champ='${k}']`).fill(v);
       assert.ok(await page.locator("[data-impression-controler]").isDisabled(), "Sans socle saisi, aucun contrôle.");
       await ouvrirSection(page, "impression-socle");
       await page.locator("[data-impression-socle]").fill("5");
@@ -220,6 +220,10 @@ try {
       // Bilan conforme, taille imprimée, STL : fermé, ramené à l'origine, sans nom de site.
       await page.locator("[data-impression-controler]").click();
       await bilan.filter({ hasText: en ? "Fits the build volume" : "Tient sur le plateau" }).waitFor();
+      // Le résumé ne dit pas plus que ce qui est mesuré : le socle seul, le relief fin reste non évalué.
+      assert.equal(espaces(await resume(page, "impression-bilan").innerText()), en ? "Fits the build volume · base meets the minimum wall · thin relief not evaluated" : "Tient sur le plateau · socle conforme à la paroi minimale · relief fin non évalué");
+      const portee = await page.locator("[data-impression-portee]").boundingBox();
+      assert.ok(portee && portee.height >= 44, `Périmètre : ${portee?.height} px`);
       const taille = espaces(await page.locator("[data-impression-taille]").innerText());
       assert.match(taille, en ? /^Printed size: [\d.,]+ × [\d.,]+ × [\d.,]+ mm$/ : /^Taille imprimée : [\d ,]+ × [\d ,]+ × [\d ,]+ mm$/);
       await ouvrirSection(page, "impression-references");

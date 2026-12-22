@@ -56,9 +56,12 @@ export function raccordReliefG21(grille: GrilleRelief, socleMm: number): Raccord
       if (!solide.ok) return null;
       const enc = encombrementImpression([solide.maillage], [plateauMm[0], plateauMm[1], plateauMm[2]], echelle);
       if (!enc.ok) return null;
-      // Le solide contient le socle plein sous tout le relief : aucune paroi n'y est plus mince que le socle saisi.
-      // Les reliefs fins du dessus (crêtes) ne sont pas mesurés ; ils ne rendent pas le solide troué.
-      return { dimensionsMm: enc.dimensionsMm, depasse: enc.depasse, epaisseursConformes: socleMm >= seuilMm };
+      // Le solide contient le socle plein sous tout le relief : sa paroi la plus mince est le plus petit des trois
+      // côtés imprimés du socle (épaisseur saisie, largeur, longueur). Les reliefs fins du dessus (crêtes) ne sont pas
+      // mesurés : le résumé le dit (« relief fin non évalué »).
+      const [largeur, longueur] = enc.dimensionsMm;
+      return { dimensionsMm: enc.dimensionsMm, depasse: enc.depasse,
+        epaisseursConformes: socleMm >= seuilMm && (largeur ?? 0) >= seuilMm && (longueur ?? 0) >= seuilMm };
     },
   };
 }
@@ -87,6 +90,10 @@ export async function controlerReliefG21(brut: unknown, dessin: RepereDessinK1 |
   if (comparaison.etat !== "conforme") return { resultat: { ok: false, motif: "site" }, grille: null };
   const grille = grilleReliefK1(relu.contrat, recu);
   if (!grille) return { resultat: { ok: false, motif: "document" }, grille: null };
+  // Une altitude absente à la relecture (ou un point non couvert du document) est une lacune : refus avec son nombre.
+  const total = grille.reduce((n, rang) => n + rang.length, 0);
+  const manquants = grille.reduce((n, rang) => n + rang.filter((p) => p === null).length, 0);
+  if (manquants > 0) return { resultat: { ok: false, motif: "couverture", manquants, total }, grille: null };
   const resultat = controlerFabricationG21(contrat, portee,
     { mode: "impression", echelle: demande.echelle, plateauMm: demande.plateauMm, seuilMm: demande.seuilMm },
     // Les droits export et téléchargement viennent d'être relus au serveur pour cette version : la relecture a réussi.

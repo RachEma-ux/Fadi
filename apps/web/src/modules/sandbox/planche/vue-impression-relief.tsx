@@ -26,6 +26,8 @@ export interface PropsRelief {
   } | null;
   readonly controler: (demande: { echelle: number; plateauMm: Triplet; seuilMm: number; socleMm: number }, signal: AbortSignal) =>
     Promise<{ readonly resultat: ResultatControleRelief; readonly grille: GrilleRelief | null }>;
+  /** Repère du dessin au moment du contrôle : un changement (±0,00, nord…) périme le bilan. */
+  readonly empreinteDessin: string;
   /** Téléchargement du STL du relief sous un nom neutre (ni site ni projet). */
   readonly exporter: (texte: string) => void;
 }
@@ -57,7 +59,7 @@ export function VueImpressionRelief({ relief, champs, champSaisi }: {
   const socleMm = nombreSaisi(socle);
   const plateauOk = [x, y, z, echelle, seuilMm].every(valide);
   const socleOk = valide(socleMm);
-  const cle = JSON.stringify([champs, socle, relief.qualification?.versionId]);
+  const cle = JSON.stringify([champs, socle, relief.qualification?.versionId, relief.empreinteDessin]);
   const courant = etat?.cle === cle ? etat : null;
   const q = relief.qualification;
   const lacunes = q && q.manquants !== null && q.total !== null && q.manquants > 0 ? { manquants: q.manquants, total: q.total } : null;
@@ -87,10 +89,13 @@ export function VueImpressionRelief({ relief, champs, champSaisi }: {
     : r.motif === "plateau" ? (proposee !== null ? t("planche.impression.bilan.depasse", { n: nb(proposee, 0) }) : t("planche.impression.bilan.depasse-sans"))
     : t(CLE_BILAN[r.motif] ?? "planche.impression.bilan.controle");
   const bilanAlerte = !!r && !r.ok;
+  const [refusStl, setRefusStl] = useState<string | null>(null);
   const stl = () => {
-    if (!solide?.ok || !r?.ok) return;
+    setRefusStl(null);
+    if (!solide?.ok || !r?.ok) { setRefusStl(cle); return; }
     const e = exporterStlImpression({ maillages: [solide.maillage], omis: { aretesLibres: 0, annotations: 0 } }, echelle);
     if (e.ok) relief.exporter(e.export.contenu);
+    else setRefusStl(cle);
   };
 
   return (
@@ -128,6 +133,7 @@ export function VueImpressionRelief({ relief, champs, champSaisi }: {
         <button type="button" data-impression-controler disabled={!plateauOk || !socleOk || !!lacunes || enCours} onClick={controler}>{t("planche.impression.controler")}</button>
         <button type="button" data-impression-exporter-relief disabled={!r?.ok || !solide?.ok} onClick={stl}>{t("planche.impression.stl")}</button>
       </div>
+      {refusStl === cle && <p className="inspecteur-aide" role="alert" data-impression-stl-refus="">{t("planche.impression.relief.stl-refus")}</p>}
     </div>
   );
 }

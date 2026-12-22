@@ -10,6 +10,8 @@ export interface ReliefImpression {
     readonly source: string | null; readonly versionId: string; readonly empreinteVersion: string;
     readonly manquants: number | null; readonly total: number | null;
   };
+  /** Repère du dessin (emplacement, nord, ±0,00, système vertical) : un bilan calculé sur un autre repère n'est plus montré. */
+  readonly empreinteDessin: string;
   readonly exporter: (texte: string) => void;
   readonly controler: (demande: { echelle: number; plateauMm: Triplet; seuilMm: number; socleMm: number }, signal: AbortSignal) =>
     Promise<{ readonly resultat: ResultatReliefG21; readonly grille: GrilleRelief | null }>;
@@ -36,6 +38,7 @@ export function reliefPourImpression(scene: TerrainSceneA10, documentOuvert: () 
   return {
     qualification: { source: q.source, versionId: q.versionId, empreinteVersion: q.empreinteVersion,
       manquants: couverture?.manquants ?? null, total: couverture?.total ?? null },
+    empreinteDessin: JSON.stringify(dessin),
     exporter,
     controler: async (demande, signal) => {
       const fichier = documentOuvert();
