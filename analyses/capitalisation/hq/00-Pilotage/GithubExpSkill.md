@@ -2,7 +2,7 @@
 
 Retour d'expérience GitHub acquis dans le projet Fadi (dépôt `RachEma-ux/Fadi`). Ce fichier est la **matière** : la consolidation hebdomadaire en tire les instructions de `Claude HQ/Skills/github-skill.md`, et chaque règle renvoie ici.
 
-Mis à jour : 30.11.2026, 7 h (heure de Zurich). Période couverte : 1er octobre au 30 novembre 2026.
+Mis à jour : 21.12.2026, 7 h (heure de Zurich). Période couverte : 1er octobre au 21 décembre 2026.
 Sources détaillées (fichiers du projet Planche) : `analyses/capitalisation/` (bilan chiffré `kpi/bilan-temps.md`, décisions `docs/continuity/decisions/ADR-GIT-*.md`, fiches `runbooks/RB-*.md`, retours `retours/*.md`).
 
 ## Comment écrire une entrée
@@ -374,7 +374,7 @@ Une entrée par expérience, jamais de consigne du moment (gel, ordre de file, d
 - Ce qui a marché : revenir à une fusion à la fois après la CI verte de main (règle 1 de la veille GitHub, 29.11), avec un signal dès que deux fusions se suivent sans vert entre elles.
 - Coût : 3. préprod gelée de 22 h 06 à 1 h 31, 3 h 25 (mesuré).
 - Sources : `analyses/suivi/REGLES-VEILLE-GITHUB.md` (règle 1, § 4) ; fil « Suivre la file GitHub et la préprod ».
-- Repris dans github-skill : Fusionner (30.11.2026), remplace l'instruction tirée de E-FADI-21 (décision du coordinateur sous délégation de Roch, 30.11 6 h 51)
+- Repris dans github-skill : Fusionner (30.11.2026), remplace l'instruction tirée de E-FADI-21 (décision du coordinateur sous délégation du maître d’ouvrage, 30.11 6 h 51)
 
 ### E-FADI-33 — Une poussée automatique annule la CI d'une PR
 - Date : 29.11.2026
@@ -484,4 +484,279 @@ Une entrée par expérience, jamais de consigne du moment (gel, ordre de file, d
 - Ce qui a marché : correctif E-16 en tête de file (C2, bcc92c28 : profil en long → `tabler:chart-line`) ; à l'ouverture de chaque PR, vérifier que ses nouveaux pictogrammes ne sont pris ni sur main ni dans une PR ouverte (`git grep` sur origin/main et sur la tête de chaque PR ouverte).
 - Coût : 2. un rouge de main et une PR de correctif (estimé).
 - Sources : `REGLES-VEILLE-GITHUB.md` (règle 11) ; veille-journal 30.11 11 h 05.
-- Repris dans github-skill : à reprendre (Fusionner).
+- Repris dans github-skill : Avant de pousser, Fusionner (07.12.2026)
+
+### E-FADI-43 — Déplacer une recette e2e de tranche révèle un état partagé et une course
+- Date : 06.12.2026
+- Rubrique : Face à la CI
+- Ce qu'on a cru : les recettes e2e étant chacune sur leur compte, on pouvait les répartir librement entre les tranches selon leur durée.
+- Cause réelle : deux effets d'ordre. (1) Course : `planche-escaliers-v2-raccord.mjs` rechargeait la page pendant l'envoi de la Planche au serveur, d'où un dialogue de conflit. Le rouge était déjà apparu sur main les 4.12 et 5.12 ; il a reparu dans p2 (PR #742). (2) État global : `planche-site-dispersion` laisse en base une extension d'essai active par défaut pour tous les comptes, et les recettes `extensions-*` ainsi que les catalogues d'un administrateur changent ce que voient les recettes suivantes.
+- Ce qui a été tenté : —
+- Ce qui a marché : (1) reproduire en local (1 fois sur 3), puis attendre l'état observable de synchro au repos (`data-serveur`, `attendreSynchroAuRepos`) avant chaque rechargement ; (2) laisser en place les recettes qui écrivent un état global, et ne jamais placer une recette déplacée après un état global qu'elle ne voyait pas avant (contrôle par indices). Vérifié par un passage local complet de la tranche p2 (33 recettes sur 33), puis par une CI verte.
+- Coût : 1. une CI rouge (mesuré). Gain : run complet de 32–42 min ramené à 26 min, sans job ajouté (run 47682928900).
+- Sources : PR #742.
+- Repris dans github-skill : Face à la CI (07.12.2026)
+
+### E-FADI-44 — Une PR vieille d'un mois, fusionnée dans une rafale, garde main rouge 38 h
+- Date : 02.12.2026
+- Rubrique : Fusionner
+- Ce qu'on a cru : une PR verte peut fusionner même si sa CI date de plusieurs semaines.
+- Cause réelle : G. #385 (ouverte le 3.11) n'avait de CI que sur sa tête d'un mois, jamais sur la main du jour ; deux contrôles ajoutés depuis sur main (liste des préfixes d'API tenue à la fois par le service worker et par le serveur, requêtes sans interpolation) ont cassé à la fusion. Elle est passée dans une rafale de cinq fusions en 4 min (#642, #385, #637, #638, #635, 2.12 1 h 25-1 h 29), sans attendre la CI de main entre deux.
+- Ce qui a été tenté : —
+- Ce qui a marché : #645 aligne la liste du service worker sur le serveur et remplace les interpolations, sans toucher aux assertions.
+- Coût : 2. et 4. main rouge environ 38 h (2.12 1 h 25 → 3.12 vers 16 h, runs de CI de main, mesuré) ; quatre CI de main rouges.
+- Sources : #385, #645 ; runs 46778829625 et suivants.
+- Repris dans github-skill : Fusionner, Avant de pousser (07.12.2026)
+
+### E-FADI-45 — Un correctif vert attend 6 h la seule personne qui fusionne
+- Date : 05.12.2026
+- Rubrique : À plusieurs
+- Ce qu'on a cru : la fusion d'un correctif de main devait attendre le propriétaire du dépôt.
+- Cause réelle : F. Main rouge à 3 h 30 (recette Escaliers V2) ; le correctif #694 était vert et sans remarque à 6 h 09, mais seul le propriétaire pouvait le fusionner ; il l'a fait à 12 h 14. Pendant ce temps, la porte des PR est restée fermée.
+- Ce qui a été tenté : passages de veille horaires, sans effet.
+- Ce qui a marché : délégation de la fusion des PR vertes (13 h 48) ; la file a repris à 13 h 04 et 9 PR ont fusionné dans l'après-midi.
+- Coût : 3. main rouge environ 9 h 30, dont 6 h d'attente de fusion (mesuré) ; 5. décision 6 h.
+- Sources : #694 ; veille-journal 05.12 4 h 09 à 13 h 50.
+- Repris dans github-skill : À plusieurs (07.12.2026)
+
+### E-FADI-46 — Un rouge déterministe relancé comme un intermittent
+- Date : 04.12 et 05.12.2026
+- Rubrique : Face à la CI, Ordre des tâches
+- Ce qu'on a cru : le rouge de main sur une recette déjà connue comme instable était un intermittent ; on a relancé.
+- Cause réelle : A/B. 4.12 : la période de la recette F17 dépassait le plafond de l'application (20 544 instants > 20 000), refus immédiat à chaque passage. 5.12 : la recette Escaliers V2 échouait à chaque passage depuis #670. Les deux relances sont revenues rouges au même endroit.
+- Ce qui a été tenté : une relance de main à chaque fois.
+- Ce qui a marché : après le deuxième échec identique, chercher la PR fautive entre la dernière tête verte et la première rouge, puis un correctif en tête de file (#684, #694).
+- Coût : 1. une relance d'environ 30 min par cas (estimé) ; main rouge 1 h 20 le 4.12 (mesuré).
+- Sources : #684, #694 ; veille-journal 04.12 21 h 25, 05.12 5 h 48.
+- Repris dans github-skill : Face à la CI, Ordre des tâches (07.12.2026)
+
+### E-FADI-47 — La même course corrigée dans une recette casse dans une autre
+- Date : 07.12.2026
+- Rubrique : Face à la CI
+- Ce qu'on a cru : le correctif #755 (boîte de l'aperçu lue avant décodage de l'image) réglait la course.
+- Cause réelle : B. La même lecture existait dans `planche-coupes-details.mjs` ; main est passée au rouge 2 h 30 plus tard sur cette recette. Même schéma le 6.12 : rechargement pendant l'envoi au serveur, à sa 3e occurrence.
+- Ce qui a été tenté : —
+- Ce qui a marché : #763 met l'attente dans un utilitaire commun (`lib-apercu-feuille.mjs`) utilisé par les deux recettes.
+- Coût : 1. et 4. un rouge de main et une PR de correctif de plus (estimé 1 h).
+- Sources : #755, #763 ; veille-journal 07.12 0 h 55 et 3 h 30.
+- Repris dans github-skill : Face à la CI, Ordre des tâches (07.12.2026)
+
+### E-FADI-48 — Un contrôle à zéro job reste muet plusieurs jours
+- Date : 2-7.12.2026
+- Rubrique : Face à la CI, Avant de pousser
+- Ce qu'on a cru : la « Matrice des fusions » tournait sur chaque PR.
+- Cause réelle : D. Tous les runs `pull_request_target` finissaient en échec au démarrage (aucun job) : GitHub restreint ce déclencheur par défaut sur un dépôt public. Le contrôle n'étant pas requis, rien ne bloquait et personne ne l'a vu ; le run de main le masquait en republiant la matrice.
+- Ce qui a été tenté : lecture de l'API Actions, refusée depuis l'environnement ; seul le propriétaire voyait l'annotation du run.
+- Ce qui a marché : faire lire l'annotation par le propriétaire, puis passer le déclencheur à `pull_request` (#758), sans ouvrir la politique qui exposerait les secrets.
+- Coût : 4. matrice absente des PR 3 à 5 jours ; aucune fusion bloquée (mesuré).
+- Sources : #758 ; veille-journal 07.12 0 h 15 et 1 h 33.
+- Repris dans github-skill : Face à la CI, Avant de pousser (07.12.2026)
+
+### E-FADI-49 — Une CI planifiée prise pour la CI de la fusion
+- Date : 30.11.2026
+- Rubrique : Fusionner
+- Ce qu'on a cru : le commit de tête de main était vert, donc la fusion suivante pouvait partir.
+- Cause réelle : F. Le run vert lu était la CI planifiée (`schedule`) du même commit, pas la CI `push` de la fusion, encore en cours. #621 a fusionné 6 min après #618, avant le vert de main.
+- Ce qui a été tenté : —
+- Ce qui a marché : ne lire que les runs `event=push` du commit de tête.
+- Coût : 2. une fusion hors règle, sans rouge (mesuré).
+- Sources : veille-journal 30.11 14 h 51-14 h 52.
+- Repris dans github-skill : Fusionner (07.12.2026)
+
+### E-FADI-50 — Les fusions hors file d'un autre projet sur le même dépôt
+- Date : 6-7.12.2026
+- Rubrique : À plusieurs
+- Ce qu'on a cru : la file réglait toutes les fusions du dépôt.
+- Cause réelle : F. Un autre projet qui fusionne sur le même dépôt ne suivait pas la file : sept fusions hors file en un jour, dont certaines 31 s à 10 min après une autre, sans CI de main, avec des remarques ouvertes ; la dernière (#746) a fusionné sur main rouge.
+- Ce qui a été tenté : rappels au coordinateur après chaque constat.
+- Ce qui a marché : gel publié à l'autre projet sur son fil de suivi, et correctif de sa recette en tête de file (#766).
+- Coût : 2. et 4. un rouge de main, runners saturés (19 runs en file) (mesuré) ; file désordonnée une journée.
+- Sources : veille-journal 06.12 0 h 55 à 11 h 55, 07.12 3 h 58.
+- Repris dans github-skill : À plusieurs (07.12.2026)
+
+### E-FADI-51 — Une recette fige une date de changement de fuseau
+- Date : 06.12.2026
+- Rubrique : Face à la CI
+- Ce qu'on a cru : la valeur attendue (décalage 0 au 21.09.2026) était juste, et la CI fausse.
+- Cause réelle : B. Le navigateur de la CI embarque une base de fuseaux antérieure au changement officiel ; le navigateur local, plus récent, le connaît. La recette affirmait une donnée externe qui dépend de l'environnement.
+- Ce qui a été tenté : exiger la source du changement (base IANA et texte officiel) avant d'admettre le constat.
+- Ce qui a marché : comparer l'application à la référence du navigateur (`Intl`) au lieu d'une date écrite dans la recette.
+- Coût : 1. une PR rouge et un tour de correction (estimé).
+- Sources : #747 ; mémoire integration-patchs-dot-series-10-15.
+- Repris dans github-skill : Face à la CI (07.12.2026)
+
+### E-FADI-52 — Les contrôles de forme lisent des fichiers, pas des intentions
+- Date : 05.12.2026
+- Rubrique : Avant de pousser
+- Ce qu'on a cru : déplacer un test tel quel, ou modifier un registre, ne changeait rien aux contrôles.
+- Cause réelle : B. Le contrôle des régressions lit le diff sans détection de renommage : un test déplacé compte comme « supprimé : N assertions ». Le contrôle de continuité déclare « PÉRIMÉ » les rapports générés dès que leur registre source change.
+- Ce qui a été tenté : —
+- Ce qui a marché : déclarer le déplacement par la ligne prévue par le contrôle dans le message de commit ; régénérer et commiter les rapports dans la même PR que le registre.
+- Coût : 1. un tour de CI par cas (estimé).
+- Sources : #691 ; mémoire fadi-ci-pieges-controles.
+- Repris dans github-skill : Avant de pousser (07.12.2026)
+
+### E-FADI-53 — Plusieurs lots d'une même famille dans une seule PR
+- Date : 06.12.2026
+- Rubrique : Avant de pousser
+- Ce qu'on a cru : une PR par lot gardait la file la plus sûre.
+- Cause réelle : étranglement. Avec environ 150 h de CI en attente, chaque lot payait sa CI complète (environ 30 min) et son tour de file.
+- Ce qui a été tenté : rééquilibrage des tranches e2e (E-43).
+- Ce qui a marché : décision du propriétaire (6.12 18 h 21) : 2 à 3 lots consécutifs de la même famille dans une PR, un commit par lot, sans squash, tous les tests verts, report de main avant l'ouverture ; file estimée ramenée à environ 42 h.
+- Coût : gain estimé 108 h de CI ; non mesuré à ce jour.
+- Sources : décision du 6.12 18 h 21 ; MEMORY.md (Lots groupés).
+- Repris dans github-skill : Avant de pousser (07.12.2026) ; contradiction avec E-04 tranchée par le coordinateur sous délégation du maître d’ouvrage (07.12 6 h 50) : E-04 devient « un commit par lot dans la PR, sans squash »
+
+### E-FADI-54 — Une limite de dépense arrête toute la CI pendant des jours
+- Date : 18.12.2026
+- Rubrique : Face à la CI
+- Ce qu'on a cru : la file était lente, puis « gelée » par la branche principale rouge.
+- Cause réelle : D. À partir du 10 ou du 15.12, aucun job Actions ne démarrait plus : paiement refusé ou limite de dépense atteinte sur le compte. Seul le propriétaire du compte pouvait lire et lever le blocage ; les fils n'ont pas accès à la facturation. Consommation relevée : environ 10 000 minutes par jour pour un quota mensuel d'environ 2 000.
+- Ce qui a été tenté : attendre la CI, relancer.
+- Ce qui a marché : lire l'annotation d'un run sans job, signaler au propriétaire (facturation réglée le 18.12 vers 20 h 30), puis rendre le dépôt public et décharger une partie des jobs sur des runners auto-hébergés.
+- Coût : 2. et 3. aucune fusion du 7 au 18.12, 11 jours avec la cause E-55 (mesuré) ; 4. une quinzaine de PR à reporter sur 11 jours de branche principale (mesuré).
+- Sources : relance du 18.12 (fil « Relancer les travaux de Fadi ») ; #792.
+- Repris dans github-skill : Face à la CI (21.12.2026)
+
+### E-FADI-55 — Le contrôle de types tué par la mémoire du runner
+- Date : 07.12.2026
+- Rubrique : Face à la CI
+- Ce qu'on a cru : une erreur de types dans le dernier dépôt de documents.
+- Cause réelle : D. `tsc --noEmit` de l'application web avait dépassé le tas Node par défaut (2 Go) : 2,65 Go mesurés en local. L'image de production fixait déjà 4 Go, pas la CI.
+- Ce qui a été tenté : —
+- Ce qui a marché : mesurer en local, puis `NODE_OPTIONS=--max-old-space-size=4096` dans la CI, comme l'image (#792).
+- Coût : 1. branche principale rouge du 7.12 21 h 34 au 18.12 21 h 31, masquée par E-54 (mesuré) ; 4. #787 rouge pour la même cause.
+- Sources : #792 ; commit 8903e129.
+- Repris dans github-skill : Face à la CI (21.12.2026)
+
+### E-FADI-56 — Basculer la CI sur des runners auto-hébergés
+- Date : 19.12.2026
+- Rubrique : Face à la CI, Ordre des tâches
+- Ce qu'on a cru : tous les workflows pouvaient passer d'un coup sur les runners auto-hébergés.
+- Cause réelle : D. Une PR qui basculait 26 workflows (#795) a été annulée par le propriétaire (#802). Ensuite, les runners auto-hébergés manquaient d'outils : `gh` trop ancien (option `--slurp` inconnue, rouge de la « Matrice des fusions », #813), Node absent, php et `docker compose` absents. Leurs cœurs sont lents : e2e 33,9 min contre 19,8 (#815), tests de paquets 11,7 min contre 4,4.
+- Ce qui a été tenté : bascule totale (#795), puis essai d'une tranche e2e (#815, fermée).
+- Ce qui a marché : une variable de dépôt choisit le runner, avec repli sur les runners hébergés (#806). Seuls les jobs légers ont basculé d'abord. Les jobs moyens n'y vont que si un runner est libre (#827). Les jobs lourds y sont non bloquants (#819). Les e2e et la validation restent chez GitHub après mesure. Chaque job déclare ses outils (setup-node, version de gh). Pour revenir en arrière, il suffit de retirer la variable.
+- Coût : 1. trois rouges de la branche principale (consolidation, matrice), environ 1 h chacun (mesuré) ; 2. deux PR annulées ou fermées (#795, #815).
+- Sources : #795, #802, #806, #813, #814, #815, #819, #827, #833.
+- Repris dans github-skill : Face à la CI, Ordre des tâches (21.12.2026)
+
+### E-FADI-57 — Les mises à jour automatiques de l'hôte arrêtent les runners
+- Date : 20.12.2026
+- Rubrique : Face à la CI
+- Ce qu'on a cru : la CI était saturée.
+- Cause réelle : D. Les mises à jour automatiques du système et le redémarrage automatique des services ont relancé 5 fois le gestionnaire de conteneurs des runners. Des runners hors ligne laissent les jobs en file, sans repli.
+- Ce qui a été tenté : —
+- Ce qui a marché : exclure les services des runners du redémarrage automatique et planifier les mises à jour la nuit, hors CI.
+- Coût : 1. 17 runs en file pendant 1 h 05 (mesuré).
+- Sources : fil « Répartir les runners légers et lourds » (20.12, 7 h 56 à 9 h 01).
+- Repris dans github-skill : Face à la CI (21.12.2026)
+
+### E-FADI-58 — Un workflow ponctuel relancé par chaque modification des workflows
+- Date : 19.12.2026
+- Rubrique : Avant de pousser
+- Ce qu'on a cru : #802 avait cassé quelque chose.
+- Cause réelle : B. Un workflow de nettoyage ponctuel se déclenchait sur le push de son propre fichier. Toute PR qui touche l'ensemble des workflows le relançait, et il finissait rouge à chaque fois, par construction.
+- Ce qui a été tenté : —
+- Ce qui a marché : ne lui garder que le lancement manuel (#803).
+- Coût : 1. deux rouges de la branche principale, environ 1 h (mesuré).
+- Sources : #795, #802, #803 ; run 50500459166.
+- Repris dans github-skill : Avant de pousser (21.12.2026)
+
+### E-FADI-59 — Un workflow secondaire rouge sur la branche principale reste invisible
+- Date : 19.12.2026
+- Rubrique : Fusionner
+- Ce qu'on a cru : la branche principale était verte, puisque la « CI » l'était.
+- Cause réelle : F. La veille ne lisait que le workflow « CI ». Le workflow « Continuité » était rouge depuis #785 : une copie d'un fichier de Studio/ placée ailleurs violait la règle SUIVI-02. Deux fusions ont suivi sur ce rouge.
+- Ce qui a été tenté : —
+- Ce qui a marché : retirer les copies (#801) ; la veille lit désormais tous les workflows du push.
+- Coût : 1. branche principale rouge 1 h 20 (mesuré) ; 4. #787 fusionnée sur ce rouge.
+- Sources : #785, #787, #801.
+- Repris dans github-skill : Fusionner (renvoi ajouté à E-26) (21.12.2026)
+
+### E-FADI-60 — Le relecteur automatique à quota épuisé
+- Date : 20.12.2026
+- Rubrique : Fusionner
+- Ce qu'on a cru : la PR avait reçu sa relecture automatique, puisque le relecteur avait commenté.
+- Cause réelle : F. Son quota était atteint, et son commentaire ne disait que « usage limits ». Il n'y avait aucune relecture.
+- Ce qui a été tenté : —
+- Ce qui a marché : lire le contenu du commentaire et faire relire autrement (relecture croisée d'un autre agent ou du coordinateur).
+- Coût : 2. relecture à refaire sur au moins 2 PR (estimé).
+- Sources : #854, #865.
+- Repris dans github-skill : Fusionner (21.12.2026)
+
+### E-FADI-61 — L'issue de coordination pleine à 2 500 commentaires
+- Date : 20.12.2026
+- Rubrique : À plusieurs
+- Ce qu'on a cru : une issue de coordination pouvait servir sans limite.
+- Cause réelle : F. GitHub refuse tout commentaire au-delà de 2 500. Les remises des agents ont échoué, et le relevé ne lisait que les premières pages, si bien que des remises ont été manquées.
+- Ce qui a été tenté : —
+- Ce qui a marché : ouvrir une issue suivante, faire renvoyer le corps de l'ancienne vers elle, puis la verrouiller (#692 → #825 → #847). Le relevé lit toutes les pages, en calculant leur nombre depuis le compteur.
+- Coût : 5. un agent déclaré muet à tort, 3 remises non vues (mesuré).
+- Sources : #692, #825, #847.
+- Repris dans github-skill : À plusieurs (21.12.2026)
+
+### E-FADI-62 — Une PR qu'on ne peut pas mettre à jour se remplace
+- Date : 21.12.2026
+- Rubrique : À plusieurs
+- Ce qu'on a cru : il fallait attendre l'auteur de la branche pour corriger une PR rouge ou en conflit.
+- Cause réelle : F. Une session ne pousse que sur ses propres branches. Une PR d'un autre fil, ou d'un agent, restait rouge ou en conflit.
+- Ce qui a été tenté : —
+- Ce qui a marché : ouvrir une nouvelle PR qui reprend tous les commits, avec le correctif et le report de la branche principale. Comparer fichier par fichier, puis faire renvoyer l'ancienne vers la nouvelle et la fermer à la fusion de celle-ci (8 cas).
+- Coût : 2. une CI complète de plus par cas (estimé).
+- Sources : #767→#798, #789→#800, #790→#799, #778→#794, #854→#856, #857→#858, #861→#863, #865→#866.
+- Repris dans github-skill : À plusieurs (21.12.2026)
+
+### E-FADI-63 — Un mot de passe littéral dans un test repris
+- Date : 21.12.2026
+- Rubrique : Avant de pousser
+- Ce qu'on a cru : le travail repris d'un autre agent était prêt à pousser.
+- Cause réelle : A. Une recette reprise contenait un mot de passe littéral, que le contrôle de secrets refuse.
+- Ce qui a été tenté : —
+- Ce qui a marché : chercher les mots de passe littéraux avant de donner une tête, puis republier avec un mot de passe tiré au hasard.
+- Coût : 2. une branche abandonnée et republiée (mesuré).
+- Sources : fil « Regrouper les branches prêtes en PR » (21.12, 1 h).
+- Repris dans github-skill : Avant de pousser (21.12.2026)
+
+### E-FADI-64 — Un test qui simule à moitié le serveur ferme la session
+- Date : 21.12.2026
+- Rubrique : Face à la CI
+- Ce qu'on a cru : la recette échouait au hasard.
+- Cause réelle : B. La recette simulait la lecture de la session, mais pas les autres lectures de la page. Le refus 401 du vrai serveur sur l'une d'elles ramenait à la connexion.
+- Ce qui a été tenté : —
+- Ce qui a marché : simuler toutes les lectures que la page fait au chargement.
+- Coût : 1. une PR rouge et remplacée (mesuré), deux cas (19.12 et 21.12).
+- Sources : #854, #856 ; relance du 19.12.
+- Repris dans github-skill : Face à la CI (21.12.2026)
+
+### E-FADI-65 — La recette de l'environnement lançait les tests autrement que la CI
+- Date : 21.12.2026
+- Rubrique : Livraison
+- Ce qu'on a cru : une recette verte en CI l'était aussi en préproduction.
+- Cause réelle : E. La recette de la préproduction lisait la liste des tests dans le workflow, mais lançait chacun sans le préfixe de lancement de la CI (chargeur TypeScript).
+- Ce qui a été tenté : —
+- Ce qui a marché : lire aussi la ligne de lancement de chaque test dans le workflow ; une valeur inconnue arrête le test au lieu de le lancer autrement (#853).
+- Coût : 3. deux recettes rouges à chaque recette complète (mesuré).
+- Sources : #853.
+- Repris dans github-skill : Livraison (21.12.2026)
+
+### E-FADI-66 — Des lots finis perdus avec la session
+- Date : 19.12.2026
+- Rubrique : À plusieurs
+- Ce qu'on a cru : un lot prêt « en local » attendait son tour sans risque.
+- Cause réelle : F. Le disque des sessions en nuage est éphémère. Six lots prêts, gardés en local pendant le gel, ont disparu avec leurs conteneurs.
+- Ce qui a été tenté : —
+- Ce qui a marché : déposer chaque lot fini en patch dans le dossier partagé du projet, ou le pousser sur une branche, le jour même ; une session sans droit d'écriture sur GitHub livre en patch.
+- Coût : 3. six lots à refaire (mesuré), environ 2 à 4 jours de travail (estimé).
+- Sources : relance du 18-19.12 (F12 5a/5b, F07 7, F17, A6, A8, B3).
+- Repris dans github-skill : À plusieurs (21.12.2026)
+
+### E-FADI-67 — Des numéros de migration pris deux fois
+- Date : 20.12.2026
+- Rubrique : À plusieurs
+- Ce qu'on a cru : chaque branche pouvait prendre le numéro de migration suivant celui de la branche principale.
+- Cause réelle : F. Plusieurs agents travaillaient en parallèle et ont pris les mêmes numéros (0047, 0052).
+- Ce qui a été tenté : renuméroter à la seconde fusion.
+- Ce qui a marché : un registre des numéros dans l'issue de coordination ; chaque numéro est attribué avant d'écrire la migration.
+- Coût : 2. une renumérotation et une CI de plus par collision (estimé).
+- Sources : #790→#799 (0047 → 0048) ; branches studio05-l02 et src-3ab (0052) ; #847.
+- Repris dans github-skill : À plusieurs (renvoi ajouté à E-42) (21.12.2026)
