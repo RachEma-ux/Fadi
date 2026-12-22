@@ -6,7 +6,7 @@
  * - Info modèle : unité centimètres avec un contrôle d'écart nul, retour aux mètres ; paramètre « module » ajouté ;
  * - Mesures : « module*2 » trace une ligne de 1,20 m ;
  * - Mètre : un guide à 0,60 m, « x5 » le répète cinq fois en un pas ; Alt+F9 ouvre « Mètre · Mesure » (mesure décomposée,
- *   « NGF ? » sans altitude déclarée) ;
+ *   « non évaluée » sans altitude déclarée) ;
  * - Info entité d'une arête : longueur saisie 1,50 m ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
@@ -127,7 +127,7 @@ await vue.focus();
 await page.keyboard.press("Alt+F9");
 const mm = page.locator("[data-planche-panneau='metre-mesure']");
 await mm.waitFor();
-check("Alt+F9 : « Mètre · Mesure » décompose la dernière mesure (0,600 m), « NGF ? » sans altitude déclarée", ((await mm.locator("[data-planche-metre-longueur]").textContent()) ?? "") === "0,600 m" && ((await mm.locator("[data-planche-metre-ngf]").textContent()) ?? "") === "NGF ?", (await mm.textContent()) ?? "");
+check("Alt+F9 : « Mètre · Mesure » décompose la dernière mesure (0,600 m), « non évaluée » sans altitude déclarée", ((await mm.locator("[data-planche-metre-longueur]").textContent()) ?? "") === "0,600 m" && ((await mm.locator("[data-planche-metre-ngf]").textContent()) ?? "") === "non évaluée", (await mm.textContent()) ?? "");
 await page.screenshot({ path: `${OUT}/3-metre-mesure.png` });
 await fermer("metre-mesure");
 

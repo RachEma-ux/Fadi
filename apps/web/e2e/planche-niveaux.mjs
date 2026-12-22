@@ -126,7 +126,7 @@ const info = page.locator("[data-planche-info-niveau]");
 await info.waitFor();
 check("Info entité : l'objet porte R+1", (await info.inputValue()) === r1.id);
 const altitudeInfo = await page.locator("[data-planche-info-niveau-altitude]").textContent();
-check("Info entité : altitude du niveau et altitude NGF", altitudeInfo?.trim() === "+2,85 m · 378,05 m NGF", altitudeInfo ?? "");
+check("Info entité : altitude du niveau et altitude NGF", altitudeInfo?.trim() === "+2,85 m · 378,05 m (système non évalué)", altitudeInfo ?? "");
 await page.screenshot({ path: `${OUT}/3-info-entite.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
