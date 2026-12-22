@@ -16,7 +16,9 @@ import {
 } from "./livrer-client";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
 import { ReferencesTechniques } from "./ReferencesTechniques";
+import { SectionPliee } from "./SectionPliee";
 import { MESSAGES_LIVRER as M } from "./messages";
+import { remplir } from "./messages-recit";
 import "./livrer-etude.css";
 
 const API_ETUDES = "/studio05/api/studies";
@@ -45,6 +47,14 @@ const BADGES: Record<Transmission["etat"] | "aucune", { classe: string; texte: s
   retiree: { classe: "refus", texte: M.retiree },
 };
 
+/** Résumé de la section Destinataires : l'état de la remise au Parcours, refus compris (règle du 22.12.2026). */
+const RESUME_PARCOURS: Record<Transmission["etat"] | "aucune", string> = {
+  aucune: M.resumeParcoursAucune,
+  "non-validee": M.resumeParcoursProposee,
+  approuvee: M.resumeParcoursApprouvee,
+  retiree: M.resumeParcoursRetiree,
+};
+
 function telecharger(nom: string, contenu: string) {
   const url = URL.createObjectURL(new Blob([contenu], { type: "text/html;charset=utf-8" }));
   const a = document.createElement("a");
@@ -67,7 +77,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [enCours, setEnCours] = useState(false);
   const [statut, setStatut] = useState("");
   type Zone = "projet" | "publier" | "publications" | "destinataires";
-  const [refus, setRefus] = useState<{ zone: Zone; message: string; cartes: { carte: string; motif: string }[] } | null>(null);
+  const [refus, setRefus] = useState<{ zone: Zone; code?: string; message: string; cartes: { carte: string; motif: string }[] } | null>(null);
   const [statutZone, setStatutZone] = useState<Zone>("publier");
   const [vue, setVue] = useState<PublicationLue | null>(null);
   const [impression, setImpression] = useState(false);
@@ -152,7 +162,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
       await action();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
-      setRefus({ zone, message: messageRefus(code), cartes: e instanceof ApiError ? cartesRefusees(e.body) : [] });
+      setRefus({ zone, code, message: messageRefus(code), cartes: e instanceof ApiError ? cartesRefusees(e.body) : [] });
     } finally {
       setEnCours(false);
     }
@@ -205,8 +215,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   return (
     <div className="as-livrer">
       <div className="as-livrer-panneaux">
-        <section className="as-panneau" aria-labelledby="as-livrer-projet">
-          <h2 id="as-livrer-projet"><Icon name="folder" size={18} />{M.projet}</h2>
+        <SectionPliee data-livrer-section="projet" titre={<><Icon name="folder" size={18} />{M.projet}</>} entier
+          ouvrirSi={refus?.zone === "projet"} resume={refus?.zone === "projet" ? M.resumeRefus : !r.rattachee ? M.nonRattachee
+            : r.lecture && projetTexte ? <><span>{M.rattachee}</span> · <span translate="no">{projetTexte}</span></>
+            : <><span>{M.rattachee}</span> · <span>{M.projetMasque}</span></>}>
           {r.rattachee ? (
             <>
               <p>
@@ -247,16 +259,23 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             </>
           )}
           {retour("projet")}
-        </section>
+        </SectionPliee>
 
         <section className="as-panneau" aria-labelledby="as-livrer-publier">
           <h2 id="as-livrer-publier"><Icon name="upload" size={18} />{M.publierRevision} <span className="as-mono">{etude.revision}</span></h2>
           <p className="as-aide">{M.publicationFigeeAide}</p>
-          <label>
-            {M.conclusionAuteur}
-            <textarea rows={4} maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
-          </label>
-          <h3>{M.limitesDossier}</h3>
+          {/* La conclusion est un texte saisi : seul résumé qui peut être coupé. */}
+          <SectionPliee data-livrer-section="conclusion" titre={M.conclusion}
+            ouvrirSi={refus?.code === "redaction"}
+            resume={conclusion.trim() ? <span translate="no">{conclusion.trim()}</span> : M.aucuneConclusion}>
+            <label>
+              {M.conclusionAuteur}
+              <textarea rows={4} maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
+            </label>
+          </SectionPliee>
+          <SectionPliee data-livrer-section="limites" titre={M.limitesDossier} entier
+            ouvrirSi={refus?.code === "redaction"} resume={limites.length === 0 ? M.aucuneLimiteAjoutee
+              : limites.length === 1 ? M.uneLimiteAjoutee : remplir(M.limitesAjoutees, limites.length.toLocaleString("fr-FR"))}>
           <p className="as-aide">{M.limitesServeur}</p>
           {limites.length > 0 && (
             <ul className="as-limites">
@@ -273,11 +292,12 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             <input value={limite} maxLength={2000} onChange={(e) => setLimite(e.target.value)} />
           </label>
           <Bouton icone="plus" disabled={!limite.trim() || limites.length >= 20} onClick={() => { setLimites([...limites, limite.trim()]); setLimite(""); }}>{M.ajouter}</Bouton>
+          </SectionPliee>
           <div className="as-livrer-actions">
             <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours || motifPublication !== null} onClick={() => void geste("publier", async () => {
               const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID());
               if (!corps) {
-                setRefus({ zone: "publier", message: M.refusRedaction, cartes: [] });
+                setRefus({ zone: "publier", code: "redaction", message: M.refusRedaction, cartes: [] });
                 return;
               }
               await apiRequest(chemin + "/publications", { method: "POST", body: JSON.stringify(corps) });
@@ -294,8 +314,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           {retour("publier")}
         </section>
 
-        <section className="as-panneau" aria-labelledby="as-livrer-publications">
-          <h2 id="as-livrer-publications"><Icon name="file" size={18} />{M.publications}</h2>
+        <SectionPliee data-livrer-section="publications" titre={<><Icon name="file" size={18} />{M.publications}</>} entier
+          ouvrirSi={refus?.zone === "publications"} resume={refus?.zone === "publications" ? M.resumeRefus
+            : cible === null ? M.aucunePublication
+            : remplir(M.publicationResume, String(cible.revision), lecture.revisionCourante === cible.revision ? M.aJour : M.posterieure)}>
           {publications.length === 0 ? <p className="as-aide">{M.aucunePublication}</p> : (
             <ul className="as-publications">
               {publications.map((p) => (
@@ -326,10 +348,11 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           )}
           <p className="as-aide">{M.exportPasRemise}</p>
           {retour("publications")}
-        </section>
+        </SectionPliee>
 
-        <section className="as-panneau" aria-labelledby="as-livrer-destinataires">
-          <h2 id="as-livrer-destinataires"><Icon name="arrow-right" size={18} />{M.destinataires}</h2>
+        <SectionPliee data-livrer-section="destinataires" titre={<><Icon name="arrow-right" size={18} />{M.destinataires}</>} entier
+          ouvrirSi={refus?.zone === "destinataires" || remise?.etat === "retiree"}
+          resume={refus?.zone === "destinataires" ? M.resumeRefus : RESUME_PARCOURS[remise?.etat ?? "aucune"]}>
           <div className="as-destinataire">
             <p><strong>{M.parcours}</strong> <span className={"as-badge " + badge.classe}>{badge.texte}</span></p>
             {!cible ? <p className="as-aide">{M.choisirPublication}</p> : (
@@ -364,7 +387,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             </div>
           ))}
           {retour("destinataires")}
-        </section>
+        </SectionPliee>
 
       </div>
 

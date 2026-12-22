@@ -116,6 +116,12 @@ try {
   assert.deepEqual(lecturesProjet, [], "Une ouverture directe doit rester indépendante du projet.");
   await direct.close();
 
+/** Ouvre une section pliée (SectionPliee) avant d'y agir ; sans effet si elle l'est déjà. */
+async function ouvrirSection(section) {
+  await section.waitFor();
+  if (!await section.evaluate((d) => d.open)) await section.locator(":scope > summary").click();
+}
+
   await page.goto(
     (process.env.BASE_URL ?? "http://localhost:3001") + "/studio/console",
   );
@@ -1619,7 +1625,12 @@ try {
 
     const navigation = cadrer.getByRole("navigation");
     await navigation.getByRole("link", { name: /Livrer/ }).click();
-    // Étude non rattachée : le geste est proposé, la liste des projets n'est pas lue tant qu'il n'est pas fait.
+    // Étude non rattachée : le geste est proposé, la liste des projets n'est pas lue tant qu'il n'est pas fait. La
+    // section Projet est pliée par défaut (règle du 22.12.2026) : son résumé dit l'état, on l'ouvre pour agir.
+    const sectionProjet = cadrer.locator('details[data-livrer-section="projet"]');
+    await sectionProjet.locator("summary").filter({ hasText: "Non rattachée" }).waitFor();
+    assert.equal(await sectionProjet.evaluate((d) => d.open), false, "Section Projet pliée par défaut.");
+    await ouvrirSection(sectionProjet);
     await cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true }).waitFor();
     assert.ok(rattachements.includes(chemin + "/rattachement"));
     assert.ok(apercus.length > 0, "Livrer lit l'aperçu de la publication de la révision ouverte.");
@@ -1809,6 +1820,7 @@ try {
       { json: [PROJET_LIVRER, { id: "p-lecteur", code: "P.906", name: "Projet en lecture", role: "lecteur" }] },
     ];
     await etudesPage.route((url) => url.pathname === "/projects", (r) => r.fulfill(reponsesProjets.shift() ?? { status: 500, json: {} }));
+    await ouvrirSection(cadrer.locator('details[data-livrer-section="projet"]'));
     const gesteRattacher = cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true });
     await gesteRattacher.click();
     await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible\. Réessayez\.$/ }).waitFor();
@@ -1824,7 +1836,8 @@ try {
       cadrer.getByRole("button", { name: "Rattacher au projet", exact: true }).click());
     assert.equal(pose.status(), 200);
     assert.deepEqual(rattachementsPoses, [{ projectId: PROJET_LIVRER.id }]);
-    await cadrer.getByText("P.905 · Projet de recette Livrer", { exact: true }).waitFor();
+    // Résumé de la section Projet : le nom, puis le code (consigne du 22.12.2026).
+    await cadrer.locator('details[data-livrer-section="projet"] > summary').getByText("Projet de recette Livrer (P.905)", { exact: true }).waitFor();
     // Le projet rattaché est nommé par le rattachement relu, sans nouvelle lecture de la liste des projets.
     assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
     assert.equal(reponsesProjets.length, 0);
