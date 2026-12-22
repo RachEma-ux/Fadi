@@ -22,11 +22,14 @@ export interface Forme {
   readonly refuse?: true;
 }
 
-/** Champs qui peuvent dire où est le terrain : jamais servis sans le droit d'export, quelle que soit la réponse. */
+/**
+ * Champs qui peuvent dire où est le terrain : jamais servis sans le droit d'export, quelle que soit la réponse. `zoneId` ouvre
+ * la zone dans GeoData.
+ */
 export const RETIRES = mots(`
   address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement
   fuseau geographic georeference georeferencement lat latitude lieu localisation lon longitude parcelNumber
-  parcoursPresentation sourceFile sourceFilename zoningGeographic
+  parcoursPresentation sourceFile sourceFilename zoneId zoningGeographic
 `);
 
 /**
@@ -173,7 +176,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/portfolio/versions/:numero",
       "POST /projects/:projectId/portfolio/versions",
     ],
-    champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude"),
+    champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude zoneRevision"),
   },
   "project-planning.ts": {
     routes: [
@@ -253,19 +256,20 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       absents actorEmail actorRole aireContour aireNette ajoute apparences approche assignable assignedToMe
       assigneeEmail assigneeId available axe axisEnd axisStart baseRevisionId bcfRefs blocs calques canManage cascade
       changedKeys cles commands comments comptes conditionCloture contrainte contrat conventions conversion converties
-      convertis copies cotes cotesFaces created creerTache dalles decider decisions declaration deletedAt deplace
-      deplacement derive3d derivedFrom difference dimensions distance domainesInvalides effects
-      elementsSurCalquesMasques epaisseurDeclaree epaisseurRepresentation epaisseursStructurellesNonEvaluees etape
-      event eventId exact exacts exemple face factor fenetres fichierSha256 flux from fromRevisionId fromStatut
-      fromVariantId graphismes guid haut hauteursDeclarees hauteursNonEvaluees identique identiques identites ids
-      includeVolumes inconnus initialVariantId insertion insertions jobId journalDecisions keepSource layers liaison
-      lier masques materiauxNonEvalues me modifie modifier murs newId nomExporte nomsLocaux nonCouvert nonNatifs
-      noteId number occurrences parcelles parentRevisionId phase planSeul polylignes portes possibles poteaux prefix
-      proposer recontroles redefinir referencesBcf refus refusees refuses renommes reperes resoudre responsableEmail
-      responsableId resume retirees reviewPackageId revisionSortie revisions revisionsExaminees schemaVersion
-      sectionsNonEvaluees sourceId sourcesControle steps studies studyArchived subdivisions sujet summary supprime
-      surfaces systemeProjet taches textes to toStatut toolId totaux traitementMasques transactionId transformations
-      valideLe validePar variants verrouilles vides videsConvertis workflowPhase written xactId
+      convertis convertisseur copies cotes cotesFaces created creerTache dalles decider decisions declaration
+      deletedAt deplace deplacement derive3d derivedFrom difference dimensions distance domainesInvalides effects
+      elementsSurCalquesMasques enregistreeLe epaisseurDeclaree epaisseurRepresentation
+      epaisseursStructurellesNonEvaluees etape event eventId exact exacts exemple face factor fenetres fichierSha256
+      flux from fromRevisionId fromStatut fromVariantId graphismes guid haut hauteursDeclarees hauteursNonEvaluees
+      identique identiques identites ids includeVolumes inconnus initialVariantId insertion insertions jobId
+      journalDecisions keepSource layers liaison lier masques materiauxNonEvalues me modifie modifier murs newId
+      nomExporte nomsLocaux nonCouvert nonNatifs noteId number occurrences parcelles parentRevisionId phase planSeul
+      planche polylignes portes possibles poteaux prefix proposer recontroles redefinir referencesBcf refus refusees
+      refuses renommes reperes resoudre responsableEmail responsableId resume retirees reviewPackageId revisionSortie
+      revisions revisionsExaminees schemaVersion sectionsNonEvaluees sourceId sourcesControle steps studies
+      studyArchived subdivisions sujet summary supprime surfaces systemeProjet taches textes to toStatut toolId totaux
+      traitementMasques transactionId transformations valideLe validePar variants verrouilles vides videsConvertis
+      workflowPhase written xactId
     `),
     dictionnaires: mots("identites"),
   },
@@ -434,11 +438,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/studio/extensions/evaluer",
     ],
     champs: mots(`
-      apercu axe axisEnd axisStart baseRevisionId canal cascade chargement cleId commandes confiance contact copies
-      decideLe declaration dependances distance echec editeur evaluation evenements expireLe extensions face factor
-      ids includeVolumes insertion jeton jetonId jetons joursValidite keepSource mecanisme misesAJour modifier
-      motDePasse motifs newId outil permissions politique prefix proposition propositionId propositions redefinir
-      resoudre revoque revoqueLe signature toolId
+      apercu axe axisEnd axisStart baseRevisionId canal cascade chargement cleId commandes confiance contact
+      convertisseur copies decideLe declaration dependances distance echec editeur enregistreeLe evaluation evenements
+      expireLe extensions face factor ids includeVolumes insertion jeton jetonId jetons joursValidite keepSource
+      mecanisme misesAJour modifier motDePasse motifs newId outil permissions planche politique prefix proposition
+      propositionId propositions redefinir resoudre revoque revoqueLe signature toolId
     `),
     libres: mots("apercu"),
   },
@@ -464,11 +468,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       acces accord allerRetourExact appliqueeLe associations autorite bascule baseRevisionId blocs compares comptes
-      conserves contrainte cotes cotesFaces derivedFrom dimensions documentsMigres domainesInvalides ecarts ecriture
-      effects element etape evenements eventId exacts finishedAt graphismes historique identifiants identites
-      insertions jobId layers lecture migrations migree nonNatifs occurrences par parcelles parentRevisionId
-      pointRetour retirees retourArriereLe revisionSortie revisions schemaVersion sourceRevisionId subdivisions
-      surfaces systemeProjet transactionId valideLe validePar verdict xactId
+      conserves contrainte convertisseur cotes cotesFaces derivedFrom dimensions documentsMigres domainesInvalides
+      ecarts ecriture effects element enregistreeLe etape evenements eventId exacts finishedAt graphismes historique
+      identifiants identites insertions jobId layers lecture migrations migree nonNatifs occurrences par parcelles
+      parentRevisionId planche pointRetour retirees retourArriereLe revisionSortie revisions schemaVersion
+      sourceRevisionId subdivisions surfaces systemeProjet transactionId valideLe validePar verdict xactId
     `),
     dictionnaires: mots("identites"),
     libres: mots("document pointRetour result"),
@@ -481,10 +485,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       aFusionner ancetre ancetreRevisionId apercu appliques blocs changementsCible changementsSource cle cles
-      contrainte cotesFaces derivedFrom dimensions domainesInvalides effects etats eventId exacts fusion graphismes
-      identites insertions layers nonNatifs nonResolus occurrences parentRevisionId path propriete provisoire
-      resolutions resolutionsInconnues retirees revisionAnnulee revisionRendue revisionSortie schemaVersion
-      sourceRevisionId sourceVariantId subdivisions supprimeDans surfaces systemeProjet valeurs valide
+      contrainte convertisseur cotesFaces derivedFrom dimensions domainesInvalides effects enregistreeLe etats eventId
+      exacts fusion graphismes identites insertions layers nonNatifs nonResolus occurrences parentRevisionId path
+      planche propriete provisoire resolutions resolutionsInconnues retirees revisionAnnulee revisionRendue
+      revisionSortie schemaVersion sourceRevisionId sourceVariantId subdivisions supprimeDans surfaces systemeProjet
+      valeurs valide
     `),
     dictionnaires: mots("identites resolutions"),
     libres: mots("base cible source"),
