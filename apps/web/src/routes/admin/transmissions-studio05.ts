@@ -1,0 +1,63 @@
+/**
+ * Administration, transmissions Studio 05 : logique pure de l'écran. Lecture défensive des trois réponses de
+ * `/studio05/api/decisions`, corps de la décision et raisons qui la ferment. Une réponse mal formée est ignorée (liste)
+ * ou refusée (`null`), jamais complétée.
+ */
+import { lireRapport, type RapportLu } from "../../modules/studio/analyse-sites/livrer-client";
+
+export type EtatDecision = "non-validee" | "approuvee" | "retiree";
+export interface LigneDecision {
+  readonly id: string; readonly etat: EtatDecision; readonly projet: string; readonly etude: string; readonly publication: string;
+  readonly revision: number; readonly creeLe: string;
+}
+export type EtatReferences = "lisibles" | "source_reference_unavailable" | "recit_reference_unavailable" | "inconnu";
+export interface DetailDecision extends LigneDecision {
+  readonly empreinte: string; readonly decideLe: string | null; readonly motif: string | null;
+  readonly etudeArchivee: boolean; readonly propre: boolean;
+  readonly conclusions: readonly { readonly id: string; readonly texte: string | null; readonly empreinte: string }[];
+  /** `null` : le compte ne lit pas le projet (règle D-2 / UM-4), ou l'étude est archivée. */
+  readonly rapport: RapportLu | null;
+  readonly references: EtatReferences;
+}
+
+const ETATS: readonly EtatDecision[] = ["non-validee", "approuvee", "retiree"];
+const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const texte = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const identifiant = (v: unknown): v is string => typeof v === "string" && /^[1-9]\d{0,17}$/.test(v);
+
+function lireLigne(v: unknown): LigneDecision | null {
+  if (!objet(v) || !identifiant(v.id) || !ETATS.includes(v.etat as EtatDecision) || !texte(v.projet) || !identifiant(v.etude)
+    || !identifiant(v.publication) || typeof v.revision !== "number" || !Number.isSafeInteger(v.revision) || v.revision < 1 || !texte(v.creeLe)) return null;
+  return { id: v.id, etat: v.etat as EtatDecision, projet: v.projet, etude: v.etude, publication: v.publication, revision: v.revision, creeLe: v.creeLe };
+}
+
+export function lireDecisions(v: unknown): { decisions: LigneDecision[]; suite: string | null } | null {
+  if (!objet(v) || !Array.isArray(v.decisions)) return null;
+  return { decisions: v.decisions.map(lireLigne).filter((l) => l !== null), suite: identifiant(v.suite) ? v.suite : null };
+}
+
+export function lireDecision(v: unknown): DetailDecision | null {
+  const ligne = lireLigne(v);
+  if (!ligne || !objet(v) || !texte(v.empreinte) || !Array.isArray(v.conclusions)) return null;
+  const conclusions = v.conclusions.map((c: unknown) => objet(c) && texte(c.id) && texte(c.empreinte)
+    ? { id: c.id, texte: texte(c.texte) ? c.texte : null, empreinte: c.empreinte } : null);
+  if (conclusions.some((c) => c === null)) return null;
+  const r = v.referencesCourantes;
+  return {
+    ...ligne, empreinte: v.empreinte, decideLe: texte(v.decideLe) ? v.decideLe : null, motif: texte(v.motif) ? v.motif : null,
+    etudeArchivee: v.etudeArchivee === true, propre: v.propre === true, conclusions: conclusions as DetailDecision["conclusions"],
+    rapport: lireRapport(v.publicationFigee),
+    references: r === "lisibles" || r === "source_reference_unavailable" || r === "recit_reference_unavailable" ? r : "inconnu",
+  };
+}
+
+/** Raisons connues avant le geste. Le serveur les relit toujours. */
+export type Blocage = "four_eyes" | "study_archived" | "source_reference_unavailable" | "recit_reference_unavailable";
+export const blocageApprobation = (d: DetailDecision): Blocage | null => d.propre ? "four_eyes" : d.etudeArchivee ? "study_archived"
+  : d.references === "source_reference_unavailable" || d.references === "recit_reference_unavailable" ? d.references : null;
+
+/** Corps du POST ; `null` si un refus ou un retrait n'a pas de motif (obligatoire à l'écran, demande du 22.12.2026). */
+export function corpsDecision(etat: "approuvee" | "retiree", motif: string): { etat: "approuvee" | "retiree"; motif: string | null } | null {
+  const m = motif.trim();
+  return m === "" ? (etat === "retiree" ? null : { etat, motif: null }) : { etat, motif: m };
+}

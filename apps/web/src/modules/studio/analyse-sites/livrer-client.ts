@@ -174,10 +174,8 @@ export const limitesDesMesures = (r: Pick<RapportLu, "mesures">) => r.mesures.le
 export const mesureNonEvaluee = (m: MesurePubliee | undefined) => !m ? P.nonFigee : m.valeurs === null ? P.illisible : null;
 export const dateMesure = (iso: string) => new Date(iso).toLocaleString("fr-CH", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" });
 
-/** Publication figée relue par le serveur ; `null` si la réponse ne porte pas un rapport complet. */
-export function lirePublication(v: unknown): PublicationLue | null {
-  if (!objet(v) || !identifiant(v.id) || !texte(v.publieLe) || (v.situation !== "a-jour" && v.situation !== "revision-posterieure")) return null;
-  const p = v.publication;
+/** Rapport d'une publication figée, telle que le serveur la sert ; `null` s'il n'est pas complet. */
+export function lireRapport(p: unknown): RapportLu | null {
   if (!objet(p) || !entier(p.etudeRevision) || !texte(p.projet) || !empreinte(p.empreinte) || !objet(p.rapport)) return null;
   const r = p.rapport;
   const c = r.cadre;
@@ -194,14 +192,18 @@ export function lirePublication(v: unknown): PublicationLue | null {
   if (sources.some((s) => s === null) || obligatoires.some((l) => l === null) || declarees.length !== r.limites.declarees.length
     || recit === null || mesures === null || !(r.conclusion === null || texte(r.conclusion))) return null;
   return {
-    id: v.id, publieLe: v.publieLe, situation: v.situation,
-    rapport: {
-      etudeRevision: p.etudeRevision, projet: p.projet, empreinte: p.empreinte,
-      cadre: { nom: c.nom as string, question: c.question as string, territoire: c.territoire as string, phase: c.phase as string, scenario: c.scenario as string },
-      sources: sources as RapportLu["sources"], recit, mesures, obligatoires: obligatoires as LimiteRapport[], declarees, conclusion: r.conclusion as string | null,
-      zoneEtude,
-    },
+    etudeRevision: p.etudeRevision, projet: p.projet, empreinte: p.empreinte,
+    cadre: { nom: c.nom as string, question: c.question as string, territoire: c.territoire as string, phase: c.phase as string, scenario: c.scenario as string },
+    sources: sources as RapportLu["sources"], recit, mesures, obligatoires: obligatoires as LimiteRapport[], declarees, conclusion: r.conclusion as string | null,
+    zoneEtude,
   };
+}
+
+/** Publication figée relue par le serveur ; `null` si la réponse ne porte pas un rapport complet. */
+export function lirePublication(v: unknown): PublicationLue | null {
+  if (!objet(v) || !identifiant(v.id) || !texte(v.publieLe) || (v.situation !== "a-jour" && v.situation !== "revision-posterieure")) return null;
+  const rapport = lireRapport(v.publication);
+  return rapport ? { id: v.id, publieLe: v.publieLe, situation: v.situation, rapport } : null;
 }
 
 const ETATS: readonly EtatTransmission[] = ["non-validee", "approuvee", "retiree"];
