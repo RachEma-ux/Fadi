@@ -173,7 +173,7 @@ export function PanneauNiveaux({
           <input value={ref} disabled={lecture} inputMode="decimal" aria-invalid={erreur === "reference"} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerRef(); }} onBlur={enregistrerRef} onChange={(e) => setRef(e.target.value)} data-planche-niveaux-reference />
           <span>{systemeVertical ? `m ${systemeVertical}` : t("planche.niveaux.reference.unite")}</span>
         </label>
-        <span className="planche-niveaux-reference-aide">{t("planche.niveaux.reference.aide")}</span>
+        <span className="planche-niveaux-reference-aide">{!systemeVertical && reference !== null ? `${t("planche.niveaux.reference.sans-systeme")} ` : ""}{t("planche.niveaux.reference.aide")}</span>
       </div>
       {niveaux.length === 0 ? (
         <p className="inspecteur-aide" data-planche-niveaux-vide>{t("planche.niveaux.vide")}</p>
