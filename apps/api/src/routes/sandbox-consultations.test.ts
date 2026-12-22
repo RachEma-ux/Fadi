@@ -102,7 +102,6 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const demande = await a.delete("/auth/me").send({ password: "correct-horse-battery", confirm: "SUPPRIMER" });
     expect(demande.status).toBe(202);
     expect(await lire(jeton)).toEqual(inconnu);
-    // Demande annulée : le lien se rouvre.
     const annulation = decodeURIComponent((demande.body.mail.link as string).split("#jeton=")[1]!);
     expect((await request(app).post("/auth/cancel-deletion").send({ token: annulation })).status).toBe(200);
     expect((await lire(jeton)).statut).toBe(200);
@@ -192,7 +191,7 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(etat.status).toBe(200);
     expect(etat.body.texture).toMatchObject({ empreinte: e, pixels: { largeur: 8000, hauteur: 4000 } });
     // Les trois adresses de texture suivent aussi l'état du compte.
-    const adresses = ["", "/original", "/derives/512.webp"].map((f) => `/consultation/api/${jeton}/textures/${e}${f}`);
+    const adresses = ["", "/original", "/derives/1k.webp"].map((f) => `/consultation/api/${jeton}/textures/${e}${f}`);
     await pool.query("UPDATE users SET deletion_requested_at = now() WHERE email = $1", ["consult-tex@example.com"]);
     for (const adresse of adresses) {
       const r = await request(app).get(adresse);

@@ -2,7 +2,7 @@
  * Relevé fermé des routes qui répondent sans compte connecté. Toutes les routes montées par `createApp` sont parcourues
  * et appelées sans session ; celles qui ne répondent pas 401 doivent figurer ici, avec leur raison. Une nouvelle route
  * sans connexion fait échouer cet essai : la protéger par `requireAuth`, ou l'inscrire ici. Si elle rend le contenu
- * d'un compte, elle suit l'état de ce compte (compte actif, sans demande de suppression), comme les liens de consultation.
+ * d'un compte, elle suit l'état de ce compte, comme les liens de consultation.
  *
  * Base simulée (aucune requête n'aboutit) : seul le contrôle d'accès est observé, jamais le contenu des réponses.
  */
@@ -11,8 +11,9 @@ import type { AddressInfo } from "node:net";
 import express, { type Router } from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+const requetes = vi.hoisted(() => [] as string[]);
 vi.mock("./db/client.js", () => {
-  const refuser = () => Promise.reject(new Error("aucune base dans ce test"));
+  const refuser = (sql?: unknown) => { if (typeof sql === "string") requetes.push(sql); return Promise.reject(new Error("aucune base dans ce test")); };
   const db: unknown = new Proxy(() => undefined, { get: () => db, apply: refuser });
   return { pool: { query: refuser, connect: refuser }, db };
 });
@@ -24,13 +25,17 @@ const CONTENU_PARTAGE = [
   "GET /consultation/api/:jeton/textures/:empreinte/derives/:fichier",
   "GET /consultation/api/:jeton/textures/:empreinte/original",
 ];
+/** Condition que porte la première lecture de chacune. */
+const COMPTE_ACTIF = "EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)";
+/** Fiche d'une invitation, lue avec son jeton : suit l'état du compte qui invite (`inviterAccountActive`, app.test.ts). */
+const INVITATION = ["POST /auth/invitations/lookup"];
 /** Aucun contenu de compte. */
 const SANS_CONTENU = [
   // État du service.
   "GET /health", "GET /version", "GET /version/donnees",
   // Entrée, activation et récupération d'un compte.
   "POST /auth/activate", "POST /auth/cancel-deletion", "POST /auth/forgot-password", "POST /auth/invitations/decline",
-  "POST /auth/invitations/lookup", "POST /auth/login", "POST /auth/login/mfa", "POST /auth/logout", "POST /auth/register",
+  "POST /auth/login", "POST /auth/login/mfa", "POST /auth/logout", "POST /auth/register",
   "POST /auth/reset-password", "POST /auth/verify-email/confirm",
   // Méthodes refusées (405) ; POST exige un jeton d'agent (401).
   "DELETE /mcp/planche", "DELETE /mcp/studio", "GET /mcp/planche", "GET /mcp/studio",
@@ -110,9 +115,17 @@ describe("Routes sans connexion", () => {
       if (ADMINISTRATION.test(chemin)) { const vu = `${r.status} ${corps}`; administration.set(vu, [...(administration.get(vu) ?? []), `${methode} ${chemin}`]); }
       else if (r.status !== 401) ouvertes.add(`${methode} ${chemin}`);
     }
-    expect([...ouvertes].sort()).toEqual([...CONTENU_PARTAGE, ...SANS_CONTENU].sort());
+    expect([...ouvertes].sort()).toEqual([...CONTENU_PARTAGE, ...INVITATION, ...SANS_CONTENU].sort());
     expect([...administration.keys()]).toEqual([ADMINISTRATION_REFUSEE]);
   }, 60_000);
+
+  it.each(CONTENU_PARTAGE)("%s vérifie d'abord l'état du compte", async (route) => {
+    const adresse = route.slice(4).replace(":jeton", "x".repeat(32)).replace(":empreinte", "a".repeat(64)).replace(":fichier", "1k.webp");
+    requetes.length = 0;
+    await fetch(racine + adresse).then((r) => r.arrayBuffer());
+    expect(requetes).toHaveLength(1);
+    expect(requetes[0]).toContain(COMPTE_ACTIF);
+  });
 
   it("aucun montage n'échappe au parcours", () => {
     expect([...new Set(sansRouteur)].sort()).toEqual(MONTAGES_SANS_ROUTEUR);
