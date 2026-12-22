@@ -174,7 +174,7 @@ export function NouvelleEtude({ projectId, domaine = null, surAnnuler }: { proje
       <div className="studio-nouvelle-etude-actions">
         <button className="studio-bouton-principal" disabled={enCours || !nom.trim()} data-studio-ouvrir-etude>{enCours ? "Ouverture…" : "Ouvrir"}</button>
         <button type="button" disabled={enCours || !nom.trim()} onClick={() => setImporter(true)} data-studio-importer-planche><Icon name="studio-import-planche" size={18} /> Importer depuis la Planche</button>
-        {surAnnuler && <button type="button" onClick={surAnnuler} data-studio-annuler-creation>Annuler</button>}
+        {surAnnuler && <button type="button" data-contexte="formulaire" onClick={surAnnuler} data-studio-annuler-creation>Annuler</button>}
       </div>
     </form>
     {importer && <Suspense fallback={<p role="status">Chargement…</p>}>

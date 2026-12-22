@@ -18,6 +18,10 @@ describe("gabarits accordés `{n|objet|objets}`", () => {
     expect(remplirGabarit("{n} {n|objet|objets}", {}, "fr")).toBe("{n} objets");
     expect(remplirGabarit("{n} {n|objet|objets}", { n: "" }, "fr")).toBe(" objets");
   });
+  it("un nom de paramètre qui est aussi une méthode d'objet reste un paramètre absent ; une valeur non textuelle s'accorde", () => {
+    expect(remplirGabarit("{toString} {toString|objet|objets} {constructor}", {}, "fr")).toBe("{toString} objets {constructor}");
+    expect(remplirGabarit("{n} {n|objet|objets}", { n: 1 } as unknown as Record<string, string>, "fr")).toBe("1 objet");
+  });
   it("une valeur qui contient des accolades n'est jamais relue comme un gabarit", () => {
     expect(remplirGabarit("« {nom} » : {n} {n|objet|objets}", { nom: "{n|a|b}", n: "1" }, "fr")).toBe("« {n|a|b} » : 1 objet");
   });

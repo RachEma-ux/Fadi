@@ -399,7 +399,7 @@ export function designAudit(input: DesignReviewInput, r: DesignAnalysis, profile
   const cibles = linked.map(({ s, rd }) => ({ cible: surfaceLigne(s), fiche: rd?.["programmeTargetArea"] }));
   const sansCible = cibles.filter((x) => x.cible === null).length;
   const memes = cibles.every((x) => x.cible === null || (x.fiche !== null && x.fiche !== undefined && Math.abs(Number(x.fiche) - x.cible) < 0.000001));
-  row("targets", "Cibles de locaux → fiches Harmony", linked.length > 0 && !sansCible && memes, `${linked.length} cibles de fiches comparées ; pas de redimensionnement du dessin${sansCible ? ` ; ${sansCible} cible(s) non évaluée(s)` : ""}`, !linked.length || (sansCible > 0 && memes));
+  row("targets", "Cibles de locaux → fiches Harmony", linked.length > 0 && !sansCible && memes, `${accord(linked.length, "cible de fiche comparée", "cibles de fiches comparées")} ; pas de redimensionnement du dessin${sansCible ? ` ; ${accord(sansCible, "cible non évaluée", "cibles non évaluées")}` : ""}`, !linked.length || (sansCible > 0 && memes));
   row("design", "Atelier 10 → Esquisse 11", true, `Deux vues du même modèle ${r.nativeId || "à créer"} ; pas de deuxième exemple embarqué actif`);
   row("geometry", "Modèle → surfaces calculées", r.rooms.length > 0 && r.rooms.every((x) => Number.isFinite(x.area) && x.area >= 0), `${r.rooms.length} polygones ; surfaces calculées, trémies séparées`, !r.rooms.length);
   const review = input.harmony.designReviewV62 ?? null;

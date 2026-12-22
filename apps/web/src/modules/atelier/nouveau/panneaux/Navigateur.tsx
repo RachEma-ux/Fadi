@@ -103,7 +103,7 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
             </label>
             <div className="nav-actions">
               <button type="submit">Créer</button>
-              <button type="button" onClick={() => setNouveauNiveau(null)}>Annuler</button>
+              <button type="button" data-contexte="formulaire" onClick={() => setNouveauNiveau(null)}>Annuler</button>
             </div>
           </form>
         )}

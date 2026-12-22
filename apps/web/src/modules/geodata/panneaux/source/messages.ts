@@ -49,7 +49,6 @@ export const contexte = {
   proposition: "Utiliser le fond neutre ?",
   avertissement: "Le fournisseur du fond actuel peut recevoir la zone affichée. Activez le fond neutre pour cadrer le site privé.",
   annuler: "Annuler",
-  annulerCadrage: "Annuler le cadrage",
   perimetres: { local: "Périmètre local", urbain: "Périmètre urbain", territorial: "Périmètre territorial", regional: "Périmètre régional" },
   attendre: "Attendez la lecture du site et activez le fond neutre avant de cadrer.",
   accepter: "Activer le fond neutre et cadrer",

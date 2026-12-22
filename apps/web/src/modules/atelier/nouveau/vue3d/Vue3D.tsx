@@ -725,7 +725,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
         <form className="vue3d-annotation-saisie" onSubmit={(e) => { e.preventDefault(); const t = texteAnnote.trim(); if (t) { setAnnotations((l) => [...l, { position: pointAnnote, texte: t }]); setPointAnnote(null); setTexteAnnote(""); } }}>
           <input autoFocus aria-label="Texte de l'annotation" value={texteAnnote} maxLength={500} onChange={(e) => setTexteAnnote(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-annotation-texte />
           <button type="submit" disabled={!texteAnnote.trim()}>Ajouter</button>
-          <button type="button" onClick={() => setPointAnnote(null)}>Annuler</button>
+          <button type="button" data-contexte="formulaire" onClick={() => setPointAnnote(null)}>Annuler</button>
         </form>
       )}
       <p className="vue3d-etat" aria-live="polite">

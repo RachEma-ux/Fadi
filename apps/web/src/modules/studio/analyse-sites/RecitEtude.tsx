@@ -208,7 +208,7 @@ function EditionCarte({ carte, rang, fermer, enregistrer }: {
       <p>{M.figesNote}</p>
       <div className="as-recit-actions">
         <button type="submit" className="as-primary"><IconeRecit nom="device-floppy" /> {M.enregistrer}</button>
-        <button type="button" onClick={fermer}>{M.annuler}</button>
+        <button type="button" data-contexte="formulaire" onClick={fermer}>{M.annuler}</button>
       </div>
     </form>
   </dialog>;

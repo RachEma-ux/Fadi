@@ -71,7 +71,7 @@ export function DialogueEnregistrerConsole({ commandes, surFermer, surEnregistre
         {echec && reprise && <p data-studio-console-reprise>L’étude est créée : la reprise continue l’envoi sans doublon.</p>}
         <div className="studio-nouvelle-etude-actions">
           <button className="studio-bouton-principal" disabled={enCours || !projet || !nom.trim()} data-studio-console-enregistrer>{enCours ? "Enregistrement…" : commence ? "Reprendre l’enregistrement" : "Créer l’étude et enregistrer"}</button>
-          <button type="button" disabled={enCours} onClick={surFermer}>Annuler</button>
+          <button type="button" data-contexte="formulaire" disabled={enCours} onClick={surFermer}>Annuler</button>
         </div>
       </form>
     </Dialogue>

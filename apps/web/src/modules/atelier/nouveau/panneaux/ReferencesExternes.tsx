@@ -181,7 +181,7 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
       {!readOnly && (
         <fieldset className="reprise-choix">
           <legend>{aReparer ? `Repointer « ${aReparer.nom} » vers une autre publication` : "Rattacher une publication"}</legend>
-          {aReparer && <p className="ver-info">Le calage (origine, rotation), le niveau du projet et le nom de la référence sont conservés ; seule la source change. <button type="button" onClick={() => setAReparer(null)}>Annuler</button></p>}
+          {aReparer && <p className="ver-info">Le calage (origine, rotation), le niveau du projet et le nom de la référence sont conservés ; seule la source change. <button type="button" data-contexte="formulaire" onClick={() => setAReparer(null)}>Annuler</button></p>}
           <label className="auto-champ">
             Projet source
             <select value={sourceId} onChange={(e) => { setSourceId(e.target.value); setPublicationId(""); setNiveauSourceId(""); }} data-refext="source">

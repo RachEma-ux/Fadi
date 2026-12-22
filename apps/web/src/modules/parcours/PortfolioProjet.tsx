@@ -366,7 +366,7 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
             <button type="button" className="button-secondary" disabled={!peutEnregistrer} onClick={() => void enregistrer()}>
               {M.enregistrer}
             </button>
-            <button type="button" className="button-secondary" disabled={occupe} onClick={annulerEdition}>{M.annuler}</button>
+            <button type="button" data-contexte="formulaire" className="button-secondary" disabled={occupe} onClick={annulerEdition}>{M.annuler}</button>
           </div>
           {occupe && <p role="status">{M.enregistrement}</p>}
           {avis === "conflit" && (

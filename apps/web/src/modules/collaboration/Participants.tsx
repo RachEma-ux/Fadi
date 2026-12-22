@@ -408,7 +408,7 @@ function ContactForm({ projectId, onClose, onDone, onOpen }: { projectId: string
       <div className="h7-actions">
         <button type="button" className="button-secondary" disabled={!name.trim() || search.isPending} onClick={() => search.mutate()}>Rechercher l’existant</button>
         <button type="submit" className="button-primary" disabled={!name.trim() || create.isPending}>Enregistrer le contact</button>
-        <button type="button" className="button-secondary" onClick={onClose}>Annuler</button>
+        <button type="button" data-contexte="formulaire" className="button-secondary" onClick={onClose}>Annuler</button>
       </div>
       {error && <p className="h7-error wide" role="alert">{error}</p>}
     </form>

@@ -6,6 +6,7 @@
  * à la lecture et tagué de la révision du modèle : l'écran n'estime rien.
  */
 import { useQuery } from "@tanstack/react-query";
+import { accord } from "@parcours/core-geometry/accord";
 import { Link } from "react-router-dom";
 import { CHECK_STATUS_LABELS, NON_EVALUE, type CheckStatus, type TraceableCheck } from "@parcours/domain-model";
 import { api, type AnalysesView } from "../../lib/api";
@@ -64,7 +65,7 @@ function ChecksTable({ projectId, checks }: { projectId: string; checks: Traceab
                 {c.refs.length > 0 && (
                   <small>
                     {" "}
-                    · {c.refs.length} objet(s) : {c.refs.slice(0, 4).join(", ")}
+                    · {accord(c.refs.length, "objet")} : {c.refs.slice(0, 4).join(", ")}
                     {c.refs.length > 4 ? "…" : ""}
                   </small>
                 )}
@@ -130,7 +131,7 @@ export function AnalysesModule({ projectId }: { projectId: string }) {
           <div className="biz-kpi">
             <span>Dalles brutes</span>
             <b>{m2(q.building.gross)}</b>
-            <small>{q.building.levels} niveau(x)</small>
+            <small>{accord(q.building.levels, "niveau", "niveaux")}</small>
           </div>
           <div className="biz-kpi">
             <span>Dalles nettes</span>
@@ -140,7 +141,7 @@ export function AnalysesModule({ projectId }: { projectId: string }) {
           <div className="biz-kpi">
             <span>Zones dessinées</span>
             <b>{m2(q.building.roomArea)}</b>
-            <small>{q.building.roomCount} zone(s)</small>
+            <small>{accord(q.building.roomCount, "zone")}</small>
           </div>
           <div className="biz-kpi">
             <span>Hauteur du modèle</span>
@@ -188,7 +189,7 @@ export function AnalysesModule({ projectId }: { projectId: string }) {
         )}
         {q.programme && (
           <p className="programme-note">
-            <b>Programme appliqué :</b> {m2Programme(q.programme.programme)} hors parois ({m2Programme(q.programme.total)} avec parois, support {m2Programme(q.programme.support)}) ; {q.programme.linkedRooms} local(aux) lié(s) :{" "}
+            <b>Programme appliqué :</b> {m2Programme(q.programme.programme)} hors parois ({m2Programme(q.programme.total)} avec parois, support {m2Programme(q.programme.support)}) ; {accord(q.programme.linkedRooms, "local lié", "locaux liés")} :{" "}
             {m2(q.programme.linkedTarget)} de cibles pour {m2(q.programme.linkedDrawn)} dessinés. <Link to={`${base}?module=programmation&vue=modele`}>Programme ↔ modèle dessiné</Link>
           </p>
         )}

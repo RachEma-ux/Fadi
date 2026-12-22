@@ -208,7 +208,7 @@ function DialogueFiche({ titre, initiale, occupe, erreur, onValider, onFermer }:
         </label>
         {erreur && <p className="sites-erreur" role="alert">{erreur}</p>}
         <div className="sites-boutons">
-          <button type="button" onClick={onFermer}>Annuler</button>
+          <button type="button" data-contexte="formulaire" onClick={onFermer}>Annuler</button>
           <button type="submit" className="sites-principal" disabled={occupe || !nom.trim()} data-sites-valider>Enregistrer</button>
         </div>
       </form>
@@ -240,7 +240,7 @@ function DialogueOuvrir({ occupe, erreur, onOuvrir, onFermer }: { occupe: boolea
       )}
       {(echec ?? erreur) && <p className="sites-erreur" role="alert">{echec ?? erreur}</p>}
       <div className="sites-boutons">
-        <button type="button" onClick={onFermer}>Annuler</button>
+        <button type="button" data-contexte="formulaire" onClick={onFermer}>Annuler</button>
         <button type="button" className="sites-principal" disabled={occupe || !choisi} onClick={() => choisi && onOuvrir(choisi)} data-sites-ouvrir>Ouvrir</button>
       </div>
     </Fenetre>

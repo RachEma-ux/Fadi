@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { traduireTexteInterface } from "../../../lib/i18n";
-import { phraseConnue } from "../../sandbox/planche/phrases-planche";
+import { phraseConnue } from "../../../lib/i18n/phrases-planche";
 import { t } from "../nouveau/messages";
 import { phraseAction, phraseJournal, type LigneJournal } from "./phrase-action";
 

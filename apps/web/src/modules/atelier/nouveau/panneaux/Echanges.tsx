@@ -311,7 +311,7 @@ function ImportDxf({ client, etat, niveauId, onFermer, onRapport, onAide }: { cl
         </p>
       )}
       <div className="dialogue-actions">
-        <button type="button" onClick={() => ref.current?.close()}>
+        <button type="button" data-contexte="formulaire" onClick={() => ref.current?.close()}>
           Annuler
         </button>
         <button type="button" className="primaire" disabled={!fichier || enCours} onClick={() => void importer()}>

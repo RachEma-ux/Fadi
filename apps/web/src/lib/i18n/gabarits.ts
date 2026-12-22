@@ -18,6 +18,8 @@ export function estSingulier(v: string | undefined, langue: Langue): boolean {
 
 /** Texte du gabarit, paramètres remplacés et noms accordés ; un paramètre non fourni reste visible. */
 export function remplirGabarit(texte: string, params: Record<string, string>, langue: Langue): string {
+  // Seules les valeurs passées comptent : « {toString|…} » ou « {constructor} » ne lisent pas l'objet lui-même.
+  const valeur = (k: string): string | undefined => (Object.hasOwn(params, k) ? String(params[k]) : undefined);
   return texte.replace(GABARIT, (m, k: string, singulier?: string, pluriel?: string) =>
-    singulier === undefined ? (params[k] ?? m) : estSingulier(params[k], langue) ? singulier : pluriel!);
+    singulier === undefined ? (valeur(k) ?? m) : estSingulier(valeur(k), langue) ? singulier : pluriel!);
 }

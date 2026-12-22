@@ -1,5 +1,5 @@
 import { LANGUE, traduireAffichage, type Langue } from "../../../lib/i18n";
-import { phraseConnue } from "../../sandbox/planche/phrases-planche";
+import { phraseConnue } from "../../../lib/i18n/phrases-planche";
 
 /**
  * Historique de l'Atelier : un lot s'enregistre sous le nom court de sa commande (« Poteau », « Déplacer 3 objets »),

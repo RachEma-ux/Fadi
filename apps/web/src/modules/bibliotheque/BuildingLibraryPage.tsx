@@ -753,7 +753,7 @@ function ApplyDialog({ detail, s, projectId, projectName, onClose }: { detail: B
           <button type="submit" className="primary" disabled={apply.isPending}>
             Appliquer le scénario
           </button>
-          <button type="button" onClick={() => dialog.current?.close()}>
+          <button type="button" data-contexte="formulaire" onClick={() => dialog.current?.close()}>
             Annuler
           </button>
         </div>

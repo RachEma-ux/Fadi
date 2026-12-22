@@ -288,7 +288,7 @@ export function PanneauBlender(p: Props) {
             onClick={() => setOuverte(ouverte === g.id ? null : g.id)}>{ouverte === g.id ? libelles.fermer : libelles.ouvrir}</button>
           {!p.lecture && (supprimer === g.id ? <>
             <button type="button" disabled={operation} onClick={() => void retirer(g.id)}>{libelles.confirmer}</button>
-            <button type="button" onClick={() => setSupprimer(null)}>{libelles.annuler}</button>
+            <button type="button" data-contexte="formulaire" onClick={() => setSupprimer(null)}>{libelles.annuler}</button>
           </> : <button type="button" disabled={operation} onClick={() => setSupprimer(g.id)}>{libelles.retirer}</button>)}
         </div>
       </article>)}

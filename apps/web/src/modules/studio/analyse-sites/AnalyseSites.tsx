@@ -564,7 +564,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                         }}>{M.reprendreSite}</button>
                       </>
                     )}
-                    <button type="button" onClick={() => setImportation(null)}>Annuler</button>
+                    <button type="button" data-contexte="formulaire" onClick={() => setImportation(null)}>Annuler</button>
                   </article>
                 )}
                 </SectionPliee>

@@ -94,53 +94,6 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: readonly str
       "{ return document.querySelector(s); }; var canvas = q(\"[data-sce [...] ource(s, src); gl.compileShader(s); return s; }; prog = gl.creat",
     ],
   },
-  "web:accueil/DossierDashboard.tsx": {
-    motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session.",
-    textes: [
-      "… conflit(s) à examiner",
-      "… modification(s) en attente",
-      "point(s) d’attention calculé(s) ·",
-      "point(s) à documenter",
-      "document(s) produit(s)",
-    ],
-  },
-  "web:analyses/AnalysesModule.tsx": {
-    motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session.",
-    textes: [
-      "objet(s) :",
-      "niveau(x)",
-      "zone(s)",
-      "local(aux) lié(s) :",
-    ],
-  },
-  "web:parcours/HarmoniePanel.tsx": {
-    motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session.",
-    textes: [
-      "choix retenu(s)",
-    ],
-  },
-  "web:parcours/MapTilerCard.tsx": {
-    motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session.",
-    textes: [
-      "… tuile(s) demandée(s). Une observation datée reste à consigner ; aucune conclusion automatique sur le contexte.",
-    ],
-  },
-  "web:studio/dossier/PanneauDossier.tsx": {
-    motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours).",
-    textes: [
-      "· … solide(s) coupé(s) · …",
-      "Section incomplète : … solide(s) non coupé(s), absents de la page :",
-      "… · … ouverture(s)",
-      "Rapport de fidélité joint (… feuille(s)).",
-    ],
-  },
-  "web:studio/etudes/economie/messages.ts": {
-    motif: "Studio 06 (études) : hors champ de cette session.",
-    textes: [
-      "{0} poste(s) valorisé(s) sur {1} retenu(s)",
-      "Total partiel : {0} poste(s) valorisé(s) sur {1}.",
-    ],
-  },
   "web:studio/taches/journal-correlation.ts": {
     motif: "Erreur interne du journal de corrélation, jamais affichée.",
     textes: [

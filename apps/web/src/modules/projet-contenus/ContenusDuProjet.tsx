@@ -199,7 +199,7 @@ function Accord({ projectId, contenu, occupe, onConfirmer, onAnnuler }: { projec
       {q.isError && <p className="pc-erreur" role="alert">{messageDe(q.error)}</p>}
       <div className="pc-actions">
         <button type="button" className="pc-bouton pc-principal" disabled={occupe || !q.data || refus !== null} onClick={onConfirmer} data-contenu-accorder><Icon name="members" size={16} />Montrer aux membres</button>
-        <button type="button" className="pc-bouton" onClick={onAnnuler}>Annuler</button>
+        <button type="button" data-contexte="formulaire" className="pc-bouton" onClick={onAnnuler}>Annuler</button>
       </div>
     </div>
   );

@@ -92,7 +92,7 @@ export function PlansAcquisition({ source, zone }: { source: string; zone?: { pa
         {!!p.motifs.length && <><p>Motifs de blocage :</p><ul>{p.motifs.map((m) => <li key={m}>{libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)}</li>)}</ul></>}
         {p.etat === "brouillon" && !p.motifs.length && <p>Plan admissible : il attend l’autorisation d’un responsable de publication.</p>}
         {p.etat === "en-cours" && <p>Exécution confiée au travailleur d’acquisition.</p>}
-        <div className="gd-source-modes">{actionsPour(p, etat.preparer, etat.autoriser).map((a) => <button key={a} type="button" disabled={enCours} onClick={() => agir(p, a)} data-gd-plan-action={a}>{LIBELLES_ACTIONS[a]}</button>)}</div>
+        <div className="gd-source-modes">{actionsPour(p, etat.preparer, etat.autoriser).map((a) => <button key={a} type="button" disabled={enCours} onClick={() => agir(p, a)} data-gd-plan-action={a} data-contexte={a === "annuler" ? "formulaire" : undefined}>{LIBELLES_ACTIONS[a]}</button>)}</div>
       </div>)}
     </>}
   </section>;

@@ -13,6 +13,7 @@
  *   groupes en groupes imbriqués, dans un groupe englobant nommé d'après le fichier ; les couleurs de remplissage sont
  *   ignorées et comptées.
  */
+import { accord } from "@parcours/core-geometry/accord";
 import type { Repere } from "./annotations.js";
 import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, grouperVide, modifierAnnotations, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
 import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, type AncreBezier, type ControleCourbe } from "./courbes-libres.js";
@@ -127,7 +128,7 @@ export function texteRapport(r: RapportEchange): string {
   }
   if (r.vides?.length) {
     sortie.push("", "Trous et ouvertures non percés (volume de l'objet non évalué) :");
-    for (const v of r.vides) sortie.push(`- ${v.nom} (${v.classe}) : ${v.nombre} vide(s), ${MOTIFS_DECOUPE_TEXTE[v.motif]}`);
+    for (const v of r.vides) sortie.push(`- ${v.nom} (${v.classe}) : ${accord(v.nombre, "vide")}, ${MOTIFS_DECOUPE_TEXTE[v.motif]}`);
   }
   sortie.push("", "Aucune valeur absente n'est remplacée.");
   return `${sortie.join("\n")}\n`;

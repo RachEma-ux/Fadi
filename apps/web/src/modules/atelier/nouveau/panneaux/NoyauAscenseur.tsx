@@ -257,7 +257,7 @@ export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCom
               <p>{`${accord(liens.murIds.length, "mur")} · ${accord(liens.tremies.length, "trémie")} · ${gaine ? "1 gaine" : "0 gaine"}`}</p>
               <div className="noyau-actions">
                 <button type="submit" disabled={!pret}>Confirmer les liens</button>
-                <button type="button" onClick={annulerEdition}>Annuler</button>
+                <button type="button" data-contexte="formulaire" onClick={annulerEdition}>Annuler</button>
               </div>
             </form>
           ) : noyau && statut ? (

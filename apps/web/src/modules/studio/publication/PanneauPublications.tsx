@@ -266,7 +266,7 @@ function CartePublication({ projectId, studyId, publication: p, surChange }: { p
           <label htmlFor={`studio-publication-commentaire-${p.id}`}>{COMMENTAIRE_REQUIS.has(action) ? "Commentaire (requis)" : "Commentaire (facultatif)"}</label>
           <textarea id={`studio-publication-commentaire-${p.id}`} maxLength={2000} value={commentaire} onChange={(e) => setCommentaire(e.target.value)} />
           <button disabled={enCours || (action === "approuver" && (confirmationManquante || approbationFermee || apercu.isPending))}>Confirmer</button>
-          <button type="button" onClick={() => setAction(null)}>Annuler</button>
+          <button type="button" data-contexte="formulaire" onClick={() => setAction(null)}>Annuler</button>
         </form>
       )}
       {erreur && <p role="alert" data-studio-publication-erreur>{erreur}</p>}

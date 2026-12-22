@@ -570,7 +570,7 @@ function Gabarits({ d }: { d: OrganizationDetail }) {
                 <EntriesEditor entries={editing.entries} onChange={(es) => setEditing({ ...editing, entries: es })} groups={groupList} />
                 <div className="admin-actions">
                   <button type="submit" className="button-primary" disabled={!online || version.isPending} data-save-version>Enregistrer la nouvelle version</button>
-                  <button type="button" className="button-secondary" onClick={() => setEditing(null)}>Annuler</button>
+                  <button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => setEditing(null)}>Annuler</button>
                 </div>
               </form>
             )}
@@ -772,7 +772,7 @@ function ProposeMandate({ orgId, projectId, replaces, members, onDone }: { orgId
       <label>Note au représentant (facultatif)<input name="mandateNote" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="admin-actions">
         <button type="submit" className="button-primary" disabled={!online || !membershipId || m.isPending} data-submit-mandate>Proposer le mandat</button>
-        <button type="button" className="button-secondary" onClick={() => onDone(null)}>Annuler</button>
+        <button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => onDone(null)}>Annuler</button>
       </div>
       {error && <p role="alert" className="form-error">{error}</p>}
     </form>

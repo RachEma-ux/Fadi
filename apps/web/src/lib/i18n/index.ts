@@ -85,7 +85,7 @@ export function modeleInterface(fr: string, langue: Langue = LANGUE): string {
  * l'affichage les laisse tels quels (`Traducteur`, « Close » ne devient pas « Closed »), sous la racine de la Planche
  * seulement (`ZONE_CATALOGUE_ANGLAIS`) : ailleurs, le même texte se lit en français (« Location » reste « Rental » dans
  * GeoData, qu'une Planche ait été ouverte ou non). Déclarés au chargement du catalogue, en anglais seulement ; un texte
- * avec paramètres ne se déclare pas.
+ * avec paramètres se déclare par son gabarit (« {nombre} occurrences »).
  */
 export const ZONE_CATALOGUE_ANGLAIS = "data-textes-anglais";
 export const TEXTES_ANGLAIS = new Set<string>();

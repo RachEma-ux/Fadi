@@ -114,7 +114,7 @@ function FormulaireDelegation({ projectId, studyId, variants, publications, cand
       {erreur && <p role="alert" data-studio-delegation-erreur>{erreur}</p>}
       <div className="studio-publication-actions">
         <button disabled={enCours || !delegue || !motif.trim() || (portee !== "projet" && portee !== "etude" && !scopeId)} data-studio-delegation-creer>Créer la délégation</button>
-        <button type="button" onClick={surFermer}>Annuler</button>
+        <button type="button" data-contexte="formulaire" onClick={surFermer}>Annuler</button>
       </div>
     </form>
   );
@@ -166,7 +166,7 @@ function LigneDelegation({ projectId, d, surChange }: { projectId: string; d: St
           <label htmlFor={`studio-delegation-revocation-${d.id}`}>Motif de la révocation (requis)</label>
           <textarea id={`studio-delegation-revocation-${d.id}`} required maxLength={2000} value={motif} onChange={(e) => setMotif(e.target.value)} data-studio-delegation-revocation-motif />
           <button disabled={enCours || !motif.trim()} data-studio-delegation-revoquer-confirmer>Confirmer</button>
-          <button type="button" onClick={() => setRevoquer(false)}>Annuler</button>
+          <button type="button" data-contexte="formulaire" onClick={() => setRevoquer(false)}>Annuler</button>
         </form>
       )}
       {erreur && <p role="alert">{erreur}</p>}

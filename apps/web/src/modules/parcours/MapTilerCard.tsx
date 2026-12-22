@@ -9,6 +9,7 @@
  * ni géolocalisation.
  */
 import { useState } from "react";
+import { accord } from "@parcours/core-geometry/accord";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type HarmonieProposal, type ParcoursStep, type SiteView } from "../../lib/api";
 import { adoptStep } from "../../lib/mutations";
@@ -180,7 +181,7 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
         return;
       }
       setMosaic(m);
-      setStatus(`${m.tiles.length} tuile(s) demandée(s). Une observation datée reste à consigner ; aucune conclusion automatique sur le contexte.`);
+      setStatus(`${accord(m.tiles.length, "tuile demandée", "tuiles demandées")}. Une observation datée reste à consigner ; aucune conclusion automatique sur le contexte.`);
     } catch (err) {
       setStatus(`Fond non disponible : ${err instanceof Error ? err.message : String(err)}. Aucun contexte n’a été déduit.`);
     } finally {

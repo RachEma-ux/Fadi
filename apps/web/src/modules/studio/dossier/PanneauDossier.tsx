@@ -10,6 +10,7 @@
  *   figure aussi au catalogue des Documents du projet.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { accord } from "@parcours/core-geometry/accord";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { STUDIO_SHEET_SCALES, type StudioDocument } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
@@ -234,10 +235,10 @@ function VuesCoupe({ projectId, studyId, variantId, vues, revision, ecriture, su
           <strong translate="no">{v.definition.nom}</strong>{" "}
           <span translate="no" title={v.revisionId}>{`z = ${v.definition.niveau.z} m · 1:${v.definition.echelle} · ${nommer(v.revisionId)}`}</span>{" "}
           <span data-studio-vue-coupe-actualite>{v.freshness === "perimee" ? "Périmée : la variante a avancé depuis" : "À jour"}</span>
-          {v.vue && <span translate="no" title={v.vue.empreinteSection}>{` · ${v.vue.coupe.sources.length} solide(s) coupé(s) · ${empreinteAbregee(v.vue.empreinteSection)}`}</span>}
+          {v.vue && <span translate="no" title={v.vue.empreinteSection}>{` · ${accord(v.vue.coupe.sources.length, "solide coupé", "solides coupés")} · ${empreinteAbregee(v.vue.empreinteSection)}`}</span>}
           {/* Section incomplète (AGENTS.md L9) : les solides non coupés sont nommés, comme sur la page publiée. */}
           {v.vue && (v.vue.coupe.exactsNonCoupes?.length ?? 0) > 0 && <p role="note" data-studio-vue-coupe-omis={v.vue.coupe.exactsNonCoupes!.join(" ")}>
-            {`Section incomplète : ${v.vue.coupe.exactsNonCoupes!.length} solide(s) non coupé(s), absents de la page : `}<span translate="no">{v.vue.coupe.exactsNonCoupes!.join(", ")}</span></p>}
+            {`Section incomplète : ${accord(v.vue.coupe.exactsNonCoupes!.length, "solide non coupé, absent", "solides non coupés, absents")} de la page : `}<span translate="no">{v.vue.coupe.exactsNonCoupes!.join(", ")}</span></p>}
           {v.error && <span role="alert">{v.error}</span>}
           {v.definition.annotations.length > 0 && <ul>{v.definition.annotations.map((a) => <li key={a.id} translate="no">{a.texte}</li>)}</ul>}
           {ecriture && <div className="studio-dossier-actions">
@@ -324,7 +325,7 @@ function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>>
           <dt>Sous-total brut (lignes avec net)</dt><dd data-studio-dossier-brut-avec-net>{b.brutAvecNet}</dd>
           <dt>Déductions (lignes avec net)</dt><dd data-studio-dossier-deduit-avec-net>{b.deduitAvecNet}</dd>
           <dt>Volume net</dt><dd data-studio-dossier-net>{b.net}</dd>
-          <dt>Déductions déclarées (toutes les lignes)</dt><dd data-studio-dossier-deduit>{`${b.deduit} · ${b.deductions} ouverture(s)`}</dd>
+          <dt>Déductions déclarées (toutes les lignes)</dt><dd data-studio-dossier-deduit>{`${b.deduit} · ${accord(b.deductions, "ouverture")}`}</dd>
           <dt>Contrôle d’arithmétique</dt>
           <dd title="Contrôle sur une même source : il ne vérifie pas les quantités de façon indépendante.">
             {b.coherent ? "Net = brut − déductions (même source, pas une vérification indépendante)" : "Écart entre le net et le brut moins les déductions"}
@@ -333,7 +334,7 @@ function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>>
           <dd data-studio-dossier-ajustements data-studio-dossier-borne={a.metre!.borneAjustements ?? ""}>{libelleAjustements(a.metre!)}</dd>
         </dl>
       ) : <p data-studio-dossier-sans-metre>Métré non joint.</p>}
-      <p>{a.fidelite ? `Rapport de fidélité joint (${a.fidelite.length} feuille(s)).` : "Rapport de fidélité non joint."}</p>
+      <p>{a.fidelite ? `Rapport de fidélité joint (${accord(a.fidelite.length, "feuille")}).` : "Rapport de fidélité non joint."}</p>
     </div>
   );
 }

@@ -486,7 +486,7 @@ export function PersistanceEtude({
               </dl>
               <button type="button" onClick={() => enregistrer(true)}>{M.dupliquer}</button>
               <button type="button" onClick={() => reprendre(apercu)}>{M.abandonnerSaisie}</button>
-              <button type="button" onClick={() => setApercu(null)}>{M.annuler}</button>
+              <button type="button" data-contexte="formulaire" onClick={() => setApercu(null)}>{M.annuler}</button>
             </article>
           )}
           <div>

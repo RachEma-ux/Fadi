@@ -205,7 +205,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
         {erreur && <p role="alert" className="form-error" data-fournisseur-erreur><Phrases texte={erreur} /></p>}
         <div className="admin-trash-actions">
           <button type="submit" className="button-primary" data-fournisseur-enregistrer disabled={!online || envoi}><IconeFournisseurs nom="enregistrer" />Enregistrer</button>
-          <button type="button" className="button-secondary" onClick={onAnnuler}>Annuler</button>
+          <button type="button" data-contexte="formulaire" className="button-secondary" onClick={onAnnuler}>Annuler</button>
         </div>
       </form>
     </section>

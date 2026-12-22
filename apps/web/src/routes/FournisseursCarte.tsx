@@ -142,7 +142,7 @@ export function FournisseursCarte({ maptilerFourni = false, fournisInitiaux = []
           {erreurs.length > 0 && <ul role="alert" className="h7-muted settings-erreurs">{erreurs.map((x) => <li key={x}>{x}</li>)}</ul>}
           <div className="h7-actions">
             <button type="submit" className="button-primary" data-fournisseur-enregistrer>{saisie.id ? "Enregistrer les modifications" : "Ajouter"}</button>
-            <button type="button" className="button-secondary" onClick={() => { setSaisie(null); setErreurs([]); }}>Annuler</button>
+            <button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => { setSaisie(null); setErreurs([]); }}>Annuler</button>
           </div>
         </form>
       )}

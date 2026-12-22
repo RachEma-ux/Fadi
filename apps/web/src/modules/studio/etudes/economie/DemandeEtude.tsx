@@ -156,7 +156,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
           {motif && <p className="studio-economie-message" data-ton="erreur" role="alert">{motif}</p>}
           <div className="studio-economie-actions">
             <button type="button" className="studio-bouton-principal" onClick={ajouter} data-studio-demande-appliquer>{M.ajouter}</button>
-            <button type="button" onClick={() => { setSaisie(null); setMotif(null); }}>{M.annuler}</button>
+            <button type="button" data-contexte="formulaire" onClick={() => { setSaisie(null); setMotif(null); }}>{M.annuler}</button>
           </div>
         </fieldset>
       ) : (

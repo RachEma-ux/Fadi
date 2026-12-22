@@ -4,7 +4,7 @@ import { traduireTexteInterface } from "../../../lib/i18n";
 import { CATALOGUE, t, type CleMessage } from "../messages";
 import { nomOperation, operationEnregistree } from "./operations-langue";
 import { MODIFIER_COTE, phraseOperation } from "./phrases-operations";
-import { phraseConnue } from "./phrases-planche";
+import { phraseConnue } from "../../../lib/i18n/phrases-planche";
 
 const PLANCHE = new URL("./", import.meta.url);
 const OUTILS = new URL("../../../../../../packages/sandbox-planche-model/src/outils/", import.meta.url);

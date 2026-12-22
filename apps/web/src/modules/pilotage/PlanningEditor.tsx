@@ -95,7 +95,7 @@ export function StepPlanningEditor({ projectId, stepNumber, plan, canWrite, refe
       </div>}
       <div className="cockpit-editor-actions">
         <button type="submit" className="cockpit-action primary" disabled={!writable || !dirty || save.isPending || !!conflict}>{save.isPending ? "Enregistrement…" : "Enregistrer le suivi"}</button>
-        <button type="button" className="cockpit-action" disabled={save.isPending || !dirty} onClick={() => { setValues(stored); setError(""); setNotice(""); setConflict(null); }}>Annuler</button>
+        <button type="button" data-contexte="formulaire" className="cockpit-action" disabled={save.isPending || !dirty} onClick={() => { setValues(stored); setError(""); setNotice(""); setConflict(null); }}>Annuler</button>
       </div>
     </form>
   </section>;
@@ -142,7 +142,7 @@ export function PlanningBaselineControl({ projectId, plan, canWrite, referencePr
     {confirmation && <div className="cockpit-baseline-confirm">
       <p>La référence proposée figera les 21 dates actuelles en version {plan.baseline ? plan.baseline.version + 1 : 1}. Les versions précédentes resteront consultables.</p>
       <button type="button" disabled={publish.isPending} className="cockpit-action primary" onClick={() => { setError(""); publish.mutate(); }}>{publish.isPending ? "Validation en cours…" : "Confirmer la référence"}</button>
-      <button type="button" disabled={publish.isPending} className="cockpit-action" onClick={() => setConfirmation(false)}>Annuler</button>
+      <button type="button" data-contexte="formulaire" disabled={publish.isPending} className="cockpit-action" onClick={() => setConfirmation(false)}>Annuler</button>
     </div>}
     {error && <p className="cockpit-save-error" role="alert">{error} <button type="button" onClick={() => { setError(""); void client.invalidateQueries({ queryKey: ["project-planning", projectId] }); }}>Actualiser</button></p>}
     {plan.baseline && <div className="cockpit-baseline-history">

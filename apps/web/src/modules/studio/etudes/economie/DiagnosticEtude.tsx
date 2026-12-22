@@ -73,7 +73,7 @@ function Formulaire({ titre, motif, appliquer, annuler, children, cible }: {
         <button type="button" className="studio-bouton-principal" onClick={appliquer} data-studio-diagnostic-appliquer={cible}>
           {M.ajouter}
         </button>
-        <button type="button" onClick={annuler}>{M.annuler}</button>
+        <button type="button" data-contexte="formulaire" onClick={annuler}>{M.annuler}</button>
       </div>
     </fieldset>
   );

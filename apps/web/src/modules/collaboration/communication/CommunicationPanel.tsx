@@ -188,7 +188,7 @@ function NouvelleConversation({ projectId, membres, contexte, role, onCreee, onA
       <p className="com-audience-apercu" data-com-audience-apercu><b>{apercu}</b></p>
       <div className="h7-actions">
         <button type="submit" className="button-primary" disabled={creer.isPending}>Créer la conversation</button>
-        <button type="button" className="button-secondary" onClick={onAnnuler}>Annuler</button>
+        <button type="button" data-contexte="formulaire" className="button-secondary" onClick={onAnnuler}>Annuler</button>
       </div>
       {error && <p className="h7-error" role="alert">{error}</p>}
     </form>
@@ -322,7 +322,7 @@ function ConversationVue({ projectId, conversationId, membres, conversations }: 
             {edition?.id === m.id && (
               <form className="comment-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void muter(() => comApi.modifier(projectId, m.id, edition.body.trim()), "Message modifié : la version précédente est conservée.", "La modification a échoué.").then(() => setEdition(null)); }}>
                 <label>Modifier le message<textarea value={edition.body} rows={3} maxLength={8000} onChange={(e) => setEdition({ id: m.id, body: e.target.value })} /></label>
-                <div className="h7-actions"><button type="submit" className="button-primary" disabled={!edition.body.trim()}>Enregistrer la modification</button><button type="button" className="button-secondary" onClick={() => setEdition(null)}>Annuler</button></div>
+                <div className="h7-actions"><button type="submit" className="button-primary" disabled={!edition.body.trim()}>Enregistrer la modification</button><button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => setEdition(null)}>Annuler</button></div>
               </form>
             )}
           </li>

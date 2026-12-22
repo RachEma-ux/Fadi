@@ -69,7 +69,7 @@ function NouvelleDemande({ projectId, membres, lecteur, onFin }: { projectId: st
       <p className="h7-muted">Une échéance dépassée ne ferme jamais la demande : elle reste ouverte, signalée en retard.</p>
       <div className="h7-actions">
         <button type="submit" className="button-primary" disabled={creer.isPending || !question.trim() || !responderId}>Adresser la demande</button>
-        <button type="button" className="button-secondary" onClick={() => onFin(false)}>Annuler</button>
+        <button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => onFin(false)}>Annuler</button>
       </div>
       {error && <p className="h7-error" role="alert">{error}</p>}
     </form>
@@ -135,7 +135,7 @@ function DemandeLigne({ projectId, d, membres, onChange }: { projectId: string; 
           <p className="h7-muted">La question et les réponses ne sont jamais réécrites : une correction passe par une réouverture et une nouvelle réponse.</p>
           <div className="h7-actions">
             <button type="submit" className="button-primary" disabled={passer.isPending}>Enregistrer</button>
-            <button type="button" className="button-secondary" onClick={() => setSaisie(null)}>Annuler</button>
+            <button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => setSaisie(null)}>Annuler</button>
           </div>
         </form>
       )}

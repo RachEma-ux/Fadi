@@ -280,6 +280,9 @@ Panneau | Panneau posé | Panel placed
 Panneaux solaires | Panneaux solaires posés | Solar panels placed
 Peindre | Matière appliquée | Material applied
 Percer le panneau | Panneau percé | Board drilled
+Assembler deux pièces | Deux pièces assemblées | Two parts joined
+Modifier l'assemblage | Assemblage modifié | Joint edited
+Retirer l'assemblage | Assemblage retiré | Joint removed
 Pinceau de propriétés | Propriétés reproduites | Properties copied across
 Plier | Pièce pliée | Part bent
 Caler par deux points | Objet calé par deux points | Object aligned by two points

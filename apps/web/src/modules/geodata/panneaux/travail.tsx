@@ -124,7 +124,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
           <label className="gd-champ">{vue ? "Nom de la vue" : "Nom de la carte"}<input ref={champNom} value={nom} disabled={enCours} onChange={e => setNom(e.target.value)} maxLength={120} required data-gd-nom-carte /></label>
           {!vue && <label className="gd-champ">Ajouter à la collection<select value={collection} onChange={(e) => setCollection(e.target.value)}><option value="">Aucune</option>{collections.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></label>}
           <div className="gd-actions">
-            {(p.carte || vue) && <button type="button" disabled={enCours} onClick={fermerSaisie}>Annuler</button>}
+            {(p.carte || vue) && <button type="button" data-contexte="formulaire" disabled={enCours} onClick={fermerSaisie}>Annuler</button>}
             <button type="submit" disabled={enCours || !nom.trim()} data-gd-enregistrer-sous>{vue ? "Enregistrer" : "Enregistrer la carte"}</button>
           </div>
         </form>
@@ -136,7 +136,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
           {renommer === null ? <button type="button" onClick={() => setRenommer(p.carte!.nom)}>Renommer</button> : (
             <form onSubmit={(e) => { e.preventDefault(); void agir(async () => { p.onCarteModifiee(await api.reviserCarte(p.carte!.id, { revisionAttendue: p.carte!.revision, nom: renommer })); setRenommer(null); }); }}>
               <label className="gd-champ">Nouveau nom<input value={renommer} onChange={(e) => setRenommer(e.target.value)} maxLength={120} required /></label>
-              <button type="submit">Valider le nom</button><button type="button" onClick={() => setRenommer(null)}>Annuler</button>
+              <button type="submit">Valider le nom</button><button type="button" data-contexte="formulaire" onClick={() => setRenommer(null)}>Annuler</button>
             </form>
           )}
           <p className="gd-discret" data-gd-collections-de-carte>{p.carte.collections.length ? <>{"Dans les collections : "}<span translate="no">{p.carte.collections.map((c) => c.nom).join(", ")}</span></> : "Dans aucune collection."}</p>

@@ -117,7 +117,7 @@ export function csvQuantites(q: MetreExporte, { decimal, noms = new Map(), locau
   }
   for (const t of q.totaux) lignes.push(ligneTotal("", "", "TOTAL GÉNÉRAL", t, decimal, "quantités brutes, déductions non déclarées"));
   // Locaux : leur propre total, jamais dans le total général.
-  if (q.locaux) lignes.push(ligneTotal("", "", "TOTAL DES LOCAUX", q.locaux.surface, decimal, `${q.locaux.nombre} local(aux), compté(s) à part`));
+  if (q.locaux) lignes.push(ligneTotal("", "", "TOTAL DES LOCAUX", q.locaux.surface, decimal, accord(q.locaux.nombre, "local, compté à part", "locaux, comptés à part")));
   // Ouvrages (IP-4a) : après le total général, qui ne les contient pas ; aucun total pour les objets génériques.
   if (q.ouvrages) {
     const calque = new Map(q.calques.map((c) => [c.calqueId, c])), n = (v: number) => nombreCsv(v, decimal), nomOuvrage = (o: { objetId: string; nom: string }) => (noms.has(o.objetId) ? nom(o.objetId) : o.nom), nommes = new Map(q.ouvrages.ouvrages.map((o) => [o.objetId, nomOuvrage(o)]));
@@ -128,7 +128,7 @@ export function csvQuantites(q: MetreExporte, { decimal, noms = new Map(), locau
     }
     for (const g of q.ouvrages.groupes) if (g.volume !== null) rangee("", "", "TOTAL DES OUVRAGES", libelleClasse(g.classe), g.volume, `${codeClasse(g.classe) === null ? "" : `code : ${codeClasse(g.classe)}, `}compté à part${g.estimes ? `, estimé : ${g.estimes} sur ${g.nombre}` : ""}`);
     for (const s of q.ouvrages.superpositions) rangee("", "", "SUPERPOSITION", "", s.volume, `${nommes.get(s.a)} et ${nommes.get(s.b)} : volume commun, compté deux fois, non corrigé`);
-    if (q.ouvrages.nonEvaluees) lignes.push(["", "", "SUPERPOSITION", "ouvrage", "", LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, NON_EVALUE, "", NON_EVALUE, "", "", "", `${q.ouvrages.nonEvaluees} paire(s) au-delà du plafond de calcul`, "", "", "", ""]);
+    if (q.ouvrages.nonEvaluees) lignes.push(["", "", "SUPERPOSITION", "ouvrage", "", LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, NON_EVALUE, "", NON_EVALUE, "", "", "", accord(q.ouvrages.nonEvaluees, "paire au-delà du plafond de calcul", "paires au-delà du plafond de calcul"), "", "", "", ""]);
   }
   // Ajustements à revoir dont la cible n'existe plus dans cette révision : jamais omis en silence.
   for (const l of q.evaluation?.journal ?? []) {

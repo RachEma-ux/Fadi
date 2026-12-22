@@ -125,7 +125,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
           <label className="gd-champ">Nouveau titre<input ref={champTitre} value={titre} disabled={etat.enCours} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-collection-titre-saisie /></label>
           <div className="gd-actions">
             <button type="submit" disabled={etat.enCours} data-gd-collection-valider-sous>Enregistrer la copie</button>
-            <button type="button" onClick={() => p.onMode("ouverte")}>Annuler</button>
+            <button type="button" data-contexte="formulaire" onClick={() => p.onMode("ouverte")}>Annuler</button>
           </div>
         </form>
       )}
@@ -177,7 +177,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
             <div className="gd-actions" role="group" aria-label="Confirmer la suppression">
               <p className="gd-discret">La collection est supprimée ; ses cartes restent dans Mes cartes.</p>
               <button type="button" onClick={() => void agir(async () => { await etat.supprimer(); p.onMode("ouvrir"); }, "Collection supprimée ; ses cartes restent dans Mes cartes.")} data-gd-collection-confirmer-suppression>Confirmer la suppression</button>
-              <button type="button" onClick={() => setConfirmer(false)}>Annuler</button>
+              <button type="button" data-contexte="formulaire" onClick={() => setConfirmer(false)}>Annuler</button>
             </div>
           )}
           </fieldset>

@@ -148,9 +148,7 @@ function ChoixTerritorial(p: Props) {
       <h3 id={id + "-titre"}>{m.proposition}</h3>
       <p id={id + "-avis"}>{m.avertissement}</p>
       <div className="gd-contexte-actions">
-        <button type="button" data-gd-contexte-annuler onClick={fermer}>
-          {typeof document !== "undefined" && document.documentElement.lang === "en" ? m.annulerCadrage : m.annuler}
-        </button>
+        <button type="button" data-contexte="formulaire" data-gd-contexte-annuler onClick={fermer}>{m.annuler}</button>
         <button type="button" data-gd-contexte-accepter disabled={!site || !p.neutreDisponible || fond !== "raster"}
           onClick={() => { fermer(); demander(true); p.onFondNeutre(); }}>{m.accepter}</button>
       </div>

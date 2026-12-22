@@ -271,7 +271,7 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
       {motif && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-poste-motif>{motif}</p>}
       <div className="studio-economie-actions">
         <button type="button" className="studio-bouton-principal" onClick={valider} data-studio-poste-appliquer>{M.appliquer}</button>
-        <button type="button" onClick={annuler}>{M.annuler}</button>
+        <button type="button" data-contexte="formulaire" onClick={annuler}>{M.annuler}</button>
       </div>
     </section>
   );

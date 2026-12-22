@@ -209,7 +209,7 @@ export function CommentThread({ projectId, stepNumber, comments, compact = false
                     <button type="submit" className="button-primary" disabled={(add.isPending && !add.isPaused) || !replyDraft.trim()}>
                       Publier la réponse
                     </button>
-                    <button type="button" className="button-secondary" onClick={() => setReplyTo(null)}>
+                    <button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => setReplyTo(null)}>
                       Annuler
                     </button>
                   </div>

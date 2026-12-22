@@ -2,6 +2,7 @@
  * F08.10 · Assemblages dans la liste de débit : lignes, tourillons à prévoir et CSV. Pur.
  * Aucune référence de tourillon n'est supposée ; la résistance reste « non évaluée ».
  */
+import { accord } from "@parcours/core-geometry/accord";
 import { type TypeAssemblageBois, champsRequis } from "./assemblages-bois-calcul.js";
 import { type AssemblageBois, assemblagesBois } from "./assemblages-bois.js";
 import type { Contexte, Id, Modele, Occurrence } from "./geometrie-libre.js";
@@ -81,7 +82,7 @@ export function csvAssemblagesBois(lignes: readonly LigneAssemblageBois[]): stri
   const corps = lignes.map((l) => {
     const unites = new Map(champsRequis(l.type, l.parametres).map((c) => [c.cle, c.unite]));
     const cotes = COLONNES.map(([cle]) => (unites.has(cle) ? (unites.get(cle) === "longueur" ? mm(l.parametres[cle] as number) : String(l.parametres[cle])) : ""));
-    const remarque = [l.seules ? `${l.seules} pièce(s) usinée(s) sans vis-à-vis` : "", l.deplace ? "pièces déplacées depuis l'assemblage" : ""].filter(Boolean).join(", ");
+    const remarque = [l.seules ? accord(l.seules, "pièce usinée sans vis-à-vis", "pièces usinées sans vis-à-vis") : "", l.deplace ? "pièces déplacées depuis l'assemblage" : ""].filter(Boolean).join(", ");
     return [l.repere, NOMS_TYPES_ASSEMBLAGE[l.type], l.pieceA, l.pieceB, String(l.nombre), ...cotes, l.usinages.map((u) => `${u.nombre} ${NOMS_USINAGES[u.genre][u.nombre > 1 ? 1 : 0]}`).join(", "), "non évalué", remarque];
   });
   return "\ufeff" + [entete, ...corps].map((l) => l.map(cellule).join(";")).join("\r\n") + "\r\n";

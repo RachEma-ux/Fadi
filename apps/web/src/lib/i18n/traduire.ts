@@ -93,6 +93,17 @@ export class Traducteur {
    */
   private readonly anglais: ReadonlySet<string>;
   /**
+   * Même règle pour un texte composé (« Location · Rabat », « Close (Échap) ») et pour un texte à paramètres
+   * (« 2 occurrences » écrit par « {nombre} occurrences ») : la liste contient aussi les gabarits du catalogue, compilés
+   * à la première lecture. `zone` : le texte en cours est affiché sous la racine de la Planche.
+   */
+  private zone = false;
+  private modeles: { re: RegExp; indice: string; lettres: number; compose: boolean }[] = [];
+  /** Morceaux sans paramètre des gabarits composés (« your files » de « {nom} · your files »). */
+  private fragments = new Set<string>();
+  private modelesLus = 0;
+  private cacheZone = new Map<string, string | null>();
+  /**
    * Passages anglais du dictionnaire qui portent un millier (« 20,000 points at most ») : un texte qui en contient un est
    * déjà traduit (relu dans la page, recopié dans une infobulle), ses nombres ne se relisent pas comme français.
    */
@@ -136,8 +147,43 @@ export class Traducteur {
     this.motifs.sort((a, b) => b.indice.length - a.indice.length || b.lettres - a.lettres);
   }
 
+  /** Gabarits et morceaux du catalogue anglais, relus quand un catalogue s'ajoute. */
+  private lireModeles(): void {
+    this.modelesLus = this.anglais.size;
+    this.modeles = [];
+    this.fragments.clear();
+    this.cacheZone.clear();
+    for (const x of this.anglais) {
+      if (!x.includes("{")) continue;
+      const sep = SEPARATEURS.find((s) => x.includes(s));
+      if (sep) for (const p of x.split(sep)) if (!p.includes("{") && p.replace(/[^A-Za-z]/g, "").length >= 3) this.fragments.add(p.trim());
+      const parts = normaliser(x).split(/\{\w+(?:\|[^|{}]*\|[^|{}]*)?\}/);
+      // Sans quelques lettres littérales, un gabarit reconnaîtrait n'importe quel texte.
+      const n = parts.join("").replace(/[^A-Za-z]/g, "").length;
+      if (n < 3) continue;
+      this.modeles.push({ lettres: n, compose: SEPARATEURS.some((s) => x.includes(s)), re: new RegExp(`^${parts.map(echapper).join("[\\s\\S]*?")}$`), indice: parts.reduce((a, b) => (b.length > a.length ? b : a), "") });
+    }
+  }
+
+  /** Texte entier du catalogue anglais de la Planche, affiché dans la Planche. */
+  private dejaAnglais(t: string): boolean {
+    return this.zone && (this.anglais.has(t) || this.fragments.has(t));
+  }
+
+  /**
+   * Texte écrit par un gabarit du catalogue anglais (« 2 occurrences »). Le dictionnaire l'emporte s'il connaît le texte
+   * exact, ou par un motif plus précis (`lettres` littérales) : « Zone de comparaison » n'est pas « Zone {nom} ».
+   */
+  private parGabaritAnglais(t: string, lettres: number, compose = false): boolean {
+    if (!this.zone) return false;
+    // Une lettre accentuée hors des guillemets : ce texte n'est pas sûrement de l'anglais, le dictionnaire le lit.
+    if (/[À-ÿœŒ]/.test(t.replace(NOM_CITE, ""))) return false;
+    return this.modeles.some((m) => m.lettres >= lettres && (!compose || m.compose) && t.includes(m.indice) && m.re.test(t));
+  }
+
   /** Traduction du cœur d'un texte (sans ses espaces de bord), ou null si inconnu. */
   private coeur(t: string, profondeur = 0): string | null {
+    if (this.dejaAnglais(t)) return null;
     const e = this.exact.get(t);
     if (e !== undefined) return e;
     if (profondeur > 1) return null;
@@ -150,13 +196,14 @@ export class Traducteur {
       // ou elle compte au moins 10 lettres.
       const valeurs = Object.values(g).reduce((n, v) => n + (v?.length ?? 0), 0);
       if (m.lettres < 10 && t.length - valeurs < t.length * 0.5) continue;
+      if (this.parGabaritAnglais(t, m.lettres) || this.lettresAnglaises(t) >= m.lettres) return null;
       return m.en.replace(/\{(\d+)\}/g, (_x, i: string) => {
         const v = g[`v${i}`] ?? "";
         const vt = v.trim();
         if (!vt) return v;
         // Un nom entre guillemets reste tel quel, décimales comprises.
         if (m.citees.has(i) || estCite(vt)) return v;
-        const tr = this.exact.get(vt) ?? (/[A-Za-zÀ-ÿ]/.test(vt) && vt.length > 2 ? (this.coeur(vt, profondeur + 1) ?? this.morceaux(vt, 0, profondeur + 1)) : null);
+        const tr = this.dejaAnglais(vt) ? null : this.exact.get(vt) ?? (/[A-Za-zÀ-ÿ]/.test(vt) && vt.length > 2 ? (this.coeur(vt, profondeur + 1) ?? this.morceaux(vt, 0, profondeur + 1)) : null);
         // Une valeur déjà traduite a déjà ses nombres à l'anglaise : la repasser changerait « 1,000 » en « 1.000 ».
         return tr !== null && tr !== undefined ? v.replace(vt, tr) : decimales(v);
       });
@@ -166,6 +213,8 @@ export class Traducteur {
 
   /** Texte composé (« Mur (M) — aide », « 01 · Titre · Terminée ») : chaque morceau traduit s'il est connu. */
   private morceaux(t: string, niveau = 0, profondeur = 0): string | null {
+    // Un gabarit anglais lui-même composé (« {n} · your files ») ne se découpe pas.
+    if (niveau === 0 && this.parGabaritAnglais(t, 0, true)) return null;
     for (let k = niveau; k < SEPARATEURS.length; k++) {
       const sep = SEPARATEURS[k]!;
       if (!t.includes(sep)) continue;
@@ -181,11 +230,23 @@ export class Traducteur {
     return null;
   }
 
+  /**
+   * Lettres des morceaux d'un texte composé (« Surface · Rabat », « Surface (Alt+J) ») que le catalogue anglais a écrits :
+   * un motif du dictionnaire moins précis (« Surface · {0} ») ne le relit pas. « : » précédé d'une espace est du français.
+   */
+  private lettresAnglaises(t: string): number {
+    if (!this.zone) return 0;
+    const sans = t.replace(/\s\([^()]{1,8}\)$/, "");
+    const lus = this.dejaAnglais(sans) ? [sans] : sans.split(/ [·—–] /).filter((p) => this.dejaAnglais(p.trim()));
+    return lus.join("").replace(/[^A-Za-z]/g, "").length;
+  }
+
   /** Un morceau : symbole de tête et suffixe court entre parenthèses (raccourci, unité) conservés. */
   private morceau(p: string, niveau: number, profondeur: number): string | null {
+    if (this.dejaAnglais(p.trim())) return null;
     const m = /^([^A-Za-zÀ-ÿ0-9]*\s)?(.*?)(\s\([^()]{1,4}\))?$/.exec(p)!;
     const c = m[2]!;
-    if (!/[A-Za-zÀ-ÿ]/.test(c) || estCite(c)) return null;
+    if (!/[A-Za-zÀ-ÿ]/.test(c) || estCite(c) || this.dejaAnglais(c)) return null;
     const r = this.coeur(c, profondeur) ?? this.morceaux(c, niveau, profondeur);
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
   }
@@ -215,15 +276,18 @@ export class Traducteur {
     if (!/[A-Za-zÀ-ÿ0-9]/.test(texte)) return texte;
     // Avant le cache : un catalogue anglais peut être déclaré après une première lecture du même texte.
     if (catalogueAnglais && this.anglais.size && this.anglais.has(texte.trim())) return decimales(texte);
-    const c = this.cache.get(texte);
+    this.zone = catalogueAnglais && this.anglais.size > 0;
+    if (this.zone && this.modelesLus !== this.anglais.size) this.lireModeles();
+    const cache = this.zone ? this.cacheZone : this.cache;
+    const c = cache.get(texte);
     if (c !== undefined) return c ?? decimales(texte);
     if (/\d,\d{3}/.test(texte) && this.dejaEcrits.some((p) => texte.includes(p))) return texte;
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;
     const coeur = normaliser(m[2]!);
-    const tr = /[A-Za-zÀ-ÿ]/.test(coeur) && !estCite(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
+    const tr = /[A-Za-zÀ-ÿ]/.test(coeur) && !estCite(coeur) && !this.dejaAnglais(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
     const res = tr === null ? null : `${m[1]}${tr}${m[3]}`;
-    if (this.cache.size > 20000) this.cache.clear();
-    this.cache.set(texte, res);
+    if (cache.size > 20000) cache.clear();
+    cache.set(texte, res);
     return res ?? decimales(texte);
   }
 }

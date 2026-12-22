@@ -1,6 +1,6 @@
 import { LANGUE_INTERFACE, type Langue } from "../messages";
 import { afficherOperation, NomOperation } from "./operations-langue";
-import { phraseConnue } from "./phrases-planche";
+import { phraseConnue } from "../../../lib/i18n/phrases-planche";
 
 /** Changement d'une cote dans Info entité ; « Cote » seul est l'opération de l'outil qui en pose une. */
 export const MODIFIER_COTE = new NomOperation("Modifier la cote");

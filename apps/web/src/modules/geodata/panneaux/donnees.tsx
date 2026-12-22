@@ -62,7 +62,7 @@ export function GestionDonnees(p: { rangement: RangementRecu | null; erreur: str
                 <form className="gd-filtre" onSubmit={(e) => { e.preventDefault(); void agir(async () => { await api.renommerCategorie(cat.id, edition.libelle); setEdition(null); }, "Catégorie renommée."); }}>
                   <label className="gd-champ">Libellé<input value={edition.libelle} onChange={(e) => setEdition({ id: cat.id, libelle: e.target.value })} maxLength={80} autoFocus data-gd-libelle-categorie /></label>
                   <button type="submit" disabled={occupe} data-gd-valider-libelle>Enregistrer</button>
-                  <button type="button" onClick={() => setEdition(null)}>Annuler</button>
+                  <button type="button" data-contexte="formulaire" onClick={() => setEdition(null)}>Annuler</button>
                 </form>
               ) : (
                 <div className="gd-ligne-titre">
@@ -82,7 +82,7 @@ export function GestionDonnees(p: { rangement: RangementRecu | null; erreur: str
                   {aSupprimer === cat.id ? (
                     <>
                       <button type="button" className="gd-danger" onClick={() => void agir(async () => { await api.supprimerCategorie(cat.id); setASupprimer(null); }, "Catégorie supprimée ; ses couches suivent de nouveau leur thème.")} disabled={occupe} data-gd-confirmer-suppression={cat.id}>Confirmer la suppression</button>
-                      <button type="button" onClick={() => setASupprimer(null)}>Annuler</button>
+                      <button type="button" data-contexte="formulaire" onClick={() => setASupprimer(null)}>Annuler</button>
                     </>
                   ) : <button type="button" onClick={() => setASupprimer(cat.id)} disabled={occupe} data-gd-supprimer-categorie={cat.id}>Supprimer</button>}
                 </div>

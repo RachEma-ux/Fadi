@@ -118,7 +118,7 @@ describe("(LOD-V) même règle par Fichier, Importer (lecture complète)", () =>
   it("une ouverture non percée est nommée au rapport, à l'écran comme dans le fichier joint, et le volume n'est pas évalué", () => {
     const r = importerComplet(mur(PORTE), false);
     expect(r.rapport.vides).toEqual([{ globalId: GUID(110), classe: "IfcWall", nom: "Mur A", motif: "moteur-absent", nombre: 1 }]);
-    expect(texteRapport(r.rapport)).toContain("- Mur A (IfcWall) : 1 vide(s), calcul des découpes non chargé");
+    expect(texteRapport(r.rapport)).toContain("- Mur A (IfcWall) : 1 vide, calcul des découpes non chargé");
     expect(volume(r.modele)[0]).toBeNull();
   });
 

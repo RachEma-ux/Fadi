@@ -134,7 +134,7 @@ function MfaSection() {
           <label htmlFor="mfa-confirm-code">Code</label>
           <input id="mfa-confirm-code" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} />
           <div className="h7-actions">
-            <button type="button" className="button-secondary" onClick={() => { setMode(null); setPassword(""); setCode(""); }}>Annuler</button>
+            <button type="button" data-contexte="formulaire" className="button-secondary" onClick={() => { setMode(null); setPassword(""); setCode(""); }}>Annuler</button>
             <button type="submit" className={mode === "disable" ? "danger-button" : "button-primary"} disabled={!online || confirm.isPending || !password || !code}>{mode === "disable" ? "Désactiver" : "Générer"}</button>
           </div>
         </form>
