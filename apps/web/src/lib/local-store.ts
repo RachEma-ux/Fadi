@@ -458,6 +458,11 @@ export const localStore = {
   removeValue: (key: string) => safe((d) => d.keyValue.delete(key), undefined),
   /** Modèle typé mis en cache (ouverture de l'Atelier sans réseau). */
   cacheModel: (entry: ModelCacheEntry) => safe((d) => d.modelCache.put(entry).then(() => undefined), undefined),
+  /** Modèle mis en cache oublié (position du terrain retirée au compte) ; les saisies en attente ne sont pas touchées. */
+  oublierModele: (projectId: string) => safe((d) => d.transaction("rw", [d.modelCache, d.studioContextes], async () => {
+    await d.modelCache.delete(projectId);
+    await d.studioContextes.bulkDelete(await d.studioContextes.where("projectId").equals(projectId).primaryKeys());
+  }), undefined, "oublierModele"),
   readModelCache: (projectId: string) => safe((d) => d.modelCache.get(projectId).then((v) => v ?? null), null as ModelCacheEntry | null, "readModelCache"),
   /** Page Paramètres : ce que ce navigateur conserve (lots de l'Atelier en attente, tous projets ; modèles mis en cache). */
   summary: async () => {

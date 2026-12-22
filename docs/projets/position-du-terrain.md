@@ -1,0 +1,52 @@
+# Position du terrain et membres d'un projet
+
+Qui lit la position d'un terrain, et ce que lisent les autres membres.
+
+## Règles
+
+- **La position suit le droit d'export.** Le propriétaire, un éditeur et un lecteur à qui l'export est accordé la lisent.
+  Un lecteur sans export et l'accès support ne la lisent pas. Un nouveau lecteur est sans export.
+- **Un lecteur invité avant la règle d'export garde son droit.** Collaboration, Membres montre au propriétaire « Qui voit la
+  position du terrain aujourd'hui ».
+- **Ce qui est retiré** : coordonnées cadastrales et géographiques, altimétrie, numéro de parcelle, commune, source et
+  observations du site, position jointe à un message. Le nom d'un fichier géographique (KML, KMZ, GeoJSON, DXF, SHP, GPX, IFC)
+  devient son type et sa date. Un nom qui contient des coordonnées devient « Nom non montré ».
+- **Ce qui reste** : la forme du terrain, ses côtés et ses surfaces, en repère local ; le projet, les plans et les études.
+- **Le serveur retire, l'écran l'écrit.** Chaque écran concerné dit « Position non montrée par le propriétaire ».
+- **Refus par défaut.** Un compte sans export ne reçoit que les réponses et les champs déclarés dans
+  `apps/api/src/lib/position-formes.ts`. Un champ non déclaré est retiré ; une route ou un format non déclarés sont refusés
+  (403 `position_masquee`), avec leur motif. Le propriétaire et les comptes qui ont l'export ne passent par aucun filtre.
+- **Hors du projet aussi** : historique, notifications, messages, revues externes, courriels d'invitation.
+- **Export retiré** : le navigateur du membre oublie ses copies à sa prochaine lecture du projet, dans la minute si le projet
+  est ouvert. Le propriétaire le lit au moment du retrait.
+
+## Ce que porte chaque fichier
+
+| Fichier | Propriétaire, éditeur, lecteur avec export | Lecteur sans export, support |
+| --- | --- | --- |
+| IFC, STEP, DXF, archive, rapports, fichiers des étapes | complet, position comprise | refusé |
+| Photo jointe à une observation, une illustration ou une revue (JPEG, PNG) | telle que déposée | sans ses métadonnées ; un autre format est refusé |
+| Export de Studio | tous les formats | SVG, HTML, CSV relus ; les autres refusés |
+| Session de dessin à plusieurs | ouverte | refusée : elle porte le dessin entier de la personne qui l'ouvre |
+| Présentation montrée aux membres | sans la position (voir `contenus-du-projet.md`) | lecteur : sans la position ; support : rien |
+| Présentation hors ligne | fichier de son auteur ; Fadi ne le partage avec aucun membre | rien |
+
+## Ajouter une route ou un champ
+
+`npm test --workspace=@fadi/api -- position-formes` nomme la route ou le champ qui manque, et la liste de
+`position-formes.ts` où l'ajouter :
+
+- une route : dans `routes` du fichier où elle est écrite, et dans `DOCUMENTS` si elle envoie autre chose que du JSON ;
+- un champ : dans `champs` du même fichier, ou dans `RETIRES` s'il peut dire où est le terrain. En cas de doute, `RETIRES`.
+  L'écran écrit alors « Non montrée ».
+
+## Limites connues
+
+- Une saisie écrite par la personne et pas encore envoyée reste sur son appareil.
+- Un fichier déjà téléchargé ne peut pas être repris, ni une copie sur un appareil qui ne se reconnecte pas.
+- Un lieu écrit en toutes lettres dans un texte libre (nom du projet, commentaire, note de plan) n'est pas reconnu : seuls
+  les nombres d'une position et les noms de fichiers géographiques le sont.
+- La forme exacte d'un terrain peut permettre à un expert de le retrouver sur un plan cadastral public.
+
+Code : `apps/api/src/lib/position-projet.ts`, `apps/web/src/lib/project-cache-guard.ts`. Recette :
+`apps/web/e2e/position-membres.mjs`, qui tire la liste des lectures du code du serveur.

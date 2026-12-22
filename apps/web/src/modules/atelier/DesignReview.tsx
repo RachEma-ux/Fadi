@@ -20,6 +20,7 @@ import { ApiError, api, type CompassInput, type DesignReviewView } from "../../l
 import { maptilerKey, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
 import { HarmonieToast } from "../parcours/HarmoniePanel";
 import { TextConflictsTable } from "../programmation/TextConflicts";
+import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { LOCALE } from "../../lib/i18n";
 
 type Tab = "synthesis" | "levels" | "rooms" | "assumptions" | "flow";
@@ -310,6 +311,7 @@ function InlineReport({
   onSaved: (next: DesignReviewView, text: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const masquee = useProjectAccess(projectId).positionMasquee === true;
   const r = view.analysis;
   const [level, setLevel] = useState<string>(r.floors.some((f) => f.id === "rdc") ? "rdc" : (r.floors[0]?.id ?? ""));
   const [roomLevel, setRoomLevel] = useState<string>("");
@@ -432,7 +434,9 @@ function InlineReport({
               </section>
               <section className="v62-card">
                 <h2>MapTiler — repérage et collecte</h2>
-                {view.georeference ? (
+                {masquee ? (
+                  <p data-position-masquee>{POSITION_MASQUEE}</p>
+                ) : view.georeference ? (
                   <p>
                     Centre calculé : latitude <b>{fmt(view.georeference.latitude, 7)}</b>, longitude <b>{fmt(view.georeference.longitude, 7)}</b>
                     {view.georeference.projectNorth !== null ? <> · nord géographique à {fmt(view.georeference.projectNorth, 3)}° du +Y de la grille</> : null}. Référence source sous hypothèse. Une
@@ -441,8 +445,8 @@ function InlineReport({
                 ) : (
                   <p>Géoréférencement à documenter dans Parcelle ou l’étude solaire.</p>
                 )}
-                <MapCollect projectId={projectId} view={view} onSaved={onSaved} />
-                <SiteObservationForm projectId={projectId} view={view} onSaved={onSaved} />
+                {!masquee && <MapCollect projectId={projectId} view={view} onSaved={onSaved} />}
+                {!masquee && <SiteObservationForm projectId={projectId} view={view} onSaved={onSaved} />}
               </section>
               <div dangerouslySetInnerHTML={{ __html: view.html.sources }} />
             </>
