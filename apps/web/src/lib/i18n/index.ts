@@ -26,8 +26,15 @@ function lireLangue(): Langue {
 /** Langue de cette page (fixée au chargement : changer de langue recharge la page). */
 export const LANGUE: Langue = lireLangue();
 
-/** Paramètre régional des nombres et des dates. */
+/** Paramètre régional des dates (et des tris de texte). Jamais pour un nombre d'un texte d'interface : voir `NOMBRES`. */
 export const LOCALE = LANGUE === "en" ? "en-GB" : "fr-FR";
+
+/**
+ * Paramètre régional des nombres de tout texte d'interface : toujours le français, langue source (D-163). En anglais, la
+ * traduction de l'affichage (`traduire.ts`) les convertit (« 1 234,5 » devient « 1,234.5 ») ; un nombre déjà écrit à
+ * l'anglaise y serait relu comme français (« 1,234 » deviendrait « 1.234 »). Contrôle : `nombres-interface.test.ts`.
+ */
+export const NOMBRES = "fr-FR";
 
 /** Enregistre la langue choisie et recharge la page pour l'appliquer partout. */
 export function choisirLangue(l: Langue): void {

@@ -1093,7 +1093,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
@@ -1399,7 +1399,7 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
   return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
 }
 
-const messageCopies = (quand: "avant" | "faite", { copies, possibles }: CopiesTropLourdes): string => t(`planche.copies.${quand}`, { copies: String(copies), possibles: String(possibles) });
+const messageCopies = (quand: "avant" | "faite", { copies, possibles }: CopiesTropLourdes): string => t(`planche.copies.${quand}`, { copies: copies.toLocaleString(NOMBRES), possibles: possibles.toLocaleString(NOMBRES) });
 
 /** La dernière opération de l'outil (`derniere.apres`) reste celle du dessin quand ses suites y ont été ajoutées. */
 function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {

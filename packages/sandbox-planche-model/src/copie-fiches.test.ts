@@ -149,6 +149,18 @@ describe("copier un ouvrage garde sa fiche", () => {
     expect(suivre(modele, t).modele).toBe(t);
   });
 
+  it.each(TOUS)("%s : la copie garde l'origine suivie de l'objet, avec ou sans fiche", (_nom, faire) => {
+    const { modele, objets, famille } = faire();
+    for (const origine of [{ site: true }, { classes: ["IfcWall"], parents: ["IfcBuildingStorey"], batiment: true }]) {
+      const venu = objets.reduce((m, id) => change(m, id, { donnees: { [P.CLE_ORIGINE_OBJETS]: { objet: [origine] } } }), modele);
+      const brute = P.copier(venu, objets, LOIN, { copies: 2 }).modele;
+      const etire = P.transformer(brute, nouvelles(venu, brute), [1.1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).modele;
+      expect(fiches(suivre(venu, etire).modele, famille)).toHaveLength(1);
+      for (const m of [suivre(venu, brute).modele, suivre(venu, etire).modele]) for (const o of Object.values(m.racine.occurrences))
+        expect(P.originesObjet(o, m.definitions[o.definition], P.objetsDuSiteDesignes(m))).toContainEqual(origine);
+    }
+  });
+
   it("les voisins d'un mur suffisent : mêmes raccords qu'en lisant tout le dessin", () => {
     // Suite pseudo-aléatoire fixe ; des points sur une grille large, pour des angles, des T, des croix et des nœuds.
     let g = 7;
