@@ -10,6 +10,7 @@ import type { Calque, Definition, Groupe, ModeleAtelier, Niveau, OccurrenceQuelc
 import { differentiel, modeleVide } from "@parcours/atelier-model";
 import type { db } from "../db/client.js";
 import { atelierCalques, atelierDefinitions, atelierGroupes, atelierNiveaux, atelierObjets, atelierProblemes, atelierReferences, atelierRelations, atelierSite } from "../db/schema.js";
+import { poidsJson } from "./journal-lourd.js";
 
 export type Querier = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -128,7 +129,8 @@ export async function remplacerModele(tx: Tx, projectId: string, etat: ModeleAte
   for (const lot of lots(Object.values(etat.problemes).map((p) => ({ projectId, id: p.id, type: p.type, objetId: p.objetId, message: p.message })))) await tx.insert(atelierProblemes).values(lot);
 }
 
-const LIGNES_PAR_ECRITURE = 100;
+/** Lignes d'une même instruction, et poids au-delà duquel elle part (Mo de texte) : l'écrire retient le serveur. */
+const LIGNES_PAR_ECRITURE = 100, MO_PAR_ECRITURE = 8;
 
 /** Écrit en base la différence entre deux états : upsert des entrées modifiées ou créées, suppression des retirées. */
 export async function persisterDifferentiel(tx: Tx, projectId: string, avant: ModeleAtelier, apres: ModeleAtelier, modelRevision: number): Promise<void> {
@@ -144,10 +146,12 @@ export async function persisterDifferentiel(tx: Tx, projectId: string, avant: Mo
     // Par paquets : l'écriture se fait sous le verrou du projet, une instruction par ligne le retiendrait des secondes.
     const colonnes = getTableColumns(table) as Record<string, { name: string }>;
     const set = Object.fromEntries(Object.keys(aEcrire[0]!).filter((c) => c !== "projectId" && c !== "id").map((c) => [c, sql`excluded.${sql.identifier(colonnes[c]!.name)}`]));
-    for (let i = 0; i < aEcrire.length; i += LIGNES_PAR_ECRITURE) {
+    for (let i = 0, fin = 0; i < aEcrire.length; i = fin) {
+      let mo = 0;
+      while (fin < aEcrire.length && fin - i < LIGNES_PAR_ECRITURE && mo < MO_PAR_ECRITURE) mo += poidsJson(aEcrire[fin++]);
       await tx
         .insert(table)
-        .values(aEcrire.slice(i, i + LIGNES_PAR_ECRITURE) as never)
+        .values(aEcrire.slice(i, fin) as never)
         .onConflictDoUpdate({ target: [table.projectId, table.id], set: set as never });
     }
   };

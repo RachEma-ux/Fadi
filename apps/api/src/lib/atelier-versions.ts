@@ -10,11 +10,13 @@
  *   sur le tronc, lot par lot, avec les mêmes réducteurs et les mêmes refus que tout lot.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, lte, sql } from "drizzle-orm";
 import {
   CONTRAT_COMMANDES,
   SCHEMA_IFC,
   empreinteDe,
+  ErreurCommande,
+  estImport,
   etatARevision,
   type Commande,
   type EffetsJournal,
@@ -26,12 +28,14 @@ import { atelierCommands, atelierVersions, volumes, type DocumentPublie } from "
 import { chargerModele } from "./atelier-modele.js";
 import { atelierDocumentDescriptors, rendreDocumentAtelier } from "./atelier-documents.js";
 import { traitsExternesPour } from "./atelier-refexterne.js";
+import { deballerCommande } from "./journal-lourd.js";
 import type { OwnedProject } from "./owned-project.js";
 import { APPLICATION_VERSION } from "./project-archive.js";
 import type { Querier } from "./step-rows.js";
 import { colonnesVolume } from "./stockage-objet/index.js";
 
-export interface EntreeJournalComplete extends EntreeJournalLue {
+/** Entrée du journal sans son inverse, commandes telles que rangées : `commandesLues` les rend avant de les rejouer. */
+export interface EntreeJournalComplete extends Omit<EntreeJournalLue, "inverse"> {
   id: string;
   requestId: string;
   kind: string;
@@ -39,19 +43,48 @@ export interface EntreeJournalComplete extends EntreeJournalLue {
   createdAt: Date;
 }
 
+const depuis = (projectId: string, apres: number) => and(eq(atelierCommands.projectId, projectId), gt(atelierCommands.resultRevision, apres));
+
 export async function journalDepuis(q: Querier, projectId: string, apres: number): Promise<EntreeJournalComplete[]> {
-  const rows = await q.select().from(atelierCommands).where(and(eq(atelierCommands.projectId, projectId), gt(atelierCommands.resultRevision, apres))).orderBy(asc(atelierCommands.resultRevision));
-  return rows.map((r) => ({
-    id: r.id,
-    requestId: r.requestId,
-    kind: r.kind,
-    resultRevision: r.resultRevision,
-    label: r.label,
-    commands: r.commands as Commande[],
-    inverse: r.inverse as unknown as Commande,
-    effets: r.effets as EntreeJournalComplete["effets"],
-    createdAt: r.createdAt,
-  }));
+  const { id, requestId, kind, resultRevision, label, commands, effets, createdAt } = getTableColumns(atelierCommands);
+  const rows = await q.select({ id, requestId, kind, resultRevision, label, commands, effets, createdAt }).from(atelierCommands).where(depuis(projectId, apres)).orderBy(asc(resultRevision));
+  return rows.map((r) => ({ ...r, commands: r.commands as Commande[], effets: r.effets as EntreeJournalComplete["effets"] }));
+}
+
+export async function commandesLues(e: Pick<EntreeJournalComplete, "commands">): Promise<Commande[]> {
+  const lues: Commande[] = [];
+  for (const c of e.commands) lues.push(await deballerCommande(c));
+  return lues;
+}
+
+/** Entrées relues ensemble en remontant le journal, et leur poids en base (octets) au-delà duquel le paquet part. */
+const ENTREES_PAR_LECTURE = 200, OCTETS_PAR_LECTURE = 2_000_000;
+
+/**
+ * Modèle à une révision passée, entrée par entrée du journal, la plus récente d'abord : une grosse suppression porte
+ * toute la géométrie retirée, les garder toutes en mémoire arrêterait le serveur.
+ */
+export async function remonterJournal(q: Querier, projectId: string, etat: ModeleAtelier, courante: number, cible: number): Promise<ModeleAtelier> {
+  const entrees = Number.isInteger(cible) && cible >= 0 ? await q.select({
+    revision: atelierCommands.resultRevision, label: atelierCommands.label,
+    types: sql<string[]>`jsonb_path_query_array(${atelierCommands.commands}, '$[*].type')`,
+    octets: sql<number>`pg_column_size(${atelierCommands.inverse})`,
+  }).from(atelierCommands).where(depuis(projectId, cible)).orderBy(desc(atelierCommands.resultRevision)) : [];
+  // Mêmes refus que la reconstitution d'un bloc : révision hors du journal, journal incomplet, import entre les deux.
+  if (entrees.length !== courante - cible) return etatARevision(etat, courante, [], cible);
+  for (const e of entrees) if (estImport({ commands: e.types.map((type) => ({ type, params: {} })) })) throw new ErreurCommande("precondition", "revision", `révision ${cible} antérieure à l'import « ${e.label} » (révision ${e.revision}) : non reconstituable`);
+  let lu = etat;
+  for (let i = 0, fin = 0; i < entrees.length; i = fin) {
+    let octets = 0;
+    while (fin < entrees.length && fin - i < ENTREES_PAR_LECTURE && octets < OCTETS_PAR_LECTURE) octets += entrees[fin++]!.octets;
+    const haut = entrees[i]!.revision, bas = entrees[fin - 1]!.revision - 1;
+    const rows = await q.select({ revision: atelierCommands.resultRevision, label: atelierCommands.label, inverse: atelierCommands.inverse }).from(atelierCommands)
+      .where(and(depuis(projectId, bas), lte(atelierCommands.resultRevision, haut)));
+    const lues: EntreeJournalLue[] = [];
+    for (const r of rows) lues.push({ resultRevision: r.revision, label: r.label, commands: [], inverse: await deballerCommande(r.inverse as unknown as Commande) });
+    lu = etatARevision(lu, haut, lues, bas);
+  }
+  return lu;
 }
 
 export const effetsJournal = (e: EntreeJournalComplete): EffetsJournal => ({ label: e.label, resultRevision: e.resultRevision, crees: e.effets.crees ?? [], modifies: e.effets.modifies ?? [], supprimes: e.effets.supprimes ?? [] });
@@ -61,8 +94,7 @@ export async function modeleARevision(q: Querier, projectId: string, revisionCou
   const charge = await chargerModele(q, projectId);
   if (!charge) return null;
   if (revision === null || revision === revisionCourante) return charge.etat;
-  const entrees = await journalDepuis(q, projectId, revision);
-  return etatARevision(charge.etat, revisionCourante, entrees, revision);
+  return remonterJournal(q, projectId, charge.etat, revisionCourante, revision);
 }
 
 /** Versions des catalogues de règles et des contrats dont dépend une publication. */

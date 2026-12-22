@@ -48,7 +48,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
-import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
+import { cataloguesActuels, commandesLues, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
 import { loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
 import { exportProjectArchive, importProjectArchive } from "../lib/project-archive.js";
 import { lockProject } from "../lib/step-rows.js";
@@ -293,7 +293,7 @@ atelierVersionsRouter.get("/variantes/:varianteId/fusion", async (req, res) => {
     let etat = charge.etat;
     for (const e of entreesVariante) {
       try {
-        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: e.commands }).etat;
+        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: await commandesLues(e) }).etat;
       } catch (err) {
         if (!(err instanceof ErreurCommande)) throw err;
         rejeu = { ok: false, lot: e.label, message: err.message };
@@ -338,7 +338,7 @@ atelierVersionsRouter.get("/variantes/:varianteId/mise-a-jour", async (req, res)
     let etat = charge.etat;
     for (const e of aRejouer) {
       try {
-        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: e.commands }).etat;
+        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: await commandesLues(e) }).etat;
       } catch (err) {
         if (!(err instanceof ErreurCommande)) throw err;
         rejeu = { ok: false, lot: e.label, message: err.message };
@@ -378,7 +378,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/mise-a-jour", async (req, res
       for (const e of aRejouer) {
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, varianteId)))[0]!.r;
         const label = `Mise à jour depuis le tronc : ${e.label}`.slice(0, 200);
-        derniere = await validerDansTransaction(tx, varianteId, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: e.commands }, "commande", null, label);
+        derniere = await validerDansTransaction(tx, varianteId, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: await commandesLues(e) }, "commande", null, label);
         if (derniere.status !== 200) throw new EchecLot(derniere);
       }
       await tx.update(atelierVariants).set({ syncRevision: troncRevision }).where(eq(atelierVariants.projectId, varianteId));
@@ -407,7 +407,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/fusion", async (req, res) => 
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, ctx.tronc.id)))[0]!.r;
         const label = `Fusion « ${ctx.lien.nom} » : ${e.label}`.slice(0, 200);
         // Même `requestId` que dans la variante : les identifiants engendrés sont les mêmes, les lots suivants s'y retrouvent.
-        derniere = await validerDansTransaction(tx, ctx.tronc.id, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: e.commands }, "commande", null, label);
+        derniere = await validerDansTransaction(tx, ctx.tronc.id, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: await commandesLues(e) }, "commande", null, label);
         if (derniere.status !== 200) throw new EchecLot(derniere);
       }
       await tx.update(atelierVariants).set({ statut: "fusionnee", fusionRevision: derniere!.revision, fusionAt: new Date() }).where(eq(atelierVariants.projectId, ctx.lien.projectId));

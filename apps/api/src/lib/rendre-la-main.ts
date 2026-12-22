@@ -22,6 +22,16 @@ export async function parEtapes<R>(etapes: Iterator<void, R, void>, instantMs = 
   }
 }
 
+/** Pour un travail déjà asynchrone : à appeler entre deux morceaux, rend la main quand l'instant est passé. */
+export function cadence(instantMs = INSTANT_MS): () => Promise<void> {
+  let debut = performance.now();
+  return async () => {
+    if (performance.now() - debut < instantMs) return;
+    await tourSuivant();
+    debut = performance.now();
+  };
+}
+
 /** L'étude est occupée par une autre écriture : la demande est à refaire, rien n'a été écrit. */
 export class EtudeOccupee extends Error {}
 export const ATTENTE_MAX_MS = 30_000;

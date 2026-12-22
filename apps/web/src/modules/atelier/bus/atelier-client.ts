@@ -50,10 +50,12 @@ export interface InstantaneClient {
   readOnly: boolean;
   /** Ouvert depuis le cache local faute de serveur joignable. */
   horsLigne: boolean;
-  /** Une autre écriture occupe le projet : la modification est gardée, et ce message le dit ; null sinon. */
+  /** Pourquoi la file attend alors que le serveur répond (projet occupé, enregistrement en échec) ; null sinon. */
   occupee: string | null;
 }
 
+/** Panne du serveur sur un lot : il n'est pas renvoyé en boucle, il repart à la prochaine modification ou à la réouverture. */
+export const MESSAGE_ECHEC = "Le serveur n'a pas pu enregistrer votre dernière modification. Elle est gardée sur cet appareil et repartira à la prochaine modification. Si cela dure, annulez-la et refaites-la en plusieurs fois.";
 /** Projet occupé par une autre écriture : nouvel envoi après cette pause, et ce nombre de fois de suite au plus. */
 const PAUSE_OCCUPEE_MS = 10_000;
 const REPRISES_OCCUPEE = 30;
@@ -429,13 +431,15 @@ export class AtelierClient {
           }
           // 404 d'une source de référence externe (DA-05-11) : refus définitif, pas une panne réseau.
           const sourceInconnue = err instanceof ApiError && err.status === 404 && ["source-inconnue", "publication-inconnue"].includes(String((err.body as { erreur?: string } | null)?.erreur));
-          if (err instanceof ApiError && (err.status === 400 || err.status === 403 || err.status === 423 || sourceInconnue)) {
+          if (err instanceof ApiError && (err.status === 400 || err.status === 403 || err.status === 413 || err.status === 423 || sourceInconnue)) {
             this.conflitsEnReprise.delete(lot.enveloppe.requestId);
             this.majLot(lot.enveloppe.requestId, { etat: "refuse", detail: (err.body as Record<string, unknown>) ?? { message: err.serverMessage ?? `refusé (${err.status})` } });
             await this.relireServeur();
             continue;
           }
           if (estEtudeOccupee(err)) this.reprendrePlusTard();
+          // Le serveur répond mais n'a pas pu enregistrer : le lot attend, et l'écran le dit.
+          else if (err instanceof ApiError) this.emettre({ occupee: MESSAGE_ECHEC });
           // Réseau ou projet occupé : le lot repasse « local » et attend la joignabilité.
           if (!this.restaurerReprise(lot.enveloppe.requestId)) this.majLot(lot.enveloppe.requestId, { etat: "local" });
           break;

@@ -12,6 +12,7 @@ import { atelierCommands, atelierLocks, projects, users, type JournalKind } from
 import { EVENEMENT_COMMANDE_VALIDEE, enregistrerEvenement } from "./atelier-events.js";
 import { chargerModele, creerModeleVide, persisterDifferentiel } from "./atelier-modele.js";
 import { controlerRattachements } from "./atelier-refexterne.js";
+import { emballerCommande, EntreeTropLourde } from "./journal-lourd.js";
 import { parEtapes } from "./rendre-la-main.js";
 import { revaliderSolidesExacts, TYPE_CREER_EXACT } from "./atelier-exact.js";
 import { lockProject } from "./step-rows.js";
@@ -92,7 +93,7 @@ export async function validerDansTransaction(tx: Tx, projectId: string, auteurId
   return orchestrerCommandesDansTransaction<ResultatValidation>(tx, { kind: "atelier", projectId }, {
     prepare: async (transaction) => { await lockProject(transaction, projectId); },
     replay: async (transaction) => {
-      const deja = (await transaction.select().from(atelierCommands).where(and(eq(atelierCommands.projectId, projectId), eq(atelierCommands.requestId, enveloppe.requestId))).limit(1))[0];
+      const deja = (await transaction.select({ id: atelierCommands.id, reponse: atelierCommands.reponse, resultRevision: atelierCommands.resultRevision }).from(atelierCommands).where(and(eq(atelierCommands.projectId, projectId), eq(atelierCommands.requestId, enveloppe.requestId))).limit(1))[0];
       return deja ? { reponse: { ...deja.reponse, rejouee: true }, status: 200, revision: deja.resultRevision, journalId: deja.id } : undefined;
     },
     cheminEcriture: async (transaction, scope) => {
@@ -101,6 +102,18 @@ export async function validerDansTransaction(tx: Tx, projectId: string, auteurId
     },
     execute: (transaction) => appliquerAtelierDansTransaction(transaction, projectId, auteurId, enveloppe, kind, inverseOf, label, pret),
   });
+}
+
+/** Commandes et inverse tels qu'ils se rangent au journal. */
+async function entreeJournal(commandes: readonly Commande[], inverse: Commande, revision: number): Promise<{ commandes: Commande[]; inverse: Commande }> {
+  try {
+    const rangees: Commande[] = [];
+    for (const c of commandes) rangees.push(await emballerCommande(c));
+    return { commandes: rangees, inverse: await emballerCommande(inverse) };
+  } catch (err) {
+    if (!(err instanceof EntreeTropLourde)) throw err;
+    throw new EchecLot({ status: 400, revision, reponse: { erreur: "trop-lourd", message: err.message, details: [{ chemin: "commands", message: err.message }] } });
+  }
 }
 
 /** Refus d'une commande par son réducteur, dans la forme de la réponse. */
@@ -156,6 +169,8 @@ async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteur
     }
   }
   const revision = courant.modelRevision + 1;
+  // L'entrée du journal d'abord : trop lourde, elle se refuse avant d'écrire quoi que ce soit.
+  const { commandes, inverse } = await entreeJournal(enveloppe.commands, resultat.inverse, courant.modelRevision);
   await persisterDifferentiel(tx, projectId, charge.etat, resultat.etat, revision);
   await tx.update(projects).set({ modelRevision: revision, updatedAt: new Date() }).where(eq(projects.id, projectId));
   const journalId = randomUUID();
@@ -176,8 +191,8 @@ async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteur
     label: label || enveloppe.label,
     baseRevision: enveloppe.baseRevision,
     resultRevision: revision,
-    commands: enveloppe.commands,
-    inverse: resultat.inverse as unknown as Record<string, unknown>,
+    commands: commandes,
+    inverse: inverse as unknown as Record<string, unknown>,
     effets: resultat.effets as unknown as Record<string, unknown>,
     reponse,
     inverseOf,

@@ -897,7 +897,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             {PROTECTED_REFERENCE_MESSAGE}
           </span>
         )}
-        {erreur ? <span className="etat-erreur" role="alert">{erreur}</span> : inst.occupee ? <span className="etat-aide" role="status" data-projet-occupe>{inst.occupee}</span> : <span className="etat-aide">{mesure ?? ui.aide}</span>}
+        {erreur ? <span className="etat-erreur" role="alert">{erreur}</span> : inst.occupee && enAttente ? <span className="etat-aide" role="status" data-projet-occupe>{inst.occupee}</span> : <span className="etat-aide">{mesure ?? ui.aide}</span>}
         {ui.repere && !documents && <button type="button" className="lien" data-repere-global onClick={() => etatUi.set({ repere: null, aide: "Repère global rétabli." })}>Repère global (x′ à {String(Math.round(ui.repere.angle * 100) / 100).replace(".", ",")}°)</button>}
         <span className="etat-selection" hidden={documents}>{selection.length === 1 ? `${CLASSES[selection[0]!.classe].libelle} ${selection[0]!.id}` : selection.length > 1 ? `${selection.length} objets` : ""}</span>
         {ui.curseur && ui.outil !== "selection" && !documents && <span className="etat-curseur">x {fmt(ui.curseur.x)} · y {fmt(ui.curseur.y)} m</span>}

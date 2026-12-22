@@ -5,7 +5,7 @@ import { ApiError, api, type AtelierEnveloppe } from "./api";
 import { localStore, LocalPersistenceError, queuePersistenceStore, type KeyValueEntry, type LotEntry, type ModelCacheEntry } from "./local-store";
 import { persistQueryCacheValue, queryPersistenceStore } from "./query-persister";
 import { reachability } from "./reachability";
-import { AtelierClient, MESSAGE_OCCUPEE } from "../modules/atelier/bus/atelier-client";
+import { AtelierClient, MESSAGE_ECHEC, MESSAGE_OCCUPEE } from "../modules/atelier/bus/atelier-client";
 
 const disk = vi.hoisted(() => ({ lots: new Map<string, LotEntry>(), models: new Map<string, ModelCacheEntry>(), values: new Map<string, KeyValueEntry>(), failRead: false, failPut: false, failDelete: false, failCache: false }));
 vi.mock("dexie", () => ({
@@ -65,6 +65,21 @@ describe("projet occupé par une autre écriture", () => {
     expect(vi.mocked(api.postAtelierCommands).mock.calls.slice(envoi).map(([, e]) => e.requestId)).toEqual([requestId, requestId]);
     expect(c.getSnapshot()).toMatchObject({ occupee: null, lots: [], revisionServeur: 1 });
     expect(injoignable).not.toHaveBeenCalled();
+  });
+  it("une panne du serveur sur un lot se dit : le lot reste, repart avec le suivant, et le message s'efface", async () => {
+    const c = await client(project());
+    vi.mocked(api.postAtelierCommands).mockRejectedValueOnce(new ApiError(500, "internal", "erreur"));
+    const { requestId } = await c.executer(commands, "Créer RDC");
+    await vi.waitFor(() => expect(c.getSnapshot()).toMatchObject({ occupee: MESSAGE_ECHEC, envoiEnCours: false, lots: [{ etat: "local", enveloppe: { requestId } }] }));
+    await c.envoyer();
+    await vi.waitFor(() => expect(c.getSnapshot()).toMatchObject({ occupee: null, lots: [] }));
+  });
+  it("une modification trop lourde pour être reçue est refusée avec son motif, sans attendre", async () => {
+    const c = await client(project());
+    vi.mocked(api.postAtelierCommands).mockRejectedValueOnce(new ApiError(413, "payload_too_large", "Trop lourd"));
+    await c.executer(commands, "Créer RDC");
+    await vi.waitFor(() => expect(c.getSnapshot().lots).toMatchObject([{ etat: "refuse", detail: expect.objectContaining({}) }]));
+    expect(c.getSnapshot().occupee).toBeNull();
   });
 });
 

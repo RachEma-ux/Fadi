@@ -14,13 +14,12 @@
  *   GlobalId d'origine), en lots de 500 commandes dans une seule transaction (tout ou rien) ; réponse : rapport.
  */
 import { Router, json, type Request, type RequestHandler, type Response } from "express";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   etapesLot,
   collisions,
   etapesImportIfc,
-  etatARevision,
   CONTRAT_COMMANDES, exporterIfc, planches as planchesDe, CONTRATS_ACCEPTES,
   ErreurCommande,
   modeleVide,
@@ -47,7 +46,8 @@ import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
 import { MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
 import { moteurExact, retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
 import { surveillanceStudio } from "../lib/studio-surveillance.js";
-import { journalDepuis } from "../lib/atelier-versions.js";
+import { deballerCommande } from "../lib/journal-lourd.js";
+import { remonterJournal } from "../lib/atelier-versions.js";
 
 export const atelierCommandsRouter = Router({ mergeParams: true });
 atelierCommandsRouter.use(requireAuth);
@@ -127,7 +127,7 @@ atelierCommandsRouter.get("/model", async (req, res) => {
       return;
     }
     try {
-      const etat = etatARevision(charge.etat, project.modelRevision, await journalDepuis(db, project.id, n), n);
+      const etat = await remonterJournal(db, project.id, charge.etat, project.modelRevision, n);
       res.json({ revision: n, revisionCourante: project.modelRevision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
     } catch (err) {
       if (err instanceof ErreurCommande) {
@@ -178,13 +178,16 @@ atelierCommandsRouter.get("/model/niveaux/:niveauId", async (req, res) => {
   res.json({ revision: project.modelRevision, niveau, objets, relations, references });
 });
 
+/** Au journal lu par l'écran, une valeur de plus de 1 Mo ne part pas : il n'en lit que l'existence, le serveur annule seul. */
+const allege = (colonne: typeof atelierCommands.commands | typeof atelierCommands.inverse, vide: string) => sql<unknown>`CASE WHEN pg_column_size(${colonne}) > 1000000 THEN ${vide}::jsonb ELSE ${colonne} END`;
+
 atelierCommandsRouter.get("/journal", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
   const apres = Number(req.query["apres"] ?? 0);
   const limite = Math.min(500, Math.max(1, Number(req.query["limite"] ?? 200)));
   const rows = await db
-    .select({ id: atelierCommands.id, kind: atelierCommands.kind, requestId: atelierCommands.requestId, label: atelierCommands.label, baseRevision: atelierCommands.baseRevision, resultRevision: atelierCommands.resultRevision, commands: atelierCommands.commands, effets: atelierCommands.effets, inverse: atelierCommands.inverse, inverseOf: atelierCommands.inverseOf, authorId: atelierCommands.authorId, createdAt: atelierCommands.createdAt })
+    .select({ id: atelierCommands.id, kind: atelierCommands.kind, requestId: atelierCommands.requestId, label: atelierCommands.label, baseRevision: atelierCommands.baseRevision, resultRevision: atelierCommands.resultRevision, commands: allege(atelierCommands.commands, "[]"), effets: atelierCommands.effets, inverse: allege(atelierCommands.inverse, '{"type":"interne.restaurer","params":{}}'), inverseOf: atelierCommands.inverseOf, authorId: atelierCommands.authorId, createdAt: atelierCommands.createdAt })
     .from(atelierCommands)
     .where(and(eq(atelierCommands.projectId, project.id), gt(atelierCommands.resultRevision, Number.isFinite(apres) ? apres : 0)))
     .orderBy(atelierCommands.resultRevision)
@@ -544,9 +547,12 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
   }
 }));
 
+/** Les 200 dernières entrées du journal, sans leur contenu : il peut peser plus de cent Mo. */
+const dernieresEntrees = (projectId: string) => db.select({ id: atelierCommands.id, kind: atelierCommands.kind, label: atelierCommands.label, inverseOf: atelierCommands.inverseOf, resultRevision: atelierCommands.resultRevision }).from(atelierCommands).where(eq(atelierCommands.projectId, projectId)).orderBy(desc(atelierCommands.resultRevision)).limit(200);
+
 /** Dernière entrée annulable : la plus récente parmi les commandes et rétablissements non encore annulés. */
 async function cibleAnnulation(projectId: string, journalId?: string) {
-  const entrees = await db.select().from(atelierCommands).where(eq(atelierCommands.projectId, projectId)).orderBy(desc(atelierCommands.resultRevision)).limit(200);
+  const entrees = await dernieresEntrees(projectId);
   const annulees = new Set(entrees.filter((e) => e.kind === "annulation").map((e) => e.inverseOf));
   if (journalId) return entrees.find((e) => e.id === journalId && e.kind !== "annulation" && !annulees.has(e.id)) ?? null;
   return entrees.find((e) => e.kind !== "annulation" && !annulees.has(e.id)) ?? null;
@@ -554,7 +560,7 @@ async function cibleAnnulation(projectId: string, journalId?: string) {
 
 /** Dernière annulation rétablissable : postérieure à la dernière commande, et pas encore rétablie. */
 async function cibleRetablissement(projectId: string, journalId?: string) {
-  const entrees = await db.select().from(atelierCommands).where(eq(atelierCommands.projectId, projectId)).orderBy(desc(atelierCommands.resultRevision)).limit(200);
+  const entrees = await dernieresEntrees(projectId);
   const retablies = new Set(entrees.filter((e) => e.kind === "retablissement").map((e) => e.inverseOf));
   const derniereCommande = entrees.find((e) => e.kind === "commande");
   const candidates = entrees.filter((e) => e.kind === "annulation" && !retablies.has(e.id) && (!derniereCommande || e.resultRevision > derniereCommande.resultRevision));
@@ -575,7 +581,9 @@ async function inverser(req: Request, res: Response, mode: "annuler" | "retablir
     res.status(409).json({ erreur: "conflit", motif: mode === "annuler" ? "rien-a-annuler" : "rien-a-retablir", baseRevision: parsed.data.baseRevision, revisionCourante: project.modelRevision, conflits: [] });
     return;
   }
-  const enveloppe: Enveloppe = { requestId: parsed.data.requestId, baseRevision: parsed.data.baseRevision, contract: CONTRAT_COMMANDES, label: `${mode === "annuler" ? "Annuler" : "Rétablir"} : ${cible.label}`, commands: [cible.inverse as unknown as Commande] };
+  const [entree] = await db.select({ inverse: atelierCommands.inverse }).from(atelierCommands).where(eq(atelierCommands.id, cible.id)).limit(1);
+  const inverse = await deballerCommande(entree!.inverse as unknown as Commande);
+  const enveloppe: Enveloppe = { requestId: parsed.data.requestId, baseRevision: parsed.data.baseRevision, contract: CONTRAT_COMMANDES, label: `${mode === "annuler" ? "Annuler" : "Rétablir"} : ${cible.label}`, commands: [inverse] };
   await repondre(res, project.id, await validerLot(project, req.user!.id, enveloppe, mode === "annuler" ? "annulation" : "retablissement", cible.id, enveloppe.label));
 }
 
