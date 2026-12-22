@@ -47,7 +47,8 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/admin.ts": 1,
   "routes/geodata/cartes.ts": 2,
   "routes/geodata/consultation.ts": 7,
-  "routes/geodata/etudes.ts": 4,
+  // Saisie gardée (7279f3d2) : relecture de la zone après ON CONFLICT DO NOTHING, liste fixe COLONNES_ZONE, aucune valeur interpolée.
+  "routes/geodata/etudes.ts": 5,
   "routes/geodata/exports.ts": 1,
   "routes/geodata/prix.ts": 4,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.

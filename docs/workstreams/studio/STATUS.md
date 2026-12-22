@@ -1,5 +1,13 @@
 # État — Studio
 
+## IP-1b — Importer une Planche dans Studio 01 à 04 · 2026-12-22 (heure suisse 13:45)
+
+PR #911 (`claude/project-thread-1sgn9b-ip1b-saisie`) : saisie gardée, aiguillage et IP-1b, sur #910. Détail : `IMPORT-PLANCHE.md`.
+
+- **Implémenté.** Conversion de la Planche vers Studio au serveur, bilan « Repris », « Converti », « Ne passe pas » ; dalles percées à vides jointifs (surface nette).
+- **Vérifié localement.** Types (web, API, modèles), tests i18n, garde SQL BD-2.5, `ifc-classes.test.ts`.
+- **Non vérifié.** CI complète et suites DB-3 (CI seulement).
+
 ## LOD-S2 et LOD-S3 — Dalles et niveaux de P.118 · 2026-12-22 (heure suisse 07:00)
 
 Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3.
