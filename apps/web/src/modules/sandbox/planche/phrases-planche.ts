@@ -95,7 +95,7 @@ Fusionner les volumes | Volumes fusionnés | Volumes merged
 Nettoyer la Planche | Planche nettoyée | Planche cleaned up
 Terrain du site | Terrain du site posé | Site terrain placed
 Grille de cotes d'altitude | Grille de cotes d'altitude posée | Spot elevation grid placed
-Cote d'altitude du terrain | Cote d'altitude du terrain posée | Terrain elevation level placed
+Cote d'altitude du terrain | Cote d'altitude du terrain posée | Terrain level placed
 Emplacement de la Planche | Emplacement de la Planche modifié | Planche location changed
 Créer les scènes de l'étude solaire | Scènes de l'étude solaire créées | Sun study scenes created
 Poser le diagramme solaire dans le modèle | Diagramme solaire posé dans le modèle | Sun path diagram placed in the model
@@ -265,7 +265,7 @@ Déplacer | Sélection déplacée | Selection moved
 Déplacer un point | Point déplacé | Point moved
 Échelle | Sélection mise à l'échelle | Selection scaled
 Épaissir | Face épaissie | Face thickened
-Escalier | Escalier posé | Staircase placed
+Escalier | Escalier posé | Stair placed
 Étirer | Objet étiré | Object stretched
 Modifier le chemin du garde-corps | Chemin du garde-corps modifié | Guardrail path edited
 Garde-corps | Garde-corps posé | Guardrail placed
