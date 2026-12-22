@@ -6,7 +6,7 @@
  * proposée. Un refus du modèle est affiché tel quel par l'espace de travail.
  */
 import { useState, type FormEvent } from "react";
-import { studioMembresNiveau, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
+import { studioMembresNiveau, type StudioCommand, type StudioDocument, accord } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
 import { lireSommets } from "../planche2d/geometrie-2d";
@@ -114,7 +114,7 @@ export function PanneauBatiment({ doc, outil, modifiable, contexte, surCommandes
               <button type="submit" data-studio-modifier-niveau><Icon name="studio-level" size={18} /> Appliquer</button>
             </fieldset>
           </form> : <>
-            <span>{n.nom}</span> <span>{m(n.cote)}</span> <span>{`${membres} objet(s)`}</span>
+            <span>{n.nom}</span> <span>{m(n.cote)}</span> <span>{accord(membres, "objet")}</span>
             <button type="button" disabled={!modifiable} onClick={() => setEditionNiveau({ id: n.id, nom: n.nom, cote: n.cote })} data-studio-editer-niveau={n.id}><Icon name="studio-architecture-edit" size={16} /> Modifier</button>
             <button type="button" disabled={!modifiable} onClick={() => envoyer({ commandes: commandeSupprimerNiveau(n.id) })} data-studio-supprimer-niveau={n.id}><Icon name="studio-delete" size={16} /> Supprimer</button>
           </>}
@@ -133,7 +133,7 @@ export function PanneauBatiment({ doc, outil, modifiable, contexte, surCommandes
         </fieldset>
       </form>
       {composants.length > 0 && <ul data-studio-composants-liste="">{composants.map((c) => <li key={c.id} data-studio-composant={c.id} data-studio-composant-occurrences={occurrences.filter((o) => o.composantId === c.id).length}>
-        <span>{c.nom}</span> <span>{`${occurrences.filter((o) => o.composantId === c.id).length} occurrence(s)`}</span>
+        <span>{c.nom}</span> <span>{accord(occurrences.filter((o) => o.composantId === c.id).length, "occurrence")}</span>
         <button type="button" disabled={!modifiable} onClick={() => setComposant({ id: c.id, nom: c.nom, boites: ecrireBoites(c) })} data-studio-editer-composant={c.id}><Icon name="studio-architecture-edit" size={16} /> Modifier</button>
         <button type="button" disabled={!modifiable} onClick={() => envoyer({ commandes: [{ toolId: "studio.dessin.supprimer", params: { ids: [c.id] } }] })} data-studio-supprimer-composant={c.id}><Icon name="studio-delete" size={16} /> Supprimer</button>
       </li>)}</ul>}

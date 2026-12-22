@@ -6,7 +6,7 @@ import { Icon } from "../../../components/Icon";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
 import type { EtatLectureComparaison } from "./comparaison-client";
-import { CriteresEtPoids, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
+import { CriteresEtPoids, pourcentage, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
 import { ContraintesDures, type LectureContrainte } from "./ContraintesDures";
 import { contrainteDe, contraintesValides, criteresValides, ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
@@ -34,7 +34,6 @@ const entier = new Intl.NumberFormat(NOMBRES);
 /** Affiché sous translate="no" : la traduction n'y passe pas. */
 const nombre = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 17 });
 const pourcentageLu = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 2 });
-const pourcentage = new Intl.NumberFormat(NOMBRES, { style: "percent", maximumFractionDigits: 2 });
 /** Séparateur décimal des nombres repris dans les champs, celui de la langue affichée. */
 const SEPARATEUR = nombre.formatToParts(0.5).find(partie => partie.type === "decimal")?.value ?? ",";
 const memesReferences = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
@@ -215,7 +214,7 @@ function Matrice({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readon
                   <b className="as-comparaison-etiquette" aria-hidden="true"><NomVariante colonne={colonnes[i]!} /></b>
                   {mesure && "valeur" in mesure && <Valeur mesure={mesure} />}
                   <div>{mesure?.etat === "evaluee"
-                    ? texte(M.preuves.normalisee, pourcentage.format(mesure.normalisee)) : M.nonEvalue}</div>
+                    ? texte(M.preuves.normalisee, pourcentage(mesure.normalisee)) : M.nonEvalue}</div>
                 </td>)}
                 <td className="as-comparaison-motifs">{mesures.map((mesure, i) => mesure?.etat === "evaluee" ? null : (
                   <div key={colonnes[i]!.emplacement}>
@@ -313,7 +312,7 @@ function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies
             <p>{admissibilite(analyse, contraintesSaisies)}</p>
             {motif && motif !== "contrainte_echouee" && <p>{motif === "revision_incompatible" ? M.zoneRevisee : raison(motif)}</p>}
             {mesuresDecisives(analyse, seuils, couches).map((ligne, i) => <p key={i}>{ligne}</p>)}
-            {score?.etat === "evaluee" && <p>{texte(M.score, pourcentage.format(score.score))}</p>}
+            {score?.etat === "evaluee" && <p>{texte(M.score, pourcentage(score.score))}</p>}
             {score?.etat === "non_evaluee" && score.motif !== motif && <p>{raison(score.motif)}</p>}
             {position && <p>{texte(position.scenarios.length > 1 ? M.rangEgalite : M.rang, entier.format(position.rang))}</p>}
             {changement && <p>{texte(changement === "revisee" ? M.zoneReviseeDepuis : M.zoneRetiree, scenario.revision)}</p>}
@@ -347,8 +346,8 @@ function Sensibilite({ sensibilite, colonnes, criteres }: {
             const index = criteres.findIndex(c => c.id === contribution.critereId);
             return index < 0 ? [] : [<div key={contribution.critereId}>
               <dt><NomCritere critere={criteres[index]!} index={index} /></dt>
-              <dd>{texte(M.sensibilite.ecartInitial, pourcentage.format(contribution.ecartInitial))}</dd>
-              <dd>{texte(M.sensibilite.ecartVarie, pourcentage.format(contribution.ecartVarie))}</dd>
+              <dd>{texte(M.sensibilite.ecartInitial, pourcentage(contribution.ecartInitial))}</dd>
+              <dd>{texte(M.sensibilite.ecartVarie, pourcentage(contribution.ecartVarie))}</dd>
             </div>];
           })}
         </dl>

@@ -5,12 +5,14 @@
  * Les calculs viennent de `@parcours/domain-model` — mêmes fonctions que
  * le serveur.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { DECISION_CHOICES, financeKpis, scoreKpis } from "@parcours/domain-model";
 import type { ParcoursFieldValue, ParcoursFormField, ParcoursStep } from "../../lib/api";
 import { NOMBRES } from "../../lib/i18n";
+import { AvisChamp, lienAvis, useChampsEnAvis, useMotifRefus, useSignalerAvis, type SignalerChamp } from "../../lib/avis-champ";
 import { avisEcart } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
+import { SectionPliable } from "../../components/SectionPliable";
 
 const nf = new Intl.NumberFormat(NOMBRES);
 
@@ -42,21 +44,28 @@ function Field({
   value,
   cle,
   onEnvoyer,
-  onEchec,
+  lectureSeule,
+  signaler,
 }: {
   field: ParcoursFormField;
   value: ParcoursFieldValue | undefined;
   /** Identité du champ dans tout le compte (projet, étape, champ) : sa saisie non enregistrée est retrouvée au retour sur l'étape. */
   cle: string;
   onEnvoyer: EnvoyerChamp;
-  onEchec: (key: string, echec: boolean) => void;
+  lectureSeule: boolean;
+  /** Le champ porte une erreur (saisie refusée ou envoi sans réponse) : le résumé de la section pliée la dit. */
+  signaler: SignalerChamp;
 }) {
   // La réponse du serveur ne remplace jamais ce qui a été tapé depuis l'envoi (`lib/saisie-gardee.ts`).
   const { etat, controle } = useSaisieGardee(toInputValue(value), { cle });
-  const draft = etat.saisie;
+  // En lecture seule, le champ montre la valeur du serveur ; une saisie qui n'a pas pu partir est rappelée dessous.
+  const draft = lectureSeule ? toInputValue(value) : etat.saisie;
+  const nonEnregistree = lectureSeule && etat.saisie !== draft && etat.saisie !== etat.base ? etat.saisie : null;
   const setDraft = controle.taper.bind(controle);
   const [erreur, setErreur] = useState<string | null>(null);
-  useEffect(() => { onEchec(field.key, etat.echec); }, [field.key, etat.echec, onEchec]);
+  const { motif, suivre } = useMotifRefus(etat);
+  const avis = erreur ?? (lectureSeule ? null : etat.autre ? avisEcart(field.label, etat.autre.valeur) : motif);
+  useSignalerAvis(field.key, avis, signaler);
   const id = `biz-${field.key}`;
   const idErreur = `${id}-erreur`;
 
@@ -72,7 +81,7 @@ function Field({
       if (envoyee === null) { setErreur(MESSAGE_NOMBRE); return; }
     }
     setErreur(null);
-    void controle.soumettre(toInputValue(envoyee), (base) => onEnvoyer(field.key, envoyee, base === "" ? null : base), { file: true });
+    void controle.soumettre(toInputValue(envoyee), suivre((base) => onEnvoyer(field.key, envoyee, base === "" ? null : base)), { file: true });
   }
 
   const wide = field.type === "textarea";
@@ -81,7 +90,11 @@ function Field({
     <div className={`biz-field${wide ? " wide" : ""}`}>
       <label htmlFor={id}>{field.label}</label>
       {wide ? (
-        <textarea id={id} value={draft} placeholder="À documenter…" onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} rows={4} />
+        <>
+          <textarea id={id} {...lienAvis(idErreur, avis)} value={draft} placeholder="À documenter…" onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} rows={4} />
+          {/* Une case de texte ne s'imprime que sur sa hauteur : le papier porte le texte entier. */}
+          {draft !== "" && <div className="biz-imprime" translate="no">{draft}</div>}
+        </>
       ) : (
         <input
           id={id}
@@ -91,8 +104,7 @@ function Field({
           autoComplete={nombre ? "off" : undefined}
           value={draft}
           placeholder={field.type === "text" ? "À documenter…" : undefined}
-          aria-invalid={erreur ? true : undefined}
-          aria-describedby={erreur ? idErreur : undefined}
+          {...lienAvis(idErreur, avis)}
           data-biz-erreur={erreur ? "" : undefined}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={(e) => commit(field.type === "date" && e.currentTarget.validity.badInput)}
@@ -101,8 +113,8 @@ function Field({
           }}
         />
       )}
-      {erreur && <p id={idErreur} className="biz-erreur" role="alert">{erreur}</p>}
-      {etat.autre && <p className="biz-erreur" role="alert" data-biz-autre={field.key}>{avisEcart(field.label, etat.autre.valeur)}</p>}
+      <AvisChamp id={idErreur} avis={avis} attribut={erreur ? {} : etat.autre ? { "data-biz-autre": field.key } : { "data-biz-echec": field.key }} />
+      {nonEnregistree !== null && <p className="biz-erreur" role="status" data-biz-non-enregistree={field.key}>{nonEnregistree === "" ? "Non enregistré : vous aviez vidé ce champ." : <>Saisie non enregistrée : <span translate="no">« {nonEnregistree} »</span></>}</p>}
     </div>
   );
 }
@@ -185,7 +197,6 @@ export function StepForm({
   allSteps,
   onCommit,
   onEnvoyer,
-  onEchec,
   pending,
   readOnly = false,
 }: {
@@ -197,17 +208,19 @@ export function StepForm({
   /** Champs saisis au clavier : un envoi par champ, dans l'ordre. */
   onEnvoyer: EnvoyerChamp;
   /** Le dernier envoi d'un champ n'a pas abouti (sa saisie est gardée), ou a fini par aboutir. */
-  onEchec: (key: string, echec: boolean) => void;
   pending: boolean;
   /** Projet partagé en lecture : les champs restent lisibles, aucune saisie n'est envoyée. */
   readOnly?: boolean;
 }) {
+  const [enErreur, signaler] = useChampsEnAvis();
   const form = step.form;
   if (!form) return null;
   const fields = step.content.fields;
+  const erreurs = form.fields.filter((f) => enErreur.has(f.key));
   return (
-    <section className="biz-card" aria-labelledby={`biz-title-${step.number}`}>
-      <h2 id={`biz-title-${step.number}`}>{step.title}</h2>
+    <SectionPliable nom="questionnaire" classe="biz-card est-pliable" titre="Questionnaire de l’étape" ouverte
+      resume={<ResumeQuestionnaire champs={form.fields} valeurs={fields} erreurs={erreurs} />}
+      alerte={erreurs.length > 0} aRemplir={form.fields.some((f) => toInputValue(fields[f.key]).trim() === "")}>
       {form.intro && <p className="biz-sub">{form.intro}</p>}
       {step.number === 14 && <FinanceKpis fields={fields} />}
       {step.number === 17 && <ScoreKpis step={step} allSteps={allSteps} />}
@@ -215,9 +228,30 @@ export function StepForm({
       {readOnly && <p className="h7-muted access-readonly-hint">Lecture seule : les valeurs saisies par le propriétaire ou les éditeurs sont affichées, sans modification possible.</p>}
       <fieldset className="biz-grid" disabled={readOnly}>
         {form.fields.map((f) => (
-          <Field key={f.key} field={f} value={fields[f.key]} cle={`etape:${projectId}:${step.number}:${f.key}`} onEnvoyer={onEnvoyer} onEchec={onEchec} />
+          <Field key={f.key} field={f} value={fields[f.key]} cle={`etape:${projectId}:${step.number}:${f.key}`} onEnvoyer={onEnvoyer} lectureSeule={readOnly} signaler={signaler} />
         ))}
       </fieldset>
-    </section>
+    </SectionPliable>
   );
+}
+
+/**
+ * Résumé du questionnaire : ce qui est vraiment enregistré (un champ vide n'est pas un 0), puis les deux premières
+ * rubriques à remplir. Chaque morceau est un texte de l'interface à part, traduit tel quel ; une erreur passe devant.
+ */
+export function ResumeQuestionnaire({ champs, valeurs, erreurs }: {
+  champs: readonly ParcoursFormField[]; valeurs: Record<string, ParcoursFieldValue>; erreurs: readonly ParcoursFormField[];
+}) {
+  const vides = champs.filter((f) => toInputValue(valeurs[f.key]).trim() === "");
+  const faits = champs.length - vides.length;
+  const parties: ReactNode[] = [];
+  if (erreurs.length > 0) parties.push(<><span>Erreur</span>{" · "}<span>{erreurs[0]!.label}</span></>);
+  parties.push(<span>{faits === 0 ? `Aucune rubrique renseignée sur ${champs.length}`
+    : faits === 1 ? `1 rubrique sur ${champs.length} renseignée` : `${faits} rubriques sur ${champs.length} renseignées`}</span>);
+  if (vides.length > 0) {
+    const reste = vides.length - 2;
+    parties.push(<><span>À remplir :</span>{" "}{vides.slice(0, 2).map((f, i) => <Fragment key={f.key}>{i > 0 && ", "}<span>{f.label}</span></Fragment>)}
+      {reste > 0 && <>{" "}<span>{reste === 1 ? "et 1 autre" : `et ${reste} autres`}</span></>}</>);
+  }
+  return <>{parties.map((p, i) => <Fragment key={i}>{i > 0 && " · "}{p}</Fragment>)}</>;
 }

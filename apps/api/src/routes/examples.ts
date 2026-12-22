@@ -109,7 +109,7 @@ examplesRouter.post("/:exampleId/import", async (req, res) => {
       await tx.insert(programmeRepartitions).values({
         projectId: id,
         type: buildingType.type,
-        baseArea: referentiel.defaults.baseArea,
+        baseArea: referentiel.defaults.baseArea ?? null,
         mode: referentiel.defaults.mode,
         custom: {},
         components: buildingType.components,

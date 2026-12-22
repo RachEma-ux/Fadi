@@ -14,7 +14,7 @@ const ATTRIBUTS = ["title", "aria-label", "placeholder", "alt", "aria-valuetext"
 const EXCLUS = new Set(["SCRIPT", "STYLE", "CODE", "PRE", "NOSCRIPT"]);
 const TEXTE_EXCLU = new Set(["TEXTAREA"]);
 
-export function demarrerTraductionDom(t: Traducteur, racine: Node = document.body): () => void {
+export function demarrerTraductionDom(t: Traducteur, racine: Node = document.body, page = true): () => void {
   /** Dernière valeur écrite par la traduction : une mutation qui la redonne vient de nous. */
   const ecrits = new WeakMap<Node, string>();
   const ecritsAttr = new WeakMap<Element, Map<string, string>>();
@@ -95,7 +95,8 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
   suivre(racine);
   // Un nœud déplacé dans une autre fenêtre (Planche détachée) sort de `racine` : il s'observe pour lui-même. Dans la page,
   // un même observateur ne reçoit chaque changement qu'une fois, même s'il suit le nœud et son ancêtre.
-  definirSuiviTraduction(suivre);
+  // Un panneau traduit à part (`traduirePanneau`) ne prend ni ne retire ce suivi, qui est celui de la page.
+  if (page) definirSuiviTraduction(suivre);
   // Titre de l'onglet.
   const titre = () => {
     const tr = t.traduire(document.title);
@@ -106,7 +107,7 @@ export function demarrerTraductionDom(t: Traducteur, racine: Node = document.bod
   const elTitre = document.querySelector("title");
   if (elTitre) obsTitre.observe(elTitre, { childList: true, characterData: true, subtree: true });
   return () => {
-    definirSuiviTraduction(null);
+    if (page) definirSuiviTraduction(null);
     obs.disconnect();
     obsTitre.disconnect();
   };

@@ -4,7 +4,7 @@
  * dessinés ; la sélection et le survol sont des états d'affichage.
  */
 import { memo } from "react";
-import { anneauRetombee, architectureBloc, contoursArchitecture, facesMurRaccordees, traitsMenuiseriePlan, hoteOuverture, longueurAxeMur, polygoneMurCourbe, portionAxeMur, pointsPolyligne, contenuPlace, motifHachure, MOTIFS_HACHURE, battantPorte, centroide, symbolePorte, croisementsDuNiveau, extremitesCotation, facesMur, geometrieToiture, pointsArc, pointsSpline, polygoneMurRaccorde, segmentsTrame, separationsCouches, empriseTole, empriseEquipement, traceSegment, empriseTerrain, empriseSurfaceLibre, texteAnnotation, texteEtiquette, texteCotation, coupeNuage, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { anneauRetombee, architectureBloc, contoursArchitecture, facesMurRaccordees, traitsMenuiseriePlan, hoteOuverture, longueurAxeMur, polygoneMurCourbe, portionAxeMur, pointsPolyligne, contenuPlace, motifHachure, MOTIFS_HACHURE, battantPorte, centroide, symbolePorte, croisementsDuNiveau, extremitesCotation, facesMur, geometrieToiture, pointsArc, pointsSpline, polygoneMurRaccorde, segmentsTrame, separationsCouches, empriseTole, empriseEquipement, traceSegment, empriseTerrain, empriseSurfaceLibre, texteAnnotation, texteEtiquette, texteCotation, coupeNuage, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { chemin, type Projecteur } from "./projecteur";
 
 export interface PropsObjet {
@@ -122,7 +122,7 @@ export const Objet2D = memo(function Objet2D({ o, etat, pr, selectionne, survole
               </g>
             );
           })}
-          <title>{`Trame · ${o.params.nom} · ${o.params.files.length} file(s) × ${o.params.rangs.length} rang(s)`}</title>
+          <title>{`Trame · ${o.params.nom} · ${accord(o.params.files.length, "file")} × ${accord(o.params.rangs.length, "rang")}`}</title>
         </g>
       );
     }
@@ -220,7 +220,7 @@ export const Objet2D = memo(function Objet2D({ o, etat, pr, selectionne, survole
         <g className={classes("obj-tole", selectionne, survole)} data-objet={o.id} transform={`rotate(${-o.params.angle.value} ${c.x} ${c.y})`}>
           <path d={chemin(pr, pts)} transform={`rotate(${o.params.angle.value} ${c.x} ${c.y})`} fill="none" stroke="#8c96a0" strokeWidth={0.6} strokeDasharray="3 3" />
           <rect x={c.x - L / 2} y={c.y - W / 2} width={L} height={W} fill="#8c96a0" fillOpacity={0.35} stroke={selectionne ? "#b3872f" : "#4c5a68"} strokeWidth={selectionne ? 2 : 1} />
-          <title>{`Tôle pliée · ${o.params.nom ?? o.id} · ${o.params.plis.length} pli(s)`}</title>
+          <title>{`Tôle pliée · ${o.params.nom ?? o.id} · ${accord(o.params.plis.length, "pli")}`}</title>
         </g>
       );
     }
@@ -329,7 +329,7 @@ export const Objet2D = memo(function Objet2D({ o, etat, pr, selectionne, survole
       if (emp.length < 3) return null;
       return (
         <path d={chemin(pr, emp)} className={classes("obj-surface-libre", selectionne, survole)} fill="#b388c8" fillOpacity={0.25} stroke={selectionne ? "#b3872f" : "#7d5a93"} strokeWidth={selectionne ? 2.5 : 1} data-objet={o.id}>
-          <title>{`Surface libre · ${o.params.nom ?? o.id} · ${o.params.niveaux} subdivision(s)`}</title>
+          <title>{`Surface libre · ${o.params.nom ?? o.id} · ${accord(o.params.niveaux, "subdivision")}`}</title>
         </path>
       );
     }
@@ -489,7 +489,7 @@ export const Objet2D = memo(function Objet2D({ o, etat, pr, selectionne, survole
       return (
         <g className={classes("obj-nuage-de-points", selectionne, survole)} data-objet={o.id} data-points={pts.length}>
           <path d={d} stroke={selectionne ? "#b3872f" : "#7a8a99"} strokeWidth={2} fill="none" strokeLinecap="round" />
-          <title>{`Nuage de points · ${o.params.nom} · ${pts.length} point(s) ${o.params.coupeZ === null ? "(échantillon)" : `à z ${o.params.coupeZ} m`}`}</title>
+          <title>{`Nuage de points · ${o.params.nom} · ${accord(pts.length, "point")} ${o.params.coupeZ === null ? "(échantillon)" : `à z ${o.params.coupeZ} m`}`}</title>
         </g>
       );
     }

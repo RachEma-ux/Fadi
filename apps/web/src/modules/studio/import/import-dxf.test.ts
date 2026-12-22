@@ -134,9 +134,9 @@ describe("Boîte « Importer DXF »", () => {
     expect(html).toContain('data-studio-import-non-pris="0"');
     expect(html).toContain('data-studio-import-unite="mm"');
     expect(html).not.toContain("data-studio-import-non-pris-type");
-    expect(html).toContain("Courbes : 1 cercle(s), 0 arc(s), 0 polyligne(s).");
+    expect(html).toContain("Courbes : 1 cercle, 0 arc, 0 polyligne.");
     expect(html).toContain("Unité du fichier ($INSUNITS = 4) : mm · 1 unité = 0,001 m");
-    expect(html).toContain("4 objet(s) à ajouter : 2 ligne(s), 1 rectangle(s), 0 segment(s) de polyligne.");
+    expect(html).toContain("4 objets à ajouter : 2 lignes, 1 rectangle, 0 segment de polyligne.");
     expect(html).not.toContain("data-studio-import-choix-unite");
     expect(html).toContain('<span translate="no">plan.dxf</span>');
   });
@@ -182,8 +182,6 @@ describe("Boîte « Importer DXF »", () => {
       "{0} objet(s) à ajouter : {1} ligne(s), {2} rectangle(s), {3} segment(s) de polyligne.", "Étendue : X de {0} à {1} m, Y de {2} à {3} m (repère local).",
       "{0} entité(s) avec une cote Z non nulle : projetée(s) sur le plan, Z ignoré.", "Non pris : {0} élément(s), listés par type.", "({0} objet(s))",
       "Import DXF ajouté au brouillon : {0} objet(s). Enregistrez pour l’envoyer au serveur.",
-      "Enregistrement partiel : {0} lot(s) sur {1} enregistré(s), puis une autre révision est devenue la version courante. Les {2} commande(s) non envoyée(s) restent dans ce brouillon, sur votre dernière révision enregistrée ; recharger la version serveur les perdra.",
-      "Enregistrement partiel : {0} lot(s) sur {1} enregistré(s), la suite est refusée. Les {2} commande(s) non envoyée(s) restent en attente dans le brouillon, sur la dernière révision enregistrée.",
       "coordonnées manquantes", "largeur ignorée", "épaisseur ignorée", "coordonnée au-delà de 10⁹ m", "longueur nulle après conversion",
       "L’import dépasserait la limite de {0} objets du document : rien n’est ajouté.", "L’import dépasserait la limite de {0} calques du document : rien n’est ajouté.",
       "Calque verrouillé dans le document : {0}. Déverrouillez-le avant l’import.",

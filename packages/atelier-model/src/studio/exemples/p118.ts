@@ -10,6 +10,7 @@ import { validerNiveau } from "../batiment/niveaux.js";
 import type { StudioNiveau } from "../batiment/niveaux.js";
 import type { StudioPoint } from "../noyau/types.js";
 import { STUDIO_TEXT_MAX } from "../objets/texte.js";
+import { accord } from "../../accord.js";
 
 /**
  * Convertisseur PUR « niveau `floorDesign` de l'exemple P.118 → commandes Studio » (`studio-commands/1`). Il ne produit
@@ -799,7 +800,7 @@ function convertirNiveauAvecPoteaux(
   const locaux: { id: string; nom: string; contour: StudioPoint[]; trous: StudioPoint[][] }[] = [];
   const roles = new Map<string, number>();
   const ajouterPolyligne = (id: string, pts: StudioPoint[], ferme: boolean, o: Brut, famille: string): boolean => {
-    if (pts.length < (ferme ? 3 : 2)) { refuser(famille, id, `${pts.length} sommet(s) distinct(s) : contour non représentable`); return false; }
+    if (pts.length < (ferme ? 3 : 2)) { refuser(famille, id, `${accord(pts.length, "sommet distinct", "sommets distincts")} : contour non représentable`); return false; }
     if (pts.length > STUDIO_LIMITS.polylinePoints) { refuser(famille, id, `plus de ${STUDIO_LIMITS.polylinePoints} sommets`); return false; }
     if (!libre(famille, id)) return false;
     noteCalque(o);

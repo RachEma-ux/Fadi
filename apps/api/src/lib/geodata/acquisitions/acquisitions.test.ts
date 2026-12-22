@@ -146,7 +146,7 @@ describe("SU-5 — adaptateur « fiche qualifiée » (chaîne d'import, double)"
   const livree = resoudreFicheQualifiee("hcp-rgph2024-population-regions");
   const p = plan({ cible_type: "fiche-qualifiee", cible_fiche: "hcp-rgph2024-population-regions", budget_octets: 1e10 });
   it("délègue à la chaîne d'import avec le préparateur ; version préparée lue dans sa sortie", async () => {
-    const lancer = vi.fn(async () => ({ code: 0, sortie: "Archive…\nVersion préparée : gdv_123 (couche gdc_1, 12 objets, 0 géométrie(s) réparée(s), 3 indicateur(s)).\n", erreurs: "" }));
+    const lancer = vi.fn(async () => ({ code: 0, sortie: "Archive…\nVersion préparée : gdv_123 (couche gdc_1, 12 objets, 0 géométrie réparée, 3 indicateurs).\n", erreurs: "" }));
     const r = await adaptateurFicheQualifiee({ lancer }).executer(ctx(p, livree));
     expect(lancer).toHaveBeenCalledWith("hcp-rgph2024-population-regions", "gest@example.test");
     expect(r).toMatchObject({ stockage: "versions-publiees", ressource: "gdv_123", requetes: 0 });

@@ -52,7 +52,7 @@ describe("auto-contrôle — évaluation (OP-6)", () => {
       .toEqual({ autoControle: false, revisionsAuteur: 0, soumisParLui: false, decision: "autorise" });
   });
   it("message du refus : motifs relevés, sans rien inventer", () => {
-    expect(messageRefusAutoControle({ revisionsAuteur: 2, soumisParLui: true })).toContain("vous avez produit 2 révision(s) de ce dossier et vous l'avez soumis");
+    expect(messageRefusAutoControle({ revisionsAuteur: 2, soumisParLui: true })).toContain("vous avez produit 2 révisions de ce dossier et vous l'avez soumis");
     expect(messageRefusAutoControle({ revisionsAuteur: 0, soumisParLui: true })).toMatch(/^Approbation refusée : vous l'avez soumis,/);
   });
 });

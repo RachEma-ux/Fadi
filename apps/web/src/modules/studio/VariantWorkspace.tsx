@@ -43,7 +43,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon } from "../../components/Icon";
-import { STUDIO_DEFAULT_LAYER_ID, STUDIO_RAPPORTS_ACCELERATION, STUDIO_TOOLS, studioVersionProjection, studioVueNiveau, type StudioCameraScene, type StudioCommand, type StudioDocument, type StudioLayer, type StudioPoint, type StudioRapportAcceleration, type StudioLadder, type StudioWall } from "@parcours/atelier-model";
+import { STUDIO_DEFAULT_LAYER_ID, STUDIO_RAPPORTS_ACCELERATION, STUDIO_TOOLS, studioVersionProjection, studioVueNiveau, type StudioCameraScene, type StudioCommand, type StudioDocument, type StudioLayer, type StudioPoint, type StudioRapportAcceleration, type StudioLadder, type StudioWall, accord } from "@parcours/atelier-model";
 import { moteurPlanche, texteMoteurPlanche } from "./planche2d/rendus/moteur-canvas";
 import { useNavigate } from "react-router-dom";
 import { BandeauSession } from "./temps-reel/BandeauSession";
@@ -77,7 +77,7 @@ import { basculer, commandesDeplacement, elements, estForme, selectionValide, to
 import { zoomerAuCentre } from "./planche2d/vue";
 import { aidePlanche, apercuPlanche, outilPlanche } from "./planche2d/outils";
 import { traceGeste } from "./taches/trace-geste";
-import { CONTENU_INITIAL, formulaireInactif, SOMMETS_INITIAUX, soumettre, VALEURS_INITIALES, valeursObjet, type Valeurs } from "./planche2d/outils/formulaire";
+import { CONTENU_INITIAL, formulaireInactif, SOMMETS_INITIAUX, soumettre, sensPartage, VALEURS_INITIALES, valeursObjet, valeursPourOutil, type Valeurs } from "./planche2d/outils/formulaire";
 import { useGestesPlanche } from "./planche2d/outils/gestes";
 import { ChampMesures } from "./planche2d/accrochage/ChampMesures";
 import { estTransformation, optionsDeSaisie } from "./planche2d/outils/modification";
@@ -240,7 +240,9 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const [info, setInfo] = useState("");
   const [loadError, setLoadError] = useState<unknown>(null);
   const [loading, setLoading] = useState(!autonome);
-  const [values, setValues] = useState<Valeurs>(VALEURS_INITIALES);
+  // Plusieurs outils partagent deux champs sous des libellés différents : `sensValeurs` retient sous lequel ils ont été donnés.
+  const [valeursSaisies, setValues] = useState<Valeurs>(VALEURS_INITIALES);
+  const [sensValeurs, setSensValeurs] = useState<string | null>(null);
   const [extrusion, setExtrusion] = useState<ValeursExtrusion>(VALEURS_VIDES);
   // Mode des planches de Dessin et modélisation (I.4-02) : Planche 2D, Planche 3D (vue 3D du modèle) ou Double vue ;
   // `?domaine=dessin&planche=3d|double` l'ouvre à l'arrivée.
@@ -421,6 +423,11 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   // Calque d'un élément choisi, murs (A.4) compris : `elements` ne parcourt pas `architecture`.
   const calqueDe = (id: string): string => itemDe(id)?.layerId ?? drawing?.architecture?.find((a): a is StudioWall | StudioLadder => a.id === id && a.type !== "opening")?.layerId ?? STUDIO_DEFAULT_LAYER_ID;
   const selected = selectionIds.length === 1 ? itemDe(selectionIds[0]) : null;
+  const values = valeursPourOutil(valeursSaisies, sensValeurs, tool, selected);
+  function saisirValeur(k: keyof Valeurs, v: number) {
+    setValues((x) => ({ ...valeursPourOutil(x, sensValeurs, tool, selected), [k]: v }));
+    setSensValeurs((sens) => sensPartage(tool, selected) ?? sens);
+  }
   // Objet du panneau Architecture : l'ouverture ou le mur désigné, ou le seul mur de la sélection.
   const panneauArchi = elementArchitectural(drawing, selectionArchi) ? selectionArchi
     : selectionIds.length === 1 && (elementArchitectural(drawing, selectionIds[0]!)?.type ?? "opening") !== "opening" ? selectionIds[0]! : null;
@@ -529,6 +536,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     setExtrusion(saisies ?? VALEURS_VIDES);
     const r = valeursObjet(o);
     if (r.maj) setValues(r.maj);
+    if (r.sens) setSensValeurs(r.sens);
     if (r.sommets) { setSommetsTexte(r.sommets.texte); setFermee(r.sommets.fermee); }
     if (r.texte) setTexteSaisi(r.texte);
   }
@@ -1005,8 +1013,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {plan2d && trace && pointsActifs && <ChampMesures base={suite[suite.length - 1] ?? trace.point} survol={survol?.point ?? null} direction={gestes.directionCourante()} verrou={gestes.verrouAngle}
         pasPolaire={gestes.bascules.pasPolaire} surPasPolaire={gestes.poserPasPolaire} desactive={!writable}
         surSaisie={(texte) => { const r = gestes.saisir(texte); if (r.type === "erreur") return r.message; if (r.type === "point") poser({ point: r.point, accroche: null }); return null; }} />}
-      {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${toResolve} cote(s) à résoudre : un objet coté a été supprimé.`}</p>}
-      {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${angulairesAResoudre} cote(s) angulaire(s) à résoudre : un segment lié a été supprimé.`}</p>}
+      {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${accord(toResolve, "cote à résoudre", "cotes à résoudre")} : un objet coté a été supprimé.`}</p>}
+      {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${accord(angulairesAResoudre, "cote angulaire à résoudre", "cotes angulaires à résoudre")} : un segment lié a été supprimé.`}</p>}
       {info && <p className="studio-info" role="status">{info}</p>}
       {plan2d && <EtageDuPlan niveaux={drawing.niveaux ?? []} nomsCaches={locauxSuperposes(docVue ?? drawing)} choix={choixNiveau} surChoix={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(true); }} />}
       {actif && !actif.visible && OUTILS_TRACE.has(tool) && <p className="studio-info">Le calque actif est masqué : ce que vous dessinez n’apparaîtra pas.</p>}
@@ -1026,7 +1034,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
               {OUTILS_BATIMENT.has(tool) && <PanneauBatiment doc={drawing} outil={tool} modifiable={writable} contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })}
                 surCommandes={apply} surErreur={setError} vueNiveau={choixNiveau} surVueNiveau={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(false); }} masquerLibres={masquerLibres} surMasquerLibres={setMasquerLibres} />}</>}
             formulaire={tool !== "studio.dessin.selection" && !OUTILS_VOLUME_LIBRE.has(tool) && !OUTILS_BATIMENT.has(tool) && !tool.startsWith("studio.architecture.") && <FormulaireValeurs tool={tool} selected={selected} desactive={!writable || formulaireInactif(tool, selectionIds, selected) || (tool === "studio.dessin.modifier" && (selected?.type === "dimension" || selected?.type === "angular-dimension") && selected.toResolve)}
-              values={values} surValeur={(k, v) => setValues(x => ({ ...x, [k]: v }))} modeArc={modeArc} surModeArc={m => { setModeArc(m); cancelTrace(); }}
+              values={values} surValeur={saisirValeur} modeArc={modeArc} surModeArc={m => { setModeArc(m); cancelTrace(); }}
               sommetsTexte={sommetsTexte} surSommets={setSommetsTexte} fermee={fermee} surFermee={setFermee} surSoumettre={numeric} texte={texteSaisi} surTexte={setTexteSaisi} />}
             calques={<PanneauCalques doc={drawing} actif={actif?.id ?? STUDIO_DEFAULT_LAYER_ID} modifiable={writable} nom={nomCalque} nomRef={nomRef} surActif={id => setCalqueActif(id)} surNom={setNomCalque} surReglage={setLayer} surRenommer={renameLayer} />} />
         </PanneauLateral>}
@@ -1112,8 +1120,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     {telephone && panneaux}
     {context && drawing && <>
     <DialoguesStudio dialogue={dialogue} surFermer={() => setDialogue(null)} disponible={entreeDisponible} raison={raisonDe} surExecuter={executerEntree} drawing={drawing} modifiable={writable}
-      surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${r.rapport.entites.total} objet(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
-      surImporterIfc={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import IFC ajouté au brouillon : ${r.rapport.entites.total} objet(s) natif(s), ${r.rapport.nonNatifsTotal} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
+      surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${accord(r.rapport.entites.total, "objet")}. Enregistrez pour l’envoyer au serveur.`); return true; }}
+      surImporterIfc={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import IFC ajouté au brouillon : ${accord(r.rapport.entites.total, "objet natif", "objets natifs")}, ${accord(r.rapport.nonNatifsTotal, "élément non natif", "éléments non natifs")}. Enregistrez pour l’envoyer au serveur.`); return true; }}
       surImporterPlanche={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); montrerImportPlanche(cs, r.planche.nom); return true; }}
       majPlanche={{ planches: plusRecentes, id: plancheMaj, surEcrite: relireApresMaj }}
       ecritureServeur={!historical && context.canWrite}

@@ -209,8 +209,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       adjacencies adjacency adopted after amount applied baseArea before bucket capacity caseId check circulation
       components conflicts control convivialite created custom decisionHistoryCount decisionReview delta drawnArea
       field flows from fromCase harmonyType hasModel hash history hypotheses index jurisdiction key level levelName
-      libraryCaseExists libraryVersion linked maintenance missing modes needName netArea netPercent options parois
-      performance principal profileLabel programmeCase proof proposed quantity range ratio readOnly referenceIds
+      libraryCaseExists libraryVersion linked maintenance missing modes needName netArea netPercent nonEvalues options
+      parois partiel performance principal profileLabel programmeCase proof proposed quantity range ratio readOnly referenceIds
       repartition replaceText required requirements resolvedExample roomId roomLinks rows rules sanitaires scenarioId
       scenarioLabel scenarioNote sourceConvention sourceRoomId space spaceCount spaceId spaceName spaces stage
       statusNote stored subtitle subtype sums supportArea supportAutres supportPercent technique to topic totals
@@ -708,7 +708,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "PUT /projects/:projectId/design-review/elevation",
     ],
     champs: mots(`
-      analysis assumptions audit auditGaps auditToDocument automatic basis capacity centerMethod circulation columns
+      analysis assumptions audit auditGaps auditToDocument automatic basis capacity centerMethod cibleNonEvaluee circulation columns
       compass confirmed conflicts convivialite counts css delta designTrace doors element entry entryId events example
       exampleRooms facadeReason facing facts field floors footprint furniture generatedAt geo geometryMutation
       gridBearing gross gua history html hypothesis inside insideSetback issues level levelName levelTable levels

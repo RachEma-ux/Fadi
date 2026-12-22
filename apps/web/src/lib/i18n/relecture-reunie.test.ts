@@ -90,6 +90,15 @@ describe("relecture de l'anglais réuni : traduction du DOM", () => {
     expect(bouton.getAttribute("title")).toBe("Close");
     expect(ailleurs.getAttribute("title")).toBe("Closed");
   });
+  it("un panneau traduit à part (Harmonie dans l'outil Parcelle) ne prend ni ne retire le suivi de la page", () => {
+    monter();
+    const panneau = { nodeType: 11 }, porte = new El("DIV", null);
+    const arreterPanneau = demarrerTraductionDom(new Traducteur(dico as Record<string, string>), panneau as unknown as Node, false);
+    arreterPanneau();
+    suivreTraduction(porte as unknown as Node);
+    expect(suivis).toContain(porte);
+  });
+
   it("la porte de la Planche est suivie pour elle-même : détachée dans une autre fenêtre, son aide reste traduite", () => {
     const porte = new El("DIV", null, { [ZONE_CATALOGUE_ANGLAIS]: "" });
     suivreTraduction(porte as unknown as Node); // avant le démarrage (français) : sans effet

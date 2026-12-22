@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type StudioCoteFusion, type StudioFusionLue } from "../../../lib/api";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import { choixValables, conflitsSansChoix, corpsFusion, detailConflit, libelleCle, libelleEtat, messageRefusFusion, raisonBlocage, TYPES_CONFLITS } from "./fusion-ui";
+import { accord } from "@parcours/atelier-model";
 import { useNomsRevisions } from "../variante/NomRevision";
 import { useNomVariante } from "../variante/nom-variante";
 
@@ -107,7 +108,7 @@ export function DialogueFusion({ projectId, studyId, variantId, mode, brouillonN
           {variantes.isError && <p role="alert">Variantes indisponibles.</p>}
           {lu && <section aria-labelledby="studio-fusion-apercu" data-studio-fusion-apercu>
             <h3 id="studio-fusion-apercu">Aperçu</h3>
-            <p title={lu.ancetre.revisionId} data-studio-fusion-ancetre>{`Ancêtre commun : révision ${nommer(lu.ancetre.revisionId)}. Source : ${lu.apercu.changementsSource.length} changement(s) ; cette variante : ${lu.apercu.changementsCible.length} changement(s).`}</p>
+            <p title={lu.ancetre.revisionId} data-studio-fusion-ancetre>{`Ancêtre commun : révision ${nommer(lu.ancetre.revisionId)}. Source : ${accord(lu.apercu.changementsSource.length, "changement")} ; cette variante : ${accord(lu.apercu.changementsCible.length, "changement")}.`}</p>
             <h4>Changements apportés à cette variante</h4>
             {lu.apercu.appliques.length === 0 ? <p data-studio-fusion-aucun>Aucun changement.</p> : <ul data-studio-fusion-appliques>
               {lu.apercu.appliques.map((a) => <li key={a.cle} data-cle={a.cle}><Cle cle={a.cle} /> — {libelleEtat(a.etat)}{a.origine === "mixte" ? " (propriétés des deux côtés)" : a.origine === "resolution" ? " (votre choix)" : ""}</li>)}
@@ -125,7 +126,7 @@ export function DialogueFusion({ projectId, studyId, variantId, mode, brouillonN
                 </fieldset>
               </li>)}
             </ol>}
-            {restants.length > 0 && <p data-studio-fusion-restants>{`${restants.length} conflit(s) sans choix : le document montré garde cette variante tant que vous n’avez pas choisi.`}</p>}
+            {restants.length > 0 && <p data-studio-fusion-restants>{`${accord(restants.length, "conflit sans choix", "conflits sans choix")} : le document montré garde cette variante tant que vous n’avez pas choisi.`}</p>}
             {!lu.apercu.valide && <p role="alert" data-studio-fusion-invalide>Le résultat de la fusion serait invalide : choisissez d’autres versions.</p>}
           </section>}
           {blocage && lu && !ecrite && <p data-studio-fusion-blocage>{blocage}</p>}

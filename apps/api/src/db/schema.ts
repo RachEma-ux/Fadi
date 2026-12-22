@@ -300,9 +300,10 @@ export const projectPlanBaselines = pgTable("project_plan_baselines", {
 export const programmeRepartitions = pgTable("programme_repartitions", {
   projectId: text("project_id").primaryKey().references(() => projects.id, { onDelete: "cascade" }),
   type: text("type").notNull(),
-  baseArea: doublePrecision("base_area").notNull(),
+  /** `null` : surface de référence non évaluée (migration 0138). */
+  baseArea: doublePrecision("base_area"),
   mode: text("mode").notNull(),
-  custom: jsonb("custom").notNull().$type<Record<string, number>>(),
+  custom: jsonb("custom").notNull().$type<Record<string, number | null>>(),
   components: jsonb("components").notNull().$type<string[]>(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

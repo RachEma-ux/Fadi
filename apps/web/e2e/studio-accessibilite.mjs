@@ -124,7 +124,7 @@ try {
   check("clavier : flèche haut bornée sur la première ligne", (await focus()) === "e-ligne-1");
   await page.keyboard.press("Enter");
   check("Entrée : sélectionne la ligne seule, la planche suit", JSON.stringify(await choisis()) === '["e-ligne-1"]' && (await planche()) === 1);
-  await annonce.filter({ hasText: "1 élément(s) sélectionné(s)." }).waitFor();
+  await annonce.filter({ hasText: "1 élément sélectionné." }).waitFor();
   check("région vivante : la sélection est annoncée", true);
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
@@ -143,7 +143,7 @@ try {
   check("Suppr : l'élément est supprimé par la commande existante (une commande en attente)", (await page.locator("[data-studio-annuler-portee]").getAttribute("data-studio-en-attente-nombre")) === "1");
   await page.waitForFunction(() => document.activeElement?.getAttribute("data-studio-element") === "e-ligne-2");
   check("Suppr : le focus passe à la ligne suivante", (await focus()) === "e-ligne-2");
-  await annonce.filter({ hasText: "1 élément(s) retiré(s) du dessin" }).waitFor();
+  await annonce.filter({ hasText: "1 élément retiré du dessin" }).waitFor();
   check("région vivante : la suppression est annoncée", true);
 
   // ——— Focus conservé après l'enregistrement (Ctrl+S depuis la liste) ———

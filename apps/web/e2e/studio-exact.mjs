@@ -110,7 +110,7 @@ try {
     m1.suivi?.instances === 1 && m1.suivi.wasm?.decode === 21177576 && m1.suivi.wasm.encode > 0 && Number.isFinite(m1.suivi.wasm.transfere) && m1.suivi.chargementMs > 0, JSON.stringify(m1.suivi));
   const perf7 = await page.evaluate(() => globalThis.__fadiPerf.mesures("PERF-07").map((m) => [m.etiquettes.nature, m.unite]));
   check("TR-EX-062 / PERF-07 : chargement (ms), octets transférés, instances relevés", ["chargement", "wasm-recu", "wasm-transfere", "instances"].every((n) => perf7.some(([x]) => x === n)), JSON.stringify(perf7));
-  check("statut du noyau affiché (prêt, instance, Mo reçus) et mention de licence LGPL", /prêt · 1 instance\(s\) · .+ Mo reçus/.test(await panneau.locator("[data-studio-exact-statut-noyau]").textContent())
+  check("statut du noyau affiché (prêt, instance, Mo reçus) et mention de licence LGPL", /prêt · 1 instance · .+ Mo reçus/.test(await panneau.locator("[data-studio-exact-statut-noyau]").textContent())
     && (await panneau.locator("[data-studio-exact-licence]").textContent()).includes("LGPL-2.1"));
 
   // ——— IF-003 / TR-EX-058 : union exacte, aperçu provisoire confirmé, engagement explicite ———

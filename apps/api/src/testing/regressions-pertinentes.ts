@@ -15,6 +15,7 @@
  *   d'assertions admet une dérogation, écrite dans un message de commit (`Assertion-retiree: <fichier> — <raison>`) et
  *   rapportée ; les autres affaiblissements sont toujours refusés.
  */
+import { accord } from "@parcours/atelier-model";
 
 export interface TableRegressions {
   schema: "studio-regressions/1";
@@ -165,7 +166,7 @@ export function affaiblissements(diff: readonly FichierDiff[], avant: (f: string
       if (pertinents.includes(d.fichier)) out.push({ regle: "test-pertinent-supprime", fichier: d.fichier, detail: "test exigé par la table supprimé" });
       else {
         const n = compterAssertions(avant(d.fichier) ?? "");
-        if (n > 0) { const r = deroge(d.fichier); out.push({ regle: "assertions-retirees", fichier: d.fichier, detail: `fichier supprimé : ${n} assertion(s)`, ...(r ? { deroge: r } : {}) }); }
+        if (n > 0) { const r = deroge(d.fichier); out.push({ regle: "assertions-retirees", fichier: d.fichier, detail: `fichier supprimé : ${accord(n, "assertion")}`, ...(r ? { deroge: r } : {}) }); }
       }
       continue;
     }
@@ -194,7 +195,7 @@ export function affaiblissements(diff: readonly FichierDiff[], avant: (f: string
     const a0 = avant(d.fichier), a1 = apres(d.fichier);
     if (a0 !== null && a1 !== null) {
       const n0 = compterAssertions(a0), n1 = compterAssertions(a1);
-      if (n1 < n0) { const r = deroge(d.fichier); out.push({ regle: "assertions-retirees", fichier: d.fichier, detail: `${n0} → ${n1} assertion(s)`, ...(r ? { deroge: r } : {}) }); }
+      if (n1 < n0) { const r = deroge(d.fichier); out.push({ regle: "assertions-retirees", fichier: d.fichier, detail: `${n0} → ${accord(n1, "assertion")}`, ...(r ? { deroge: r } : {}) }); }
     }
   }
   return out;

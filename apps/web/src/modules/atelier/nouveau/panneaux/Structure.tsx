@@ -5,16 +5,16 @@
  * du projet (D-180) ; la masse n'existe que si la masse linéique est sourcée (R3).
  */
 import { useState } from "react";
-import { aireSection, designationSection, FORMES_SECTION, LIBELLES_FORME, longueurBarre, longueurPoutre, maillageObjet, nommerAxes, objetsDeTrame, planGeneration, volumeMaillage, type Commande, type FormeSection, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { aireSection, designationSection, FORMES_SECTION, LIBELLES_FORME, longueurBarre, longueurPoutre, maillageObjet, nommerAxes, objetsDeTrame, planGeneration, volumeMaillage, type Commande, type FormeSection, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
+import { lireNombre as nombre } from "../../../../lib/non-evalue";
 
 const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
-const nombre = (v: string): number | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const MATERIAUX = [["acier", "Acier"], ["beton", "Béton"], ["bois", "Bois"], ["autre", "Autre (déclaré)"]] as const;
 const ROLES = [["poutre", "Poutre"], ["longrine", "Longrine"], ["contreventement", "Contreventement"], ["tirant", "Tirant"], ["lisse", "Lisse"], ["panne", "Panne"], ["chevron", "Chevron"], ["diagonale", "Diagonale"]] as const;
 const TYPES_ASSEMBLAGE = [["platine-about", "Platine d'about"], ["platine-pied", "Platine de pied"], ["gousset", "Gousset"], ["cornieres", "Cornières"], ["eclisse", "Éclisse"]] as const;
@@ -109,10 +109,11 @@ export function OutilPoutre({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
   const sec = sectionCommande(section);
   const a = nombre(ax) !== null && nombre(ay) !== null ? P(nombre(ax)!, nombre(ay)!) : null;
   const b = nombre(bx) !== null && nombre(by) !== null ? P(nombre(bx)!, nombre(by)!) : null;
+  // Altitudes : une case A vide bloque la création ; B vide reprend A, comme l'indique son libellé.
+  const z1 = nombre(za), z2 = zb.trim() ? nombre(zb) : z1;
   const creer = () => {
-    if (!onCommandes || !ui.niveauId || !sec || !a || !b) return;
-    const z1 = nombre(za) ?? 0;
-    onCommandes([{ type: "poutre.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, role, a, b, za: z1, zb: zb.trim() ? (nombre(zb) ?? z1) : z1, section: sec, materiau, materiauNom: materiauNom.trim() || null } }], `Élément de structure ${nom.trim() || role}`);
+    if (!onCommandes || !ui.niveauId || !sec || !a || !b || z1 === null || z2 === null) return;
+    onCommandes([{ type: "poutre.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, role, a, b, za: z1, zb: z2, section: sec, materiau, materiauNom: materiauNom.trim() || null } }], `Élément de structure ${nom.trim() || role}`);
   };
   return (
     <section className="outil-structure" aria-label="Élément de structure" data-outil-poutre>
@@ -126,7 +127,7 @@ export function OutilPoutre({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
       <EditeurSection id="outil-sectionPoutre" etat={etat} valeur={section} onChange={setSection} />
       <ChoixMateriau id="outil-poutre" materiau={materiau} materiauNom={materiauNom} onChange={(m, n) => { setMateriau(m); setMateriauNom(n); }} />
       {!sec && <p className="inspecteur-alerte" role="note" data-poutre-message>Section incomplète : indiquez la forme et ses dimensions, ou une désignation du catalogue.</p>}
-      <div className="boutons"><button type="button" data-poutre-creer disabled={readOnly || !onCommandes || !ui.niveauId || !sec || !a || !b} onClick={creer}>Créer l'élément</button></div>
+      <div className="boutons"><button type="button" data-poutre-creer disabled={readOnly || !onCommandes || !ui.niveauId || !sec || !a || !b || z1 === null || z2 === null} onClick={creer}>Créer l'élément</button></div>
     </section>
   );
 }
@@ -143,10 +144,10 @@ export function OutilTrame({ etat, ui, readOnly, onCommandes }: { etat: ModeleAt
   const [files, setFiles] = useState("0 ; 6 ; 12");
   const [rangs, setRangs] = useState("0 ; 5");
   const f = lireAxes(files), r = lireAxes(rangs);
-  const ok = f.length >= 1 && r.length >= 1 && nombre(ox) !== null && nombre(oy) !== null;
+  const ok = f.length >= 1 && r.length >= 1 && nombre(ox) !== null && nombre(oy) !== null && nombre(angle) !== null;
   const creer = () => {
     if (!onCommandes || !ui.niveauId || !ok) return;
-    onCommandes([{ type: "trame.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || "Trame", origine: P(nombre(ox)!, nombre(oy)!), angle: { value: nombre(angle) ?? 0, unit: "deg" }, files: nommerAxes(f, "file"), rangs: nommerAxes(r, "rang") } }], `Trame ${nom.trim() || "Trame"}`);
+    onCommandes([{ type: "trame.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || "Trame", origine: P(nombre(ox)!, nombre(oy)!), angle: { value: nombre(angle)!, unit: "deg" }, files: nommerAxes(f, "file"), rangs: nommerAxes(r, "rang") } }], `Trame ${nom.trim() || "Trame"}`);
   };
   return (
     <section className="outil-structure" aria-label="Trame" data-outil-trame>
@@ -156,7 +157,7 @@ export function OutilTrame({ etat, ui, readOnly, onCommandes }: { etat: ModeleAt
       <div className="champ"><label htmlFor="outil-trame-angle">Orientation (°)</label><input id="outil-trame-angle" inputMode="decimal" value={angle} onChange={(e) => setAngle(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <div className="champ"><label htmlFor="outil-trame-files">Files (m)</label><input id="outil-trame-files" value={files} onChange={(e) => setFiles(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-trame-files /></div>
       <div className="champ"><label htmlFor="outil-trame-rangs">Rangs (m)</label><input id="outil-trame-rangs" value={rangs} onChange={(e) => setRangs(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-trame-rangs /></div>
-      <p className="inspecteur-meta">{f.length} file(s) × {r.length} rang(s) = {f.length * r.length} intersection(s)</p>
+      <p className="inspecteur-meta">{accord(f.length, "file")} × {accord(r.length, "rang")} = {accord(f.length * r.length, "intersection")}</p>
       <div className="boutons"><button type="button" data-trame-creer disabled={readOnly || !onCommandes || !ui.niveauId || !ok} onClick={creer}>Créer la trame</button></div>
     </section>
   );
@@ -187,7 +188,7 @@ export function FicheTrame({ o, etat, readOnly, onCommandes }: { o: Occurrence<"
       <dl className="inspecteur-champs">
         <div className="champ"><dt>Files</dt><dd>{o.params.files.map((f) => `${f.nom} (${fmt(f.position)})`).join(", ")}</dd></div>
         <div className="champ"><dt>Rangs</dt><dd>{o.params.rangs.map((r) => `${r.nom} (${fmt(r.position)})`).join(", ")}</dd></div>
-        <div className="champ"><dt>Déjà généré</dt><dd data-trame-generes>{generes.length ? `${generes.filter((x) => x.classe === "poteau").length} poteau(x), ${generes.filter((x) => x.classe === "poutre").length} poutre(s)` : "rien"}</dd></div>
+        <div className="champ"><dt>Déjà généré</dt><dd data-trame-generes>{generes.length ? `${accord(generes.filter((x) => x.classe === "poteau").length, "poteau", "poteaux")}, ${accord(generes.filter((x) => x.classe === "poutre").length, "poutre")}` : "rien"}</dd></div>
       </dl>
       <fieldset className="generation-trame">
         <legend>Génération contrôlée</legend>
@@ -204,7 +205,7 @@ export function FicheTrame({ o, etat, readOnly, onCommandes }: { o: Occurrence<"
         )}
         {poutres && <EditeurSection id={`trame-sec-${o.id}`} etat={etat} valeur={section} onChange={setSection} />}
         <ChoixMateriau id={`trame-${o.id}`} materiau={materiau} materiauNom={materiauNom} onChange={(m, n) => { setMateriau(m); setMateriauNom(n); }} />
-        <p className="inspecteur-meta" data-trame-apercu>Aperçu : {plan.poteaux.length} poteau(x), {plan.poutres.length} poutre(s) seront créés (ce qui existe déjà à la même place n'est pas recréé).</p>
+        <p className="inspecteur-meta" data-trame-apercu>Aperçu : {accord(plan.poteaux.length, "poteau", "poteaux")}, {accord(plan.poutres.length, "poutre")} seront créés (ce qui existe déjà à la même place n'est pas recréé).</p>
         <div className="boutons"><button type="button" data-trame-generer disabled={readOnly || !onCommandes || !pret} onClick={generer}>Générer (accord)</button></div>
       </fieldset>
     </div>
@@ -223,8 +224,8 @@ export function OutilPlaque({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
   const [materiauNom, setMateriauNom] = useState("");
   const ep = mm(epaisseur);
   const creer = () => {
-    if (!onCommandes || !ui.niveauId || !ep || contour.length < 3) return;
-    onCommandes([{ type: "plaque.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, contour, epaisseur: ep, z: nombre(z) ?? 0, materiau, materiauNom: materiauNom.trim() || null } }], `Plaque ${nom.trim() || ""}`.trim());
+    if (!onCommandes || !ui.niveauId || !ep || nombre(z) === null || contour.length < 3) return;
+    onCommandes([{ type: "plaque.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, contour, epaisseur: ep, z: nombre(z)!, materiau, materiauNom: materiauNom.trim() || null } }], `Plaque ${nom.trim() || ""}`.trim());
   };
   return (
     <section className="outil-structure" aria-label="Plaque" data-outil-plaque>
@@ -234,7 +235,7 @@ export function OutilPlaque({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
       <div className="champ"><label htmlFor="outil-epPlaque">Épaisseur (mm)</label><input id="outil-epPlaque" inputMode="decimal" value={epaisseur} onChange={(e) => setEpaisseur(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-plaque-epaisseur /></div>
       <div className="champ"><label htmlFor="outil-zPlaque">Base (m, depuis le niveau)</label><input id="outil-zPlaque" inputMode="decimal" value={z} onChange={(e) => setZ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <ChoixMateriau id="outil-plaque" materiau={materiau} materiauNom={materiauNom} onChange={(m, n) => { setMateriau(m); setMateriauNom(n); }} />
-      <div className="boutons"><button type="button" data-plaque-creer disabled={readOnly || !onCommandes || !ui.niveauId || !ep || contour.length < 3} onClick={creer}>Créer la plaque</button></div>
+      <div className="boutons"><button type="button" data-plaque-creer disabled={readOnly || !onCommandes || !ui.niveauId || !ep || nombre(z) === null || contour.length < 3} onClick={creer}>Créer la plaque</button></div>
     </section>
   );
 }
@@ -330,15 +331,15 @@ export function OutilArmature({ etat, ui, readOnly, onCommandes }: { etat: Model
   const [z, setZ] = useState(hote ? String(zDe(hote)) : "0");
   const [nuance, setNuance] = useState("");
   const d = mm(diametre), n = Math.round(nombre(nombreB) ?? 0), esp = mm(espacement);
-  const pret = points.length >= 2 && !!d && n >= 1 && (n === 1 || !!esp);
+  const pret = points.length >= 2 && !!d && n >= 1 && (n === 1 || !!esp) && nombre(z) !== null;
   const creer = () => {
     if (!onCommandes || !ui.niveauId || !pret) return;
-    onCommandes([{ type: "armature.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, hoteId: hote?.id ?? null, forme, diametre: d, points, z: nombre(z) ?? 0, nombre: n, espacement: n > 1 ? esp : null, nuance: nuance.trim() || null } }], `Armature ${nom.trim() || forme}`);
+    onCommandes([{ type: "armature.creer", params: { niveauId: ui.niveauId, nom: nom.trim() || null, hoteId: hote?.id ?? null, forme, diametre: d, points, z: nombre(z)!, nombre: n, espacement: n > 1 ? esp : null, nuance: nuance.trim() || null } }], `Armature ${nom.trim() || forme}`);
   };
   return (
     <section className="outil-structure" aria-label="Armature" data-outil-armature>
       <p className="inspecteur-aide">Sélectionnez l'hôte (poutre, dalle, plaque, poteau) ou une esquisse pour le tracé ; diamètre, nombre, espacement et nuance sont saisis, jamais supposés.</p>
-      {points.length < 2 ? <p className="inspecteur-alerte" role="note" data-armature-message>Aucun hôte ni tracé dans la sélection.</p> : <p className="inspecteur-meta" data-armature-pret>{hote ? `Hôte : ${nomDe(hote)} · ` : ""}{points.length} point(s)</p>}
+      {points.length < 2 ? <p className="inspecteur-alerte" role="note" data-armature-message>Aucun hôte ni tracé dans la sélection.</p> : <p className="inspecteur-meta" data-armature-pret>{hote ? `Hôte : ${nomDe(hote)} · ` : ""}{accord(points.length, "point")}</p>}
       <div className="champ"><label htmlFor="outil-formeArmature">Forme</label><select id="outil-formeArmature" value={forme} onChange={(e) => setForme(e.target.value)}>{FORMES_ARMATURE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
       <div className="champ"><label htmlFor="outil-nomArmature">Nom</label><input id="outil-nomArmature" value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <div className="champ"><label htmlFor="outil-diametreArmature">Diamètre (mm)</label><input id="outil-diametreArmature" inputMode="decimal" value={diametre} onChange={(e) => setDiametre(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-armature-diametre /></div>
@@ -364,7 +365,7 @@ export function OutilCoulage({ etat, ui, readOnly, onCommandes }: { etat: Modele
   return (
     <section className="outil-structure" aria-label="Coulage" data-outil-coulage>
       <p className="inspecteur-aide">Un coulage groupe des poutres, poteaux, plaques et dalles ; un lot préfabriqué est un coulage marqué comme tel. Les quantités viennent des éléments.</p>
-      <p className="inspecteur-meta" data-coulage-elements>{elements.length} élément(s) sélectionné(s)</p>
+      <p className="inspecteur-meta" data-coulage-elements>{accord(elements.length, "élément sélectionné", "éléments sélectionnés")}</p>
       <div className="champ"><label htmlFor="outil-nomCoulage">Nom</label><input id="outil-nomCoulage" value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-coulage-nom /></div>
       <div className="champ"><label htmlFor="outil-numeroCoulage">Numéro</label><input id="outil-numeroCoulage" value={numero} maxLength={40} onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <label className="case"><input type="checkbox" checked={prefabrique} onChange={(e) => setPrefabrique(e.target.checked)} /> Lot préfabriqué</label>

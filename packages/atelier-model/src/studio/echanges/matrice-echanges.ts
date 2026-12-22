@@ -1,4 +1,5 @@
 import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEchange, type StudioRaisonFidelite, type StudioStatutFidelite } from "./rapport-fidelite.js";
+import { accord } from "../../accord.js";
 
 /**
  * Matrice d'échanges de Studio (E.6-01 à E.6-05) : donnée versionnée du modèle, une entrée par format × sens × objet
@@ -1224,11 +1225,11 @@ export function controlerMatriceEchanges(m: StudioMatriceEchanges = STUDIO_MATRI
   }
   for (const f of ["svg", "dxf", "ifc"] as const) {
     const n = m.entrees.filter((e) => e.fidelite === f && e.statut === "livre" && e.sens === "export").length;
-    if (n !== 1) pbs.push(`format ${f} : ${n} entrée(s) d'export liée(s) au rapport de fidélité (1 attendue)`);
+    if (n !== 1) pbs.push(`format ${f} : ${accord(n, "entrée d'export liée", "entrées d'export liées")} au rapport de fidélité (1 attendue)`);
   }
   for (const f of ["obj", "stl", "step"] as const) {
     const n = m.entrees.filter((e) => e.export3d === f).length;
-    if (n !== 1) pbs.push(`format ${f} : ${n} entrée(s) d'export 3D (1 attendue)`);
+    if (n !== 1) pbs.push(`format ${f} : ${accord(n, "entrée d'export 3D", "entrées d'export 3D")} (1 attendue)`);
   }
   for (const r of STUDIO_RAISONS_FIDELITE) if (!(r in STUDIO_STATUT_DE_RAISON)) pbs.push(`raison sans statut : ${r}`);
   return pbs;
