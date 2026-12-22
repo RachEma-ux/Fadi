@@ -47,3 +47,9 @@ Après le correctif L07+L08 du 22.12.2026 : appliquer le même motif plié (`Sec
 ## Reprise ASP-L12 (22.12.2026)
 
 Comparer lit la comparaison scellée avec la révision : voir [ASP-L12/HANDOFF.md](ASP-L12/HANDOFF.md).
+
+Zone d'étude (22.12.2026) : branche `claude/project-thread-jhk8tw-zone-etude`, fusion APRÈS le lot « position »
+(décision du coordinateur), reportée dessus et jouée avec lui. Le lot « position » code « Nom non montré » pour un
+lecteur sans export et garde le périmètre « parcelle juridique » réservé (déclarations :
+`analyses/livraisons/position-declarations/zone-etude.txt`, dossier de projet). Nombres d'interface écrits à la française,
+convertis par le traducteur ; `translate="no"` sur le seul nom saisi.

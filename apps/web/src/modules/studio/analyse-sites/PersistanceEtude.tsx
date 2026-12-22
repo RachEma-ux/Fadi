@@ -35,6 +35,18 @@ interface EntreeListe extends Version {
 interface EtudeReprise extends Omit<VersionLiee, "historique"> {
   configuration: BrouillonEtude;
   contexteIndisponible?: boolean;
+  /** Noms du site et des zones du contexte, servis au seul propriétaire pour l'aperçu ; jamais enregistrés. */
+  nomsContexte?: Readonly<Record<string, string>>;
+}
+
+/** Noms lus tels quels, bornés ; une valeur illisible est ignorée (l'aperçu garde alors le seul libellé du rôle). */
+function lireNomsContexte(valeur: unknown): Record<string, string> | undefined {
+  if (!objet(valeur)) return undefined;
+  const noms: Record<string, string> = {};
+  for (const [id, nom] of Object.entries(valeur).slice(0, 10)) {
+    if (typeof nom === "string" && nom.trim() && nom.length <= 500 && id.length <= 200) noms[id] = nom;
+  }
+  return noms;
 }
 
 interface RevisionExportable extends EtudeReprise {
@@ -81,6 +93,7 @@ function lireEtude(valeur: unknown): EtudeReprise {
   return {
     ...lireVersion(valeur), configuration, sources,
     ...(contexteIndisponible ? { contexteIndisponible: true } : {}),
+    ...(lireNomsContexte(valeur.nomsContexte) ? { nomsContexte: lireNomsContexte(valeur.nomsContexte) } : {}),
   };
 }
 
@@ -143,7 +156,7 @@ export function PersistanceEtude({
   /** Refus des mesures, rattachés à l'étude qui les a rendus (une étude quittée n'y passe jamais). */
   signalerRefus: (signales: RefusSignales) => void;
   lier: (version: VersionLiee) => void;
-  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
+  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean, nomsContexte?: Readonly<Record<string, string>>) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
   confirmerCriteres: (enregistree: SaisieCriteres) => void;
   signaler: (etat: EnregistrementEtude) => void;
@@ -236,7 +249,7 @@ export function PersistanceEtude({
     const selectionContexte = reprise.schema === "studio05-brouillon/2" && reprise.contexteSite
       ? selectionDuContexteStudio05(reprise.contexteSite)
       : null;
-    restaurer(reprise, lecture.sources, contexteIndisponible);
+    restaurer(reprise, lecture.sources, contexteIndisponible, lecture.nomsContexte);
     setEtude(lecture);
     lier({
       id: lecture.id, revision: lecture.revision, sources: lecture.sources,

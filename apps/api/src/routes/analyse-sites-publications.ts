@@ -54,13 +54,13 @@ import { z } from "zod";
 import {
   cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireContenuK5, PREFIXE_STUDIO05,
   publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
-  type RevisionEtude,
+  type RevisionEtude, type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { pool } from "../db/client.js";
 import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
-import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
 import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
@@ -200,7 +200,41 @@ const MESSAGES_PUBLICATION = {
   source_reference_unavailable: "Une référence de source n’est pas qualifiée pour cet usage.",
   invalid_stored_configuration: "Configuration d’étude enregistrée invalide.",
   recit_reference_unavailable: "Une carte du récit cite une référence qui ne se relit plus : retirez-la ou actualisez-la dans une nouvelle révision.",
+  zone_non_publiable: "Publication impossible pour l’instant : une zone de contexte ou de comparaison ne se publie pas encore.",
 } as const;
+
+/**
+ * Ce que la publication d'une révision donnerait, lu avant l'envoi (aucune écriture) : publiable ou non, et pourquoi.
+ * Une zone d'étude se publie par son nom et sa surface ; une zone de contexte ou de comparaison n'est pas encore
+ * publiable : le motif le dit, au lieu d'un refus de source.
+ */
+export function motifZonesNonPubliables(selection: SelectionContexteStudio05 | null): "zone_non_publiable" | null {
+  return selection && selection.zones.some(({ role }) => role !== "zone-etude") ? "zone_non_publiable" : null;
+}
+
+studio05PublicationsRouter.get("/:id/apercu-publication/:revision", async (req, res) => {
+  const { id } = req.params;
+  const revision = Number(req.params.revision);
+  if (!idValide(id) || !/^[1-9]\d{0,9}$/.test(req.params.revision) || revision > 2147483647) return introuvable(res);
+  const [v] = await requete<{ configuration: unknown }>(`
+    SELECT v.configuration FROM studio05_etudes e JOIN studio05_etudes_versions v ON v.etude_id = e.id
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee AND v.revision = $3`, [id, req.user!.id, revision]);
+  if (!v) return introuvable(res);
+  let selection: SelectionContexteStudio05 | null;
+  try {
+    selection = selectionDeConfiguration(lireConfigurationStockee(v.configuration).configuration);
+  } catch {
+    return erreur(res, 422, "invalid_stored_configuration", MESSAGES_PUBLICATION.invalid_stored_configuration);
+  }
+  const motif = motifZonesNonPubliables(selection);
+  if (motif) return res.json({ publiable: false, motif, message: MESSAGES_PUBLICATION[motif] });
+  // Ce que les membres du projet liront de la zone d'étude : exactement ce que la publication figera.
+  const zoneEtude = await zoneEtudePubliee(undefined, req.user!.id, selection, false);
+  if (zoneEtude === null) {
+    return res.json({ publiable: false, motif: "source_reference_unavailable", message: MESSAGES_PUBLICATION.source_reference_unavailable });
+  }
+  res.json(zoneEtude ? { publiable: true, zoneEtude } : { publiable: true });
+});
 
 studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
   const { id } = req.params;
@@ -253,15 +287,20 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
     const selection = selectionDeConfiguration(configuration);
+    const zones = motifZonesNonPubliables(selection);
+    if (zones) return { statut: 422 as const, code: zones };
     if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, "export")) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
+    // Zone d'étude : nom et surface lus sous verrou partagé, figés dans le rapport (jamais sa forme ni sa position).
+    const zoneEtude = await zoneEtudePubliee(ex, utilisateur, selection, true);
+    if (zoneEtude === null) return { statut: 422 as const, code: "source_reference_unavailable" as const };
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
     const cartes = recitCitable(configuration);
     const changees = await confirmerRecit05(ex, utilisateur, id, cartes);
     if (changees.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: changees };
     const compose = composerRapportSite(
-      { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources },
+      { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources, ...(zoneEtude ? { zoneEtude } : {}) },
       { conclusion: saisie.conclusion, limites: saisie.limites },
       new Set(cartes.map((c) => cleReferenceRecit(c.reference))),
     );

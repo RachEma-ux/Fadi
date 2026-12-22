@@ -104,3 +104,10 @@ Comparaison de scénarios portée sur la pile, sections pliées par défaut. Pre
   source et dans le dossier exporté. Le champ d'environnement n'a que des identifiants dans la donnée : il les montre encore.
 - Anglais : l'étape « Cadrer » se lit « Frame » (clé « Cadrer [étape] », attribut `data-contexte`), l'autre « Cadrer » reste
   « Fit ». Une référence longue se coupe ; une réponse de mobilité illisible donne son motif.
+
+## Zone d'étude publiée (22.12.2026, branche claude/project-thread-jhk8tw-zone-etude)
+- Une étude se publie avec sa zone d'étude GeoData : nom figé et surface arrondie au m², ni forme ni position
+  (détail : `ZONE-ETUDE/STATUS.md`). Migration 0136 (`revision_contour`) : seul un changement de contour retire une
+  référence citée. Diagrammes cités : « un diagramme réservé à l'auteur » pour tout autre lecteur.
+- Preuves locales : essai sur base locale A, B, C ; recettes `studio05-zone-etude.mjs` (application réelle, FR et EN,
+  1280 et 390, en CI) et `parcours-portfolio.mjs` (ligne de zone, diagrammes réservés) vertes. DB-3 : CI seulement.

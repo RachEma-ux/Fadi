@@ -26,7 +26,7 @@ import {
 import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { conserverContours } from "../lib/studio05-contours.js";
 import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
-import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { contexteSansOriginePrivee, nomsContexteStudio05, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { scenariosEtudesStudio05 } from "./analyse-sites-scenarios.js";
@@ -389,6 +389,9 @@ async function lireRevision(
   configuration = occulterContextesGeoData(configuration,
     usage === "export" ? null : await jeuxLisibles(ex, utilisateur, configuration));
   const selection = selectionDeConfiguration(configuration);
+  // Export du fichier d'une révision : une zone GeoData n'y entre toujours pas (seule la publication porte la zone
+  // d'étude, par son nom et sa surface, depuis le 22.12.2026).
+  if (usage === "export" && selection && selection.zones.length > 0) return { statut: 422 as const, code: "source_reference_unavailable" as const };
   if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
     if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
     return {
@@ -410,7 +413,11 @@ async function lireRevision(
   const configurationLue = usage === "export" && configuration.contexteSite
     ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }
     : configuration;
-  return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison } };
+  // Consultation par le propriétaire : noms du site et des zones pour l'aperçu, hors configuration (jamais stockés).
+  const nomsContexte = usage === "consultation" && configuration.contexteSite
+    ? { nomsContexte: await nomsContexteStudio05(ex, utilisateur, SiteContextSchema.parse(configuration.contexteSite)) }
+    : {};
+  return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison, ...nomsContexte } };
 }
 
 async function lireEtude(

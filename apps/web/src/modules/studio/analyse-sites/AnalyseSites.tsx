@@ -39,6 +39,7 @@ import { ContextesGeoData } from "./ContextesGeoData";
 import { SoleilSite } from "./SoleilSite";
 import { MobiliteServices } from "./MobiliteServices";
 import { ContexteRepris } from "./ContexteRepris";
+import { ReferencesTechniques } from "./ReferencesTechniques";
 import { ChampEnvironnement } from "./ChampEnvironnement";
 import { ContraintesSite } from "./ContraintesSite";
 import { SituationEtude } from "./SituationEtude";
@@ -168,6 +169,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     lu: ContexteSiteStudio05 | null;
     modifie: boolean;
     indisponible: boolean;
+    /** Noms du site et des zones lus avec l'étude (propriétaire seul), pour l'aperçu ; jamais enregistrés. */
+    noms?: Readonly<Record<string, string>>;
   }>({ selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<EntreeRecit[]>([]);
   // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
@@ -340,7 +343,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, modifie: false } : actuel);
   }
 
-  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false) {
+  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false, nomsContexte?: Readonly<Record<string, string>>) {
     lectureImport.current++;
     setSaisieCriteres(null);
     const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
@@ -348,6 +351,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setContexte({
       selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
+      ...(contexteLu && nomsContexte ? { noms: nomsContexte } : {}),
     });
     // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
     const {
@@ -749,20 +753,23 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
-              {contexteDossier && <ContexteRepris contexte={contexteDossier} />}
+              {contexteDossier && <ContexteRepris contexte={contexteDossier} impression={impression !== null} noms={impression ? undefined : contexte.noms} />}
               <h3>{M.sourcesRetenues}</h3>
-              <ul aria-label={M.sourcesRetenues}>
+              {sourcesDossier.length === 0 && <p>{M.aucuneSourceRetenue}</p>}
+              {sourcesDossier.length > 0 && <ul aria-label={M.sourcesRetenues}>
                 {sourcesDossier.map(source => {
                   const declaration = declarationsLiees.get(source.id);
                   return (
                     <li key={source.id}>
-                      {declaration && <span translate="no">{declaration.titre} / </span>}
-                      <code>{source.id} / {source.revision}</code>{" "}
+                      {declaration?.titre ? <span translate="no">{declaration.titre}</span> : <span>{M.sourceSansTitre}</span>}{" "}
                       {declaration?.qualification?.etat === "provisoire" && <span>{M.sourceProvisoire}</span>}
                     </li>
                   );
                 })}
-              </ul>
+              </ul>}
+              {/* Visa du 22.12.2026 : aucun identifiant technique à l'écran hors de cette section pliée. */}
+              <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-references-sources="" impression={impression !== null}
+                lignes={sourcesDossier.map(source => ({ cle: source.id, texte: `${source.id} / ${source.revision}` }))} />
               <RecitDossier recit={dossier.recit} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>

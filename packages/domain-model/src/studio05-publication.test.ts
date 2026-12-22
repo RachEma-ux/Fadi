@@ -50,6 +50,63 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     expect(r2.ok && contenuCanoniqueSite(r2.rapport)).toBe(contenuCanoniqueSite(r.rapport));
   });
 
+  it("ne publie de la référence du site que le manifeste de ses lectures, et l'origine d'un périmètre sans le site privé", () => {
+    const lecture = {
+      format: "geodata.reference-site/1", constitueeLe: "2026-12-22T10:00:00.000Z",
+      entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: 7.1234567, lat: 46.7654321 },
+        geometrie: { type: "Point", coordinates: [7.1234567, 46.7654321] } },
+      lectures: [{ rubrique: "terrain", versionId: "v-site", empreinteVersion: "e2", methode: "m", parametres: { lon: 7.1234567 },
+        provenance: { versionId: "v-site", empreinte: "e2" } }],
+      exclusions: [], empreinte: "a".repeat(64),
+    };
+    const v2 = { format: "geodata.reference-site/2", lecture, perimetres: [{ id: "z", revision: "1", role: "zone-etude",
+      geometrie: { repere: "geographic", type: "Polygon", coordinates: [[[7.1234567, 46.7654321]]] }, qualification: "q", source: { id: "v-site", revision: "e2" } }] };
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "s-1", revision: "4" }, transformations: [],
+      perimetres: [{ role: "zone-etude", geometrie: { id: "s-1", revision: "4" }, repere: { type: "geographic", crs: "OGC:CRS84" },
+        surfaceDeclaree: null, surfaceMesuree: null, estimee: true, origine: { genre: "kml", geometrie: { id: "prive-9", revision: "3" } } }],
+    };
+    const manifeste = { format: "studio05.manifeste-lectures/1", lectures: [{ rubrique: "terrain", versionId: "v-site", empreinteVersion: "e2" }] };
+    for (const referenceSite of [lecture, v2]) {
+      const r = composerRapportSite({ ...revision, configuration: { ...configuration, schema: "studio05-brouillon/2", contexteSite, referenceSite } }, redaction);
+      if (!r.ok) throw new Error(r.refus);
+      expect(r.rapport.referenceSite).toEqual(manifeste);
+      expect(r.rapport.contexteSite?.perimetres[0]?.origine).toEqual({ genre: "kml" });
+      const texte = contenuCanoniqueSite(r.rapport);
+      expect(texte).not.toMatch(/7\.12|46\.76|prive-9|entree|parametres/);
+    }
+    const illisible = { ...revision, configuration: { ...configuration, referenceSite: { format: "geodata.reference-site/1" } } };
+    expect(composerRapportSite(illisible, redaction)).toEqual({ ok: false, refus: "reference-site-illisible" });
+  });
+
+  it("porte la zone d'étude par son nom et sa surface seulement, et retire du contexte les périmètres de zones GeoData", () => {
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "s-1", revision: "4" }, transformations: [],
+      perimetres: [
+        { role: "parcelle-juridique", geometrie: { id: "s-1", revision: "4" }, repere: { type: "cadastral", crs: "EPSG:26191", unite: "m" },
+          surfaceDeclaree: null, surfaceMesuree: null },
+        { role: "zone-etude", geometrie: { id: "zone-privee-7", revision: "3" }, repere: { type: "geographic", crs: "OGC:CRS84" },
+          surfaceDeclaree: null, surfaceMesuree: { m2: 1234.56, source: { id: "zone-privee-7", revision: "3" } } },
+      ],
+    };
+    const avecZone = { ...revision, configuration: { ...configuration, schema: "studio05-brouillon/2", contexteSite },
+      zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } };
+    const r = composerRapportSite(avecZone, redaction);
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.zoneEtude).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    expect(r.rapport.contexteSite?.perimetres.map((p) => p.role)).toEqual(["parcelle-juridique"]);
+    expect(contenuCanoniqueSite(r.rapport)).not.toContain("zone-privee-7");
+    const empreinte = sha(contenuCanoniqueSite(r.rapport));
+    expect(publierRapportSite(r.rapport, empreinte, sha).ok).toBe(true);
+    for (const zoneEtude of [{ nom: "", surfaceM2: 1 }, { nom: "Z", surfaceM2: 1.5 }, { nom: "Z", surfaceM2: -1 },
+      { nom: "Z", surfaceM2: 1, forme: [] }] as never[])
+      expect(composerRapportSite({ ...avecZone, zoneEtude }, redaction)).toEqual({ ok: false, refus: "zone-etude-invalide" });
+    expect(composerRapportSite({ ...avecZone, zoneEtude: { nom: "Z", surfaceM2: null } }, redaction).ok).toBe(true);
+    // Sans zone d'étude : aucune clé ajoutée, le contenu canonique d'avant ne change pas.
+    const sans = composerRapportSite(revision, redaction);
+    expect(sans.ok && "zoneEtude" in sans.rapport).toBe(false);
+  });
+
   it("refuse une révision invalide, une rédaction invalide ou un texte non stockable", () => {
     expect(composerRapportSite({ ...revision, configuration: { schema: "x" } }, redaction)).toEqual({ ok: false, refus: "configuration-invalide" });
     expect(composerRapportSite({ ...revision, etudeRevision: 0 }, redaction)).toEqual({ ok: false, refus: "reference-invalide" });
