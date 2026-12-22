@@ -91,6 +91,10 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   const nom = typeof b["nom"] === "string" ? b["nom"].trim() : "";
   if (nom.length < 1 || nom.length > 120) return invalide("nom", "Nom : 1 à 120 caractères.");
   if (typeof b["mesure"] !== "boolean") return invalide("mesure", "Mesure : permise ou non.");
+  const heures = b["dureeHeures"] ?? null;
+  const duree = typeof heures === "number" ? Math.floor(heures * 3600000) : null;
+  if (heures !== null && (duree === null || !Number.isSafeInteger(duree) || duree <= 0 || !Number.isFinite(new Date(Date.now()+duree).getTime())))
+    return invalide("dureeHeures", "Durée hors réseau invalide.");
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !jourValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
   const dessin = lireModelePlanche(b["modele"]);
@@ -100,8 +104,11 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LigneConsultation>(
-    `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, nom, JSON.stringify(modele), b["mesure"], echeance],
+    `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance, copie_jusqua)
+       VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::bigint IS NULL THEN NULL ELSE
+         LEAST(now() + $7::bigint * interval '1 millisecond',
+               (($6::date + 1)::timestamp AT TIME ZONE 'Europe/Zurich')) END) RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, nom, JSON.stringify(modele), b["mesure"], echeance, duree],
   );
   res.status(201).json({ lien: lien(r.rows[0]!) });
 });
@@ -122,8 +129,8 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   const jeton = String(req.params["jeton"]);
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton)) return indisponible();
-  const r = await pool.query<{ nom: string; cree_le: Date; mesure: boolean; modele: unknown }>(
-    `SELECT nom, cree_le, mesure, modele FROM sandbox_consultations
+  const r = await pool.query<{ nom: string; cree_le: Date; mesure: boolean; modele: unknown; copie_jusqua: Date | null; maintenant: Date }>(
+    `SELECT nom, cree_le, mesure, modele, copie_jusqua, now() AS maintenant FROM sandbox_consultations
       WHERE jeton = $1 AND ${ACTIF}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)`,
     [jeton],
@@ -135,7 +142,8 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   const modele=dessin && sansRetoursC5(dessin);
   if(!modele)return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
-  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure, modele });
+  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure, modele,
+    copieJusqua: l.copie_jusqua?.toISOString() ?? null, maintenant: l.maintenant.toISOString() });
 });
 
 /**

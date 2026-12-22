@@ -8,4 +8,6 @@
 .c3-public { max-height:50dvh; overflow:auto; flex:0 0 auto; }
 .c3-public[open] { border-bottom:1px solid currentColor; }
 .c3-dossier svg { width:20px; height:20px; vertical-align:middle; margin-right:6px; }
-.c3-dossier button, .c3-dossier select { min-height:44px; }
+.c3-dossier [data-c5-sources] select, .c3-dossier button, [data-c5-copie] summary { min-height:44px; }
+.consultation:has([data-c5-copie][open]) .c3-public[open] { max-height:32dvh; }
+.c5-lecture { max-height:32dvh; overflow:auto; flex:0 0 auto; }

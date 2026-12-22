@@ -1860,6 +1860,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-escaliers-documents-obstacles NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-escaliers-documents-obstacles.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 3 — consultation en lecture, copie bornée, aperçu des propositions, 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-lecture.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-lecture node apps/web/e2e/planche-c3-c5-lecture.mjs 2>&1 | tee -a e2e.log
       - name: Recette cas 4 C5 groupe 3b — décisions de revue des propositions d'agents (F23), 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-decisions.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

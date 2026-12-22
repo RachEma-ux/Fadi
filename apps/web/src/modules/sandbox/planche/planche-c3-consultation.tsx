@@ -1,3 +1,4 @@
+import { SourcesC5 } from "./planche-c3-c5-sources";
 import { t } from "../messages";
 import { CapacitesC3 } from "./planche-c3-urbanisme";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +17,7 @@ const mesure = (n:number|null,unite:string)=>n===null?"Non évaluée":n.toLocale
 const libelle = (v:"valider"|"corriger")=>v==="valider"?"Valider":"Demander une correction";
 
 export interface ChoixDossier {
+  duree?:string;
   nom:string;
   rubriques:RubriqueConsultation[];
 }
@@ -35,6 +37,8 @@ export function ChoisirDossier({choix,changer}:PartageDossier) {
       <input type="checkbox" checked={choix.rubriques.includes(r)} onChange={e=>changer({...choix,
         rubriques:e.target.checked?[...choix.rubriques,r]:choix.rubriques.filter(x=>x!==r)})}/>{titres[r]}
     </label>)}
+    <label>Durée autorisée en heures<input inputMode="decimal" value={choix.duree??""} onChange={e=>changer({...choix,duree:e.target.value})}/></label>
+    <p>Sans durée déclarée, aucune copie locale. L’échéance du lien reste prioritaire.</p>
     <label>Nom de la copie<input value={choix.nom} onChange={e=>changer({...choix,nom:e.target.value})}/></label>
   </section>;
 }
@@ -104,14 +108,15 @@ function Decision({modele,creeLe}:{modele:Modele;creeLe:string}) {
   </section>;
 }
 
-export function DossierPublic({modele,creeLe}:{modele:Modele;creeLe:string}) {
+export function DossierPublic({modele,creeLe,reperer}:{modele:Modele;creeLe:string;reperer?:(ids:string[])=>void}) {
   const d = lireDossierConsultation(modele);
   const [ouvert,ouvrir] = useState(false);
   if (!d) return null;
-  return <details className="c3-dossier c3-public" onToggle={e=>ouvrir(e.currentTarget.open)}>
+  return <details className="c3-dossier c3-public" onToggle={e=>{ouvrir(e.currentTarget.open);if(!e.currentTarget.open)reperer?.([]);}}>
     <summary>Dossier de consultation</summary>
     {ouvert && <>
       <p>{t("planche.c3.copie")} · <span translate="no">{d.revision}</span></p>
+      {reperer&&<SourcesC5 modele={modele} reperer={reperer}/>}
       {d.rubriques.map(r=><section key={r}><h3>{titres[r]}</h3>
         {r==="surfaces"?<SurfacesLues modele={modele}/>:r==="capacite"?<GabaritLu modele={modele}/>:<OmbresLues modele={modele}/>}
       </section>)}
