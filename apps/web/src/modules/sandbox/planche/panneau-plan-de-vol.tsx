@@ -2,7 +2,7 @@
  * Panneau « Plan de vol » (cas 4, lot C2, volet P, étape 1 ; « C2 Note 1 » ; maquettes `c2-p1a-plan-de-vol.png` et
  * `c2-p1b-apercu.jpg`, accord du maître d'ouvrage du 29.11.2026, 22 h 38) : story-board calculé depuis la Planche (un
  * plan par ligne : numéro, vignette, titre, détail, plage de progression), plans sautés avec leur motif, porte d'entrée à
- * désigner s'il y en a plusieurs, puis Lire l'aperçu, Demander à l'assistant (étape 6), Recalculer et Accepter.
+ * désigner s'il y en a plusieurs, puis Lire l'aperçu, Recalculer et Accepter.
  * La frise de progression (bas de la vue) et le bandeau de lecture (haut de la vue) sont dans ce fichier.
  *
  * Designer de présentation (voie A, lot A16a ; plan et maquette visés le 20.12.2026) : une ligne de scène porte le badge
@@ -225,9 +225,6 @@ export function PanneauPlanDeVol({
           <>
             <BoutonVol id="ajouter-scene-vol" executer={executer} disponibilite={disponibilite} avecTouche />
             <BoutonVol id="lire-plan-de-vol" executer={executer} disponibilite={disponibilite} avecTouche />
-            <button type="button" disabled title={t("planche.vol.assistant.motif")} data-planche-vol-assistant>
-              {t("planche.vol.assistant")}
-            </button>
             <BoutonVol id="recalculer-plan-de-vol" executer={executer} disponibilite={disponibilite} />
           </>
         )}
