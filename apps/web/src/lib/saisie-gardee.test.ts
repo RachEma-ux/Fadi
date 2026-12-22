@@ -206,6 +206,35 @@ describe("saisie gardée : constats de relecture", () => {
     expect(s.propre()).toBe(true);
   });
 
+  it("après un échec, revenir à l'ancienne valeur part aussi : l'écriture a pu aboutir sans que la réponse arrive", async () => {
+    let serveur = "a";
+    const s = new SaisieGardee("a");
+    s.taper("b");
+    await s.soumettre("b", async () => { serveur = "b"; throw new Error("réponse perdue"); });
+    s.taper("a");
+    const retour = vi.fn(async () => (serveur = "a"));
+    await s.soumettre("a", retour);
+    expect(retour).toHaveBeenCalledTimes(1);
+    expect(serveur).toBe("a");
+    expect(s.etat()).toMatchObject({ saisie: "a", echec: false, autre: null });
+  });
+
+  it("deux refus pour la même valeur, puis une validation : l'autre valeur n'est pas montrée une seconde fois", async () => {
+    const s = new SaisieGardee("a"), r1 = reponse<string>(), r2 = reponse<string>();
+    s.taper("b");
+    const f1 = s.soumettre("b", () => r1.promesse, { file: true });
+    s.taper("c");
+    const f2 = s.soumettre("c", () => r2.promesse, { file: true });
+    r1.refuser(new EcartServeur("x")); await f1;
+    expect(s.etat().autre).toEqual({ valeur: "x" });
+    const r3 = reponse<string>();
+    s.taper("d");
+    const f3 = s.soumettre("d", () => r3.promesse, { file: true });
+    r2.refuser(new EcartServeur("x")); await f2;
+    r3.rendre("d"); await f3;
+    expect(s.etat()).toMatchObject({ saisie: "d", base: "d", autre: null });
+  });
+
   it("le même nombre écrit autrement pendant l'envoi n'est pas une modification", async () => {
     const s = new SaisieGardee("1"), r = reponse<string>(), second = vi.fn(async () => "1.5");
     s.taper("1,5");

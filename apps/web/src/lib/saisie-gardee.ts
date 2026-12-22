@@ -87,7 +87,9 @@ export function refuser<T>(e: EtatSaisie<T>, id: number, actuel: T, consigne: bo
   const i = e.envois.findIndex((x) => x.id === id);
   if (i < 0) return e;
   if (consigne && i === e.envois.length - 1 && egal(e.saisie, e.envois[i]!.saisie)) return ouvrirSaisie(actuel);
-  return { ...e, envois: e.envois.filter((x) => x.id !== id), autre: { valeur: actuel }, echec: false };
+  // Refus d'un envoi ancien par une valeur dont un envoi plus récent tient déjà compte : rien de nouveau à montrer.
+  const dejaPrise = i < e.envois.length - 1 && egal(actuel, e.base);
+  return { ...e, envois: e.envois.filter((x) => x.id !== id), autre: dejaPrise ? e.autre : { valeur: actuel }, echec: false };
 }
 
 /** À lever par une fonction d'envoi quand le serveur porte autre chose que la valeur lue. */
@@ -168,7 +170,8 @@ export class SaisieGardee<T> {
     const base = e.autre ? e.autre.valeur : e.base;
     const dernier = e.envois.at(-1);
     const fondee = dernier ? dernier.attendu : base;
-    if (this.egal(attendu, fondee)) {
+    // Après un échec, on ne sait plus ce que porte le serveur (écriture faite, réponse perdue) : la validation part toujours.
+    if (!e.echec && this.egal(attendu, fondee)) {
       // Même valeur écrite autrement (« 1,5 » puis « 1,50 ») : l'envoi en cours vaut pour la saisie telle qu'elle est maintenant.
       this.poser(dernier ? { ...e, envois: [...e.envois.slice(0, -1), { ...dernier, saisie: e.saisie }] } : ouvrirSaisie(base));
       return Promise.resolve();
