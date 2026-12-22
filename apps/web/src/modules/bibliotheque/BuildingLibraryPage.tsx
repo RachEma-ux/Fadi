@@ -35,6 +35,8 @@ import {
 } from "@parcours/domain-model";
 import { api, ApiError, type ApplyProgrammeCaseInput, type BuildingCaseDetail } from "../../lib/api";
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
+import { avisEcart } from "../../lib/saisie-gardee";
+import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import "./building-library.css";
 import libraryCss from "./building-library.css?raw";
 
@@ -154,7 +156,29 @@ export function Stats({ spaces }: { spaces: LibrarySpace[] }) {
   );
 }
 
-export function SpaceTable({ spaces, onEdit }: { spaces: LibrarySpace[]; onEdit?: ((spaceId: string, key: "quantity" | "unitArea", value: string) => void) | undefined }) {
+/** Écrit une quantité ou une surface, fondée sur la valeur lue, et rend celle du serveur ; un écart ou un refus est dit par l'appelant. */
+export type ModifierEspace = (spaceId: string, key: "quantity" | "unitArea", value: string, lue: string) => Promise<string>;
+
+function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace; champ: "quantity" | "unitArea"; onEdit: ModifierEspace }) {
+  const { etat, controle } = useSaisieGardee(String(s[champ]), { cle: `${cle}:${s.id}:${champ}` });
+  const libelle = `${champ === "quantity" ? "Quantité" : "Surface"} ${s.name}`;
+  return (
+    <>
+    <input
+      aria-label={libelle}
+      type="number"
+      min={0}
+      step={champ === "quantity" ? 1 : 0.01}
+      value={etat.saisie}
+      onChange={(e) => controle.taper(e.target.value)}
+      onBlur={() => void controle.soumettre(etat.saisie, (lue) => onEdit(s.id, champ, etat.saisie, lue))}
+    />
+    {etat.autre && <small role="alert">{avisEcart(libelle, etat.autre.valeur)}</small>}
+    </>
+  );
+}
+
+export function SpaceTable({ spaces, onEdit, cleSaisie = "" }: { spaces: LibrarySpace[]; onEdit?: ModifierEspace | undefined; /** Avec `onEdit` : le programme modifié (projet, cas). */ cleSaisie?: string | undefined }) {
   return (
     <Table
       cls="bl-spaces"
@@ -168,26 +192,12 @@ export function SpaceTable({ spaces, onEdit }: { spaces: LibrarySpace[]; onEdit?
           </small>
         </>,
         onEdit ? (
-          <input
-            aria-label={`Quantité ${s.name}`}
-            type="number"
-            min={0}
-            step={1}
-            defaultValue={s.quantity}
-            onBlur={(e) => e.target.value !== String(s.quantity) && onEdit(s.id, "quantity", e.target.value)}
-          />
+          <NombreEspace key={`${s.id}:quantity`} cle={cleSaisie} s={s} champ="quantity" onEdit={onEdit} />
         ) : (
           { num: fmt(s.quantity, 0) }
         ),
         onEdit ? (
-          <input
-            aria-label={`Surface ${s.name}`}
-            type="number"
-            min={0}
-            step={0.01}
-            defaultValue={s.unitArea}
-            onBlur={(e) => e.target.value !== String(s.unitArea) && onEdit(s.id, "unitArea", e.target.value)}
-          />
+          <NombreEspace key={`${s.id}:unitArea`} cle={cleSaisie} s={s} champ="unitArea" onEdit={onEdit} />
         ) : (
           { num: fmt(s.unitArea, 3) }
         ),
@@ -210,11 +220,13 @@ export function ProgrammeView({
   s,
   surfaceConvention,
   onEdit,
+  cleSaisie,
 }: {
   c: BuildingCase;
   s: BuildingScenario;
   surfaceConvention: string;
-  onEdit?: ((spaceId: string, key: "quantity" | "unitArea", value: string) => void) | undefined;
+  onEdit?: ModifierEspace | undefined;
+  cleSaisie?: string | undefined;
 }) {
   const t = programmeCaseSums(s.spaces);
   return (
@@ -245,18 +257,18 @@ export function ProgrammeView({
       <Stats spaces={s.spaces} />
       <section className="bl-card">
         <h2>Espaces principaux</h2>
-        <SpaceTable spaces={s.spaces.filter((x) => x.role === "principal")} onEdit={onEdit} />
+        <SpaceTable spaces={s.spaces.filter((x) => x.role === "principal")} onEdit={onEdit} cleSaisie={cleSaisie} />
       </section>
       <section className="bl-card">
         <h2>Espaces support</h2>
         <p className="bl-small">
           Accueil, sanitaires, locaux techniques, autres supports et circulation sont distingués. Les surfaces privatives déjà comprises ne sont pas ajoutées une seconde fois.
         </p>
-        <SpaceTable spaces={s.spaces.filter((x) => x.role === "support")} onEdit={onEdit} />
+        <SpaceTable spaces={s.spaces.filter((x) => x.role === "support")} onEdit={onEdit} cleSaisie={cleSaisie} />
         {s.spaces.some((x) => x.role === "parois") && (
           <>
             <h3>Provisions de parois / gaines — hors surface utile</h3>
-            <SpaceTable spaces={s.spaces.filter((x) => x.role === "parois")} onEdit={onEdit} />
+            <SpaceTable spaces={s.spaces.filter((x) => x.role === "parois")} onEdit={onEdit} cleSaisie={cleSaisie} />
           </>
         )}
       </section>

@@ -91,6 +91,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ouvrirVoletProjets } from "./lib-projets.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreDansLaPage } from "./lib-attente.mjs";
 
@@ -394,7 +395,13 @@ check("étape 12 retenue → étape 19 repasse « À reprendre » et n'est plus 
 
 // 6. Exemple P.118 importé
 await page.goto(`${BASE}/projets`);
-await page.waitForSelector('.example-card button:has-text("Importer")');
+await page.waitForSelector(".project-list");
+await page.waitForSelector('[data-projets-volet="exemples"]');
+check("page Projets : les projets d'abord, « Nouveau projet » et « Exemples » repliés dessous", (await page.locator("#project-list-heading, [data-projets-volet]:not([open])").evaluateAll((e) => e.map((x) => x.id || x.dataset.projetsVolet).join(","))) === "project-list-heading,nouveau,exemples");
+await page.goto(`${BASE}/accueil`);
+await page.locator('.workspace-entry-actions a:has-text("Nouveau projet")').click();
+check("accueil → « Nouveau projet » : le formulaire replié s'ouvre", await page.locator("#project-code").waitFor({ state: "visible", timeout: 10000 }).then(() => true).catch(() => false));
+await ouvrirVoletProjets(page, "exemples");
 let importProgressSeen = false;
 await measure("import de l'exemple P.118 → vue d'ensemble affichée", async () => {
   await page.locator('.example-card button:has-text("Importer")').first().click();
@@ -1086,7 +1093,7 @@ check("analyses : en-tête tagué de la révision du modèle, des empreintes et 
 check("analyses : 26 contrôles traçables (10 règles de conception, 14 transmissions, chiffrage, structure), chacun avec sa source et sa version", (await page.locator(".analyses-checks tbody tr").count()) === 26 && (await page.locator(".analyses-checks tbody tr td:nth-child(5)").allTextContents()).every((t) => /· v\d/.test(t)));
 const checkStatus = async (id) => page.locator(`.analyses-checks tr[data-check="${id}"]`).getAttribute("data-status");
 check("analyses : HEIGHT « à vérifier » (réserve du dossier), IMPLANTATION « conforme », structure « non évalué » (non calculée), chiffrage « conforme »", (await checkStatus("design:HEIGHT")) === "a-verifier" && (await checkStatus("design:IMPLANTATION")) === "conforme" && (await checkStatus("structure:dimensionnement")) === "non-evalue" && (await checkStatus("finance:complet")) === "conforme");
-check("analyses : quantités dérivées — 6 niveaux, 74 zones, parcelle 1 345,55 m² (1 346 m² déclarés), 673 m² d'emprise dans le contour", (await page.locator(".analyses-levels tbody tr").count()) === 6 && /1 345,55 m²1 346 m² déclarés/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /673 m²dans le contour/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /74 zone\(s\)/.test(await page.locator(".biz-kpis").first().textContent()));
+check("analyses : quantités dérivées — 6 niveaux, 74 zones, parcelle 1 345,55 m² (1 346 m² déclarés), 671,91 m² d'emprise dans le contour (DALLES-P118)", (await page.locator(".analyses-levels tbody tr").count()) === 6 && /1 345,55 m²1 346 m² déclarés/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /671,91 m²dans le contour/.test((await page.locator(".biz-kpis").first().textContent()).replace(/[\u202f\u00a0]/g, " ")) && /74 zone\(s\)/.test(await page.locator(".biz-kpis").first().textContent()));
 check("analyses : structure déclarée (3 exigences, 1 hypothèse, 2 représentations, 1 état), 12 circulations mesurées, variante courante révision 6", (await page.locator('.analyses-structure tr[data-kind="exigence"]').count()) === 3 && (await page.locator('.analyses-structure tr[data-kind="hypothese"]').count()) === 1 && (await page.locator(".analyses-circulation tbody tr").count()) === 12 && /^6EXEMPLE COMPLET/.test(await page.locator(".analyses-scenarios tbody tr").first().textContent()));
 await page.locator(".analyses-module .biz-card").first().screenshot({ path: `${OUT}/analyses-desktop.png` });
 
@@ -1476,6 +1483,8 @@ await page.screenshot({ path: `${OUT}/collaboration-partage-desktop.png`, fullPa
 // Le lecteur : projet partagé listé, bandeau de lecture seule, formulaires et arbitrages inactifs, commentaire possible, Atelier en lecture seule.
 await page2.goto(`${BASE}/projets`);
 await page2.waitForSelector(".shared-projects", { timeout: 10000 });
+await page2.waitForSelector('[data-projets-volet="exemples"]');
+check("page Projets du membre : les projets partagés d'abord, sans rubrique « Vos projets » vide, création et exemples repliés dessous", (await page2.locator("#project-list-heading, #shared-list-heading, [data-projets-volet]:not([open])").evaluateAll((e) => e.map((x) => x.id || x.dataset.projetsVolet).join(","))) === "shared-list-heading,nouveau,exemples");
 check("partage : « Projets partagés avec vous » — P.TEST, lecteur, partagé par le propriétaire", new RegExp(`P\\.TEST.*lecteur · partagé par ${email}`).test((await page2.locator(".shared-projects").textContent()).replace(/\s+/g, " ")));
 // Notifications dans l'application : l'accès reçu est signalé au second compte (cloche, compteur), consulté à l'ouverture ; aucun courriel.
 await page2.waitForSelector(".notification-count", { timeout: 15000 });

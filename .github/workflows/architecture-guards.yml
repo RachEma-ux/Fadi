@@ -5,8 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+# Main : un groupe par commit, jamais annulé (un run de main en attente ne doit pas être remplacé par le suivant).
 concurrency:
-  group: architecture-guards-${{ github.ref }}
+  group: architecture-guards-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   architecture-guards:

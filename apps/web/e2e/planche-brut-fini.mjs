@@ -1,7 +1,7 @@
 /**
  * Recette « Niveau brut et niveau fini » de la Planche (cas 4 du catalogue, lot C1, étape 1b : D4-F5-041 ; maquette
  * `c1-etape-1b-brut-fini.png`) :
- * - le tableau Niveaux montre le brut, l'épaisseur de sol fini saisie dans le tableau, le fini et le fini NGF calculés ;
+ * - le tableau Niveaux montre le brut, l'épaisseur de sol fini saisie dans le tableau, le fini et le fini absolu calculés ;
  *   sans sol fini saisi, « non évalué » ;
  * - le tableau Locaux reçoit le faux plafond saisi au local et la hauteur libre = brut du niveau au-dessus − dalle (lue sur
  *   l'objet dalle rattaché au niveau au-dessus) − faux plafond − sol fini ; une donnée absente : « non évaluée » ;
@@ -96,8 +96,8 @@ const niveaux = Object.values((await modele()).annotations?.niveaux ?? {});
 const rdc = niveaux.find((n) => n.nom === "RDC");
 const r1 = niveaux.find((n) => n.nom === "R+1");
 const entetes = await niveauxP.locator("thead th").evaluateAll((l) => l.map((x) => x.textContent.trim()));
-check("colonnes Brut, Sol fini, Fini, Fini NGF, Hauteur d'étage", entetes.slice(0, 6).join("|") === "Niveau|Brut|Sol fini|Fini|Fini NGF|Hauteur d'étage", entetes.join("|"));
-check("sans sol fini saisi : fini et fini NGF « non évalué »", (await niveauxP.locator(`[data-planche-niveau='${rdc.id}'] [data-planche-niveau-fini]`).getAttribute("data-planche-niveau-fini")) === "non-evalue" && (await niveauxP.locator(`[data-planche-niveau='${rdc.id}'] [data-planche-niveau-fini-ngf]`).getAttribute("data-planche-niveau-fini-ngf")) === "non-evaluee");
+check("colonnes Brut, Sol fini, Fini, Fini absolu, Hauteur d'étage", entetes.slice(0, 6).join("|") === "Niveau|Brut|Sol fini|Fini|Fini absolu|Hauteur d'étage", entetes.join("|"));
+check("sans sol fini saisi : fini et fini absolu « non évalué »", (await niveauxP.locator(`[data-planche-niveau='${rdc.id}'] [data-planche-niveau-fini]`).getAttribute("data-planche-niveau-fini")) === "non-evalue" && (await niveauxP.locator(`[data-planche-niveau='${rdc.id}'] [data-planche-niveau-fini-ngf]`).getAttribute("data-planche-niveau-fini-ngf")) === "non-evaluee");
 
 // --- Dalle de R+1 : rectangle au niveau de travail R+1, poussé de 0,25 m vers le bas, groupé -------------------------
 await niveauxP.locator(`[data-planche-niveau='${r1.id}']`).click();
@@ -151,7 +151,7 @@ await solFini.press("Enter");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas0);
 const ligneRdc = niveauxP.locator(`[data-planche-niveau='${rdc.id}']`);
 check("sol fini 0,08 enregistré au RDC en un pas", (await modele()).annotations.niveaux[rdc.id].solFini === 0.08);
-check("fini +0,08 m et fini NGF 375,28 m calculés", Math.abs(Number(await ligneRdc.locator("[data-planche-niveau-fini]").getAttribute("data-planche-niveau-fini")) - 0.08) < 1e-9 && Math.abs(Number(await ligneRdc.locator("[data-planche-niveau-fini-ngf]").getAttribute("data-planche-niveau-fini-ngf")) - 375.28) < 1e-9 && ((await ligneRdc.textContent()) ?? "").includes("375,28 m"), (await ligneRdc.textContent()) ?? "");
+check("fini +0,08 m et fini absolu 375,28 m calculés", Math.abs(Number(await ligneRdc.locator("[data-planche-niveau-fini]").getAttribute("data-planche-niveau-fini")) - 0.08) < 1e-9 && Math.abs(Number(await ligneRdc.locator("[data-planche-niveau-fini-ngf]").getAttribute("data-planche-niveau-fini-ngf")) - 375.28) < 1e-9 && ((await ligneRdc.textContent()) ?? "").includes("375,28 m"), (await ligneRdc.textContent()) ?? "");
 check("aide du tableau : brut et fini", ((await niveauxP.locator("[data-planche-niveaux-fini-aide]").textContent()) ?? "").includes("niveau fini ajoute l'épaisseur de sol"));
 await page.screenshot({ path: `${OUT}/1-niveaux-brut-fini.png` });
 await niveauxP.locator(`[data-planche-niveau-sol-fini='${r1.id}']`).fill("-0,1");

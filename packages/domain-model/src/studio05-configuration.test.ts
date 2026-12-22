@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lireConfigurationStudio05, type ConfigurationStudio05 } from "./studio05-configuration.js";
+import { avecContextesGeoData, lireConfigurationStudio05, type ConfigurationStudio05, type ContexteGeoDataStudio05 } from "./studio05-configuration.js";
 const dossier: ConfigurationStudio05 = {
   schema: "studio05-brouillon/1",
   cadre: { nom: "Étude de recette", question: "", territoire: "", phase: "Conception", scenario: "B" },
@@ -94,5 +94,71 @@ describe("Studio 05 · enveloppe du contexte typé", () => {
   ])("refuse le contexte incomplet, répété ou hors contrat (%j)", contexte => {
     expect(() => lireConfigurationStudio05({ ...dossier, schema: "studio05-brouillon/2", contexteSite: contexte }))
       .toThrow(/Contexte de site invalide|projectId/);
+  });
+});
+
+describe("T12-5b · jeux de contexte GeoData retenus par l'étude (références seulement)", () => {
+  const jeu: ContexteGeoDataStudio05 = {
+    format: "studio05.contexte-geodata/1", jeuId: "01941f2a-7c00-7abc-8def-0123456789ab", revision: 3, nom: "Voirie et bâti",
+    couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", objets: 1284 }], importeLe: "2026-12-22T06:00:00.000Z",
+  };
+  it("relit une référence, avec ou sans nom", () => {
+    const etude = { ...dossier, contextesGeoData: [jeu, { ...jeu, jeuId: "01941f2a-7c00-7abc-8def-0123456789ac", nom: undefined }] };
+    expect(lireConfigurationStudio05(JSON.parse(JSON.stringify(etude)))).toEqual(JSON.parse(JSON.stringify(etude)));
+  });
+  it.each([
+    ["objets copiés", { ...jeu, objets: [{ code: "w1" }] }],
+    ["géométrie", { ...jeu, couches: [{ ...jeu.couches[0], geometrie: { type: "Point", coordinates: [6.6, 46.5] } }] }],
+    ["centre", { ...jeu, centre: { longitude: 6.6, latitude: 46.5 } }],
+    ["emprise", { ...jeu, emprise: [6.6, 46.5, 6.61, 46.51] }],
+    ["couche en double", { ...jeu, couches: [jeu.couches[0], jeu.couches[0]] }],
+    ["sans couche", { ...jeu, couches: [] }],
+    ["révision nulle", { ...jeu, revision: 0 }],
+    ["identifiant illisible", { ...jeu, jeuId: "j1" }],
+    ["format inconnu", { ...jeu, format: "studio05.contexte-geodata/2" }],
+  ])("refuse : %s", (_cas, valeur) => {
+    expect(() => lireConfigurationStudio05({ ...dossier, contextesGeoData: [valeur] })).toThrow("Contextes GeoData invalides.");
+  });
+  it("refuse 11 jeux et un jeu retenu deux fois", () => {
+    const onze = Array.from({ length: 11 }, (_, i) => ({ ...jeu, jeuId: `01941f2a-7c00-7abc-8def-0123456789${String(i).padStart(2, "0")}` }));
+    expect(() => lireConfigurationStudio05({ ...dossier, contextesGeoData: onze })).toThrow();
+    expect(() => lireConfigurationStudio05({ ...dossier, contextesGeoData: [jeu, jeu] })).toThrow();
+  });
+  it("sans jeu, le champ est absent : même sérialisation, donc même empreinte, qu'une étude d'avant T12-5b", () => {
+    expect(JSON.stringify(avecContextesGeoData(dossier, []))).toBe(JSON.stringify(dossier));
+    expect(JSON.stringify(avecContextesGeoData({ ...dossier, contextesGeoData: [jeu] }, []))).toBe(JSON.stringify(dossier));
+    expect(avecContextesGeoData(dossier, [jeu]).contextesGeoData).toEqual([jeu]);
+  });
+});
+
+describe("Studio 05 · T12-5b, revue E-27 P2-b : empreinte d'une étude sans jeu GeoData inchangée", () => {
+  it("sans jeu, la configuration sérialisée est identique octet pour octet à celle d'avant T12-5b (ni clé, ni null, ni [])", () => {
+    const avant = lireConfigurationStudio05(structuredClone(dossier));
+    expect("contextesGeoData" in avant).toBe(false);
+    const apres = avecContextesGeoData(avant, []);
+    expect(JSON.stringify(apres)).toBe(JSON.stringify(avant));
+    // Retenir puis retirer le dernier jeu revient exactement au même texte, donc à la même empreinte.
+    const jeu = { format: "studio05.contexte-geodata/1", jeuId: "0193f3a0-0000-7000-8000-000000000001", revision: 1,
+      couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", objets: 3 }], importeLe: "2026-12-22T06:00:00.000Z" } as ContexteGeoDataStudio05;
+    expect(JSON.stringify(avecContextesGeoData(avecContextesGeoData(avant, [jeu]), []))).toBe(JSON.stringify(avant));
+  });
+});
+
+describe("Studio 05 · diagramme GeoData publié choisi dans Vues (GDE-L12b)", () => {
+  const diagramme = { format: "geospatial-diagram/1", id: "d-1", revision: 3, zone: { id: "z-1", revision: 1 }, empreinte: "a".repeat(64) };
+  it("relit la référence du diagramme avec les autres champs de l’étude", () => {
+    const etude = { ...dossier, diagramme };
+    expect(lireConfigurationStudio05(JSON.parse(JSON.stringify(etude)))).toEqual(etude);
+  });
+  it("laisse une étude sans diagramme identique, octet pour octet", () => {
+    const texte = JSON.stringify(dossier);
+    expect(JSON.stringify(lireConfigurationStudio05(JSON.parse(texte)))).toBe(texte);
+    expect(texte).not.toContain("diagramme");
+  });
+  it.each([
+    null, "d-1", { ...diagramme, format: "autre" }, { ...diagramme, revision: 0 }, { ...diagramme, empreinte: "" },
+    { ...diagramme, zone: { id: "z-1" } }, { ...diagramme, image: "data:" },
+  ])("refuse une référence de diagramme invalide", valeur => {
+    expect(() => lireConfigurationStudio05({ ...dossier, diagramme: valeur })).toThrow("Diagramme invalide.");
   });
 });

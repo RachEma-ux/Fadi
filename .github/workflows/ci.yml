@@ -120,13 +120,50 @@ jobs:
           # Seules les sources Ubuntu servent aux dépendances de Chromium : les dépôts tiers de l'image du runner
           # (packages.microsoft.com, refusé en 403 le 27.11.2026) font échouer `apt-get update`, donc l'installation.
           sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          # Navigateur d'abord, sans apt (CDN de Playwright). Les paquets système ne s'installent que s'il manque une
+          # bibliothèque au navigateur : l'image ubuntu-24.04 et le modèle des runners auto-hébergés les ont déjà, et
+          # « --with-deps » ne faisait qu'ajouter des polices et mettre à jour dbus depuis le miroir Azure, à 20 ko/s
+          # certains jours (22.12 : 19 min, verrou dpkg, e2e annulée au délai de 40 min).
+          # Contrôle fermé par défaut : aucun binaire trouvé (cache ailleurs, nom changé) = paquets apt installés.
+          complet() {
+            local bins
+            bins=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x 2>/dev/null)
+            [ -n "$bins" ] || return 1
+            ! printf '%s\n' "$bins" | xargs -d '\n' ldd 2>/dev/null | grep -q "not found"
+          }
           for essai in 1 2 3; do
-            timeout 600 npx playwright install --with-deps chromium && exit 0
-            echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
-            # Le délai n'arrête que npx : un apt-get lancé par l'installation peut continuer et garder le verrou dpkg.
-            # On attend qu'il finisse (10 min au plus) ; l'essai suivant trouve alors les paquets déjà installés.
-            for attente in $(seq 1 120); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
-            sleep 5
+            if timeout 300 npx playwright install chromium; then
+              complet && { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
+              echo "::warning::Chromium introuvable ou bibliothèques manquantes : installation des paquets système."
+              break
+            fi
+            echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
+          done
+          # Descendants d'un processus, relevés avant tout arrêt (après, sudo et apt-get seraient rattachés à init).
+          # On suit les parents et non la session : sudo (use_pty) ouvre sa propre session pour apt-get.
+          descendants() { local p; for p in $(pgrep -P "$1"); do echo "$p"; descendants "$p"; done; }
+          for essai in 1 2 3; do
+            npx playwright install --with-deps chromium & racine=$!
+            for seconde in $(seq 1 600); do kill -0 "$racine" 2>/dev/null || break; sleep 1; done
+            if ! kill -0 "$racine" 2>/dev/null; then
+              wait "$racine" && exit 0
+              echo "::warning::Installation de Chromium en échec (essai $essai sur 3) : nouvel essai."
+              continue
+            fi
+            echo "::warning::Installation de Chromium interrompue après 10 min (essai $essai sur 3) : nouvel essai."
+            # (/proc plutôt que kill -0 : apt-get tourne en root, kill -0 échouerait sur lui.) Seul l'arbre de CET essai est arrêté (npx, sudo, apt-get, dpkg qu'il a lancés) : un apt-get étranger,
+            # même lancé pendant l'essai, n'est jamais visé (22.12, #908 : l'apt-get de l'essai gardait le verrou).
+            arbre="$racine $(descendants "$racine" | tr '\n' ' ')"
+            # shellcheck disable=SC2086
+            sudo kill -TERM $arbre 2> /dev/null || true
+            for attente in $(seq 1 24); do
+              vivants=""; for pid in $arbre; do [ -e "/proc/$pid" ] && vivants="$vivants $pid"; done
+              [ -z "$vivants" ] && break; sleep 5
+            done
+            # shellcheck disable=SC2086
+            [ -n "$vivants" ] && sudo kill -KILL $vivants 2> /dev/null || true
+            wait "$racine" 2>/dev/null || true
+            sudo dpkg --configure -a || true
           done
           exit 1
       - name: Profil neuf, recette réelle et redémarrage borné
@@ -425,8 +462,10 @@ jobs:
     # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
     if: ${{ inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée. Recette de
-    # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min).
-    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}
+    # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
+    # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
+    # processeur du runner lourd ne tient pas (INP p75 froid 160-240 ms contre 40-96 ms chez GitHub, 22.12, E-16).
+    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
@@ -510,13 +549,50 @@ jobs:
           # Seules les sources Ubuntu servent aux dépendances de Chromium : les dépôts tiers de l'image du runner
           # (packages.microsoft.com, refusé en 403 le 27.11.2026) font échouer `apt-get update`, donc l'installation.
           sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          # Navigateur d'abord, sans apt (CDN de Playwright). Les paquets système ne s'installent que s'il manque une
+          # bibliothèque au navigateur : l'image ubuntu-24.04 et le modèle des runners auto-hébergés les ont déjà, et
+          # « --with-deps » ne faisait qu'ajouter des polices et mettre à jour dbus depuis le miroir Azure, à 20 ko/s
+          # certains jours (22.12 : 19 min, verrou dpkg, e2e annulée au délai de 40 min).
+          # Contrôle fermé par défaut : aucun binaire trouvé (cache ailleurs, nom changé) = paquets apt installés.
+          complet() {
+            local bins
+            bins=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x 2>/dev/null)
+            [ -n "$bins" ] || return 1
+            ! printf '%s\n' "$bins" | xargs -d '\n' ldd 2>/dev/null | grep -q "not found"
+          }
           for essai in 1 2 3; do
-            timeout 600 npx playwright install --with-deps chromium && exit 0
-            echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
-            # Le délai n'arrête que npx : un apt-get lancé par l'installation peut continuer et garder le verrou dpkg.
-            # On attend qu'il finisse (10 min au plus) ; l'essai suivant trouve alors les paquets déjà installés.
-            for attente in $(seq 1 120); do pgrep -x apt-get > /dev/null || pgrep -x dpkg > /dev/null || break; sleep 5; done
-            sleep 5
+            if timeout 300 npx playwright install chromium; then
+              complet && { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
+              echo "::warning::Chromium introuvable ou bibliothèques manquantes : installation des paquets système."
+              break
+            fi
+            echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
+          done
+          # Descendants d'un processus, relevés avant tout arrêt (après, sudo et apt-get seraient rattachés à init).
+          # On suit les parents et non la session : sudo (use_pty) ouvre sa propre session pour apt-get.
+          descendants() { local p; for p in $(pgrep -P "$1"); do echo "$p"; descendants "$p"; done; }
+          for essai in 1 2 3; do
+            npx playwright install --with-deps chromium & racine=$!
+            for seconde in $(seq 1 600); do kill -0 "$racine" 2>/dev/null || break; sleep 1; done
+            if ! kill -0 "$racine" 2>/dev/null; then
+              wait "$racine" && exit 0
+              echo "::warning::Installation de Chromium en échec (essai $essai sur 3) : nouvel essai."
+              continue
+            fi
+            echo "::warning::Installation de Chromium interrompue après 10 min (essai $essai sur 3) : nouvel essai."
+            # (/proc plutôt que kill -0 : apt-get tourne en root, kill -0 échouerait sur lui.) Seul l'arbre de CET essai est arrêté (npx, sudo, apt-get, dpkg qu'il a lancés) : un apt-get étranger,
+            # même lancé pendant l'essai, n'est jamais visé (22.12, #908 : l'apt-get de l'essai gardait le verrou).
+            arbre="$racine $(descendants "$racine" | tr '\n' ' ')"
+            # shellcheck disable=SC2086
+            sudo kill -TERM $arbre 2> /dev/null || true
+            for attente in $(seq 1 24); do
+              vivants=""; for pid in $arbre; do [ -e "/proc/$pid" ] && vivants="$vivants $pid"; done
+              [ -z "$vivants" ] && break; sleep 5
+            done
+            # shellcheck disable=SC2086
+            [ -n "$vivants" ] && sudo kill -KILL $vivants 2> /dev/null || true
+            wait "$racine" 2>/dev/null || true
+            sudo dpkg --configure -a || true
           done
           exit 1
       - run: npm run db:migrate
@@ -611,6 +687,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-exemple-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des dalles P.118 dans Studio — dalles natives, trémies, épaisseur non évaluée, inspecteur, FR/EN, 1 280 et 390 px (apps/web/e2e/studio-exemple-p118-dalles.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio-exemple-p118-dalles.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio P.118 Q11 (apps/web/e2e/studio-p118-q11.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
@@ -735,6 +816,12 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-echanges.mjs 2>&1 | tee -a e2e.log
+      # IP-1b. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette de l'import de la Planche dans Studio — accueil et Inser, quatre cartes, propriétaire seul, FR/EN à 390 et 1 280 px (apps/web/e2e/studio-import-planche.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio-import-planche node apps/web/e2e/studio-import-planche.mjs 2>&1 | tee -a e2e.log
       - name: Recette des préférences de notification — type masqué, projet en sourdine, état lu relu (apps/web/e2e/notifications-preferences.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
@@ -870,6 +957,13 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
+      # T12 : jeux de contexte de bout en bout sur la vraie API (base jetable) : préparer, dépasser, filtrer, enregistrer dans
+      # GeoData, importer dans Studio 05, enregistrer l'étude, recharger, relire. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData T12 — jeux de contexte, de GeoData à Studio 05 (apps/web/e2e/geodata-jeux-contexte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-jeux-contexte node apps/web/e2e/geodata-jeux-contexte.mjs 2>&1 | tee -a e2e.log
       # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
       # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)
@@ -986,6 +1080,19 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # Contenus du projet : deux comptes, contenus rattachés puis montrés ; aucune réponse servie au membre ne porte la
+      # position, un onglet déjà ouvert se ferme quand le contenu n'est plus montré. E2E_DEFAUT reprend cet appel.
+      - name: Recette Contenus du projet — rattacher, montrer, lire à deux comptes (apps/web/e2e/projet-contenus.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/projet-contenus node apps/web/e2e/projet-contenus.mjs 2>&1 | tee -a e2e.log
+      # Réponses du serveur retenues puis rendues par la recette (aucune attente fixe) ; elle supprime ses projets, zones et collections.
+      - name: Recette de la saisie gardée pendant l'enregistrement — réponse lente, échec, autre appareil, double clic, FR/EN à 1 280 et 390 px (apps/web/e2e/saisie-pendant-envoi.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/saisie-pendant-envoi node apps/web/e2e/saisie-pendant-envoi.mjs 2>&1 | tee -a e2e.log
       # Gestion des comptes (#253, phases 1 à 4, D-7) : API réelle en fadi_app, courriels par Mailpit, horloge simulée par
       # la base jetable ; politique de mot de passe, sessions, TOTP, admin, accès support, invitations, suspension,
       # mot de passe oublié, export et suppression (anonymisation à 30 jours), garde-fou de quota.
@@ -1563,6 +1670,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-emplacement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette T12-6 — contexte depuis un jeu GeoData (Maj+T, Maj+W, mode Jeu de contexte), rôle déclaré ou à choisir, seules les couches prêtes lues, pose en un pas, état changé refusé, côté au format de la langue, FR 1 280 px et EN 390 px (apps/web/e2e/planche-contexte-jeu.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-contexte-jeu.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1618,6 +1730,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/recette-f074-banc NODE_OPTIONS=--import=tsx node apps/web/e2e/recette-f074-banc.mjs 2>&1 | tee -a e2e.log
+      - name: F07.4-suite — plans et coupes F10 des escaliers V2, coupe sur un plan choisi, obstacle désigné (traversée, contact, séparation) et échappée sur la foulée, FR et EN, 1 280 et 390 px (apps/web/e2e/planche-escaliers-documents-obstacles.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-escaliers-documents-obstacles NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-escaliers-documents-obstacles.mjs 2>&1 | tee -a e2e.log
       - name: Recette du garde-corps (famille F07, lots 0 et 1, point 45) — Maj+B, Maj+A ; valeurs vides signalées, rives de trémie suivies, rive d'escalier, double-clic (panneau, hauteur, Régénérer, Modifier le chemin) (apps/web/e2e/planche-garde-corps.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2123,6 +2240,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-modelisation node apps/web/e2e/planche-modelisation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des étages éclatés — accès « Vues » et « Étages », écart, étage pris et déplacé, modèle inchangé, outils refusés, image, Rassembler, à la souris (1280) et au doigt (390) (apps/web/e2e/planche-etages-eclates.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-etages-eclates node apps/web/e2e/planche-etages-eclates.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'emplacement, des altitudes et du soleil (cas 2, lot 5) — ±0,00 unique, systèmes connus, altitudes dans Info entité et Mesures, heure légale, course solaire (apps/web/e2e/planche-emplacement-soleil.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2416,6 +2538,26 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-terrain.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Récit » (ASP-L13 / J5, QA-23, GS-12) — récit vide et trois cartes, éditeur, lecteur C2 en dialogue, accès direct, relecture de chaque référence, lecture de 5 s sous horloge pilotée, FR 1280 et EN 390 tactile en mouvement réduit (apps/web/e2e/studio05-recit.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-recit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-mesure-recit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GDE-L12b « Diagramme publié dans Présenter › Vues » — étude enregistrée et sa zone, révisions publiées de la zone seules proposées, rendu D6 en lecture seule après relecture, sections pliées, retrait et brouillon identique octet pour octet, vue courante du Récit, motif d'indisponibilité sans image, aucun calcul ni écriture GeoData, FR 1280 et EN 390 tactile (apps/web/e2e/studio-gde.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio-gde.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GDE-L12d « Adresse directe d'un diagramme publié » — lien ouvert sur la révision relue, retour à l'étude, lecteur sans droit, zone changée depuis la publication, diagramme absent, base jetable, 1 280 et 390 px tactile (apps/web/e2e/geodata-diagramme-adresse.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-adresse node apps/web/e2e/geodata-diagramme-adresse.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

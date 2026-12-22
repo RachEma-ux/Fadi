@@ -38,7 +38,7 @@ function listeSansRangement<T extends CoucheRecue>(couches: readonly T[], type: 
   return cs.length ? [{ categorie: SANS_RANGEMENT, couches: cs, actives: cs.filter((c) => actives.has(c.id)).length }] : [];
 }
 
-export function PanneauCatalogue(p: { rangement?: RangementCatalogue | undefined; couches: CoucheRecue[] | null; erreur: string | null; composition: Composition; onAjouter(c: CoucheRecue): void; onRecharger(): void; indicateurs?: RubriqueIndicateurs | undefined; niveaux?: readonly NiveauCatalogue[] | undefined }) {
+export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStreetMap (lu à l'emprise) », en tête des vecteurs. */ contexteOsm?: ReactNode; rangement?: RangementCatalogue | undefined; couches: CoucheRecue[] | null; erreur: string | null; composition: Composition; onAjouter(c: CoucheRecue): void; onRecharger(): void; indicateurs?: RubriqueIndicateurs | undefined; niveaux?: readonly NiveauCatalogue[] | undefined }) {
   const [filtre, setFiltre] = useState("");
   const [details, setDetails] = useState<string | null>(null);
   const [type, setType] = useState<TypeCatalogue>("vecteurs");
@@ -68,6 +68,7 @@ export function PanneauCatalogue(p: { rangement?: RangementCatalogue | undefined
       {p.couches.length === 0 && <p className="gd-etat">Catalogue vide : aucune couche n'est encore publiée ni importée pour ce compte.</p>}
       {p.couches.length > 0 && groupes.length === 0 && <p className="gd-etat">{f ? "Aucune couche de ce type ne correspond au filtre." : "Aucune couche de ce type au catalogue."}</p>}
       <ul className="gd-categories">
+        {type === "vecteurs" && !f && p.contexteOsm}
         {groupes.flatMap(({ categorie, couches, actives: n }, index) => {
           // Rubrique « Indicateurs » (D-GD-31) : parmi les vecteurs, après « Géologie » (ou en dernier), jamais filtrée.
           const rubrique = p.indicateurs && type === "vecteurs" && p.indicateurs.liste.length > 0 && (categorie.cle === "geologie" || (index === groupes.length - 1 && !groupes.some((g) => g.categorie.cle === "geologie")));

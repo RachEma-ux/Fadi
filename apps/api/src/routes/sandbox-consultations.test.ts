@@ -91,6 +91,26 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect((await request(app).get("/consultation/api/inconnu")).status).toBe(404);
   });
 
+  it("le lien suit l'état du compte : actif lisible, sinon même réponse qu'un lien inconnu", async () => {
+    const a = await compte("consult-etat@example.com");
+    const id = (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", ["consult-etat@example.com"])).rows[0]!.id;
+    const jeton = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: dessin(), mesure: true })).body.lien.jeton as string;
+    const lire = async (j: string) => { const r = await request(app).get(`/consultation/api/${j}`); return { statut: r.status, corps: r.body as unknown, robots: r.headers["x-robots-tag"] }; };
+    const inconnu = await lire("x".repeat(32));
+    expect(inconnu.statut).toBe(404);
+    expect((await lire(jeton)).statut).toBe(200);
+    const demande = await a.delete("/auth/me").send({ password: "correct-horse-battery", confirm: "SUPPRIMER" });
+    expect(demande.status).toBe(202);
+    expect(await lire(jeton)).toEqual(inconnu);
+    const annulation = decodeURIComponent((demande.body.mail.link as string).split("#jeton=")[1]!);
+    expect((await request(app).post("/auth/cancel-deletion").send({ token: annulation })).status).toBe(200);
+    expect((await lire(jeton)).statut).toBe(200);
+    for (const etat of ["suspended", "closed"]) {
+      await pool.query("UPDATE users SET status = $1 WHERE id = $2", [etat, id]);
+      expect(await lire(jeton), etat).toEqual(inconnu);
+    }
+  });
+
   it("compte exigé pour créer ; un autre compte ne voit ni ne révoque", async () => {
     expect((await request(app).get("/sandbox/consultations")).status).toBe(401);
     const a = await compte("consult-c@example.com");
@@ -170,6 +190,14 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const etat = await sansCompte.get(`/consultation/api/${jeton}/textures/${e}`);
     expect(etat.status).toBe(200);
     expect(etat.body.texture).toMatchObject({ empreinte: e, pixels: { largeur: 8000, hauteur: 4000 } });
+    // Les trois adresses de texture suivent aussi l'état du compte.
+    const adresses = ["", "/original", "/derives/1k.webp"].map((f) => `/consultation/api/${jeton}/textures/${e}${f}`);
+    await pool.query("UPDATE users SET deletion_requested_at = now() WHERE email = $1", ["consult-tex@example.com"]);
+    for (const adresse of adresses) {
+      const r = await request(app).get(adresse);
+      expect({ statut: r.status, corps: r.body }, adresse).toEqual({ statut: 404, corps: { error: "indisponible", message: "Lien indisponible." } });
+    }
+    await pool.query("UPDATE users SET deletion_requested_at = NULL WHERE email = $1", ["consult-tex@example.com"]);
     const original = await request(app).get(`/consultation/api/${jeton}/textures/${e}/original`).buffer(true).parse((res, cb) => {
       const morceaux: Buffer[] = [];
       res.on("data", (k: Buffer) => morceaux.push(k));

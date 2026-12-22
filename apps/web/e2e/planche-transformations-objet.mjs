@@ -78,6 +78,9 @@ try {
     });
     await page.goto("http://localhost/");
     await page.waitForFunction(() => !!window.fadiPlanche);
+    // Brouillon de la page écrit avant de semer (sinon il écrase la graine) ; page autonome sans serveur : seule
+    // l'écriture locale est attendue.
+    await page.waitForFunction(() => document.querySelector("[data-planche-brouillon][data-sauvegarde]")?.getAttribute("data-sauvegarde") === "enregistre");
     await page.evaluate(
       (v) =>
         new Promise((oui, non) => {

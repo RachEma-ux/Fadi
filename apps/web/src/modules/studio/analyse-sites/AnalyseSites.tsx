@@ -1,20 +1,38 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
+  avecContextesGeoData,
   selectionDuContexteStudio05,
+  type ContexteGeoDataStudio05,
   type ContexteSiteStudio05,
   type RevisionEtude,
   type SelectionContexteStudio05,
+  type CarteRecit,
+  type EntreeRecit,
+  type ReferenceDiagrammeEtude,
 } from "@parcours/domain-model";
+import { useAuth } from "../../../lib/auth-context";
+import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
+import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
-import { MESSAGES_PERSISTANCE as M } from "./messages";
+import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
+import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
+import { PresenterEtude } from "./PresenterEtude";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
+import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
+import { ContextesGeoData } from "./ContextesGeoData";
 import { ContexteRepris } from "./ContexteRepris";
+import { SituationEtude } from "./SituationEtude";
+import { RecitEtude } from "./RecitEtude";
+import { RecitDossier } from "./RecitDossier";
+import { enregistrerMesureEtude, relireRecit, vueCouranteRecit, type MesureRecit } from "./recit-raccord";
+import { vueApresChoix, zoneRetenue } from "./diagramme-etude-client";
+
 import {
   configurationTravailEtude,
   declarationQualifiee,
@@ -37,6 +55,14 @@ const initial = {
   scenario: "A",
 };
 const criteres = ["Exposition", "Accessibilité", "Paysage", "Terrassement"];
+function nouvelleSessionPalette(couleurs: CouleursPresentation, revision: number) {
+  return creerPalettePresentation("studio05-brouillon", String(revision), couleurs, {
+    id: "ouverture",
+    at: new Date().toISOString(),
+    action: P.colorgram,
+  });
+}
+
 function exporter(nom: string, objet: unknown) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(objet, null, 2)], { type: "application/json" }),
@@ -102,6 +128,14 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   onglet: Onglet;
   retourAnalyseEconomique?: ReactNode;
 }) {
+  const { user } = useAuth();
+  return <EtudeAutonome key={user?.id} onglet={onglet} retourAnalyseEconomique={retourAnalyseEconomique} />;
+}
+
+function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
+  onglet: Onglet;
+  retourAnalyseEconomique?: ReactNode;
+}) {
   const [cadre, setCadre] = useState(initial),
     [form, setForm] = useState(initial);
   const [revision, setRevision] = useState(0),
@@ -115,31 +149,51 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
   const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude>();
+  const [jeuxRetenus, setJeuxRetenus] = useState<ContexteGeoDataStudio05[]>([]);
   const [contexte, setContexte] = useState<{
     selection: SelectionContexteStudio05 | null;
     lu: ContexteSiteStudio05 | null;
     modifie: boolean;
     indisponible: boolean;
   }>({ selection: null, lu: null, modifie: false, indisponible: false });
-  const [recit, setRecit] = useState<
-    { titre: string; mode: string; vue: string }[]
-  >([]);
-  const [couleurs, setCouleurs] = useState({
-    Bâti: "#c8c0b4",
-    Végétation: "#a1b59a",
-    Eau: "#b5d3d6",
-    Voirie: "#e5e2db",
-  });
+  const [recit, setRecit] = useState<EntreeRecit[]>([]);
+  // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
+  const [diagramme, setDiagramme] = useState<ReferenceDiagrammeEtude>();
+  // GDE-L12b-r2 : vue de l'auteur avant que le diagramme ne la porte sur Plan 2D, rendue au retrait.
+  const vueAvantDiagramme = useRef<string | null>(null);
+  // Le lecteur du Récit montre le mode et la vue de chaque carte, puis rétablit ceux de l'étude à la fermeture.
+  const vueAvantRecit = useRef<{ mode: string; vue: string } | null>(null);
+  const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
+  const [palette, setPalette] = useState(() => nouvelleSessionPalette(couleursInitialesPresentation, 0));
   const [importation, setImportation] = useState<ImportEtude | null>(null),
     [erreur, setErreur] = useState("");
   const [clePersistance, setClePersistance] = useState(0);
   const lectureImport = useRef(0);
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
+  const etudePalette = useRef<string | undefined>(undefined);
+  const idEtude = versionLiee?.id;
+  // ASP-L15d : la dernière mesure enregistrée dans Analyser devient la vue courante du Récit ;
+  // une mesure n'est relue que dans l'étude enregistrée qui la porte.
+  const [derniereMesure, setDerniereMesure] = useState<MesureRecit | null>(null);
+  const relireRecitEtude = useMemo(() => relireRecit(undefined, { etude: idEtude }), [idEtude]);
+  useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
+  useEffect(() => { setDerniereMesure(null); }, [idEtude]);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
   const requeteExport = useRef<AbortController | null>(null);
-  const brouillon: BrouillonEtude = {
+  const presenterRecit = useCallback((carte: CarteRecit | null) => {
+    if (carte) {
+      vueAvantRecit.current ??= { mode, vue };
+      setMode(carte.mode);
+      setVue(carte.vue);
+    } else if (vueAvantRecit.current) {
+      setMode(vueAvantRecit.current.mode);
+      setVue(vueAvantRecit.current.vue);
+      vueAvantRecit.current = null;
+    }
+  }, [mode, vue]);
+  const brouillon: BrouillonEtude = avecContextesGeoData({
     ...reprise,
     schema: "studio05-brouillon/1",
     cadre,
@@ -155,7 +209,8 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
     famille: familleChoisie,
     globe,
     referenceSite,
-  };
+    ...(diagramme ? { diagramme } : {}),
+  }, jeuxRetenus);
   const dossier = impression?.configuration ?? brouillon;
   const sourcesDossier = impression?.sources ?? liaisons.sources;
   const contexteImpression = impression?.configuration.schema === "studio05-brouillon/2"
@@ -164,6 +219,12 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   const declarationsLiees = new Map(dossier.references
     .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
     .map(declaration => [declaration.id, declaration]));
+
+  useEffect(() => {
+    if (idEtude === etudePalette.current) return;
+    etudePalette.current = idEtude;
+    setPalette(nouvelleSessionPalette(couleurs, revision));
+  }, [idEtude, couleurs, revision]);
 
   useLayoutEffect(() => {
     definirExportEnCours(false);
@@ -185,7 +246,8 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
 
   function exporterBrouillon() {
     const liees = new Set([...liaisons.sources, ...(versionLiee?.sources ?? [])].map(source => source.id));
-    const { contexteSite: _contexte, ...documentLocal } = brouillon;
+    // T12-5b : les jeux de contexte GeoData retenus sont privés à leur propriétaire : jamais dans un fichier exporté.
+    const { contexteSite: _contexte, contextesGeoData: _jeux, ...documentLocal } = brouillon;
     exporter("studio-05-brouillon.json", {
       ...documentLocal,
       references: brouillon.references.filter(reference => !liees.has(reference.id)),
@@ -234,12 +296,18 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
       selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
     });
-    setReprise({ ...configurationTravailEtude(c), references });
+    // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
+    const { diagramme: diagrammeLu, ...travail } = configurationTravailEtude(c);
+    setReprise({ ...travail, references });
+    setDiagramme(diagrammeLu);
+    // La vue importée est celle de l'étude : un retrait ultérieur la garde.
+    vueAvantDiagramme.current = null;
     setCadre(c.cadre);
     setForm(c.formulaire ?? c.cadre);
     setFamille(c.famille);
     setGlobe(c.globe);
     setReferenceSite(c.referenceSite);
+    setJeuxRetenus(c.contextesGeoData ?? []);
     setRevision(c.revision);
     setLiaisons({ references, sources: sources ?? [] });
     setPoids(c.poids);
@@ -247,6 +315,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
     setMode(c.mode);
     setVue(c.vue);
     setCouleurs(c.couleurs);
+    setPalette(nouvelleSessionPalette(c.couleurs, c.revision));
     setRecit(c.recit);
     setImportation(null);
   }
@@ -258,7 +327,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
   ) => (
     <label>
       {titre}
-      <select value={valeur} onChange={(e) => setter(e.target.value)}>
+      <select aria-label={titre} value={valeur} onChange={(e) => setter(e.target.value)}>
         {liste.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -459,7 +528,10 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
           </>
         )}
         {onglet === "donnees" && (
-          <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
+          <>
+            <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
+            <ContextesGeoData retenus={jeuxRetenus} modifierRetenus={setJeuxRetenus} />
+          </>
         )}
         {onglet === "analyser" && (
           <div className="as-analysis">
@@ -467,7 +539,7 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
               famille={famille}
               choisir={(i) => {
                 setFamille(i);
-                if (i === 2) setVue("Plan 2D");
+                if (i === 0 || i === 2) setVue("Plan 2D");
                 if (i === 8) setVue("Perspective");
               }}
             />
@@ -475,14 +547,32 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              {famille >= 1 && famille <= 4 ? (
+              {famille === 0 && (
+                <SituationEtude selection={contexte.selection} contexteIndisponible={contexte.indisponible} vue={vue} />
+              )}
+              {famille >= 1 && famille <= 4 && (
                 <TerrainEtContexte
                   famille={famille}
                   selectionContexte={contexte.selection}
                   contexteIndisponible={contexte.indisponible}
                   modifierContexte={modifierContexte}
                 />
-              ) : (
+              )}
+              {famille === 5 && (
+                <RatiosSpatiaux
+                  selectionContexte={contexte.selection}
+                  contexteIndisponible={contexte.indisponible}
+                  liaisons={liaisons}
+                  etude={versionLiee ? { id: versionLiee.id, revision: versionLiee.revision } : null}
+                  mode={mode}
+                  vue={vue}
+                  recit={recit}
+                  modifierRecit={setRecit}
+                  surMesure={setDerniereMesure}
+                  enregistrerMesure={enregistrerMesureEtude(mode, vue)}
+                />
+              )}
+              {famille > 5 && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>
@@ -541,68 +631,43 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
           </>
         )}
         {onglet === "presenter" && (
-          <>
-            <h1>Donner une lecture au projet.</h1>
-            <div className="as-grid">
-              <article>
-                {presentation}
-                <h2>Colorgram</h2>
-                {Object.entries(couleurs).map(([role, color]) => (
-                  <label key={role}>
-                    {role}
-                    <input
-                      type="color"
-                      value={color}
-                      onChange={(e) =>
-                        setCouleurs({ ...couleurs, [role]: e.target.value })
-                      }
-                    />
-                  </label>
-                ))}
-              </article>
-              <section>
-                <h2>Récit</h2>
-                {!recit.length && <p>Commencez par une vue.</p>}
-                <ol>
-                  {recit.map((c, i) => (
-                    <li key={i}>
-                      {c.titre} · {c.mode} · {c.vue}{" "}
-                      <button
-                        onClick={() =>
-                          setRecit(recit.filter((_, j) => i !== j))
-                        }
-                      >
-                        Retirer
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-                <button
-                  disabled={
-                    recit.length >= 24 ||
-                    recit.some(
-                      (c) =>
-                        c.titre === familles[famille] &&
-                        c.mode === mode &&
-                        c.vue === vue,
-                    )
-                  }
-                  onClick={() =>
-                    setRecit([
-                      ...recit,
-                      { titre: familles[famille]!, mode, vue },
-                    ])
-                  }
-                >
-                  Ajouter la vue au récit
-                </button>
-              </section>
-            </div>
-          </>
+          <PresenterEtude
+            mode={mode}
+            vue={vue}
+            colorgram={(
+              <ColorgramEtude
+                couleurs={couleurs}
+                modifierCouleurs={setCouleurs}
+                session={palette}
+                modifierSession={setPalette}
+              />
+            )}
+            recit={(
+              <RecitEtude
+                recit={recit}
+                modifier={setRecit}
+                vueCourante={vueCouranteRecit(contexte.selection, contexte.indisponible, mode, vue, derniereMesure, diagramme)}
+                relire={relireRecitEtude}
+                presenter={presenterRecit}
+              />
+            )}
+            diagramme={{
+              zone: zoneRetenue(contexte.selection, contexte.indisponible),
+              choisi: diagramme,
+              choisir: reference => {
+                const suite = vueApresChoix({ vue, avant: vueAvantDiagramme.current }, reference);
+                vueAvantDiagramme.current = suite.avant;
+                setDiagramme(reference);
+                setVue(suite.vue);
+              },
+            }}
+          />
         )}
         {onglet === "livrer" && (
           <>
             <h1>Un dossier que l’on peut relire.</h1>
+            {/* ASP-L14e : rattachement, publication figée et remise ; le dossier de travail reste l'aperçu par défaut. */}
+            <LivrerEtude etude={versionLiee} apercu={<>
             <div className="as-tools">
               <button type="button" onClick={exporterBrouillon}>
                 {M.exporterBrouillon}
@@ -647,15 +712,11 @@ export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
                   );
                 })}
               </ul>
-              <h3>Récit</h3>
-              {dossier.recit.map((c, i) => (
-                <p key={i}>
-                  {c.titre} · {c.mode} · {c.vue}
-                </p>
-              ))}
+              <RecitDossier recit={dossier.recit} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>
             </article>
+            </>} />
           </>
         )}
         {retourAnalyseEconomique}

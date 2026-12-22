@@ -15,34 +15,49 @@
  * seulement leurs valeurs scalaires (texte, nombre, booléen) ; aucune n'est convertie ni complétée. Une couche bâtie
  * OpenStreetMap qui expose `height` et `building:levels` les transmet ainsi telles que la source les écrit.
  *
+ * Filtre par classe (T12, facultatif) : `propriete` (exposée par la couche, sinon 400) et `valeurs`, le même filtre et la
+ * même limite que le comptage des jeux de contexte (`selectionEmprise`, `selectionObjetsOsm`).
+ *
  * Rien n'est tronqué en silence : l'emprise est bornée (`COTE_MAX_DEGRES`) et, au-delà de `OBJETS_MAX_EMPRISE` objets,
  * la réponse est 413 sans aucun objet. Une couche matricielle n'a pas d'objet : 422. Aucune écriture.
+ *
+ * GEO-OSM : les couches OpenStreetMap lues à l'emprise (`osm-emprise-voirie`, `osm-emprise-bati`) sont servies depuis le
+ * cache des mailles ; une maille de l'emprise non lue ou non évaluée donne 409 avec les mailles à lire, jamais une liste
+ * partielle (`osm-emprise.ts`).
  */
 import { Router } from "express";
 import { z } from "zod";
-import { lireDroits, verifierUsage } from "@parcours/geodata-model";
+import { LIMITES_LECTURE_EMPRISE, MARGE_DEGRES_CONTEXTE, coucheOsmDeId, lireDroits, lireFiltreClasse, verifierUsage, type FiltreClasse } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, rolesDe } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { coucheConsultable } from "./consultation.js";
+import { objetsEmpriseOsm } from "./osm-emprise.js";
+import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 
 export const objetsEmpriseRouter = Router();
 
-/** Borne des objets d'une lecture (celle du fond de diagramme et de l'export). */
-export const OBJETS_MAX_EMPRISE = 5000;
-/** Côté maximal de l'emprise, en degrés (≈ 2 km en latitude ; tenue de la lecture, pas une règle métier). */
-export const COTE_MAX_DEGRES = 0.02;
+/** Borne des objets d'une lecture (celle du fond de diagramme et de l'export), lue dans le modèle (source unique, T12). */
+export const OBJETS_MAX_EMPRISE = LIMITES_LECTURE_EMPRISE.objetsMax;
+/** Côté maximal de l'emprise, en degrés (≈ 2 km en latitude ; tenue de la lecture, pas une règle métier), lu dans le modèle. */
+export const COTE_MAX_DEGRES = LIMITES_LECTURE_EMPRISE.coteMaxDegres;
 /**
- * Marge d'arrondi sur la borne (1e-6°, environ 0,1 m) : une emprise écrite pile à 0,02° (6.62 à 6.64) donne en flottant
- * 0.020000000000003126 et ne doit pas être refusée ; l'arrondi à sept décimales de la Planche reste dans la marge.
+ * Marge d'arrondi sur la borne (1e-6°, environ 0,1 m), lue dans le modèle : une emprise écrite pile à 0,02° (6.62 à 6.64)
+ * donne en flottant 0.020000000000003126 et ne doit pas être refusée ; l'arrondi à sept décimales de la Planche reste dans
+ * la marge.
  */
-const MARGE_DEGRES = 1e-6;
+const MARGE_DEGRES = MARGE_DEGRES_CONTEXTE;
 
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const demande = z.strictObject({
   version: identifiant,
   bbox: z.string().max(120).transform((s) => s.split(",").map((v) => (v.trim() === "" ? Number.NaN : Number(v)))).pipe(
     z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])),
+  // T12 : filtre par classe (propriété exposée, une valeur par paramètre `valeurs` répété), le même que celui du comptage.
+  // Une valeur par paramètre `valeurs` répété ; bornes appliquées par `lireFiltreClasse` (modèle).
+  propriete: z.string().max(200).optional(),
+  valeurs: z.union([z.string().max(200), z.array(z.string().max(200)).max(50)]).optional(),
 });
+export { demande as demandeEmprise };
 
 /** Propriétés exposées d'un objet : clés déclarées par la couche, valeurs scalaires telles quelles. Pur, testé à part. */
 export function proprietesExposees(proprietes: unknown, exposees: unknown): Record<string, string | number | boolean> {
@@ -64,42 +79,89 @@ export function lireEmprise(b: readonly [number, number, number, number]): reado
   return b;
 }
 
+/**
+ * Couche dont les objets peuvent sortir de GeoData pour ce compte : consultable par son espace, à la version attendue,
+ * droits « consultation » et « export » autorisés, et capacité `prix-exporter` pour une source de prix. Sinon `null` :
+ * l'appelant répond 404, la même réponse dans tous les cas (l'existence d'une couche n'est pas révélée). Partagé par la
+ * lecture des objets et par les jeux de contexte (T12).
+ */
+export async function coucheLisibleEmprise(userId: string, coucheId: string, version: string): Promise<Record<string, unknown> | null> {
+  const espaceId = (await espacePersonnel(userId)).id;
+  const c = await coucheConsultable(espaceId, coucheId);
+  const droits = c ? lireDroits(c["droits"]) : null;
+  if (!c || c["version_id"] !== version || !droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "export").ok) return null;
+  const [prix] = await requete<{ prix: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM geodata_prix_sources ps JOIN geodata_sources s ON s.cle = ps.fiche_geodata AND s.espace_id IS NULL
+      WHERE s.id = $1) AS prix`, [c["source_id"]]);
+  if (prix?.prix && !capacitesPrixDe(await rolesDe(userId)).has("prix-exporter")) return null;
+  return c;
+}
+
+/**
+ * Condition et paramètres d'une lecture à l'emprise d'une couche publiée (T12) : objets non vides qui recoupent
+ * l'emprise, filtre par classe sur une propriété (lue comme texte), arrêt à `max` + 1. Une seule définition pour la
+ * lecture des objets et pour leur comptage : un jeu compté « prêt » se lit sans 413.
+ */
+export function selectionEmprise(coucheId: string, emprise: readonly [number, number, number, number], filtre: FiltreClasse | null, max: number) {
+  const [ouest, sud, est, nord] = emprise;
+  return {
+    depuis: `FROM geodata_objets
+      WHERE couche_id = $1 AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
+        AND ST_Intersects(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)) AND NOT ST_IsEmpty(geom)
+        AND ($7::text IS NULL OR proprietes->>$7 = ANY($8::text[]))`,
+    limite: "LIMIT $6",
+    valeurs: [coucheId, ouest, sud, est, nord, max + 1, filtre?.propriete ?? null, filtre ? [...filtre.valeurs] : []] as unknown[],
+  };
+}
+
+/** Filtre refusé si la couche n'expose pas sa propriété (le filtre ne lit jamais une propriété cachée). */
+export const filtreExpose = (filtre: FiltreClasse | null, exposees: unknown): boolean =>
+  !filtre || (Array.isArray(exposees) && exposees.includes(filtre.propriete));
+
 objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   const coucheId = identifiant.safeParse(req.params["id"]);
   const d = demande.safeParse(req.query);
   const emprise = d.success ? lireEmprise(d.data.bbox) : null;
-  if (!coucheId.success || !d.success || !emprise) {
-    return erreur(res, 400, "invalid_input", `Version et emprise (ouest,sud,est,nord en WGS 84, côté ≤ ${COTE_MAX_DEGRES}°) attendues.`, { champs: ["version", "bbox"] });
+  const filtre = d.success ? lireFiltreClasse(d.data.propriete, d.data.valeurs) : undefined;
+  if (!coucheId.success || !d.success || !emprise || filtre === undefined) {
+    return erreur(res, 400, "invalid_input", `Version et emprise (ouest,sud,est,nord en WGS 84, côté ≤ ${COTE_MAX_DEGRES}°) attendues, et filtre éventuel complet.`, { champs: ["version", "bbox", "propriete", "valeurs"] });
   }
-  const espaceId = (await espacePersonnel(req.user!.id)).id;
-  const c = await coucheConsultable(espaceId, coucheId.data);
-  const droits = c ? lireDroits(c["droits"]) : null;
-  if (!c || c["version_id"] !== d.data.version || !droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "export").ok) return introuvable(res);
-  const [prix] = await requete<{ prix: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM geodata_prix_sources ps JOIN geodata_sources s ON s.cle = ps.fiche_geodata AND s.espace_id IS NULL
-      WHERE s.id = $1) AS prix`, [c["source_id"]]);
-  if (prix?.prix && !capacitesPrixDe(await rolesDe(req.user!.id)).has("prix-exporter")) return introuvable(res);
+  // GEO-OSM : couche OpenStreetMap lue à l'emprise, servie depuis le cache des mailles (refus motivé si une maille manque).
+  const osm = coucheOsmDeId(coucheId.data);
+  // Cache par espace : une maille lue par un autre espace est « non lue » ici (refus 409 identique).
+  if (osm) return objetsEmpriseOsm(res, osm, d.data.version, emprise, OBJETS_MAX_EMPRISE, stockagePg((await espacePersonnel(req.user!.id)).id), filtre);
+  const c = await coucheLisibleEmprise(req.user!.id, coucheId.data, d.data.version);
+  if (!c) return introuvable(res);
   if (c["raster"] !== null && c["raster"] !== undefined) return erreur(res, 422, "raster", "Couche matricielle : aucun objet à lire.");
-  const [ouest, sud, est, nord] = emprise;
-  const objets = await requete<{ code: string; nom: string | null; proprietes: unknown; g: string | null }>(
-    `SELECT code, nom, proprietes, ST_AsGeoJSON(geom, 7) AS g FROM geodata_objets
-      WHERE couche_id = $1 AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
-        AND ST_Intersects(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)) AND NOT ST_IsEmpty(geom)
-      ORDER BY code LIMIT $6`,
-    [coucheId.data, ouest, sud, est, nord, OBJETS_MAX_EMPRISE + 1]);
-  if (objets.length > OBJETS_MAX_EMPRISE) return erreur(res, 413, "volume", `Plus de ${OBJETS_MAX_EMPRISE} objets dans l'emprise : réduisez-la.`);
+  if (!filtreExpose(filtre, c["proprietes_exposees"])) return erreur(res, 400, "invalid_input", "Propriété de filtre non exposée par la couche.", { champs: ["propriete"] });
+  const corps = await objetsPublies(c, coucheId.data, d.data.version, emprise, filtre, OBJETS_MAX_EMPRISE);
+  if (corps === "au-dela") return erreur(res, 413, "volume", `Plus de ${OBJETS_MAX_EMPRISE} objets dans l'emprise : réduisez-la.`);
   res.setHeader("Cache-Control", "private, no-store");
-  res.json({
-    coucheId: coucheId.data,
-    versionId: d.data.version,
-    titre: c["couche_titre"] ?? null,
-    source: c["source_titre"] ?? null,
-    producteur: c["producteur"] ?? null,
-    libelle: c["libelle"] ?? null,
-    licence: c["licence"] ?? null,
-    attribution: c["attribution"] ?? null,
+  res.json(corps);
+});
+
+/**
+ * Objets d'une couche publiée lisible (`coucheLisibleEmprise`, filtre déjà contrôlé) dans l'emprise, avec la provenance
+ * de la version ; au-delà de `max`, `"au-dela"` et aucun objet. Partagé par la lecture à l'emprise et par l'import d'un
+ * jeu de contexte (T12-5, `max` = plafond de la couche).
+ */
+export async function objetsPublies(c: Record<string, unknown>, coucheId: string, version: string, emprise: readonly [number, number, number, number],
+  filtre: FiltreClasse | null, max: number) {
+  const sel = selectionEmprise(coucheId, emprise, filtre, max);
+  const objets = await requete<{ code: string; nom: string | null; proprietes: unknown; g: string | null }>(
+    `SELECT code, nom, proprietes, ST_AsGeoJSON(geom, 7) AS g ${sel.depuis} ORDER BY code ${sel.limite}`, sel.valeurs);
+  if (objets.length > max) return "au-dela" as const;
+  return {
+    coucheId,
+    versionId: version,
+    titre: (c["couche_titre"] ?? null) as string | null,
+    source: (c["source_titre"] ?? null) as string | null,
+    producteur: (c["producteur"] ?? null) as string | null,
+    libelle: (c["libelle"] ?? null) as string | null,
+    licence: (c["licence"] ?? null) as string | null,
+    attribution: (c["attribution"] ?? null) as string | null,
     emprise,
     objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), nom: o.nom ?? null, geometrie: JSON.parse(o.g) as unknown,
       proprietes: proprietesExposees(o.proprietes, c["proprietes_exposees"]) }] : [])),
-  });
-});
+  };
+}

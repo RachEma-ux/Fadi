@@ -192,4 +192,11 @@ describe("adresses de Studio", () => {
       "/studio/console?domaine=bim", "/studio/console/sandbox?x=1", "/studio/console/bim", "/studio/console/outil/bim", "/studio/console/inconnu", "/studio/console/sandbox/x",
     ]) expect(lire(c).vue, c).toBe("inconnue");
   });
+
+  it("ouvre une étude économique précise ; paramètre répété, vide ou inconnu : adresse non reconnue", () => {
+    const chemin = "/studio/analyse-economique";
+    expect(lireRouteStudio(chemin)).toEqual({ vue: "analyse-economique", etude: null });
+    expect(lireRouteStudio(chemin, "?etude=e_1")).toEqual({ vue: "analyse-economique", etude: "e_1" });
+    for (const q of ["?etude=", "?etude=a&etude=b", "?autre=x", "?etude=a&autre=x"]) expect(lireRouteStudio(chemin, q).vue, q).toBe("inconnue");
+  });
 });

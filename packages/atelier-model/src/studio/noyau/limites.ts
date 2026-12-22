@@ -16,6 +16,14 @@ export const STUDIO_BULGE_MAX = 1e6;
 export const STUDIO_CONTRACT = "studio-commands/1" as const;
 
 /**
+ * Commandes d'une enveloppe, en octets JSON (UTF-8) : sous les 256 Ko (262 144 octets) que l'API lit pour toute requête
+ * (`apps/api/src/app.ts`), avec une marge pour l'en-tête de l'enveloppe. Borne technique, contrôlée par test.
+ */
+export const STUDIO_ENVELOPPE_OCTETS_MAX = 240_000;
+/** Poids d'une commande dans une enveloppe : octets réellement envoyés, séparateur compris. */
+export const octetsCommandeStudio = (commande: unknown): number => new TextEncoder().encode(JSON.stringify(commande)).length + 1;
+
+/**
  * Tolérances contractuelles des gestes (contrat `studio-commands/1`, TR-IF-002, ADR-STUDIO-PILOTE-01 P-12), en mètres,
  * dans le repère `local-2d` : écart maximal entre la valeur engagée par la commande et la valeur visée.
  *  - `saisie` : valeur saisie au clavier (champs numériques) — engagée **exactement** (écart nul) ;

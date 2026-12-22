@@ -221,6 +221,48 @@ describe("Colorgram — bornes 2 à 10 et résolution par ID", () => {
     expect(restoredExtra.colors.find(color => color.id === "x-libre")).toEqual(extra.colors.find(color => color.id === "x-libre"));
   });
 
+  it("origine accepte trois couleurs de référence et conserve le profil GeoData par défaut", () => {
+    const palette = originalColorgramPalette();
+    const brouillon = ok(editColorgramPalette(palette, { type: "modifier", id: "c-buildings", hex: "#123456" }));
+    const couleursOrigine = { buildings: "#C8C0B4", vegetation: "#A1B59A", roads: "#E5E2DB" } as const;
+
+    expect(ok(editColorgramPalette(brouillon, { type: "origine" }))).toEqual(palette);
+    expect(ok(editColorgramPalette(brouillon, { type: "origine", couleursOrigine: {} }))).toEqual(palette);
+    const origine = ok(editColorgramPalette(brouillon, { type: "origine", couleursOrigine }));
+    expect(resolvePalette(origine).roles).toEqual({ ...COLORGRAM_DEFAULT_PROFILE.roles, ...couleursOrigine });
+    expect(origine.bindings).toEqual(palette.bindings);
+
+    const verrouille = ok(editColorgramPalette(brouillon, { type: "verrouiller", id: "c-ground", locked: true }));
+    const couleursNonEnumerables = Object.defineProperty({}, "buildings", { value: couleursOrigine.buildings });
+    expect(ok(editColorgramPalette(verrouille, { type: "origine", couleursOrigine: couleursNonEnumerables })))
+      .toEqual(ok(editColorgramPalette(verrouille, { type: "origine" })));
+  });
+
+  it("origine suit les rôles réaffectés, préserve le verrou et s'annule en une entrée", () => {
+    let session = createColorgramSession("carte", "1", meta(0));
+    const editions = [
+      { type: "modifier", id: "c-vegetation", hex: "#123456" },
+      { type: "verrouiller", id: "c-vegetation", locked: true },
+      { type: "affecter", role: "buildings", id: "c-roads" },
+      { type: "affecter", role: "roads", id: "c-buildings" },
+    ] satisfies ColorgramEdit[];
+    for (const commande of editions) session = ok(editColorgramSession(session, commande, meta(session.history.length)));
+    session = appliquer(session);
+
+    const couleursOrigine = { buildings: "#C8C0B4", vegetation: "#A1B59A", roads: "#E5E2DB" } as const;
+    const restaure = ok(editColorgramSession(session, { type: "origine", couleursOrigine }, meta(session.history.length)));
+    expect(resolvePalette(restaure.draft).roles).toEqual({
+      ...COLORGRAM_DEFAULT_PROFILE.roles, ...couleursOrigine, vegetation: "#123456",
+    });
+    expect(restaure.draft.colors.find(color => color.id === "c-vegetation")).toMatchObject({ locked: true, hex: "#123456" });
+    expect(restaure.draft.bindings).toEqual(session.draft.bindings);
+    expect(restaure.applied).toBe(session.applied);
+    expect(restaure.history).toHaveLength(session.history.length + 1);
+    expect(annuler(restaure).draft).toEqual(session.draft);
+    expect(retablir(annuler(restaure))).toEqual(restaure);
+    expect(ok(editColorgramSession(restaure, { type: "origine", couleursOrigine }, meta(restaure.history.length)))).toBe(restaure);
+  });
+
   it("charger avec verrous : moins de couleurs entrantes que de places libres, ou palette pleine", () => {
     let current = originalColorgramPalette();
     current = ok(editColorgramPalette(current, { type: "verrouiller", id: "c-roads", locked: true }));
@@ -240,6 +282,8 @@ describe("Colorgram — commandes invalides à l'exécution (régressions)", () 
   const session = createColorgramSession("carte", "1", meta(0));
   const refused: [ColorgramEdit, string][] = [
     [{ type: "choisirAmbiance", mood: "Bogus" } as unknown as ColorgramEdit, "mood"],
+    [{ type: "origine", couleursOrigine: { water: "#00AACC" } } as unknown as ColorgramEdit, "couleursOrigine"],
+    [{ type: "origine", couleursOrigine: { buildings: "#ZZZZZZ" } }, "couleursOrigine"],
     [{ type: "verrouiller", id: "c-ground", locked: "oui" } as unknown as ColorgramEdit, "colors[0]"],
     [{ type: "affecter", role: "water", id: "c-ground" } as unknown as ColorgramEdit, "bindings"],
     [{ type: "affecter", role: "roads", id: "absent" }, "bindings.roads"],

@@ -266,7 +266,7 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
 /** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
 const texteProjete = (c: CoordonneesProjetees, sep: "." | ","): string => `E ${texteCoordonnee(c.e, sep)} · N ${texteCoordonnee(c.n, sep)}${c.h === null ? "" : ` · H ${c.h.toFixed(2).replace(".", sep)}`}`;
 
-function InfoNiveau({ modele, occ, lecture, separateur, reference, onNiveau }: { modele: Modele; occ: { readonly niveau?: Id; readonly transformation: readonly number[] }; lecture: boolean; separateur: "." | ","; reference: number | null; onNiveau: (v: Id | null) => void }) {
+function InfoNiveau({ modele, occ, lecture, separateur, reference, systemeVertical, onNiveau }: { modele: Modele; occ: { readonly niveau?: Id; readonly transformation: readonly number[] }; lecture: boolean; separateur: "." | ","; reference: number | null; systemeVertical?: string; onNiveau: (v: Id | null) => void }) {
   const niveaux = niveauxTries(modele);
   const n = occ.niveau ? modele.annotations?.niveaux?.[occ.niveau] : undefined;
   const ngf = n ? altitudeNGF(n.altitude, reference) : null;
@@ -285,7 +285,7 @@ function InfoNiveau({ modele, occ, lecture, separateur, reference, onNiveau }: {
       {n && (
         <>
           <dt>{t("planche.info.altitude-niveau")}</dt>
-          <dd data-planche-info-niveau-altitude>{`${texteAltitude(n.altitude, separateur)} m${ngf === null ? "" : ` · ${ngf.toFixed(2).replace(".", separateur)} m NGF`}`}</dd>
+          <dd data-planche-info-niveau-altitude>{`${texteAltitude(n.altitude, separateur)} m${ngf === null ? "" : ` · ${ngf.toFixed(2).replace(".", separateur)} m ${systemeVertical || t("planche.l5.systeme-non-evalue")}`}`}</dd>
         </>
       )}
       {/* Cas 4, étape 2 : position projetée de l'origine de l'objet (point de base déclaré ; H avec le niveau de référence). */}
@@ -1363,7 +1363,7 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
   </>;
 }
 
-export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe, decoupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode }) {
+export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, actions, referenceNiveaux = null, systemeVertical, echelle, coupe, decoupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; systemeVertical?: string; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
   const balises = Object.values(modele.annotations?.balises ?? {});
@@ -1406,7 +1406,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
             <dd>{recto.size > 1 ? t("planche.info.multiple") : choixMateriau([...recto][0] || undefined, (v) => faces.forEach((id) => actions.materiauFace(id, "recto", v)), t("planche.info.recto"))}</dd>
           </>
         )}
-        {dans === undefined && <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} />}
+        {dans === undefined && <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} systemeVertical={systemeVertical} />}
         {dans === undefined && ids.every((id) => murDeOccurrence(modele, id)) && <TypeDesMurs modele={modele} murs={ids.map((id) => murDeOccurrence(modele, id)!)} separateur={separateur} lecture={lecture} actions={actions} />}
         <SectionStyleTexte modele={modele} ids={ids} lecture={lecture} separateur={separateur} actions={actions} />
       </dl>
@@ -1427,7 +1427,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
         <dd>{choixMateriau(f.materiauVerso, (v) => actions.materiauFace(id, "verso", v), t("planche.info.verso"))}</dd>
         <dt>{t("planche.info.ombres")}</dt>
         <dd />
-        {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} />}
+        {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} systemeVertical={systemeVertical} />}
       </dl>
     );
   }
@@ -1525,8 +1525,8 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
         <dt>{t("planche.info.balise")}</dt>
         <dd>{choixBalise(occ.balise, (v) => actions.balise(id, v))}</dd>
         {(dans === undefined || chemin.length > 0) && <InfoTransformationObjet key={JSON.stringify([chemin,id])} modele={modele} id={id} chemin={chemin} lecture={lecture} separateur={separateur} appliquer={actions.poserPositionObjet} />}
-        {dans === undefined && <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} onNiveau={(v) => actions.niveau(id, v)} />}
-        {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} />}
+        {dans === undefined && <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} systemeVertical={systemeVertical} onNiveau={(v) => actions.niveau(id, v)} />}
+        {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} systemeVertical={systemeVertical} />}
         {dans === undefined && <InfoBim modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         <dt>{t("planche.info.ombres")}</dt>
         <dd />

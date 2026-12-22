@@ -18,7 +18,7 @@ export interface PlanArchitectural {
   /** Échelles d'accès (EX-027) : sections des montants, contour des échelons (superposés en plan), emprise. */
   echelles?: { echelle: StudioLadder; montants: StudioPoint[][]; echelons: StudioPoint[]; emprise: StudioPoint[] }[];
   /** Éléments structurels typés (lot W3-B) : emprise en plan (section d'un poteau, emprise d'une poutre, contour d'une dalle). */
-  structure?: { element: StudioStructuralElement; emprise: StudioPoint[] }[];
+  structure?: { element: StudioStructuralElement; emprise: StudioPoint[]; vides?: StudioPoint[][] }[];
 }
 
 export function studioPlanArchitecture(items: readonly StudioArchitectureItem[] | undefined): PlanArchitectural {
@@ -40,7 +40,9 @@ export function studioPlanArchitecture(items: readonly StudioArchitectureItem[] 
     const g = geometrieEchelle(it);
     return [{ echelle: it, montants: [g.montants[0], g.montants[1]], echelons: g.echelons, emprise: g.emprise }];
   });
-  const structure = (items ?? []).flatMap((it) => (it.type === "column" || it.type === "beam" || it.type === "slab" ? [{ element: it, emprise: empriseStructurelle(it) }] : []));
+  // Vides d'une dalle (LOD-S2) : contours distincts, présents seulement quand la dalle en porte (sorties antérieures inchangées).
+  const structure = (items ?? []).flatMap((it) => (it.type === "column" || it.type === "beam" || it.type === "slab"
+    ? [{ element: it, emprise: empriseStructurelle(it), ...(it.type === "slab" && it.holes?.length ? { vides: it.holes.map((h) => h.map((q) => ({ ...q }))) } : {}) }] : []));
   return { murs, ouvertures, ...(echelles.length ? { echelles } : {}), ...(structure.length ? { structure } : {}) };
 }
 
@@ -69,7 +71,8 @@ export function architectureSvg(plan: PlanArchitectural, layer: string, layerKey
   }
   for (const e of plan.structure ?? []) {
     if (layerKey(e.element) !== layer) continue;
-    out.push(`<g data-architecture="${e.element.type}" data-id="${xml(e.element.id)}"><polygon points="${points(e.emprise)}" vector-effect="non-scaling-stroke"/></g>`);
+    const vides = (e.vides ?? []).map((v) => `<polygon data-vide="" points="${points(v)}" vector-effect="non-scaling-stroke"/>`).join("");
+    out.push(`<g data-architecture="${e.element.type}" data-id="${xml(e.element.id)}"><polygon points="${points(e.emprise)}" vector-effect="non-scaling-stroke"/>${vides}</g>`);
   }
   return out;
 }
@@ -79,7 +82,7 @@ export function architectureDxf(plan: PlanArchitectural, nomCalque: (o: { layerI
   for (const m of plan.murs) for (const q of m.morceaux) w.closedPolyline(nomCalque(m.mur), q);
   for (const o of plan.ouvertures) for (const [a, b] of o.montants) w.line(nomCalque(o), a, b);
   for (const e of plan.echelles ?? []) for (const q of [...e.montants, e.echelons]) w.closedPolyline(nomCalque(e.echelle), q);
-  for (const e of plan.structure ?? []) w.closedPolyline(nomCalque(e.element), e.emprise);
+  for (const e of plan.structure ?? []) for (const q of [e.emprise, ...(e.vides ?? [])]) w.closedPolyline(nomCalque(e.element), q);
 }
 
 /** Points d'emprise (bornes de la vue SVG) par calque. */

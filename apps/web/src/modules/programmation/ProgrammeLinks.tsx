@@ -12,13 +12,15 @@
  *
  * Les règles s'exécutent côté serveur ; ses refus sont affichés tels quels.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
 import { HYPOTHESIS_STATUSES, fmtLib, type BuildingHypothesis } from "@parcours/domain-model";
 import { api, ApiError, type ProgrammeModelLinksView } from "../../lib/api";
 import { appliedCase } from "./ProgrammeCase";
+import { avisEcart, EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
+import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import "../bibliotheque/building-library.css";
 
 const fmt = fmtLib;
@@ -175,11 +177,21 @@ const STATUSES: readonly string[] = HYPOTHESIS_STATUSES;
 
 function HypothesisRow({ projectId, h, onError }: { projectId: string; h: BuildingHypothesis; onError: (message: string | null) => void }) {
   const queryClient = useQueryClient();
-  const [owner, setOwner] = useState(h.owner ?? "");
-  const [proof, setProof] = useState(h.proof ?? "");
+  const owner = useSaisieGardee(h.owner ?? "", { cle: `hypothese:${projectId}:${h.id}:owner` });
+  const proof = useSaisieGardee(h.proof ?? "", { cle: `hypothese:${projectId}:${h.id}:proof` });
   const [status, setStatus] = useState(h.status);
   const edit = useMutation({
-    mutationFn: (patch: { status?: string; owner?: string; proof?: string }) => api.patchProgrammeHypothesis(projectId, h.id, patch),
+    // Dans l'ordre : une preuve saisie est écrite avant le statut choisi juste après.
+    scope: { id: `hypothese:${projectId}:${h.id}` },
+    mutationFn: async ({ lue, ...patch }: { status?: string; owner?: string; proof?: string; lue?: string }) => {
+      const champ = patch.owner !== undefined ? "owner" : patch.proof !== undefined ? "proof" : null;
+      if (champ && lue !== undefined) {
+        const actuel = await api.getProgramme(projectId);
+        const mienne = appliedCase(actuel)?.hypotheses?.find((x) => x.id === h.id);
+        if (mienne) exigerValeurLue(lue, mienne[champ] ?? "", patch[champ] ?? "");
+      }
+      return api.patchProgrammeHypothesis(projectId, h.id, patch);
+    },
     onSuccess: (next) => {
       onError(null);
       const mine = next.hypotheses.find((x) => x.id === h.id);
@@ -187,11 +199,21 @@ function HypothesisRow({ projectId, h, onError }: { projectId: string; h: Buildi
       void queryClient.invalidateQueries({ queryKey: ["programme", projectId] });
     },
     onError: (err) => {
+      if (err instanceof EcartServeur) { void queryClient.invalidateQueries({ queryKey: ["programme", projectId] }); return; }
       // Le prototype remet le statut précédent et affiche le motif.
       setStatus(h.status);
       onError(errorMessage(err, "Modification refusée."));
     },
   });
+  const ecartOwner = owner.etat.autre?.valeur, ecartProof = proof.etat.autre?.valeur;
+  useEffect(() => {
+    if (ecartOwner !== undefined) onError(avisEcart(`Responsable ${h.id}`, ecartOwner));
+    else if (ecartProof !== undefined) onError(avisEcart(`Preuve ou motif ${h.id}`, ecartProof));
+  }, [ecartOwner, ecartProof, h.id, onError]);
+  const envoyer = (champ: "owner" | "proof") => {
+    const { etat, controle } = champ === "owner" ? owner : proof;
+    void controle.soumettre(etat.saisie, async (lue) => (await edit.mutateAsync({ [champ]: etat.saisie, lue })).hypotheses.find((x) => x.id === h.id)?.[champ] ?? "");
+  };
   const knownStatus = STATUSES.includes(status);
   return (
     <tr data-hypothesis={h.id}>
@@ -222,11 +244,10 @@ function HypothesisRow({ projectId, h, onError }: { projectId: string; h: Buildi
         </select>
         <input
           aria-label={`Responsable ${h.id}`}
-          value={owner}
+          value={owner.etat.saisie}
           maxLength={250}
-          disabled={edit.isPending}
-          onChange={(e) => setOwner(e.target.value)}
-          onBlur={() => owner !== (h.owner ?? "") && edit.mutate({ owner })}
+          onChange={(e) => owner.controle.taper(e.target.value)}
+          onBlur={() => envoyer("owner")}
         />
       </td>
       <td>
@@ -234,11 +255,10 @@ function HypothesisRow({ projectId, h, onError }: { projectId: string; h: Buildi
         <textarea
           aria-label={`Preuve ou motif ${h.id}`}
           placeholder="Référence de pièce, date, motif…"
-          value={proof}
+          value={proof.etat.saisie}
           maxLength={3000}
-          disabled={edit.isPending}
-          onChange={(e) => setProof(e.target.value)}
-          onBlur={() => proof !== (h.proof ?? "") && edit.mutate({ proof })}
+          onChange={(e) => proof.controle.taper(e.target.value)}
+          onBlur={() => envoyer("proof")}
         />
       </td>
     </tr>

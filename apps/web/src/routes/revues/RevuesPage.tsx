@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LOCALE } from "../../lib/i18n";
+import { viderSiInchange } from "../../lib/saisie-gardee";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage } from "../../components/comptes/ComptesUI";
 import {
@@ -84,7 +85,7 @@ function Constat({ id, f, review, onDone }: { id: string; f: ReviewFinding; revi
   const [reply, setReply] = useState("");
   const qc = useQueryClient();
   const refresh = () => void qc.invalidateQueries({ queryKey: ["revue", id] });
-  const send = useMutation({ mutationFn: () => revuesApi.reply(id, f.id, reply.trim()), onSuccess: () => { setReply(""); refresh(); onDone({ ok: true, text: "Réponse ajoutée au fil." }); }, onError: (e) => onDone({ ok: false, text: apiMessage(e, "La réponse n’a pas pu être enregistrée.") }) });
+  const send = useMutation({ mutationFn: (texte: string) => revuesApi.reply(id, f.id, texte), onSuccess: (_r, texte) => { setReply(viderSiInchange(texte)); refresh(); onDone({ ok: true, text: "Réponse ajoutée au fil." }); }, onError: (e) => onDone({ ok: false, text: apiMessage(e, "La réponse n’a pas pu être enregistrée.") }) });
   const recheck = useMutation({ mutationFn: (outcome: "levee" | "maintenue") => revuesApi.recheck(id, f.id, outcome), onSuccess: (r) => { refresh(); onDone({ ok: true, text: `Constat ${STATUT_CONSTAT[r.statut]?.toLowerCase() ?? r.statut}.` }); }, onError: (e) => onDone({ ok: false, text: apiMessage(e, "Le recontrôle n’a pas pu être enregistré.") }) });
   return (
     <li data-constat={f.id} className="revue-constat">
@@ -105,7 +106,7 @@ function Constat({ id, f, review, onDone }: { id: string; f: ReviewFinding; revi
         {f.mine && peut(review, "recontroler") && ["corrigee", "recontrolee", "cloturee"].includes(f.statut) && <button type="button" className="button-secondary" disabled={!online || recheck.isPending} onClick={() => recheck.mutate("maintenue")}>Constat maintenu</button>}
       </div>
       {peut(review, "commenter") && (
-        <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) send.mutate(); }}>
+        <form className="revue-reponse" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) send.mutate(reply.trim()); }}>
           <label htmlFor={`reponse-${f.id}`}>Répondre dans ce fil</label>
           <textarea id={`reponse-${f.id}`} rows={2} maxLength={4000} value={reply} onChange={(e) => setReply(e.target.value)} />
           <button type="submit" className="button-secondary" disabled={!online || !reply.trim() || send.isPending}>Ajouter la réponse</button>
@@ -114,6 +115,9 @@ function Constat({ id, f, review, onDone }: { id: string; f: ReviewFinding; revi
     </li>
   );
 }
+
+type ConstatSaisi = { body: string; doc: DocumentFormat | ""; location: string; files: File[] };
+const memeConstat = (a: ConstatSaisi, b: ConstatSaisi) => a.body === b.body && a.doc === b.doc && a.location === b.location && a.files === b.files;
 
 export function RevuePage() {
   const { packageId = "" } = useParams();
@@ -130,11 +134,15 @@ export function RevuePage() {
   const [decision, setDecision] = useState(false);
   const [note, setNote] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
+  // Un constat commencé pendant l'envoi du précédent reste dans le formulaire.
+  const constat: ConstatSaisi = { body, doc, location, files };
+  const constatCourant = useRef(constat);
+  constatCourant.current = constat;
   const review = q.data;
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["revue", packageId] }); void qc.invalidateQueries({ queryKey: ["revues"] }); };
 
   const addFinding = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ body, doc, location, files }: ConstatSaisi) => {
       const attachments = await Promise.all(files.map(async (file) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
         let bin = "";
@@ -143,12 +151,15 @@ export function RevuePage() {
       }));
       return revuesApi.addFinding(packageId, { body: body.trim(), ...(doc ? { document: doc } : {}), ...(location.trim() ? { location: location.trim() } : {}), ...(attachments.length ? { attachments } : {}) });
     },
-    onSuccess: () => { setBody(""); setDoc(""); setLocation(""); setFiles([]); setForm(false); refresh(); setMsg({ ok: true, text: "Constat enregistré : il est rattaché à la révision de ce paquet." }); },
+    onSuccess: (_r, envoye) => {
+      if (memeConstat(constatCourant.current, envoye)) { setBody(""); setDoc(""); setLocation(""); setFiles([]); setForm(false); }
+      refresh(); setMsg({ ok: true, text: "Constat enregistré : il est rattaché à la révision de ce paquet." });
+    },
     onError: (e) => setMsg({ ok: false, text: apiMessage(e, "Le constat n’a pas pu être enregistré.") }),
   });
   const respond = useMutation({
-    mutationFn: (result: "constats" | "satisfaisante") => revuesApi.respond(packageId, result, note.trim() || undefined),
-    onSuccess: (r) => { setReponse(false); setNote(""); refresh(); setMsg({ ok: true, text: r.result === "satisfaisante" ? "Réponse enregistrée : revue satisfaisante pour la portée. Elle ne vaut pas approbation." : "Réponse enregistrée : constats rendus." }); },
+    mutationFn: ({ result, note }: { result: "constats" | "satisfaisante"; note: string }) => revuesApi.respond(packageId, result, note || undefined),
+    onSuccess: (r, envoye) => { setReponse(false); setNote(viderSiInchange(envoye.note)); refresh(); setMsg({ ok: true, text: r.result === "satisfaisante" ? "Réponse enregistrée : revue satisfaisante pour la portée. Elle ne vaut pas approbation." : "Réponse enregistrée : constats rendus." }); },
     onError: (e) => setMsg({ ok: false, text: apiMessage(e, "La réponse n’a pas pu être enregistrée.") }),
   });
   // OP-6 : auto-contrôle de l'approbateur nommé, relu du serveur quand la décision lui est ouverte.
@@ -160,8 +171,8 @@ export function RevuePage() {
   const [confirmeAuto, setConfirmeAuto] = useState(false);
   const confirmationManquante = !!controle?.autoControle && controle.autorise && !confirmeAuto;
   const decide = useMutation({
-    mutationFn: (d: "approuver" | "refuser") => (d === "approuver" ? revuesApi.approve(packageId, review!.package.manifestHash, note.trim() || undefined) : revuesApi.refuse(packageId, note.trim())),
-    onSuccess: (r) => { setDecision(false); setNote(""); setConfirmeAuto(false); refresh(); setMsg({ ok: true, text: r.decision === "approuver" ? "Approbation enregistrée par Studio, pour le manifeste de ce paquet. La diffusion reste une opération distincte." : "Refus enregistré par Studio." }); },
+    mutationFn: ({ d, note }: { d: "approuver" | "refuser"; note: string }) => (d === "approuver" ? revuesApi.approve(packageId, review!.package.manifestHash, note || undefined) : revuesApi.refuse(packageId, note)),
+    onSuccess: (r, envoye) => { setDecision(false); setNote(viderSiInchange(envoye.note)); setConfirmeAuto(false); refresh(); setMsg({ ok: true, text: r.decision === "approuver" ? "Approbation enregistrée par Studio, pour le manifeste de ce paquet. La diffusion reste une opération distincte." : "Refus enregistré par Studio." }); },
     onError: (e) => {
       const refus = e instanceof ApiError ? refusServeur(e.status, e.body) : null;
       if (refus) setControleRefus(refus);
@@ -174,7 +185,7 @@ export function RevuePage() {
     const onKey = (e: KeyboardEvent) => {
       if (!review) return;
       if (declencheRevue(e, "nouveau-constat")) { e.preventDefault(); ouvrirConstat(); }
-      else if (declencheRevue(e, "envoyer-constat") && form && body.trim() && online) { e.preventDefault(); addFinding.mutate(); }
+      else if (declencheRevue(e, "envoyer-constat") && form && body.trim() && online) { e.preventDefault(); if (!addFinding.isPending) addFinding.mutate(constat); }
       else if (declencheRevue(e, "repondre-revue") && peut(review, "repondre")) { e.preventDefault(); setReponse(true); }
       else if (declencheRevue(e, "decider-revue") && peut(review, "approuver")) { e.preventDefault(); setDecision(true); }
     };
@@ -238,8 +249,8 @@ export function RevuePage() {
             <label htmlFor="revue-note">Note (facultative)</label>
             <textarea id="revue-note" rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />
             <div className="h7-actions">
-              <button type="button" className="button-primary" disabled={!online || respond.isPending} onClick={() => respond.mutate("constats")}>Rendre mes constats</button>
-              <button type="button" className="button-secondary" disabled={!online || respond.isPending || openFindings > 0} onClick={() => respond.mutate("satisfaisante")}>Revue satisfaisante pour la portée</button>
+              <button type="button" className="button-primary" disabled={!online || respond.isPending} onClick={() => respond.mutate({ result: "constats", note: note.trim() })}>Rendre mes constats</button>
+              <button type="button" className="button-secondary" disabled={!online || respond.isPending || openFindings > 0} onClick={() => respond.mutate({ result: "satisfaisante", note: note.trim() })}>Revue satisfaisante pour la portée</button>
               <button type="button" className="link-button" onClick={() => setReponse(false)}>Fermer</button>
             </div>
           </div>
@@ -252,8 +263,8 @@ export function RevuePage() {
             <textarea id="revue-motif" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
             {controle && <div id="revue-auto-controle"><AvisAutoControle controle={controle} confirme={confirmeAuto} surConfirme={setConfirmeAuto} id="revue-auto-controle-case" /></div>}
             <div className="h7-actions">
-              <button type="button" className="button-primary" data-revue-approuver aria-describedby={controle?.autoControle ? "revue-auto-controle" : undefined} disabled={!online || decide.isPending || apercu.isPending || approbationFermee || confirmationManquante} onClick={() => decide.mutate("approuver")}>Approuver</button>
-              <button type="button" className="button-secondary" disabled={!online || decide.isPending || !note.trim()} onClick={() => decide.mutate("refuser")}>Refuser</button>
+              <button type="button" className="button-primary" data-revue-approuver aria-describedby={controle?.autoControle ? "revue-auto-controle" : undefined} disabled={!online || decide.isPending || apercu.isPending || approbationFermee || confirmationManquante} onClick={() => decide.mutate({ d: "approuver", note: note.trim() })}>Approuver</button>
+              <button type="button" className="button-secondary" disabled={!online || decide.isPending || !note.trim()} onClick={() => decide.mutate({ d: "refuser", note: note.trim() })}>Refuser</button>
               <button type="button" className="link-button" onClick={() => setDecision(false)}>Fermer</button>
             </div>
           </div>
@@ -280,7 +291,7 @@ export function RevuePage() {
       <section className="panel" aria-labelledby="revue-constats">
         <h2 id="revue-constats">Constats</h2>
         {form && (
-          <form className="revue-form" data-constat-form onSubmit={(e: FormEvent) => { e.preventDefault(); if (body.trim()) addFinding.mutate(); }}>
+          <form className="revue-form" data-constat-form onSubmit={(e: FormEvent) => { e.preventDefault(); if (body.trim() && !addFinding.isPending) addFinding.mutate(constat); }}>
             <label htmlFor="constat-texte">Constat</label>
             <textarea id="constat-texte" ref={area} rows={4} maxLength={4000} required value={body} onChange={(e) => setBody(e.target.value)} />
             <label htmlFor="constat-document">Document concerné</label>

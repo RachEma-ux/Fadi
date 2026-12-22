@@ -9,7 +9,7 @@ import en from "./i18n/en.json";
 
 const auditSource = readFileSync(new URL("../../../api/src/lib/audit.ts", import.meta.url), "utf8");
 const union = auditSource.slice(auditSource.indexOf("export type AuditAction"), auditSource.indexOf("export interface AuditEntry"));
-const API_ACTIONS = [...union.matchAll(/\|\s*"([a-z_.]+)"/g)].map((m) => m[1]!);
+const API_ACTIONS = [...union.matchAll(/\|\s*"([a-z0-9_.]+)"/g)].map((m) => m[1]!);
 const familiesSource = readFileSync(new URL("../../../api/src/lib/journal-audience.ts", import.meta.url), "utf8");
 const API_FAMILIES = [...(familiesSource.match(/JOURNAL_FAMILIES = \[([\s\S]*?)\]/)?.[1] ?? "").matchAll(/"([a-z]+)"/g)].map((m) => m[1]!);
 const dico = en as Record<string, string>;

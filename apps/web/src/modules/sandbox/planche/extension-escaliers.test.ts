@@ -282,6 +282,39 @@ describe("extension « Escaliers » — générer (n° 7)", () => {
   });
 });
 
+describe("extension « Escaliers » — l'encart des études suit le calcul affiché", () => {
+  const ETUDE = { ...VALEURS, type: "helicoidal", hauteur: "8,2", nombre: "41", giron: "0,25", largeur: "0,80", rayon: "0,35", epaisseurMarche: "0,04", echappeeCible: "1,9", sens: "gauche" };
+  type Etat = { encart?: string; simulation?: { marches?: unknown[]; giron?: number; erreur?: string } };
+  const lire = async (valeurs: Record<string, string>) => await planche(modeleVide()).action("etat", { onglet: "generer", valeurs }) as unknown as Etat;
+
+  it("41 contremarches en hélicoïdal et 4 en courbe sont calculées sans encart contraire", async () => {
+    for (const [valeurs, marches] of [[ETUDE, 40], [{ ...ETUDE, type: "courbe", hauteur: "0,72", nombre: "4", rayon: "1,5" }, 3]] as const) {
+      const e = await lire(valeurs);
+      expect(e.simulation?.marches).toHaveLength(marches);
+      expect(e.encart).toMatch(/Aucun fichier de règles/);
+    }
+  });
+  it("hors des bornes du calcul, l'encart et la simulation refusent ensemble", async () => {
+    for (const nombre of ["2", "151"]) {
+      const e = await lire({ ...ETUDE, nombre });
+      expect(e.simulation).toMatchObject({ erreur: "hauteurs" });
+      expect(e.encart).toBe("Entre 3 et 150 hauteurs de marche pour cette forme.");
+    }
+  });
+  it("une rotation déclarée fixe le giron annoncé, même sans giron saisi", async () => {
+    const e = await lire({ ...ETUDE, hauteur: "2,88", nombre: "16", giron: "", foulee: "0,5", rotation: "300" });
+    expect(e.simulation?.giron).toBeCloseTo((0.35 + 0.5) * 300 * Math.PI / 180 / 15);
+    expect(e.encart).toMatch(/Aucun fichier de règles/);
+  });
+  it("une saisie de plus de 120 caractères est écartée comme côté hôte, jamais tronquée", async () => {
+    const hauteur = (n: number) => ({ ...ETUDE, hauteur: "2,88".padEnd(n), nombre: "16" });
+    expect((await lire(hauteur(120))).simulation?.marches).toHaveLength(15);
+    const e = await lire(hauteur(121));
+    expect(e.simulation).toMatchObject({ erreur: "dimensions" });
+    expect(e.encart).toMatch(/doivent être des nombres positifs/);
+  });
+});
+
 describe("extension « Escaliers » — règles, solutions (n° 15) et vérification (n° 9)", () => {
   it("un fichier de règles sans source est refusé et nommé ; le fichier valide est gardé avec le dessin", async () => {
     const p = planche(modeleVide());

@@ -48,6 +48,8 @@ export async function appelerFichier(chemin: string): Promise<Blob> {
   return r.blob();
 }
 const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appeler<T>(chemin, { method: methode, ...(corps === undefined ? {} : { body: JSON.stringify(corps) }) });
+/** Création : `cle` identifie la demande ; la même demande renvoyée rend l'objet déjà créé au lieu d'un second. */
+const creer = <T,>(chemin: string, corps: unknown, cle: string) => appeler<T>(chemin, { method: "POST", body: JSON.stringify(corps), headers: { "Idempotency-Key": cle } });
 
 /** Emplacement enregistré (« Emplacements Projets ») : format de l'Emplacement de la Planche, révision pour modifier. */
 export interface EmplacementRecu extends EmplacementGeoData { id: string; revision: number; creeLe: string; modifieLe: string }
@@ -467,6 +469,9 @@ export const api = {
       const page: { couches: CoucheRecue[]; suivant?: number | null } =
         await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
       for (const couche of page.couches) {
+        // GEO-OSM : les couches OpenStreetMap lues à l'emprise ont leur rubrique (Contexte OpenStreetMap) ; elles ne sont
+        // pas des versions importées (ni empreinte ni nombre d'objets) et ne passent pas par la liste du catalogue.
+        if ((couche as { osmEmprise?: unknown }).osmEmprise) continue;
         const deja = version ? couches.get(couche.id) ?? [] : [];
         if (!deja.some((d) => d.version?.id === couche.version?.id && JSON.stringify(d) === JSON.stringify(couche))) couches.set(couche.id, [...deja, couche]);
       }
@@ -511,15 +516,15 @@ export const api = {
   creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1) =>
     envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(palette ? { colorgram: { palette } } : {}) }),
   reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
-  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition } = {}) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, "POST", corps),
+  dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition }, cle: string) => creer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, corps, cle),
   archiverCarte: (id: string, restaurer = false) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/${restaurer ? "restaurer" : "archiver"}`, "POST", {}),
   collections: () => appeler<{ collections: CollectionRecue[] }>("/collections"),
   collection: (id: string) => appeler<CollectionDetail>(`/collections/${encodeURIComponent(id)}`),
-  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>("/collections", "POST", corps),
+  creerCollection: (corps: { nom: string; description?: string; cartes?: string[] }, cle: string) => creer<CollectionDetail>("/collections", corps, cle),
   enregistrerCollection: (id: string, corps: { revisionAttendue: number; nom?: string; description?: string; cartes?: string[] }) => envoyer<CollectionDetail>(`/collections/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerCollection: (id: string) => envoyer<void>(`/collections/${encodeURIComponent(id)}`, "DELETE"),
   emplacements: () => appeler<{ emplacements: EmplacementRecu[] }>("/emplacements"),
-  creerEmplacement: (e: EmplacementGeoData) => envoyer<EmplacementRecu>("/emplacements", "POST", e),
+  creerEmplacement: (e: EmplacementGeoData, cle: string) => creer<EmplacementRecu>("/emplacements", e, cle),
   modifierEmplacement: (id: string, revisionAttendue: number, e: EmplacementGeoData) => envoyer<EmplacementRecu>(`/emplacements/${encodeURIComponent(id)}`, "PUT", { ...e, revisionAttendue }),
   supprimerEmplacement: (id: string) => envoyer<void>(`/emplacements/${encodeURIComponent(id)}`, "DELETE"),
   // Sites privés (SU-3) : la géométrie retenue dans le navigateur seulement (le fichier KML / KMZ ne quitte jamais l'appareil).
@@ -537,7 +542,7 @@ export const api = {
     return appeler<FondDiagrammeRecu>(`/diagrammes/fond?zone=${encodeURIComponent(zoneId)}&revision=${revision}&couches=${encodeURIComponent(couches.map(c => `${c.coucheId}:${c.versionId}`).join(","))}`
       + (filtres.length ? `&filtres=${encodeURIComponent(JSON.stringify(filtres))}` : ""));
   },
-  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
+  creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }, cle: string) => creer<ZoneRecue>("/zones", corps, cle),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),
   analyses: () => appeler<{ analyses: AnalyseRecue[] }>("/analyses"),
   analyser: (zoneId: string, coucheId: string) => envoyer<AnalyseRecue>("/analyses", "POST", { zoneId, coucheId }),
@@ -618,6 +623,28 @@ export interface FavoriColorgramRecu { genre: GenreFavoriColorgram; paletteId: s
 /** Style enregistré avec une carte : palette appliquée et style résolu par le serveur ; null = défauts natifs. */
 export interface StyleCarteColorgram { schemaVersion: 1; palette: PaletteV1; style: StyleApplique }
 export type CarteAvecStyleColorgram = CarteRecue & { colorgram: StyleCarteColorgram | null };
+
+/** GEO-OSM : état d'une maille lue à l'emprise (lue, en cache, non évaluée et son motif). */
+export interface MailleOsmRecue {
+  maille: string; etat: "lue" | "non-evaluee"; motif: string | null; cache: boolean; baseOsm: string | null; lueLe: string | null;
+  nbObjets: number; ecartes: number; perimee: boolean;
+}
+/** GEO-OSM : lecture d'un bloc de 3 × 3 mailles d'une couche OpenStreetMap à l'emprise. */
+export interface LectureOsmRecue {
+  couche: "voirie" | "bati"; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
+  sitePriveActif: boolean; fournisseurConfigure: boolean; budget: { faites: number; parJour: number | null };
+  /** Réglage du fournisseur : un refus (hôte hors fiche, adresse IP…) est rendu avec son motif, jamais pris pour une absence. */
+  fournisseur?: { etat: "absent" | "refuse" | "configure"; motif: string | null };
+  /** Fiche de connecteur lue pour l'appel (règle du 22.12.2026) : sans fiche valide, aucune lecture et aucune attribution. */
+  fiche: { etat: "valide" | "usage-non-couvert" | "absente" | "invalide"; cle: string | null; empreinte: string | null; mention: string | null; motif: string | null };
+  attribution: string | null; liens: { copyright: string; correction: string } | null;
+  objets: { type: "FeatureCollection"; features: { type: "Feature"; id: string; geometry: unknown; properties: Record<string, string | number> }[] };
+}
+export const apiOsm = {
+  /** Lit le bloc de la vue : `bloc` = geste explicite « Lire par emprise anonymisée » (site privé actif). */
+  mailles: (couche: "voirie" | "bati", vue: readonly [number, number, number, number], mode: "vue" | "bloc", signal?: AbortSignal) =>
+    appeler<LectureOsmRecue>(`/osm/${couche}/mailles?${new URLSearchParams({ bbox: vue.map((v) => v.toFixed(7)).join(","), mode })}`, signal ? { signal } : {}),
+};
 
 export const apiColorgram = {
   catalogue: () => appeler<CatalogueColorgramRecu>("/colorgram/catalogue"),
@@ -722,3 +749,61 @@ export function lireCatalogueThematique(definition: import("@parcours/geodata-mo
   selection?: import("@parcours/geodata-model").SelectionCatalogue) {
   return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
 }
+
+/** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */
+export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte, "centre"> & {
+  id: string; revision: number; sitePrive: boolean; modifieLe: string; centre: import("@parcours/geodata-model").CentreContexte | null;
+  /** « site-supprime » : le site dont venait le centre a été supprimé ; le jeu doit être recentré. */
+  motifCentre: string | null;
+  /** T12-7 : nom gardé à l'enregistrement, pour les seules couches vraiment retirées du catalogue (champ de lecture). */
+  couchesRetirees?: { coucheId: string; titreEnregistre: string }[];
+};
+export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
+/** Attribution et liens de la fiche de source OSM rendus avec un nombre tiré d'OSM (null sans fiche valide). */
+export interface AttributionFicheRecue { readonly attribution: string; readonly liens: { copyright: string; correction: string } }
+
+export interface EtatJeuContexteRecu {
+  id: string; revision: number; emprise: [number, number, number, number] | null;
+  couches: { coucheId: string; versionId: string; etat: import("@parcours/geodata-model").EtatCoucheJeu }[];
+  resume: { pretes: number; depassement: number; nonEvaluees: number };
+}
+/** T12 : saisie d'un jeu envoyée à l'API (validée par le modèle, puis par le serveur). */
+export type CorpsJeuContexte = import("@parcours/geodata-model").JeuContexte;
+export const apiContexte = {
+  /**
+   * Entrées brutes du catalogue, couches OpenStreetMap lues à l'emprise comprises : le modèle (`coucheCandidate`) décide
+   * seul lesquelles peuvent entrer dans un jeu.
+   */
+  entrees: async (): Promise<unknown[]> => {
+    const entrees: unknown[] = [];
+    let suivant: number | null = 0;
+    do {
+      const page: { couches: unknown[]; suivant?: number | null } = await appeler(`/catalogue${suivant ? `?debut=${suivant}` : ""}`);
+      entrees.push(...page.couches);
+      suivant = page.suivant ?? null;
+    } while (suivant !== null);
+    return entrees;
+  },
+  /** Compte des objets d'une couche dans l'emprise, arrêté à la limite plus un ; jamais d'objet rendu. */
+  compte: (coucheId: string, versionId: string, emprise: readonly [number, number, number, number],
+    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(",") });
+    // Une valeur par paramètre `valeurs` répété : une valeur réelle peut contenir une virgule.
+    if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
+    return appeler<import("@parcours/geodata-model").CompteObjets & { attributionOsm?: AttributionFicheRecue | null }>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
+  },
+  /** `utilisations` (nombre de jeux par gabarit, absent = aucun) n'est rendu qu'à l'administrateur GeoData. */
+  gabarits: () => appeler<{ gabarits: import("@parcours/geodata-model").GabaritContexte[]; administrateur: boolean; utilisations?: Record<string, number> }>("/contexte/gabarits"),
+  creerGabarit: (corps: import("@parcours/geodata-model").GabaritContexteSaisi) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>("/contexte/gabarits", "POST", corps),
+  /** Saisie complète, révision attendue (409 sinon) ; `etat` archive ou réactive. */
+  enregistrerGabarit: (id: string, corps: import("@parcours/geodata-model").GabaritContexteSaisi & { revisionAttendue: number; etat?: "actif" | "archive" }) =>
+    envoyer<import("@parcours/geodata-model").GabaritContexte>(`/contexte/gabarits/${encodeURIComponent(id)}`, "PUT", corps),
+  jeux: () => appeler<{ jeux: ResumeJeuContexteRecu[] }>("/contexte/jeux"),
+  jeu: (id: string) => appeler<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`),
+  etatJeu: (id: string) => appeler<EtatJeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}/etat`),
+  creerJeu: (corps: CorpsJeuContexte) => envoyer<JeuContexteRecu>("/contexte/jeux", "POST", corps),
+  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number }) =>
+    envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
+  supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
+};

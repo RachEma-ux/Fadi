@@ -19,3 +19,15 @@
 .planche-c3 [role=alert] { color: var(--danger, maroon); }
 .planche-c3 input:not([hidden]), .planche-c3 select { box-sizing: border-box; min-width: 0; width: 100%; padding: 6px 2px; }
 .planche-c3 table th:first-child:has(+ th + th:last-child) { width: 24%; }
+/* T12-6 : bascule côté libre / jeu de contexte, couches du jeu et provenance par couche. */
+.planche-c3 section > div.planche-c3-cote, .planche-c3 section > div.planche-c3-provenance, .planche-c3 section > div.planche-c3-bascule { padding: 0; border-bottom: 0; }
+.planche-c3 section > div.planche-c3-cote, .planche-c3 section > div.planche-c3-provenance { display: block; }
+.planche-c3 .planche-c3-cote > div, .planche-c3 .planche-c3-provenance > div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--atelier-ligne); }
+.planche-c3 .planche-c3-cote > div span, .planche-c3 .planche-c3-provenance > div span { text-align: right; }
+.planche-c3 section > div.planche-c3-bascule { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.planche-c3 .planche-c3-bascule button { margin-top: 0; }
+.planche-c3 .planche-c3-bascule button[aria-pressed=true] { background: var(--plan-grille); font-weight: bold; }
+.planche-c3 .planche-c3-couches { list-style: none; margin: 8px 0; padding: 0; }
+.planche-c3 .planche-c3-couches li { display: grid; grid-template-columns: 20px 1fr; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--atelier-ligne); }
+.planche-c3 .planche-c3-couches li > :not(svg) { grid-column: 2; }
+.planche-c3 .planche-c3-couches svg { width: 20px; height: 20px; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contexte, modeleVide } from "./geometrie-libre.js";
-import { COTE_MAX_CONTEXTE_SITE, ETENDUE_MAX_DEGRES_CONTEXTE_SITE, type ContexteLu, axesDuContexte, batiDuContexte, contexteSiteDe, estBatiment, estVoie, hauteurBati, niveauxBati, empriseAutour, poserContexteSite } from "./contexte-site.js";
+import { COTE_MAX_CONTEXTE_SITE, ETENDUE_MAX_DEGRES_CONTEXTE_SITE, type ContexteLu, axesDuContexte, batiDuContexte, contexteSiteDe, estBatiment, estVoie, hauteurBati, niveauxBati, empriseAutour, poserContexteSite, cadreDansDessin, ecartAuCentre, emplacementDansEmprise } from "./contexte-site.js";
 import { depuisDessin, versDessin } from "./terrain-site.js";
 
 const E = { latitude: 46.52, longitude: 6.63, nord: 0 };
@@ -224,5 +224,44 @@ describe("F09.9 · voirie attestée (avis E-27 Claude, « Canaux d'eau »)", () 
   it("building : texte seul (le booléen n'est pas une balise OSM)", () => {
     expect(estBatiment({ building: "roof" })).toBe(true);
     expect(estBatiment({ building: true })).toBe(false);
+  });
+});
+
+describe("T12-6 · jeu de contexte : bornage, rôle choisi, information posée", () => {
+  const nu = (objets: ContexteLu["objets"]): ContexteLu => ({ ...lu([]), objets });
+  it("Emplacement dans ou hors du bornage, écart au centre en mètres", () => {
+    const b = empriseAutour(E, 400)!;
+    expect(emplacementDansEmprise(E, b)).toBe(true);
+    expect(ecartAuCentre(E, b)).toBeLessThan(1e-6);
+    const decale = empriseAutour({ ...E, latitude: E.latitude + 100 / 111_195 }, 400)!;
+    expect(emplacementDansEmprise(E, decale)).toBe(true);
+    expect(ecartAuCentre(E, decale)).toBeCloseTo(100, 0);
+    expect(emplacementDansEmprise(E, empriseAutour({ ...E, latitude: E.latitude + 300 / 111_195 }, 400)!)).toBe(false);
+  });
+  it("le cadre du bornage passe dans le repère du dessin, tourné avec le nord", () => {
+    const b = empriseAutour(E, 400)!;
+    const droit = cadreDansDessin(E, b);
+    expect(droit[0]!.x).toBeCloseTo(-200, 0);
+    expect(droit[2]!.y).toBeCloseTo(200, 0);
+    const tourne = cadreDansDessin({ ...E, nord: 30 }, b);
+    expect(Math.abs(tourne[0]!.x + 200)).toBeGreaterThan(10);
+  });
+  it("sans balise, une couche au rôle choisi est posée selon sa géométrie ; déclarée, la balise reste exigée", () => {
+    const objets = [{ code: "x", nom: null, geometrie: ligne([0, 0], [20, 0]), proprietes: { waterway: "canal" } }];
+    expect(axesDuContexte(E, objets).axes).toBe(0);
+    expect(axesDuContexte(E, objets, "choisi").axes).toBe(1);
+    const p = [{ code: "p", nom: null, geometrie: polygone([0, 0], [10, 0], [10, 10]), proprietes: { niveaux: 3 } }];
+    expect(batiDuContexte(E, p).batiments).toHaveLength(0);
+    const b = batiDuContexte(E, p, "choisi");
+    expect(b.batiments).toHaveLength(1);
+    expect(b.batiments[0]!.hauteur.etat).toBe("non-evaluee");
+  });
+  it("garde le jeu et sa révision ; sans jeu, l'information posée n'a pas de champ origine", () => {
+    const objets = [{ code: "w", nom: null, geometrie: ligne([0, 0], [20, 0]), proprietes: { kind: "x" } }];
+    const origine = { type: "jeu", jeuId: "j1", revision: 3, nom: "Îlot", roles: { voirie: "choisi", bati: null } } as const;
+    const r = poserContexteSite(modeleVide(), E, nu(objets), 1000, "Contexte GeoData", null, origine);
+    expect(r.ok && r.info.origine).toEqual(origine);
+    const libre = poserContexteSite(modeleVide(), E, lu([{ code: "a", nom: null, geometrie: ligne([0, 0], [10, 0]) }]), 300, "Voirie");
+    expect(libre.ok && "origine" in libre.info).toBe(false);
   });
 });

@@ -1,5 +1,19 @@
 # État — Studio
 
+## LOD-S2 et LOD-S3 — Dalles et niveaux de P.118 · 2026-12-22 (heure suisse 07:00)
+
+Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3.
+
+- **Implémenté.** S2 : les dalles de P.118, percées de leurs vides, sont reprises dans Studio (conversion 4). S3 : chaque feuille porte son niveau de document, clé, nom et cote de la source (conversion 5) ; les bases restent absolues.
+- **Vérifié localement.** Types, construction, 1 589 tests d'atelier-model, recettes `studio-exemple-p118.mjs` et `studio-exemple-p118-dalles.mjs`. Témoin de croisement `apps/api/src/lib/ifc-niveaux-georef-p118.test.ts` : étage nommé et géoréférencement ensemble, ±0,00 compté une seule fois, 6 niveaux et 3 schémas IFC.
+- **Non vérifié.** CI et suites sur base de données (DB-3).
+
+## LOD-S1 — Poteaux de source de P.118 · 2026-12-22
+
+- **Implémenté.** La conversion v3 enregistre les 120 implantations natives dans les révisions initiales des six variantes, avec leur position, leur niveau et leur provenance. Les sections et matériaux restent non évalués. Les 120 hauteurs déclarées d’esquisse ne servent à aucun calcul. Aucune migration.
+- **Vérifié localement.** La suite Atelier Model passe 1 553 tests sur le miroir avec les documents d’échange générés. Les 7 tests API simulés couvrent la reprise, la relecture et l’archivage. Les 2 témoins du volet vérifient l’affichage historique et les données non évaluées. [Point de validation](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931901468)
+- **À vérifier sur le banc intégral.** Produire les builds, exécuter le garde de dépendances sur une arborescence complète et jouer la recette P.118 avec une base jetable. Le fragment anglais est remis séparément pour une union à l’intégration. [Décision](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7932972284)
+
 ## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c et fin de ECO-L09
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L08d, ECO-L08c de la session serveur et son intégration 38d44329, ce lot).
@@ -646,3 +660,5 @@ Vérifier la CI au SHA exact, faire constater le parcours au propriétaire et re
 - 2026-11-27 (demande du maître d'ouvrage) : rail du bureau, Collaboration remonte sous Studio dans la navigation principale et GeoData ouvre le groupe secondaire ; barre du bas et feuille « Plus » inchangées. Recettes parcours-scenario (R11) et studio-preuves-d1 (I.5-02) alignées.
 
 MOTEUR_3D-03 : les preuves de picking C.2-03, RISQ-06, TEST-023 et TR-EX-050 suivent le test partagé dans le registre. Les champs historiques de méthode conservent leurs chemins au SHA d’origine.
+
+- 2026-12-22 (pile Studio 05, PR #896) : matrice d’échanges révision 16 — export HTML d’une publication Studio 05 depuis Livrer (`natif-studio05-publication-html`, export seul) ; routes des résultats Studio 05 renommées `routes/analyse-sites-resultats.ts` (montées sous `/studio05/api`, hors de la revue G1-03 des routes `/projects/:projectId/studio`) ; `REVUE-G1-03.md` et `MATRICE-ECHANGES.md` régénérés. Aucun autre changement Studio.

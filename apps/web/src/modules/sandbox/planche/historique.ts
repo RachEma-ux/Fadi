@@ -6,7 +6,16 @@
  * `planche.operation` (différence structurelle + empreinte d'arrivée, validée par le serveur, R9). Les pas conservés
  * ici sont des modèles complets ; les différences ne servent qu'à la persistance.
  */
-import type { Modele, TraceOperation } from "@parcours/sandbox-planche-model";
+import { marquerSiteImporte, suivreSiteImporte, type Modele, type QualiteAltitude, type TraceOperation } from "@parcours/sandbox-planche-model";
+
+/** ±0,00 du projet, rangé hors du modèle (index des Planches) : valeur, système vertical et statut. */
+export interface EtatZero {
+  readonly altitudeRef: number | null;
+  readonly altitudeQualite: QualiteAltitude | null;
+}
+
+export const memeZero = (a: EtatZero, b: EtatZero): boolean =>
+  a.altitudeRef === b.altitudeRef && (a.altitudeQualite?.systemeVertical ?? "") === (b.altitudeQualite?.systemeVertical ?? "") && (a.altitudeQualite?.statut ?? null) === (b.altitudeQualite?.statut ?? null);
 
 export interface Pas {
   readonly modele: Modele;
@@ -14,6 +23,8 @@ export interface Pas {
   readonly operation: string | null;
   /** Trace de geste éphémère, absente pour les pas qui ne viennent pas d’un outil. */
   readonly operationRejouable?: TraceOperation;
+  /** ±0,00 changé par ce pas : `avant` revient à l'annulation, `apres` au rétablissement, avec le modèle du même pas. */
+  readonly zero?: { readonly avant: EtatZero; readonly apres: EtatZero };
 }
 
 export interface Historique {
@@ -33,13 +44,37 @@ export function historiqueInitial(modele: Modele): Historique {
 export function enregistrer(h: Historique, modele: Modele, operation: string, remplaceDernier = false, operationRejouable?: TraceOperation): Historique {
   if (modele === h.present.modele) return h;
   const present: Pas = { modele, operation, ...(operationRejouable !== undefined ? { operationRejouable } : {}) };
-  if (remplaceDernier && h.passe.length > 0) return { passe: h.passe, present, futur: [] };
+  if (remplaceDernier && h.passe.length > 0) return { passe: h.passe, present: h.present.zero ? { ...present, zero: h.present.zero } : present, futur: [] };
   const passe = [...h.passe, h.present];
   return { passe: passe.length > PAS_MAX ? passe.slice(passe.length - PAS_MAX) : passe, present, futur: [] };
 }
 
+/** Le ±0,00 change, avec ou sans le modèle (point de base) : un seul pas, à annuler et rétablir ensemble. */
+export function enregistrerZero(h: Historique, modele: Modele, operation: string, avant: EtatZero, apres: EtatZero): Historique {
+  if (memeZero(avant, apres)) return enregistrer(h, modele, operation);
+  const passe = [...h.passe, h.present];
+  return { passe: passe.length > PAS_MAX ? passe.slice(passe.length - PAS_MAX) : passe, present: { modele, operation, zero: { avant, apres } }, futur: [] };
+}
+
+/** Le ±0,00 reçu avec l'opération qui vient d'être faite rejoint son pas : Annuler retire les deux. */
+export function joindreZero(h: Historique, avant: EtatZero, apres: EtatZero): Historique {
+  return memeZero(avant, apres) ? h : { ...h, present: { ...h.present, zero: { avant: h.present.zero?.avant ?? avant, apres } } };
+}
+
 export const peutAnnuler = (h: Historique): boolean => h.passe.length > 0;
 export const peutRetablir = (h: Historique): boolean => h.futur.length > 0;
+
+/**
+ * Le dessin garde la mémoire d'avoir contenu un site : dès qu'un état en contient un, tous ses pas la portent, si bien
+ * qu'annuler l'import ne l'efface pas. Un dessin qu'on ouvre ne reçoit rien du précédent.
+ */
+export function suivreSiteHistorique(avant: Historique, h: Historique): Historique {
+  if (h.passe.length === 0 && h.futur.length === 0 && h.present.operation === null) return h;
+  const modele = suivreSiteImporte(avant.present.modele, h.present.modele);
+  if (modele === h.present.modele) return h;
+  const porter = (p: Pas): Pas => { const m = marquerSiteImporte(p.modele); return m === p.modele ? p : { ...p, modele: m }; };
+  return { passe: h.passe.map(porter), present: { ...h.present, modele }, futur: h.futur.map(porter) };
+}
 
 /** Opération qu'annulerait / rétablirait le prochain pas. */
 export const operationAAnnuler = (h: Historique): string | null => (peutAnnuler(h) ? h.present.operation : null);

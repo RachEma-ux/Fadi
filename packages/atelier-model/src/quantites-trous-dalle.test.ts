@@ -117,7 +117,7 @@ describe("LOD-4, projection des trous de dalle", () => {
     expect(nonEvalues).toHaveLength(4);
     expect(nonEvalues.every(trou => trou.anomalies.includes("hote-invalide"))).toBe(true);
     expect(genererTableau(etat, "synthese").sousSections?.[0]?.lignes).toHaveLength(25);
-    expect(quantites(etat).niveaux.map(n => n.dalles.aireNette)).toEqual([673, 635.084348, 340.84719, 636.675173, 636.675173, 636.675173]);
-    expect(quantites(etat).totaux.aireDalles).toBe(3558.957057);
+    expect(quantites(etat).niveaux.map(n => n.dalles.aireNette)).toEqual([671.907823, 633.992171, 340.349954, 635.582995, 635.582995, 635.582995]);
+    expect(quantites(etat).totaux.aireDalles).toBe(3552.998933);
   });
 });

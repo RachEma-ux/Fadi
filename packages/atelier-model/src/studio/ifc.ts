@@ -161,10 +161,17 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
   if (doc.annotations?.length) summary.annotations = doc.annotations.length;
 
   /** Profil fermé discrétisé (coordonnées absolues du plan, sens trigonométrique), extrudé depuis la cote de base. */
-  const arbitrarySolid = (ring: StudioPoint[], depth: number, direction?: { x: number; y: number; z: number }) => {
+  const arbitrarySolid = (ring: StudioPoint[], depth: number, direction?: { x: number; y: number; z: number }, vides?: readonly (readonly StudioPoint[])[]) => {
     const r = studioSignedArea(ring) < 0 ? [...ring].reverse() : ring;
     const curve = s.add(`IFCPOLYLINE(${refs([...r, r[0]!].map((p) => pt2(p.x, p.y)))})`);
-    const profile = s.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,${ref(curve)})`);
+    // Vides (dalle, LOD-S2) : profil percé, anneaux intérieurs en sens horaire.
+    const interieurs = (vides ?? []).map((v) => {
+      const h = studioSignedArea(v) > 0 ? [...v].reverse() : [...v];
+      return s.add(`IFCPOLYLINE(${refs([...h, h[0]!].map((p) => pt2(p.x, p.y)))})`);
+    });
+    const profile = interieurs.length
+      ? s.add(`IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,${ref(curve)},${refs(interieurs)})`)
+      : s.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,${ref(curve)})`);
     const sens = direction ? dir3(direction.x, direction.y, direction.z) : zAxis;
     return s.add(`IFCEXTRUDEDAREASOLID(${ref(profile)},$,${ref(sens)},${studioStepReal(depth)})`);
   };

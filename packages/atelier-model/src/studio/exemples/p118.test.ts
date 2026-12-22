@@ -36,6 +36,154 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
     }
   });
 
+  it("reprend les 120 poteaux source de P.118, sans section, matériau ou hauteur ajoutés", () => {
+    const poteaux = conversion.niveaux.flatMap((c) => c.poteauxSource);
+    expect(poteaux).toHaveLength(120);
+    expect(new Set(poteaux.map((p) => p.id)).size).toBe(120);
+    expect(new Set(poteaux.map((p) => JSON.stringify(p.position))).size).toBe(20);
+    expect(poteaux.filter((p) => p.provenance.height === 3.2)).toHaveLength(60);
+    expect(poteaux.filter((p) => p.provenance.height === 3.4)).toHaveLength(60);
+    for (const c of conversion.niveaux) {
+      const n = NIVEAUX[c.niveauId]!;
+      expect(c.poteauxSource).toEqual(n.columns.map((p: Brut) => ({
+        id: p.id,
+        niveauId: n.id,
+        position: { x: p.p[0], y: p.p[1] },
+        provenance: { exampleId: "p118-exemple-complet", width: p.width, depth: p.depth, height: p.height },
+      })));
+      expect(c.rapport.poteaux).toEqual({
+        source: 20, convertis: 20, refuses: 0, sectionsNonEvaluees: 20,
+        hauteursDeclarees: 20, hauteursNonEvaluees: 0, materiauxNonEvalues: 20,
+      });
+      expect(c.rapport.refus.filter((r) => r.famille === "columns")).toEqual([]);
+      // Aucun corps de poteau : les seuls éléments structurels créés sont les dalles (LOD-S2).
+      expect(de(c, "studio.structure.element").filter((x) => (x.params as Brut).type !== "slab")).toEqual([]);
+    }
+  });
+
+  it("refuse les entrées impropres et conserve le poteau sans hauteur déclarée", () => {
+    const valides = { kind: "column", p: [1, 2], width: 0.3, depth: 0.4, height: 4 };
+    const c = convertirNiveauP118({
+      id: "niveau-source", elevation: 12, height: 5,
+      walls: [{ id: "mur", a: [0, 0], b: [4, 0], thickness: 0.2, height: 3 }],
+      columns: [
+        null,
+        { ...valides },
+        { ...valides, id: " invalide " },
+        { ...valides, id: "déclaré" },
+        { ...valides, id: "absence", height: undefined, width: 0, depth: null },
+        { ...valides, id: "position", p: [1, 2, 3] },
+        { ...valides, id: "nature", kind: "wall" },
+        { ...valides, id: "dupliqué" },
+        { ...valides, id: "dupliqué" },
+        { ...valides, id: "mur" },
+      ],
+    });
+    expect(c.poteauxSource).toEqual([
+      { id: "déclaré", niveauId: "niveau-source", position: { x: 1, y: 2 },
+        provenance: { exampleId: "p118-exemple-complet", width: 0.3, depth: 0.4, height: 4 } },
+      { id: "absence", niveauId: "niveau-source", position: { x: 1, y: 2 },
+        provenance: { exampleId: "p118-exemple-complet", width: null, depth: null, height: null } },
+    ]);
+    expect(c.rapport.poteaux).toEqual({
+      source: 10, convertis: 2, refuses: 8, sectionsNonEvaluees: 2,
+      hauteursDeclarees: 1, hauteursNonEvaluees: 1, materiauxNonEvalues: 2,
+    });
+    expect(c.rapport.refus.filter((r) => r.famille === "columns").map(({ id, code, sourceId }) => [id, code, sourceId])).toEqual([
+      ["columns[0]", "entree-invalide", undefined],
+      ["columns[1]", "identifiant-invalide", undefined],
+      [" invalide ", "identifiant-invalide", undefined],
+      ["position", "implantation-invalide", "position"],
+      ["nature", "nature-invalide", "nature"],
+      ["dupliqué", "identifiant-duplique", "dupliqué"],
+      ["dupliqué", "identifiant-duplique", "dupliqué"],
+      ["mur", "identifiant-duplique", "mur"],
+    ]);
+  });
+
+  it("signale une liste de poteaux invalide sans inventer son nombre d'occurrences", () => {
+    const c = convertirNiveauP118({ id: "ss", elevation: -2, columns: { p: [0, 0] } });
+    expect(c.poteauxSource).toEqual([]);
+    expect(c.rapport.poteaux).toBeUndefined();
+    expect(c.rapport.refus).toContainEqual({
+      famille: "columns", id: "columns", raison: "liste de poteaux source invalide", code: "liste-invalide",
+    });
+  });
+
+  it("refuse les identifiants dupliqués entre niveaux et une divergence du niveau source", () => {
+    const p = { kind: "column", p: [1, 2] };
+    const r = convertirExempleP118({ floorDesign: { levels: {
+      ss: { id: "ss", elevation: -2, columns: [{ ...p, id: "commun" }, { ...p, id: "unique" }] },
+      rdc: { id: "rdc", elevation: 0, columns: [{ ...p, id: "commun" }] },
+      r1: { id: "autre-niveau", elevation: 3, columns: [{ ...p, id: "divergent" }] },
+    } } });
+    const [ss, rdc, r1] = r.niveaux;
+    expect(ss?.poteauxSource.map((x) => x.id)).toEqual(["unique"]);
+    expect(rdc?.poteauxSource).toEqual([]);
+    expect(r1?.poteauxSource).toEqual([]);
+    for (const niveau of [ss, rdc]) {
+      expect(niveau?.rapport.refus).toContainEqual({
+        famille: "columns", id: "commun", raison: "identifiant de poteau source dupliqué", code: "identifiant-duplique", sourceId: "commun",
+      });
+    }
+    expect(r1?.rapport.refus).toContainEqual({
+      famille: "columns", id: "divergent", raison: "niveau de poteau source invalide ou divergent", code: "niveau-invalide", sourceId: "divergent",
+    });
+  });
+
+  it("inventaire des niveaux : clés de floorDesign.levels, jamais retirées par l'ordre ni comptées deux fois", () => {
+    const poteaux = (c: ReturnType<typeof convertirExempleP118>) => c.niveaux.reduce((n, x) => n + x.poteauxSource.length, 0);
+    const annonces = JEU.domains.levels as Brut[];
+    const sansR3 = convertirExempleP118({ levels: annonces.filter((l) => l.id !== "r3"), floorDesign: JEU.domains.floorDesign });
+    expect(sansR3.niveaux.map((n) => n.niveauId)).toEqual(["ss", "rdc", "mezz", "r1", "r2", "r3"]);
+    expect(poteaux(sansR3)).toBe(120);
+    const ssDeuxFois = convertirExempleP118({ levels: [annonces[0], ...annonces], floorDesign: JEU.domains.floorDesign });
+    expect(ssDeuxFois.niveaux.map((n) => n.niveauId)).toEqual(["ss", "rdc", "mezz", "r1", "r2", "r3"]);
+    expect(poteaux(ssDeuxFois)).toBe(120);
+    expect([...sansR3.niveauxRefuses, ...ssDeuxFois.niveauxRefuses, ...conversion.niveauxRefuses]).toEqual([]);
+  });
+
+  it("niveau sans identifiant interne, sans altitude, non objet ou sans plan : refus explicites, conversion menée à son terme", () => {
+    const p = { kind: "column", p: [0, 0], width: 0.3, depth: 0.3, height: 3 };
+    const c = convertirExempleP118({
+      levels: [{ id: "ss" }, { id: "fantome", name: "Fantôme" }],
+      floorDesign: { levels: {
+        ss: { elevation: -2, columns: [{ ...p, id: "a" }] },
+        rdc: { id: "rdc", name: "RDC", columns: [{ ...p, id: "b" }, { ...p, id: "b\0" }, null] },
+        r1: null,
+        r2: { id: "r2", elevation: 6, columns: [{ ...p, id: "c" }] },
+      } },
+    });
+    expect(c.niveaux.map((n) => [n.niveauId, n.poteauxSource.length, n.rapport.poteaux?.refuses])).toEqual([["ss", 0, 1], ["r2", 1, 0]]);
+    expect(c.niveaux[0]!.rapport.refus).toEqual([
+      expect.objectContaining({ famille: "niveau", id: "ss" }),
+      expect.objectContaining({ famille: "columns", code: "niveau-invalide", sourceId: "a" }),
+    ]);
+    expect(c.niveauxRefuses.map((n) => [n.niveauId, n.nom, n.rapport.poteaux?.refuses, n.rapport.refus[0]!.raison])).toEqual([
+      ["fantome", "fantome", undefined, expect.stringMatching(/sans plan/)],
+      ["rdc", "RDC", 3, expect.stringMatching(/altitude/)],
+      ["r1", "r1", undefined, expect.stringMatching(/non objet/)],
+    ]);
+    expect(c.niveauxRefuses[1]!.rapport.refus.slice(1).map((r) => [r.code, r.sourceId, r.repere])).toEqual([
+      ["niveau-invalide", "b", undefined], ["niveau-invalide", undefined, "b\\u0000"], ["niveau-invalide", undefined, undefined],
+    ]);
+  });
+
+  it("rapport toujours enregistrable en jsonb : ni caractère nul ni demi-codet isolé, repère sûr gardé", () => {
+    const p = { kind: "column", p: [0, 0], width: 0.3, depth: 0.3, height: 3 };
+    const c = convertirNiveauP118({
+      id: "ss", name: "Sous\0sol", elevation: -2, "cle\0": 1,
+      walls: [{ id: "m\0", kind: "x\0" }],
+      columns: [{ ...p, id: "C\0-01" }, { ...p, id: "D\ud800" }, { ...p, id: "x".repeat(200) }, { ...p, id: 12 }, { ...p }],
+    });
+    expect(c.rapport.refus.filter((r) => r.famille === "columns").map((r) => [r.code, r.repere])).toEqual([
+      ["identifiant-invalide", "C\\u0000-01"], ["identifiant-invalide", "D\\ud800"], ["identifiant-invalide", `${"x".repeat(128)}…`],
+      ["identifiant-invalide", "12"], ["identifiant-invalide", undefined],
+    ]);
+    // Dans un texte JSON, ces caractères s'écrivent « \\u0000 » et « \\udXXX » précédés d'une seule barre oblique inverse.
+    expect(JSON.stringify([c.nom, c.rapport])).not.toMatch(/(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f])/);
+  });
+
   it("comptes par niveau : chaque élément de l'exemple est converti ou refusé avec son motif, jamais perdu en silence", () => {
     for (const c of conversion.niveaux) {
       const n = NIVEAUX[c.niveauId]!;
@@ -54,7 +202,11 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
       expect(c.comptes.textes + refus("texts")).toBe(n.texts.length);
       const trous = (n.paths as Brut[]).reduce((s, p) => s + (p.holes?.length ?? 0), 0);
       expect(doc.objects.filter((o) => o.type === "polyline").length).toBe(c.comptes.polylignes);
-      expect(c.comptes.polylignes + refus("paths") + refus("paths · holes")).toBe(n.paths.length + trous);
+      // Une dalle reprise porte son contour et ses vides en un seul objet (LOD-S2) : ni polyligne, ni perte.
+      const dalles = archi.filter((x) => x.type === "slab");
+      expect(dalles.length).toBe(c.comptes.dalles);
+      const videsDalles = dalles.reduce((s, d) => s + (d.type === "slab" ? d.holes?.length ?? 0 : 0), 0);
+      expect(c.comptes.polylignes + c.comptes.dalles + videsDalles + refus("paths") + refus("paths · holes")).toBe(n.paths.length + trous);
       expect((doc.layers ?? []).length).toBe(c.comptes.calques);
       expect(c.comptes.calques).toBe(Object.keys(n.layers).length + (c.comptes.nomsLocaux ? 1 : 0));
     }
@@ -144,11 +296,11 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
     expect(c.commandes.slice(premierVerrou).every((x) => x.toolId === "studio.calque.modifier")).toBe(true);
   });
 
-  it("rapport : poteaux, escaliers, métadonnées rooms (autre repère), surfaces déclarés absents, rien de simulé", () => {
+  it("rapport : escaliers, métadonnées rooms (autre repère) et surfaces déclarés absents, rien de simulé", () => {
     for (const c of conversion.niveaux) {
       const n = NIVEAUX[c.niveauId]!;
       const absent = (f: string) => c.rapport.absents.find((a) => a.famille === f);
-      expect(absent("columns")?.nombre).toBe(n.columns.length);
+      expect(absent("columns")).toBeUndefined();
       expect(absent("stairs")?.nombre).toBe(n.stairs.length);
       expect(absent("rooms")?.raison).toMatch(/repère distinct/);
       expect(absent("niveau · areas")).toBeDefined();
@@ -162,7 +314,9 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
 
   it("rapport exhaustif : union des clés du jeu P.118 − clés consommées − clés déclarées absentes = ∅", () => {
     const objets = (n: Brut, f: FamilleP118): Brut[] => f === "niveau" ? [n] : f === "layers" ? Object.values(n.layers ?? {}) as Brut[]
-      : f === "paths · holes" ? (n.paths as Brut[]).flatMap((p) => p.holes ?? []) : (n[f] ?? []) as Brut[];
+      : f === "paths · holes" ? (n.paths as Brut[]).flatMap((p) => p.holes ?? [])
+      : f === "paths" ? (n.paths as Brut[]).filter((p) => p.role !== "floor-slab") : f === "paths · floor-slab" ? (n.paths as Brut[]).filter((p) => p.role === "floor-slab")
+      : (n[f] ?? []) as Brut[];
     expect(conversion.version).toBe(VERSION_CONVERSION_P118);
     for (const c of conversion.niveaux) {
       const n = NIVEAUX[c.niveauId]!;
@@ -173,7 +327,7 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
         const reste = [...presentes.keys()].filter((k) => !CLES_CONSOMMEES_P118[f].includes(k) && !declarees.has(k));
         expect(reste, `${c.niveauId} · ${f}`).toEqual([]);
         // Une clé consommée n'est jamais déclarée absente ; chaque clé déclarée porte le compte des éléments qui l'ont.
-        if (["rooms", "columns", "stairs"].includes(f)) {
+        if (["rooms", "stairs"].includes(f)) {
           if (objets(n, f).length) expect(c.rapport.absents.find((a) => a.famille === f)?.nombre).toBe(objets(n, f).length);
           continue;
         }
@@ -193,7 +347,8 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
 
   it("nom d'un tracé hors local déclaré absent ; kind inattendu refusé ; étiquette d'un local jamais dans un trou", () => {
     const rdc = conversion.niveaux.find((c) => c.niveauId === "rdc")!;
-    const horsLocaux = (NIVEAUX["rdc"]!.paths as Brut[]).filter((p) => p.name && !(p.role === "room" && p.closed !== false)).length;
+    // Le nom d'une dalle reprise devient sa propriété « Nom » (LOD-S2) : il n'est plus déclaré absent.
+    const horsLocaux = (NIVEAUX["rdc"]!.paths as Brut[]).filter((p) => p.name && !(p.role === "room" && p.closed !== false) && p.role !== "floor-slab").length;
     expect(rdc.rapport.absents.find((a) => a.famille === "paths · name (hors locaux)")?.nombre).toBe(horsLocaux);
     const carre = [[0, 0], [10, 0], [10, 10], [0, 10]];
     const c = convertirNiveauP118({

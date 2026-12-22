@@ -13,15 +13,19 @@
  * - `?domaine=` (menu « Studio » de la barre latérale, sans variante affichée) : le domaine dans lequel s'ouvrent la
  *   variante reprise, la variante choisie ou l'étude créée.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
+import { Icon } from "../../../components/Icon";
 import { api, ApiError, ROLE_LABEL, type Project } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth-context";
 import { LOCALE } from "../../../lib/i18n";
 import { cheminProjetStudio, cheminVarianteStudio } from "../routes-studio";
 import { type DomaineStudio } from "../domaines/definitions";
 import { contextesDuCompte, oublierContexte, type ContexteStudio } from "./dernier-contexte";
+
+/** Boîte d'import chargée à la demande : l'accueil reste léger. */
+const ImportPlancheAccueil = lazy(() => import("../import/ImportPlancheAccueil").then((m) => ({ default: m.ImportPlancheAccueil })));
 
 const refuse = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 const reessai = (n: number, e: unknown) => !refuse(e) && n < 1;
@@ -84,7 +88,7 @@ export function StudioAccueil({ domaine }: { domaine: DomaineStudio | null }) {
         <h2 id="studio-projets-titre">Projets</h2>
         {projets.isPending && <p role="status">{projets.fetchStatus === "paused" ? "En attente de connexion" : "Chargement des projets…"}</p>}
         {projets.isError && <p role="alert">Impossible de charger vos projets. <button type="button" onClick={() => void projets.refetch()}>Réessayer</button></p>}
-        {projets.data?.length === 0 && <p data-studio-aucun-projet>Aucun projet disponible. <Link to="/projets">Créez un projet dans Projets.</Link></p>}
+        {projets.data?.length === 0 && <p data-studio-aucun-projet>Aucun projet disponible. <Link to="/projets#new-project-heading">Créez un projet dans Projets.</Link></p>}
         {liste.length > 0 && <div className="studio-lanceur-projets" role="group" aria-label="Projets" data-studio-projets>
           {liste.map((p) => <button key={p.id} type="button" aria-pressed={p.id === projet?.id} onClick={() => setChoix(p.id)} data-studio-choix-projet-id={p.id}>
             <strong translate="no">{p.code}</strong> <span translate="no">{p.name}</span> <small>{ROLE_LABEL[p.role ?? "proprietaire"]}</small>
@@ -139,6 +143,7 @@ export function NouvelleEtude({ projectId, domaine = null, surAnnuler }: { proje
   const [nom, setNom] = useState(nomPropose);
   const [enCours, setEnCours] = useState(false);
   const [echec, setEchec] = useState("");
+  const [importer, setImporter] = useState(false);
   const verrou = useRef(false);
   const demande = useRef<{ nom: string; id: string } | null>(null);
   const navigate = useNavigate();
@@ -159,7 +164,7 @@ export function NouvelleEtude({ projectId, domaine = null, surAnnuler }: { proje
       void client.invalidateQueries({ queryKey: ["studio-studies", projectId] });
     }
   }
-  return (
+  return (<>
     <form className="studio-nouvelle-etude" onSubmit={(e) => void ouvrir(e)} aria-labelledby="studio-nouvelle-etude-titre" data-studio-creer-etude>
       <h2 id="studio-nouvelle-etude-titre">Nouvelle étude</h2>
       <label htmlFor="studio-etude-nom">Nom de l’étude</label>
@@ -167,8 +172,12 @@ export function NouvelleEtude({ projectId, domaine = null, surAnnuler }: { proje
       {echec && <p role="alert">{echec}</p>}
       <div className="studio-nouvelle-etude-actions">
         <button className="studio-bouton-principal" disabled={enCours || !nom.trim()} data-studio-ouvrir-etude>{enCours ? "Ouverture…" : "Ouvrir"}</button>
+        <button type="button" disabled={enCours || !nom.trim()} onClick={() => setImporter(true)} data-studio-importer-planche><Icon name="studio-import-planche" size={18} /> Importer depuis la Planche</button>
         {surAnnuler && <button type="button" onClick={surAnnuler} data-studio-annuler-creation>Annuler</button>}
       </div>
     </form>
-  );
+    {importer && <Suspense fallback={<p role="status">Chargement…</p>}>
+      <ImportPlancheAccueil projectId={projectId} nom={nom.trim()} surFermer={() => setImporter(false)} surCreee={(c) => navigate(adresseOuverture(c, domaine))} />
+    </Suspense>}
+  </>);
 }

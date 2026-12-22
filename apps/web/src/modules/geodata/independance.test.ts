@@ -35,9 +35,15 @@ describe("GeoData — module autonome (GEO 04)", () => {
         expect(rel(f), `${rel(f)} → ${i}`).toBe(HOTE_AXONOMETRIE);
         expect(NOYAU_AXONOMETRIE.has(chemin.slice(moteur.length)), i).toBe(true);
       } else {
-        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$)/);
+        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$)/);
       }
     }
+  });
+
+  // Mécanisme commun de saisie et d'envoi unique (22 décembre 2026) : admis parce qu'il ne connaît que React.
+  it("le mécanisme partagé de saisie n'importe ni projet, ni client d'API, ni module", () => {
+    expect(imports(join(SRC, "lib/saisie-gardee.ts"))).toEqual([]);
+    expect(new Set(imports(join(SRC, "lib/use-saisie-gardee.ts")))).toEqual(new Set(["react", "./saisie-gardee"]));
   });
 
   it("aucune notion de projet dans le code du module", () => {

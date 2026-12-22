@@ -5,7 +5,8 @@
  *   1. import de l'exemple P.118 (POST /examples/p118-exemple-complet/import) → le projet porte l'étude « Exemple
  *      Studio — P.118 » et ses 6 variantes, une par niveau, nommées d'après l'exemple, dans l'ordre des niveaux ;
  *      chaque variante est peuplée par le contrat de commandes (révisions « authenticated-session » après
- *      l'initialisation) ; la référence protégée reste protégée pour toute autre écriture (403 reference-protegee) ;
+ *      l'initialisation) ; les poteaux issus du corpus sont relus à la révision initiale et en tête, par niveau ;
+ *      la référence protégée reste protégée pour toute autre écriture (403 reference-protegee) ;
  *   2. page Studio du projet → étude → variante RDC : murs et ouvertures dessinés sur la Planche 2D, en nombre égal à
  *      ce que le convertisseur a produit (rapport renvoyé par POST …/studio/exemple) ; domaines et barre d'outils
  *      visibles ;
@@ -25,11 +26,23 @@
  */
 import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const NIVEAUX = ["Sous-sol technique", "RDC", "Mezzanine", "R+1 · Formation", "R+2 · Bureaux", "R+3 · Direction"];
 const NOM_ETUDE = "Exemple Studio — P.118";
+const corpus = JSON.parse(await readFile(new URL("../../api/src/data/examples/p118-native-model.json", import.meta.url), "utf8"));
+const attendusParNiveau = new Map(corpus.domains.levels.map(({ id: niveauId }) => [
+  niveauId,
+  corpus.domains.floorDesign.levels[niveauId].columns.map(({ id, p: [x, y], width, depth, height }) => ({
+    id, niveauId, position: { x, y },
+    provenance: { exampleId: "p118-exemple-complet", width, depth, height },
+  })),
+]));
+const parId = (poteaux) => new Map(poteaux.map((poteau) => [poteau?.id, poteau]));
+const memesPoteaux = (lus, attendus) => Array.isArray(lus) && lus.length === attendus.length && isDeepStrictEqual(parId(lus), parId(attendus));
 const erreurs = [];
 let echecs = 0;
 function check(nom, ok, detail = "") {
@@ -51,7 +64,12 @@ try {
     return { status: r.status(), body: await r.json().catch(() => null) };
   };
   const studio = (pid) => `/projects/${pid}/studio`;
+  const cheminVariante = (pid, sid, vid) => `${studio(pid)}/studies/${sid}/variants/${vid}`;
   const variantesDe = async (pid, sid) => (await api("get", `${studio(pid)}/studies/${sid}/variants`)).body?.variants ?? [];
+  const poteauxDesVariantes = (pid, sid, variantes) => Promise.all(variantes.map(async ({ id }) => {
+    const r = await api("get", cheminVariante(pid, sid, id));
+    return r.status === 200 ? r.body?.revision?.document?.poteauxSource : null;
+  }));
 
   // 1. Import de l'exemple : l'étude exemple est installée avec le projet.
   const t0 = Date.now();
@@ -68,10 +86,35 @@ try {
   const installe = await api("post", `${studio(pid)}/exemple`);
   check("installation déjà faite : 200, created false, même étude (rien écrit)", installe.status === 200 && installe.body?.created === false && installe.body?.etude?.study?.id === sid, String(installe.status));
   const rapport = installe.body?.rapport?.niveaux ?? [];
-  check("rapport de conversion : 6 niveaux, poteaux / escaliers / métadonnées rooms déclarés absents", rapport.length === 6 && rapport.every((n) => ["columns", "stairs", "rooms"].every((f) => n.rapport.absents.some((a) => a.famille === f))));
+  check("rapport de conversion : 6 niveaux, escaliers et métadonnées rooms déclarés absents", rapport.length === 6 && rapport.every((n) => ["stairs", "rooms"].every((f) => n.rapport.absents.some((a) => a.famille === f))));
   check("rapport enregistré : version, empreinte, chaque niveau relié à sa variante (même ordre)", typeof installe.body?.rapport?.version === "number" && /^[0-9a-f]{12}$/.test(installe.body?.rapport?.empreinte ?? "")
     && JSON.stringify(rapport.map((n) => n.variantId)) === JSON.stringify(variantes.map((v) => v.id)));
   check("rapport exhaustif : clés non reprises déclarées (ex. walls · color, paths · height)", rapport.some((n) => n.rapport.absents.some((a) => a.famille === "walls · color")) && rapport.some((n) => n.rapport.absents.some((a) => a.famille === "paths · height")));
+  check("poteaux de source : 6 niveaux identiques au corpus et 120 identités distinctes",
+    isDeepStrictEqual(rapport.map((n) => n.niveauId), [...attendusParNiveau.keys()])
+    && [...attendusParNiveau.values()].every((attendus) => attendus.length === 20)
+    && new Set([...attendusParNiveau.values()].flat().map((poteau) => poteau.id)).size === 120);
+  const lectures = await Promise.all(rapport.map(async ({ niveauId, variantId }, i) => {
+    const chemin = cheminVariante(pid, sid, variantId);
+    const [tete, historique] = await Promise.all([api("get", chemin), api("get", `${chemin}/revisions`)]);
+    const racine = historique.body?.revisions?.at(-1);
+    const sourceInitiale = i === 0 ? "study-initialization" : "variant-initialization";
+    const initiale = racine?.source === sourceInitiale ? await api("get", `${chemin}/revisions/${racine.id}`) : null;
+    return { niveauId, tete, initiale, racine };
+  }));
+  for (const [i, { niveauId, tete, racine, initiale }] of lectures.entries()) {
+    const attendus = attendusParNiveau.get(niveauId) ?? [];
+    const docTete = tete.body?.revision?.document, docInitial = initiale?.body?.revision?.document;
+    check(`poteaux de source ${niveauId} : 20 implantations et provenances exactes, à la racine puis en tête`,
+      attendus.length === 20 && initiale?.status === 200 && initiale.body.revision.id === racine.id && tete.status === 200
+      && memesPoteaux(docInitial?.poteauxSource, attendus) && memesPoteaux(docTete?.poteauxSource, attendus));
+    check(`poteaux de source ${niveauId} : aucun poteau calculable W3-B créé`,
+      docTete?.architecture?.every((entite) => entite.type !== "column") === true);
+    check(`poteaux de source ${niveauId} : 20 convertis, 0 refus, sections et matériaux non évalués, hauteurs déclarées`,
+      isDeepStrictEqual(rapport[i].rapport.poteaux, {
+        source: 20, convertis: 20, refuses: 0, sectionsNonEvaluees: 20, hauteursDeclarees: 20, hauteursNonEvaluees: 0, materiauxNonEvalues: 20,
+      }), JSON.stringify(rapport[i].rapport.poteaux));
+  }
   const rdc = variantes.find((v) => v.name === "RDC");
   const revisions = (await api("get", `${studio(pid)}/studies/${sid}/variants/${rdc.id}/revisions`)).body?.revisions ?? [];
   check("RDC peuplé par le contrat de commandes : initialisation puis lots de commandes (aucune insertion directe)", revisions.length >= 2 && revisions.at(-1).source === "variant-initialization" && revisions.slice(0, -1).every((r) => r.source === "authenticated-session"), revisions.map((r) => r.source).join(", "));
@@ -156,8 +199,15 @@ try {
     && (await page.locator("[data-studio-exemple-p118]").getAttribute("aria-busy")) === "false");
   const rapportUi = page.locator("[data-studio-exemple-rapport]");
   check("rapport des absents replié par défaut, 6 niveaux", !(await rapportUi.evaluate((d) => d.open)) && (await rapportUi.locator("[data-studio-exemple-niveau]").count()) === 6);
-  await rapportUi.locator("summary").click();
-  check("rapport des absents déplié : poteaux déclarés absents", await rapportUi.getByText("columns", { exact: true }).first().isVisible());
+  await rapportUi.locator(":scope > summary").click();
+  const bilanPoteaux = rapportUi.locator("[data-studio-poteaux-source]");
+  check("rapport P.118 : bilan des poteaux visible, sans changer le rapport des autres familles", await bilanPoteaux.isVisible()
+    && (await rapportUi.locator(":scope > summary").textContent())?.trim() === "Rapport de conversion"
+    && await rapportUi.getByText("stairs", { exact: true }).first().isVisible());
+  const lireBilan = async (champ) => (await bilanPoteaux.locator(`[data-studio-poteaux-${champ}]`).textContent())?.trim();
+  check("bilan visible : 120 poteaux, 120 sections non évaluées, 120 hauteurs déclarées, 0 refus",
+    (await lireBilan("convertis")) === "120" && (await lireBilan("sections")) === "120"
+    && (await lireBilan("hauteurs")) === "120" && (await lireBilan("refuses")) === "0");
   check("après le chargement : la page garde son action principale, sans aperçu documentaire", (await page.locator(".studio-page-entete [data-studio-nouvelle-etude]").count()) === 1 && (await page.locator("[data-studio-apercu-domaines]").count()) === 0);
   await page.locator("[data-studio-ouvrir-exemple]").click();
   await page.waitForURL(/\/etudes\/studio_study_/, { timeout: 120000 });
@@ -179,6 +229,10 @@ try {
   check("projet hors exemple : aucun bouton de chargement", (await page.locator("[data-studio-charger-exemple]").count()) === 0);
 
   // 4. Archive : sauvegarder, supprimer, restaurer la copie → l'étude exemple revient.
+  const poteauxAvantArchive = await poteauxDesVariantes(cid, sidCopie, variantesCopie);
+  check("avant archive : les 120 poteaux de source de la copie correspondent au corpus",
+    poteauxAvantArchive.length === attendusParNiveau.size
+    && [...attendusParNiveau.values()].every((attendus, i) => memesPoteaux(poteauxAvantArchive[i], attendus)));
   const archive = (await api("get", `/projects/${cid}/archive`)).body;
   check("archive de la copie : section Studio présente", !!archive?.studio, archive ? Object.keys(archive).join(",") : "");
   const suppression = await page.request.delete(`${BASE}/projects/${cid}`);
@@ -193,6 +247,11 @@ try {
   check("restauration : document RDC identique", JSON.stringify(ctxRestaure?.revision?.document) === JSON.stringify(ctxCopie.revision.document));
   const apresRestauration = await api("post", `${studio(rid)}/exemple`);
   check("restauration : l'installation reconnaît l'étude complète (200, created false)", apresRestauration.status === 200 && apresRestauration.body?.created === false && apresRestauration.body?.etude?.study?.id === sidCopie, String(apresRestauration.status));
+  check("restauration : les 120 poteaux gardent leurs identités, niveaux, positions et provenances",
+    isDeepStrictEqual(await poteauxDesVariantes(rid, sidCopie, variantesRestaurees), poteauxAvantArchive));
+  check("restauration : mêmes décomptes et qualifications des poteaux dans le rapport enregistré",
+    isDeepStrictEqual(apresRestauration.body?.rapport?.niveaux.map((n) => n.rapport.poteaux),
+      deuxieme.body?.rapport?.niveaux.map((n) => n.rapport.poteaux)));
 
   check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 } finally {

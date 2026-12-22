@@ -8,12 +8,16 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ hasTouch: true });
   const projets = [];
+  const calculsPresentation = [];
   page.on("request", (r) => {
+    const chemin = new URL(r.url()).pathname;
     if (
       r.resourceType() === "fetch" &&
-      /^\/projects\//.test(new URL(r.url()).pathname)
+      /^\/projects\//.test(chemin)
     )
       projets.push(r.url());
+    if (r.method() === "POST" && (/^\/geodata\/api\/(?:analyses|ratios-spatiaux|terrain\/profil)$/.test(chemin) ||
+      /\/compute(?:\/|$)/.test(chemin))) calculsPresentation.push(chemin);
   });
   // Services de recette communs : toute requête d'API non servie ici recevrait un 401 du serveur réel,
   // qui met fin à la session (retour à la connexion). Les notifications de la barre sont donc servies vides.
@@ -62,6 +66,17 @@ try {
   };
   await servicesDeRecette(page);
   await page.route("**/projects", (r) => r.fulfill({ json: [] }));
+  const palettesRecette = [];
+  const actionsPalettes = [];
+  await page.route((url) => url.pathname === "/geodata/api/colorgram/palettes", async r => {
+    const methode = r.request().method();
+    actionsPalettes.push(methode);
+    if (methode === "GET") return r.fulfill({ json: { palettes: palettesRecette, limite: 200 } });
+    assert.equal(methode, "POST");
+    const creee = { id: "palette-recette", revision: 1, ...r.request().postDataJSON() };
+    palettesRecette.push(creee);
+    return r.fulfill({ status: 201, json: creee });
+  });
   const direct = await browser.newPage();
   const lecturesProjet = [];
   await servicesDeRecette(direct);
@@ -116,16 +131,109 @@ try {
   await tabs.getByRole("link", { name: /Comparer/ }).click();
   await module.getByText("Total : 100 points").waitFor();
   await tabs.getByRole("link", { name: /Présenter/ }).click();
-  await module.getByRole("button", { name: "Ajouter la vue au récit" }).click();
+  const presenter = module.getByRole("tablist", { name: "Présenter", exact: true });
+  const panneauModes = module.getByRole("tabpanel", { name: "Modes", exact: true });
+  await panneauModes.getByText("Aucun résultat disponible pour cette étude.", { exact: true }).waitFor();
+  const texteLegendeNonQualifiee = "Légende analytique non qualifiée";
+  await panneauModes.getByText(texteLegendeNonQualifiee, { exact: true }).waitFor();
+  assert.equal(await panneauModes.locator("li").count(), 10);
+  assert.equal(await panneauModes.getByRole("button").first().isDisabled(), true);
+  assert.deepEqual(actionsPalettes, []);
+  const modes = presenter.getByRole("tab", { name: "Modes", exact: true });
+  await modes.focus();
+  await page.keyboard.press("ArrowRight");
+  const panneauVues = module.getByRole("tabpanel", { name: "Vues", exact: true });
+  // GDE-L12b : sans zone d'étude retenue, Vues renvoie à Cadrer ; aucune vue ni diagramme n'est proposé, et la
+  // légende analytique n'est pas annoncée sans diagramme (maquette v2 visée le 22.12.2026).
+  await panneauVues.getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
+  assert.equal(await panneauVues.getByRole("link", { name: "Aller à Cadrer", exact: true }).getAttribute("href"), "/studio/analyse-sites?onglet=cadrer");
+  assert.equal(await panneauVues.getByText(texteLegendeNonQualifiee, { exact: true }).count(), 0);
+  assert.equal(await panneauVues.locator("select").count(), 0);
+  assert.equal(await panneauVues.locator("ul.as-presenter-options > li").count(), 9);
+  assert.equal(await panneauVues.locator("ul.as-presenter-options button:not([disabled])").count(), 0);
+  // Mode et vue souhaités : section pliée par défaut, valeurs en résumé.
+  const preferencesVues = panneauVues.locator('details[data-presenter-pli="preferences"]');
+  assert.equal(await preferencesVues.getAttribute("open"), null);
+  await preferencesVues.locator("summary").getByText("Mode et vue souhaités", { exact: true }).waitFor();
+  assert.equal(await presenter.getByRole("tab", { name: "Vues", exact: true }).evaluate(el => document.activeElement === el), true);
+
+  await presenter.getByRole("tab", { name: "Colorgram", exact: true }).click();
+  const colorgram = module.getByRole("tabpanel", { name: "Colorgram", exact: true });
+  await colorgram.getByLabel("Légende de présentation", { exact: true }).waitFor();
+  assert.equal(await colorgram.getByText(texteLegendeNonQualifiee, { exact: true }).count(), 0);
+  const champsCouleur = colorgram.locator('input[type="color"]');
+  const bati = champsCouleur.and(colorgram.getByLabel("Bâti", { exact: true }));
+  const eau = champsCouleur.and(colorgram.getByLabel("Eau", { exact: true }));
+  const voirie = champsCouleur.and(colorgram.getByLabel("Voirie", { exact: true }));
+  assert.equal(await bati.inputValue(), "#c8c0b4");
+  assert.equal(await eau.isDisabled(), true);
+  assert.equal(await eau.inputValue(), "#b5d3d6");
+  await bati.fill("#445566");
+  const verrouBati = colorgram.getByRole("checkbox", { name: "Verrouiller Bâti", exact: true });
+  await verrouBati.check();
+  assert.equal(await bati.isDisabled(), true);
+  await colorgram.getByLabel("Nom de la palette", { exact: true }).fill("Palette de recette");
+  await colorgram.getByRole("button", { name: "Enregistrer la palette", exact: true }).click();
+  await colorgram.getByText("Palette enregistrée.", { exact: true }).waitFor();
+  assert.equal(palettesRecette.length, 1);
+  const paletteRecette = palettesRecette[0].palette;
+  assert.equal(paletteRecette.colors.find(entry => entry.id === paletteRecette.bindings.buildings)?.hex, "#445566");
+  await voirie.fill("#aabbcc");
+  await colorgram.getByRole("button", { name: "Réinitialiser", exact: true }).click();
+  assert.equal(await bati.inputValue(), "#445566");
+  assert.equal(await voirie.inputValue(), "#e5e2db");
+  await colorgram.getByRole("button", { name: "Annuler", exact: true }).click();
+  assert.equal(await voirie.inputValue(), "#aabbcc");
+  await colorgram.getByRole("button", { name: "Rétablir", exact: true }).click();
+  assert.equal(await voirie.inputValue(), "#e5e2db");
+  await colorgram.getByRole("button", { name: "Appliquer à l’étude", exact: true }).click();
+  await verrouBati.uncheck();
+  await bati.fill("#778899");
+
+  await presenter.getByRole("tab", { name: "Récit", exact: true }).click();
+  const panneauRecit = module.getByRole("tabpanel", { name: "Récit", exact: true });
+  await panneauRecit.getByText("Commencez par une vue.", { exact: true }).waitFor();
+  assert.equal(await panneauRecit.getByRole("button", { name: "Ajouter la vue au récit", exact: true }).isDisabled(), true);
+
+  // Une configuration historique peut encore contenir une carte de récit, avec ses vues et couleurs.
+  await tabs.getByRole("link", { name: /Livrer/ }).click();
+  const [brouillonPresenter] = await Promise.all([
+    page.waitForEvent("download"),
+    module.getByRole("button", { name: "Exporter le brouillon JSON", exact: true }).click(),
+  ]);
+  let jsonPresenter = "";
+  for await (const morceau of await brouillonPresenter.createReadStream()) jsonPresenter += morceau.toString();
+  const configurationPresenter = JSON.parse(jsonPresenter);
+  assert.equal(configurationPresenter.couleurs.Bâti, "#445566");
+  assert.equal(configurationPresenter.couleurs.Eau, "#b5d3d6");
+  configurationPresenter.recit = [{ titre: "Trajectoires solaires", mode: "Environnemental", vue: "Perspective" }];
+  await tabs.getByRole("link", { name: /Cadrer/ }).click();
+  await module.locator('input[type="file"]').setInputFiles({
+    name: "studio05-recette.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(configurationPresenter)),
+  });
+  await module.getByRole("button", { name: "Remplacer le brouillon", exact: true }).click();
+  assert.equal(await tabs.getByRole("link", { name: /Cadrer/ }).getAttribute("aria-current"), "page");
+  await tabs.getByRole("link", { name: /Présenter/ }).click();
+  await presenter.getByRole("tab", { name: "Récit", exact: true }).click();
+  await panneauRecit.getByText(/Trajectoires solaires/).waitFor();
+  await presenter.getByRole("tab", { name: "Colorgram", exact: true }).click();
+  assert.equal(await bati.inputValue(), "#445566");
+  assert.equal(await eau.inputValue(), "#b5d3d6");
+  assert.equal(await verrouBati.isChecked(), false);
+  assert.deepEqual(calculsPresentation, []);
+
   await tabs.getByRole("link", { name: /Livrer/ }).click();
   await module
     .locator(".as-paper")
     .getByRole("heading", { name: "Projet de recette" })
     .waitFor();
-  assert.match(
-    await module.locator(".as-paper").innerText(),
-    /Trajectoires solaires/,
-  );
+  // Dossier imprimé (maquette Livrer visée) : la carte importée, sans référence, n'y figure pas ; une ligne la compte.
+  const dossierPapier = await module.locator(".as-paper").innerText();
+  assert.doesNotMatch(dossierPapier, /Trajectoires solaires/);
+  assert.match(dossierPapier, /Aucune carte dans le récit\./);
+  assert.match(dossierPapier, /1 carte importée, sans référence enregistrée, ne figure pas au dossier\./);
   for (const [width, height, canvasHeight] of [
     [1920, 1080, 600],
     [1440, 1000, 560],
@@ -160,7 +268,7 @@ try {
     if (width <= 390) {
       for (const target of [
         module.locator("h1"),
-        module.locator(".as-analysis article"),
+        module.locator('.as-analysis > section > :is(article, section[aria-label="Situation"])'),
       ]) {
         const box = await target.boundingBox();
         assert.ok(
@@ -223,6 +331,11 @@ try {
     const exportations = [];
     const telechargements = [];
     const appelsInattendus = [];
+    const rattachements = [];
+    // Geste « Rattacher à un projet » joué sur l'étude liée : rattachement servi après le PUT, corps du PUT relevé.
+    const PROJET_LIVRER = { id: "p-livrer", code: "P.905", name: "Projet de recette Livrer", role: "proprietaire" };
+    let rattacheeLiee = false;
+    const rattachementsPoses = [];
     etudesPage.on("download", (fichier) => telechargements.push(fichier.suggestedFilename()));
     const projetsEtudes = [];
     etudesPage.on("request", (req) => {
@@ -335,6 +448,29 @@ try {
         await r.fulfill({ json: versions.get(version ?? tete) });
         return;
       }
+      if (method === "PUT" && path === cheminLiee + "/rattachement") {
+        rattachementsPoses.push(req.postDataJSON());
+        rattacheeLiee = true;
+        await r.fulfill({ json: { projet: PROJET_LIVRER.id } });
+        return;
+      }
+      if (method === "GET" && path === cheminLiee + "/rattachement" && rattacheeLiee) {
+        rattachements.push(path);
+        await r.fulfill({ json: { projet: PROJET_LIVRER.id, projetCode: PROJET_LIVRER.code, projetNom: PROJET_LIVRER.name,
+          rattachee: true, lecture: true, ecriture: true, diffusion: false } });
+        return;
+      }
+      if (method === "GET" && path === cheminLiee + "/publications" && rattacheeLiee) {
+        await r.fulfill({ json: { revisionCourante: null, publications: [] } });
+        return;
+      }
+      // ASP-L14a : Livrer lit le rattachement de l'étude enregistrée (autonome ici). La liste des projets n'est lue que sur
+      // le geste « Rattacher à un projet » (joué plus bas sur l'étude liée) : l'invariant « aucune requête de projet » tient.
+      if (method === "GET" && (path === chemin + "/rattachement" || path === cheminLiee + "/rattachement")) {
+        rattachements.push(path);
+        await r.fulfill({ json: { projet: null, projetCode: null, projetNom: null, rattachee: false, lecture: false, ecriture: false, diffusion: false } });
+        return;
+      }
       appelsInattendus.push({ method, path });
       await r.fulfill({ status: 404, json: { error: "not_found" } });
     });
@@ -440,6 +576,10 @@ try {
 
     const navigation = cadrer.getByRole("navigation");
     await navigation.getByRole("link", { name: /Livrer/ }).click();
+    // Étude non rattachée : le geste est proposé, la liste des projets n'est pas lue tant qu'il n'est pas fait.
+    await cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true }).waitFor();
+    assert.ok(rattachements.includes(chemin + "/rattachement"));
+    assert.deepEqual(projetsEtudes, []);
     const imprimer = cadrer.getByRole("button", { name: "Imprimer le dossier", exact: true });
     const exporterRevision = cadrer.getByRole("button", { name: "Exporter la révision JSON", exact: true });
     const exporterBrouillon = cadrer.getByRole("button", { name: "Exporter le brouillon JSON", exact: true });
@@ -615,6 +755,34 @@ try {
     assert.deepEqual(documentBrouillon.references, []);
     assert.equal(exportations.length, nbExportations);
 
+    // Geste « Rattacher à un projet » : la liste des projets n'est lue qu'au clic, une fois par clic. Premier essai en
+    // échec (alerte, bouton conservé), nouvel essai réussi (seuls les projets modifiables), puis PUT du projet choisi.
+    assert.deepEqual(projetsEtudes, []);
+    const reponsesProjets = [
+      { status: 500, json: { error: "internal_error" } },
+      { json: [PROJET_LIVRER, { id: "p-lecteur", code: "P.906", name: "Projet en lecture", role: "lecteur" }] },
+    ];
+    await etudesPage.route((url) => url.pathname === "/projects", (r) => r.fulfill(reponsesProjets.shift() ?? { status: 500, json: {} }));
+    const gesteRattacher = cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true });
+    await gesteRattacher.click();
+    await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible\. Réessayez\.$/ }).waitFor();
+    assert.deepEqual(projetsEtudes, ["/projects"]);
+    await gesteRattacher.click();
+    const choixProjet = cadrer.getByRole("combobox", { name: "Projet de rattachement", exact: true });
+    await choixProjet.waitFor();
+    assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
+    assert.equal(await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible/ }).count(), 0);
+    assert.deepEqual(await choixProjet.locator("option").evaluateAll((os) => os.map((o) => o.value)), ["", PROJET_LIVRER.id]);
+    await choixProjet.selectOption(PROJET_LIVRER.id);
+    const pose = await action("PUT", cheminLiee + "/rattachement", () =>
+      cadrer.getByRole("button", { name: "Rattacher au projet", exact: true }).click());
+    assert.equal(pose.status(), 200);
+    assert.deepEqual(rattachementsPoses, [{ projectId: PROJET_LIVRER.id }]);
+    await cadrer.getByText("P.905 · Projet de recette Livrer", { exact: true }).waitFor();
+    // Le projet rattaché est nommé par le rattachement relu, sans nouvelle lecture de la liste des projets.
+    assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
+    assert.equal(reponsesProjets.length, 0);
+
     await navigation.getByRole("link", { name: /Cadrer/ }).click();
     await choisir.selectOption(idLiee);
     retrait = true;
@@ -641,7 +809,8 @@ try {
     assert.equal(await panneau.evaluate(el => el.open), false);
 
     assert.deepEqual(appelsInattendus, []);
-    assert.deepEqual(projetsEtudes, []);
+    // Les deux seules lectures de /projects sont celles du geste joué plus haut.
+    assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
     console.log("Studio 05 L03A : sauvegarde, réouverture, historique et conservation de la saisie après conflit vérifiés.");
   } finally {
     await etudesPage.close();
@@ -1030,7 +1199,13 @@ try {
       json: { zones: [{
         id: zone.id, revision: zoneModifiee ? 9 : 8, nom: "Zone du contexte", nature: "zone", etat: "active",
         crs: "EPSG:4326", provenance: "dessin", provenanceDetail: null, avertissement: "Zone indicative de recette",
-        geometrie: { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] }, aireM2: 320,
+        geometrie: zoneModifiee
+          ? { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] }
+          : { type: "MultiPolygon", coordinates: [
+              [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]], [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]]],
+              [[[6, 0], [7, 0], [7, 1], [6, 1], [6, 0]]],
+            ] },
+        aireM2: 320,
       }] },
     }));
 
@@ -1161,7 +1336,67 @@ try {
     });
     await contextePage.emulateMedia({ media: null });
 
+    const famillesSituation = studio.locator("#as-liste-familles");
+    const situation = studio.getByRole("region", { name: "Situation", exact: true });
+    const etatSituation = situation.getByRole("status");
+    const vueSituation = studio.locator('.as-page[data-onglet="analyser"] .as-controls label')
+      .filter({ hasText: /^Vue/ }).getByRole("combobox");
+    const imageSituation = situation.getByRole("img", { name: "Zone du contexte", exact: true });
+    const contoursSituation = imageSituation.locator("g[data-zone][data-revision]");
+    const legendeSituation = situation.getByText(texteLegendeNonQualifiee, { exact: true });
+    const tracesSituation = () => contoursSituation.locator("path").evaluateAll(traces =>
+      traces.map(trace => trace.getAttribute("d")),
+    );
+    await famillesSituation.getByRole("button", { name: /^01\b/ }).click();
+    await imageSituation.waitFor({ state: "visible" });
+    assert.equal(await vueSituation.inputValue(), "Plan 2D");
+    assert.equal(await contoursSituation.getAttribute("data-zone"), zone.id);
+    assert.equal(await contoursSituation.getAttribute("data-revision"), zone.revision);
+    const tracesRetenues = await tracesSituation();
+    assert.deepEqual(tracesRetenues.map(trace => (trace?.match(/M/g) ?? []).length), [2, 1]);
+    await legendeSituation.waitFor();
+
+    const sommaireCapacites = situation.locator("summary").filter({ hasText: /^Capacités GDE$/ });
+    await sommaireCapacites.click();
+    const capacites = sommaireCapacites.locator("xpath=..").getByRole("listitem");
+    await capacites.first().getByText("Territoire", { exact: true }).waitFor();
+    await capacites.first().getByText("situation", { exact: true }).waitFor();
+    await capacites.first().getByText("Plan 2D disponible.", { exact: true }).waitFor();
+    assert.equal(await capacites.count(), 36);
+
+    await vueSituation.selectOption("Axonométrie");
+    await etatSituation.filter({ hasText: /^Vue indisponible pour ce contour\.$/ }).waitFor();
+    assert.equal(await imageSituation.count(), 0);
+    await vueSituation.selectOption("Plan 2D");
+    await imageSituation.waitFor({ state: "visible" });
+    await legendeSituation.waitFor();
+    assert.deepEqual(await tracesSituation(), tracesRetenues);
+
+    await contextePage.emulateMedia({ media: "print" });
+    try {
+      await contextePage.waitForFunction(({ id, revision }) => {
+        const groupe = [...document.querySelectorAll('.as-page[data-onglet="analyser"] svg g[data-zone][data-revision]')]
+          .find(element => element.dataset.zone === id && element.dataset.revision === revision);
+        return groupe && getComputedStyle(groupe).visibility === "hidden";
+      }, zone);
+    } finally {
+      await contextePage.emulateMedia({ media: null });
+    }
+    await imageSituation.waitFor({ state: "visible" });
+
     zoneModifiee = true;
+    const [lectureSituation] = await Promise.all([
+      contextePage.waitForResponse(reponse => new URL(reponse.url()).pathname === "/geodata/api/zones" &&
+        reponse.request().method() === "GET"),
+      situation.getByRole("button", { name: "Actualiser", exact: true }).click(),
+    ]);
+    assert.equal(lectureSituation.status(), 200);
+    const { zones: zonesRelues } = await lectureSituation.json();
+    assert.equal(zonesRelues.find(zoneRelue => zoneRelue.id === zone.id)?.revision, 9);
+    await etatSituation.filter({ hasText: /^Référence indisponible\.$/ }).waitFor();
+    assert.equal(await imageSituation.count(), 0);
+    assert.equal(await legendeSituation.count(), 0);
+    await famillesSituation.getByRole("button", { name: /Parcelles et repères/ }).click();
     await onglet(/Cadrer/);
     await nom.fill("Saisie locale conservée");
     assert.equal((await sauvegarde("PUT")).status(), 422);
@@ -1193,6 +1428,158 @@ try {
     assert.ok(!dossierImprime.includes(zone.id));
   } finally {
     await contextePage.close();
+  }
+
+  const ratiosPage = await browser.newPage({ serviceWorkers: "block" });
+  let libererAncienneMesure;
+  try {
+    await servicesDeRecette(ratiosPage);
+    const etudes = "/studio05/api/studies";
+    const ratioPath = "/geodata/api/ratios-spatiaux";
+    const lancements = [];
+    ratiosPage.on("request", requete => {
+      const chemin = new URL(requete.url()).pathname;
+      if (requete.method() === "POST" && (chemin === ratioPath || chemin === "/geodata/api/analyses" ||
+          chemin === "/geodata/api/terrain/profil" || /\/compute(?:\/|$)/.test(chemin))) {
+        lancements.push(chemin);
+      }
+    });
+    const site = { id: "site-ratios", revision: "4" };
+    const zone = { id: "zone-ratios", revision: "2" };
+    const comparaison = { id: "zone-ratios-comparaison", revision: "3" };
+    const source = { id: "ratios-v1", revision: "7".repeat(64) };
+    const couche = "couche-ratios-v1";
+    const references = [{ id: source.id, titre: "Source polygonale épinglée", empreinte: source.revision }];
+    const cadre = { nom: "Étude des ratios", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
+    const revisions = {
+      id: "82", revision: 1, sources: [source],
+      configuration: {
+        schema: "studio05-brouillon/2", cadre, formulaire: cadre, revision: 1, references, famille: 5,
+        poids: [35, 30, 20, 15], contraintes: true, mode: "Environnemental", vue: "Perspective",
+        couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" },
+        recit: [],
+        contexteSite: {
+          format: "fadi.site-context/1", site, transformations: [],
+          perimetres: [["zone-etude", zone], ["comparaison", comparaison]].map(([role, geometrie]) => ({
+            role, geometrie, repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null, surfaceMesuree: null,
+          })),
+        },
+      },
+    };
+    await ratiosPage.route(url => url.pathname === etudes, r => r.fulfill({
+      json: { studies: [{ id: "82", revision: 1, nom: cadre.nom }] },
+    }));
+    await ratiosPage.route(url => url.pathname === etudes + "/82", r => r.fulfill({ json: revisions }));
+
+    const lectures = [];
+    await ratiosPage.route(url => url.pathname === "/geodata/api/catalogue", r => {
+      const version = new URL(r.request().url()).searchParams.get("version");
+      lectures.push(version);
+      const native = version === source.id
+        ? { id: source.id, empreinte: source.revision, couche, titre: "Couche épinglée" }
+        : { id: "ratios-v2", empreinte: "8".repeat(64), couche: "couche-ratios-v2", titre: "Couche courante" };
+      return r.fulfill({
+        json: { couches: [{
+          id: native.couche, titre: native.titre, typeGeometrie: "polygone",
+          version: { id: native.id, empreinte: native.empreinte, etat: "publiee", qualification: { etat: "qualifiee" } },
+        }], suivant: null },
+      });
+    });
+
+    const demandes = [];
+    const reponseRetardee = new Promise(resolve => { libererAncienneMesure = resolve; });
+    const mesure = demande => ({
+      definition: {
+        id: "emprise-couche-sur-perimetre", version: 1, repere: "EPSG:6933", arrondiAffichage: 2,
+        methode: "PostGIS, projection puis intersection et union", toleranceM2: 1e-6,
+      },
+      resultat: { etat: "mesure", numerateurM2: 66, denominateurM2: 96, nonClasseM2: 30, pourcentage: 68.75 },
+      provenance: { ...demande, sourceId: "registre-ratios", periode: null, attribution: "Attribution de la recette" },
+    });
+    await ratiosPage.route(url => url.pathname === ratioPath, async r => {
+      const req = r.request();
+      assert.equal(req.method(), "POST");
+      const demande = req.postDataJSON();
+      demandes.push(demande);
+      if (demande.zoneId === comparaison.id) {
+        return r.fulfill({ status: 409, json: { error: "revision_conflict" } });
+      }
+      if (demandes.length === 2) await reponseRetardee;
+      try {
+        await r.fulfill({ json: mesure(demande) });
+      } catch (erreur) {
+        // La réponse en attente peut être libérée après l'annulation par le client.
+        if (!req.failure()) throw erreur;
+      }
+    });
+
+    await ratiosPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
+    const studio = ratiosPage.locator(".analyse-sites");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    await panneau.locator("summary").click();
+    await panneau.getByRole("combobox", { name: "Choisir une étude", exact: true }).selectOption("82");
+    await panneau.locator(":scope > fieldset > button").filter({ hasText: /^Ouvrir$/ }).click();
+    await panneau.getByRole("status").filter({ hasText: /^Enregistré$/ }).waitFor();
+    await studio.getByRole("navigation").getByRole("link", { name: /Analyser/ }).click();
+    const panneauRatio = studio.locator(".as-page[data-onglet='analyser']");
+    await panneauRatio.getByRole("heading", { name: "Emprise d’une couche dans le périmètre" }).waitFor();
+    const perimetre = panneauRatio.getByLabel("Périmètre de mesure", { exact: true });
+    await perimetre.selectOption({ label: "Zone d’étude" });
+    await panneauRatio.getByLabel("Source retenue", { exact: true }).selectOption({
+      label: "Source polygonale épinglée / " + source.id,
+    });
+    await panneauRatio.getByLabel("Couche polygonale qualifiée", { exact: true }).selectOption(couche);
+    assert.deepEqual(lectures, [source.id]);
+    assert.deepEqual(demandes, []);
+
+    const bouton = panneauRatio.getByRole("button", { name: "Calculer l’emprise", exact: true });
+    const estMesure = r => new URL(r.url()).pathname === ratioPath && r.request().method() === "POST";
+    const [reponse] = await Promise.all([ratiosPage.waitForResponse(estMesure), bouton.click()]);
+    assert.equal(reponse.status(), 200);
+    assert.deepEqual(demandes[0], {
+      zoneId: zone.id, revisionZone: 2, coucheId: couche, versionId: source.id, empreinte: source.revision,
+    });
+    const valeur = (nom) => panneauRatio.getByText(nom, { exact: true }).locator("xpath=following-sibling::dd[1]");
+    assert.match(await valeur("Part du périmètre").textContent(), /^68[.,]75\s*%$/);
+    assert.match(await valeur("Emprise après union").textContent(), /^66\s*m2$/);
+    assert.match(await valeur("Surface du périmètre mesuré").textContent(), /^96\s*m2$/);
+    assert.match(await valeur("Surface non classée").textContent(), /^30\s*m2$/);
+    await panneauRatio.getByText("Origine de cette valeur", { exact: true }).click();
+    await panneauRatio.getByText("registre-ratios / " + couche + " / " + source.id, { exact: true }).waitFor();
+    await panneauRatio.getByText(source.revision, { exact: true }).waitFor();
+    await panneauRatio.getByText("Attribution de la recette", { exact: true }).waitFor();
+
+    const controles = panneauRatio.locator(".as-controls label");
+    const mode = controles.filter({ hasText: /^Mode/ }).getByRole("combobox");
+    const vue = controles.filter({ hasText: /^Vue/ }).getByRole("combobox");
+    const part = await valeur("Part du périmètre").textContent();
+    await mode.selectOption("Volumétrique");
+    await vue.selectOption("Plan 2D");
+    assert.equal(await mode.inputValue(), "Volumétrique");
+    assert.equal(await vue.inputValue(), "Plan 2D");
+    assert.equal(await valeur("Part du périmètre").textContent(), part);
+    await panneauRatio.getByText("registre-ratios / " + couche + " / " + source.id, { exact: true }).waitFor();
+    await panneauRatio.getByText(source.revision, { exact: true }).waitFor();
+    assert.deepEqual(lancements, [ratioPath]);
+
+    const mesureEnCours = await Promise.all([
+      ratiosPage.waitForRequest(req => new URL(req.url()).pathname === ratioPath && req.method() === "POST"),
+      bouton.click(),
+    ]).then(([req]) => req);
+    const abandon = ratiosPage.waitForEvent("requestfailed", req => req === mesureEnCours);
+    await perimetre.selectOption({ label: "Zone de comparaison" });
+    await abandon;
+    libererAncienneMesure();
+    assert.equal(await panneauRatio.getByText("Part du périmètre", { exact: true }).count(), 0);
+    const [refus] = await Promise.all([ratiosPage.waitForResponse(estMesure), bouton.click()]);
+    assert.equal(refus.status(), 409);
+    assert.equal(demandes.at(-1).zoneId, comparaison.id);
+    await panneauRatio.getByRole("alert").filter({ hasText: /Une référence a changé/ }).waitFor();
+    assert.equal(await panneauRatio.getByText("Part du périmètre", { exact: true }).count(), 0);
+    assert.deepEqual(lancements, [ratioPath, ratioPath, ratioPath]);
+  } finally {
+    libererAncienneMesure?.();
+    await ratiosPage.close();
   }
   console.log(
     "Studio 05 : Console, sept onglets, cadrage, récit et dossier vérifiés.",

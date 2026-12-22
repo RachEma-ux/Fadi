@@ -16,7 +16,7 @@ export type EditionListe = CibleListe | null;
 
 export interface ActionsListeScenes {
   lots?: ActionsLotsScenes;
-  vignettes?: { readonly urls: ReadonlyMap<Id,string>; readonly recalculer: () => void };
+  vignettes?: { readonly urls: ReadonlyMap<Id,string>; readonly attente?: ReadonlySet<Id>; readonly montrer?: (id: Id, visible: boolean) => void; readonly recalculer: () => void };
 
   appliquer: (s: Scene) => void;
   renommer: (cible: CibleListe, nom: string) => void;
@@ -62,6 +62,21 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
     if (dossierEdite && replies.has(dossierEdite)) setReplies((r) => new Set([...r].filter((id) => id !== dossierEdite)));
   }, [dossierEdite, replies]);
   const lignesAffichees = lignes(elements, replies);
+  // Seules les lignes à l'écran demandent leur vignette ; les autres la demandent en y arrivant.
+  const arbre = useRef<HTMLUListElement | null>(null);
+  const montrer = actions.vignettes?.montrer;
+  const scenesAffichees = JSON.stringify(lignesAffichees.flatMap((l) => (l.scene ? [l.scene.id] : [])));
+  useEffect(() => {
+    if (!montrer || !arbre.current) return;
+    const idDe = (e: Element) => (e as HTMLElement).dataset["plancheScene"]!;
+    const observateur = new IntersectionObserver((entrees) => entrees.forEach((e) => montrer(idDe(e.target), e.isIntersecting)));
+    const suivies = [...arbre.current.querySelectorAll("li[data-planche-scene]")];
+    suivies.forEach((e) => observateur.observe(e));
+    return () => {
+      observateur.disconnect();
+      suivies.filter((e) => !e.isConnected).forEach((e) => montrer(idDe(e), false));
+    };
+  }, [montrer, scenesAffichees]);
   const dossiers = elements.flatMap((e) => (e.genre === "dossier" ? [e.dossier] : []));
   const basculer = (id: Id) => setReplies((r) => {
     const n = new Set(r);
@@ -112,7 +127,7 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
       </div>
       {!lecture && actions.lots && <LotScenes modele={modele} active={active} actions={actions.lots} />}
       {elements.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
-      <ul className="planche-liste-panneau planche-liste-scenes-arbre">
+      <ul ref={arbre} className="planche-liste-panneau planche-liste-scenes-arbre">
         {lignesAffichees.map((l) => {
           const k = cle(l.cible);
           const enEdition = memeCible(edition, l.cible);
@@ -171,6 +186,8 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                 <button type="button" className="planche-ligne-choix" onClick={() => actions.appliquer(l.scene!)} data-planche-scene-choisir={l.scene.id}>
                   {image && <img src={image} alt="" width={80} height={45} loading="lazy" decoding="async"
                     draggable={false} className="planche-liste-scenes-vignette" data-planche-scene-vignette={l.scene.id} />}
+                  {!image && actions.vignettes?.attente?.has(l.scene.id) && <span className="planche-liste-scenes-attente" aria-hidden="true"
+                    title={t("planche.scenes.vignette-attente")} data-planche-scene-vignette-attente={l.scene.id} />}
                   <span className="planche-liste-scenes-nom">{l.scene.nom}</span>{" "}
                   <span className="inspecteur-aide planche-liste-scenes-detail">
                     {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°`}

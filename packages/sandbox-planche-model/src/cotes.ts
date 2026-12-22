@@ -105,7 +105,7 @@ export function directionMesuree(a: Vec3, b: Vec3, direction: DirectionCote | un
 
 /**
  * Valeur mesurée : mètres (linéaire, diamètre, niveau), pourcentage (pente), degrés (angulaire). `null` = non évaluable
- * (pente verticale, altitude NGF non déclarée).
+ * (pente verticale, altitude du ±0,00 non déclarée).
  */
 export function valeurCote(m: Modele, c: Cote): number | null {
   const p = pointsCote(m, c);
@@ -197,9 +197,10 @@ export function formaterLongueurCote(v: number, format: FormatCote, precision: n
   return { texte: arrondie ? `≈ ${texte}` : texte, plein: valeurPleine(v, sep), arrondie, affichee };
 }
 
-/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData), sinon « NGF ». */
+/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData). Une cote posée à la main lit l'altitude
+ * de l'Emplacement, qui n'a pas de système : « système non évalué », jamais celui d'une autre valeur. */
 function systemeCote(c: Cote): string {
-  return c.genre === "niveau" && typeof c.systeme === "string" && c.systeme.trim() ? c.systeme.trim() : "NGF";
+  return (c.genre === "niveau" && c.systeme?.trim()) || "(système non évalué)";
 }
 
 /** Texte d'une cote (texte forcé prioritaire) et valeur pleine. */
@@ -210,9 +211,8 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
   const v = valeurCote(m, c);
   let base: ValeurAffichee;
   if (v === null) {
-    const sys = c.genre === "niveau" ? systemeCote(c) : "";
-    const nonEval = c.genre === "niveau" ? `${sys} ?` : "—";
-    base = { texte: nonEval, plein: c.genre === "niveau" ? `altitude ${sys} non déclarée (Emplacement)` : "non évaluable", arrondie: false, affichee: NaN };
+    const niveau = c.genre === "niveau";
+    base = { texte: niveau ? "altitude non évaluée" : "—", plein: niveau ? "altitude du ±0,00 non déclarée (Emplacement)" : "non évaluable", arrondie: false, affichee: NaN };
   } else if (c.genre === "pente") {
     const t = nombre(Math.round(v), 0, sep);
     const arr = Math.abs(Math.round(v) - v) > 1e-7;

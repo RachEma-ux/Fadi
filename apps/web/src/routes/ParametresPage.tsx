@@ -18,6 +18,8 @@ import { forgetMaptilerKey, maptilerKey, MAPTILER_KEY_STORAGE, useMaptilerKey } 
 import { useOnline } from "../components/SyncIndicator";
 import { ChoixLangue } from "../components/ChoixLangue";
 import { LOCALE } from "../lib/i18n";
+import { avisEcart, exigerValeurLue, valeurAttendue } from "../lib/saisie-gardee";
+import { useSaisieGardee } from "../lib/use-saisie-gardee";
 import { api, type NotificationKind, type NotificationPreferencesView } from "../lib/api";
 import { NOTIFICATION_KIND_DESCRIPTION, NOTIFICATION_KIND_LABEL, NOTIFICATION_KINDS } from "../components/notification-kinds";
 import { NOTIFICATION_PREFERENCES_KEY } from "../components/NotificationBell";
@@ -364,30 +366,34 @@ function NotificationSettings() {
 /** « Nom affiché » : le prénom ou le nom sous lequel l'accueil et la barre latérale vous saluent ; facultatif, effaçable. */
 function DisplayNameForm() {
   const { user, updateProfile } = useAuth();
-  const [value, setValue] = useState(user?.displayName ?? "");
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  useEffect(() => setValue(user?.displayName ?? ""), [user?.displayName]);
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  // Ce qui est tapé pendant l'enregistrement reste dans le champ et s'enregistre à son tour (`lib/saisie-gardee.ts`).
+  const { etat, controle } = useSaisieGardee(user?.displayName ?? "", { cle: `compte:${user?.id ?? ""}:nom-affiche` });
+  const [enregistre, setEnregistre] = useState(false);
+  const value = etat.saisie;
+  const saving = etat.envois.length > 0;
+  const inchange = value.trim() === valeurAttendue(etat);
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setState("saving");
-    try {
-      await updateProfile(value.trim() || null);
-      setState("saved");
-    } catch {
-      setState("error");
-    }
+    const nom = value.trim();
+    void controle.soumettre(nom, async (lu) => {
+      // Même compte sur un autre appareil : le nom relu juste avant l'écriture doit être celui de cet écran.
+      exigerValeurLue(lu, (await api.me()).displayName ?? "", nom);
+      await updateProfile(nom || null);
+      setEnregistre(true);
+      return nom;
+    });
   }
   return (
-    <form className="settings-name-form" onSubmit={(e) => void onSubmit(e)}>
+    <form className="settings-name-form" onSubmit={onSubmit}>
       <label htmlFor="display-name">Nom affiché</label>
       <div className="settings-name-row">
-        <input id="display-name" name="displayName" type="text" maxLength={60} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Prénom ou nom (facultatif)" autoComplete="name" />
-        <button type="submit" className="button-primary" disabled={state === "saving" || (value.trim() || "") === (user?.displayName ?? "")}>
-          {state === "saving" ? "Enregistrement…" : "Enregistrer"}
+        <input id="display-name" name="displayName" type="text" maxLength={60} value={value} onChange={(e) => { controle.taper(e.target.value); setEnregistre(false); }} placeholder="Prénom ou nom (facultatif)" autoComplete="name" />
+        <button type="submit" className="button-primary" disabled={inchange && !etat.autre}>
+          {saving && inchange ? "Enregistrement…" : "Enregistrer"}
         </button>
       </div>
       <small>
-        {state === "saved" ? "Nom enregistré : l’accueil vous salue par ce nom." : state === "error" ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : "Sans nom, l’application reprend le début de votre adresse. Rien d’autre n’est déduit."}
+        {etat.autre ? avisEcart("Nom affiché", etat.autre.valeur) : enregistre && inchange && !saving ? "Nom enregistré : l’accueil vous salue par ce nom." : etat.echec ? "Le nom n’a pas pu être enregistré (serveur injoignable ou refus)." : "Sans nom, l’application reprend le début de votre adresse. Rien d’autre n’est déduit."}
       </small>
     </form>
   );

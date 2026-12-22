@@ -1,5 +1,18 @@
 # Reprise — Studio
 
+## Reprise LOD-S2 et LOD-S3 — 2026-12-22 (heure suisse 07:00)
+
+Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486), IFC-GEO (337f2507), LOD-S1-R, LOD-P8-R, LOD-S2, LOD-S3. Relecture demandée sur la tête unique ; aucune PR ouverte.
+
+- Ordre retenu : #890, PC-1, #896, puis cette branche, puis F07.4 suite et LOD-P9. Un seul report de main, après #896.
+- À ce report, la matrice d'échanges prend les révisions 16 (#896), 17 (LOD-S1) et 18 (LOD-S2) : recalculer les empreintes, régénérer `MATRICE-ECHANGES.md`, puis `REVUE-G1-03.md` (`STUDIO_REVUE_G1_ECRIRE=1`).
+
+## Reprise LOD-S1 — 2026-12-22
+
+- La conversion v3 de P.118 ajoute une collection facultative de poteaux de source. Les six variantes reçoivent chacune 20 implantations dans leur révision initiale. Les documents antérieurs restent lisibles et les données d’esquisse demeurent en provenance. [Visa](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931248974)
+- La recette `apps/web/e2e/studio-exemple-p118.mjs` reste en CI. Elle relit les racines, les têtes et l’archive restaurée. Les deux listes `E2E_HORS` l’excluent des recettes préproduction par défaut car elle crée un compte.
+- Avant intégration, réunir le fragment anglais par union et relancer les builds, le typecheck, les tests et la recette. Les validations locales partielles et le passage de relais sont suivis dans l’issue de coordination. [Remise et créneau du catalogue](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7932972284)
+
 ## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c intégré, ECO-L09 complété
 
 Branche `claude/project-thread-3as8t1`. ECO-L08c (session serveur) appliqué et intégré, relecture serveur traitée (P1-1 DB-3 Portfolio, P2-2 motif par familles). Recette transversale : volet « publier puis modifier » ; matrice ECO-A18 et A19 « Vérifié ». Studio 06 est complet sur la pile ; la PR attend le signal du fil « Relancer les travaux de Fadi ». Condition d'ordre : à l'intégration de Studio 05 (ASP-L14d), monter une autorité Portfolio composite 05 + 06 avec sa recette DB-3. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
@@ -603,3 +616,5 @@ Seuls les processus/ressources créés et identifiés par le profil peuvent êtr
 - 2026-11-27 (demande du maître d'ouvrage) : rail du bureau, Collaboration remonte sous Studio dans la navigation principale et GeoData ouvre le groupe secondaire ; barre du bas et feuille « Plus » inchangées. Recettes parcours-scenario (R11) et studio-preuves-d1 (I.5-02) alignées.
 
 Pour la revue de MOTEUR_3D-03 (#691), contrôler les preuves actives du registre et les tests picking/GPU dans le noyau. La scène incrémentale et les intitulés des cas restent inchangés.
+
+- 2026-12-22 (pile Studio 05, PR #896) : matrice d’échanges révision 16 — export HTML d’une publication Studio 05 depuis Livrer (`natif-studio05-publication-html`, export seul) ; routes des résultats Studio 05 renommées `routes/analyse-sites-resultats.ts` (montées sous `/studio05/api`, hors de la revue G1-03 des routes `/projects/:projectId/studio`) ; `REVUE-G1-03.md` et `MATRICE-ECHANGES.md` régénérés. Aucun autre changement Studio.

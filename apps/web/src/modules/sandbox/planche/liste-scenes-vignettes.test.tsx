@@ -21,6 +21,12 @@ describe("F14.4 · Scènes",()=>{
     expect(disponibiliteScene("recalculer-vignettes-scenes",{lecture:true,typesGabarit:0,plan:false,nombreScenes:0}).disponible).toBe(false);
     expect(disponibiliteScene("recalculer-vignettes-scenes",{lecture:true,typesGabarit:0,plan:false,nombreScenes:1}).disponible).toBe(true);
   });
+  it("cadre vide tant que la vignette se calcule, jamais une autre image",()=>{
+    const r=renderToStaticMarkup(<ListeMesScenes modele={m} lecture={false} active={null} edition={null} onEdition={noop}
+      actions={{...actions,vignettes:{urls:new Map(),attente:new Set(["v1"]),recalculer:noop}}} />);
+    expect(r).toContain('data-planche-scene-vignette-attente="v1"');
+    expect(r).not.toContain("<img");
+  });
   it("insère une vignette décorative sans masquer le nom ni changer l'identité de la scène",()=>{
     const r=html(new Map([["v1","blob:fadi-v1"]]));
     expect(r).toContain('src="blob:fadi-v1"');

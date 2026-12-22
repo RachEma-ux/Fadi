@@ -2,20 +2,18 @@ import { libelleVersion, nomCouche, resumeSource } from "../etat/libelles-couche
 import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
 import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
-import { lireDiagramme, type DiagrammeLu, type LectureDiagramme } from "../etat/diagramme";
+import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
 import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
-import { useAnnotations, PanneauAnnotations, LegendeAnnotations, ReperesSVG } from "./AnnotationsPlan";
+import { useAnnotations, PanneauAnnotations, LegendeAnnotations } from "./AnnotationsPlan";
 import { CatalogueThematique } from "./CatalogueThematique";
-import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
-import { FondDiagramme } from "./FondDiagramme";
-import { FondDiagrammeSvg, avisFondSvg, useFondSvg } from "./FondDiagrammeSvg";
-import { webglDisponible } from "../carte/moteur";
+import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, usePlan } from "./MiseEnPage";
+import { DessinDiagramme } from "./DessinDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
 import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EXPORT_GLB as texteGlb } from "./diagramme/messages";
 import { MenuCommandesDiagramme } from "./diagramme/MenuCommandesDiagramme";
@@ -23,19 +21,22 @@ import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "..
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import "./diagramme-etude.css";
 
-type Props = {
-  zone: ZoneRecue; composition: Composition;
-  lectureAxonometrie?: LectureAxonometrie | undefined;
+type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
+  /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
+  revisionInitiale?: { id: string; revision: number } | undefined;
+  /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
   chargerAxonometrie?: ((id: string, revision: number, signal: AbortSignal) => Promise<LectureAxonometrieRecue>) | undefined;
-};
+  retour?: { libelle: string; cle: string; revenir(): void } | undefined };
 import { editerDiagramme, sourcesDiagramme, useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
 import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
 import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie }: Props) {
-  const [ouvert, ouvrir] = useState(false);
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour }: Props) {
+  const [ouvert, ouvrir] = useState(!!revisionInitiale);
+  // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
+  useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
@@ -44,18 +45,21 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
-      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={revisionInitiale} retour={retour}
       fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fermer, motif, memoriser }: Props & {
+function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser }: Props & {
   fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
   const r=useRevisions(zone,composition,motif);
+  // GDE-L12d : la révision de l'adresse est relue une fois, comme « Rouvrir » ; refusée, le dialogue le dit.
+  const premiere=useRef(revisionInitiale);
+  useEffect(()=>{ if(premiere.current) void r.relire(premiere.current); premiere.current=undefined; },[]); // eslint-disable-line react-hooks/exhaustive-deps
   const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export"|"export-glb"|"catalogue">("calques");
   const [menuDiagramme, modifierMenuDiagramme] = useState<EtapeMenuDiagramme>("ferme");
   const boutonGlb = useRef<HTMLButtonElement>(null);
@@ -268,6 +272,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
     <div className="geodata-page">
       <header><h2 id={titre}><IconeTabler nom="stack-2" /> Diagramme multicouche</h2>
         <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
+      {retourAdresse && <p className="gd-diagramme-retour"><button type="button" onClick={retourAdresse.revenir} data-gd-retour={retourAdresse.cle}>
+        <IconeTabler nom="arrow-left" /> {retourAdresse.libelle}</button></p>}
       <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
       {r.message&&<p role="status">{r.message}</p>}
       <AvisActualisationDiagramme actualisation={r.actualisation} dansEditeur />
@@ -344,7 +350,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
               }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
               {!valide ? <p role="status">{plan.attente?"Vérification des sources":plan.motif??"Indisponible"}</p>
                 : (dessin?.traces ?? traces).some(t => t.visible) || (dessin?.couches.length ?? lu.couches.size) > 0 || dessin?.relief
-                ? <Dessin notes={notes} terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
+                ? <DessinDiagramme notes={notes} terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
                     etat={dessin ? {...etat, carte:{...carte,couches:dessin.couches}, traces:[...dessin.traces]} : etat} mode={mode} refuser={refuser} />
                 : <p role="status">Aucune couche visible.</p>}
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
@@ -476,52 +482,4 @@ function Reglage(p: {
       disabled={!p.visible} onChange={e => p.opacifier(e.currentTarget.valueAsNumber / 100)} />
       <output>{Math.round(p.opacite * 100)}%</output></label>
   </fieldset>;
-}
-
-/** Repli SVG du fond (GDE-L04b) ; l'avis est aussi rendu hors du masque du plan, lisible en entier. */
-function RepliSvg({ terrain, lu, composition, refuser, definirAvis }: {
-  terrain: Relief | undefined; lu: DiagrammeLu; composition: Composition; refuser(motif: string): void; definirAvis(avis: string): void;
-}) {
-  const fond = useFondSvg(lu, composition, refuser);
-  const avis = avisFondSvg(fond, !!terrain);
-  useEffect(() => { definirAvis(avis); }, [avis, definirAvis]);
-  return <FondDiagrammeSvg fond={fond} avis={avis} nom={lu.zone.nom} />;
-}
-
-function Dessin({ notes, terrain, lu, etat, mode, refuser }: {
-  notes:ReturnType<typeof useAnnotations>; terrain: Relief | undefined; lu: DiagrammeLu; etat: Etat; mode: ModeCadreDiagramme; refuser(motif: string): void;
-}) {
-  const id = useId();
-  // GDE-L04b : sans WebGL, le fond 2D passe au repli SVG ; MapLibre n'est alors jamais chargé. Détecté une fois.
-  const sansWebgl = useMemo(() => !webglDisponible(), []);
-  const [avis, definirAvis] = useState("");
-  const avecFond = etat.carte.couches.some(c=>c.visible) || !!terrain;
-  const forme = cadreDiagramme(mode);
-  const pct = (n: number) => n * 100 / 220 + "%";
-  const clipPath = forme.type === "cercle" ? `circle(${pct(forme.rayon)})`
-    : forme.type === "polygone" ? `polygon(${forme.sommets.map(([x,y]) => pct(x) + " " + pct(y)).join(",")})`
-    : `inset(${pct(forme.x)})`;
-  return <figure>
-    <div className="gd-diagramme-plan" style={{ clipPath }}>
-      {(etat.carte.couches.some(c=>c.visible) || terrain) && (sansWebgl
-        ? <RepliSvg terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} definirAvis={definirAvis} />
-        : <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />)}
-      <svg viewBox="0 0 220 220" role={notes.visibles.length?"group":"img"} aria-label={lu.zone.nom}>
-        <defs><marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse">
-          <circle cx="5" cy="5" r="4" fill="#ffe7b6" stroke="#913e13" strokeWidth="1.5" />
-        </marker></defs>
-        {etat.traces.slice().reverse().filter(t => t.visible).map(t =>
-          <g key={t.type} data-gd-trace={t.type} opacity={t.opacite}>
-            {lu.plan.chemins.map((d, i) => t.type === "contour"
-              ? <path key={i} d={d} fillRule="evenodd" stroke="#1a6b70" fill="#88cbc0" fillOpacity=".52" />
-              : <path key={i} d={d} fill="none" markerStart={`url(#${id})`} markerMid={`url(#${id})`} />)}
-          </g>)}
-        {!!notes.visibles.length&&<ReperesSVG outils={notes} lu={lu}/>}
-      </svg>
-    </div>
-    {sansWebgl && avecFond && avis && <p role="status" className="gd-diagramme-avis" data-gd-fond-avis="">{avis}</p>}
-    <figcaption>{lu.zone.geometrieReparee ? <span>Nord non évalué</span> : <><IconeTabler nom="navigation" /><span>Nord en haut</span></>}
-      {repereValide(lu) ? <><i style={{ width: (50 / 220 * 100) + "%" }} /><span>Environ</span> {libelleDistance(lu.plan.barreMetres)}</> : <span>Échelle non évaluée</span>}
-    </figcaption>
-  </figure>;
 }

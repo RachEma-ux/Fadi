@@ -110,6 +110,8 @@
     "list-search": "M11 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M18.5 18.5l2.5 2.5 M4 6h16 M4 12h4 M4 18h4",
     "pencil": "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M13.5 6.5l4 4",
     "stairs": "M22 5h-5v5h-5v5h-5v5h-5",
+    "slice": "M3 19l15 -15l3 3l-6 6l2 2a14 14 0 0 1 -14 4",
+    "object-scan": "M8 10a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4 M3 7v-2a2 2 0 0 1 2 -2h2 M3 17v2a2 2 0 0 0 2 2h2 M17 3h2a2 2 0 0 1 2 2v2 M17 21h2a2 2 0 0 0 2 -2v-2"
   };
   // Règle d'or : une icône par commande, jamais partagée ; trait en couleur du texte du bouton.
   var IconeCarteBim = { "modele-3d": "box", "plans-coupes": "section", quantitatifs: "calculator", tremies: "square-dashed",
@@ -197,6 +199,9 @@
   // provenance est gardée : un nombre de contremarches déduit d'elle reste une valeur d'exemple (revue de A, 3e lecture).
   var PROVENANCE_EXEMPLE = DECLARATIONS_EXEMPLE.concat(["hauteur"]);
   var exemplesNonTouches = {};
+  // Champs saisis ou réglés dans ce document : la provenance relue ensuite ne peut plus les remarquer comme exemple,
+  // même si l'état qui la porte arrive après la saisie (Worker lent, clics rapprochés).
+  var saisis = {};
   var provenanceRelue = false;
   var appliquerExemple = function () {
     Object.entries(exempleSimulation).forEach(function ([id, valeur]) {
@@ -219,7 +224,7 @@
   var relireProvenance = function (e) {
     if (provenanceRelue || !e || !Array.isArray(e.exemples)) return;
     provenanceRelue = true;
-    e.exemples.forEach(function (id) { if (PROVENANCE_EXEMPLE.indexOf(id) >= 0) exemplesNonTouches[id] = true; });
+    e.exemples.forEach(function (id) { if (PROVENANCE_EXEMPLE.indexOf(id) >= 0 && !saisis[id]) exemplesNonTouches[id] = true; });
   };
   /** Dimensions de pose encore tirées de l'exemple (aucune saisie ni réglage). */
   var dimensionsExemplePose = function (valeurs) {
@@ -275,6 +280,7 @@
         if(s[0]!=="largeur"&&Number.isFinite(B)) G.value=String(Math.round((B/100-2*numeroSimulation(H.value)/numeroSimulation(N.value))*1e8)/1e8);
         // Revue de A (P6) : un réglage du curseur est une adoption explicite des valeurs qu'il écrit.
         if(s[0]==="largeur")delete exemplesNonTouches.largeur;else{delete exemplesNonTouches.giron;if(s[0]==="nombre")delete exemplesNonTouches.nombre;}
+        if(s[0]==="largeur")saisis.largeur=true;else{saisis.giron=true;if(s[0]==="nombre"||s[0]==="hauteur")saisis[s[0]]=true;}
         synchroniserRegulateurs();
         clearTimeout(minuterie);requete++;
         minuterie=setTimeout(function(){appeler("etat");},60);
@@ -679,6 +685,7 @@
           i.appendChild(op);
         });
         i.addEventListener("change", function () {
+          saisis[c.id] = true;
           delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
           recalculerNombre();
@@ -689,6 +696,7 @@
         i.type = "text";
         i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
+          saisis[c.id] = true;
           delete exemplesNonTouches[c.id];
           clearTimeout(minuterie);
           if (onglet === "generer") el("simulation").setAttribute("aria-busy", "true");
