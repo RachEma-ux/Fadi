@@ -171,7 +171,7 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
         terminate: () => void (termine = true),
         postMessage: (m) => {
           if ("demarrer" in m) return void setTimeout(() => w.onmessage?.({ data: { demarre: true, erreur: null } }), 0);
-          if (!termine) setTimeout(() => w.onmessage?.({ data: demandeProtocole(++id, "modele.lire", null) }), 0);
+          if (!termine) setImmediate(() => w.onmessage?.({ data: demandeProtocole(++id, "modele.lire", null) }));
         },
       };
       return w;
@@ -183,7 +183,7 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
     } };
     const h = creerHoteExtension(ESSAI_MODELE, { creer, acces, delaiEvenementMs: 30 });
     const debut = Date.now();
-    expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai" });
+    expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai", plafond: true });
     const duree = Date.now() - debut;
     expect(duree).toBeGreaterThanOrEqual(100);
     expect(duree).toBeLessThan(2000);

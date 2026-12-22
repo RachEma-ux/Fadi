@@ -44,8 +44,8 @@ export type IssueAppelExtension =
   | { readonly genre: "erreur"; readonly nom: ErreurProtocole; readonly detail: string }
   /** Le code de l'extension n'a pas pu démarrer (mot « import », syntaxe, erreur au chargement). */
   | { readonly genre: "demarrage"; readonly erreur: ErreurDemarrageExtension }
-  /** Arrêtée d'office après le délai. */
-  | { readonly genre: "delai" }
+  /** Arrêtée d'office après le délai ; `plafond` : elle demandait encore au-delà du plafond en temps réel. */
+  | { readonly genre: "delai"; readonly plafond?: true }
   /** L'espace isolé n'a pas pu être créé, ou a rendu une réponse illisible. */
   | { readonly genre: "panne" }
   /** Arrêtée à la demande pendant l'appel (désinstallation, fermeture de la Planche). */
@@ -122,12 +122,8 @@ export interface OptionsHoteExtension {
   readonly lancerScript?: typeof lancerScriptPlanche;
 }
 
-/**
- * Le délai d'un appel est décompté en autant de parts. C'est aussi son plafond : au-delà de `PARTS_DELAI` fois le délai en
- * temps réel (10 s pour une réaction, 50 s pour une commande), fenêtres ouvertes non comprises, une extension qui demande
- * encore est arrêtée, même si c'est elle qui occupe la Planche.
- */
-const PARTS_DELAI = 10;
+/** Le délai d'un appel est décompté en autant de parts : même occupée sans cesse, la Planche ne le prolonge pas au-delà du plafond. */
+const PARTS_DELAI = BORNES_EXTENSION.plafondDelais;
 
 const creerWorkerExtension = (): WorkerExtension => new Worker(new URL("./extension-planche.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-extension" }) as unknown as WorkerExtension;
 
@@ -153,7 +149,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
   let numeroMinuterie = 0;
   /** Marque de l'appel en cours (rang dans une chaîne de réactions) : une minuterie armée pendant cet appel la garde. */
   let marqueEnCours: unknown;
-  let enCours: { readonly id: number | "demarrage"; readonly sorte: "demande" | "evenement" | "demarrage"; readonly clore: (i: IssueAppelExtension | DemarrageRendu) => void; readonly suspendre: (attente?: boolean) => void; readonly epuise: () => boolean; readonly depasser: () => void; readonly reprendre: () => void } | null = null;
+  let enCours: { readonly id: number | "demarrage"; readonly sorte: "demande" | "evenement" | "demarrage"; readonly clore: (i: IssueAppelExtension | DemarrageRendu) => void; readonly suspendre: (attente?: boolean) => void; readonly epuise: () => boolean; readonly depasser: (plafond?: boolean) => void; readonly reprendre: () => void } | null = null;
   let avis = 0;
   /** Fenêtre de saisie ouverte pour l'appel en cours : au plus une. */
   let saisie: { readonly fermer: () => void } | null = null;
@@ -389,7 +385,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     }
     const m = lireMessageProtocole(brut);
     if (!m) return;
-    if (m.sorte === "demande") return enCours?.epuise() ? enCours.depasser() : servir(m);
+    if (m.sorte === "demande") return enCours?.epuise() ? enCours.depasser(true) : servir(m);
     if (m.sorte !== "reponse" || !enCours || enCours.id !== m.id) return;
     enCours.clore(m.ok ? { genre: "fini", resultat: m.resultat } : { genre: "erreur", nom: m.erreur!.nom, detail: m.erreur!.detail });
   };
@@ -407,9 +403,9 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
         reserve.vider();
         resolve(i);
       };
-      const depasser = () => {
+      const depasser = (plafond = false) => {
         eteindre();
-        clore({ genre: "delai" });
+        clore(plafond ? { genre: "delai", plafond } : { genre: "delai" });
       };
       // Le délai ne court que pendant que l'extension travaille : une fenêtre de saisie ouverte le suspend, et le temps où
       // la Planche est occupée (dessin, appareil lent) ne compte pas, car une réponse déjà reçue attend alors d'être lue.
@@ -438,7 +434,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
       const debut = Date.now();
       let attendu = 0;
       let attenteDepuis: number | null = null;
-      const epuise = () => attenteDepuis === null && Date.now() - debut - attendu > delai * PARTS_DELAI;
+      const epuise = () => attenteDepuis === null && Date.now() - debut - attendu > delai * BORNES_EXTENSION.plafondDelais;
       const suspendre = (attente = false) => {
         if (attente) attenteDepuis ??= Date.now();
         if (suspensions++ > 0) return;

@@ -12392,9 +12392,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     hotesExtensions.current.set(id, { paquet: p, hote });
     return hote;
   };
+  /** Pourquoi une extension a été arrêtée d'office : sans réponse dans son délai, ou Planche occupée au-delà du plafond. */
+  const texteDelai = (i: Extract<IssueAppelExtension, { genre: "delai" }>, delaiMs: number) =>
+    i.plafond
+      ? t("extensions.avis.plafond", { secondes: String(Math.round((delaiMs * BORNES_EXTENSION.plafondDelais) / 1000)) })
+      : t("extensions.avis.delai", { secondes: String(Math.round(delaiMs / 1000)) });
   /** Une réaction (événement, minuterie) arrêtée d'office ou en panne est dite à l'utilisateur ; une erreur ordinaire reste au journal de l'extension. */
   const signalerArretReaction = (nom: string, i: IssueAppelExtension) => {
-    if (i.genre === "delai") poserAvisExtension(nom, t("extensions.avis.reaction.delai", { secondes: String(Math.round(BORNES_EXTENSION.delaiEvenementMs / 1000)) }), "arret");
+    if (i.genre === "delai") poserAvisExtension(nom, i.plafond ? `${texteDelai(i, BORNES_EXTENSION.delaiEvenementMs)} ${t("extensions.avis.intact")}` : t("extensions.avis.reaction.delai", { secondes: String(Math.round(BORNES_EXTENSION.delaiEvenementMs / 1000)) }), "arret");
     else if (i.genre === "panne") poserAvisExtension(nom, t("extensions.avis.panne"), "arret");
   };
   emettreEvenementRef.current = (evenement, donnees, cause = { rebond: 0 }, fige = false) => {
@@ -12463,7 +12468,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const suite = t((applicationsExtensions.current.get(id) ?? 0) === appliqueesAvant ? "extensions.avis.intact" : "extensions.avis.partiel");
         const phrase = (x: string) => `${x.trim().replace(/[.!?…]+$/, "")}.`;
         let texte: string;
-        if (i.genre === "delai") texte = t("extensions.avis.delai", { secondes: String(Math.round(BORNES_EXTENSION.delaiCommandeMs / 1000)) });
+        if (i.genre === "delai") texte = texteDelai(i, BORNES_EXTENSION.delaiCommandeMs);
         else if (i.genre === "panne") texte = t("extensions.avis.panne");
         else if (i.genre === "demarrage") texte = i.erreur.genre === "import" ? t("extensions.avis.demarrage.import") : phrase(t("extensions.avis.demarrage", { detail: i.erreur.texte }));
         else if (i.nom === "operation_refusee") texte = t(readOnly ? "extensions.avis.lecture" : "extensions.avis.refusee", { commande });
@@ -12524,7 +12529,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             return rafraichir();
           }
           poserAvisExtension(extension, t("extensions.outil.avis.description", { outil: outilNom, detail: lu.detail }), "arret");
-        } else if (i.genre === "delai") poserAvisExtension(extension, t("extensions.outil.avis.delai", { outil: outilNom }), "arret");
+        } else if (i.genre === "delai") poserAvisExtension(extension, i.plafond ? `${texteDelai(i, BORNES_OUTIL.delaiMs)} ${t("extensions.outil.avis.retour")}` : t("extensions.outil.avis.delai", { outil: outilNom }), "arret");
         else if (i.genre === "panne") poserAvisExtension(extension, t("extensions.avis.panne"), "arret");
         else if (i.genre === "demarrage") poserAvisExtension(extension, i.erreur.genre === "import" ? t("extensions.avis.demarrage.import") : t("extensions.avis.demarrage", { detail: i.erreur.texte }), "arret");
         else if (i.nom === "operation_refusee") poserAvisExtension(extension, t(readOnly ? "extensions.avis.lecture" : "extensions.avis.refusee", { commande: outilNom }), "arret");
@@ -12664,7 +12669,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (i.genre === "fini") return { ok: true, resultat: i.resultat };
         if (plancheMontee.current) {
           // L'extension arrêtée d'office ou en panne est dite à l'utilisateur ; une erreur ordinaire revient à la page.
-          if (i.genre === "delai") poserAvisExtension(nom, `${t("extensions.avis.delai", { secondes: String(Math.round(BORNES_EXTENSION.delaiCommandeMs / 1000)) })} ${t("extensions.avis.intact")}`, "arret");
+          if (i.genre === "delai") poserAvisExtension(nom, `${texteDelai(i, BORNES_EXTENSION.delaiCommandeMs)} ${t("extensions.avis.intact")}`, "arret");
           else if (i.genre === "panne") poserAvisExtension(nom, t("extensions.avis.panne"), "arret");
         }
         return i.genre === "erreur" ? { ok: false, erreur: i.nom, detail: i.detail } : { ok: false, erreur: i.genre, detail: "" };
