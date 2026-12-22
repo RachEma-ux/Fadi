@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
 import express, { Router, type RequestHandler } from "express";
+import { applyStudioCommands, newStudioDocument, quantitesStudio, type StudioCommand } from "@parcours/atelier-model";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
@@ -53,6 +54,28 @@ describe("réponse sans la position du terrain", () => {
     const corps = { elements: [{ titre: "Étude", zoneEtude: { nom: "Zone calme", surfaceM2: 1200 }, perimetres: [{ genre: "parcelle-juridique", surfaceM2: 1345 }, { genre: "zone", surfaceM2: 9 }] }] };
     const champs = new Set("elements titre zoneEtude surfaceM2 perimetres genre".split(" "));
     expect(filtrer(corps, [], { champs })).toEqual({ elements: [{ titre: "Étude", zoneEtude: { nom: NOM_MASQUE, surfaceM2: 1200 }, perimetres: [null, { genre: "zone", surfaceM2: 9 }] }] });
+  });
+
+  it("ouvrages d'une étude Studio : un lecteur sans export lit les mêmes noms, classes, types et volumes que l'auteur", () => {
+    const faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+    const ouvrage = (id: string, nom: string, classe: string | null, type: string | null, x: number, haut: number) => ({
+      toolId: "studio.subdivision.creer",
+      params: { id, type: "surface-subdivision", ouvrage: { nom, classe, type }, niveau: 0, niveauId: "n1", faces, sommets: [0, haut].flatMap((z) => [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => ({ x: x + a!, y: b!, z }))) },
+    }) as unknown as StudioCommand;
+    const etude = (nom: string) => applyStudioCommands(newStudioDocument("d"), [
+      { toolId: "studio.niveau.definir", params: { id: "n1", nom: "Rez", cote: 0 } } as StudioCommand,
+      ouvrage("a", nom, "IfcRailing", "Garde-corps (estimé)", 0, 1), ouvrage("b", "Caniveau", null, null, 5, 3),
+    ]);
+    const lu = (d: ReturnType<typeof etude>) => (filtrer({ revision: { document: JSON.parse(JSON.stringify(d)) } }, [O], FORMES["studio.ts"]) as { revision: { document: typeof d } }).revision.document;
+    const d = etude("Garde-corps B");
+    expect(lu(d).subdivisions).toEqual(d.subdivisions);
+    expect(quantitesStudio(lu(d)).ouvrages?.ouvrages.map((o) => [o.nom, o.classe, o.type, o.volume])).toEqual(quantitesStudio(d).ouvrages?.ouvrages.map((o) => [o.nom, o.classe, o.type, o.volume]));
+    expect(quantitesStudio(lu(d))).toEqual(quantitesStudio(d));
+    expect(quantitesStudio(d).ouvrages?.ouvrages.reduce((v, o) => v + o.volume, 0)).toBeCloseTo(4, 9);
+    // Une position écrite dans le nom n'est pas servie ; le volume reste.
+    const situe = lu(etude("Garde-corps X 111111.25 Y 222222.75"));
+    expect(situe.subdivisions![0]!.ouvrage).toEqual({ nom: NOM_MASQUE, classe: "IfcRailing", type: "Garde-corps (estimé)" });
+    expect(quantitesStudio(situe).ouvrages?.ouvrages[0]?.volume).toBeCloseTo(1, 9);
   });
 
   it("un champ non déclaré est retiré, même au fond d'une réponse connue", () => {

@@ -79,8 +79,8 @@ export const DOCUMENTS: Readonly<Record<string, Document>> = {
 export const COMMUNS = mots(`
   aResoudre accessExpiresAt acteur action actor actorId aire ajoutees anchor angle annotations apres architecture
   archived area at audience auteur auteurId author authorEmail authorId avant axis basculement base bloc body brep
-  bulges calqueId camera canExport canWrite categorie center champ champs chemin cible cibleId cibles closed code
-  colonnes color composantId composants computedAt conflits content contenu contexte contour contraintes controle
+  bulges calqueId camera canExport canWrite categorie center champ champs chemin cible cibleId cibles classe closed
+  code colonnes color composantId composants computedAt conflits content contenu contexte contour contraintes controle
   controleId controles correctionRevisionId cote count createdAt createdBy creeLe crees crs current date de
   decision degreU degreV depth description detail details direction displayMode displayName document documentHash
   documentId documents domaine dx dy dz echeance echelle elements elevation email empreinte empreinteSha256 end
@@ -90,7 +90,7 @@ export const COMMUNS = mots(`
   justification kind label layerId le libelle liens lignes link links locked mail maillage mandateId message mime
   mine mode modelRevision modele modifies moteur motif name nativeHash nature niveau niveauId niveaux nom
   nomFichier nombre note numero objectId objectIds objects objet objetId objets observation observationId
-  observations offset ok opacite operandes operation ordre organizationId origin origine outils owner params
+  observations offset ok opacite operandes operation ordre organizationId origin origine outils ouvrage owner params
   parentId participants participationId peut pieces placement plan poids point points portee position positions
   poteauxSource priority profile programme projectCode projectId projectLabel projectName projectRole projection
   projects projet proprietes provenance publicationId purpose queued radius raison rapport reason
