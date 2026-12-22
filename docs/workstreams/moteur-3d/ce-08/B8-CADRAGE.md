@@ -26,6 +26,7 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/lib/contrats-projet/tuilage-k1.worker.ts` | contrats projet | oui | K1 |
 | `apps/web/src/modules/studio/workers/studio.worker.ts` | Studio | oui | traitements Studio (B2) |
 | `apps/web/src/modules/sandbox/planche/reduction-maillage.worker.ts` | Sandbox | oui | pilote B3 |
+| `apps/web/src/modules/geodata/champ-image.worker.ts` | GeoData (SIG) | oui | B8.1, image d'un champ |
 | `apps/web/src/modules/sandbox/planche/murs-scan.worker.ts` | Sandbox | non (oui en B3-b) | branche B3-b, hors main |
 | `apps/web/src/modules/sandbox/planche/enveloppe-planche.worker.ts` | Sandbox | non (oui en B3-b) | branche B3-b, hors main |
 | `apps/web/src/modules/sandbox/planche/ensoleillement.worker.ts` | Sandbox | non | soleil, B9 |
@@ -38,7 +39,8 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/modules/atelier/nouveau/exact/exact.worker.ts` | Atelier (BIM) | non | OCCT (B4, OCCT-1/2) |
 | `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | Atelier (publication) | non | génération de documents |
 
-Constat : les modules GeoData, Parcours, Documents, Analyses et Collaboration n'ont aucun Worker.
+Constat au relevé : les modules GeoData, Parcours, Documents, Analyses et Collaboration n'avaient aucun Worker. B8.1
+a ajouté le premier Worker de GeoData.
 
 ## 3. Candidats par module
 
@@ -81,3 +83,58 @@ Chaque sous-lot attend l'autorisation du coordinateur et la méthode de mesure B
 - Recette dans la CI et dans `E2E_DEFAUT`.
 - Gain publié seulement s'il dépasse la variabilité mesurée en B7a.
 - Checkpoint `docs/workstreams/moteur-3d` (HANDOFF, STATUS, TASKS).
+
+## 6. B8.1 — SIG (GeoData) : image d'un champ hors du fil principal
+
+Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas de migration.
+
+- **Fait** : `champ-image-traitements.ts`, avec la nature `geodata.champ-image`, la validation des entrées et des réponses
+  et le transfert du tampon RGBA. `champ-image.worker.ts` est branché sur le protocole commun. `champ-image-hors-fil.ts`
+  passe par l'hôte commun et respecte les règles suivantes :
+  - un canal unique : une demande plus récente écarte la précédente sans arrêter le Worker ;
+  - une `CleCalcul` par demande : la même clé redonne la dernière image sans recalcul, sans table de cache ;
+  - l'exécution directe ne sert que sans Worker.
+
+  Dans le volet `panneaux/Champs.tsx` :
+  - les bornes se calculent une fois par couche ;
+  - l'affichage précédent reste en place jusqu'à la nouvelle image ;
+  - une panne est dite, et seule l'emprise est alors affichée.
+
+  L'essai d'indépendance de GeoData admet désormais `lib/calcul` (hôte, protocole, clé).
+- **Hors lot** : `colorationIndicateur` reste synchrone dans un `useMemo` de `PageGeoData.tsx`. La passer en asynchrone
+  changerait le rendu de la carte.
+- **Preuves** :
+  - `champ-image-caracterisation.test.ts` : octets figés, vert sur main avant le lot ;
+  - `champ-image-hors-fil.test.ts` : vrai module du Worker dans un faux Worker ; mêmes octets, remplacement, même clé sans
+    recalcul, panne puis indisponibilité, validation ;
+  - recette autonome `apps/web/e2e/geodata-champ-hors-fil.mjs` : volet réel, Worker réel dans Chromium, grille
+    synthétique de 640 × 480. Elle vérifie les mêmes octets que l'image directe et l'absence d'affichage d'une demande
+    remplacée. Elle tourne en CI (tranche `complements`) et entre dans `E2E_DEFAUT` par dérivation automatique.
+- **Constat du banc**, sans gain revendiqué avant la méthode B7c : `scripts/bench/geodata-champ-image-bench.mts`, rapport
+  [`b81-banc-geodata.json`](b81-banc-geodata.json). Node 22, 4 processeurs du conteneur de développement, médiane de 7
+  passages. Mesures Node, pas de navigateur : elles donnent l'ordre de grandeur du travail, pas un gain perçu.
+
+  | Grille | `imageGrille` (fil principal avant B8.1) | `structuredClone(pas)` (copie vers le Worker, fil principal) | `bornesValeurs` d'un pas |
+  |---|---|---|---|
+  | 256² | ≈ 6 ms | ≈ 2 ms | ≈ 0,5 ms |
+  | 512² | ≈ 20 ms | ≈ 10 ms | ≈ 2 ms |
+  | 1024² | ≈ 78 ms | ≈ 84 ms | ≈ 11 ms |
+  | 2048² | ≈ 404 ms | ≈ 456 ms | ≈ 42 ms |
+
+  **Constat à retenir** : à partir d'environ 1024², la copie de la demande (tableau JavaScript de nombres ou `null`)
+  coûte sur le fil principal autant que le coloriage qu'elle déplace, voire plus. B8.1 retire donc le calcul et le
+  recalcul des bornes à chaque pas, mais pas encore le coût de la copie pour les grandes grilles.
+  `colorationIndicateur` prend ≈ 0,6 ms pour 1 000 codes, ≈ 7 ms pour 10 000 et ≈ 24 ms pour 50 000.
+- **B8.1-c (fait, autorisé le 21.12.2026)** : l'hôte commun accepte une charge transférée (`OptionsDemande.transfert`).
+  Une demande transférée n'est jamais renvoyée à un nouveau Worker : elle est rejetée « interrompu », parce que ses
+  tampons ne sont plus lisibles. Côté GeoData, chaque pas est converti une fois en grille typée au premier affichage
+  (`grilleTypeeDuPas` : `Float64Array` avec `NaN` pour une valeur absente, jamais zéro ; masque en `Uint8Array`).
+  Chaque demande transfère une copie typée, et la grille de la couche reste lisible pour l'animation.
+  `imageGrilleTypee` donne les mêmes octets qu'`imageGrille`, ce que vérifie l'essai de caractérisation. Constat du
+  banc à 2048² (même rapport) :
+
+  | Étape | Durée médiane | Fréquence |
+  |---|---|---|
+  | Conversion typée | ≈ 25 ms | une fois par pas |
+  | Copie typée et transfert | ≈ 13 ms | à chaque demande, contre ≈ 450 ms pour `structuredClone(pas)` |
+  | Coloriage `imageGrilleTypee` | du même ordre qu'`imageGrille` | dans le Worker |

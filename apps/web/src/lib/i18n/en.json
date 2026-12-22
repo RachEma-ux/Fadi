@@ -18676,6 +18676,7 @@
 "Lecture des champs": "Reading fields",
 "Instant de l'étape entre deux pas de la couche ({0}) : aucune grille affichée ; la lecture au point l'interpole.": "The step's instant falls between two time steps of the layer ({0}): no grid shown; the point reading interpolates it.",
 "Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.": "Revision since replaced: shown as cited by the story, never swapped for the current revision.",
+"Image du champ indisponible : seule l'emprise est affichée.": "Field image unavailable: only the extent is shown.",
 "Brouillon Analyse de sites de projets (studio05-brouillon/1)": "Project site analysis draft (studio05-brouillon/1)",
 "Brouillon relu et contrôlé champ par champ ; refusé en entier au premier champ invalide.": "Draft read and checked field by field; refused entirely at the first invalid field.",
 "Le brouillon reçu est contrôlé puis repris : aucun aperçu de son contenu avant la reprise.": "The received draft is checked then restored: no preview of its content before restoring.",

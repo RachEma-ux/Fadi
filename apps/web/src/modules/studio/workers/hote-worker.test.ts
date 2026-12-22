@@ -222,4 +222,47 @@ describe("hôte des Workers de Studio", () => {
     expect(dernier()).not.toBe(w1);
     expect(h.creations).toBe(2);
   });
+
+  it("B8.1-c : une charge déclarée « transfert » part avec ses tampons, marqués transférés ; sans transfert, copie seule", async () => {
+    const h = hote();
+    const tampon = new Float64Array([1, 2, 3]).buffer;
+    const a = h.demander("x", { valeurs: new Float64Array(tampon) }, { transfert: [tampon] });
+    const b = h.demander("x", 2);
+    const w = dernier();
+    expect(w.transferts).toEqual([[tampon], undefined]);
+    const { estTransfere } = await import("../../../lib/calcul/transferts");
+    expect(estTransfere(tampon)).toBe(true);
+    w.repondre("A", 0); w.repondre("B", 1);
+    await expect(a).resolves.toBe("A");
+    await expect(b).resolves.toBe("B");
+  });
+
+  it("B8.1-c : une demande transférée n'est jamais renvoyée à un nouveau Worker (annulation d'une autre) : « interrompu »", async () => {
+    const h = hote();
+    const arret = new AbortController();
+    const autre = h.demander("x", 1, { signal: arret.signal });
+    const tampon = new ArrayBuffer(8);
+    const transferee = h.demander("x", 2, { transfert: [tampon] });
+    const copiee = h.demander("x", 3);
+    const w1 = dernier();
+    arret.abort();
+    await expect(autre).rejects.toMatchObject({ code: "annulee" });
+    await expect(transferee).rejects.toMatchObject({ code: "interrompu" });
+    const w2 = dernier();
+    expect(w2).not.toBe(w1);
+    expect(w2.envoyes.map((m) => m.charge)).toEqual([3]);
+    w2.repondre("C");
+    await expect(copiee).resolves.toBe("C");
+  });
+
+  it("B8.1-c : un tampon déjà transféré est refusé à l'envoi (erreur de la demande seule, Worker sain)", async () => {
+    const h = hote();
+    const tampon = new ArrayBuffer(8);
+    const premiere = h.demander("x", 1, { transfert: [tampon] });
+    const seconde = h.demander("x", 2, { transfert: [tampon] });
+    await expect(seconde).rejects.toMatchObject({ code: "calcul" });
+    expect(dernier().termine).toBe(false);
+    dernier().repondre("A", 0);
+    await expect(premiere).resolves.toBe("A");
+  });
 });
