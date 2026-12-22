@@ -21,7 +21,7 @@ import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier }
 import type { Maillage } from "./maillage.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
-import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
+import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { chaineIfc, guidIfc } from "./echanges-ifc.js";
 import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
@@ -739,15 +739,23 @@ export interface ClasseObjetIfc {
   readonly ramenee: boolean;
   /** (F16, lot 1) Nom de type choisi avec la classe (ObjectType, PredefinedType USERDEFINED). */
   readonly type?: string;
+  /** (IP-4c) Palier déclaré : IfcSlab de PredefinedType LANDING, gardé même avec un nom de type. */
+  readonly predefini?: "LANDING";
 }
 
 /**
  * (F16, lot 1) Classes qu'on choisit à la main dans la rubrique BIM d'Info entité : celles que l'export sait écrire, hors
- * celles que posent les outils (mur, dalle, toiture, escalier, porte et fenêtre). Liste fermée, aucune table de
- * classification (lot 4).
+ * celles que posent les outils (mur, dalle, toiture, escalier complet, porte et fenêtre). Liste fermée, aucune table de
+ * classification (lot 4). (IP-4c) Une volée, un palier ou une rampe déclarés restent des volumes : aucun IfcStair, aucune
+ * agrégation, aucune contremarche ni aucun giron n'en est déduit.
  */
-export const CLASSES_IFC_CHOISIES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcCovering", "IfcRailing", "IfcPlate", "IfcMember", "IfcFooting"] as const;
+export const CLASSES_IFC_CHOISIES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcCovering", "IfcRailing", "IfcPlate", "IfcMember", "IfcFooting",
+  "IfcStairFlight", "IfcSlab.LANDING", "IfcRamp", "IfcRampFlight"] as const;
+/** (IP-4c) Pièces d'escalier et de rampe déclarées à la main ; « IfcSlab.LANDING » est le palier. Montrées en un groupe. */
+export const CLASSES_IFC_CIRCULATION: readonly ClasseIfcChoisie[] = ["IfcStairFlight", "IfcSlab.LANDING", "IfcRamp", "IfcRampFlight"];
 export type ClasseIfcChoisie = (typeof CLASSES_IFC_CHOISIES)[number];
+/** Choix de la liste qui correspond à une classe lue (le palier se distingue d'une dalle par son PredefinedType). */
+export const choixClasseIfc = (c: { readonly classe: string; readonly predefini?: "LANDING" }): string => (c.predefini ? `${c.classe}.${c.predefini}` : c.classe);
 const estClasseChoisie = (c: string): c is ClasseIfcChoisie => (CLASSES_IFC_CHOISIES as readonly string[]).includes(c);
 
 /** Ce que la rubrique BIM permet sur un objet de la racine : classe fixe (objet d'architecture, objet importé) ou choisie. */
@@ -767,13 +775,38 @@ export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type:
   const t = type.trim();
   if (t.length > 64) return { ok: false, erreur: "type" };
   const id = m.racine.occurrences[occurrence]!.definition;
-  const d = m.definitions[id]!;
-  if (classe === "IfcBuildingElementProxy" && !t) {
-    // Retour au générique : la classe choisie est retirée de la définition.
-    const { classeIfc: _retiree, ...reste } = d;
-    return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: reste } } };
-  }
-  return { ok: true, modele: modifierDefinition(m, id, { classeIfc: { classe, ...(t ? { type: t } : {}) } }).modele };
+  return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: definitionClassee(m.definitions[id]!, classe, t) } } };
+}
+
+function definitionClassee(d: Definition, classe: ClasseIfcChoisie, type: string): Definition {
+  const { classeIfc: _avant, ...reste } = d;
+  // Retour au générique : la classe choisie est retirée de la définition.
+  if (classe === "IfcBuildingElementProxy" && !type) return reste;
+  return { ...reste, classeIfc: { ...(classe === "IfcSlab.LANDING" ? { classe: "IfcSlab", predefini: "LANDING" as const } : { classe }), ...(type ? { type } : {}) } };
+}
+
+/**
+ * (IP-4c) Classe plusieurs objets ensemble, en un seul état : chacun garde son nom de type. Un objet dont la classe est
+ * fixe (mur, objet importé…) n'est pas touché et n'est pas compté dans `classes`.
+ */
+export function classerObjetsIfc(m: Modele, occurrences: readonly Id[], classe: string): { readonly ok: true; readonly modele: Modele; readonly classes: number } | { readonly ok: false; readonly erreur: "fixe" | "classe" } {
+  if (!estClasseChoisie(classe)) return { ok: false, erreur: "classe" };
+  const { modifiables } = selectionAClasser(m, occurrences);
+  if (!modifiables.length) return { ok: false, erreur: "fixe" };
+  const definitions = { ...m.definitions };
+  for (const id of new Set(modifiables.map((x) => m.racine.occurrences[x]!.definition))) definitions[id] = definitionClassee(definitions[id]!, classe, definitions[id]!.classeIfc?.type ?? "");
+  return { ok: true, modele: { ...m, definitions }, classes: modifiables.length };
+}
+
+/** (IP-4c) Objets de la sélection dont la classe se choisit, ceux dont elle est fixe, et le choix commun (`null` : plusieurs). */
+export function selectionAClasser(m: Modele, occurrences: readonly Id[]): { readonly modifiables: readonly Id[]; readonly fixes: number; readonly choix: string | null; /** Occurrences hors sélection qui partagent une de ces définitions. */ readonly liees: number } {
+  const classeDe = classeurIfc(m);
+  const objets = [...new Set(occurrences)].filter((id) => m.racine.occurrences[id]);
+  const lues = objets.map((id) => [id, classeDe(id)] as const).filter(([, c]) => c.origine === "generique" || c.origine === "choisie");
+  const choix = new Set(lues.map(([, c]) => choixClasseIfc(c)));
+  const definitions = new Set(lues.map(([id]) => m.racine.occurrences[id]!.definition));
+  const partagees = Object.values(m.racine.occurrences).filter((o) => definitions.has(o.definition)).length;
+  return { modifiables: lues.map(([id]) => id), fixes: objets.length - lues.length, choix: choix.size === 1 ? [...choix][0]! : null, liees: partagees - lues.length };
 }
 
 /**
@@ -867,7 +900,7 @@ export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
     if (o) return { classe: PAR_ORIGINE[o]!, origine: o, ramenee: false };
     // (F16, lot 1) Classe choisie dans la rubrique BIM, posée sur la définition.
     const choisie = occ ? m.definitions[occ.definition]?.classeIfc : undefined;
-    if (choisie && FINS[choisie.classe]) return { classe: choisie.classe, origine: "choisie", ramenee: false, ...(choisie.type ? { type: choisie.type } : {}) };
+    if (choisie && FINS[choisie.classe]) return { classe: choisie.classe, origine: "choisie", ramenee: false, ...(choisie.type ? { type: choisie.type } : {}), ...(choisie.predefini ? { predefini: choisie.predefini } : {}) };
     return { classe: "IfcBuildingElementProxy", origine: "generique", ramenee: false };
   };
 }
@@ -954,6 +987,8 @@ function releveBaies(m: Modele, murs: ReadonlySet<Id> | null): { baies: BaieIfc[
 /** (F16, lot 1) Ce que montre la rubrique BIM d'Info entité pour un objet de la racine (lecture seule, rien n'est calculé à l'écran). */
 export interface RubriqueBim {
   readonly classe: string;
+  /** (IP-4c) Palier, déclaré ou lu à l'import. */
+  readonly predefini?: "LANDING";
   readonly origine: OrigineClasseIfc;
   /** Classe choisie à la main (liste fermée) ; sinon fixe. */
   readonly modifiable: boolean;
@@ -982,8 +1017,11 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
   const typeMurId = typesDesMurs(m).get(occurrence);
   const proprietes = def ? jeuxProprietesDe(m, occ.definition) : [];
   const occurrences = Object.values(m.racine.occurrences).filter((o) => o.definition === occ.definition).length;
+  // Palier importé : dit seulement tant que l'export l'écrit encore ainsi.
+  const palierImporte = occ.ifc?.escalier && preparerEscaliersImportes(m, new Set([occurrence])).intactes.get(occurrence)?.type === "LANDING";
   return {
     classe: c.classe,
+    ...(c.predefini || palierImporte ? { predefini: "LANDING" as const } : {}),
     origine: c.origine,
     modifiable: c.origine === "generique" || c.origine === "choisie",
     type: c.type ?? null,
@@ -1013,7 +1051,8 @@ function typesDesMurs(m: Modele): Map<Id, Id> {
  */
 function finAvecType(classe: string, ifc2x3: boolean, type: boolean): string {
   const fin = ifc2x3 ? FINS[classe]!.ifc2x3 : FINS[classe]!.ifc4;
-  if (!type || !fin || (ifc2x3 && classe === "IfcBuildingElementProxy")) return fin;
+  // IFC2X3 : IfcStairFlight finit par TreadLength (le giron), pas par un PredefinedType.
+  if (!type || !fin || (ifc2x3 && (classe === "IfcBuildingElementProxy" || classe === "IfcStairFlight"))) return fin;
   return fin.replace(/(\$|\.NOTDEFINED\.)$/, ".USERDEFINED.");
 }
 
@@ -1028,6 +1067,8 @@ const FINS: Readonly<Record<string, { readonly ifc2x3: string; readonly ifc4: st
   IfcRoof: { ifc2x3: ",.NOTDEFINED.", ifc4: ",.NOTDEFINED." },
   IfcStair: { ifc2x3: ",.NOTDEFINED.", ifc4: ",.NOTDEFINED." },
   IfcStairFlight: { ifc2x3: ",$,$,$,$", ifc4: ",$,$,$,$,.NOTDEFINED." },
+  IfcRamp: { ifc2x3: ",.NOTDEFINED.", ifc4: ",.NOTDEFINED." },
+  IfcRampFlight: { ifc2x3: "", ifc4: ",.NOTDEFINED." },
   IfcRailing: { ifc2x3: ",$", ifc4: ",.NOTDEFINED." },
   IfcCovering: { ifc2x3: ",$", ifc4: ",.NOTDEFINED." },
   IfcPlate: { ifc2x3: "", ifc4: ",.NOTDEFINED." },
@@ -1302,7 +1343,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
-    let fin = finAvecType(classe, ifc2x3, cl.type !== undefined);
+    let fin = cl.predefini ? `,.${cl.predefini}.` : finAvecType(classe, ifc2x3, cl.type !== undefined);
     const importee = importees.get(mesh.id);
     if (importee?.cotes) {
       const cote = (x: number | null) => typeof x === "number" && Number.isFinite(x) && x >= 0.000001 && x < 1e21 ? reel(x) : "$";

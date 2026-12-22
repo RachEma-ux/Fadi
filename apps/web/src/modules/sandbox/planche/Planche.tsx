@@ -502,6 +502,7 @@ import {
   type GenreProprieteIfc,
   controlerAvantEmissionIfc,
   classerObjetIfc,
+  classerObjetsIfc,
   classesAExporter,
   type ConstatIfc,
   type LectureIfcStructure,
@@ -3663,6 +3664,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       classerIfc: (id: string, classe: string, type: string) =>
         operer(t("planche.ifc.classer-objet-ifc"), (m) => {
           const r = classerObjetIfc(m, id, classe, type);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      // (IP-4c) Plusieurs objets choisis ensemble : un seul pas, donc une seule annulation.
+      classerPlusieursIfc: (ids: readonly string[], classe: string) =>
+        operer(t("planche.ifc.classer-objet-ifc"), (m) => {
+          const r = classerObjetsIfc(m, ids, classe);
           return r.ok ? { modele: r.modele } : null;
         }),
       // (F16, lot 2) Propriétés IFC sur la définition, un pas par ajout ou retrait ; refus : rien ne change.
@@ -12876,7 +12883,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       requestAnimationFrame(() => {
         const r = document.querySelector<HTMLElement>("[data-planche-info-bim]");
         r?.scrollIntoView({ block: "nearest" });
-        document.querySelector<HTMLSelectElement>("[data-planche-info-bim-choix]")?.focus();
+        document.querySelector<HTMLSelectElement>("[data-planche-info-bim-choix]")?.focus({ preventScroll: true });
       });
       return;
     }

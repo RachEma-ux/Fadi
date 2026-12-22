@@ -6,7 +6,8 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
 ## Export
 - Écrit pour Fadi, sans bibliothèque (`packages/sandbox-planche-model/src/ifc-structure.ts`) : schémas IFC2X3, IFC4 et
   IFC4X3_ADD2. Fichiers contrôlés localement avec IfcOpenShell 0.9 (`ifcopenshell.validate`, règles EXPRESS comprises) :
-  0 erreur dans les trois schémas, pour les 14 classes écrites. Ce contrôle ne tourne pas en CI ; en CI et dans la
+  0 erreur dans les trois schémas, pour les 14 classes écrites, puis pour les pièces d'escalier et de rampe
+  déclarées à la main (24 fichiers, 22 décembre 2026). Ce contrôle ne tourne pas en CI ; en CI et dans la
   Planche, le fichier émis est relu par Fadi et comparé avant chaque téléchargement (étages, objets, triangles,
   GlobalId, géoréférencement).
 - Classes : un IfcBuildingStorey par niveau ; IfcWall pour un mur posé par l'outil Mur ; la classe et le GlobalId d'un
@@ -15,6 +16,11 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   IfcBuildingElementProxy), sinon IfcBuildingElementProxy (signalé par le contrôle) ; IfcBuildingElementProxy pour tout
   autre objet. Aucun type prédéfini, jeu de propriétés ni quantité n'est inventé (`NOTDEFINED`). Une copie d'un objet
   importé reçoit un nouveau GlobalId.
+- Pièces d'escalier et de rampe déclarées à la main (IP-4c, 22 décembre 2026) : IfcStairFlight, IfcSlab de type `LANDING`
+  (palier), IfcRamp (rampe entière) et IfcRampFlight (une partie d'une rampe). L'objet reste un volume : ni IfcStair ni
+  agrégation ne sont créés, contremarches et giron restent vides. Le nom de type va dans `ObjectType` ; un palier garde
+  `LANDING`, et en IFC2X3 le type prédéfini d'une volée n'existe pas. Rien n'est proposé d'après le nom de l'objet. Une
+  IfcRamp ou une IfcRampFlight importée garde maintenant sa classe au lieu d'être ramenée à IfcBuildingElementProxy.
 - Géométrie en coordonnées du projet, placement absolu : maillage triangulé (IfcTriangulatedFaceSet en IFC4 et IFC4X3,
   faces à IfcPolyLoop dans un IfcShellBasedSurfaceModel en IFC2X3, qui n'a pas de maillage indexé).
 - Locaux : un IfcSpace par local (numéro, nom, usage), rattaché à l'étage mesuré, **sans géométrie**.

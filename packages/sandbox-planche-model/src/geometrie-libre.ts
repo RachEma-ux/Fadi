@@ -298,11 +298,14 @@ export const estJeuxProprietesIfc = (v: unknown): v is readonly JeuProprietesIfc
 export interface ClasseIfcDefinition {
   readonly classe: string;
   readonly type?: string;
+  /** Palier : IfcSlab de PredefinedType LANDING. Aucune autre valeur n'est admise. */
+  readonly predefini?: "LANDING";
 }
 
 /** Classe IFC de définition reçue (document, delta) : une classe non vide, un type texte s'il y en a un. */
 export const estClasseIfcDefinition = (v: unknown): v is ClasseIfcDefinition =>
-  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string");
+  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string")
+  && ((v as { predefini?: unknown }).predefini === undefined || ((v as { predefini?: unknown }).predefini === "LANDING" && (v as { classe: string }).classe === "IfcSlab"));
 
 /** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
 export interface ComposantAgenceDefinition {
