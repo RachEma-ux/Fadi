@@ -33,6 +33,8 @@ export * from "./studio06-flux.js";
 export * from "./studio06-diagnostic.js";
 export * from "./studio05-recit.js";
 export * from "./studio05-resultat.js";
+export * from "./studio05-resultat-variante.js";
+export * from "./studio05-apercu-variantes.js";
 export type { DroitsReferencesContrat } from "./droits-contrat.js";
 export { cleReferenceModele, texteContrat, type ReferenceModele } from "./reference-modele.js";
 export { cleEtudeStudio, type ReferenceEtudeStudio } from "./reference-etude-studio.js";

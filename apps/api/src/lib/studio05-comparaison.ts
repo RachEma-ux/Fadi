@@ -102,6 +102,7 @@ function detailsIssusDesPreuves(evaluation: ComparaisonEvaluee, preuves: Preuves
         if (!("preuve" in ligne)) return true;
         const source = preuve?.criteres.find(critere => critere.critereId === ligne.critereId);
         return source?.etat === "qualifiee" && ligne.valeur === source.valeur && ligne.unite === source.unite
+          && ligne.precision === source.precision
           && isDeepStrictEqual(ligne.preuve, source.preuve) && isDeepStrictEqual(ligne.base, source.base);
       })
       && variante.contraintes.every(ligne => {
@@ -110,6 +111,7 @@ function detailsIssusDesPreuves(evaluation: ComparaisonEvaluee, preuves: Preuves
         return source !== undefined && source.etat !== "non_evaluee" && isDeepStrictEqual(ligne.preuve, source.preuve)
           && isDeepStrictEqual(ligne.portee, source.portee) && (!("valeur" in ligne) || (
             source.etat === "mesuree" && ligne.valeur === source.valeur && ligne.unite === source.unite
+              && ligne.precision === source.precision && ligne.exacte === source.exacte
           ));
       });
   });
@@ -136,7 +138,7 @@ export async function scellerComparaisonStudio05(
   autorite?: AutoriteComparaisonStudio05,
 ): Promise<SceauComparaisonStudio05> {
   const saisie = IntentionComparaisonSchema.parse(intention);
-  // Aucun producteur qualifié de Studio 05 n'est raccordé sur cette base.
+  // Sans autorité raccordée, aucune preuve : les variantes restent « non évaluées ».
   const capture = autorite ? PreuvesComparaisonSchema.parse(await autorite.capturer(ex, utilisateur, contexte, saisie)) : [];
   if (!preuvesDansIntention(saisie, capture)) throw new Error("Preuves hors intention de comparaison Studio 05.");
   const preuves: PreuvesComparaison = [];

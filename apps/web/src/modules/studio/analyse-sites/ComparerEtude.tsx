@@ -1,11 +1,17 @@
-import { useState } from "react";
-import type { ComparaisonEvaluee, IntentionComparaison, RevisionEtude } from "@parcours/domain-model";
+import { Fragment, useState, type ReactNode } from "react";
+import {
+  METHODE_RATIO_VARIANTE, type ApercuVariantes, type ComparaisonEvaluee, type IntentionComparaison, type RevisionEtude,
+} from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
+import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
 import type { EtatLectureComparaison } from "./comparaison-client";
 import { CriteresEtPoids, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
-import { ouvrirSaisie, type SaisieCriteres } from "./saisie-criteres";
+import { ContraintesDures, type LectureContrainte } from "./ContraintesDures";
+import { contrainteDe, contraintesValides, criteresValides, ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
+import { controlerVariantes, coucheDe, type CoucheMesurable, type LectureSources, type MesureRefusee, type ZoneChoisissable, type ZoneEtude, variantesActuelles } from "./variantes-client";
+import { PiedEnregistrement, VariantesEtude } from "./VariantesEtude";
 import { SectionPliee } from "./SectionPliee";
 import "./comparer-etude.css";
 
@@ -14,6 +20,9 @@ type ProfilEvalue = ComparaisonEvaluee["profils"][number];
 type Critere = IntentionComparaison["criteres"][number];
 type Mesure = VarianteEvaluee["criteres"][number];
 type Motif = keyof typeof M.motifs;
+
+/** Sections d'où la saisie s'enregistre : un seul enregistrement les porte toutes. */
+type SectionSaisie = "variantes" | "criteres" | "contraintes";
 
 interface Colonne {
   scenario: RevisionEtude;
@@ -37,6 +46,34 @@ function raison(motif: Motif): string {
   return M.motifs[motif];
 }
 
+/** Ce qui sépare un nombre du signe %, dans la langue affichée : « 25,00 % », « 25.00% ». */
+const AVANT_POURCENT = pourcentage.formatToParts(0).find(partie => partie.type === "literal")?.value ?? "";
+const avecUnite = (valeur: string, unite: string) => valeur + (unite === "%" ? AVANT_POURCENT : " ") + unite;
+
+interface Quantite { valeur: number; unite: string; precision?: number | undefined }
+
+/** Sa précision limite les décimales affichées ; la preuve scellée garde la valeur entière. */
+function formatDe({ precision }: Quantite): { format: Intl.NumberFormat; decimales: number } {
+  if (!precision) return { format: nombre, decimales: 0 };
+  const decimales = Math.min(20, Math.max(0, -Math.floor(Math.log10(precision))));
+  return { decimales, format: new Intl.NumberFormat(LOCALE, { minimumFractionDigits: decimales, maximumFractionDigits: decimales }) };
+}
+
+function Valeur({ mesure }: { mesure: Quantite }) {
+  const { valeur, unite, precision } = mesure;
+  const { format, decimales } = formatDe(mesure);
+  if (!precision) return <span translate="no">{avecUnite(format.format(valeur), unite)}</span>;
+  // La précision s'arrondit vers le haut : elle n'est jamais annoncée meilleure qu'elle n'est.
+  const arrondie = Math.ceil(precision * 10 ** decimales) / 10 ** decimales;
+  return <>
+    <span translate="no">{avecUnite(format.format(valeur), unite)}</span>
+    {/* L'écart d'un pourcentage se dit en points : « ± 0,04 % » se lirait comme une part de la valeur. */}
+    <div>{unite === "%"
+      ? texte(arrondie < 2 ? M.preuves.point : M.preuves.points, format.format(arrondie))
+      : texte(M.preuves.precision, `${format.format(arrondie)} ${unite}`)}</div>
+  </>;
+}
+
 /** Amène à une section du panneau et la déplie : son résumé seul ne porte pas les preuves. */
 function allerA(id: string) {
   const zone = document.getElementById(id);
@@ -58,28 +95,20 @@ function resumePreuves(colonnes: Colonne[], criteres: readonly Critere[]): strin
   return comptes([[M.preuves.nonEvaluees, mesures.length - evaluees], [M.preuves.evaluees, evaluees]]);
 }
 
-function resumeContraintes(colonnes: Colonne[]): string {
-  const controles = colonnes.flatMap(colonne => colonne.analyse?.contraintes ?? []);
-  const compter = (etat: (typeof controles)[number]["etat"]) => controles.filter(controle => controle.etat === etat).length;
-  return comptes([
-    [M.contraintes.echouees, compter("echouee")], [M.contraintes.nonEvaluees, compter("non_evaluee")],
-    [M.contraintes.satisfaites, compter("satisfaite")], [M.contraintes.sansObjet, compter("sans_objet")],
-  ]) || M.contraintes.resumeAbsentes;
-}
-
 function resumeSensibilite(sensibilite: ComparaisonEvaluee["sensibilite"] | undefined): string {
   if (sensibilite?.etat !== "evaluee") return M.sensibilite.resumeNonEvaluee;
   return [...new Set(sensibilite.paires.map(paire => M.sensibilite.changements[paire.changement]))].join(" · ");
 }
 
 /**
- * Le modèle classe une variante sans contrainte déclarée. L'écran n'affirme l'admissibilité que sur une contrainte
- * vérifiée : satisfaite, ou sans objet avec sa preuve d'inapplicabilité.
+ * Le modèle classe une variante sans contrainte déclarée. L'écran ne dit une variante « admissible » dans aucun cas :
+ * il dit seulement si les contraintes saisies sont respectées.
  */
-function admissibilite(analyse: VarianteEvaluee | undefined): string {
+function admissibilite(analyse: VarianteEvaluee | undefined, contraintesSaisies: boolean): string {
+  if (!contraintesSaisies) return M.aucuneContrainte;
   if (analyse?.etat === "ecartee") return M.horsClassement;
-  const verifiee = analyse?.contraintes.some(({ etat }) => etat === "satisfaite" || etat === "sans_objet");
-  return analyse?.etat === "admissible" && verifiee ? M.admissible : M.admissibiliteNonEvaluee;
+  if (analyse?.etat !== "admissible" || !analyse.contraintes.length) return M.admissibiliteNonEvaluee;
+  return analyse.contraintes.some(({ etat }) => etat === "satisfaite") ? M.contraintesRespectees : M.contraintesSansObjet;
 }
 
 function NomVariante({ colonne }: { colonne: Colonne }) {
@@ -88,8 +117,8 @@ function NomVariante({ colonne }: { colonne: Colonne }) {
     : <span>{texte(M.variante, colonne.emplacement)}</span>;
 }
 
-function IdentiteReference({ reference }: { reference: RevisionEtude }) {
-  return <span translate="no">{reference.id} / {reference.revision}</span>;
+function Revision({ reference }: { reference: RevisionEtude }) {
+  return <span>{texte(M.preuves.revision, reference.revision)}</span>;
 }
 
 /** Un critère nommé par la personne garde son nom ; les autres sont numérotés. */
@@ -108,7 +137,16 @@ function retrouverMesure(colonne: Colonne, critere: Critere): Mesure | undefined
   });
 }
 
-function BaseCommune({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readonly Critere[] }) {
+/** Donnée lue, ou ce qui la remplace quand elle manque. */
+function Declare({ valeur, sinon }: { valeur: string | null | undefined; sinon: string }) {
+  return valeur ? <span translate="no">{valeur}</span> : <span>{sinon}</span>;
+}
+
+/** Ce qui fonde chaque mesure, par ses noms. Les identifiants et les empreintes restent dans l'export de l'étude. */
+function BaseCommune({ colonnes, criteres, zones, couches }: {
+  colonnes: Colonne[]; criteres: readonly Critere[];
+  zones: readonly ZoneChoisissable[] | null; couches: readonly CoucheMesurable[];
+}) {
   const elements = colonnes.flatMap(colonne => criteres.flatMap((critere, index) => {
     const mesure = retrouverMesure(colonne, critere);
     return mesure && "base" in mesure ? [{ colonne, mesure, index }] : [];
@@ -116,43 +154,45 @@ function BaseCommune({ colonnes, criteres }: { colonnes: Colonne[]; criteres: re
   return (
     <SectionPliee titre={M.preuves.baseDetail}
       resume={elements.length > 0 ? texte(M.preuves.resultatsQualifies, entier.format(elements.length)) : M.preuves.aucuneReference}>
-      {elements.length === 0 && <dl className="as-comparaison-provenance">
-        {[M.preuves.geometrie, M.preuves.periode, M.preuves.methode, M.preuves.resolution, M.preuves.provenance]
-          .map(libelle => <div key={libelle}><dt>{libelle}</dt><dd>{M.preuves.aucuneReference}</dd></div>)}
-      </dl>}
-      {elements.map(({ colonne, mesure: { base, preuve }, index }) => (
-        <section key={colonne.emplacement + index} className="as-comparaison-provenance">
-          <h3><NomVariante colonne={colonne} /> <small><NomCritere critere={criteres[index]!} index={index} /></small></h3>
-          <dl>
-            <dt>{M.preuves.geometrie}</dt>
-            <dd><IdentiteReference reference={base.perimetre} /> / <IdentiteReference reference={base.repere} /></dd>
-            <dt>{M.preuves.periode}</dt>
-            <dd>{base.periode ? <IdentiteReference reference={base.periode} /> : M.preuves.aucuneReference}</dd>
-            <dt>{M.preuves.methode}</dt>
-            <dd>
-              <IdentiteReference reference={base.methode} />
-              {Object.entries(base.parametres).map(([cle, valeur]) =>
-                <div key={cle} translate="no">{cle} {JSON.stringify(valeur)}</div>)}
-            </dd>
-            <dt>{M.preuves.resolution}</dt>
-            <dd>
-              {base.resolution && <span translate="no">{nombre.format(base.resolution.pas)} {base.resolution.unite} </span>}
-              <IdentiteReference reference={base.couverture.emprise} /> {pourcentage.format(base.couverture.proportion)}
-            </dd>
-            <dt>{M.preuves.provenance}</dt>
-            <dd>
-              {[preuve.resultat, preuve.qualite, ...preuve.sources, ...preuve.droits].map((reference, i) =>
-                <div key={i}><IdentiteReference reference={reference} /></div>)}
-            </dd>
-          </dl>
-        </section>
-      ))}
+      {elements.length === 0 && <p>{M.preuves.aucuneReference}</p>}
+      {elements.map(({ colonne, mesure: { definition, base }, index }) => {
+        const couche = coucheDe(definition, couches);
+        // Seule cette méthode a un nom, un système de surface et une période que l'écran sait lire.
+        const connue = memesReferences(base.methode, METHODE_RATIO_VARIANTE);
+        const periode = connue && base.periode?.revision !== "non-declaree" ? base.periode?.revision : undefined;
+        const lignes: [libelle: string, valeur: ReactNode][] = [
+          [M.preuves.base.zoneEtude, <>
+            <Declare valeur={zones?.find(({ id }) => id === base.perimetre.id)?.nom} sinon={M.preuves.nomIndisponible} />,{" "}
+            <Revision reference={base.perimetre} />
+          </>],
+          [M.preuves.base.methode, <>
+            <span>{connue ? M.mesure.partCouverte : M.preuves.nomIndisponible}</span>, <Revision reference={base.methode} />
+          </>],
+          [M.preuves.base.surfaces, base.repere.id === "EPSG:6933"
+            ? <><span>{M.preuves.projectionEquivalente}</span> <span translate="no">(EPSG:6933)</span></> : M.preuves.nomIndisponible],
+          [M.preuves.base.couche, <Declare valeur={couche && `${couche.titre} · ${couche.libelle}`} sinon={M.preuves.nomIndisponible} />],
+          // Une couche hors du catalogue n'a pas une source « non déclarée » : son nom n'est plus lisible.
+          [M.preuves.base.source, <Declare valeur={couche?.source} sinon={couche ? M.preuves.nonDeclare : M.preuves.nomIndisponible} />],
+          [M.preuves.base.licence, <Declare valeur={couche?.licence} sinon={couche ? M.preuves.nonDeclare : M.preuves.nomIndisponible} />],
+          [M.preuves.base.periode, <Declare valeur={periode} sinon={M.preuves.nonDeclare} />],
+          [M.preuves.base.resolution,
+            <Declare valeur={base.resolution && `${nombre.format(base.resolution.pas)} ${base.resolution.unite}`} sinon={M.preuves.nonDeclare} />],
+          [M.preuves.base.couverture, <span translate="no">{pourcentage.format(base.couverture.proportion)}</span>],
+        ];
+        return (
+          <section key={colonne.emplacement + index} className="as-comparaison-provenance">
+            <h3><NomVariante colonne={colonne} /> <small><NomCritere critere={criteres[index]!} index={index} /></small></h3>
+            <dl>{lignes.map(([libelle, valeur]) => <Fragment key={libelle}><dt>{libelle}</dt><dd>{valeur}</dd></Fragment>)}</dl>
+          </section>
+        );
+      })}
     </SectionPliee>
   );
 }
 
 function Matrice({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readonly Critere[] }) {
-  return (
+  const precisions = colonnes.some(colonne => colonne.analyse?.criteres.some(c => "precision" in c && c.precision));
+  return <>
     <div className="as-comparaison-table-scroll" role="region" aria-label={M.preuves.matrice} tabIndex={0}>
       <table>
         <thead>
@@ -169,11 +209,12 @@ function Matrice({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readon
               <tr key={critere.id}>
                 <th scope="row"><NomCritere critere={critere} index={index} /></th>
                 {mesures.map((mesure, i) => <td key={colonnes[i]!.emplacement}>
-                  {mesure && "valeur" in mesure && <span translate="no">{nombre.format(mesure.valeur)} {mesure.unite}</span>}
+                  <b className="as-comparaison-etiquette" aria-hidden="true"><NomVariante colonne={colonnes[i]!} /></b>
+                  {mesure && "valeur" in mesure && <Valeur mesure={mesure} />}
                   <div>{mesure?.etat === "evaluee"
                     ? texte(M.preuves.normalisee, pourcentage.format(mesure.normalisee)) : M.nonEvalue}</div>
                 </td>)}
-                <td>{mesures.map((mesure, i) => mesure?.etat === "evaluee" ? null : (
+                <td className="as-comparaison-motifs">{mesures.map((mesure, i) => mesure?.etat === "evaluee" ? null : (
                   <div key={colonnes[i]!.emplacement}>
                     <b>{texte(M.variante, colonnes[i]!.emplacement)}</b>{" "}
                     {mesure ? raison(mesure.motif) : M.preuves.aucuneReference}
@@ -185,58 +226,101 @@ function Matrice({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readon
         </tbody>
       </table>
     </div>
-  );
+    {precisions && <p>{M.preuves.egalite}</p>}
+  </>;
 }
 
-function Cartes({ colonnes, profil }: { colonnes: Colonne[]; profil: ProfilEvalue | undefined }) {
-  if (!colonnes.length) return <p className="as-comparaison-vide">{M.aucunScenario}</p>;
+type ContrainteEvaluee = VarianteEvaluee["contraintes"][number];
+type SeuilDeclare = { definition: RevisionEtude; comparateur: "<=" | ">="; seuil: number };
 
-  return <div className="as-comparaison-cartes" aria-label={M.variantes} role="group" data-testid="studio05-comparer-scores">
+/** Contraintes de seuil de la révision lue, par identifiant. */
+function seuilsDe(contraintes: IntentionComparaison["contraintes"]): ReadonlyMap<string, SeuilDeclare> {
+  return new Map(contraintes.flatMap(({ id, definition, controle }) => {
+    if (controle.type !== "seuil") return [];
+    const { comparateur, seuil } = controle;
+    return comparateur === "<=" || comparateur === ">=" ? [[id, { definition, comparateur, seuil }] as const] : [];
+  }));
+}
+
+/** Mesures qui écartent la variante ou suspendent son classement : la carte les montre sans déplier la section. */
+function mesuresDecisives(
+  analyse: VarianteEvaluee | undefined, seuils: ReadonlyMap<string, SeuilDeclare>, couches: readonly CoucheMesurable[],
+): ReactNode[] {
+  const controles: readonly ContrainteEvaluee[] = analyse?.contraintes ?? [];
+  const decisif = analyse?.etat === "ecartee" ? "echouee" : "non_evaluee";
+  return controles.flatMap((controle, index) => {
+    const declare = seuils.get(controle.contrainteId);
+    if (!declare || controle.etat !== decisif || !("valeur" in controle)) return [];
+    const nom = coucheDe(declare.definition, couches)?.titre ?? texte(M.contraintes.sansTitre, entier.format(index + 1));
+    // Le comparateur est un texte à part, sans le seuil : la traduction ne dépend pas de la longueur du nombre.
+    return [<>
+      <span translate="no">{nom} : {avecUnite(formatDe(controle).format.format(controle.valeur), controle.unite)}</span>,{" "}
+      <span>{M.contraintes.bornes[declare.comparateur]}</span>{" "}
+      <span translate="no">{avecUnite(nombre.format(declare.seuil), "%")}</span>
+    </>];
+  });
+}
+
+/** Une comparaison scellée ne se recalcule pas : l'écran dit seulement que sa zone a changé depuis. */
+function changementDepuis(zone: RevisionEtude, zones: readonly ZoneChoisissable[] | null): "revisee" | "retiree" | null {
+  if (!zones || !/^\d+$/.test(zone.revision)) return null;
+  const courante = zones.find(({ id }) => id === zone.id);
+  if (!courante) return "retiree";
+  return String(courante.revision) === zone.revision ? null : "revisee";
+}
+
+function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies, seuils, couches, apercu }: {
+  colonnes: Colonne[];
+  apercu: ApercuVariantes | null;
+  /** La révision lue porte au moins une contrainte dure. */
+  contraintesSaisies: boolean;
+  seuils: ReadonlyMap<string, SeuilDeclare>;
+  couches: readonly CoucheMesurable[];
+  profil: ProfilEvalue | undefined;
+  /** Variantes choisies et pas encore enregistrées, ou `null`. */
+  choisies: number | null;
+  /** « Comparer avec la zone actuelle », quand ce geste est possible. */
+  reprise: ReactNode;
+  /** Zones courantes du compte, ou `null` tant qu'elles ne sont pas lues. */
+  zones: readonly ZoneChoisissable[] | null;
+}) {
+  const enAttente = choisies === null ? null
+    : choisies === 1 ? M.varianteNonEnregistree : texte(M.variantesNonEnregistrees, entier.format(choisies));
+  if (!colonnes.length) return <p className="as-comparaison-vide">{enAttente ?? M.aucunScenario}</p>;
+
+  return <>
+  {enAttente && <p>{enAttente}</p>}
+  {apercu?.etat === "dessine" && apercu.variantes.some(({ etat }) => etat === "dessinee") && <LegendeApercu apercu={apercu} />}
+  <div className="as-comparaison-cartes" aria-label={M.variantes} role="group" data-testid="studio05-comparer-scores">
     {colonnes.map(colonne => {
       const { analyse, emplacement, scenario } = colonne;
       const score = profil?.scores.find(ligne => memesReferences(ligne.scenario, scenario));
       const position = profil?.classement.find(ligne => ligne.scenarios.some(s => memesReferences(s, scenario)));
       const motif = analyse && analyse.etat !== "admissible" ? analyse.motif : undefined;
+      // Une variante déjà refusée pour sa révision à l'enregistrement porte son propre motif.
+      const changement = motif === "revision_incompatible" ? null : changementDepuis(scenario, zones);
       return (
         <article className="as-comparaison-carte" key={cleReference(scenario)}>
-          <div className="as-comparaison-figure"><Icon name="cube" size={24} /><span>{M.apercuIndisponible}</span></div>
+          <ApercuVariante apercu={apercu} scenario={scenario} nom={analyse?.titre ?? texte(M.variante, emplacement)} />
           <div className="as-comparaison-corps">
             <h2>
               {analyse?.titre && <span className="as-comparaison-lettre" aria-hidden="true">{emplacement}</span>}
               <NomVariante colonne={colonne} />
             </h2>
-            <p>{admissibilite(analyse)}</p>
-            {motif && <p>{raison(motif)}</p>}
+            <p>{admissibilite(analyse, contraintesSaisies)}</p>
+            {motif && motif !== "contrainte_echouee" && <p>{motif === "revision_incompatible" ? M.zoneRevisee : raison(motif)}</p>}
+            {mesuresDecisives(analyse, seuils, couches).map((ligne, i) => <p key={i}>{ligne}</p>)}
             {score?.etat === "evaluee" && <p>{texte(M.score, pourcentage.format(score.score))}</p>}
             {score?.etat === "non_evaluee" && score.motif !== motif && <p>{raison(score.motif)}</p>}
-            {position && <p>{texte(M.rang, entier.format(position.rang))}</p>}
+            {position && <p>{texte(position.scenarios.length > 1 ? M.rangEgalite : M.rang, entier.format(position.rang))}</p>}
+            {changement && <p>{texte(changement === "revisee" ? M.zoneReviseeDepuis : M.zoneRetiree, scenario.revision)}</p>}
           </div>
         </article>
       );
     })}
-  </div>;
-}
-
-function Contraintes({ colonnes }: { colonnes: Colonne[] }) {
-  const controles = colonnes.filter(colonne => colonne.analyse?.contraintes.length);
-  return <SectionPliee titre={M.contraintes.titre} resume={resumeContraintes(colonnes)}>
-    <p>{M.contraintes.aide}</p>
-    {controles.length === 0 && <p>{M.contraintes.absentes}</p>}
-    {controles.map(colonne => (
-      <div key={colonne.emplacement}>
-        <h3><NomVariante colonne={colonne} /></h3>
-        <ul>
-          {colonne.analyse?.contraintes.map(controle => (
-            <li key={controle.contrainteId}>
-              {controle.etat === "non_evaluee" ? <>{M.nonEvalue} {raison(controle.motif)}</>
-                : <>{M.controle[controle.etat]} <IdentiteReference reference={controle.preuve.resultat} /></>}
-              {"valeur" in controle && <div translate="no">{nombre.format(controle.valeur)} {controle.unite}</div>}
-            </li>
-          ))}
-        </ul>
-      </div>
-    ))}
-  </SectionPliee>;
+  </div>
+  {reprise}
+  </>;
 }
 
 function Sensibilite({ sensibilite, colonnes, criteres }: {
@@ -271,19 +355,55 @@ function Sensibilite({ sensibilite, colonnes, criteres }: {
 }
 
 /** Pour chaque critère de la révision lue : évalué partout ou non, et les valeurs qualifiées de ses variantes. */
-function lireCriteres(colonnes: Colonne[], criteres: readonly Critere[]): Map<string, LectureCritere> {
+function lireCriteres(
+  colonnes: Colonne[], criteres: readonly Critere[], refus: readonly MesureRefusee[],
+): Map<string, LectureCritere> {
   return new Map(criteres.map(critere => {
     const mesures = colonnes.map(colonne => ({ colonne, mesure: retrouverMesure(colonne, critere) }));
     return [critere.id, {
       evalue: mesures.length > 0 && mesures.every(({ mesure }) => mesure?.etat === "evaluee"),
       valeurs: mesures.flatMap(({ colonne, mesure }) => mesure && "valeur" in mesure
-        ? [<><NomVariante colonne={colonne} />{" "}<span translate="no">{nombre.format(mesure.valeur)} {mesure.unite}</span></>] : []),
+        ? [<><NomVariante colonne={colonne} />{" "}<Valeur mesure={mesure} /></>] : []),
+      refus: refus.filter(({ critereId }) => critereId === critere.id).flatMap(({ entrees: { variante }, motif }) => {
+        const colonne = colonnes.find(({ scenario }) => memesReferences(scenario, { id: variante.id, revision: String(variante.revision) }));
+        return colonne ? [<><NomVariante colonne={colonne} />{" "}<span>{motif}</span></>] : [];
+      }),
+      couverte: mesures.some(({ mesure }) => mesure !== undefined && "base" in mesure && mesure.base.couverture.proportion === 1),
     }];
   }));
 }
 
-export function ComparerEtude({ lecture, historique = false, revisionLue, saisie, modifierCriteres, enregistrement, enregistrer }: {
+/** Pour chaque contrainte de la révision lue, son état et sa mesure sur chaque variante. */
+function lireContraintes(
+  colonnes: Colonne[], contraintes: IntentionComparaison["contraintes"], refus: readonly MesureRefusee[],
+): Map<string, LectureContrainte> {
+  return new Map(contraintes.map(({ id }) => {
+    const lues = colonnes.flatMap(colonne => {
+      const controle = colonne.analyse?.contraintes.find(({ contrainteId }) => contrainteId === id);
+      return controle ? [{ colonne, controle }] : [];
+    });
+    return [id, {
+      etats: lues.map(({ controle }) => controle.etat),
+      couverte: lues.some(({ controle }) => "valeur" in controle),
+      resultats: lues.map(({ colonne, controle }) => {
+        const refusee = refus.find(({ contrainteId, entrees: { variante } }) => contrainteId === id
+          && memesReferences(colonne.scenario, { id: variante.id, revision: String(variante.revision) }));
+        return <>
+          <b><span aria-hidden="true">{colonne.emplacement} · </span><NomVariante colonne={colonne} /></b>
+          <div>{controle.etat === "non_evaluee"
+            ? <>{M.contraintes.nonEvaluee}. <span>{refusee?.motif ?? raison(controle.motif)}</span></> : M.controle[controle.etat]}</div>
+          {"valeur" in controle && <Valeur mesure={controle} />}
+        </>;
+      }),
+    }];
+  }));
+}
+
+export function ComparerEtude({ lecture, historique = false, revisionLue, saisie, modifierCriteres, enregistrement, enregistrer, enregistrerSaisie,
+  zoneEtude, sources, relireSources, refus, mesuresManquantes, adresseCadrer, apercu }: {
   lecture: EtatLectureComparaison;
+  /** Géométries de la révision lue, dans un cadre commun ; `null` si elles ne sont pas lisibles. */
+  apercu: ApercuVariantes | null;
   historique?: boolean;
   /** Révision relue quand elle diffère de celle du brouillon ouvert. */
   revisionLue?: number;
@@ -292,9 +412,18 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   modifierCriteres: (saisie: SaisieCriteres | null) => void;
   enregistrement: EnregistrementEtude;
   enregistrer: () => void;
+  /** Enregistre aussitôt cette saisie dans une nouvelle révision. */
+  enregistrerSaisie: (saisie: SaisieCriteres) => void;
+  zoneEtude: ZoneEtude | null;
+  sources: LectureSources;
+  relireSources: () => void;
+  refus: readonly MesureRefusee[];
+  /** Des critères reliés à une couche attendent leur mesure sur la révision lue. */
+  mesuresManquantes: boolean;
+  adresseCadrer: string;
 }) {
   // La révision créée est relue : la section d'où l'on enregistre reste ouverte et le confirme.
-  const [enregistre, setEnregistre] = useState(false);
+  const [enregistre, setEnregistre] = useState<SectionSaisie | null>(null);
   const sceau = lecture.etat === "scellee" ? lecture.sceau : undefined;
   const criteres = sceau?.intention.criteres ?? [];
   const evaluation = sceau?.evaluation;
@@ -306,6 +435,40 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   const resultats = evaluation?.variantes.some(v => v.criteres.some(c => "base" in c));
   const classe = evaluation?.profils.some(profil => profil.classement.length) ?? false;
   const limites = classe ? M.harmonie.limite : M.harmonie.limitesAbsentes;
+  const courante = saisie ?? ouvrirSaisie(sceau?.intention ?? null, SEPARATEUR);
+  const modifiee = saisieModifiee(courante);
+  // Une contrainte en cours de saisie ne change rien aux critères déjà lus.
+  const criteresModifies = saisieModifiee({ ...courante, contraintes: ouvrirSaisie(courante.base, SEPARATEUR).contraintes });
+  const zones = sources.etat === "prete" ? sources.sources.zones : null;
+  const couches = sources.etat === "prete" ? sources.sources.couches : [];
+  const erreursVariantes = controlerVariantes(courante.variantes, zones, refus, zoneEtude);
+  const variantesValides = erreursVariantes.every(erreur => erreur === null);
+  const choisies = courante.variantes.filter(variante => variante !== null);
+  const variantesModifiees = JSON.stringify(choisies) !== JSON.stringify(courante.base?.variantes ?? []);
+  // La zone d'étude d'une comparaison est celle que ses preuves citent.
+  const perimetreLu = colonnes.flatMap(colonne => colonne.analyse?.criteres ?? []).find(c => "base" in c)?.base.perimetre
+    ?? colonnes.flatMap(colonne => colonne.analyse?.contraintes ?? []).find(c => "valeur" in c)?.portee;
+  // Une contrainte changée depuis la révision lue n'a plus de lecture.
+  const declarees = sceau?.intention.contraintes ?? [];
+  const inchangees = declarees.filter(contrainte => courante.contraintes.some(ligne =>
+    ligne.id === contrainte.id && !ligne.retire && JSON.stringify(contrainteDe(ligne)) === JSON.stringify(contrainte)));
+  const perimetreRevise = perimetreLu && changementDepuis(perimetreLu, zones) === "revisee" ? perimetreLu : null;
+  // Le geste n'est offert que s'il suffit : aucune autre saisie en cours, aucune autre variante à corriger.
+  const actuelles = modifiee || !saisieValide(courante) || perimetreRevise ? null
+    : variantesActuelles(courante.variantes, erreursVariantes, zones);
+  const pied = (section: SectionSaisie) => {
+    const statut = enregistrement.occupe ? MESSAGES_PERSISTANCE.operation
+      : modifiee && !variantesValides ? M.choixVariantes.corriger
+      : modifiee && !criteresValides(courante) ? M.criteres.corriger
+      : modifiee && !contraintesValides(courante) ? M.contraintes.corriger
+      : modifiee ? enregistrement.message ?? M.criteres.nonEnregistre
+      : mesuresManquantes ? M.mesure.manquantes
+      : enregistre === section ? MESSAGES_PERSISTANCE.enregistre
+      : { variantes: M.choixVariantes, criteres: M.criteres, contraintes: M.contraintes }[section].inchange;
+    return <PiedEnregistrement statut={statut} modifiee={modifiee} occupe={enregistrement.occupe}
+      pret={(modifiee ? variantesValides && saisieValide(courante) : mesuresManquantes) && !enregistrement.bloque}
+      revenir={() => modifierCriteres(null)} enregistrer={() => { setEnregistre(section); enregistrer(); }} />;
+  };
   const visible = lecture.etat === "absente" || lecture.etat === "scellee";
 
   return (
@@ -327,20 +490,34 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
       {lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
       {lecture.etat === "erreur" && <p role="alert">{M.erreurLecture}</p>}
       {visible && <>
-        <Cartes colonnes={colonnes} profil={evaluation?.profils.find(p => p.id === profilPrincipal?.id)} />
+        <Cartes colonnes={colonnes} apercu={apercu} profil={evaluation?.profils.find(p => p.id === profilPrincipal?.id)}
+          reprise={actuelles && !historique && <button type="button" className="as-comparaison-reprise"
+            disabled={enregistrement.occupe || enregistrement.bloque}
+            onClick={() => enregistrerSaisie({ ...courante, variantes: actuelles.variantes })}>
+            {actuelles.revisees > 1 ? M.comparerActuelles : M.comparerActuelle}
+          </button>}
+          contraintesSaisies={declarees.length > 0} seuils={seuilsDe(declarees)} couches={couches}
+          zones={zones} choisies={variantesModifiees ? choisies.length || null : null} />
+        {perimetreRevise && <p>{texte(M.zoneEtudeRevisee, perimetreRevise.revision)}</p>}
         <div className="as-sections-pliees">
-          <CriteresEtPoids saisie={saisie ?? ouvrirSaisie(sceau?.intention ?? null, SEPARATEUR)}
-            lectures={lireCriteres(colonnes, criteres)} lectureSeule={historique}
-            modifier={modifierCriteres} enregistrement={enregistrement}
-            enregistre={enregistre} enregistrer={() => { setEnregistre(true); enregistrer(); }} />
+          <VariantesEtude variantes={courante.variantes} erreurs={erreursVariantes} zoneEtude={zoneEtude}
+            lecture={sources} relire={relireSources} lectureSeule={historique} ouverte={enregistre === "variantes"}
+            adresseCadrer={adresseCadrer} modifier={variantes => modifierCriteres({ ...courante, variantes })}
+            pied={(modifiee || courante.variantes.length > 0) && pied("variantes")} />
+          <CriteresEtPoids saisie={courante} modifiee={criteresModifies}
+            lectures={lireCriteres(colonnes, criteres, refus)} lectureSeule={historique}
+            sources={sources} relire={relireSources} modifier={modifierCriteres}
+            ouverte={enregistre === "criteres"} pied={pied("criteres")} />
           <section id="preuves-comparaison" tabIndex={-1} className="as-sections-pliees" aria-label={M.preuves.titre}>
             <SectionPliee titre={M.preuves.titre} resume={resultats ? resumePreuves(colonnes, criteres) : M.preuves.resumeBaseAbsente}>
               {!resultats && <p>{M.preuves.baseAbsente}</p>}
               {criteres.length === 0 && <p>{M.aucunCritere}</p>}
               {criteres.length > 0 && colonnes.length > 0 && <Matrice colonnes={colonnes} criteres={criteres} />}
             </SectionPliee>
-            <BaseCommune colonnes={colonnes} criteres={criteres} />
-            <Contraintes colonnes={colonnes} />
+            <BaseCommune colonnes={colonnes} criteres={criteres} zones={zones} couches={couches} />
+            <ContraintesDures saisie={courante} lectures={lireContraintes(colonnes, inchangees, refus)} lectureSeule={historique}
+              sources={sources} relire={relireSources} modifier={modifierCriteres} ouverte={enregistre === "contraintes"}
+              pied={(modifiee || courante.contraintes.length > 0) && pied("contraintes")} />
           </section>
           <div id="sensibilite-comparaison" tabIndex={-1}>
             <SectionPliee titre={M.sensibilite.titre} resume={resumeSensibilite(evaluation?.sensibilite)}>

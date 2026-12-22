@@ -416,6 +416,36 @@ it("évalue une contrainte dure numérique dans son unité, y compris au seuil d
     .toMatchObject({ etat: "ecartee", motif: "contrainte_echouee" });
 });
 
+it("ne tranche pas une contrainte dont le seuil reste dans la précision de la mesure", () => {
+  const [a, b] = preuves();
+  const lire = (comparateur: "<=" | ">=", valeur: number, precision?: number, seuil = 30, exacte?: number) => {
+    const contrainte = { ...contrainteDocumentaire, controle: { type: "seuil", comparateur, unite: "%", seuil } } as const;
+    const mesure = { ...decisionSatisfaite, etat: "mesuree", valeur, unite: "%", ...(precision === undefined ? {} : { precision }), ...(exacte === undefined ? {} : { exacte }) } as const;
+    const { variantes: lues } = evaluerComparaison(intention({ contraintes: [contrainte] }), [{ ...a, contraintes: [mesure] }, b]);
+    const lue = lues.find(({ scenario }) => scenario.id === a.scenario.id)!;
+    const [controle] = lue.contraintes;
+    return [lue.etat, controle!.etat, "motif" in controle! ? controle.motif : null, "valeur" in controle! ? controle.valeur : null];
+  };
+  const respectee = (valeur: number) => ["admissible", "satisfaite", null, valeur];
+  const refusee = (valeur: number) => ["ecartee", "echouee", null, valeur];
+  const indistincte = (valeur: number) => ["non_evaluee", "non_evaluee", "seuil_indistinct", valeur];
+  // La frontière est exacte : 30,02 et 29,98 sont à 0,02 du seuil, ce que l'addition flottante ne garantit pas.
+  expect(lire("<=", 29.97, 0.02)).toEqual(respectee(29.97));
+  expect(lire("<=", 29.98, 0.02)).toEqual(indistincte(29.98));
+  expect(lire("<=", 30.02, 0.02)).toEqual(indistincte(30.02));
+  expect(lire("<=", 30.0201, 0.02)).toEqual(refusee(30.0201));
+  expect(lire(">=", 30.0201, 0.02)).toEqual(respectee(30.0201));
+  expect(lire(">=", 29.97, 0.02)).toEqual(refusee(29.97));
+  // Un seuil nul ne se prouve pas avec une mesure arrondie ; une valeur exacte tranche.
+  expect(lire("<=", 0, 0.02, 0)).toEqual(indistincte(0));
+  expect(lire("<=", 0, 0, 0)).toEqual(respectee(0));
+  expect(lire("<=", 0, undefined, 0)).toEqual(respectee(0));
+  // Une valeur établie par la géométrie tranche aussi, malgré la précision de la mesure.
+  expect(lire("<=", 0, 0.02, 0, 0)).toEqual(respectee(0));
+  expect(lire(">=", 99.99, 0.02, 100, 100)).toEqual(respectee(99.99));
+  expect(lire(">=", 0, 0.02, 0.01, 0)).toEqual(refusee(0));
+});
+
 it("regroupe les ex æquo au même rang, sans départage par l’ordre d’affichage", () => {
   const resultat = evaluerComparaison(intention({ profils: [profil("uniforme", 50, 50)] }), preuves());
   expect(resultat.profils[0]?.classement).toHaveLength(1);
@@ -541,5 +571,54 @@ describe("format /2 des critères", () => {
     const ancienne = intention();
     expect(evaluerComparaison({ ...ancienne, format: "studio.comparison-intent/2" }, preuves()))
       .toEqual(evaluerComparaison(ancienne, preuves()));
+  });
+});
+
+describe("précision des mesures", () => {
+  const seul = criteres.slice(0, 1);
+  const rangs = (valeurs: readonly (readonly [valeur: number, precision?: number])[]) => {
+    const ids = ["a", "b", "c"].slice(0, valeurs.length);
+    const choix = ids.map(id => ({ scenario: ref(`scenario-${id}`), definition: ref(`definition-scenario-${id}`) }));
+    const preuves = PreuvesComparaisonSchema.parse(ids.map((id, i) => {
+      const [valeur, precision] = valeurs[i]!;
+      return {
+        ...choix[i]!, titre: id, etat: "qualifiee", contraintes: [],
+        criteres: [{ ...mesure(id, criteres[0]!, valeur), ...(precision === undefined ? {} : { precision }) }],
+      };
+    }));
+    const lu = evaluerComparaison(IntentionComparaisonSchema.parse(intention({
+      variantes: choix, criteres: seul, profils: [{ id: "p", poids: [{ critereId: "premier", points: 50 }] }],
+    })), preuves);
+    return lu.profils[0]!.classement.map(c => [c.rang, c.scenarios.map(s => s.id.slice(-1))]);
+  };
+
+  it("met à égalité un écart qui tient dans les deux précisions réunies, et départage juste au-dessus", () => {
+    expect(rangs([[50, 0.03], [50.06, 0.03]])).toEqual([[1, ["b", "a"]]]);
+    expect(rangs([[50, 0.03], [50.0601, 0.03]])).toEqual([[1, ["b"]], [2, ["a"]]]);
+  });
+  it("lit une valeur sans précision comme exacte", () => {
+    expect(rangs([[50], [50.001]])).toEqual([[1, ["b"]], [2, ["a"]]]);
+  });
+  it("ne donne jamais le même rang à deux variantes nettement distinctes, même reliées par une troisième", () => {
+    expect(rangs([[50, 0.03], [50.05, 0.03], [50.1, 0.03]])).toEqual([[1, ["c", "b"]], [2, ["a"]]]);
+    // b est mesurée grossièrement : elle rejoint c au premier rang, a en reste séparée.
+    expect(rangs([[50, 0.01], [49.95, 1], [50.1, 0.01]])).toEqual([[1, ["c", "b"]], [2, ["a"]]]);
+  });
+  it("tient cette règle sur tous les triplets d'une grille de valeurs et de précisions", () => {
+    const mesures = [50, 50.03, 50.06, 50.12].flatMap(v => [0.01, 0.03, 0.08].map(p => [v, p] as const));
+    let chaines = 0;
+    for (const a of mesures) for (const b of mesures) for (const c of mesures) {
+      const trois = [a, b, c];
+      const lus = rangs(trois) as [number, string[]][];
+      const rang = (i: number) => lus.find(([, ids]) => ids.includes("abc"[i]!))![0];
+      let nets = 0;
+      for (const [i, j] of [[0, 1], [1, 2], [0, 2]] as const) {
+        const ecart = Math.round(1e6 * (trois[i]![0] - trois[j]![0]));
+        const nette = Math.abs(ecart) > Math.round(1e6 * (trois[i]![1] + trois[j]![1]));
+        if (nette) { nets++; expect(ecart > 0 ? rang(i) < rang(j) : rang(j) < rang(i)).toBe(true); }
+      }
+      if (nets === 1) chaines++;
+    }
+    expect(chaines).toBeGreaterThan(100);
   });
 });

@@ -1,8 +1,18 @@
 // Parcours dans la véritable enveloppe React, avec services HTTP de recette isolés.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { chromium } from "playwright";
 const OUT = process.env.OUT ?? "";
+/** Modèle Studio 05 du dépôt : les comparaisons simulées sont évaluées par lui, sans copie de ses règles. */
+const chargerModele = async () => {
+  const { outputFiles: [sortie] } = await build({
+    entryPoints: [fileURLToPath(new URL("../../../packages/domain-model/src/index.ts", import.meta.url))],
+    bundle: true, format: "esm", platform: "node", target: "es2022", write: false, logLevel: "silent",
+  });
+  return import("data:text/javascript;base64," + Buffer.from(sortie.text).toString("base64"));
+};
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
 });
@@ -71,6 +81,8 @@ try {
     // Familles 01 à 04 (L04a) : lectures Sites et Zones servies vides, sinon le 401 du vrai serveur ferme la session.
     await p.route((url) => url.pathname === "/sites/api/sites", (r) => r.fulfill({ json: { sites: [] } }));
     await p.route((url) => url.pathname === "/geodata/api/zones", (r) => r.fulfill({ json: { zones: [] } }));
+    // Aucune méthode de mesure n'est admise tant qu'une décision écrite ne l'ajoute pas au serveur.
+    await p.route((url) => url.pathname === "/studio05/api/methodes-comparaison", (r) => r.fulfill({ json: { methodes: [] } }));
   };
   await servicesDeRecette(page);
   await page.route("**/projects", (r) => r.fulfill({ json: [] }));
@@ -331,6 +343,7 @@ try {
       variantesVides: "Aucune variante définie.",
       criteresVides: "Aucun critère de comparaison déclaré.",
       criteresAbsents: "Aucun critère déclaré",
+      zoneAbsente: "Zone d’étude non choisie",
       baseAbsente: "Base commune non établie",
     },
     en: {
@@ -338,9 +351,10 @@ try {
       lirePreuves: "Review the evidence",
       preuves: "Evidence before ranking",
       base: "Common basis details",
-      variantesVides: "No scenario defined.",
+      variantesVides: "No variant defined.",
       criteresVides: "No comparison criterion declared.",
       criteresAbsents: "No criterion declared",
+      zoneAbsente: "Study area not chosen",
       baseAbsente: "Common basis not established",
     },
   };
@@ -381,11 +395,12 @@ try {
         await panneau.getByRole("heading", { name: textes.titre, level: 1, exact: true }).waitFor();
         await panneau.getByText(textes.variantesVides, { exact: true }).waitFor();
         const sections = panneau.locator("details.as-section-pliee");
-        assert.equal(await sections.count(), 6);
+        assert.equal(await sections.count(), 7);
         assert.equal(await panneau.locator("details[open]").count(), 0, "Toutes les sections sont pliées par défaut.");
         const ligne = i => sections.nth(i).locator(".as-section-ligne");
-        assert.equal(await ligne(0).textContent(), textes.criteresAbsents);
-        assert.equal(await ligne(1).textContent(), textes.baseAbsente);
+        assert.equal(await ligne(0).textContent(), textes.zoneAbsente);
+        assert.equal(await ligne(1).textContent(), textes.criteresAbsents);
+        assert.equal(await ligne(2).textContent(), textes.baseAbsente);
         assert.equal(await sections.locator(".as-section-ligne").evaluateAll(lignes =>
           lignes.filter(ligne => ligne.scrollWidth > ligne.clientWidth).length), 0, "Aucun résumé coupé.");
         await photo(onglet, "1-vide-plie", langue, width);
@@ -402,7 +417,7 @@ try {
         await lien.focus();
         await onglet.keyboard.press("Enter");
         assert.equal(await preuve.evaluate(element => element === document.activeElement), true);
-        assert.equal(await sections.nth(1).evaluate(element => element.open), true, "Le lien déplie les preuves.");
+        assert.equal(await sections.nth(2).evaluate(element => element.open), true, "Le lien déplie les preuves.");
         await preuve.getByText(textes.criteresVides, { exact: true }).waitFor();
         const resume = preuve.locator("summary").filter({ hasText: textes.base });
         const chevron = resume.locator('svg[aria-hidden="true"][focusable="false"] path[d="m9 6 6 6-6 6"]');
@@ -523,6 +538,8 @@ try {
         }
       }
       if (requete.method() === "PUT" && path === chemin) return route.fulfill({ json: { id, revision: 3 } });
+      // Étude sans zone d'étude : le serveur n'a aucun contour à rendre.
+      if (requete.method() === "GET" && path === version(2) + "/apercu-variantes") return route.fulfill({ json: { etat: "indisponible" } });
       inattendus.push(`${requete.method()} ${path}`);
       return route.fulfill({ status: 404, json: { error: "not_found", message: "Ressource introuvable." } });
     });
@@ -576,56 +593,54 @@ try {
     assert.deepEqual(await comparerRevision(2), courante);
     for (const titre of titres) await scores.getByText(titre, { exact: true }).waitFor();
     // Une révision scellée garde ses sections pliées ; les résumés portent l'essentiel.
-    // Celles du panneau, sans les critères que la première contient.
+    // Celles du panneau, sans les critères que la deuxième contient.
     const sections = panneau.locator("details.as-section-pliee:not(details.as-section-pliee details)");
     assert.equal(await panneau.locator("details[open]").count(), 0);
+    // Les variantes synthétiques ne désignent aucune zone du compte : la lecture des zones le signale.
+    await sections.first().locator(".as-section-ligne").filter({ hasText: "À corriger" }).waitFor();
     assert.deepEqual(await sections.locator(":scope > summary .as-section-ligne").allTextContents(), [
-      "Évalués : 1 · Total 60 points", "Évalués : 2", "Résultats qualifiés : 2",
-      "Aucune contrainte vérifiée", "Sensibilité non évaluée", "Classement, pas conformité",
+      "À corriger : 2", "Évalués : 1 · Total 60 points", "Évalués : 2", "Résultats qualifiés : 2",
+      "Aucune contrainte saisie", "Sensibilité non évaluée", "Classement, pas conformité",
     ]);
     assert.deepEqual(await sections.locator(".as-section-ligne").evaluateAll(lignes =>
       lignes.filter(ligne => ligne.scrollWidth > ligne.clientWidth).map(ligne => ligne.textContent)), [],
     "Aucun résumé coupé à 390 px.");
-    assert.equal(await scores.getByText("Admissibilité : Non évaluée", { exact: true }).count(), 2);
-    assert.equal(await panneau.getByText("Variante admissible", { exact: true }).count(), 0,
+    assert.equal(await scores.getByText("Contraintes dures : aucune saisie", { exact: true }).count(), 2);
+    assert.equal(await panneau.getByText(/^(?:Variante admissible|Contraintes dures : (?!aucune saisie$))/).count(), 0,
       "Aucune admissibilité affirmée sans contrainte vérifiée.");
     const photos = async nom => {
       if (!OUT) return;
       for (const width of [1280, 390]) await photo(lectureComparaisonPage, nom, "fr", width);
     };
     await photos("2-scellee-plie");
-    await sections.nth(1).locator("summary").click();
+    await sections.nth(2).locator("summary").click();
     await preuve.getByText(/^\s*7\s*m\s*$/).waitFor();
     await scores.getByText(/^Score\s*:\s*70\s*%\s*$/).waitFor();
     const matrice = preuve.locator(".as-comparaison-table-scroll");
-    const tableau = matrice.getByRole("table");
-    for (const titre of titres) await tableau.getByRole("columnheader", { name: titre, exact: true }).waitFor();
-    assert.ok(await matrice.evaluate(element => element.scrollWidth > element.clientWidth),
-      "La matrice large défile dans sa propre région à 390 px.");
-    await matrice.focus();
-    await lectureComparaisonPage.keyboard.press("ArrowRight");
-    await lectureComparaisonPage.waitForFunction(() =>
-      document.querySelector("#preuves-comparaison .as-comparaison-table-scroll")?.scrollLeft > 0);
-    // La colonne Motif, hors champ à l'ouverture, s'atteint entière au clavier.
-    const motifVisible = () => matrice.evaluate(element => {
+    // Au téléphone, chaque critère est une fiche : chaque valeur sous le nom de sa variante, sans défilement de côté.
+    const fiche = matrice.locator("tbody tr");
+    assert.equal(await fiche.count(), 1);
+    assert.deepEqual(await fiche.locator("td .as-comparaison-etiquette").allTextContents(), titres);
+    assert.deepEqual(await matrice.evaluate(element => {
       const cadre = element.getBoundingClientRect();
-      const colonne = element.querySelector("thead th:last-child").getBoundingClientRect();
-      return colonne.left >= cadre.left && colonne.right <= cadre.right + 1;
-    });
-    for (let i = 0; i < 20 && !(await motifVisible()); i++) {
-      await lectureComparaisonPage.keyboard.press("ArrowRight");
-      await lectureComparaisonPage.waitForTimeout(100);
-    }
-    assert.equal(await motifVisible(), true, "Motif s'atteint au clavier.");
-    if (OUT) await matrice.screenshot({ path: `${OUT}/4-motif-atteint-fr-390.png` });
+      const cellules = [...element.querySelectorAll("tbody td")].filter(td => td.checkVisibility()).map(td => td.getBoundingClientRect());
+      return {
+        deborde: element.scrollWidth > element.clientWidth,
+        dehors: cellules.filter(c => c.left < cadre.left || c.right > cadre.right + 1).length,
+        superposees: cellules.every((c, i) => i === 0 || c.top >= cellules[i - 1].bottom - 1),
+      };
+    }), { deborde: false, dehors: 0, superposees: true }, "La fiche tient entière à 390 px.");
+    if (OUT) await matrice.screenshot({ path: `${OUT}/4-fiche-critere-fr-390.png` });
     const baseCommune = preuve.locator("summary").filter({ hasText: /^Détails de la base commune/ });
     await baseCommune.click();
-    await preuve.getByText(/perimetre-commun-synthetique-l12/).first().waitFor();
+    // Des références qu'aucun nom ne traduit ne montrent pas leur identifiant : il reste dans l'export.
+    await preuve.getByText("Nom indisponible", { exact: true }).first().waitFor();
+    assert.doesNotMatch(await preuve.innerText(), /synthetique/);
     assert.deepEqual(await lectureComparaisonPage.evaluate(() => {
       const { clientWidth, scrollWidth } = document.documentElement;
       return [clientWidth, scrollWidth];
     }), [390, 390]);
-    for (const i of [0, 3, 4, 5]) await sections.nth(i).locator(":scope > summary").click();
+    for (const i of [1, 4, 5, 6]) await sections.nth(i).locator(":scope > summary").click();
     // Un critère scellé en /1 n'a pas d'intitulé : il est numéroté, et rien n'est à enregistrer tant qu'on n'y touche pas.
     const criteresLus = panneau.getByTestId("studio05-criteres");
     await criteresLus.locator("summary").filter({ hasText: "Critère sans intitulé (1)" }).click();
@@ -738,7 +753,7 @@ try {
     await onglet("Comparer").click();
 
     const panneau = studio.getByTestId("studio05-comparer");
-    const section = panneau.locator("details.as-section-pliee").first();
+    const section = panneau.locator("details.as-section-pliee").filter({ has: criteresPage.getByTestId("studio05-criteres") }).first();
     const resume = section.locator(":scope > summary .as-section-ligne");
     const editeur = panneau.getByTestId("studio05-criteres");
     const critere = i => editeur.locator("details.as-section-pliee").nth(i);
@@ -834,6 +849,469 @@ try {
     console.log("Studio 05 critères et poids : saisie, contrôle, retrait annulé, enregistrement /2 et relecture vérifiés.");
   } finally {
     await criteresPage.close();
+  }
+
+  // Variantes et mesures : l'écran d'abord sans méthode admise, comme le serveur, puis avec une méthode admise simulée.
+  const { choixDeVariante, evaluerComparaison } = await chargerModele();
+  const variantesPage = await browser.newPage({
+    viewport: { width: 390, height: 850 }, serviceWorkers: "block", deviceScaleFactor: OUT ? 2 : 1,
+  });
+  try {
+    const METHODE = "emprise-couche-sur-variante/1";
+    const zoneGeoData = (id, revision, nom) => ({
+      id, revision, nom, nature: "zone", etat: "active", crs: "EPSG:4326", provenance: "dessin", provenanceDetail: null,
+      avertissement: "", aireM2: 100, geometrie: { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
+    });
+    const zones = [
+      zoneGeoData("z-etude", 2, "Zone d’exemple"), zoneGeoData("z-ouest", 1, "Implantation d’exemple ouest"),
+      zoneGeoData("z-est", 3, "Implantation d’exemple est"), zoneGeoData("z-nord", 1, "Implantation d’exemple nord"),
+    ];
+    const couche = (id, titre, empriseCouverte) => ({
+      id, titre, typeGeometrie: "polygone",
+      version: {
+        id: `v-${id}`, libelle: "v2, 2025", etat: "publiee", empreinte: id.at(-1).repeat(64), droits: {}, source: { titre: `Source de la ${titre.toLowerCase()}` }, licence: id === "couche-a" ? "Licence d’exemple" : null,
+        qualification: { etat: "qualifiee" }, empriseCouverte,
+      },
+    });
+    const couches = [couche("couche-a", "Couche d’exemple", { base: "metadonnee_source" }), couche("couche-b", "Couche sans emprise", null)];
+    let methodes = [];
+    const valeurs = new Map([["z-ouest", 25], ["z-est", 75]]);
+    const PRECISION = 0.0316;
+    let periodeSource = "2025";
+    const configuration = (nom, contexteSite) => ({
+      schema: contexteSite ? "studio05-brouillon/2" : "studio05-brouillon/1", ...(contexteSite ? { contexteSite } : {}),
+      cadre: { nom, territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+      revision: 1, references: [], poids: [35, 30, 20, 15], contraintes: true, mode: "Environnemental", vue: "Perspective", recit: [],
+      couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" },
+    });
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "s-recette", revision: "1" },
+      perimetres: [{ role: "zone-etude", geometrie: { id: "z-etude", revision: "2" },
+        repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null, surfaceMesuree: null }],
+      transformations: [],
+    };
+    const etudes = new Map([
+      ["78", [{ id: "78", revision: 1, sources: [], configuration: configuration("Étude sans zone") }]],
+      ["79", [{ id: "79", revision: 1, sources: [], configuration: configuration("Étude des variantes", contexteSite) }]],
+    ]);
+    const envois = [];
+    const mesurees = new Map();
+    // Seules les preuves sont simulées ; l'évaluation est celle du modèle, comme au serveur.
+    const ref = (id, revision = "1") => ({ id, revision });
+    const sceller = intention => {
+      const preuves = intention.variantes.map(choix => ({
+        ...choix, etat: "qualifiee", titre: zones.find(z => z.id === choix.scenario.id).nom,
+        contraintes: intention.contraintes.map(({ id: contrainteId, definition }) => ({
+          contrainteId, definition, etat: "mesuree", valeur: mesurees.get(choix.scenario.id), unite: "%", precision: PRECISION,
+          preuve: { resultat: ref(`mesure-${choix.scenario.id}`), sources: [ref("source")], qualite: ref("qualite"), droits: [ref("droits")] },
+          portee: ref("z-etude", "2"),
+        })),
+        criteres: intention.criteres.filter(c => c.definition).map(({ id: critereId, definition }) => {
+          const valeur = mesurees.get(choix.scenario.id);
+          return valeur === undefined ? { critereId, definition, etat: "non_evaluee", motif: "resultat_introuvable" } : {
+            critereId, definition, etat: "qualifiee", valeur, unite: "%", precision: PRECISION,
+            preuve: { resultat: ref(`mesure-${choix.scenario.id}`), sources: [ref("source")], qualite: ref("qualite"), droits: [ref("droits")] },
+            base: { perimetre: ref("z-etude", "2"), repere: ref("EPSG:6933", METHODE), periode: ref("v-couche-a/periode", periodeSource), methode: ref("emprise-couche-sur-variante"),
+              parametres: { couche: "couche-a" }, resolution: null, couverture: { emprise: ref("emprise"), proportion: 1 }, sources: [ref("source")], nature: "derived" },
+          };
+        }),
+      }));
+      return { format: "studio.comparison-seal/1", intention, preuves, evaluation: evaluerComparaison(intention, preuves) };
+    };
+    // Aperçu : géométries fictives, en mètres relatifs au centre du cadre, comme au serveur. La couche couvre de chaque
+    // variante la part que la révision a mesurée : le dessin et les pourcentages disent la même chose.
+    const rectangle = (x, y, l, h) => [[x, y], [x + l, y], [x + l, y + h], [x, y + h], [x, y]];
+    const contours = new Map([
+      ["z-ouest", rectangle(-140, -50, 100, 80)], ["z-est", rectangle(40, -40, 90, 80)],
+      ["z-sud", rectangle(-30, -86, 70, 40)], ["z-nord", rectangle(-20, 60, 40, 40)],
+    ]);
+    const couvrir = new Map([
+      ["z-ouest", part => rectangle(-40 - 100 * part, -60, 100 * part + 8, 100)], ["z-est", part => rectangle(34, 40 - 80 * part, 102, 80 * part + 12)],
+      ["z-sud", part => rectangle(-30, -89, 70 * part, 46)],
+    ]);
+    let secondeCouche = [];
+    const dessinerApercu = ({ comparaison }) => ({
+      etat: "dessine", largeurM: 400, resserre: false, etude: [rectangle(-150, -90, 300, 180)], couchesDisparues: 0, couchesIllisibles: 0,
+      couches: comparaison.intention.criteres.some(c => c.definition) ? [{
+        etat: "dessinee", titre: "Couche d’exemple", libelle: "v2, 2025", emprise: "entiere",
+        traces: comparaison.preuves.flatMap(({ scenario, criteres: [critere] }) =>
+          critere?.valeur === undefined ? [] : [couvrir.get(scenario.id)(critere.valeur / 100)]),
+      }, ...secondeCouche] : [],
+      variantes: comparaison.intention.variantes.map(({ scenario }) => {
+        const conservee = zones.some(z => z.id === scenario.id && String(z.revision) === scenario.revision);
+        return conservee ? { scenario, etat: "dessinee", traces: [contours.get(scenario.id)] } : { scenario, etat: "non_conservee" };
+      }),
+    });
+    await servicesDeRecette(variantesPage);
+    const repondre = (chemin, corps) => variantesPage.route(url => url.pathname === chemin, route => route.fulfill({ json: corps() }));
+    await repondre("/geodata/api/zones", () => ({ zones }));
+    await repondre("/geodata/api/catalogue", () => ({ couches, suivant: null }));
+    await repondre("/studio05/api/methodes-comparaison", () => ({ methodes }));
+    await variantesPage.route(url => /^\/studio05\/api\/studies(?:\/|$)/.test(url.pathname), async route => {
+      if (await sansScenario(route)) return;
+      const requete = route.request();
+      const [id, , revision, action] = new URL(requete.url()).pathname.split("/").slice(4);
+      const tete = cle => etudes.get(cle).at(-1);
+      if (!id) return route.fulfill({ json: { studies: [...etudes.keys()].map(cle => ({ id: cle, revision: tete(cle).revision, nom: tete(cle).configuration.cadre.nom })) } });
+      if (action === "apercu-variantes") return route.fulfill({ json: dessinerApercu(etudes.get(id)[Number(revision) - 1]) });
+      if (action === "mesures-variantes") {
+        const { entrees } = requete.postDataJSON();
+        envois.push({ mesure: entrees, revision: Number(revision) });
+        const { variante } = entrees;
+        if (!valeurs.has(variante.id)) {
+          return route.fulfill({ status: 409, json: { error: "variant_outside_study", message: "La variante sort de la zone d’étude." } });
+        }
+        mesurees.set(variante.id, valeurs.get(variante.id));
+        return route.fulfill({ status: 201, json: { resultat: {} } });
+      }
+      if (requete.method() === "PUT") {
+        const { configuration: _recue, comparaison = tete(id).comparaison?.intention } = requete.postDataJSON();
+        envois.push({ comparaison });
+        etudes.get(id).push({ ...tete(id), revision: tete(id).revision + 1, ...(comparaison ? { comparaison: sceller(comparaison) } : {}) });
+        return route.fulfill({ json: { id, revision: tete(id).revision } });
+      }
+      return route.fulfill({ json: revision ? etudes.get(id)[Number(revision) - 1] : tete(id) });
+    });
+    await variantesPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
+    const studio = variantesPage.locator(".analyse-sites");
+    const onglet = nom => studio.locator("nav").getByRole("link", { name: new RegExp(nom) });
+    const panneauEtudes = studio.locator("details").filter({ has: variantesPage.locator("summary", { hasText: /^Études$/ }) }).first();
+    const ouvrir = async (id, nom) => {
+      await onglet("Cadrer").click();
+      if (!(await panneauEtudes.evaluate(e => e.open))) await panneauEtudes.locator(":scope > summary").click();
+      await studio.getByLabel("Choisir une étude", { exact: true }).selectOption(id);
+      await studio.locator("fieldset > button").filter({ hasText: /^Ouvrir$/ }).first().click();
+      await studio.getByLabel("Nom de l’étude", { exact: true }).and(variantesPage.locator(`[value="${nom}"]`)).waitFor();
+      await onglet("Comparer").click();
+    };
+    const panneau = studio.getByTestId("studio05-comparer");
+    const variantes = panneau.getByTestId("studio05-variantes");
+    const criteres = panneau.getByTestId("studio05-criteres");
+    const cartes = panneau.getByTestId("studio05-comparer-scores");
+    const preuves = panneau.getByRole("region", { name: "Les preuves avant le classement", exact: true });
+    const sectionDe = editeur => editeur.locator("xpath=ancestor::details[1]");
+    const resumeDe = editeur => sectionDe(editeur).locator(":scope > summary .as-section-ligne");
+    const exact = (cible, texte) => cible.filter({ hasText: new RegExp(`^${texte.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s")}$`) }).first().waitFor();
+    const deplier = async editeur => {
+      if (!(await sectionDe(editeur).evaluate(e => e.open))) await sectionDe(editeur).locator(":scope > summary").click();
+    };
+    // Part couverte relue sur les tracés affichés, point par point : elle doit être celle que l'écran écrit.
+    const partsDessinees = () => cartes.locator(".as-apercu > svg").evaluateAll(dessins => dessins.map(svg => {
+      const [variante, couche] = ["variante", "couche"].map(nom => svg.querySelector(`.as-apercu-${nom}`));
+      const { x, y, width, height } = variante.getBBox();
+      const PAS = 200;
+      let dedans = 0, couverts = 0;
+      for (let i = 0; i < PAS * PAS; i++) {
+        const point = new DOMPoint(x + (i % PAS + 0.5) * width / PAS, y + (Math.floor(i / PAS) + 0.5) * height / PAS);
+        if (!variante.isPointInFill(point)) continue;
+        dedans++;
+        if (couche.isPointInFill(point)) couverts++;
+      }
+      return 100 * couverts / dedans;
+    }));
+    const memesParts = async attendues => {
+      const lues = await partsDessinees();
+      assert.equal(lues.length, attendues.length);
+      lues.forEach((part, i) => assert.ok(Math.abs(part - attendues[i]) < 1, `Carte ${i + 1} : ${part} % dessinés, ${attendues[i]} % mesurés.`));
+    };
+    const choisir = (lettre, id) => variantes.getByRole("combobox", { name: `Variante ${lettre}`, exact: true }).selectOption(id);
+    const enregistrer = editeur => editeur.getByRole("button", { name: "Enregistrer", exact: true });
+    const photos = async nom => { if (OUT) for (const width of [1280, 390]) await photo(variantesPage, nom, "fr", width); };
+    const sansDebord = async () => assert.deepEqual(await variantesPage.evaluate(() => [
+      document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      [...document.querySelectorAll(".as-section-ligne")].filter(e => e.checkVisibility() && e.scrollWidth > e.clientWidth).map(e => e.textContent),
+      [...document.querySelectorAll(".as-comparer-etude :is(button, select, input)")].filter(e => e.checkVisibility() && e.offsetHeight < 44).map(e => `${e.tagName} ${e.textContent.slice(0, 30)} ${e.offsetHeight}`),
+    ]), [0, [], []], "Rien ne déborde, aucun résumé coupé, cibles de 44 px à 390 px.");
+
+    // Sans zone d'étude enregistrée, aucune variante ne se choisit.
+    await ouvrir("78", "Étude sans zone");
+    await exact(resumeDe(variantes), "Zone d’étude non choisie");
+    await deplier(variantes);
+    await variantes.getByRole("link", { name: "Ouvrir Cadrer", exact: true }).waitFor();
+    assert.equal(await variantes.getByRole("button", { name: "Ajouter une variante", exact: true }).count(), 0);
+    await photos("8-sans-zone-etude");
+
+    await ouvrir("79", "Étude des variantes");
+    await exact(resumeDe(variantes), "Aucune variante choisie");
+    await deplier(variantes);
+    await variantes.getByText("Zone d’exemple", { exact: true }).waitFor();
+    const ajouter = variantes.getByRole("button", { name: "Ajouter une variante", exact: true });
+    await ajouter.click();
+    await variantes.getByText("Choisissez une zone, ou retirez cette variante.", { exact: true }).waitFor();
+    assert.equal(await enregistrer(variantes).isDisabled(), true, "Une variante sans zone ne s'enregistre pas.");
+    await choisir("A", "z-ouest");
+    await panneau.getByText("1 variante choisie, non enregistrée", { exact: true }).waitFor();
+    await ajouter.click();
+    await choisir("B", "z-ouest");
+    await variantes.getByText("Cette zone est déjà choisie.", { exact: true }).waitFor();
+    await choisir("B", "z-est");
+    await exact(resumeDe(variantes), "2 choisies, 3 au plus");
+    await panneau.getByText("2 variantes choisies, non enregistrées", { exact: true }).waitFor();
+    assert.equal(await panneau.getByText("Aucune variante définie.", { exact: true }).count(), 0);
+    await photos("9-variantes-choisies");
+
+    // Méthode non admise : l'écran le dit, et rien ne se mesure.
+    await deplier(criteres);
+    await criteres.getByRole("button", { name: "Ajouter un critère", exact: true }).click();
+    await criteres.getByLabel("Intitulé", { exact: true }).fill("Critère d’exemple");
+    const methode = criteres.getByRole("combobox", { name: "Méthode", exact: true });
+    assert.deepEqual([await methode.isDisabled(), await methode.locator("option").allTextContents()], [true, ["Méthode indisponible"]]);
+    await sansDebord();
+    await photos("10-methode-non-admise");
+    await enregistrer(criteres).click();
+    await panneau.getByText("Révision lue 2", { exact: true }).waitFor();
+    assert.deepEqual(envois.map(e => Object.keys(e)[0]), ["comparaison"], "Aucune mesure sans méthode admise.");
+    assert.deepEqual(envois[0].comparaison.variantes, [choixDeVariante({ id: "z-ouest", revision: 1 }), choixDeVariante({ id: "z-est", revision: 3 })]);
+
+    // Méthode admise : une couche se relie au critère, et l'enregistrement lance les mesures avant de créer la révision.
+    methodes = [METHODE];
+    const relire = async () => { await onglet("Cadrer").click(); await onglet("Comparer").click(); };
+    await relire();
+    await deplier(criteres);
+    await criteres.locator("summary").filter({ hasText: "Critère d’exemple" }).click();
+    await methode.and(variantesPage.locator(":enabled")).selectOption(METHODE);
+    await criteres.getByText("Choisissez une couche, ou retirez la mesure.", { exact: true }).waitFor();
+    const choixCouche = criteres.getByRole("combobox", { name: "Couche et version", exact: true });
+    await choixCouche.selectOption("couche-b");
+    await criteres.getByText("Emprise couverte non déclarée : ce critère restera « Non évalué ».", { exact: true }).waitFor();
+    await choixCouche.selectOption("couche-a");
+    await criteres.getByText("Emprise couverte déclarée. Elle est comparée à la zone d’étude à l’enregistrement.", { exact: true }).waitFor();
+    await criteres.getByLabel("Poids, premier jeu (0 à 100)", { exact: true }).fill("40");
+    await criteres.getByRole("combobox", { name: "Sens", exact: true }).selectOption("maximiser");
+    assert.deepEqual([await criteres.getByLabel("Unité", { exact: true }).inputValue(), await criteres.getByLabel("Unité", { exact: true }).getAttribute("readonly")], ["%", ""]);
+    await criteres.getByLabel("Repère bas", { exact: true }).fill("0");
+    await criteres.getByLabel("Repère haut", { exact: true }).fill("100");
+    await sansDebord();
+    await photos("11-critere-mesure");
+    envois.length = 0;
+    await enregistrer(criteres).click();
+    await cartes.getByText("Rang sur les critères : 1", { exact: true }).waitFor();
+    assert.deepEqual(envois.map(e => e.mesure ? [e.revision, e.mesure.variante.id] : "révision"), [[2, "z-ouest"], [2, "z-est"], "révision"]);
+    assert.deepEqual(envois[0].mesure, {
+      perimetre: { id: "z-etude", revision: 2 }, variante: { id: "z-ouest", revision: 1 },
+      couche: { id: "couche-a", version: "v-couche-a", empreinte: "a".repeat(64) },
+    });
+    // L'admissibilité reste au-dessus du rang, et n'est jamais affirmée par lui.
+    const carteEst = cartes.locator("article").filter({ hasText: "Implantation d’exemple est" });
+    assert.deepEqual((await carteEst.locator("p").allTextContents()).map(t => t.replace(/\s/g, " ")), ["Contraintes dures : aucune saisie", "Score : 75 %", "Rang sur les critères : 1"]);
+    await preuves.locator("summary").first().click();
+    await preuves.getByText("± 0,04 point, précision de la mesure", { exact: true }).first().waitFor();
+    assert.equal(await preuves.locator(".as-comparaison-table-scroll").evaluate(e => e.scrollWidth > e.clientWidth), false);
+    await sansDebord();
+    await memesParts([25, 75]);
+    await photos("12-mesures-classees");
+    // La base commune se lit par ses noms ; ce qui manque est dit, et aucun identifiant n'est montré.
+    const base = preuves.locator("details").filter({ has: variantesPage.locator("summary", { hasText: "Détails de la base commune" }) });
+    await base.locator("summary").click();
+    const lignesBase = async () => (await base.locator("dl").first().locator("dd").allTextContents()).map(t => t.replace(/\s/g, " "));
+    assert.deepEqual(await lignesBase(), [
+      "Zone d’exemple, révision 2", "Part couverte par une couche, révision 1", "Projection à surfaces égales (EPSG:6933)",
+      "Couche d’exemple · v2, 2025", "Source de la couche d’exemple", "Licence d’exemple", "2025", "Non déclaré", "100 %",
+    ]);
+    assert.doesNotMatch(await base.innerText(), /z-etude|mesure-z|qualite|droits|emprise-|v-couche/);
+    await sansDebord();
+    await photos("20-base-commune");
+    await base.locator("summary").click();
+
+    // Un écart plus petit que la précision des deux mesures ne départage pas.
+    valeurs.set("z-est", 25.06);
+    await deplier(criteres);
+    await criteres.locator("summary").filter({ hasText: "Critère d’exemple" }).click();
+    await criteres.getByLabel("Poids, premier jeu (0 à 100)", { exact: true }).fill("50");
+    await enregistrer(criteres).click();
+    await cartes.getByText("Rang sur les critères : 1, à égalité", { exact: true }).nth(1).waitFor();
+    await photos("13-egalite");
+
+    // Une variante hors de la zone d'étude : son motif reste affiché, et la révision est créée avec les autres mesures.
+    await deplier(variantes);
+    await ajouter.click();
+    await choisir("C", "z-nord");
+    envois.length = 0;
+    await enregistrer(variantes).click();
+    await variantes.getByText("Cette zone sort de la zone d’étude.", { exact: true }).waitFor();
+    await panneau.getByText("Révision lue 5", { exact: true }).waitFor();
+    assert.equal(envois.length, 4);
+    await exact(resumeDe(variantes), "À corriger : 1");
+
+    // Une zone révisée se signale ; sa nouvelle révision n'est prise que sur demande.
+    zones[1] = zoneGeoData("z-ouest", 2, "Implantation d’exemple ouest");
+    await relire();
+    await exact(resumeDe(variantes), "À corriger : 1");
+    // La comparaison scellée reste telle quelle, et dit la révision qui a servi.
+    const carteOuest = cartes.locator("article").filter({ hasText: "Implantation d’exemple ouest" });
+    await carteOuest.getByText("Zone révisée depuis. Comparaison enregistrée avec sa révision 1.", { exact: true }).waitFor();
+    await carteOuest.getByText("Rang sur les critères : 1, à égalité", { exact: true }).waitFor();
+    assert.equal(await cartes.getByText(/^Zone révisée depuis/).count(), 1);
+    await deplier(variantes);
+    await variantes.getByText("Cette zone est maintenant à la révision 2.", { exact: true }).waitFor();
+    await sansDebord();
+    await photos("14-refus");
+    await variantes.getByRole("button", { name: "Prendre la révision 2", exact: true }).click();
+    await exact(resumeDe(variantes), "À corriger : 1");
+    await variantes.getByRole("button", { name: "Retirer", exact: true }).nth(2).click();
+    await exact(resumeDe(variantes), "2 choisies, 3 au plus");
+    assert.equal(await enregistrer(variantes).isEnabled(), true);
+    await enregistrer(variantes).click();
+    await panneau.getByText("Révision lue 6", { exact: true }).waitFor();
+
+    // « Comparer avec la zone actuelle » crée une nouvelle comparaison ; l'ancienne révision ne change pas.
+    const actuelle = panneau.getByRole("button", { name: "Comparer avec la zone actuelle", exact: true });
+    assert.equal(await actuelle.count(), 0);
+    const avant = JSON.stringify(etudes.get("79").at(-1));
+    zones[1] = zoneGeoData("z-ouest", 3, "Implantation d’exemple ouest");
+    await relire();
+    await actuelle.waitFor();
+    await exact(resumeDe(variantes), "Zone révisée : 1");
+    await sansDebord();
+    await photos("16-zone-actuelle");
+    envois.length = 0;
+    await actuelle.click();
+    await panneau.getByText("Révision lue 7", { exact: true }).waitFor();
+    await actuelle.waitFor({ state: "detached" });
+    assert.deepEqual(envois.map(e => e.mesure ? [e.mesure.variante.id, e.mesure.variante.revision] : "révision"), [["z-ouest", 3], ["z-est", 3], "révision"]);
+    assert.equal(JSON.stringify(etudes.get("79").at(-2)), avant);
+    assert.equal(await cartes.getByText(/^Zone révisée depuis/).count(), 0);
+
+    // Contraintes dures : un contrôle admis à part, un seuil saisi par la personne, jamais proposé.
+    const contraintes = panneau.getByTestId("studio05-contraintes-dures");
+    const ajouterContrainte = contraintes.getByRole("button", { name: "Ajouter une contrainte", exact: true });
+    await exact(resumeDe(contraintes), "Aucune contrainte saisie");
+    await deplier(contraintes);
+    await contraintes.getByText("Le contrôle des contraintes dures n’est pas encore admis.", { exact: true }).waitFor();
+    assert.equal(await ajouterContrainte.isDisabled(), true);
+    methodes = [...methodes, "seuil-emprise-couche-sur-variante/1"];
+    zones.push(zoneGeoData("z-sud", 1, "Implantation d’exemple sud"));
+    for (const [id, valeur] of [["z-ouest", 62.4], ["z-est", 12.5], ["z-sud", 21.07]]) valeurs.set(id, valeur);
+    await relire();
+    await deplier(contraintes);
+    await ajouterContrainte.click();
+    await exact(resumeDe(contraintes), "À corriger : 1");
+    await exact(resumeDe(criteres), "Évalués : 1 · Total 50 points");
+    const plis = contraintes.locator("details");
+    const deplierContrainte = async () => {
+      await deplier(contraintes);
+      if (!(await plis.first().evaluate(e => e.open))) await plis.first().locator(":scope > summary").click();
+    };
+    const seuil = contraintes.getByLabel("Seuil en %", { exact: true });
+    const condition = contraintes.getByRole("combobox", { name: "Condition", exact: true });
+    assert.deepEqual([await condition.inputValue(), await seuil.inputValue()], ["", ""], "Aucune condition ni aucun seuil proposé.");
+    for (const motif of ["Choisissez une couche, ou retirez cette contrainte.", "Choisissez « Au plus » ou « Au moins ».", "Saisissez un nombre de 0 à 100."]) {
+      await contraintes.getByText(motif, { exact: true }).waitFor();
+    }
+    assert.equal(await enregistrer(contraintes).isDisabled(), true);
+    await sansDebord();
+    await photos("17-contrainte-a-corriger");
+    await contraintes.getByRole("combobox", { name: "Couche et version", exact: true }).selectOption("couche-a");
+    await condition.selectOption("<=");
+    await seuil.fill("0");
+    await contraintes.getByText("Une variante qui ne fait que toucher la couche reste « Non évaluée ».", { exact: true }).waitFor();
+    await seuil.fill("30");
+    await exact(resumeDe(contraintes), "Non évaluées : 1");
+    await deplier(variantes);
+    await ajouter.click();
+    await choisir("C", "z-sud");
+    envois.length = 0;
+    await enregistrer(contraintes).click();
+    await panneau.getByText("Révision lue 8", { exact: true }).waitFor();
+    // Le critère et la contrainte lisent la même couche : trois mesures, pas six.
+    assert.equal(envois.filter(e => e.mesure).length, 3);
+    assert.deepEqual(envois.at(-1).comparaison.contraintes.map(c => c.controle), [{ type: "seuil", comparateur: "<=", seuil: 30, unite: "%" }]);
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Respectées : 2");
+    const carte = nom => cartes.locator("article").filter({ hasText: nom });
+    const lignesDe = async nom => (await carte(nom).locator("p").allTextContents()).map(t => t.replace(/\s/g, " "));
+    assert.deepEqual(await lignesDe("Implantation d’exemple ouest"), ["Écartée par une contrainte", "Couche d’exemple : 62,40 %, au plus 30 %"]);
+    assert.deepEqual(await lignesDe("Implantation d’exemple est"), ["Contraintes dures : respectées", "Score : 12,5 %", "Rang sur les critères : 2"]);
+    await deplierContrainte();
+    await contraintes.getByText("Non respectée. Cette variante est écartée.", { exact: true }).waitFor();
+    await contraintes.getByText("La source renseigne toute la zone d’étude.", { exact: true }).waitFor();
+    await sectionDe(variantes).evaluate(e => { e.open = false; });
+    await sansDebord();
+    await memesParts([62.4, 12.5, 21.07]);
+    await photos("18-variante-ecartee");
+
+    // Aperçu : même cadre pour toutes les cartes, et une description pour qui ne voit pas le dessin.
+    const legende = cartes.locator("xpath=..").getByRole("list", { name: "Légende des aperçus", exact: true });
+    assert.equal(await cartes.getByRole("img").count(), 3);
+    assert.deepEqual(await cartes.locator(".as-apercu > svg").evaluateAll(e => [...new Set(e.map(x => x.getAttribute("viewBox")))]), ["0 0 400 210"]);
+    assert.deepEqual(await legende.locator("li").allTextContents(), ["Variante", "Zone d’étude", "Couche d’exemple · v2, 2025"]);
+    // La barre d'échelle est à l'échelle du dessin : 100 m valent le quart du cadre de 400 m.
+    const parts = await cartes.locator(".as-apercu").evaluateAll(figures => figures.map(f =>
+      Math.round(1000 * f.querySelector(".as-apercu-echelle i").getBoundingClientRect().width / f.querySelector("svg").getBoundingClientRect().width)));
+    assert.deepEqual(parts, [250, 250, 250]);
+    const image = carte("Implantation d’exemple ouest").getByRole("img", { name: "Aperçu de Implantation d’exemple ouest, nord en haut.", exact: true });
+    const description = await image.evaluate(e => document.getElementById(e.getAttribute("aria-describedby")).textContent.replace(/\s/g, " "));
+    assert.equal(description, "La variante mesure environ 100 m d’ouest en est et 80 m du sud au nord. Elle est à l’ouest du cadre.");
+    secondeCouche = [{ etat: "trop_detaillee", titre: "Seconde couche d’exemple", libelle: "v1, 2024" }];
+
+    // Trop proche du seuil : ni écartée ni validée, et son classement reste suspendu.
+    const reprendre = async (nouveau, revision, ...lues) => {
+      for (const [id, valeur] of lues) valeurs.set(id, valeur);
+      await deplierContrainte();
+      await seuil.fill(nouveau);
+      await enregistrer(contraintes).click();
+      await panneau.getByText(`Révision lue ${revision}`, { exact: true }).waitFor();
+    };
+    periodeSource = "non-declaree";
+    couches[0].version.licence = null;
+    await reprendre("30,5", 9, ["z-ouest", 25], ["z-est", 30.52], ["z-sud", 60]);
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Non évaluées : 1");
+    assert.deepEqual(await lignesDe("Implantation d’exemple est"),
+      ["Admissibilité : Non évaluée", "Une contrainte dure reste non évaluée.", "Couche d’exemple : 30,52 %, au plus 30,5 %"]);
+    await deplierContrainte();
+    await panneau.getByText("Trop détaillée pour l’aperçu : couche non dessinée.", { exact: true }).waitFor();
+    await contraintes.getByText("La mesure est trop proche du seuil pour trancher.", { exact: true }).waitFor();
+    await sansDebord();
+    await memesParts([25, 30.52, 60]);
+    await photos("19-trop-proche-du-seuil");
+    await relire();
+    await base.locator("dl").first().waitFor({ state: "attached" });
+    assert.deepEqual((await lignesBase()).slice(4, 7), ["Source de la couche d’exemple", "Non déclaré", "Non déclaré"]);
+    await reprendre("30", 10, ["z-est", 25.06]);
+    // À la relecture, la section et chacune de ses contraintes sont pliées, avec leur résumé.
+    await ouvrir("79", "Étude des variantes");
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Respectées : 2");
+    assert.equal(await contraintes.locator("details[open]").count(), 0);
+    await deplier(contraintes);
+    await exact(contraintes.locator("details .as-section-ligne"), "Au plus 30 % · Non respectées : 1");
+    // Un retrait s'annule jusqu'à l'enregistrement.
+    await deplierContrainte();
+    await contraintes.getByRole("button", { name: "Retirer cette contrainte", exact: true }).click();
+    await exact(resumeDe(contraintes), "Aucune contrainte saisie");
+    await contraintes.getByRole("button", { name: "Rétablir cette contrainte", exact: true }).click();
+    await exact(resumeDe(contraintes), "Non respectées : 1 · Respectées : 2");
+    zones[1] = zoneGeoData("z-ouest", 4, "Implantation d’exemple ouest");
+    console.log("Studio 05 variantes : choix, méthode non admise puis admise, mesures, égalité, refus, zone révisée, contraintes dures et aperçu vérifiés.");
+
+    // Même écran en anglais, sans texte d'interface resté en français.
+    await variantesPage.evaluate(() => localStorage.setItem("fadi.langue", "en"));
+    await variantesPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
+    await studio.locator("summary").filter({ hasText: /^Studies$/ }).click();
+    await studio.getByLabel("Choose a study", { exact: true }).selectOption("79");
+    await studio.locator("fieldset > button").filter({ hasText: /^Open$/ }).first().click();
+    await onglet("Compare").click();
+    await panneau.getByText("Rank on the criteria: 1, tied", { exact: true }).first().waitFor();
+    await panneau.locator("details").evaluateAll(sections => { for (const section of sections) section.open = true; });
+    await variantes.getByText("This area is now at revision 4.", { exact: true }).waitFor();
+    await panneau.getByRole("button", { name: "Compare with the current area", exact: true }).waitFor();
+    await criteres.getByText("Measurement, optional", { exact: true }).waitFor();
+    await panneau.getByText("Ruled out by a constraint", { exact: true }).waitFor();
+    // La zone « ouest » est passée à la révision 4 : son ancien contour n'est plus dessiné, les autres restent.
+    await panneau.getByText("The outline of revision 3 is not kept.", { exact: true }).waitFor();
+    await cartes.getByRole("img", { name: "Preview of Implantation d’exemple est, north at the top.", exact: true }).waitFor();
+    assert.equal(await cartes.getByRole("img").count(), 2);
+    await deplierContrainte();
+    await contraintes.getByText("Not met. This variant is ruled out.", { exact: true }).waitFor();
+    await exact(cartes.locator("p"), "Couche d’exemple : 60.00%, at most 30%");
+    const interfaceAnglaise = await panneau.evaluate(element => {
+      const copie = element.cloneNode(true);
+      for (const donnee of copie.querySelectorAll('[translate="no"]')) donnee.remove();
+      return copie.textContent;
+    });
+    assert.doesNotMatch(interfaceAnglaise, /variantes? |mesures? |précision|égalité|révision|repère|poids|contrainte|seuil|au plus|au moins/i);
+    assert.doesNotMatch(await panneau.evaluate(element => element.textContent), /\d\s%/, "Un seul format de pourcentage en anglais.");
+    if (OUT) for (const width of [1280, 390]) await photo(variantesPage, "15-anglais", "en", width);
+  } finally {
+    await variantesPage.close();
   }
 
   const etudesPage = await browser.newPage({ serviceWorkers: "block" });

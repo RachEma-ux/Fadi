@@ -94,7 +94,9 @@ const assise = z.strictObject({
 const preuve = z.strictObject({ resultat: reference, sources: references, qualite: reference, droits: references });
 const quantite = { valeur: nombre, unite: identifiant };
 const identiteCritere = { critereId: identifiant, definition: reference };
-const preuveMesure = { ...quantite, preuve, base: assise };
+/** `precision` : écart que la mesure ne distingue pas, dans son unité. Absente, la valeur est lue comme exacte. */
+const quantitePrecise = { ...quantite, precision: nombre.nonnegative().optional() };
+const preuveMesure = { ...quantitePrecise, preuve, base: assise };
 function sourcesCouvertes(mesure: { base: { sources: RevisionEtude[] }; preuve: { sources: RevisionEtude[] } }): boolean {
   const sources = new Set(mesure.preuve.sources.map(cleReference));
   return mesure.base.sources.every(source => sources.has(cleReference(source)));
@@ -109,9 +111,11 @@ const preuveCritere = z.discriminatedUnion("etat", [
 
 const identiteContrainte = { contrainteId: identifiant, definition: reference };
 const preuveControle = { preuve, portee: reference };
+/** `exacte` : valeur que la géométrie établit sans erreur d'arrondi, quand l'autorité peut la prouver. */
+const quantiteControlee = { ...quantitePrecise, exacte: nombre.optional() };
 const etatControle = z.enum(["satisfaite", "echouee", "sans_objet"]);
 const preuveContrainte = z.discriminatedUnion("etat", [
-  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantite, etat: z.literal("mesuree") }),
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: z.literal("mesuree") }),
   z.strictObject({ ...identiteContrainte, ...preuveControle, etat: etatControle }),
   z.strictObject({ ...identiteContrainte, ...nonEvaluee }),
 ]);
@@ -136,7 +140,7 @@ const motifCritere = z.enum(motifsCritere);
 const motifVariante = z.enum([...motifsPreuve, "contrainte_echouee", "contrainte_non_evaluee"]);
 const motifProfil = z.enum(["aucun_critere_declare", "poids_absent", "total_nul", "variantes_insuffisantes"]);
 const motifScore = z.enum([...motifVariante.options, ...motifProfil.options, "critere_non_evalue"]);
-const motifControle = z.enum([...motifsPreuve, "unite_incompatible", "controle_incompatible"]);
+const motifControle = z.enum([...motifsPreuve, "unite_incompatible", "controle_incompatible", "seuil_indistinct"]);
 
 const critereEvalue = z.union([
   z.strictObject({ ...identiteCritere, ...preuveMesure, etat: z.literal("evaluee"), normalisee: fraction })
@@ -149,7 +153,9 @@ const critereEvalue = z.union([
 ]);
 const contrainteEvaluee = z.union([
   z.strictObject({ ...identiteContrainte, ...preuveControle, etat: etatControle }),
-  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantite, etat: etatControle }),
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: etatControle }),
+  // La mesure reste lisible quand sa précision ne permet pas de trancher.
+  z.strictObject({ ...identiteContrainte, ...preuveControle, ...quantiteControlee, etat: z.literal("non_evaluee"), motif: z.literal("seuil_indistinct") }),
   z.strictObject({ ...identiteContrainte, etat: z.literal("non_evaluee"), motif: motifControle }),
 ]);
 const axesVariante = {
@@ -208,6 +214,7 @@ type MotifPreuve = z.infer<typeof motifPreuve>;
 type MotifProfil = z.infer<typeof motifProfil>;
 type Assise = z.infer<typeof assise>;
 type Fraction = readonly [numerateur: bigint, denominateur: bigint];
+interface ValeurExacte { valeur: Fraction; precision: Fraction }
 
 const zero: Fraction = [0n, 1n];
 const echelleRestitution = 10n ** 336n;
@@ -268,6 +275,13 @@ function restituer([numerateur, denominateur]: Fraction): number {
   return Number(`${decimal}e-336`);
 }
 
+/** Précision d'une mesure ramenée à l'échelle de son repère. */
+function precisionNormalisee(precision: number, repere: NonNullable<ChoixCritere["repere"]>): Fraction {
+  const [n, d] = decimale(precision);
+  const [amplitude, echelle] = difference(decimale(repere.haut), decimale(repere.bas));
+  return reduire(n * echelle, d * amplitude);
+}
+
 function normaliser(valeur: number, repere: NonNullable<ChoixCritere["repere"]>): Fraction {
   // Les décimales des nombres sérialisés donnent un ordre reproductible sans seuil d'égalité ajouté.
   const bas = decimale(repere.bas);
@@ -276,6 +290,13 @@ function normaliser(valeur: number, repere: NonNullable<ChoixCritere["repere"]>)
   const [n, d] = repere.sens === "maximiser" ? difference(mesure, bas) : difference(haut, mesure);
   const [amplitude, echelle] = difference(haut, bas);
   return reduire(n * echelle, d * amplitude);
+}
+
+/** Le seuil est à portée de la précision : la mesure ne dit pas de quel côté elle tombe. Une valeur exacte tranche toujours. */
+function seuilIndistinct(valeur: number, precision: number, limite: number): boolean {
+  if (precision === 0) return false;
+  const [n, d] = difference(decimale(valeur), decimale(limite));
+  return comparerFractions([n < 0 ? -n : n, d], decimale(precision)) <= 0;
 }
 
 function satisfait(valeur: number, controle: z.infer<typeof seuil>): boolean {
@@ -298,7 +319,10 @@ function evaluerContrainte(choix: ChoixContrainte, source?: PreuveContrainteComp
   }
   if (source.etat !== "mesuree") return { ...identite, motif: "controle_incompatible" };
   if (source.unite !== choix.controle.unite) return { ...identite, motif: "unite_incompatible" };
-  return { ...source, etat: satisfait(source.valeur, choix.controle) ? "satisfaite" : "echouee" };
+  if (source.exacte === undefined && seuilIndistinct(source.valeur, source.precision ?? 0, choix.controle.seuil)) {
+    return { ...source, etat: "non_evaluee", motif: "seuil_indistinct" };
+  }
+  return { ...source, etat: satisfait(source.exacte ?? source.valeur, choix.controle) ? "satisfaite" : "echouee" };
 }
 
 function estDefini(choix: ChoixCritere): choix is ChoixCritereDefini {
@@ -314,7 +338,7 @@ function verifierCritere(choix: ChoixCritereDefini, source: PreuveCritereCompara
 
 function evaluerCritere(
   choix: ChoixCritere, source: PreuveCritereComparaison, compatible: boolean,
-): { lecture: CritereEvalue; exacte?: Fraction } {
+): { lecture: CritereEvalue; exacte?: ValeurExacte } {
   if (source.etat === "non_evaluee") return { lecture: source };
   const mesure = { ...source, etat: "non_evaluee" as const };
   if (!compatible) return { lecture: { ...mesure, motif: "base_incomparable" } };
@@ -324,7 +348,8 @@ function evaluerCritere(
     return { lecture: { ...mesure, motif: "hors_domaine" } };
   }
   const exacte = normaliser(source.valeur, choix.repere);
-  return { lecture: { ...source, etat: "evaluee", normalisee: restituer(exacte) }, exacte };
+  const precision = precisionNormalisee(source.precision ?? 0, choix.repere);
+  return { lecture: { ...source, etat: "evaluee", normalisee: restituer(exacte) }, exacte: { valeur: exacte, precision } };
 }
 
 function lireVariante(
@@ -385,27 +410,38 @@ function chercherIncompatibilites(lectures: readonly ReturnType<typeof lireVaria
 interface ScoreExact {
   scenario: RevisionEtude;
   total: Fraction;
+  /** Somme pondérée des précisions des critères. */
+  precision: Fraction;
   contributions: Map<string, Fraction>;
+}
+
+/** Ordre de deux scores ; 0 quand leur écart reste dans leurs deux précisions réunies. */
+function comparerScores(a: ScoreExact, b: ScoreExact): -1 | 0 | 1 {
+  const ecart = difference(a.total, b.total);
+  const signe = comparerFractions(ecart, zero);
+  const absolu: Fraction = [signe < 0 ? -ecart[0] : ecart[0], ecart[1]];
+  return comparerFractions(absolu, addition(a.precision, b.precision)) <= 0 ? 0 : signe;
 }
 
 type ClassementEvalue = Extract<ProfilEvalue, { etat: "evaluee" }>["classement"];
 
 function classer(exacts: Map<string, ScoreExact>): ClassementEvalue {
   const classes: ClassementEvalue = [];
-  const scores = Array.from(exacts.values()).sort((a, b) =>
-    comparerFractions(b.total, a.total) || comparerCles(cleReference(a.scenario), cleReference(b.scenario)));
-  let precedente: Fraction | undefined;
-  for (const [index, score] of scores.entries()) {
-    if (precedente && comparerFractions(precedente, score.total) === 0) classes.at(-1)!.scenarios.push(score.scenario);
-    else classes.push({ rang: index + 1, scenarios: [score.scenario] });
-    precedente = score.total;
+  const scores = Array.from(exacts.values());
+  // Le rang compte les seules variantes nettement meilleures : deux variantes de même rang sont à égalité.
+  const rangs = scores.map(score => ({ score, rang: 1 + scores.filter(autre => comparerScores(autre, score) > 0).length }));
+  rangs.sort((a, b) => a.rang - b.rang || comparerFractions(b.score.total, a.score.total)
+    || comparerCles(cleReference(a.score.scenario), cleReference(b.score.scenario)));
+  for (const { score, rang } of rangs) {
+    if (classes.at(-1)?.rang === rang) classes.at(-1)!.scenarios.push(score.scenario);
+    else classes.push({ rang, scenarios: [score.scenario] });
   }
   return classes;
 }
 
 function evaluerProfil(
   profil: IntentionComparaison["profils"][number], criteres: readonly ChoixCritere[],
-  variantes: readonly { variante: VarianteEvaluee; valeurs: Map<string, Fraction> }[],
+  variantes: readonly { variante: VarianteEvaluee; valeurs: Map<string, ValeurExacte> }[],
 ): { lecture: ProfilEvalue; exacts: Map<string, ScoreExact> } {
   const total = profil.poids.length ? profil.poids.reduce((somme, p) => somme + p.points, 0) : null;
   const motif: MotifProfil | undefined = !criteres.length ? "aucun_critere_declare"
@@ -420,14 +456,17 @@ function evaluerProfil(
     if (motif || total === null) return { ...nonEvalue, motif: motif ?? "poids_absent" };
     const contributions = new Map<string, Fraction>();
     let somme = zero;
+    let precision = zero;
     for (const { critereId, points: p } of actifs) {
-      const normalisee = valeurs.get(critereId);
-      if (!normalisee) return { ...nonEvalue, motif: "critere_non_evalue" };
-      const contribution = reduire(normalisee[0] * BigInt(p), normalisee[1] * BigInt(total));
+      const mesure = valeurs.get(critereId);
+      if (!mesure) return { ...nonEvalue, motif: "critere_non_evalue" };
+      const ponderer = ([n, d]: Fraction) => reduire(n * BigInt(p), d * BigInt(total));
+      const contribution = ponderer(mesure.valeur);
+      precision = addition(precision, ponderer(mesure.precision));
       contributions.set(critereId, contribution);
       somme = addition(somme, contribution);
     }
-    exacts.set(cleReference(scenario), { scenario, contributions, total: somme });
+    exacts.set(cleReference(scenario), { scenario, contributions, total: somme, precision });
     return {
       scenario, etat: "evaluee", score: restituer(somme),
       contributions: Array.from(contributions, ([critereId, valeur]) => ({ critereId, valeur: restituer(valeur) })),
@@ -467,8 +506,8 @@ function evaluerSensibilite(
       const bi = initial.exacts.get(autre)!;
       const av = varie.exacts.get(cle)!;
       const bv = varie.exacts.get(autre)!;
-      const ordreInitial = comparerFractions(ai.total, bi.total);
-      const ordreVarie = comparerFractions(av.total, bv.total);
+      const ordreInitial = comparerScores(ai, bi);
+      const ordreVarie = comparerScores(av, bv);
       const contributions = ordonnes.map(id => ({
         critereId: id,
         ecartInitial: restituer(difference(ai.contributions.get(id) ?? zero, bi.contributions.get(id) ?? zero)),
@@ -487,7 +526,7 @@ export function evaluerComparaison(intention: IntentionComparaison, preuves: Pre
   const incompatibles = chercherIncompatibilites(lectures);
   const variantes = lectures.map(({ variante, mesures }) => {
     const scenario = cleReference(variante.scenario);
-    const valeurs = new Map<string, Fraction>();
+    const valeurs = new Map<string, ValeurExacte>();
     const criteres = intention.criteres.map((critere): CritereEvalue => {
       const source = mesures.get(critere.id);
       if (!source) return { critereId: critere.id, etat: "non_evaluee", motif: "critere_non_relie" };

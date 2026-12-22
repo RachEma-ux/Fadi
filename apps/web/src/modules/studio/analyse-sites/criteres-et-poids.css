@@ -30,7 +30,7 @@
   border: 0;
 }
 
-.analyse-sites .as-criteres :is(button, label > input, label > select) {
+.analyse-sites .as-criteres :is(button, label > input:not([type="checkbox"]), label > select) {
   min-block-size: 44px;
 }
 

@@ -1,14 +1,26 @@
-import type { IntentionComparaison, RevisionEtude } from "@parcours/domain-model";
+import {
+  coucheDuCritere, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE, type IntentionComparaison, type RevisionEtude,
+} from "@parcours/domain-model";
 
 type Critere = IntentionComparaison["criteres"][number];
 type Repere = NonNullable<Critere["repere"]>;
+type Contrainte = IntentionComparaison["contraintes"][number];
 type Profil = IntentionComparaison["profils"][number];
+export type VarianteChoisie = IntentionComparaison["variantes"][number];
+
+/** Seule méthode de mesure que l'écran sait relier à un critère ; le serveur dit si elle est admise. */
+export const METHODE_PART_COUVERTE = `${METHODE_RATIO_VARIANTE.id}/${METHODE_RATIO_VARIANTE.revision}`;
+/** Contrôle d'une contrainte dure par un seuil sur cette mesure, admis à part. */
+export const CONTROLE_SEUIL = `${METHODE_SEUIL_VARIANTE.id}/${METHODE_SEUIL_VARIANTE.revision}`;
+export const VARIANTES_MAX = 3;
 
 /** Un critère tel qu'il est saisi : du texte, vide tant que rien n'est déclaré. */
 export interface LigneCritere {
   id: string;
-  /** Définition publiée d'un critère repris. Un critère saisi n'en a pas. */
+  /** Définition publiée d'un critère repris, ou mesure choisie ici. */
   definition?: RevisionEtude;
+  /** Mesure demandée. Sans couche encore choisie, la définition manque. */
+  mesure: boolean;
   intitule: string;
   poids: readonly [string, string];
   sens: "" | Repere["sens"];
@@ -19,14 +31,30 @@ export interface LigneCritere {
   retire: boolean;
 }
 
+/** Une contrainte dure telle qu'elle est saisie : un seuil sur la part d'une variante couverte par une couche. */
+export interface LigneContrainte {
+  id: string;
+  definition?: RevisionEtude;
+  condition: "" | "<=" | ">=";
+  seuil: string;
+  /** Contrainte d'une autre nature, reprise telle quelle : elle peut seulement être retirée. */
+  autre?: Contrainte;
+  retire: boolean;
+}
+
 export interface SaisieCriteres {
   /** Intention scellée par la révision lue. Sans modification, elle est réécrite telle quelle. */
   base: IntentionComparaison | null;
   lignes: readonly LigneCritere[];
+  /** Variantes choisies, dans l'ordre A, B, C. `null` : une ligne ajoutée, sans zone. */
+  variantes: readonly (VarianteChoisie | null)[];
+  contraintes: readonly LigneContrainte[];
 }
 
-export type ChampCritere = "intitule" | "poids1" | "poids2" | "sens" | "unite" | "bas" | "haut";
-export type MotifSaisie = "intitule" | "poids" | "repereIncomplet" | "nombre" | "ordre";
+export type ChampCritere = "intitule" | "couche" | "poids1" | "poids2" | "sens" | "unite" | "bas" | "haut";
+export type MotifSaisie = "intitule" | "couche" | "poids" | "repereIncomplet" | "nombre" | "ordre";
+export type ChampContrainte = "couche" | "condition" | "seuil";
+export type ErreursContrainte = Partial<Record<ChampContrainte, true>>;
 export type ErreursCritere = Partial<Record<ChampCritere, MotifSaisie>>;
 
 export const INTITULE_MAX = 150;
@@ -36,14 +64,26 @@ function pointsDe(profil: Profil | undefined, critereId: string): string {
   return poids === undefined ? "" : String(poids.points);
 }
 
+function ouvrirContrainte(contrainte: Contrainte, texte: (n: number) => string): LigneContrainte {
+  const { id, definition, controle } = contrainte;
+  const vide = { id, definition, condition: "", seuil: "", retire: false } as const;
+  if (controle.type !== "seuil" || controle.unite !== "%" || !coucheDuCritere(definition)) return { ...vide, autre: contrainte };
+  const { comparateur, seuil } = controle;
+  return comparateur === "<=" || comparateur === ">="
+    ? { ...vide, condition: comparateur, seuil: texte(seuil) } : { ...vide, autre: contrainte };
+}
+
 export function ouvrirSaisie(base: IntentionComparaison | null, separateur = ","): SaisieCriteres {
   const texte = (n: number) => String(n).replace(".", separateur);
   const criteres: readonly Critere[] = base?.criteres ?? [];
   return {
     base,
+    variantes: base?.variantes ?? [],
+    contraintes: (base?.contraintes ?? []).map(contrainte => ouvrirContrainte(contrainte, texte)),
     lignes: criteres.map(critere => ({
       id: critere.id,
       ...(critere.definition === undefined ? {} : { definition: critere.definition }),
+      mesure: critere.definition !== undefined && coucheDuCritere(critere.definition) !== null,
       intitule: "intitule" in critere ? critere.intitule ?? "" : "",
       poids: [pointsDe(base?.profils[0], critere.id), pointsDe(base?.profils[1], critere.id)],
       sens: critere.repere?.sens ?? "",
@@ -56,8 +96,10 @@ export function ouvrirSaisie(base: IntentionComparaison | null, separateur = ","
 }
 
 export function ligneVide(id: string): LigneCritere {
-  return { id, intitule: "", poids: ["", ""], sens: "", unite: "", bas: "", haut: "", retire: false };
+  return { id, mesure: false, intitule: "", poids: ["", ""], sens: "", unite: "", bas: "", haut: "", retire: false };
 }
+
+export const contrainteVide = (id: string): LigneContrainte => ({ id, condition: "", seuil: "", retire: false });
 
 /** Nombre écrit avec une virgule ou un point. Un champ vide n'est pas zéro. */
 export function lireNombre(texte: string): number | undefined {
@@ -75,13 +117,16 @@ export function lirePoids(texte: string): number | undefined {
 export function controlerLigne(ligne: LigneCritere): ErreursCritere {
   if (ligne.retire) return {};
   const erreurs: ErreursCritere = {};
-  if (!ligne.intitule.trim() && !ligne.definition) erreurs.intitule = "intitule";
+  // Une mesure ne nomme pas le critère ; une définition publiée, si.
+  if (!ligne.intitule.trim() && (ligne.mesure || !ligne.definition)) erreurs.intitule = "intitule";
+  if (ligne.mesure && !ligne.definition) erreurs.couche = "couche";
   if (ligne.poids[0].trim() && lirePoids(ligne.poids[0]) === undefined) erreurs.poids1 = "poids";
   if (ligne.poids[1].trim() && lirePoids(ligne.poids[1]) === undefined) erreurs.poids2 = "poids";
 
   const champs = ["sens", "unite", "bas", "haut"] as const;
-  const vides = champs.filter(champ => !ligne[champ].trim());
-  if (vides.length === champs.length) return erreurs;
+  const saisissables = champs.filter(champ => champ !== "unite" || !ligne.mesure);
+  const vides = saisissables.filter(champ => !ligne[champ].trim());
+  if (vides.length === saisissables.length) return erreurs;
   for (const champ of vides) erreurs[champ] = "repereIncomplet";
   const bas = lireNombre(ligne.bas);
   const haut = lireNombre(ligne.haut);
@@ -91,9 +136,40 @@ export function controlerLigne(ligne: LigneCritere): ErreursCritere {
   return erreurs;
 }
 
-export function saisieValide(saisie: SaisieCriteres): boolean {
-  return saisie.lignes.every(ligne => Object.keys(controlerLigne(ligne)).length === 0);
+/** Un seuil est une part : un nombre de 0 à 100, jamais proposé. */
+function lireSeuil(texte: string): number | undefined {
+  const seuil = lireNombre(texte);
+  return seuil !== undefined && seuil >= 0 && seuil <= 100 ? seuil : undefined;
 }
+
+export function controlerContrainte(ligne: LigneContrainte): ErreursContrainte {
+  if (ligne.retire || ligne.autre) return {};
+  return {
+    ...(ligne.definition ? {} : { couche: true }),
+    ...(ligne.condition ? {} : { condition: true }),
+    ...(lireSeuil(ligne.seuil) === undefined ? { seuil: true } : {}),
+  };
+}
+
+/** Un seuil au bord de l'échelle ne se tranche que par la distance entre la variante et la couche. */
+export function seuilExtreme({ condition, seuil }: LigneContrainte): boolean {
+  const lu = lireSeuil(seuil);
+  return (condition === "<=" && lu === 0) || (condition === ">=" && lu === 100);
+}
+
+/** Contrainte à enregistrer, ou `null` tant que la ligne est incomplète. */
+export function contrainteDe({ id, definition, condition, seuil, autre }: LigneContrainte): Contrainte | null {
+  if (autre) return autre;
+  const lu = lireSeuil(seuil);
+  return definition && condition && lu !== undefined
+    ? { id, definition, controle: { type: "seuil", comparateur: condition, seuil: lu, unite: "%" } } : null;
+}
+
+export const criteresValides = (saisie: SaisieCriteres): boolean =>
+  saisie.lignes.every(ligne => Object.keys(controlerLigne(ligne)).length === 0);
+export const contraintesValides = (saisie: SaisieCriteres): boolean =>
+  saisie.contraintes.every(ligne => Object.keys(controlerContrainte(ligne)).length === 0);
+export const saisieValide = (saisie: SaisieCriteres): boolean => criteresValides(saisie) && contraintesValides(saisie);
 
 /** Total des poids saisis d'un jeu. Les poids absents sont comptés à part, jamais lus comme zéro. */
 export function totalPoids(lignes: readonly LigneCritere[], jeu: 0 | 1): { total: number | null; nonSaisis: number } {
@@ -105,11 +181,15 @@ export function totalPoids(lignes: readonly LigneCritere[], jeu: 0 | 1): { total
   };
 }
 
+/** Une mesure impose son unité : elle ne se saisit pas. */
+export const uniteDe = (ligne: LigneCritere): string => ligne.mesure ? "%" : ligne.unite.trim();
+
 function repereDe(ligne: LigneCritere): Repere | undefined {
   const bas = lireNombre(ligne.bas);
   const haut = lireNombre(ligne.haut);
-  if (!ligne.sens || !ligne.unite.trim() || bas === undefined || haut === undefined) return undefined;
-  return { bas, haut, unite: ligne.unite.trim(), sens: ligne.sens };
+  const unite = uniteDe(ligne);
+  if (!ligne.sens || !unite || bas === undefined || haut === undefined) return undefined;
+  return { bas, haut, unite, sens: ligne.sens };
 }
 
 function profilsDe(lignes: readonly LigneCritere[], base: IntentionComparaison | null): Profil[] {
@@ -126,21 +206,31 @@ function profilsDe(lignes: readonly LigneCritere[], base: IntentionComparaison |
 
 export function saisieModifiee(saisie: SaisieCriteres): boolean {
   const normaliser = (lignes: readonly LigneCritere[]) => JSON.stringify(lignes.map(ligne => [
-    ligne.id, ligne.intitule.trim(), ligne.poids.map(p => lirePoids(p) ?? p.trim()), ligne.sens, ligne.unite.trim(),
+    ligne.id, ligne.intitule.trim(), ligne.poids.map(p => lirePoids(p) ?? p.trim()), ligne.sens, uniteDe(ligne),
     lireNombre(ligne.bas) ?? ligne.bas.trim(), lireNombre(ligne.haut) ?? ligne.haut.trim(), ligne.retire,
+    ligne.mesure, ligne.definition?.id, ligne.definition?.revision,
   ]));
-  return normaliser(saisie.lignes) !== normaliser(ouvrirSaisie(saisie.base).lignes);
+  const reference = ({ scenario, definition }: VarianteChoisie) => [scenario.id, scenario.revision, definition.id, definition.revision];
+  const variantes = (liste: readonly (VarianteChoisie | null)[]) => JSON.stringify(liste.map(v => v && reference(v)));
+  const contraintes = (lignes: readonly LigneContrainte[]) => JSON.stringify(lignes.map(ligne => [
+    ligne.id, ligne.definition?.id, ligne.definition?.revision, ligne.condition,
+    lireSeuil(ligne.seuil) ?? ligne.seuil.trim(), ligne.retire,
+  ]));
+  const ouverte = ouvrirSaisie(saisie.base);
+  return normaliser(saisie.lignes) !== normaliser(ouverte.lignes)
+    || contraintes(saisie.contraintes) !== contraintes(ouverte.contraintes)
+    || variantes(saisie.variantes) !== variantes(saisie.base?.variantes ?? []);
 }
 
 /**
  * Intention à enregistrer pour une saisie valide. Une saisie revenue à son départ rend l'intention d'origine, format
- * compris ; une saisie modifiée s'écrit en /2. Variantes et contraintes déclarées sont reprises sans changement.
+ * compris ; une saisie modifiée s'écrit en /2. Une contrainte d'une autre nature est reprise sans changement.
  */
 export function intentionDeSaisie(saisie: SaisieCriteres): IntentionComparaison | null {
   if (!saisieModifiee(saisie)) return saisie.base;
   const lignes = saisie.lignes.filter(ligne => !ligne.retire);
-  const variantes = saisie.base?.variantes ?? [];
-  const contraintes = saisie.base?.contraintes ?? [];
+  const variantes = saisie.variantes.filter(variante => variante !== null);
+  const contraintes = saisie.contraintes.filter(ligne => !ligne.retire).map(contrainteDe).filter(c => c !== null);
   if (!lignes.length && !variantes.length && !contraintes.length) return null;
   return {
     format: "studio.comparison-intent/2",
