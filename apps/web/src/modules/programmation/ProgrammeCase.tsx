@@ -18,7 +18,7 @@ import { ProgrammeView } from "../bibliotheque/BuildingLibraryPage";
 import "../bibliotheque/building-library.css";
 import { LOCALE, NOMBRES } from "../../lib/i18n";
 import { SectionPliable } from "../../components/SectionPliable";
-import { EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
+import { exigerValeurLue } from "../../lib/saisie-gardee";
 import { textePartiel, texteSaisi } from "../../lib/non-evalue";
 
 const fmt = fmtLib;

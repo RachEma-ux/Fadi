@@ -103,7 +103,8 @@
   .section-pliable-corps[hidden] {
     display: block !important;
   }
-  .section-pliable-chevron {
+  .section-pliable-chevron,
+  .section-pliable-resume[data-invitation] {
     display: none;
   }
 }

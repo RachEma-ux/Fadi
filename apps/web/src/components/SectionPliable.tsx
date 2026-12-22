@@ -13,6 +13,15 @@ export function ouvrirSectionsDe(element: Element | null) {
   element?.dispatchEvent(new CustomEvent(OUVRIR, { bubbles: true }));
 }
 
+/** Cible de l'adresse (« #champ ») ; une adresse illisible (« #100% ») ne vise rien, elle n'arrête jamais la page. */
+function cibleDeLAdresse(): string {
+  try {
+    return decodeURIComponent(window.location.hash.slice(1));
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Section de carte pliable, commune à tous les écrans (sans dépendance à un module) : mêmes propriétés que la section
  * de la Planche (`nom`, `titre`, `resume`, `resultat`, `alerte`), pliée par défaut, avec un résumé d'une ligne toujours
@@ -20,10 +29,10 @@ export function ouvrirSectionsDe(element: Element | null) {
  * bibliothèque d'icônes. Le corps reste monté section pliée (`hidden`) : une saisie n'est jamais perdue au repli, et
  * l'impression ouvre tout. `alerte` : erreur dite dans le résumé (icône et ton), visible section pliée ; `aRemplir` :
  * marque discrète, pas une alerte. `montage="ouverture"` : corps monté à la première ouverture seulement (lecture
- * coûteuse), puis gardé. Textes en français source, traduits par l'interface ; nombres écrits à la française.
+ * coûteuse), puis gardé. `invitation` : le résumé invite à ouvrir, il disparaît section ouverte et à l'impression. Textes en français source, traduits par l'interface ; nombres écrits à la française.
  */
 export function SectionPliable({ nom, titre, resume, resultat, alerte = false, aRemplir = false, ouverte: ouverteAuDepart = false, sous = false,
-  montage = "toujours", classe, children }: {
+  montage = "toujours", invitation = false, classe, children }: {
   nom: string;
   titre: ReactNode;
   resume: ReactNode;
@@ -36,11 +45,13 @@ export function SectionPliable({ nom, titre, resume, resultat, alerte = false, a
   /** Sous-pli d'une section : titre plus petit, sans cadre. */
   sous?: boolean;
   montage?: "toujours" | "ouverture";
+  invitation?: boolean;
   classe?: string;
   children: ReactNode;
 }) {
   const [ouverte, setOuverte] = useState(ouverteAuDepart || resultat !== undefined);
   const [montee, setMontee] = useState(montage === "toujours" || ouverte);
+  const [visee, setVisee] = useState<{ id: string } | null>(null);
   const corps = useId();
   const racine = useRef<HTMLElement>(null);
   const ouvrir = () => { setOuverte(true); setMontee(true); };
@@ -49,15 +60,17 @@ export function SectionPliable({ nom, titre, resume, resultat, alerte = false, a
     const r = racine.current;
     if (!r) return;
     r.addEventListener(OUVRIR, ouvrir);
-    // Lien d'ancre vers un élément de la section (« #champ ») : la section s'ouvre.
+    // Lien d'ancre vers un élément de la section (« #champ ») : la section s'ouvre, puis la page descend jusqu'à lui.
     const ancre = () => {
-      const id = decodeURIComponent(window.location.hash.slice(1));
-      if (id && r.querySelector(`[id="${CSS.escape(id)}"]`)) ouvrir();
+      const id = cibleDeLAdresse();
+      if (id && r.querySelector(`[id="${CSS.escape(id)}"]`)) { ouvrir(); setVisee({ id }); }
     };
     ancre();
     window.addEventListener("hashchange", ancre);
     return () => { r.removeEventListener(OUVRIR, ouvrir); window.removeEventListener("hashchange", ancre); };
   }, []);
+  // Après le rendu : section pliée, le champ n'avait pas de place dans la page et le navigateur n'a pas pu y aller.
+  useEffect(() => { if (visee) document.getElementById(visee.id)?.scrollIntoView({ block: "center" }); }, [visee]);
   const ton = alerte ? "alerte" : aRemplir ? "a-remplir" : undefined;
   const Titre = sous ? "h3" : "h2";
   return (
@@ -68,8 +81,8 @@ export function SectionPliable({ nom, titre, resume, resultat, alerte = false, a
           <Icon name="chevron-right" size={18} className="section-pliable-chevron" />
           <span className="section-pliable-texte">
             <span className="section-pliable-titre">{titre}</span>
-            <span className="section-pliable-resume" data-ton={ton} data-section-pliable-resume={nom}>
-              {alerte && <Icon name="circle-x" size={14} className="section-pliable-alerte" />}{resume}
+            <span className="section-pliable-resume" data-ton={ton} data-invitation={invitation ? "" : undefined} data-section-pliable-resume={nom}>
+              {alerte && <Icon name="circle-x" size={14} className="section-pliable-alerte" />}{!(invitation && ouverte) && resume}
             </span>
           </span>
         </button>

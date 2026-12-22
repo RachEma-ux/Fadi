@@ -32,4 +32,9 @@ describe("Section pliable commune", () => {
     expect(rendre({ montage: "ouverture" })).toContain('hidden=""></div>');
     expect(rendre({ montage: "ouverture", ouverte: true })).toContain('<input id="champ"/>');
   });
+  it("résumé d'invitation : montré section pliée, retiré section ouverte, repéré pour l'impression", () => {
+    expect(rendre({ invitation: true })).toContain('data-invitation="" data-section-pliable-resume="essai">Résumé d’une ligne</span>');
+    expect(rendre({ invitation: true, ouverte: true })).not.toContain("Résumé d’une ligne");
+    expect(rendre({ ouverte: true })).toContain("Résumé d’une ligne");
+  });
 });

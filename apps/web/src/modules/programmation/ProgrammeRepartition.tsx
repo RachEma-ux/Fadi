@@ -7,7 +7,7 @@
  * (P.118), la vue devient « Répartition renseignée et liée au modèle » :
  * sommes calculées depuis les fiches d'espaces, jamais recopiées.
  */
-import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
@@ -16,7 +16,7 @@ import { api, ApiError, type ProgrammeMode, type ProgrammeView } from "../../lib
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
 import { ProgrammeCaseEditor, ProgrammeTransmission, appliedCase } from "./ProgrammeCase";
 import { NOMBRES } from "../../lib/i18n";
-import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
+import { AvisChamp, lienAvis, useChampsEnAvis, useMotifRefus, useSignalerAvis, type SignalerChamp } from "../../lib/avis-champ";
 import { avisEcart, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import { NON_EVALUE, SURFACE_REFERENCE_MAX } from "@parcours/domain-model";
@@ -29,7 +29,7 @@ const pct = (x: number | null) => ouNonEvalue(x, (v) => `${v.toLocaleString(NOMB
 const avisHorsLimite = (limite: number) => `Surface de 0 à ${limite.toLocaleString(NOMBRES)} m² attendue : la valeur saisie n’est pas enregistrée.`;
 
 /** Champ nombre de la répartition (vide = non évalué, jamais 0) : `onEnvoyer` écrit la valeur, fondée sur celle que l'écran avait lue, et rend celle du serveur. */
-function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, unite, onEnvoyer }: {
+function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, unite, onEnvoyer, signaler }: {
   /** Projet et champ : la saisie d'un projet ne passe jamais dans un autre. */
   cle: string;
   /** Nom du champ dans les avis. */
@@ -43,6 +43,8 @@ function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, un
   /** Affichée à droite de la case, avant le message. */
   unite?: string;
   onEnvoyer: (v: number | null, lue: string) => Promise<string>;
+  /** L'avis du champ remonte au résumé de la section. */
+  signaler: SignalerChamp;
 }) {
   const { etat, controle } = useSaisieGardee(texteSaisi(value), { cle });
   const autre = etat.autre?.valeur;
@@ -51,6 +53,7 @@ function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, un
   const { motif, suivre } = useMotifRefus(etat);
   const avis = horsLimite ? avisHorsLimite(limite) : autre !== undefined ? avisEcart(libelle, autre) : motif;
   const idAvis = useId();
+  useSignalerAvis(libelle, avis, signaler);
   return (
     <>
     <input
@@ -181,6 +184,7 @@ function CaseSummary({ projectId, view }: { projectId: string; view: ProgrammeVi
 export function ProgrammeRepartition({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["programme", projectId], queryFn: () => api.getProgramme(projectId) });
+  const [champsEnAvis, signaler] = useChampsEnAvis();
   const save = useMutation({
     // La répartition s'écrit en entier : un changement à la fois, appliqué à ce que le serveur porte au moment de
     // l'écriture. Deux champs modifiés coup sur coup, ou par deux membres, ne s'effacent donc pas l'un l'autre.
@@ -212,7 +216,9 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
 
   const rep = view.repartition;
   const commit = (patch: ChangementRepartition["patch"]) => save.mutate({ patch });
-  const enErreur = [...avis.keys()][0] ?? (save.isError && !(save.error instanceof EcartServeur) ? "La répartition n’a pas pu être enregistrée." : null);
+  // Refus d'un choix de liste ; celui d'une case est dit sous elle et nommé par `champsEnAvis`.
+  const choixRefuse = save.isError && !save.variables.ratio && save.variables.surfaceLue === undefined;
+  const enErreur = [...champsEnAvis][0] ?? (choixRefuse ? "La répartition n’a pas pu être enregistrée." : null);
   const typeLabel = view.reference.types.find((t) => t.key === rep.type)?.label;
   const relations = view.reference.adjacency.length;
 
@@ -241,6 +247,7 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
             libelle="Surface de référence (m²)"
             value={rep.baseArea}
             limite={SURFACE_REFERENCE_MAX}
+            signaler={signaler}
             onEnvoyer={async (v, lue) => texteSaisi((await save.mutateAsync({ patch: { baseArea: v }, surfaceLue: lue })).repartition.baseArea)}
           />
         </div>
@@ -295,7 +302,7 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
                   {r.range[0]}–{r.range[1]} %
                 </td>
                 <td className="programme-ratio">
-                  <NombreRepartition cle={`repartition:${projectId}:${rep.type}:${r.key}`} libelle={r.label} ariaLabel={`Ratio projet ${r.label}`} max={100} value={r.ratio} unite=" %"
+                  <NombreRepartition cle={`repartition:${projectId}:${rep.type}:${r.key}`} libelle={r.label} ariaLabel={`Ratio projet ${r.label}`} max={100} value={r.ratio} unite=" %" signaler={signaler}
                     onEnvoyer={async (v, lue) => ratioDe(await save.mutateAsync({ patch: {}, ratio: { famille: r.key, valeur: v, lue } }), r.key)} />
                 </td>
                 <td>{m2(r.area)}</td>
@@ -320,8 +327,7 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
         <b>Statut :</b> {view.reference.statusNote.replace(/^Statut : /, "")}
       </p>
       </WriteFieldset>
-      {/* Refus d'un choix de liste ; celui d'une case est dit sous elle. */}
-      {save.isError && !save.variables.ratio && save.variables.surfaceLue === undefined && (
+      {choixRefuse && (
         <p role="alert" className="h7-error">
           {save.error instanceof ApiError && save.error.serverMessage ? save.error.serverMessage : "La répartition n’a pas pu être enregistrée."}
         </p>

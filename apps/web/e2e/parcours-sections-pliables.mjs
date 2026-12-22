@@ -2,7 +2,8 @@
  * Recette « page d'étape en sections pliables » (Parcours, étape 06 d'un projet neuf) : Harmonie pliée, questionnaire
  * ouvert, répartition pliée avec la matrice d'adjacence en sous-pli, plis du bas ; chaque en-tête est un bouton de 44 px
  * (aria-expanded) avec un résumé d'une ligne toujours visible. Vérifie aussi : saisie gardée au repli, erreur d'une
- * section pliée dite dans son résumé, ancre vers un champ qui ouvre sa section, conversations montées à l'ouverture,
+ * section pliée dite dans son résumé, ancre vers un champ qui ouvre sa section et y descend,
+ * adresse illisible, commentaire refusé, 18 px entre les sections, réponse longue entière à l'impression, conversations montées à l'ouverture,
  * colonne Surface lisible à 390 sans défilement de la page, impression tout ouverte, textes traduits, axe-core.
  *
  * Joué à 390 et 1280, en français et en anglais, sur des projets de recette supprimés à la fin. Aucune attente fixe.
@@ -36,6 +37,7 @@ const TEXTES = {
     harmonie: /^À arbitrer · \d+ propositions$/,
     bibliotheque: /^\d+ cas · \d+ variantes( par cas)?$/,
     sources: "Aucune source importée", commentaires: "Aucun commentaire", conversations: "Ouvrir pour les lire",
+    aucuneConversation: "Aucune conversation sur cet élément que vous puissiez lire.", commentaireRefuse: /^Erreur · Le commentaire n’a pas pu être enregistré\.$/,
     adjacence: /^\d+ relations?$/, erreur: /^Erreur · Surface de référence \(m²\) · /,
   },
   en: {
@@ -45,6 +47,7 @@ const TEXTES = {
     harmonie: /^To decide · \d+ proposals$/,
     bibliotheque: /^\d+ cases · \d+ variants( per case)?$/,
     sources: "No source imported", commentaires: "No comment", conversations: "Open to read them",
+    aucuneConversation: "No conversation about this item that you can read.", commentaireRefuse: /^Error · The comment could not be saved\.$/,
     adjacence: /^\d+ relations?$/, erreur: /^Error · Reference area \(m²\) · /,
   },
 };
@@ -107,12 +110,50 @@ async function passage(largeur, langue) {
     }
     await capture("plis-premier-affichage");
 
+    // 18 px entre toutes les sections ; une seule marge au téléphone dans les plis du bas.
+    const ecarts = await page.evaluate(() => {
+      const l = [...document.querySelectorAll("[data-section-pliable]:not(.est-sous)")].map((s) => s.getBoundingClientRect());
+      return l.slice(1).map((r, i) => Math.round(r.top - l[i].bottom));
+    });
+    check(`${nom} · 18 px entre toutes les sections`, ecarts.every((e) => e === 18), ecarts.join(", "));
+    if (langue === "en") {
+      const autour = await page.evaluate((motif) => [...document.querySelectorAll(".sync-indicator, nav button")].map((e) => e.textContent.trim()).filter((x) => new RegExp(motif, "i").test(x)), "Accueil du projet|Aucune écriture");
+      check(`${nom} · accueil du projet et état d'enregistrement traduits`, autour.length === 0, autour.join(" | "));
+    }
+
     // Conversations : rien n'est monté avant la première ouverture.
     const corpsConversations = page.locator('[data-section-pliable="conversations"] > .section-pliable-corps');
     check(`${nom} · conversations : corps vide avant l'ouverture`, (await corpsConversations.evaluate((e) => e.childElementCount)) === 0);
     await bouton("conversations").click();
     await page.waitForFunction(() => document.querySelector('[data-section-pliable="conversations"] > .section-pliable-corps')?.childElementCount > 0);
     check(`${nom} · conversations : montées à l'ouverture`, (await ouverte("conversations")) === "oui" && (await bouton("conversations").getAttribute("aria-expanded")) === "true");
+    check(`${nom} · conversations ouvertes : l'invitation « ${t.conversations} » est retirée`, (await resume("conversations")) === "");
+    const vide = page.getByText(t.aucuneConversation, { exact: true });
+    await vide.waitFor();
+    check(`${nom} · conversations vides : phrase entière dans la langue`, await vide.isVisible());
+
+    // Commentaire refusé, section repliée : le refus est dit dans le résumé et le texte est gardé.
+    await bouton("commentaires").click();
+    const commentaire = page.locator('[data-section-pliable="commentaires"] textarea');
+    if (largeur === 390) {
+      const marge = await commentaire.evaluate((e) => Math.round(e.getBoundingClientRect().left - e.closest("[data-section-pliable]").getBoundingClientRect().left));
+      check(`${nom} · plis du bas : une seule marge au téléphone`, marge <= 32, `${marge} px`);
+    }
+    await page.route("**/comments", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"essai"}' }) : r.fallback()));
+    await commentaire.fill("Commentaire refusé");
+    await page.locator('[data-section-pliable="commentaires"] button[type="submit"]').click();
+    await page.locator('[data-section-pliable="commentaires"] [role="alert"]').waitFor();
+    await bouton("commentaires").click();
+    const refus = await resume("commentaires");
+    check(`${nom} · commentaire refusé, section repliée : dit dans le résumé, ton d'alerte`, t.commentaireRefuse.test(refus) &&
+      (await page.locator('[data-section-pliable-resume="commentaires"]').getAttribute("data-ton")) === "alerte", refus);
+    await capture("commentaire-refuse-plie");
+    await page.unroute("**/comments");
+    await bouton("commentaires").click();
+    check(`${nom} · commentaire refusé : le texte est gardé`, (await commentaire.inputValue()) === "Commentaire refusé");
+    await page.locator('[data-section-pliable="commentaires"] button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-section-pliable-resume="commentaires"]')?.getAttribute("data-ton") !== "alerte");
+    await bouton("commentaires").click();
 
     // Saisie gardée au repli, puis résumé recompté sur la valeur enregistrée.
     const f1 = page.locator("#biz-f1");
@@ -131,6 +172,22 @@ async function passage(largeur, langue) {
     await page.evaluate(() => { location.hash = "#biz-f2"; });
     await page.waitForFunction(() => document.querySelector('[data-section-pliable="questionnaire"]')?.getAttribute("data-ouverte") === "oui");
     check(`${nom} · ancre vers un champ : sa section s'ouvre`, await page.locator("#biz-f2").isVisible());
+
+    const enVue = (id) => page.waitForFunction((x) => {
+      const r = document.getElementById(x)?.getBoundingClientRect();
+      return r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
+    }, id).then(() => true, () => false);
+    check(`${nom} · ancre vers un champ : la page descend jusqu'à lui`, await enVue("biz-f2"));
+    await page.evaluate(() => { location.hash = "#programme-area"; });
+    check(`${nom} · ancre vers une section pliée plus bas : ouverte, champ à l'écran`, await enVue("programme-area"));
+    await bouton("repartition").click();
+
+    // Adresse illisible : la page reste entière, à la navigation comme au chargement.
+    await page.evaluate(() => { location.hash = "#100%"; });
+    await page.reload();
+    const survit = await page.locator('[data-section-pliable="conversations"]').waitFor().then(() => true, () => false);
+    check(`${nom} · adresse illisible (« #100% ») : la page s'affiche`, survit && erreurs.length === 0, erreurs.join(" | "));
+    await page.evaluate(() => { history.replaceState(history.state, "", location.pathname + location.search); });
 
     // Répartition : sous-pli de la matrice d'adjacence, puis erreur dite section pliée, saisie gardée.
     await bouton("repartition").click();
@@ -170,12 +227,25 @@ async function passage(largeur, langue) {
     const graves = violations.filter((v) => ["critical", "serious"].includes(v.impact));
     check(`${nom} · axe-core : aucune violation critique ou sérieuse dans les sections`, graves.length === 0, graves.map((v) => `${v.id} ${JSON.stringify(v.cibles.slice(0, 2))}`).join(" ; "));
 
+    // Impression : réponse longue entière, invitation à ouvrir absente du papier.
+    const lignes = Array.from({ length: 14 }, (_, i) => `Ligne ${i + 1} de la réponse`).join("\n");
+    const longue = page.locator(".biz-field textarea").first();
+    await longue.fill(lignes);
+    await longue.blur();
     // Impression : toutes les sections s'impriment ouvertes, sans chevron.
     for (const n of ["harmonie", "questionnaire", "repartition"]) if ((await ouverte(n)) === "oui") await bouton(n).click();
     await page.emulateMedia({ media: "print" });
     const imprimees = await page.evaluate(() => [...document.querySelectorAll(".section-pliable-corps")].map((c) => getComputedStyle(c).display !== "none"));
     const chevrons = await page.evaluate(() => [...document.querySelectorAll(".section-pliable-chevron")].filter((c) => getComputedStyle(c).display !== "none").length);
     check(`${nom} · impression : toutes les sections ouvertes, sans chevron`, imprimees.every(Boolean) && chevrons === 0, `${imprimees.filter((x) => !x).length} pliée(s), ${chevrons} chevron(s)`);
+    const papier = await page.evaluate(() => {
+      const c = document.querySelector(".biz-field textarea:not(:placeholder-shown)");
+      const p = c?.parentElement.querySelector(".biz-imprime");
+      return { case: c ? getComputedStyle(c).display : null, texte: p?.innerText ?? "", cache: p ? p.scrollHeight - p.clientHeight : null,
+        invitation: getComputedStyle(document.querySelector('[data-section-pliable-resume="conversations"]')).display };
+    });
+    check(`${nom} · impression : la réponse de 14 lignes est entière`, papier.case === "none" && papier.texte === lignes && papier.cache <= 0, JSON.stringify(papier));
+    check(`${nom} · impression : pas d'invitation à ouvrir`, papier.invitation === "none", papier.invitation);
     await page.emulateMedia({ media: "screen" });
 
     check(`${nom} · aucune erreur de navigateur`, erreurs.length === 0, erreurs.join(" | "));

@@ -87,7 +87,7 @@ export function CommunicationPanel({ projectId, contexte }: { projectId: string;
       </div>
       {creation && <NouvelleConversation projectId={projectId} membres={membres} contexte={contexte} role={access.role} onCreee={(id) => { setCreation(false); setChoisie(id); void queryClient.invalidateQueries({ queryKey: ["com", projectId] }); }} onAnnuler={() => setCreation(false)} />}
       {conversations.length === 0 ? (
-        <p className="h7-muted">Aucune conversation{contexte ? " sur cet élément" : ""} que vous puissiez lire.</p>
+        <p className="h7-muted">{contexte ? "Aucune conversation sur cet élément que vous puissiez lire." : "Aucune conversation que vous puissiez lire."}</p>
       ) : (
         <ul className="com-liste">
           {conversations.map((c) => (
@@ -684,7 +684,7 @@ function DialogueAction({ projectId, message, membres, onFin }: { projectId: str
 /** Pli « Conversations » d'une étape du Parcours : panneau contextuel (concept, « Contextual panel »). */
 export function StepConversations({ projectId, stepNumber }: { projectId: string; stepNumber: number }) {
   return (
-    <SectionPliable nom="conversations" classe="step-conversations" titre="Conversations de l’étape" resume="Ouvrir pour les lire" montage="ouverture">
+    <SectionPliable nom="conversations" classe="step-conversations" titre="Conversations de l’étape" resume="Ouvrir pour les lire" invitation montage="ouverture">
       <div className="fold-card-body"><CommunicationPanel projectId={projectId} contexte={{ type: "etape", ref: String(stepNumber) }} /></div>
     </SectionPliable>
   );

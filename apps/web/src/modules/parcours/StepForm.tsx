@@ -5,11 +5,11 @@
  * Les calculs viennent de `@parcours/domain-model` — mêmes fonctions que
  * le serveur.
  */
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { DECISION_CHOICES, financeKpis, scoreKpis } from "@parcours/domain-model";
 import type { ParcoursFieldValue, ParcoursFormField, ParcoursStep } from "../../lib/api";
 import { NOMBRES } from "../../lib/i18n";
-import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
+import { AvisChamp, lienAvis, useChampsEnAvis, useMotifRefus, useSignalerAvis, type SignalerChamp } from "../../lib/avis-champ";
 import { avisEcart } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import { SectionPliable } from "../../components/SectionPliable";
@@ -54,7 +54,7 @@ function Field({
   onEnvoyer: EnvoyerChamp;
   lectureSeule: boolean;
   /** Le champ porte une erreur (saisie refusée ou envoi sans réponse) : le résumé de la section pliée la dit. */
-  signaler: (key: string, erreur: boolean) => void;
+  signaler: SignalerChamp;
 }) {
   // La réponse du serveur ne remplace jamais ce qui a été tapé depuis l'envoi (`lib/saisie-gardee.ts`).
   const { etat, controle } = useSaisieGardee(toInputValue(value), { cle });
@@ -65,8 +65,7 @@ function Field({
   const [erreur, setErreur] = useState<string | null>(null);
   const { motif, suivre } = useMotifRefus(etat);
   const avis = erreur ?? (lectureSeule ? null : etat.autre ? avisEcart(field.label, etat.autre.valeur) : motif);
-  const enAvis = avis !== null;
-  useEffect(() => { signaler(field.key, enAvis); }, [field.key, enAvis, signaler]);
+  useSignalerAvis(field.key, avis, signaler);
   const id = `biz-${field.key}`;
   const idErreur = `${id}-erreur`;
 
@@ -91,7 +90,11 @@ function Field({
     <div className={`biz-field${wide ? " wide" : ""}`}>
       <label htmlFor={id}>{field.label}</label>
       {wide ? (
-        <textarea id={id} {...lienAvis(idErreur, avis)} value={draft} placeholder="À documenter…" onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} rows={4} />
+        <>
+          <textarea id={id} {...lienAvis(idErreur, avis)} value={draft} placeholder="À documenter…" onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} rows={4} />
+          {/* Une case de texte ne s'imprime que sur sa hauteur : le papier porte le texte entier. */}
+          {draft !== "" && <div className="biz-imprime" translate="no">{draft}</div>}
+        </>
       ) : (
         <input
           id={id}
@@ -209,15 +212,7 @@ export function StepForm({
   /** Projet partagé en lecture : les champs restent lisibles, aucune saisie n'est envoyée. */
   readOnly?: boolean;
 }) {
-  const [enErreur, setEnErreur] = useState<ReadonlySet<string>>(new Set());
-  const signaler = useCallback((key: string, erreur: boolean) => {
-    setEnErreur((s) => {
-      if (s.has(key) === erreur) return s;
-      const n = new Set(s);
-      if (erreur) n.add(key); else n.delete(key);
-      return n;
-    });
-  }, []);
+  const [enErreur, signaler] = useChampsEnAvis();
   const form = step.form;
   if (!form) return null;
   const fields = step.content.fields;

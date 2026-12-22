@@ -14373,7 +14373,6 @@
 "Question, répondant désigné, échéance, réponse et clôture tracées. La demande est l’enregistrement de référence : une conversation n’en affiche que l’état.": "Question, designated responder, due date, response and closure, all traced. The request is the authoritative record: a conversation only displays its state.",
 "Lecture des conversations…": "Reading conversations…",
 "Impossible de lire les conversations du projet.": "Unable to read the project's conversations.",
-"Aucune conversation{0} que vous puissiez lire.": "No conversation{0} that you can read.",
 " sur cette étape": " on this step",
 "Participants": "Participants",
 "Tout le projet": "Whole project",
@@ -21266,5 +21265,9 @@
 "{0} variantes par cas": "{0} variants per case",
 "{0} variante": "{0} variant",
 "{0} variantes": "{0} variants",
-"1 cas": "1 case"
+"1 cas": "1 case",
+"Accueil du projet": "Project home",
+"Aucune écriture en attente sur cet appareil": "No pending write on this device",
+"Aucune conversation sur cet élément que vous puissiez lire.": "No conversation about this item that you can read.",
+"Aucune conversation que vous puissiez lire.": "No conversation that you can read."
 }

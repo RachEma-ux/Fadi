@@ -2166,6 +2166,19 @@ td .avis-champ {
   resize: vertical;
   min-height: 72px;
 }
+.biz-imprime {
+  display: none;
+}
+@media print {
+  .biz-field textarea:not(:placeholder-shown) {
+    display: none;
+  }
+  .biz-imprime {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
 .biz-field textarea::placeholder,
 .biz-field input::placeholder {
   color: #93a59c;
@@ -2307,6 +2320,10 @@ td .avis-champ {
 .h7-panel.est-pliable,
 .biz-card.est-pliable {
   margin: 0;
+}
+/* Même espace entre toutes les sections de la page, quel que soit leur style d'origine. */
+.step-detail .work > .section-pliable {
+  margin: 18px 0 0;
 }
 .h7-panel.est-pliable > .section-pliable-corps {
   padding: 0;
@@ -3191,6 +3208,13 @@ button.h7-chip.h7-goto:hover {
   .fold-card-body {
     padding: 16px;
   }
+  /* Une seule marge au téléphone : celle de la section. */
+  .section-pliable-corps:has(> .fold-card-body) {
+    padding: 0 16px 16px;
+  }
+  .section-pliable-corps > .fold-card-body {
+    padding: 0;
+  }
   .source-row {
     grid-template-columns: 1fr;
   }
@@ -3803,9 +3827,6 @@ button.h7-chip.h7-goto:hover {
 .journal-table td:nth-child(4) {
   min-width: 260px;
   color: var(--muted);
-}
-.step-comments {
-  margin-top: 12px;
 }
 
 /* ---------------------------------------------------------------------- */
