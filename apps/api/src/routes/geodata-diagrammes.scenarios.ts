@@ -420,9 +420,10 @@ export const scenariosDiagrammes: Scenario[] = [
     // Géométrie exacte : une ligne garde ses sommets (ni découpe, ni simplification), même au-delà de l'emprise, écrits
     // à sept décimales comme le contrat le déclare (0.00012346 rendu 0.0001235 ; 0.00012345 donnerait 0.0001234 en
     // flottant, sans arrondi au plus proche garanti : valeur de témoin non ambiguë).
-    const nouvelle = async (cle: string, droits: Record<string, unknown>, type = "ligne") => {
+    // La clé de fiche de la source vaut l'identifiant, sauf si le témoin en donne une (source inscrite au registre des prix).
+    const nouvelle = async (cle: string, droits: Record<string, unknown>, type = "ligne", cleFiche?: string) => {
       const s0 = randomUUID(), v0 = randomUUID(), c0 = randomUUID();
-      await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,$2,$2,$2,$2)`, [s0, cle]);
+      await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$3,$2,$2,$2,$2)`, [s0, cle, cleFiche ?? s0]);
       await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
         VALUES ($1,$2,$3,repeat('c',64),'ODbL 1.0','© OpenStreetMap contributors',$4,'CRS84','preparation','qualifiee')`, [v0, s0, cle, droits]);
       await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,$3,$4,1)`, [c0, v0, cle, type]);
@@ -452,12 +453,13 @@ export const scenariosDiagrammes: Scenario[] = [
     const sansConsultation = await nouvelle("F09-9-sans-consultation", { ...DROITS_IMPORT_PERSONNEL, consultation: "refuse" });
     await sansConsultation.publier();
     // Source commune inscrite au registre des prix : lue seulement avec « prix-exporter » (compte d'essai sans rôle).
-    const prix = await nouvelle("f09-9-prix", DROITS_IMPORT_PERSONNEL);
+    const clePrix = `f09-9-prix-${randomUUID()}`;
+    const prix = await nouvelle("F09-9-prix", DROITS_IMPORT_PERSONNEL, "ligne", clePrix);
     await prix.publier();
     await pool.query(`INSERT INTO geodata_prix_sources(cle,titre,couche,produit,statut,editeur,fiche_geodata,
         licence,empreinte_registre,revue_le,revue_avant)
       VALUES ($1,'Témoin F09.9','officielle','agregat-publie','active','Témoin F09.9',$1,'Témoin F09.9',repeat('d',64),
-        (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1,(statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)`, ["f09-9-prix"]);
+        (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1,(statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)`, [clePrix]);
     const refus = [
       await lire(voirie.couche, "autre-version", "-0.001,-0.001,0.001,0.001"),
       await lire(randomUUID(), voirie.version, "-0.001,-0.001,0.001,0.001"),
@@ -465,7 +467,7 @@ export const scenariosDiagrammes: Scenario[] = [
       await lire(sansConsultation.couche, sansConsultation.version, "-0.001,-0.001,0.001,0.001"),
       await lire(prix.couche, prix.version, "-0.001,-0.001,0.001,0.001"),
     ];
-    await pool.query("DELETE FROM geodata_prix_sources WHERE cle='f09-9-prix'");
+    await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [clePrix]);
     assert.deepEqual(refus.map((r) => r.status), [404, 404, 404, 404, 404]);
     assert.equal(new Set(refus.map((r) => JSON.stringify(r))).size, 1);
     // Au-delà de la borne : 413, aucun objet servi (jamais tronqué en silence).
