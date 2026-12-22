@@ -8,6 +8,17 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 
 const PICTO_IMPORTER = { source: "tabler", nom: "file-import", teinte: "objets" } as const;
 const PICTO_EXPORTER = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
+const PICTO_REMPLACER = { source: "tabler", nom: "replace", teinte: "objets" } as const;
+const PICTO_GARDER = { source: "tabler", nom: "arrow-back-up", teinte: "objets" } as const;
+/**
+ * Brouillon non appliqué : un schéma ouvert qui a des nœuds et diffère de sa version enregistrée (ou n'en a pas). Un import
+ * qui le remplacerait demande d'abord confirmation : on y perdrait du travail.
+ */
+export function brouillonNonApplique(brouillon:SchemaParametrique|null,schemas:SchemasParametriques):boolean{
+  if(!brouillon||brouillon.noeuds.length===0)return false;
+  const enregistre=schemas[brouillon.id]?.schema;
+  return !enregistre||JSON.stringify(enregistre)!==JSON.stringify(brouillon);
+}
 /** F18 : lit un fichier de schéma choisi par l'utilisateur. La taille est bornée avant toute lecture ; rien n'est exécuté. */
 export async function lireFichierSchema(fichier:{readonly size:number;text():Promise<string>},ids:readonly string[]):Promise<ImportSchema>{
   if(fichier.size>MAX_OCTETS_SCHEMA_IMPORT)return {ok:false,raison:"taille"};
@@ -65,6 +76,8 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const [lien,setLien]=useState<string|null>(null);
   const [apercevoir,setApercevoir]=useState(true);
   const [importe,setImporte]=useState<ImportSchema|null>(null);
+  const [aConfirmer,setAConfirmer]=useState<Extract<ImportSchema,{ok:true}>|null>(null);
+  const [garde,setGarde]=useState(false);
   const fichierImport=useRef<HTMLInputElement>(null);
   const [mobile,setMobile]=useState(()=>typeof window==="undefined"?false:window.matchMedia("(max-width: 720px)").matches);
   useEffect(()=>{
@@ -80,14 +93,19 @@ export function PanneauSchemas(p:ProprietesSchemas){
   },[apercevoir,compile,p.onBrouillon]);
   const n=schema?.noeuds.find(x=>x.id===actif);
   const choisir=(s:SchemaParametrique)=>{
-    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);
+    setSchema(s);setActif(s.noeuds[0]?.id??null);setLien(null);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(false);
+  };
+  const recevoir=(r:Extract<ImportSchema,{ok:true}>)=>{
+    // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
+    choisir(r.schema);setApercevoir(false);setImporte(r);
   };
   const importer=async(fichier:File|undefined)=>{
     if(!fichier||p.lecture)return;
     const r=await lireFichierSchema(fichier,Object.keys(p.schemas));
-    // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
-    if(r.ok){choisir(r.schema);setApercevoir(false);}
-    setImporte(r);
+    setGarde(false);setAConfirmer(null);
+    if(!r.ok)return setImporte(r);
+    if(brouillonNonApplique(schema,p.schemas)){setImporte(null);return setAConfirmer(r);}
+    recevoir(r);
   };
   const nouveau=(exemple:boolean)=>{
     const s=nouveauSchema(exemple?t("planche.schemas.exemple"):t("planche.schemas.nouveau"),Object.keys(p.schemas));
@@ -155,6 +173,14 @@ export function PanneauSchemas(p:ProprietesSchemas){
       {!p.lecture&&<><button type="button" onClick={()=>fichierImport.current?.click()} data-planche-schema-importer><Pictogramme picto={PICTO_IMPORTER} /> {t("planche.schemas.importer")}</button>
         <input ref={fichierImport} type="file" accept=".json,application/json" hidden aria-label={t("planche.schemas.importer")} onChange={e=>{const f=e.target.files?.[0];e.target.value="";void importer(f)}}/></>}
     </div>
+    {aConfirmer&&schema&&<div role="alertdialog" aria-labelledby="planche-schema-import-confirmer" className="planche-debit-reglages" data-planche-schema-import-confirmer>
+      <p id="planche-schema-import-confirmer">{t("planche.schemas.import-remplacer",{nom:schema.nom})}</p>
+      <div className="planche-debit-barre">
+        <button type="button" onClick={()=>{const r=aConfirmer;setAConfirmer(null);recevoir(r);}} data-planche-schema-import-remplacer><Pictogramme picto={PICTO_REMPLACER} /> {t("planche.schemas.import-remplacer.oui")}</button>
+        <button type="button" onClick={()=>{setAConfirmer(null);setGarde(true);}} data-planche-schema-import-garder><Pictogramme picto={PICTO_GARDER} /> {t("planche.schemas.import-remplacer.non")}</button>
+      </div>
+    </div>}
+    {garde&&<p role="status" data-planche-schema-import="garde">{t("planche.schemas.import-garde")}</p>}
     {importe&&<p role={importe.ok?"status":"alert"} data-planche-schema-import={importe.ok?"recu":importe.raison}>{messageImportSchema(importe)}</p>}
     {mobile&&<p className="inspecteur-aide">{t("planche.schemas.formation")}</p>}
     {schema&&<>

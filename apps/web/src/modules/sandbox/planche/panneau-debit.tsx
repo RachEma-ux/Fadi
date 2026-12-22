@@ -130,9 +130,9 @@ export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles
     if (lignes.length === 0 && ecartees.length === 0) return null;
     const quantite = COLONNES_IMPRIMEES_PANNEAUX.indexOf("quantite");
     const pieces = ecartees.reduce((s, l) => s + l.nombre, 0);
-    const total = COLONNES_IMPRIMEES_PANNEAUX.map((_, i) => (i === 0 ? t("planche.debit.imprimer.total") : i === 1 && pieces ? t("planche.debit.imprimer.total.ecartees", { n: String(pieces) }) : i === quantite ? String(lignes.reduce((s, l) => s + Number(l[quantite]), 0)) : ""));
+    const total = COLONNES_IMPRIMEES_PANNEAUX.map((_, i) => (i === 0 ? t("planche.debit.imprimer.total") : i === 1 && pieces ? t(pieces === 1 ? "planche.debit.imprimer.total.ecartees.un" : "planche.debit.imprimer.total.ecartees", { n: String(pieces) }) : i === quantite ? String(lignes.reduce((s, l) => s + Number(l[quantite]), 0)) : ""));
     const noms = ecartees.map((l) => [l.reperes.join(", "), l.designation].filter(Boolean).join(" ") + (l.nombre > 1 ? ` × ${l.nombre}` : "")).join(" ; ");
-    const notes = ecartees.length ? [t("planche.debit.imprimer.ecartees", { n: String(ecartees.length), pieces: String(pieces), noms })] : [];
+    const notes = pieces ? [t(pieces === 1 ? "planche.debit.imprimer.ecartees.un" : "planche.debit.imprimer.ecartees", { n: String(pieces), noms })] : [];
     return { titre: t("planche.debit.imprimer.titre"), langue: langueImprimee(), entetes: entetesImprimes(COLONNES_IMPRIMEES_PANNEAUX), lignes, total, notes };
   }
   if (profiles.length === 0) return null;
@@ -142,7 +142,7 @@ export function tableauDebitImprimable(onglet: "profiles" | "panneaux", profiles
     langue: langueImprimee(),
     entetes: entetesImprimes(COLONNES_IMPRIMEES_PROFILES),
     lignes: c.lignes.map(([r, d, n, u, lt, a, src, m]) => [r, d, n, nombreImprime(u), nombreImprime(lt), fr ? a.replace(/\./g, ",") : a, texteSource(src), m === null ? t("planche.debit.non-evaluee") : nombreImprime(m)]),
-    total: [t("planche.debit.imprimer.total"), t("planche.debit.imprimer.lignes", { n: String(c.total.lignes) }), c.total.pieces, "", nombreImprime(c.total.longueur), "", "", ""],
+    total: [t("planche.debit.imprimer.total"), t(c.total.lignes === 1 ? "planche.debit.imprimer.lignes.un" : "planche.debit.imprimer.lignes", { n: String(c.total.lignes) }), c.total.pieces, "", nombreImprime(c.total.longueur), "", "", ""],
   };
 }
 

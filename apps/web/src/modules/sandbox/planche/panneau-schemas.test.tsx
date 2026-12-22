@@ -3,7 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MAX_OCTETS_SCHEMA_IMPORT } from "@parcours/sandbox-planche-model";
-import { lireFichierSchema, messageImportSchema, PanneauSchemas } from "./panneau-schemas";
+import { brouillonNonApplique, lireFichierSchema, messageImportSchema, PanneauSchemas } from "./panneau-schemas";
+import { t } from "../messages";
 
 const schema = { version: 2, id: "volume", nom: "Volume", noeuds: [{ id: "un", type: "parametre", valeur: 1 },
   { id: "boite", type: "geometrie", forme: "boite", origine: ["un", "un", "un"], mesure: ["un", "un", "un"] }] };
@@ -32,5 +33,16 @@ describe("F18 · import d'un schéma", () => {
     expect(html).toMatch(/data-planche-schema-importer[^>]*>[\s\S]*?file-import[\s\S]*?Importer un schéma/);
     expect(html).toMatch(/type="file" accept="\.json,application\/json" hidden/);
     expect(renderToStaticMarkup(createElement(PanneauSchemas, props(true)))).not.toContain("data-planche-schema-importer");
+  });
+  it("un import qui remplacerait un brouillon non appliqué demande confirmation ; un brouillon enregistré ou vide, non", () => {
+    const enregistre = schema as unknown as Parameters<typeof brouillonNonApplique>[0] & object;
+    const schemas = { volume: { schema: enregistre } };
+    expect(brouillonNonApplique(null, schemas)).toBe(false);
+    expect(brouillonNonApplique({ ...enregistre, noeuds: [] }, {})).toBe(false);
+    expect(brouillonNonApplique(enregistre, schemas)).toBe(false);
+    expect(brouillonNonApplique({ ...enregistre, nom: "Volume modifié" }, schemas)).toBe(true);
+    expect(brouillonNonApplique({ ...enregistre, id: "neuf" }, schemas)).toBe(true);
+    expect(t("planche.schemas.import-remplacer", { nom: "Volume" })).toBe("Le brouillon « Volume » n’est pas appliqué. L’import le remplace : ses changements seront perdus.");
+    expect(t("planche.schemas.import-remplacer.oui", {}, "en")).toBe("Replace the draft");
   });
 });
