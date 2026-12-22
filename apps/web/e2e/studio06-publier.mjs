@@ -111,7 +111,6 @@ async function intercepter(context, appels, etat) {
     if (m && methode === "GET") {
       const e = etat.etudes.find((x) => x.id === m[1]);
       if (!e) return json({ error: "not_found" }, 404);
-      if (etat.ouvertureRefusee) return json({ error: "indisponible" }, 503);
       const tete = e.tete ?? 1;
       return json({ id: e.id, revision: tete, tete, enregistreLe: "2026-12-20T21:30:00Z", etude: e.etude, projet: e.projet,
         revisions: Array.from({ length: tete }, (_, i) => ({ revision: tete - i, enregistre_le: "2026-12-20T21:30:00Z" })), sources: [] });
@@ -130,13 +129,9 @@ async function intercepter(context, appels, etat) {
         id: p.id, revision: p.revision, empreinte: EMPREINTE, scenarios: [], publieLe: "2026-12-21T09:00:00Z", situation: p.situation })).reverse() });
     }
     if (m && methode === "POST") {
-      // Comme le serveur : une même demande n'est publiée qu'une fois, son rejeu rend la même publication.
-      const rejeu = etat.publications.find((p) => p.etude === m[1] && p.corps?.requestId === corps.requestId);
-      const id = rejeu?.id ?? String(etat.publications.length + 10);
-      if (!rejeu) etat.publications.push({ id, etude: m[1], revision: corps.revision, corps, situation: { etat: "a-jour" } });
-      if (etat.verrouPublier) await etat.verrouPublier.promesse;
-      if (etat.reponsePerdue) { etat.reponsePerdue = false; return route.abort("connectionreset"); }
-      return json({ id, revision: corps.revision }, rejeu ? 200 : 201);
+      const id = String(etat.publications.length + 10);
+      etat.publications.push({ id, etude: m[1], revision: corps.revision, corps, situation: { etat: "a-jour" } });
+      return json({ id, revision: corps.revision }, 201);
     }
     m = /^\/studio06\/api\/etudes\/(\d+)\/publications\/(\d+)$/.exec(pathname);
     if (m && methode === "GET") {
@@ -349,76 +344,6 @@ async function verifier(page, appels, etat, langue) {
   etat.verrouListe[3].liberer();
   await panneau.locator('[data-studio-publications][aria-busy="false"]').waitFor();
   await liste.getByText(T.aucunePublication, { exact: true }).waitFor();
-
-  // Publication lente (relecture du 22.12.2026, P2) : quitter l'onglet et y revenir ne permet ni un second envoi, ni de
-  // réécrire un texte que la réponse remplacerait.
-  const envois3 = () => appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/etudes/3/publications");
-  const quitterEtRevenir = async () => {
-    await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
-    await formulaire.waitFor({ state: "detached" });
-    await page.getByRole("tab", { name: T.publier, exact: true }).click();
-    await formulaire.waitFor();
-  };
-  const publiable = formulaire.locator("[data-studio-publier-envoyer]:not([disabled])");
-  etat.verrouPublier = verrou();
-  await conclusion.fill("Version 1");
-  await publiable.click();
-  await formulaire.locator("[data-studio-publier-envoyer][disabled]").waitFor();
-  await quitterEtRevenir();
-  assert.equal(await conclusion.inputValue(), "Version 1");
-  assert.equal(await conclusion.isDisabled(), true, "La conclusion envoyée ne se réécrit pas avant la réponse.");
-  assert.equal(await formulaire.locator("[data-studio-publier-envoyer]").isDisabled(), true, "Pas de second envoi avant la réponse.");
-  etat.verrouPublier.liberer();
-  etat.verrouPublier = null;
-  await publiable.waitFor();
-  await formulaire.locator('[data-studio-publier-avis][data-ton="info"]').waitFor();
-  assert.equal(envois3().length, 1);
-  assert.equal(await conclusion.inputValue(), "Version 1");
-  assert.equal(await liste.locator("[data-studio-publication]").count(), 1);
-
-  // Réponse perdue : le second appui porte la même demande, le serveur ne publie pas deux fois.
-  etat.reponsePerdue = true;
-  await conclusion.fill("Version 2");
-  await publiable.click();
-  await formulaire.locator('[data-studio-publier-avis][data-ton="erreur"]').waitFor();
-  await publiable.click();
-  await formulaire.locator('[data-studio-publier-avis][data-ton="info"]').waitFor();
-  await publiable.waitFor();
-  assert.equal(envois3().length, 3);
-  assert.equal(envois3()[2].corps.requestId, envois3()[1].corps.requestId);
-  assert.notEqual(envois3()[1].corps.requestId, envois3()[0].corps.requestId);
-  assert.equal(etat.publications.filter((p) => p.etude === "3").length, 2);
-
-  // Ouverture impossible après « Abandonner » : l'étude d'avant reste, avec sa conclusion.
-  const ouvrirEnAbandonnant = async (id) => {
-    await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
-    await page.locator(`[data-studio-etude-economique="${id}"]`).getByRole("button", { name: T.ouvrir, exact: true }).click();
-    await page.locator("dialog.confirm-dialog [data-alternative]").click();
-  };
-  etat.ouvertureRefusee = true;
-  await conclusion.fill("Version 3");
-  await ouvrirEnAbandonnant("2");
-  await page.locator('[data-studio-etude-avis][data-ton="erreur"]').waitFor();
-  etat.ouvertureRefusee = false;
-  await page.getByRole("tab", { name: T.publier, exact: true }).click();
-  assert.equal(await conclusion.inputValue(), "Version 3");
-
-  // Réponse arrivée alors qu'une autre étude est ouverte : la conclusion de celle-ci n'est pas touchée.
-  etat.verrouPublier = verrou();
-  await publiable.click();
-  await formulaire.locator("[data-studio-publier-envoyer][disabled]").waitFor();
-  await ouvrirEnAbandonnant("2");
-  await page.locator('[data-studio-etude-economique="2"][aria-current="true"]').waitFor();
-  await page.getByRole("tab", { name: T.publier, exact: true }).click();
-  await conclusion.fill("Conclusion de l'autre étude");
-  assert.equal(await publiable.count(), 1, "L'autre étude reste publiable.");
-  const relue = page.waitForResponse((x) => x.request().method() === "GET" && new URL(x.url()).pathname === "/studio06/api/etudes/2/publications");
-  etat.verrouPublier.liberer();
-  etat.verrouPublier = null;
-  await relue;
-  assert.equal(await conclusion.inputValue(), "Conclusion de l'autre étude");
-  assert.equal(await formulaire.locator("[data-studio-publier-avis]").count(), 0, "L'issue d'une autre étude ne se lit pas ici.");
-  assert.equal(etat.publications.filter((p) => p.etude === "3").length, 3);
 
   // Administration : sans double authentification, la page renvoie vers Mon compte.
   etat.mfa = true;

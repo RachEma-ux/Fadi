@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -6,7 +6,7 @@ import { API_ETUDES_ECONOMIQUES, type EtudeOuverte } from "./CadrerEtude";
 import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
-  EnvoisPublication, redactionDe, redactionPubliee, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
+  redactionDe, redactionPubliee, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
 } from "./publication";
 import { gabarit } from "./gabarit";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
@@ -43,65 +43,41 @@ function PastilleSituation({ situation, scenarios }: { situation: Situation | nu
   );
 }
 
-/**
- * Rédaction et envois de l'onglet Publier, tenus par la page : ils durent plus que l'onglet. L'issue d'un envoi se lit au
- * retour sur l'onglet, pour l'étude publiée seulement.
- */
-export function usePublication() {
-  const [redaction, setRedaction] = useState<RedactionPublication | null>(null);
-  const [avis, setAvis] = useState<Readonly<Record<string, { revision: number; avis: Avis }>>>({});
-  const [occupees, setOccupees] = useState<ReadonlySet<string>>(new Set());
-  const [generation, setGeneration] = useState(0);
-  const envois = useRef<EnvoisPublication | null>(null);
-  const publier = useCallback(async (etude: string, corps: ReturnType<typeof corpsPublication>, envoyee: RedactionPublication) => {
-    const dire = (a: Avis) => setAvis((x) => ({ ...x, [etude]: { revision: envoyee.revision, avis: a } }));
-    if (!corps) { dire({ ton: "erreur", texte: M.choisirScenario }); return; }
-    const e = (envois.current ??= new EnvoisPublication());
-    // Juge l'appui avant tout affichage : deux appuis du même instant ne font qu'un envoi.
-    const requestId = e.partir(etude, corps);
-    if (requestId === null) return;
-    setOccupees((s) => new Set(s).add(etude));
-    dire({ ton: "info", texte: M.enCours });
-    try {
-      await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(etude)}/publications`, {
-        method: "POST", body: JSON.stringify({ requestId, ...corps }), headers: { "Content-Type": "application/json" },
-      });
-      dire({ ton: "info", texte: M.publiee });
-      setRedaction((r) => redactionPubliee(r, envoyee));
-      setGeneration((g) => g + 1);
-    } catch (err) {
-      dire({ ton: "erreur", texte: messageErreur(err, M.echec) });
-    } finally {
-      e.finir(etude);
-      setOccupees((s) => new Set([...s].filter((x) => x !== etude)));
-    }
-  }, []);
-  /** Onglet quitté : les issues déjà lues s'oublient ; celle d'un envoi encore parti attend le retour. */
-  const quitter = useCallback(() => setAvis((x) => Object.fromEntries(Object.entries(x).filter(([etude]) => envois.current?.occupe(etude)))), []);
-  return { redaction, setRedaction, publier, quitter, avis, occupees, generation };
-}
-export type PublicationEnPage = ReturnType<typeof usePublication>;
-
-function FormulairePublication({ ouverte, scenarios, modifies, transition, redaction, page }: {
+function FormulairePublication({ ouverte, scenarios, modifies, transition, redaction, rediger, publiee }: {
   ouverte: EtudeOuverte; scenarios: readonly ScenarioNomme[]; modifies: boolean;
   /** Ouverture ou enregistrement d'une étude en cours : la soumission attend que l'identité et ses scénarios soient lus. */
-  transition: boolean; redaction: RedactionPublication; page: PublicationEnPage;
+  transition: boolean; redaction: RedactionPublication; rediger: (r: RedactionPublication) => void; publiee: () => void;
 }) {
   const [retenus, setRetenus] = useState<ReadonlySet<string>>(() => new Set(scenarios.map((s) => s.id)));
   const [comparaison, setComparaison] = useState("");
   const { conclusion, limites } = redaction;
-  const setConclusion = (texte: string) => page.setRedaction({ ...redaction, conclusion: texte });
-  const setLimites = (textes: string[]) => page.setRedaction({ ...redaction, limites: textes });
-  const occupe = page.occupees.has(ouverte.id);
-  const issue = page.avis[ouverte.id];
+  const setConclusion = (texte: string) => rediger({ ...redaction, conclusion: texte });
+  const setLimites = (textes: string[]) => rediger({ ...redaction, limites: textes });
+  const [occupe, setOccupe] = useState(false);
+  const [avis, setAvis] = useState<Avis>(null);
   const section = useSection("publier-formulaire");
   const possibles = useMemo(() => comparaisonsPossibles(scenarios, retenus), [scenarios, retenus]);
   const nom = (id: string) => scenarios.find((s) => s.id === id)?.nom ?? id;
 
-  const publier = () => {
+  const publier = async () => {
     const choisie = possibles.find((c) => cleComparaison(c) === comparaison) ?? null;
-    void page.publier(ouverte.id, corpsPublication({ scenarios: scenarios.filter((s) => retenus.has(s.id)).map((s) => s.id), comparaison: choisie, conclusion, limites },
-      ouverte.revision), redaction);
+    const corps = corpsPublication({ scenarios: scenarios.filter((s) => retenus.has(s.id)).map((s) => s.id), comparaison: choisie, conclusion, limites },
+      ouverte.revision, crypto.randomUUID());
+    if (!corps) { setAvis({ ton: "erreur", texte: M.choisirScenario }); return; }
+    setOccupe(true);
+    setAvis({ ton: "info", texte: M.enCours });
+    try {
+      await apiRequest(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}/publications`, {
+        method: "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" },
+      });
+      setAvis({ ton: "info", texte: M.publiee });
+      rediger(redactionPubliee(redaction));
+      publiee();
+    } catch (e) {
+      setAvis({ ton: "erreur", texte: messageErreur(e, M.echec) });
+    } finally {
+      setOccupe(false);
+    }
   };
 
   const rPublier = resumePublier(ouverte.revision, scenarios.filter((s) => retenus.has(s.id)).length, limites.filter((l) => l.trim()).length, modifies, LANGUE);
@@ -155,13 +131,13 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, redac
         </fieldset>
       </div>
       <div className="studio-economie-actions">
-        <button type="button" className="studio-bouton-principal" disabled={occupe || transition || scenarios.length === 0} onClick={publier} data-studio-publier-envoyer>
+        <button type="button" className="studio-bouton-principal" disabled={occupe || transition || scenarios.length === 0} onClick={() => void publier()} data-studio-publier-envoyer>
           <IconeAnalyse nom="file-check" taille={18} />{M.publier}
         </button>
       </div>
       </SectionPliee>
       {/* Hors de la section : l'issue d'une publication reste visible même section pliée. */}
-      <Message avis={issue?.revision === ouverte.revision ? issue.avis : null} />
+      <Message avis={avis} />
     </section>
   );
 }
@@ -311,9 +287,9 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
  * `enregistres` : scénarios de la révision enregistrée, seuls proposés au formulaire, car la publication fige cette
  * révision (revue D #881) ; `scenarios` : état courant, pour nommer ce qui a changé depuis une publication.
  */
-export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, page }: {
+export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, redaction, rediger }: {
   ouverte: EtudeOuverte | null; scenarios: readonly ScenarioNomme[]; enregistres: readonly ScenarioNomme[]; occupe?: boolean;
-  page: PublicationEnPage;
+  redaction: RedactionPublication | null; rediger: (r: RedactionPublication) => void;
 }) {
   // Revues B et D #881 : la liste porte l'étude et la révision qui l'ont produite ; une autre étude ou révision ne
   // l'affiche pas (ni ancien badge, ni publication d'une autre étude ouvrable) tant que sa relecture n'est pas revenue.
@@ -334,7 +310,7 @@ export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, 
       .then((r) => { if (!c.signal.aborted) setLue({ cle, publications: lirePublications(r) }); },
         () => { if (!c.signal.aborted) setLue({ cle, publications: "erreur" }); });
     return () => c.abort();
-  }, [id, cle, generation, page.generation]);
+  }, [id, cle, generation]);
   const publications = lue !== null && lue.cle === cle ? lue.publications : null;
 
   if (!ouverte) return <section className="studio-economie-bloc" data-studio-publier-sans-etude><p role="status">{M.sansEtude}</p></section>;
@@ -343,7 +319,7 @@ export function PublierEtude({ ouverte, scenarios, enregistres, occupe = false, 
     <div className="studio-economie-grille-publier">
       <FormulairePublication key={`${ouverte.id}-${ouverte.revision}`} ouverte={ouverte} scenarios={enregistres}
         modifies={scenarios !== enregistres && JSON.stringify(scenarios) !== JSON.stringify(enregistres)} transition={occupe}
-        redaction={redactionDe(page.redaction, ouverte.id, ouverte.revision)} page={page} />
+        redaction={redactionDe(redaction, ouverte.id, ouverte.revision)} rediger={rediger} publiee={relire} />
       <ListePublications publications={publications} scenarios={scenarios} ouvrir={setDetail} />
     </div>
   );

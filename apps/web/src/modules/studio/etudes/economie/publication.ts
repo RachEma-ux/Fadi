@@ -106,46 +106,20 @@ export function redactionDe(r: RedactionPublication | null, etude: string, revis
   return { etude, revision, conclusion: "", limites: [""], publiee: null };
 }
 
-/**
- * `envoyee` vient d'être publiée. Un envoi peut durer : la rédaction tenue maintenant n'est dite publiée que si c'est la
- * même, de la même étude ; un texte réécrit entre-temps, ou celui d'une autre étude, reste tel quel.
- */
-export const redactionPubliee = (tenue: RedactionPublication | null, envoyee: RedactionPublication): RedactionPublication | null =>
-  tenue !== null && tenue.etude === envoyee.etude && textesDe(tenue) === textesDe(envoyee) ? { ...tenue, publiee: textesDe(envoyee) } : tenue;
+/** La rédaction vient d'être publiée : elle n'attend plus. */
+export const redactionPubliee = (r: RedactionPublication): RedactionPublication => ({ ...r, publiee: textesDe(r) });
 
 /** Corps de `POST /publications` ; `null` sans scénario retenu. Une comparaison hors des scénarios retenus est ignorée. */
-export function corpsPublication(s: SaisiePublication, revision: number) {
+export function corpsPublication(s: SaisiePublication, revision: number, requestId: string) {
   if (s.scenarios.length === 0) return null;
   const comparaison = s.comparaison && s.scenarios.includes(s.comparaison.reference) && s.scenarios.includes(s.comparaison.compare)
     && s.comparaison.reference !== s.comparaison.compare ? s.comparaison : null;
   const conclusion = s.conclusion.trim();
   return {
-    revision, scenarios: [...s.scenarios], comparaison,
+    requestId, revision, scenarios: [...s.scenarios], comparaison,
     conclusion: conclusion === "" ? null : conclusion,
     limites: s.limites.map((l) => l.trim()).filter((l) => l !== ""),
   };
-}
-
-/**
- * Envois de publication, tenus par la page : l'onglet Publier peut être quitté et rouvert avant la réponse du serveur. Une
- * seule publication à la fois par étude ; un même contenu garde son identifiant de demande, que le serveur ne publie
- * qu'une fois (réponse perdue, puis nouvel appui).
- */
-export class EnvoisPublication {
-  private readonly enCours = new Set<string>();
-  private readonly demandes = new Map<string, string>();
-  constructor(private readonly nouvelId: () => string = () => crypto.randomUUID()) {}
-  occupe(etude: string): boolean { return this.enCours.has(etude); }
-  /** Identifiant de la demande, ou `null` si une publication de cette étude est déjà partie. */
-  partir(etude: string, corps: object): string | null {
-    if (this.enCours.has(etude)) return null;
-    this.enCours.add(etude);
-    const contenu = JSON.stringify([etude, corps]);
-    let id = this.demandes.get(contenu);
-    if (!id) this.demandes.set(contenu, id = this.nouvelId());
-    return id;
-  }
-  finir(etude: string): void { this.enCours.delete(etude); }
 }
 
 /** Noms des scénarios d'une situation ; un scénario retiré de l'étude garde son identifiant. */

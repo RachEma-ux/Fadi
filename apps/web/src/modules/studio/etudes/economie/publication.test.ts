@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lireProjet, lirePublications, lireTransmissions, nomsScenarios,
-  EnvoisPublication, redactionDe, redactionEnAttente, redactionPubliee,
+  redactionDe, redactionEnAttente, redactionPubliee,
 } from "./publication";
 
 const S = [{ id: "A", nom: "Programme A" }, { id: "B", nom: "Programme B" }, { id: "C", nom: "Programme C" }];
@@ -21,36 +21,11 @@ describe("L08c : logique de l'onglet Publier", () => {
     expect(redactionEnAttente({ ...vide, limites: ["", "Hors foncier"] })).toBe(true);
     expect(redactionDe(ecrite, "1", 2)).toEqual({ ...ecrite, revision: 2 });
     expect(redactionDe(ecrite, "2", 1)).toEqual({ ...vide, etude: "2" });
-    const publiee = redactionPubliee(ecrite, ecrite)!;
+    const publiee = redactionPubliee(ecrite);
     expect(redactionEnAttente(publiee)).toBe(false);
     expect(redactionDe(publiee, "1", 1)).toEqual(publiee);
     expect(redactionDe(publiee, "1", 2)).toEqual({ ...vide, revision: 2 });
     expect(redactionEnAttente({ ...publiee, conclusion: "Confirmé" })).toBe(true);
-  });
-
-  it("réponse tardive : un texte réécrit, celui d'une autre étude ou une rédaction abandonnée ne sont pas touchés", () => {
-    const envoyee = { ...redactionDe(null, "1", 1), conclusion: "Version 1" };
-    const reecrite = { ...envoyee, conclusion: "Version 2" };
-    const autre = { ...redactionDe(null, "2", 1), conclusion: "Version 1" };
-    expect(redactionPubliee(reecrite, envoyee)).toBe(reecrite);
-    expect(redactionPubliee(autre, envoyee)).toBe(autre);
-    expect(redactionPubliee(null, envoyee)).toBeNull();
-    expect(redactionEnAttente(redactionPubliee(envoyee, envoyee))).toBe(false);
-  });
-
-  it("une seule publication à la fois par étude ; un même contenu garde son identifiant de demande", () => {
-    let n = 0;
-    const envois = new EnvoisPublication(() => `r${++n}`);
-    const corps = { revision: 1, conclusion: "Retenu" };
-    expect(envois.partir("1", corps)).toBe("r1");
-    expect(envois.partir("1", corps)).toBeNull();
-    expect(envois.partir("1", { ...corps, conclusion: "Autre" })).toBeNull();
-    expect([envois.occupe("1"), envois.occupe("2")]).toEqual([true, false]);
-    expect(envois.partir("2", corps)).toBe("r2");
-    envois.finir("1");
-    expect(envois.partir("1", { ...corps })).toBe("r1");
-    envois.finir("1");
-    expect(envois.partir("1", { ...corps, conclusion: "Autre" })).toBe("r3");
   });
 
   it("relit le projet de rattachement et refuse une forme incomplète", () => {
@@ -104,10 +79,10 @@ describe("L08c : logique de l'onglet Publier", () => {
   });
 
   it("construit le corps de publication et ignore une comparaison hors des scénarios retenus", () => {
-    expect(corpsPublication({ scenarios: [], comparaison: null, conclusion: "", limites: [] }, 1)).toBeNull();
-    expect(corpsPublication({ scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "  Retenu  ", limites: [" L1 ", "", "  "] }, 3))
-      .toEqual({ revision: 3, scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "Retenu", limites: ["L1"] });
-    expect(corpsPublication({ scenarios: ["A"], comparaison: { reference: "A", compare: "B" }, conclusion: " ", limites: [] }, 1))
+    expect(corpsPublication({ scenarios: [], comparaison: null, conclusion: "", limites: [] }, 1, "r")).toBeNull();
+    expect(corpsPublication({ scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "  Retenu  ", limites: [" L1 ", "", "  "] }, 3, "r"))
+      .toEqual({ requestId: "r", revision: 3, scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "Retenu", limites: ["L1"] });
+    expect(corpsPublication({ scenarios: ["A"], comparaison: { reference: "A", compare: "B" }, conclusion: " ", limites: [] }, 1, "r"))
       .toMatchObject({ comparaison: null, conclusion: null });
   });
 
