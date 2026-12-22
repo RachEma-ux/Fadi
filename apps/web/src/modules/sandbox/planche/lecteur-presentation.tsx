@@ -10,7 +10,7 @@
 import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
@@ -22,7 +22,7 @@ type Version = "complete" | "allegee";
 const PAR_PIXEL_MOLETTE = 0.0006;
 const PAR_PIXEL_DOIGT = 0.002;
 
-const deux = (x: number) => x.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function titrePlanLecteur(p: PlanScene): string {
   if (p.nature === "local") return p.nom ?? t("planche.lecteur.titre.local-absent");

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { cleFaceMetre, csvNomenclature, metresParois, type Id, type Modele } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
+import { NOMBRES } from "../../../lib/i18n";
 
-const nombre=new Intl.NumberFormat(LANGUE_INTERFACE==="fr"?"fr-CH":"en-GB",{maximumFractionDigits:3});
+const nombre=new Intl.NumberFormat(NOMBRES,{maximumFractionDigits:3});
 const csvNombre=new Intl.NumberFormat(LANGUE_INTERFACE==="fr"?"fr-CH":"en-GB",{useGrouping:false,maximumFractionDigits:3});
 const affiche=(v:number|null,unite:string)=>v===null?t("planche.metres.non-evalue"):`${nombre.format(v)} ${unite}`;
 const valeur=(v:number|null)=>v===null?t("planche.metres.non-evalue"):csvNombre.format(v);

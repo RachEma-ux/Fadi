@@ -6,7 +6,7 @@
  * - « Statut des travaux » : Existant, À démolir, Projeté sur la sélection, filtre d'affichage, couleurs, compte.
  */
 import { CALQUES_DXF, type Feuille, type Id, type StatutTravaux, libelleEchelle } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DXF, COMMANDES_TRAVAUX, type Disponibilite, type IdCommandeDxf, type IdCommandeTravaux } from "./commandes-objets";
@@ -133,7 +133,7 @@ export function PanneauStatutTravaux({
   disponibilite: (id: IdCommandeTravaux) => Disponibilite;
   note: string | null;
 }) {
-  const n = (v: number) => v.toLocaleString(LOCALE);
+  const n = (v: number) => v.toLocaleString(NOMBRES);
   return (
     <div className="planche-controle planche-statut" data-planche-statut={statutCommun ?? ""}>
       <p className="inspecteur-aide">{objets > 0 ? t("planche.travaux.selection", { nombre: String(objets) }) : t("planche.travaux.selection-aucune")}</p>

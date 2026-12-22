@@ -6,7 +6,7 @@
  */
 import { type ComparaisonFiche, type FicheCalage, type Fond, type MethodeCalage, type PositionPlan, METHODES_CALAGE, PPP_PAR_DEFAUT_DOUTEUX, echelleParResolution, residusCalage } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_FONDS, type Disponibilite, type IdCommandeFond } from "./commandes-objets";
@@ -14,7 +14,7 @@ import { adresseOriginalFond } from "./fonds-client";
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const nombre = (v: number, d = 2, max = d): string => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: max, useGrouping: false });
+const nombre = (v: number, d = 2, max = d): string => v.toLocaleString(NOMBRES, { minimumFractionDigits: d, maximumFractionDigits: max, useGrouping: false });
 /** « 12,4 » ou « 12.4 » → 12,4 ; "" → null ; illisible → undefined. */
 const lireNombre = (s: string): number | null | undefined => {
   const v = s.trim().replace(",", ".");
@@ -163,7 +163,7 @@ export function PanneauFonds({
               <button type="button" onClick={() => onChoisir(f.id)} aria-pressed={f.id === choisi?.id}>
                 <b>{f.nom || t("planche.fonds.sans-nom")}</b>
                 <span className={`planche-fonds-etat ${f.cale ? "est-cale" : "est-non-cale"}`} data-planche-fond-geo={f.geo ? f.geo.fichier : undefined}>{f.geo ? t("planche.fonds.etat.geo", { fichier: f.geo.fichier }) : f.cale ? t(f.verrouille ? "planche.fonds.etat.cale-verrouille" : "planche.fonds.etat.cale") : t(f.verrouille ? "planche.fonds.etat.non-cale-verrouille" : "planche.fonds.etat.non-cale")}</span>
-                <small>{f.geo ? `${f.geo.systeme} · ` : ""}{t(f.cale ? "planche.fonds.detail" : "planche.fonds.detail-provisoire", { largeur: f.largeurPx.toLocaleString(LOCALE), hauteur: f.hauteurPx.toLocaleString(LOCALE), altitude: nombre(f.altitude), mm: nombre(f.pose.echelle * 1000, 2) })}</small>
+                <small>{f.geo ? `${f.geo.systeme} · ` : ""}{t(f.cale ? "planche.fonds.detail" : "planche.fonds.detail-provisoire", { largeur: f.largeurPx.toLocaleString(NOMBRES), hauteur: f.hauteurPx.toLocaleString(NOMBRES), altitude: nombre(f.altitude), mm: nombre(f.pose.echelle * 1000, 2) })}</small>
               </button>
             </li>
           ))}
@@ -190,7 +190,7 @@ export function PanneauFonds({
                 {choisi.points.map((p) => (
                   <tr key={p.id} className={p.id === point ? "est-choisi" : ""} onClick={() => onChoisirPoint(p.id)} data-planche-point-calage={p.id}>
                     <td><button type="button" onClick={() => onChoisirPoint(p.id)} aria-pressed={p.id === point}>{p.id}</button></td>
-                    <td>{`${Math.round(p.pixel.u).toLocaleString(LOCALE)} ; ${Math.round(p.pixel.v).toLocaleString(LOCALE)}`}</td>
+                    <td>{`${Math.round(p.pixel.u).toLocaleString(NOMBRES)} ; ${Math.round(p.pixel.v).toLocaleString(NOMBRES)}`}</td>
                     <td>
                       {choisi.methode === "paires" ? (
                         <input ref={p.id === point ? champRef : undefined} value={cibles[p.id] ?? ""} disabled={verrou} placeholder="X ; Y" aria-label={t("planche.fonds.position-de", { point: p.id })} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerCible(p.id); }} onBlur={() => enregistrerCible(p.id)} onChange={(e) => setCibles({ ...cibles, [p.id]: e.target.value })} data-planche-cible={p.id} />

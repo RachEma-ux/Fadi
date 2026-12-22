@@ -6,7 +6,8 @@
  *   traduites à leur tour quand elles sont elles-mêmes au dictionnaire, et leurs décimales passent au point.
  * - Nombres écrits en français (`NOMBRES`, `index.ts`) : virgule décimale en point ; séparateur de milliers français
  *   (espace fine ou insécable entre chiffres, jamais l'espace ordinaire) en virgule : « 1 000 » devient « 1,000 ». Un
- *   nombre déjà écrit à l'anglaise par le code serait relu comme français : « 1,234 » deviendrait « 1.234 ».
+ *   nombre à forme anglaise certaine (« 1,000.0 », « 1,234,567 ») n'est jamais touché ; « 1,234 » ne se devine pas et
+ *   serait lu comme français (« 1.234 ») : le contrôle `nombres-interface.test.ts` garantit qu'aucun n'arrive ici.
  * - Une valeur entre guillemets (« », “ ”, " ") est un nom saisi : elle ne se traduit jamais, ni capturée par un motif,
  *   ni seule, ni comme morceau d'un texte composé (point 3 de la Planche en anglais).
  * - Idempotent : un texte que le traducteur vient de produire, relu (titre de l'onglet, avertissement affiché après
@@ -46,7 +47,13 @@ const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * entre groupes de trois chiffres) séparés par une virgule. L'espace ordinaire ne groupe jamais (« Tél. 022 123 456 »,
  * « HEA 200 300 » restent tels quels) ; un nombre collé à une lettre (code « B265 268 ») non plus.
  */
-const decimales = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2")
+/**
+ * Nombre déjà écrit à l'anglaise, sans doute possible : groupes de milliers puis point décimal (« 1,000.0 »), ou au moins
+ * deux groupes de milliers (« 1,234,567 »). Il n'est jamais touché. « 1,234 » ne se devine pas : il est lu comme français,
+ * et c'est le contrôle `nombres-interface.test.ts` qui garantit qu'aucun nombre à l'anglaise n'arrive ici.
+ */
+const ANGLAIS_SUR = /^\d{1,3}(?:,\d{3})+\.\d+$|^\d{1,3}(?:,\d{3}){2,}$/;
+const decimales = (s: string) => s.replace(/(?<![\d.,])\d+(?:[.,]\d+)+/g, (n: string) => (ANGLAIS_SUR.test(n) ? n : n.replace(/(\d),(\d)/g, "$1.$2")))
   .replace(/(?<![\p{L}\d.,])(\d{1,3})((?:[\u202f\u00a0]\d{3})+)(?![\d\p{L}])/gu, (_x, tete: string, groupes: string) => tete + groupes.replace(/[\u202f\u00a0]/g, ","));
 
 /** Espaces ramenés à une espace ordinaire, sauf l'espace fine ou insécable entre deux chiffres (séparateur de milliers). */

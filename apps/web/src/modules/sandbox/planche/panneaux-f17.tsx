@@ -17,6 +17,7 @@ import { type ReactNode, useState } from "react";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { NOMBRES } from "../../../lib/i18n";
 
 /** Nombre écrit à la française (virgule) ou à l'anglaise selon la langue de l'interface. */
 export const nombreF17 = (n: number, d = 0): string => (LANGUE_INTERFACE === "en" ? n.toFixed(d) : n.toFixed(d).replace(".", ","));
@@ -302,7 +303,7 @@ export function SectionHeuresEnsoleillement(p: {
             </button>
           </div>
           <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-heures-points">
-            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR"), max: MAX_POINTS_ANALYSE.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR") })}
+            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(NOMBRES), max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}
           </Ligne>
           <span className="planche-f17-sous-titre">{t(p.legale ? "planche.f17.heures.periode-legale" : "planche.f17.heures.periode-solaire")}</span>
           <ChampsPeriode annee={p.annee} periode={per} onPeriode={p.onPeriode} prefixe="heures" />
@@ -310,7 +311,7 @@ export function SectionHeuresEnsoleillement(p: {
             {p.jours ? t("planche.f17.heures.jours-valeur", { c: String(p.jours.calcules), t: String(p.jours.total) }) : "—"}
           </Ligne>
           <Ligne libelle={t("planche.f17.heures.instants")} attribut="data-planche-heures-instants">
-            {p.instants === null ? "—" : p.instants.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR")}
+            {p.instants === null ? "—" : p.instants.toLocaleString(NOMBRES)}
           </Ligne>
           {p.calculer}
           {p.avancement && (
@@ -321,7 +322,7 @@ export function SectionHeuresEnsoleillement(p: {
             </div>
           )}
           {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-heures-refus>{p.refus}</p>}
-          <p className="inspecteur-aide">{t("planche.f17.heures.note", { max: MAX_POINTS_ANALYSE.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR") })}</p>
+          <p className="inspecteur-aide">{t("planche.f17.heures.note", { max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}</p>
         </>
       ) : (
         <>
@@ -565,7 +566,6 @@ export function SectionOmbresCumulees(p: {
 }) {
   const r = p.resultat;
   const jours = r ? r.ensoleillement.jours : 0;
-  const locale = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
   return (
     <div className="planche-f17" data-planche-ombres-cumulees>
       <h4>{t("planche.f17.cumul.section")}</h4>
@@ -579,7 +579,7 @@ export function SectionOmbresCumulees(p: {
         </button>
       </div>
       <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-cumul-points">
-        {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(locale), max: MAX_POINTS_ANALYSE.toLocaleString(locale) })}
+        {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(NOMBRES), max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}
       </Ligne>
       <span className="planche-f17-sous-titre">{t(p.legale ? "planche.f17.heures.periode-legale" : "planche.f17.heures.periode-solaire")}</span>
       <ChampsPeriode annee={p.annee} periode={p.periode} onPeriode={p.onPeriode} prefixe="cumul" />
@@ -681,7 +681,6 @@ export function SectionOmbreVoisins(p: {
   const k = Math.max(0, Math.min(p.onglet, (r?.periodes.length ?? 1) - 1));
   const per = r?.periodes[k];
   const hj = (v: number) => (per && per.jours > 0 ? v / per.jours : 0);
-  const loc = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
   const m2 = (v: number) => t("planche.f17.heures.m2", { n: nombreF17(v, v > 0 && v < 10 ? 1 : 0) });
   return (
     <div className="planche-f17" data-planche-ombre-voisins>
@@ -705,7 +704,7 @@ export function SectionOmbreVoisins(p: {
             </button>
           </div>
           <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-voisins-points">
-            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(loc), max: MAX_POINTS_ANALYSE.toLocaleString(loc) })}
+            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(NOMBRES), max: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES) })}
           </Ligne>
           <span className="planche-f17-sous-titre">{t("planche.f17.voisins.dates")}</span>
           <div className="planche-f17-dates">
@@ -752,7 +751,7 @@ export function SectionOmbreVoisins(p: {
             </label>
           </div>
           <Ligne libelle={t("planche.f17.voisins.instants", { n: String(p.dates.length) })} attribut="data-planche-voisins-instants">
-            {p.instants === null ? "—" : t("planche.f17.voisins.instants-valeur", { n: p.instants.toLocaleString(loc), max: MAX_INSTANTS_ANALYSE.toLocaleString(loc) })}
+            {p.instants === null ? "—" : t("planche.f17.voisins.instants-valeur", { n: p.instants.toLocaleString(NOMBRES), max: MAX_INSTANTS_ANALYSE.toLocaleString(NOMBRES) })}
           </Ligne>
           {p.calculer}
           {p.avancement && (
@@ -763,7 +762,7 @@ export function SectionOmbreVoisins(p: {
             </div>
           )}
           {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-voisins-refus>{p.refus}</p>}
-          <p className="inspecteur-aide">{t("planche.f17.voisins.note", { points: MAX_POINTS_ANALYSE.toLocaleString(loc), instants: MAX_INSTANTS_ANALYSE.toLocaleString(loc) })}</p>
+          <p className="inspecteur-aide">{t("planche.f17.voisins.note", { points: MAX_POINTS_ANALYSE.toLocaleString(NOMBRES), instants: MAX_INSTANTS_ANALYSE.toLocaleString(NOMBRES) })}</p>
         </>
       ) : (
         <>
@@ -853,7 +852,7 @@ export function SectionOmbreVoisins(p: {
 
 // ——————————————————————————————————————————————————————————— F17, lot 6 : irradiation (maquettes f17-lot6a à 6c, n° 104)
 
-const kilo = (n: number): string => Math.round(n).toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR");
+const kilo = (n: number): string => Math.round(n).toLocaleString(NOMBRES);
 const coordonnee = (v: number, pos: string, neg: string): string => `${nombreF17(Math.abs(v), 2)} ${v >= 0 ? pos : neg}`;
 
 /** Fichier météo lu (son nom et ce que dit son en-tête), tel que la section le montre. */

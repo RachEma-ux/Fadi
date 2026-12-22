@@ -12,7 +12,7 @@ import { grapheFormulesDynamiques } from "@parcours/sandbox-planche-model";
 import { ChampFormuleDynamique,GrapheFormules } from "./aide-formule-dynamique";
 import { CurseurDynamique, ReglagePlage } from "./curseur-dynamique";
 import { type ReactNode, useMemo, useState } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DYNAMIQUE, type Disponibilite, type IdCommandeDynamique } from "./commandes-objets";
@@ -31,7 +31,7 @@ export interface AffichageLongueur {
 /** Valeur d'un paramètre telle qu'affichée : une longueur dans l'unité du projet, sinon telle quelle. */
 function afficherValeur(p: Pick<ParametreDynamique, "valeur">, v: ValeurDynamique | undefined, a: AffichageLongueur): string {
   if (v === undefined) return "—";
-  if (typeof v === "number") return estParametreLongueur(p) ? formaterLongueurUnite(v, a.unite, a.separateur) : v.toLocaleString(LOCALE, { maximumFractionDigits: 4 });
+  if (typeof v === "number") return estParametreLongueur(p) ? formaterLongueurUnite(v, a.unite, a.separateur) : v.toLocaleString(NOMBRES, { maximumFractionDigits: 4 });
   return v;
 }
 

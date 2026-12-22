@@ -20,7 +20,7 @@ import { MESSAGES_TACHE } from "../taches/messages";
 import { useTache } from "../taches/useTache";
 import { etatMetre } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
-import { LOCALE } from "../../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { useAuth } from "../../../lib/auth-context";
 import { apiQuantites, ErreurQuantites } from "./api-quantites";
 import { apresEnvoi, preparerTentative, type TentativeAjustement } from "./tentative";
@@ -45,7 +45,9 @@ export interface PanneauQuantitesProps {
   nonEnregistre: boolean;
 }
 
+/** Sous `translate="no"` : la langue de l'écran. Dans un texte traduit : `NOMBRES`. */
 const fmt = (v: number) => formaterQuantite(v, LOCALE);
+const fmtTexte = (v: number) => formaterQuantite(v, NOMBRES);
 const fmtEcart = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${fmt(Math.abs(v))}`;
 const NATURES = Object.keys(LIBELLE_NATURE) as NatureQuantite[];
 const auteurDe = (a: AjustementQuantiteEnregistre) => a.auteurEmail || a.auteur;
@@ -60,7 +62,7 @@ function Cellule({ v }: { v: ValeurAjusteeEnregistree | undefined }) {
     ? <span className="studio-quantites-ne" title={v.motif ? LIBELLE_MOTIF[v.motif] : undefined} data-non-evalue>{NON_EVALUE}</span>
     : <span translate="no">{fmt(v.derivee)}</span>;
   const revoir = v.aRevoir && <><br /><small className="studio-quantites-revoir" data-a-revoir={v.aRevoir.id} title={v.aRevoir.motif}>
-    {v.aRevoir.valeur === null ? "à revoir : retour à la valeur brute proposé, non appliqué" : `à revoir : ${fmt(v.aRevoir.valeur)} proposé, non appliqué`}
+    {v.aRevoir.valeur === null ? "à revoir : retour à la valeur brute proposé, non appliqué" : `à revoir : ${fmtTexte(v.aRevoir.valeur)} proposé, non appliqué`}
   </small></>;
   if (v.ajustee === undefined) return <td data-grandeur={v.grandeur} data-retour={v.enregistre ? true : undefined}>{brute}{revoir}</td>;
   return <td data-grandeur={v.grandeur} data-ajustee title={v.ajustement?.motif}>

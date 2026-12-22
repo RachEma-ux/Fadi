@@ -4,10 +4,11 @@ import {
   preparerReglesMetre, supprimerCategorieMetre,
   type ApercuReglesMetre, type CategorieMetreClasse, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type UniteMetreClasse,
 } from "@parcours/sandbox-planche-model";
-import { LANGUE_INTERFACE, t } from "../messages";
+import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { csvMetreClasse } from "./metre-classe-csv";
 import "./panneau-metre-classe.css";
+import { NOMBRES } from "../../../lib/i18n";
 
 export interface MarquageMetreClasse {
   readonly chemin: readonly Id[];
@@ -31,7 +32,7 @@ const PIC_COULEURS = { source: "tabler", nom: "palette", teinte: "objets" } as c
 const PIC_EXPORT = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
 const intituleCategorie = (c: CategorieMetreClasse) => `${c.lot} / ${c.codeOuvrage} / ${c.libelle}`;
 const nombre = (n: number) => t(n === 1 ? "planche.metre-classe.effectif-un" : "planche.metre-classe.effectif", { n: String(n) });
-const formatVue = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 3 });
+const formatVue = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 });
 const grandeur = (q: string | null, u: UniteMetreClasse) => {
   if (q === null) return t("planche.metre-classe.absente");
   const v = Number(q);

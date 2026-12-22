@@ -5,7 +5,7 @@
  */
 import { geometrieVisible, inferer, type Modele, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
 import { VuePlanche, type RappelsVuePlanche } from "../planche/vue-planche";
@@ -15,7 +15,7 @@ import "./page-consultation.css";
 type Mode = "orbiter" | "mesurer";
 
 /** Longueur affichée à 2 décimales ; « ≈ » quand l'arrondi change la valeur (au-delà du micromètre). */
-export function texteMesure(d: number, locale = LOCALE): string {
+export function texteMesure(d: number, locale: string = NOMBRES): string {
   const arrondi = Math.round(d * 100) / 100;
   const texte = arrondi.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${Math.abs(arrondi - d) > 1e-6 ? "≈ " : ""}${texte} m`;

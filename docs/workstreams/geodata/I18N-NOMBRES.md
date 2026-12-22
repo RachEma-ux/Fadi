@@ -87,6 +87,25 @@ sortir le nombre du bloc non traduit.
 « Peu probable » n'est pas « sûr » : une valeur de 1 000 ou plus reste faussée. Le second lot peut tout passer en
 `NOMBRES`, sauf les blocs `translate="no"` et la détection du séparateur.
 
+## Second lot (Planche et Studio, 22.12.2026)
+
+Posé sur main avec le premier lot (cherry-pick de 4581a5ae8). Arbitrage du coordinateur : règle `NOMBRES`, traducteur sûr,
+contrôle qui garantit qu'aucun nombre à l'anglaise n'arrive au traducteur.
+
+- Planche et Studio : tout nombre affiché passe en `NOMBRES` (comptes de triangles, de points, de traits ; pixels ;
+  surfaces ; longueurs ; montants ; Studio études, vues 3D, mesures, imports DXF et IFC, quantités, exigences). Les
+  appels sans argument, en `undefined`, en « en » ou en variable de langue (F17, escaliers, ratios et récit de Studio 05)
+  aussi. Les fonctions qui reçoivent le paramètre régional (`metres`, `formaterMetres`, `formaterQuantite`,
+  `valeurAffichee`, `formatMontantChiffrage`, `dessinerCoteAngulaire`) reçoivent `NOMBRES` de leurs appelants.
+- `planche-c3-consultation` : la surface sort du bloc `translate="no"` qui la contenait.
+- GeoData : la valeur exacte d'une source dans le tableau du diagramme est marquée `translate="no"`, comme dans la série.
+- Traducteur sûr : un nombre à forme anglaise certaine (« 1,000.0 », « 1,234,567 ») n'est jamais converti. « 1,234 » ne
+  se devine pas et reste lu comme français : c'est le contrôle qui garantit qu'aucun affichage ne l'écrit à l'anglaise.
+- Contrôle `nombres-interface.test.ts` élargi : `toLocaleString` et `Intl.NumberFormat` hors de `NOMBRES` et du français
+  en clair (y compris sans argument, `undefined`, une variable, « en »), et tout `LOCALE` transmis à une fonction hors des
+  API de dates et de tris. Exceptions nommées avec leur motif : lot « champ vide », autres lots, pile des extensions,
+  paramètre reçu, affichage sous `translate="no"`, export CSV, séparateur de saisie, date.
+
 ## Preuves
 
 - `nombres-interface.test.ts` : le repérage distingue un nombre d'une date, et la liste des restants est exacte.

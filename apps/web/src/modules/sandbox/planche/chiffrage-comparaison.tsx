@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatMontantChiffrage, type ColonneComparatif, type PorteeChiffrage } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { requeteChiffrage } from "./chiffrage-client";
 
@@ -85,7 +85,7 @@ export function LigneCoutVariantes({ colonnes, comparaison }: { colonnes: readon
       const valeur = l?.montant;
       const ecartee = !!c.variante && valeur != null && base != null && valeur !== base;
       return <td key={c.variante ?? "base"} data-chiffrage-cout={valeur ?? ""} className={ecartee ? "planche-variantes-ecart" : undefined}>
-        {valeur != null && comparaison ? `${formatMontantChiffrage(valeur, LOCALE)} ${comparaison.devise}` :
+        {valeur != null && comparaison ? `${formatMontantChiffrage(valeur, NOMBRES)} ${comparaison.devise}` :
           <span title={l?.motif ? compare(l.motif) : undefined}>{t("planche.chiffrage.non-evalue")}</span>}
       </td>;
     })}

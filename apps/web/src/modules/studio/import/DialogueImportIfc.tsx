@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { studioSourceIfcLue, type StudioCommand, type StudioDocument, type StudioIfcResultat } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import { calculSurFilPrincipal, MESSAGE_REPLI } from "../workers/client-studio";
 import { empreinteDe, revisionDocument } from "../taches/empreinte";
@@ -124,12 +124,12 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
       <p>Fichier : <span translate="no">{nom}</span></p>
       <p>Schéma : <span translate="no">{r.schema}</span></p>
       {r.unite.origine === "fichier"
-        ? <p data-studio-import-ifc-unite>{`Unité du fichier : ${r.unite.nom} · 1 unité = ${metres(r.unite.facteur ?? 0, LOCALE)} m`}</p>
+        ? <p data-studio-import-ifc-unite>{`Unité du fichier : ${r.unite.nom} · 1 unité = ${metres(r.unite.facteur ?? 0, NOMBRES)} m`}</p>
         : <p role="status" data-studio-import-ifc-unite-inconnue>Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.</p>}
       <p data-studio-import-ifc-decompte>{`${r.entites.total} objet(s) natif(s) à ajouter : ${r.entites.murs} mur(s), ${r.entites.ouvertures} ouverture(s) dont ${r.entites.portes} porte(s) et ${r.entites.fenetres} fenêtre(s), ${r.entites.dalles} dalle(s), ${r.entites.prismes} prisme(s) libre(s).`}</p>
       <p>{`${r.niveaux} niveau(x) lu(s).`}</p>
-      {r.transformation && <p data-studio-import-ifc-transformation>{`Transformation déclarée appliquée : translation (${metres(r.transformation.dx, LOCALE)} ; ${metres(r.transformation.dy, LOCALE)} ; ${metres(r.transformation.dz, LOCALE)}) m, rotation ${metres((r.transformation.rotation * 180) / Math.PI, LOCALE)}°.`}</p>}
-      {r.bornes && <p>{`Étendue : X de ${metres(r.bornes.min.x, LOCALE)} à ${metres(r.bornes.max.x, LOCALE)} m, Y de ${metres(r.bornes.min.y, LOCALE)} à ${metres(r.bornes.max.y, LOCALE)} m (repère local).`}</p>}
+      {r.transformation && <p data-studio-import-ifc-transformation>{`Transformation déclarée appliquée : translation (${metres(r.transformation.dx, NOMBRES)} ; ${metres(r.transformation.dy, NOMBRES)} ; ${metres(r.transformation.dz, NOMBRES)}) m, rotation ${metres((r.transformation.rotation * 180) / Math.PI, NOMBRES)}°.`}</p>}
+      {r.bornes && <p>{`Étendue : X de ${metres(r.bornes.min.x, NOMBRES)} à ${metres(r.bornes.max.x, NOMBRES)} m, Y de ${metres(r.bornes.min.y, NOMBRES)} à ${metres(r.bornes.max.y, NOMBRES)} m (repère local).`}</p>}
       {r.nonNatifsTotal === 0
         ? <p data-studio-import-ifc-tout-natif>Aucun élément non natif.</p>
         : <><p>{`Éléments non natifs conservés : ${r.nonNatifsTotal}, listés par type (non éditables, exclus des métrés).`}</p>

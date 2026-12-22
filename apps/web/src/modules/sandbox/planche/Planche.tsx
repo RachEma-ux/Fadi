@@ -1091,7 +1091,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE, traduireAffichage } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, traduireAffichage } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
@@ -4766,7 +4766,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             return;
           }
           if (issue.genre === "trop-gros") {
-            setMessage(t("planche.import.tropGros", { triangles: issue.triangles.toLocaleString(LOCALE), borne: issue.borne.toLocaleString(LOCALE) }));
+            setMessage(t("planche.import.tropGros", { triangles: issue.triangles.toLocaleString(NOMBRES), borne: issue.borne.toLocaleString(NOMBRES) }));
             return;
           }
           if (issue.genre === "erreur") {
@@ -6869,8 +6869,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pts = a.total / (2 * n);
     const passe = pts > 0 ? Math.min(2 * n - 1, Math.floor(Math.max(0, a.faits - 1) / pts)) : 0;
     const d = datesVoisins[Math.floor(passe / 2)];
-    const loc = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
-    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(loc), t: a.total.toLocaleString(loc) });
+    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
   };
   const periodeVoisinsAffichee = resultatVoisins ? resultatVoisins.resultat.periodes[Math.min(ongletVoisins, resultatVoisins.resultat.periodes.length - 1)] ?? null : null;
   const carteVoisinsCalc = useMemo(() => (periodeVoisinsAffichee ? valeursCarteVoisins(periodeVoisinsAffichee, carteVoisins) : null), [periodeVoisinsAffichee, carteVoisins]);
@@ -7433,7 +7432,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (nord === null) return;
       // Aucune coordonnée n'est inventée : le nord ne s'enregistre que sur une position déjà saisie.
       if (!emplacement) return;
-      poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.nord", { angle: nord.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }));
+      poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.nord", { angle: nord.toLocaleString(NOMBRES, { maximumFractionDigits: 1 }) }));
       majOptions({ flecheNord: true });
     }
   };
@@ -8839,10 +8838,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (mode === "recharger" && referenceChoisie) {
       const r = rechargerReference(m, referenceChoisie.id, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
       setRecolement(null);
-      return operationReference(r, t("planche.references.recharger-reference"), r.ok ? t("planche.references.note.rechargee", { version: String(referenceChoisie.version + 1), triangles: triangles.toLocaleString(LOCALE) }) : null);
+      return operationReference(r, t("planche.references.recharger-reference"), r.ok ? t("planche.references.note.rechargee", { version: String(referenceChoisie.version + 1), triangles: triangles.toLocaleString(NOMBRES) }) : null);
     }
     const r = ajouterReference(m, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
-    operationReference(r, t("planche.references.charger-reference"), t("planche.references.note.chargee", { nom: f.name, triangles: triangles.toLocaleString(LOCALE) }));
+    operationReference(r, t("planche.references.charger-reference"), t("planche.references.note.chargee", { nom: f.name, triangles: triangles.toLocaleString(NOMBRES) }));
     if (r.ok) setReferenceChoisie(r.id);
     setPanneau("references");
   };
@@ -8980,7 +8979,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!a || indexRef.current.courante !== courante) return;
     setFichiersReferences((x) => ({ ...x, [cleFichierReference({ fichier: a.fichier })]: { positions: a.positions } }));
     const r = ajouterReference(histRef.current.present.modele, { nom: p.nom, format: "planche", fichier: a.fichier, echelle: 1, triangles: a.triangles, date: dateDuJour(), source: { planche: p.id, version: p.version, modifieLe: p.modifieLe } });
-    operationReference(r, t("planche.references.reference-planche"), t("planche.references.planche.note-prise", { nom: p.nom, version: String(p.version), triangles: a.triangles.toLocaleString(LOCALE) }));
+    operationReference(r, t("planche.references.reference-planche"), t("planche.references.planche.note-prise", { nom: p.nom, version: String(p.version), triangles: a.triangles.toLocaleString(NOMBRES) }));
     if (r.ok) setReferenceChoisie(r.id);
   };
   const rechargerPlancheReference = async (ref: Reference) => {
@@ -9133,7 +9132,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const nom = t("planche.pdf.groupe", { nom: pdfRecu.nom, numero: String(page.numero) });
       const description = t("planche.pdf.description", { nom: pdfRecu.nom, numero: String(page.numero), echelle: echelleTexte, id: pdfRecu.fichier.id, empreinte: pdfRecu.fichier.empreinte });
       let erreur: string | null = null;
-      let message = t("planche.pdf.note.inseree", { numero: String(page.numero), echelle: echelleTexte, traits: page.traits.length.toLocaleString(LOCALE), arcs: page.arcs.length.toLocaleString(LOCALE), nom });
+      let message = t("planche.pdf.note.inseree", { numero: String(page.numero), echelle: echelleTexte, traits: page.traits.length.toLocaleString(NOMBRES), arcs: page.arcs.length.toLocaleString(NOMBRES), nom });
       operer(t("planche.pdf.inserer-pdf"), (m) => {
         const r = insererPagePdf(m, page, { echelle: echelleConfirmee, x, y, altitude, nom, description,
           regrouper:regrouperPdf,reprendreAplats:reprendreAplatsPdf,noms:{
@@ -9270,7 +9269,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     v.poserControleEnveloppe({
       hors: r.hors,
       point: contenu?.etat === "ecart" ? contenu.point : null,
-      texte: contenu?.valeur ? t("planche.enveloppe.hors", { valeur: `${contenu.valeur.toLocaleString(LOCALE, { maximumFractionDigits: 2, minimumFractionDigits: 2 })} m` }) : "",
+      texte: contenu?.valeur ? t("planche.enveloppe.hors", { valeur: `${contenu.valeur.toLocaleString(NOMBRES, { maximumFractionDigits: 2, minimumFractionDigits: 2 })} m` }) : "",
       seuils: enveloppe.regles.filter((x) => x.seuil !== null).map((x) => ({ z: x.seuil as number, texte: t("planche.enveloppe.seuil-vue", { libelle: x.libelle }) })),
       emprise: (env ? boiteOccurrence(m, env.id) : null) ?? v.emprise(),
     });
@@ -12768,7 +12767,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const texteTraceGeste = traceGeste === undefined ? null : traceGeste === null
     ? t("planche.f20.operation-non-enregistrable")
     : traceGeste.genre === "deplacer"
-      ? t("planche.f20.operation-deplacement", { delta: [traceGeste.delta.x, traceGeste.delta.y, traceGeste.delta.z].map((n) => new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 }).format(n)).join(" ; ") })
+      ? t("planche.f20.operation-deplacement", { delta: [traceGeste.delta.x, traceGeste.delta.y, traceGeste.delta.z].map((n) => new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 }).format(n)).join(" ; ") })
       : t("planche.f20.operation-decrite");
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
@@ -13106,7 +13105,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(NOMBRES), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
@@ -13235,8 +13234,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
   }, [cleAllegement]); // eslint-disable-line react-hooks/exhaustive-deps
   const textesAllegement = (b: BilanAllegement, max: number) => ({
-    triangles: t("planche.fabricant.alleger.triangles.valeur", { avant: b.trianglesAvant.toLocaleString(LOCALE), apres: b.trianglesApres.toLocaleString(LOCALE) }),
-    ecart: t("planche.fabricant.alleger.ecart-mesure.valeur", { ecart: (b.ecart * 1000).toLocaleString(LOCALE, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }), max: max.toLocaleString(LOCALE, { maximumFractionDigits: 3 }) }),
+    triangles: t("planche.fabricant.alleger.triangles.valeur", { avant: b.trianglesAvant.toLocaleString(NOMBRES), apres: b.trianglesApres.toLocaleString(NOMBRES) }),
+    ecart: t("planche.fabricant.alleger.ecart-mesure.valeur", { ecart: (b.ecart * 1000).toLocaleString(NOMBRES, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }), max: max.toLocaleString(NOMBRES, { maximumFractionDigits: 3 }) }),
     vives: t("planche.fabricant.alleger.vives.gardes"),
   });
   const disponibiliteCommandeFabricant = (id: IdCommandeFabricant) => {
@@ -13367,14 +13366,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const pret = optionsAllegement && apercuAllegement && apercuAllegement.cle === cleAllegement ? apercuAllegement : null;
       const enCours = pret
         ? { issue: Promise.resolve({ genre: "fini-scene" as const, scene: pret.scene, echelle, triangles: pret.bilan.trianglesAvant, bilan: pret.bilan }), annuler: () => {} }
-        : lancerImport({ genre: "scene", format: lu.format, donnees: lu.gltf ? new Uint8Array() : lu.octets, ...(lu.gltf ? { lecture: lu.lecture } : {}), echelle, axe: axeFabricant, ...(optionsAllegement ? { alleger: optionsAllegement } : {}) }, (e) => setProgressionFabricant(e.phase === "insertion" && e.total > 0 ? t("planche.fabricant.progression", { fait: e.fait.toLocaleString(LOCALE), total: e.total.toLocaleString(LOCALE) }) : null));
+        : lancerImport({ genre: "scene", format: lu.format, donnees: lu.gltf ? new Uint8Array() : lu.octets, ...(lu.gltf ? { lecture: lu.lecture } : {}), echelle, axe: axeFabricant, ...(optionsAllegement ? { alleger: optionsAllegement } : {}) }, (e) => setProgressionFabricant(e.phase === "insertion" && e.total > 0 ? t("planche.fabricant.progression", { fait: e.fait.toLocaleString(NOMBRES), total: e.total.toLocaleString(NOMBRES) }) : null));
       annulerImportRef.current = enCours.annuler;
       const issue = await enCours.issue;
       if (annulerImportRef.current === enCours.annuler) annulerImportRef.current = null;
       if (!courant()) return;
       setProgressionFabricant(null);
       if (issue.genre === "annule") return setNoteFabricant(t("planche.fabricant.annule"));
-      if (issue.genre === "trop-gros") return setErreurFabricant(t("planche.fabricant.trop-gros", { triangles: issue.triangles.toLocaleString(LOCALE), borne: issue.borne.toLocaleString(LOCALE) }));
+      if (issue.genre === "trop-gros") return setErreurFabricant(t("planche.fabricant.trop-gros", { triangles: issue.triangles.toLocaleString(NOMBRES), borne: issue.borne.toLocaleString(NOMBRES) }));
       if (issue.genre === "erreur") return setErreurFabricant(t("planche.fabricant.erreur", { motif: issue.message }));
       if (issue.genre !== "fini-scene") return;
       const t0 = performance.now();
@@ -13385,8 +13384,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setErreurFabricant(null);
       const b = issue.bilan;
       const note = [
-        t("planche.fabricant.note.importe", { objets: String(r.occurrences.length), triangles: r.triangles.toLocaleString(LOCALE), composants: String(r.composants), matieres: String(r.matieresCreees) }),
-        ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(LOCALE), apres: b.trianglesApres.toLocaleString(LOCALE), ecart: (b.ecart * 1000).toLocaleString(LOCALE, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
+        t("planche.fabricant.note.importe", { objets: String(r.occurrences.length), triangles: r.triangles.toLocaleString(NOMBRES), composants: String(r.composants), matieres: String(r.matieresCreees) }),
+        ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(NOMBRES), apres: b.trianglesApres.toLocaleString(NOMBRES), ecart: (b.ecart * 1000).toLocaleString(NOMBRES, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
         ...(b && b.limites > 0 ? [t("planche.fabricant.alleger.limite", { n: String(b.limites) })] : []),
         ...(b && b.gardes > 0 ? [t("planche.fabricant.alleger.gardes", { n: String(b.gardes) })] : []),
       ].join(" ");
@@ -13417,7 +13416,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const r = ajouterReference(histRef.current.present.modele, {
         nom: lu.nom, format: "step", fichier, echelle: 1, triangles: issue.triangles, date: dateDuJour(), axe: "z",
       });
-      const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: issue.triangles.toLocaleString(LOCALE) });
+      const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: issue.triangles.toLocaleString(NOMBRES) });
       operationReference(r, t("planche.fabricant.poser-releve"), r.ok ? note : null);
       if (!r.ok) return;
       const cle = cleFichierReference({ fichier, format: "step" });
@@ -13445,7 +13444,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!fichier || indexRef.current.courante !== planche || id !== lectureFabricantId.current || panneauRef.current !== "import-fabricant" || readOnlyRef.current) return;
     setFichiersReferences((a) => ({ ...a, [cleFichierReference({ fichier, axe: axeFabricant })]: { positions } }));
     const r = ajouterReference(histRef.current.present.modele, { nom: lu.nom, format: lu.format, fichier, echelle: uniteFabricant, triangles, date: dateDuJour(), axe: axeFabricant });
-    const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: triangles.toLocaleString(LOCALE) });
+    const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: triangles.toLocaleString(NOMBRES) });
     operationReference(r, t("planche.fabricant.poser-releve"), r.ok ? note : null);
     if (r.ok) {
       setReferenceChoisie(r.id);
@@ -13463,7 +13462,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const resumeFabricant = useMemo((): ResumeFabricant | null => {
     if (!luFabricant) return null;
     const r = resumerScene(luFabricant.lecture, uniteFabricant, axeFabricant);
-    const n = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
+    const n = (x: number) => x.toLocaleString(NOMBRES, { maximumFractionDigits: 3 });
     return { nom: luFabricant.nom, format: luFabricant.format.toUpperCase(), objets: r.objets, triangles: r.triangles, matieres: r.matieres, repetes: r.repetes, dimensions: luFabricant.format === "fbx" && !fbxPrecise ? "—" : r.dimensions.map(n).join(luFabricant.step ? " x " : " × ") + " m", uniteLue: luFabricant.lecture.uniteFichier !== null, axeLu: luFabricant.lecture.axeFichier !== null, omis: r.omis.map((o) => t(`planche.fabricant.omis.${o}` as CleMessage)), ...(luFabricant.gltf ? { gltf: luFabricant.gltf } : {}) };
   }, [luFabricant, uniteFabricant, axeFabricant, fbxPrecise]);
   // KML / KMZ (cas 4, lot C4, étape 7b) : lu sans bibliothèque, projeté par l'API dans le système du point de base
@@ -13572,7 +13571,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return s !== null && tt !== null ? [{ id: "EFGHIJKL"[i]!, pixel, cible: { x: s, y: tt } }] : [];
   });
   const residusRedr = homographieRedr && dimensionsRedr ? residusRedressement(homographieRedr, controlesRedr, dimensionsRedr.largeur, dimensionsRedr.hauteur) : null;
-  const metres = (v: number) => v.toLocaleString(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const metres = (v: number) => v.toLocaleString(NOMBRES, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const resumeResidusRedr: ResumeResidus | null = residusRedr
     ? {
         moyen: residusRedr.moyen === null ? null : t("planche.redressement.residus.moyen", { moyen: metres(residusRedr.moyen), seuil: metres(residusRedr.seuil) }),
@@ -13647,7 +13646,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       azimut: (az * Math.PI) / 180,
       redressement: { points: pointsRedr.slice(0, 4).map((p) => ({ u: p.u * f, v: p.v * f })), largeur: dims.largeur, hauteur: dims.hauteur, controles: controlesRedr.length, residu: residusRedr?.moyen ?? null },
     };
-    const note = t("planche.redressement.note", { largeur: dims.largeur.toLocaleString(LOCALE), hauteur: dims.hauteur.toLocaleString(LOCALE), px: String(cadre.largeurPx) });
+    const note = t("planche.redressement.note", { largeur: dims.largeur.toLocaleString(NOMBRES), hauteur: dims.hauteur.toLocaleString(NOMBRES), px: String(cadre.largeurPx) });
     let refus: string | null = null;
     operer(t("planche.redressement.nom"), (m) => {
       const r = importerFond(m, { nom: photo.nom, image, largeurPx: cadre.largeurPx, hauteurPx: cadre.hauteurPx, altitude: z, original, pose: { echelle: cadre.echelle, rotation: 0, x: cadre.sMin, y: cadre.tMax }, vertical });
@@ -13695,7 +13694,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const m = hist.present.modele;
     const a = m.annotations;
     const portes = portesDuModele(m);
-    const deux = (x: number) => x.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const deux = (x: number) => x.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const plages = plagesDuPlan(planVol);
     return planVol.plans.map((p, i) => {
       const plage = `${deux(plages[i]!.debut)}–${deux(plages[i]!.fin)}`;
@@ -13703,7 +13702,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const l = p.ref ? a?.locaux?.[p.ref] : undefined;
         if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), plage };
         const me = mesurerLocalVol(m, l);
-        const surface = me.surface === null ? t("planche.vol.detail.non-evaluee") : t("planche.vol.detail.surface", { n: me.surface.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
+        const surface = me.surface === null ? t("planche.vol.detail.non-evaluee") : t("planche.vol.detail.surface", { n: me.surface.toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
         return { titre: l.nom, detail: t("planche.vol.detail.local", { niveau: me.niveau?.nom ?? t("planche.vol.detail.sans-niveau"), numero: l.numero, surface }), plage };
       }
       if (p.nature === "niveau") {
@@ -13721,7 +13720,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (panneau !== "plan-de-vol") return null;
     const portes = portesDuModele(hist.present.modele);
     if (portes.length < 2) return null;
-    return portes.map((p, i) => ({ cle: `${p.mur.id}|${p.baie.id}`, libelle: t("planche.vol.entree.porte", { n: String(i + 1), largeur: p.baie.largeur.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) }));
+    return portes.map((p, i) => ({ cle: `${p.mur.id}|${p.baie.id}`, libelle: t("planche.vol.entree.porte", { n: String(i + 1), largeur: p.baie.largeur.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) }));
   }, [panneau, hist.present.modele]);
   const sautesVol = useMemo(() => {
     if (!brouillonVol) return "";
@@ -13930,7 +13929,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (jeton !== jetonSceneRef.current) return;
       setScenePres({ scene, tailles, modele: m });
       const r = scene.rapport;
-      setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(LOCALE), allegee: r.trianglesAllegee.toLocaleString(LOCALE) }));
+      setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(NOMBRES), allegee: r.trianglesAllegee.toLocaleString(NOMBRES) }));
     } catch (e) {
       if (jeton !== jetonSceneRef.current) return;
       setErreurScene(t("planche.presentation.message.erreur", { erreur: e instanceof Error ? e.message : String(e) }));
@@ -14169,10 +14168,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = ecrireVisionneuse(m, optionsVis(new Date()));
     const mo = r.octets / 1e6;
     return {
-      triangles: t("planche.visionneuse.triangles", { nombre: trianglesVis.toLocaleString(LOCALE) }),
+      triangles: t("planche.visionneuse.triangles", { nombre: trianglesVis.toLocaleString(NOMBRES) }),
       version: versionVisionneuse(new Date()),
       empreinte: empreinteAbregee(empreinteDeLaPlanche(m)),
-      taille: t("planche.visionneuse.taille.valeur", { taille: mo >= 1 ? t("planche.visionneuse.taille.mo", { n: mo.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) }) : t("planche.visionneuse.taille.ko", { n: Math.max(1, Math.round(r.octets / 1000)).toLocaleString(LOCALE) }) }),
+      taille: t("planche.visionneuse.taille.valeur", { taille: mo >= 1 ? t("planche.visionneuse.taille.mo", { n: mo.toLocaleString(NOMBRES, { maximumFractionDigits: 1 }) }) : t("planche.visionneuse.taille.ko", { n: Math.max(1, Math.round(r.octets / 1000)).toLocaleString(NOMBRES) }) }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele, balisesVis, scenesExcluesVis, nomCourant, trianglesVis]);
@@ -14189,7 +14188,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const r = ecrireVisionneuse(histRef.current.present.modele, optionsVis(maintenant));
         const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
         const fichier = new File([r.html], `${nomFichierPlanche()}-visionneuse-${jour}.html`, { type: "text/html" });
-        const valeurs = { fichier: fichier.name, triangles: r.triangles.toLocaleString(LOCALE), vues: String(r.vues) };
+        const valeurs = { fichier: fichier.name, triangles: r.triangles.toLocaleString(NOMBRES), vues: String(r.vues) };
         // Téléphone ou tablette : la feuille de partage ; ailleurs, le téléchargement (maquette validée).
         const tactile = (racineRef.current?.ownerDocument.defaultView ?? window).matchMedia("(pointer: coarse)").matches;
         if (tactile && typeof navigator.canShare === "function" && navigator.canShare({ files: [fichier] })) {
@@ -14513,7 +14512,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setFichiersNuages((a) => ({ ...a, [fichier.empreinte]: lu }));
     const echelle = ECHELLES_UNITE[uniteReference];
     const m = histRef.current.present.modele;
-    const message = t("planche.nuage.note.pose", { nom: f.name, total: lu.nombre.toLocaleString(LOCALE), affiches: (lu.points.length / 3).toLocaleString(LOCALE) });
+    const message = t("planche.nuage.note.pose", { nom: f.name, total: lu.nombre.toLocaleString(NOMBRES), affiches: (lu.points.length / 3).toLocaleString(NOMBRES) });
     setChoisisNuage([]);
     setResultatNuage(null);
     if (mode === "recharger" && referenceChoisie) {
@@ -17309,11 +17308,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const ficheNuage = nuageCourant
     ? {
         fichier: t("planche.nuage.fichier.valeur", { nom: nuageCourant.nom }),
-        points: t("planche.nuage.points.valeur", { total: nuageCourant.nuage.points.toLocaleString(LOCALE), affiches: (luNuage && typeof luNuage === "object" ? luNuage.points.length / 3 : 0).toLocaleString(LOCALE) }),
+        points: t("planche.nuage.points.valeur", { total: nuageCourant.nuage.points.toLocaleString(NOMBRES), affiches: (luNuage && typeof luNuage === "object" ? luNuage.points.length / 3 : 0).toLocaleString(NOMBRES) }),
         unite: t("planche.nuage.unite.valeur", { unite: t(`planche.nuage.unite.${(Object.entries(ECHELLES_UNITE).find(([, e]) => Math.abs(e - nuageCourant.echelle) < 1e-12)?.[0] ?? "m") as UniteReference}`) }),
       }
     : null;
-  const texteBoiteNuage = boiteNuage ? t("planche.nuage.boite", { l: (boiteNuage.xmax - boiteNuage.xmin).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), h: (boiteNuage.ymax - boiteNuage.ymin).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), n: (trancheCourante.length / 3).toLocaleString(LOCALE) }) : null;
+  const texteBoiteNuage = boiteNuage ? t("planche.nuage.boite", { l: (boiteNuage.xmax - boiteNuage.xmin).toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), h: (boiteNuage.ymax - boiteNuage.ymin).toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), n: (trancheCourante.length / 3).toLocaleString(NOMBRES) }) : null;
   const executerRedr = (id: IdCommandeRedressement) => {
     setPanneau("redressement");
     if (id === "redresser-photo") return photoRedr ? undefined : importRedrRef.current?.click();
@@ -21964,11 +21963,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             <small>{t("planche.import.echap")}</small>
           </h3>
           <p className="planche-import-aide">{t("planche.import.aide", { fichier: importCours.fichier })}</p>
-          <div>{importCours.phase === "etalonnage" ? t("planche.import.etalonnage") : t("planche.import.lecture", { mo: (importCours.octets / 1e6).toLocaleString(LOCALE, { maximumFractionDigits: 1 }), etat: importCours.phase === "lecture" ? t("planche.import.enCours") : t("planche.import.terminee") })}</div>
+          <div>{importCours.phase === "etalonnage" ? t("planche.import.etalonnage") : t("planche.import.lecture", { mo: (importCours.octets / 1e6).toLocaleString(NOMBRES, { maximumFractionDigits: 1 }), etat: importCours.phase === "lecture" ? t("planche.import.enCours") : t("planche.import.terminee") })}</div>
           <div className="planche-import-barre"><i style={{ width: importCours.phase === "lecture" || importCours.phase === "etalonnage" ? "30%" : "100%" }} className={importCours.phase === "insertion" ? undefined : "planche-import-indetermine"} /></div>
           {importCours.phase === "insertion" && (
             <>
-              <div data-planche-import-insertion>{t("planche.import.insertion", { fait: importCours.fait.toLocaleString(LOCALE), total: importCours.total.toLocaleString(LOCALE), pc: String(importCours.total > 0 ? Math.floor((importCours.fait / importCours.total) * 100) : 0) })}</div>
+              <div data-planche-import-insertion>{t("planche.import.insertion", { fait: importCours.fait.toLocaleString(NOMBRES), total: importCours.total.toLocaleString(NOMBRES), pc: String(importCours.total > 0 ? Math.floor((importCours.fait / importCours.total) * 100) : 0) })}</div>
               <div className="planche-import-barre"><i style={{ width: `${importCours.total > 0 ? (importCours.fait / importCours.total) * 100 : 0}%` }} /></div>
             </>
           )}
@@ -21978,7 +21977,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
           {importCours.borne !== null && importCours.debit && (
             <p className="planche-import-note" data-planche-import-borne={importCours.borne}>
-              {t("planche.import.borne", { borne: importCours.borne.toLocaleString(LOCALE), debit: importCours.debit.trianglesParSeconde.toLocaleString(LOCALE), date: new Date(importCours.debit.mesure).toLocaleDateString(LOCALE), budget: "20" })}
+              {t("planche.import.borne", { borne: importCours.borne.toLocaleString(NOMBRES), debit: importCours.debit.trianglesParSeconde.toLocaleString(NOMBRES), date: new Date(importCours.debit.mesure).toLocaleDateString(LOCALE), budget: "20" })}
             </p>
           )}
         </div>

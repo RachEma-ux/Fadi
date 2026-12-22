@@ -137,3 +137,20 @@ it("à indice égal, le motif le plus complet l'emporte, quel que soit l'ordre d
     "Saved spatial ratio, result revision 1, zone revision 2, saved on 21.12.2026",
   );
 });
+
+describe("traducteur sûr : un nombre déjà à l'anglaise n'est jamais converti une seconde fois", () => {
+  const t = new Traducteur({ "Surface de plancher mesurée {0}": "Measured floor area {0}" });
+  it("forme anglaise certaine laissée telle quelle", () => {
+    expect(t.traduire("1,000.0 m²")).toBe("1,000.0 m²");
+    expect(t.traduire("1,234,567 triangles")).toBe("1,234,567 triangles");
+    expect(t.traduire("Surface de plancher mesurée 12,345.67 m²")).toBe("Measured floor area 12,345.67 m²");
+  });
+  it("nombre français toujours converti", () => {
+    expect(t.traduire("2,5 m")).toBe("2.5 m");
+    expect(t.traduire("Surface de plancher mesurée 1\u202f000,0 m²")).toBe("Measured floor area 1,000.0 m²");
+    expect(t.traduire("12\u202f345 triangles")).toBe("12,345 triangles");
+  });
+  it("forme ambiguë « 1,234 » lue comme français : aucun affichage ne doit l'écrire à l'anglaise", () => {
+    expect(t.traduire("1,234 m")).toBe("1.234 m");
+  });
+});

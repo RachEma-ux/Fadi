@@ -11,6 +11,7 @@ import { COMMANDES_PUBLICATION, type Disponibilite, type IdCommandePublication }
 import { afficherRaccourci } from "./outils-planche";
 import { tailleLisible } from "./panneau-scene-presentation";
 import type { PresentationPubliee } from "./presentations-client";
+import { NOMBRES } from "../../../lib/i18n";
 
 export type SortiePublication = "lien" | "fichier";
 
@@ -96,7 +97,7 @@ export function PanneauPublication({
   disponibilite: (id: IdCommandePublication) => Disponibilite;
 }) {
   const r = resume;
-  const n = (x: number) => x.toLocaleString();
+  const n = (x: number) => x.toLocaleString(NOMBRES);
   const etat = (p: PresentationPubliee) =>
     p.revoqueLe
       ? t("planche.publication.etat.revoquee", { date: date(p.creeLe), revoque: date(p.revoqueLe).split(" ")[0] ?? "" })
