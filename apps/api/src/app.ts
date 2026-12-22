@@ -12,6 +12,7 @@ import { authRouter } from "./routes/auth.js";
 import { projectsRouter } from "./routes/projects.js";
 import { examplesRouter } from "./routes/examples.js";
 import { libraryRouter } from "./routes/library.js";
+import { positionReserveeAilleurs } from "./lib/position-projet.js";
 import { reviewsRouter } from "./routes/reviews.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { comGlobalRouter } from "./routes/com.js";
@@ -80,7 +81,7 @@ export function createApp() {
   // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
-  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references(?:\/lire-step)?\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
+  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/planches\/[^/]+\/(?:versions|jalons\/[^/]+)\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references(?:\/lire-step)?\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
   // Ce qui tourne : commit et date de construction de l'image (« inconnu » en développement). Monté avant attachUser :
   // aucune lecture de session, donc aucune requête à la base, même avec un cookie.
   app.use("/version", versionRouter());
@@ -104,6 +105,8 @@ export function createApp() {
   // CSRF (gestion des comptes, phase 2) : toute requête qui modifie avec un cookie doit venir de l'application.
   app.use(csrfGuard(webOrigin.split(",")));
   app.use(attachUser);
+  // Hors d'un projet aussi, un compte sans droit d'export ne lit pas la position d'un terrain (nom, fichier, libellé).
+  app.use(["/auth", "/admin", "/notifications", "/reviews", "/com", "/organizations", "/projects/history"], positionReserveeAilleurs);
 
   // Les routes d'authentification sont la cible privilégiée du
   // bourrage d'identifiants (credential stuffing) — limite dédiée, plus

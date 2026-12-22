@@ -3,6 +3,7 @@
  * Paramètres : nom, styles, mode et attribution, sans adresse ni clé. Réponse absente ou refusée : liste vide, et
  * Paramètres reste l'écran d'avant (rien d'inventé).
  */
+import { liberer } from "./maptiler";
 export interface FournisseurFourni {
   id: string;
   nom: string;
@@ -32,7 +33,8 @@ export function lireFondsFournis(): Promise<FournisseurFourni[]> {
 async function lireUneFois(): Promise<FournisseurFourni[]> {
   try {
     const r = await fetch(ADRESSE_FONDS_FOURNIS, { credentials: "include", cache: "no-store" });
-    if (!r.ok) return [];
+    // #914 : le corps d'un refus est lu, sinon la requête reste en cours pour le navigateur.
+    if (!r.ok) return liberer(r).then(() => []);
     const j = (await r.json()) as { fournisseurs?: unknown };
     return Array.isArray(j?.fournisseurs) ? j.fournisseurs.filter(estFourni) : [];
   } catch {

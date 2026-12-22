@@ -208,6 +208,67 @@ await enregistre();
 check("phase : garde-corps « à démolir », dessiné en tirets", (await modele()).objets[gc.id].phase === "a-demolir" && (await page.locator('.plan2d [data-phase="a-demolir"]').count()) === 1);
 await page.screenshot({ path: `${OUT}/5-objets-plan.png` });
 
+/**
+ * La génération échoue (réponse du fil remplacée) : le dernier dessin reste, l'avis s'affiche au-dessus sans rien
+ * couvrir, « Réessayer » redemande le dessin, y compris après un second échec.
+ */
+async function essayerPanne(nature, texte) {
+  const detail = page.locator(`[data-detail="${nature}"]`);
+  const titre = detail.locator(".docs-reglages input").first();
+  const svg = detail.locator(".docs-svg svg");
+  const libre = () => attendre(`${nature} : génération terminée`, page.waitForFunction((n) => !document.querySelector(`[data-detail="${n}"] [aria-busy="true"]`), nature, { timeout: 60000 }));
+  const appliquer = async (t) => { await titre.fill(t); await detail.locator('.docs-reglages button[type="submit"]').click(); };
+  await libre();
+  const [ancien, avant, poignees] = [await titre.inputValue(), await svg.innerHTML(), await detail.locator(".feuille-poignee").count()];
+  await page.evaluate((n) => {
+    const envoyer = Worker.prototype.postMessage;
+    window.__panne = { refus: 0, fin: () => { Worker.prototype.postMessage = envoyer; } };
+    Worker.prototype.postMessage = function (d, ...r) {
+      if (d?.nature !== n) return envoyer.call(this, d, ...r);
+      window.__panne.refus++;
+      setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data: { id: d.id, erreur: "panne de recette" } })));
+    };
+  }, nature);
+  const refus = async (n) => { await attendre(`${nature} : ${n} génération(s) refusée(s)`, page.waitForFunction((k) => window.__panne.refus >= k, n, { timeout: 30000 })); await libre(); };
+  const etat = async () => {
+    const [avis, dessin] = [await detail.locator(".docs-echec").boundingBox().catch(() => null), await detail.locator(".docs-apercu").boundingBox()];
+    return {
+      message: await detail.getByRole("alert").filter({ hasText: texte }).count(),
+      garde: (await svg.count()) === 1 && (await svg.innerHTML()) === avant,
+      poignees: (await detail.locator(".feuille-poignee").count()) === poignees,
+      auDessus: avis !== null && avis.y + avis.height <= dessin.y,
+    };
+  };
+  const reessayer = detail.getByRole("button", { name: "Réessayer", exact: true });
+  await appliquer("Dessin repris");
+  // L'enregistrement change la révision, qui peut relancer la génération : l'état se lit une fois tout refusé.
+  await enregistre();
+  await refus(1);
+  const panne = await etat();
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await detail.locator(".docs-echec").evaluate((e) => e.scrollIntoView({ block: "start" }), null, { timeout: 2000 }).catch(() => {});
+    panne[`auDessus${width}`] = (await etat()).auDessus;
+    await page.screenshot({ path: `${OUT}/5-documents-${nature}-echec-${width}.png` });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let encore = null;
+  if (await reessayer.count()) {
+    const n = await page.evaluate(() => window.__panne.refus);
+    await reessayer.click();
+    await refus(n + 1);
+    encore = await etat();
+  }
+  await page.evaluate(() => window.__panne.fin());
+  if (await reessayer.count()) await reessayer.click();
+  await attendre(`${nature} : dessin repris après « Réessayer »`, page.waitForFunction((n) => /Dessin repris/.test(document.querySelector(`[data-detail="${n}"] .docs-svg svg`)?.textContent ?? ""), nature, { timeout: 30000 })).catch(() => {});
+  const fin = await etat();
+  check(`${nature} en échec : le dernier dessin reste, l'avis et « Réessayer » s'affichent au-dessus, puis le dessin est repris`, panne.message === 1 && panne.garde && panne.poignees && panne.auDessus && panne.auDessus1280 && panne.auDessus390 && encore?.message === 1 && encore.garde && fin.message === 0 && !fin.garde && fin.poignees, JSON.stringify({ panne, encore, fin }));
+  await appliquer(ancien);
+  await enregistre();
+  await libre();
+}
+
 // Mode Documents : vues du niveau d'essai et façade, feuille A1.
 await page.keyboard.press("Escape");
 await page.locator('.barre-mode button:has-text("Documents")').click();
@@ -239,6 +300,7 @@ await page.locator('[data-annoter="ok"]').click();
 await attendre("cote de façade dans la liste des annotations", page.waitForSelector('[data-annotation="cote"]', { timeout: 30000 }));
 await attendre("cote 3,00 dessinée sur la façade", page.waitForFunction(() => /3,00/.test(document.querySelector('[data-detail="vue"] .docs-svg svg')?.textContent ?? ""), null, { timeout: 60000 }));
 check("façade : cote propre à la vue ajoutée et dessinée (3,00)", (await page.locator('[data-annotation="cote"]').count()) === 1 && /3,00/.test((await page.locator('[data-detail="vue"] .docs-svg svg').textContent()) ?? ""));
+await essayerPanne("vue", "Cette vue n'a pas pu être générée.");
 await page.locator(".docs-contenu").evaluate((e) => e.scrollTo(0, 0));
 await page.screenshot({ path: `${OUT}/5-documents-facade.png` });
 await page.locator('[data-nouvelle="feuille"]').click();
@@ -356,6 +418,36 @@ await attendre("poignée du tableau des portes", page.waitForFunction(() => docu
   check("confirmation du serveur pendant un glissement : la feuille et la poignée restent, le glissement va au bout", vu.sansFeuille === 0 && vu.sansPoignee === 0 && !!tenue && !!suit && c1[0] === c0[0] - 5 && c2[0] < c1[0] - 5 && Math.abs(c2[1] - c1[1]) <= 1, `${JSON.stringify(vu)} ; décalage tenu ${tenue}, repris ${suit} ; coin ${c0} → ${c1} → ${c2} ; avant « ${r0} »`);
   await page.waitForFunction(() => /^Enregistré · r/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
 }
+// Des gestes enchaînés plus vite que la recomposition partent de la position courante du modèle, un envoi par geste.
+{
+  const coin = async () => (/(\d+) ; (\d+) mm/.exec((await page.locator('[data-tableau-place="portes"]').textContent()) ?? "") ?? []).slice(1).map(Number);
+  const p = page.locator('.feuille-poignee[data-tableau="portes"]');
+  let envois = 0;
+  const compter = (r) => { if (r.method() === "POST" && /\/atelier\/commands$/.test(r.url())) envois++; };
+  page.on("request", compter);
+  const jouer = async (geste) => {
+    await feuilleLibre();
+    const [avant, n] = [await coin(), envois];
+    await geste();
+    await attendre("gestes enchaînés enregistrés", page.waitForFunction(() => /^Enregistré · r/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 }));
+    return { dx: (await coin())[0] - avant[0], envois: envois - n };
+  };
+  const fleches = await jouer(async () => { await p.focus(); for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowLeft"); });
+  const tenue = await jouer(async () => { await p.focus(); for (let k = 0; k < 4; k++) await page.keyboard.down("ArrowRight"); await page.keyboard.up("ArrowRight"); });
+  const glisser = async () => {
+    const b = await p.boundingBox();
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 10, y, { steps: 2 });
+    await page.mouse.up();
+  };
+  const un = await jouer(glisser);
+  const deux = await jouer(async () => { await glisser(); await glisser(); });
+  page.off("request", compter);
+  check("gestes enchaînés : trois flèches = 15 mm en trois envois, flèche tenue = un envoi, deux glissements = le double d'un", fleches.dx === -15 && fleches.envois === 3 && tenue.dx === 20 && tenue.envois === 1 && un.dx < 0 && un.envois === 1 && Math.abs(deux.dx - 2 * un.dx) <= 2 && deux.envois === 2, JSON.stringify({ fleches, tenue, un, deux }));
+}
+await essayerPanne("feuille", "Cette feuille n'a pas pu être recomposée.");
 await page.waitForSelector('[data-detail="feuille"] .docs-svg svg', { timeout: 60000 });
 await page.locator(".docs-contenu").evaluate((e) => e.scrollTo(0, 0));
 await page.screenshot({ path: `${OUT}/5-documents-feuille.png` });
@@ -379,6 +471,39 @@ const pdf2 = await pdf.body();
 check("PDF reproductible : deux productions à la même révision, mêmes octets", Buffer.compare(octets, pdf2) === 0);
 await attendre("feuille affichée « À jour »", page.waitForFunction(() => document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.getAttribute("data-fraicheur") === "a-jour", null, { timeout: 15000 }));
 check("Atelier : la feuille affiche « À jour » après production", (await page.locator('[data-detail="feuille"] [data-fraicheur]').getAttribute("data-fraicheur")) === "a-jour");
+// Un fichier plus long à produire que la première relecture du catalogue : elle reçoit l'état d'avant la production.
+{
+  const catalogue = (u) => u.pathname === `/projects/${pid()}/documents`;
+  const avant = await (await page.request.get(`${BASE}/projects/${pid()}/documents`)).text();
+  let relectures = 0;
+  await page.route(catalogue, (r) => (relectures++ === 0 ? r.fulfill({ status: 200, contentType: "application/json", body: avant }) : r.continue()));
+  await Promise.all([attendre("DXF de la feuille reçu", page.waitForEvent("download", { timeout: 60000 })), page.locator('[data-detail="feuille"] [data-format="dxf"]').click()]);
+  await attendre("production du DXF affichée sans rechargement", page.waitForFunction(() => /À jour · DXF/.test(document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.textContent ?? ""), null, { timeout: 30000 }));
+  await page.unroute(catalogue);
+  check("Atelier : un fichier produit après la première relecture du catalogue est affiché « À jour »", relectures >= 2, `${relectures} relectures`);
+}
+// Un fichier court puis un long, demandés de suite : le court paraît au catalogue bien avant le long.
+{
+  const catalogue = (u) => u.pathname === `/projects/${pid()}/documents`;
+  const genre = (f) => `atelier-feuille-${feuilleId}-${f}`;
+  const avant = await (await page.request.get(`${BASE}/projects/${pid()}/documents`)).json();
+  let longDemande = false;
+  let courtSeul = 0;
+  await page.route(catalogue, async (r) => {
+    const reponse = await r.fetch();
+    const corps = await reponse.json();
+    const caches = !longDemande ? [genre("svg"), genre("pdf")] : courtSeul++ < 2 ? [genre("pdf")] : [];
+    corps.documents = corps.documents.map((d) => (caches.includes(d.kind) ? avant.documents.find((x) => x.kind === d.kind) ?? d : d));
+    await r.fulfill({ response: reponse, json: corps });
+  });
+  for (const f of ["svg", "pdf"]) {
+    longDemande = f === "pdf";
+    await Promise.all([attendre(`${f.toUpperCase()} de la feuille reçu`, page.waitForEvent("download", { timeout: 60000 })), page.locator(`[data-detail="feuille"] [data-format="${f}"]`).click()]);
+  }
+  await attendre("production du fichier long affichée après celle du court", page.waitForFunction(() => /À jour · PDF/.test(document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.textContent ?? ""), null, { timeout: 30000 }));
+  await page.unroute(catalogue);
+  check("Atelier : deux fichiers demandés de suite, le second produit plus tard, sont suivis chacun", courtSeul >= 3, `${courtSeul} relectures`);
+}
 
 // Une commande qui change le dessin : la feuille devient périmée (dessin modifié).
 await allerEnPlan(page);

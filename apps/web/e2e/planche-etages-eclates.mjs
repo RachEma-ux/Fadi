@@ -395,7 +395,7 @@ async function souris() {
 const rangeeLibre = (page) => page.locator(".planche-saisie").evaluate((p) => {
   const r = [...p.querySelectorAll("button, select, input")].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0).sort((a, b) => a.left - b.left);
   const cadre = p.getBoundingClientRect();
-  return r.length >= 8 && r.every((x, i) => x.left >= cadre.left - 1 && x.right <= cadre.right + 1 && (i === 0 || x.left >= r[i - 1].right - 1));
+  return r.length >= 6 && r.every((x, i) => x.left >= cadre.left - 1 && x.right <= cadre.right + 1 && (i === 0 || x.left >= r[i - 1].right - 1));
 });
 /** La triade d'orientation ne touche aucun des deux ronds bleus. */
 const triadeLibre = (page) => page.evaluate(() => {
@@ -406,18 +406,18 @@ async function doigt(largeur) {
   const { c, page, erreurs } = await ouvrir(largeur, true);
   const l = `${largeur} px`;
   await charger(page);
-  const zones = await page.locator(".planche-choix-icone select").evaluateAll((l) => l.map((e) => {
-    const r = e.closest(".planche-choix-icone").getBoundingClientRect();
-    const x = r.left + r.width / 2;
-    let n = 0;
-    for (let y = Math.round(r.top) - 20; y < r.bottom + 20; y++) if (document.elementFromPoint(x, y) === e) n++;
-    return n;
-  }));
-  check(`${l} : langue et périphérique, 44 px de haut au toucher`, zones.length === 2 && zones.every((n) => n >= 44), zones.join(", "));
+  // Langue et périphérique : rubrique « Réglages » du menu ☰.
+  await page.locator("[data-planche-menu-ouvrir]").tap();
+  await page.locator('[data-planche-menu-item="reglages"]').tap();
+  const reglages = page.locator("[data-planche-menu-reglages]");
+  const zones = await reglages.locator("select").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  check(`${l} : langue et périphérique, 44 px de haut au toucher`, zones.length === 2 && zones.every((n) => n >= 43.9), zones.join(", "));
+  const [langue, peripherique] = [reglages.getByRole("combobox", { name: "Langue de l'interface" }), reglages.getByRole("combobox", { name: "Périphérique de navigation" })];
+  check(`${l} : langue et périphérique gardent leur nom et leur valeur pour un lecteur d'écran`, (await langue.locator("option:checked").innerText()) === "Français" && (await peripherique.locator("option:checked").innerText()) === "Souris");
+  for (let n = 0; n < 2 && (await page.locator(".planche-menu").count()); n++) await page.keyboard.press("Escape");
+  await reglages.waitFor({ state: "detached" });
   check(`${l} : Planche ouverte, tout le dessin est dans la partie libre de la vue`, await entier(page));
   check(`${l} : rangée du bas sans chevauchement`, await rangeeLibre(page));
-  const [langue, peripherique] = [page.locator(".planche-saisie").getByRole("combobox", { name: "Langue de l'interface" }), page.locator(".planche-saisie").getByRole("combobox", { name: "Périphérique de navigation" })];
-  check(`${l} : globe et souris gardent leur nom et leur valeur pour un lecteur d'écran`, (await langue.locator("option:checked").innerText()) === "Français" && (await peripherique.locator("option:checked").innerText()) === "Souris");
   const ctrl = page.locator("[data-planche-mod=Ctrl]");
   const [fond, voisin] = await Promise.all([ctrl, page.locator("[data-planche-mod=Alt]")].map((e) => e.evaluate((x) => getComputedStyle(x).backgroundColor)));
   await ctrl.tap();

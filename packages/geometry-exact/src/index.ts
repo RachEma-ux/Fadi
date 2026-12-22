@@ -821,6 +821,13 @@ export class MoteurExact {
     try { return this.k.getSubShapes(s, "solid").length; } finally { this.k.release(s); }
   }
 
+  /** Tous les solides d'un fichier STEP, dans l'ordre du fichier, avec une seule lecture ; aucun solide : liste vide. */
+  lireSolidesStep(step: string): SolideExact[] {
+    const op = validerOperation({ type: "import-step", step }) as { step: string };
+    const tout = this.k.importStep(op.step), solides = this.k.getSubShapes(tout, "solid");
+    try { return solides.map((s) => this.solide(s)); } finally { for (const s of [...solides, tout]) this.k.release(s); }
+  }
+
   mailler(brepBase64: string): MaillageExact {
     const s = this.k.fromBREPBinary(depuisBase64(brep(brepBase64, "brep")));
     try { return this.maillage(s); } finally { this.k.release(s); }

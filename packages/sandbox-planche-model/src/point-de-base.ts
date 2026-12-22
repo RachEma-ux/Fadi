@@ -31,7 +31,15 @@ export interface PointDeBase {
   readonly rotation: number;
   /** Statut de la rotation, saisi ici ou repris d'un IFC lu ; absent = non précisé, jamais présenté comme déclaré. */
   readonly rotationStatut?: StatutValeur;
+  /**
+   * Facteur d'échelle de la projection lu dans un IFC (IfcMapConversion.Scale), réécrit à l'export ; absent = non déclaré.
+   * Il n'est pas appliqué aux coordonnées de la Planche : Fadi ajoute le décalage déclaré, sans réduction.
+   */
+  readonly echelle?: number;
 }
+
+/** Un facteur de projection reste à moins de 1 % de 1 ; au-delà, c'est une conversion d'unités, pas une projection. */
+export const estFacteurProjection = (v: unknown): v is number => typeof v === "number" && Math.abs(v - 1) < 0.01;
 
 export type ChampPointDeBase = "e" | "n" | "systeme" | "systemeVertical" | "rotation";
 
@@ -65,7 +73,7 @@ export function lirePointDeBase(s: SaisiePointDeBase): { readonly point: PointDe
   if (systeme === "" || systeme.length > SYSTEME_MAX) return { erreur: "systeme" };
   const systemeVertical = s.systemeVertical.trim();
   if (systemeVertical.length > SYSTEME_MAX) return { erreur: "systemeVertical" };
-  const rotation = s.rotation.trim() === "" ? 0 : lireNombreSaisi(s.rotation);
+  const rotation = lireNombreSaisi(s.rotation); // vide = non déclarée : refusée, jamais 0
   if (rotation === null) return { erreur: "rotation" };
   return { point: { e, n, systeme, ...(systemeVertical ? { systemeVertical } : {}), rotation: normaliserNord(rotation), ...(s.rotationStatut ? { rotationStatut: s.rotationStatut } : {}) } };
 }
@@ -75,7 +83,7 @@ export function estPointDeBase(v: unknown): v is PointDeBase {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const p = v as Record<string, unknown>;
   const texte = (x: unknown, vide: boolean): boolean => typeof x === "string" && x.length <= SYSTEME_MAX && (vide || x.trim() !== "");
-  return fini(p["e"]) && fini(p["n"]) && texte(p["systeme"], false) && (p["systemeVertical"] === undefined || texte(p["systemeVertical"], false)) && fini(p["rotation"]) && p["rotation"] >= 0 && p["rotation"] < 360 && (p["rotationStatut"] === undefined || estStatutValeur(p["rotationStatut"]));
+  return fini(p["e"]) && fini(p["n"]) && texte(p["systeme"], false) && (p["systemeVertical"] === undefined || texte(p["systemeVertical"], false)) && fini(p["rotation"]) && p["rotation"] >= 0 && p["rotation"] < 360 && (p["rotationStatut"] === undefined || estStatutValeur(p["rotationStatut"])) && (p["echelle"] === undefined || estFacteurProjection(p["echelle"]));
 }
 
 /** Directions du quadrillage (est, nord) dans le repère du dessin, unitaires et horizontales. */

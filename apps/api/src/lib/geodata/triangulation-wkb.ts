@@ -103,6 +103,59 @@ export function sommetsDesPolygones(polygones: readonly Polygone[]): number {
 }
 
 /**
+ * `sommetsDesPolygones(lirePolygonesWkb(hex))`, lu sur les en-têtes sans bâtir les contours : le comptage de tout un
+ * calque se fait dans l'API, à chaque lecture. `null` exactement quand le WKB n'est pas lisible ou n'a aucun polygone.
+ */
+export function compterSommetsWkb(hex: string): number | null {
+  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) return null;
+  const octets = Buffer.from(hex, "hex");
+  let pos = 0, sommets = 0;
+  const u32 = (le: boolean) => {
+    const v = le ? octets.readUInt32LE(pos) : octets.readUInt32BE(pos);
+    pos += 4;
+    return v;
+  };
+  const f64 = (le: boolean, p: number) => (le ? octets.readDoubleLE(p) : octets.readDoubleBE(p));
+  const entete = () => {
+    const ordre = octets.readUInt8(pos++);
+    if (ordre > 1) throw new RangeError("ordre d'octets");
+    const le = ordre === 1;
+    let type = u32(le);
+    if (type & DRAPEAUX_DIMENSION) throw new RangeError("dimension Z/M");
+    if (type & DRAPEAU_SRID) { type &= ~DRAPEAU_SRID; u32(le); }
+    return { le, type };
+  };
+  const polygone = (le: boolean) => {
+    const anneaux = u32(le);
+    if (!anneaux) throw new RangeError("polygone vide");
+    for (let i = 0; i < anneaux; i++) {
+      const n = u32(le), fin = pos + 16 * n;
+      if (fin > octets.length) throw new RangeError("WKB tronqué");
+      // Un anneau fermé répète son premier point : il ne compte qu'une fois.
+      const ferme = n > 0 && f64(le, pos) === f64(le, fin - 16) && f64(le, pos + 8) === f64(le, fin - 8);
+      sommets += ferme ? n - 1 : n;
+      pos = fin;
+    }
+  };
+  try {
+    const { le, type } = entete();
+    if (type === WKB_POLYGON) polygone(le);
+    else if (type === WKB_MULTIPOLYGON) {
+      const n = u32(le);
+      if (!n) return null;
+      for (let i = 0; i < n; i++) {
+        const sous = entete();
+        if (sous.type !== WKB_POLYGON) return null;
+        polygone(sous.le);
+      }
+    } else return null;
+    return pos === octets.length ? sommets : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Triangule un polygone : positions (x, y) et triplets d'indices. `null` si le découpage échoue, si l'aire des
  * triangles s'écarte de celle du polygone.
  */

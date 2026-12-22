@@ -120,6 +120,16 @@ describe("R.5-03 / OPS-08 — consommation des noyaux exact et rendu", () => {
     expect(o.noyaux.find((n) => n.noyau === "rendu")).toMatchObject({ executions: 1, erreurs: 0, dureeMaxMs: 7 });
   });
 
+  it("noyau appelé dans un autre processus : un refus rendu en réponse est compté comme une erreur, la réponse est inchangée", async () => {
+    const { s, avancer } = banc();
+    const refus = { statut: 400, message: "Fichier STEP illisible" }, echec = (r: typeof refus) => (r.statut === 200 ? null : r.message);
+    expect(await s.mesurerAsync("exact", "import-step", async () => { avancer(9); return refus; }, echec)).toBe(refus);
+    await s.mesurerAsync("exact", "import-step", async () => { avancer(4); return { ...refus, statut: 200 }; }, echec);
+    const exact = s.observer().noyaux.find((n) => n.noyau === "exact")!;
+    expect(exact.parOperation["import-step"]).toEqual({ executions: 2, erreurs: 1, dureeTotaleMs: 13, dureeMaxMs: 9 });
+    expect(exact.derniereErreur).toMatchObject({ operation: "import-step", message: "Fichier STEP illisible" });
+  });
+
   it("noyau exact du serveur branché : un chargement d'OCCT en échec est compté et passe la règle « noyau.chargement-echec » en alerte ; une opération refusée est comptée", async () => {
     const avant = surveillanceStudio.observer().noyaux.find((n) => n.noyau === "exact")!;
     charger.mockRejectedValueOnce(new Error("occt.wasm introuvable"));
@@ -140,7 +150,7 @@ describe("R.5-03 / OPS-08 — consommation des noyaux exact et rendu", () => {
   it("aucun appel de noyau du serveur hors mesure : chaque exécution OCCT et chaque production d'illustration passe par la surveillance", () => {
     const appels = [
       ["apps/api/src/lib/atelier-exact.ts", /\.executer\(/g], ["apps/api/src/lib/studio-exact.ts", /\.executer\(/g],
-      ["apps/api/src/routes/atelier-commands.ts", /\.(?:exporterStep|compterSolidesStep|executer)\(/g],
+      ["apps/api/src/routes/atelier-commands.ts", /\.(?:exporterStep|compterSolidesStep|executer)\(|\blireAPart<"step">\(/g],
       ["apps/api/src/lib/studio-illustrations.ts", /\b(?:studioIllustrationLocale|genererIllustrationExterne)\(/g],
     ] as const;
     let vus = 0;

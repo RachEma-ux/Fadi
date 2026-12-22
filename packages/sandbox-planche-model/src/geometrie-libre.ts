@@ -57,10 +57,11 @@ import {
 import { erreurPlanche, exigerComplexite } from "./diagnostics.js";
 import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS_LIBRE_MAX, compterAncres, echantillonner, estPlane, msgSegmentsLibre, normaleDesPoints, segmentsMinimum, seCroise, transformerControle } from "./courbes-libres.js";
 import { triangulerFace } from "./maillage.js";
-import { avecOrigines, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin, originesLibres, originesObjet, type OrigineSuivie, suivreSiteImporte, unirOrigines } from "./origine-objets.js";
+import { avecOrigines, cotesDuGroupe, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin, originesLibres, originesObjet, type OrigineSuivie, suivreSiteImporte, unirOrigines } from "./origine-objets.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
 import type { CalageTexture } from "./calage-texture.js";
+import { RAPPORT_OMIS, rapportOmis } from "./noyau-interne.js";
 import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation, REGLAGES_DEFAUT } from "./annotations.js";
 import {
   type BoutPiece,
@@ -182,11 +183,20 @@ export interface IdentiteIfc {
   readonly escalier?: import("./ifc-escalier-importe.js").PieceEscalierLue | import("./ifc-escalier-importe.js").PieceEscalierPosee;
   readonly classe: string;
   readonly globalId: string;
+  /** (LOD-V) Vides déclarés par le fichier reçu et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
+  readonly decoupesNonFaites?: number;
+}
+
+/** (LOD-V) Vides reçus et non percés d'un objet, dits sur l'objet ou, pour ses copies et sans GlobalId valide, sur son composant. */
+export function videsNonPercesDe(o: Pick<Occurrence, "ifc">, d: Pick<Definition, "donnees"> | undefined): number {
+  const lu = d?.donnees?.["ifc"]?.["decoupesNonFaites"];
+  return o.ifc?.decoupesNonFaites ?? (typeof lu === "number" ? lu : 0);
 }
 
 /** Identité IFC reçue (document, delta) : jamais crue sur parole. */
 export const estIdentiteIfc = (v: unknown): v is IdentiteIfc =>
-  typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!);
+  typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!)
+  && ((v as Record<string, unknown>)["decoupesNonFaites"] === undefined || (Number.isSafeInteger((v as Record<string, unknown>)["decoupesNonFaites"]) && (v as Record<string, number>)["decoupesNonFaites"]! > 0));
 
 /** Statut des travaux d'un objet (D10-F14-123) : existant, à démolir, projeté. */
 export type StatutTravaux = "existant" | "a-demolir" | "projete";
@@ -1061,6 +1071,7 @@ class Travail {
     for (const { ctx, avant } of ouverts) {
       for (const o of Object.values(avant.occurrences)) if (!restants.has(o.id)) {
         const d = m.definitions[o.definition];
+        this.marquerCotes(o);
         recues.push(originesObjet(o, d, designes), d ? originesLibres(m, d) : []);
       }
       const libres = originesLibres(m, defDe(avant));
@@ -1145,6 +1156,17 @@ class Travail {
       }
     }
     return annotations === a ? apres : Object.freeze({ ...apres, annotations: Object.freeze(annotations) });
+  }
+
+  /** Les cotes d'une ancienne grille ne sont connues que du groupe du terrain : quand il disparaît, chacune reçoit son zéro. */
+  private marquerCotes(o: Occurrence): void {
+    const { ids, altitudeZero } = cotesDuGroupe(o);
+    for (const id of ids) {
+      const c = this.annotations.cotes[id];
+      if (c?.genre !== "niveau" || c.altitudeZero !== undefined) continue;
+      this.annotations.cotes[id] = { ...c, altitudeZero };
+      this.annotationsSales = true;
+    }
   }
 
   fermer(): Modele {
@@ -1338,8 +1360,13 @@ function comparerEntree(id: Id, f: Aplati | undefined, e: Aplati, crees: Id[], m
 
 // Enregistrements d'un contexte, dans l'ordre d'`aplatir`.
 const enregistrements = (c: Contexte): readonly Readonly<Record<Id, unknown>>[] => [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences];
-const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
+const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "profilsChemin", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
 const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "classementMetre"] as const;
+// Toute famille d'annotations est rangée ici ou dans `aplatir` exclue d'office (imagesVariation, absente du rapport
+// depuis toujours) : une famille ajoutée au type sans y être rangée ne compile pas.
+type FamilleRangee = (typeof NOMS_ANNOTATIONS)[number] | (typeof UNIQUES_ANNOTATIONS)[number] | "imagesVariation";
+const _famillesRangees: [Exclude<keyof Annotations, FamilleRangee>] extends [never] ? true : never = true;
+void _famillesRangees;
 const ENREGISTREMENT_VIDE: Readonly<Record<Id, unknown>> = Object.freeze({});
 const enregistrementAnnotation = (a: Annotations | undefined, n: (typeof NOMS_ANNOTATIONS)[number]): Readonly<Record<Id, unknown>> =>
   (a as unknown as Readonly<Record<string, Readonly<Record<Id, unknown>> | undefined>> | undefined)?.[n] ?? ENREGISTREMENT_VIDE;
@@ -1461,11 +1488,13 @@ function differencesParSegments(avant: Modele, apres: Modele): Rapport | null {
 }
 
 function differences(avant: Modele, apres: Modele): Rapport {
+  // Opération demandée sans rapport (`noyau-interne.ts`) : rien n'est comparé, et toute lecture du rapport est refusée.
+  if (rapportOmis()) return RAPPORT_OMIS;
   return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
 }
 
 /** Pour les tests : le calcul complet, référence du calcul par segments. */
-export const differencesPourTest = { parSegments: differences, completes: differencesCompletes };
+export const differencesPourTest = { parSegments: differences, completes: differencesCompletes, familles: { enregistrements: NOMS_ANNOTATIONS, uniques: UNIQUES_ANNOTATIONS } };
 
 function operer<X>(m: Modele, dans: Id | undefined, fn: (t: Travail, c: Ctx) => X): Resultat & { extra: X } {
   const t = new Travail(m);
@@ -4753,7 +4782,7 @@ export function identifierOccurrencesIfc(m: Modele, identites: Readonly<Record<I
   return operer(m, undefined, (_t, c) => {
     for (const [id, ifc] of Object.entries(identites)) {
       const occ = c.occurrences.get(id);
-      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}), ...(ifc.escalier ? { escalier: ifc.escalier } : {}) } });
+      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId, ...(ifc.baie ? { baie: ifc.baie } : {}), ...(ifc.escalier ? { escalier: ifc.escalier } : {}), ...(ifc.decoupesNonFaites ? { decoupesNonFaites: ifc.decoupesNonFaites } : {}) } });
     }
   });
 }

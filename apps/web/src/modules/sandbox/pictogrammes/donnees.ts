@@ -72,6 +72,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "tabler:arrow-left": {"trait":[["path",{"d":"M5 12l14 0"}],["path",{"d":"M5 12l6 6"}],["path",{"d":"M5 12l6 -6"}]]},
   "tabler:arrow-merge": {"trait":[["path",{"d":"M8 7l4 -4l4 4"}],["path",{"d":"M12 3v5.394a6.737 6.737 0 0 1 -3 5.606a6.737 6.737 0 0 0 -3 5.606v1.394"}],["path",{"d":"M12 3v5.394a6.737 6.737 0 0 0 3 5.606a6.737 6.737 0 0 1 3 5.606v1.394"}]]},
   "tabler:arrow-narrow-right": {"trait":[["path",{"d":"M5 12l14 0"}],["path",{"d":"M15 16l4 -4"}],["path",{"d":"M15 8l4 4"}]]},
+  "tabler:arrow-right": {"trait":[["path",{"d":"M5 12l14 0"}],["path",{"d":"M13 18l6 -6"}],["path",{"d":"M13 6l6 6"}]]},
   "tabler:arrow-up": {"trait":[["path",{"d":"M12 5l0 14"}],["path",{"d":"M18 11l-6 -6"}],["path",{"d":"M6 11l6 -6"}]]},
   "tabler:arrows-exchange": {"trait":[["path",{"d":"M7 10h14l-4 -4"}],["path",{"d":"M17 14h-14l4 4"}]]},
   "tabler:arrows-horizontal": {"trait":[["path",{"d":"M7 8l-4 4l4 4"}],["path",{"d":"M17 8l4 4l-4 4"}],["path",{"d":"M3 12l18 0"}]]},

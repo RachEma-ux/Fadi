@@ -39,6 +39,19 @@ Une quantité en m² n'est plus la somme des faces. Chaque objet, natif ou impor
 | Mur | Non évaluée : surface de mur non qualifiée |
 | Autre (poteau, escalier, volume) | Non évaluée : aucune surface définie |
 
-Une dalle importée reste « non évaluée » tant que l'import n'a pas écrit `donnees.ifc.vides = "lus"` (`VIDES_IFC_LUS`) : l'import actuel peut boucher ses trémies sans le dire. La branche LOD-V, qui perce ou annonce les vides, doit écrire cette attestation quand tous les vides déclarés pour l'objet ont été percés.
+Une dalle importée n'est évaluée que si l'import atteste que son corps et tous ses vides sont lus (`donnees.ifc.vides = "lus"` sur sa définition, `VIDES_IFC_LUS`). Un vide non percé, ou une Planche importée avant cette attestation, laisse la surface « non évaluée » : réimporter le fichier la rétablit.
+
+P. 118 du dépôt, dessin d'origine puis export et réimport (`planche-surfaces-p118.test.ts`) :
+
+| Classe | Objets | Dessin d'origine | Après réimport | Écart | Toutes les faces |
+| --- | --- | --- | --- | --- | --- |
+| Dalles | 6 | 3 552,999 m² | 3 552,999 m² | 0 | 8 942,32 m² avec la toiture |
+| Toiture et acrotère (`IfcSlab` après export) | 2 | 689,295 m² | 689,295 m² | 0 | (compris ci-dessus) |
+| Portes | 84 | 216,540 m² | 216,540 m² | 0 | 455,51 m² |
+| Fenêtres | 127 | 1 136,968 m² | 1 136,968 m² | 0 | 2 319,53 m² |
+| Murs | 220 | non évaluée | non évaluée | | 10 843,20 m² |
+| Poteaux | 120 | non évaluée | non évaluée | | 583,80 m² |
+| Escaliers | 27 | non évaluée | non évaluée | | 763,35 m² |
+| Divers | 835 | non évaluée | non évaluée | | 2 514,19 m² |
 
 La somme reste lisible sous le nom « Surface de toutes les faces », jamais reliée à un prix. Les estimatifs enregistrés gardent leurs chiffres ; sans `regleSurface`, un estimatif qui a des m² signale que la règle a changé. La publication du métré classé reste fermée. Un panneau bois F08 porte désormais le motif « aucune surface définie ».

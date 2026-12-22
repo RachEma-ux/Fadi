@@ -77,9 +77,9 @@ describe("Sandbox — pictogrammes (lot 3)", () => {
   it("plus aucun caractère Unicode ne sert d'icône dans l'interface du Sandbox", () => {
     const fichiers = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? fichiers(join(dir, n)) : [join(dir, n)]));
     const SYMBOLES = /[←-⇿⌀-⏿①-⓿■-➿⤀-⥿⨀-⯿\u{1F300}-\u{1FAFF}]/u;
-    // Restes typographiques, pas des icônes : noms des touches fléchées, numéros de section, sens de tri, cote de diamètre ;
+    // Restes typographiques, pas des icônes : numéros de section, sens de tri, cote de diamètre ;
     // libellés hérités du menu de l'Atelier, absents de l'interface du Sandbox.
-    const ADMIS: readonly RegExp[] = [/\["Fleche(Gauche|Haut|Droite|Bas)", "[←↑→↓]"/, /numero: "[①②③]"/, /" ▲" : " ▼"/, /`⌀ \$\{/, /"menu\.(fichier|harmonie)": "[☰◈] /];
+    const ADMIS: readonly RegExp[] = [/numero: "[①②③]"/, /" ▲" : " ▼"/, /`⌀ \$\{/, /"menu\.(fichier|harmonie)": "[☰◈] /];
     for (const f of fichiers(MODULE).filter((x) => /\.tsx?$/.test(x) && !/\.test\.ts$/.test(x) && !x.endsWith("donnees.ts"))) {
       readFileSync(f, "utf8")
         .split("\n")

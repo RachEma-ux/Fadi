@@ -154,6 +154,7 @@ try {
   // ——— Repli du calque actif ———
   // Palette du domaine affiché et barre de l'espace (Outils, palette, Annuler, Rétablir, Enregistrer).
   const outils = page.locator('[role="toolbar"][aria-label^="Outils"], [role="toolbar"][data-studio-actions-espace]');
+  await page.locator("[data-studio-calques-repli] > summary").click();
   await cliquerBouton(outils, "Nouveau calque");
   const rangees = page.locator("[data-studio-calque-ligne]");
   check("calques : un nouveau calque actif", (await rangees.count()) === 3 && (await rangees.nth(2).getAttribute("aria-current")) === "true");

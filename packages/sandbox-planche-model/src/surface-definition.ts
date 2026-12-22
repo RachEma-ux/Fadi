@@ -10,7 +10,7 @@
  * faces existe toujours (`GrandeursMetre.faces`), sous son nom, sans lien avec un prix.
  */
 import { estRigide } from "./formats-3d.js";
-import { appliquer, positionsFace, type Contexte, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
+import { appliquer, positionsFace, videsNonPercesDe, type Contexte, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { baieDeMenuiserie, menuiserieDeOccurrence } from "./menuiseries-generees.js";
 import { empreintesTopologiquesDe, estMatrice, longueursConservees } from "./qualification-baies-ifc.js";
 import { surfaceRampante, toitureIntacte } from "./toitures.js";
@@ -27,10 +27,12 @@ export type SurfaceDefinie =
   | { readonly surface: null; readonly motif: MotifSurface };
 
 /**
- * Attestation écrite par l'import (`occurrence.donnees.ifc.vides`) quand tous les vides déclarés pour l'objet ont été
- * percés. Sans elle, le dessus d'une dalle importée peut compter ses trémies : sa surface reste non évaluée.
+ * Attestation écrite par l'import (`donnees.ifc.vides` de la définition) quand le corps et tous ses vides sont lus. Sans
+ * elle (import antérieur, vide non percé), le dessus d'une dalle importée peut compter ses trémies : sa surface reste non évaluée.
  */
 export const VIDES_IFC_LUS = "lus";
+/** Classes IFC mesurées comme une plaque : leur dessus. */
+export const CLASSES_PLAQUES_IFC: ReadonlySet<string> = new Set(["IfcSlab", "IfcRoof"]);
 const TOLERANCE = 1e-6;
 const absente: SurfaceDefinie = Object.freeze({ surface: null, motif: "definition-absente" });
 const videsNonLus: SurfaceDefinie = Object.freeze({ surface: null, motif: "vides-non-lus" });
@@ -135,7 +137,10 @@ export function lecteurSurfaces(m: Modele): (o: Occurrence, genre: string | unde
     if (genre) return absente;
     if (o.ifc) {
       const { classe, baie } = o.ifc;
-      if (classe === "IfcSlab" || classe === "IfcRoof") return o.donnees?.["ifc"]?.["vides"] === VIDES_IFC_LUS ? plaque() : videsNonLus;
+      if (classe && CLASSES_PLAQUES_IFC.has(classe)) {
+        const d = m.definitions[o.definition];
+        return d?.donnees?.["ifc"]?.["vides"] === VIDES_IFC_LUS && !videsNonPercesDe(o, d) ? plaque() : videsNonLus;
+      }
       if (classe !== "IfcDoor" && classe !== "IfcWindow") return absente;
       const { largeur, hauteur } = baie ?? {};
       if (!baie || baie.motif !== null || typeof largeur !== "number" || typeof hauteur !== "number" || !(largeur > 0) || !(hauteur > 0)) return absente;

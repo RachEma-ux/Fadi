@@ -39,8 +39,10 @@ function boite(m: Modele, l: number, p: number, h: number) {
 }
 const GUID = "0HsV_yqw5ZwNlRhZDXWa6d";
 const importe = (classe: string, m: Modele, id: Id) => identifierOccurrencesIfc(m, { [id]: { classe, globalId: GUID } }).modele;
-const videsLus = (m: Modele, id: Id): Modele => ({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences,
-  [id]: { ...m.racine.occurrences[id]!, donnees: { ifc: { vides: VIDES_IFC_LUS } } } } } });
+const videsLus = (m: Modele, id: Id): Modele => {
+  const d = m.definitions[m.racine.occurrences[id]!.definition]!;
+  return { ...m, definitions: { ...m.definitions, [d.id]: { ...d, donnees: { ifc: { vides: VIDES_IFC_LUS } } } } };
+};
 
 describe("surface par définition", () => {
   it("dalle : le dessus seulement, trémie déduite, égal à surfaceDalle ; toutes les faces restent la somme brute", () => {
