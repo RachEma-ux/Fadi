@@ -125,3 +125,12 @@ it("limite L08 au client API partagé, à la lecture du site retenu et à la rou
   expect(mobilite).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery|listerSites)\b/);
   expect(mobilite).not.toMatch(/\/projects|\/studio05\/api/);
 });
+
+it("limite L11 au client API partagé, aux sources de scénarios et aux reçus de l’étude", () => {
+  const scenarios = lire("./ScenariosSite.tsx");
+  expect(scenarios).toContain('import { ApiError, apiRequest } from "../../../lib/api";');
+  expect(scenarios).toContain('"/studio05/api/scenarios/sources/"');
+  expect(scenarios).toContain('"/studio05/api/studies/"');
+  expect(scenarios).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(scenarios).not.toMatch(/["'`]\/projects(?:\/|["'`])|\/sandbox\/planches/);
+});
