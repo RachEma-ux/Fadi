@@ -559,6 +559,26 @@ const secondeRevenue = await zoomLien(zoomVue - 1);
 await pageLien.waitForTimeout(600);
 const cameraSuivante = await cameraGeoData(pageLien);
 check("emprise : « Suivant » ramène la seconde", secondeRevenue && cameraSuivante === secondeVue, `${cameraSuivante} / ${secondeVue}`);
+// Un lien qui porte une zone et un indicateur, puis « Précédent » : ni l'un ni l'autre ne restent sur la vue retrouvée.
+await pageLien.route((u) => u.pathname === "/geodata/api/zones", async (r) => {
+  const recu = await (await r.fetch()).json(), g = { type: "Polygon", coordinates: [[[lonVue, latVue], [lonVue + 0.01, latVue], [lonVue + 0.01, latVue + 0.01], [lonVue, latVue]]] };
+  await r.fulfill({ json: { ...recu, zones: [...recu.zones, { id: "zone-lien", nature: "zone", etat: "active", crs: "EPSG:4326", nom: "Zone du lien", texte: "", geometrie: g, provenance: "dessin", provenanceDetail: null, revision: 1, aireM2: 1, avertissement: "" }] } });
+});
+await pageLien.reload();
+await zoomLien(zoomVue - 1);
+const lienZone = new URLSearchParams(secondLien);
+lienZone.set("z", "zone-lien");
+lienZone.set("i", JSON.stringify({ theme: null, famille: "essai", modalite: null, milieu: "ensemble", sexe: "ensemble" }));
+lienZone.set("v", cameraVue);
+await pageLien.evaluate((h) => { window.location.hash = h; }, lienZone.toString());
+await zoomLien(zoomVue);
+await pageLien.waitForTimeout(600);
+const filtresDe = () => { const p = new URLSearchParams(new URL(pageLien.url()).hash.slice(1)); return [p.has("z"), p.has("i")].join(); };
+const filtresLien = filtresDe();
+await pageLien.goBack();
+await zoomLien(zoomVue - 1);
+await pageLien.waitForTimeout(600);
+check("emprise : « Précédent » retire la zone et l'indicateur du lien quitté", filtresLien === "true,true" && filtresDe() === "false,false", `${filtresLien} / ${filtresDe()}`);
 await pageLien.close();
 await page.locator("body").press("Alt+v");
 check("emprise : Alt+V referme la synthèse", (await page.locator("[data-gd-synthese]").count()) === 0 && (await boutonSynthese.getAttribute("aria-pressed")) === "false");

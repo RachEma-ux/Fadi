@@ -936,8 +936,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (a.diagramme && a.zoneId) { setDiagrammeAdresse({ ...a.diagramme, zoneId: a.zoneId });
       panneaux((e) => e.volet === "etudes" ? e : basculerVolet(e, "etudes", estTelephone())); }
     const placer = () => { if (camera) placerCamera(camera); };
-    if (a.indicateur) setIndicateurActif(a.indicateur);
-    if (a.zoneId) { derniereZone.current = a.zoneId; setZoneFiltre(a.zoneId); }
+    // La zone et l'indicateur de la vue quittée ne restent pas quand l'adresse n'en porte pas.
+    setIndicateurActif(a.indicateur ?? null);
+    if (a.zoneId) derniereZone.current = a.zoneId;
+    setZoneFiltre(a.zoneId ?? null);
     if (a.carteId) { await ouvrirCarte(a.carteId); placer(); return; }
     let c = compositionNeuve(camera ?? undefined);
     const recues = await Promise.all(a.couches.map((k) => api.couche(k.coucheId).catch(() => null)));
