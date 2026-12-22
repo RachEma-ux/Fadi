@@ -7,7 +7,7 @@ import zoomAvant from "@tabler/icons/outline/zoom-in.svg";
 import zoomArriere from "@tabler/icons/outline/zoom-out.svg";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
+import { LecteurScene3D, type MesuresLecteur } from "../../../lib/moteur-3d/lecteur-scene";
 import { geometrieDuLot, regrouperEnLots } from "../../../lib/moteur-3d/lots";
 import { tablePicking, type TablePicking } from "../../../lib/moteur-3d/picking";
 import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
@@ -23,6 +23,13 @@ import { PresentationEclatee, type PresentationCalquesEclates } from "./diagramm
 import { IconeTabler } from "./IconeTabler";
 
 type Scene = Extract<VueAxonometrie, { etat: "disponible" }>;
+declare global {
+  interface Window {
+    /** Mesures de l'aperçu ouvert (appels de dessin, triangles, temps de rendu), lues par la recette GDE-L13. */
+    fadiMesuresDiagramme?: MesuresLecteur;
+  }
+}
+
 type MotifRendu = "webgl2" | "contexte-perdu" | "rendu";
 
 type Props = {
@@ -159,6 +166,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     lecteur.scene.remove(monde);
     libererObjet(monde);
     lecteur.liberer();
+    if (window.fadiMesuresDiagramme === lecteur.mesures) delete window.fadiMesuresDiagramme;
   }
 
   canvas.addEventListener("webglcontextlost", perdreContexte);
@@ -171,6 +179,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
   }
   try {
     lecteur.installerMoteur(moteur, "webgl2");
+    window.fadiMesuresDiagramme = lecteur.mesures;
     lecteur.camera = lecteur.parallele;
     lecteur.parallele.up.set(0, 0, 1);
     lecteur.scene.add(monde);

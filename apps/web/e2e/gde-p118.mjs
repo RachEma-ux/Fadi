@@ -9,7 +9,8 @@
  * Rapport par lot (`OUT/gde-p118-rapport.json` et `.md`) : `verifie`, `partiel` (vérifié en partie, le reste nommé
  * « non évalué »), `non-integre` (module absent de la base) ou `echec`. Seul `echec` fait échouer la recette ; `partiel`
  * et `non-integre` ne sont jamais comptés comme vérifiés. Les colonnes « accepté » et « déployé » appartiennent au maître
- * d'ouvrage et à la Release : elles restent vides. Les mesures de performance (L13) restent à `null`.
+ * d'ouvrage et à la Release : elles restent vides. Les mesures de l'axonométrie (L13) sont écrites sans seuil : elles servent de
+ * référence au passage suivant, sur le même banc (dessin logiciel, jamais une vraie carte graphique).
  *
  *   FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/gde-p118 \
  *     node apps/web/e2e/gde-p118.mjs
@@ -47,7 +48,8 @@ const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: RACINE, encoding:
 // ── Rapport ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 const rapport = {
   format: "fadi-gde-p118-rapport/1", base, debut: new Date().toISOString(), lots: [],
-  mesures: { appelsDessin: null, fadiMesures3D: null, memoire: null, tempsTrame: null, note: "non mesurées (L13)" },
+  // `null` tant que l'axonométrie n'a pas été mesurée : jamais un zéro à la place d'une mesure absente.
+  mesures: { banc: null, rassemble: null, ecarte: null, animation: null, note: "non mesurées (L13)" },
 };
 const consigner = (lot, etat, preuves = {}) => {
   rapport.lots.push({ lot, etat, preuves, accepte: null, deploye: null });
@@ -63,6 +65,15 @@ async function lot(nom, fn) {
   // GDE-L13b : ce qui n'a pas pu être prouvé sur ce jeu est nommé ; le lot est « partiel », jamais compté vérifié.
   consigner(nom, preuves?.nonEvalue?.length ? "partiel" : "verifie", preuves);
 }
+/** Tableau des mesures ; « non évalué » pour ce que le navigateur n'a pas donné. */
+function lignesMesures(m) {
+  if (!m.rassemble || !m.ecarte) return [];
+  const v = (n) => n === null || n === undefined ? "non évalué" : String(n);
+  return [`| Axonométrie | Appels de dessin | Triangles | Rendu médian (ms) | Mémoire JavaScript (Mo) |`, `|---|---|---|---|---|`,
+    ...[["Calques rassemblés", m.rassemble], ["Calques écartés", m.ecarte]].map(([nom, e]) =>
+      `| ${nom} | ${v(e.appelsDessin)} | ${v(e.triangles)} | ${v(e.renduMedianMs)} | ${v(e.memoireMo)} |`), ``,
+    `Animation : ${v(m.animation?.images)} images, trame médiane ${v(m.animation?.trameMedianeMs)} ms, la plus longue ${v(m.animation?.trameMaxMs)} ms.`, ``];
+}
 function ecrireRapport() {
   rapport.fin = new Date().toISOString();
   writeFileSync(join(OUT, "gde-p118-rapport.json"), JSON.stringify(rapport, null, 2) + "\n");
@@ -71,16 +82,24 @@ function ecrireRapport() {
   writeFileSync(join(OUT, "gde-p118-rapport.md"), [
     `# Recette GDE P.118 (GDE-L13a, L13b)`, ``, `Base \`${base}\`, du ${rapport.debut} au ${rapport.fin} (UTC).`, ``,
     `| Lot | État | Preuves | Accepté | Déployé |`, `|---|---|---|---|---|`, ...lignes, ``,
-    `Mesures (L13) : ${rapport.mesures.note}.`, ``,
+    `Mesures (L13) : ${rapport.mesures.note}.`, ``, ...lignesMesures(rapport.mesures),
   ].join("\n"));
 }
 
 /**
  * Capture pour les artefacts publics de la CI : le dessin du diagramme (plan SVG, aperçu 3D, carte) est masqué par un
- * aplat, seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
+ * aplat posé en style, car le masque de Playwright passe sous une boîte de dialogue modale ; seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
  */
-const MASQUE_CAPTURE = ".gd-feuille svg, .gd-feuille canvas, canvas, .maplibregl-map, [data-gd-apercu-3d]";
-const capturer = (page, path) => page.screenshot({ path, mask: [page.locator(MASQUE_CAPTURE)] });
+const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg), canvas, .maplibregl-map, [data-gd-apercu-3d]";
+const capturer = async (page, path) => {
+  const style = await page.addStyleTag({ content: `:is(${MASQUE_CAPTURE}){filter:brightness(0) invert(.6)!important;background:#000!important}
+    :is(${MASQUE_CAPTURE}) *{visibility:hidden!important}` });
+  try {
+    await page.screenshot({ path });
+  } finally {
+    await style.evaluate((el) => el.remove());
+  }
+};
 
 // ── Jeu P.118 : références et empreintes ─────────────────────────────────────────────────────────────────────────────
 const jeu = JSON.parse(lire("apps/web/e2e/donnees/gde-p118.json"));
@@ -116,6 +135,7 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const pagePrincipale = page;
   page.setDefaultTimeout(30000);
   const erreurs = [], sorties = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
@@ -214,7 +234,7 @@ try {
   // ── L03 : diagramme P.118 dans Études (interface réelle), brouillon, réouverture, publication figée ──
   const carteDiagramme = await ok("POST", "cartes", { nom: "GDE P.118 · diagramme", composition: carteDe(true) });
   let diagramme;
-  const ouvrirDiagramme = async (carte = carteDiagramme) => {
+  const ouvrirDiagramme = async (carte = carteDiagramme, page = pagePrincipale) => {
     await page.goto(`${BASE}/geodata#carte=${carte.id}&z=${zone.id}`);
     await page.locator("[data-gd-menu]").click();
     const etudes = page.locator('[data-gd-volet="etudes"]');
@@ -479,6 +499,15 @@ try {
     assert.equal(vue.etat, "disponible", `vue 3D refusée : ${vue.motif}`);
     return vue;
   };
+  /** Rouvre une révision par son nom dans l'interface (Révisions, Rouvrir). */
+  const rouvrir = async (nom, dans = page) => {
+    const d = await ouvrirDiagramme(carteDiagramme, dans);
+    await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: nom }).first().click();
+    await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    return d;
+  };
   const objetsDe = (vue) => vue.calques.flatMap((c) => c.objets.map((o) => o.objetId));
   let objets3D = [];
 
@@ -493,11 +522,7 @@ try {
     assert.equal(new Set(objets3D).size, objets3D.length, "identités uniques");
     for (const c of a.calques) assert.ok(vectoriels.includes(c.coucheId), "calque 3D hors du jeu");
     // Interface réelle : la révision analytique est rouverte, puis Axonométrie.
-    const d = await ouvrirDiagramme();
-    await d.getByRole("button", { name: "Révisions", exact: true }).click();
-    await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
-    await d.locator(".gd-choix-revision").filter({ hasText: NOM_ANALYTIQUE }).first().click();
-    await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    const d = await rouvrir(NOM_ANALYTIQUE);
     const calculs = [];
     const relever = (r) => { if (r.method() !== "GET" && /\/geodata\/api\/(decoupages|catalogue-thematique|diagrammes\/[^/]+\/\d+\/exports)/.test(r.url())) calculs.push(r.url()); };
     page.on("request", relever);
@@ -544,6 +569,68 @@ try {
         "brouillon analytique créé depuis l'interface : l'interface n'applique pas le découpage L02, la révision analytique est créée par l'API puis rouverte",
         "navigateur sans WebGL2 dès l'ouverture (recette geodata-gde-sans-webgl, témoin synthétique)",
       ] };
+  });
+
+  // GDE-L13 (D1) : mesures de l'axonométrie avant et après éclatement, réglé dans l'écran. Aucun seuil : une mesure absente
+  //                reste `null`, seules des égalités vraies par construction (géométrie inchangée) sont exigées.
+  await lot("L13 mesures", async () => {
+    await revisionAnalytique();
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await d.locator("canvas.gd-diagramme-canevas").waitFor();
+    await page.waitForFunction(() => window.fadiMesuresDiagramme?.rendus.length > 0);
+    const cdp = await page.context().newCDPSession(page);
+    const arrondi = (n) => Math.round(n * 100) / 100;
+    const mediane = (l) => l.length ? arrondi([...l].sort((a, b) => a - b)[Math.floor(l.length / 2)]) : null;
+    /** Trente images demandées par la navigation (aller et retour de rotation), puis les compteurs de la dernière. */
+    const mesurer = async () => {
+      // Les deux états sont cadrés : un calque écarté hors de la vue ne serait pas dessiné et fausserait la comparaison.
+      await d.getByRole("button", { name: "Cadrer", exact: true }).click();
+      const m = await page.evaluate(async () => {
+        const image = () => new Promise((ok) => requestAnimationFrame(() => ok()));
+        const m = window.fadiMesuresDiagramme;
+        m.rendus.length = 0;
+        const boutons = [...document.querySelectorAll("[data-gd-axonometrie] .gd-axonometrie-scene button")].slice(0, 2);
+        for (let i = 0; i < 30; i++) { boutons[i % 2].click(); await image(); await image(); }
+        return { appelsDessin: m.appels, triangles: m.triangles, rendus: [...m.rendus] };
+      });
+      assert.ok(m.rendus.length > 0 && m.appelsDessin > 0 && m.triangles > 0, "l'axonométrie dessine");
+      await cdp.send("HeapProfiler.collectGarbage");
+      const { usedSize } = await cdp.send("Runtime.getHeapUsage");
+      return { appelsDessin: m.appelsDessin, triangles: m.triangles, rendus: m.rendus.length, renduMedianMs: mediane(m.rendus), memoireMo: arrondi(usedSize / 1e6) };
+    };
+    const eclatement = d.locator("[data-gd-eclatement]");
+    const rassemble = await mesurer();
+    await eclatement.getByLabel("Espacement de présentation (m)").fill("10");
+    // Trames pendant l'animation : intervalles entre deux images du navigateur, du clic à dix images sans nouveau rendu.
+    const trames = page.evaluate(() => new Promise((ok) => {
+      const m = window.fadiMesuresDiagramme, bouton = document.querySelector("[data-gd-eclatement] button");
+      m.rendus.length = 0;
+      const intervalles = [];
+      let avant = null, vus = 0, calmes = 0;
+      const suivre = (t) => {
+        if (avant !== null && m.rendus.length > vus) intervalles.push(t - avant);
+        avant = t;
+        calmes = m.rendus.length > vus || vus === 0 ? 0 : calmes + 1;
+        vus = m.rendus.length;
+        if (calmes < 10) requestAnimationFrame(suivre); else ok(intervalles);
+      };
+      bouton.click();
+      requestAnimationFrame(suivre);
+    }));
+    const intervalles = await trames;
+    await eclatement.getByRole("status").filter({ hasText: "Calques écartés" }).waitFor();
+    assert.ok(intervalles.length > 1, "éclatement animé");
+    const ecarte = await mesurer();
+    assert.equal(ecarte.triangles, rassemble.triangles, "éclater ne change pas la géométrie");
+    assert.equal(ecarte.appelsDessin, rassemble.appelsDessin, "éclater ne change pas le nombre d'appels de dessin");
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Plan", exact: true }).click();
+    await page.waitForFunction(() => window.fadiMesuresDiagramme === undefined);
+    await cdp.detach();
+    rapport.mesures = { banc: "Chromium, dessin logiciel (SwiftShader), 1280 × 900", rassemble, ecarte,
+      animation: { images: intervalles.length, trameMedianeMs: mediane(intervalles), trameMaxMs: arrondi(Math.max(...intervalles)) },
+      note: "mesurées par dessin logiciel, sans seuil ; vraie carte graphique non évaluée" };
+    return { note: "mesures écrites dans le rapport" };
   });
 
   // L07 : éclaté 0 → espacement → 0, par le modèle pur et par l'export GLB du serveur (géométrie inchangée).
