@@ -1042,6 +1042,28 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
+      # V02 : chaîne GeoData → Analyse de sites → étude Studio → Parcours sur un site FICTIF ; compte et projet créés : base
+      # jetable seulement, hors préproduction (E2E_HORS).
+      - name: Recette V02 sur base jetable uniquement — chaîne GeoData → Studio → Parcours sur un site fictif, français et anglais, 1 280 et 390 px (apps/web/e2e/v02-chaine-site.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/v02-chaine-site node apps/web/e2e/v02-chaine-site.mjs 2>&1 | tee -a e2e.log
+      # K1-R : MNT SYNTHÉTIQUE « test seulement » publié par l'API (lib-k1-mnt.mjs), donc GDAL et un dossier terrain partagé
+      # avec l'API ; l'API est relancée avec GEODATA_TERRAIN_DIR. Base jetable exigée : jamais en préproduction (E2E_HORS).
+      - name: Recette K1-R sur base jetable uniquement — relief GeoData raccordé à la Planche et à l'Atelier, retrait sur refus, consultation historique, français et anglais (apps/web/e2e/k1-raccord.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          mkdir -p "$GEODATA_TERRAIN_DIR"
+          pkill -TERM -f "node apps/api/dist/server.js" || true
+          for i in $(seq 1 30); do pgrep -f "node apps/api/dist/server.js" > /dev/null || break; sleep 1; done
+          nohup node apps/api/dist/server.js >> api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3001/health > /dev/null && break; sleep 1; done
+          curl -sf http://localhost:3001/health
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/k1-raccord node apps/web/e2e/k1-raccord.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
@@ -1108,6 +1130,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData G22-c — rapport territorial privé, période de l'indicateur, refus 403 et impression (apps/web/e2e/geodata-g22-rapport.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-g22-rapport.mjs 2>&1 | tee -a e2e.log
       # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
       # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
       - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)

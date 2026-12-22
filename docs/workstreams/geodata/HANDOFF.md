@@ -18,6 +18,16 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **GDE-L06 (22 décembre 2026)** : préparation de la vue 3D depuis l'écran, carte neuve à chaque préparation, carte d'une
+  publication figée, enregistrement repris sans doublon après une réponse perdue. Prochaine action : contre-relecture de
+  l'écart depuis eaaae595, puis PR par le fil d'intégration.
+
+- **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de
+  main, reposés un à un sur la branche `claude/project-thread-mubwy4` ; V02 est posé sur la PR 915 (position et membres),
+  migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), G21 (aucun hôte ne fournit de
+  bilan de fabrication), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
+  d'intégration. Détail de V02 : [V02-CHAINE-SITE](V02-CHAINE-SITE.md).
+
 - **T12 (22 décembre 2026)** : jeux de contexte (Mettre à disposition, gabarits, Studio 05, Planche C3 mode « Jeu de
   contexte ») ; captures visées par le coordinateur (`analyses/t12-voirie/captures-22-12-r1/`), relecture E-27 favorable.
   Recettes : `geodata-jeux-contexte.mjs` (parcours complet) et `planche-contexte-jeu.mjs` (C3, FR 1 280 / EN 390).

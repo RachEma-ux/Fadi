@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
-import { lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -164,6 +164,31 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(pa.altitude).toBeCloseTo(zA(2662507), 2);
     expect(p.sources.map((s: { versionId: string }) => s.versionId)).toEqual([a, b]);
     expect((await u.post(`${API}/profil`).send({ ligne: [debut, fin], pas: 0.0001 })).status).toBe(400);
+  });
+
+  it("K1 : empreinte locale, grille relue hors cache, refus après retrait", async () => {
+    const u = await compte("terrain-k1@example.test");
+    const versionId = await jeu("test-k1", A);
+    const [lon,lat] = await lonLat(2662510,1210492);
+    const maintenant = new Date();
+    const lecture = assemblerLectureSite({ entree: { nature: "point", repere: "geographic", crs: "EPSG:4326",
+      point: { lon,lat }, rayonM: 4 }, maintenant, unites: null, fiche: null, services: null, terrain: null, prix: null });
+    const resultat = constituerEnveloppeSite(constituerReferenceSite(lecture,[],maintenant));
+    if (!resultat.ok) throw new Error(resultat.erreur);
+    const catalogue = (await u.get(API + "/jeux?produit=MNT")).body.jeux;
+    const source = catalogue.find((s: {versionId: string}) => s.versionId === versionId);
+    expect(source.empreinte).toMatch(/^[0-9a-f]{64}$/);
+    expect(source).not.toHaveProperty("cle_stockage");
+    const terrain = { versionId, empreinte: source.empreinte, produit: "MNT", systemeVertical: "EPSG:5728" };
+    const donnees = { site: resultat.enveloppe, nord: 0, zero: 0, terrain };
+    const lire = () => u.post(API + "/k1").send(donnees);
+    const r = await lire();
+    expect(r.status).toBe(200);
+    expect(r.body.contrat.terrain.profils[0][0]).not.toHaveProperty("altitude");
+    expect(r.body.recu.profils[0][0].altitude).toEqual(expect.any(Number));
+    expect(r.body.recu.empreinteSite).toBe(resultat.enveloppe.empreinte);
+    await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [versionId]);
+    expect((await lire()).status).toBe(404);
   });
 
   it("profil imposé : le reçu ne cite que les lectures du dérivé demandé, y compris zéro", async () => {

@@ -10,6 +10,7 @@ import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleI
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
+import { RapportTerritorial } from "./RapportTerritorial";
 import { SectionPrixFiche } from "./PrixImmobiliers";
 
 type IndicateurFiche = FicheRecue["indicateurs"][number];
@@ -54,6 +55,7 @@ export function imprimerFiche(): boolean {
   const fiche = document.querySelector<HTMLElement>(".gd-fiche");
   if (!fiche) return false;
   const copie = fiche.cloneNode(true) as HTMLElement;
+  copie.querySelector(".gd-rapport")?.remove();
   copie.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
   const actif = document.activeElement as HTMLElement | null;
   const w = window.open("", "_blank", "width=960,height=720");
@@ -448,6 +450,7 @@ function Proximite(p: { fiche: FicheRecue; couches: readonly { id: string; titre
 }
 
 export function FicheObjet(p: {
+  lecture?: string; courante?: boolean;
   fiche: FicheRecue | null; chargement: boolean; erreur: string | null; onFermer(): void; onCentrer(f: FicheRecue): void;
   descendre?: { libelle: string; onDescendre(): void } | null;
   /** Subdivisions de l'entité (enfants dans le découpage en base) et couche de leur niveau. */
@@ -479,6 +482,8 @@ export function FicheObjet(p: {
           </button>
         </div>
       </div>
+      {p.lecture && <RapportTerritorial key={JSON.stringify([f.couche.id, f.code, f.couche.version.id, p.lecture])}
+        fiche={f} lecture={p.lecture} courante={p.courante === true} />}
       {p.descendre && (
         <div className="gd-actions gd-ecran-seulement">
           <button type="button" className="gd-descendre" onClick={p.descendre.onDescendre} title={`${p.descendre.libelle} (Alt+↓)`} aria-keyshortcuts="Alt+ArrowDown" data-gd-descendre>

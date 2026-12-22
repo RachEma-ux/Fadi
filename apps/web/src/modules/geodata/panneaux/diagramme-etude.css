@@ -76,6 +76,7 @@
 .gd-feuille[data-position=droite]{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
 .gd-feuille>div{min-width:0}
 .gd-credits{font-size:13px;overflow-wrap:anywhere}
+.gd-diagramme q:lang(fr){quotes:"«\a0" "\a0»"}
 @media(max-width:760px){.gd-feuille[data-position=droite]{display:block}}
 /* GDE-L05 : panneau d'export (formats, portée, verdict serveur). */
 .gd-diagramme .gd-export-diagramme fieldset{border:0;border-bottom:1px solid var(--gd-ligne);margin:0 0 12px;padding:0 0 12px}
@@ -118,3 +119,18 @@
 .gd-diagramme .gd-source-version>summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0}
 .gd-diagramme .gd-source-version .gd-resume{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .gd-diagramme .gd-source-version>:not(summary){display:block;margin-top:4px}
+.gd-diagramme .gd-section-diagramme{margin:0;min-width:0}
+.gd-section-diagramme .gd-jeu-sommaire{align-items:center}
+.gd-section-diagramme .gd-jeu-texte{flex:1}
+.gd-section-diagramme .gd-jeu-texte>.gd-discret{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gd-diagramme .gd-perte-recit{display:block;margin:8px 0}
+.gd-diagramme .gd-perte-recit ul{margin:4px 0 8px;padding-left:22px}
+.gd-diagramme .gd-perte-recit p{margin:0}
+.gd-diagramme .gd-preparer-3d{border:1px solid var(--gd-ligne);border-radius:8px;padding:12px;margin:0 0 12px;background:var(--gd-fond,#fff)}
+.gd-diagramme .gd-preparer-3d h4{margin:0 0 6px;font-size:1rem}
+.gd-diagramme .gd-preparer-3d p{margin:0 0 8px}
+.gd-diagramme .gd-preparer-3d ul{margin:0 0 8px;padding-left:28px}
+.gd-diagramme .gd-preparer-3d li>span{display:block}
+.gd-diagramme .gd-preparer-3d [role=alert]{display:block;margin:0 0 8px}
+.gd-diagramme .gd-preparer-3d [role=alert] p:last-child{margin:0}
+.gd-diagramme .gd-preparer-3d-geste:not(:disabled),.gd-diagramme .gd-preparer-3d-geste:not(:disabled):hover,.gd-diagramme .gd-preparer-3d-geste:not(:disabled):focus-visible{background:var(--gd-accent);border-color:var(--gd-accent);color:#fff}

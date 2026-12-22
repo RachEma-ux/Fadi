@@ -11,6 +11,22 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **GDE-L06, vue 3D préparée depuis l'écran (22 décembre 2026)** — chaque préparation enregistre une carte neuve ; la
+  carte d'un diagramme publié refuse toute modification (`409 carte_figee` : contenu, nom, archivage), quel que soit
+  l'écran. Réponse perdue : « Résultat inconnu », liste relue, puis même demande renvoyée avec la même clé
+  (`Idempotency-Key`, sans migration) ; ni doublon, ni conflit avec soi ; ouvrir un
+  autre diagramme ou un nouveau brouillon oublie la demande perdue, qui ne sert jamais à un autre diagramme. **Vérifié localement** : `gde-p118` sur base
+  jetable, essais « L06 publication figée » et « L06 réponse perdue » rouges sur eaaae595 et verts ensuite ; scénarios
+  des diagrammes sur PostgreSQL ; recettes des diagrammes. **Non joué ici** : suites DB-3 (CI). Limite : si le nom change
+  entre deux essais, la carte du premier essai reste dans la liste des cartes.
+
+- **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** — visibilité au point ; Atelier ouvert sans le modèle
+  de la Planche (contrôle au build) ; rapport territorial privé ; site et relief raccordés à la Planche et à l'Atelier ;
+  site d'une étude Studio (migration 0140, table `studio_etudes_sites`). **Vérifié localement** : tsc web et API 0 ; tests
+  web GeoData, i18n et liens Studio ; tests API de position, contrats et droits Studio 215/215 ; recettes
+  `geodata-terrain`, `geodata-g22-rapport`, `k1-raccord`, `planche-terrain`, `studio05-terrain`, `a10-terrain-scenes`,
+  `v02-chaine-site`. **Non joué ici** : suites DB-3 (CI).
+
 - **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
   `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et
   modèle 0, vitest web 2 817 ; recettes `planche-contexte-jeu`, 12 recettes Planche C3 / contexte, `studio06-cadrer`,

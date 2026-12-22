@@ -69,3 +69,17 @@
 .terrain-a10 dd {
   margin: 0;
 }
+
+.terrain-a10 .terrain-a10-ouvrir {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  inline-size: 100%;
+  min-block-size: 44px;
+  white-space: normal;
+}
+
+.terrain-a10-ouvrir svg {
+  flex: none;
+}

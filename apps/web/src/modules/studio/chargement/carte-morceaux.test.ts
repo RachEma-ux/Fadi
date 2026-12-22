@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classesPrecache, construireCarte, famillesDe, fermetureStatique, PLANCHE_PARTAGES_COQUILLE, verifierDecoupage, type SortieBuild } from "./carte-morceaux";
+import { classesPrecache, construireCarte, famillesDe, fermetureStatique, PLANCHE_PARTAGES_COQUILLE, SOURCE_ATELIER, verifierDecoupage, type SortieBuild } from "./carte-morceaux";
 
 const W = "/w/apps/web/src/modules/studio";
 const NM = "/w/node_modules";
@@ -60,6 +60,23 @@ describe("Carte des morceaux et contrôle du découpage (B.3-06)", () => {
     expect(c.moteurs["rendu-3d"].fichiers).not.toContain("/assets/occt-wasm-i.wasm");
     // L'import dynamique n'entre jamais dans la fermeture statique.
     expect(fermetureStatique(c.morceaux, ["/assets/StudioShell-b.js"])).not.toContain("/assets/VariantWorkspace-c.js");
+  });
+
+  it("V03 : zod dans l'entrée, ou le modèle de la Planche dans l'ouverture de l'Atelier, font échouer le build", () => {
+    expect(existsSync(new URL(`../../../../${SOURCE_ATELIER}`, import.meta.url))).toBe(true);
+    const zod = sortiesConformes().map((o) => (o.isEntry ? { ...o, moduleIds: [...o.moduleIds!, `${NM}/zod/v4/core/core.js`] } : o));
+    expect(construireCarte(zod, "b1").verification.violations.join("\n")).toMatch(/initial : .* contient « zod »/);
+    const planche: SortieBuild = { type: "chunk", fileName: "assets/planche-p.js", taille: 1, moduleIds: ["/w/packages/sandbox-planche-model/src/geometrie-libre.ts"], imports: [], dynamicImports: [], css: [] };
+    const ouvrir = (cle: "imports" | "dynamicImports") => construireCarte([...sortiesConformes().map((o) => (o.fileName === "assets/Atelier-z.js" ? { ...o, [cle]: [planche.fileName] } : o)), planche], "b1");
+    expect(ouvrir("imports").verification.violations.join("\n")).toMatch(/atelier : \/assets\/planche-p\.js/);
+    expect(ouvrir("dynamicImports").verification.ok).toBe(true);
+  });
+
+  it("V03 : les paquets lus par l'entrée restent déclarés sans effet de bord", () => {
+    for (const p of ["core-geometry", "domain-model", "geodata-model", "sandbox-planche-model"]) {
+      const paquet = JSON.parse(readFileSync(new URL(`../../../../../../packages/${p}/package.json`, import.meta.url), "utf8")) as { sideEffects?: boolean };
+      expect(paquet.sideEffects, p).toBe(false);
+    }
   });
 
   it("three.js importé statiquement par l'entrée : violation nommée", () => {

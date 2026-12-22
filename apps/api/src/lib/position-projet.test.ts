@@ -37,6 +37,11 @@ describe("réponse sans la position du terrain", () => {
     expect(publication).toEqual(avant);
   });
 
+  it("site d'une étude Studio (V02) : la référence GeoData et son empreinte, qui confirmerait un point, ne sont pas servies", () => {
+    const vue = { revision: 1, canWrite: false, choices: [], site: { referenceGeoData: ANCIENNE, empreinteGeoData: "a".repeat(64), origine: { etudeId: "4", revision: 2 }, reprisLe: "2026-12-22T10:00:00.000Z", reprisPar: null, reprisParNom: null } };
+    expect(filtrer(vue, [], FORMES["studio.ts"])).toEqual({ ...vue, site: { ...vue.site, referenceGeoData: null, empreinteGeoData: null } });
+  });
+
   it.each(["cles", "rattachement", "champFutur"])("publication figée : `%s`, à côté du rapport, n'est pas recopié", (champ) => {
     const references = { format: "f", etude: "1", etudeRevision: 2, projet: "p", empreinte: "e" };
     expect(publicationSansSite({ ...references, [champ]: [{ cle: "Vu à 30.7654321, -20.1234567" }], rapport: {} })).toEqual({ ...references, positionRetiree: true, empreinteControlee: true, rapport: {} });

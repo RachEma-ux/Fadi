@@ -80,7 +80,7 @@ END $$;`;
 type Reponse = { status: number } & Record<string, any>;
 const EMPREINTE_SOURCE = "a".repeat(64);
 
-export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: unknown, autre?: boolean) => Promise<Reponse>,
+export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: unknown, autre?: boolean, cle?: string) => Promise<Reponse>,
   jeu: { auteur: string; espace: string; zoneId: string; saisie: Record<string, any>; carte: Composition; versionId: string }) => Promise<void>,
   avecSuperposition = false, avecReperes = false) {
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
@@ -89,10 +89,10 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
   }).use(fondDiagrammeRouter).use(objetsEmpriseRouter).use(diagrammesRouter).use(decoupageGdeRouter).listen(0, "127.0.0.1");
   await once(serveur, "listening");
   const port = (serveur.address() as AddressInfo).port;
-  const appel = async (chemin = "", corps?: unknown, autre = false): Promise<Reponse> => {
+  const appel = async (chemin = "", corps?: unknown, autre = false, cle?: string): Promise<Reponse> => {
     const route = chemin === "/decoupages" || chemin.startsWith("/couches/") ? chemin : "/diagrammes" + chemin;
     const r = await fetch(`http://127.0.0.1:${port}${route}`, {
-      method: corps ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Temoin": autre ? "b" : "a" },
+      method: corps ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Temoin": autre ? "b" : "a", ...(cle ? { "Idempotency-Key": cle } : {}) },
       ...(corps ? { body: JSON.stringify(corps) } : {}),
     });
     return { status: r.status, ...(await r.json() as Record<string, unknown>) };
@@ -175,6 +175,31 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal((await appel("", { ...saisie, carte: { ...carte, couches: [{ ...carte.couches[0], versionId: "version-inconnue" }] } })).status, 404);
     assert.equal((await appel("", { ...saisie, traces: [saisie.traces[0], saisie.traces[0]] })).status, 400);
     assert.equal((await appel("", saisie, true)).status, 404);
+  }) },
+  { nom: "demande renvoyée après une réponse perdue : même révision, jamais un doublon ni un conflit avec soi", executer: pool => contexte(pool, async (appel, { zoneId, saisie }) => {
+    const cle = randomUUID(), suite = randomUUID();
+    const lire = async (demande: string, autre = false) => appel(`?zoneId=${zoneId}&demande=${demande}`, undefined, autre);
+    assert.equal((await lire(cle)).demande, null);
+    const creees = await Promise.all([appel("", saisie, false, cle), appel("", saisie, false, cle)]);
+    assert.deepEqual(creees.map(r => [r.status, r.revision]), [[200, 1], [200, 1]], JSON.stringify(creees));
+    const id = creees[0]!.id as string;
+    assert.equal(creees[1]!.id, id);
+    assert.equal((await lire(cle)).demande, id);
+    assert.equal((await lire("illisible !")).status, 400);
+    // Même clé, contenu différent : jamais rendu comme une réussite.
+    assert.equal((await appel("", { ...saisie, nom: "Autre" }, false, cle)).error, "conflit");
+    const revision2 = { ...saisie, nom: "Suite", mode: "rectangle", precedent: { id, revision: 1 } };
+    assert.equal((await appel("", revision2, false, suite)).revision, 2);
+    assert.equal((await appel("", revision2, false, suite)).revision, 2);
+    // Sans clé, ou avec un autre contenu, la révision 2 reste celle d'une autre écriture.
+    assert.equal((await appel("", revision2)).error, "conflit");
+    assert.equal((await appel("", { ...revision2, mode: "polygone" }, false, randomUUID())).error, "conflit");
+    for (let essai = 0; essai < 2; essai += 1) {
+      const p = await appel(`/${id}/publier`, { attendue: 2 });
+      assert.deepEqual([p.status, p.etat, p.revision], [200, "publie", 3]);
+    }
+    assert.equal((await appel("", revision2, false, suite)).error, "conflit");
+    assert.equal((await appel(`?zoneId=${zoneId}`)).revisions.length, 3);
   }) },
   { nom: "course 409 conflit, relecture, publication figée (publie_fige) et immuabilité", executer: pool => contexte(pool, async (appel, { zoneId, saisie, versionId }) => {
     const initial = await appel("", saisie);
@@ -265,7 +290,8 @@ export const scenariosDiagrammes: Scenario[] = [
           coucheId, versionId, empreinte: EMPREINTE_SOURCE, analytique: true, spatial: spatialGDE("CRS84"),
         })),
         decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
-        presentation: { carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
+        presentation: { carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
+          timeline: [{ id: "chapitre-1", titre: "Démonstration 1", instantMs: 0, couches: composition.couches.map(c => c.coucheId) }] },
       };
       const calcul = await appel("/decoupages", definition);
       assert.equal(calcul.status, 200, JSON.stringify(calcul));
@@ -291,6 +317,8 @@ export const scenariosDiagrammes: Scenario[] = [
       assert.equal(relue.status, 200, JSON.stringify(relue));
       assert.deepEqual(relue.definition.demande, definition.demande);
       assert.deepEqual(relue.definition.resultats, definition.resultats);
+      // GDE-L13 : le récit enregistré avec le diagramme reste celui de l'auteur, du brouillon à la publication.
+      assert.deepEqual(relue.definition.presentation.timeline, definition.presentation.timeline);
       return chemin;
     };
 

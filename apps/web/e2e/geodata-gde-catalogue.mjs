@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
@@ -236,7 +237,7 @@ try {
     };
     const brouillon=await enregistrer();
     assert.equal(brouillon.id,initial.id);
-    await bouton("Révisions","Revisions").click();
+    await bouton("Révisions","Revisions").click();await deplierSection(dialogue,"revisions");
     await bouton("Rouvrir","Reopen").click();
     const ouverture=page.waitForResponse(url+"/"+brouillon.id+"/"+brouillon.revision);
     await dialogue.locator(".gd-choix-revision").first().click();

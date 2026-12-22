@@ -1,9 +1,12 @@
 import { useRef, useState } from "react";
-import { motifsPlan, canonique, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
-import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
+import { adapterRecit, avecRecit, recitDe, type Recit } from "./recit-diagramme";
+import { motifsPlan, canonique, type Composition, type DefinitionDiagramme, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { api, appeler, ErreurGeoData, type CoucheRecue, type ZoneRecue } from "../client";
+import { CarteIncertaine, calquesHorsZone, carteDeReference, demandeDecoupage, echecPreparation, reprendreParNom, type PreparationVue3D } from "./preparer-vue-3d";
+import { EnregistrementIncertain, envoyerRevision, reponsePerdue, signatureEnvoi, type AccesRevisions, type EnvoiEnAttente } from "./envoi-diagramme";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-export type Etat = { preuveInvalidee?: "sources" | "gabarit" | "zone"; definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
+export type Etat = { /** Récit mis de côté tant que la preuve est à refaire ; il ne s'enregistre qu'avec elle. */ recit?: Recit; preuveInvalidee?: "sources" | "gabarit" | "zone"; definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
 type Reference = { id: string; revision: number };
 type Resume = Reference & { nom:string; etat:"brouillon"|"publie"; creeLe:string; revisionZone:number };
 type Lecture = Resume & Etat & {zoneId:string};
@@ -49,13 +52,19 @@ export function sourcesDiagramme(carte: Composition) {
 
 export function editerDiagramme(etat: Etat, modification: Partial<Etat>): Etat {
   const suivant = { ...etat, ...modification };
-  if (!etat.definition) return suivant;
+  if (!etat.definition) {
+    if (!etat.recit || modification.carte === undefined) return suivant;
+    const { recit: _ancien, ...sansRecit } = suivant;
+    const { recit } = adapterRecit(etat.recit, suivant.carte);
+    return { ...sansRecit, ...(recit ? { recit } : {}) };
+  }
   const motif = sourcesDiagramme(etat.carte) !== sourcesDiagramme(suivant.carte) ? "sources"
     : suivant.feuille?.gabarit !== etat.definition.gabarit.id ||
       suivant.feuille.version !== etat.definition.gabarit.version ? "gabarit" : null;
   if (!motif) return suivant;
   const { definition: _preuve, ...sansPreuve } = suivant;
-  return { ...sansPreuve, preuveInvalidee: motif };
+  const { recit } = adapterRecit(recitDe(etat), suivant.carte);
+  return { ...sansPreuve, preuveInvalidee: motif, ...(recit ? { recit } : {}) };
 }
 
 // La preuve reste liée au gabarit et à sa version, pas à l’orientation de la feuille.
@@ -73,9 +82,16 @@ export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Histor
   return {passe:[...passe.slice(-49),present],present:action,futur:[]};
 }
 const extraire=({carte,traces,mode,feuille,annotations,definition}:Etat):Etat=>({carte,traces,mode,...(annotations?.length?{annotations}:{}),...(definition?{definition}:{}),...(feuille?{feuille}:{})});
+// Stockage indisponible (navigation privée) : la carte d'un essai échoué est seulement reprise tant que l'écran est ouvert.
+const cartesEssais=new Map<string,string>();
+const lireMemoire=(cle:string)=>{try{return localStorage.getItem(cle)??cartesEssais.get(cle);}catch{return cartesEssais.get(cle);}};
+function ecrireMemoire(cle:string,id:string|undefined){
+  if(id)cartesEssais.set(cle,id);else cartesEssais.delete(cle);
+  try{if(id)localStorage.setItem(cle,id);else localStorage.removeItem(cle);}catch{/* mémoire de l'écran seulement */}
+}
 const pile=(present:Etat):Historique=>({passe:[],present,futur:[]});
-export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat["preuveInvalidee"]) {
-  const [h,setH]=useState(()=>pile({...initial(composition),...(motif?{preuveInvalidee:motif}:{})}));
+export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat["preuveInvalidee"],recitGarde?:Recit) {
+  const [h,setH]=useState(()=>{ const garde=adapterRecit(recitGarde,composition).recit; return pile({...initial(composition),...(motif?{preuveInvalidee:motif,...(garde?{recit:garde}:{})}:{})}); });
   const [nom,nommer]=useState(zone.nom);
   const [detache,marquer]=useState(false);
   const [lecture,ouvrir]=useState<Lecture>();
@@ -91,7 +107,9 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     verrouiller(true);
     return ()=>{verrou.current=false;verrouiller(false);};
   }
+  const envoiEnAttente=useRef<EnvoiEnAttente|undefined>(undefined);
   const [occupe,attendre]=useState(false);
+  const [preparation,noterPreparation]=useState<PreparationVue3D>();
   const [compare,comparer]=useState<Lecture>();
   const [refus,bloquer]=useState(false);
   const [avisLecture,perimer]=useState<ActualisationRequise>();
@@ -109,6 +127,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   const modifie=detache||nom!==(lecture?.nom??zone.nom) || canonique(h.present)!==canonique(lecture?extraire(lecture):initial(composition));
   function installer(v:Lecture){
     if(v.zoneId!==zone.id||Number(v.revisionZone)!==zone.revision)throw new Error();
+    envoiEnAttente.current=undefined;
     marquer(false);ouvrir(v);nommer(v.nom);setH(pile(extraire(v)));signaler(undefined);comparer(undefined);bloquer(false);invalider(undefined);
   }
   async function executer(action:()=>Promise<void>,ecriture=false){
@@ -124,8 +143,9 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
         setH(h=>{
           const {definition,...reste}=h.present;
           if(!definition && !reste.preuveInvalidee)return h;
+          const recit=recitDe(h.present);
           // Une réponse du serveur invalide aussi les preuves de l’historique.
-          return pile({...reste,preuveInvalidee:perimee.cause==="zone"?"zone":"sources"});
+          return pile({...reste,preuveInvalidee:perimee.cause==="zone"?"zone":"sources",...(recit?{recit}:{})});
         });
       }else if(e instanceof ErreurGeoData && e.statut===409 && e.code==="publie_fige"){
         informer("Publication figée : enregistrez un nouveau brouillon.");
@@ -143,10 +163,34 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
         }
       }else if(e instanceof ErreurGeoData && [401,403,404,410].includes(e.statut)){
         bloquer(true);comparer(undefined);informer("Diagramme indisponible.");
+      }else if(ecriture&&(e instanceof EnregistrementIncertain||reponsePerdue(e))){
+        informer("Résultat inconnu : le serveur n’a pas répondu. Réessayez, rien ne sera enregistré deux fois.");
+        await listeCourante().catch(()=>undefined);
       }else informer("Échec de la demande. Les modifications locales sont conservées.");
     }finally{verrou.current=false;attendre(false);}
   }
   const listeCourante=async()=>lister((await appeler<{revisions:Resume[]}>("/diagrammes?zoneId="+encodeURIComponent(zone.id))).revisions);
+  const acces:AccesRevisions<Lecture>={
+    envoyer:(corps,cle)=>appeler<Lecture>("/diagrammes",{method:"POST",body:JSON.stringify(corps),headers:{"Idempotency-Key":cle}}),
+    enregistree:async envoi=>{
+      const {revisions,demande}=await appeler<{revisions:Resume[];demande?:string|null}>("/diagrammes?zoneId="+encodeURIComponent(zone.id)+"&demande="+encodeURIComponent(envoi.cle));
+      const {precedent}=envoi.corps;
+      return precedent?revisions.some(r=>r.id===precedent.id&&r.revision===precedent.revision+1):!!demande;
+    },
+  };
+  // Une demande sans réponse reste en attente ; toute réponse nette, succès ou refus, la clôt, et l'ouverture d'un autre
+  // diagramme ou d'un nouveau brouillon l'oublie : la révision enregistrée se retrouve alors dans la liste.
+  async function envoyer(signature:string,precedent:Reference|undefined,corps:Parameters<typeof envoyerRevision>[3]){
+    try{
+      const v=await envoyerRevision(acces,envoiEnAttente.current,{signature,diagramme:precedent?.id},corps);
+      if(v)envoiEnAttente.current=undefined;
+      return v;
+    }catch(e){
+      if(e instanceof EnregistrementIncertain)envoiEnAttente.current=e.envoi;
+      else if(!reponsePerdue(e))envoiEnAttente.current=undefined;
+      throw e;
+    }
+  }
   const relire=(r:Reference,seulementComparer=false)=>executer(async()=>{
     const v=await appeler<Lecture>("/diagrammes/"+encodeURIComponent(r.id)+"/"+r.revision);
     if(seulementComparer)comparer(v);
@@ -155,16 +199,62 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   const enregistrer=(copie=false)=>executer(async()=>{
     if(h.present.preuveInvalidee)return;
     const {definition,feuille}=h.present;
+    const {recit:_deCote,...envoye}=h.present;
     if(!gabaritCompatible(definition?.gabarit,feuille?.gabarit,feuille?.version)){
       informer("Diagramme indisponible.");
       return;
     }
     const precedent=lecture&&!copie?{id:lecture.id,revision:lecture.revision}:undefined;
-    installer(await appeler<Lecture>("/diagrammes",{method:"POST",body:JSON.stringify({
-      ...h.present,nom,zoneId:zone.id,revisionZone:zone.revision,precedent,
-    })}));
+    const v=await envoyer(signatureEnvoi("brouillon",copie,envoye,nom,zone.revision,precedent??null),precedent,
+      async()=>({...envoye,nom,zoneId:zone.id,revisionZone:zone.revision,...(precedent?{precedent}:{})}));
+    if(!v)return;
+    installer(v);
     informer("Brouillon enregistré");lister([]);
   },true);
+  // GDE-L06 : découpage, puis nouvelle révision du brouillon. Une carte créée avant un échec est dite et reprise ensuite.
+  const memoire="fadi.geodata.vue3d."+zone.id+"."+(lecture?.id??nom.trim());
+  const preparerVue3D=(couches:ReadonlyMap<string,CoucheRecue>)=>executer(async()=>{
+    const {preuveInvalidee:_motif,definition:_ancienne,recit:_deCote,...base}=h.present;
+    noterPreparation({etat:"calcul"});
+    let carte:string|undefined,idCarte:string|undefined;
+    const precedent=lecture?{id:lecture.id,revision:lecture.revision}:undefined;
+    try{
+      const v=await envoyer(signatureEnvoi("vue-3d",base,recitDe(h.present)??null,nom,zone.revision,precedent??null),precedent,async()=>{
+      // Carte neuve à chaque préparation : celle d'un diagramme enregistré porte sa preuve. Seule la carte d'un essai qui
+      // n'a rien enregistré est reprise.
+      const reference=await carteDeReference(api,nom,base.carte,lireMemoire(memoire),
+        e=>e instanceof ErreurGeoData && [404,410].includes(e.statut));
+      carte=reference.nom;idCarte=reference.id;
+      ecrireMemoire(memoire,reference.id);
+      const demande=demandeDecoupage(zone,base.carte,couches,reference);
+      if(!demande){noterPreparation({etat:"echec",motif:"calques",carte});return null;}
+      const calcul=await appeler<{reference:DefinitionDiagramme["resultats"][number];resultat:{objets:{coucheId:string}[]}}>(
+        "/decoupages",{method:"POST",body:JSON.stringify(demande)});
+      const vides=calquesHorsZone(base.carte,calcul.resultat.objets);
+      if(vides.length){noterPreparation({etat:"hors-zone",calques:new Set(vides),carte});return null;}
+      ecrireMemoire(memoire,undefined);
+      return {
+        ...base,feuille:{gabarit:"superposition",version:"1",terrain:null,orientation:base.feuille?.orientation??"paysage",legende:base.feuille?.legende??"droite"},
+        definition:avecRecit({...demande,resultats:[calcul.reference]},recitDe(h.present),base.carte),
+        nom,zoneId:zone.id,revisionZone:zone.revision,...(precedent?{precedent}:{}),
+      };});
+      if(!v)return;
+      installer(v);
+      noterPreparation(undefined);
+      informer("Vue 3D préparée, brouillon enregistré");lister([]);
+    }catch(erreur){
+      const incertaine=erreur instanceof CarteIncertaine?erreur.nom:undefined;
+      const inconnu=erreur instanceof EnregistrementIncertain;
+      const e=erreur instanceof CarteIncertaine||inconnu?erreur.origine:erreur;
+      if(incertaine)ecrireMemoire(memoire,reprendreParNom(incertaine));
+      // Refus net de l'enregistrement : la carte n'est désignée par rien, l'essai suivant la reprend.
+      else if(!inconnu&&idCarte)ecrireMemoire(memoire,idCarte);
+      noterPreparation(inconnu?{etat:"inconnu"}:{etat:"echec",motif:echecPreparation(e),...(carte?{carte}:{}),...(incertaine?{incertaine}:{})});
+      if(inconnu)await listeCourante().catch(()=>undefined);
+      // Conflit, droits ou actualisation : mêmes suites que tout enregistrement.
+      if(e instanceof ErreurGeoData && (e.statut===409 && e.code!=="revision_conflict" || [401,403].includes(e.statut)))throw e;
+    }
+  });
   const publier=()=>executer(async()=>{
     if(!lecture||modifie||publie||conflit||h.present.preuveInvalidee)return;
     installer(await appeler<Lecture>("/diagrammes/"+encodeURIComponent(lecture.id)+"/publier",{
@@ -188,10 +278,11 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
         ? editerDiagramme(h.present,{carte:composition,...notes})
         : {mode:h.present.mode,traces:h.present.traces,carte:composition,...notes}
       : h.present;
+    envoiEnAttente.current=undefined;
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");
   }
   return {h,actualiserHistorique:setH,relecture,reserverCatalogue,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,preuveRefusee,
     modifier:(a:Etat|"annuler"|"retablir")=>setH(h=>transition(h,a)),
-    revisions:()=>executer(listeCourante),relire,enregistrer,publier,detacher};
+    revisions:()=>executer(listeCourante),relire,enregistrer,preparerVue3D,preparation,publier,detacher};
 }

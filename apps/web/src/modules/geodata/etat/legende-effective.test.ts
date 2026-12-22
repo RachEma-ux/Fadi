@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMPOSITION_INITIALE, couleurCategorie, type DescriptionRaster, type CoucheComposee, type StyleCouche } from "@parcours/geodata-model";
-import { legendesEffectives } from "./legende-effective";
+import { legendesEffectives, nombreEntrees, totalEntrees } from "./legende-effective";
 
 function couche(coucheId: string, style: StyleCouche): CoucheComposee {
   return { coucheId, versionId: "v1", visible: true, opacite: 0, filtre: null, style };
@@ -76,5 +76,15 @@ describe("Légende effective de la carte et des sorties", () => {
     expect(lireRaster(raster, "v2")).toEqual({
       coucheId: "r", versionId: "v1", opacite: 0, mode: "version-indisponible",
     });
+  });
+  it("compte les entrées montrées, sans total quand une légende est inconnue", () => {
+    const carte = { ...COMPOSITION_INITIALE, couches: [a, b] };
+    const trois = [1, 2, 3].map(n => ({ code: String(n), nom: `Entité ${n}` }));
+    const connues = legendesEffectives(carte, new Map(), new Map([["b", trois]]) as never, new Map());
+    expect(connues.map(nombreEntrees)).toEqual([3, 1]);
+    expect(totalEntrees(connues)).toBe(4);
+    const inconnue = legendesEffectives(carte, new Map(), new Map(), new Map());
+    expect(inconnue.map(nombreEntrees)).toEqual([null, 1]);
+    expect(totalEntrees(inconnue)).toBeNull();
   });
 });

@@ -27,9 +27,10 @@ export interface Forme {
  * la zone dans GeoData.
  */
 export const RETIRES = mots(`
-  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement empriseCouverte
+  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement
+  empreinteGeoData empriseCouverte
   fuseau geographic georeference georeferencement lat latitude lieu localisation lon longitude parcelNumber
-  parcoursPresentation sourceFile sourceFilename zoneId zoningGeographic
+  parcoursPresentation referenceGeoData sourceFile sourceFilename zoneId zoningGeographic
 `);
 
 /**
@@ -250,6 +251,9 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/studio/studies/:studyId/variants/:variantId/comments/:commentId/observation/transitions",
       "GET /projects/:projectId/studio/studies/:studyId/steps",
       "PUT /projects/:projectId/studio/studies/:studyId/steps",
+      "GET /projects/:projectId/studio/studies/:studyId/site",
+      "PUT /projects/:projectId/studio/studies/:studyId/site",
+      "DELETE /projects/:projectId/studio/studies/:studyId/site",
       "GET /projects/:projectId/studio/steps/:stepNumber/studies",
     ],
     champs: mots(`
@@ -270,10 +274,12 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       reviewPackageId revisionSortie revisions revisionsExaminees rubrique schemaVersion sectionsNonEvaluees sourceId
       sourcesControle steps studies studyArchived subdivisions sujet summary supprime surfaces systemeProjet taches
       textes to toStatut toolId totaux traitementMasques transactionId transformations valideLe validePar variants
-      verrouilles vides videsConvertis workflowPhase written xactId
-      classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
+      verrouilles vides videsConvertis workflowPhase written xactId classe hauteur local origineClasse origineHauteur
+      ouvrage surfaceSource choices etudeAnalyseId etudeId expectedRevision reprisLe reprisPar reprisParNom
+      revisionAnalyse
     `),
     dictionnaires: mots("identites"),
+    libres: mots("referenceGeoData"),
   },
   "studio-preferences.ts": {
     routes: [

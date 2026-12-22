@@ -46,6 +46,9 @@ chargé de tâche — rôle vérifié ensuite par `lib/studio-observations.ts`, 
 | `GET /studies/:studyId/steps` | lecture | 404 | admis | admis | admis | admis | admis | admis | 200 |  |
 | `PUT /studies/:studyId/steps` | modification | 404 | 403 | admis | 423 | admis | 423 | 403 réf. | 200 |  |
 | `GET /steps/:stepNumber/studies` | lecture | 404 | admis | admis | admis | admis | admis | admis | 200 |  |
+| `GET /studies/:studyId/site` | lecture | 404 | admis | admis | admis | admis | admis | admis | 200 |  |
+| `PUT /studies/:studyId/site` | modification | 404 | 403 | admis | 423 | admis | 423 | 403 réf. | 200 |  |
+| `DELETE /studies/:studyId/site` | modification | 404 | 403 | admis | 423 | admis | 423 | 403 réf. | 200 |  |
 | `GET /preferences/outils` | lecture | 404 | admis | admis | admis | admis | admis | admis | 200 | préférences du compte : aucune écriture du projet |
 | `PUT /preferences/outils` | lecture | 404 | admis | admis | admis | admis | admis | admis | 200 | préférences du compte (INV-009) : lecture du projet suffit |
 | `GET /preferences/outils/export` | lecture | 404 | admis | admis | admis | admis | admis | admis | 404 not_found | profil du compte (EX-034) : 404 tant qu'aucun profil n'est enregistré |

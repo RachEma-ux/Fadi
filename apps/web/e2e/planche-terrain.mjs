@@ -13,6 +13,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-terrain node apps/web/e2e/planche-terrain.mjs
  */
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -39,8 +40,12 @@ let source = SOURCE("EPSG:5720", "NGF-IGN69");
 let trou = null;
 const profils = [];
 const brancherGeoData = async (page) => {
+  const empreinte = "b".repeat(64);
+  await page.route("**/geodata/api/terrain/jeux?**", route => route.fulfill({ json: { jeux: [{ ...source, empreinte, versionId: "autre-version", pas: { metres: 0.5 } }, { ...source, empreinte }] } }));
   await page.route("**/geodata/api/terrain/profil", async (route) => {
     const corps = JSON.parse(route.request().postData() ?? "{}");
+    assert.equal(corps.versionId,source.versionId);
+    assert.equal(corps.empreinte,empreinte);
     const ligne = corps.ligne ?? [];
     const pas = corps.pas ?? 1;
     profils.push(ligne.length);
@@ -58,7 +63,9 @@ const brancherGeoData = async (page) => {
       const manque = trou && profils.length - 1 === trou.rang && k === trou.colonne;
       points.push({ lon, lat, altitude: manque ? null : altEssai(m.x, m.y), source: "essai-v1", interpolee: false });
     }
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ points, sources: [source] }) });
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ points, sources: [source],
+      recu: { versionId: source.versionId, empreinte, droits: { consultation: "autorise", calcul: "autorise" },
+        echantillons: points.filter(p => p.altitude !== null) } }) });
   });
   await page.route("**/geodata/api/terrain/point?**", async (route) => {
     const u = new URL(route.request().url());
@@ -83,7 +90,6 @@ await page.waitForURL(/\/(accueil|projets)$/);
 await page.goto(`${BASE}/sandbox`);
 await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
 await page.waitForFunction(() => !!window.fadiPlanche);
-await page.waitForTimeout(800);
 
 const racine = page.locator("[data-sandbox-planche]");
 const vue = page.locator("[data-planche-vue]");
@@ -98,43 +104,39 @@ const ecran = async (q) => {
 };
 const icone = async (id) => {
   await racine.locator(`[data-planche-panneau-icone="${id}"]`).click();
-  await page.waitForTimeout(200);
 };
 const accord = async (lettre) => {
   await vue.focus();
   await page.keyboard.press("Control+Shift+Space");
-  await page.waitForTimeout(80);
   await page.keyboard.press("Shift+T");
-  await page.waitForTimeout(80);
   await page.keyboard.press(lettre);
-  await page.waitForTimeout(250);
+  if (lettre === "a") await page.waitForFunction(() => window.fadiPlanche.outil() === "pointage-altitude-terrain");
 };
 
 // --- Préalables : extension Emplacement, position, ±0,00 et point de base avec son système vertical ------------------------
 await racine.locator("[data-planche-menu-ouvrir]").click();
 await racine.locator('[data-planche-menu-item="extensions"]').click();
 await page.locator('[data-planche-extension-interrupteur="emplacement"]').click();
-await page.waitForTimeout(600);
 await page.keyboard.press("Escape");
 await page.keyboard.press("Escape");
 await icone("emplacement");
 const lieu = racine.locator("[data-planche-lieu]");
 for (const [champ, valeur] of [["lieu", "Site d'essai"], ["latitude", "46,5191"], ["longitude", "6,6323"], ["nord", "0"]]) await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
 await lieu.locator("[data-planche-lieu-enregistrer]").click();
-await page.waitForTimeout(400);
+await page.waitForFunction(() => !!window.fadiPlanche.modele().annotations?.reglages?.emplacement);
 const zero = racine.locator("[data-planche-zero]");
 // Section pliée par défaut : on l'ouvre pour saisir.
 await zero.locator("summary").click();
 await zero.locator("[data-planche-zero-valeur]").click();
 await zero.locator("[data-planche-zero-saisie]").fill("410,00");
 await zero.locator("[data-planche-zero-saisie]").press("Enter");
-await page.waitForTimeout(300);
+await racine.locator('[data-planche-zero="410"]').waitFor();
 await zero.locator("[data-planche-zero-systeme]").fill("NGF-IGN69");
 await zero.locator("[data-planche-zero-systeme]").press("Enter");
 check("±0,00 déclaré à 410,00", (await zero.getAttribute("data-planche-zero")) === "410");
 for (const [champ, valeur] of [["e", "2537000"], ["n", "1152000"], ["systeme", "EPSG:2056"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
 await racine.locator("[data-planche-point-de-base-enregistrer]").click();
-await page.waitForTimeout(300);
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === "NGF-IGN69");
 check("point de base enregistré avec son système vertical", (await modele()).annotations?.reglages?.pointDeBase?.systemeVertical === "NGF-IGN69");
 
 // --- 1. Ouverture par la famille Site, réglages, emprise ---------------------------------------------------------------
@@ -155,11 +157,10 @@ await page.mouse.move(b.x + 250, b.y + b.height / 2);
 await page.keyboard.down("Control");
 await page.mouse.wheel(0, -100);
 await page.keyboard.up("Control");
-await page.waitForTimeout(200);
+await page.waitForFunction(() => document.querySelector('[data-planche-terrain-saisie="pas"]')?.value === "1,60");
 const pasMolette = await panneau.locator('[data-planche-terrain-saisie="pas"]').inputValue();
 check("Ctrl+molette : pas 2,00 → 1,60", pasMolette === "1,60", pasMolette);
 await panneau.locator('[data-planche-terrain-saisie="pas"]').fill("2,00");
-await page.waitForTimeout(150);
 await page.screenshot({ path: `${OUT}/1-reglages-emprise.png` });
 
 // --- 2. Référence verticale différente : refus, rien n'est posé ---------------------------------------------------------
@@ -188,17 +189,16 @@ await page.screenshot({ path: `${OUT}/2-terrain-charge.png` });
 // --- 4. Altitude au point : survol puis clic (cote NGF en un pas) --------------------------------------------------------
 // Vue cadrée sur le terrain entier, pour viser un point connu.
 await racine.locator("[data-planche-cadrer]").first().click();
-await page.waitForTimeout(400);
 await accord("a");
 check("Maj+T, A choisit l'outil Altitude du terrain", (await outil()) === "pointage-altitude-terrain", await outil());
 // Le panneau couvrirait le point visé : il est refermé, l'outil reste actif.
 await racine.locator("section.planche-panneau .canevas-fermer").first().click();
-await page.waitForTimeout(200);
+await panneau.waitFor({ state: "hidden" });
 check("panneau refermé, l'outil Altitude reste actif", (await outil()) === "pointage-altitude-terrain");
 const cible = { x: 10, y: 5, z: altEssai(10, 5) - 410 };
 const e = await ecran(cible);
 await page.mouse.move(e.x, e.y, { steps: 4 });
-await page.waitForTimeout(250);
+await racine.locator("[data-planche-terrain-lecture]").waitFor();
 const lecture = racine.locator("[data-planche-terrain-lecture]");
 const zLu = Number(await lecture.getAttribute("data-planche-terrain-lecture").catch(() => "NaN"));
 check("survol : altitude du terrain lue (plan d'essai, ±30 cm)", Number.isFinite(zLu) && Math.abs(zLu - (altEssai(10, 5) - 410)) < 0.3, String(zLu));
@@ -211,20 +211,19 @@ const cotes1 = Object.values((await modele()).annotations?.cotes ?? {});
 check("clic : une cote de niveau NGF posée en un pas", (await pas()) === pasCote + 1 && cotes1.length === cotesAvant + 1 && cotes1.some((c) => c.genre === "niveau" && c.reference === "ngf"));
 check("la cote garde le zéro du terrain et son système vertical (recette F09)", cotes1.some((c) => c.genre === "niveau" && c.altitudeZero === 410 && c.systeme === "NGF-IGN69"), JSON.stringify(cotes1.filter((c) => c.genre === "niveau").map((c) => [c.altitudeZero, c.systeme])));
 await page.keyboard.press("Escape");
-await page.waitForTimeout(150);
 if ((await racine.locator("[data-planche-terrain]").count()) === 0) await accord("g");
 
 // --- 5. Grille de cotes : posée, puis remplacée quand le pas change -----------------------------------------------------
 await panneau.locator('[data-planche-terrain-saisie="pasCotes"]').fill("20,00");
 await accord("n");
-await page.waitForTimeout(300);
+await page.waitForFunction(n => Object.values(window.fadiPlanche.modele().annotations?.cotes ?? {}).filter(c => c.genre === "niveau" && c.reference === "ngf").length === n, 35);
 const ngf = (m) => Object.values(m.annotations?.cotes ?? {}).filter((c) => c.genre === "niveau" && c.reference === "ngf").length;
 const g1 = ngf(await modele());
 // 20 m sur 120 × 80 : 7 × 5 = 35 points, dont (−20 ; −20) dans la lacune ; plus la cote posée au clic.
 check("Maj+T, N : grille au pas de 20 m (34 cotes, 1 omise dans la lacune)", g1 === 35, String(g1));
 await panneau.locator('[data-planche-terrain-saisie="pasCotes"]').fill("40,00");
 await panneau.locator("[data-planche-terrain-grille]").click();
-await page.waitForTimeout(300);
+await page.waitForFunction(n => Object.values(window.fadiPlanche.modele().annotations?.cotes ?? {}).filter(c => c.genre === "niveau" && c.reference === "ngf").length === n, 13);
 const g2 = ngf(await modele());
 check("pas de 40 m : la grille est remplacée (4 × 3 = 12 cotes)", g2 === 13, String(g2));
 await page.screenshot({ path: `${OUT}/4-grille-cotes.png` });
@@ -235,7 +234,7 @@ await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction((k) => window.fadiPlanche.pas() === k - 1, pasGrille);
 check("Annuler rend la grille précédente", ngf(await modele()) === 35);
 await panneau.locator("[data-planche-terrain-annuler]").click();
-await page.waitForTimeout(200);
+await page.waitForFunction(() => !window.fadiPlanche.empriseTerrain());
 check("Annuler du panneau le ferme, l'emprise disparaît", (await racine.locator("[data-planche-terrain]").count()) === 0 && (await page.evaluate(() => window.fadiPlanche.empriseTerrain())) === null);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

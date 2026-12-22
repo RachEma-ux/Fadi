@@ -4,6 +4,8 @@
  * valeur avec sa provenance, ou « non évaluée » avec son motif — jamais zéro. La référence du site (renvoi aux versions
  * lues, aucune valeur) se copie pour être transmise.
  */
+import { TransmissionK1 } from "./TransmissionK1";
+import { heureSuisse } from "../contexte-osm-ops";
 import { useState, type ReactNode } from "react";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
 
@@ -11,7 +13,6 @@ export type EtatSite =
   | { etat: "chargement"; lieu: { lon: number; lat: number; libelle: string } }
   | { etat: "ok"; lieu: { lon: number; lat: number; libelle: string }; lecture: LectureSite };
 
-const heureSuisse = (iso: string) => new Date(iso).toLocaleString("fr-CH", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" });
 
 function LigneProvenance({ p }: { p: readonly Provenance[] }) {
   if (!p.length) return null;
@@ -50,6 +51,7 @@ function RubriqueSite<T>({ id, titre, r, rendu }: { id: string; titre: string; r
 }
 
 export function VoletSite(p: {
+  capacites: readonly string[];
   site: EtatSite | null; rayonM: number;
   onLire(lieu: { lon: number; lat: number; libelle: string }): void;
   /** Copie la référence du site ; rend le message à annoncer. */
@@ -64,7 +66,7 @@ export function VoletSite(p: {
     <div className="gd-site" data-gd-site={s?.etat ?? "vide"}>
       {s && (
         <p className="gd-discret" data-gd-site-lieu>
-          <span>Lieu lu :</span> <span translate="no">{`${s.lieu.libelle} (${s.lieu.lat.toFixed(5)}, ${s.lieu.lon.toFixed(5)}, WGS 84)`}</span>
+          <span>Lieu lu :</span> <span translate="no">{`${s.lieu.libelle} (${s.lieu.lat.toFixed(6)}, ${s.lieu.lon.toFixed(6)}, WGS 84)`}</span>
           {s.etat === "ok" && <>{" · "}<span>lu le</span> <span translate="no">{heureSuisse(s.lecture.lueLe)}</span> <span>(heure suisse)</span></>}
         </p>
       )}
@@ -106,6 +108,7 @@ export function VoletSite(p: {
           </div>
           {copie && <p role="status" className="gd-discret" data-gd-site-copie>{copie}</p>}
           <p className="gd-discret">La référence renvoie aux versions lues (identifiant, empreinte, source) : elle ne contient aucune valeur et n'expire pas.</p>
+          <TransmissionK1 lecture={s.lecture} capacites={p.capacites} />
         </>
       )}
       <form className="gd-formulaire" data-gd-site-coordonnees onSubmit={(e) => {

@@ -874,7 +874,7 @@ import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
 import { ProgrammeC3, type CommandeProgramme } from "./planche-c3-programme";
 import { LogementC3, type CommandeLogement } from "./planche-c3-logement";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
-import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
+import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireTerrainK1 } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
@@ -1099,9 +1099,9 @@ import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type Regl
 import { enregistrerScript, nomPriseScript, scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { commencerPrise, resultatPrise, suivrePrise, type PriseGestes, type SourceGeste } from "./enregistrement-gestes";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
-import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
+import { PanneauRelief, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
-import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
+import { controleProfilA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
@@ -1278,8 +1278,6 @@ const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown
 
 export interface PropsPlanche {
   readonly compteImagesBlender?: string | null;
-  /** Terrain qualifié pour la révision et l’emplacement courants. */
-  readonly terrainA10?: TerrainSceneA10;
   /** Lecture seule (jamais en Sandbox : la Planche y est entièrement à soi). */
   readOnly?: boolean;
 }
@@ -1423,7 +1421,7 @@ function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {
   return de !== vers && derniere?.apres === de ? { ...(etat as object), derniere: { ...derniere, apres: vers } } : etat;
 }
 
-export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null, terrainA10 }: PropsPlanche) {
+export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
   const [consultation, setConsultation] = useState<{ readonly jalon: Jalon | null; readonly retour: Historique | null } | null>(null);
@@ -6318,7 +6316,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const emplacement: Emplacement | null = annotationsDe(hist.present.modele.annotations).reglages?.emplacement ?? null;
   // L'emplacement ne pilote les ombres que si son extension est active ; la réactiver réapplique latitude et nord.
   const emplacementActif = emplacement && !masquees.has("panneau:emplacement") ? emplacement : null;
-  const terrainScene = (consultation?.jalon ? undefined : terrainA10) ?? terrainSceneSansRecu(emplacement !== null);
+  const revisionK1 = useMemo(() => ({ chargeId, modele: hist.present.modele, sessionUi }),
+    [chargeId, hist.present.modele, sessionUi]);
+  // Repère du dessin comparé à celui du document ouvert : même ±0,00 et même système vertical que le terrain GeoData.
+  const repereK1 = emplacement && { longitude: emplacement.longitude, latitude: emplacement.latitude, nord: emplacement.nord,
+    zero: plancheDe(indexPlanches).altitudeRef ?? null,
+    systemeVertical: systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null };
+  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
   const reliefA10 = terrainScene.tuiles;
   useEffect(() => {
     vueRef.current?.poserRelief(reliefA10);
@@ -6397,7 +6401,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const demandeur = indexRef.current.courante;
     let lu: Awaited<ReturnType<typeof lireRangs>>;
     try {
-      lu = await lireRangs(plan.lignes, p.pas, p.produit, (n) => setProgressionTerrain({ n, total: plan.lignes.length }));
+      lu = await lireRangs(controleProfilA10, plan.lignes, p.pas, p.produit, (n) => setProgressionTerrain({ n, total: plan.lignes.length }), sourceTerrainCentre?.versionId);
     } catch (e) {
       setProgressionTerrain(null);
       if (indexRef.current.courante !== demandeur) return;
@@ -21629,7 +21633,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   onSupprimerGuides={() => operer(nomOperation("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
                   lecture={readOnly}
                 />
-                <PanneauRelief terrain={terrainScene} />
+                <PanneauRelief terrain={terrainScene} commande={commandeK1} />
               </>
             )}
             {panneau === "scenes" && (
