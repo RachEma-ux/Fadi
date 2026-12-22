@@ -299,16 +299,18 @@ export function modifierObjetEscalierV2(m: Modele, id: Id, parametres: Parametre
   const annotations = avant.liaison ? { ...m.annotations, escaliersV2: {
     ...m.annotations?.escaliersV2, [id]: { ...avant, liaison: undefined },
   } } : m.annotations;
-  if (!d || !sous || !sous.definitions.has(d.id) || d.genre !== "groupe"
-    || ancreInterne(annotations, sous.ids) || ancreInterne(o.donnees, sous.ids)
+  if (!d || !sous || !sous.definitions.has(d.id) || d.genre !== "groupe") return echec;
+  const viseUnePiece = { ok: false, erreur: "non-evaluee", motif: "une donnée du dessin vise une pièce que la réédition remplace" } as const;
+  if (ancreInterne(annotations, sous.ids) || ancreInterne(o.donnees, sous.ids)
     // Données d'extension portées par la définition racine : elles survivent à la réédition, leurs cibles non.
-    || ancreInterne(d.donnees, sous.ids)) return echec;
+    || ancreInterne(d.donnees, sous.ids)) return viseUnePiece;
   for (const autre of Object.values(m.racine.occurrences)) {
     if (autre.id !== occurrence && sous.definitions.has(autre.definition)) return echec;
   }
   for (const externe of Object.values(m.definitions)) {
     if (sous.definitions.has(externe.id)) continue;
-    if (ancreInterne(externe, sous.ids) || Object.values(externe.contenu.occurrences).some(x=>sous.definitions.has(x.definition))) return echec;
+    if (ancreInterne(externe, sous.ids)) return viseUnePiece;
+    if (Object.values(externe.contenu.occurrences).some(x=>sous.definitions.has(x.definition))) return echec;
   }
   const memesParametres = JSON.stringify(parametres) === JSON.stringify(avant.parametres);
   if (memesParametres && declaration === undefined) return { ok: true, modele: m, id, occurrence };

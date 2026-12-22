@@ -95,6 +95,14 @@ describe("Plan et coupe séparés de la même révision", () => {
     for (const [id, motif] of [["vide", "coupe vide"], ["absent", "plan de coupe absent ou identité invalide"]] as const)
       expect(coupeEscalierF10(r.modele, r.occurrence, id)).toEqual({ ok: false, erreur: "non-evaluee", motif });
   });
+  it("divergent, étude version 1 seulement : même coupe que la projection F10, foulée non évaluée", () => {
+    const { m, pose } = jeu();
+    const p = { ...base, type: "divergent", contremarchesAvantPalier: 8, profondeurPalierM: 1.25 } as const;
+    expect(poserObjetEscalierV2(m, p, pose, 2).ok).toBe(false);
+    const r = ok(poserObjetEscalierV2(m, p, pose, 1));
+    expect(ok(coupeEscalierF10(r.modele, r.occurrence, "section")).coupe).toEqual(ok(projeterEscalierF10(r.modele, r.occurrence, "section")).coupe);
+    expect(ok(planEscalierF10(r.modele, r.occurrence)).foulee.ok).toBe(false);
+  });
   it.each(radiales)("$type : plan dessiné, coupe non évaluée avec son motif", p => {
     const { m, pose } = jeu();
     const r = ok(poserObjetEscalierV2(m, p, pose, 2));
@@ -113,7 +121,8 @@ describe("Réédition et identifiants gardés par la définition racine", () => 
     const avec = (valeur: unknown): Modele => ({ ...r.modele, definitions: { ...r.modele.definitions,
       [racine]: { ...d, donnees: { essai: { cible: valeur } } as unknown as NonNullable<typeof d.donnees> } } });
     const edite = { ...p, largeurM: 1.1 };
-    expect(modifierObjetEscalierV2(avec(marche), r.id, edite, objet.signature)).toEqual({ ok: false, erreur: "construction" });
+    expect(modifierObjetEscalierV2(avec(marche), r.id, edite, objet.signature)).toEqual({ ok: false, erreur: "non-evaluee",
+      motif: "une donnée du dessin vise une pièce que la réédition remplace" });
     const libre = ok(modifierObjetEscalierV2(avec("note libre"), r.id, edite, objet.signature));
     expect(libre.modele.definitions[racine]!.donnees).toEqual({ essai: { cible: "note libre" } });
   });
