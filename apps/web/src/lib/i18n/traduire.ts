@@ -29,7 +29,8 @@ interface Motif {
 /** Texte entièrement entre guillemets : un nom, jamais traduit. */
 export const estCite = (s: string) => /^(«[^«»]*»|“[^“”]*”|"[^"]*"|‘[^‘’]*’)$/.test(s.trim());
 /** Indices des valeurs `{n}` encadrées de guillemets dans un gabarit. */
-const valeursCitees = (fr: string) => new Set([...fr.matchAll(/(?:«[\s\u00a0\u202f]*|“|"|‘)\{(\d+)\}(?:[\s\u00a0\u202f]*»|”|"|’)/g)].map((m) => m[1]!));
+// Une référence de formule « {0}! » ou « {0}!{1} » (objet nommé, puis attribut) est citée de même.
+const valeursCitees = (fr: string) => new Set([...fr.matchAll(/(?:«[\s\u00a0\u202f]*|“|"|‘)\{(\d+)\}(?:!(?:\{\d+\})?)?(?:[\s\u00a0\u202f]*»|”|"|’)/g)].map((m) => m[1]!));
 
 /** Séparateurs d'énumération de l'interface, du plus large au plus fin (« ; » avant « : », comme dans « tapez la valeur ; Entrée : appliquer ») : un texte composé se traduit morceau par morceau. */
 const SEPARATEURS = [" · ", " — ", " ; ", " : ", " – "];
