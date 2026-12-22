@@ -14,6 +14,8 @@ ASP-L10/J3 et ASP-L10-R (21.12) : profil documentaire GeoData des familles P20 e
 
 ASP-L07 (trajectoires solaires et masques) livré sur la base 9b04bffb : familles 09 et 10, site retenu ou saisie libre, exposition et irradiation non évaluées. Voir ASP-L07/STATUS.md.
 
+ASP-L08 (mobilité et services) livré sur ASP-L07 : familles 07 et 08, route GeoData sans migration, capacité et isochrones non évaluées. Voir ASP-L08/STATUS.md.
+
 ## Points ouverts
 
 Le témoin positif de légende attend une révision persistée du résultat L05 et un fournisseur autorisé pour cette portée. La comparaison pixel à pixel et les validations sur matériel mobile restent ouvertes. Le correctif du témoin Terrain L04a est vérifié à part sur la base L05 et remis à l’intégration. [Suite légende](ASP-L06/STATUS.md#sous-partie-3--repli-de-légende) · [Correctif](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878262620)
