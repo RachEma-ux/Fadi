@@ -20,6 +20,13 @@ export function effacementCompletLe(u: { deletionRequestedAt: Date | null; effac
   return u.deletionRequestedAt && u.effacementAnnonceLe && u.effacementAnnonceLe >= u.deletionRequestedAt ? anonymisationAt(u.effacementAnnonceLe) : null;
 }
 
+/**
+ * « Anonymiser maintenant » sur une suppression demandée par la personne, prévenue par son écran : l'effacement promis reste
+ * dû à sa date. Prévenue par courriel, la suppression vient d'un administrateur : le traitement précédent s'applique.
+ */
+export const effacementMaintenu = (u: { deletionRequestedAt: Date | null; effacementAnnonceLe: Date | null; effacementAvisId: string | null }): boolean =>
+  effacementCompletLe(u) !== null && u.effacementAvisId === null;
+
 /** Qui a demandé la suppression, d'après l'entrée du journal qui l'a programmée (UM-27, corbeille). */
 export function deletionRequester(action: string | null | undefined): "user" | "admin" | null {
   if (action === "account.deletion.requested") return "user";

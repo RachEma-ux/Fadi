@@ -1,7 +1,8 @@
 /**
  * Effacement du travail d'un compte supprimé, et relevé en nombres de ce qui reste des comptes fermés.
  *
- * `effacerCompte` s'exécute dans la transaction qui ferme le compte, après la fermeture : les gardes de la base (migration
+ * `effacerCompte` s'exécute dans la transaction qui ferme le compte, après la fermeture, ou à la date promise si un
+ * administrateur l'a fermé plus tôt : les gardes de la base (migration
  * 0134) n'admettent ces suppressions que pour un compte fermé dont l'effacement a été annoncé. Une erreur ou une coupure
  * annule tout, fermeture comprise ; la tâche horaire reprend le compte entier au passage suivant.
  * Les fichiers d'export terrain n'ont plus de ligne : le nettoyage du volume (`reconcilierExports`) les retire.
@@ -26,12 +27,16 @@ export async function effacerCompte(tx: Pick<Tx, "execute">, compte: string): Pr
   }
   await ex.query("UPDATE sandbox_planches SET nom = $2, modele = '{}', operations = '[]', taille = 0 WHERE proprietaire_id = $1", [compte, PLANCHE_EFFACEE]);
   await ex.query("UPDATE geodata_espaces SET nom = NULL WHERE proprietaire_id = $1 AND type = 'personnel'", [compte]);
+  // Fait une fois : les gardes de la base se referment sur ce compte.
+  await ex.query("UPDATE users SET effacement_fait_le = now() WHERE id = $1", [compte]);
   return lignes;
 }
 
 export interface ReleveComptesFermes {
   readonly comptesFermes: number;
   readonly suppressionsEnAttente: number;
+  /** Comptes déjà fermés dont le travail sera effacé à la date promise à la personne. */
+  readonly effacementsProgrammes: number;
   readonly aEffacer: Readonly<Record<ThemeEfface, number>>;
   readonly garde: Readonly<Record<ThemeGarde, number>>;
   /** Tables qui n'ont pas pu être lues (délai, droit) : leurs lignes ne sont comptées nulle part. */
@@ -48,8 +53,8 @@ export async function releverComptesFermes(): Promise<ReleveComptesFermes> {
   return db.transaction(async (tx) => {
     const ex = executeurDeTransaction(tx);
     await ex.query("SET LOCAL statement_timeout = '10s'");
-    const { rows: [comptes] } = await ex.query<{ fermes: number; attente: number }>(
-      "SELECT count(*) FILTER (WHERE status = 'closed')::int AS fermes, count(*) FILTER (WHERE status <> 'closed' AND deletion_requested_at IS NOT NULL)::int AS attente FROM users");
+    const { rows: [comptes] } = await ex.query<{ fermes: number; attente: number; programmes: number }>(
+      "SELECT count(*) FILTER (WHERE status = 'closed')::int AS fermes, count(*) FILTER (WHERE status <> 'closed' AND deletion_requested_at IS NOT NULL)::int AS attente, count(*) FILTER (WHERE status = 'closed' AND effacement_fait_le IS NULL AND effacement_annonce_le >= deletion_requested_at)::int AS programmes FROM users");
     const aEffacer: Record<ThemeEfface, number> = { planches: 0, sites: 0, geodata: 0, etudes: 0, liens: 0, preferences: 0 };
     const garde: Record<ThemeGarde, number> = { etudes: 0, contributions: 0, journaux: 0 };
     let tablesNonLues = 0;
@@ -75,7 +80,7 @@ export async function releverComptesFermes(): Promise<ReleveComptesFermes> {
         tablesNonLues++;
       }
     }
-    return { comptesFermes: comptes!.fermes, suppressionsEnAttente: comptes!.attente, aEffacer, garde, tablesNonLues, releveLe: new Date().toISOString() };
+    return { comptesFermes: comptes!.fermes, suppressionsEnAttente: comptes!.attente, effacementsProgrammes: comptes!.programmes, aEffacer, garde, tablesNonLues, releveLe: new Date().toISOString() };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 

@@ -13,7 +13,11 @@ describe("courriel de suppression programmée", () => {
     expect(ecran.length).toBeGreaterThan(10);
     const attendu = ecran.map(({ puce, texte }) => `${puce ? "- " : ""}${langue === "fr" ? texte : anglais[texte]}`).join("\n");
     const mail = renderMail("deletion_scheduled", { ...DONNEES, effacement: "complet" }, langue);
-    expect(mail.text).toContain(attendu);
+    expect(mail.text.replaceAll("\u00a0", " ")).toContain(attendu);
+    // Aucun signe double ne peut passer seul à la ligne ; pas d'espace devant en anglais.
+    expect(mail.text).not.toMatch(/ [;:!?»]|« /);
+    expect(mail.html).not.toMatch(/ [;!?»]|« /);
+    if (langue === "en") expect(mail.text).toMatch(/Cancel the deletion: https/);
     expect(mail.text).toContain(DONNEES.link);
     expect(mail.text).toContain(langue === "fr" ? "Exporter toutes mes données (ZIP)" : anglais["Exporter toutes mes données (ZIP)"]);
   });

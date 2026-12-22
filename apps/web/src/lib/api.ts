@@ -386,7 +386,7 @@ export interface AdminUsersPage { users: AdminUser[]; total: number; page: numbe
 export interface AdminUsersFilters { q?: string; status?: AdminStatus | ""; role?: "user" | "admin" | ""; page?: number; pageSize?: number; hideTest?: boolean }
 /** Ce qui reste en base des comptes fermés : des nombres de lignes, jamais une adresse, un nom ni un contenu. */
 export interface ReleveComptesFermes {
-  comptesFermes: number; suppressionsEnAttente: number;
+  comptesFermes: number; suppressionsEnAttente: number; effacementsProgrammes: number;
   aEffacer: Record<"planches" | "sites" | "geodata" | "etudes" | "liens" | "preferences", number>;
   garde: Record<"etudes" | "contributions" | "journaux", number>;
   tablesNonLues: number; releveLe: string;
@@ -397,6 +397,8 @@ export interface AdminTrashItem {
   deletionRequestedAt: string; anonymisationAt: string; sharedProjects: number;
   /** Personne prévenue de l'effacement complet ; sinon le traitement précédent s'applique, sauf avis encore en file. */
   effacementComplet: boolean; avisEnAttente: boolean;
+  /** Demandé par la personne : « Anonymiser maintenant » garde l'effacement promis, à la date prévue. */
+  effacementMaintenu: boolean;
   requestedBy: { kind: "user" | "admin"; actorId: string | null; actorEmail: string | null } | null;
 }
 export interface AdminAuditEntry { id: number; action: string; actorId: string | null; targetType: string | null; targetId: string | null; metadata: Record<string, unknown>; ip: string | null; createdAt: string }

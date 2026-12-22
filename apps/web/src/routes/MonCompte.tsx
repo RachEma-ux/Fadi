@@ -3,7 +3,8 @@
  * secours), sessions ouvertes, « Mon historique » (journal filtré, phase 3 bis), vérification de l'adresse, export des données personnelles et suppression du compte
  * (30 jours de grâce, D-5). Chaque action exige le réseau : rien n'est mis en file hors ligne.
  */
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { accountApi, ApiError, type SuiviExport } from "../lib/api";
@@ -253,6 +254,14 @@ function DeleteAccount() {
   const [projects, setProjects] = useState<{ id: string; code: string; name: string }[]>([]);
   /** Lien d'annulation rendu quand aucun courriel n'a pu partir (D-1) : affiché avant la déconnexion. */
   const [cancelLink, setCancelLink] = useState<string | null>(null);
+  /** La connexion sera bloquée ensuite : la boîte se ferme et mène au champ de l'export, sans rien programmer. */
+  const versExport = (e: MouseEvent) => {
+    e.preventDefault();
+    flushSync(() => setOpen(false));
+    const champ = document.getElementById("export-password");
+    champ?.scrollIntoView({ block: "center" });
+    champ?.focus({ preventScroll: true });
+  };
   const leave = async () => { await logout(); navigate("/connexion", { replace: true }); };
   const m = useMutation({
     mutationFn: () => accountApi.deleteAccount(password),
@@ -291,7 +300,7 @@ function DeleteAccount() {
         <ConfirmDialog title="Supprimer votre compte ?" confirmLabel="Programmer la suppression" danger busy={m.isPending} onClose={() => setOpen(false)} onConfirm={() => m.mutate()}>
           <p>Dès maintenant : votre connexion est bloquée et vos liens de partage se ferment. Dans 30 jours, sauf annulation par le lien reçu par courriel :</p>
           <ListeEffacement pour="titulaire" />
-          <p>Exportez vos données avant.</p>
+          <p><a href="#export-password" data-export-avant onClick={versExport}>Exportez vos données avant.</a></p>
         </ConfirmDialog>
       )}
     </div>

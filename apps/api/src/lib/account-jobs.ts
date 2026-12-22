@@ -12,7 +12,7 @@
  * La même boucle horaire efface les contacts sans compte dus (Issue #262, OP-2 : 2 ans après la clôture de tous leurs
  * projets, `runContactRetentionJob`).
  */
-import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { accountTokens, atelierLocks, invitations, mailOutbox, people, projectComments, projectMembers, projects, sessions, studioAgentTokens, userRecoveryCodes, users } from "../db/schema.js";
 import { runContactRetentionJob } from "./participants-db.js";
@@ -26,7 +26,7 @@ import * as clientBase from "../db/client.js";
 import { configRetention, retentionActive, runRetentionTechnique } from "./retention-technique.js";
 import { purgerOsm } from "./geodata/osm-retention.js";
 import { surveillanceStudio, type SurveillanceStudio } from "./studio-surveillance.js";
-import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS, effacementCompletLe } from "./security/deletion.js";
+import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS, effacementCompletLe, effacementMaintenu } from "./security/deletion.js";
 import type { Tx } from "./admin-eligibility.js";
 import { effacerCompte } from "./donnees-compte/effacement.js";
 import { projectHasSharedReviewPackages } from "./reviews-core.js";
@@ -47,7 +47,8 @@ export async function anonymiseAccount(userId: string, now = new Date()): Promis
  * L'anonymisation elle-même, dans la transaction de l'appelant : la tâche des 30 jours et « Anonymiser maintenant »
  * (route d'administration, sous le verrou d'éligibilité) exécutent exactement ce code. Renvoie false sans rien modifier
  * si le compte est inconnu, déjà anonymisé, hors suppression programmée, possède encore un projet partagé, ou si les 30 jours
- * de l'avis d'effacement complet ne sont pas passés. Un administrateur qui agit tout de suite n'efface rien de plus.
+ * de l'avis d'effacement complet ne sont pas passés. Un administrateur qui agit tout de suite n'efface rien de plus ; si la
+ * personne a demandé elle-même l'effacement complet, il reste dû à sa date (`effacerCompteFerme`).
  */
 export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedBy = { actorId: null, action: "account.anonymized" }, now = new Date()): Promise<boolean> {
   const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1).for("update");
@@ -90,22 +91,37 @@ export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedB
   await tx.update(invitations).set({ email: anonymisedEmail(userId) }).where(eq(invitations.email, oldEmail));
   await tx.update(mailOutbox).set({ toAddress: anonymisedEmail(userId), payload: {}, status: sql`CASE WHEN ${mailOutbox.status} = 'pending' THEN 'skipped' ELSE ${mailOutbox.status} END` })
     .where(eq(mailOutbox.toAddress, oldEmail));
+  const effacementComplet = by.actorId === null && effacementLe !== null;
+  const maintenu = by.actorId !== null && effacementMaintenu(user);
   await tx.update(users).set({
+    // L'avis ne vaut plus que s'il reste un effacement à faire, maintenant ou à sa date.
+    ...(effacementComplet || maintenu ? {} : { effacementAnnonceLe: null }), effacementAvisId: null,
     email: anonymisedEmail(userId), displayName: DELETED_LABEL, passwordHash: "!anonymised", status: "closed", deletedAt: new Date(),
     totpSecretEnc: null, totpEnabledAt: null, totpLastStep: null, notificationPreferences: null, atelierEnsembles: null, atelierEnsemblesAt: null,
     platformRole: "user", failedLoginCount: 0, lockedUntil: null,
   }).where(eq(users.id, userId));
-  const effacementComplet = by.actorId === null && effacementLe !== null;
   const lignesEffacees = effacementComplet ? await effacerCompte(tx, userId) : 0;
   await audit(tx, {
     actorId: by.actorId, action: by.action, target: { type: "user", id: userId }, ip: by.ip ?? null,
-    metadata: { deletedProjects: deletedProjects.length, keptProjects: siens.length - supprimables.length, effacementComplet, lignesEffacees, ...(by.actorId ? { scheduledFor: anonymisationAt(user.deletionRequestedAt).toISOString() } : {}) },
+    metadata: { deletedProjects: deletedProjects.length, keptProjects: siens.length - supprimables.length, effacementComplet, lignesEffacees, ...(maintenu ? { effacementLe: effacementLe!.toISOString() } : {}), ...(by.actorId ? { scheduledFor: anonymisationAt(user.deletionRequestedAt).toISOString() } : {}) },
   });
   return true;
 }
 
+/** Efface, à la date promise, le travail d'un compte anonymisé plus tôt par un administrateur ; false si rien n'est dû. */
+async function effacerCompteFerme(userId: string, now: Date): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1).for("update");
+    const le = user && user.status === "closed" && !user.effacementFaitLe ? effacementCompletLe(user) : null;
+    if (!le || le > now) return false;
+    const lignesEffacees = await effacerCompte(tx, userId);
+    await audit(tx, { actorId: null, action: "account.work_erased", target: { type: "user", id: userId }, metadata: { lignesEffacees } });
+    return true;
+  });
+}
+
 /** Comptes dus : suppression demandée depuis 30 jours ou plus. `now` est injectable (horloge simulée des recettes). */
-export async function runDeletionJob(now = new Date()): Promise<{ anonymised: number; blocked: number }> {
+export async function runDeletionJob(now = new Date()): Promise<{ anonymised: number; blocked: number; erased?: number }> {
   const limite = new Date(now.getTime() - DELETION_GRACE_DAYS * 24 * 3_600_000);
   const due = await db.select({ id: users.id }).from(users)
     .where(and(isNotNull(users.deletionRequestedAt), ne(users.status, "closed"), lte(users.deletionRequestedAt, limite), or(isNull(users.effacementAnnonceLe), lte(users.effacementAnnonceLe, limite))));
@@ -115,8 +131,14 @@ export async function runDeletionJob(now = new Date()): Promise<{ anonymised: nu
   for (const { id } of due) {
     try { (await anonymiseAccount(id, now)) ? anonymised++ : blocked++; } catch (err) { echecs.push(`${id} : ${(err as Error).message}`); }
   }
-  if (echecs.length) throw new Error(`${echecs.length} compte(s) non traité(s) sur ${due.length} : ${echecs.join(" ; ")}`);
-  return { anonymised, blocked };
+  const promis = await db.select({ id: users.id }).from(users)
+    .where(and(eq(users.status, "closed"), isNull(users.effacementFaitLe), lte(users.effacementAnnonceLe, limite), gte(users.effacementAnnonceLe, users.deletionRequestedAt)));
+  let erased = 0;
+  for (const { id } of promis) {
+    try { if (await effacerCompteFerme(id, now)) erased++; } catch (err) { echecs.push(`${id} : ${(err as Error).message}`); }
+  }
+  if (echecs.length) throw new Error(`${echecs.length} compte(s) non traité(s) sur ${due.length + promis.length} : ${echecs.join(" ; ")}`);
+  return { anonymised, blocked, ...(erased ? { erased } : {}) };
 }
 
 /** Démarre les boucles de fond ; renvoie l'arrêt (tests, arrêt propre). */
@@ -141,7 +163,7 @@ export function startAccountWorkers(log: (line: string) => void = (l) => console
     try {
       const r = await runDeletionJob();
       s.workerReussi("account_deletion_job");
-      if (r.anonymised || r.blocked) log(JSON.stringify({ level: "info", message: "account_deletion_job", ...r }));
+      if (r.anonymised || r.blocked || r.erased) log(JSON.stringify({ level: "info", message: "account_deletion_job", ...r }));
     } catch (err) { s.workerEchoue("account_deletion_job", err); log(JSON.stringify({ level: "error", message: "account_deletion_job", detail: (err as Error).message })); }
     if (retentionActive(retention)) {
       try {

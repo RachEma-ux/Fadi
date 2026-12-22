@@ -51,6 +51,7 @@ export const users = pgTable("users", {
   /** Suppression programmée depuis un écran qui dit ce qui est effacé et ce qui reste (migration 0134). */
   effacementAnnonceLe: timestamp("effacement_annonce_le", { withTimezone: true }),
   effacementAvisId: text("effacement_avis_id"),
+  effacementFaitLe: timestamp("effacement_fait_le", { withTimezone: true }),
   /** D-6 : secret TOTP chiffré (lib/secret-box.ts) ; jamais en clair. */
   totpSecretEnc: text("totp_secret_enc"),
   totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
