@@ -2988,6 +2988,8 @@ jobs:
           # Travailleur terrain (TER-03) : image applicative + GDAL épinglé ; essai complet sur une fixture « test seulement ».
           DOCKER_BUILDKIT=1 docker build -f deploy/preprod/terrain-worker.Dockerfile --build-arg APP_IMAGE=fadi:ci -t fadi-terrain:ci .
           docker run --rm --entrypoint gdalinfo fadi-terrain:ci --version | tee /dev/stderr | grep -q "GDAL 3.6.2"
+          # Sonde de vie du service terrain-worker : dans l'image ; un travailleur ponctuel (aucun --continu) est réputé vivant.
+          docker run --rm --entrypoint node fadi-terrain:ci apps/api/dist/terrain-sonde-vie.js | tee /dev/stderr | grep -q "Travailleur ponctuel"
           docker run --rm fadi-terrain:ci --essai-gdal | tee /dev/stderr | grep -q "Essai GDAL réussi"
       - name: Journal du conteneur
         if: always()
