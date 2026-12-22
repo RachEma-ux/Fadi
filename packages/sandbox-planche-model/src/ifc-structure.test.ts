@@ -7,6 +7,7 @@ import { REGLAGES_DEFAUT } from "./annotations.js";
 import { lireModelePlanche } from "./delta.js";
 import { type Id, type Modele, ajouterRectangle, grouper, modeleVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
 import { lireStep, decoderChaineIfcStep } from "./ifc-step.js";
+import type { PointDeBase } from "./point-de-base.js";
 import { SCHEMAS_IFC, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, ifczip, importerIfcStructure, lireIfcStructure, pointDeBaseDepuisIfc, relireIfcStructure } from "./ifc-structure.js";
 import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
@@ -115,6 +116,54 @@ describe("Export IFC structuré", () => {
     const p = pointDeBaseDepuisIfc(lireIfcStructure(x.contenu).georef!)!;
     expect(p.rotation).toBeCloseTo(30, 9);
     expect([p.e, p.n, p.systeme]).toEqual([2600120, 1199870, "EPSG:2056"]);
+  });
+
+  it.each(SCHEMAS_IFC)("%s : facteur d'échelle de la projection relu, gardé au point de base et réécrit", (schema) => {
+    const avec = (m: Modele, p: PointDeBase) => modifierAnnotations(m, (a) => { a.reglages = { ...a.reglages!, pointDeBase: p }; }).modele;
+    const base = modele(), pb = base.annotations!.reglages!.pointDeBase!;
+    const options = { schema, georef: true, nom: "Essai", maintenant: DATE, reference: 432.15 };
+    const x = exporterIfcStructure(avec(base, { ...pb, echelle: 0.999625 }), options);
+    expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
+    const relu = pointDeBaseDepuisIfc(lireIfcStructure(x.contenu).georef!)!;
+    expect(relu.echelle).toBeCloseTo(0.999625, 12);
+    // Second tour : le facteur ne se perd pas.
+    expect(exporterIfcStructure(avec(base, relu), options).georef!.echelle).toBeCloseTo(0.999625, 12);
+    // Facteur 1 : rien n'est ajouté au point de base.
+    expect(pointDeBaseDepuisIfc(lireIfcStructure(exporterIfcStructure(base, options).contenu).georef!)).not.toHaveProperty("echelle");
+  });
+
+  it("IfcMapConversion : une altitude absente n'est jamais 0 ; projet en millimètres, avec et sans MapUnit", () => {
+    const ifc = (unite: string, mapUnit: string, h: string, echelle: string) => `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');
+FILE_NAME('a.ifc','2026-12-22T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,${unite},.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCCARTESIANPOINT((0.,0.,0.));
+#4=IFCAXIS2PLACEMENT3D(#3,$,$);
+#5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,$);
+#6=IFCPROJECT('0000000000000000000001',$,'P',$,$,$,$,(#5),#2);
+#7=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#8=IFCPROJECTEDCRS('EPSG:26191',$,$,$,$,$,${mapUnit});
+#9=IFCMAPCONVERSION(#5,#8,300000.,370000.,${h},1.,0.,${echelle});
+ENDSEC;
+END-ISO-10303-21;
+`;
+    const lire = (...a: Parameters<typeof ifc>) => lireIfcStructure(ifc(...a)).georef!;
+    expect(lire("$", "#7", "$", "$")).toMatchObject({ e: 300000, n: 370000, h: null, echelle: 1 });
+    expect(lire("$", "#7", "0.", "$").h).toBe(0);
+    // Millimètres vers une carte en mètres : Scale = 0,001 × facteur ; seul le facteur est gardé.
+    const mm = lire(".MILLI.", "#7", "57.3", "0.000999625");
+    expect(mm).toMatchObject({ e: 300000, h: 57.3 });
+    expect(mm.echelle).toBeCloseTo(0.999625, 9);
+    // Sans MapUnit dans un projet en millimètres, l'unité de l'altitude est inconnue : non évaluée. En mètres, elle est sûre.
+    expect(lire(".MILLI.", "$", "57300.", "0.999625")).toMatchObject({ e: 300000, h: null, echelle: 0.999625 });
+    expect(lire("$", "$", "57.3", "0.999625")).toMatchObject({ h: 57.3, echelle: 0.999625 });
+    // Une conversion d'unités n'est pas prise pour un facteur de projection.
+    expect(pointDeBaseDepuisIfc(lire(".MILLI.", "$", "0.", "0.001"))).not.toHaveProperty("echelle");
   });
 
   it("sans niveau de référence : pas de géoréférencement, constat ; relecture qui détecte un écart", () => {

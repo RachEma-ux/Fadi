@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { filesDuModele, type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { filesDuModele, type ZeroProjet, type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { Fragment, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -727,11 +727,11 @@ function AnnotationsFenetre({ w, files, lecture, onModifier }: { w: FenetreVue; 
 }
 
 /** (C2, D4a, D7-F11-145) Cotes de contrôle de la feuille : valeur lue, formule et source saisies, détail au toucher. */
-function ControlesFeuille({ controles, modele, lecture, onModifier, onRetirer }: { controles: readonly CoteControle[]; modele: Modele | null; lecture: boolean; onModifier: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void; onRetirer: (id: string) => void }) {
+function ControlesFeuille({ controles, modele, zero, lecture, onModifier, onRetirer }: { controles: readonly CoteControle[]; modele: Modele | null; zero: ZeroProjet; lecture: boolean; onModifier: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void; onRetirer: (id: string) => void }) {
   const [ouverte, setOuverte] = useState<string | null>(null);
   if (!modele || controles.length === 0) return null;
   const sep = LANGUE_INTERFACE === "en" ? "." : ",";
-  const ref = referenceControle(modele);
+  const ref = referenceControle(modele, zero);
   const coord = (id: Id) => {
     const p = modele.racine.sommets[id]?.position;
     return p ? `(${[p.x, p.y, p.z].map((v) => v.toFixed(2).replace(".", sep)).join(" ; ")})` : t("planche.feuilles.controles.non-renseigne");
@@ -889,6 +889,7 @@ export function PanneauFeuilles({
   cochees,
   scenes,
   modele,
+  zero,
   altitudeEmplacement,
   plans,
   motifNoms,
@@ -953,6 +954,8 @@ export function PanneauFeuilles({
   scenes: readonly Scene[];
   /** (C2, D3d) Modèle courant (chemin d'un profil) et altitude de l'Emplacement saisie ou non. */
   modele: Modele | null;
+  /** ±0,00 du projet, hors du modèle. */
+  zero: ZeroProjet;
   altitudeEmplacement: boolean;
   plans: readonly PlanDeCoupe[];
   motifNoms: string;
@@ -1498,7 +1501,7 @@ export function PanneauFeuilles({
       </div>
       )}
       {choisie && <ReperageFeuille feuille={choisie} modele={modele} donnees={donneesReperage} s={saisie} lecture={lecture} actions={actionsReperage} />}
-      {choisie && <ControlesFeuille controles={choisie.controles ?? []} modele={modele} lecture={lecture} onModifier={onModifierControle} onRetirer={onRetirerControle} />}
+      {choisie && <ControlesFeuille controles={choisie.controles ?? []} modele={modele} zero={zero} lecture={lecture} onModifier={onModifierControle} onRetirer={onRetirerControle} />}
       <details className="planche-feuilles-table" data-planche-table-echelles={tableEchelles.length} open={tableEchelles.length > 0 || undefined}>
         <summary>{t("planche.feuilles.table")}</summary>
         <p className="inspecteur-aide">{t("planche.feuilles.table.aide")}</p>

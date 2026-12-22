@@ -26,7 +26,7 @@ import { construireImport, poserImport, type MaillageLu } from "./echanges-impor
 import type { ContenuImporte } from "./geometrie-libre.js";
 import { maillagesPlanche } from "./representation.js";
 import { SYSTEME_VERTICAL_MAX, type QualiteAltitude, type StatutValeur, desaccordVertical, systemeVerticalPlanche } from "./altitude-zero.js";
-import { axesQuadrillage, type PointDeBase } from "./point-de-base.js";
+import { axesQuadrillage, type PointDeBase, estFacteurProjection } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
 import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
@@ -72,10 +72,12 @@ export interface GeoreferencementIfc {
   readonly systeme: string;
   readonly e: number;
   readonly n: number;
-  readonly h: number;
+  /** Altitude de l'origine ; `null` = absente du fichier, jamais 0. */
+  readonly h: number | null;
   /** Direction de l'axe x du projet dans le système projeté (abscisse, ordonnée). */
   readonly xAbscisse: number;
   readonly xOrdonnee: number;
+  /** Facteur de la projection : Scale, conversion d'unités du fichier retirée. */
   readonly echelle: number;
   /** Système vertical de `h` (VerticalDatum) ; vide = non déclaré dans le fichier. */
   readonly systemeVertical: string;
@@ -490,20 +492,26 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
   };
   const qualite = jeu(JEU_GEOREF);
   const statuts = { statutAltitude: statutLu(texteDe(qualite?.get("statutaltitude"))), statutNord: statutLu(texteDe(qualite?.get("statutnord"))) };
-  if (conv) {
+  const [est, nord] = [nombreDe(conv?.args[2]), nombreDe(conv?.args[3])];
+  if (conv && est !== null && nord !== null) {
     const crs = get(refDe(conv.args[1]));
+    // MapUnit absent : la norme dit « unité du projet », mais des fichiers en millimètres y écrivent des mètres. E, N et
+    // Scale restent lus tels quels, comme jusqu'ici ; l'altitude, elle, n'est pas évaluée si le projet n'est pas en mètres.
+    const uniteCarte = get(refDe(crs?.args[6]));
+    const carte = uniteCarte ? facteurUnite(uniteCarte) : null;
+    const haut = nombreDe(conv.args[4]);
     georef = {
       systeme: texteDe(crs?.args[0]) ?? "",
-      e: (nombreDe(conv.args[2]) ?? 0),
-      n: (nombreDe(conv.args[3]) ?? 0),
-      h: (nombreDe(conv.args[4]) ?? 0),
+      e: est * (carte ?? 1),
+      n: nord * (carte ?? 1),
+      h: haut === null || (carte === null && echelle !== 1) ? null : haut * (carte ?? 1),
       xAbscisse: nombreDe(conv.args[5]) ?? 1,
       xOrdonnee: nombreDe(conv.args[6]) ?? 0,
-      echelle: nombreDe(conv.args[7]) ?? 1,
+      echelle: (nombreDe(conv.args[7]) ?? 1) * (carte === null ? 1 : carte / echelle),
       systemeVertical: texteDe(crs?.args[3]) ?? "",
       ...statuts,
     };
-  } else {
+  } else if (!conv) {
     const mc = jeu("ePset_MapConversion");
     const crs = jeu("ePset_ProjectedCRS");
     if (mc && nombreDe(mc.get("eastings")) !== null && nombreDe(mc.get("northings")) !== null) {
@@ -511,7 +519,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
         systeme: texteDe(crs?.get("name")) ?? "",
         e: nombreDe(mc.get("eastings"))!,
         n: nombreDe(mc.get("northings"))!,
-        h: nombreDe(mc.get("orthogonalheight")) ?? 0,
+        h: nombreDe(mc.get("orthogonalheight")),
         xAbscisse: nombreDe(mc.get("xaxisabscissa")) ?? 1,
         xOrdonnee: nombreDe(mc.get("xaxisordinate")) ?? 0,
         echelle: nombreDe(mc.get("scale")) ?? 1,
@@ -532,7 +540,7 @@ export function pointDeBaseDepuisIfc(g: GeoreferencementIfc): PointDeBase | null
   const r = (Math.atan2(g.xOrdonnee, g.xAbscisse) * 180) / Math.PI;
   const rotation = ((r % 360) + 360) % 360;
   const vertical = g.systemeVertical.trim().slice(0, SYSTEME_VERTICAL_MAX);
-  return { e: g.e, n: g.n, systeme: g.systeme.trim().slice(0, 40), ...(vertical ? { systemeVertical: vertical } : {}), rotation: (Math.round(rotation * 1e9) / 1e9) % 360, ...(g.statutNord ? { rotationStatut: g.statutNord } : {}) };
+  return { e: g.e, n: g.n, systeme: g.systeme.trim().slice(0, 40), ...(vertical ? { systemeVertical: vertical } : {}), rotation: (Math.round(rotation * 1e9) / 1e9) % 360, ...(g.statutNord ? { rotationStatut: g.statutNord } : {}), ...(g.echelle !== 1 && estFacteurProjection(g.echelle) ? { echelle: g.echelle } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1090,15 +1098,16 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const depuisSite = !pbPlanche && pb !== undefined ? o.pointDeBaseSite!.site : null;
   let georef: GeoreferencementIfc | null = null;
   const { systemeVertical, statutAltitude, statutNord } = qualiteGeoref(m, o);
-  if (o.georef && pb && o.reference !== null && systemeVertical) {
+  const hauteur = o.reference;
+  if (o.georef && pb && hauteur !== null && systemeVertical) {
     const { est } = axesQuadrillage(pb);
     // Axe x du dessin dans (E, N) : (est.x, nord.x) = (cos r, sin r).
-    georef = { systeme: pb.systeme, e: pb.e, n: pb.n, h: o.reference, xAbscisse: est.x, xOrdonnee: -est.y, echelle: pbPlanche ? 1 : o.pointDeBaseSite!.echelle, systemeVertical, statutAltitude, statutNord };
+    georef = { systeme: pb.systeme, e: pb.e, n: pb.n, h: hauteur, xAbscisse: est.x, xOrdonnee: -est.y, echelle: pbPlanche ? pbPlanche.echelle ?? 1 : o.pointDeBaseSite!.echelle, systemeVertical, statutAltitude, statutNord };
   }
   if (georef && !ifc2x3) {
     const description = depuisSite === null ? "$" : chaineIfc(`Tiré du site du projet « ${depuisSite} » : origine du dessin à l'emplacement, projetée par Fadi`);
     const crs = e(`IFCPROJECTEDCRS(${chaineIfc(georef.systeme)},${description},$,${chaineIfc(georef.systemeVertical)},$,$,#${longueur})`);
-    e(`IFCMAPCONVERSION(#${contexte},#${crs},${reel(georef.e)},${reel(georef.n)},${reel(georef.h)},${reel(georef.xAbscisse, 12)},${reel(georef.xOrdonnee, 12)},${reel(georef.echelle, 12)})`);
+    e(`IFCMAPCONVERSION(#${contexte},#${crs},${reel(georef.e)},${reel(georef.n)},${reel(hauteur!)},${reel(georef.xAbscisse, 12)},${reel(georef.xOrdonnee, 12)},${reel(georef.echelle, 12)})`);
   }
 
   const placementSite = e(`IFCLOCALPLACEMENT($,#${axes})`);
@@ -1110,7 +1119,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   if (georef && ifc2x3) {
     // IFC2X3 : géoréférencement par les jeux de propriétés du guide buildingSMART (ePset), posés sur le site.
     const val = (nom: string, type: string, v: string) => e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(nom)},$,${type}(${v}),$)`);
-    const mc = [val("Eastings", "IFCLENGTHMEASURE", reel(georef.e)), val("Northings", "IFCLENGTHMEASURE", reel(georef.n)), val("OrthogonalHeight", "IFCLENGTHMEASURE", reel(georef.h)), val("XAxisAbscissa", "IFCREAL", reel(georef.xAbscisse, 12)), val("XAxisOrdinate", "IFCREAL", reel(georef.xOrdonnee, 12)), val("Scale", "IFCREAL", reel(georef.echelle, 12))];
+    const mc = [val("Eastings", "IFCLENGTHMEASURE", reel(georef.e)), val("Northings", "IFCLENGTHMEASURE", reel(georef.n)), val("OrthogonalHeight", "IFCLENGTHMEASURE", reel(hauteur!)), val("XAxisAbscissa", "IFCREAL", reel(georef.xAbscisse, 12)), val("XAxisOrdinate", "IFCREAL", reel(georef.xOrdonnee, 12)), val("Scale", "IFCREAL", reel(georef.echelle, 12))];
     const jmc = e(`IFCPROPERTYSET('${guidIfc("pset-mapconversion")}',${hist},'ePset_MapConversion',$,(${mc.map((x) => `#${x}`).join(",")}))`);
     const crs = [val("Name", "IFCLABEL", chaineIfc(georef.systeme)), val("VerticalDatum", "IFCIDENTIFIER", chaineIfc(georef.systemeVertical)), ...(depuisSite === null ? [] : [val("Description", "IFCTEXT", chaineIfc(`Tiré du site du projet « ${depuisSite} » : origine du dessin à l'emplacement, projetée par Fadi`))])];
     const jcrs = e(`IFCPROPERTYSET('${guidIfc("pset-projectedcrs")}',${hist},'ePset_ProjectedCRS',$,(${crs.map((x) => `#${x}`).join(",")}))`);
@@ -1543,7 +1552,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   if ((x.limitesEspaces ?? 0) !== (l.limitesEspaces ?? 0)) ecarts.push({ cle: "limites", attendu: String(x.limitesEspaces ?? 0), lu: String(l.limitesEspaces ?? 0) });
   const g = x.georef;
   const ok = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
-  if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && ok(l.georef.h, g.h) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee) && Math.abs(l.georef.echelle - g.echelle) < 1e-9
+  if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && l.georef.h !== null && ok(l.georef.h, g.h!) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee) && Math.abs(l.georef.echelle - g.echelle) < 1e-9
     && l.georef.systemeVertical === g.systemeVertical && l.georef.statutAltitude === g.statutAltitude && l.georef.statutNord === g.statutNord) : l.georef !== null) {
     ecarts.push({ cle: "georef", attendu: g ? `${g.systeme} ${g.e} ${g.n} ${g.h} ${g.systemeVertical} × ${g.echelle}` : "-", lu: l.georef ? `${l.georef.systeme} ${l.georef.e} ${l.georef.n} ${l.georef.h} ${l.georef.systemeVertical} × ${l.georef.echelle}` : "-" });
   }

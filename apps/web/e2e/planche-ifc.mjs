@@ -27,7 +27,8 @@ const check = (nom, ok, detail = "") => {
 };
 
 // Fichier reçu : IFC4 en millimètres, deux étages, un mur extrudé au rez, une dalle triangulée à l'étage, un poteau en
-// sphère (géométrie non lue), une trame de deux axes, un géoréférencement EPSG:2056 tourné de 30°.
+// sphère (géométrie non lue), une trame de deux axes, un géoréférencement EPSG:2056 en mètres (MapUnit, Scale 0,001)
+// tourné de 30°.
 const IFC = `ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');
@@ -41,8 +42,9 @@ DATA;
 #4=IFCAXIS2PLACEMENT3D(#3,$,$);
 #5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,$);
 #6=IFCPROJECT('0P000000000000000000a1',$,'Recu',$,$,$,$,(#5),#2);
-#7=IFCPROJECTEDCRS('EPSG:2056',$,$,'LN02',$,$,$);
-#8=IFCMAPCONVERSION(#5,#7,2600120.,1199870.,432.15,0.866025403784,0.5,1.);
+#90=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#7=IFCPROJECTEDCRS('EPSG:2056',$,$,'LN02',$,$,#90);
+#8=IFCMAPCONVERSION(#5,#7,2600120.,1199870.,432.15,0.866025403784,0.5,0.001);
 #9=IFCLOCALPLACEMENT($,#4);
 #10=IFCBUILDINGSTOREY('0S000000000000000000a1',$,'Rez',$,$,#9,$,$,.ELEMENT.,0.);
 #11=IFCCARTESIANPOINT((0.,0.,3000.));

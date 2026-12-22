@@ -3,6 +3,7 @@
  * pure, sans DOM. Rien n'est inventé : une altitude vient de l'Emplacement saisi (sinon « non évaluée », cotes
  * relatives) ; une face sans pente lisible n'est pas annotée ; les descentes viennent d'une balise désignée.
  */
+import { altitudeLue, type ZeroProjet } from "./altitude-zero.js";
 import type { PlanDeCoupe } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
@@ -125,13 +126,13 @@ function coupeLeLong(faces: readonly { exterieur: readonly Vec3[]; trous: readon
  * Profil en long (repère de la vue : x = distance cumulée en plan, y = z) : coupe du modèle le long de chaque segment,
  * chemin en trait de coupe, stations repérées ; profils en travers à la suite, à droite. Tableau des points du chemin.
  */
-export function projeterProfil(m: Modele, p: ProfilVue): { readonly plan: PlanProjete; readonly habillage: HabillageVue; readonly tableau: readonly LigneProfil[] } {
+export function projeterProfil(m: Modele, p: ProfilVue, zero?: ZeroProjet): { readonly plan: PlanProjete; readonly habillage: HabillageVue; readonly tableau: readonly LigneProfil[] } {
   const vide = { plan: { traits: [], poches: [], cadre: null }, habillage: { traits: [], textes: [] }, tableau: [] };
   const pts = pointsDuChemin(m, p.chemin);
   if (!pts || verifierProfil(m, p)) return vide;
   const geo = geometrieVisible(m);
   const faces = geo.faces;
-  const altBase = m.annotations?.reglages?.emplacement?.altitude;
+  const altBase = altitudeLue(zero, m.annotations?.reglages?.emplacement?.altitude)?.altitude;
   const traits: TraitProjete[] = [];
   const textes: { p: P2; cle: string; valeurs?: Record<string, string>; ancre?: "milieu" }[] = [];
   const habTraits: { a: P2; b: P2; epais?: boolean }[] = [];

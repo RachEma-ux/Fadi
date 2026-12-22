@@ -26,6 +26,21 @@ export function lireQualiteAltitude(v: unknown): QualiteAltitude | null {
   return systemeVertical === "" && statut === null ? null : { systemeVertical, statut };
 }
 
+/**
+ * ±0,00 du projet tel que déclaré dans la Planche. Il est rangé hors du modèle (index des Planches) : l'appelant le donne
+ * aux cotes et aux feuilles, qui le lisent à chaque dessin ; il n'est jamais recopié dans une cote.
+ */
+export interface ZeroProjet extends QualiteAltitude {
+  /** `null` = non déclarée. */
+  readonly altitude: number | null;
+}
+
+/** Altitude lue par une cote ou une feuille : le ±0,00 déclaré, sinon celle de l'Emplacement (projet ancien), dont la qualité est inconnue. */
+export function altitudeLue(zero: ZeroProjet | undefined, emplacement: number | undefined): (QualiteAltitude & { readonly altitude: number }) | null {
+  if (zero && zero.altitude !== null && Number.isFinite(zero.altitude)) return { altitude: zero.altitude, systemeVertical: zero.systemeVertical, statut: zero.statut };
+  return emplacement !== undefined && Number.isFinite(emplacement) ? { altitude: emplacement, systemeVertical: "", statut: null } : null;
+}
+
 export interface AltitudeZero extends QualiteAltitude {
   /** Altitude (m) ; `null` = non évaluée. */
   readonly h: number | null;
