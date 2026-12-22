@@ -2,6 +2,7 @@
 import {mkdirSync,readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
 import {createServer} from "node:http";
 import {build} from "esbuild";
 import {chromium} from "playwright";
@@ -9,12 +10,19 @@ const {outputFiles}=await build({
   stdin:{resolveDir:fileURLToPath(new URL("../src/",import.meta.url)),loader:"tsx",contents:`
     import {createRoot} from "react-dom/client";
     import Planche from "./modules/sandbox/SandboxPlanche";
+    import {ajouterRectangle,grouper,modeleVide,pousserTirer} from "@parcours/sandbox-planche-model";
     import "./style.css";
     import {LANGUE} from "./lib/i18n";
     import {Traducteur} from "./lib/i18n/traduire";
     import {demarrerTraductionDom} from "./lib/i18n/dom";
     import en from "./lib/i18n/en.json";
     if(LANGUE==="en")demarrerTraductionDom(new Traducteur(en));
+    // Deux composants d'un mètre, sans aucune donnée de réseau.
+    window.deuxComposants=()=>["Pompe","Cuve"].reduce((m,nom,i)=>{
+      const d=ajouterRectangle(m,{x:i*3,y:0,z:0},{x:1,y:0,z:0},{x:0,y:1,z:0}).modele;
+      const v=pousserTirer(d,Object.keys(d.racine.faces)[0],1).modele;
+      return grouper(v,[...Object.keys(v.racine.faces),...Object.keys(v.racine.aretes)],{nom,genre:"composant"}).modele;
+    },modeleVide());
     createRoot(document.getElementById("root")).render(<Planche/>);
   `},bundle:true,minify:true,write:false,outdir:"out",jsx:"automatic",format:"esm",external:["node:module"],
   define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"},
@@ -29,25 +37,29 @@ const server=createServer((req,res)=>{
   res.end(asset.contents);
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+async function ouvrir(width,langue) {
+  const page=await browser.newPage({viewport:{width,height:900}});
+  const erreurs=[];
+  page.setDefaultTimeout(60000);
+  page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
+  await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
+  await page.route("**/*",route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname==="/")return route.fulfill({contentType:"text/html",body:'<style>body{margin:0}#root{height:100vh}</style><link rel="stylesheet" href="/stdin.css"><div id="root"></div><script type="module" src="/stdin.js"></script>'});
+    if(url.pathname==="/stdin.css"||url.pathname==="/stdin.js")return route.continue();
+    if(url.pathname==="/sandbox/bibliotheque")return route.fulfill({json:{elements:[{
+      id:"essai",nom:"Essai",version:1,source:"Témoin F21.5.2",genre:"equipement",
+      parametres:{largeur:4,hauteur:1,profondeur:3,ports:[{id:"a",x:0,y:0,z:0},{id:"b",x:4,y:0,z:0},{id:"c",x:2,y:3,z:0}]}
+    }]}});
+    return route.fulfill({status:404,json:{}});
+  });
+  await page.goto("http://127.0.0.1:"+server.address().port+"/", {waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>!!window.fadiPlanche);
+  return {page,erreurs};
+}
 try {
   for (const [width,langue] of [[1280,"fr"],[390,"en"]]) {
-    const page=await browser.newPage({viewport:{width,height:900}});
-    const erreurs=[];
-    page.setDefaultTimeout(60000);
-    page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
-    await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
-    await page.route("**/*",route=>{
-      const url=new URL(route.request().url());
-      if(url.pathname==="/")return route.fulfill({contentType:"text/html",body:'<style>body{margin:0}#root{height:100vh}</style><link rel="stylesheet" href="/stdin.css"><div id="root"></div><script type="module" src="/stdin.js"></script>'});
-      if(url.pathname==="/stdin.css"||url.pathname==="/stdin.js")return route.continue();
-      if(url.pathname==="/sandbox/bibliotheque")return route.fulfill({json:{elements:[{
-        id:"essai",nom:"Essai",version:1,source:"Témoin F21.5.2",genre:"equipement",
-        parametres:{largeur:4,hauteur:1,profondeur:3,ports:[{id:"a",x:0,y:0,z:0},{id:"b",x:4,y:0,z:0},{id:"c",x:2,y:3,z:0}]}
-      }]}});
-      return route.fulfill({status:404,json:{}});
-    });
-    await page.goto("http://127.0.0.1:"+server.address().port+"/", {waitUntil:"domcontentloaded"});
-    await page.waitForFunction(()=>!!window.fadiPlanche);
+    const {page,erreurs}=await ouvrir(width,langue);
     const vue=page.locator("[data-planche-vue]");
     const porte=async touche=>{
       await vue.focus();
@@ -235,6 +247,116 @@ try {
     assert.equal(await controle.locator("[data-constat=port-libre]").count(),1);
     assert.equal(await controle.locator("[data-constat=contre-pente]").count(),0);
     console.log(width,langue,"tracé, té, sens et annulation OK");
+    assert.deepEqual(erreurs,[]);
+    await page.close();
+  }
+  // Un composant du dessin devient un équipement : ports cliqués sur lui, conduit tracé, composant retenu.
+  for (const [width,langue] of [[1280,"fr"],[390,"en"],...(process.env.QUATRE_VUES?[[1280,"en"],[390,"fr"]]:[])]) {
+    const fr=langue==="fr";
+    const {page,erreurs}=await ouvrir(width,langue);
+    const vue=page.locator("[data-planche-vue]"),panel=page.locator("[data-fluides]");
+    const porte=async touche=>{ await vue.focus(); for (const k of ["Control+Shift+Space","Shift+B",touche]) await page.keyboard.press(k); };
+    const fermer=()=>page.locator("[data-planche-panneau=reseaux-electriques] .canevas-fermer").click();
+    const fluides=()=>page.evaluate(()=>window.fadiPlanche.modele().annotations?.fluides);
+    const pas=()=>page.evaluate(()=>window.fadiPlanche.pas());
+    const photo=async nom=>{ if(process.env.OUT){ mkdirSync(process.env.OUT,{recursive:true}); await page.screenshot({path:`${process.env.OUT}/composant-${nom}-${width}-${langue}.png`}); } };
+    const viser=async(p,clic=true)=>{
+      const box=await page.locator("[data-planche-vue] canvas").boundingBox(),q=await page.evaluate(p=>window.fadiPlanche.versEcran(p),p);
+      assert(q&&q.x>0&&q.x<box.width&&q.y>0&&q.y<box.height,JSON.stringify(q));
+      await page.mouse.move(box.x+q.x,box.y+q.y,{steps:3});
+      if(clic) await page.mouse.click(box.x+q.x,box.y+q.y);
+    };
+    const survoler=p=>viser(p,false);
+    const enregistreA=new Date().toISOString();
+    const modele=JSON.stringify({format:"sandbox-planche-brouillon/1",enregistreA,modele:await page.evaluate(()=>window.deuxComposants())});
+    await vue.focus();
+    await page.keyboard.press("Alt+F1");
+    const [choix]=await Promise.all([page.waitForEvent("filechooser"),page.locator("[data-planche-natif-importer]").click()]);
+    await choix.setFiles({name:"composants.planche",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({format:"fadi-planche/1",nom:"Composants",
+      exporteLe:enregistreA,empreinte:createHash("sha256").update(modele).digest("hex"),modele}))});
+    await page.waitForFunction(()=>Object.keys(window.fadiPlanche.modele().racine.occurrences).length===2);
+    await page.locator("[data-planche-panneau='natif-image'] .canevas-fermer").first().evaluate(b=>b.click());
+    const bouton=panel.locator("[data-fluides-declarer] button");
+    const choisir=async p=>{ await vue.focus(); await page.keyboard.press("Space"); await viser(p); };
+    const declarer=async(p,ports)=>{
+      await choisir(p);
+      await porte("Shift+Digit2");
+      await bouton.click();
+      await fermer();
+      for(const q of ports) await viser(q);
+      await porte("Shift+Digit2");
+    };
+    // Sans composant choisi, le bouton est éteint et dit quoi faire.
+    await porte("Shift+Digit2");
+    assert(await bouton.isDisabled());
+    assert.match(await panel.innerText(),fr?/Sélectionnez un composant du dessin/:/Select a component in the drawing/);
+    await fermer();
+    const depart=await pas();
+    await choisir({x:.5,y:.5,z:1});
+    await porte("Shift+Digit2");
+    assert.match(await panel.locator("[data-fluides-declarer]").innerText(),fr?/Composant choisi : Pompe/:/Selected component: Pompe/);
+    await bouton.scrollIntoViewIfNeeded();
+    await photo("choix");
+    await bouton.click();
+    await fermer();
+    await viser({x:.3,y:.5,z:1});
+    await viser({x:.7,y:.5,z:1});
+    await viser({x:2,y:-1,z:0});
+    assert.equal(await page.evaluate(()=>window.fadiPlanche.etatOutil().declaration.ports.length),2,"Un point hors du composant n'est pas un port");
+    assert.match(await page.locator("[data-planche-message]").innerText(),fr?/Ce point n’est pas sur le composant/:/This point is not on the component/);
+    await photo("hors-composant");
+    // De retour sur le composant, seule la consigne reste.
+    await survoler({x:.5,y:.6,z:1});
+    await page.waitForFunction(()=>!document.querySelector("[data-planche-message]"));
+    await photo("ports");
+    await porte("Shift+Digit2");
+    const lignes=panel.locator("[data-port-declare]");
+    assert.equal(await lignes.count(),2);
+    await lignes.nth(0).locator("input[name=nomPort]").fill(fr?"Refoulement":"Outlet");
+    await lignes.nth(0).locator("input[name=sectionPort]").fill("42");
+    assert.match(await lignes.nth(0).innerText(),/Altitude 1 m|Elevation 1 m/);
+    assert.match(await lignes.nth(1).innerText(),fr?/Section non évaluée/:/not assessed/i);
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth));
+    assert.equal(await panel.locator("button:not(:has(svg))").count(),0);
+    await photo("formulaire");
+    assert.equal(await pas(),depart);
+    await panel.getByRole("button",{name:fr?"Déclarer l’équipement":"Declare equipment"}).click();
+    assert.equal(await pas(),depart+1);
+    const pompe=(await fluides()).equipements[0];
+    assert.equal(pompe.origine.genre,"composant");
+    assert.deepEqual(pompe.ports.map(p=>[p.id,Math.round(p.z*1e6)/1e6,p.section]),[[fr?"Refoulement":"Outlet",1,{forme:"tuyau",diametre:42}],["B",1,null]]);
+    await panel.locator("[data-section-pliable=fluides-equipements] summary").click();
+    assert.match(await panel.locator("[data-fluide-pose=equipement]").innerText(),/Pompe[\s\S]*(Refoulement|Outlet), B/);
+    assert(await bouton.isDisabled(),"Un composant ne se déclare qu'une fois");
+    await panel.locator("[data-fluide-pose=equipement]").scrollIntoViewIfNeeded();
+    await photo("liste");
+    await fermer();
+    // Le composant déclaré ne disparaît pas sous l'équipement : suppression refusée, avec le motif.
+    await choisir({x:.5,y:.3,z:1});
+    await page.keyboard.press("Delete");
+    await page.getByText(fr?/Ce composant est déclaré comme équipement/:/This component is declared as equipment/).first().waitFor();
+    assert.equal(await pas(),depart+1);
+    const barre=page.locator("[data-planche-etat]");
+    assert(await barre.evaluate(n=>n.scrollWidth<=n.clientWidth&&n.scrollHeight<=n.clientHeight+1),"Motif du refus coupé");
+    await photo("retenu");
+    // Second composant, puis conduit entre les deux.
+    await declarer({x:3.5,y:.5,z:1},[{x:3.5,y:.5,z:1}]);
+    await panel.getByRole("button",{name:fr?"Déclarer l’équipement":"Declare equipment"}).click();
+    await panel.getByRole("button",{name:fr?"Créer un réseau":"Create network"}).click();
+    for(const [n,v] of [["nom","R"],["nature","Essai"],["couleur","#123456"]]) await panel.locator("input[name="+n+"]").fill(v);
+    await panel.locator("select[name=ecoulement]").selectOption("oui");
+    await panel.getByRole("button",{name:fr?"Créer un réseau":"Create network"}).click();
+    await fermer();
+    await viser(pompe.ports[0]);
+    await viser({x:3.5,y:.5,z:1});
+    await panel.locator("input[name=section]").fill("42");
+    await panel.locator("input[name=pente]").fill("0");
+    await panel.getByRole("button",{name:fr?"Valider le tracé":"Confirm route"}).click();
+    assert.deepEqual((await fluides()).conduits.map(c=>[c.depart.equipement,c.depart.port]),[[pompe.id,pompe.ports[0].id]]);
+    assert.equal((await fluides()).equipements.length,2);
+    await page.waitForFunction(()=>window.fadiPlanche.reseaux().conduits>0);
+    await photo("conduit");
+    console.log(width,langue,"composant déclaré équipement OK");
     assert.deepEqual(erreurs,[]);
     await page.close();
   }

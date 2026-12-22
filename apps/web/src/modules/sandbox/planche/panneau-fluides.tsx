@@ -19,12 +19,16 @@ interface Props {
   supprimer: (id:string) => void;
   retirer: (sorte:SorteFluide, id:string, nom:string) => void;
   cadrer: (points:readonly PointFluide[]) => void;
+  /** Objet seul sélectionné : composant déclarable, déjà déclaré, ou autre chose. */
+  composant: {readonly id:string; readonly etat:"oui"|"absent"|"deja"}|null;
+  nomComposant: (instance:string) => string;
+  declarer: (id:string) => void;
 }
 const format = (v:number) => v.toLocaleString(NOMBRES,{maximumFractionDigits:4})+" m";
 const RE_COULEUR = /^#[0-9a-f]{6}$/i;
 
 /** Éléments posés et leur suppression. Un équipement ou un raccord encore relié ne se retire pas : le motif est écrit. */
-function ElementsPoses({f,lecture,retirer,cadrer}:Pick<Props,"f"|"lecture"|"retirer"|"cadrer">) {
+function ElementsPoses({f,lecture,retirer,cadrer,nomComposant}:Pick<Props,"f"|"lecture"|"retirer"|"cadrer"|"nomComposant">) {
   const rangs=rangsFluides(f);
   const relie=(id:string)=>f.conduits.some(c=>[c.depart,c.arrivee].some(b=>("port" in b?b.equipement:b.piquage)===id));
   const ligne=(sorte:SorteFluide,id:string,nom:string,points:readonly PointFluide[],detail:ReactNode,bloque=false)=><article key={id} data-fluide-pose={sorte}>
@@ -51,8 +55,11 @@ function ElementsPoses({f,lecture,retirer,cadrer}:Pick<Props,"f"|"lecture"|"reti
     {f.equipements.length>0&&<SectionPliable nom="fluides-equipements" titre={t("planche.fluides.poses.equipements")} resume={String(f.equipements.length)}>
       {parNumero(rangs.equipements).map(([id,n])=>{
         const eq=f.equipements.find(x=>x.id===id)!;
-        return ligne("equipement",id,t("planche.fluides.nom.equipementSeul",{n:String(n)}),eq.ports,
-          <p>{t("planche.fluides.poses.ports",{ports:eq.ports.map(p=>nomPortFluide(f,id,p.id)).join(", ")})}</p>,relie(id));
+        return ligne("equipement",id,t("planche.fluides.nom.equipementSeul",{n:String(n)}),eq.ports,<>
+          {eq.origine.genre==="composant"&&<p>{t("planche.fluides.declarer.composant")} <span translate="no">{nomComposant(eq.origine.instance)}</span></p>}
+          <p>{t("planche.fluides.poses.titrePorts")} <span translate="no">{eq.ports.map(p=>nomPortFluide(f,id,p.id)).join(", ")}</span></p>
+          {eq.origine.genre==="composant"&&!relie(id)&&<p>{t("planche.fluides.declarer.reste")}</p>}
+        </>,relie(id));
       })}
     </SectionPliable>}
     {f.piquages.length>0&&<SectionPliable nom="fluides-raccords" titre={t("planche.fluides.poses.raccords")} resume={String(f.piquages.length)}>
@@ -64,7 +71,26 @@ function ElementsPoses({f,lecture,retirer,cadrer}:Pick<Props,"f"|"lecture"|"reti
   </>;
 }
 
-export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprimer,retirer,cadrer}:Props) {
+/** Ports placés sur le composant : nom, section facultative, altitude lue sur le dessin. */
+function Declaration({d,erreur,lecture,configurer,nomComposant}:{d:NonNullable<EtatConduit["declaration"]>;erreur:string|null}&Pick<Props,"lecture"|"configurer"|"nomComposant">) {
+  const port=(rang:number,champs:object)=>configurer("port",JSON.stringify({rang,...champs}));
+  return <>
+    <p>{t("planche.fluides.declarer.composant")} <strong translate="no">{nomComposant(d.instance)}</strong></p>
+    <p>{t("planche.fluides.declarer.cliquer")}</p>
+    {d.ports.map((p,i)=><article key={i} data-port-declare={i}>
+      <div><label>{t("planche.fluides.declarer.nomPort")}<input name="nomPort" disabled={lecture} value={p.id} onChange={ev=>port(i,{nom:ev.target.value})}/></label>
+      <label>{t("planche.fluides.forme")}<select disabled={lecture} value={p.forme} onChange={ev=>port(i,{forme:ev.target.value})}><option value="tuyau">{t("planche.fluides.tuyau")}</option><option value="gaine">{t("planche.fluides.gaine")}</option></select></label></div>
+      <div><label>{t(p.forme==="tuyau"?"planche.fluides.diametre":"planche.fluides.section")}<input name="sectionPort" disabled={lecture} value={p.section} onChange={ev=>port(i,{section:ev.target.value})}/></label>
+      <button type="button" disabled={lecture} aria-label={t("planche.fluides.declarer.retirer",{nom:p.id})} onClick={()=>port(i,{retirer:true})}><IconeSandbox nom="menuSupprimer"/>{t("planche.fluides.supprimer")}</button></div>
+      <p>{t("planche.fluides.declarer.altitude",{valeur:format(p.z)})}{!p.section.trim()&&<> · {t("planche.fluides.controle.absente")}</>}</p>
+    </article>)}
+    {erreur&&<p role="alert">{erreur}</p>}
+    <div><button type="button" onClick={()=>configurer("annuler","")}><IconeSandbox nom="fermer"/>{t("planche.fluides.annuler")}</button>
+    <button className="button-primary" type="button" disabled={lecture||!d.ports.length} onClick={()=>configurer("valider","")}><IconeSandbox nom="coche"/>{t("planche.fluides.declarer.valider")}</button></div>
+  </>;
+}
+
+export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprimer,retirer,cadrer,composant,nomComposant,declarer}:Props) {
   const [teinte,setTeinte]=useState("");
   const [creation,ouvrir]=useState(false);
   const [erreur,signaler]=useState(false);
@@ -89,7 +115,8 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
   }}>
     {!e && <button type="button" disabled={lecture} onClick={activer}><Pictogramme picto={entreeOutil(ID_CONDUIT).pictogramme}/>{t("planche.fluides.titre")}</button>}
     {e?.element && <p><span translate="no">{e.element.nom}</span> — {t("planche.fluides.poser")}</p>}
-    {e && !e.element && <>
+    {e?.declaration && <Declaration d={e.declaration} erreur={e.erreur} lecture={lecture} configurer={configurer} nomComposant={nomComposant}/>}
+    {e && !e.element && !e.declaration && <>
       <select aria-label={t("planche.fluides.choix")} disabled={lecture} value={r?.id??""} onChange={ev=>configurer("reseau",ev.target.value)}>
         <option value="">{t("planche.fluides.choix")}</option>
         {f.reseaux.map(x=><option key={x.id} value={x.id} translate="no">{x.nom}</option>)}
@@ -145,6 +172,13 @@ export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprime
       <div><button type="button" onClick={()=>configurer("annuler","")}><IconeSandbox nom="fermer"/>{t("planche.fluides.annuler")}</button>
       <button className="button-primary" type="button" disabled={lecture||!vue||creation} onClick={()=>configurer("valider","")}><IconeSandbox nom="coche"/>{t("planche.fluides.valider")}</button></div>
     </>}
-    {!e?.element&&<ElementsPoses f={f} lecture={lecture} retirer={retirer} cadrer={cadrer}/>}
+    {!e?.element&&!e?.declaration&&<>
+      <div data-fluides-declarer>
+        {composant?.etat==="oui"?<p>{t("planche.fluides.declarer.choisi")} <strong translate="no">{nomComposant(composant.id)}</strong></p>
+          :<p>{t(composant?.etat==="deja"?"planche.fluides.declarer.deja":"planche.fluides.declarer.choisir")}</p>}
+        <button type="button" disabled={lecture||composant?.etat!=="oui"} onClick={()=>composant&&declarer(composant.id)}><IconeSandbox nom="typeComposant"/>{t("planche.fluides.declarer.titre")}</button>
+      </div>
+      <ElementsPoses f={f} lecture={lecture} retirer={retirer} cadrer={cadrer} nomComposant={nomComposant}/>
+    </>}
   </section>;
 }

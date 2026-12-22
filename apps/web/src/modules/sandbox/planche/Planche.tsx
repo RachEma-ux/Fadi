@@ -1046,7 +1046,7 @@ import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
 import { ControleFluides, NomenclatureFluides } from "./controle-fluides";
-import { ID_CONDUIT, suivreConduits, apercuConduit, appliquerCommandeFluide, fluidesDuModele, dessinConduit, type EtatConduit } from "@parcours/sandbox-planche-model";
+import { ID_CONDUIT, COMPOSANT_DECLARE_ABSENT, composantDeclarable, suivreConduits, apercuConduit, appliquerCommandeFluide, fluidesDuModele, dessinConduit, type EtatConduit } from "@parcours/sandbox-planche-model";
 import { PanneauFluides } from "./panneau-fluides";
 import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type SolaireVue, type TrameVue } from "./panneau-reseaux";
 /** (F21, lot 1) Constantes de dessin : taille du symbole conventionnel d'un appareil sans élément (m) et couleur de la balise « Électricité » créée d'office. Jamais une dimension de projet. */
@@ -2416,8 +2416,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       try {
         const suivi = suivreConduits(avantHist.present.modele, h.present.modele);
         if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
-      } catch {
-        setMessage(t("planche.fluides.refus"));
+      } catch (err) {
+        setMessage(t(err instanceof Error && err.message === COMPOSANT_DECLARE_ABSENT ? "planche.fluides.declarer.retenu" : "planche.fluides.refus"));
         return;
       }
       // F21, lot 2 : chaque câble refait son chemin depuis ses appareils (coins glissés gardés), dans le même pas.
@@ -15037,6 +15037,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (!controleActif) ouvrirControle(0);
   }, [controleActif]);
+  // Un geste refusé par le réseau de fluides donne son motif en entier, au téléphone aussi.
+  const refusFluides = message !== null && (message === t("planche.fluides.declarer.retenu") || message === t("planche.fluides.refus"));
+  /** Nom affiché d'un composant posé à la racine : celui de l'occurrence, sinon celui de sa définition. */
+  const nomComposantRacine = (id: string) => {
+    const m = hist.present.modele, o = m.racine.occurrences[id];
+    return o ? o.nom || m.definitions[o.definition]?.nom || "" : "";
+  };
   const cadrerFluides = (points: readonly { x: number; y: number; z?: number | null }[]) => {
     const v = vueRef.current;
     if (!v || !points.length) return;
@@ -20326,7 +20333,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 fluides={<PanneauFluides f={fluidesDuModele(hist.present.modele)} e={etatConduit}
                   ap={etatConduit ? apercuConduit(etatConduit, contexte()) : null} lecture={readOnly}
                   activer={() => choisirOutil(ID_CONDUIT)}
-                  configurer={(k,v) => configurerOutil(k,v,["section","altitude","pente"].includes(k))}
+                  nomComposant={nomComposantRacine}
+                  composant={selectionRef.current.length === 1 && !dans ? { id: selectionRef.current[0]!, etat: composantDeclarable(hist.present.modele, selectionRef.current[0]!) } : null}
+                  declarer={id => {
+                    if (outilRef.current !== ID_CONDUIT) choisirOutil(ID_CONDUIT);
+                    configurerOutil("declarer", id);
+                  }}
+                  configurer={(k,v) => configurerOutil(k,v,["section","altitude","pente","port"].includes(k))}
                   creer={valeur => {
                     const r = appliquerCommandeFluide(histRef.current.present.modele, {action:"reseau", valeur});
                     if (!r.ok) return null;
@@ -22324,7 +22337,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
         </div>
       )}
-      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) ? "" : undefined}>
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || refusFluides ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}

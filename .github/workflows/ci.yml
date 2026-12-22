@@ -1757,7 +1757,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-volume-operations node apps/web/e2e/planche-volume-operations.mjs 2>&1 | tee -a e2e.log
-      - name: Recette des conduits de fluides (F21.5.2, apps/web/e2e/planche-reseaux-fluides.mjs)
+      - name: Recette des conduits de fluides (F21.5.2) et d’un composant du dessin déclaré équipement — ports cliqués, refus d’effacer (apps/web/e2e/planche-reseaux-fluides.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail

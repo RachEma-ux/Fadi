@@ -2,23 +2,67 @@ import { appliquerCommandeFluide, fluidesDuModele, preparerEquipementFluide } fr
 import { lireElementBibliotheque, type ElementBibliotheque } from "../bibliotheque-elements.js";
 import { axeFluide, type PointFluide, type SectionFluide, type BoutFluide } from "../fluides.js";
 import { positionBout, traceConduit } from "../trace-conduits.js";
+import { etatOutil, geometrieVisible, inferer, type Inference, type TypeInference } from "../inference.js";
+import { len, normalize, sub } from "../vecteur.js";
 import { saisieDe, vueModif } from "./commun-modif.js";
+import type { Modele } from "../geometrie-libre.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition } from "./machine.js";
 
 export const ID_CONDUIT = "conduit-fluide";
 type Port = Extract<BoutFluide, {port:string}>;
 type Cible = Port | {cible:string; segment:number; fraction:number};
+/** Port en cours de déclaration : place lue sur le composant, nom et section saisis. Une section vide reste inconnue. */
+export interface PortDeclare { readonly id:string; readonly x:number; readonly y:number; readonly z:number;
+  readonly forme:"tuyau"|"gaine"; readonly section:string }
 export interface EtatConduit {
   reseau:string; forme:"tuyau"|"gaine"; section:string; altitude:string; pente:string;
   depart:Port|null; arrivee:Cible|null; coins:PointFluide[]; glisse:number|null;
   mesure:"section"|"profil"; erreur:string|null;
   element:Extract<ElementBibliotheque,{genre:"equipement"}>|null;
+  /** Composant du dessin en cours de déclaration comme équipement, et ses ports déjà placés. */
+  declaration:{readonly instance:string; readonly ports:readonly PortDeclare[]; readonly vise:Inference|null}|null;
 }
 const initial = ():EtatConduit => ({reseau:"", forme:"tuyau", section:"", altitude:"", pente:"",
-  depart:null, arrivee:null, coins:[], glisse:null, mesure:"section", erreur:null, element:null});
+  depart:null, arrivee:null, coins:[], glisse:null, mesure:"section", erreur:null, element:null, declaration:null});
 const refus = "Tracé impossible. Vérifiez les ports, les coins et le réseau.";
 const mesures = "Vérifiez la section en mm, l’altitude en m et la pente en %.";
 const nombre = (s:string) => !s.trim() ? null : /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(s.trim()) ? Number(s.trim().replace(",",".")) : NaN;
+const HORS_COMPOSANT="Ce point n’est pas sur le composant.";
+/** Accrochages qui désignent un point du composant lui-même, jamais un alignement ni le plan du sol. */
+const SUR_COMPOSANT:ReadonlySet<TypeInference>=new Set(["extremite","milieu","sur-arete","sur-face","centre","quadrant","intersection"]);
+function lireSection(forme:"tuyau"|"gaine",texte:string):SectionFluide|null {
+  const valeurs=texte.split(/[xX×;]/).map(nombre);
+  if (valeurs.length>(forme==="gaine"?2:1) || valeurs.some(v=>v!==null && (!Number.isFinite(v)||v<=0))) return null;
+  return forme==="tuyau"?{forme,diametre:valeurs[0]??null}:{forme,largeur:valeurs[0]??null,hauteur:valeurs[1]??null};
+}
+/** Seul un composant posé à la racine se déclare : c'est son déplacement que les ports suivent. */
+export function composantDeclarable(m:Modele,id:string):"oui"|"absent"|"deja" {
+  const o=m.racine.occurrences[id];
+  if (!o || m.definitions[o.definition]?.genre!=="composant") return "absent";
+  return fluidesDuModele(m).equipements.some(e=>e.origine.genre==="composant" && e.origine.instance===id)?"deja":"oui";
+}
+/** Vise le composant seul : le point rendu est sur sa géométrie visible, sinon rien. Une arête vue à travers une face
+ * donnerait un port à une autre altitude que celle montrée : c'est alors la face sous le curseur qui compte. */
+function viserComposant(instance:string,rayon:Rayon,tolerance:number,ctx:ContexteOutil):Inference|null {
+  const geometrie=geometrieVisible(ctx.modele,{...etatOutil(ctx),isole:{chemin:[],ids:[instance]}});
+  const face=(r:Rayon)=>{
+    const i=inferer({rayon:r,tolerance,geometrie:{faces:geometrie.faces,aretes:[],centres:[]}});
+    return i.type==="sur-face"?i:null;
+  };
+  const i=inferer({rayon,tolerance,geometrie});
+  if (!SUR_COMPOSANT.has(i.type)) return null;
+  if (i.type==="sur-face") return i;
+  const distance=len(sub(i.point,rayon.origine));
+  const devant=face({origine:rayon.origine,direction:normalize(sub(i.point,rayon.origine))});
+  return devant && len(sub(devant.point,rayon.origine))<distance-1e-6*Math.max(1,distance)?face(rayon):i;
+}
+/** Premier nom libre : A à Z, puis P27, P28… L'utilisateur le remplace à volonté. */
+function nomLibre(ports:readonly PortDeclare[]) {
+  for (let i=0;;i++) {
+    const nom=i<26?String.fromCharCode(65+i):`P${i+1}`;
+    if (!ports.some(p=>p.id.trim()===nom)) return nom;
+  }
+}
 const plan = (ctx:ContexteOutil) => ctx.etage ? ctx.modele.annotations?.niveaux?.[ctx.etage]?.altitude : undefined;
 function projection(r:Rayon,z:number) {
   const t = (z-r.origine.z)/r.direction.z;
@@ -40,12 +84,9 @@ export function apercuConduit(e:EtatConduit,ctx:ContexteOutil) {
   const eq=f.equipements.find(x=>x.id===depart.equipement);
   const a=eq?.ports.find(p=>p.id===depart.port), b=cible(e,ctx);
   if (!a || !b || !f.reseaux.some(r=>r.id===e.reseau)) return refus;
-  const valeurs=e.section.split(/[xX;]/).map(nombre);
   const h=nombre(e.altitude), pente=nombre(e.pente);
-  if (valeurs.length>(e.forme==="gaine"?2:1) || valeurs.some(v=>v!==null && (!Number.isFinite(v)||v<=0)) ||
-    [h,pente].some(v=>v!==null && !Number.isFinite(v))) return mesures;
-  const section:SectionFluide=e.forme==="tuyau"?{forme:e.forme,diametre:valeurs[0]??null}
-    :{forme:e.forme,largeur:valeurs[0]??null,hauteur:valeurs[1]??null};
+  const section=lireSection(e.forme,e.section);
+  if (!section || [h,pente].some(v=>v!==null && !Number.isFinite(v))) return mesures;
   const niveau=eq?.niveau ?? (eq?.origine.genre==="composant"?ctx.modele.racine.occurrences[eq.origine.instance]?.niveau:undefined);
   const sol=niveau?ctx.modele.annotations?.niveaux?.[niveau]?.altitude:undefined;
   if (h!==null && sol===undefined) return "Non évalué : niveau de départ absent.";
@@ -65,10 +106,37 @@ function poser(e:EtatConduit,ctx:ContexteOutil):Transition<EtatConduit> {
   return r.ok?{etat:{...initial(),reseau:e.reseau},modele:r.modele,operation:"Tracer un conduit"}:{etat:{...e,erreur:refus}};
 }
 
+/** Un seul pas d'historique : le composant ne change pas, l'équipement s'ajoute avec tous ses ports. */
+function declarer(e:EtatConduit,ctx:ContexteOutil):Transition<EtatConduit> {
+  const d=e.declaration!;
+  const refuser=(erreur:string)=>({etat:{...e,erreur}});
+  if (!d.ports.length) return refuser("Placez au moins un port sur le composant.");
+  const noms=d.ports.map(p=>p.id.trim());
+  if (noms.some(n=>!n) || new Set(noms).size!==noms.length) return refuser("Donnez à chaque port un nom différent.");
+  const ports=d.ports.map((p,i)=>({id:noms[i]!,x:p.x,y:p.y,z:p.z,section:p.section.trim()?lireSection(p.forme,p.section):null}));
+  if (ports.some((p,i)=>!p.section && d.ports[i]!.section.trim())) return refuser("Vérifiez la section des ports, en mm.");
+  const r=ctx.dans?null:appliquerCommandeFluide(ctx.modele,{action:"equipement",valeur:{origine:{genre:"composant",instance:d.instance},ports}});
+  return r?.ok?{etat:initial(),modele:r.modele,operation:"Déclarer un équipement"}:refuser("Ce composant ne peut pas être déclaré.");
+}
+
+function configurerPort(e:EtatConduit,v:string):EtatConduit {
+  const d=e.declaration;
+  let c:{rang?:unknown;nom?:unknown;forme?:unknown;section?:unknown;retirer?:unknown}|null;
+  try { c=JSON.parse(v) as typeof c; } catch { return e; }
+  if (!d || !c || typeof c.rang!=="number" || !d.ports[c.rang]) return e;
+  const {rang,nom,section,retirer}=c;
+  const forme:PortDeclare["forme"]|null=c.forme==="tuyau"||c.forme==="gaine"?c.forme:null;
+  const ports=retirer===true?d.ports.filter((_,i)=>i!==rang):d.ports.map((p,i):PortDeclare=>i!==rang?p:{...p,
+    ...(typeof nom==="string"?{id:nom}:{}),
+    ...(forme?{forme,section:""}:{}),
+    ...(typeof section==="string"?{section}:{})});
+  return {...e,declaration:{...d,ports},erreur:null};
+}
+
 export const machineConduit:MachineOutil<EtatConduit>={
   id:ID_CONDUIT,initial,
   configurer(e,option,v,ctx) {
-    if (option==="valider") return poser(e,ctx);
+    if (option==="valider") return e.declaration?declarer(e,ctx):poser(e,ctx);
     if (option==="annuler") return {etat:{...initial(),reseau:e.reseau}};
     if (option==="equipement") {
       let element:ElementBibliotheque|null;
@@ -76,6 +144,12 @@ export const machineConduit:MachineOutil<EtatConduit>={
       catch { return {etat:{...e,erreur:refus}}; }
       return {etat:element?.genre==="equipement"?{...initial(),element}:{...e,erreur:refus}};
     }
+    if (option==="declarer") {
+      const etat=ctx.dans?"absent":composantDeclarable(ctx.modele,v);
+      return {etat:etat==="oui"?{...initial(),reseau:e.reseau,declaration:{instance:v,ports:[],vise:null}}
+        :{...e,erreur:etat==="deja"?"Ce composant est déjà un équipement.":"Sélectionnez un composant du dessin."}};
+    }
+    if (option==="port") return {etat:configurerPort(e,v)};
     if (option==="reseau") return {etat:{...initial(),reseau:v}};
     if (option==="forme" && (v==="gaine"||v==="tuyau")) return {etat:{...e,forme:v,section:"",erreur:null}};
     if (option==="section"||option==="altitude"||option==="pente") return {etat:{...e,[option]:v,erreur:null}};
@@ -83,6 +157,18 @@ export const machineConduit:MachineOutil<EtatConduit>={
   },
   traiter(e,ev,ctx) {
     if (ev.genre==="echap") return {etat:{...initial(),reseau:e.reseau}};
+    if (e.declaration) {
+      const d=e.declaration;
+      if (ev.genre==="touche" && ev.touche==="Entree" && ev.etat==="enfoncee") return declarer(e,ctx);
+      if (ev.genre!=="survol" && ev.genre!=="clic") return {etat:e};
+      const vise=viserComposant(d.instance,ev.rayon,ev.tolerance,ctx);
+      // De retour sur le composant, le refus du clic précédent n’a plus lieu d’être.
+      if (ev.genre==="survol") return {etat:{...e,erreur:vise&&e.erreur===HORS_COMPOSANT?null:e.erreur,declaration:{...d,vise}}};
+      if (!vise) return {etat:{...e,erreur:HORS_COMPOSANT}};
+      const {x,y,z}=vise.point;
+      if (d.ports.some(p=>Math.hypot(p.x-x,p.y-y,p.z-z)<=ev.tolerance)) return {etat:{...e,erreur:"Un port est déjà placé à cet endroit."}};
+      return {etat:{...e,erreur:null,declaration:{...d,vise,ports:[...d.ports,{id:nomLibre(d.ports),x,y,z,forme:"tuyau",section:""}]}}};
+    }
     if (ev.genre==="touche" && ev.touche==="Entree" && ev.etat==="enfoncee") return poser(e,ctx);
     if (ev.genre==="saisie") {
       if (!ev.texte.trim()) return poser(e,ctx);
@@ -139,6 +225,12 @@ export const machineConduit:MachineOutil<EtatConduit>={
     return {etat:te?{...e,arrivee:te,erreur:null}:{...e,coins:[...e.coins,q],erreur:null}};
   },
   vue(e,ctx) {
+    if (e.declaration) {
+      const {ports,vise}=e.declaration;
+      const base=vueModif({ctx,inference:vise,erreur:e.erreur,mesures:null,
+        consigne:ports.length?"Cliquez un autre port, ou validez l’équipement.":"Cliquez sur le composant pour placer ses ports."});
+      return {...base,apercu:{...base.apercu,points:ports.map(({x,y,z})=>({x,y,z})),etiquettes:ports.map(({id,x,y,z})=>({point:{x,y,z},texte:id}))}};
+    }
     const ap=apercuConduit(e,ctx), f=fluidesDuModele(ctx.modele), z=plan(ctx)??0;
     const base=vueModif({ctx,inference:null,erreur:e.erreur??(typeof ap==="string"?ap:null),
       consigne:e.element?"Cliquez pour placer les ports de l’équipement.":!e.depart?"Choisissez le réseau puis le port de départ.":!e.arrivee?"Cliquez les coins puis un port ou un conduit.":"Glissez un coin ou validez le tracé.",

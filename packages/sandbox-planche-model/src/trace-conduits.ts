@@ -14,6 +14,8 @@ export function traceConduit(f: Fluides, c: ConduitFluide) {
 
 /** Les extrémités sont des références. Recaler seulement les ports transformés et les tés liés.
  * Les ancrages d'un nouveau té ne peuvent viser que des tés déjà présents. */
+/** Le composant déclaré comme équipement a quitté la racine : supprimé, groupé ou éclaté. */
+export const COMPOSANT_DECLARE_ABSENT = "Équipement relié à un réseau.";
 export function suivreConduits(avant: Modele, m: Modele): Modele {
   const f = m.annotations?.fluides;
   if (!f) return m;
@@ -21,7 +23,7 @@ export function suivreConduits(avant: Modele, m: Modele): Modele {
   const equipements = f.equipements.map(e => {
     if (e.origine.genre !== "composant") return e;
     const id = e.origine.instance, a = avant.racine.occurrences[id], b = m.racine.occurrences[id];
-    if (a && !b) throw new Error("Équipement relié à un réseau.");
+    if (a && !b) throw new Error(COMPOSANT_DECLARE_ABSENT);
     if (!a || !b || a.transformation === b.transformation || a.transformation.every((v,i) => v === b.transformation[i])) return e;
     const inv = inverserMatrice(a.transformation);
     if (!inv) throw new Error("Transformation de port impossible.");
