@@ -36,7 +36,7 @@ import { join } from "node:path";
 import { Pool } from "pg";
 import { connexionPerdue, optionsPoolTravailleur, surveillerPool } from "./pool-options.js";
 import { avecConnexion, boucleTravailleur } from "../lib/boucle-travailleur.js";
-import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain } from "@parcours/geodata-model";
+import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain, accord } from "@parcours/geodata-model";
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
@@ -97,7 +97,7 @@ async function principal(): Promise<void> {
     try {
       ecrireFixture(join(d, "plan.tif"), { valeur: (c) => 500 + c });
       const r = await calculerDerives(join(d, "plan.tif"), join(d, "derives"), { geographique: false, nodata: -9999, equidistance: 10 });
-      console.log(`Essai GDAL réussi (${r.logiciels.gdal}) : ${r.fichiers.map((f) => f.nature).join(", ")} ; ${r.courbes.length} niveau(x) de courbes ; ${r.cellulesValides} cellules valides.`);
+      console.log(`Essai GDAL réussi (${r.logiciels.gdal}) : ${r.fichiers.map((f) => f.nature).join(", ")} ; ${accord(r.courbes.length, "niveau de courbes", "niveaux de courbes")} ; ${r.cellulesValides} cellules valides.`);
     } finally {
       rmSync(d, { recursive: true, force: true });
     }
@@ -248,7 +248,7 @@ async function principal(): Promise<void> {
       try {
         const r = await controlerQualite(client, stockage(), argument("controler")!, { points: lirePointsControle(readFileSync(fichier, "utf8")), methode: argument("methode") ?? "", cibles, par });
         const g = r.rapport.global;
-        console.log(`Rapport qualité : ${r.etat}${g ? ` — n ${g.n}, biais ${g.biais.toFixed(3)} m, RMSEz ${g.rmsez.toFixed(3)} m, P95 ${g.p95.toFixed(3)} m` : ""} ; ${r.rapport.exclus.length} point(s) exclu(s).`);
+        console.log(`Rapport qualité : ${r.etat}${g ? ` — n ${g.n}, biais ${g.biais.toFixed(3)} m, RMSEz ${g.rmsez.toFixed(3)} m, P95 ${g.p95.toFixed(3)} m` : ""} ; ${accord(r.rapport.exclus.length, "point exclu", "points exclus")}.`);
       } finally {
         client.release();
       }

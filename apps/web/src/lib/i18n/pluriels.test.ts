@@ -128,6 +128,9 @@ const CAS_STUDIO: [string, string][] = [
   [`Hors ligne : ${accord(2, "enveloppe en attente, conservée", "enveloppes en attente, conservées")} sur cet appareil. Elles partiront d’elles-mêmes au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.`,
     "Offline: 2 pending envelopes, kept on this device. They will be sent automatically when the network returns, with the same identifiers: nothing will be saved twice."],
   ["2 locaux liés à une ligne non évaluée du programme : pas de cible à comparer.", "2 rooms linked to a programme line that is not evaluated: no target to compare."],
+  // GeoData : un objet géographique est une « feature », dans la phrase entière.
+  ["1 objet · 0 sommet", "1 feature · 0 vertices"], ["0 objet · 1 sommet", "0 features · 1 vertex"], ["3 objets · 12 sommets", "3 features · 12 vertices"],
+  ["1 objet · 1 indicateur", "1 feature · 1 indicator"], ["2 objets · 5 indicateurs", "2 features · 5 indicators"], ["2 objets · 5 cotes", "2 objects · 5 dimensions"],
   [`${accord(2, "connecté")} · hôte : Ana`, "2 connected · host: Ana"],
 ];
 
