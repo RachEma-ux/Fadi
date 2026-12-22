@@ -208,7 +208,7 @@ export async function updateStudioSheet(projectId: string, studyId: string, shee
     const variant = await variantOf(tx, study.id, row.variantId);
     if (study.archivedAt !== null || variant.archivedAt !== null) return studioArchivedRefusal();
     const { revisionId, ...saisis } = input;
-    const lue = await servie(projectId, actorId, access, "studio-dossiers.ts", "definition", row.definition);
+    const lue = await servie(projectId, actorId, access, "studio-dossiers.ts", "definition", row.definition, saisis);
     const champs = lue ? (rendreValeurs(saisis, saisieDeDefinition(row.definition), saisieDeDefinition(lue.valeur as typeof row.definition)) as typeof saisis) : saisis;
     const definition = definitionDeSaisie(saisieModifiee(row.definition, champs));
     const revision = await revisionOf(tx, variant.id, revisionId ?? row.revisionId);

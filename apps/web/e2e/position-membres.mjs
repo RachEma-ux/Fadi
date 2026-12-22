@@ -9,7 +9,7 @@
  *
  *   BASE_URL=http://localhost:3001 API_LOG=api.log DATABASE_URL=… node apps/web/e2e/position-membres.mjs
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import pg from "pg";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
@@ -63,6 +63,8 @@ ok(await p("POST", "/steps/11/files", Buffer.from("notice"), { "x-file-name": "N
 const POINT = (x, y) => ({ x, y, frame: "local", unit: "m" });
 const MUR = [
   { type: "niveau.creer", params: { id: "rdc", nom: "RDC", elevation: 0 } },
+  // Un nom fait d'un seul nombre en degrés : le point déclaré à l'étape 01 suffit à le reconnaître.
+  { type: "niveau.creer", params: { id: "n-degres", nom: String(LON), elevation: 3 } },
   { type: "objet.creer", params: { id: "zone-1", classe: "zone", niveauId: "rdc", params: { contour: [POINT(0, 0), POINT(8, 0), POINT(8, 6), POINT(0, 6)], trous: [], nom: "Séjour" } } },
 ];
 /** Propriétés libres, comme un fichier CSV ou IFC les range : le nom peut être quelconque, l'axe seul, l'identifiant court. */
@@ -301,6 +303,34 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   check("il masque le calque, renvoyé entier : la commande passe, la réponse reste sans position", r.status < 300 && portees(r.texte).length === 0, r.texte.slice(0, 400));
   const garde = await calque(proprio);
   check("le nom de l'auteur est resté, le changement est pris", garde.name === NOM_CALQUE && garde.visible === false, garde);
+  // Son écran reste ouvert, le propriétaire lui rend l'export : ce qu'il renvoie est encore masqué.
+  ok(await p("PATCH", `/members/${lecteur.id}`, { canExport: true }), "export rendu");
+  const tard = await envoyer(lecteur, "studio.calque.modifier", { ...recu, locked: true });
+  const apresRendu = await calque(proprio);
+  check("droit rendu, écran resté ouvert : le nom masqué ne remplace pas celui de l'auteur", tard.status < 300 && apresRendu.name === NOM_CALQUE && apresRendu.locked === true, [tard.status, apresRendu]);
+  ok(await envoyer(proprio, "studio.calque.modifier", { ...apresRendu, locked: false }), "calque déverrouillé");
+  ok(await p("PATCH", `/members/${lecteur.id}`, { canExport: false }), "export retiré");
+  // Mise à jour depuis sa propre Planche : l'aperçu et l'application demandent le même droit, l'écriture seule ne suffit pas.
+  ok(await envoyer(proprio, "studio.calque.creer", { id: "temoin-degres", name: String(LAT), visible: true, locked: false }), "calque en degrés");
+  const PLANCHE = `maj-${T}`, modele = JSON.parse(readFileSync(new URL("./fixtures/planche-maison-studio.json", import.meta.url), "utf8"));
+  ok(await lecteur.appel("PUT", `/sandbox/planches/${PLANCHE}`, { nom: "Planche du lecteur", modele, versionBase: 0, operations: [] }), "Planche du lecteur");
+  const portee = { projectId: projet, studyId, variantId }, tete = (await lu(lecteur)).variant.headRevisionId;
+  const essais = [["aperçu", "/mise-a-jour/apercu", { prendre: [] }], ["application", "/mise-a-jour", { prendre: [], requestId: crypto.randomUUID(), baseRevisionId: tete, empreinte: "0".repeat(64) }]];
+  for (const [quoi, suite, corps] of essais) {
+    const x = await lecteur.appel("POST", `/studio/api/planches/${PLANCHE}${suite}`, { ...portee, ...corps });
+    check(`mise à jour depuis sa Planche, ${quoi} : refusée sans droit d'export`, x.status === 403 && x.body?.error === "export-requis" && portees(x.texte).length === 0, [x.status, x.texte.slice(0, 300)]);
+  }
+  const derivee = ok(await proprio.appel("POST", `${P}/studio/studies/${studyId}/variants`, { name: "Dérivée", fromVariantId: variantId, fromRevisionId: tete }), "variante dérivée").variant.id;
+  const dansDerivee = { contractVersion: "studio-commands/1", requestId: crypto.randomUUID(), baseRevisionId: ok(await p("GET", `/studio/studies/${studyId}/variants/${derivee}`), "dérivée").variant.headRevisionId, commands: [{ toolId: "studio.calque.creer", params: { id: "de-la-derivee", name: "Ajouté", visible: true, locked: false } }] };
+  ok(await p("POST", `/studio/studies/${studyId}/variants/${derivee}/commands`, dansDerivee), "calque de la dérivée");
+  const fusion = async (qui) => qui.appel("POST", `${P}${VARIANTE_STUDIO}/fusion/apercu`, { sourceVariantId: derivee });
+  const [chezLui, chezProprio] = [await fusion(lecteur), await fusion(proprio)];
+  check("aperçu d'une fusion : rien de situé, et une empreinte qui ne sert qu'à cet aperçu", chezLui.status === 200 && portees(chezLui.texte).length === 0 && chezLui.body.apercu.empreinte !== chezProprio.body.apercu.empreinte, [chezLui.status, chezLui.texte.slice(0, 300)]);
+  const corpsFusion = (a) => ({ requestId: crypto.randomUUID(), sourceVariantId: derivee, sourceRevisionId: a.source.revisionId, baseRevisionId: a.cible.revisionId, empreinte: chezLui.body.apercu.empreinte });
+  const emprunte = await proprio.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, corpsFusion(chezLui.body)), sienne = await lecteur.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, corpsFusion(chezLui.body));
+  check("son aperçu ne vaut que pour lui : il fusionne, sans rien lire de situé", emprunte.status === 409 && sienne.status === 200 && portees(sienne.texte).length === 0, [emprunte.status, sienne.status, sienne.texte.slice(0, 300)]);
+  check("la fusion garde les noms de l'auteur", (await lu(proprio)).revision.document.layers.some((c) => c.name === String(LAT)));
+  check("ses lectures de la variante ne portent aucun degré écrit seul", portees(JSON.stringify(await lu(lecteur))).length === 0 && portees(JSON.stringify(await lu(proprio))).length > 0);
   check("un nom qu'il écrit lui-même passe", (await envoyer(lecteur, "studio.calque.modifier", { ...recu, name: "Notes" })).status < 300 && (await calque(proprio)).name === "Notes", await calque(proprio));
 }
 // --- Retrait de l'export, onglet ouvert : plus rien de la position dans la page ni dans le navigateur --------------------

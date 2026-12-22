@@ -94,6 +94,7 @@ export function valeurDe(p: string, v: StudioProprieteMaj["studio"]): string | n
 
 export function messageRefusMaj(e: unknown): string {
   if (!(e instanceof ApiError)) return "Mise à jour non confirmée. Réessayez : rien n’est fait en double.";
+  if ((e.body as { error?: unknown } | null)?.error === "export-requis") return "Cette mise à jour compare le contenu du projet : elle demande le droit d’export.";
   if (e.status === 403) return "Vous ne pouvez pas modifier cette variante.";
   if (e.status === 404) return "Cette Planche n’est plus sur votre compte.";
   if (e.status === 423) return "Un autre compte modifie ce projet en ce moment.";

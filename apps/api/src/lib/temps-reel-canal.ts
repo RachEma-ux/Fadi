@@ -113,7 +113,7 @@ export function attacherTempsReel(server: Server, options: { origines: readonly 
     });
   });
 
-  const desabonner = abonnerSignaux((s) => hub.signal(s));
+  const desabonner = abonnerSignaux((s) => { hub.signal(s); void dessin.hub.signal(s); });
   const minuteries = [
     setInterval(() => hub.battement(), BORNES_TEMPS_REEL.battementMs),
     setInterval(() => void hub.revalider(), BORNES_TEMPS_REEL.revalidationMs),

@@ -115,6 +115,23 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect(Object.keys(refus.body).sort()).toEqual(["error", "message"]);
   });
 
+  it("l'application demande le même droit que la comparaison, avant toute lecture ; sa réponse ne porte pas le document", async () => {
+    await importer();
+    publier(2, elargir(maison(0.9), 1.1));
+    const a = (await apercu()).body, membre = banc.lignes.get(projectMembers)!.find((m) => m["projectId"] === "p" && m["role"] === "lecteur")!;
+    const proprietaire = planches.lignes[0]!["proprietaire_id"];
+    planches.lignes[0]!["proprietaire_id"] = membre["userId"];
+    membre["canExport"] = false;
+    // Une empreinte juste ou fausse, une tête à jour ou non : la même réponse.
+    const refus = [await appliquer(a, [], "v", "lecteur"), await appliquer({ baseRevisionId: "r1", empreinte: "0".repeat(64) }, [], "v", "lecteur"), await apercu([], "v", "lecteur")];
+    expect(refus.map((r) => [r.status, r.body.error, Object.keys(r.body).sort()])).toEqual(Array(3).fill([403, "export-requis", ["error", "message"]]));
+    planches.lignes[0]!["proprietaire_id"] = proprietaire;
+    const fait = await appliquer(a);
+    expect(fait.status).toBe(200);
+    expect(fait.body.revision).toEqual({ id: (await lire()).revision.id });
+    expect(Object.keys(fait.body).sort()).toEqual(["fusion", "replayed", "revision"]);
+  });
+
   it("import interrompu : « Terminer » ajoute ce qui manque sans doublon, garde Studio et pose la « Source » ; proposé au propriétaire seul", async () => {
     publier(1, maison(0.9, 4));
     await importer(4);

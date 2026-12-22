@@ -19918,6 +19918,7 @@
 "Enregistrez d’abord votre brouillon : la mise à jour part de la version enregistrée.": "Save your draft first: the update starts from the saved version.",
 "Lecture seule : la mise à jour est indisponible.": "Read only: the update is unavailable.",
 "Mise à jour non confirmée. Réessayez : rien n’est fait en double.": "Update not confirmed. Try again: nothing is done twice.",
+"Cette mise à jour compare le contenu du projet : elle demande le droit d’export.": "This update compares the project’s content: it requires the export right.",
 "Vous ne pouvez pas modifier cette variante.": "You cannot modify this variant.",
 "Cette Planche n’est plus sur votre compte.": "This Planche is no longer on your account.",
 "Un autre compte modifie ce projet en ce moment.": "Another account is modifying this project right now.",
