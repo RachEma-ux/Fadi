@@ -71,10 +71,11 @@ export function useVignettesScenes(planche: string, modele: Modele, ouvert: bool
     const actuelle=creerFileVignettesScenes({
       planifier:planifierApresPause(()=>courant.current.occupee()||performance.now()-defilement.current<PAUSE_VIGNETTES||performance.now()-dessinChange.current<CALME_DESSIN),
       capturer:async(id,revision)=>{
-        const t=travaux.current.get(id);
-        if (!t || t.revision!==revision || t.planche!==courant.current.planche ||
-          !courant.current.modele.annotations?.scenes?.[id]) return null;
-        return courant.current.capturer(t.scene,t.modele);
+        const t=travaux.current.get(id), {planche,modele,capturer}=courant.current;
+        if (!t || t.revision!==revision || t.planche!==planche || !modele.annotations?.scenes?.[id]) return null;
+        // Le dessin du départ de la capture, pas celui de la demande : elle a pu attendre longtemps.
+        travaux.current.set(id,{...t,modele});
+        return capturer(t.scene,modele);
       },
       publier:(id,revision,blob)=>{
         const t=travaux.current.get(id), c=courant.current;
