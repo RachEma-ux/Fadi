@@ -14,7 +14,9 @@
  * date de lecture, emprise du catalogue, compteur du jour, refus de la Planche) ; une maille lue par un autre espace y
  * est une maille jamais lue, et son temps de réponse est celui d'une maille jamais lue (aucun cache commun). Restes
  * déclarés : le quota du fournisseur est commun à tous les espaces (épuisé, il donne à chacun le même motif sur toutes ses
- * mailles, sans lieu ni compte) et deux requêtes au plus sont en vol (une attente dit qu'il y a de l'activité, pas où).
+ * mailles, sans lieu ni compte), deux requêtes au plus sont en vol (une attente dit qu'il y a de l'activité, pas où), et
+ * le recul de 60 s qui suit un 429 du fournisseur vaut pour tous les espaces (pendant ce recul, chaque compte reçoit le
+ * motif « recul » sur les mailles qu'il n'a pas en cache : il apprend qu'une requête a été refusée, ni où ni par qui).
  * Non garanti (déclaré à l'interface) : les tuiles de fond demandées par le navigateur au fournisseur choisi révèlent la
  * zone affichée.
  *
