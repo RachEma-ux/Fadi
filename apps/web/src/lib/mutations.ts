@@ -12,10 +12,11 @@
  * ou reprendre sa saisie / son arbitrage sur l'état courant (relu, jamais
  * écrasé en silence).
  */
-import type { QueryClient } from "@tanstack/react-query";
+import type { MutationOptions, QueryClient } from "@tanstack/react-query";
 import { ApiError, api, comApi, type ComMessageInput, type CommentAudience, type HarmonieDecisionInput, type ParcoursFieldValue, type ParcoursStep, type ParcoursStepStatus, type ProjectComment } from "./api";
 import { isNetworkError, reachability } from "./reachability";
 import { localStore } from "./local-store";
+import { EcartServeur } from "./saisie-gardee";
 
 export const MUTATION_KEYS = {
   stepPatch: ["step-patch"] as const,
@@ -250,6 +251,36 @@ export function adoptStep(queryClient: QueryClient, projectId: string, updated: 
  * saisie ne doit pas être abandonnée pour autant.
  */
 const RETRY_NETWORK = { retry: (count: number, err: unknown) => isNetworkError(err) && count < 20, retryDelay: (count: number) => Math.min(8000, 1000 * 2 ** count) };
+
+/**
+ * Un champ d'étape part dans sa propre file (`scope`) : deux validations rapprochées du même champ s'écrivent dans
+ * l'ordre, et un envoi en attente survit au rechargement. Un refus 409 est consigné (bandeau de conflit) puis rendu au champ.
+ */
+export async function envoyerChampEtape(queryClient: QueryClient, v: { projectId: string; stepNumber: number; key: string; value: ParcoursFieldValue; baseline: ParcoursFieldValue }): Promise<ParcoursFieldValue> {
+  const cache = queryClient.getMutationCache();
+  const demande: MutationOptions<ParcoursStep, Error, StepPatchVars> = {
+    mutationKey: MUTATION_KEYS.stepPatch,
+    scope: { id: `step-patch:${v.projectId}:${v.stepNumber}:${v.key}` },
+  };
+  const options = queryClient.defaultMutationOptions(demande);
+  const vars: StepPatchVars = { projectId: v.projectId, stepNumber: v.stepNumber, body: { fields: { [v.key]: v.value }, baseline: { [v.key]: v.baseline } } };
+  try {
+    return (await cache.build(queryClient, options).execute(vars)).content.fields[v.key] ?? null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      const current = (err.body as { current?: Record<string, ParcoursFieldValue> } | null)?.current;
+      if (current && Object.hasOwn(current, v.key)) throw new EcartServeur(current[v.key] ?? null, true);
+    }
+    throw err;
+  }
+}
+
+/** En attente du réseau, et non derrière l'envoi en cours du même champ. */
+export function attendLeReseau(mutation: { state: { isPaused: boolean; status: string }; options: { scope?: { id: string } } }, toutes: readonly { state: { isPaused: boolean; status: string }; options: { scope?: { id: string } } }[]): boolean {
+  if (!mutation.state.isPaused) return false;
+  const file = mutation.options.scope?.id;
+  return !file || !toutes.some((m) => m.options.scope?.id === file && m.state.status === "pending" && !m.state.isPaused);
+}
 
 export function registerMutationDefaults(queryClient: QueryClient) {
   queryClient.setMutationDefaults(MUTATION_KEYS.stepPatch, {

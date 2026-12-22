@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EcartServeur, SaisieGardee, UnSeulEnvoi, memeContenu, oublierSaisies, reprendreSiInchange, saisiePour, viderSiInchange } from "./saisie-gardee";
+import { EcartServeur, SaisieGardee, UnSeulEnvoi, exigerValeurLue, memeContenu, oublierSaisies, reprendreSiInchange, saisiePour, viderSiInchange } from "./saisie-gardee";
 
 /** Réponse commandée par l'essai : aucune attente fixe. */
 function reponse<T>() {
@@ -278,6 +278,14 @@ describe("saisie gardée : constats de relecture", () => {
     oublierSaisies();
     r.rendre("b"); await Promise.all([f, g]);
     expect(second).not.toHaveBeenCalled();
+  });
+});
+
+describe("relecture juste avant l'écriture", () => {
+  it("refuse une autre valeur, laisse passer la valeur lue et celle qu'un envoi à la réponse perdue avait déjà écrite", () => {
+    expect(() => exigerValeurLue("a", "x", "b")).toThrow(EcartServeur);
+    expect(() => exigerValeurLue("a", "a", "b")).not.toThrow();
+    expect(() => exigerValeurLue("a", "b", "b")).not.toThrow();
   });
 });
 

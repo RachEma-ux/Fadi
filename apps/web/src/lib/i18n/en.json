@@ -19107,5 +19107,16 @@
 "Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.": "Height read from the height attribute in metres only; levels are never converted into a height.",
 "Voirie et bâti seront posés en un groupe, annulable en une étape.": "Streets and buildings will be placed as one group, undoable in one step.",
 "Voirie et bâti posés.": "Streets and buildings placed.",
-"{0} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)": "{0} line layer(s) set aside: not qualified as streets (highway tag)"
+"{0} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)": "{0} line layer(s) set aside: not qualified as streets (highway tag)",
+"{0} : modifié entre-temps, le serveur porte « {1} ». Votre saisie est gardée ; validez de nouveau pour la remplacer.": "{0}: changed in the meantime, the server now holds “{1}”. Your entry is kept; confirm again to replace it.",
+"Données du site modifiées entre-temps. Le serveur porte : {0}. Votre saisie est gardée ; enregistrez de nouveau pour les remplacer.": "Site data changed in the meantime. The server now holds: {0}. Your entry is kept; save again to replace it.",
+"vide": "empty",
+"Côté d’approche étudié « {0} »": "Approach side studied “{0}”",
+"Nature de l’approche « {0} »": "Nature of the approach “{0}”",
+"Priorité du scénario « {0} »": "Scenario priority “{0}”",
+"Contexte côté approche « {0} »": "Context on the approach side “{0}”",
+"Contexte à l’arrière « {0} »": "Context at the rear “{0}”",
+"Source / date / portée « {0} »": "Source / date / scope “{0}”",
+"Observation ou hypothèse de contexte « {0} »": "Observation or context assumption “{0}”",
+"Repère géographique du centre": "Geographic marker of the centre"
 }

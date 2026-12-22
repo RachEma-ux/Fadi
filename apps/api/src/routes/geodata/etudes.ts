@@ -9,7 +9,7 @@
 import { Router, type Request } from "express";
 import { lireDroits, validerGeoJSON, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
-import { newId } from "../../lib/ids.js";
+import { idDeDemande, newId } from "../../lib/ids.js";
 import { coucheConsultable } from "./consultation.js";
 
 export const etudesRouter = Router();
@@ -56,15 +56,20 @@ etudesRouter.post("/zones", async (req, res) => {
   if (prov !== "dessin" && prov !== "import" && prov !== "coordonnees") return erreur(res, 400, "invalid_input", "Provenance : dessin, import ou coordonnees.", { champs: ["provenance"] });
   const g = lireGeometrie(nature, geometrie);
   if (!g.ok) return erreur(res, 400, "geometrie_invalide", "Géométrie refusée.", { champs: ["geometrie"], diagnostics: g.diagnostics });
-  const id = newId("gdzone");
+  const id = idDeDemande("gdzone", espaceId, req.get("idempotency-key"));
   const [z] = await requete(
     `WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($8), 4326) AS g)
      INSERT INTO geodata_zones (id, espace_id, auteur_id, nature, nom, texte, provenance, provenance_detail, geom, geometrie_reparee)
-     SELECT $1, $2, $3, $4, $5, $6, $7, $9, CASE WHEN ST_IsValid(g) THEN g ELSE ST_MakeValid(g) END, NOT ST_IsValid(g) FROM g RETURNING ${COLONNES_ZONE}`,
+     SELECT $1, $2, $3, $4, $5, $6, $7, $9, CASE WHEN ST_IsValid(g) THEN g ELSE ST_MakeValid(g) END, NOT ST_IsValid(g) FROM g ON CONFLICT (id) DO NOTHING RETURNING ${COLONNES_ZONE}`,
     [id, espaceId, req.user!.id, nature, nom.trim(), texte ?? "", prov, JSON.stringify(g.geometrie), typeof provenanceDetail === "string" ? provenanceDetail.slice(0, 200) : null],
   );
+  if (!z) {
+    // Même demande renvoyée : la zone déjà créée est rendue, sans double ni seconde ligne au journal.
+    const [creee] = await requete(`SELECT ${COLONNES_ZONE} FROM geodata_zones WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
+    return creee ? void res.json(vueZone(creee)) : introuvable(res);
+  }
   await journal(req.user!.id, "zone.creee", id, "succes", { nature });
-  res.status(201).json(vueZone(z!));
+  res.status(201).json(vueZone(z));
 });
 
 etudesRouter.put("/zones/:id", async (req, res) => {
