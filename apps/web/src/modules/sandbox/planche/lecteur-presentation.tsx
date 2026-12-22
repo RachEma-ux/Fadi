@@ -223,6 +223,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             // P.118 bis : les étages coupés ne portent plus d'ombre dans les locaux qu'ils ne cachent plus.
             mat.clipShadows = true;
             mat.side = THREE.DoubleSide;
+            // Scènes publiées avant le matériau neutre de la présentation : une face sans matière y reçoit le métal par
+            // défaut de glTF, noir hors du soleil. La Planche n'exporte jamais de métal : il redevient mat, comme le recto.
+            const std = mat as THREE.MeshStandardMaterial;
+            if (std.isMeshStandardMaterial && std.metalness === 1 && !std.metalnessMap) std.metalness = 0;
           }
         });
         scene3.add(gltf.scene);
@@ -466,7 +470,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const chiffres = scene ? chiffresLecteur(scene) : null;
   const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
   return (
-    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").includes("jour") ? " est-jour" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
+    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").some((x) => x === "jour" || x === "crepuscule") ? " est-voile" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
       <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
         {scene?.etiquettes.map((e) => (
           <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>

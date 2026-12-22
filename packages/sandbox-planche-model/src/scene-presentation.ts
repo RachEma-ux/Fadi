@@ -378,6 +378,26 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
 // ————————————————————————————————————————————————————————————— Préparation
 
 /**
+ * Face sans matière : blanc mat, comme le recto de la Planche. Sans matériau, glTF impose un métal (metallicFactor 1)
+ * qu'un rendu physique montre noir hors du soleil (faces opposées au soleil, intérieurs). L'export glTF général n'est pas
+ * changé : relu par la Planche, il ne doit pas créer de matière.
+ */
+function materiauNeutre(json: Json): void {
+  let indice: number | undefined;
+  for (const mm of (json["meshes"] ?? []) as Json[])
+    for (const pr of mm["primitives"] as Json[]) {
+      if (pr["material"] !== undefined) continue;
+      if (indice === undefined) {
+        const mats = ((json["materials"] as Json[] | undefined) ?? []).slice();
+        mats.push({ name: "Sans matière", pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.9 }, doubleSided: true });
+        json["materials"] = mats;
+        indice = mats.length - 1;
+      }
+      pr["material"] = indice;
+    }
+}
+
+/**
  * Prépare la scène de présentation de la Planche : versions complète et allégée, avec caméras, étiquettes et plan de vol.
  * Rien n'est écrit dans le modèle. Même modèle, mêmes octets.
  */
@@ -386,6 +406,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const ecartMax = o.ecartMax ?? ECART_ALLEGEE;
   const e = exporterGltf(m, o.nom ?? "Planche");
   const base = decomposerGlb(e.octets);
+  materiauNeutre(base.json);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
   const tableaux = lireAccesseurs(base);
   const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
