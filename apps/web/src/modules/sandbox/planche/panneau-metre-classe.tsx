@@ -45,6 +45,13 @@ const grandeur = (q: string | null, u: UniteMetreClasse) => {
 const etatCouverture = (v: CouvertureMetreClasse) => t("planche.metre-classe.couverture", {
   evalues: String(v.evalues), objets: String(v.objets), exclus: String(v.objets - v.evalues),
 });
+const sansProvenance = (objets: readonly { readonly motif?: string }[]) => objets.filter(o => o.motif === "provenance-non-prouvee").length;
+/** Le résumé d'une section pliée dit combien d'objets n'ont pas de surface. */
+const resumeProvenance = (n: number) => n ? [t("planche.metre-classe.provenance.nombre", { n: String(n) })] : [];
+const MotifProvenance = ({ n }: { n: number }) => <span className="planche-metre-classe-motif" data-metre-classe-provenance={n}>
+  {t("planche.metre-classe.motif.provenance-non-prouvee")} ({nombre(n)}) {t("planche.metre-classe.provenance.geste")}</span>;
+/** La surface d'un objet est ici la somme de ses faces (dessus, dessous et rives d'une dalle) : le nom le dit. */
+const NomSurface = ({ unite }: { unite: UniteMetreClasse }) => unite === "m²" ? <small data-metre-classe-surface>{t("planche.metre-classe.surface")}</small> : null;
 const lireChamp = (data: FormData, cle: string) => String(data.get(cle) ?? "").trim();
 const NON_CLASSES = Symbol("non classés");
 const UNITES: readonly UniteMetreClasse[] = ["u", "m", "m²", "m³"];
@@ -174,23 +181,25 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
     {!resultat.ok ? <p role="status">{t("planche.metre-classe.limite")}</p> : <>
       {!exportable && <p role="status">{t("planche.metre-classe.vide")}</p>}
       {resultat.lots.map(l => <section key={l.lot} className="planche-metre-classe-lot"><SectionPliable nom={`lot-${l.lot}`} titre={<span translate="no">{l.lot}</span>}
-        resume={l.sousTotaux.map(v => grandeur(v.quantite, v.unite)).join(" · ") || t("planche.metre-classe.sans-objet")}>
-        <header><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>{etatCouverture(v)}</small></li>)}</ul></header>
+        resume={[...l.sousTotaux.map(v => grandeur(v.quantite, v.unite)), ...resumeProvenance(sansProvenance(l.lignes.flatMap(x => x.objets)))].join(" · ") || t("planche.metre-classe.sans-objet")}>
+        <header><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <NomSurface unite={v.unite}/> <small>{etatCouverture(v)}</small></li>)}</ul></header>
         {l.lignes.map(({ categorie, objets, couverture }) => <div key={categorie.id}>
           <button type="button" className="planche-metre-classe-ligne" data-metre-classe-ligne={categorie.codeOuvrage} aria-pressed={active === categorie.id}
             disabled={!objets.length} onClick={() => selectionner(categorie.id)}>
             <span><b>{couleurs && categorie.couleur && <i aria-hidden="true" className="planche-metre-classe-puce" style={{ backgroundColor: categorie.couleur }} />}<span translate="no">{categorie.libelle}</span></b><small translate="no">{categorie.codeOuvrage}</small></span>
-            <span>{objets.length ? grandeur(couverture.quantite, categorie.unite) : t("planche.metre-classe.sans-objet")}<small>{nombre(objets.length)}</small></span>
+            <span>{objets.length ? grandeur(couverture.quantite, categorie.unite) : t("planche.metre-classe.sans-objet")}{objets.length > 0 && <NomSurface unite={categorie.unite}/>}<small>{nombre(objets.length)}</small></span>
           </button>
           {objets.some(x => x.motif) && <p className="inspecteur-aide">{[...new Set(objets.flatMap(x => x.motif ? [x.motif] : []))]
-            .map(m => <span key={m} className="planche-metre-classe-motif">{t(`planche.metre-classe.motif.${m}`)}</span>)}</p>}
+            .map(m => m === "provenance-non-prouvee" ? <MotifProvenance key={m} n={sansProvenance(objets)}/>
+              : <span key={m} className="planche-metre-classe-motif">{t(`planche.metre-classe.motif.${m}`)}</span>)}</p>}
         </div>)}
       </SectionPliable></section>)}
       <section className="planche-metre-classe-lot">
-        <SectionPliable nom="non-classes" titre={t("planche.metre-classe.non-classes")} resume={nombre(resultat.nonClasses.chemins.length)}>
+        <SectionPliable nom="non-classes" titre={t("planche.metre-classe.non-classes")} resume={[nombre(resultat.nonClasses.chemins.length), ...resumeProvenance(resultat.nonClasses.sansProvenance ?? 0)].join(" · ")}>
         <button type="button" className="planche-metre-classe-ligne" aria-pressed={active === NON_CLASSES}
           disabled={!resultat.nonClasses.chemins.length} onClick={() => selectionner(NON_CLASSES)}>{nombre(resultat.nonClasses.chemins.length)}</button>
-        <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>{etatCouverture(v)}</small></li>)}</ul>
+        <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <NomSurface unite={v.unite}/> <small>{etatCouverture(v)}</small></li>)}</ul>
+        {resultat.nonClasses.sansProvenance && <p className="inspecteur-aide"><MotifProvenance n={resultat.nonClasses.sansProvenance}/></p>}
         </SectionPliable>
       </section>
       {resultat.geometrieNue && <p className="inspecteur-aide">{t("planche.metre-classe.nue")}</p>}
