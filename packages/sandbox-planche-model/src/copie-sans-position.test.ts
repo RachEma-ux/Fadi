@@ -107,6 +107,11 @@ describe("copie d'une Planche sans position", () => {
       "Réf. 2026-000118", "120 000 kg / 150 000 kg", "Étude 118", "Tf 12", "Angle 45°"]) expect(texteSitue(t), t).toBe(false);
   });
 
+  it.each(["111111.25 E, 222222.75 N", "111111E 222222N", "111111 m E / 222222 m N", "111111.25 et 222222.75", "111111,25 m et 222222,75 m", "111 111,25 E et 222 222,75 N", "111,111.25 / 222,222.75", "1,111,111.25 2,222,222.75", "X 111,111.25"])(
+    "reconnaît la coordonnée « %s »", (t) => expect(texteSitue(t)).toBe(true));
+  it.each(["E = 210 000 MPa", "E = 210000 N/mm²", "E = 210,000.5 MPa", "Effort normal N = 120 000 daN", "N = 1 200 000 kN", "entre 111 111,25 et 222 222,75 DH", "de 111 111 et 222 222", "111 111,25 m² et 222 222,75 m²", "Module 210 000 MPa / 200 000 MPa", "Cuve X 100 000 l"])(
+    "laisse la quantité « %s »", (t) => expect(texteSitue(t)).toBe(false));
+
   it("un long blanc dans un texte ne ralentit pas la lecture, et ne cache pas une coordonnée", () => {
     const blanc = " \t\n".repeat(40_000);
     for (const t of [`1.23456${blanc}x`, `123456${blanc}x`, `lat${blanc}x`, `12${blanc}x`, "1 23".repeat(50_000), "TF ".repeat(50_000), `N 12 ${"x".repeat(100_000)}`]) expect(texteSitue(t)).toBe(false);

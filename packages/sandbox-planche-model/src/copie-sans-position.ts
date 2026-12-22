@@ -150,14 +150,18 @@ export function imageSansMetadonnees(image: string): string | null {
 // ————————————————————————————————————————————————————————————— Ce qui ne sait pas être retiré
 
 /**
- * Coordonnée projetée : 6 ou 7 chiffres, d'un seul tenant ou par milliers (espace, apostrophe, point suivi d'une virgule).
+ * Coordonnée projetée : 6 ou 7 chiffres, d'un seul tenant ou par milliers (espace, apostrophe, point suivi
+ * d'une virgule, virgule suivie d'un point).
  * Suivie d'une monnaie ou d'une unité de mesure, c'est un prix ou une quantité.
  */
-const ENTIER = String.raw`(?:\d{6,7}|\d{3}[ '’]\d{3}|\d[ '’]\d{3}[ '’]\d{3}|\d{3}\.\d{3}(?=,\d)|\d\.\d{3}\.\d{3})`;
+const ENTIER = String.raw`(?:\d{6,7}|\d{3}[ '’]\d{3}|\d[ '’]\d{3}[ '’]\d{3}|\d{3}\.\d{3}(?=,\d)|\d\.\d{3}\.\d{3}|(?:\d,)?\d{3},\d{3}(?=\.\d))`;
 const DECIMALES = String.raw`[.,]\d+(?!\d)`;
-const PAS_UNE_QUANTITE = String.raw`(?!\s*(?:DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|m[²³]|m[23]\b|ha\b|kg\b|k?Wh?\b|%))`;
+const PAS_UNE_QUANTITE = String.raw`(?!\s*(?:DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|m[²³]|m[23]\b|ha\b|kg\b|k?Wh?\b|[kMG]?Pa\b|(?:da|k|M)N\b|N\/mm|l\b|BTU\b|%))`;
 const PROJETEE = String.raw`(?<![\d.,])${ENTIER}(?:${DECIMALES}|(?![.,]?\d|[ '’]\d{3}(?!\d)))${PAS_UNE_QUANTITE}`;
 const AXE = String.raw`(?:(?:[YENX]|Est|Nord|Ouest|Sud)\s*[:=]?\s*)`;
+
+/** Ce qui suit un nombre avant son séparateur : l'unité, puis la lettre d'axe (« 111111.25 m E »). */
+const APRES = String.raw`\s*(?:m\b)?\s*(?:(?:[EWONS]|Est|Nord|Ouest|Sud)\b)?`;
 
 const COORDONNEES: readonly RegExp[] = [
   /\bEPSG\b/i,
@@ -165,8 +169,10 @@ const COORDONNEES: readonly RegExp[] = [
   /\b(lat|latitude|lon|lng|longitude)\b\.?\s*[:=]?\s*[-−+]?\d/i,
   /\d{1,3}\s*(?:°|º|deg\b\.?|degrés?(?!\p{L}))\s*\d{1,2}(?:[.,]\d+)?\s*(?:['’′]|min)/iu,
   /[-−]?\d{1,3}[.,]\d{4,}\s*°?\s*[NSEOW]?[\s,;/|]+[-−]?\d{1,3}[.,]\d{4,}/i,
-  new RegExp(String.raw`${PROJETEE}\s*(?:m\b)?\s*[,;/|]\s*${AXE}?${PROJETEE}`, "i"),
-  new RegExp(String.raw`(?<![\d.,])(?:\d{6,7}|${ENTIER}${DECIMALES})\s*(?:m\b)?\s+${AXE}?(?:\d{6,7}(?!\d)|${ENTIER}${DECIMALES})${PAS_UNE_QUANTITE}`, "i"),
+  new RegExp(String.raw`${PROJETEE}${APRES}\s*[,;/|]\s*${AXE}?${PROJETEE}`, "i"),
+  new RegExp(String.raw`(?<![\d.,])(?:\d{6,7}|${ENTIER}${DECIMALES})${APRES}\s+${AXE}?(?:\d{6,7}(?!\d)|${ENTIER}${DECIMALES})${PAS_UNE_QUANTITE}`, "i"),
+  // « et » relie aussi deux quantités : il ne compte qu'entre deux nombres à décimales.
+  new RegExp(String.raw`(?<![\d.,])${ENTIER}${DECIMALES}${APRES}\s+(?:et|and)\s+${AXE}?${ENTIER}${DECIMALES}${PAS_UNE_QUANTITE}`, "i"),
   new RegExp(String.raw`\b(?:[XYEN]\s*[:=]?|[xyen]\s*[:=]|(?:[Ee]st|[Nn]ord|[Oo]uest|[Ss]ud|EST|NORD|OUEST|SUD|[Aa]bscisse|[Oo]rdonnée)\s*[:=]?)\s*${PROJETEE}`),
   /\b(geo:|maps\.|goo\.gl|openstreetmap|plus\.codes)/i,
   /\d{1,3}[.,]\d+\s*°?\s*[NS](?![A-Za-z]).{0,5}?\d{1,3}[.,]\d+\s*°?\s*[EWO]\b/,
