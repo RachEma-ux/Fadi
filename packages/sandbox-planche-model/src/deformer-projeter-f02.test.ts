@@ -215,7 +215,7 @@ describe("F02 lot 5 — outils", () => {
     p.jouer(touche("Entree"));
     expect(p.operations).toEqual(["Projeter sur une face"]);
     expect(Object.keys(contexte(p.modele).occurrences)).toEqual(p.selection);
-    expect(p.vue().note).toBe("Projeter sur une face : 4 arête(s) projetée(s), 0 coupée(s) au bord.");
+    expect(p.vue().note).toBe("Projeter sur une face : 4 arêtes projetées, 0 coupée au bord.");
     p.jouer(echap);
     expect(machineProjeterFace.traiter(p.etat, echap, p.ctx()).outilPrecedent).toBe(true);
   });

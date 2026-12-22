@@ -37,6 +37,7 @@ import { axesDeSaisie, messageErreur } from "./commun-formes.js";
 import { enLocal, selectionValide, viseeElement } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { depuisContexteEdition, idsDuClic } from "./selection.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const ID_ETIRER = "etirer";
 export type ModeEtirer = "plans" | "fenetre" | "cible";
@@ -200,7 +201,7 @@ function appliquer(e: EtatEtirer, ctx: ContexteOutil, k: Calcul): Transition<Eta
   if (!k.modele || k.modele === ctx.modele) return { etat: e };
   const b = k.bilan;
   const note = b
-    ? `Étirer : ${b.etires} sommets étirés, ${b.deplaces} déplacés${b.murs.length ? `, ${b.murs.length} mur(s) suivi(s)` : ""}${b.pliees ? `, ${b.pliees} face(s) pliée(s)` : ""}.`
+    ? `Étirer : ${accord(b.etires, "sommet étiré", "sommets étirés")}, ${accord(b.deplaces, "déplacé")}${b.murs.length ? ` ; ${accord(b.murs.length, "mur suivi", "murs suivis")}` : ""}${b.pliees ? ` ; ${accord(b.pliees, "face pliée", "faces pliées")}` : ""}.`
     : "Étirer : boîte calée sur la cible.";
   return { etat: { ...repartir(e), note }, modele: k.modele, operation: "Étirer", selection: k.selection };
 }
@@ -378,7 +379,7 @@ export const machineEtirer: MachineOutil<EtatEtirer> = {
         if (!e.fenetre) return CONSIGNES_ETIRER.fenetre1;
         if (!e.base) return CONSIGNES_ETIRER.fenetre2;
         if (k.erreur) return `Étirer : ${k.erreur}`;
-        return `Étirer par fenêtre : ${b?.objetsDeplaces ?? 0} objet(s) déplacé(s), ${b?.objetsEtires ?? 0} étiré(s), ${b?.murs.length ?? 0} mur(s) suivi(s). Cliquez la cible ou tapez une longueur ; Entrée : appliquer.`;
+        return `Étirer par fenêtre : ${accord(b?.objetsDeplaces ?? 0, "objet déplacé", "objets déplacés")}, ${accord(b?.objetsEtires ?? 0, "étiré")}, ${accord(b?.murs.length ?? 0, "mur suivi", "murs suivis")}. Cliquez la cible ou tapez une longueur ; Entrée : appliquer.`;
       }
       if (!e.c1) return CONSIGNES_ETIRER.cible1;
       if (erreurCible || k.erreur) return `Étirer : ${erreurCible ?? k.erreur}`;

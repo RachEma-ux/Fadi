@@ -40,6 +40,7 @@ import { enLocal, selectionValide } from "./commun-modif.js";
 import { aretesBougees } from "./etirer.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { depuisContexteEdition } from "./selection.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const ID_DEFORMER = "deformer";
 
@@ -194,7 +195,7 @@ function appliquer(e: EtatDeformer, ctx: ContexteOutil): Transition<EtatDeformer
   if (k.erreur) return { etat: { ...e, erreur: k.erreur, note: null } };
   if (!k.modele || !k.bilan) return { etat: { ...e, erreur: ERREUR_DEFORMER_VALEUR, note: null } };
   return {
-    etat: { ...e, pointFixe: null, glisse: false, erreur: null, note: `Déformer : ${k.bilan.sommets} sommet(s) déplacé(s), ${k.bilan.tranches} tranche(s).` },
+    etat: { ...e, pointFixe: null, glisse: false, erreur: null, note: `Déformer : ${accord(k.bilan.sommets, "sommet déplacé", "sommets déplacés")}, ${accord(k.bilan.tranches, "tranche")}.` },
     modele: k.modele,
     operation: "Déformer",
     selection: ctx.selection,

@@ -1,4 +1,4 @@
-// Vrais pluriels : aucun « mot(s) » affiché. Le nombre s'accorde (accord, @parcours/atelier-model) : 0 et 1 au singulier
+// Vrais pluriels : aucun « mot(s) » affiché. Le nombre s'accorde (accord, une seule définition : @parcours/core-geometry/accord) : 0 et 1 au singulier
 // en français ; en anglais, 1 au singulier, 0 et le reste au pluriel (clés « 0 … », « 1 … », « {0} … » de en.json).
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -42,12 +42,38 @@ export function textesAvecS(source: string, jsx = true): string[] {
   return trouves;
 }
 
-function releve(): Record<string, number> {
-  const comptes: Record<string, number> = {};
+/** Plus long qu'une phrase (code écrit dans une chaîne), un texte se retient par les abords de chaque « (s) », lisibles et stables. */
+const LONG = 240, ABORDS = 30;
+const MOTS_S = new RegExp(MOT_S.source, "g");
+export function repere(texte: string): string {
+  const t = texte.replace(/\s+/g, " ").trim();
+  return t.length <= LONG ? t : [...t.matchAll(MOTS_S)].map((m) => t.slice(Math.max(0, m.index - ABORDS), m.index + m[0].length + ABORDS).trim()).join(" [...] ");
+}
+
+/** Écarts entre les textes trouvés et les textes permis, un par un : un « (s) » nouveau ne se cache pas derrière un ancien corrigé. */
+export function ecartsTextes(trouves: Readonly<Record<string, readonly string[]>>, permis: Readonly<Record<string, readonly string[]>>): string[] {
+  const ecarts: string[] = [];
+  for (const f of new Set([...Object.keys(trouves), ...Object.keys(permis)])) {
+    const restants = [...(permis[f] ?? [])];
+    for (const t of trouves[f] ?? []) {
+      const i = restants.indexOf(t);
+      if (i < 0) ecarts.push(`${f} : texte « (s) » à accorder : ${t}`);
+      else restants.splice(i, 1);
+    }
+    for (const t of restants) ecarts.push(`${f} : exception devenue inutile, à retirer : ${t}`);
+  }
+  return ecarts;
+}
+
+/** La liste des exceptions cite les textes : elle ne se relève pas elle-même. */
+const LISTE = "apps/web/src/lib/i18n/pluriels-exceptions.ts";
+function releve(): Record<string, string[]> {
+  const comptes: Record<string, string[]> = {};
   for (const d of DOSSIERS) for (const f of fichiers(join(RACINE, d))) {
-    const n = textesAvecS(readFileSync(f, "utf8"), f.endsWith("x")).length;
+    if (relative(RACINE, f) === LISTE) continue;
+    const textes = textesAvecS(readFileSync(f, "utf8"), f.endsWith("x")).map(repere);
     // Clé courte « web:… » pour les modules de l'application (le chemin complet d'un module ne s'écrit que chez lui).
-    if (n) comptes[relative(RACINE, f).replace("apps/web/src/modules/", "web:")] = n;
+    if (textes.length) comptes[relative(RACINE, f).replace("apps/web/src/modules/", "web:")] = textes;
   }
   return comptes;
 }
@@ -56,17 +82,24 @@ describe("vrais pluriels : aucun « (s) » affiché", () => {
   it("aucun nouveau « mot(s) » ; chaque exception motivée ne fait que diminuer (mettre la liste à jour à chaque correction)", () => {
     const comptes = releve();
     if (process.env["PLURIELS_RELEVE"]) writeFileSync(process.env["PLURIELS_RELEVE"], JSON.stringify(comptes, null, 1));
-    const ecarts: string[] = [];
-    for (const [f, n] of Object.entries(comptes)) {
-      const permis = EXCEPTIONS_PLURIELS[f]?.textes ?? 0;
-      if (n !== permis) ecarts.push(`${f} : ${n} texte(s) « (s) », exception ${permis}`);
-    }
-    for (const [f, e] of Object.entries(EXCEPTIONS_PLURIELS)) if (!comptes[f]) ecarts.push(`${f} : exception ${e.textes} devenue inutile`);
-    expect(ecarts).toEqual([]);
+    const permis = Object.fromEntries(Object.entries(EXCEPTIONS_PLURIELS).map(([f, e]) => [f, e.textes]));
+    expect(ecartsTextes(comptes, permis)).toEqual([]);
   }, 60_000);
 
-  it("chaque exception a son motif", () => {
-    for (const e of Object.values(EXCEPTIONS_PLURIELS)) expect(e.motif.length).toBeGreaterThan(10);
+  it("chaque exception a son motif et au moins un texte", () => {
+    for (const [f, e] of Object.entries(EXCEPTIONS_PLURIELS)) {
+      expect(e.motif.length, f).toBeGreaterThan(10);
+      expect(e.textes.length, f).toBeGreaterThan(0);
+    }
+  });
+
+  it("la garde compare les textes : un « (s) » nouveau se voit même si un ancien du même fichier est corrigé", () => {
+    const permis = { "a.ts": ["… mur(s)", "… face(s)"] };
+    expect(ecartsTextes({ "a.ts": ["… face(s)", "… mur(s)"] }, permis)).toEqual([]);
+    expect(ecartsTextes({ "a.ts": ["… mur(s)", "… porte(s)"] }, permis)).toEqual(["a.ts : texte « (s) » à accorder : … porte(s)", "a.ts : exception devenue inutile, à retirer : … face(s)"]);
+    expect(ecartsTextes({ "a.ts": ["… mur(s)", "… mur(s)", "… face(s)"] }, permis)).toHaveLength(1);
+    expect(ecartsTextes({ "b.ts": ["… mur(s)"] }, permis)).toHaveLength(3);
+    expect(repere(`${"x ".repeat(200)}2 objet(s)${" y".repeat(200)}`)).toMatch(/^.{10,45}objet\(s\).{10,30}$/);
   });
 
   it("le relevé voit les trois formes (chaîne, gabarit, texte JSX) et ignore le code", () => {
@@ -179,4 +212,45 @@ const CAS_COMMANDES: [string, string][] = [
 
 describe("vrais pluriels : commandes, lots, règles, nœuds et liens en anglais", () => {
   it.each(CAS_COMMANDES)("« %s »", (fr, attendu) => expect(en.traduire(fr)).toBe(attendu));
+});
+
+// Textes des paquets partagés (géométrie, domaine, Planche, GeoData), tels que le code les compose.
+const n = accord;
+const CAS_PAQUETS: [string, string][] = [
+  [`${n(2, "niveau", "niveaux")}, ${n(1, "zone lue", "zones lues")} sur le modèle courant.`, "2 levels, 1 zone read on the current model."],
+  [n(1, "local lié : écart ≤ 0,05 m².", "locaux liés : écarts tous ≤ 0,05 m²."), "1 linked space: difference ≤ 0.05 m²."],
+  [n(3, "bureau avec capacité : ≥ 6 m²/poste.", "bureaux avec capacité : tous ≥ 6 m²/poste."), "3 offices with capacity: all ≥ 6 m²/workstation."],
+  [`Chiffrage incomplet : ${n(6, "poste manquant", "postes manquants")} (f2, f3).`, "Incomplete costing: 6 missing items (f2, f3)."],
+  ["Aperçu conceptuel · axonométrie éclatée du niveau du modèle ab12 — proportions calculées, pas un rendu", "Conceptual preview · exploded axonometric of the level of model ab12 — computed proportions, not a rendering"],
+  ["Aperçu conceptuel · axonométrie éclatée des 3 niveaux du modèle ab12 — proportions calculées, pas un rendu", "Conceptual preview · exploded axonometric of the 3 levels of model ab12 — computed proportions, not a rendering"],
+  [n(2, "conflit de texte manuel conservé", "conflits de texte manuel conservés"), "2 manual text conflicts kept"],
+  [`${n(1, "porte")}, ${n(2, "baie")} au contact indicatif ; ${n(0, "mobilier")} au centroïde inclus. Pas un contrôle de passage libre.`, "1 door, 2 openings in indicative contact; 0 furniture items with centroid inside. Not a clear-passage check."],
+  [n(4, "attribut non primitif ou en surnombre ignoré.", "attributs non primitifs ou en surnombre ignorés."), "4 non-primitive or excess attributes ignored."],
+  [`${n(1, "arête ne borde", "arêtes ne bordent")} pas exactement deux faces (a1)`, "1 edge does not border exactly two faces (a1)"],
+  [`${n(2, "arête ne borde", "arêtes ne bordent")} pas exactement deux faces (a1, a2)`, "2 edges do not border exactly two faces (a1, a2)"],
+  [`L'objet g1 n'est pas mesurable : ${n(1, "face")} sans triangulation exacte (f1).`, "Object g1 cannot be measured: 1 face without an exact triangulation (f1)."],
+  [`Cette poignée met ${n(1, "axe")} à l'échelle : saisissez ${n(1, "facteur", "facteurs séparés par « ; »")}.`, "This handle scales 1 axis: type 1 factor."],
+  [`Cette poignée met ${n(3, "axe")} à l'échelle : saisissez ${n(3, "facteur", "facteurs séparés par « ; »")}.`, "This handle scales 3 axes: type 3 factors separated by “;”."],
+  [`Cette poignée met ${n(2, "axe")} à l'échelle : saisissez ${n(2, "dimension")}.`, "This handle scales 2 axes: type 2 dimensions."],
+  [`Un point demande exactement 3 coordonnées (x, y, z) ; ${n(2, "reçue")}.`, "A point needs exactly 3 coordinates (x, y, z); 2 received."],
+  [`La proposition touche ${n(1, "élément hors de la portée donnée.", "éléments hors de la portée donnée.")}`, "The proposal affects 1 element outside the given scope."],
+  [`Copier le long d'un chemin : ${n(5, "copie posée.", "copies posées.")}`, "Copy along a path: 5 copies placed."],
+  [`Déformer : ${n(1, "sommet déplacé", "sommets déplacés")}, ${n(2, "tranche")}.`, "Deform: 1 vertex moved, 2 slices."],
+  [`Plier : ${n(8, "sommet déplacé", "sommets déplacés")}, ${n(1, "segment")}.`, "Bend: 8 vertices moved, 1 segment."],
+  [`Étirer : ${n(4, "sommet étiré", "sommets étirés")}, ${n(1, "déplacé")}.`, "Stretch: 4 vertices stretched, 1 moved."],
+  [`Étirer : ${n(4, "sommet étiré", "sommets étirés")}, ${n(2, "déplacé")} ; ${n(1, "mur suivi", "murs suivis")}.`, "Stretch: 4 vertices stretched, 2 moved; 1 wall followed."],
+  [`Étirer : ${n(1, "sommet étiré", "sommets étirés")}, ${n(0, "déplacé")} ; ${n(3, "mur suivi", "murs suivis")} ; ${n(2, "face pliée", "faces pliées")}.`, "Stretch: 1 vertex stretched, 0 moved; 3 walls followed; 2 faces folded."],
+  [`Étirer par fenêtre : ${n(1, "objet déplacé", "objets déplacés")}, ${n(2, "étiré")}, ${n(0, "mur suivi", "murs suivis")}. Cliquez la cible ou tapez une longueur ; Entrée : appliquer.`, "Stretch by window: 1 object moved, 2 stretched, 0 walls followed. Click the target or type a length; Enter: apply."],
+  [`Projeter sur une face : ${n(4, "arête projetée", "arêtes projetées")}, ${n(0, "coupée")} au bord.`, "Project onto a face: 4 edges projected, 0 cut at the boundary."],
+  [`Rendre coplanaire : ${n(3, "sommet déplacé", "sommets déplacés")} (1,5 mm au plus), ${n(1, "face voisine pliée", "faces voisines pliées")}.`, "Make coplanar: 3 vertices moved (1.5 mm at most), 1 neighbouring face folded."],
+  [`décomposition volée / palier non prouvée pour ${n(1, "volée qualifiée", "volées qualifiées")}`, "flight / landing breakdown not proven for 1 qualified flight"],
+  [`Changement d'unité refusé : ${n(2, "valeur stockée aurait changé.", "valeurs stockées auraient changé.")}`, "Unit change refused: 2 stored values would have changed."],
+  [n(2, "face hors de tout solide", "faces hors de tout solide"), "2 faces outside any solid"],
+  ["surfaces : colonnes manquantes zone, prix", "surfaces: missing columns zone, prix"],
+  [`polyèdre non fermé (arête 1-2 portée par ${n(1, "triangle")})`, "polyhedron not closed (edge 1-2 carried by 1 triangle)"],
+  [`rang 4 hors du fichier (${n(2, "solide")})`, "rank 4 outside the file (2 solids)"],
+];
+
+describe("vrais pluriels : paquets partagés en anglais", () => {
+  it.each(CAS_PAQUETS)("« %s »", (fr, attendu) => expect(en.traduire(fr)).toBe(attendu));
 });

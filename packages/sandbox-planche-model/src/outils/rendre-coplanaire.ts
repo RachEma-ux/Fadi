@@ -17,6 +17,7 @@ import { messageErreur } from "./commun-formes.js";
 import { enLocal, idsSelectionnables, selectionValide, viseeElement } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
 import { depuisContexteEdition } from "./selection.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const ID_RENDRE_COPLANAIRE = "rendre-coplanaire";
 
@@ -116,7 +117,7 @@ function appliquer(e: EtatRendreCoplanaire, ctx: ContexteOutil): Transition<Etat
   if (k.deplaces === 0) return { etat: { ...e, erreur: null, note: "Les sommets sont déjà coplanaires : rien n'est modifié." } };
   try {
     const r = rendreCoplanaire(ctx.modele, k.sommets, k.plan, ctx.dans !== undefined ? { dans: ctx.dans } : {});
-    const note = `Rendre coplanaire : ${r.extra.deplaces} sommets déplacés (${mm(r.extra.maximum)} mm au plus), ${r.extra.pliees} face(s) voisine(s) pliée(s).`;
+    const note = `Rendre coplanaire : ${accord(r.extra.deplaces, "sommet déplacé", "sommets déplacés")} (${mm(r.extra.maximum)} mm au plus), ${accord(r.extra.pliees, "face voisine pliée", "faces voisines pliées")}.`;
     const crees = idsSelectionnables(r.rapport.crees);
     return { etat: { ...e, erreur: null, note, face: null }, modele: r.modele, operation: "Rendre coplanaire", ...(crees.length ? { selection: [...ctx.selection, ...crees] } : {}) };
   } catch (err) {

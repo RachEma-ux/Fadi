@@ -5,6 +5,7 @@
  * attributs sont gardés comme données inertes (valeurs primitives seulement). Aucune réparation silencieuse : chaque
  * écart est un diagnostic du rapport.
  */
+import { accord } from "./accord.js";
 
 export interface LimitesImport {
   readonly octets: number;
@@ -143,7 +144,7 @@ export function validerGeoJSON(entree: unknown, limites: LimitesImport = LIMITES
       else { ignorees++; continue; }
       nomsProprietes.add(k);
     }
-    if (ignorees) avert("proprietes-ignorees", `${ignorees} attribut(s) non primitif(s) ou en surnombre ignoré(s).`, i);
+    if (ignorees) avert("proprietes-ignorees", accord(ignorees, "attribut non primitif ou en surnombre ignoré.", "attributs non primitifs ou en surnombre ignorés."), i);
     types[type] = (types[type] ?? 0) + 1;
     objets.push({ geometrie: { type, coordinates: coordonnees }, proprietes: props });
   });

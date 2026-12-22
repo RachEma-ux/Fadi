@@ -33,6 +33,7 @@ import {
 } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, Rayon, Touche, Transition, VueOutil } from "./machine.js";
 import { idsDuClic, optionsDans } from "./selection.js";
+import { accord } from "@parcours/core-geometry/accord";
 
 export const ID_ECHELLE = "echelle";
 type Axe = "x" | "y" | "z";
@@ -175,7 +176,7 @@ function facteursSaisis(e: EtatEchelle, texte: string, ctx: ContexteOutil): { fa
       for (const a of actifs) r[a] = f;
       return { facteurs: v3(r.x, r.y, r.z) };
     }
-    if (vals.length !== p.axes.length) return { erreur: `Cette poignée met ${p.axes.length} axe(s) à l'échelle : saisissez ${p.axes.length} facteur(s) séparés par « ; ».` };
+    if (vals.length !== p.axes.length) return { erreur: `Cette poignée met ${accord(p.axes.length, "axe")} à l'échelle : saisissez ${accord(p.axes.length, "facteur", "facteurs séparés par « ; »")}.` };
     const r: Record<Axe, number> = { x: 1, y: 1, z: 1 };
     p.axes.forEach((a, i) => {
       r[a] = vals[i] ?? e.facteurs[a];
@@ -192,7 +193,7 @@ function facteursSaisis(e: EtatEchelle, texte: string, ctx: ContexteOutil): { fa
       for (const a of AXES) r[a] = f;
     } else {
       const vals = res.longueurs.length === 1 ? p.axes.map(() => res.longueurs[0] ?? null) : res.longueurs;
-      if (vals.length !== p.axes.length) return { erreur: `Cette poignée met ${p.axes.length} axe(s) à l'échelle : saisissez ${p.axes.length} dimension(s).` };
+      if (vals.length !== p.axes.length) return { erreur: `Cette poignée met ${accord(p.axes.length, "axe")} à l'échelle : saisissez ${accord(p.axes.length, "dimension")}.` };
       for (const [i, a] of p.axes.entries()) {
         const cible = vals[i];
         if (cible === null || cible === undefined) continue;
