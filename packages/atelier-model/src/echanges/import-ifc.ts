@@ -98,6 +98,28 @@ export function enveloppeConvexe(points: readonly { x: number; y: number }[]): {
   return [...bas.slice(0, -1), ...haut.slice(0, -1)];
 }
 
+/** Sommets pris à la fois : en dessous, l'empreinte se calcule d'un seul tenant. */
+const SOMMETS_PAR_ENVELOPPE = 5_000;
+
+/** Empreinte en plan d'un maillage : l'enveloppe des sommets déjà vus est reprise avec chaque paquet suivant. */
+function* etapesEmpreinte(positions: readonly number[]): Generator<void, { x: number; y: number }[]> {
+  let points: { x: number; y: number }[] = [];
+  let ajoutes = 0;
+  let seuil = SOMMETS_PAR_ENVELOPPE;
+  for (let i = 0; i < positions.length; i += 3) {
+    if (ajoutes === seuil) {
+      points = enveloppeConvexe(points);
+      // Un contour très découpé garde beaucoup de sommets : le paquet grandit avec lui.
+      seuil = Math.max(SOMMETS_PAR_ENVELOPPE, points.length);
+      ajoutes = 0;
+      yield;
+    }
+    points.push({ x: positions[i]!, y: positions[i + 1]! });
+    ajoutes++;
+  }
+  return enveloppeConvexe(points);
+}
+
 /** Fusionne les sommets confondus (au centième de millimètre) et retire les triangles dégénérés. */
 export function compacterMaillage(positions: readonly number[], indices: readonly number[]): { positions: number[]; indices: number[] } {
   const etapes = etapesCompacter(positions, indices);
@@ -107,33 +129,46 @@ export function compacterMaillage(positions: readonly number[], indices: readonl
   }
 }
 
-/** `compacterMaillage`, par étapes : un très grand maillage laisse la main en cours de route. */
+/** Nombres lus à la fois dans un maillage (multiple de 3). */
+const NOMBRES_PAR_TRANCHE = 15_000;
+
+/**
+ * `compacterMaillage`, par étapes : un très grand maillage laisse la main en cours de route. Les listes sont lues par
+ * copies courtes : relire en direct une liste de plusieurs millions de nombres après des milliers de petites peut
+ * amener le moteur JavaScript à la convertir en entier, d'un seul tenant (700 ms mesurées pour neuf millions).
+ */
 function* etapesCompacter(positions: readonly number[], indices: readonly number[]): Generator<void, { positions: number[]; indices: number[] }, void> {
   const cles = new Map<string, number>();
   const sortie: number[] = [];
   const remap: number[] = [];
-  for (let i = 0; i < positions.length; i += 3) {
-    if (i % 30_000 === 0) yield;
-    const x = r5(positions[i]!);
-    const y = r5(positions[i + 1]!);
-    const z = r5(positions[i + 2]!);
-    const k = `${x}|${y}|${z}`;
-    let j = cles.get(k);
-    if (j === undefined) {
-      j = sortie.length / 3;
-      cles.set(k, j);
-      sortie.push(x === 0 ? 0 : x, y === 0 ? 0 : y, z === 0 ? 0 : z);
+  for (let debut = 0; debut < positions.length; debut += NOMBRES_PAR_TRANCHE) {
+    yield;
+    const lus = positions.slice(debut, debut + NOMBRES_PAR_TRANCHE);
+    for (let i = 0; i < lus.length; i += 3) {
+      const x = r5(lus[i]!);
+      const y = r5(lus[i + 1]!);
+      const z = r5(lus[i + 2]!);
+      const k = `${x}|${y}|${z}`;
+      let j = cles.get(k);
+      if (j === undefined) {
+        j = sortie.length / 3;
+        cles.set(k, j);
+        sortie.push(x === 0 ? 0 : x, y === 0 ? 0 : y, z === 0 ? 0 : z);
+      }
+      remap.push(j);
     }
-    remap.push(j);
   }
   const tri: number[] = [];
-  for (let k = 0; k + 2 < indices.length; k += 3) {
-    if (k % 300_000 === 0) yield;
-    const a = remap[indices[k]!];
-    const b = remap[indices[k + 1]!];
-    const c = remap[indices[k + 2]!];
-    if (a === undefined || b === undefined || c === undefined || a === b || b === c || a === c) continue;
-    tri.push(a, b, c);
+  for (let debut = 0; debut < indices.length; debut += NOMBRES_PAR_TRANCHE) {
+    yield;
+    const lus = indices.slice(debut, debut + NOMBRES_PAR_TRANCHE);
+    for (let k = 0; k + 2 < lus.length; k += 3) {
+      const a = remap[lus[k]!];
+      const b = remap[lus[k + 1]!];
+      const c = remap[lus[k + 2]!];
+      if (a === undefined || b === undefined || c === undefined || a === b || b === c || a === c) continue;
+      tri.push(a, b, c);
+    }
   }
   return { positions: sortie, indices: tri };
 }
@@ -248,6 +283,7 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       compter(p.classe, false, "géométrie dégénérée : non importé");
       continue;
     }
+    yield;
     let zmin = Infinity;
     for (let i = 2; i < m.positions.length; i += 3) zmin = Math.min(zmin, m.positions[i]!);
     let niveau = p.etageGlobalId ? niveauDeEtage.get(p.etageGlobalId) : undefined;
@@ -257,12 +293,11 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
     }
     const pos = m.positions.slice();
     for (let i = 0; i < pos.length; i += 3) {
+      if (i % 30_000 === 0) yield;
       pos[i] = r5(pos[i]! + dx);
       pos[i + 1] = r5(pos[i + 1]! + dy);
       pos[i + 2] = r5(pos[i + 2]! - niveau.elevation);
     }
-    const plan: { x: number; y: number }[] = [];
-    for (let i = 0; i < pos.length; i += 3) plan.push({ x: pos[i]!, y: pos[i + 1]! });
     const id = idImporte(prefixe, p.globalId);
     if (etat.objets[id]) {
       compter(p.classe, false, `identifiant ${id} déjà utilisé : non importé`);
@@ -277,7 +312,7 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       nom: p.nom,
       type: p.type,
       maillage: { positions: pos, indices: m.indices },
-      empreinte: enveloppeConvexe(plan).map((q) => pt(q.x, q.y)),
+      empreinte: (yield* etapesEmpreinte(pos)).map((q) => pt(q.x, q.y)),
       source: options.source,
     };
     // Type, matériaux et propriétés : repris tels quels, en propriétés importées déclarées (rien n'est réinterprété).
