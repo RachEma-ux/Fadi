@@ -36,6 +36,19 @@ async function versionDeRecette(exportable: boolean): Promise<{ id: string; revi
   return { id, revision: empreinte };
 }
 
+/**
+ * Retrait d'usage d'une source commune après publication (QA-28). Les droits d'une version publiée sont immuables
+ * (INV-07, déclencheur geodata_version_immuable) : le retrait passe par la fiche de prix de la source, suspendue puis
+ * rétablie, que verifierSources relit à chaque lecture comme les droits.
+ */
+async function sourceSuspendue(versionId: string, suspendue: boolean): Promise<void> {
+  const cle = versionId.replace(/-v1$/, "");
+  await pool.query(
+    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
+     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1)
+     ON CONFLICT (cle) DO UPDATE SET statut = EXCLUDED.statut`, [cle, suspendue ? "suspendue" : "active"]);
+}
+
 beforeEach(async () => {
   await resetTestDatabase(pool, ["users", "sessions", "projects"]);
 });
@@ -43,6 +56,7 @@ beforeEach(async () => {
 afterAll(async () => {
   try {
     await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+    await pool.query("DELETE FROM geodata_prix_sources WHERE cle = ANY($1::text[])", [[...sourcesDeRecette]]);
     await pool.query("DELETE FROM geodata_sources WHERE id = ANY($1::text[])", [[...sourcesDeRecette]]);
   } finally {
     await pool.end();
@@ -154,7 +168,8 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
     const pa = await projet(a.client, "P.145");
     const rattachee = await etude(a.client, "Rattachée");
     expect((await a.client.put(`${etudes}/${rattachee}/rattachement`).send({ projectId: pa })).status).toBe(200);
-    await anonymiseAccount(a.id);
+    await pool.query("UPDATE users SET deletion_requested_at = now() - interval '31 days' WHERE id = $1", [a.id]);
+    expect(await anonymiseAccount(a.id)).toBe(true);
     expect((await pool.query("SELECT count(*)::int AS n FROM studio05_etudes WHERE id = $1", [rattachee])).rows[0].n).toBe(0);
   });
 });
@@ -221,8 +236,7 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
     const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
     expect(pub.status).toBe(201);
-    const droits = (exportable: boolean) => pool.query("UPDATE geodata_versions SET droits = $2::jsonb WHERE id = $1",
-      [source.id, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: exportable ? "autorise" : "refuse" })]);
+    const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);
     await droits(false);
     const refus = await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`);
     expect([refus.status, refus.body.error]).toEqual([422, "source_reference_unavailable"]);
@@ -418,8 +432,7 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect(detail.body.etudes).toHaveLength(1);
 
     // Une source retirée de l'export bloque l'approbation (QA-28).
-    const droits = (exportable: boolean) => pool.query("UPDATE geodata_versions SET droits = $2::jsonb WHERE id = $1",
-      [source.id, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: exportable ? "autorise" : "refuse" })]);
+    const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);
     await droits(false);
     const bloquee = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
     expect([bloquee.status, bloquee.body.error]).toEqual([422, "source_reference_unavailable"]);
@@ -493,11 +506,9 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect(await recevoir(pa, tiers.id)).toEqual([]);
     expect(await recevoir("autre-projet", a.id)).toEqual([]);
     // Une source retirée de l'export : plus rien n'est reçu (QA-28).
-    await pool.query("UPDATE geodata_versions SET droits = $2::jsonb WHERE id = $1",
-      [source.id, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: "refuse" })]);
+    await sourceSuspendue(source.id, true);
     expect(await recevoir(pa, a.id)).toEqual([]);
-    await pool.query("UPDATE geodata_versions SET droits = $2::jsonb WHERE id = $1",
-      [source.id, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: "autorise" })]);
+    await sourceSuspendue(source.id, false);
     expect(await recevoir(pa, a.id)).toEqual(recus);
     // Une révision postérieure de l'étude ne change pas ce qui est reçu (QA-27).
     const config = { ...configuration("Étude modifiée"), references: [{ id: source.id, titre: "Source " + source.id, empreinte: source.revision }] };

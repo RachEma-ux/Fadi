@@ -138,6 +138,10 @@ export async function verifierSources(
   usage: Usage,
 ): Promise<boolean> {
   if (references.length === 0) return true;
+  // Verrou de partage seulement en écriture : le Portfolio relit les droits K5 en transaction READ ONLY (ASP-L14d),
+  // où FOR SHARE est interdit.
+  const [mode] = await requete<{ lecture: string }>("SELECT current_setting('transaction_read_only') AS lecture", [], ex);
+  const verrou = mode?.lecture === "on" ? "" : "\n     FOR SHARE OF v";
   const versions = await requete<{ id: string; empreinte: string; droits: unknown }>(`
     SELECT v.id, v.empreinte, v.droits
       FROM geodata_versions v
@@ -156,8 +160,7 @@ export async function verifierSources(
           WHERE s.id = v.source_id AND s.espace_id IS NULL
             AND p.statut NOT IN ('active', 'autorisee')
        )
-     ORDER BY v.id
-     FOR SHARE OF v`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
+     ORDER BY v.id${verrou}`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
   const parId = new Map(versions.map(version => [version.id, version]));
   return references.every(ref => {
     const version = parId.get(ref.id);
