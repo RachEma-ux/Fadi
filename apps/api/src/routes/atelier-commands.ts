@@ -320,8 +320,8 @@ const importLu = (limite: number, traiter: (req: Request, res: Response, recu: I
   const project = await projectOr404(req, res, "modify");
   if (!project) return;
   const signal = signalDepart(res);
-  const fait = await avecPlaceDeLecture(req.user!.id, async (tour) => {
-    const octets = await recevoirFichier(req, res, limite);
+  const fait = await avecPlaceDeLecture(req.user!.id, async (tour, compter) => {
+    const octets = await recevoirFichier(req, res, limite, { compter });
     if (octets && !signal.aborted) await traiter(req, res, { project, octets, signal, tour });
     return true;
   });

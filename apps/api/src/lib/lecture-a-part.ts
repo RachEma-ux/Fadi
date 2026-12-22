@@ -148,24 +148,39 @@ export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
 /** Une place de lecture : attend son tour, lit, puis laisse la suivante. Une lecture `lourde` garde le tour jusqu'à la fin. */
 export type TourDeLecture = <R>(lire: () => Promise<R>, lourde?: (lue: R) => boolean) => Promise<R>;
 
-/** Lectures en même temps, demandes admises en tout (réception, attente, lecture, pose). Au-delà, la demande est à refaire. */
+/** Lectures en même temps, demandes admises en tout une fois leur fichier reçu (attente, lecture, pose). Au-delà, la demande est à refaire. */
 export const LECTURES_SIMULTANEES = 1;
 export const DEMANDES_MAX = 6;
+/** Fichiers reçus en même temps, et ce qu'ils peuvent occuper ensemble en mémoire : un envoi lent n'y tient presque pas de place. */
+export const RECEPTIONS_MAX = 40;
+export const OCTETS_RECUS_MAX = 256 * 1024 * 1024;
 
 let enCours = 0;
 const attente: (() => void)[] = [];
 const comptes = new Set<string>();
+let admises = 0, octetsRecus = 0;
+
+/** La demande est à refaire plus tard : trop de fichiers attendent, ou occupent déjà la mémoire. */
+export class LecturesOccupees extends Error {}
+/** Réception d'une demande : compte ce qu'elle garde en mémoire, `false` quand il n'y a plus de place. */
+export type CompterOctets = (octets: number) => boolean;
 
 /**
  * Donne une place à la lecture d'un compte, puis la rend. `null` : la demande est à refaire, parce que ce compte lit
- * déjà un fichier ou que trop de fichiers attendent. La place se prend avant de recevoir le fichier ; seule la lecture
- * elle-même (`tour`) attend son tour. La pose qui la suit ne retient aucune autre lecture, sauf si la réponse est
+ * déjà un fichier ou que trop de fichiers attendent. Un envoi lent ne prend pas la place d'une lecture : elle se prend
+ * une fois le fichier reçu (`tour`), et seule la lecture elle-même attend son tour. La pose qui la suit ne retient aucune autre lecture, sauf si la réponse est
  * lourde : l'API n'en garde alors qu'une en mémoire à la fois.
  */
-export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDeLecture) => Promise<T>): Promise<T | null> {
-  if (comptes.has(compte) || comptes.size >= DEMANDES_MAX) return null;
+export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDeLecture, compter: CompterOctets) => Promise<T>): Promise<T | null> {
+  if (comptes.has(compte) || comptes.size >= RECEPTIONS_MAX || admises >= DEMANDES_MAX) return null;
   comptes.add(compte);
-  let gardees = 0;
+  let gardees = 0, admise = false, gardes = 0;
+  const compter: CompterOctets = (octets) => {
+    if (octetsRecus + octets > OCTETS_RECUS_MAX) return false;
+    octetsRecus += octets;
+    gardes += octets;
+    return true;
+  };
   const rendre = () => {
     const suivant = attente.shift();
     // La place passe directement au suivant.
@@ -174,6 +189,11 @@ export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDe
   };
   try {
     return await faire(async (lire, lourde) => {
+      if (!admise) {
+        if (admises >= DEMANDES_MAX) throw new LecturesOccupees();
+        admise = true;
+        admises += 1;
+      }
       if (enCours >= LECTURES_SIMULTANEES) await new Promise<void>((r) => attente.push(r));
       else enCours += 1;
       let garder = false;
@@ -185,9 +205,14 @@ export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDe
         if (garder) gardees += 1;
         else rendre();
       }
-    });
+    }, compter);
+  } catch (err) {
+    if (err instanceof LecturesOccupees) return null;
+    throw err;
   } finally {
     comptes.delete(compte);
+    octetsRecus -= gardes;
+    if (admise) admises -= 1;
     for (; gardees > 0; gardees--) rendre();
   }
 }

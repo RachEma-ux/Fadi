@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MoteurExact } from "@parcours/geometry-exact";
 import { retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "./atelier-exact.js";
 import { lireAPart } from "./atelier-lectures.js";
-import { avecPlaceDeLecture, DEMANDES_MAX, LECTURES_SIMULTANEES, verifierMemoires } from "./lecture-a-part.js";
+import { avecPlaceDeLecture, DEMANDES_MAX, LECTURES_SIMULTANEES, OCTETS_RECUS_MAX, verifierMemoires } from "./lecture-a-part.js";
 
 const octets = (t: string) => new TextEncoder().encode(t);
 const IFC = octets(`ISO-10303-21;
@@ -89,6 +89,17 @@ describe("lectures de l'Atelier à part", () => {
     expect(await avecPlaceDeLecture("b", (tour) => tour(async () => "lue"))).toBe("lue");
     poser();
     await premiere;
+  });
+
+  it("des envois en cours, même nombreux, ne prennent pas la place des lectures ; leur mémoire est comptée puis rendue", async () => {
+    let finir!: () => void;
+    const envoi = new Promise<void>((r) => { finir = r; });
+    const lents = Array.from({ length: DEMANDES_MAX * 2 }, (_, i) => avecPlaceDeLecture(`l${i}`, async (_tour, compter) => { compter(10); await envoi; return "reçu"; }));
+    expect(await avecPlaceDeLecture("v", (tour) => tour(async () => "lue"))).toBe("lue");
+    expect(await avecPlaceDeLecture("w", async (_t, compter) => [compter(OCTETS_RECUS_MAX), compter(OCTETS_RECUS_MAX - DEMANDES_MAX * 20)])).toEqual([false, true]);
+    finir();
+    await Promise.all(lents);
+    expect(await avecPlaceDeLecture("w", async (_t, compter) => compter(OCTETS_RECUS_MAX))).toBe(true);
   });
 
   it("lecteurs trop lourds ensemble : le plus lourd s'arrête, les autres continuent", () => {

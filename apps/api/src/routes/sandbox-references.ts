@@ -20,7 +20,7 @@ import { verifierEnteteLaz } from "@parcours/sandbox-planche-model";
 import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import { pool } from "../db/client.js";
 import { newId } from "../lib/ids.js";
-import { avecPlaceDeLecture } from "../lib/lecture-a-part.js";
+import { avecPlaceDeLecture, LecturesOccupees, type CompterOctets, type TourDeLecture } from "../lib/lecture-a-part.js";
 import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
 import { formatEnteteStep, lireStepSandbox } from "../lib/sandbox-step.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -116,7 +116,7 @@ export const sandboxReferencesRouter = Router();
 sandboxReferencesRouter.use(requireAuth);
 sandboxReferencesRouter.use(prive);
 
-async function repondreScene(res: Response, octets: Buffer, depart: AbortSignal, tour: <R>(lire: () => Promise<R>) => Promise<R>): Promise<void> {
+async function repondreScene(res: Response, octets: Buffer, depart: AbortSignal, tour: TourDeLecture): Promise<void> {
   if (formatEnteteStep(octets) !== "step") return void res.status(415).json({ error: "step_fichier" });
   const resultat = await tour(() => lireStepSandbox(octets, depart));
   if (depart.aborted) return;
@@ -127,11 +127,11 @@ async function repondreScene(res: Response, octets: Buffer, depart: AbortSignal,
 
 // Même file que les imports de l'Atelier (`avecPlaceDeLecture`), en prélecture comme en réouverture : la place se prend
 // avant de mettre le fichier en mémoire.
-function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | null>): RequestHandler {
+function lectureStep(charger: (req: Request, res: Response, compter: CompterOctets) => Promise<Buffer | null>): RequestHandler {
   return async (req, res) => {
     const depart = signalDepart(res);
-    const fait = await avecPlaceDeLecture(req.user!.id, async (tour) => {
-      const octets = await charger(req, res);
+    const fait = await avecPlaceDeLecture(req.user!.id, async (tour, compter) => {
+      const octets = await charger(req, res, compter);
       if (octets && !depart.aborted) await repondreScene(res, octets, depart, tour);
       return true;
     });
@@ -142,20 +142,20 @@ function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | 
   };
 }
 
-sandboxReferencesRouter.post("/lire-step", lectureStep(async (req, res) => {
+sandboxReferencesRouter.post("/lire-step", lectureStep(async (req, res, compter) => {
   const encodage = req.get("Content-Encoding");
   if (encodage && encodage.toLowerCase() !== "identity") {
     res.status(415).json({ error: "step_fichier" });
     return null;
   }
-  return recevoirFichier(req, res, LIMITE_FICHIER_REFERENCE, { type: ["application/octet-stream", "application/step"], inflate: false });
+  return recevoirFichier(req, res, LIMITE_FICHIER_REFERENCE, { type: ["application/octet-stream", "application/step"], inflate: false, compter });
 }));
 
-sandboxReferencesRouter.get("/:id/scene-step", lectureStep(async (req, res) => {
-  const resultat = await pool.query<{ contenu: Buffer }>(
-    "SELECT contenu FROM sandbox_references_fichiers WHERE id = $1 AND proprietaire_id = $2 AND format = 'step'",
-    [String(req.params["id"]), req.user!.id],
-  );
+sandboxReferencesRouter.get("/:id/scene-step", lectureStep(async (req, res, compter) => {
+  const cle = [String(req.params["id"]), req.user!.id];
+  const range = await pool.query<{ taille: number }>("SELECT taille FROM sandbox_references_fichiers WHERE id = $1 AND proprietaire_id = $2 AND format = 'step'", cle);
+  if (range.rows[0] && !compter(Number(range.rows[0].taille))) throw new LecturesOccupees();
+  const resultat = await pool.query<{ contenu: Buffer }>("SELECT contenu FROM sandbox_references_fichiers WHERE id = $1 AND proprietaire_id = $2 AND format = 'step'", cle);
   const ligne = resultat.rows[0];
   if (ligne) return ligne.contenu;
   res.status(404).json({ error: "not_found" });
