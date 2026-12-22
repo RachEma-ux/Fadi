@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
+import { CalculAnnule } from "./CalculAnnule";
 import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_MOBILITE as M, MOTIFS_MOBILITE } from "./messages-mobilite";
@@ -252,7 +253,8 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
           </p>
         )}
-        {!resultat && !attente && <p role="status">{annule ? P.calculAnnule : M.aucunResultat}</p>}
+        {annule && <CalculAnnule />}
+        {!resultat && !attente && !annule && <p role="status">{M.aucunResultat}</p>}
       </div>
       </SectionPliee>
       {!offreSeule && (

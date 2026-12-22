@@ -81,7 +81,7 @@ describe("L16-5 · réponse tardive ignorée", () => {
       const source = readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
       expect(source, f).toMatch(/new DemandeCourante\(\)/);
       expect(source, f).toMatch(/\.annuler\(\)/);
-      expect(source, f).toMatch(/calculAnnule/);
+      expect(source, f).toMatch(/<CalculAnnule/);
     }
   });
 

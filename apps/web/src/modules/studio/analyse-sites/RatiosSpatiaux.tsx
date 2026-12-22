@@ -4,6 +4,7 @@ import {
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { CalculAnnule } from "./CalculAnnule";
 import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_RATIOS as M } from "./messages-ratios";
@@ -343,7 +344,7 @@ export default function RatiosSpatiaux({
           <button type="button" onClick={annulerCalcul}>{P.annulerCalcul}</button>
         </p>
       )}
-      {calculCourant?.etat === "annule" && <p role="status">{P.calculAnnule}</p>}
+      {calculCourant?.etat === "annule" && <CalculAnnule />}
       {calculCourant?.etat === "erreur" && <p role="alert">{calculCourant.message}</p>}
       {calculCourant?.etat === "pret" && <ResultatRatio mesure={calculCourant.mesure} />}
       {calculCourant?.etat === "pret" && calculCourant.mesure.resultat.etat === "mesure" && enregistrerMesure && (

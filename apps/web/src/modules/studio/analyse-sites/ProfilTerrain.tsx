@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../../../lib/api";
 import { lireTransect, qualifierProfilTerrain, type ProfilTerrainRecu } from "./contexte-terrain";
+import { CalculAnnule } from "./CalculAnnule";
 import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
@@ -81,7 +82,7 @@ export function ProfilTerrain() {
           <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
         </p>
       )}
-      {annule && <p role="status">{P.calculAnnule}</p>}
+      {annule && <CalculAnnule />}
       {erreur && <p role="alert">{erreur}</p>}
       {profil && (
         <>

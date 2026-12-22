@@ -5,6 +5,7 @@ import {
   lireContraintes, lireCouchesDocumentaires, motifRefusContraintes,
   type Constat, type CoucheDocumentaire, type DemandeContraintes, type FamilleContrainte, type LectureContraintes,
 } from "./contraintes-client";
+import { CalculAnnule } from "./CalculAnnule";
 import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_CONTRAINTES as M } from "./messages-contraintes";
@@ -162,7 +163,7 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
                   <button type="button" onClick={annuler}>{P.annulerCalcul}</button>
                 </p>
               )}
-              {courante?.etat === "annule" && <p role="status"><strong>{M.nonEvalue}</strong> <span>{P.calculAnnule}</span></p>}
+              {courante?.etat === "annule" && <CalculAnnule><strong>{M.nonEvalue}</strong> </CalculAnnule>}
               {courante?.etat === "refus" && <p role="alert"><strong>{M.nonEvalue}</strong> <span>{courante.motif}</span></p>}
               {courante?.etat === "lue" && <ResultatContraintes lecture={courante.valeur} />}
               {!courante && <p><strong>{M.nonEvalue}</strong> <span>{attente}</span></p>}
