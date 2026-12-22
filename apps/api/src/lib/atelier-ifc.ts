@@ -75,7 +75,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
   const modele = api.OpenModel(octets, { COORDINATE_TO_ORIGIN: false });
   if (modele < 0) throw new Error("Fichier IFC illisible par web-ifc.");
   try {
-    controlerImbricationsIfc(api, modele, bornes);
+    controlerImbricationsIfc(api, modele, octets, bornes);
     const schema = api.GetModelSchema(modele) ?? "inconnu";
     let application: string | null = null;
     try {

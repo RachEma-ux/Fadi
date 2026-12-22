@@ -3,7 +3,7 @@ import { memoireMoteur } from "./memoire-moteur.js";
 import { ErreurNuage, lireNuage } from "@parcours/atelier-model";
 import { MoteurExact, type SolideExact } from "@parcours/geometry-exact";
 import { lireIfc } from "./atelier-ifc.js";
-import { BORNES_IFC_SERVEUR, controlerLectureIfc, LectureIfcRefusee } from "./ifc-bornes.js";
+import { BORNES_IFC_SERVEUR, controlerLectureIfc, LectureIfcRefusee, TRIANGLES } from "./ifc-bornes.js";
 import { repondreAPart } from "./lecteur-a-part.js";
 import type { DemandeAtelier, ReponseAtelier } from "./atelier-lectures.js";
 
@@ -34,7 +34,8 @@ async function lire(octets: Buffer, d: DemandeAtelier): Promise<ReponseAtelier<u
     return { ok: false, message: `Fichier STEP illisible : ${texte(err)}` };
   }
   // Même borne de géométrie que pour un IFC : la réponse passe en entier dans la mémoire de l'API.
-  if (solides.reduce((n, s) => n + s.maillage.indices.length / 3, 0) > BORNES_IFC_SERVEUR.triangles) return { ok: false, memoire: true };
+  const triangles = solides.reduce((n, s) => n + s.maillage.indices.length / 3, 0);
+  if (triangles > BORNES_IFC_SERVEUR.triangles) return { ok: false, tropLourd: true, message: `Fichier STEP refusé : ${TRIANGLES(triangles, BORNES_IFC_SERVEUR.triangles)}` };
   return solides.length ? { ok: true, lecture: solides } : { ok: false, message: "Le fichier STEP ne contient aucun solide." };
 }
 

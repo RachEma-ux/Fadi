@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { LectureIfc } from "@parcours/atelier-model";
 import { lireIfc } from "./atelier-ifc.js";
-import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerLectureIfc, LectureIfcRefusee } from "./ifc-bornes.js";
+import { BORNES_IFC_SERVEUR, compterFacesIfc, compteurGeometrie, controlerLectureIfc, LectureIfcRefusee } from "./ifc-bornes.js";
 
 /** Un mur d'un mètre cube ; `item` : sa représentation. */
 const fichier = (item: string, corps: readonly string[] = []) => new TextEncoder().encode(`ISO-10303-21;
@@ -75,10 +75,10 @@ describe("bornes de lecture IFC du serveur", () => {
   const percements = (n: number) => suite(n, (i) => `#${2000 + 2 * i}=IFCOPENINGELEMENT('0X${String(i).padStart(20, "0")}',$,'O',$,$,#9,$,$,.OPENING.);\n#${2001 + 2 * i}=IFCRELVOIDSELEMENT('0Y${String(i).padStart(20, "0")}',$,$,$,#30,#${2000 + 2 * i});`);
 
   it.each([
-    ["faces répétées dans un objet", fichier(liste(1001, "#41"), bande(1000))],
-    ["forme partagée par plusieurs produits", fichier(liste(100, "#41"), [...bande(1000), ...murs(10)])],
-  ])("%s : le total des triangles compte chaque répétition", async (_cas, octets) => {
-    await expect(lireIfc(octets)).rejects.toThrow("sa géométrie dépasse 1 000 000 triangles, objets répétés compris");
+    ["faces répétées dans un objet", "1 001 000", fichier(liste(1001, "#41"), bande(1000))],
+    ["forme partagée par plusieurs produits", "1 100 000", fichier(liste(100, "#41"), [...bande(1000), ...murs(10)])],
+  ])("%s : le total des triangles compte chaque répétition, et le refus le dit", async (_cas, triangles, octets) => {
+    await expect(lireIfc(octets)).rejects.toThrow(`sa géométrie compte ${triangles} triangles, objets répétés compris ; la limite est de 1 000 000. Exportez-le`);
   });
 
   it("forme partagée sous la borne : chaque produit la reçoit en entier", async () => {
@@ -88,11 +88,26 @@ describe("bornes de lecture IFC du serveur", () => {
 
   it("géométrie rendue par le moteur : triangles et sommets comptés avant d'être copiés", async () => {
     // Un mur extrudé compte douze triangles, que le fichier n'annonce pas.
-    await expect(lireIfc(fichier("#21", murs(9)), { ...BORNES_IFC_SERVEUR, triangles: 119 })).rejects.toThrow(/dépasse 119 triangles/);
+    await expect(lireIfc(fichier("#21", murs(9)), { ...BORNES_IFC_SERVEUR, triangles: 119 })).rejects.toThrow(/compte au moins 120 triangles.*limite est de 119\./);
     expect((await lireIfc(fichier("#21", murs(9)), { ...BORNES_IFC_SERVEUR, triangles: 120 })).produits).toHaveLength(10);
     const compter = compteurGeometrie(10);
     compter(30, 0);
-    expect(() => compter(1, 0)).toThrow(LectureIfcRefusee);
+    expect(() => compter(1, 0)).toThrow(/au moins 31 sommets ; la limite est de 30/);
+  });
+
+  it("faces comptées dans le texte : le même nombre que le moteur, quelle que soit l'écriture", () => {
+    const texte = `DATA;
+#1=IFCTRIANGULATEDFACESET(#9,((0.,0.,1.),(0.,1.,0.),(1.,0.,0.)),.T.,((1,2,3),(3,4,1)),$);
+#2 = IfcTriangulatedFaceSet ( #9 , $ , $ , /* (1,2,3),(4,5,6) */ ( (1,2,3)
+,(1,2,4), (1,2,5) ) , (1,2) );
+#3=IFCPOLYGONALFACESET(#9,$,(#10,#11,#12,#13),$);#4=IFCCLOSEDSHELL((#20));
+#5=IFCWALL('a;#6=IFCCLOSEDSHELL((#1,#2,#3)); l''autre',$);
+#7=IFCOPENSHELL(());
+/* #8=IFCCLOSEDSHELL((#1,#2)); */ #12=IFCCONNECTEDFACESET((#1,#2));
+ENDSEC;`;
+    expect([...compterFacesIfc(new TextEncoder().encode(texte))]).toEqual([[1, 2], [2, 3], [3, 4], [4, 1], [7, 0], [12, 2]]);
+    expect(compterFacesIfc(new TextEncoder().encode("#1=IFCCLOSEDSHELL((#1,#2"))).toEqual(new Map([[1, 2]]));
+    expect(compterFacesIfc(new TextEncoder().encode("#1=IFCWALL('sans fin")).size).toBe(0);
   });
 
   it("ouvertures d'un même élément : refus au-delà de la borne, lecture en dessous", async () => {

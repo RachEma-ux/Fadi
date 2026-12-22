@@ -126,7 +126,8 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
       onRapport(memoriser({ titre: "Import IFC", fichier: r.source, ifc: r.rapport }));
     } catch (err) {
       onAide("");
-      onErreur(err instanceof ApiError ? `Import IFC refusé : ${err.serverMessage ?? err.code}` : err instanceof Error ? err.message : String(err));
+      // Le refus d'une limite se présente déjà lui-même (« Fichier IFC refusé : … »).
+      onErreur(err instanceof ApiError && err.status === 413 && err.serverMessage ? err.serverMessage : err instanceof ApiError ? `Import IFC refusé : ${err.serverMessage ?? err.code}` : err instanceof Error ? err.message : String(err));
     }
   };
 
