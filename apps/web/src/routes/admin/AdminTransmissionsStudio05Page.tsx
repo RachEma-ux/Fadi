@@ -3,9 +3,10 @@
  * L'administration de Fadi approuve, refuse ou retire la remise d'une publication d'analyse de site au Parcours. La
  * protection est au serveur (`requirePlatformRole("admin")`). Le rapport n'est montré que si le compte lit le projet ;
  * sinon la décision porte sur les références et les empreintes. Un refus ou un retrait demande un motif, que l'auteur lit
- * dans l'onglet Livrer. Les sections du détail sont pliées au départ ; ce qui empêche une décision reste toujours visible.
+ * dans l'onglet Livrer. Les sections du détail sont pliées au départ, sauf la décision tant que la demande attend. Empreintes et
+ * identifiants ne sont pas écrits : ils se copient. Au téléphone, une demande choisie remplace la liste.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { ApiError, apiRequest } from "../../lib/api";
 import { LANGUE } from "../../lib/i18n";
@@ -13,7 +14,7 @@ import { titreAffiche, type RapportLu } from "../../modules/studio/analyse-sites
 import { dateDuJour as dateDuJourLangue } from "../../modules/studio/etudes/economie/publication";
 import { AdminNav } from "./AdminNav";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
-import { blocageApprobation, corpsDecision, lireDecision, lireDecisions, type DetailDecision, type EtatDecision, type LigneDecision } from "./transmissions-studio05";
+import { blocageApprobation, corpsDecision, etatAffiche, lireDecision, lireDecisions, type DetailDecision, type EtatAffiche, type EtatDecision, type EtatProjet, type LigneDecision } from "./transmissions-studio05";
 import "../../components/comptes/comptes.css";
 import "./admin-transmissions-studio06.css";
 import "./admin-transmissions-studio05.css";
@@ -26,7 +27,7 @@ const M = {
   mfa: "Réservé à l’administration de Fadi, session ouverte avec la double authentification.",
   filtre: "État",
   filtres: { "non-validee": "En attente", approuvee: "Approuvées", retiree: "Refusées ou retirées", toutes: "Toutes" } as Record<Filtre, string>,
-  etats: { "non-validee": "En attente de décision", approuvee: "Approuvée", retiree: "Refusée ou retirée" } as Record<EtatDecision, string>,
+  etats: { "non-validee": "En attente de décision", approuvee: "Approuvée", refusee: "Refusée", retiree: "Retirée", "refusee-ou-retiree": "Refusée ou retirée" } as Record<EtatAffiche, string>,
   colonnes: ["Demande", "Projet", "Étude", "Publication", "Révision", "Proposée le", "État"],
   aucune: "Aucune demande de transmission.",
   listeIndisponible: "Liste des demandes indisponible.",
@@ -37,7 +38,16 @@ const M = {
   choisir: "Choisissez une demande pour l’examiner.",
   references: "Références transmises",
   projet: "Projet",
+  projets: { supprime: "Projet supprimé", "nom-masque": "Nom non affiché : il porte une position", inconnu: "Nom non fourni" } as Record<Exclude<EtatProjet, "present">, string>,
   empreinte: "Empreinte de la publication",
+  empreinteVerifiee: "Empreinte vérifiée",
+  empreinteDifferente: "Empreinte différente ou publication illisible : cette demande ne peut pas être examinée.",
+  empreinteConclusion: "Empreinte de la conclusion",
+  source: "Source sans titre",
+  copier: "Copier",
+  copie: "Copié",
+  copieRefusee: "Le navigateur refuse la copie.",
+  retour: "Retour à la liste",
   relecture: "Relecture des références",
   relectures: {
     lisibles: "Les sources et les diagrammes cités se relisent.",
@@ -99,12 +109,40 @@ function Etiquette({ i }: { i: number }) {
   return <span className="admin-t06-etiquette" aria-hidden="true">{M.colonnes[i]}</span>;
 }
 
-function Pastille({ etat }: { etat: EtatDecision }) {
-  return <span className="admin-t06-pastille" data-etat={PASTILLE[etat]}>{M.etats[etat]}</span>;
+function Pastille({ d }: { d: LigneDecision }) {
+  return <span className="admin-t06-pastille" data-etat={PASTILLE[d.etat]}>{M.etats[etatAffiche(d)]}</span>;
 }
 
-/** Section pliée au départ, titre et résumé d'une ligne toujours visibles. */
-function Section({ nom, titre, resume, children }: { nom: string; titre: string; resume: ReactNode; children: ReactNode }) {
+function NomProjet({ d }: { d: LigneDecision }) {
+  return d.projetNom !== null ? <span translate="no">{d.projetNom}</span> : <span>{M.projets[d.projetEtat === "present" ? "inconnu" : d.projetEtat]}</span>;
+}
+
+/** Empreinte ou identifiant : jamais écrit à l'écran, copié sur demande. `quoi` nomme la valeur pour un lecteur d'écran. */
+function Copier({ valeur, quoi }: { valeur: string; quoi: string }) {
+  const [etat, setEtat] = useState<"repos" | "copie" | "refusee">("repos");
+  const id = useId();
+  const copier = async () => {
+    try { await navigator.clipboard.writeText(valeur); setEtat("copie"); } catch { setEtat("refusee"); }
+  };
+  return (
+    <span className="admin-t05-copier">
+      <span id={`${id}q`} className="sr-only">{quoi}</span>
+      <button type="button" id={`${id}b`} className="button-secondary" aria-labelledby={`${id}b ${id}q`} onClick={() => void copier()} data-admin-t05-copier>{M.copier}</button>
+      <small role="status">{etat === "copie" ? M.copie : etat === "refusee" ? M.copieRefusee : ""}</small>
+    </span>
+  );
+}
+
+/** Section pliée au départ, titre et résumé d'une ligne toujours visibles. `fixe` : toujours ouverte, sans pli (décision en attente). */
+function Section({ nom, titre, resume, fixe = false, children }: { nom: string; titre: string; resume: ReactNode; fixe?: boolean; children: ReactNode }) {
+  if (fixe) {
+    return (
+      <section className="admin-t05-section" data-admin-t05-section={nom} data-fixe>
+        <div className="admin-t05-entete"><h3 className="admin-t05-titre">{titre}</h3><span className="admin-t05-resume">{resume}</span></div>
+        <div className="admin-t05-corps">{children}</div>
+      </section>
+    );
+  }
   return (
     <details className="admin-t05-section" data-admin-t05-section={nom}>
       <summary><Icon name="chevron-right" size={16} /><span className="admin-t05-titre">{titre}</span><span className="admin-t05-resume">{resume}</span></summary>
@@ -121,7 +159,7 @@ function Rapport({ r }: { r: RapportLu }) {
       {contexte && <p translate="no">{contexte}</p>}
       <h3>{M.sources}</h3>
       {r.sources.length === 0 ? <p>{M.rien}</p> : <ul>{r.sources.map((s) => (
-        <li key={s.id} translate="no">{s.titre && <>{s.titre}<br /></>}<code className="admin-t06-empreinte">{s.id} / {s.empreinte}</code></li>
+        <li key={s.id}>{s.titre ? <span translate="no">{s.titre}</span> : <span>{M.source}</span>}{" "}<Copier valeur={`${s.id} / ${s.empreinte}`} quoi={s.titre ?? M.source} /></li>
       ))}</ul>}
       <h3>{M.recit}</h3>
       {r.recit.length === 0 ? <p>{M.rien}</p> : <ol>{r.recit.map((c) => (
@@ -187,7 +225,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   if (lecture.etat === "erreur") {
     return (
       <section className="panel admin-t06-detail">
-        <p role="alert">{M.detailIndisponible}</p>
+        <p role="alert">{lecture.code === "invalid_stored_publication" ? M.empreinteDifferente : M.detailIndisponible}</p>
         <button type="button" className="button-secondary" onClick={() => setGeneration((g) => g + 1)}>{M.reessayer}</button>
       </section>
     );
@@ -199,7 +237,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
   return (
     <section className="panel admin-t06-detail" aria-labelledby="admin-t05-detail" data-admin-t05-detail={d.id} data-etat={d.etat}>
       <h2 id="admin-t05-detail" translate="no">{gabarit(T.demande, d.id)}</h2>
-      <p className="admin-t06-ligne"><Pastille etat={d.etat} /><small translate="no">{gabarit(T.proposee, dateDuJour(d.creeLe))}</small>
+      <p className="admin-t06-ligne"><Pastille d={d} /><small translate="no">{gabarit(T.proposee, dateDuJour(d.creeLe))}</small>
         {d.decideLe && <small translate="no">{gabarit(T.decidee, dateDuJour(d.decideLe))}</small>}</p>
       {d.motif && <p className="admin-t05-motif-lu"><span>{M.motifEnregistre}</span>{" "}<span translate="no">{d.motif}</span></p>}
       {blocage && <p role="alert" id="admin-t05-blocage" className="admin-t05-alerte" data-admin-t05-blocage={blocage}>{M.refus[blocage]}</p>}
@@ -207,8 +245,9 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
 
       <Section nom="references" titre={M.references} resume={<span translate="no">{reference}</span>}>
         <dl className="admin-t06-definitions">
-          <dt>{M.projet}</dt><dd translate="no">{d.projet}</dd>
-          <dt>{M.empreinte}</dt><dd className="admin-t06-empreinte" translate="no">{d.empreinte}</dd>
+          <dt>{M.projet}</dt><dd className="admin-t05-valeur"><NomProjet d={d} /><Copier valeur={d.projet} quoi={M.projet} /></dd>
+          {/* Le serveur recalcule l'empreinte à chaque lecture et ne sert pas une publication qui en diffère. */}
+          <dt>{M.empreinte}</dt><dd className="admin-t05-valeur"><span>{M.empreinteVerifiee}</span><Copier valeur={d.empreinte} quoi={M.empreinte} /></dd>
           <dt>{M.relecture}</dt><dd>{M.relectures[d.references]}</dd>
         </dl>
       </Section>
@@ -216,7 +255,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
         {d.conclusions.length === 0 ? <p>{M.sansConclusion}</p> : d.conclusions.map((c) => (
           <div key={c.id}>
             {c.texte !== null ? <p translate="no">{c.texte}</p> : <p>{M.conclusionMasquee}</p>}
-            <code className="admin-t06-empreinte" translate="no">{c.empreinte}</code>
+            <p className="admin-t05-valeur"><span>{M.empreinteConclusion}</span><Copier valeur={c.empreinte} quoi={M.empreinteConclusion} /></p>
           </div>
         ))}
       </Section>
@@ -224,7 +263,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
         {d.rapport ? <Rapport r={d.rapport} /> : <p>{M.rapportMasqueAide}</p>}
       </Section>
       {ouverte && (
-        <Section nom="decision" titre={M.decision} resume={d.propre ? M.decisionFermee : d.etat === "approuvee" ? M.decisionRetrait : M.decisionAPrendre}>
+        <Section nom="decision" titre={M.decision} fixe={d.etat === "non-validee"} resume={d.propre ? M.decisionFermee : d.etat === "approuvee" ? M.decisionRetrait : M.decisionAPrendre}>
           <p className="admin-t06-info"><Icon name="lock" size={18} /><span>{M.info}</span></p>
           <label className="admin-t06-motif">{M.motif}
             <textarea ref={champ} value={motif} maxLength={2000} placeholder={M.motifAide} disabled={occupe || d.propre}
@@ -257,6 +296,7 @@ export function AdminTransmissionsStudio05Page() {
   const [generation, setGeneration] = useState(0);
   const [suite, setSuite] = useState<"repos" | "lecture" | "erreur">("repos");
   const page = useRef<AbortController | null>(null);
+  const zone = useRef<HTMLDivElement>(null);
   const relire = useCallback(() => setGeneration((g) => g + 1), []);
   const chemin = useCallback((avant?: string) => {
     const q = new URLSearchParams();
@@ -291,6 +331,26 @@ export function AdminTransmissionsStudio05Page() {
     }
   };
 
+  // Au téléphone la liste est masquée (feuille de style) : le geste mène en haut du détail, et le retour rend la ligne d'origine.
+  const ouvrir = (id: string) => {
+    setChoisie(id);
+    requestAnimationFrame(() => {
+      const retour = zone.current?.querySelector<HTMLElement>("[data-admin-t05-retour]");
+      if (!retour || retour.offsetParent === null) return;
+      retour.focus({ preventScroll: true });
+      zone.current?.scrollIntoView({ block: "start" });
+    });
+  };
+  const fermer = () => {
+    const id = choisie;
+    setChoisie(null);
+    requestAnimationFrame(() => {
+      const ligne = zone.current?.querySelector<HTMLElement>(`[data-admin-t05-ouvrir="${id}"]`);
+      if (ligne) ligne.focus();
+      else zone.current?.scrollIntoView({ block: "start" });
+    });
+  };
+
   if (lecture.etat === "erreur" && lecture.code === "mfa_required") return <MfaRequired />;
   if (lecture.etat === "erreur" && lecture.code === "mfa_session_required") return <MfaSessionRequired />;
   if (lecture.etat === "erreur" && lecture.statut === 404) return <main className="admin-page"><h1>Administration</h1><p role="alert">{M.introuvable}</p></main>;
@@ -310,8 +370,8 @@ export function AdminTransmissionsStudio05Page() {
           ))}
         </div>
       </div>
-      <div className="admin-t06-grille">
-        <section className="panel" aria-label={M.titre}>
+      <div ref={zone} className="admin-t06-grille admin-t05-grille" data-detail={choisie ? "" : undefined}>
+        <section className="panel admin-t05-liste" aria-label={M.titre}>
           {lecture.etat === "attente" ? null : lecture.etat === "erreur" ? (
             <><p role="alert">{M.listeIndisponible}</p><button type="button" className="button-secondary" onClick={relire}>{M.reessayer}</button></>
           ) : lignes.length === 0 ? <p>{M.aucune}</p> : (
@@ -321,16 +381,16 @@ export function AdminTransmissionsStudio05Page() {
                 {lignes.map((l) => (
                   <tr key={l.id} aria-current={choisie === l.id ? "true" : undefined} data-admin-t05-ligne={l.id}>
                     <td><Etiquette i={0} />
-                      <button type="button" className="admin-t06-ouvrir" onClick={() => setChoisie(l.id)} data-admin-t05-ouvrir={l.id}>
+                      <button type="button" className="admin-t06-ouvrir" onClick={() => ouvrir(l.id)} data-admin-t05-ouvrir={l.id}>
                         <span translate="no">{gabarit(T.demande, l.id)}</span>
                       </button>
                     </td>
-                    <td><Etiquette i={1} /><span className="admin-t05-projet" translate="no">{l.projet}</span></td>
+                    <td><Etiquette i={1} /><span className="admin-t05-projet"><NomProjet d={l} /></span></td>
                     <td><Etiquette i={2} /><span translate="no">{l.etude}</span></td>
                     <td><Etiquette i={3} /><span translate="no">{l.publication}</span></td>
                     <td><Etiquette i={4} /><span translate="no">{l.revision}</span></td>
                     <td><Etiquette i={5} /><span translate="no">{dateDuJour(l.creeLe)}</span></td>
-                    <td><Etiquette i={6} /><Pastille etat={l.etat} /></td>
+                    <td><Etiquette i={6} /><Pastille d={l} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -339,7 +399,12 @@ export function AdminTransmissionsStudio05Page() {
           {avant && <button type="button" className="button-secondary admin-t05-suite" disabled={suite === "lecture"} onClick={() => void lireSuite(avant)} data-admin-t05-suite>{M.suite}</button>}
           {suite === "erreur" && <p role="alert">{M.suiteIndisponible}</p>}
         </section>
-        {choisie ? <Decision key={choisie} id={choisie} relire={relire} />
+        {choisie ? (
+          <div>
+            <button type="button" className="button-secondary admin-t05-retour" onClick={fermer} data-admin-t05-retour><Icon name="arrow-right" size={18} />{M.retour}</button>
+            <Decision key={choisie} id={choisie} relire={relire} />
+          </div>
+        )
           : lignes.length > 0 && <section className="panel admin-t06-detail"><p>{M.choisir}</p></section>}
       </div>
     </main>

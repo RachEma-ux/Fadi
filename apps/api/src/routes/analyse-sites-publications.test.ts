@@ -454,7 +454,14 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect((await a.client.get("/studio05/api/decisions")).status).not.toBe(200);
     const admin = await administrateur("asp-l14c-admin");
     const liste = await admin.session.get("/studio05/api/decisions?etat=non-validee");
-    expect(liste.body).toMatchObject({ suite: null, decisions: [{ id: t.body.id, decision: "s05-" + t.body.id, projet: pa, publication: pid, propre: false }] });
+    expect(liste.body).toMatchObject({ suite: null, decisions: [{ id: t.body.id, decision: "s05-" + t.body.id, projet: pa, publication: pid, propre: false, projetEtat: "present", dejaApprouvee: null }] });
+    // Le nom du projet est servi seul ; un nom qui porte une position ne l'est pas ; un projet supprimé est dit supprimé.
+    const nomme = async () => { const d = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body; return [d.projetNom, d.projetEtat]; };
+    const [{ name: nomProjet }] = (await pool.query<{ name: string }>("SELECT name FROM projects WHERE id = $1", [pa])).rows as [{ name: string }];
+    expect(await nomme()).toEqual([nomProjet, "present"]);
+    await pool.query("UPDATE projects SET name = 'Essai 12.34567, 23.45678' WHERE id = $1", [pa]);
+    expect(await nomme()).toEqual([null, "nom-masque"]);
+    await pool.query("UPDATE projects SET name = $2 WHERE id = $1", [pa, nomProjet]);
     // Sans accès au projet, l'administrateur décide sur les références et les empreintes seulement.
     const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
     expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
@@ -489,6 +496,8 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
 
     const retrait = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." });
     expect(retrait.status).toBe(200);
+    // Le journal dit qu'elle avait été approuvée : c'est un retrait, pas un refus.
+    expect((await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body).toMatchObject({ etat: "retiree", dejaApprouvee: true });
     expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
     // Retirée : l'étude s'archive.
     expect((await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 })).status).toBe(204);

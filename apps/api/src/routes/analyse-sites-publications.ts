@@ -15,7 +15,9 @@
  *   GET  /studio05/api/studies/:id/publications/:pid/transmissions → { transmissions }
  *   GET  /studio05/api/studies/:id/publications/:pid/transmissions/:did/k5 → { contenu } relu par `lireContenuK5`
  * Administrateur de Fadi (L14c) :
- *   GET  /studio05/api/decisions?etat=…&avant=<id>  → { decisions, suite }
+ *   GET  /studio05/api/decisions?etat=…&avant=<id>  → { decisions, suite } ; chaque décision porte `projetNom` (jamais une
+ *                                                     position), `projetEtat` (present | supprime | nom-masque) et
+ *                                                     `dejaApprouvee` (retrait après approbation ; null : non connu)
  *   GET  /studio05/api/decisions/:did               → références et empreintes ; rapport seulement si l'admin lit le projet
  *   POST /studio05/api/decisions/:did               { etat: approuvee | retiree, motif }
  *
@@ -56,6 +58,7 @@ import {
   publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
   type RevisionEtude,
 } from "@parcours/domain-model";
+import { texteSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
@@ -462,17 +465,39 @@ studio05DecisionsRouter.use((_req, res, next) => {
 studio05DecisionsRouter.use(requirePlatformRole("admin"));
 
 const PAGE_DECISIONS = 200;
-type LigneDecisionAdmin = LigneDecision05 & { etude_id: string; revision: number; empreinte: string; archivee: boolean };
+type LigneDecisionAdmin = LigneDecision05 & {
+  etude_id: string; revision: number; empreinte: string; archivee: boolean; projet_nom: string | null; etat_avant_retrait: string | null;
+};
+/**
+ * `projet_nom` : `null` quand le projet n'existe plus (la décision garde son identifiant, sans clé étrangère).
+ * `etat_avant_retrait` : lu dans le journal de la décision, seul à dire si une demande « retirée » avait été approuvée ;
+ * `null` quand le journal ne le dit pas (métadonnées anonymisées par la rétention).
+ */
 const SELECTION_ADMIN = `
-  SELECT d.*, p.etude_id, p.revision, p.empreinte, e.archivee
+  SELECT d.*, p.etude_id, p.revision, p.empreinte, e.archivee, pr.name AS projet_nom,
+         CASE WHEN d.etat = 'retiree' THEN (
+           SELECT a.metadata->>'avant' FROM admin.audit_log a
+            WHERE a.target_type = 'project' AND a.target_id = d.projet_id AND a.action = 'studio05.transmission.decided'
+              AND a.metadata->>'decision' = d.id::text AND a.metadata->>'apres' = 'retiree'
+            ORDER BY a.id DESC LIMIT 1) END AS etat_avant_retrait
     FROM studio05_decisions_k5 d
     JOIN studio05_publications p ON p.id = d.publication_id
-    JOIN studio05_etudes e ON e.id = p.etude_id`;
+    JOIN studio05_etudes e ON e.id = p.etude_id
+    LEFT JOIN projects pr ON pr.id = d.projet_id`;
+
+/**
+ * Nom du projet pour l'administrateur (visa du 22.12.2026) : le nom seul, jamais une position. Un nom qui porte des
+ * coordonnées ou un lien de carte n'est pas servi.
+ */
+const projetAdmin = (nom: string | null) => nom === null ? { projetNom: null, projetEtat: "supprime" as const }
+  : texteSitue(nom) ? { projetNom: null, projetEtat: "nom-masque" as const } : { projetNom: nom, projetEtat: "present" as const };
 
 const vueAdmin = (d: LigneDecisionAdmin, admin: string) => ({
   id: String(d.id), decision: decisionK5Id(String(d.id)), etat: d.etat, projet: d.projet_id, etude: String(d.etude_id),
   publication: String(d.publication_id), revision: d.revision, empreinte: d.empreinte, creeLe: d.cree_le,
   decideLe: d.decide_le, motif: d.motif, etudeArchivee: d.archivee, propre: d.demandeur_id === admin,
+  ...projetAdmin(d.projet_nom),
+  dejaApprouvee: d.etat_avant_retrait === "approuvee" ? true : d.etat_avant_retrait === "non-validee" ? false : null,
 });
 
 studio05DecisionsRouter.get("/", async (req, res) => {
