@@ -71,6 +71,24 @@ export function lireEmprise(b: readonly [number, number, number, number]): reado
   return b;
 }
 
+/**
+ * Couche dont les objets peuvent sortir de GeoData pour ce compte : consultable par son espace, à la version attendue,
+ * droits « consultation » et « export » autorisés, et capacité `prix-exporter` pour une source de prix. Sinon `null` :
+ * l'appelant répond 404, la même réponse dans tous les cas (l'existence d'une couche n'est pas révélée). Partagé par la
+ * lecture des objets et par les jeux de contexte (T12).
+ */
+export async function coucheLisibleEmprise(userId: string, coucheId: string, version: string): Promise<Record<string, unknown> | null> {
+  const espaceId = (await espacePersonnel(userId)).id;
+  const c = await coucheConsultable(espaceId, coucheId);
+  const droits = c ? lireDroits(c["droits"]) : null;
+  if (!c || c["version_id"] !== version || !droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "export").ok) return null;
+  const [prix] = await requete<{ prix: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM geodata_prix_sources ps JOIN geodata_sources s ON s.cle = ps.fiche_geodata AND s.espace_id IS NULL
+      WHERE s.id = $1) AS prix`, [c["source_id"]]);
+  if (prix?.prix && !capacitesPrixDe(await rolesDe(userId)).has("prix-exporter")) return null;
+  return c;
+}
+
 objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   const coucheId = identifiant.safeParse(req.params["id"]);
   const d = demande.safeParse(req.query);
@@ -80,16 +98,10 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   }
   // GEO-OSM : couche OpenStreetMap lue à l'emprise, servie depuis le cache des mailles (refus motivé si une maille manque).
   const osm = coucheOsmDeId(coucheId.data);
-  const espaceId = (await espacePersonnel(req.user!.id)).id;
   // Cache par espace : une maille lue par un autre espace est « non lue » ici (refus 409 identique).
-  if (osm) return objetsEmpriseOsm(res, osm, d.data.version, emprise, OBJETS_MAX_EMPRISE, stockagePg(espaceId));
-  const c = await coucheConsultable(espaceId, coucheId.data);
-  const droits = c ? lireDroits(c["droits"]) : null;
-  if (!c || c["version_id"] !== d.data.version || !droits || !verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "export").ok) return introuvable(res);
-  const [prix] = await requete<{ prix: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM geodata_prix_sources ps JOIN geodata_sources s ON s.cle = ps.fiche_geodata AND s.espace_id IS NULL
-      WHERE s.id = $1) AS prix`, [c["source_id"]]);
-  if (prix?.prix && !capacitesPrixDe(await rolesDe(req.user!.id)).has("prix-exporter")) return introuvable(res);
+  if (osm) return objetsEmpriseOsm(res, osm, d.data.version, emprise, OBJETS_MAX_EMPRISE, stockagePg((await espacePersonnel(req.user!.id)).id));
+  const c = await coucheLisibleEmprise(req.user!.id, coucheId.data, d.data.version);
+  if (!c) return introuvable(res);
   if (c["raster"] !== null && c["raster"] !== undefined) return erreur(res, 422, "raster", "Couche matricielle : aucun objet à lire.");
   const [ouest, sud, est, nord] = emprise;
   const objets = await requete<{ code: string; nom: string | null; proprietes: unknown; g: string | null }>(
