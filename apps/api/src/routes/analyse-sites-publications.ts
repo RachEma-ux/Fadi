@@ -166,11 +166,15 @@ export async function lirePublication05(publication: string, ex?: Executeur):
 }
 
 /**
- * Droits courants d'une publication (QA-28) : chaque source encore autorisée à l'export pour le compte de l'auteur.
+ * Droits courants d'une publication (QA-28) : chaque source encore autorisée à l'export pour le compte de l'auteur, y
+ * compris la couche de chaque mesure dont les valeurs sont figées (ASP-L16-7).
  * Le contexte du site est figé dans le rapport : il n'est pas relu (le site peut avoir évolué depuis).
  */
 export async function sourcesEncoreAutorisees(ex: Executeur, auteur: string, p: PublicationSite): Promise<boolean> {
-  const sources: RevisionEtude[] = p.rapport.sources.map((s) => ({ id: s.id, revision: s.empreinte }));
+  const sources: RevisionEtude[] = [
+    ...p.rapport.sources.map((s) => ({ id: s.id, revision: s.empreinte })),
+    ...(p.rapport.resultats ?? []).flatMap((r) => r.sources),
+  ];
   return verifierSources(ex, auteur, sources, "export");
 }
 
@@ -283,11 +287,18 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     } catch {
       return { statut: 422 as const, code: "invalid_stored_configuration" as const };
     }
+    const selection = selectionDeConfiguration(configuration);
+    const cartes = recitCitable(configuration);
+    // Valeurs des mesures citées : droit d'export de leur couche, source et zone d'étude encore retenues par la révision.
+    // Avant le contrôle des sources, pour que le refus nomme la carte et la couche.
+    const cites = await resultatsCites05(ex, utilisateur, id, cartes,
+      { sources: v.sources, zoneEtude: selection?.zones.find(({ role }) => role === "zone-etude")?.zone.id ?? null },
+      (source) => verifierSources(ex, utilisateur, [source], "export"));
+    if (cites.refus.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: cites.refus };
     // Mêmes contrôles que l'export de la révision : déclarations résolues, sources et contexte autorisés à l'export.
     if (!declarationsResolues({ configuration, sources: v.sources }) || !await verifierSources(ex, utilisateur, v.sources, "export")) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
-    const selection = selectionDeConfiguration(configuration);
     const zones = motifZonesNonPubliables(selection);
     if (zones) return { statut: 422 as const, code: zones };
     if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, "export")) {
@@ -297,14 +308,13 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     const zoneEtude = await zoneEtudePubliee(ex, utilisateur, selection, true);
     if (zoneEtude === null) return { statut: 422 as const, code: "source_reference_unavailable" as const };
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
-    const cartes = recitCitable(configuration);
     const changees = await confirmerRecit05(ex, utilisateur, id, cartes);
     if (changees.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: changees };
     const compose = composerRapportSite(
       { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources, ...(zoneEtude ? { zoneEtude } : {}) },
       { conclusion: saisie.conclusion, limites: saisie.limites },
       new Set(cartes.map((c) => cleReferenceRecit(c.reference))),
-      await resultatsCites05(ex, utilisateur, id, cartes),
+      cites.resultats,
     );
     if (!compose.ok) return { statut: 422 as const, code: compose.refus };
     const empreinte = empreinteSha256(contenuCanoniqueSite(compose.rapport));

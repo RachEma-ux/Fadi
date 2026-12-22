@@ -179,7 +179,11 @@ try {
   assert.match(await valeurDe(mesure, "Surface du périmètre mesuré").innerText(), / m²$/);
   assert.equal(await valeurDe(mesure, "Méthode").innerText(), "Emprise d’une couche dans le périmètre, version 1");
   assert.match(await valeurDe(mesure, "Mesure enregistrée le").innerText(), /^\d\d\.\d\d\.\d\d(\d\d)?,? \d\d:\d\d$/);
+  assert.equal(await valeurDe(mesure, "Périmètre mesuré").innerText(), "Zone d’étude");
+  // Ni la période ni la couverture de la couche fictive ne sont déclarées : le dossier le dit.
+  assert.equal(await valeurDe(mesure, "Période de la couche").innerText(), "Non évaluée");
   await publication.getByText("Hors périmètre, trous et contacts de bord", { exact: true }).waitFor();
+  await publication.getByText("Couverture de la couche inconnue : une surface non classée n’est pas forcément libre", { exact: true }).waitFor();
   const references = publication.locator("[data-livrer-references-mesures]");
   assert.equal(await references.evaluate((d) => d.open), false, "références techniques pliées");
   assert.match(await references.locator("ul").textContent(), /gdver_/);
@@ -223,6 +227,27 @@ try {
   await module.getByText("À jour", { exact: true }).waitFor();
   await section("destinataires");
   await module.getByText("Proposée, en attente de l’administrateur", { exact: true }).waitFor();
+
+  // --- La couche sort des sources, la carte reste au récit : la révision 3 ne publie pas ses valeurs et le refus la nomme.
+  await aller("donnees");
+  await module.locator("li, article, tr").filter({ hasText: "Couche fictive en mer" }).getByRole("button", { name: "Retirer", exact: true }).first().click();
+  await aller("cadrer");
+  const reprises = module.locator("details").filter({ has: page.locator("summary", { hasText: /^Études/ }) });
+  await ouvrirSection(reprises);
+  await reprises.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await entete.getByText("Révision 3 enregistrée", { exact: true }).waitFor();
+  await aller("livrer");
+  await section("conclusion");
+  const reponse = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/publications"));
+  await module.getByRole("button", { name: "Publier", exact: true }).click();
+  assert.equal((await reponse).status(), 422);
+  await module.getByRole("alert").getByText("Couche fictive en mer", { exact: false }).waitFor();
+  await module.getByText(/La couche n’est plus dans les sources de l’étude\./).waitFor();
+  await capture("6-refus");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("6-refus-390");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.match(anomalies.pop() ?? "", /^422 POST .*\/publications$/);
 
   assert.deepEqual(anomalies, [], "aucune erreur de page ni réponse en échec");
   console.log(`Studio 05 sur le vrai serveur : parcelle percée de ${Math.round(PARCELLE_M2)} m², emprise 62,77 %, publication de la révision 2 proposée au Parcours. Catalogue du globe : ${catalogue ? `${catalogue.notices.length} sources` : "aucun"}.`);

@@ -36,6 +36,9 @@ export interface MesurePubliee {
   readonly mesureLe: string;
   readonly valeurs: readonly { readonly libelle: string; readonly texte: string }[] | null;
   readonly limites: readonly string[];
+  /** Période déclarée par la couche, ou « Non évaluée ». */
+  readonly periode: string | null;
+  readonly couvertureConnue: boolean;
   /** Identifiants, version et empreinte : seulement dans « Références techniques ». */
   readonly references: readonly string[];
 }
@@ -141,7 +144,8 @@ function lireMesures(v: unknown): MesurePubliee[] | null {
   const mesures = v.map((m: unknown): MesurePubliee | null => {
     if (!objet(m) || !texte(m.carte) || !revisionLue(m.resultat) || !revisionLue(m.methode) || !texte(m.mesureLe) || Number.isNaN(Date.parse(m.mesureLe))
       || !(m.projection === null || texte(m.projection)) || !Array.isArray(m.sources) || !m.sources.every(revisionLue)
-      || !Array.isArray(m.limites) || !m.limites.every(texte) || !(m.valeurs === null || Array.isArray(m.valeurs))) return null;
+      || !Array.isArray(m.limites) || !m.limites.every(texte) || !(m.valeurs === null || Array.isArray(m.valeurs))
+      || m.perimetre !== "zone-etude" || !(m.periode === null || texte(m.periode)) || !(m.couverture === null || typeof m.couverture === "number")) return null;
     const valeurs = m.valeurs?.map((x: unknown) => objet(x) && texte(x.grandeur) && typeof x.valeur === "number" && Number.isFinite(x.valeur) && texte(x.unite)
       ? {
         libelle: Object.hasOwn(T.grandeurs, x.grandeur) ? T.grandeurs[x.grandeur as keyof typeof T.grandeurs] : x.grandeur,
@@ -156,7 +160,7 @@ function lireMesures(v: unknown): MesurePubliee[] | null {
     return {
       carte: m.carte, mesureLe: m.mesureLe, valeurs: valeurs as MesurePubliee["valeurs"],
       methode: Object.hasOwn(T.methodes, methode) ? T.methodes[methode as keyof typeof T.methodes] : methode,
-      limites: m.limites.map(majuscule),
+      limites: m.limites.map(majuscule), periode: m.periode, couvertureConnue: m.couverture !== null,
       references: [m.resultat.id + " / " + m.resultat.revision, methode + (m.projection ? " / " + m.projection : ""), ...m.sources.map((x) => x.id + " / " + x.revision)],
     };
   });
@@ -165,7 +169,7 @@ function lireMesures(v: unknown): MesurePubliee[] | null {
 
 /** Limites des méthodes citées, sans répétition, puis ce que la publication tait de la couche mesurée. */
 export const limitesDesMesures = (r: Pick<RapportLu, "mesures">) => r.mesures.length === 0 ? []
-  : [...new Set(r.mesures.flatMap((m) => m.limites)), P.coucheNonNommee];
+  : [...new Set(r.mesures.flatMap((m) => m.limites)), ...(r.mesures.some((m) => !m.couvertureConnue) ? [P.couvertureInconnue] : []), P.coucheNonNommee];
 /** Phrase « Non évalué : motif » d'une carte « résultat » sans valeurs ; `null` si ses valeurs sont figées. */
 export const mesureNonEvaluee = (m: MesurePubliee | undefined) => !m ? P.nonFigee : m.valeurs === null ? P.illisible : null;
 export const dateMesure = (iso: string) => new Date(iso).toLocaleString("fr-CH", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" });
@@ -253,10 +257,15 @@ export function lireApercuPublication(v: unknown): ApercuPublication | null {
   return texte(v.motif) ? { publiable: false, motif: v.motif } : null;
 }
 
-/** Motifs des cartes du récit qui ne se relisent pas (422 recit_reference_unavailable). */
-export function cartesRefusees(corps: unknown): { carte: string; motif: string }[] {
+/** Carte du récit refusée (422 recit_reference_unavailable) ; `phrase` dit pourquoi une mesure ne se publie pas, `couche` nomme la couche mesurée. */
+export interface CarteRefusee { readonly carte: string; readonly motif: string; readonly phrase?: string; readonly couche?: string }
+export function cartesRefusees(corps: unknown): CarteRefusee[] {
   const liste = objet(corps) && Array.isArray(corps.cartes) ? corps.cartes : [];
-  return liste.flatMap((c: unknown) => objet(c) && texte(c.carte) && texte(c.motif) ? [{ carte: c.carte, motif: c.motif }] : []);
+  return liste.flatMap((c: unknown) => objet(c) && texte(c.carte) && texte(c.motif) ? [{
+    carte: c.carte, motif: c.motif,
+    ...(c.genre === "resultat" && Object.hasOwn(P.refus, c.motif) ? { phrase: P.refus[c.motif as keyof typeof P.refus] } : {}),
+    ...(texte(c.couche) ? { couche: c.couche } : {}),
+  }] : []);
 }
 
 const ECHAPPEMENTS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -267,7 +276,7 @@ function mesureHtml(m: MesurePubliee | undefined): string {
   const absente = mesureNonEvaluee(m);
   const ligne = (nom: string, valeur: string) => `<dt>${echapper(nom)}</dt><dd>${echapper(valeur)}</dd>`;
   return `<dl>${absente !== null ? ligne(P.valeur, absente) : m!.valeurs!.map((v) => ligne(v.libelle, v.texte)).join("")}${
-    m ? ligne(P.methode, m.methode) + ligne(P.date, dateMesure(m.mesureLe)) : ""}</dl>`;
+    m ? ligne(P.perimetre, P.zoneEtude) + ligne(P.periode, m.periode ?? P.periodeNonEvaluee) + ligne(P.methode, m.methode) + ligne(P.date, dateMesure(m.mesureLe)) : ""}</dl>`;
 }
 
 /**

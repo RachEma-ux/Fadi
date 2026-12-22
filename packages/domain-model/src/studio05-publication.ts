@@ -8,7 +8,7 @@
  *   référence du site et contexte L04 tels qu'enregistrés, manifeste des sources (identifiant, titre déclaré,
  *   empreinte de version), limites obligatoires et limites déclarées, conclusion de l'auteur.
  * - ASP-L16-7 (QA-26) : chaque carte « résultat » apporte les valeurs du résultat qu'elle cite, avec leur unité, la
- *   méthode, la date de la mesure et ses limites, lues par le serveur et figées avec le rapport. Aucune coordonnée, ni
+ *   méthode, la date de la mesure, la période de la couche et les limites, lues par le serveur et figées avec le rapport. Aucune coordonnée, ni
  *   identifiant de zone, n'y entre. Une valeur illisible est absente (`null`) et l'écran la dit « Non évalué ».
  * - ASP-L14b2 : le récit (L13a) entre dans le rapport par ses seules cartes à référence enregistrée (`recitCitable`),
  *   dans l'ordre de l'auteur, chacune relue par le serveur avant le gel ; le modèle refuse une carte dont la
@@ -134,12 +134,18 @@ export interface ResultatRapportSite {
   /** `null` : la mesure enregistrée ne se lit pas ; elle est dite « Non évalué », jamais complétée. */
   readonly valeurs: readonly { readonly grandeur: string; readonly valeur: number; readonly unite: string }[] | null;
   readonly limites: readonly string[];
+  /** Rôle du périmètre mesuré dans l'étude, sans son nom ni son identifiant : seule la zone d'étude se publie. */
+  readonly perimetre: "zone-etude";
+  /** Période déclarée par la version de la couche ; `null` si elle n'en déclare pas. */
+  readonly periode: string | null;
+  /** Part du périmètre où la couche dit être renseignée (0 à 1) ; `null` : inconnue. */
+  readonly couverture: number | null;
 }
 
 /** Résultat enregistré, tel que le serveur l'a relu pour la carte qui le cite. */
-export interface ResultatReluSite { readonly resultat: ResultatEtude; readonly mesureLe: string }
+export interface ResultatReluSite { readonly resultat: ResultatEtude; readonly mesureLe: string; readonly periode: string | null }
 
-function resultatPublie(carte: string, { resultat: r, mesureLe }: ResultatReluSite): ResultatRapportSite {
+function resultatPublie(carte: string, { resultat: r, mesureLe, periode }: ResultatReluSite): ResultatRapportSite {
   const mesure = mesureDuResultat(r);
   return {
     carte, resultat: { ...r.resultat }, methode: { ...r.methode }, projection: mesure ? PROJECTION_RATIO_SPATIAL : null, mesureLe,
@@ -147,16 +153,18 @@ function resultatPublie(carte: string, { resultat: r, mesureLe }: ResultatReluSi
     valeurs: mesure ? GRANDEURS_RATIO.map(({ grandeur, unite }) => ({
       grandeur, unite, valeur: r.valeurs.find((v) => v.grandeur === grandeur)!.valeur,
     })) : null,
-    limites: [...r.limites],
+    limites: [...r.limites], perimetre: "zone-etude", periode, couverture: r.couverture,
   };
 }
 
 const revisionPubliee = (v: unknown) => objetSimple(v) && Object.keys(v).length === 2 && texteContrat(v.id, 256) && texteContrat(v.revision, 256);
 
 function resultatPublieValide(v: unknown): v is ResultatRapportSite {
-  if (!objetSimple(v) || Object.keys(v).sort().join() !== "carte,limites,mesureLe,methode,projection,resultat,sources,valeurs") return false;
+  if (!objetSimple(v) || Object.keys(v).sort().join() !== "carte,couverture,limites,mesureLe,methode,perimetre,periode,projection,resultat,sources,valeurs") return false;
   return texteContrat(v.carte) && revisionPubliee(v.resultat) && revisionPubliee(v.methode)
     && (v.projection === null || texteContrat(v.projection, 120))
+    && v.perimetre === "zone-etude" && (v.periode === null || texteContrat(v.periode, LIMITE_TEXTE))
+    && (v.couverture === null || (typeof v.couverture === "number" && v.couverture >= 0 && v.couverture <= 1))
     && typeof v.mesureLe === "string" && !Number.isNaN(Date.parse(v.mesureLe))
     && Array.isArray(v.sources) && v.sources.every(revisionPubliee)
     && Array.isArray(v.limites) && v.limites.every((l) => texteContrat(l, LIMITE_TEXTE))

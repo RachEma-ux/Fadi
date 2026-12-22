@@ -332,10 +332,22 @@ export const MESSAGES_MESURES_PUBLIEES = {
   methode: "Méthode",
   methodes: { "emprise-couche-sur-perimetre/1": "Emprise d’une couche dans le périmètre, version 1" },
   date: "Mesure enregistrée le",
+  perimetre: "Périmètre mesuré",
+  zoneEtude: "Zone d’étude",
+  periode: "Période de la couche",
+  periodeNonEvaluee: "Non évaluée",
+  couvertureInconnue: "Couverture de la couche inconnue : une surface non classée n’est pas forcément libre",
   valeur: "Valeur",
   nonFigee: "Non évalué : cette publication a été figée sans ses valeurs.",
   illisible: "Non évalué : la mesure enregistrée est illisible.",
   references: "Références des mesures",
+  referencesTechniques: "Références techniques des mesures",
+  refus: {
+    export_refuse: "Export de la couche refusé : ses valeurs ne se publient pas. Retirez la carte du récit.",
+    source_non_retenue: "La couche n’est plus dans les sources de l’étude. Retenez-la dans Données, ou retirez la carte du récit.",
+    zone_etude_remplacee: "Mesure périmée : la zone d’étude a changé depuis. Refaites la mesure.",
+    zone_divergente: "Mesure périmée : la zone d’étude a changé depuis. Refaites la mesure.",
+  },
 } as const;
 
 /** ASP-L12 : onglet Comparer. Traduits dans en.json. */

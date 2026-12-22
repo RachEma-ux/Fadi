@@ -95,6 +95,10 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(messageRefus("inconnu")).toBe(MESSAGES_LIVRER.refusGenerique);
     expect(cartesRefusees({ cartes: [{ carte: "c2", genre: "resultat", motif: "resultat_non_enregistre" }, { carte: 3 }] }))
       .toEqual([{ carte: "c2", motif: "resultat_non_enregistre" }]);
+    // Une mesure qui ne se publie pas : la couche est nommée, avec une phrase.
+    expect(cartesRefusees({ cartes: [{ carte: "c2", genre: "resultat", motif: "export_refuse", couche: "Couche A" }] }))
+      .toEqual([{ carte: "c2", motif: "export_refuse", phrase: MESSAGES_MESURES_PUBLIEES.refus.export_refuse, couche: "Couche A" }]);
+    expect(cartesRefusees({ cartes: [{ carte: "c1", genre: "situation", motif: "zone_divergente" }] })).toEqual([{ carte: "c1", motif: "zone_divergente" }]);
   });
 
   it("exporte un HTML autonome, échappé, sans ressource externe, avec la mention « ce n’est pas une remise »", () => {
@@ -144,7 +148,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
       carte: "c-res", resultat: { id: "res-1", revision: "1" }, methode: { id: "emprise-couche-sur-perimetre", revision: "1" }, projection: "EPSG:6933",
       mesureLe: "2026-12-22T15:00:00.000Z", sources: [{ id: "gdver_1", revision: "b".repeat(64) }],
       valeurs: [{ grandeur: "pourcentage", valeur: 62.7712, unite: "%" }, { grandeur: "denominateur", valeur: 40215.585, unite: "m2" }],
-      limites: ["mesure descriptive de couverture polygonale"],
+      limites: ["mesure descriptive de couverture polygonale"], perimetre: "zone-etude", periode: "2024", couverture: null,
     };
     const avec = (resultats?: unknown) => lirePublication(publication({ recit: [carte], limites: { obligatoires: [], declarees: [] }, resultats }));
     const lue = avec([mesure])!;
@@ -156,7 +160,11 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     const html = htmlPublication(lue, "P.118");
     for (const t of ["<dd>62,77 %</dd>", "22.12.26 16:00", "<li>Mesure descriptive de couverture polygonale</li>", "gdver_1"]) expect(html).toContain(t);
     expect(limitesDesMesures({ mesures: [lue.rapport.mesures[0]!, lue.rapport.mesures[0]!] }))
-      .toEqual(["Mesure descriptive de couverture polygonale", MESSAGES_MESURES_PUBLIEES.coucheNonNommee]);
+      .toEqual(["Mesure descriptive de couverture polygonale", MESSAGES_MESURES_PUBLIEES.couvertureInconnue, MESSAGES_MESURES_PUBLIEES.coucheNonNommee]);
+    // Période de la couche, ou « Non évaluée » ; le périmètre mesuré est nommé par son rôle.
+    expect(html).toContain("<dt>Périmètre mesuré</dt><dd>Zone d’étude</dd><dt>Période de la couche</dt><dd>2024</dd>");
+    expect(htmlPublication(avec([{ ...mesure, periode: null }])!, "P.118")).toContain("<dt>Période de la couche</dt><dd>Non évaluée</dd>");
+    expect(avec([{ ...mesure, perimetre: "contexte" }])).toBeNull();
     // Une très petite surface n'est jamais arrondie à zéro ; zéro reste zéro.
     const surface = (valeur: number) => avec([{ ...mesure, valeurs: [{ grandeur: "numerateur", valeur, unite: "m2" }] }])!.rapport.mesures[0]!.valeurs![0]!.texte;
     expect([surface(0.2), surface(0.6), surface(0)]).toEqual(["moins de 1 m²", "1 m²", "0 m²"]);

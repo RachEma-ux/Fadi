@@ -12,7 +12,7 @@ import { ApiError, apiRequest } from "../../../lib/api";
 import {
   cartesRefusees, corpsPublication, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
   mesureNonEvaluee, messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
-  type ApercuPublication, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
+  type ApercuPublication, type CarteRefusee, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
 import { ReferencesTechniques } from "./ReferencesTechniques";
@@ -78,7 +78,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [enCours, setEnCours] = useState(false);
   const [statut, setStatut] = useState("");
   type Zone = "projet" | "publier" | "publications" | "destinataires";
-  const [refus, setRefus] = useState<{ zone: Zone; code?: string; message: string; cartes: { carte: string; motif: string }[] } | null>(null);
+  const [refus, setRefus] = useState<{ zone: Zone; code?: string; message: string; cartes: CarteRefusee[] } | null>(null);
   const [statutZone, setStatutZone] = useState<Zone>("publier");
   const [vue, setVue] = useState<PublicationLue | null>(null);
   const [impression, setImpression] = useState(false);
@@ -201,7 +201,10 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         <div role="alert" className="as-refus">
           <p>{refus.message}</p>
           {refus.cartes.length > 0 && (
-            <ul>{refus.cartes.map((c) => <li key={c.carte}>{M.carteRefusee} <code>{c.carte}</code> · <code>{c.motif}</code></li>)}</ul>
+            <ul>{refus.cartes.map((c) => <li key={c.carte}>
+              {c.phrase ? <>{c.couche && <><strong translate="no">{c.couche}</strong> · </>}<span>{c.phrase}</span></>
+                : <>{M.carteRefusee} <code>{c.carte}</code> · <code>{c.motif}</code></>}
+            </li>)}</ul>
           )}
         </div>
       )}
@@ -426,7 +429,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                 {vue.rapport.declarees.map((l, i) => <li key={"d" + i} translate="no">{l}</li>)}
               </ul>
               {vue.rapport.obligatoires.length + limitesDesMesures(vue.rapport).length + vue.rapport.declarees.length === 0 && <p>{M.aucune}</p>}
-              <ReferencesTechniques titre={M.referencesTechniques} libelle={P.references} data-livrer-references-mesures="" impression={impression}
+              <ReferencesTechniques titre={P.referencesTechniques} libelle={P.references} data-livrer-references-mesures="" impression={impression}
                 lignes={vue.rapport.mesures.flatMap((m) => m.references.map((texte, i) => ({ cle: m.carte + i, texte })))} />
               <h3>{M.conclusion}</h3>
               {vue.rapport.conclusion ? <p translate="no">{vue.rapport.conclusion}</p> : <p>{M.aucune}</p>}
@@ -447,7 +450,9 @@ function Mesure({ mesure }: { mesure: MesurePubliee | undefined }) {
     <dl className="as-mesure-publiee" data-livrer-mesure="">
       {absente !== null ? <><dt>{P.valeur}</dt><dd>{absente}</dd></>
         : mesure!.valeurs!.map((v) => <Fragment key={v.libelle}><dt>{v.libelle}</dt><dd>{v.texte}</dd></Fragment>)}
-      {mesure && <><dt>{P.methode}</dt><dd>{mesure.methode}</dd><dt>{P.date}</dt><dd>{dateMesure(mesure.mesureLe)}</dd></>}
+      {mesure && <><dt>{P.perimetre}</dt><dd>{P.zoneEtude}</dd>
+        <dt>{P.periode}</dt><dd>{mesure.periode === null ? P.periodeNonEvaluee : <span translate="no">{mesure.periode}</span>}</dd>
+        <dt>{P.methode}</dt><dd>{mesure.methode}</dd><dt>{P.date}</dt><dd>{dateMesure(mesure.mesureLe)}</dd></>}
     </dl>
   );
 }

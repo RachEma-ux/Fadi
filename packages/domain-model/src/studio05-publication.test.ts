@@ -185,7 +185,7 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
       entrees: { zone: { id: "zone-privee", revision: 1 }, couche: { id: "couche-1", version: "gdver_1", empreinte: "b".repeat(64) } },
       mesure: { etat: "mesure", numerateurM2: 25, denominateurM2: 100, nonClasseM2: 75, pourcentage: 25 }, limites: ["Limite de la méthode."],
     });
-    const resultats = new Map([[resultat.resultat.id, { resultat, mesureLe: "2026-12-22T15:00:00.000Z" }]]);
+    const resultats = new Map([[resultat.resultat.id, { resultat, mesureLe: "2026-12-22T15:00:00.000Z", periode: "2024" }]]);
     const r = composerRapportSite(avecResultat, redaction, relues, resultats);
     if (!r.ok) throw new Error(r.refus);
     expect(r.rapport.recit).toEqual([carte]);
@@ -196,19 +196,20 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
       sources: [{ id: "gdver_1", revision: "b".repeat(64) }],
       valeurs: [{ grandeur: "pourcentage", unite: "%", valeur: 25 }, { grandeur: "numerateur", unite: "m2", valeur: 25 },
         { grandeur: "denominateur", unite: "m2", valeur: 100 }, { grandeur: "non-classe", unite: "m2", valeur: 75 }],
-      limites: ["Limite de la méthode."],
+      limites: ["Limite de la méthode."], perimetre: "zone-etude", periode: "2024", couverture: null,
     }]);
     expect(JSON.stringify(r.rapport)).not.toContain("zone-privee");
     const relit = (rapport: unknown) => publierRapportSite(rapport, sha(canoniqueSite(rapport)), sha);
     // Une mesure illisible reste absente ; une publication d'avant, sans résultats figés, reste lisible.
     const illisible = composerRapportSite(avecResultat, redaction, relues,
-      new Map([[resultat.resultat.id, { resultat: { ...resultat, valeurs: resultat.valeurs.slice(1) }, mesureLe: "2026-12-22T15:00:00.000Z" }]]));
+      new Map([[resultat.resultat.id, { resultat: { ...resultat, valeurs: resultat.valeurs.slice(1) }, mesureLe: "2026-12-22T15:00:00.000Z", periode: null }]]));
     expect(illisible.ok && illisible.rapport.resultats?.[0]?.valeurs).toBeNull();
     expect(illisible.ok && relit(illisible.rapport).ok).toBe(true);
     const { resultats: figes, ...ancien } = r.rapport;
     expect(relit(ancien).ok).toBe(true);
     // Un résultat figé suit sa carte : retiré, d'une autre carte ou complété d'un champ, il refuse la publication.
-    for (const altere of [[], [{ ...figes![0], carte: "autre" }], [{ ...figes![0], zone: "zone-privee" }], [{ ...figes![0], valeurs: [] }]]) {
+    for (const altere of [[], [{ ...figes![0], carte: "autre" }], [{ ...figes![0], zone: "zone-privee" }], [{ ...figes![0], valeurs: [] }],
+      [{ ...figes![0], perimetre: "contexte" }], [{ ...figes![0], periode: "" }], [{ ...figes![0], couverture: 2 }]]) {
       expect(relit({ ...ancien, resultats: altere })).toEqual({ ok: false, refus: "rapport-invalide" });
     }
     expect(r.rapport.limites.obligatoires).toEqual([]);
