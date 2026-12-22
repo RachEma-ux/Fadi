@@ -4973,6 +4973,7 @@
 }
 /* Cas 4, étape 3 : locaux (panneau et étiquettes liées en plan). */
 .sandbox-planche .planche-etiquette.planche-etiquette-local {
+  width: max-content;
   white-space: pre-line;
   text-align: center;
   padding: 0.15rem 0.45rem;

@@ -5,10 +5,13 @@
  * - une face de sol choisie, Ctrl+Maj+D crée le local (un pas) : surface, périmètre, numéro proposé, étiquette en plan ;
  * - nom, usage et hauteur déclarée modifiés dans le formulaire : volume calculé ;
  * - une paroi déplacée de 0,20 m : la surface suit exactement ; effacer la face : « contour ouvert », hors du total ;
+ * - étiquette seulement quand le local se voit (22 décembre 2026) : cachée sous une toiture, rendue quand elle est masquée,
+ *   absente quand le sol est masqué ;
  * - Annuler revient en arrière ; aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-locaux node apps/web/e2e/planche-locaux.mjs
  */
+import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -142,6 +145,88 @@ await page.screenshot({ path: `${OUT}/2-contour-ouvert.png` });
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction((f) => !!window.fadiPlanche.modele().racine.faces[f], face);
 check("Annuler rend la face et la surface du local", Math.abs(Number(await ligne.locator("[data-planche-local-surface]").getAttribute("data-planche-local-surface")) - 12.6) < 1e-9);
+
+// --- Étiquette seulement quand le local se voit (demande du maître d'ouvrage, 22 décembre 2026) -------------------------
+await page.locator("[data-planche-panneau='locaux'] .canevas-fermer").evaluate((b) => b.click());
+const base = await modele();
+/** Le dessin de la recette, sous une toiture débordante à 1 m ; ouvert comme fichier natif. */
+const ouvrirSousToiture = async ({ toitureMasquee, solMasque, niveaux = {} }) => {
+  const x = structuredClone(base);
+  x.annotations = { ...x.annotations, niveaux };
+  const r = x.racine;
+  const [a, b, c, d] = [[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([dx, dy], i) => {
+    r.sommets[`v90${i}`] = { id: `v90${i}`, position: { x: centre.x + dx, y: centre.y + dy, z: 1 } };
+    return `v90${i}`;
+  });
+  for (const [i, [p, q]] of [[a, b], [b, c], [c, d], [d, a]].entries()) r.aretes[`e91${i}`] = { id: `e91${i}`, a: p, b: q };
+  r.faces.f920 = { id: "f920", exterieur: [a, b, c, d], trous: [], normale: { x: 0, y: 0, z: 1 }, ...(toitureMasquee ? { masquee: true } : {}) };
+  if (solMasque) r.faces[face] = { ...r.faces[face], masquee: true };
+  x.prochainId = Math.max(x.prochainId, 1000);
+  const texte = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: new Date().toISOString(), modele: x });
+  const fichier = JSON.stringify({ format: "fadi-planche/1", nom: "Locaux sous toiture (recette)", exporteLe: new Date().toISOString(), empreinte: createHash("sha256").update(texte, "utf8").digest("hex"), modele: texte });
+  await vue.focus();
+  await page.keyboard.press("Alt+F1");
+  await page.locator("[data-planche-natif-importer]").waitFor();
+  const [choix] = await Promise.all([page.waitForEvent("filechooser"), page.locator("[data-planche-natif-importer]").click()]);
+  await choix.setFiles({ name: "locaux-toiture.planche", mimeType: "application/json", buffer: Buffer.from(fichier, "utf8") });
+  await page.waitForFunction(([t, s, f, n]) => {
+    const { racine: { faces }, annotations } = window.fadiPlanche.modele();
+    return faces.f920 && Object.keys(annotations.niveaux ?? {}).length === n && !!faces.f920.masquee === t && !!faces[f]?.masquee === s;
+  }, [toitureMasquee, solMasque, face, Object.keys(niveaux).length]);
+  await page.locator("[data-planche-panneau='natif-image'] .canevas-fermer").first().evaluate((b) => b.click());
+};
+const etiquetteLocal = page.locator(".planche-etiquette-local");
+const attendue = (etat) => etiquetteLocal.waitFor({ state: etat, timeout: 8000 }).then(() => true, () => false);
+const choisirSol = (ids) => page.evaluate((x) => window.fadiPlanche.choisir(x), ids);
+await ouvrirSousToiture({ toitureMasquee: true, solMasque: false });
+check("toiture masquée : l'étiquette du local se voit", await attendue("visible"));
+await ouvrirSousToiture({ toitureMasquee: false, solMasque: false });
+check("toiture affichée entre la caméra et le sol : l'étiquette du local est cachée", (await attendue("hidden")) && (await etiquetteLocal.count()) === 1);
+await page.screenshot({ path: `${OUT}/3-sous-toiture.png` });
+await choisirSol([face]);
+check("sol sélectionné sous la toiture : le local choisi garde son étiquette", await attendue("visible"));
+await choisirSol([]);
+check("sélection vidée : l'étiquette est de nouveau cachée", await attendue("hidden"));
+// Rien n'est recalculé pendant un geste : le modèle change (toiture effacée) sous une orbite tenue, le calcul attend le lâcher.
+const calculs = async () => Number(await page.locator(".planche-etiquettes").getAttribute("data-planche-occultations"));
+await choisirSol(["f920"]);
+await page.waitForTimeout(400);
+const avantGeste = await calculs();
+const cv = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+await vue.focus();
+await page.mouse.move(cv.x + cv.width / 2, cv.y + cv.height / 2);
+await page.mouse.down({ button: "middle" });
+await page.mouse.move(cv.x + cv.width / 2 + 6, cv.y + cv.height / 2, { steps: 2 });
+await page.keyboard.press("Delete");
+await page.waitForFunction(() => !window.fadiPlanche.modele().racine.faces.f920);
+await page.waitForTimeout(700);
+const pendantGeste = await calculs();
+await page.mouse.up({ button: "middle" });
+await page.waitForFunction((n) => Number(document.querySelector(".planche-etiquettes")?.getAttribute("data-planche-occultations")) > n, avantGeste);
+check("visibilité des étiquettes : aucun calcul pendant un geste tenu, un calcul après le lâcher", pendantGeste === avantGeste, `${avantGeste} → ${pendantGeste} → ${await calculs()}`);
+await ouvrirSousToiture({ toitureMasquee: true, solMasque: true });
+await choisirSol([face]);
+await page.waitForTimeout(400);
+check("sol du local masqué : pas d'étiquette, même sélectionné", await attendue("hidden"));
+
+// Étage isolé : un local d'un autre étage n'a pas d'étiquette, même sélectionné.
+await ouvrirSousToiture({ toitureMasquee: true, solMasque: false, niveaux: { n901: { id: "n901", nom: "RDC", altitude: 0, hauteur: 3 }, n902: { id: "n902", nom: "R+1", altitude: 3, hauteur: 3 } } });
+await choisirSol([]);
+check("tous les étages : l'étiquette du local se voit", await attendue("visible"));
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.locator("[data-planche-deux-temps]").waitFor();
+await page.keyboard.press("Shift+B");
+await page.waitForTimeout(60);
+await page.keyboard.press("e");
+await page.locator("[data-planche-etage-niveau='n902']").click();
+await page.locator("[data-planche-etage='n902']").waitFor();
+await choisirSol([face]);
+await page.waitForTimeout(400);
+check("étage R+1 isolé, local du RDC sélectionné : pas d'étiquette", (await page.evaluate(() => window.fadiPlanche.selection())).includes(face) && (await attendue("hidden")));
+await page.locator("[data-planche-etage-niveau='n901']").click();
+await page.locator("[data-planche-etage='n901']").waitFor();
+check("étage RDC isolé : l'étiquette du local du RDC se voit", await attendue("visible"));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
