@@ -9,7 +9,7 @@
 import { sha256Hex } from "./empreinte.js";
 import { composer, IDENTITE, identifierOccurrencesIfc, inverserMatrice, type Id, type IdentiteIfc, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { candidatGlobalIdStep, dependDeDefinitionRepetee, enumDe, listeDe, nombreDe, refDe, refsDe, texteDe, type EntiteIfcStep, type FichierStep } from "./ifc-step.js";
-import { echelleDeclaree, empreintesDe, estMatrice, longueursConservees, memeMatrice } from "./qualification-baies-ifc.js";
+import { echelleDeclaree, empreintesTopologiquesDe, estMatrice, longueursConservees, memeMatrice } from "./qualification-baies-ifc.js";
 import { texteCanonique } from "./versions-l7.js";
 
 /** Valeurs propres d'un IfcStairFlight, telles qu'écrites dans le fichier (mètres) ; `null` = absente. */
@@ -168,7 +168,7 @@ const sceller = (p: Omit<PieceEscalierPosee, "sceau">) => sha256Hex(texteCanoniq
 /** À l'import : note l'occurrence, l'étage, la pose et la forme pour lesquels la lecture vaut. */
 export function scellerEscaliers(m: Modele, poses: readonly Id[], pertes: PerteEscalierIfc[]): Modele {
   const identites: Record<Id, IdentiteIfc> = {};
-  const formeDe = empreintesDe(m);
+  const formeDe = empreintesTopologiquesDe(m);
   const poseesParGuid = new Set(poses.map((id) => m.racine.occurrences[id]?.ifc?.globalId));
   const refuses = new Set<string>();
   for (const id of poses) {
@@ -227,7 +227,7 @@ export function preparerEscaliersImportes(m: Modele, ecrits: ReadonlySet<Id>) {
   const occurrences = Object.values(m.racine.occurrences);
   if (!occurrences.some((o) => o.ifc?.escalier)) return { intactes, groupes, pertes };
   for (const o of occurrences) if (o.ifc) quantites.set(o.ifc.globalId, (quantites.get(o.ifc.globalId) ?? 0) + 1);
-  const formeDe = empreintesDe(m);
+  const formeDe = empreintesTopologiquesDe(m);
   const mouvements = new Map<Id, Matrice4 | null>();
   for (const o of occurrences) {
     const recue: unknown = o.ifc?.escalier;

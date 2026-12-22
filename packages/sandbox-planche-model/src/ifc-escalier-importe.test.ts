@@ -6,7 +6,7 @@ import {
   SCHEMAS_IFC, ajouterNiveau, appliquerDeltaPlanche, classesAExporter, controlerAvantEmissionIfc, copier, deplacer, deplacerSommets, differencePlanche,
   effacerEntites, enumDe, estDeltaPlanche, exporterIfcStructure, importerIfcStructure, lireIfcStructure, lireModelePlanche, lireStep, modeleVide,
   modifierSolFini, nombreDe, poserEscalier, poserObjetEscalierV2, rattacherOccurrencesNiveau, refDe, refsDe, relireIfcStructure, texteDe, transformer, v3,
-  type DeclarationEscalier, type Id, type Matrice4, type Modele, type ParametresTypologieEscalierV2, type SchemaIfc,
+  type Contexte, type DeclarationEscalier, type Id, type Matrice4, type Modele, type ParametresTypologieEscalierV2, type SchemaIfc,
 } from "./index.js";
 
 function ok<T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> {
@@ -125,6 +125,13 @@ describe("Escalier importé puis modifié : rien n'est écrit qui ne soit plus v
   const etirer: Matrice4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.1, 0, 0, 0, 0, 1];
   const quart: Matrice4 = [0, -1, 0, 3, 1, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1];
   const sommetDe = (id: Id) => Object.values(lu.definitions[lu.racine.occurrences[id]!.definition]!.contenu.sommets)[0]!;
+  /** Contenu de la volée remplacé sans toucher à ses points ni au nombre de ses faces. */
+  const redecouper = (changer: (c: Contexte) => Contexte): Modele => {
+    const id = lu.racine.occurrences[volee]!.definition, d = lu.definitions[id]!, contenu = changer(d.contenu);
+    expect(contenu.sommets).toEqual(d.contenu.sommets);
+    expect(Object.keys(contenu.faces).sort()).toEqual(Object.keys(d.contenu.faces).sort());
+    return { ...lu, definitions: { ...lu.definitions, [id]: { ...d, contenu } } };
+  };
   const autreNiveau = Object.keys(lu.annotations!.niveaux!).find((n) => n !== lu.racine.occurrences[volee]!.niveau)!;
 
   it("l'escalier entier déplacé ou tourné sur son étage reste un escalier", () => {
@@ -144,6 +151,10 @@ describe("Escalier importé puis modifié : rien n'est écrit qui ne soit plus v
       const s = sommetDe(volee);
       return deplacerSommets(lu, new Map([[s.id, v3(s.position.x + .05, s.position.y, s.position.z)]]), { dans: volee }).modele;
     }, volee, "piece-deformee"],
+    ["faces de la volée redécoupées sur les mêmes points", () => redecouper((c) => {
+      const f = Object.values(c.faces).find((x) => x.exterieur.length >= 4)!;
+      return { ...c, faces: { ...c.faces, [f.id]: { ...f, exterieur: f.exterieur.slice(0, 3) } } };
+    }), volee, "piece-deformee"],
     ["palier supprimé", () => effacerEntites(lu, [palier]).modele, palier, "piece-absente"],
     ["volée copiée", () => copier(lu, [volee], v3(8, 0, 0)).modele, volee, "piece-copiee"],
     ["volée rattachée à l'autre étage", () => rattacherOccurrencesNiveau(lu, [volee], autreNiveau).modele, volee, "piece-autre-etage"],
@@ -165,6 +176,16 @@ describe("Escalier importé puis modifié : rien n'est écrit qui ne soit plus v
     expect(x.contenu.includes(".LANDING.")).toBe(piece !== palier);
     // Classes comptées avant l'export comme dans le fichier.
     expect(classesAExporter(m).classes).toEqual(x.classes);
+  });
+
+  it("un contour écrit depuis un autre sommet, une face masquée ou une matière ne changent pas la forme", () => {
+    const m = redecouper((c) => ({ ...c, faces: Object.fromEntries(Object.entries(c.faces).reverse().map(([id, f], i) =>
+      [id, { ...f, exterieur: [...f.exterieur.slice(1), f.exterieur[0]!], masquee: i === 0, materiauRecto: "bois" }])) }));
+    const x = exporter(m);
+    expect(escaliersDe(x.contenu)).toEqual(attendus);
+    // La face masquée est bien écrite : le corps du fichier est le même.
+    const triangles = (contenu: string) => lireIfcStructure(contenu).objets.map((o) => [o.globalId, o.triangles.length]);
+    expect(triangles(x.contenu)).toEqual(triangles(exporter(lu).contenu));
   });
 
   it("annuler ou défaire la modification rend la preuve valable", () => {

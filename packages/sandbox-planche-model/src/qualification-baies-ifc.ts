@@ -158,15 +158,56 @@ function empreinteGeometrie(m: Modele, definition: Id, profondeur = 0): string |
   }
   return sha256Hex(JSON.stringify([points, Object.keys(c.faces).length, enfants.sort()]));
 }
-/** Empreintes mémorisées par définition, le temps d'un import ou d'un export (un mur porte plusieurs baies). */
-export function empreintesDe(m: Modele): (definition: Id) => string | null {
+/** Contour écrit à partir du même sommet quel que soit son point de départ ; son sens, lui, compte. */
+function contourCanonique(points: readonly string[]): string {
+  let premier: string | null = null;
+  for (let i = 0; i < points.length; i++) {
+    if (points.some((p) => p < points[i]!)) continue;
+    const tourne = [...points.slice(i), ...points.slice(0, i)].join(";");
+    if (premier === null || tourne < premier) premier = tourne;
+  }
+  return premier ?? "";
+}
+
+/**
+ * Forme d'une définition : contours et trous de chaque face, arêtes et contenu imbriqué, par leurs points. Deux découpages
+ * différents des mêmes points n'ont pas la même empreinte ; les identifiants internes n'y entrent pas. Rend `null` si un
+ * contour cite un sommet absent.
+ */
+function empreinteTopologique(m: Modele, definition: Id, profondeur = 0): string | null {
+  const c = m.definitions[definition]?.contenu;
+  if (!c || profondeur > 32) return null;
+  let complete = true;
+  const point = (id: Id) => {
+    const p = c.sommets[id]?.position;
+    if (!p) complete = false;
+    return p ? `${p.x},${p.y},${p.z}` : "";
+  };
+  const contour = (ids: readonly Id[]) => contourCanonique(ids.map(point));
+  const points = Object.keys(c.sommets).map(point).sort();
+  const faces = Object.values(c.faces).map((f) => [contour(f.exterieur), ...f.trous.map(contour).sort()].join("|")).sort();
+  const aretes = Object.values(c.aretes).map((a) => [point(a.a), point(a.b)].sort().join(";")).sort();
+  const enfants: string[] = [];
+  for (const o of Object.values(c.occurrences)) {
+    const e = empreinteTopologique(m, o.definition, profondeur + 1);
+    if (e === null) return null;
+    enfants.push(`${o.transformation.join(",")}:${e}`);
+  }
+  return complete ? sha256Hex(JSON.stringify([points, faces, aretes, enfants.sort()])) : null;
+}
+
+const memoriser = (calculer: (definition: Id) => string | null) => {
   const connues = new Map<Id, string | null>();
-  return (definition) => {
+  return (definition: Id): string | null => {
     let e = connues.get(definition);
-    if (e === undefined) connues.set(definition, e = empreinteGeometrie(m, definition));
+    if (e === undefined) connues.set(definition, e = calculer(definition));
     return e;
   };
-}
+};
+/** Empreintes mémorisées par définition, le temps d'un import ou d'un export (un mur porte plusieurs baies). */
+export const empreintesDe = (m: Modele) => memoriser((definition) => empreinteGeometrie(m, definition));
+/** Même mémoire pour l'empreinte qui suit aussi le découpage des faces. */
+export const empreintesTopologiquesDe = (m: Modele) => memoriser((definition) => empreinteTopologique(m, definition));
 export const estMatrice = (v: unknown): v is Matrice4 => Array.isArray(v) && v.length === 16 && v.every(Number.isFinite);
 /** Tolérance de recomposition des matrices (m, ou sans unité pour la partie linéaire) : bruit flottant seulement. */
 const TOLERANCE = 1e-6;
