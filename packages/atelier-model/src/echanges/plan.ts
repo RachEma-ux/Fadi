@@ -9,6 +9,7 @@
 import { hoteOuverture, pointsArc, pointsEllipse, pointsSpline, type Vec } from "../geometrie.js";
 import { type ModeleAtelier, type OccurrenceQuelconque } from "../modele.js";
 import { quantites } from "../quantites.js";
+import { blocsDistincts } from "../quantites-blocs.js";
 import { Dxf } from "../documents/rendu-dxf.js";
 import { texteAnnotation, texteEtiquette } from "../annotations-fabrication.js";
 import { polygoneMurRaccorde } from "../raccords.js";
@@ -167,8 +168,14 @@ export function csvQuantites(etat: ModeleAtelier): string {
   const q = quantites(etat);
   const lignes = [["Niveau", "Altitude m", "Type", "Identifiant", "Code", "Nom", "Aire calculée m2", "Aire déclarée m2", "Écart signalé"].map((c) => cell(c)).join(";")];
   for (const n of q.niveaux) {
+    const manquants = blocsDistincts((q.blocsNonEvalues ?? []).filter((b) => b.niveauId === n.niveauId));
+    const partiel = manquants ? ` · compte partiel, ${manquants} ${manquants > 1 ? "blocs non évalués" : "bloc non évalué"}` : "";
     for (const p of n.pieces) lignes.push([n.nom, n.elevation, "pièce", p.id, p.code, p.nom, p.aireCalculee, p.aireDeclaree, p.ecartSignale ? "oui" : "non"].map(cell).join(";"));
-    lignes.push([n.nom, n.elevation, "niveau", n.niveauId, null, `${n.murs.nombre} murs · ${n.ouvertures.portes} portes · ${n.ouvertures.fenetres} fenêtres · ${n.poteaux} poteaux · ${n.escaliers} escaliers`, n.airePieces, null, null].map(cell).join(";"));
+    lignes.push([n.nom, n.elevation, "niveau", n.niveauId, null, `${n.murs.nombre} murs · ${n.ouvertures.portes} portes · ${n.ouvertures.fenetres} fenêtres · ${n.poteaux} poteaux · ${n.escaliers} escaliers${partiel}`, n.airePieces, null, null].map(cell).join(";"));
+  }
+  for (const b of q.blocsNonEvalues ?? []) {
+    const n = b.niveauId ? etat.niveaux[b.niveauId] : undefined;
+    lignes.push([n?.nom ?? null, n?.elevation ?? null, "bloc", b.occurrenceId, null, `${b.nom} : ${b.motif}`, "Non évalué", null, null].map(cell).join(";"));
   }
   return "﻿" + lignes.join("\r\n") + "\r\n";
 }
