@@ -738,3 +738,22 @@
 .geodata-page .gd-aplat-osm,.geodata-page .gd-hachure-osm{display:inline-block;width:36px;height:14px;background:#e3ecee;border:1px solid #8aa3a8}
 .geodata-page .gd-hachure-osm{background:repeating-linear-gradient(45deg,#e3ecee 0 4px,#8aa3a8 4px 6px)}
 @media (max-width:720px){.geodata-page .gd-legende-osm{left:8px;right:8px;bottom:56px;max-width:none}}
+
+/* T12-3 · onglet « Mettre à disposition » (jeu de contexte pour Studio 05), maquette v2 visée le 22.12.2026. */
+.geodata-page .gd-jeu-contexte h3{display:flex;align-items:center;gap:6px;margin:4px 0 8px}
+.geodata-page .gd-jeu-sommaire{display:flex;align-items:flex-start;gap:6px;list-style:none;cursor:pointer;padding:4px 0}
+.geodata-page .gd-jeu-sommaire::-webkit-details-marker{display:none}
+.geodata-page .gd-jeu-chevron{flex:none;display:inline-flex;margin-top:1px;transition:transform .15s}
+.geodata-page details[open]>.gd-jeu-sommaire .gd-jeu-chevron{transform:rotate(90deg)}
+.geodata-page .gd-jeu-texte{display:flex;flex-direction:column;min-width:0;gap:2px}
+.geodata-page .gd-jeu-titre{display:flex;align-items:center;gap:6px;font-weight:600}
+.geodata-page .gd-jeu-rangee{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.geodata-page .gd-jeu-rangee .gd-champ{flex:1 1 150px}
+.geodata-page .gd-jeu-chiffres{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12px;margin:6px 0}
+.geodata-page .gd-jeu-chiffres dt{color:#577079}
+.geodata-page .gd-jeu-chiffres dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.geodata-page .gd-carte-couche.gd-jeu-depasse{border-color:#fdba74}
+.geodata-page .gd-carte-couche.gd-jeu-ne{border-style:dashed}
+.geodata-page .gd-jeu-filtre{border:1px solid var(--gd-ligne);border-radius:6px;padding:6px 8px;margin:6px 0}
+.geodata-page .gd-jeu-filtre legend{display:flex;align-items:center;gap:4px;font-size:13px}
+@media (max-width:700px){.geodata-page .gd-liste-onglets{flex:1 1 100%}.geodata-page .gd-liste-onglets button{flex:0 1 auto}}
