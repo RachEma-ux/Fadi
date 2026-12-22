@@ -118,6 +118,8 @@ try {
     // Les deux sections sont pliées au départ, avec leur résumé.
     const resume = nom=>panneau.locator(`[data-section-pliable='${nom}'] > summary`);
     await resume("hauteurs-releve").waitFor();
+    // Les hauteurs sont calculées local par local : le relevé le dit, puis donne son résumé.
+    await page.waitForFunction(()=>!/calcul/i.test(document.querySelector("[data-section-pliable='hauteurs-releve'] > summary").innerText));
     assert.equal(await panneau.locator("[data-section-pliable][open]").count(),0);
     assert.match(await resume("hauteurs-releve").innerText(),langue==="fr"?/5 locaux, le plus bas 1[,.]40 m, 2 non évalués/:/5 rooms, lowest 1[,.]40 m, 2 not evaluated/);
     assert.match(await resume("hauteurs-controle").innerText(),langue==="fr"?/aucun critère saisi/:/no criterion entered/);

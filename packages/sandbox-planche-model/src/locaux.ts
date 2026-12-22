@@ -185,12 +185,10 @@ export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: n
  * Hauteur libre d'un local : la plus basse de toute sa surface (`hauteur-libre.ts`), et l'épaisseur de la dalle du
  * niveau au-dessus lue au centre. Aucune hauteur minimale n'est contrôlée ici.
  */
-function hauteurLibreDe(m: Modele, l: Local, niveau: Niveau | null, centre: Vec3): Pick<MesureLocal, "dalle" | "hauteurLibre" | "plusBasse"> {
+function dalleAuDessus(m: Modele, niveau: Niveau | null, centre: Vec3): number | null {
   const idDessus = niveau ? etageVoisin(m, niveau.id, 1) : null;
   const dessus = idDessus ? (m.annotations?.niveaux?.[idDessus] ?? null) : null;
-  const dalle = dessus ? epaisseurDalle(m, dessus, centre) : null;
-  const plusBasse = hauteurLaPlusBasse(m, l, niveau, dalle);
-  return { dalle, hauteurLibre: plusBasse.etat === "evaluee" ? plusBasse.hauteur : null, plusBasse };
+  return dessus ? epaisseurDalle(m, dessus, centre) : null;
 }
 
 /** Saisie de l'épaisseur de faux plafond (virgule ou point) ; vide = non saisie (`null`). */
@@ -236,8 +234,16 @@ export function mesurerLocal(m: Modele, l: Local): MesureLocal {
   const niveau = niveauxTries(m).find((n) => Math.abs(n.altitude - altitude) <= EPS_NIVEAU) ?? null;
   const mesuree = declaree === null ? hauteurMesuree(m, centre, f.id) : null;
   const hauteur = declaree ?? mesuree;
-  const libre = hauteurLibreDe(m, l, niveau, centre);
-  return { local: l, etat: "ferme", surface, perimetre, altitude, centre, niveau, hauteur, origineHauteur: declaree !== null ? "declaree" : mesuree !== null ? "mesuree" : null, volume: hauteur === null ? null : surface * hauteur, ...libre };
+  const dalle = dalleAuDessus(m, niveau, centre);
+  return { local: l, etat: "ferme", surface, perimetre, altitude, centre, niveau, hauteur, origineHauteur: declaree !== null ? "declaree" : mesuree !== null ? "mesuree" : null, volume: hauteur === null ? null : surface * hauteur, dalle,
+    // Lue seulement par qui la demande (l'export IFC, le chiffrage ou les étages éclatés n'en ont pas besoin), puis gardée.
+    get plusBasse() {
+      return hauteurLaPlusBasse(m, l, niveau, dalle);
+    },
+    get hauteurLibre() {
+      const b = hauteurLaPlusBasse(m, l, niveau, dalle);
+      return b.etat === "evaluee" ? b.hauteur : null;
+    } };
 }
 
 /** Mesures de tous les locaux, par numéro ; total des surfaces des seuls locaux fermés. */
