@@ -25,7 +25,8 @@ const exiger = (...c: Capacite[]) => async (req: Request, res: Response, next: N
   next();
 };
 
-const motifEcrit = (m: unknown): m is string => typeof m === "string" && m.trim().length >= 3 && m.length <= 500;
+/** Motif d'un geste sur une version : même longueur que l'écran et que les reliefs. */
+const motifEcrit = (m: unknown): m is string => typeof m === "string" && m.trim().length >= 10 && m.length <= 500;
 
 adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (_req, res) => {
   const lignes = await requete(`SELECT ${COLONNES_VERSION}, v.preparee_le, (SELECT count(*) FROM geodata_couches c WHERE c.version_id = v.id) AS couches
@@ -41,10 +42,10 @@ adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version")
 });
 
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
-  // Le motif est une trace du geste, distincte de la déclaration d'emprise : lu à part, facultatif, puis journalisé.
+  // Le motif est une trace du geste, distincte de la déclaration d'emprise : lu à part, obligatoire, puis journalisé.
   const { motif: motifLu, ...declaration } = (req.body ?? {}) as Record<string, unknown>;
-  if (motifLu !== undefined && !motifEcrit(motifLu)) return erreur(res, 400, "invalid_input", "Motif de publication : 3 à 500 caractères.", { champs: ["motif"] });
-  const motifPublication = motifLu === undefined ? {} : { motif: String(motifLu).trim() };
+  if (!motifEcrit(motifLu)) return erreur(res, 400, "invalid_input", "Motif de publication obligatoire (10 à 500 caractères).", { champs: ["motif"] });
+  const motifPublication = motifLu.trim();
   const demande = lireDemandePublication(declaration);
   if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
   const { emprise } = demande;
@@ -82,7 +83,7 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
     await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now(),
         emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($3::text), 4326)), emprise_couverte_base = $4
       WHERE id = $1 AND etat = 'preparation'`, [id, acteur, emprise?.geojson ?? null, emprise?.base ?? null], c);
-    await journal(acteur, "version.publiee", id, "succes", { ...(emprise ? { empriseCouverte: emprise.base } : {}), ...motifPublication }, c);
+    await journal(acteur, "version.publiee", id, "succes", { ...(emprise ? { empriseCouverte: emprise.base } : {}), motif: motifPublication }, c);
     return { genre: "publiee" } as const;
   });
   if (resultat.genre === "absente") return introuvable(res);
@@ -94,7 +95,7 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
 
 adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async (req, res) => {
   const { motif } = (req.body ?? {}) as Record<string, unknown>;
-  if (!motifEcrit(motif)) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (3 à 500 caractères).", { champs: ["motif"] });
+  if (!motifEcrit(motif)) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).", { champs: ["motif"] });
   // Le retrait et sa trace vont ensemble : jamais l'un sans l'autre.
   const retiree = await transaction(async (c) => {
     const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif.trim()], c);

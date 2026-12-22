@@ -1233,12 +1233,12 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     const alice = await compte("gd-role@example.com");
     expect((await alice.client.post("/projects").send({ code: "GD.2", name: "Projet" })).status).toBe(201);
     const prep = await publierReference({ publier: false, droits: { ...TOUT, tuiles: "inconnu" } });
-    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`)).status).toBe(403);
+    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(403);
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'gestionnaire-donnees')", [alice.id]);
     expect((await alice.client.get(`${API}/admin/versions`)).status).toBe(200);
-    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`)).status).toBe(403);
+    expect((await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(403);
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [alice.id]);
-    const bloque = await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`);
+    const bloque = await alice.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" });
     expect(bloque.status).toBe(409);
     expect(bloque.body.motifs).toEqual(["Production de tuiles : droit non qualifié pour cette source"]);
     expect((await alice.client.get(`${API}/admin/roles`)).status).toBe(403);
@@ -1252,7 +1252,7 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
       const pub = await compte("gd-provisoire@example.com");
       await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
       const prep = await publierReference({ cle: "test-provisoire-prep", publier: false, qualification });
-      const refus = await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`);
+      const refus = await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" });
       expect(refus.status).toBe(409);
       expect(refus.body.motifs.join(" ")).toMatch(/Source provisoire \(D-GD-54\)/);
       // Une version provisoire déjà publiée (base d'une préproduction copiée, par exemple) n'est servie nulle part.
@@ -1265,7 +1265,7 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
       const servie = await pub.client.get(`${API}/couches/${e.coucheId}`);
       expect(servie.status).toBe(200);
       expect(servie.body.version.qualification).toEqual(qualification);
-      expect((await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`)).status).toBe(200);
+      expect((await pub.client.post(`${API}/admin/versions/${prep.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(200);
       // Une source qualifiée l'est sans rien déclarer.
       expect((await pub.client.get(`${API}/couches/${(await publierReference({ cle: "test-qualifiee" })).coucheId}`)).body.version.qualification).toEqual({ etat: "qualifiee", motif: null, decision: null });
     } finally {
@@ -1275,7 +1275,7 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
   it("emprise couverte (0129) : déclarée à la publication avec sa base, figée ensuite ; absente, elle reste nulle", async () => {
     const pub = await compte("gd-emprise@example.com");
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
-    const publier = (id: string, corps?: object) => pub.client.post(`${API}/admin/versions/${id}/publier`).send(corps);
+    const publier = (id: string, corps?: object) => pub.client.post(`${API}/admin/versions/${id}/publier`).send({ motif: "Contrôles relus, publication décidée", ...corps });
     const enBase = async (id: string) => (await pool.query(
       "SELECT etat, ST_AsText(emprise_couverte) AS emprise, emprise_couverte_base AS base FROM geodata_versions WHERE id = $1", [id])).rows[0];
     const geometrie = { type: "Polygon", coordinates: [[[-9, 30], [-8, 30], [-8, 31], [-9, 31], [-9, 30]]] };
@@ -1307,7 +1307,8 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [pub.id]);
     const ref = await publierReference({ cle: "test-b7", publier: false });
     const url = `${API}/admin/versions/${ref.versionId}`;
-    expect((await pub.client.post(`${url}/publier`).send({ motif: "x" })).status).toBe(400);
+    for (const corps of [undefined, {}, { motif: "x" }, { motif: "          " }])
+      expect((await pub.client.post(`${url}/publier`).send(corps)).status).toBe(400);
     expect((await pub.client.post(`${url}/publier`).send({ motif: "Contrôles relus, publication décidée" })).status).toBe(200);
     for (const [c, nom] of [[pub, "Carte fictive A"], [autre, "Carte fictive B"]] as const) {
       expect((await c.client.post(`${API}/cartes`).send({ nom, composition: composition(ref.coucheId, ref.versionId) })).status).toBe(201);

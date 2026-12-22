@@ -7,6 +7,7 @@ import { capacitesDe } from "@parcours/geodata-model";
 import { describe, expect, it } from "vitest";
 import en from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
+import { traductionsIncompletes } from "./aide-essai-traduction";
 import { adresseSaisie, dernierAdministrateur, effetDon, effetRetrait, resumeComptes, ROLES, type AttributionRecue } from "./administration-roles-ops";
 import { VueRoles } from "./panneaux/AdministrationRoles";
 
@@ -74,5 +75,8 @@ it("B7-2 · tous les textes de l'écran existent en anglais", () => {
     "Les rôles ont changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.", "Aucun compte actif n'a cette adresse.", "Ce compte n'est pas actif.", "Motif obligatoire (10 à 500 caractères).",
     "Rôle GeoData inconnu.", "Adresse e-mail du compte obligatoire.", "Ce compte est le dernier administrateur GeoData : donnez d'abord ce rôle à un autre compte.",
   ])];
-  expect(textes.filter((s) => t.traduire(s) === s)).toEqual([]);
+  // Un texte à moitié traduit est vu, pas seulement un texte oublié.
+  expect(traductionsIncompletes(() => "Owner de publication", ["Responsable de publication"])).toHaveLength(1);
+  expect(t.traduire("Responsable de publication")).toBe("Publication manager");
+  expect(traductionsIncompletes((s) => t.traduire(s), textes)).toEqual([]);
 });

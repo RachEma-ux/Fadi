@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import en from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
+import { traductionsIncompletes } from "./aide-essai-traduction";
 import {
   effetDuGeste, gestesPossibles, motifValable, phraseEtat, phrasesUtilisation, resumeSection, SECTIONS, versionsDeCouches, versionsDeReliefs,
   type ReliefRecu, type VersionAdministree, type VersionCoucheRecue,
@@ -107,9 +108,9 @@ it("B7-1 · tous les textes de l'écran existent en anglais", () => {
     "Publier cette version", "Republier cette version", "Retirer cette version", "Version publiée.", "Version retirée.",
     "Cette version a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.",
     "Seules les 200 versions les plus récentes sont affichées, sur 1\u202f250.",
-    "Contrôles de qualité non réussis.", "Motif de publication : 3 à 500 caractères.", "Motif de retrait obligatoire (3 à 500 caractères).",
+    "Contrôles de qualité non réussis.", "Motif de publication obligatoire (10 à 500 caractères).",
     "Motif de retrait obligatoire (10 à 500 caractères).", "Seule une version publiée ou remplacée se retire.", "Version de terrain introuvable.", "Publication bloquée.",
     "Rôle GeoData requis pour cette action.", "Rôle GeoData « responsable-publication » requis.", "Seule une version en préparation se publie.",
   ])];
-  expect(textes.filter((s) => t.traduire(s) === s)).toEqual([]);
+  expect(traductionsIncompletes((s) => t.traduire(s), textes)).toEqual([]);
 });

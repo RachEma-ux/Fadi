@@ -4,6 +4,7 @@ import { ETATS_PLAN, lireDroits, lireSaisieActivation, MOTIFS_ACTIVATION, USAGES
 import { describe, expect, it } from "vitest";
 import en from "../../lib/i18n/en.json";
 import { Traducteur } from "../../lib/i18n/traduire";
+import { traductionsIncompletes } from "./aide-essai-traduction";
 import {
   corpsActivation, effetActivation, effetCoupure, etatPlan, etatSource, filtrerSources, libellesRefus, phraseActivation, phraseBudget, phraseFichesBloquees, phrasePlansPrives,
   resumeSources, SECTIONS_SOURCES, usagesBloques, type FicheActivableRecue, type SourceAdministreeRecue,
@@ -91,6 +92,6 @@ it("B7-3 · tous les textes de l'écran existent en anglais", () => {
     "Cette source a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.", "Source inconnue.", "Aucune activation courante pour cette source.",
     "Source déjà activée : révoquer l'activation courante avant d'en décider une autre.", "Réservé au rôle GeoData « responsable de publication ».",
   ])];
-  expect(textes.filter((s) => t.traduire(s) === s)).toEqual([]);
+  expect(traductionsIncompletes((s) => t.traduire(s), textes)).toEqual([]);
   expect(t.traduire("Budget : 10,5 Mo et 3 requêtes.")).toBe("Budget: 10.5 MB and 3 requests.");
 });
