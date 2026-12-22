@@ -919,6 +919,13 @@ class Travail {
     return n;
   }
 
+  /** Nombre d'occurrences de chaque définition, en un seul parcours (fermer en demandait un par définition). */
+  comptesOccurrences(): Map<Id, number> {
+    const n = new Map<Id, number>();
+    for (const ctx of this.tousContextes()) for (const o of ctx.occurrences.values()) n.set(o.definition, (n.get(o.definition) ?? 0) + 1);
+    return n;
+  }
+
   /** Ouvre le contexte d'édition ; un groupe partagé est d'abord rendu unique (I7). */
   ouvrir(dans?: Id): Ctx {
     if (dans === undefined) return this.salir(this.racine);
@@ -965,10 +972,11 @@ class Travail {
   fermer(): Modele {
     const definitions: Record<Id, Definition> = {};
     // (F04) Les définitions citées par un volume composé gardé (sources, résultat rangé) ne sont jamais purgées.
-    const posees = [...this.definitions.values()].filter((d) => this.nombreOccurrences(d.id) > 0).map((d) => d.id);
+    const comptes = this.comptesOccurrences();
+    const posees = [...this.definitions.values()].filter((d) => (comptes.get(d.id) ?? 0) > 0).map((d) => d.id);
     const citees = definitionsCitees(Object.fromEntries(this.definitions), posees);
     for (const d of this.definitions.values()) {
-      if (this.nombreOccurrences(d.id) === 0 && !citees.has(d.id)) continue;
+      if ((comptes.get(d.id) ?? 0) === 0 && !citees.has(d.id)) continue;
       const ancienne = this.modele.definitions[d.id];
       const contenu = this.figer(d.contenu);
       definitions[d.id] =
@@ -1075,47 +1083,67 @@ function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
   return r;
 }
 
-function aplatir(m: Modele): Map<Id, string> {
-  const r = new Map<Id, string>();
+// Entrée du modèle aplati : l'objet tel quel (texte JSON calculé seulement s'il le faut), ou un texte déjà fait.
+type Aplati = { readonly v: unknown } | { readonly t: string };
+
+/**
+ * Modèle aplati par identifiant, dans l'ordre et avec les écrasements de toujours ; aucune sérialisation ici.
+ * (Avant : JSON.stringify de chaque entrée, avant et après chaque opération, soit tout le modèle deux fois.)
+ */
+function aplatir(m: Modele): Map<Id, Aplati> {
+  const r = new Map<Id, Aplati>();
   const ajouter = (c: Contexte): void => {
     for (const rec of [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences]) {
-      for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
+      for (const [id, v] of Object.entries(rec)) r.set(id, { v });
     }
   };
   ajouter(m.racine);
   for (const d of Object.values(m.definitions)) {
-    r.set(d.id, JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }));
+    r.set(d.id, { t: JSON.stringify({ id: d.id, nom: d.nom, genre: d.genre }) });
     ajouter(d.contenu);
   }
   const a = m.annotations;
   if (a) {
     for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
-      for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
+      for (const [id, v] of Object.entries(rec)) r.set(id, { v });
     }
-    if (a.repere) r.set("repere", JSON.stringify(a.repere));
-    if (a.reglages) r.set("reglages", JSON.stringify(a.reglages));
-    if (a.enveloppe) r.set("enveloppe", JSON.stringify(a.enveloppe));
-    if (a.planDeVol) r.set("planDeVol", JSON.stringify(a.planDeVol));
-    if (a.parcoursVisite) r.set("parcoursVisite", JSON.stringify(a.parcoursVisite));
-    if (a.presentation) r.set("presentation", JSON.stringify(a.presentation));
-    if (a.exigencesBim) r.set("exigencesBim", JSON.stringify(a.exigencesBim));
-    if (a.schemasParametriques) r.set("schemasParametriques", JSON.stringify(a.schemasParametriques));
-    if (a.zonesThermiques) r.set("zonesThermiques", JSON.stringify(a.zonesThermiques));
-    if (a.classementMetre) r.set("classementMetre", JSON.stringify(a.classementMetre));
+    if (a.repere) r.set("repere", { v: a.repere });
+    if (a.reglages) r.set("reglages", { v: a.reglages });
+    if (a.enveloppe) r.set("enveloppe", { v: a.enveloppe });
+    if (a.planDeVol) r.set("planDeVol", { v: a.planDeVol });
+    if (a.parcoursVisite) r.set("parcoursVisite", { v: a.parcoursVisite });
+    if (a.presentation) r.set("presentation", { v: a.presentation });
+    if (a.exigencesBim) r.set("exigencesBim", { v: a.exigencesBim });
+    if (a.schemasParametriques) r.set("schemasParametriques", { v: a.schemasParametriques });
+    if (a.zonesThermiques) r.set("zonesThermiques", { v: a.zonesThermiques });
+    if (a.classementMetre) r.set("classementMetre", { v: a.classementMetre });
   }
   return r;
 }
 
+const texte = (e: Aplati): string | undefined => ("t" in e ? e.t : JSON.stringify(e.v));
+// Un objet à toJSON peut rendre un texte variable : jamais de raccourci par identité pour lui.
+const aToJson = (v: unknown): boolean => typeof v === "object" && v !== null && typeof (v as { toJSON?: unknown }).toJSON === "function";
+// JSON.stringify rend undefined pour ces valeurs : l'entrée comptait alors comme absente.
+const sansTexte = (e: Aplati): boolean => "v" in e && (e.v === undefined || typeof e.v === "function" || typeof e.v === "symbol");
+
+/**
+ * Rapport identique à la comparaison des textes JSON de toutes les entrées : un même objet des deux côtés a le même
+ * texte (le modèle est relu au même instant), il n'est donc sérialisé que s'il diffère d'objet.
+ */
 function differences(avant: Modele, apres: Modele): Rapport {
   const a = aplatir(avant);
   const b = aplatir(apres);
   const crees: Id[] = [];
   const supprimes: Id[] = [];
   const modifies: Id[] = [];
-  for (const [id, v] of b) {
-    const w = a.get(id);
+  for (const [id, e] of b) {
+    const f = a.get(id);
+    if (f === undefined || sansTexte(f)) { crees.push(id); continue; }
+    if ("v" in f && "v" in e && f.v === e.v && !aToJson(f.v)) continue;
+    const w = texte(f);
     if (w === undefined) crees.push(id);
-    else if (w !== v) modifies.push(id);
+    else if (w !== texte(e)) modifies.push(id);
   }
   for (const id of a.keys()) if (!b.has(id)) supprimes.push(id);
   return { crees, supprimes, modifies };
