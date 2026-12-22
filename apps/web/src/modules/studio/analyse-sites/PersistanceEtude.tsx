@@ -6,6 +6,7 @@ import {
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
+import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
@@ -406,7 +407,8 @@ export function PersistanceEtude({
 
   return (
     <section hidden={!visible}>
-      <details ref={panneau} onToggle={event => {
+      {/* Même style que les autres sections pliées (22.12.2026) ; le résumé dit l'état du brouillon. */}
+      <details ref={panneau} className="as-section-pliee" data-etudes-section="" onToggle={event => {
         const ouvert = event.currentTarget.open;
         setOuvert(ouvert);
         if (!ouvert) {
@@ -414,7 +416,11 @@ export function PersistanceEtude({
           setApercu(null);
         }
       }}>
-        <summary>{M.etudes}</summary>
+        <summary>
+          <Icon name="chevron-right" size={16} />
+          <span className="as-section-titre">{M.etudes}</span>
+          <span className="as-section-ligne">{statutBrouillon}</span>
+        </summary>
         <fieldset disabled={occupe}>
           <label>
             {M.choisir}

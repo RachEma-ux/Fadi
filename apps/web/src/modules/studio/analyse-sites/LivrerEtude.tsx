@@ -324,13 +324,15 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                 <li key={p.id}>
                   <dl>
                     <dt>{M.revision}</dt><dd className="as-mono">{p.revision}</dd>
-                    <dt>{M.empreinte}</dt><dd className="as-mono" title={p.empreinte}>{p.empreinte.slice(0, 4)}…{p.empreinte.slice(-4)}</dd>
                     <dt>{M.publiee}</dt><dd>{new Date(p.publieLe).toLocaleString("fr-CH", { timeZone: "Europe/Zurich" })}</dd>
                     <dt>{M.etat}</dt>
                     <dd>{lecture.revisionCourante === p.revision
                       ? <span className="as-badge ok">{M.aJour}</span>
                       : <span className="as-badge alerte">{M.posterieure}</span>}</dd>
                   </dl>
+                  {/* Règle du 22.12.2026 : l'empreinte, identifiant technique, se lit dans « Références techniques », entière. */}
+                  <ReferencesTechniques titre={M.referencesTechniques} libelle={M.empreinte} data-livrer-publication-empreinte=""
+                    lignes={[{ cle: p.id, texte: p.empreinte }]} />
                   <div className="as-livrer-actions">
                     <Bouton icone="review" disabled={enCours} onClick={() => void geste("publications", async () => setVue(await lirePub(p.id)))}>{M.voir}</Bouton>
                     <Bouton icone="studio-print" disabled={enCours || impression} onClick={() => void geste("publications", async () => {

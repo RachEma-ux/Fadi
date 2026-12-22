@@ -582,7 +582,7 @@ try {
     await lectureComparaisonPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
     const studio = lectureComparaisonPage.locator(".analyse-sites");
     const onglet = nom => studio.getByRole("link", { name: new RegExp(nom) });
-    const etudes = studio.locator("summary").filter({ hasText: /^Études$/ });
+    const etudes = studio.locator("summary").filter({ hasText: /^Études/ });
     const persistance = etudes.locator("xpath=..");
     const saisirRevision = persistance.getByRole("group", { name: "Historique des révisions", exact: true });
     const panneau = studio.getByTestId("studio05-comparer");
@@ -781,7 +781,7 @@ try {
     await criteresPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
     const studio = criteresPage.locator(".analyse-sites");
     const onglet = nom => studio.getByRole("link", { name: new RegExp(nom) });
-    await studio.locator("summary").filter({ hasText: /^Études$/ }).click();
+    await studio.locator("summary").filter({ hasText: /^Études/ }).click();
     await studio.getByLabel("Choisir une étude", { exact: true }).selectOption(id);
     await studio.locator("fieldset > button").filter({ hasText: /^Ouvrir$/ }).first().click();
     await studio.getByLabel("Nom de l’étude", { exact: true }).and(criteresPage.locator('[value="Étude des critères"]')).waitFor();
@@ -1010,7 +1010,7 @@ try {
     await variantesPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
     const studio = variantesPage.locator(".analyse-sites");
     const onglet = nom => studio.locator("nav").getByRole("link", { name: new RegExp(nom) });
-    const panneauEtudes = studio.locator("details").filter({ has: variantesPage.locator("summary", { hasText: /^Études$/ }) }).first();
+    const panneauEtudes = studio.locator("details").filter({ has: variantesPage.locator("summary", { hasText: /^Études/ }) }).first();
     const ouvrir = async (id, nom) => {
       await onglet("Cadrer").click();
       if (!(await panneauEtudes.evaluate(e => e.open))) await panneauEtudes.locator(":scope > summary").click();
@@ -1331,7 +1331,7 @@ try {
     // Même écran en anglais, sans texte d'interface resté en français.
     await variantesPage.evaluate(() => localStorage.setItem("fadi.langue", "en"));
     await variantesPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
-    await studio.locator("summary").filter({ hasText: /^Studies$/ }).click();
+    await studio.locator("summary").filter({ hasText: /^Studies/ }).click();
     await studio.getByLabel("Choose a study", { exact: true }).selectOption("79");
     await studio.locator("fieldset > button").filter({ hasText: /^Open$/ }).first().click();
     await onglet("Compare").click();
@@ -1548,7 +1548,7 @@ try {
 
     const cadrer = etudesPage.locator(".analyse-sites");
     const nom = cadrer.getByLabel("Nom de l’étude", { exact: true });
-    const sommaire = cadrer.locator("summary").filter({ hasText: /^Études$/ });
+    const sommaire = cadrer.locator("summary").filter({ hasText: /^Études/ });
     const panneau = sommaire.locator("xpath=..");
     const choisir = panneau.getByLabel("Choisir une étude", { exact: true });
     const enregistrer = panneau.getByRole("button", { name: "Enregistrer", exact: true });
@@ -2044,7 +2044,7 @@ try {
 
     await referencesPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
     const studio = referencesPage.locator(".analyse-sites");
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     const onglets = studio.getByRole("navigation");
     const nom = studio.getByLabel("Nom de l’étude", { exact: true });
     await studio.getByLabel("Importer une configuration").setInputFiles({
@@ -2375,7 +2375,7 @@ try {
     const parr = studio.getByRole("article", { name: "Parcelle juridique", exact: true });
     const zoneEtude = studio.getByRole("article", { name: "Zone d’étude", exact: true });
     const retenu = studio.getByRole("region", { name: "Contexte", exact: true });
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     const sommaire = panneau.locator("summary");
     const nom = studio.getByLabel("Nom de l’étude", { exact: true });
     const etat = panneau.getByRole("status");
@@ -2627,7 +2627,7 @@ try {
 
     await ratiosPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
     const studio = ratiosPage.locator(".analyse-sites");
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     await panneau.locator("summary").click();
     await panneau.getByRole("combobox", { name: "Choisir une étude", exact: true }).selectOption("82");
     await panneau.locator(":scope > fieldset > button").filter({ hasText: /^Ouvrir$/ }).click();

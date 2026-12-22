@@ -92,7 +92,7 @@ try {
     const module = page.locator(".analyse-sites");
     const ouvrirEtude = async (id) => {
       await page.goto(`${BASE}/studio/analyse-sites?onglet=cadrer`);
-      const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}$`) });
+      const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}`) });
       await sommaire.click();
       const panneau = sommaire.locator("xpath=..");
       await panneau.getByLabel(t.choisir, { exact: true }).selectOption(id);

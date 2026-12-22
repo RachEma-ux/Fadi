@@ -318,7 +318,7 @@ export function ContextesGeoData({ retenus, modifierRetenus }: {
     <section aria-labelledby="as-contextes-geodata" className="as-contextes-geodata">
       {/* Règle du 22.12.2026 : section pliée par défaut, résumé d'état jamais coupé ; une lecture en échec l'ouvre. */}
       <SectionPliee data-donnees-section="contextes" entier ouvrirSi={liste.etat === "erreur"}
-        titre={<span id="as-contextes-geodata"><IconeAnalyse nom="file-import" taille={22} /> Contextes GeoData</span>}
+        titre={<><IconeAnalyse nom="file-import" taille={22} /><span id="as-contextes-geodata">Contextes GeoData</span></>}
         resume={resumeContextes(retenus.length, liste)}>
       <p>Jeux de contexte préparés dans GeoData, Cartes thématiques, Données, Mettre à disposition. Seules les couches prêtes sont importées, avec leur provenance.</p>
       {retenus.length > 0 && (

@@ -117,7 +117,7 @@ async function ouvrirEtude(page, module, t, journal) {
   };
   delete journal.etude.configuration.statut;
   await module.locator('nav a[href*="onglet=cadrer"]').click();
-  const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}$`) });
+  const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}`) });
   await sommaire.click();
   const panneau = sommaire.locator("xpath=..");
   const choisir = panneau.getByLabel(t.choisirEtude, { exact: true });

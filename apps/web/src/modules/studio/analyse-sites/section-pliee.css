@@ -35,6 +35,15 @@
 
 .analyse-sites .as-section-titre {
   font-weight: 600;
+  /* Icône d'une section (Projet, Destinataires, Contextes GeoData) : sur la ligne du titre, séparée d'un espace. */
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+}
+
+.analyse-sites .as-section-titre > svg {
+  flex: none;
 }
 
 .analyse-sites .as-section-ligne {

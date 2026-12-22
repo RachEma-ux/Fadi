@@ -92,6 +92,11 @@ function exporter(nom: string, objet: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Résumé des références retenues par l'étude, accordé : « Aucune référence retenue » plutôt que « 0 ». */
+function referencesRetenues(n: number): string {
+  return n === 0 ? "Aucune référence retenue" : n === 1 ? "1 référence retenue" : `${n.toLocaleString("fr-FR")} références retenues`;
+}
+
 function SelecteurFamille({
   famille,
   choisir,
@@ -665,9 +670,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               )}
             </section>
             <aside>
-              <SectionPliee titre="Paramètres" entier data-analyser-section="parametres"
-                resume={`${liaisons.sources.length.toLocaleString("fr-FR")} références retenues`}>
-                <p>{liaisons.sources.length.toLocaleString("fr-FR")} références retenues</p>
+              <SectionPliee titre="Paramètres" entier data-analyser-section="parametres" resume={referencesRetenues(liaisons.sources.length)}>
+                <p>{referencesRetenues(liaisons.sources.length)}</p>
                 <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
               </SectionPliee>
             </aside>
