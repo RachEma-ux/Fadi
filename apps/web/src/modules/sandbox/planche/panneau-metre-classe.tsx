@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  affecterMetreClasse, calculerMetreClasse, classementMetre, confirmerReglesMetre, ecrireClassementMetre,
+  affecterMetreClasse, classementMetre, confirmerReglesMetre, ecrireClassementMetre,
   preparerReglesMetre, supprimerCategorieMetre,
   type ApercuReglesMetre, type CategorieMetreClasse, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type MotifQuantiteClassee, type UniteMetreClasse,
 } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { csvMetreClasse } from "./metre-classe-csv";
+import { useMetreClasse } from "./metre-classe-paquets";
 import { SectionPliable } from "./section-pliable";
 import "./panneau-metre-classe.css";
 import { NOMBRES } from "../../../lib/i18n";
@@ -99,10 +100,10 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
   const cMod = d.categories.find(c => c.id === categorieEditee);
   const rMod = d.regles.find(r => r.id === regleEditee);
   const p = useMemo(() => portee === "tout" ? { portee } as const : { portee, ids: selection, chemin } as const, [portee, selection, chemin]);
-  const resultat = useMemo(() => calculerMetreClasse(modele, p), [modele, p]);
+  const resultat = useMetreClasse(modele, p);
   const limites = apercu && apercu.ok && (apercu.source !== modele || apercu.portee !== p);
   const marquages = useMemo((): MarquageMetreClasse[] => {
-    if (!resultat.ok || (!active && !couleurs)) return [];
+    if (!resultat?.ok || (!active && !couleurs)) return [];
     const marques: MarquageMetreClasse[] = resultat.lots.flatMap(l => l.lignes.flatMap(({ categorie, objets }) => {
       const actif = categorie.id === active;
       const couleur = couleurs ? categorie.couleur : undefined;
@@ -164,7 +165,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
   }
   const editerRegle = (id: Id | null) => { setRegleEditee(id); setCritere(d.regles.find(r => r.id === id)?.critere ?? "nom-contient"); setNote(undefined); setApercu(null); };
   const selectionner = (id: Id | typeof NON_CLASSES) => setActive(active === id ? null : id);
-  const exportable = resultat.ok && (resultat.lots.length > 0 || resultat.nonClasses.chemins.length > 0);
+  const exportable = resultat?.ok === true && (resultat.lots.length > 0 || resultat.nonClasses.chemins.length > 0);
   return <section className="planche-controle planche-metre-classe" data-planche-metre-classe>
     <p className="inspecteur-aide">{t("planche.metre-classe.aide")}</p>
     <div className="planche-metre-classe-actions" role="group" aria-label={t("planche.metre-classe.titre")}>
@@ -186,10 +187,12 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
           {d.categories.map(c => <option key={c.id} value={c.id} translate="no">{intituleCategorie(c)}</option>)}
         </select>
       </label>
-      <button type="button" disabled={!destination || !selection.length} onClick={() => changer(affecterMetreClasse(modele, selection.map(id => [...chemin, id]), destination))}>{t("planche.metre-classe.affecter")}</button>
-      <button type="button" disabled={!selection.length} onClick={() => changer(affecterMetreClasse(modele, selection.map(id => [...chemin, id]), null))}>{t("planche.metre-classe.desaffecter")}</button>
+      <button type="button" disabled={!resultat || !destination || !selection.length} onClick={() => changer(affecterMetreClasse(modele, selection.map(id => [...chemin, id]), destination))}>{t("planche.metre-classe.affecter")}</button>
+      <button type="button" disabled={!resultat || !selection.length} onClick={() => changer(affecterMetreClasse(modele, selection.map(id => [...chemin, id]), null))}>{t("planche.metre-classe.desaffecter")}</button>
     </div>}
-    {!resultat.ok ? <p role="status">{t("planche.metre-classe.limite")}</p> : <>
+    {!resultat ? <><p role="status" data-metre-classe-calcul>{t("planche.metre-classe.calcul")}</p>
+      <button type="button" disabled><Pictogramme picto={PIC_EXPORT}/> {t("planche.metre-classe.csv")}</button></>
+      : !resultat.ok ? <p role="status">{t("planche.metre-classe.limite")}</p> : <>
       {!exportable && <p role="status">{t("planche.metre-classe.vide")}</p>}
       {resultat.lots.map(l => <section key={l.lot} className="planche-metre-classe-lot"><SectionPliable nom={`lot-${l.lot}`} titre={<span translate="no">{l.lot}</span>}
         resume={[...l.sousTotaux.map(v => grandeur(v.quantite, v.unite)), ...resumeSurface(sansSurface(l.sousTotaux))].join(" · ") || t("planche.metre-classe.sans-objet")}>
@@ -270,7 +273,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
         <label><input name="active" type="checkbox" defaultChecked={rMod?.active ?? true}/>{t("planche.metre-classe.active")}</label>
         <button type="submit">{t("planche.metre-classe.enregistrer")}</button>
       </form>}
-      <button type="button" disabled={!d.regles.some(r => r.active)} onClick={() => setApercu(preparerReglesMetre(modele, p))}>{t("planche.metre-classe.previsualiser")}</button>
+      <button type="button" disabled={!resultat || !d.regles.some(r => r.active)} onClick={() => setApercu(preparerReglesMetre(modele, p))}>{t("planche.metre-classe.previsualiser")}</button>
       {apercu && (!apercu.ok ? <p role="status">{t("planche.metre-classe.limite")}</p> : <div data-metre-classe-apercu>
         <p role="status">{limites ? t("planche.metre-classe.perime") : t("planche.metre-classe.apercu", { n: String(apercu.propositions.length), c: String(apercu.conflits.length) })}</p>
         {!limites && apercu.propositions.length > 0 && <ul className="planche-metre-classe-apercu-liste">
