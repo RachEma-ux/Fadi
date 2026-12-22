@@ -217,11 +217,15 @@ export function geojsonSite(g: GeometrieSite): { type: GeometrieSite["type"]; co
  *  - `terrain-distant` : lecture du fond mondial du terrain à l'origine (TER-09), faite **par le serveur** ; paramétrée par
  *    l'emprise demandée (dalles 1° × 1°). Suspendue tant qu'un site privé est actif.
  *  - `geocodeur` : aucun géocodeur externe n'est configuré (rien ne sort).
+ *  - `osm-contexte` : lecture de la voirie et du bâti OpenStreetMap par mailles fixes de 0,01° (GEO-OSM), faite **par le
+ *    serveur** vers le fournisseur Overpass réglé. Site privé actif : seul le bloc anonymisé de 3 × 3 mailles, demandé
+ *    entier sur geste explicite, peut sortir (`decisionLectureOsm`, `osm-emprise.ts`).
  */
 export const SORTIES_RESEAU = Object.freeze([
   Object.freeze({ id: "fond-fournisseur", par: "navigateur", parametre: "vue-affichee", gardee: false }),
   Object.freeze({ id: "terrain-distant", par: "serveur", parametre: "emprise-demandee", gardee: true }),
   Object.freeze({ id: "geocodeur", par: "aucun", parametre: "aucun", gardee: true }),
+  Object.freeze({ id: "osm-contexte", par: "serveur", parametre: "mailles-fixes", gardee: true }),
 ] as const);
 export type SortieReseau = (typeof SORTIES_RESEAU)[number]["id"];
 

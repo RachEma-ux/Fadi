@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
@@ -16,6 +16,10 @@ Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **GEO-OSM (22 décembre 2026)** : contexte OpenStreetMap lu à l'emprise par mailles fixes, empilé sur F09.9 (#895).
+  Prochaine action : revue E-27, PR après fusion de #895, puis réglage du fournisseur en préproduction sur accord du
+  coordinateur. [GEO-OSM](GEO-OSM.md)
 
 - **F09.9 (21 décembre 2026)** : route `objets-emprise` (`apps/api/src/routes/geodata/objets-emprise.ts`) servie
   à la Planche pour poser la voirie et le bâti (couche qualifiée, propriétés exposées) autour de l'emplacement,
