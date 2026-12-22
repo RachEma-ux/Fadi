@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, it } from "vitest";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
-import { scenariosRecus } from "./studio05-scenarios-postgres.scenarios.js";
+import { scenariosRecus } from "../testing/analyse-sites-scenarios-postgres.scenarios.js";
 
 const TABLES = ["users", "sessions", "projects"] as const;
 beforeEach(async () => { await resetTestDatabase(pool, [...TABLES]); });

@@ -22,8 +22,8 @@ Section « Scénarios de site » du panneau Études (onglet Cadrer), pliée par 
 
 ## Vérifications
 
-- Vitest : `apps/api/src/lib/studio05-scenarios.test.ts`, `apps/api/src/routes/studio05-scenarios.test.ts` (pilote PostgreSQL simulé), `ScenariosSite.test.tsx`, `independance.test.ts` étendu.
-- PostgreSQL : suite DB-3 `apps/api/src/routes/studio05-scenarios-postgres.test.ts` (verrous partagés de la source Dessin, droit d’export perdu puis rendu, envois simultanés, planche recréée, contraintes, immuabilité, effacement de l’auteur à l’anonymisation de son compte, suppression avec l’étude). Ses cinq scénarios sont passés le 22.12 sur PostgreSQL 16 local par l’application et le rôle `fadi_app` ; la suite elle-même n’a pas encore été jouée : elle attend une CI avec la base attestée. Elle remplace `recette-postgres.sql`.
+- Vitest : `apps/api/src/lib/studio05-scenarios.test.ts`, `apps/api/src/routes/analyse-sites-scenarios.test.ts` (pilote PostgreSQL simulé), `ScenariosSite.test.tsx`, `independance.test.ts` étendu.
+- PostgreSQL : suite DB-3 `apps/api/src/routes/analyse-sites-scenarios-postgres.test.ts` (verrous partagés de la source Dessin, droit d’export perdu puis rendu, envois simultanés, planche recréée, contraintes, immuabilité, effacement de l’auteur à l’anonymisation de son compte, suppression avec l’étude). Ses cinq scénarios sont passés le 22.12 sur PostgreSQL 16 local par l’application et le rôle `fadi_app` ; la suite elle-même n’a pas encore été jouée : elle attend une CI avec la base attestée. Elle remplace `recette-postgres.sql`.
 - TypeScript strict de apps/api et apps/web.
 - Chromium : `apps/web/e2e/studio05-scenarios.mjs` à 1 280 px et 390 px, réponses HTTP de recette.
 - `schema-ecart.test.ts` et les tests d’intégration de la persistance attendent la même CI (base de test signée).

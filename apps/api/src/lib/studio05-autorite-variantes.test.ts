@@ -1,9 +1,11 @@
 import {
-  choixDeVariante, definitionDeCritere, resultatDepuisRatioVariante, type IntentionComparaison,
+  choixDeVariante, definitionDeCritere, METHODE_RATIO_VARIANTE, METHODE_SEUIL_VARIANTE, resultatDepuisRatioVariante,
+  type IntentionComparaison,
 } from "@parcours/domain-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Executeur } from "./geodata/acces.js";
-import type { BordVariante } from "./geodata/contrainte-variante.js";
+import { definitionContrainteVariante, type BordVariante } from "./geodata/contrainte-variante.js";
+import { definitionRatioVariante } from "./geodata/ratio-variante.js";
 import { relireComparaisonStudio05, scellerComparaisonStudio05, type ContexteComparaisonStudio05 } from "./studio05-comparaison.js";
 
 // Pilote SQL simulé : la suite sur base (DB-3) est dans geodata.test.ts (Comparer, étape 3).
@@ -65,6 +67,13 @@ beforeEach(() => {
 });
 
 describe("autorité native des variantes", () => {
+  it("GeoData et le modèle Studio nomment les mêmes méthodes (GeoData n'importe pas le modèle Studio)", () => {
+    expect(definitionRatioVariante.id).toBe(METHODE_RATIO_VARIANTE.id);
+    expect(String(definitionRatioVariante.version)).toBe(METHODE_RATIO_VARIANTE.revision);
+    expect(definitionContrainteVariante.id).toBe(METHODE_SEUIL_VARIANTE.id);
+    expect(String(definitionContrainteVariante.version)).toBe(METHODE_SEUIL_VARIANTE.revision);
+  });
+
   it("départage deux variantes mesurées sur la même zone d'étude et la même version de couche", async () => {
     const { preuves, evaluation } = await sceller();
     expect(evaluation.variantes.map(v => [v.etat, v.titre, v.criteres[0]])).toEqual([
