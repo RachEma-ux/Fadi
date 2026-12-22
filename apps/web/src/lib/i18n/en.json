@@ -26990,5 +26990,11 @@
 "étape {0}": "step {0}",
 "depuis": "since",
 "Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
-"D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment."
+"D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
+"de travail": "of working area",
+"de cibles de travail, distincts de la géométrie.": "of working targets, separate from the geometry.",
+"{0} propositions localisées sur les usages du modèle": "{0} proposals located on the model's uses",
+"{0} m² programmés": "{0} m² programmed",
+"1 proposition localisée sur les usages du modèle": "1 proposal located on the model's uses",
+"0 proposition localisée sur les usages du modèle": "0 proposals located on the model's uses"
 }

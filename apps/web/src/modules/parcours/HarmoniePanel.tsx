@@ -389,7 +389,7 @@ export function HarmoniePanel({
               ))}
             </div>
             {locals.length > 0 && (
-              <Pli outil={outil} nom="harmonie-locales" classe="h7-locals" titre={outil ? `${locals.length} propositions localisées sur les usages du modèle` : "Propositions localisées sur les usages du modèle"}
+              <Pli outil={outil} nom="harmonie-locales" classe="h7-locals" titre={outil ? accorder(locals.length, "proposition localisée sur les usages du modèle", "propositions localisées sur les usages du modèle") : "Propositions localisées sur les usages du modèle"}
                 resume={accorder(locals.length, "proposition", "propositions")}>
                 <div className="h7-grid">
                   {locals.map((q) => (

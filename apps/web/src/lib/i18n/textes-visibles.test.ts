@@ -37,6 +37,10 @@ const COUVERTS_EN_FORME_COMPLETE = [
   "7 Écart : 7 m³ (tolérance 7 m³).",
   "premier obstacle au pas 7 (7 7)7",
   "Position non montrée par le propriétaire.7",
+  "Section incomplète : 7 de la page :",
+  "Rapport de fidélité joint (7).",
+  "7 en m",
+  "Dossier « 7 » : 7, 7avec sa source.",
 ];
 const ADMIS = new Set([...SYNTAXE, ...COUVERTS_EN_FORME_COMPLETE]);
 
@@ -48,6 +52,7 @@ describe("textes visibles et leur anglais", () => {
     expect(lu('<><b translate="no">Donnée privée</b><code>le code</code><Champ cle="mur-hauteur" aide="Une aide" className="le mur" /></>')).toEqual(["Une aide"]);
     expect(lu("<p>{`${n} couche${s} prête${s}`}</p>")).toEqual(["7 couche prête"]);
     expect(lu('const M = { a: "Aucune étude.", b: f("jamais lu") };', true)).toEqual(["Aucune étude."]);
+    expect(lu('const T = { fr: { a: "Aucune étude." }, en: { a: "No study." }, b: "La zone." };', true)).toEqual(["No study.", "La zone."]);
     expect(["Aucune étude", "La zone", "l'étude", "Zone", "PDF"].map(sembleFrancais)).toEqual([true, true, true, false, false]);
   });
 

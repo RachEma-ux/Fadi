@@ -14,7 +14,7 @@ export interface TexteVisible {
 }
 
 /** Propriétés qui ne portent jamais de texte affiché. */
-const PROPRIETES_MUETTES = /^(className|class|style|id|key|type|name|href|to|src|d|viewBox|transform|fill|stroke.*|points|role|lang|dir|htmlFor|value|data-.*|aria-(hidden|controls|labelledby|describedby|live|current|expanded|pressed|haspopup|autocomplete|activedescendant|orientation|sort)|on[A-Z].*)$/;
+const PROPRIETES_MUETTES = /^(className|class|classe|style|id|key|type|name|href|to|src|d|viewBox|transform|fill|stroke.*|points|role|lang|dir|htmlFor|value|data-.*|aria-(hidden|controls|labelledby|describedby|live|current|expanded|pressed|haspopup|autocomplete|activedescendant|orientation|sort)|on[A-Z].*)$/;
 const ATTRIBUTS_LUS = new Set(["title", "aria-label", "placeholder", "alt", "aria-valuetext", "aria-description", "aria-roledescription"]);
 const BALISES_EXCLUES = new Set(["style", "script", "code", "pre", "noscript"]);
 /** Mots qui signent le français ; un texte sans accent ni l'un d'eux (« Zone », « Type ») n'est pas jugé. */
@@ -63,6 +63,8 @@ export function textesVisibles(nom: string, source: string, messages = false): T
   };
   const visiter = (n: ts.Node): void => {
     if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && balise(n).exclue) return;
+    // Textes écrits dans les deux langues côte à côte (`{ fr: {…}, en: {…} }`) : leur anglais est dans le fichier même.
+    if (messages && ts.isPropertyAssignment(n) && n.name.getText() === "fr" && n.parent.properties.some((p) => p.name?.getText() === "en")) return;
     if (ts.isJsxText(n)) noter([n.text.replace(/&[a-z#\d]+;/g, (x) => ENTITES[x] ?? x)], n);
     else if (ts.isJsxExpression(n) && n.expression && !ts.isJsxAttribute(n.parent)) rendus(n.expression);
     else if (ts.isJsxAttribute(n)) {
