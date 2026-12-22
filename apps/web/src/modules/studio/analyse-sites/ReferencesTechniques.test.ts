@@ -11,7 +11,7 @@ describe("ReferencesTechniques", () => {
       titre: "Références techniques", libelle: "Références des sources", "data-livrer-references-sources": "",
       lignes: [{ cle: "s1", texte: `src_1 / ${empreinte}` }],
     }));
-    expect(html).toMatch(/^<details data-livrer-references-sources="">/);
+    expect(html).toMatch(/^<details class="as-references-techniques" data-livrer-references-sources="">/);
     expect(html).not.toContain(" open");
     expect(html).toContain(`<code translate="no">src_1 / ${empreinte}</code>`);
     expect(renderToStaticMarkup(createElement(ReferencesTechniques, { titre: "T", libelle: "L", lignes: [] }))).toBe("");
@@ -22,7 +22,7 @@ describe("ReferencesTechniques", () => {
       titre: "Références techniques", libelle: "Références des sources", impression: true,
       lignes: [{ cle: "s1", texte: "src_1 / 3" }],
     }));
-    expect(html).toMatch(/^<details open="">/);
+    expect(html).toMatch(/^<details class="as-references-techniques" open="">/);
     expect(html).toContain("src_1 / 3");
   });
 });

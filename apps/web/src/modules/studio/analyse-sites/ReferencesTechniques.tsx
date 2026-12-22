@@ -12,7 +12,7 @@ export function ReferencesTechniques({ titre, libelle, lignes, impression = fals
   const ref = useOuvertALImpression<HTMLDetailsElement>();
   if (lignes.length === 0) return null;
   return (
-    <details ref={ref} open={impression || undefined} {...attributs}>
+    <details ref={ref} className="as-references-techniques" open={impression || undefined} {...attributs}>
       <summary>{titre}</summary>
       <ul aria-label={libelle}>{lignes.map((l) => <li key={l.cle}><code translate="no">{l.texte}</code></li>)}</ul>
     </details>

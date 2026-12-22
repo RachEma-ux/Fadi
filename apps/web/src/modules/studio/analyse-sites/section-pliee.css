@@ -63,3 +63,8 @@
   white-space: normal;
   overflow: visible;
 }
+
+/* Références techniques : identifiants et empreintes entiers, coupés n'importe où plutôt que de déborder à 390 px. */
+.analyse-sites .as-references-techniques code {
+  overflow-wrap: anywhere;
+}
