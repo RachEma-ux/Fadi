@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { changerModeEtVue } from "./lib-studio05-presentation.mjs";
 
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -101,6 +102,12 @@ try {
     assert.deepEqual(params, { equipements: "equip", code: "001", methode: "directe", lon: 6.63, lat: 46.52 });
     await trajet.getByText("abc123", { exact: true }).waitFor();
     await capture("mobilite-directe");
+    // L16-5.2 : changer le mode ou la vue ne lance aucun calcul et garde le résultat affiché.
+    const calculsMobilite = () => requetes.filter(({ chemin, methode }) => chemin === "/geodata/api/studio05/mobilite" && methode === "POST").length;
+    const calculsAvantPresentation = calculsMobilite();
+    await changerModeEtVue(studio);
+    await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();
+    assert.equal(calculsMobilite(), calculsAvantPresentation, "changer le mode ou la vue ne relance aucun calcul de mobilité");
 
     // Sur réseau sans site du contexte : départ non évalué, calcul impossible (le serveur contrôle le nœud contre le site).
     await trajet.getByLabel("Méthode de déplacement").selectOption("temps-reseau");

@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { changerModeEtVue } from "./lib-studio05-presentation.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT;
@@ -190,6 +191,10 @@ async function recette(browser, langue, viewport) {
     await photo("1-clause-plie");
     await basculer();
     assert.deepEqual(journal.lectures, [{ zone: ZONE.id, revision: ZONE.revision, couche: "doc", version: "v-doc", famille: "regles", date: CAS.lue }]);
+    // L16-5.2 : changer le mode ou la vue ne relance aucune lecture et garde le constat.
+    await changerModeEtVue(module);
+    await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor();
+    assert.equal(journal.lectures.length, 1, "Changer le mode ou la vue ne relance aucune lecture des contraintes.");
 
     await date.fill(CAS.vide);
     await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor({ state: "detached" });

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { changerModeEtVue, changerPalette } from "./lib-studio05-presentation.mjs";
 const OUT = process.env.OUT ?? "";
 /** Modèle Studio 05 du dépôt : les comparaisons simulées sont évaluées par lui, sans copie de ses règles. */
 const chargerModele = async () => {
@@ -1106,6 +1107,17 @@ try {
     await sansDebord();
     await memesParts([25, 75]);
     await photos("12-mesures-classees");
+    // L16-5.2 : changer le mode, la vue ou la palette ne lance aucune mesure de variante ni aucune révision.
+    const envoisAvantPresentation = envois.length;
+    await variantesPage.route(url => url.pathname === "/geodata/api/colorgram/palettes", r => r.fulfill({ json: { palettes: [], limite: 200 } }));
+    await onglet("Analyser").click();
+    await changerModeEtVue(studio);
+    await onglet("Présenter").click();
+    await studio.getByRole("tablist", { name: "Présenter", exact: true }).getByRole("tab", { name: "Colorgram", exact: true }).click();
+    await changerPalette(studio.getByRole("tabpanel", { name: "Colorgram", exact: true }));
+    await onglet("Comparer").click();
+    await cartes.getByText("Rang sur les critères : 1", { exact: true }).waitFor();
+    assert.equal(envois.length, envoisAvantPresentation, "changer le mode, la vue ou la palette ne lance aucune mesure de variante");
     // La base commune se lit par ses noms ; ce qui manque est dit, et aucun identifiant n'est montré.
     const base = preuves.locator("details").filter({ has: variantesPage.locator("summary", { hasText: "Détails de la base commune" }) });
     await base.locator("summary").click();
