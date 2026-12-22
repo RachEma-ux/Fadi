@@ -61,7 +61,7 @@ import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
-import { confirmerRecit05, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
+import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -339,14 +339,17 @@ export const contenuK5De = (d: LigneDecision05): ContenuK5 =>
  * Relectures K5 sous les droits courants : le demandeur et le lecteur doivent encore lire le projet ; chaque référence
  * doit désigner la publication figée elle-même (étude préfixée, publication, révision, empreinte ; conclusion de
  * l'auteur et son empreinte) ; et les sources de la publication doivent encore être autorisées à l'export pour son
- * auteur (QA-28). `lireContenuK5` relit de façon synchrone : les relectures sont résolues d'avance.
+ * auteur (QA-28), et chaque diagramme GeoData cité par son récit doit encore se relire pour lui (GDE-L12c).
+ * `lireContenuK5` relit de façon synchrone : les relectures sont résolues d'avance.
  */
 export async function droitsK5Studio05(
   d: LigneDecision05, lecteur: string, ex: Executeur, lit: (compte: string) => Promise<boolean>,
 ): Promise<DroitsReferencesContrat<ReferenceK5>> {
   const lu = await lirePublication05(String(d.publication_id), ex);
+  // GDE-L12c : les diagrammes cités par le récit figé doivent encore se relire pour l'auteur (QA-28).
   const valide = lu !== null && lu.publication.projet === d.projet_id
-    && await sourcesEncoreAutorisees(ex, lu.ligne.auteur_id, lu.publication);
+    && await sourcesEncoreAutorisees(ex, lu.ligne.auteur_id, lu.publication)
+    && await diagrammesCitesLisibles(ex, lu.ligne.auteur_id, lu.publication.rapport.recit);
   const lisent = new Map<string, boolean>();
   for (const compte of new Set([d.demandeur_id, lecteur])) lisent.set(compte, valide && await lit(compte));
   const relire = (compte: string) => (r: Readonly<ReferenceK5>): ReferenceK5 | null => {

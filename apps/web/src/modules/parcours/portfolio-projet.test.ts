@@ -62,3 +62,32 @@ describe("Portfolio du projet — motif d’un refus source_indisponible (relect
     expect(M.refusFamille).not.toBe(M.refusSource);
   });
 });
+
+describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", () => {
+  const publication: ElementPortfolio = {
+    ref: { famille: "k5", decision: "s05-7", sha256: "b".repeat(64) },
+    titre: "Étude de recette", revision: "3", chemin: null, conclusions: [],
+    diagrammes: [{ revision: 3, zoneRevision: 2 }, { revision: 1, zoneRevision: 2 }],
+  };
+  const lecture = (elements: ElementPortfolio[]) => rendu({ version, elements, familles: { k4: qualifiee, k5: qualifiee } });
+
+  it("les range dans une section pliée par défaut, avec leur nombre en résumé, sans image ni lien", () => {
+    const html = lecture([publication]);
+    expect(html).toMatch(/<details class="portfolio-diagrammes" data-portfolio-diagrammes="2"><summary>/);
+    expect(html).not.toMatch(/<details class="portfolio-diagrammes"[^>]* open/);
+    expect(html).toContain("Diagrammes GeoData cités</strong><span>2 diagrammes</span>");
+    expect(html).toContain("<li>Diagramme GeoData publié, révision 3, zone révision 2</li>");
+    expect(html).toContain("<li>Diagramme GeoData publié, révision 1, zone révision 2</li>");
+    expect(html).toContain(M.diagrammesLecture);
+    expect(html).not.toMatch(/<img|<canvas|portfolio-lien-source/);
+  });
+
+  it("n'ajoute rien à une publication sans diagramme cité", () => {
+    const { diagrammes: _d, ...sans } = publication;
+    expect(lecture([sans])).not.toContain("portfolio-diagrammes");
+  });
+
+  it("accorde le singulier", () => {
+    expect(lecture([{ ...publication, diagrammes: [{ revision: 3, zoneRevision: 2 }] }])).toContain("<span>1 diagramme</span>");
+  });
+});

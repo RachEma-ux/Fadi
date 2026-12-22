@@ -19407,5 +19407,9 @@
 "{0}, zone révision {1}": "{0}, zone revision {1}",
 "Publié le": "Published on",
 "La zone a changé depuis la publication. Publiez une nouvelle révision dans GeoData, puis choisissez-la ici.": "The zone has changed since publication. Publish a new revision in GeoData, then choose it here.",
-"Une source du diagramme n’est plus autorisée.": "A source of the diagram is no longer authorised."
+"Une source du diagramme n’est plus autorisée.": "A source of the diagram is no longer authorised.",
+"Diagrammes GeoData cités": "Cited GeoData diagrams",
+"{0} diagramme": "{0} diagram",
+"{0} diagrammes": "{0} diagrams",
+"Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.": "Read-only. Revision, zone and layer rights checked each time the Portfolio opens."
 }

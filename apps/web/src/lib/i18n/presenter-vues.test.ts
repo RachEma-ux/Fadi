@@ -23,3 +23,14 @@ describe("GDE-L12b · Présenter › Vues en anglais", () => {
     expect(t.traduire("Territorial / SIG · Plan 2D")).toBe("Territorial / GIS · 2D plan");
   });
 });
+
+describe("GDE-L12c · Portfolio, diagrammes cités en anglais", () => {
+  it("traduit la section et ses lignes", async () => {
+    const { MESSAGES_PORTFOLIO: P } = await import("../../modules/parcours/messages");
+    expect(t.traduire(P.diagrammes)).toBe("Cited GeoData diagrams");
+    expect(t.traduire(remplir(P.diagrammesUn, 1))).toBe("1 diagram");
+    expect(t.traduire(remplir(P.diagrammesPlusieurs, 2))).toBe("2 diagrams");
+    expect(t.traduire(remplir(P.diagramme, 3, 2))).toBe("Published GeoData diagram, revision 3, zone revision 2");
+    expect(t.traduire(P.diagrammesLecture)).toBe("Read-only. Revision, zone and layer rights checked each time the Portfolio opens.");
+  });
+});

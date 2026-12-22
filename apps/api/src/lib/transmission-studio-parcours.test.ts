@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   FORMAT_K4, type ContenuK5, type ContratK4, type DecisionHandoffK5, type HandoffEtude, type PublicationEconomique, type PublicationHandoffK5,
+  type PublicationSite,
 } from "@parcours/domain-model";
 import type { Tx } from "./step-rows.js";
 import {
-  autoritePortfolioNonQualifiee, composerAutoritesPortfolio, possedeStudio05, possedeStudio06, qualifierElementPortfolio,
+  autoritePortfolioNonQualifiee, composerAutoritesPortfolio, empreintePortfolio, possedeStudio05, possedeStudio06, qualifierElementPortfolio,
   type AutoritePortfolio, type ContextePortfolio,
   type DecisionPortfolio, type DroitsPortfolio, type SourcePortfolio,
 } from "./transmission-studio-parcours.js";
@@ -296,5 +297,55 @@ describe("ECO-L08b-3 : publication Studio 06 reçue par le Portfolio", () => {
     expect(await lire06(source06, decisionK5, droits06)).toBeNull();
     expect(await lire06(source06, decision06, droitsK5)).toBeNull();
     expect(await lire06(sourceK5, decision06, droits06)).toBeNull();
+  });
+});
+
+// GDE-L12c : publication Studio 05 dont le récit figé cite des diagrammes GeoData publiés.
+const diagramme = (id: string, revision: number, zoneRevision: number) => ({
+  format: "geospatial-diagram/1", id, revision, zone: { id: "z-1", revision: zoneRevision }, empreinte: h(id.slice(-1)),
+});
+const carte = (id: string, reference: unknown) => ({ format: "studio05-recit/2", id, titre: "", legende: "", mode: "Territorial / SIG", vue: "Plan 2D", reference });
+const pub05 = (recit: unknown[]) => ({
+  format: "studio05.publication-site/1", etude: "12", etudeRevision: 3, projet: "A", empreinte: h("1"),
+  rapport: { cadre: { nom: "Étude de recette", question: "" }, recit },
+}) as unknown as PublicationSite;
+const ref05 = { projet: "A", etude: "s05-12", variante: "40", revision: "3" };
+const contenu05: ContenuK5 = { dossier: "A", projetStudio: "A", decision: "s05-7", etudes: [{ ref: ref05, empreinte: h("1") }], conclusions: [] };
+const id05 = { famille: "k5", decision: "s05-7" } as const;
+const decision05 = {
+  famille: "k5", origine: "studio05",
+  decision: { id: "s05-7", etat: "approuvee", dossier: "A", projetStudio: "A", etudes: contenu05.etudes, conclusions: [] },
+} satisfies DecisionPortfolio;
+const droits05 = {
+  famille: "k5", origine: "studio05", contexte: { dossier: "A", projetStudio: "A" }, lecteur: "destinataire", droitsK5: relectures,
+} satisfies DroitsPortfolio;
+const lire05 = (recit: unknown[]) => qualifierElementPortfolio(tx, {
+  ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40", publication: pub05(recit), contenu: contenu05 }, decision05, droits05),
+  familles: ["k5"],
+}, contexte, id05);
+
+describe("GDE-L12c : diagrammes cités par une publication Studio 05, reçus par le Portfolio", () => {
+  it("garde l'empreinte d'avant GDE-L12c pour une publication sans diagramme cité", async () => {
+    const element = await lire05([carte("c-1", { genre: "situation", zone: { id: "z-1", revision: 2 } })]);
+    // Formule d'avant GDE-L12c, recopiée : les versions du Portfolio déjà enregistrées gardent leur référence.
+    const avant = empreintePortfolio([
+      "studio05.publication-site/1", "40", "12", 3, h("1"), "A", "A", "s05-7", "Étude de recette",
+      [JSON.stringify([JSON.stringify(["A", "s05-12", "40", "3"]), h("1")])].sort(), [],
+    ]);
+    expect(element).toEqual({ ref: { famille: "k5", decision: "s05-7", sha256: avant }, titre: "Étude de recette", revision: "3", chemin: null, conclusions: [] });
+    expect(element).not.toHaveProperty("diagrammes");
+  });
+
+  it("liste les diagrammes cités, sans doublon, et les fait entrer dans l'empreinte", async () => {
+    const d1 = diagramme("d-a", 3, 2), d2 = diagramme("d-b", 1, 2);
+    const element = await lire05([
+      carte("c-1", { genre: "diagramme", diagramme: d1 }), carte("c-2", { genre: "situation", zone: { id: "z-1", revision: 2 } }),
+      carte("c-3", { genre: "diagramme", diagramme: d2 }), carte("c-4", { genre: "diagramme", diagramme: d1 }),
+    ]);
+    expect(element?.diagrammes).toEqual([{ revision: 3, zoneRevision: 2 }, { revision: 1, zoneRevision: 2 }]);
+    const sans = await lire05([carte("c-2", { genre: "situation", zone: { id: "z-1", revision: 2 } })]);
+    expect(element?.ref.sha256).not.toBe(sans?.ref.sha256);
+    const autre = await lire05([carte("c-1", { genre: "diagramme", diagramme: diagramme("d-a", 4, 2) })]);
+    expect(autre?.ref.sha256).not.toBe((await lire05([carte("c-1", { genre: "diagramme", diagramme: d1 })]))?.ref.sha256);
   });
 });

@@ -77,12 +77,31 @@ function SourcePortfolio({ element }: { element: ElementPortfolio }) {
       {element.conclusions?.length ? (
         <ul translate="no">{element.conclusions.map((texte, i) => <li key={i}>{texte}</li>)}</ul>
       ) : null}
+      {element.diagrammes?.length ? <DiagrammesCites diagrammes={element.diagrammes} /> : null}
       {element.chemin && (
         <Link className="portfolio-lien-source" to={element.chemin}>
           <span>{M.voirSource}</span><Icon name="arrow-right" />
         </Link>
       )}
     </li>
+  );
+}
+
+const remplir = (gabarit: string, ...valeurs: (string | number)[]) =>
+  gabarit.replace(/\{(\d+)\}/g, (_m, i: string) => String(valeurs[Number(i)] ?? ""));
+
+/** GDE-L12c : diagrammes cités par une publication Studio 05, section pliée par défaut, sans image ni lien. */
+function DiagrammesCites({ diagrammes }: { diagrammes: NonNullable<ElementPortfolio["diagrammes"]> }) {
+  const n = diagrammes.length;
+  return (
+    <details className="portfolio-diagrammes" data-portfolio-diagrammes={n}>
+      <summary>
+        <Icon name="map" /><strong>{M.diagrammes}</strong>
+        <span>{remplir(n > 1 ? M.diagrammesPlusieurs : M.diagrammesUn, n)}</span>
+      </summary>
+      <ul>{diagrammes.map((d, i) => <li key={i}>{remplir(M.diagramme, d.revision, d.zoneRevision)}</li>)}</ul>
+      <p><small>{M.diagrammesLecture}</small></p>
+    </details>
   );
 }
 

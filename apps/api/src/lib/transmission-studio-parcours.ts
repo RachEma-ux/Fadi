@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import {
-  cleEtudeStudio, cleReferenceModele, idDecisionK5Studio05, lireContenuK5, lireContratK4, lireHandoffK5, memePublication,
+  cleEtudeStudio, cleReferenceModele, diagrammesCitesSite, idDecisionK5Studio05, lireContenuK5, lireContratK4, lireHandoffK5, memePublication,
   memePublicationSite, referenceK5Publication, referenceK5PublicationSite, texteContrat,
   type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4,
-  type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DroitsReferencesContrat, type ElementPortfolio,
+  type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DiagrammeCite, type DroitsReferencesContrat, type ElementPortfolio,
   type FamillePortfolio, type PorteeK5, type PublicationEconomique, type PublicationHandoffK5, type PublicationSite,
   type ReferenceK4, type ReferenceK5, type ReferencePortfolio,
 } from "@parcours/domain-model";
@@ -198,7 +198,7 @@ function qualifierStudio05(source: SourceStudio05, decision: DecisionK5, droits:
   const { nom, question } = source.publication.rapport.cadre;
   const titre = nom.trim() ? nom : question;
   if (!texteContrat(titre, 500)) return null;
-  return elementStudio(source, contenu, reference, titre);
+  return elementStudio(source, contenu, reference, titre, diagrammesCitesSite(source.publication.rapport.recit));
 }
 
 /**
@@ -219,18 +219,23 @@ function qualifierStudio06(source: SourceStudio06, decision: DecisionK5, droits:
 }
 
 /** Élément reçu d'une publication figée de Studio 05 ou 06 : empreinte de la publication et des conclusions relues. */
-function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: ContenuK5, reference: { readonly revision: string }, titre: string): ElementPortfolio {
+function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: ContenuK5, reference: { readonly revision: string }, titre: string,
+  diagrammes: readonly DiagrammeCite[] = []): ElementPortfolio {
   const conclusions = [...contenu.conclusions].sort((a, b) => ordre(a.id, b.id));
   const sha256 = empreintePortfolio([
     source.publication.format, source.publicationId, source.publication.etude, source.publication.etudeRevision,
     source.publication.empreinte, contenu.dossier, contenu.projetStudio, contenu.decision, titre,
     lignes(contenu.etudes.map(identiteEtude)),
     lignes(conclusions.map((c) => [c.id, cleEtudeStudio(c.source), c.texte, c.empreinte])),
+    // GDE-L12c : les diagrammes cités n'entrent dans l'empreinte que s'il y en a ; un élément sans diagramme garde
+    // l'empreinte qu'il avait avant (versions du Portfolio déjà enregistrées).
+    ...(diagrammes.length ? [lignes(diagrammes.map((d) => ["diagramme", d.revision, d.zoneRevision]))] : []),
   ]);
   // Studio 05 et Studio 06 n'ont pas d'adresse native épinglée sur une publication : aucun lien n'est fabriqué.
   return {
     ref: { famille: "k5", decision: contenu.decision, sha256 },
     titre, revision: reference.revision, chemin: null, conclusions: conclusions.map((c) => c.texte),
+    ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ({ revision: d.revision, zoneRevision: d.zoneRevision })) } : {}),
   };
 }
 

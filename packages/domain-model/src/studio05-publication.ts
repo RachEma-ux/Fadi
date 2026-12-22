@@ -301,3 +301,24 @@ export function memePublicationSite(p: PublicationSite, publicationId: string, c
   return ref !== null && contenu.etudes.some((e) => e.empreinte === p.empreinte && e.ref.projet === ref.projet
     && e.ref.etude === ref.etude && e.ref.variante === ref.variante && e.ref.revision === ref.revision);
 }
+
+/** Diagramme GeoData cité par le récit d'une publication, tel que le Portfolio l'affiche (GDE-L12c). */
+export interface DiagrammeCite {
+  readonly revision: number;
+  readonly zoneRevision: number;
+}
+
+/** Diagrammes cités par le récit figé, dans l'ordre de l'auteur, sans doublon (même révision et même empreinte). */
+export function diagrammesCitesSite(recit: readonly CarteRecit[]): DiagrammeCite[] {
+  const vus = new Set<string>();
+  const liste: DiagrammeCite[] = [];
+  for (const carte of recit) {
+    if (carte.reference.genre !== "diagramme") continue;
+    const d = carte.reference.diagramme;
+    const cle = JSON.stringify([d.id, d.revision, d.empreinte]);
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    liste.push({ revision: d.revision, zoneRevision: d.zone.revision });
+  }
+  return liste;
+}
