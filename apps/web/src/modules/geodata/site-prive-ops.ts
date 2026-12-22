@@ -4,7 +4,7 @@
  * Aucune distance par défaut : un champ vide est « non défini ». Aucun réseau, aucun DOM.
  */
 import {
-  ECHELLES_PERIMETRE, type EchellePerimetre, type GeometrieSite, type LectureKmlSite, type PerimetreAnalyse,
+  ECHELLES_PERIMETRE, empriseSite, type EchellePerimetre, type GeometrieSite, type LectureKmlSite, type PerimetreAnalyse,
 } from "@parcours/geodata-model";
 
 /** Libellés des échelles (français source, traduits par le dictionnaire). */
@@ -43,6 +43,64 @@ export function geometrieDeZone(g: { type: string; coordinates: unknown }): Geom
 
 /** Point d'un emplacement enregistré. */
 export const geometrieDEmplacement = (e: { longitude: number; latitude: number }): GeometrieSite => ({ repere: "geographic", type: "Point", coordinates: [e.longitude, e.latitude] });
+
+/**
+ * Emprise sur laquelle cadrer la carte quand un site devient visible (fichier KML / KMZ lu, polygones choisis, site
+ * activé) : celle de sa géométrie, comme à l'ouverture d'un site ; sans géométrie (aucun polygone retenu), rien : la
+ * carte ne bouge pas. Une parcelle de quelques centaines de mètres carrés est invisible tant que la carte n'y est pas.
+ */
+export const empriseACadrer = (g: GeometrieSite | null): [number, number, number, number] | null => (g ? empriseSite(g) : null);
+
+/**
+ * Zoom le plus proche d'un cadrage sur un site (P.118 bis, T10) : celui des tuiles de la carte (18). Le cadrage commun
+ * des emprises s'arrête au zoom 13 (un pixel ≈ 13 m à 46° de latitude) : une parcelle de 40 m n'y couvre que quelques
+ * pixels, ce qui revient à ne pas cadrer.
+ */
+export const ZOOM_CADRAGE_SITE = 18;
+
+/** Cible de caméra au retour d'un site ouvert par le menu Sites : emprise ou centre avec zoom. */
+export type CibleSiteOuvert =
+  | { readonly emprise: readonly [number, number, number, number]; readonly zoomMax: number }
+  | { readonly lon: number; readonly lat: number; readonly zoom: number };
+
+/**
+ * Site ouvert par le menu « Sites » : sans parcelle cadastrale, sa zone indicative se cadre comme un site privé (jusqu'à
+ * ZOOM_CADRAGE_SITE) ; sinon sa position calculée, au zoom 17 ; sans l'une ni l'autre, la carte ne bouge pas.
+ */
+export function cibleSiteOuvert(s: {
+  readonly zone: { readonly anneau: readonly (readonly number[])[] } | null;
+  readonly parcelle: unknown;
+  readonly position: { readonly longitude: number; readonly latitude: number } | null;
+}): CibleSiteOuvert | null {
+  const anneau = s.zone?.anneau;
+  if (anneau && anneau.length >= 3 && !s.parcelle) {
+    const lons = anneau.map((q) => q[0]!), lats = anneau.map((q) => q[1]!);
+    return { emprise: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], zoomMax: ZOOM_CADRAGE_SITE };
+  }
+  return s.position ? { lon: s.position.longitude, lat: s.position.latitude, zoom: 17 } : null;
+}
+
+/** Vue de départ de la page : adresse d'une vue (sa caméra fait foi), restauration en cours, ou libre. */
+export type VueInitiale = "attente" | "adresse" | "libre";
+
+/**
+ * Premier affichage de la Carte avec un site privé actif : emprise du site, une seule fois, quand le moteur est prêt et
+ * que la dernière carte a été rouverte (sa caméra ne repasse pas par-dessus) ; jamais quand une adresse de vue fixe la
+ * caméra, ni hors de l'onglet Carte, ni sans site actif confirmé. Quitter la Carte avant ce cadrage y renonce
+ * (`cadrageInitialRenonce`) : au retour, la caméra publique de la carte est rétablie telle quelle.
+ */
+export function empriseCadrageInitial(e: {
+  readonly dejaCadre: boolean; readonly vue: VueInitiale; readonly onglet: string; readonly moteurPret: boolean;
+  readonly site: { readonly geometrie: GeometrieSite } | null;
+}): [number, number, number, number] | null {
+  if (e.dejaCadre || e.vue !== "libre" || e.onglet !== "cartes" || !e.moteurPret || !e.site) return null;
+  return empriseSite(e.site.geometrie);
+}
+
+/** Le cadrage initial ne vaut que pour le premier affichage de la Carte : tout autre onglet y renonce. */
+export function cadrageInitialRenonce(onglet: string): boolean {
+  return onglet !== "cartes";
+}
 
 /** Lignes du compte rendu de lecture : ce qui est retenu, ce qui est écarté (texte source, nombres à part). */
 export function compteRenduKml(l: LectureKmlSite): { libelle: string; nombre: number }[] {

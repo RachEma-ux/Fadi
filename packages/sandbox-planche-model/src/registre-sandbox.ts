@@ -487,6 +487,10 @@ const commandes: EntreeSandbox[] = [
   c("limite-coordonnees", "emplacement", "polygon", "Ctrl+Maj+Espace, Maj+T, Maj+B", "outils", true),
   c("parcelle-fadi", "emplacement", "map-pin-down", "Ctrl+Maj+Espace, Maj+T, Maj+K", "outils", true),
   c("fusionner-leve", "emplacement", "topology-full", "Ctrl+Maj+Espace, Maj+T, Y", "outils", true),
+  // F09.9 (plan visé le 21.12.2026) : contexte (voirie) lu dans GeoData autour de l'Emplacement. Maj+W, seule lettre
+  // retenue parmi les libres de la porte Site (registre des portes `docs/planche/analyses/familles/portes-lettres.md`) ;
+  // `map-down`, icône Tabler inutilisée jusqu'ici.
+  c("contexte-emplacement", "emplacement", "map-down", "Ctrl+Maj+Espace, Maj+T, Maj+W", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
   c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
