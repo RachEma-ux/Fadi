@@ -26,7 +26,7 @@ export function useCollection() {
   // modification faite entre-temps ; une réponse ne s'applique qu'à la collection qu'elle concerne.
   const [enCours, setEnCours] = useState(false);
   // Un double clic arrive avant que le bouton ne soit bloqué : une seule demande part, et la renvoyer ne crée pas de double.
-  const creation = useUnSeulEnvoi();
+  const creation = useUnSeulEnvoi("geodata.collection");
   const occupe = async <T,>(f: () => Promise<T>): Promise<T> => { setEnCours(true); try { return await f(); } finally { setEnCours(false); } };
   const ids = (c: CollectionOuverte) => c.cartes.map((x) => x.id);
   return {

@@ -11,7 +11,7 @@
  * Le schéma est calculé par `@parcours/domain-model` sur le contour local
  * servi par l'API ; rien n'est dessiné à partir d'une parcelle inventée.
  */
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SITE_OBSERVATION_LABELS, SITE_SVG_EMPTY, fmtFr, siteLegend, siteSvg } from "@parcours/domain-model";
 import { api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
@@ -145,6 +145,9 @@ export function SiteDataFold({
   const saisir = (patch: Partial<ObservationsSaisies>) => obs.controle.taper({ ...obs.controle.etat().saisie, ...patch });
   const saisirRepere = (patch: Partial<RepereSaisi>) => geo.controle.taper({ ...geo.controle.etat().saisie, ...patch });
 
+  const champsRepere = useRef<HTMLDivElement>(null);
+  const uneCoordonneeManque = (longitude.trim() === "") !== (latitude.trim() === "");
+
   /** Une seule requête porte les données du site (et le repère quand il est enregistré) ; chaque saisie suit sa réponse. */
   function enregistrer(avecRepere: boolean) {
     const o = obs.controle.etat(), g = geo.controle.etat();
@@ -152,7 +155,8 @@ export function SiteDataFold({
     const input: SiteObservationsInput = {
       ...o.saisie,
       frontageEdge: o.saisie.frontageEdge === "" ? null : Number(o.saisie.frontageEdge),
-      ...(avecRepere ? { geographic: g.saisie.longitude.trim() === "" && g.saisie.latitude.trim() === "" ? null : { longitude: lon, latitude: lat, source: g.saisie.geoSource } } : {}),
+      ...(avecRepere ? { // Une seule coordonnée vidée : la position entière est non évaluée, jamais une moitié à 0.
+        geographic: g.saisie.longitude.trim() === "" || g.saisie.latitude.trim() === "" ? null : { longitude: lon, latitude: lat, source: g.saisie.geoSource } } : {}),
     };
     const reponse = onSave(input, o.autre?.valeur ?? o.base, o.saisie);
     // L'échec est dit par `error` ; chaque saisie le reçoit ci-dessous.
@@ -169,7 +173,12 @@ export function SiteDataFold({
     enregistrer(false);
   }
 
-  const saveGeographic = () => enregistrer(true);
+  const saveGeographic = () => {
+    // Une saisie illisible rend elle aussi un texte vide : elle est signalée, elle n'efface pas la position.
+    const illisible = [...(champsRepere.current?.querySelectorAll<HTMLInputElement>('input[type="number"]') ?? [])].find((c) => c.validity.badInput);
+    if (illisible) illisible.reportValidity();
+    else enregistrer(true);
+  };
 
   return (
     <details className="h7-fold" open={open} onToggle={(e) => onToggle((e.target as HTMLDetailsElement).open)}>
@@ -177,7 +186,7 @@ export function SiteDataFold({
       <div className="h7-fold-body">
         <div className="h7-facts">
           <div>
-            Parcelle<strong>{site.parcel.parcelNumber || "À renseigner"}</strong>
+            Parcelle{site.parcel.parcelNumber ? <strong translate="no">{site.parcel.parcelNumber}</strong> : <strong>À renseigner</strong>}
           </div>
           <div>
             Contour calculé<strong>{fmtFr(site.parcel.area)} m²</strong>
@@ -196,7 +205,7 @@ export function SiteDataFold({
             <select value={frontageEdge} onChange={(e) => saisir({ frontageEdge: e.target.value })}>
               <option value="">Non documenté · repère provisoire</option>
               {Array.from({ length: n }, (_, i) => (
-                <option key={i} value={String(i)}>
+                <option key={i} value={String(i)} translate="no">
                   {ids[i] || "B" + (i + 1)} → {ids[(i + 1) % n] || "B" + (((i + 1) % n) + 1)}
                 </option>
               ))}
@@ -267,7 +276,7 @@ export function SiteDataFold({
         <MapTilerCard projectId={projectId} step={step} active={active} />
         <details className="h7-fold">
           <summary>Repère géographique du centre — si la conversion manque</summary>
-          <div className="h7-form">
+          <div className="h7-form" ref={champsRepere}>
             <label>
               Longitude WGS84
               <input type="number" min={-180} max={180} step="any" value={longitude} onChange={(e) => saisirRepere({ longitude: e.target.value })} />
@@ -285,6 +294,7 @@ export function SiteDataFold({
                 Enregistrer le repère
               </button>
             </div>
+            {uneCoordonneeManque && <p className="h7-callout warn" role="status">Position non évaluée : une coordonnée manque.</p>}
             <p className="h7-muted">Un point de centre ne géoréférence pas à lui seul le contour. La conversion du CRS source reste prioritaire.</p>
           </div>
         </details>
@@ -322,7 +332,7 @@ function SiteProjetBloc({ projectId }: { projectId: string }) {
     <div className="h7-site-projet" data-site-projet>
       <h4>Site de projet</h4>
       <p className="h7-muted">
-        {site === undefined ? "Lecture du site de projet…" : site ? `Site enregistré : ${site.nom} (révision ${site.revision}).` : "Aucun site de projet enregistré pour ce projet."}
+        {site === undefined ? "Lecture du site de projet…" : site ? <>Site enregistré : <span translate="no">{site.nom}</span> {`(révision ${site.revision}).`}</> : "Aucun site de projet enregistré pour ce projet."}
       </p>
       <div className="h7-actions">
         <button type="button" className="button-secondary" disabled={occupe || site === undefined} onClick={enregistrer} data-site-projet-enregistrer>

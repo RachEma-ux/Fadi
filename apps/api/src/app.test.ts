@@ -433,9 +433,9 @@ describe("Parcours steps", () => {
     const url = `/projects/${project.body.id}/programme`;
 
     const defaults = (await client.get(url)).body;
-    expect(defaults.repartition).toMatchObject({ type: "tertiaire", baseArea: 673, mode: "cible", custom: {}, stored: false });
+    expect(defaults.repartition).toMatchObject({ type: "tertiaire", baseArea: null, mode: "cible", custom: {}, stored: false });
     expect(defaults.totals.supportPercent).toBe(28);
-    expect(defaults.totals.supportArea).toBeCloseTo(188.44, 2);
+    expect(defaults.totals).toMatchObject({ baseArea: null, supportArea: null, netArea: null }); // aucune surface n'est inventée
     expect(defaults.rows.map((r: { key: string; ratio: number }) => [r.key, r.ratio])).toEqual([["circulation", 15], ["technique", 6], ["sanitaires", 2], ["convivialite", 5]]);
     expect(defaults.programmeCase).toBeNull();
 
@@ -447,6 +447,13 @@ describe("Parcours steps", () => {
     expect(updated.body.repartition.stored).toBe(true);
     expect(updated.body.rows.find((r: { key: string }) => r.key === "circulation").ratio).toBe(20);
     expect(updated.body.rows.find((r: { key: string }) => r.key === "sanitaires").ratio).toBe(0);
+    // Champs vidés : `null` en base, relus `null`, jamais 0 ni la fourchette du type ; un 0 saisi reste 0.
+    const vide = await client.put(url).send({ type: "residentiel", baseArea: null, mode: "max", custom: { circulation: null, technique: 0 } });
+    expect(vide.status).toBe(200);
+    const relu = (await client.get(url)).body;
+    expect(relu.repartition).toMatchObject({ baseArea: null, custom: { circulation: null, technique: 0 }, stored: true });
+    expect(relu.totals).toMatchObject({ baseArea: null, supportPercent: null, supportArea: null, partiel: { nonEvalues: 1 } });
+    expect((await client.put(url).send({ type: "residentiel", baseArea: 0, mode: "max", custom: {} })).body.totals).toMatchObject({ baseArea: 0, supportArea: 0 });
     // Le type choisi ici pilote le profil Harmonie des étapes.
     const step4 = (await client.get(`/projects/${project.body.id}/steps/4`)).body;
     expect(step4.profile.label).toBe("Habitation");

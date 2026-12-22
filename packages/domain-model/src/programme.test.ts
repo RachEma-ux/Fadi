@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultProgrammeRepartition,
   programmeCaseSums,
+  programmePartiel,
   programmeRatio,
   programmeRows,
   programmeTotals,
@@ -33,7 +34,24 @@ const DATA: ProgrammeRepartitionData = {
 };
 
 describe("répartition programmatique — étapes 06/07", () => {
-  it("reproduit les KPI du prototype pour le réglage par défaut (673 m², tertiaire, cible)", () => {
+  it("ne fournit aucune surface de référence par défaut : les ratios sont connus, les surfaces non évaluées", () => {
+    const rep = defaultProgrammeRepartition({ ...DATA, defaults: { ...DATA.defaults, baseArea: null } });
+    expect(rep.baseArea).toBeNull();
+    expect(programmeTotals(DATA, rep)).toEqual({ baseArea: null, supportPercent: 28, supportArea: null, netPercent: 72, netArea: null, partiel: null });
+    expect(programmeRows(DATA, rep).map((r) => r.area)).toEqual([null, null, null, null]);
+  });
+
+  it("un ratio vidé est non évalué et ne reprend pas la fourchette ; un ratio à 0 reste 0", () => {
+    const rep = { type: "tertiaire", baseArea: 1000, mode: "cible" as const, custom: { circulation: null, technique: 0 } };
+    expect(programmeRows(DATA, rep).map((r) => [r.ratio, r.area])).toEqual([[null, null], [0, 0], [2, 20], [5, 50]]);
+    expect(programmeTotals(DATA, rep)).toEqual({ baseArea: 1000, supportPercent: null, supportArea: null, netPercent: null, netArea: null, partiel: { nonEvalues: 1, supportPercent: 7 } });
+  });
+
+  it("une surface de référence à 0 reste 0", () => {
+    expect(programmeTotals(DATA, { type: "tertiaire", baseArea: 0, mode: "cible", custom: {} })).toMatchObject({ baseArea: 0, supportArea: 0, netArea: 0 });
+  });
+
+  it("reproduit les KPI du prototype pour une surface de 673 m² (tertiaire, cible)", () => {
     // Observé sur le prototype, projet vierge, étape 06 : Surface référence 673.0 m² ·
     // Fonctions support 28.0 % · Support calculé 188.4 m² · Solde programmable 484.6 m².
     const rep = defaultProgrammeRepartition(DATA);
@@ -79,6 +97,18 @@ describe("sommes d'un cas de programme (bibliothèque des bâtiments)", () => {
     expect(sums.support).toBe(60);
     expect(sums.programme).toBe(260);
     expect(sums.total).toBe(265);
+  });
+
+  it("une ligne non évaluée rend non évalués sa famille et les totaux ; la somme connue reste à part", () => {
+    const lignes = [
+      { name: "Bureau", quantity: 2, unitArea: null, bucket: "principal" },
+      { name: "Salle", quantity: 1, unitArea: 30, bucket: "principal" },
+      { name: "Couloir", quantity: 1, unitArea: 50, bucket: "circulation" },
+      { name: "Dépôt", quantity: 3, unitArea: 0, bucket: "technique" },
+    ];
+    expect(programmeCaseSums(lignes)).toMatchObject({ principal: null, circulation: 50, technique: 0, support: 50, programme: null, total: null });
+    expect(programmePartiel(lignes)).toMatchObject({ nonEvalues: 1, sommes: { principal: 30, support: 50, programme: 80, total: 80 } });
+    expect(programmePartiel(lignes.slice(1))).toBeNull();
   });
 
   it("refuse une ligne invalide au lieu de la compter zéro", () => {

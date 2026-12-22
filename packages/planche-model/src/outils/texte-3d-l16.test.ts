@@ -68,4 +68,10 @@ describe("Texte 3D (L16)", () => {
     expect(lireAlignementTexte3D("au-milieu")).toBe("gauche");
     expect(lireAlignementTexte3D(undefined)).toBe("gauche");
   });
+
+  it("une extrusion vide est refusée et le dit ; 0 reste un texte plat", () => {
+    const base = { texte: "A", hauteur: 0.3, plein: true, extrusion: 0.15 }, etat = (extrusion: number) => configurerTexte3D({ ...base, boite: true, alignement: "gauche", inference: null, erreur: null }, { ...base, extrusion });
+    expect(etat(Number.NaN)).toMatchObject({ boite: true, extrusion: 0.15, erreur: "L'extrusion est vide : indiquez une valeur, 0 pour un texte plat." });
+    expect(etat(0)).toMatchObject({ boite: false, extrusion: 0, erreur: null });
+  });
 });

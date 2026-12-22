@@ -9,14 +9,14 @@ import { useState } from "react";
 import { altitudeTerrain, facesSubdivisees, longueurRampe, nombreProfilsMurRideau, penteRampe, trianglesTerrain, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { contourEsquisse } from "../actions";
-import { LOCALE } from "../../../../lib/i18n";
+import { NOMBRES } from "../../../../lib/i18n";
+import { lireNombre as nombre } from "../../../../lib/non-evalue";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
+const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 type Props = { etat: ModeleAtelier; ui: EtatUi; readOnly: boolean; onCommandes?: OnCommandes };
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
-const nombre = (v: string): number | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const metres = (v: string): { value: number; unit: "m" } | null => { const n = nombre(v); return n !== null && n > 0 ? { value: n, unit: "m" } : null; };
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 const Champ = ({ id, libelle, valeur, onChange, aide, data }: { id: string; libelle: string; valeur: string; onChange: (v: string) => void; aide?: string; data?: string }) => (

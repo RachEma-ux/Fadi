@@ -13,6 +13,7 @@
  */
 import type { Point2 } from "@parcours/core-geometry";
 import type { LocalHarmonieOption } from "./harmonie.js";
+import { surfaceLigne } from "./programme.js";
 
 export interface NativeLevelLike {
   id: string;
@@ -83,6 +84,8 @@ export interface ModelRoom {
   furniture: number;
   target: number | null;
   delta: number | null;
+  /** Local lié à une ligne du programme non évaluée : `target` est `null` sans que le local soit libre. */
+  cibleNonEvaluee?: true;
   reading: string;
   status: string;
   /** Contour et trous du local dans le repère local du modèle (origine : centroïde de la parcelle), tels que dessinés. */
@@ -254,7 +257,7 @@ export const ROOM_READINGS: Record<RoomUsage, string> = {
 
 export interface RoomLinkTargets {
   /** `programmeCase.spaces` + `roomLinks` : cible de surface par local lié. */
-  spaces: { id: string; quantity: number; unitArea: number }[];
+  spaces: { id: string; quantity: number | null; unitArea: number | null }[];
   roomLinks: Record<string, string[]>;
 }
 
@@ -286,7 +289,7 @@ export function analyseRooms(levels: readonly NativeLevelLike[], floor: NativeFl
       const capacity = capacityMatch ? Number(capacityMatch[1]) : null;
       const id = `${l.id}|${path.id}`;
       const related = programme ? programme.spaces.filter((s) => (programme.roomLinks[s.id] ?? []).includes(id)) : [];
-      const target = related.length ? related.reduce((sum, s) => sum + s.quantity * s.unitArea, 0) : null;
+      const target = related.length ? related.reduce<number | null>((sum, s) => { const v = surfaceLigne(s); return sum === null || v === null ? null : sum + v; }, 0) : null;
       const ratio = capacity ? area / capacity : null;
       out.push({
         id,
@@ -304,6 +307,7 @@ export function analyseRooms(levels: readonly NativeLevelLike[], floor: NativeFl
         furniture,
         target,
         delta: target === null ? null : area - target,
+        ...(related.length && target === null ? { cibleNonEvaluee: true as const } : {}),
         reading: ROOM_READINGS[u],
         points: path.points.map((q): Point2 => [q[0], q[1]]),
         holes,

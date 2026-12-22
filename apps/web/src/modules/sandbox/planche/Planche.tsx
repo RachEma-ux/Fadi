@@ -1279,6 +1279,12 @@ const dateDuJour = (): string => {
 const PICTO_EXTENSION_INSTALLEE: DescriptionPictogramme = { source: "tabler", nom: "puzzle", teinte: "objets" };
 /** Téléchargement d'un fichier produit dans la page (IFC de la Planche, PNG de la vue). */
 /** Cas 2, lot 6 : date et heure locales du rapport d'échange (« 27.11.2026 19:40 »). */
+/** Nombre saisi (virgule ou point) ; `null` si la case est vide ou illisible : `Number("")` rendrait 0, une valeur inventée. */
+function lireNombreOuVide(v: string): number | null {
+  const texte = v.trim().replace(",", "."), n = Number(texte);
+  return texte !== "" && Number.isFinite(n) ? n : null;
+}
+
 function horodatage(d = new Date()): string {
   const n = (x: number) => String(x).padStart(2, "0");
   return `${n(d.getDate())}.${n(d.getMonth() + 1)}.${d.getFullYear()} ${n(d.getHours())}:${n(d.getMinutes())}`;
@@ -14332,8 +14338,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setRecadrageNuage("boite");
   }, [contexteNuage]);
   const millimetres = (v: string): number | null => {
-    const n = Number(v.replace(/[\s\u00a0\u202f']/g, "").replace(",", "."));
-    return Number.isFinite(n) ? n / 1000 : null;
+    const n = lireNombreOuVide(v.replace(/[\s\u00a0\u202f']/g, ""));
+    return n === null ? null : n / 1000;
   };
   // Relecture des nuages absents : une fois par empreinte.
   const nuagesEnLecture = useRef(new Set<string>());
@@ -22268,7 +22274,8 @@ function DialogueTexte3D({ etat, onOk, onAnnuler }: { etat: EtatTexte3D; onOk: (
   const [extrusion, setExtrusion] = useState(virgule(etat.extrusion ?? EXTRUSION_TEXTE_3D));
   const champ = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => champ.current?.focus(), []);
-  const nombre = (v: string) => Number(v.replace(",", ".").trim());
+  // Une case vide n'est pas 0 : `configurerTexte3D` la refuse avec un message.
+  const nombre = (v: string) => lireNombreOuVide(v) ?? Number.NaN;
   return (
     <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && onAnnuler()}>
       <form

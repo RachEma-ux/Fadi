@@ -8,11 +8,11 @@
 import { useEffect, useState } from "react";
 import { DECISION_CHOICES, financeKpis, scoreKpis } from "@parcours/domain-model";
 import type { ParcoursFieldValue, ParcoursFormField, ParcoursStep } from "../../lib/api";
-import { LOCALE } from "../../lib/i18n";
+import { NOMBRES } from "../../lib/i18n";
 import { avisEcart } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 
-const nf = new Intl.NumberFormat(LOCALE);
+const nf = new Intl.NumberFormat(NOMBRES);
 
 export function toInputValue(v: ParcoursFieldValue | undefined): string {
   if (v === null || v === undefined) return "";
@@ -43,6 +43,7 @@ function Field({
   cle,
   onEnvoyer,
   onEchec,
+  lectureSeule,
 }: {
   field: ParcoursFormField;
   value: ParcoursFieldValue | undefined;
@@ -50,10 +51,13 @@ function Field({
   cle: string;
   onEnvoyer: EnvoyerChamp;
   onEchec: (key: string, echec: boolean) => void;
+  lectureSeule: boolean;
 }) {
   // La réponse du serveur ne remplace jamais ce qui a été tapé depuis l'envoi (`lib/saisie-gardee.ts`).
   const { etat, controle } = useSaisieGardee(toInputValue(value), { cle });
-  const draft = etat.saisie;
+  // En lecture seule, le champ montre la valeur du serveur ; une saisie qui n'a pas pu partir est rappelée dessous.
+  const draft = lectureSeule ? toInputValue(value) : etat.saisie;
+  const nonEnregistree = lectureSeule && etat.saisie !== draft && etat.saisie !== etat.base ? etat.saisie : null;
   const setDraft = controle.taper.bind(controle);
   const [erreur, setErreur] = useState<string | null>(null);
   useEffect(() => { onEchec(field.key, etat.echec); }, [field.key, etat.echec, onEchec]);
@@ -102,7 +106,8 @@ function Field({
         />
       )}
       {erreur && <p id={idErreur} className="biz-erreur" role="alert">{erreur}</p>}
-      {etat.autre && <p className="biz-erreur" role="alert" data-biz-autre={field.key}>{avisEcart(field.label, etat.autre.valeur)}</p>}
+      {nonEnregistree !== null && <p className="biz-erreur" role="status" data-biz-non-enregistree={field.key}>{nonEnregistree === "" ? "Non enregistré : vous aviez vidé ce champ." : <>Saisie non enregistrée : <span translate="no">« {nonEnregistree} »</span></>}</p>}
+      {!lectureSeule && etat.autre && <p className="biz-erreur" role="alert" data-biz-autre={field.key}>{avisEcart(field.label, etat.autre.valeur)}</p>}
     </div>
   );
 }
@@ -215,7 +220,7 @@ export function StepForm({
       {readOnly && <p className="h7-muted access-readonly-hint">Lecture seule : les valeurs saisies par le propriétaire ou les éditeurs sont affichées, sans modification possible.</p>}
       <fieldset className="biz-grid" disabled={readOnly}>
         {form.fields.map((f) => (
-          <Field key={f.key} field={f} value={fields[f.key]} cle={`etape:${projectId}:${step.number}:${f.key}`} onEnvoyer={onEnvoyer} onEchec={onEchec} />
+          <Field key={f.key} field={f} value={fields[f.key]} cle={`etape:${projectId}:${step.number}:${f.key}`} onEnvoyer={onEnvoyer} onEchec={onEchec} lectureSeule={readOnly} />
         ))}
       </fieldset>
     </section>

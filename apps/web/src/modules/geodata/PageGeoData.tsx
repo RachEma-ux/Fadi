@@ -148,7 +148,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     onCarte: useCallback((c) => setCarte((x) => (x && x.id === c.id ? { ...c, composition: sansColorationThematique(c.composition) } : x)), []),
   });
   const colorgram = colorgramInjecte ?? colorgramHote;
-  const copieConflit = useUnSeulEnvoi();
+  const copieConflit = useUnSeulEnvoi("geodata.copie-conflit");
   const [etatForce, setEtatForce] = useState<EtatEnregistrement | null>(null);
   const [valeurs, setValeurs] = useState<Map<string, Map<string, ValeurIndicateur>>>(new Map());
   const [filtres, setFiltres] = useState<Map<string, string[]>>(new Map());

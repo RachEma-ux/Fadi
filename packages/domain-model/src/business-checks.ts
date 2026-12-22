@@ -199,6 +199,9 @@ export function designChecks(input: DesignReviewInput, r: DesignAnalysis): Trace
           if (!a) {
             status = "non-evalue";
             detail = "Aucun cas de programme appliqué : pas de cible à comparer.";
+          } else if (r.rooms.some((x) => x.cibleNonEvaluee)) {
+            status = "non-evalue";
+            detail = `${r.rooms.filter((x) => x.cibleNonEvaluee).length} local(aux) lié(s) à une ligne non évaluée du programme : pas de cible à comparer.`;
           } else if (!linked.length) {
             status = "non-evalue";
             detail = "Aucun local lié à une ligne du programme.";
@@ -391,7 +394,7 @@ export interface DerivedQuantities {
   parcel: { area: number | null; officialArea: number | null; footprint: number | null; setbackArea: number | null; setbacks: number[]; inside: boolean | null; insideSetback: boolean | null };
   building: { gross: number | null; net: number | null; roomArea: number; roomCount: number; height: number | null; levels: number };
   levels: LevelQuantity[];
-  programme: { total: number; programme: number; support: number; linkedTarget: number; linkedDrawn: number; linkedRooms: number } | null;
+  programme: { total: number | null; programme: number | null; support: number | null; linkedTarget: number; linkedDrawn: number; linkedRooms: number } | null;
 }
 
 export function derivedQuantities(r: DesignAnalysis, floors: readonly ModelFloor[], programme: ProgrammeSums | null): DerivedQuantities {
@@ -449,7 +452,7 @@ export interface ProgrammeScenarioRow {
   current: boolean;
   sums: ProgrammeSums;
   /** Écart du total de programme (hors parois) par rapport à la variante courante. */
-  deltaProgramme: number;
+  deltaProgramme: number | null;
 }
 
 /** Les variantes de programme appliquées au dossier (courante et archivées), sommées depuis leurs fiches — jamais recopiées. */
@@ -469,7 +472,7 @@ export function programmeScenarios(
       archived: c.archived,
       current: c === current,
       sums,
-      deltaProgramme: currentSums ? sums.programme - currentSums.programme : 0,
+      deltaProgramme: !currentSums ? 0 : sums.programme === null || currentSums.programme === null ? null : sums.programme - currentSums.programme,
     };
   });
 }

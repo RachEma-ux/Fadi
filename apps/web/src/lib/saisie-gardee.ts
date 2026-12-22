@@ -212,10 +212,20 @@ export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGar
   gardees.set(cle, s as SaisieGardee<unknown>);
   return s;
 }
+/** Demande de création restée sans réponse : son contenu et sa clé. */
+export interface MemoireDemande { demande: { contenu: string; cle: string } | null }
+/** Par bouton : un panneau fermé puis rouvert après un échec renvoie la même demande, sans créer un second objet. */
+const demandes = new Map<string, MemoireDemande>();
+export function demandePour(bouton: string): MemoireDemande {
+  let m = demandes.get(bouton);
+  if (!m) demandes.set(bouton, m = { demande: null });
+  return m;
+}
 /** À la déconnexion et au changement de compte. */
 export function oublierSaisies() {
   for (const s of gardees.values()) s.fermer();
   gardees.clear();
+  for (const m of demandes.values()) m.demande = null;
 }
 
 /**
@@ -234,8 +244,8 @@ export const reprendreSiInchange = <T>(envoyee: T, recue: T, egal: Egal<T> = mem
  */
 export class UnSeulEnvoi {
   private occupe = false;
-  private demande: { contenu: string; cle: string } | null = null;
-  constructor(private readonly surChangement: (enCours: boolean) => void = () => undefined, private readonly nouvelleCle: () => string = () => crypto.randomUUID()) {}
+  /** `memoire` : demande sans réponse, partagée par les affichages successifs du même bouton (`demandePour`). */
+  constructor(private readonly surChangement: (enCours: boolean) => void = () => undefined, private readonly nouvelleCle: () => string = () => crypto.randomUUID(), private readonly memoire: MemoireDemande = { demande: null }) {}
 
   readonly lancer = async <R>(contenu: unknown, envoi: (cle: string) => Promise<R>): Promise<R | undefined> => {
     if (this.occupe) return undefined;
@@ -243,9 +253,11 @@ export class UnSeulEnvoi {
     try {
       this.surChangement(true);
       const texte = empreinte(contenu);
-      if (this.demande?.contenu !== texte) this.demande = { contenu: texte, cle: this.nouvelleCle() };
-      const r = await envoi(this.demande.cle);
-      this.demande = null;
+      const demande = this.memoire.demande?.contenu === texte ? this.memoire.demande : { contenu: texte, cle: this.nouvelleCle() };
+      this.memoire.demande = demande;
+      const r = await envoi(demande.cle);
+      // Remplacée entre-temps par une autre demande (panneau rouvert) : celle-ci reste gardée.
+      if (this.memoire.demande === demande) this.memoire.demande = null;
       return r;
     } finally {
       this.occupe = false;

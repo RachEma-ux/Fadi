@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
-import { HYPOTHESIS_STATUSES, fmtLib, type BuildingHypothesis } from "@parcours/domain-model";
+import { HYPOTHESIS_STATUSES, NON_EVALUE, fmtLib, type BuildingHypothesis } from "@parcours/domain-model";
 import { api, ApiError, type ProgrammeModelLinksView } from "../../lib/api";
 import { appliedCase } from "./ProgrammeCase";
 import { avisEcart, EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
@@ -119,7 +119,7 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                 <tr key={r.space.id} data-space={r.space.id}>
                   <td>
                     <b>{r.space.name}</b>
-                    <small>{fmt(r.space.target, 3)} m² programmés</small>
+                    <small>{r.space.target === null ? NON_EVALUE : `${fmt(r.space.target, 3)} m² programmés`}</small>
                   </td>
                   <td>
                     {r.linked.length
@@ -144,7 +144,7 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                       {r.missing.length ? " · liaison(s) devenue(s) absente(s) du modèle" : ""}
                     </small>
                   </td>
-                  <td className="num">{r.delta !== null ? `${fmt(r.delta, 3)} m²` : "Non calculable"}</td>
+                  <td className="num">{r.delta !== null ? `${fmt(r.delta, 3)} m²` : r.linked.length && r.space.target === null ? NON_EVALUE : "Non calculable"}</td>
                   <td>
                     <select
                       aria-label={`Zone à lier à ${r.space.name}`}
