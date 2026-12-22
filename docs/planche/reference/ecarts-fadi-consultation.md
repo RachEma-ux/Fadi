@@ -13,8 +13,10 @@ Planche, en lecture seule, ouvrable sans compte (téléphone d'abord). Le dessin
   **Inclure la position du site**, décochée au départ. Le lien montre toujours le dessin, ses cotes, ses textes et ses
   scènes ; il n'envoie en plus que ce qui est coché.
 - La position (emplacement, nord, point de base, terrain, parcelle, coordonnées écrites) demande une Planche enregistrée avec
-  cet emplacement, rattachée à un projet (ou située sur le site d'un projet), et le droit d'export sur chacun de ces projets.
-  Le serveur contrôle ce droit à la création et à chaque lecture ; le panneau dit ce qui manque.
+  cet emplacement, rattachée à un projet (ou située sur le site d'un projet), et le droit d'export sur chacun de ces projets,
+  y compris ceux dont la Planche, ou une autre du même compte au même lieu, a été détachée depuis. Un projet supprimé par une
+  autre personne compte toujours ; le propre projet supprimé de l'auteur ne compte plus.
+  Le serveur contrôle ce droit à la création et à chaque lecture ; le panneau dit ce qui manque, sans nommer le projet.
   L'étude d'ombres dépend d'elle.
 - **Créer le lien** (Ctrl+Alt+Maj+9) : le dessin courant est envoyé, relu par le serveur, réduit à ce qui est coché
   (`copieDeConsultation`) puis rangé (`sandbox_consultations`), avec un jeton aléatoire de 24 octets (32 caractères). Dessin de 8 Mo au plus.

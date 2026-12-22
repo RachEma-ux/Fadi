@@ -432,6 +432,10 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   const detachee = await lire(suivi);
   check("export accordé puis retiré, puis Planche détachée : la position part du lien et n'y revient pas",
     portees(ouvert.texte).length > 0 && [retire, detachee].every((x) => x.status === 200 && portees(x.texte).length === 0), [portees(ouvert.texte), portees(retire.texte), portees(detachee.texte)]);
+  const sien = ok(await lecteur.appel("POST", "/projects", { code: `L.${T}`, name: "Projet du lecteur" }), "projet du lecteur").id;
+  ok(await lecteur.appel("POST", `/projects/${sien}/contenus`, { genre: "planche", cible: CLE }), "Planche rattachée ailleurs");
+  const ailleurs = await creer(lecteur, avecPosition);
+  check("Planche rattachée ensuite à un autre projet : la position ne peut pas être incluse", ailleurs.status === 403 && ailleurs.body?.motif === "export" && !ailleurs.texte.includes(projet), [ailleurs.status, ailleurs.texte]);
   const court = await creer(proprio, modele, `Site ${LAT.toFixed(2)} / ${LON.toFixed(2)}`);
   check("emplacement écrit court dans le nom du lien : refusé", court.status === 422 && court.body?.motif === "texte-coordonnees", [court.status, court.texte]);
   const ecrit = await creer(proprio, modele, `Borne X ${E} Y ${N}`);

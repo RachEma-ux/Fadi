@@ -122,10 +122,21 @@ describe("ce qu'un lien de consultation envoie", () => {
     for (const nom of ["Dalle 5.35, 1.23", "Lot 2.35"]) expect(avec(nom).ok, nom).toBe(true);
     // Sans emplacement : un point à l'ouest ou au sud se reconnaît à son seul signe, deux niveaux ou deux mesures restent.
     const nu = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(5, 0, 0), v3(0, 4, 0)).modele;
-    for (const nom of ["Site -20.12, 30.76", "-20.12/30.76", "30.760 ; -20.120", "30,76 / −20,12"]) expect(avec(nom, nu), nom).toMatchObject({ ok: false, motif: "texte-coordonnees" });
+    for (const nom of ["Site -20.12, 30.76", "-20.12/30.76", "30.760 ; -20.120", "30,76 / −20,12", "+30.76 / -20.12", "-20.12\t30.76", "30.760000001 -20.12", "(30.76)(-20.12)"]) expect(avec(nom, nu), nom).toMatchObject({ ok: false, motif: "texte-coordonnees" });
     for (const nom of ["Niveaux -3.20 / 4.50", "+12.50 / -6.40", "Coupe 12.50, 30.76", "Pente -12.50 / 30.76 m"]) expect(avec(nom, nu).ok, nom).toBe(true);
     const calque = modifierAnnotations(M, (a) => { a.balises["b-n"] = { id: "b-n", nom: "Site 2.35, 1.23", couleur: "#333333", visible: true }; return null; }).modele;
     expect(avec("Maison", calque)).toMatchObject({ ok: false, motif: "texte-coordonnees" });
+  });
+
+  it.each([
+    "2.35 - 1.23", "2.35 – 1.23", "2.35 — 1.23", "2.35 _ 1.23", "2.35 · 1.23", "2.35 :: 1.23", "(2.35)(1.23)", "2.35\u200b\u00a01.23", "002.35, 01.23", "2.35e0, 1.23e0", "23.5e-1 / 123e-2",
+    "٢٫٣٥ , ١٫٢٣", "２．３５，１．２３", "۲.۳۵ / ۱.۲۳", "२.३५, १.२३", "2.35\t1.23",
+  ])("écriture reconnue : %s", (nom) => { expect(copieDeConsultation(M, nom, { accordee: false })).toMatchObject({ ok: false, motif: "texte-coordonnees" }); });
+
+  it("un lieu déclaré seulement en coordonnées projetées est reconnu en degrés quand le serveur le calcule", () => {
+    const nu = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(5, 0, 0), v3(0, 4, 0)).modele;
+    expect(copieDeConsultation(nu, "Site 30.76, 20.12", { accordee: false }).ok).toBe(true);
+    expect(copieDeConsultation(nu, "Site 30.76, 20.12", { accordee: false, connus: [[-20.1234, 30.7654]] })).toMatchObject({ ok: false, motif: "texte-coordonnees" });
   });
 
   it("surfaces : seuls les niveaux qui situent un local cité sont envoyés", () => {

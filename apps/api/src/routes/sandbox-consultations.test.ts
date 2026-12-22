@@ -124,10 +124,25 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const second = (await creer(fige([], true)).expect(201)).body.lien.jeton as string;
     expect(await lire(second)).toEqual(["TEMOIN-LIEU"]);
     await proprietaire(lui);
-    await a.delete(`/projects/${projet}/contenus/pc-consult`);
     await pool.query("DELETE FROM projets_contenus WHERE id = 'pc-consult'");
-    expect(await lire(second)).toEqual([]);
-    expect(await lire(jeton)).toEqual(["TEMOIN-LIEU"]);
+    expect([await lire(second), await lire(jeton)]).toEqual([[], []]);
+    // Le projet reste en cause pour cette Planche et pour une copie du même lieu, même supprimé par son propriétaire.
+    expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "export" });
+    await a.put("/sandbox/planches/p3").send({ nom: "Copie", modele: situe, versionBase: 0, operations: [] });
+    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-copie', $1, $2, 'planche', 'p3')", [sien, moi]);
+    const copie = figerDossierConsultation(situe, { revision: "r1", rubriques: [], position: true, planche: "p3" })!;
+    expect(await refus(copie)).toEqual({ statut: 403, motif: "export" });
+    await pool.query("DELETE FROM projects WHERE id = $1", [projet]);
+    expect(await refus(copie)).toEqual({ statut: 403, motif: "export" });
+    // Son propre projet, supprimé, ne lui retient rien ; la trace part avec le compte et n'a pas le nom du lieu.
+    await pool.query("DELETE FROM planches_projets_traces WHERE projet_id = $1", [projet]);
+    const passe = (await a.post("/projects").send({ code: "P.903", name: "Passé" })).body.id as string;
+    await rattacher("pc-passe", passe);
+    await pool.query("DELETE FROM projects WHERE id = $1", [passe]);
+    const dernier = (await creer(copie).expect(201)).body.lien.jeton as string;
+    expect(await lire(dernier)).toEqual(["TEMOIN-LIEU"]);
+    const traces = (await pool.query<{ propre_supprime: boolean; lieu: object }>("SELECT propre_supprime, lieu FROM planches_projets_traces WHERE projet_id = $1", [passe])).rows;
+    expect(traces).toEqual([{ propre_supprime: true, lieu: { longitude: 2.345678, latitude: 1.234567 } }]);
     // Coordonnées écrites : refus à l'auteur, avec l'objet en cause et sans ses nombres.
     const ecrit = await a.post("/sandbox/consultations").send({ nom: "X = 111111,11 Y = 222222,22", modele: dessin(), mesure: true, echeance: null });
     expect({ statut: ecrit.status, corps: ecrit.body }).toMatchObject({ statut: 422, corps: { error: "position", motif: "texte-coordonnees", objets: [{ genre: "planche" }] } });

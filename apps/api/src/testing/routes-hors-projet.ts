@@ -30,8 +30,35 @@ const IDENTITE = /^identites?DeProjets?$/;
 const INCONNU = "\u25a1";
 /** Requête sur une seule forme : sans guillemets ni commentaires, un blanc entre les mots, rien autour des points. */
 const requeteNette = (brut: string): string => brut.replace(/\\?"/g, "").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ").replace(/\\[nrt]/g, " ").replace(/\s+/g, " ").replace(/ ?\. ?/g, ".");
+/** Ce qu'une requête hors d'un projet peut lire de la table des projets, avec un alias ; `code` et `name` seulement sous leurs noms convenus. */
+const COLONNES_PERMISES = /^(?:id|owner_id|status|deleted_at)$/;
+const FORMES_PERMISES = [
+  /\b(?:FROM|JOIN) projects (?:AS )?(?!(?:ON|WHERE|SET)\b)\w+(?= (?:ON|WHERE|LEFT|JOIN|INNER|ORDER|FOR|LIMIT|GROUP)\b|[ )]*$| ?[,)])/gi,
+  /\bUPDATE projects SET\b(?!.*\bRETURNING\b)/gi, /\bINSERT INTO projects ?\((?!.*\bRETURNING\b)/gi, /\bDELETE FROM projects WHERE\b(?!.*\bRETURNING\b)/gi,
+];
+/** La garde de position : elle lit le point déclaré du projet pour le masquer, et ses champs déclarés ne sont pas une requête. */
+const GARDE_ELLE_MEME: readonly (readonly [string, RegExp])[] = [["/lib/position-projet.ts", /^p\.site_observations \(/], ["/lib/position-formes.ts", /^projects \(forme/]];
+/** Écarts à la liste de ce qui est permis : la table sous une autre forme, une autre colonne, un nom convenu relu sous un autre nom. */
+function horsListe(sql: string): string[] {
+  const ecarts = /\bU&/i.test(sql) ? ["U& (nom codé)"] : [];
+  if (!/\bprojects\b/i.test(sql)) return ecarts;
+  const alias = new Set([...sql.matchAll(/\b(?:FROM|JOIN) projects (?:AS )?(\w+)/gi)].map((m) => m[1]!.toLowerCase()));
+  const reste = FORMES_PERMISES.reduce((t, f) => t.replace(f, " "), sql.replace(/\bpublic\./gi, ""));
+  if (/\bprojects\b/i.test(reste)) ecarts.push("projects (forme non permise)");
+  if (/\b\w+ ?\([^()]*\) AS (?:(?:NOT )?MATERIALIZED )?\(/i.test(sql)) ecarts.push("WITH (colonnes renommées)");
+  for (const m of sql.matchAll(/(?<![.\w])(\w+)\.(\w+)(?: AS (\w+))?/gi)) {
+    if (!alias.has(m[1]!.toLowerCase()) || COLONNES_PERMISES.test(m[2]!)) continue;
+    if (!(m[2]! in ALIAS) || m[3] !== ALIAS[m[2]!]) ecarts.push(`${m[0]} (colonne non permise)`);
+  }
+  // Le nom convenu ne paraît qu'à sa définition : relu dans la même requête, il pourrait en sortir sous un autre.
+  for (const c of Object.values(ALIAS)) if ((sql.match(new RegExp(String.raw`\b${c}\b`, "gi")) ?? []).length !== (sql.match(new RegExp(String.raw`\b\w+\.\w+ AS ${c}\b`, "g")) ?? []).length) ecarts.push(`${c} (relu dans la requête)`);
+  return ecarts;
+}
 /** Lectures SQL de la ligne, du code ou du nom d'un projet, hors de leurs noms convenus. */
 export function identitesSql(brut: string): string[] {
+  return [...new Set([...identitesNommees(brut), ...horsListe(requeteNette(brut))])];
+}
+function identitesNommees(brut: string): string[] {
   const sql = requeteNette(brut), TABLE = String.raw`(?:ONLY )?(?:\(? ?)?(?:public\.)?projects`;
   const nus = [...sql.matchAll(/\bTABLE (?:ONLY )?(?:public\.)?projects\b/gi)].map((m) => m[0]);
   // Une table ou une colonne calculée : la requête ne dit plus ce qu'elle lit.
@@ -153,7 +180,7 @@ export function releverRoutesHorsProjet(racine: string, gardes: readonly string[
       if (ts.isTypeNode(m) || /\/src\/(?:db\/schema|lib\/owned-project)\.ts$/.test(m.getSourceFile().fileName)) return;
       if (sortEntiere(m) && !relue(m)) noter(m, `${m.getText().slice(0, 60)} (ligne entière)`);
       if (ts.isElementAccessExpression(m) && ts.isStringLiteralLike(m.argumentExpression) && Object.values(ALIAS).includes(m.argumentExpression.text) && !relue(m)) noter(m, m.getText());
-      if ((ts.isStringLiteralLike(m) || ts.isTemplateExpression(m) || somme(m)) && !somme(m.parent)) for (const x of identitesSql(texteSql(m))) noter(m, x);
+      if ((ts.isStringLiteralLike(m) || ts.isTemplateExpression(m) || somme(m)) && !somme(m.parent)) for (const x of identitesSql(texteSql(m))) if (!GARDE_ELLE_MEME.some(([f, admis]) => m.getSourceFile().fileName.endsWith(f) && admis.test(x))) noter(m, x);
       if ((ts.isPropertyAccessExpression(m) || ts.isElementAccessExpression(m)) && projetEntier(types.getTypeAtLocation(m.expression)) && !relue(m)) {
         const cle = ts.isPropertyAccessExpression(m) ? m.name.text : ts.isStringLiteralLike(m.argumentExpression) ? m.argumentExpression.text : null;
         if (cle !== null && cle in ALIAS && !(ts.isIdentifier(m.expression) && m.expression.text === "projects")) noter(m, m.getText());

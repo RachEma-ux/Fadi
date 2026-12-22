@@ -13,7 +13,7 @@
 import type { NextFunction, Request, Response } from "express";
 import type { QueryResultRow } from "pg";
 import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCKET_LABELS, type RapportEconomique, type RapportSite } from "@parcours/domain-model";
-import { coupleEcritPresDe, imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcours/sandbox-planche-model";
+import { coupleEcritPresDe, imageSansMetadonnees, normaliserNombres, photoSansMetadonnees, texteSitue, type Modele } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
 import { nomDePropriete, nomSitue, PROPRIETE_MASQUEE, proprieteServie } from "./position-proprietes.js";
@@ -72,7 +72,8 @@ const enDegresProches = (x: number, y: number, connues: readonly Origine[]): boo
   && [[x, y], [y, x]].some(([a, b]) => Math.abs(a! - o[0]) < GEOGRAPHIQUE && Math.abs(b! - o[1]) < GEOGRAPHIQUE));
 /** Nombre à six ou sept chiffres, seul ou par milliers, ou nombre à quatre décimales au moins. Un prix ou une surface n'en est pas. */
 const NOMBRE_ECRIT = /(?<![\w.,-])[-−+]?(\d{1,3}(?:[ '’\u00a0\u202f]\d{3}){1,2}|\d{1,3}(?=[.,]\d{4})|\d{5,7})([.,]\d+)?(?![\w-])(?!\s*(?:m[²³23]|ha\b|kg\b|DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|%))/gi;
-function porteUneCoordonnee(t: string, connues: readonly Origine[]): boolean {
+function porteUneCoordonnee(brut: string, connues: readonly Origine[]): boolean {
+  const t = normaliserNombres(brut);
   if (coupleEcritPresDe(t, connues.filter(enDegres))) return true;
   if (!connues.length || !/\d{3}/.test(t)) return false;
   return [...t.matchAll(NOMBRE_ECRIT)].some((m) => {
@@ -259,8 +260,16 @@ export const projetsOuverts = (compte: string, cites: readonly string[]): Promis
 
 /** Au-delà de cette distance (m), deux points projetés ne désignent pas le même site. */
 const MEME_SITE = 2_000;
+interface Lieu { readonly degres: readonly Origine[]; readonly projetes: readonly Origine[] }
+async function lieuDe(points: readonly PointDuProjet[]): Promise<Lieu> {
+  const projetes = points.filter((q) => q.crs !== EN_DEGRES);
+  return { degres: [...points.filter((q) => q.crs === EN_DEGRES).map((q) => q.point), ...await degresDe(projetes)], projetes: projetes.map((q) => q.point) };
+}
+const memeSite = (a: Lieu, b: Lieu): boolean => a.degres.some(([x, y]) => enDegresProches(x, y, b.degres))
+  || a.projetes.some(([x, y]) => b.projetes.some(([e, n]) => Math.hypot(x - e, y - n) < MEME_SITE));
+
 /** Projets dont ce compte voit la position et dont le site est à l'un de ces points. Un projet qu'il ne voit pas n'est jamais comparé. */
-export async function projetsAuSite(compte: string, points: readonly { readonly crs: unknown; readonly point: Origine }[]): Promise<string[]> {
+export async function projetsAuSite(compte: string, points: readonly PointDuProjet[]): Promise<string[]> {
   if (!points.length) return [];
   const r = await pool.query<Lecture & { id: string }>(
     `SELECT p.id, true AS voit, s.parcelle -> 'origineLocale' AS origine, s.parcelle ->> 'crs' AS crs, p.site_observations -> 'geographic' AS geographique,
@@ -269,15 +278,43 @@ export async function projetsAuSite(compte: string, points: readonly { readonly 
        LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $1
        LEFT JOIN atelier_site s ON s.project_id = p.id
       WHERE p.owner_id = $1 OR a.role = 'editeur' OR a.can_export`, [compte]);
-  const degres = [...points.filter((q) => q.crs === EN_DEGRES).map((q) => q.point), ...await degresDe(points.filter((q) => q.crs !== EN_DEGRES))];
-  const projetes = points.filter((q) => q.crs !== EN_DEGRES).map((q) => q.point);
-  const proches: string[] = [];
+  const lieu = await lieuDe(points), proches: string[] = [];
   for (const l of r.rows) {
-    const site = pointsDe(l), enDegresDuSite = await degresDuProjet(l, site);
-    if (degres.some(([x, y]) => enDegresProches(x, y, enDegresDuSite)) || projetes.some(([x, y]) => site.some(({ point: [a, b] }) => Math.hypot(x - a, y - b) < MEME_SITE))) proches.push(l.id);
+    const site = pointsDe(l);
+    if (memeSite(lieu, { degres: await degresDuProjet(l, site), projetes: site.map((q) => q.point) })) proches.push(l.id);
   }
   return proches;
 }
+
+interface Trace extends QueryResultRow { planche: string; projet: string; lieu: { longitude?: number; latitude?: number; e?: number; n?: number; systeme?: string } }
+/** Projets auxquels ce compte a un jour rattaché cette Planche, ou une autre du même lieu : une copie suit la première. Ses propres projets supprimés n'y sont plus. */
+export async function projetsTraces(compte: string, planche: string, points: readonly PointDuProjet[]): Promise<string[]> {
+  const r = await pool.query<Trace>("SELECT planche_id AS planche, projet_id AS projet, lieu FROM planches_projets_traces WHERE proprietaire_id = $1 AND NOT propre_supprime", [compte]);
+  const lieu = await lieuDe(points), projets = new Set<string>();
+  for (const { planche: p, projet, lieu: { longitude, latitude, e, n, systeme } } of r.rows) {
+    if (projets.has(projet)) continue;
+    if (p === planche || memeSite(lieu, await lieuDe([
+      ...(estNombre(longitude) && estNombre(latitude) ? [{ crs: EN_DEGRES, point: [longitude, latitude] as const }] : []),
+      ...(estNombre(e) && estNombre(n) ? [{ crs: systeme, point: [e, n] as const }] : []),
+    ]))) projets.add(projet);
+  }
+  return [...projets];
+}
+/** Projets que ce compte possédait et qu'il a supprimés : ils ne lui retiennent plus rien. */
+export async function projetsSupprimesPar(compte: string, projets: readonly string[]): Promise<ReadonlySet<string>> {
+  const r = await pool.query<{ projet: string }>("SELECT DISTINCT projet_id AS projet FROM planches_projets_traces WHERE proprietaire_id = $1 AND propre_supprime AND projet_id = ANY($2::text[])", [compte, [...projets]]);
+  return new Set(r.rows.map((l) => l.projet));
+}
+/** Points qu'un dessin déclare : son emplacement et son point de base. */
+export function pointsDuDessin(m: Modele): PointDuProjet[] {
+  const { emplacement, pointDeBase } = m.annotations?.reglages ?? {};
+  return [
+    ...(emplacement ? [{ crs: EN_DEGRES, point: [emplacement.longitude, emplacement.latitude] as const }] : []),
+    ...(pointDeBase ? [{ crs: pointDeBase.systeme, point: [pointDeBase.e, pointDeBase.n] as const }] : []),
+  ];
+}
+/** Les mêmes, en degrés. */
+export const degresDuDessin = async (m: Modele): Promise<readonly Origine[]> => (await lieuDe(pointsDuDessin(m))).degres;
 /** Système d'un point donné en longitude et latitude. */
 export const EN_DEGRES = "degrés";
 
@@ -431,13 +468,22 @@ function copieEnTexte(v: string): boolean {
   try { return typeof JSON.parse(v) === "object"; } catch { return false; }
 }
 
+/** Les deux axes d'un point, rangés sous deux noms quelconques d'un même objet, partent ensemble. */
+function sansCoupleSepare(v: Json, connues: readonly Origine[]): Json {
+  const nombres = Object.entries(v).filter((x): x is [string, number] => estNombre(x[1])), retires = new Set<string>();
+  for (const o of connues.filter(enDegres)) {
+    const [a, b] = o.map((axe) => nombres.filter(([, n]) => Math.abs(Math.abs(n) - Math.abs(axe)) < GEOGRAPHIQUE).map(([k]) => k));
+    if (a!.length && b!.length && new Set([...a!, ...b!]).size > 1) for (const k of [...a!, ...b!]) retires.add(k);
+  }
+  return retires.size ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, retires.has(k) ? null : x])) : v;
+}
 /** Nombre qui dit un lieu par son seul nom. */
 const AXE = /^(?:lat|lon|lng|long|latitude|longitude|easting|northing)$/i;
 /** `connues` : origines du projet, où un couple de degrés écrit court, ou un nombre seul, se reconnaît. */
 const sansTexteSitue = <T>(v: T, connues: readonly Origine[], cle = ""): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null, POSITION_MASQUEE, connues))
   : estNombre(v) ? (AXE.test(cle) || (!QUANTITES.test(cle) && demiCoordonnee(v, connues)) || degresEcrits(v, decimalesDe(v), connues) ? null : v)
     : Array.isArray(v) ? (v.length < 4 && v.length > 1 && v.every(estNombre) && enDegresProches(v[0], v[1], connues) ? null : v.map((x) => sansTexteSitue(x, connues, cle)))
-      : estObjet(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sansTexteSitue(x, connues, k)])) : v) as T;
+      : estObjet(v) ? Object.fromEntries(Object.entries(sansCoupleSepare(v, connues)).map(([k, x]) => [k, sansTexteSitue(x, connues, k)])) : v) as T;
 
 /** Champs d'une publication servis à côté de son rapport : des références seulement. Tout autre champ est retiré. */
 const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;

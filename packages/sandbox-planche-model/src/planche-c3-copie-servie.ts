@@ -6,7 +6,7 @@
  * L'étude d'ombres suit la position : le tracé d'une ombre à une date et une heure dites se calcule depuis elle.
  */
 import type { Local, Niveau } from "./annotations.js";
-import { copieSansPosition, texteDuSite, type CopieSansPosition } from "./copie-sans-position.js";
+import { copieSansPosition, texteDuSite, type CopieSansPosition, type ReglesCopie } from "./copie-sans-position.js";
 import { lireModelePlanche } from "./delta.js";
 import { changerDonneesExtension, lireValeurDonnee } from "./donnees-extensions.js";
 import { controlerEnveloppe, enveloppeDe, type ReglagesEnveloppe } from "./enveloppe.js";
@@ -67,18 +67,19 @@ const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof
 
 /**
  * Copie envoyée par un lien, ou le motif du refus. `accordee` : le serveur a contrôlé que l'auteur peut montrer la position.
- * `depot` : copie rangée, qui garde de quoi refaire ce contrôle à chaque lecture (`projets` : ceux dont il dépend). Refaite sur elle-même, elle ne change pas.
+ * `depot` : copie rangée, qui garde de quoi refaire ce contrôle à chaque lecture (`projets` : ceux dont il dépend). `connus` : le lieu du dessin en degrés, quand
+ * seul le serveur sait le calculer. Refaite sur elle-même, elle ne change pas.
  */
-export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false, projets }: { readonly accordee: boolean; readonly depot?: boolean; readonly projets?: readonly string[] }): CopieSansPosition {
+export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false, projets, connus = [] }: { readonly accordee: boolean; readonly depot?: boolean; readonly projets?: readonly string[]; readonly connus?: ReglesCopie["connus"] }): CopieSansPosition {
   const m = lireModelePlanche(brut);
   if (!m) return { ok: false, motif: "illisible" };
   const dossier = lireDossierConsultation(m);
   const position = accordee && dossier?.position === true;
   const rubriques = (dossier?.rubriques ?? []).filter((r) => r !== "ombres" || position);
-  const nu = copieSansPosition(m, nom, { position, ombres: rubriques.includes("ombres"), texturesServies: true });
+  const nu = copieSansPosition(m, nom, { position, ombres: rubriques.includes("ombres"), texturesServies: true, connus });
   if (!nu.ok) return nu;
   let copie = nu.modele;
-  const situant = texteDuSite(m);
+  const situant = texteDuSite(m, connus);
   const ajouts: readonly (readonly [string, Rubrique])[] = [
     ...(rubriques.includes("surfaces") ? [["planche-c3-surfaces", surfacesDe(m, nu.modele.racine.faces)] as const] : []),
     ...(rubriques.includes("capacite") ? [["planche-c3-urbanisme", capaciteDe(m, nu.modele)] as const] : []),

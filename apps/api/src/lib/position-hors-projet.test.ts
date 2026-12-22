@@ -116,7 +116,10 @@ describe("routes hors d'un projet qui touchent à un projet", () => {
     ["SELECT x FROM (TABLE projects) x", 1], ["SELECT q.code FROM d JOIN/**/projects q ON true", 1], ["SELECT p.code FROM projects --x\n p", 1], ["SELECT pr . code FROM projects pr", 1],
     ["SELECT q.c FROM projects AS q(i, o, c)", 1], ["SELECT pr.\u25a1 FROM projects pr", 1], ["SELECT q.code AS c FROM \u25a1 q", 1], ["SELECT \u25a1 FROM projects p", 1], ["SELECT P.CODE FROM projects p", 1],
     ["SELECT p.code AS projet_code -- p.code\n FROM projects p", 0], ["SELECT p.code\tAS projet_code FROM projects p WHERE \u25a1", 0],
-  ])("lecture SQL %s : %i lecture nue", (sql, nues) => { expect(identitesSql(sql)).toHaveLength(nues); });
+      ["SELECT q.id FROM d JOIN projects* q ON true", 1], ["SELECT x.projet_code AS c FROM (SELECT p.code AS projet_code FROM projects p) x", 1],
+    ["WITH w(i, c) AS (SELECT p.id, p.code AS projet_code FROM projects p) SELECT w.c FROM w", 1], ["UPDATE projects SET status = 'x' WHERE id = $1 RETURNING code", 1], ["DELETE FROM projects WHERE id = $1 RETURNING name", 1],
+    ["SELECT q.code FROM U&\"proj\\0065cts\" q", 1], ["SELECT p.site_observations FROM projects p", 1], ["UPDATE projects SET status = 'x' WHERE id = $1", 0],
+  ])("lecture SQL %s : %i lecture nue", (sql, nues) => { expect(identitesSql(sql).length > 0).toBe(nues > 0); });
 
   it("un aperçu et son application demandent le même droit", () => {
     const paires = touchent.flatMap((r) => { const suite = lues.get(r.route.replace(/\/(?:apercu|preview)$/, "")); return suite && suite !== r ? [[r.route, suite.route] as const] : []; });

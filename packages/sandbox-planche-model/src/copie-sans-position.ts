@@ -219,17 +219,30 @@ const COORDONNEES: readonly RegExp[] = [
   // Un titre foncier ou une réquisition d'immatriculation désigne un terrain à lui seul.
   /(?:\bT\.? ?F\.?|\b[Tt]itres? [Ff]onciers?|\bTITRE FONCIER|\b[Rr]équisition)(?: d.immatriculation)?\s*(?:[Nn](?:°|º|o|uméro)?\.?\s*)?[:#]?\s*[A-Z]?\d(?:[ .]?\d){2,}/,
 ];
+/** Valeur d'un chiffre décimal de n'importe quelle écriture : chacune range ses dix chiffres à la suite, depuis …0 ou …6. */
+function chiffre(c: string): string {
+  const n = c.codePointAt(0)!, rang = n & 15;
+  return String(rang > 9 || (rang > 5 && !/\p{Nd}/u.test(String.fromCodePoint(n - rang))) ? rang - 6 : rang);
+}
+/** Même texte, ses nombres écrits d'une seule façon : chiffres, tirets, blancs, signes invisibles, exposants, zéros de tête. */
+export function normaliserNombres(t: string): string {
+  return t.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/(?![0-9])\p{Nd}/gu, chiffre).replace(/٫/g, ".").replace(/٬/g, "")
+    .replace(/[\p{Pd}−]/gu, "-").replace(/\s+/g, " ")
+    .replace(/(?<![\w.,])(\d{1,12}(?:[.,]\d{1,20})?)e([+-]?\d{1,2})(?!\w)/gi, (tout, m: string, e: string) => {
+      const n = Number(`${m.replace(",", ".")}e${e}`);
+      return Number.isFinite(n) && n < 1e9 && n > 1e-6 ? n.toFixed(20).slice(0, 24).replace(/\.?0+$/, "") : tout;
+    })
+    .replace(/(?<![\d.,])0+(?=\d)/g, "");
+}
 /** Un texte porte-t-il des coordonnées, un système de repérage, un lien de carte ou un titre foncier ? */
 export function texteSitue(t: string): boolean {
   // Une suite de blancs vaut un blanc : sinon le temps de lecture croît avec le cube de sa longueur.
-  const serre = t.replace(/\s+/g, " ");
-  return COORDONNEES.some((r) => r.test(serre));
+  const serre = t.replace(/\s+/g, " "), net = normaliserNombres(t);
+  return COORDONNEES.some((r) => r.test(serre) || (net !== serre && r.test(net)));
 }
 
-/** Deux nombres à virgule qui se suivent, avec ou sans unité, axe ou mot entre eux. */
-const DIRECTION = String.raw`(?:(?:nord|sud|est|ouest|north|south|east|west|[NSEOW])\b)?`;
-const DEGRE = String.raw`(?:°|º|deg\b\.?|degrés?(?!\p{L}))?`;
-const COUPLE_ECRIT = new RegExp(String.raw`(?<![\w.,])(?=(\d{1,3}[.,]\d+) ?${DEGRE} ?${DIRECTION} ?(?:[,;/|]|et\b|and\b)? ?\p{L}{0,9}\.? ?[:=]? ?[-−+]?(\d{1,3}[.,]\d+)(?!\d))`, "giu");
+/** Deux nombres à virgule qui se suivent, quoi qu'il y ait entre eux, sauf un autre nombre. */
+const COUPLE_ECRIT = /(?<![\d.,])(?=(\d{1,3}[.,]\d+)\D{1,24}(\d{1,3}[.,]\d+)(?!\d))/g;
 const PRES = 0.02;
 /**
  * Ce texte porte-t-il, même écrit court, le couple de degrés de l'un de ces points (longitude, latitude), dans un ordre ou
@@ -239,7 +252,7 @@ export function coupleEcritPresDe(t: string, points: readonly (readonly [number,
   if (!points.length) return false;
   const nombre = (x: string): readonly [number, number] => [Number(x.replace(",", ".")), Math.max(PRES, 1.001 * 10 ** -(x.length - 1 - x.search(/[.,]/)))];
   const pres = ([n, marge]: readonly [number, number], axe: number) => Math.abs(n - Math.abs(axe)) < marge;
-  return [...t.replace(/\s+/g, " ").matchAll(COUPLE_ECRIT)].some((m) => {
+  return [...normaliserNombres(t).matchAll(COUPLE_ECRIT)].some((m) => {
     const a = nombre(m[1]!), b = nombre(m[2]!);
     return points.some(([x, y]) => (pres(a, x) && pres(b, y)) || (pres(a, y) && pres(b, x)));
   });
@@ -286,18 +299,18 @@ function objetsSitues(nom: string, racine: Contexte, definitions: Readonly<Recor
 }
 
 /**
- * Deux nombres courts dont un seul est négatif, liés par un séparateur : l'écriture d'un point à l'ouest ou au sud. Deux
- * niveaux s'écrivent avec leur « + » ou restent sous cinq mètres ; dans le doute, l'auteur est invité à récrire le texte.
+ * Deux nombres courts dont un seul est négatif, à la suite ou liés par un séparateur : l'écriture d'un point à l'ouest ou au
+ * sud. Deux niveaux restent en général sous cinq mètres, ou s'écrivent avec leur « + » ; dans le doute, l'auteur récrit le texte.
  */
-const COUPLE_SIGNE = /(?<![\w.,+])([-−]?)(\d{1,3}[.,]\d{2,}) ?°? ?[,;/|] ?([-−]?)(\d{1,3}[.,]\d{2,})(?![\d²³]| ?(?:m|cm|mm|m2|m3)\b)/g;
-const coupleSigne = (t: string): boolean => [...t.replace(/\s+/g, " ").matchAll(COUPLE_SIGNE)].some(([, s1, a, s2, b]) => {
-  const x = Number(a!.replace(",", ".")), y = Number(b!.replace(",", "."));
-  return !s1 !== !s2 && Math.min(x, y) >= 5 && Math.min(x, y) <= 90 && Math.max(x, y) <= 180;
+const COUPLE_SIGNE = /(?<![\w.,+-])([-+]?)(\d{1,3}[.,]\d{2,}) ?°?(?: ?[,;/|_:·•()]{1,3} ?| )([-+]?)(\d{1,3}[.,]\d{2,})(?!\d| ?(?:m|cm|mm|m2|m3)\b)/g;
+const coupleSigne = (t: string): boolean => [...normaliserNombres(t).matchAll(COUPLE_SIGNE)].some(([, s1, a, s2, b]) => {
+  const x = Number(a!.replace(",", ".")), y = Number(b!.replace(",", ".")), seuil = s1 === "+" || s2 === "+" ? 15 : 5;
+  return (s1 === "-") !== (s2 === "-") && Math.min(x, y) >= seuil && Math.min(x, y) <= 90 && Math.max(x, y) <= 180;
 });
-/** Texte qui situe ce dessin : par lui-même, ou parce qu'il répète, même écrit court, l'emplacement que le dessin porte. */
-export function texteDuSite(m: Modele): (t: string) => boolean {
+/** Texte qui situe ce dessin : par lui-même, ou parce qu'il répète, même écrit court, un lieu que le dessin déclare. `connus` : ce lieu en degrés, calculé ailleurs. */
+export function texteDuSite(m: Modele, connus: readonly (readonly [number, number])[] = []): (t: string) => boolean {
   const e = m.annotations?.reglages?.emplacement;
-  const points = e && Number.isFinite(e.latitude) && Number.isFinite(e.longitude) ? [[e.longitude, e.latitude] as const] : [];
+  const points = [...connus, ...(e && Number.isFinite(e.latitude) && Number.isFinite(e.longitude) ? [[e.longitude, e.latitude] as const] : [])];
   return (t) => texteSitue(t) || coupleSigne(t) || coupleEcritPresDe(t, points);
 }
 
@@ -363,6 +376,8 @@ export interface ReglesCopie {
   readonly ombres?: boolean;
   /** Textures hors du dessin, que le serveur sert aussi à qui lit cette copie. */
   readonly texturesServies?: boolean;
+  /** Lieu du dessin en degrés (longitude, latitude), quand il n'est déclaré que dans un système projeté. */
+  readonly connus?: readonly (readonly [number, number])[];
 }
 
 /** Copie montrable d'un modèle rangé, ou le motif du refus. `nom` : nom de la Planche, lu avec les textes. */
@@ -375,7 +390,7 @@ export function copieSansPosition(brut: unknown, nom = "", regles: ReglesCopie =
     throw e;
   }
 }
-function copier(brut: unknown, nom: string, { position = false, ombres = false, texturesServies = false }: ReglesCopie): CopieSansPosition {
+function copier(brut: unknown, nom: string, { position = false, ombres = false, texturesServies = false, connus = [] }: ReglesCopie): CopieSansPosition {
   const source = lireModelePlanche(brut);
   if (!source) return { ok: false, motif: "illisible" };
   const a = source.annotations;
@@ -412,7 +427,7 @@ function copier(brut: unknown, nom: string, { position = false, ombres = false, 
   const boite = position ? null : boiteDe(racine, definitions);
   if (boite && enDegres(boite.min.slice(0, 2), boite.max.slice(0, 2))) return { ok: false, motif: "geometrie-projetee" };
   if (!position && (contexteLoin(racine) || Object.values(definitions).some((d) => contexteLoin(d.contenu)) || pointsLoin(annotations))) return { ok: false, motif: "geometrie-projetee" };
-  const objets = position ? [] : objetsSitues(nom, racine, definitions, annotations, texteDuSite(source));
+  const objets = position ? [] : objetsSitues(nom, racine, definitions, annotations, texteDuSite(source, connus));
   if (objets.length) return { ok: false, motif: "texte-coordonnees", objets };
   const facesRetirees = [null, ...Object.values(source.definitions).filter((d) => definitions[d.id])]
     .reduce((n, d) => n + (situes.libre(d) ? Object.keys((d?.contenu ?? source.racine).faces).length : 0), 0);
