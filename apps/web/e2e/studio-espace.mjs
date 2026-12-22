@@ -155,7 +155,8 @@ try {
   check("API workflow : lecteur refusé (403), phase inchangée", refusLecteur.status === 403 && (await api("get", `/projects/${projet.id}/studio/studies/${studyId}`)).body.study.workflowPhase === "controler", String(refusLecteur.status));
   await lecteur.page.goto(base);
   const pastilleLecteur = lecteur.page.locator(".studio-fil [data-studio-workflow]");
-  await pastilleLecteur.waitFor();
+  // La phase est lue après la pastille : vide tant que la réponse n’est pas là.
+  await lecteur.page.locator('.studio-fil [data-studio-workflow]:not([data-studio-workflow-phase=""])').waitFor();
   await pastilleLecteur.locator("[data-studio-workflow-bouton]").click();
   check("workflow : le lecteur voit la phase déclarée, sans pouvoir la déclarer", (await pastilleLecteur.getAttribute("data-studio-workflow-phase")) === "controler"
     && (await pastilleLecteur.locator("[data-studio-declarer-phase]").count()) === 0 && (await pastilleLecteur.locator("[data-studio-workflow-lecture]").count()) === 1);

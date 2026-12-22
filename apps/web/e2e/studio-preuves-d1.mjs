@@ -25,6 +25,7 @@
 import { chromium } from "playwright";
 import { accepterInvitation } from "./lib-invitations.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { cocherAutoControle } from "./lib-publication.mjs";
 import { randomUUID } from "node:crypto";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -335,7 +336,7 @@ try {
       await b.waitFor();
       await b.click();
       const auto = carte.locator(`#studio-publication-auto-case-${pubId}`);
-      if (action === "approuver" && await auto.count()) await auto.check();
+      if (action === "approuver") await cocherAutoControle(carte, auto);
       await carte.getByRole("button", { name: "Confirmer", exact: true }).click();
       await carte.locator(`[data-studio-publication-action="${action}"]`).waitFor({ state: "detached" });
     }
@@ -743,7 +744,7 @@ try {
       await b.waitFor();
       await b.click();
       const auto = carte.locator(`#studio-publication-auto-case-${pubId}`);
-      if (action === "approuver" && await auto.count()) await auto.check();
+      if (action === "approuver") await cocherAutoControle(carte, auto);
       await carte.getByRole("button", { name: "Confirmer", exact: true }).click();
       await carte.locator(`[data-studio-publication-action="${action}"]`).waitFor({ state: "detached" });
     }

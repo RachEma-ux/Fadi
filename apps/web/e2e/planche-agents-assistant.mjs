@@ -50,6 +50,8 @@ async function verifie(lg, largeur) {
   await page.locator("[data-planche-menu-ouvrir]").click();
   await page.locator("[data-planche-menu-item='ouvrir']").click();
   await page.locator(`[data-planche-ouvrir-compte='${planche}'], [data-planche-ouvrir='${planche}']`).first().click();
+  // L'état « enregistré » du brouillon d'avant suffirait : la Planche demandée doit d'abord être celle du menu.
+  await page.waitForSelector("[data-planche-menu-ouvrir][data-planche-nom='Planche témoin']");
   await page.waitForSelector("[data-planche-brouillon][data-serveur='enregistre'][data-sauvegarde='enregistre']", { state: "attached" });
   const box = page.locator("[data-planche-agents]");
   if (largeur > 500) {
