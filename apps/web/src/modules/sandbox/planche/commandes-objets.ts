@@ -1846,18 +1846,22 @@ export function disponibiliteLecteur(s: { readonly vide: boolean; readonly planA
 /**
  * Publication de la présentation (cas 4, lot C2, volet P, étape 5 ; maquettes `C2-Presentation/maquettes/p5/`, point 61
  * validé le 30.11.2026) : publier exige un dessin non vide et un plan de vol accepté ; copier et révoquer exigent une
- * publication active choisie. Rien n'est écrit dans la Planche.
+ * publication active choisie. Rien n'est écrit dans la Planche. Lot A17 : restreindre ou ouvrir l'audience d'une
+ * publication active choisie, seulement vers l'autre audience ; ouvrir exige au moins une organisation active.
  */
-export type IdCommandePublication = "publier-presentation" | "envoyer-publication" | "copier-lien-presentation" | "revoquer-presentation";
+export type IdCommandePublication = "publier-presentation" | "envoyer-publication" | "copier-lien-presentation" | "revoquer-presentation" | "restreindre-presentation" | "ouvrir-presentation-organisations";
 export interface CommandePublication {
   readonly id: IdCommandePublication;
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PUBLICATION: readonly CommandePublication[] = (["publier-presentation", "envoyer-publication", "copier-lien-presentation", "revoquer-presentation"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.publication.${id}` as CleMessage }));
+export const COMMANDES_PUBLICATION: readonly CommandePublication[] = (["publier-presentation", "envoyer-publication", "copier-lien-presentation", "revoquer-presentation", "restreindre-presentation", "ouvrir-presentation-organisations"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.publication.${id}` as CleMessage }));
 
-export function disponibilitePublication(id: IdCommandePublication, s: { readonly vide: boolean; readonly planAccepte: boolean; readonly occupe: boolean; readonly choisie: boolean }): Disponibilite {
+export function disponibilitePublication(
+  id: IdCommandePublication,
+  s: { readonly vide: boolean; readonly planAccepte: boolean; readonly occupe: boolean; readonly choisie: boolean; readonly audience?: "moi" | "organisations" | null; readonly organisations?: number | null },
+): Disponibilite {
   if (id === "publier-presentation") return { disponible: true, motif: null };
   if (s.occupe) return { disponible: false, motif: "planche.publication.motif.occupe" };
   if (id === "envoyer-publication") {
@@ -1866,6 +1870,11 @@ export function disponibilitePublication(id: IdCommandePublication, s: { readonl
     return { disponible: true, motif: null };
   }
   if (!s.choisie) return { disponible: false, motif: "planche.publication.motif.aucune" };
+  if (id === "restreindre-presentation" && s.audience !== "organisations") return { disponible: false, motif: "planche.publication.motif.deja-moi" };
+  if (id === "ouvrir-presentation-organisations") {
+    if (s.audience !== "moi") return { disponible: false, motif: "planche.publication.motif.deja-organisations" };
+    if (!s.organisations) return { disponible: false, motif: "planche.publication.motif.sans-organisation" };
+  }
   return { disponible: true, motif: null };
 }
 

@@ -982,7 +982,7 @@ import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { COMMANDE_PROFILS_RENDU, SelecteurProfilsRendu } from "./selecteur-profils-rendu";
 import type { ProfilRendu } from "../../../lib/moteur-3d/profils";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
-import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
+import { type PresentationPubliee, ErreurPresentation, adressePresentation, changerAudiencePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
@@ -14185,6 +14185,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Publier la présentation (étape 5, point 61) : copie figée (scènes compressées, ambiance, sons, soleil), lien réservé
   // aux organisations du propriétaire ou fichier .html hors ligne. Rien n'est écrit dans la Planche.
   const [sortiePub, setSortiePub] = useState<SortiePublication>("lien");
+  // Lot A17 : qui pourra ouvrir le lien ; « moi » par défaut (privé par défaut), « organisations » sur choix explicite.
+  const [audiencePub, setAudiencePub] = useState<"moi" | "organisations">("moi");
   const [nomPub, setNomPub] = useState<string | null>(null);
   const [echeancePub, setEcheancePub] = useState("");
   const [publiees, setPubliees] = useState<readonly PresentationPubliee[]>([]);
@@ -14223,12 +14225,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
     const proposition = proposerPlanDeVol(m);
-    return { ...resumePublication({ plans: planDeVolDe(m)?.plans.length ?? 0, sautes: proposition.sautes.length, ambiance, sons: r.sons ?? {} }), sonsCoupes: !ambiance.son && Object.keys(r.sons ?? {}).length > 0, soleil: soleilDeLaVue() !== null };
+    const pdv = planDeVolDe(m);
+    return { ...resumePublication({ plans: pdv?.plans.length ?? 0, scenes: pdv ? plansConcus(pdv) : 0, sautes: proposition.sautes.length, ambiance, sons: r.sons ?? {} }), sonsCoupes: !ambiance.son && Object.keys(r.sons ?? {}).length > 0, soleil: soleilDeLaVue() !== null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele]);
   const scenePub = scenePresValide && scenePresValide.tailles ? { complete: scenePresValide.scene.rapport.trianglesComplete, allegee: scenePresValide.scene.rapport.trianglesAllegee, octets: scenePresValide.tailles.complete + scenePresValide.tailles.allegee } : null;
-  const disponibiliteCommandePub = (id: IdCommandePublication) =>
-    disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: choisiePub !== null && publiees.some((p) => p.jeton === choisiePub && presentationActive(p, aujourdhuiPub)) });
+  const disponibiliteCommandePub = (id: IdCommandePublication) => {
+    const p = choisiePub === null ? undefined : publiees.find((x) => x.jeton === choisiePub && presentationActive(x, aujourdhuiPub));
+    return disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: p !== undefined, audience: p?.audience ?? null, organisations: organisationsPub });
+  };
+  /** Disponibilité d'une commande pour la publication d'une ligne (audience de cette ligne). */
+  const disponibiliteLignePub = (id: IdCommandePublication, p: PresentationPubliee) =>
+    disponibilitePublication(id, { vide: false, planAccepte: true, occupe: calculPub, choisie: presentationActive(p, aujourdhuiPub), audience: p.audience, organisations: organisationsPub });
+  // Sans organisation active, « organisations » n'est pas proposable : le choix revient à « moi ».
+  useEffect(() => {
+    if (organisationsPub === 0) setAudiencePub("moi");
+  }, [organisationsPub]);
   /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
   const construirePublication = async (): Promise<PublicationPresentation> => {
     const m = hist.present.modele;
@@ -14248,10 +14260,28 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "publier-presentation") return;
     const d = disponibiliteCommandePub(id);
     const cible = jeton ?? choisiePub;
+    const publicationCible = publiees.find((p) => p.jeton === cible);
+    if (id === "restreindre-presentation" || id === "ouvrir-presentation-organisations") {
+      // Disponibilité jugée sur la publication visée (ligne ou publication choisie), jamais contournée.
+      if (!cible || !publicationCible || !disponibiliteLignePub(id, publicationCible).disponible) return;
+      setCalculPub(true);
+      setErreurPub(null);
+      void changerAudiencePresentation(cible, id === "restreindre-presentation" ? "moi" : "organisations")
+        .then(() => {
+          setMessage(t(id === "restreindre-presentation" ? "planche.publication.message.restreinte" : "planche.publication.message.ouverte"));
+          return rafraichirPubliees();
+        })
+        .catch((e: unknown) => {
+          const code = e instanceof ErreurPresentation ? e.code : "?";
+          setErreurPub(code === "sans_organisation" ? t("planche.publication.erreur.sans_organisation") : t("planche.publication.erreur.autre", { code }));
+        })
+        .finally(() => setCalculPub(false));
+      return;
+    }
     if (!d.disponible && !(jeton && id !== "envoyer-publication")) return;
     if (id === "copier-lien-presentation" && cible) {
       copierLienPub(cible);
-      return setMessage(t("planche.publication.message.copie"));
+      return setMessage(t(publicationCible?.audience === "organisations" ? "planche.publication.message.copie" : "planche.publication.message.copie.moi"));
     }
     if (id === "revoquer-presentation" && cible) {
       setCalculPub(true);
@@ -14280,14 +14310,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
-        const publiee = await publierPresentation(p, echeancePub || null);
+        const publiee = await publierPresentation(p, echeancePub || null, audiencePub);
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
-        setMessage(t("planche.publication.message.publiee"));
+        setMessage(t(publiee.audience === "organisations" ? "planche.publication.message.publiee" : "planche.publication.message.publiee.moi"));
         await rafraichirPubliees();
       } catch (e) {
         const code = e instanceof ErreurPresentation ? e.code : "autre";
-        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
+        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "sans_organisation" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
       } finally {
         setCalculPub(false);
       }
@@ -20343,6 +20373,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 tailleFichier={tailleFichierPub}
                 sortie={sortiePub}
                 onSortie={setSortiePub}
+                audience={audiencePub}
+                onAudience={setAudiencePub}
                 nom={nomPub ?? nomCourant}
                 onNom={setNomPub}
                 echeance={echeancePub}
@@ -20357,6 +20389,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 apercu={{ picto: COMMANDES_LECTEUR[0]!.picto, raccourci: COMMANDES_LECTEUR[0]!.raccourci, motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
                 executer={executerPub}
                 disponibilite={disponibiliteCommandePub}
+                disponibiliteLigne={disponibiliteLignePub}
               />
             )}
             {panneau === "visionneuse" && resumeVis && (

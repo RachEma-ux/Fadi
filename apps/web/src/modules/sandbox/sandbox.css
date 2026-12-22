@@ -10244,6 +10244,9 @@
   color: var(--atelier-doux);
   line-height: 1.35;
 }
+.sandbox-planche .planche-publication .planche-debit-barre kbd {
+  margin-left: 6px;
+}
 .sandbox-planche .planche-publication-ligne kbd {
   font-size: 0.8em;
   color: var(--atelier-doux);
@@ -10325,6 +10328,44 @@
   border-radius: 6px;
   background: none;
   color: inherit;
+}
+/* Lot A17 (maquette A17-maquette.html) : « Qui peut ouvrir le lien », audience de chaque publication. */
+.sandbox-planche .planche-publication-audience {
+  margin: 0 0 0.25rem 1.6rem;
+}
+.sandbox-planche .planche-publication-audience .planche-publication-choix {
+  padding: 0.4rem 0.7rem;
+}
+.sandbox-planche .planche-publication-choix:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.sandbox-planche .planche-publication .planche-publication-motif {
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-audience-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 0.25rem;
+  padding: 0 6px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 10px;
+  font-size: 0.8em;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-publication-audience-badge.est-organisations {
+  border-color: var(--atelier-accent);
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-actions button:disabled {
+  opacity: 0.5;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-publication-actions .planche-publication-libelle {
+    display: none;
+  }
 }
 .sandbox-planche .planche-reduire-saisie input.planche-volume-nom {
   width: 4.5rem;

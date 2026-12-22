@@ -50,7 +50,7 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect(p.status).toBe(201);
     const jeton = p.body.presentation.jeton as string;
     expect(jeton).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(p.body.presentation).toMatchObject({ nom: "Maison exemple", echeance: null, revoqueLe: null, taille: 210 });
+    expect(p.body.presentation).toMatchObject({ nom: "Maison exemple", echeance: null, revoqueLe: null, taille: 210, audience: "moi", audienceReprise: false });
     // Sans compte : jamais lisible, et rien n'est dit du lien.
     const anonyme = await request(app).get(`/presentation/api/${jeton}`);
     expect(anonyme.status).toBe(401);
@@ -68,6 +68,9 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     const autre = (await c.client.post("/organizations").send({ name: "Atelier C" })).body.organization.id as string;
     await adherer(org, b.id);
     expect((await a.client.get("/sandbox/presentations")).body.organisations).toBe(1);
+    // Lot A17 : privée par défaut (« moi ») ; le membre de l'organisation ne la lit qu'une fois l'audience ouverte.
+    expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/audience`).send({ audience: "organisations" })).body.presentation.audience).toBe("organisations");
     expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(200);
     expect((await c.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
     expect(autre).not.toBe(org);
@@ -96,6 +99,49 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect(q.status).toBe(404);
     expect(q.body.error).toBe("indisponible");
     expect((await a.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
+  });
+
+  it("audience (A17) : privée par défaut, ouverte ou restreinte sans révoquer, jamais promise à vide", async () => {
+    const a = await compte("pres-e@example.com");
+    const b = await compte("pres-f@example.com");
+    // Sans organisation : « organisations » refusé à la publication comme au changement ; audience fautive nommée.
+    const refus = await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, audience: "organisations" });
+    expect(refus.status).toBe(409);
+    expect(refus.body.error).toBe("sans_organisation");
+    expect((await a.client.post("/sandbox/presentations").send({ publication: publication(), audience: "public" })).body.champs).toEqual(["audience"]);
+    const p = await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null });
+    const jeton = p.body.presentation.jeton as string;
+    expect(p.body.presentation.audience).toBe("moi");
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/audience`).send({ audience: "organisations" })).body.error).toBe("sans_organisation");
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/audience`).send({ audience: "tous" })).body.champs).toEqual(["audience"]);
+    // Organisation commune : publiée d'emblée pour les organisations, b la lit ; restreinte, b ne la lit plus, a oui.
+    const org = (await a.client.post("/organizations").send({ name: "Atelier E" })).body.organization.id as string;
+    await adherer(org, b.id);
+    const q = await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, audience: "organisations" });
+    expect(q.status).toBe(201);
+    const ouverte = q.body.presentation.jeton as string;
+    expect((await b.client.get(`/presentation/api/${ouverte}`)).status).toBe(200);
+    expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
+    // Un autre compte ne change pas l'audience ; restreindre est effectif à l'appel suivant.
+    expect((await b.client.post(`/sandbox/presentations/${ouverte}/audience`).send({ audience: "moi" })).status).toBe(404);
+    // Ordre des refus : une présentation d'autrui reste introuvable (404) avant tout contrôle d'organisation (409).
+    expect((await b.client.post(`/sandbox/presentations/${ouverte}/audience`).send({ audience: "organisations" })).status).toBe(404);
+    expect((await a.client.post(`/sandbox/presentations/${ouverte}/audience`).send({ audience: "moi" })).body.presentation.audience).toBe("moi");
+    const r = await b.client.get(`/presentation/api/${ouverte}`);
+    expect(r.status).toBe(404);
+    expect(r.body.error).toBe("indisponible");
+    expect((await a.client.get(`/presentation/api/${ouverte}`)).status).toBe(200);
+    // La liste porte l'audience ; révoquée, l'audience ne change plus.
+    const liste = (await a.client.get("/sandbox/presentations")).body.presentations as { jeton: string; audience: string }[];
+    expect(liste.map((x) => x.audience).sort()).toEqual(["moi", "moi"]);
+    // Publication antérieure à A17 (audience écrite par la migration, jamais choisie) : signalée comme reprise.
+    await pool.query("UPDATE sandbox_presentations SET audience = 'organisations', audience_choisie_le = NULL WHERE jeton = $1", [jeton]);
+    expect((await a.client.get("/sandbox/presentations")).body.presentations.find((x: { jeton: string }) => x.jeton === jeton)).toMatchObject({ audience: "organisations", audienceReprise: true });
+    expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(200);
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/audience`).send({ audience: "moi" })).body.presentation).toMatchObject({ audience: "moi", audienceReprise: false });
+    await a.client.post(`/sandbox/presentations/${ouverte}/revoquer`).send({});
+    expect((await a.client.post(`/sandbox/presentations/${ouverte}/audience`).send({ audience: "organisations" })).status).toBe(404);
+    expect((await b.client.get(`/presentation/api/${ouverte}`)).status).toBe(404);
   });
 
   it("champ fautif nommé, échéance, plafond des publications actives", async () => {
