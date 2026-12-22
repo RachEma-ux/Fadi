@@ -79,6 +79,7 @@ import {
 } from "./profiles.js";
 import type { MetadonneesPanneau } from "./panneaux-bois.js";
 import type { MetadonneesCalepinage } from "./calepinage.js";
+import { indexBoucles, indexPolygones } from "./recherche-faces.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -1814,11 +1815,13 @@ function reconstruirePlan(
   const positifs = info.filter((x) => x.aire > 1e-12);
   const negatifs = info.filter((x) => x.aire < -1e-12);
   const regions = positifs.map((x) => ({ ext: x.cy, extP: x.pts, aireExt: x.aire, trous: [] as Id[][], trousP: [] as P2[][] }));
+  const regionsAutour = indexPolygones(regions.map((r) => r.extP));
   for (const n of negatifs) {
     const pt = n.pts[0] as P2;
     const cn = comp.get(n.cy[0] as Id);
     let meilleure: (typeof regions)[number] | undefined;
-    for (const r of regions) {
+    for (const ri of regionsAutour(pt)) {
+      const r = regions[ri] as (typeof regions)[number];
       if (comp.get(r.ext[0] as Id) === cn) continue;
       if (!dansPolygone2(pt, r.extP)) continue;
       if (!meilleure || r.aireExt < meilleure.aireExt) meilleure = r;
@@ -1863,8 +1866,9 @@ function reconstruirePlan(
     faites.add(ri);
   };
   // 1) boucles identiques à une ancienne face : objet conservé tel quel
+  const anciennesDe = indexBoucles(anc, (a) => a.f.exterieur);
   regions.forEach((r, ri) => {
-    for (const a of anc) {
+    for (const a of anciennesDe(r.ext)) {
       if (prises.has(a.f.id)) continue;
       if (!egalBoucle(r.ext, a.f.exterieur) || r.trous.length !== a.f.trous.length) continue;
       if (!r.trous.every((tr) => a.f.trous.some((ta) => egalBoucle(tr, ta)))) continue;
