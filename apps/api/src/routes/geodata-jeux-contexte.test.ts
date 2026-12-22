@@ -210,9 +210,14 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     const a = await compte("jeu-l@example.com");
     const site = await siteActif(a);
     const j = await a.post(JEUX).send(jeu("site"));
-    expect((await a.put(`${SITES}/${site}`).send({ nom: "Site P", origine: "dessin", geometrie: carre(6.642, 46.529) })).status).toBe(200);
+    expect((await a.put(`${SITES}/${site}`).send({ nom: "Site P", origine: "dessin", geometrie: carre(6.642, 46.529), revisionAttendue: 1 })).status).toBe(200);
+    // Ancien centre renvoyé après le changement de géométrie : règle 1, le lien tient et rien n'est recentré (200, centre
+    // d'origine inchangé) ; seul un recentrage explicite sur le nouveau centre du site le déplace.
+    const garde = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("site"), revisionAttendue: 1 });
+    expect(garde.status).toBe(200);
+    expect(garde.body.centre.longitude).toBeCloseTo(CS.lon, 9);
     const c2 = centreSite(carre(6.642, 46.529) as unknown as GeometrieSite);
-    const r = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("site"), centre: { repere: "geographic", longitude: c2.lon, latitude: c2.lat }, revisionAttendue: 1 });
+    const r = await a.put(`${JEUX}/${j.body.id}`).send({ ...jeu("site"), centre: { repere: "geographic", longitude: c2.lon, latitude: c2.lat }, revisionAttendue: 2 });
     expect(r.status).toBe(200);
     expect(r.body.centre.longitude).toBeCloseTo(c2.lon, 9);
     expect(r.body.centre.latitude).toBeCloseTo(c2.lat, 9);

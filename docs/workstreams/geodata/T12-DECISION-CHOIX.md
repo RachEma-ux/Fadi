@@ -26,7 +26,9 @@ Règle R1 du centre et du site (révisions r1e et r1f de T12-2, décision du coo
   envoyé est refusé (400 `site-change`) ;
 - le lien au site (`site_id`, `centre_site`) reste tant que le centre envoyé est au centre d'origine du site (10⁻⁷ degré),
   quelle que soit l'origine envoyée ; il n'est coupé que par un vrai déplacement, mesuré depuis ce centre d'origine ;
-  recentrer sur le site lié dont la géométrie a changé écrit son nouveau centre ;
+  recentrer sur le site lié dont la géométrie a changé écrit son nouveau centre ; à l'inverse, renvoyer l'ancien centre
+  après ce changement de géométrie répond 200 sans recentrer (le lien tient, le centre d'origine reste) : la modification
+  d'un site ne déplace jamais un jeu en silence, seul un recentrage explicite le fait ;
 - supprimer le site efface le centre des jeux liés (déclencheur de 0127, motif `site-supprime`) ;
 - un centre choisi par l'utilisateur en origine « vue » (même copié du site, ou déplacé de plus de 10⁻⁷ degré) n'est plus
   lié : il reste dans son jeu après la suppression du site. Conditions tenues et témoignées

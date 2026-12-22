@@ -219,6 +219,8 @@ export interface LienSite { readonly siteId: string | null; readonly centreSite:
  * 1. Tant que le centre envoyé reste au centre d'origine du site lié (à 10⁻⁷ degré près, comparé au centre d'origine et
  *    jamais à la dernière valeur), le lien est gardé et le centre d'origine est réécrit tel quel, quelle que soit
  *    l'origine envoyée : passer de « site » à « vue » sans bouger ne coupe pas le lien.
+ *    Cas voulu : l'ancien centre renvoyé après un changement de géométrie du site répond 200 sans recentrer ; modifier
+ *    un site ne déplace jamais un jeu, seul un recentrage explicite (nouveau centre du site envoyé) le fait.
  * 2. Sinon, origine « site » : le centre est celui du site actif, calculé par le serveur ; un centre envoyé différent est
  *    refusé (`site-change`), sans site actif (`site-introuvable`).
  * 3. Sinon (origine « vue », vrai déplacement) : centre envoyé, aucun lien.
