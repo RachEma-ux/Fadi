@@ -7874,12 +7874,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Cas 2, lot 3 : pièces du permis et site avant émission (le site rattaché est lu dans la base dédiée par le menu Sites).
   const siteRattache = sitesProjet.site;
   const etatSite: EtatSite | null = useMemo(
-    () => (siteRattache ? { rattache: true, parcelle: siteRattache.parcelle !== null, nord: siteRattache.observations.nord !== undefined, altitude: siteRattache.observations.altitudeReference !== undefined } : null),
+    () => (siteRattache ? { rattache: true, parcelle: siteRattache.parcelle !== null, nord: siteRattache.observations.nord != null, altitude: siteRattache.observations.altitudeReference != null } : null),
     [siteRattache],
   );
+  const zeroDeclare = zeroNonLu ? null : plancheDe(indexPlanches).altitudeRef !== null;
   const reglesPieces = annotationsDe(hist.present.modele.annotations).reglages?.reglesPieces ?? null;
-  const bilanPieces = useMemo(() => (panneau === "controle" && vueControle === "pieces" ? evaluerPieces(hist.present.modele, etatSite) : null), [panneau, vueControle, hist.present.modele, etatSite]);
-  const lignesSite = useMemo(() => (panneau === "controle" && vueControle === "pieces" ? controlerSite(hist.present.modele, etatSite) : []), [panneau, vueControle, hist.present.modele, etatSite]);
+  const bilanPieces = useMemo(() => (panneau === "controle" && vueControle === "pieces" ? evaluerPieces(hist.present.modele, etatSite, zeroDeclare) : null), [panneau, vueControle, hist.present.modele, etatSite, zeroDeclare]);
+  const lignesSite = useMemo(() => (panneau === "controle" && vueControle === "pieces" ? controlerSite(hist.present.modele, etatSite, zeroDeclare) : []), [panneau, vueControle, hist.present.modele, etatSite, zeroDeclare]);
   const chargerReglesPieces = (f: File) => {
     void f.text().then((texte) => {
       const lu = lireReglesPieces(texte, f.name);

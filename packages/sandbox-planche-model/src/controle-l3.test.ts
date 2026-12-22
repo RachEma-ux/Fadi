@@ -21,6 +21,7 @@ import {
   supprimerFacesInterieures,
 } from "./controle-l3.js";
 import { type Modele, ajouterSegments, estSolide, grouper, modeleVide, peindreFaces } from "./geometrie-libre.js";
+import { annotationsDe } from "./annotations.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 const boucle = (ps: Vec3[]) => ps.map((p, i) => [p, ps[(i + 1) % ps.length]!] as const);
@@ -307,6 +308,23 @@ describe("Cas 2, lot 3 : pièces du permis et site", () => {
     const avec = controlerSite(modeleVide(), { rattache: true, parcelle: true, nord: true, altitude: false });
     expect(avec.map((l) => l.etat)).toEqual(["present", "present", "present", "absent", "absent"]);
     expect(constaterCritere(modeleVide(), "parcelle", null)).toBe("non-evaluable");
+  });
+
+  it("nord et altitude : une position seule ne les donne pas, le ±0,00 de la Planche donne l'altitude", () => {
+    const poser = (e: Record<string, unknown>): Modele => {
+      const m = modeleVide();
+      return { ...m, annotations: { ...annotationsDe(m.annotations), reglages: { ...annotationsDe(m.annotations).reglages, emplacement: { latitude: 46.2, longitude: 6.1, nord: 0, ...e } } } } as Modele;
+    };
+    const nu = { rattache: true, parcelle: false, nord: false, altitude: false };
+    const etats = (m: Modele, zero: boolean | null = false) => controlerSite(m, nu, zero).filter((l) => l.ligne === "nord" || l.ligne === "altitude").map((l) => l.etat);
+    expect(etats(poser({}))).toEqual(["absent", "absent"]);
+    expect(etats(poser({}), true)).toEqual(["absent", "present"]);
+    expect(etats(poser({}), null)).toEqual(["absent", "non-evaluable"]);
+    expect(etats(poser({ altitude: 400 }), null)).toEqual(["absent", "present"]);
+    expect(etats(poser({ nord: 12, altitude: 400 }))).toEqual(["present", "present"]);
+    expect(etats(poser({ nordStatut: "declaree" }))).toEqual(["present", "absent"]);
+    expect(constaterCritere(poser({}), "nord", nu)).toBe("absent");
+    expect(constaterCritere(poser({}), "altitude", nu, true)).toBe("present");
   });
 });
 

@@ -254,6 +254,14 @@ try {
   await panneau(B, "emplacement");
   await B.locator("[data-planche-zero] summary").click();
   check("Non lu : l'Emplacement le dit et ne se modifie pas", (await B.locator("[data-planche-zero]").getAttribute("data-planche-zero")) === "non-lu" && (await B.locator("[data-planche-zero-valeur]").isDisabled().catch(() => false)));
+  await menu(B, "extensions");
+  await B.locator('[data-planche-extension-interrupteur="controle"]').click();
+  await B.keyboard.press("Escape");
+  await B.keyboard.press("Escape");
+  await B.locator("[data-planche-vue]").focus();
+  await B.keyboard.press("Control+Shift+F12");
+  const altitudeControle = await B.locator("[data-planche-site='altitude']").textContent();
+  check("Non lu : le contrôle avant émission dit « non évaluée », pas « non déclarée »", altitudeControle === "non évaluée", altitudeControle);
   const niveau = B.locator("[data-planche-volet-niveau]");
   await menu(B, "renommer");
   check("Non lu : le volet Renommer le dit et ne se modifie pas", (await niveau.isDisabled()) && (await niveau.getAttribute("placeholder")) === "non lu" && (await niveau.inputValue()) === "");

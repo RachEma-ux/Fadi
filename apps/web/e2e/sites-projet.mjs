@@ -87,6 +87,32 @@ await page.locator(".planche-bandeau-menu-liste [role^='menuitem']", { hasText: 
 await page.waitForTimeout(1200);
 const sansNord = await api(`/sites/${cree.id}`);
 check("Planche : Sauvegarder garde le nord non évalué tant qu'il n'est pas saisi", sansNord.revision === 2 && sansNord.observations.nord === null, JSON.stringify(sansNord.observations.nord));
+await page.locator("[data-planche-menu-ouvrir]").click();
+await page.locator('[data-planche-menu-item="extensions"]').click();
+await page.locator('[data-planche-extensions] [data-planche-extension-interrupteur="controle"]').click();
+await page.keyboard.press("Escape");
+await page.keyboard.press("Escape");
+await page.waitForTimeout(400);
+// Contrôle avant émission : un site sans nord ni altitude ne passe pas pour complet.
+const lignesControle = async () => {
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+Shift+F12");
+  const vue = page.locator("[data-planche-controle-vue='pieces']");
+  await vue.waitFor();
+  const lu = {};
+  for (const l of ["rattache", "nord", "altitude"]) lu[l] = ((await vue.locator(`[data-planche-site='${l}']`).textContent()) ?? "").trim();
+  return lu;
+};
+const incomplet = await lignesControle();
+check("Contrôle : site sans nord ni altitude, l'écran dit ce qui manque", incomplet.rattache === "présent, nord et altitude non renseignés" && incomplet.nord === "non déclaré" && incomplet.altitude === "non déclarée", JSON.stringify(incomplet));
+for (const [largeur, hauteur] of [[390, 844], [1366, 800]]) {
+  await page.setViewportSize({ width: largeur, height: hauteur });
+  await page.waitForTimeout(500);
+  await page.locator("[data-planche-site='altitude']").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/controle-site-incomplet-${largeur}.png` });
+}
+await page.locator("[data-planche-panneau-icone='emplacement']").click();
+await page.locator("[data-planche-lieu]").waitFor();
 // Sauvegarder : l'Emplacement (nord saisi compris) est écrit dans le site, révision suivante.
 await page.locator("[data-planche-lieu-champ='nord']").fill("12");
 await page.locator("[data-planche-lieu-enregistrer], [data-planche-lieu] button[type='submit']").first().click().catch(() => undefined);
@@ -96,6 +122,8 @@ await page.locator(".planche-bandeau-menu-liste [role^='menuitem']", { hasText: 
 await page.waitForTimeout(1200);
 const sauve = await api(`/sites/${cree.id}`);
 check("Planche : Sauvegarder écrit l'Emplacement dans le site, nord saisi compris", sauve.revision === 3 && sauve.observations.nord?.valeur === 12 && sauve.observations.geographic?.source === "Emplacement de la Planche" && sauve.liens.some((l) => l.genre === "planche"), `révision ${sauve.revision}, nord ${JSON.stringify(sauve.observations.nord)}`);
+const nordDonne = await lignesControle();
+check("Contrôle : nord donné, seule l'altitude manque encore", nordDonne.rattache === "présent, altitude non renseignée" && nordDonne.nord === "déclaré" && nordDonne.altitude === "non déclarée", JSON.stringify(nordDonne));
 
 // Sauvegarder sous… : copie sous un autre nom.
 await ouvrirMenu();

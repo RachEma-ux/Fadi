@@ -37,6 +37,7 @@ import {
   type AttributsReportArete,
   type AttributsReportFace,
 } from "./geometrie-libre.js";
+import { nordDonne } from "./emplacement.js";
 import type { ArchiveFichier, MotifRefusArchive } from "./fichiers-extensions.js";
 import { type Vec3, TOL, add, dist, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 
@@ -671,6 +672,15 @@ export interface EtatSite {
   readonly altitude: boolean;
 }
 
+/** Nord de l'Emplacement réellement donné : un 0° sans statut ne se distingue pas du défaut, il reste à renseigner. */
+const nordRenseigne = (m: Modele, site: EtatSite | null): boolean => {
+  const e = reglages(m).emplacement;
+  return site?.nord === true || (e !== undefined && nordDonne(e));
+};
+/** Altitude du ±0,00 : celle de la Planche (`zero`, `null` si le compte n'a pas pu être lu), de l'Emplacement ou du site. */
+const etatAltitude = (m: Modele, site: EtatSite | null, zero: boolean | null): EtatCritere =>
+  zero || reglages(m).emplacement?.altitude !== undefined || site?.altitude === true ? "present" : zero === null ? "non-evaluable" : "absent";
+
 const texte = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** Lit un fichier de règles JSON : `{ source, pieces: [{ code, libelle, attendus: [{ libelle, critere }] }] }`. */
@@ -708,7 +718,7 @@ export function poserReglesPieces(m: Modele, regles: ReglesPieces | null): Resul
 export type EtatCritere = "present" | "absent" | "non-evaluable";
 
 /** Constate un critère dans le modèle (et le site lu par l'interface). */
-export function constaterCritere(m: Modele, critere: string, site: EtatSite | null): EtatCritere {
+export function constaterCritere(m: Modele, critere: string, site: EtatSite | null, zero: boolean | null = false): EtatCritere {
   const r = reglages(m);
   const a = annotationsDe(m.annotations);
   const oui = (b: boolean): EtatCritere => (b ? "present" : "absent");
@@ -716,9 +726,9 @@ export function constaterCritere(m: Modele, critere: string, site: EtatSite | nu
     case "emplacement":
       return oui(r.emplacement !== undefined);
     case "nord":
-      return oui(r.emplacement !== undefined || site?.nord === true);
+      return oui(nordRenseigne(m, site));
     case "altitude":
-      return oui(r.emplacement?.altitude !== undefined || site?.altitude === true);
+      return etatAltitude(m, site, zero);
     case "point-de-base":
       return oui(r.pointDeBase !== undefined);
     case "systeme-vertical":
@@ -747,25 +757,25 @@ export interface BilanPiece {
 }
 
 /** Complétude des pièces : sans fichier de règles, « non évaluée » (null). */
-export function evaluerPieces(m: Modele, site: EtatSite | null): readonly BilanPiece[] | null {
+export function evaluerPieces(m: Modele, site: EtatSite | null, zero: boolean | null = false): readonly BilanPiece[] | null {
   const regles = reglages(m).reglesPieces;
   if (!regles) return null;
   return regles.pieces.map((p) => {
-    const attendus = p.attendus.map((x) => ({ ...x, etat: constaterCritere(m, x.critere, site) }));
+    const attendus = p.attendus.map((x) => ({ ...x, etat: constaterCritere(m, x.critere, site, zero) }));
     return { code: p.code, libelle: p.libelle, presents: attendus.filter((x) => x.etat === "present").length, evaluables: attendus.filter((x) => x.etat !== "non-evaluable").length, attendus };
   });
 }
 
 export type LigneSite = "rattache" | "parcelle" | "nord" | "altitude" | "point-de-base";
 /** Site avant émission (PC1, PC2, PC6) : chaque ligne présente, absente, ou non évaluée (aucun site lu). */
-export function controlerSite(m: Modele, site: EtatSite | null): readonly { readonly ligne: LigneSite; readonly etat: EtatCritere }[] {
+export function controlerSite(m: Modele, site: EtatSite | null, zero: boolean | null = false): readonly { readonly ligne: LigneSite; readonly etat: EtatCritere }[] {
   const r = reglages(m);
   const s = (b: boolean | undefined): EtatCritere => (b === undefined ? "non-evaluable" : b ? "present" : "absent");
   return [
     { ligne: "rattache", etat: s(site ? site.rattache : false) },
     { ligne: "parcelle", etat: site?.rattache ? s(site.parcelle) : "non-evaluable" },
-    { ligne: "nord", etat: s(r.emplacement !== undefined || site?.nord === true) },
-    { ligne: "altitude", etat: s(r.emplacement?.altitude !== undefined || site?.altitude === true) },
+    { ligne: "nord", etat: s(nordRenseigne(m, site)) },
+    { ligne: "altitude", etat: etatAltitude(m, site, zero) },
     { ligne: "point-de-base", etat: s(r.pointDeBase !== undefined) },
   ];
 }

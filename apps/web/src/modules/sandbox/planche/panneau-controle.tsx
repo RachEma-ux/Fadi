@@ -101,6 +101,13 @@ function ChampSeuil({ rubrique, reglages, sep, lecture, onReglages }: { rubrique
   );
 }
 
+type LignesSite = readonly { readonly ligne: LigneSite; readonly etat: EtatCritere }[];
+/** Ce qui manque à un site rattaché, dit sur sa propre ligne : « oui » seul le ferait croire complet. */
+function manqueDuSite(l: LignesSite[number], lignes: LignesSite): "nord-altitude" | "nord" | "altitude" | null {
+  const manque = (x: LigneSite) => lignes.some((y) => y.ligne === x && y.etat === "absent");
+  if (l.ligne !== "rattache" || l.etat !== "present") return null;
+  return manque("nord") ? (manque("altitude") ? "nord-altitude" : "nord") : manque("altitude") ? "altitude" : null;
+}
 const classeEtat = (e: EtatCritere) => (e === "present" ? "planche-accrochage-actif" : e === "absent" ? "planche-info-cote-alerte" : "planche-controle-lim");
 
 export interface ProprietesPanneauControle {
@@ -882,12 +889,17 @@ function VuePieces(p: ProprietesPanneauControle) {
       )}
       <h4>{t("planche.pieces.site")}</h4>
       <dl>
-        {(p.site ?? []).map((l) => (
-          <div key={l.ligne} className="planche-accrochage-ligne">
-            <dt>{t(`planche.pieces.site.${l.ligne}`)}</dt>
-            <dd className={classeEtat(l.etat)} data-planche-site={l.ligne}>{t(`planche.pieces.site-etat.${l.ligne}.${l.etat}` as "planche.pieces.site-etat.nord.present")}</dd>
-          </div>
-        ))}
+        {(p.site ?? []).map((l, _i, lignes) => {
+          const manque = manqueDuSite(l, lignes);
+          return (
+            <div key={l.ligne} className="planche-accrochage-ligne">
+              <dt>{t(`planche.pieces.site.${l.ligne}`)}</dt>
+              <dd className={manque ? "planche-info-cote-alerte" : classeEtat(l.etat)} data-planche-site={l.ligne}>
+                {manque ? t(`planche.pieces.site-etat.rattache.sans-${manque}`) : t(`planche.pieces.site-etat.${l.ligne}.${l.etat}` as "planche.pieces.site-etat.nord.present")}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
       <div className="planche-debit-barre">
         {p.onLocaliserManque && (

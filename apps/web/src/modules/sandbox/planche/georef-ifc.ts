@@ -2,7 +2,7 @@
  * IFC-GEO : géoréférencement de l'export IFC, tel que le panneau le dit. Le point de base déclaré dans la Planche prime ;
  * à défaut, il est tiré du site rattaché, et chaque empêchement a son motif (nord non évalué, projection impossible).
  */
-import { modifierAnnotations, pointDeBaseDepuisSite, pointsAProjeterSite, desaccordVertical, systemeVerticalPlanche, texteAltitudeZero, texteCoordonnee, type AltitudeZero, type EmpechementSiteIfc, type Emplacement, type GeoreferencementIfc, type Modele, type PointDeBase, type QualiteAltitude, type StatutValeur, SYSTEME_VERTICAL_MAX } from "@parcours/sandbox-planche-model";
+import { modifierAnnotations, nordDonne, pointDeBaseDepuisSite, pointsAProjeterSite, desaccordVertical, systemeVerticalPlanche, texteAltitudeZero, texteCoordonnee, type AltitudeZero, type EmpechementSiteIfc, type Emplacement, type GeoreferencementIfc, type Modele, type PointDeBase, type QualiteAltitude, type StatutValeur, SYSTEME_VERTICAL_MAX } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import type { EtatZero } from "./historique";
 import type { projeterVersSysteme } from "./projections-client";
@@ -16,7 +16,7 @@ export type GeorefSite =
  * Un 0° sans statut ne se distingue pas du défaut : il reste « non évalué ».
  */
 export const nordEstEvalue = (e: Emplacement | null, nordDuSite: { readonly valeur: number } | null | undefined): boolean =>
-  e !== null && (e.nord !== 0 || e.nordStatut !== undefined || nordDuSite?.valeur === 0);
+  e !== null && (nordDonne(e) || nordDuSite?.valeur === 0);
 
 /** Invité d'une session : sans point de base dans le dessin partagé, la position n'est pas transmise ; l'export le dit. */
 export const georefEnSession = (g: GeorefSite, invite: boolean): GeorefSite => (invite && g.etat === "sans-site" ? { etat: "position-non-transmise" } : g);

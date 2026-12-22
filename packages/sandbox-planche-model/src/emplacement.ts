@@ -44,6 +44,9 @@ const lireNombre = (s: string): number | null => {
   return s.trim() !== "" && Number.isFinite(n) ? n : null;
 };
 
+/** Nord donné par quelqu'un : différent du 0° par défaut, ou accompagné d'un statut. */
+export const nordDonne = (e: Pick<Emplacement, "nord" | "nordStatut">): boolean => e.nord !== 0 || e.nordStatut !== undefined;
+
 /** Emplacement lu d'une saisie (virgule ou point) ; le premier champ refusé est nommé, rien n'est corrigé en silence. */
 export function lireEmplacement(s: { readonly latitude: string; readonly longitude: string; readonly altitude: string; readonly nord: string; readonly lieu: string; readonly nordStatut?: string }): { readonly emplacement: Emplacement } | { readonly erreur: ChampEmplacement } {
   const latitude = lireNombre(s.latitude);
