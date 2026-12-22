@@ -14,6 +14,8 @@ import { useAuth } from "../../lib/auth-context";
 import { LANGUE, LANGUES, LOCALE, type Langue } from "../../lib/i18n";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink } from "../../components/comptes/ComptesUI";
+import { ComptesFermes } from "../../components/comptes/ComptesFermes";
+import { ListeEffacement } from "../../components/comptes/ListeEffacement";
 import { IconeAdmin } from "../../components/comptes/IconeAdmin";
 import { commandeAdminDuClavier, RACCOURCIS_ADMIN } from "../../components/comptes/raccourcis-admin";
 import { AdminNav } from "./AdminNav";
@@ -30,7 +32,7 @@ const ACTION_TEXT: Record<Action["kind"], { title: string; confirm: string; dang
   suspend: { title: "Suspendre le compte", confirm: "Suspendre", danger: true, consequence: (u) => `${u.email} sera déconnecté de toutes ses sessions et ne pourra plus se connecter ; ses réservations d’édition seront libérées. Un courriel le prévient.` },
   reactivate: { title: "Réactiver le compte", confirm: "Réactiver le compte", danger: false, consequence: (u) => `${u.email} pourra de nouveau se connecter (un verrouillage éventuel est levé).` },
   revoke: { title: "Révoquer les sessions", confirm: "Révoquer", danger: false, consequence: (u) => `Toutes les sessions ouvertes de ${u.email} seront fermées ; il devra se reconnecter.` },
-  delete: { title: "Supprimer le compte", confirm: "Programmer la suppression", danger: true, consequence: (u) => `La connexion de ${u.email} est bloquée aussitôt ; ses données personnelles seront anonymisées dans 30 jours, sauf annulation par le lien envoyé. Refusé s’il possède des projets partagés.` },
+  delete: { title: "Supprimer le compte", confirm: "Programmer la suppression", danger: true, consequence: (u) => `La connexion de ${u.email} est bloquée et ses liens de partage se ferment aussitôt. Dans 30 jours, sauf annulation par le lien envoyé :` },
   "self-control": { title: "Option « Auto-contrôle »", confirm: "Changer l’option", danger: false, consequence: (u) => u.selfControlAllowed
     ? `${u.email} ne pourra plus approuver un dossier qu’il a produit ou soumis : l’API refusera cette approbation et lui indiquera les autres approbateurs du projet. Les approbations passées ne changent pas.`
     : `${u.email} pourra de nouveau approuver un dossier qu’il a produit ou soumis ; chacune de ces approbations sera signalée « auto-contrôle ».` },
@@ -242,7 +244,12 @@ function Corbeille() {
       {action?.kind === "anonymize" && (
         <ConfirmDialog title="Anonymiser maintenant ce compte ?" confirmLabel="Anonymiser définitivement" danger busy={act.isPending} confirmDisabled={!emailOk}
           onClose={() => setAction(null)} onConfirm={() => { if (!emailOk) return; if (online) act.mutate(action); else setMsg({ ok: false, text: OFFLINE }); }}>
-          <p data-anonymize-consequence>{`Les données personnelles de ${action.item.email} seront anonymisées tout de suite, sans attendre l’échéance prévue : adresse et nom remplacés, mot de passe, double authentification, sessions et liens supprimés, projets non partagés supprimés. Les commentaires et révisions restent attribués à « Compte supprimé ».`}</p>
+          {action.item.effacementComplet ? (
+            <>
+              <p data-anonymize-consequence>{`Le compte ${action.item.email} est effacé tout de suite, sans attendre l’échéance prévue.`}</p>
+              <ListeEffacement pour="administrateur" />
+            </>
+          ) : <p data-anonymize-consequence>{`Les données personnelles de ${action.item.email} seront anonymisées tout de suite, sans attendre l’échéance prévue : adresse et nom remplacés, mot de passe, double authentification, sessions et liens supprimés, projets non partagés supprimés. Les commentaires et révisions restent attribués à « Compte supprimé ».`}</p>}
           <p><strong>Cette action est irréversible : aucune restauration ne sera possible.</strong></p>
           <label className="account-form">Pour confirmer, saisissez l’adresse du compte
             <input type="email" name="confirmEmail" autoComplete="off" spellCheck={false} value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} />
@@ -438,11 +445,13 @@ export function AdminUsersPage() {
         )}
       </section>
       <Corbeille />
+      <ComptesFermes />
       {selected && <UserDetail id={selected} onClose={() => setSelected(null)} onAction={(a) => { setMsg(null); setAction(a); }} />}
       {action && (
         <ConfirmDialog title={ACTION_TEXT[action.kind].title} confirmLabel={ACTION_TEXT[action.kind].confirm} danger={ACTION_TEXT[action.kind].danger} busy={act.isPending}
           onClose={() => setAction(null)} onConfirm={() => { if (online) act.mutate(action); else setMsg({ ok: false, text: OFFLINE }); }}>
           <p>{ACTION_TEXT[action.kind].consequence(action.user)}</p>
+          {action.kind === "delete" && <ListeEffacement pour="administrateur" />}
         </ConfirmDialog>
       )}
     </main>

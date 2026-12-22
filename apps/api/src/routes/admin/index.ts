@@ -11,8 +11,10 @@
  *   POST   /admin/users/:id/suspend          sessions révoquées, réservations d'édition libérées
  *   POST   /admin/users/:id/reactivate
  *   POST   /admin/users/:id/revoke-sessions
- *   DELETE /admin/users/:id                  suppression programmée (D-5), refusée s'il possède des projets partagés
+ *   DELETE /admin/users/:id                  suppression programmée (D-5), refusée s'il possède des projets partagés ;
+ *                                            { effacement: "complet" } quand l'écran a dit ce qui est effacé
  *   GET    /admin/trash                      corbeille (UM-27) : comptes en suppression programmée, date d'anonymisation, demandeur
+ *   GET    /admin/trash/closed               comptes fermés : lignes à effacer et gardées, en nombres seulement
  *   POST   /admin/users/:id/restore          « Restaurer » : annule la suppression (voie du lien d'annulation), statut antérieur
  *   POST   /admin/users/:id/anonymize        { confirmEmail } « Anonymiser maintenant » : compte de la corbeille seulement,
  *                                            même anonymisation que la tâche des 30 jours (`anonymiseAccountIn`), irréversible
@@ -48,6 +50,7 @@ import { createOrRenewInvitation, invitationView } from "../../lib/invitations.j
 import { cancelScheduledDeletion, deletionMail, scheduleDeletion, sharedOwnedProjects } from "../auth.js";
 import { lockAdminEligibility } from "../../lib/admin-eligibility.js";
 import { anonymiseAccountIn } from "../../lib/account-jobs.js";
+import { releverComptesFermes } from "../../lib/donnees-compte/effacement.js";
 import { RESERVED_ADDRESS_PATTERN } from "../../lib/mailer/quota.js";
 import { adminJournalRouter } from "./journal.js";
 import { adminSurveillanceRouter } from "./surveillance.js";
@@ -267,16 +270,19 @@ adminRouter.post("/users/:userId/revoke-sessions", async (req, res) => {
   res.json({ revoked: n });
 });
 
+/** Projets partagés qui bloquent une suppression : leur nom n'est dit qu'à leur propriétaire, dans Mon compte. */
+const sansNom = (projets: readonly { id: string }[]) => projets.map(({ id }) => ({ id }));
+
 adminRouter.delete("/users/:userId", async (req, res) => {
   const id = req.params["userId"] as string;
   if (refuseSelf(req, res, id)) return;
   // Contrôles et mutation dans la même transaction, sous le verrou d'éligibilité des administrateurs (scheduleDeletion).
-  const scheduled = await scheduleDeletion(id, req.user!.id, req, "admin.user.deletion_requested");
+  const scheduled = await scheduleDeletion(id, req.user!.id, req, "admin.user.deletion_requested", (req.body as { effacement?: unknown } | undefined)?.effacement === "complet");
   if ("refusal" in scheduled) {
     if (scheduled.refusal === "not_found") return void notFound(res);
     if (scheduled.refusal === "last_admin") return void lastAdmin(res);
     if (scheduled.refusal === "owns_shared_projects") {
-      res.status(409).json({ error: "owns_shared_projects", message: "Ce compte possède des projets partagés : leur propriété doit d'abord être transférée à un de leurs membres.", projects: scheduled.projects });
+      res.status(409).json({ error: "owns_shared_projects", message: "Ce compte possède des projets partagés : leur propriété doit d'abord être transférée à un de leurs membres.", projects: sansNom(scheduled.projects) });
       return;
     }
     return void res.status(409).json({ error: "deletion_already_requested" });
@@ -320,9 +326,17 @@ adminRouter.get("/trash", async (_req, res) => {
         deletionRequestedAt: u.deletionRequestedAt!.toISOString(), anonymisationAt: anonymisationAt(u.deletionRequestedAt!).toISOString(),
         requestedBy: kind ? { kind, actorId: r!.actorId, actorEmail: r!.actorId ? actors.get(r!.actorId) ?? null : null } : null,
         sharedProjects: shared.get(u.id) ?? 0,
+        // Programmée sans l'annonce de l'effacement complet : la confirmation dit l'ancien traitement.
+        effacementComplet: !!u.effacementAnnonceLe && u.effacementAnnonceLe >= u.deletionRequestedAt!,
       };
     }),
   });
+});
+
+/** Comptes fermés : ce qui reste en base, en nombres seulement ; lecture seule, rien ne s'efface d'ici. */
+adminRouter.get("/trash/closed", async (_req, res) => {
+  res.set("cache-control", "private, no-store");
+  res.json(await releverComptesFermes());
 });
 
 adminRouter.post("/users/:userId/restore", async (req, res) => {
@@ -375,7 +389,7 @@ adminRouter.post("/users/:userId/anonymize", async (req, res) => {
   if ("anonymized" in outcome) return void res.json({ anonymized: true, userId: outcome.anonymized });
   if (outcome.refusal === "not_found") return void notFound(res);
   if (outcome.refusal === "owns_shared_projects") {
-    res.status(409).json({ error: "owns_shared_projects", message: "Ce compte possède des projets partagés : leur propriété doit d'abord être transférée à un de leurs membres.", projects: outcome.projects });
+    res.status(409).json({ error: "owns_shared_projects", message: "Ce compte possède des projets partagés : leur propriété doit d'abord être transférée à un de leurs membres.", projects: sansNom(outcome.projects) });
     return;
   }
   const r = ANONYMIZE_REFUSAL[outcome.refusal];
