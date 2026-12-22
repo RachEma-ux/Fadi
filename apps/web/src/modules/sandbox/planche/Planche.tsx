@@ -886,7 +886,7 @@ import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, Dialog
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
-import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, suiviApresEnregistre, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
+import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
@@ -2028,6 +2028,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       envoyer: envoyerPlanche,
       vierge: plancheVierge,
       reprendreVierge: (id) => reprendreViergeRef.current(id),
+      ecrits: { empreinte: (nom, modele) => empreinteDessin(modele, nom), lire: lireEcritsOnglet, ecrire: ecrireEcritsOnglet, lireServeur: lirePlancheServeur },
       lireVersions: async () => (await lireSuivi()).versions,
       ecrireVersions: (versions) => ecrireSuivi((x) => ({ ...x, versions })),
       annoncer: (id, e) => {
@@ -2038,8 +2039,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
-      envoye: (id, nom, modele) => {
-        const preuve = empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+      envoye: (id, _nom, _modele, empreinte) => {
+        const preuve = empreinte === null ? Promise.resolve() : ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
         empreinteEnCoursRef.current.set(id, preuve);
         const fini = () => { if (empreinteEnCoursRef.current.get(id) === preuve) empreinteEnCoursRef.current.delete(id); };
         void preuve.then(fini, fini);
@@ -2047,11 +2048,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         versionsCompteRef.current?.signaler(id);
       },
       // Ouverture : le dessin repris tel que le serveur l'a déjà (empreinte et version connues ici) ne repart pas.
-      dejaSurServeur: async (id, nom, modele) => {
+      dejaSurServeur: async (id, nom, _modele, empreinte) => {
         await empreinteEnCoursRef.current.get(id);
         const suivi = await lireSuivi();
-        if (!(suivi.versions[id] ?? 0) || !suivi.acceptes?.[id]) return null;
-        const empreinte = await empreinteDessin(modele, nom);
+        if (empreinte === null || !(suivi.versions[id] ?? 0) || !suivi.acceptes?.[id]) return null;
         // Liste légère des Planches du compte (version, date, incarnation, sans dessin) : le moindre écart, ou pas de
         // réponse, et le dessin part comme avant (le serveur ouvre le conflit d'une version plus récente ailleurs).
         const deja = dejaSurServeurSelonSuivi(suivi, id, empreinte, { nom, liste: await listerPlanchesServeur() });

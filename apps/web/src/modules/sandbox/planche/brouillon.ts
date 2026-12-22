@@ -129,3 +129,26 @@ export async function chargerSuiviServeur(): Promise<SuiviServeur> {
 export async function enregistrerSuiviServeur(s: SuiviServeur): Promise<void> {
   await localStore.setValueChecked(CLE_SERVEUR, JSON.stringify(s));
 }
+
+/**
+ * Empreintes des dessins écrits par CET ONGLET et pas encore acceptés par le serveur, par Planche. Dans la mémoire de
+ * l'onglet (`sessionStorage`) : elles survivent à un rechargement, et un autre onglet du même navigateur ne les voit pas
+ * (son dessin doit rester un conflit). Absentes ou illisibles : le dialogue de conflit s'ouvre, comme avant.
+ */
+const cleEcrits = (id: string): string => `sandbox-planche-ecrits/${id}`;
+export function lireEcritsOnglet(id: string): readonly string[] {
+  try {
+    const brut: unknown = JSON.parse(sessionStorage.getItem(cleEcrits(id)) ?? "[]");
+    return Array.isArray(brut) ? brut.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{64}$/.test(x)) : [];
+  } catch {
+    return [];
+  }
+}
+export function ecrireEcritsOnglet(id: string, empreintes: readonly string[]): void {
+  try {
+    if (empreintes.length) sessionStorage.setItem(cleEcrits(id), JSON.stringify(empreintes));
+    else sessionStorage.removeItem(cleEcrits(id));
+  } catch {
+    // Mémoire de l'onglet refusée ou pleine : rien n'est perdu, un envoi sans réponse ouvrira le dialogue.
+  }
+}
