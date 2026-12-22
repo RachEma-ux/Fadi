@@ -4,7 +4,7 @@
  * « déclaré ». Même statut pour le nord. Pur.
  */
 export type StatutValeur = "declaree" | "estimee";
-export const STATUTS_VALEUR: readonly StatutValeur[] = ["declaree", "estimee"];
+export const STATUTS_VALEUR = ["declaree", "estimee"] as const satisfies readonly StatutValeur[];
 export const estStatutValeur = (v: unknown): v is StatutValeur => v === "declaree" || v === "estimee";
 
 /** Longueur maximale du nom d'un système vertical (celle d'un système du point de base). */

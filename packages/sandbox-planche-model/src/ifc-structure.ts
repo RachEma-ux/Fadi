@@ -1550,7 +1550,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes, classifications: l.classifications };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-site" | "georef-absent" | "georef-calcul" | "nord-non-evalue" | "projection-impossible" | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
+export type CleControleIfc = "georef-declare" | "georef-site" | "georef-absent" | EmpechementSiteIfc | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -1575,7 +1575,7 @@ function qualiteGeoref(m: Modele, o: Pick<OptionsExportIfcStructure, "qualiteRef
 }
 
 /** Pourquoi rien ne peut être tiré du site (l'appelant le sait : nord, projection). */
-export type EmpechementSiteIfc = "georef-calcul" | "nord-non-evalue" | "projection-impossible";
+export type EmpechementSiteIfc = "georef-calcul" | "nord-non-evalue" | "projection-impossible" | "position-non-transmise";
 
 /** Contrôle avant émission : constats sur le modèle et les options ; seul un modèle vide bloque l'export. */
 export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: SchemaIfc; readonly georef: boolean; readonly reference: number | null; readonly empechementSite?: EmpechementSiteIfc } & Pick<OptionsExportIfcStructure, "qualiteReference" | "pointDeBaseSite">): ConstatIfc[] {

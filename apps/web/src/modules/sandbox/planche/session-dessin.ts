@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, entreesTouchees, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type GenreReservation, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -45,6 +45,40 @@ export interface OperationSession {
   readonly creeLe?: string;
 }
 
+/** ±0,00 de l'hôte à l'ouverture, figé pour la session : altitude (`null` = non évaluée), système vertical, statut. */
+export interface ZeroSession extends QualiteAltitude {
+  readonly altitude: number | null;
+}
+
+/** ±0,00 lu d'une session ; `null` = non transmis (session plus ancienne) ou illisible, jamais 0. */
+export function lireZeroSession(v: unknown): ZeroSession | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { altitude } = v as Record<string, unknown>;
+  if (altitude !== null && !(typeof altitude === "number" && Number.isFinite(altitude))) return null;
+  const { systemeVertical, statut } = v as Record<string, unknown>;
+  const qualite = altitude === null ? null : lireQualiteAltitude({ systemeVertical, statut });
+  return { altitude, systemeVertical: qualite?.systemeVertical ?? "", statut: qualite?.statut ?? null };
+}
+
+/** Motif de la lecture seule du ±0,00 : même valeur pour tous, non évaluée à l'ouverture, ou non transmise. */
+export const cleZeroSession = (z: ZeroSession | null) =>
+  z === null ? "planche.l5.zero.session.non-transmis" as const : z.altitude === null ? "planche.l5.zero.session.non-evalue" as const : "planche.l5.zero.session" as const;
+
+/** En session, le ±0,00 est figé : une opération (import IFC, fiche de calage) ne pose pas un autre système vertical au point de base. */
+export function systemeVerticalFige(avant: Modele, apres: Modele): { readonly modele: Modele; readonly ecarte: boolean } {
+  const fige = avant.annotations?.reglages?.pointDeBase?.systemeVertical ?? "";
+  const point = apres.annotations?.reglages?.pointDeBase;
+  if (!point || (point.systemeVertical ?? "") === fige) return { modele: apres, ecarte: false };
+  const { systemeVertical: _ecarte, ...reste } = point;
+  return { ecarte: true, modele: modifierAnnotations(apres, (a) => { a.reglages = { ...a.reglages!, pointDeBase: { ...reste, ...(fige ? { systemeVertical: fige } : {}) } }; }).modele };
+}
+
+/** Ce que le dessin partagé dit de la position du terrain, à annoncer à l'hôte avant d'ouvrir ; `null` = rien. */
+export function positionPartagee(m: Modele): "point" | "emplacement" | "les-deux" | null {
+  const r = m.annotations?.reglages;
+  return r?.pointDeBase ? (r.emplacement ? "les-deux" : "point") : r?.emplacement ? "emplacement" : null;
+}
+
 /** Session où l'on est (état d'interface de la Planche). */
 export interface SessionEnCours {
   readonly projet: ProjetDessin;
@@ -57,6 +91,8 @@ export interface SessionEnCours {
   readonly membres: readonly MembreProjet[] | null;
   /** Planche de ce navigateur qui suit la session : en ouvrir une autre quitte la session. */
   readonly plancheLocale: string;
+  /** ±0,00 transmis à l'ouverture ; `null` = non transmis. */
+  readonly zero: ZeroSession | null;
 }
 
 export interface ProjetDessin { readonly id: string; readonly nom: string; readonly ecrit: boolean }
@@ -195,12 +231,12 @@ export class ApiSessionsDessin {
     return { genre: "ok", valeur: { actif: r.valeur.actif !== false, sessions: r.valeur.sessions ?? [] } };
   }
 
-  ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string }) {
+  ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
     return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify(c) });
   }
 
   lire(projet: string, id: string, depuis?: number) {
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; modeleBase?: unknown; operations: OperationSession[]; reservations?: unknown }>(
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; modeleBase?: unknown; zero?: unknown; operations: OperationSession[]; reservations?: unknown }>(
       this.appel, `${adresseSession(projet, id)}${depuis !== undefined ? `?depuis=${depuis}` : ""}`);
   }
 

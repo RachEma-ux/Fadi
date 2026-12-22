@@ -47,7 +47,7 @@ export function ChoixStatut({ statut, disabled, onStatut, ...donnees }: { statut
 }
 
 /** ±0,00 du projet (n° 5) : valeur cliquée puis tapée en place. */
-export function SectionZeroProjet({ session = false, desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { /** Session partagée : le ±0,00 y est en lecture seule, avec le motif. */ session?: boolean; desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
+export function SectionZeroProjet({ session = null, desaccord = null, reference, qualite, lecture, erreur, onReference, onQualite }: { /** Session partagée : le ±0,00 y est en lecture seule ; voici le motif. */ session?: string | null; desaccord?: DesaccordVertical; reference: number | null; qualite: QualiteAltitude | null; lecture: boolean; erreur: boolean; onReference: (texte: string) => void; onQualite: (q: QualiteAltitude) => void }) {
   const [saisie, setSaisie] = useState<string | null>(null);
   const systeme = qualite?.systemeVertical ?? "";
   const statut = qualite?.statut ?? null;
@@ -108,8 +108,8 @@ export function SectionZeroProjet({ session = false, desaccord = null, reference
         </label>
       </div>
       {desaccord && <p className="inspecteur-aide" role="alert" data-planche-zero-desaccord>{t("planche.l5.zero.desaccord", desaccord)}</p>}
-      {session && <p className="inspecteur-aide" data-planche-zero-session>{t("planche.l5.zero.session")}</p>}
-      <p className="inspecteur-aide">{t("planche.l5.zero.aide")}</p>
+      {session && <p className="inspecteur-aide" data-planche-zero-session>{session}</p>}
+      {!session && <p className="inspecteur-aide">{t("planche.l5.zero.aide")}</p>}
       <p className="inspecteur-aide">{t("planche.l5.zero.qualite-aide")}</p>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-zero-erreur>{t("planche.l5.zero.erreur")}</p>}
     </SectionPliable>

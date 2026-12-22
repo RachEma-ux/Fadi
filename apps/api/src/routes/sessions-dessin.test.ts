@@ -47,6 +47,24 @@ async function decor() {
 }
 
 describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
+  it("±0,00 de l'hôte : le même pour tous les participants, strict, et « non transmis » quand il manque", async () => {
+    const d = await decor();
+    const adresse = `/projects/${d.projet}/sessions-dessin`;
+    const zero = { altitude: 42.84, systemeVertical: "EGM2008", statut: "estimee" };
+    const ouvrir = (requestId: string, z?: unknown) => d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Zéro", modele: d.base, requestId, ...(z === undefined ? {} : { zero: z }) });
+    const o = await ouvrir("req-zero", zero);
+    expect(o.status).toBe(201);
+    const s = `${adresse}/${o.body.session.id as string}`;
+    expect((await d.hote.client.post(`${s}/participants`).send({ userId: d.lecteur.id })).status).toBe(201);
+    for (const c of [d.hote.client, d.lecteur.client]) expect((await c.get(s)).body.zero).toEqual(zero);
+    expect((await d.lecteur.client.get(`${s}?depuis=0`)).body).not.toHaveProperty("zero");
+    expect((await d.editeur.client.get(s)).status).toBe(404); // membre du projet, pas invité
+    // Ouverte sans ±0,00 (ancienne version) : non transmis, jamais 0.
+    expect((await d.hote.client.get(`${adresse}/${d.session}`)).body.zero).toBeNull();
+    // Ni position, ni nord, ni site ; une altitude absente n'a ni système ni statut.
+    for (const [i, z] of [{ ...zero, e: 1 }, { ...zero, nord: 0 }, { ...zero, altitude: "42" }, { ...zero, altitude: null }, { ...zero, statut: "verifiee" }].entries()) expect((await ouvrir(`req-refus-${i}`, z)).status).toBe(422);
+  });
+
   it("F23.3 : une proposition appliquée via F19 garde le droit humain d’annuler et la provenance Agent",async()=>{
     const d=await decor(),h=d.hote.client;
     const url=`/projects/${d.projet}/sessions-dessin/${d.session}`;

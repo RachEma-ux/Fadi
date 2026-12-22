@@ -9,6 +9,8 @@
  * - le curseur de Léa, nommé, apparaît chez l'hôte avec ce qu'elle tape dans Mesures ; son tracé en cours aussi ;
  * - la dalle de Léa, terminée, arrive chez l'hôte (un pas d'historique à son nom) ;
  * - Annuler chez l'hôte ne retire rien de Léa ; Annuler chez Léa retire sa dalle partout, Rétablir la remet ;
+ * - ±0,00 (altitude, système vertical, statut) de l'hôte chez Léa, figé pour les deux ; même géoréférencement IFC ; l'hôte
+ *   est prévenu avant d'ouvrir que la position est reçue ; sans elle, l'export de l'invitée dit pourquoi il n'est pas géoréférencé ;
  * - l'hôte met Léa en lecture : sa Planche passe en lecture seule ; l'hôte arrête la session ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs
@@ -93,15 +95,65 @@ const commandeSession = async (q) => {
 // --- Une dalle dessinée par l'hôte, puis la session ---------------------------------------------------------------------
 await dalle(hote, 0, 0, 6, 4);
 await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1);
-// ±0,00 déclaré avant la session : il y sera en lecture seule (il n'est pas transmis aux participants).
+// ±0,00 et point de base déclarés avant la session : transmis à l'ouverture, les mêmes pour tous, puis figés.
 const referenceZero = (q) => q.page.locator("[data-planche-niveaux-reference]");
-await hote.page.locator("[data-planche-panneau-icone='niveaux']").click();
-await referenceZero(hote).fill("42,84");
-await referenceZero(hote).press("Enter");
-await hote.page.locator("[data-planche-brouillon][data-sauvegarde='enregistre']").waitFor({ state: "attached" });
+const zeroDe = (q) => q.page.evaluate(() => {
+  const x = (s) => document.querySelector(s);
+  return { valeur: x("[data-planche-zero]")?.getAttribute("data-planche-zero"), systeme: x("[data-planche-zero-systeme]")?.value, statut: x("[data-planche-zero-statut]")?.value, fige: [...document.querySelectorAll("[data-planche-zero-valeur], [data-planche-zero-systeme], [data-planche-zero-statut]")].every((e) => e.disabled) };
+});
+const ouvrirEmplacement = async (q) => {
+  if ((await q.page.evaluate(() => window.fadiPlanche.panneau())) !== "emplacement") {
+    await q.vue.focus();
+    await q.page.keyboard.press("Control+Shift+B");
+  }
+  const section = q.page.locator("[data-section-pliable='zero']");
+  await section.waitFor();
+  if (!(await section.evaluate((e) => e.open))) await section.locator("summary").click();
+  await q.page.locator("[data-planche-zero-systeme]").waitFor();
+};
+/** Contrôle avant émission IFC (U, puis Maj+K) : constats, dont `attendu`, et texte du géoréférencement. */
+const controleIfc = async (q, attendu) => {
+  for (const touche of ["u", "Shift+K"]) {
+    await q.vue.focus();
+    await q.page.keyboard.press("Control+Shift+Space");
+    await q.page.locator("[data-planche-deux-temps]").waitFor();
+    await q.page.keyboard.press(touche);
+    await q.page.locator("[data-planche-deux-temps]").waitFor({ state: "detached" });
+    await q.page.locator("[data-planche-ifc]").waitFor();
+  }
+  await q.page.waitForFunction((a) => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "").includes(a), attendu, { timeout: 10000 }).catch(() => {});
+  return q.page.evaluate(() => ({ constats: document.querySelector("[data-planche-ifc-constats]").getAttribute("data-planche-ifc-constats").split(/[ ,]+/), georef: document.querySelector("[data-planche-ifc-georef-texte]")?.textContent ?? "" }));
+};
+// Extension « Emplacement » (désactivée par défaut) activée chez chacun.
+for (const q of [hote, lea]) {
+  await q.page.locator("[data-planche-menu-ouvrir]").click();
+  await q.page.locator('[data-planche-menu-item="extensions"]').click();
+  const interrupteur = q.page.locator('[data-planche-extensions] [data-planche-extension-interrupteur="emplacement"]');
+  await interrupteur.click();
+  await q.page.locator("[data-planche-panneau-icone='emplacement']").waitFor({ state: "attached" });
+  await q.page.keyboard.press("Escape");
+  await q.page.keyboard.press("Escape");
+}
+await ouvrirEmplacement(hote);
+const champ = (c) => hote.page.locator(`[data-planche-point-de-base-champ='${c}']`);
+for (const [c, v] of [["e", "2 600 120"], ["n", "1 199 870"], ["systeme", "EPSG:2056"], ["rotation", "0"]]) await champ(c).fill(v);
+await champ("rotation").press("Enter");
+await hote.page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme === "EPSG:2056");
+await hote.page.locator("[data-planche-zero-valeur]").click();
+await hote.page.locator("[data-planche-zero-saisie]").fill("42,84");
+await hote.page.locator("[data-planche-zero-saisie]").press("Enter");
+await hote.page.locator("[data-planche-zero='42.84']").waitFor();
+await hote.page.locator("[data-planche-zero-systeme]").fill("EGM2008");
+await hote.page.locator("[data-planche-zero-systeme]").press("Enter");
+await hote.page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === "EGM2008");
+await hote.page.locator("[data-planche-zero-statut]").selectOption("estimee");
+await hote.page.waitForFunction(() => document.querySelector("[data-planche-zero-statut]")?.value === "estimee");
 await commandeSession(hote);
 check("commande Maj+B, M : panneau « Session de dessin »", (await hote.page.evaluate(() => window.fadiPlanche.panneau())) === "session-dessin");
 await hote.page.locator("[data-planche-session='hors-session']").waitFor();
+const annonce = hote.page.locator("[data-planche-session-position]");
+check("avant d'ouvrir : l'hôte est prévenu, sans rien déplier, que la position du terrain sera reçue", (await annonce.isVisible()) && (await annonce.innerText()) === "Les invités recevront la position du terrain (point de base)." && (await annonce.evaluate((e) => !e.closest("details"))), await annonce.innerText());
+await hote.page.locator("[data-planche-session='hors-session']").screenshot({ path: `${OUT}/annonce-position.png` });
 await hote.page.locator("[data-planche-session-projet]").selectOption(pid);
 await hote.page.locator("[data-planche-session-ouvrir]").click();
 await hote.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
@@ -121,13 +173,22 @@ await lea.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().ann
 check("Léa rejoint : le dessin de la session s'ouvre chez elle", (await dalles(lea)) === 1);
 await hote.page.waitForFunction(() => document.querySelector("[data-planche-session-bandeau]")?.getAttribute("data-planche-session-presents") === "2");
 check("présence : deux participants connectés chez l'hôte", true);
+const attendu = JSON.stringify({ valeur: "42.84", systeme: "EGM2008", statut: "estimee", fige: true });
+const georefs = [];
 for (const [q, nom] of [[hote, "hote"], [lea, "invitee"]]) {
+  await ouvrirEmplacement(q);
+  const lu = JSON.stringify(await zeroDe(q));
+  const motif = await q.page.locator("[data-planche-zero-session]").innerText();
+  check(`session : ±0,00, système et statut de l'hôte, en lecture seule (${nom})`, lu === attendu && motif === "Quittez la session partagée pour modifier le ±0,00. Tous les participants voient la même valeur.", `${lu} · ${motif}`);
+  await q.page.locator("[data-planche-zero]").screenshot({ path: `${OUT}/zero-session-${nom}.png` });
   await q.page.locator("[data-planche-panneau-icone='niveaux']").click();
   await referenceZero(q).waitFor();
-  const aide = await q.page.locator(".planche-niveaux-reference-aide").innerText();
-  check(`session : ±0,00 en lecture seule avec son motif (${nom})`, (await referenceZero(q).isDisabled()) && aide.includes("Quittez la session partagée pour modifier le ±0,00.") && (await referenceZero(q).inputValue()) === (q === hote ? "42,84" : ""), `${await referenceZero(q).inputValue()} · ${aide}`);
-  await q.page.locator("[data-planche-panneau='niveaux']").screenshot({ path: `${OUT}/zero-session-${nom}.png` });
+  check(`session : niveau de référence identique et figé (${nom})`, (await referenceZero(q).isDisabled()) && (await referenceZero(q).inputValue()) === "42,84", await referenceZero(q).inputValue());
+  const c = await controleIfc(q, "georef-declare");
+  georefs.push(c.georef);
+  check(`session : contrôle avant export géoréférencé (${nom})`, c.constats.includes("georef-declare"), JSON.stringify(c));
 }
+check("l'hôte et l'invitée exporteraient le même géoréférencement", georefs[0] === georefs[1] && georefs[0].includes("EGM2008"), georefs.join(" | "));
 await commandeSession(hote);
 await lea.page.locator("[data-planche-panneau-icone='niveaux']").click();
 await lea.page.keyboard.press("Escape");
@@ -186,6 +247,41 @@ for (const cote of [hote, lea]) await cote.page.waitForFunction(() => !document.
 const bandeaux = [await hote.page.locator("[data-planche-session-bandeau]").count(), await lea.page.locator("[data-planche-session-bandeau]").count()];
 check("session arrêtée : le bandeau disparaît chez chacun", bandeaux[0] === 0 && bandeaux[1] === 0, `hôte ${bandeaux[0]} / Léa ${bandeaux[1]}`);
 check("la Planche de Léa reste à elle, avec le dessin de la session", (await dalles(lea)) === 2);
+
+// --- Seconde session, sans point de base ni ±0,00 : rien n'est inventé chez l'invitée, l'export le dit --------------------
+await ouvrirEmplacement(hote);
+await hote.page.locator("[data-planche-zero-valeur]").click();
+await hote.page.locator("[data-planche-zero-saisie]").fill("");
+await hote.page.locator("[data-planche-zero-saisie]").press("Enter");
+await hote.page.locator("[data-planche-zero='non-declare']").waitFor();
+await hote.page.locator("[data-planche-point-de-base-retirer]").click();
+await hote.page.waitForFunction(() => !window.fadiPlanche.modele().annotations?.reglages?.pointDeBase);
+await commandeSession(hote);
+await hote.page.locator("[data-planche-session='hors-session']").waitFor();
+check("sans position dans le dessin : aucune annonce", (await annonce.count()) === 0);
+await hote.page.locator("[data-planche-session-projet]").selectOption(pid);
+await hote.page.locator("[data-planche-session-ouvrir]").click();
+await hote.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+await hote.page.locator(`[data-planche-session-membre] option[value='${optionLea}']`).waitFor({ state: "attached" });
+await hote.page.locator("[data-planche-session-membre]").selectOption(optionLea);
+await hote.page.locator("[data-planche-session-inviter]").click();
+await hote.page.locator(`[data-planche-session-participant='${optionLea}']`).waitFor();
+await commandeSession(lea);
+// Le panneau était ouvert : refermé puis rouvert, il relit les invitations.
+if (!(await lea.page.locator("[data-planche-session-rejoindre]").count())) {
+  await famille(lea);
+  await lea.page.keyboard.press("m");
+  await lea.page.waitForFunction(() => window.fadiPlanche.panneau() !== "session-dessin");
+  await commandeSession(lea);
+}
+await lea.page.locator("[data-planche-session-rejoindre]").first().click();
+await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+await ouvrirEmplacement(lea);
+const motifVide = await lea.page.locator("[data-planche-zero-session]").innerText();
+check("±0,00 non déclaré chez l'hôte : « Non évalué » chez l'invitée, jamais 0", (await zeroDe(lea)).valeur === "non-declare" && motifVide.includes("Non évalué"), motifVide);
+const sansPosition = await controleIfc(lea, "position-non-transmise");
+check("contrôle avant export : non géoréférencé, position non transmise", sansPosition.constats.includes("position-non-transmise") && sansPosition.georef.includes("n’est pas transmise aux invités"), JSON.stringify(sansPosition));
+await lea.page.locator("[data-planche-ifc]").screenshot({ path: `${OUT}/export-invitee-sans-position.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

@@ -7,7 +7,7 @@ import { t } from "../messages";
 import type { projeterVersSysteme } from "./projections-client";
 
 export type GeorefSite =
-  | { readonly etat: "sans-site" | "calcul" | "nord-non-evalue" | "projection-impossible" }
+  | { readonly etat: "sans-site" | "calcul" | "nord-non-evalue" | "projection-impossible" | "position-non-transmise" }
   | { readonly etat: "pret"; readonly point: PointDeBase; readonly echelle: number };
 
 /**
@@ -17,7 +17,10 @@ export type GeorefSite =
 export const nordEstEvalue = (e: Emplacement | null, nordDuSite: { readonly valeur: number } | null | undefined): boolean =>
   e !== null && (e.nord !== 0 || e.nordStatut !== undefined || nordDuSite?.valeur === 0);
 
-const EMPECHEMENTS: Partial<Record<GeorefSite["etat"], EmpechementSiteIfc>> = { calcul: "georef-calcul", "nord-non-evalue": "nord-non-evalue", "projection-impossible": "projection-impossible" };
+/** Invité d'une session : sans point de base dans le dessin partagé, la position n'est pas transmise ; l'export le dit. */
+export const georefEnSession = (g: GeorefSite, invite: boolean): GeorefSite => (invite && g.etat === "sans-site" ? { etat: "position-non-transmise" } : g);
+
+const EMPECHEMENTS: Partial<Record<GeorefSite["etat"], EmpechementSiteIfc>> = { calcul: "georef-calcul", "nord-non-evalue": "nord-non-evalue", "projection-impossible": "projection-impossible", "position-non-transmise": "position-non-transmise" };
 /** Option du contrôle avant émission : ce qui empêche de tirer la position du site. */
 export const empechementDuSite = (g: GeorefSite): { readonly empechementSite?: EmpechementSiteIfc } => {
   const empechementSite = EMPECHEMENTS[g.etat];
@@ -52,6 +55,7 @@ export function texteGeorefIfc(declare: PointDeBase | null, altitude: AltitudeZe
   const { nom, systeme, georef } = site;
   if (!declare) {
     if (georef.etat === "sans-site") return non(t("planche.ifc.georef.sans-point"));
+    if (georef.etat === "position-non-transmise") return non(t("planche.ifc.controle.position-non-transmise"));
     if (georef.etat === "calcul") return non(t("planche.ifc.georef.site-calcul", { site: nom }));
     if (georef.etat === "nord-non-evalue") return non(t("planche.ifc.georef.site-sans-nord", { site: nom }));
     if (georef.etat !== "pret") return non(t("planche.ifc.georef.site-projection", { site: nom, systeme }));

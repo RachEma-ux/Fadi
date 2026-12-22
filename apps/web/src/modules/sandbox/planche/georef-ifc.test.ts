@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { altitudeZeroIfc, type AltitudeZero, type Emplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
-import { empechementDuSite, georefDuSite, nordEstEvalue, texteGeorefIfc, type GeorefSite } from "./georef-ifc";
+import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, texteGeorefIfc, type GeorefSite } from "./georef-ifc";
 import { ErreurProjection } from "./projections-client";
 
 const lieu: Emplacement = { latitude: 33.5899, longitude: -7.6039, nord: 0 };
@@ -17,6 +17,14 @@ describe("IFC-GEO : géoréférencement montré avant l'export", () => {
     expect(g).toEqual({ etat: "nord-non-evalue" });
     expect(p).not.toHaveBeenCalled();
     expect(texte(g)).toEqual({ possible: false, texte: "Nord du dessin sur le site « Site A » : Non évalué. L'export n'est pas géoréférencé." });
+  });
+
+  it("invité d'une session sans point de base partagé : le panneau et le contrôle disent que la position n'est pas transmise", () => {
+    const g = georefEnSession({ etat: "sans-site" }, true);
+    expect(texte(g)).toEqual({ possible: false, texte: expect.stringMatching(/^Export non géoréférencé : .*n’est pas transmise aux invités/) });
+    expect(empechementDuSite(g)).toEqual({ empechementSite: "position-non-transmise" });
+    expect(georefEnSession({ etat: "sans-site" }, false)).toEqual({ etat: "sans-site" });
+    expect(georefEnSession({ etat: "nord-non-evalue" }, true)).toEqual({ etat: "nord-non-evalue" });
   });
 
   it("une projection refusée ou inutilisable n'est pas confondue avec un point de base absent", async () => {

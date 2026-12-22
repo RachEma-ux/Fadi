@@ -6,7 +6,8 @@ import { propositionsAgents } from "../lib/sandbox-agents.js";
  * Tout ce qui est durable passe ici ; le canal (`lib/dessin-hub.ts`) n'annonce que des faits enregistrés.
  *
  *   GET    /                         sessions ouvertes du projet où l'on participe
- *   POST   /                         { plancheId, nom, modele, requestId } → ouvrir (hôte) ; idempotent par requestId
+ *   POST   /                         { plancheId, nom, modele, requestId, zero? } → ouvrir (hôte) ; idempotent par requestId ;
+ *                                    `zero` = ±0,00 de l'hôte (altitude, système vertical, statut), figé pour la session
  *   GET    /:id[?depuis=n]           session, participants, dessin de départ et opérations (après n seulement si `depuis`)
  *   POST   /:id/participants         { userId, droit? } → inviter un membre du projet (hôte)
  *   PATCH  /:id/participants/:userId { droit } → donner ou retirer le droit de dessiner (hôte)
@@ -34,7 +35,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { accessAllows, loadProjectAccess, projectOr404 } from "../lib/owned-project.js";
 import { newId } from "../lib/ids.js";
 import { nomsDe, tempsReelActif } from "../lib/temps-reel-sessions.js";
-import { BORNES_DESSIN, type DroitDessin } from "../lib/dessin-protocole.js";
+import { BORNES_DESSIN, ZERO_SESSION, type DroitDessin } from "../lib/dessin-protocole.js";
 import { hubDessin } from "../lib/dessin-canal.js";
 import { droitDansSession, participantsDe } from "../lib/dessin-sessions.js";
 
@@ -51,7 +52,7 @@ sessionsDessinRouter.use(express.json({ limit: "8mb" }));
 const identifiant = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.:-]+$/);
 const plancheId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const droitSchema = z.enum(["dessine", "lecture"]);
-const ouverture = z.object({ plancheId, nom: z.string().trim().max(120), modele: z.unknown(), requestId: identifiant }).strict();
+const ouverture = z.object({ plancheId, nom: z.string().trim().max(120), modele: z.unknown(), requestId: identifiant, zero: ZERO_SESSION.optional() }).strict();
 const invitation = z.object({ userId: identifiant, droit: droitSchema.optional() }).strict();
 const changementDroit = z.object({ droit: droitSchema }).strict();
 const reservation = z.object({ genre: z.enum(["objet", "balise"]), cible: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
@@ -152,7 +153,7 @@ sessionsDessinRouter.get("/", route(async (_req, res, projectId, userId) => {
 
 sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
   const corps = ouverture.safeParse(req.body);
-  if (!corps.success) throw new Refus(422, "invalid_body", "Planche, nom, dessin et identifiant de requête attendus.");
+  if (!corps.success) throw new Refus(422, "invalid_body", "Planche, nom, dessin, identifiant de requête et, s’il est transmis, ±0,00 (altitude, système vertical, statut) attendus.");
   if (!(await peutEcrire(projectId, userId))) throw new Refus(403, "forbidden", "Ouvrir une session de dessin demande le droit de modifier ce projet.");
   const modele = lireModelePlanche(corps.data.modele);
   if (!modele) throw new Refus(400, "invalid_input", "Dessin illisible.", { champs: ["modele"] });
@@ -161,8 +162,8 @@ sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
     if (deja) return { ligne: deja, rejoue: true };
     const id = newId("sd").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
     const ligne = (await c.query<LigneSession>(
-      `INSERT INTO sandbox_sessions_dessin (id, projet_id, planche_id, nom, hote_id, modele_base, request_id) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING ${COLONNES}`,
-      [id, projectId, corps.data.plancheId, corps.data.nom || "Session de dessin", userId, JSON.stringify(modele), corps.data.requestId])).rows[0]!;
+      `INSERT INTO sandbox_sessions_dessin (id, projet_id, planche_id, nom, hote_id, modele_base, request_id, zero) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb) RETURNING ${COLONNES}`,
+      [id, projectId, corps.data.plancheId, corps.data.nom || "Session de dessin", userId, JSON.stringify(modele), corps.data.requestId, corps.data.zero ? JSON.stringify(corps.data.zero) : null])).rows[0]!;
     await c.query("INSERT INTO sandbox_sessions_dessin_participants (session_id, user_id, droit) VALUES ($1, $2, 'dessine')", [id, userId]);
     return { ligne, rejoue: false };
   });
@@ -177,13 +178,14 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
   const ops = await pool.query<{ seq: number; auteur_id: string; libelle: string; delta: DeltaPlanche; annule: number | null; cree_le: Date; proposition_agent_id:string|null }>(
     "SELECT seq, auteur_id, libelle, delta, annule, cree_le, proposition_agent_id FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND seq > $2 ORDER BY seq", [s.id, depuis ?? 0]);
   const noms = await nomsDe([...new Set(ops.rows.map((o) => o.auteur_id))]);
-  const base = depuis === null ? (await pool.query<{ modele_base: unknown }>("SELECT modele_base FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]!.modele_base : undefined;
+  // Dessin de départ et ±0,00 (figé, `null` = non transmis) : à l'entrée dans la session seulement.
+  const depart = depuis === null ? (await pool.query<{ modele_base: unknown; zero: unknown }>("SELECT modele_base, zero FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]! : undefined;
   const connectes = new Set(hubDessin()?.connectes(s.id) ?? []);
   res.json({
     session: fiche(s),
     participants: (await participantsDe(s.id)).map((p) => ({ ...p, connecte: connectes.has(p.userId) })),
     droit: await droitDansSession(s.id, userId) ?? "lecture",
-    ...(base !== undefined ? { modeleBase: base } : {}),
+    ...(depart ? { modeleBase: depart.modele_base, zero: depart.zero } : {}),
     reservations: await reservationsDe(pool, s.id),
     operations: ops.rows.map((o) => ({ seq: o.seq, auteurId: o.auteur_id, auteur: o.proposition_agent_id ? "Agent" : (noms.get(o.auteur_id) ?? ""), libelle: o.libelle, delta: o.delta, annule: o.annule, creeLe: o.cree_le.toISOString() })),
   });
