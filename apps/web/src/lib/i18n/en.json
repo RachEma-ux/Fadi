@@ -15143,6 +15143,8 @@
 "Réseau indisponible : vos modifications locales sont conservées dans cette page.": "Network unavailable: your local changes are kept in this page.",
 "Résultat calculé par GeoData, non une valeur de la source.": "Result computed by GeoData, not a value from the source.",
 "Résultat géométrique indicatif : il ne vaut ni superficie cadastrale, ni population, ni conclusion réglementaire.": "Indicative geometric result: it is neither a cadastral area, nor a population, nor a regulatory conclusion.",
+"Résultat géométrique indicatif : il ne vaut ni superficie cadastrale, ni population, ni conclusion réglementaire. Sur une zone de la taille d'un pays, la surface superposée est donnée à une dizaine de mètres carrés près.": "Indicative geometric result: it is neither a cadastral area, nor a population, nor a regulatory conclusion. For a zone the size of a country, the overlapping area is given to within about ten square metres.",
+"Trop d'analyses sont en cours sur Fadi. Réessayez dans quelques secondes.": "Too many analyses are running on Fadi. Try again in a few seconds.",
 "Résultats de la recherche": "Search results",
 "Révision attendue obligatoire.": "Expected revision required.",
 "Révision {0} · modifiée le {1}": "Revision {0} · modified on {1}",

@@ -1,20 +1,50 @@
 /**
  * Calcul géométrique demandé par une personne : un seul à la fois par compte, un délai court, et l'arrêt en base dès que
- * le navigateur s'en va. Rien n'est écrit quand le calcul n'aboutit pas.
+ * le navigateur s'en va. Le délai vaut pour l'ensemble du calcul : chaque requête reçoit le temps qui reste, une seconde au
+ * moins pour que le résultat déjà obtenu puisse s'enregistrer. Rien n'est écrit quand le calcul n'aboutit pas.
  */
 import type { EventEmitter } from "node:events";
-import type { PoolClient } from "pg";
+import type { QueryResult, QueryResultRow } from "pg";
 import { pool } from "../../db/client.js";
 
 export const DELAI_CALCUL_MS = 10_000;
+const DELAI_REQUETE_MIN_MS = 1_000;
+/** Calculs simultanés, tous comptes confondus : le reste du pool (10 connexions) sert les lectures et les annulations. */
+export const CALCULS_SIMULTANES_MAX = 3;
+let enCours = 0;
 
 /** `57014` : requête arrêtée par son délai ou par une annulation. */
 const arretee = (e: unknown) => (e as { code?: unknown } | null)?.code === "57014";
 
-export type IssueCalcul<T> = { readonly etat: "fait"; readonly valeur: T } | { readonly etat: "occupe" } | { readonly etat: "delai" } | { readonly etat: "abandonne" };
+/** Connexion d'un calcul : chaque requête y reçoit le temps restant. */
+export interface ClientCalcul {
+  query<R extends QueryResultRow = any>(sql: string, valeurs?: unknown[]): Promise<QueryResult<R>>;
+  /** Point de reprise d'une partie facultative, posé, gardé ou annulé sans toucher au délai. */
+  partie(geste: "" | "RELEASE" | "ROLLBACK TO"): Promise<unknown>;
+}
 
-export async function calculBorne<T>(compte: string, reponse: Pick<EventEmitter, "once" | "off"> & { readonly destroyed: boolean }, f: (client: PoolClient) => Promise<T>): Promise<IssueCalcul<T>> {
+export type IssueCalcul<T> = { readonly etat: "fait"; readonly valeur: T } | { readonly etat: "occupe" } | { readonly etat: "sature" } | { readonly etat: "delai" } | { readonly etat: "abandonne" };
+
+export async function calculBorne<T>(compte: string, reponse: Pick<EventEmitter, "once" | "off"> & { readonly destroyed: boolean }, f: (client: ClientCalcul) => Promise<T>): Promise<IssueCalcul<T>> {
+  if (enCours >= CALCULS_SIMULTANES_MAX) return { etat: "sature" };
+  enCours += 1;
+  try {
+    return await calculer(compte, reponse, f);
+  } finally {
+    enCours -= 1;
+  }
+}
+
+async function calculer<T>(compte: string, reponse: Parameters<typeof calculBorne>[1], f: (client: ClientCalcul) => Promise<T>): Promise<IssueCalcul<T>> {
   const client = await pool.connect();
+  const fin = Date.now() + DELAI_CALCUL_MS;
+  const borne: ClientCalcul = {
+    query: async (sql, valeurs) => {
+      await client.query(`SET LOCAL statement_timeout = ${Math.max(DELAI_REQUETE_MIN_MS, fin - Date.now())}`);
+      return client.query(sql, valeurs);
+    },
+    partie: (geste) => client.query(`${geste} SAVEPOINT partie`),
+  };
   let parti = reponse.destroyed;
   let annulation: Promise<unknown> | undefined;
   let pid: number | undefined;
@@ -38,7 +68,7 @@ export async function calculBorne<T>(compte: string, reponse: Pick<EventEmitter,
       await client.query("ROLLBACK");
       return { etat: "abandonne" };
     }
-    const valeur = await f(client);
+    const valeur = await f(borne);
     if (parti) {
       await annulation;
       await client.query("ROLLBACK");
@@ -60,15 +90,15 @@ export async function calculBorne<T>(compte: string, reponse: Pick<EventEmitter,
 }
 
 /** Partie facultative d'un calcul : `null` si elle dépasse le délai, la transaction restant utilisable. */
-export async function sousDelai<T>(client: PoolClient, f: () => Promise<T>): Promise<T | null> {
-  await client.query("SAVEPOINT partie");
+export async function sousDelai<T>(client: Pick<ClientCalcul, "partie">, f: () => Promise<T>): Promise<T | null> {
+  await client.partie("");
   try {
     const r = await f();
-    await client.query("RELEASE SAVEPOINT partie");
+    await client.partie("RELEASE");
     return r;
   } catch (e) {
     if (!arretee(e)) throw e;
-    await client.query("ROLLBACK TO SAVEPOINT partie");
+    await client.partie("ROLLBACK TO");
     return null;
   }
 }

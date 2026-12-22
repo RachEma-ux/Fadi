@@ -2,10 +2,12 @@
 import { EventEmitter } from "node:events";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ gestes: [] as string[], libre: true, annuler: () => {} }));
+const etat = vi.hoisted(() => ({ gestes: [] as string[], delais: [] as number[], libre: true, annuler: () => {} }));
 vi.mock("../../db/client.js", () => {
   const query = async (sql: string) => {
     etat.gestes.push(sql.split(/[\s(]/).slice(0, 2).join(" "));
+    const delai = /statement_timeout = (\d+)/.exec(sql);
+    if (delai) etat.delais.push(Number(delai[1]));
     if (sql.includes("pg_try_advisory")) return { rows: [{ libre: etat.libre, pid: 7 }] };
     return { rows: [] };
   };
@@ -19,7 +21,7 @@ vi.mock("../../db/client.js", () => {
 const { calculBorne, sousDelai } = await import("./calcul-borne.js");
 
 const reponse = () => Object.assign(new EventEmitter(), { destroyed: false });
-beforeEach(() => { etat.gestes = []; etat.libre = true; etat.annuler = () => {}; });
+beforeEach(() => { etat.gestes = []; etat.delais = []; etat.libre = true; etat.annuler = () => {}; });
 
 it("rend la valeur, valide et n'écoute plus le départ", async () => {
   const r = reponse();
@@ -58,4 +60,30 @@ it("une partie qui dépasse le délai laisse le reste du calcul s'enregistrer", 
   expect(issue).toEqual({ etat: "fait", valeur: null });
   expect(etat.gestes).toContain("ROLLBACK TO");
   expect(etat.gestes).toContain("COMMIT");
+});
+
+it("au-delà de trois calculs en même temps, tous comptes confondus, le suivant est refusé puis repasse", async () => {
+  const fins: (() => void)[] = [];
+  const lents = ["a", "b", "c"].map((c) => calculBorne(c, reponse(), () => new Promise<void>((ok) => { fins.push(ok); })));
+  await vi.waitFor(() => expect(fins).toHaveLength(3));
+  expect(await calculBorne("d", reponse(), async () => 1)).toEqual({ etat: "sature" });
+  for (const f of fins) f();
+  await Promise.all(lents);
+  expect(await calculBorne("d", reponse(), async () => 1)).toEqual({ etat: "fait", valeur: 1 });
+});
+
+it("chaque requête reçoit le temps qui reste, une seconde au moins", async () => {
+  vi.useFakeTimers();
+  try {
+    await calculBorne("compte", reponse(), async (client) => {
+      await client.query("SELECT 1");
+      vi.advanceTimersByTime(7_000);
+      await client.query("SELECT 2");
+      vi.advanceTimersByTime(7_000);
+      await client.query("SELECT 3");
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(etat.delais).toEqual([10_000, 10_000, 3_000, 1_000]);
 });

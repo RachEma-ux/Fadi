@@ -27,7 +27,7 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 - **Couverture d'une analyse (22 décembre 2026)** — méthode `geodata-analyse-superficie` version 2, en une passe : le vide
   sur sa propre géométrie, la superposition par la somme des unités moins leur union (`superficie-zone.ts`) ; un pavage
-  exact donne 0 et 0. Dix secondes au plus, un calcul à la fois par compte, arrêté au départ du navigateur
+  exact donne 0 et 0. Dix secondes au plus pour l'ensemble, un calcul à la fois par compte et trois en tout, arrêté au départ du navigateur
   (`calcul-borne.ts`) ; au-delà, « non évaluée » avec son motif. Un résultat de version 1 reste tel quel, dit « Méthode 1 »
   et à recalculer. **Vérifié localement** : 19 cas identiques au calcul exact précédent (écart relatif au plus 5e-6, sur
   100 km), recette `geodata-couverture-analyse`. **Non joué ici** : suites DB-3 (CI).

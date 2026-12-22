@@ -202,7 +202,7 @@ etudesRouter.post("/analyses", async (req, res) => {
       methode: DESCRIPTION_METHODE,
       couche: { id: coucheId, titre: couche["couche_titre"] },
       version: { id: couche["version_id"], libelle: couche["libelle"], licence: couche["licence"], attribution: couche["attribution"], empreinte: couche["empreinte"] },
-      limites: "Résultat géométrique indicatif : il ne vaut ni superficie cadastrale, ni population, ni conclusion réglementaire.",
+      limites: "Résultat géométrique indicatif : il ne vaut ni superficie cadastrale, ni population, ni conclusion réglementaire. Sur une zone de la taille d'un pays, la surface superposée est donnée à une dizaine de mètres carrés près.",
     };
     await client.query(
       `INSERT INTO geodata_analyses (id, espace_id, auteur_id, zone_id, zone_revision, geom_entree, couche_id, version_id, methode, version_methode, parametres, resultat)
@@ -214,6 +214,7 @@ etudesRouter.post("/analyses", async (req, res) => {
   });
   if (issue.etat === "abandonne") return;
   if (issue.etat === "occupe") return erreur(res, 429, "calcul_en_cours", "Une analyse est déjà en cours pour votre compte. Attendez son résultat.");
+  if (issue.etat === "sature") return erreur(res, 429, "calculs_satures", "Trop d'analyses sont en cours sur Fadi. Réessayez dans quelques secondes.");
   if (issue.etat === "delai") return erreur(res, 422, "calcul_trop_long", "Non évaluée : le calcul dépasse le délai accordé. Réduisez la zone ou choisissez une couche moins détaillée.");
   const a = issue.valeur;
   await journal(req.user!.id, "analyse.creee", id, "succes", { methode: METHODE_ANALYSE });
