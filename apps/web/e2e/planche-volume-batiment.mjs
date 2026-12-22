@@ -107,6 +107,21 @@ check("aperçu : R, R+1, R+2 à 0 / 2,8 / 5,6 m, 4 murs chacun", JSON.stringify(
 const total = Number(await panneau.locator("[data-planche-volume-total]").getAttribute("data-planche-volume-total"));
 check("total : 240 m² indicatifs, 12 murs", Math.abs(total - 240) < 1e-6 && /indicatif/.test((await panneau.locator("[data-planche-volume-total]").textContent()) ?? ""), String(total));
 check("note : 8,40 m = 3 étages de 2,80 m", /8,40 m = 3 étages de 2,80 m/.test((await panneau.locator("[data-planche-volume-note]").textContent()) ?? ""));
+// Tout se lit sans défiler de côté, au bureau comme au téléphone ; le raccourci se lit au survol de l'en-tête.
+for (const width of [1440, 390]) {
+  await page.setViewportSize({ width, height: 900 });
+  const vue = await panneau.evaluate((n, ligne) => {
+    const corps = n.closest(".canevas-panneau-corps"), cadre = corps.getBoundingClientRect();
+    const hors = [...n.querySelectorAll(ligne)].filter((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && (r.right > cadre.right + 1 || r.left < cadre.left - 1); });
+    return { defile: n.scrollWidth - n.clientWidth > 1 || corps.scrollWidth - corps.clientWidth > 1, hors: hors.map((c) => c.textContent) };
+  }, ".planche-table-blocs :is(tr, td)");
+  check(`${width} : « Volume vers bâtiment » tient dans le panneau, sans défilement de côté`, !vue.defile && vue.hors.length === 0, JSON.stringify(vue));
+  await panneau.locator("[data-planche-volume-niveau]").first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/volume-panneau-${width}.png` });
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+const tete = page.locator("[data-planche-panneau] > .canevas-panneau-tete");
+check("raccourci : au survol de l'en-tête, absent du titre", Boolean(await tete.getAttribute("title")) && (await tete.locator("[data-planche-panneau-raccourci]").count()) === 0);
 check("aperçu : rien n'est modifié", (await pas()) === pas0 && compter(await modele()).niveaux === 0);
 await page.screenshot({ path: `${OUT}/volume-apercu.png` });
 

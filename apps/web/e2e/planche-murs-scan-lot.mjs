@@ -230,6 +230,16 @@ try {
   }
   check("décisions en mémoire : le troisième mur est un rejet volontaire, pas un élément non reconnu", (await rapport.locator('[data-planche-murs-scan-lot-motif="rejet-volontaire"]').count()) === 1 && (await pas()) === pasAvant && (await murs()).length === 0);
   await page.screenshot({ path: `${OUT}/apercu.png` });
+  // Téléphone : chaque proposition se lit en entier, sans défiler de côté.
+  await page.setViewportSize({ width: 390, height: 900 });
+  const propositions = panneau.locator(".planche-murs-scan-table");
+  await propositions.scrollIntoViewIfNeeded();
+  check("390 : les propositions tiennent dans le panneau, sans défilement de côté", await propositions.evaluate((n) => {
+    const corps = n.closest(".canevas-panneau-corps"), cadre = corps.getBoundingClientRect(), carte = n.closest("[data-planche-murs-scan]");
+    return corps.scrollWidth <= corps.clientWidth + 1 && carte.scrollWidth <= carte.clientWidth + 1 && [...n.querySelectorAll("td")].every((c) => c.getBoundingClientRect().right <= cadre.right + 1);
+  }));
+  await page.screenshot({ path: `${OUT}/propositions-390.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await appliquer.click();
   await page.waitForFunction((h) => window.fadiPlanche.pas() === h + 1 && Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 2, pasAvant);
   const apres = await modele();

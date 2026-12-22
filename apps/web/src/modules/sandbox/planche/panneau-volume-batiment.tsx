@@ -149,7 +149,7 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
   return (
     <div className="planche-controle planche-scinder planche-volume" data-planche-volume={e && !p.poteauxBloquants ? "pret" : "refuse"}>
       <p className="inspecteur-aide">{t("planche.volume-batiment.intro")}</p>
-      <table className="planche-scinder-table">
+      <table className="planche-scinder-table planche-table-reglages">
         <thead>
           <tr>
             <th colSpan={2}>{t("planche.volume-batiment.reglages")}</th>
@@ -211,14 +211,14 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
           )}
         </section>
       )}
-      <table className="planche-scinder-table">
+      <table className="planche-scinder-table planche-table-blocs">
         <thead>
           <tr>
             <th>{t("planche.volume-batiment.niveau")}</th>
             <th className="n">{t("planche.volume-batiment.altitude")}</th>
             <th className="n">{t("planche.volume-batiment.nb-murs")}</th>
-            <th className="n">Dalles</th>
-            <th className="n">Poteaux</th>
+            <th className="n">{t("planche.volume-batiment.nb-dalles")}</th>
+            <th className="n">{t("planche.volume-batiment.nb-poteaux")}</th>
             <th className="n">{t("planche.volume-batiment.surface")}</th>
           </tr>
         </thead>
@@ -226,11 +226,11 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
           {e?.map((x) => (
             <tr key={x.nom} data-planche-volume-niveau={x.nom} data-altitude={x.altitude}>
               <td translate="no">{x.nom}</td>
-              <td className="n">{n(x.altitude)} m</td>
-              <td className="n">{x.murs}</td>
-              <td className="n">{x.dalles}</td>
-              <td className="n" data-planche-volume-nb-poteaux>{x.poteaux}</td>
-              <td className="n">{n(x.surface, 1)} m²</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.altitude")}>{n(x.altitude)} m</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.nb-murs")}>{x.murs}</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.nb-dalles")}>{x.dalles}</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.nb-poteaux")} data-planche-volume-nb-poteaux>{x.poteaux}</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.surface")}>{n(x.surface, 1)} m²</td>
             </tr>
           ))}
           {e && (
@@ -239,10 +239,10 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
                 <b>{t("planche.volume-batiment.total")}</b>
               </td>
               <td />
-              <td className="n">{murs}</td>
-              <td className="n">{e.length}</td>
-              <td className="n">{poteaux}</td>
-              <td className="n">
+              <td className="n" data-libelle={t("planche.volume-batiment.nb-murs")}>{murs}</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.nb-dalles")}>{e.length}</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.nb-poteaux")}>{poteaux}</td>
+              <td className="n" data-libelle={t("planche.volume-batiment.surface")}>
                 <b>{n(total, 1)} m²</b> <span className="planche-volume-indicatif">{t("planche.volume-batiment.indicatif")}</span>
               </td>
             </tr>

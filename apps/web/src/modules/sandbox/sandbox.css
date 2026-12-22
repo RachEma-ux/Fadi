@@ -4897,23 +4897,43 @@
 .sandbox-planche .planche-niveaux-table tbody tr.est-choisi {
   background: rgba(26, 95, 214, 0.14);
 }
-/* Le nom reste en place quand le tableau défile ; fond opaque, teinté comme sa ligne quand elle est choisie. */
-.sandbox-planche .planche-niveaux-table .planche-niveaux-nom {
-  position: sticky;
-  z-index: 1;
-  left: 0;
-  min-width: 6.5rem;
-  background: var(--flottant-fond, #ffffff);
-  overflow-wrap: break-word;
+/* Un niveau par bloc, à toutes les largeurs : dix colonnes ne tiennent pas dans le panneau. */
+.sandbox-planche .planche-niveaux-table,
+.sandbox-planche .planche-niveaux-table tbody {
+  display: block;
+  width: 100%;
+}
+.sandbox-planche .planche-niveaux-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sandbox-planche .planche-niveaux-table tbody tr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 45%), 1fr));
+  gap: 0.3rem 0.8rem;
+  padding: 0.5rem 0.4rem;
+}
+.sandbox-planche .planche-niveaux-table tbody td {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
-.sandbox-planche .planche-niveaux-table tbody tr.est-choisi > .planche-niveaux-nom {
-  background: linear-gradient(rgba(26, 95, 214, 0.14), rgba(26, 95, 214, 0.14)), var(--flottant-fond, #ffffff);
+.sandbox-planche .planche-niveaux-table tbody .planche-niveaux-nom {
+  grid-column: 1 / -1;
+  font-weight: 600;
 }
-@media (max-width: 760px) {
-  .sandbox-planche .planche-niveaux-table .planche-niveaux-nom {
-    min-width: 5.5rem;
-  }
+.sandbox-planche .planche-niveaux-table tbody td[data-libelle]::before {
+  display: block;
+  color: var(--atelier-doux);
+  font-size: 0.72rem;
+  font-weight: 400;
+  content: attr(data-libelle);
 }
 .sandbox-planche .planche-niveaux-table tbody tr.est-travail td:first-child {
   font-weight: 700;
@@ -5032,7 +5052,7 @@
 .sandbox-planche .planche-niveaux-arase.planche-niveaux-motif {
   display: block;
   width: max-content;
-  max-width: 9rem;
+  max-width: 100%;
   margin-left: 0;
   white-space: normal;
 }
@@ -10299,6 +10319,50 @@
 }
 /* Téléphone : chaque libellé sur sa ligne, son champ dessous sur toute la largeur. */
 @media (max-width: 760px) {
+  .sandbox-planche .planche-table-reglages tbody,
+  .sandbox-planche .planche-table-reglages tr,
+  .sandbox-planche .planche-table-reglages td {
+    display: block;
+  }
+  .sandbox-planche .planche-table-reglages tr {
+    padding-block: 0.2rem;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-table-reglages td {
+    width: auto;
+    padding-block: 0.1rem;
+    border: 0;
+  }
+  .sandbox-planche .planche-table-blocs,
+  .sandbox-planche .planche-table-blocs tbody {
+    display: block;
+  }
+  .sandbox-planche .planche-table-blocs thead,
+  .sandbox-planche .planche-table-blocs td:empty {
+    display: none;
+  }
+  .sandbox-planche .planche-table-blocs tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.2rem 0.6rem;
+    padding: 0.4rem;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-table-blocs td {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .sandbox-planche .planche-table-blocs td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .sandbox-planche .planche-table-blocs td[data-libelle]::before {
+    display: block;
+    color: var(--atelier-doux);
+    font-size: 0.72rem;
+    content: attr(data-libelle);
+  }
   .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tbody,
   .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tr,
   .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td,

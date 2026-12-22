@@ -182,7 +182,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
       {!exportable && <p role="status">{t("planche.metre-classe.vide")}</p>}
       {resultat.lots.map(l => <section key={l.lot} className="planche-metre-classe-lot"><SectionPliable nom={`lot-${l.lot}`} titre={<span translate="no">{l.lot}</span>}
         resume={[...l.sousTotaux.map(v => grandeur(v.quantite, v.unite)), ...resumeProvenance(sansProvenance(l.lignes.flatMap(x => x.objets)))].join(" · ") || t("planche.metre-classe.sans-objet")}>
-        <header><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <NomSurface unite={v.unite}/> <small>{etatCouverture(v)}</small></li>)}</ul></header>
+        <header><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <NomSurface unite={v.unite}/> <small>· {etatCouverture(v)}</small></li>)}</ul></header>
         {l.lignes.map(({ categorie, objets, couverture }) => <div key={categorie.id}>
           <button type="button" className="planche-metre-classe-ligne" data-metre-classe-ligne={categorie.codeOuvrage} aria-pressed={active === categorie.id}
             disabled={!objets.length} onClick={() => selectionner(categorie.id)}>
@@ -198,7 +198,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
         <SectionPliable nom="non-classes" titre={t("planche.metre-classe.non-classes")} resume={[nombre(resultat.nonClasses.chemins.length), ...resumeProvenance(resultat.nonClasses.sansProvenance ?? 0)].join(" · ")}>
         <button type="button" className="planche-metre-classe-ligne" aria-pressed={active === NON_CLASSES}
           disabled={!resultat.nonClasses.chemins.length} onClick={() => selectionner(NON_CLASSES)}>{nombre(resultat.nonClasses.chemins.length)}</button>
-        <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <NomSurface unite={v.unite}/> <small>{etatCouverture(v)}</small></li>)}</ul>
+        <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <NomSurface unite={v.unite}/> <small>· {etatCouverture(v)}</small></li>)}</ul>
         {resultat.nonClasses.sansProvenance && <p className="inspecteur-aide"><MotifProvenance n={resultat.nonClasses.sansProvenance}/></p>}
         </SectionPliable>
       </section>

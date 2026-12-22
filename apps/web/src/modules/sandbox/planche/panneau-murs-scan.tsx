@@ -104,7 +104,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
       }}
     >
       <p className="inspecteur-aide">{t("planche.murs-scan.intro")}</p>
-      <table className="planche-scinder-table">
+      <table className="planche-scinder-table planche-table-reglages">
         <thead>
           <tr>
             <th colSpan={2}>{t("planche.murs-scan.detection")}</th>
@@ -175,7 +175,7 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
       )}
       {p.calcul && <p className="inspecteur-aide" data-planche-murs-scan-calcul>{t("planche.murs-scan.calcul")}</p>}
       {lignes.length > 0 && (
-        <table className="planche-scinder-table planche-murs-scan-table">
+        <table className="planche-scinder-table planche-murs-scan-table planche-table-blocs">
           <thead>
             <tr>
               <th>{t("planche.murs-scan.proposition")}</th>
@@ -197,9 +197,9 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
                     </span>
                   ))}
                 </td>
-                <td className="n">{n(l.epaisseur)} m</td>
-                <td className="n">{n(l.longueur)} m</td>
-                <td className={`n${l.etat === "accepte" ? " planche-murs-scan-ok" : ""}`}>{l.etat === "a-venir" ? "—" : `${Math.round(l.ecartMm)} mm`}</td>
+                <td data-libelle={t("planche.murs-scan.col.epaisseur")} className="n">{n(l.epaisseur)} m</td>
+                <td data-libelle={t("planche.murs-scan.col.longueur")} className="n">{n(l.longueur)} m</td>
+                <td data-libelle={t("planche.murs-scan.col.ecart")} className={`n${l.etat === "accepte" ? " planche-murs-scan-ok" : ""}`}>{l.etat === "a-venir" ? "—" : `${Math.round(l.ecartMm)} mm`}</td>
                 <td className={`planche-murs-scan-etat planche-murs-scan-${l.etat}`}>{t(`planche.murs-scan.etat.${l.etat}`)}</td>
               </tr>
             ))}
