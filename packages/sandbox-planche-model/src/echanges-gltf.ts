@@ -11,7 +11,7 @@
  */
 import type { Contexte, Face, Id, Matrice4, Modele } from "./geometrie-libre.js";
 import { positionsFace } from "./geometrie-libre.js";
-import { triangulerFace } from "./maillage.js";
+import { triangulerFaceControlee } from "./maillage.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
 
 export interface ExportGltf {
@@ -33,6 +33,8 @@ export interface ExportGltf {
   readonly omis: OmisExport;
   /** Maillages écrits qui ne sont pas fermés (surfaces) : jamais présentés comme volumes. */
   readonly nonEtanches: number;
+  /** Parmi eux, ceux dont une face n'a pas de triangulation exacte (faces sans aucun triangle comprises). */
+  readonly nonMesurables: number;
 }
 
 /** Planche (Z vers le haut) → glTF (Y vers le haut), lignes ; inverse de `matriceAxe("y")` de formats-3d.ts. */
@@ -62,7 +64,8 @@ interface Primitive {
 }
 
 /** Faces visibles d'un contexte, rangées par matière effective (recto, sinon celle héritée de l'objet). */
-function primitivesDe(c: Contexte, herite: Id | null, versoOmis: { n: number; ids: Set<Id> }): Primitive[] {
+function primitivesDe(c: Contexte, herite: Id | null, versoOmis: { n: number; ids: Set<Id> }): { readonly primitives: Primitive[]; readonly inexactes: number } {
+  let inexactes = 0;
   const parMatiere = new Map<string, Primitive>();
   const faces = Object.values(c.faces)
     .filter((f) => !f.masquee)
@@ -79,15 +82,16 @@ function primitivesDe(c: Contexte, herite: Id | null, versoOmis: { n: number; id
       p = { materiau, positions: [], normales: [], indices: [] };
       parMatiere.set(cle, p);
     }
-    ajouterFace(c, f, p);
+    if (!ajouterFace(c, f, p)) inexactes++;
   }
-  return [...parMatiere.keys()].sort().map((k) => parMatiere.get(k) as Primitive).filter((p) => p.indices.length > 0);
+  return { primitives: [...parMatiere.keys()].sort().map((k) => parMatiere.get(k) as Primitive).filter((p) => p.indices.length > 0), inexactes };
 }
 
-function ajouterFace(c: Contexte, f: Face, p: Primitive): void {
+/** Ajoute les triangles de la face ; `false` si elle n'est pas recouverte exactement (à déclarer, jamais tu). */
+function ajouterFace(c: Contexte, f: Face, p: Primitive): boolean {
   const { exterieur, trous } = positionsFace(c, f);
-  const tri = triangulerFace(exterieur, trous, f.normale);
-  if (tri.length === 0) return;
+  const { triangles: tri, exacte } = triangulerFaceControlee(exterieur, trous, f.normale);
+  if (tri.length === 0) return exacte;
   const base = p.positions.length / 3;
   const l = Math.hypot(f.normale.x, f.normale.y, f.normale.z) || 1;
   for (const q of [...exterieur, ...trous.flat()]) {
@@ -95,6 +99,7 @@ function ajouterFace(c: Contexte, f: Face, p: Primitive): void {
     p.normales.push(f.normale.x / l, f.normale.y / l, f.normale.z / l);
   }
   for (const i of tri) p.indices.push(base + i);
+  return exacte;
 }
 
 type Json = Record<string, unknown>;
@@ -137,6 +142,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   let triangles = 0;
   let objets = 0;
   let nonEtanches = 0;
+  let nonMesurables = 0;
   let groupes = 0;
 
   const vue = (donnees: ArrayBuffer, cible: number): number => {
@@ -169,7 +175,9 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   };
   /** Un maillage glTF pour un contexte (ses faces propres seulement) ; `null` s'il n'a aucune face visible. */
   const maillage = (c: Contexte, herite: Id | null, nomMaillage: string): number | null => {
-    const prims = primitivesDe(c, herite, versoOmis);
+    const { primitives: prims, inexactes } = primitivesDe(c, herite, versoOmis);
+    if (inexactes) nonMesurables++;
+    if (inexactes && prims.length === 0) nonEtanches++;
     if (prims.length === 0) return null;
     const sortie: Json[] = [];
     const tousPos: number[] = [];
@@ -200,7 +208,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
       for (const x of p.positions) tousPos.push(x);
       for (const i of p.indices) tousTri.push(base + i);
     }
-    if (!maillageFerme(tousPos, tousTri)) nonEtanches++;
+    if (inexactes || !maillageFerme(tousPos, tousTri)) nonEtanches++;
     maillages.push({ name: nomMaillage, primitives: sortie });
     return maillages.length - 1;
   };
@@ -280,7 +288,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   const octets = empaqueterGlb(json, morceaux, longueur);
   const composants = [...poses.values()].filter((n) => n > 1).length;
   const matieresOmises = [...versoOmis.ids].filter((id) => !indexMatiere.has(id) && m.annotations?.materiaux[id]).length;
-  return { octets, objets, triangles, matieres: matieres.length, groupes, composants, versoOmis: versoOmis.n, matieresOmises, omis: omisExport(m), nonEtanches };
+  return { octets, objets, triangles, matieres: matieres.length, groupes, composants, versoOmis: versoOmis.n, matieresOmises, omis: omisExport(m), nonEtanches, nonMesurables };
 }
 
 /** En-tête GLB (12 octets), bloc JSON complété d'espaces, bloc BIN complété de zéros, tous alignés sur 4. */
