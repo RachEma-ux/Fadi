@@ -20,8 +20,15 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
 - Locaux : un IfcSpace par local (numéro, nom, usage), rattaché à l'étage mesuré, **sans géométrie**.
 - Géoréférencement depuis le point de base (E, N, système, nord du quadrillage) et le niveau de référence de la Planche
   (H) : IfcMapConversion et IfcProjectedCRS en IFC4 et IFC4X3 ; en IFC2X3, jeux de propriétés ePset_MapConversion et
-  ePset_ProjectedCRS posés sur le site (usage du guide buildingSMART). Aucune projection n'est calculée. Sans point de
+  ePset_ProjectedCRS posés sur le site (usage du guide buildingSMART). Sans point de
   base ou sans niveau de référence : export non géoréférencé, signalé.
+- Sans point de base (IFC-GEO), la position du site rattaché est projetée dans le système de sa parcelle, avec le facteur
+  d'échelle de la projection ; la convergence est retirée une fois du nord vrai saisi. Un nord de 0° sans statut ni
+  déclaration du site est « Non évalué » : rien n'est écrit.
+- Système vertical : une seule valeur, saisie au ±0,00 et reprise par le point de base, écrite dans IfcProjectedCRS
+  (VerticalDatum). Absente, ou deux valeurs en désaccord dans un projet ancien : export non géoréférencé, signalé.
+- Statuts de l'altitude et du nord (déclaré, estimé, non précisé) écrits dans le Pset `Fadi_Georeferencement` de l'IfcSite
+  et relus ; une valeur estimée ou sans statut n'est jamais présentée comme déclarée.
 - IFC2X3 exige un historique (IfcOwnerHistory) : application « Fadi Planche », personne « Non renseigné ».
 - `.ifczip` : archive ZIP **stockée** (sans compression : aucune dépendance ajoutée). Fichier reproductible : même
   modèle et même date, mêmes octets.
