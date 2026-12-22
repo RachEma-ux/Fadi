@@ -1197,6 +1197,28 @@ describe("Zones et analyses — GEO 10", () => {
     expect(r.aireHorsCouvertureM2 / r.aireZoneM2).toBeCloseTo(0.25, 5);
     expect(r.aireSuperposeeM2 / r.aireZoneM2).toBeCloseTo(0.25, 5);
     expect(a.body).toMatchObject({ versionMethode: "2", aRecalculer: false });
+    // Un résultat enregistré par l'ancien calcul reste lisible, inchangé, et dit pourquoi il est à recalculer.
+    const ancien = { ...r, aireHorsCouvertureM2: 0 };
+    await pool.query(
+      `INSERT INTO geodata_analyses (id, espace_id, zone_id, zone_revision, geom_entree, couche_id, version_id, methode, version_methode, parametres, resultat)
+       SELECT 'gdan_methode1', espace_id, zone_id, zone_revision, geom_entree, couche_id, version_id, methode, '1', parametres, $2 FROM geodata_analyses WHERE id = $1`,
+      [a.body.id, JSON.stringify(ancien)],
+    );
+    const relu = await alice.client.get(`${API}/analyses/gdan_methode1`);
+    expect(relu.body).toMatchObject({ versionMethode: "1", aRecalculer: true, motifsRecalcul: ["Méthode 1 : les recouvrements étaient comptés deux fois dans la couverture."] });
+    expect(relu.body.resultat).toEqual(ancien);
+    // Un seul calcul à la fois par compte : le second est refusé, sans attendre.
+    const occupe = await pool.connect();
+    try {
+      await occupe.query("BEGIN");
+      await occupe.query("SELECT pg_advisory_xact_lock(hashtextextended('geodata-calcul:' || $1, 0))", [alice.id]);
+      const second = await alice.client.post(`${API}/analyses`).send({ zoneId: zone.body.id, coucheId: ref.coucheId });
+      expect(second.status).toBe(429);
+      expect(second.body.error).toBe("calcul_en_cours");
+    } finally {
+      await occupe.query("ROLLBACK");
+      occupe.release();
+    }
   });
   it("une zone non polygonale et un calcul non autorisé sont refusés", async () => {
     const alice = await compte("gd-z2@example.com");

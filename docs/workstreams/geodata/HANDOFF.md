@@ -23,7 +23,7 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   l'écart depuis eaaae595, puis PR par le fil d'intégration.
 
 - **Stock GeoData, GDE-L06 et unités du site (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite`, posée sur
-  le groupe C (#919) ; mentions des licences du relief dans la même PR. La couverture d'une analyse suit dans une petite PR à part, puis « Que sait-on d'ici ? » en sections pliées, soleil
+  le groupe C (#919) ; mentions des licences du relief dans la même PR. La couverture d'une analyse est dans la branche `claude/project-thread-mubwy4-couverture`, petite PR à part, puis « Que sait-on d'ici ? » en sections pliées, soleil
   commun, raison d'échec d'un plan d'acquisition ; puis l'écran de publication avec emprise couverte (maquette visée).
 
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de

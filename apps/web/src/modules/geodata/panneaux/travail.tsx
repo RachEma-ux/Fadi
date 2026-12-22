@@ -310,7 +310,8 @@ function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue
       <p translate="no" className="gd-discret">{`Version : ${r.version.libelle}`}</p>
       {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" onClick={onRecalculer}>Recalculer (nouveau résultat)</button></div>}
       <p>{`Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${r.unitesIntersectees} unité(s) intersectée(s)`}</p>
-      {r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
+      {r.aireHorsCouvertureM2 === null && <p className="gd-alerte" data-gd-couverture="non-evaluee">Hors de la couverture de la couche : non évalué. Le calcul dépasse le délai accordé ; réduisez la zone ou choisissez une couche moins détaillée.</p>}
+      {r.aireHorsCouvertureM2 !== null && r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
       {(r.aireSuperposeeM2 ?? 0) > 1 && <p className="gd-discret">{`Unités superposées sur ${libelleSurface(r.aireSuperposeeM2!)} : cette surface ne compte qu'une fois dans la couverture.`}</p>}
       {r.unites.length > 0 && <div className="gd-defilement"><table><thead><tr><th scope="col">Unité</th><th scope="col">Intersection</th><th scope="col">Part de la zone</th><th scope="col">Part de l'unité</th></tr></thead>
         <tbody>{r.unites.slice(0, 100).map((u) => <tr key={u.code}><td translate="no">{u.nom ?? u.code}</td><td>{libelleSurface(u.aireIntersectionM2)}</td><td>{pct(u.partDeLaZone)}</td><td>{pct(u.partDeLUnite)}</td></tr>)}</tbody></table></div>}

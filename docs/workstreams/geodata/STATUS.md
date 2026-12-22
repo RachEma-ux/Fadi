@@ -25,6 +25,13 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
   localement** : tsc web et API 0 ; recettes `sites-projet-unites`, `sites-projet`. **Non joué ici** : suites DB-3 (CI) ;
   nombre de sites historiques concernés en préproduction, « non évalué ».
 
+- **Couverture d'une analyse (22 décembre 2026)** — méthode `geodata-analyse-superficie` version 2, en une passe : le vide
+  sur sa propre géométrie, la superposition par la somme des unités moins leur union (`superficie-zone.ts`) ; un pavage
+  exact donne 0 et 0. Dix secondes au plus, un calcul à la fois par compte, arrêté au départ du navigateur
+  (`calcul-borne.ts`) ; au-delà, « non évaluée » avec son motif. Un résultat de version 1 reste tel quel, dit « Méthode 1 »
+  et à recalculer. **Vérifié localement** : 19 cas identiques au calcul exact précédent (écart relatif au plus 5e-6, sur
+  100 km), recette `geodata-couverture-analyse`. **Non joué ici** : suites DB-3 (CI).
+
 - **Mentions des licences du relief (22 décembre 2026)** — textes 6(b) et 6(c) de Copernicus DEM GLO-90 et GLO-30, crédit
   CC BY 4.0 de GEDTM30 avec « données modifiées » : fiches `docs/geodata/sources/licences/`, appliquées à la lecture
   (`mentions-licence.ts`), versions publiées inchangées ; carte, exports, terrain, Studio 05 et 06, images, feuilles, GLB

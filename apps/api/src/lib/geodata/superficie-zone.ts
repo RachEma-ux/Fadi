@@ -1,15 +1,13 @@
 /**
- * Superficie d'une zone et couverture par une couche de polygones. Le vide et la superposition sont mesurés **sur leur
- * propre géométrie**, jamais par différence de deux grandes aires : un bord droit n'a pas la même aire ellipsoïdale
- * selon le nombre de sommets posés dessus, et une jonction en T suffisait à annoncer un trou et un recouvrement qui
- * n'existent pas. Toutes les unités y entrent, même au-delà de la liste rendue.
+ * Superficie d'une zone et couverture par une couche de polygones, en une seule passe : chaque unité est découpée une
+ * fois par la zone, puis réunie une fois aux autres. Toutes les unités y entrent, même au-delà de la liste rendue.
  *
- * - hors couverture : aire de la zone privée de l'union des unités ;
- * - superposée : pour chaque unité, aire déjà occupée par une unité d'identifiant plus petit. Une surface couverte
- *   trois fois compte donc deux fois, comme dans la somme des unités.
+ * - hors couverture : aire de la zone privée de l'union des unités, mesurée sur sa propre géométrie ;
+ * - superposée : somme des unités moins leur union. Une surface couverte trois fois compte donc deux fois.
  *
- * Les trois surfaces sont prises sur des bords densifiés au même pas : le bord reste la droite tracée sur la carte, en
- * longitude et latitude, qu'il porte ou non le sommet d'une unité voisine.
+ * Toutes les surfaces sont prises sur des bords densifiés au même pas : le bord reste la droite tracée sur la carte, en
+ * longitude et latitude, qu'il porte ou non le sommet d'une unité voisine. Qu'il y ait superposition ou non se juge sur
+ * les aires planes, exactement additives : un pavage à jonctions en T donne zéro.
  */
 export const VERSION_METHODE_ANALYSE = "2";
 export const UNITES_RENDUES_MAX = 5000;
@@ -30,27 +28,33 @@ export const SQL_AIRE_UNITE = aire("o.geom", `greatest(${pasDe("z.geom")}, ${pas
 const aireSansEclat = (g: string, pas: string) =>
   `(SELECT coalesce(sum(${aire("d.geom", pas)}), 0) FROM ST_Dump(ST_CollectionExtract(${g}, 3)) d WHERE ST_Area(d.geom) > 1e-12 * ST_Perimeter(d.geom))`;
 
-/** $1 couche, $2 zone. Géométries de référence, aires ellipsoïdales. */
+/**
+ * Un excès plan plus mince que ceci (en degrés, rapporté au périmètre des unités) vient de l'arrondi des coordonnées.
+ * Mesuré sur des pavages exacts de 1 à 800 km, droits ou inclinés, jusqu'à 10 000 unités : moins de 1e-15.
+ */
+const EPAISSEUR_ARRONDI = "1e-14";
+
+/** $1 couche, $2 zone, $3 somme des aires d'intersection de toutes les unités (déjà calculée avec leur liste). */
 export const SQL_COUVERTURE_ZONE = `
   WITH parts AS MATERIALIZED (
-    SELECT o.id, o.geom AS entiere, z.geom AS zone, ST_CollectionExtract(ST_Intersection(o.geom, z.geom), 3) AS g
+    SELECT ST_CollectionExtract(ST_Intersection(o.geom, z.geom), 3) AS g
       FROM geodata_objets o, geodata_zones z WHERE z.id = $2 AND o.couche_id = $1 AND ST_Intersects(o.geom, z.geom)
-  ), reunion AS (SELECT count(*)::int AS unites, ST_Union(g) AS g FROM parts)
+  ), reunion AS MATERIALIZED (
+    SELECT count(*)::int AS unites, ST_Union(g) AS g, sum(ST_Area(g)) AS plane, sum(ST_Perimeter(g)) AS tour FROM parts
+  )
   SELECT r.unites,
     CASE WHEN r.g IS NULL OR ST_IsEmpty(r.g) THEN ${aire("z.geom", pasDe("z.geom"))}
          ELSE ${aireSansEclat("ST_Difference(z.geom, r.g)", pasDe("z.geom"))} END AS hors,
-    (SELECT coalesce(sum(${aireSansEclat("ST_Intersection(p.g, avant.g)", pasDe("p.zone"))}), 0)
-       FROM parts p CROSS JOIN LATERAL (
-         SELECT ST_Union(ST_CollectionExtract(ST_Intersection(a.geom, p.zone), 3)) AS g FROM geodata_objets a
-          WHERE a.couche_id = $1 AND a.id < p.id AND ST_Intersects(a.geom, p.entiere) AND NOT ST_Touches(a.geom, p.entiere)
-       ) avant WHERE avant.g IS NOT NULL) AS superposee
+    CASE WHEN r.g IS NULL OR r.plane - ST_Area(r.g) <= ${EPAISSEUR_ARRONDI} * r.tour THEN 0
+         ELSE greatest(0, $3::float8 - ${aire("r.g", pasDe("z.geom"))}) END AS superposee
     FROM geodata_zones z, reunion r WHERE z.id = $2`;
 
 export interface CouvertureZone {
   readonly unitesIntersectees: number;
-  readonly aireHorsCouvertureM2: number;
-  /** Aire comptée plus d'une fois dans la somme des unités ; 0 si aucune unité n'en recouvre une autre. */
-  readonly aireSuperposeeM2: number;
+  /** `null` : non évaluée, le calcul a dépassé son délai. */
+  readonly aireHorsCouvertureM2: number | null;
+  /** Aire comptée plus d'une fois dans la somme des unités ; 0 si aucune unité n'en recouvre une autre ; `null` : non évaluée. */
+  readonly aireSuperposeeM2: number | null;
 }
 
 export function couvertureZone(l: { readonly unites: unknown; readonly hors: unknown; readonly superposee: unknown }): CouvertureZone {
