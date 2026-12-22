@@ -36,3 +36,9 @@ Autorité Portfolio : `apps/api/src/lib/autorite-portfolio-studio05.ts`, non mon
 `apps/web/src/modules/studio/analyse-sites/LivrerEtude.tsx` et `livrer-client.ts`. Prochaine action : à l'intégration
 avec la pile Studio 06, monter `composerAutoritesPortfolio` (05 + 06) dans `routes/portfolio.ts` ; la ligne est donnée
 dans `transmission-studio-parcours.ts`. Les identifiants K5 de Studio 05 sont préfixés `s05-`.
+
+Zone d'étude (22.12.2026) : branche `claude/project-thread-jhk8tw-zone-etude`, fusion APRÈS le lot « position »
+(décision du coordinateur), reportée dessus et jouée avec lui. Le lot « position » code « Nom non montré » pour un
+lecteur sans export et garde le périmètre « parcelle juridique » réservé (déclarations :
+`analyses/livraisons/position-declarations/zone-etude.txt`, dossier de projet). Nombres d'interface écrits à la française,
+convertis par le traducteur ; `translate="no"` sur le seul nom saisi.
