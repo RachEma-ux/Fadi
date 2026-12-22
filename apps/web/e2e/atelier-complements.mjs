@@ -277,7 +277,7 @@ await page.waitForSelector('.refext-liste [data-etat="plus-recente"]', { timeout
 check("publication plus récente signalée", (await page.locator('.refext-liste [data-etat="plus-recente"]').count()) === 1);
 await page.locator('.refext-liste button:has-text("Différences")').click();
 await page.waitForFunction(() => /1 modifié/.test(document.querySelector(".refext-liste")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
-check("différences avant d'épingler : 1 objet modifié", /1 modifié\b/.test((await page.locator(".refext-liste").textContent()) ?? ""));
+check("différences avant d'épingler : 1 objet modifié", /1 modifié(?![a-zé])/.test((await page.locator(".refext-liste").textContent()) ?? ""));
 await page.locator("[data-epingler]").click();
 await page.waitForSelector('.refext-liste [data-etat="a-jour"]', { timeout: 20000 }).catch(() => {});
 check("dernière publication épinglée : de nouveau « à jour »", (await page.locator('.refext-liste [data-etat="a-jour"]').count()) === 1);
