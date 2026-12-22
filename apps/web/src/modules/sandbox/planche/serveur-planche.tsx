@@ -52,16 +52,21 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
   onMienne(): void;
   onServeur(): void;
 }) {
-  const premier = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => premier.current?.focus(), []);
-  const q = dateHeureServeur(conflit.serveur.modifieLe) ?? { date: "—", heure: "—" };
+  // Le titre prend le clavier : le dialogue s'ouvre en haut, même quand il défile (téléphone).
+  const titre = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => titre.current?.focus(), []);
+  const choix = (cle: "deux" | "mienne" | "serveur", principal: boolean, effet: string, onClick: () => void) => (
+    <button type="button" className={principal ? "button-primary" : "button-secondary"} disabled={occupe} onClick={onClick} data-planche-serveur-choix={cle}>
+      <b>{t(`planche.serveur.conflit.${cle}`)}</b>
+      <span>{effet}</span>
+    </button>
+  );
   return (
     <div className="planche-serveur-fond" data-planche-serveur-conflit>
       <div className="planche-serveur-dialogue" role="alertdialog" aria-modal="true" aria-labelledby="planche-serveur-conflit-titre" aria-describedby="planche-serveur-conflit-texte">
-        <h2 id="planche-serveur-conflit-titre">{t("planche.serveur.conflit.titre")}</h2>
+        <h2 id="planche-serveur-conflit-titre" ref={titre} tabIndex={-1}>{t("planche.serveur.conflit.titre")}</h2>
         <div id="planche-serveur-conflit-texte">
-          <p>{t("planche.serveur.conflit.ailleurs", { nom, version: String(conflit.serveur.version), ...q })}</p>
-          <p className="planche-serveur-doux">{conflit.versionBase > 0 ? t("planche.serveur.conflit.base", { version: String(conflit.versionBase) }) : t("planche.serveur.conflit.jamais")}</p>
+          <p>{conflit.versionBase > 0 ? t("planche.serveur.conflit.base", { version: String(conflit.serveur.version), base: String(conflit.versionBase) }) : t("planche.serveur.conflit.jamais", { version: String(conflit.serveur.version) })}</p>
           <dl className="planche-serveur-versions" aria-live="polite">
             <LigneVersion cle="ici" titre={t("planche.serveur.conflit.ici")} version={ici} />
             <LigneVersion cle="serveur" titre={t("planche.serveur.conflit.la-bas")} version={serveur} />
@@ -70,9 +75,9 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
         </div>
         {echec && <p role="alert" data-planche-serveur-echec={echec}>{t(echec === "cote" ? "planche.serveur.conflit.echec-cote" : "planche.serveur.conflit.echec")}</p>}
         <div className="planche-serveur-choix">
-          <button ref={premier} type="button" className="button-primary" disabled={occupe} onClick={onDeux} data-planche-serveur-choix="deux">{t("planche.serveur.conflit.deux", { copie: nomCopieNavigateur(nom) })}</button>
-          <button type="button" className="button-secondary" disabled={occupe} onClick={onMienne} data-planche-serveur-choix="mienne">{t("planche.serveur.conflit.mienne", { version: String(conflit.serveur.version + 1) })}</button>
-          <button type="button" className="button-secondary" disabled={occupe} onClick={onServeur} data-planche-serveur-choix="serveur">{t("planche.serveur.conflit.serveur")}</button>
+          {choix("deux", true, t("planche.serveur.conflit.deux.effet", { copie: nomCopieNavigateur(nom) }), onDeux)}
+          {choix("mienne", false, t("planche.serveur.conflit.mienne.effet", { version: String(conflit.serveur.version + 1) }), onMienne)}
+          {choix("serveur", false, t("planche.serveur.conflit.serveur.effet"), onServeur)}
         </div>
       </div>
     </div>

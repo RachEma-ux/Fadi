@@ -128,10 +128,10 @@ try {
   const dialogue = page.locator("[data-planche-serveur-conflit] [role=alertdialog]");
   await dialogue.waitFor();
   const texte = ((await dialogue.textContent()) ?? "").replace(/\s+/g, " ");
-  check("dialogue : « Cette Planche a changé sur le serveur », version et date d'ailleurs, version de départ", texte.includes("Cette Planche a changé sur le serveur") && new RegExp(`a été enregistrée ailleurs \\(autre onglet ou autre appareil\\) : version ${v2 + 1}, le \\d\\d\\.\\d\\d\\.\\d{4} à \\d\\d:\\d\\d\\.`).test(texte) && texte.includes(`depuis la version ${v2}.`) && texte.includes("Rien n'est perdu : la version que vous ne gardez pas est d'abord rangée dans « Versions et jalons »."), texte);
-  const choix = await dialogue.locator("[data-planche-serveur-choix]").allTextContents();
-  check("trois choix, « Garder les deux » en premier", choix.length === 3 && choix[0] === "Garder les deux — la vôtre devient « Brouillon Sandbox (copie de ce navigateur) », celle du serveur s'ouvre" && choix[1] === `Garder la mienne — elle devient la version ${v2 + 2} sur le serveur` && choix[2] === "Prendre celle du serveur — la vôtre est remplacée dans ce navigateur", JSON.stringify(choix));
-  check("le premier choix a le focus", await dialogue.locator("[data-planche-serveur-choix='deux']").evaluate((b) => b === document.activeElement));
+  check("dialogue : « Cette Planche a changé sur le serveur », version d'ailleurs, version de départ", texte.includes("Cette Planche a changé sur le serveur") && texte.includes(`Enregistrée ailleurs : version ${v2 + 1} ; la vôtre part de la version ${v2}.`) && texte.includes("Rien n'est perdu : la version que vous ne gardez pas est d'abord rangée dans « Versions et jalons »."), texte);
+  const choix = await dialogue.locator("[data-planche-serveur-choix]").evaluateAll((l) => l.map((b) => [b.querySelector("b").textContent, b.querySelector("span").textContent.replace(/\s/g, " ")]));
+  check("trois choix, chacun avec son effet, « Garder les deux » en premier", JSON.stringify(choix) === JSON.stringify([["Garder les deux", "La vôtre devient « Brouillon Sandbox (copie de ce navigateur) », celle du serveur s'ouvre."], ["Garder la mienne", `Elle devient la version ${v2 + 2} sur le serveur.`], ["Prendre celle du serveur", "La vôtre est remplacée dans ce navigateur."]]), JSON.stringify(choix));
+  check("le titre a le focus, puis Tab va au premier choix", (await dialogue.locator("h2").evaluate((b) => b === document.activeElement)) && (await page.keyboard.press("Tab"), await dialogue.locator("[data-planche-serveur-choix='deux']").evaluate((b) => b === document.activeElement)));
   await page.screenshot({ path: `${OUT}/3-conflit.png` });
   const facesLocales = await faces();
   await dialogue.locator("[data-planche-serveur-choix='deux']").click();

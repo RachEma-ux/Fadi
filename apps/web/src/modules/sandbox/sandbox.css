@@ -334,6 +334,9 @@
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
 }
+.sandbox-planche .planche-serveur-dialogue h2:focus {
+  outline: none;
+}
 .sandbox-planche .planche-serveur-dialogue p {
   margin: 0 0 0.4rem;
 }
@@ -355,9 +358,35 @@
   margin-top: 0.8rem;
 }
 .sandbox-planche .planche-serveur-choix button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  align-items: flex-start;
   min-height: 44px;
   padding: 0.55rem 0.9rem;
   text-align: left;
+}
+.sandbox-planche .planche-serveur-choix button span {
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-serveur-fond {
+    padding: 0.5rem;
+  }
+  .sandbox-planche .planche-serveur-dialogue {
+    padding: 0.8rem 0.9rem;
+  }
+  .sandbox-planche .planche-serveur-dialogue h2 {
+    margin-bottom: 0.3rem;
+    font-size: 1.05rem;
+  }
+  .sandbox-planche .planche-serveur-versions {
+    gap: 0.25rem;
+    margin: 0.4rem 0;
+  }
+  .sandbox-planche .planche-serveur-choix {
+    margin-top: 0.5rem;
+  }
 }
 .sandbox-planche .planche-recherche-carte {
   justify-self: start;
