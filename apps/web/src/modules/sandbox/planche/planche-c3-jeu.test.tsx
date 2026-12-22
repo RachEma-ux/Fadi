@@ -105,3 +105,19 @@ describe("T12-6 · écran (rendu statique)", () => {
     expect(rendu({ depart: { jeux: [] } })).toContain("Aucun jeu de contexte : préparez-en un dans GeoData.");
   });
 });
+
+describe("T12-6 · attribution OSM de la fiche, dans l'état et après un refus 409 (revue E-27 T12-5, P2)", () => {
+  const fiche = { attribution: "Attribution lue dans la fiche de test", liens: { copyright: "https://exemple.test/c", correction: "https://exemple.test/r" } };
+  const osm = (extra: Record<string, unknown>) => ops.lireEtatJeuPlanche({ ...corpsEtat([couche("osm-emprise-voirie", { declare: "voirie", compatibles: ["voirie"] })]), ...extra })!;
+  it("relue de l'état et du corps d'un refus, jamais inventée", () => {
+    expect(osm({ attributionOsm: fiche }).attributionOsm).toBe(fiche.attribution);
+    expect(ops.lireEtatJeuPlanche({ error: "etat-change", revision: 4, couches: [], attributionOsm: fiche }, EMPRISE)!.attributionOsm).toBe(fiche.attribution);
+    expect(osm({ attributionOsm: null }).attributionOsm).toBeNull();
+    expect(osm({ attributionOsm: { attribution: "  " } }).attributionOsm).toBeNull();
+  });
+  it("montrée sous les couches dès qu'elle est rendue, absente sinon", () => {
+    expect(rendu({ depart: { jeux: [{ id: "j1", nom: "Îlot", coteM: 1000, revision: 4 }], jeuId: "j1", etat: osm({ attributionOsm: fiche }) } }))
+      .toContain(`<p data-c3-jeu-attribution-osm="true" translate="no">${fiche.attribution}</p>`);
+    expect(rendu()).not.toContain("data-c3-jeu-attribution-osm");
+  });
+});

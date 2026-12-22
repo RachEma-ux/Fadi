@@ -16,7 +16,7 @@ const FICHE = ficheOsm();
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { centreDuJeu, compterObjets, decisionImport, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
+const { centreDuJeu, compterObjets, corpsRefusEtatChange, decisionImport, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
 const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
@@ -272,5 +272,16 @@ describe("T12-5 · import par Studio 05", () => {
     }
     expect((await envoyer("POST", "/contexte/jeux/j1/import", { revisionAttendue: 1, couches: d("a") })).status).toBe(404);
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe("refus d'import 409 « etat-change » (revue E-27 T12-5, P2)", () => {
+  it("garde l'attribution OSM de la fiche dans le corps du refus, comme dans l'état", () => {
+    const attributionOsm = { attribution: "Attribution lue dans la fiche", liens: { copyright: "https://exemple.test/c", correction: "https://exemple.test/r" } };
+    const corps = corpsRefusEtatChange(["osm:voirie"], 3, { couches: [], resume: { pretes: 0 }, attributionOsm });
+    expect(corps).toEqual({ coucheIds: ["osm:voirie"], revision: 3, couches: [], resume: { pretes: 0 }, attributionOsm });
+  });
+  it("sans couche OSM au jeu, l'attribution reste nulle (aucune valeur de repli)", () => {
+    expect(corpsRefusEtatChange([], 1, { couches: [], resume: null, attributionOsm: null }).attributionOsm).toBeNull();
   });
 });

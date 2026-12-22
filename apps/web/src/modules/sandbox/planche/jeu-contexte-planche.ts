@@ -35,7 +35,13 @@ export interface CouchePlanche {
   readonly role: { readonly declare: RolePlanche | null; readonly compatibles: readonly RolePlanche[] } | null;
 }
 
-export interface EtatJeuPlanche { readonly revision: number; readonly emprise: EmpriseWgs84 | null; readonly couches: readonly CouchePlanche[] }
+export interface EtatJeuPlanche {
+  readonly revision: number;
+  readonly emprise: EmpriseWgs84 | null;
+  readonly couches: readonly CouchePlanche[];
+  /** Attribution OpenStreetMap de la fiche de source rendue par GeoData (état et refus 409), sinon `null` : aucun repli. */
+  readonly attributionOsm: string | null;
+}
 
 const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const entier = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -74,7 +80,9 @@ function lireCouche(c: unknown): CouchePlanche {
 /** État d'un jeu (`/etat`, ou corps d'un 409 d'import, qui n'a pas d'emprise : `emprise` reprend alors `avant`). */
 export function lireEtatJeuPlanche(corps: unknown, avant: EmpriseWgs84 | null = null): EtatJeuPlanche | null {
   if (!objet(corps) || !entier(corps["revision"]) || !Array.isArray(corps["couches"])) return null;
-  return { revision: corps["revision"], emprise: "emprise" in corps ? lireEmprise(corps["emprise"]) : avant, couches: corps["couches"].map(lireCouche) };
+  const a = corps["attributionOsm"];
+  return { revision: corps["revision"], emprise: "emprise" in corps ? lireEmprise(corps["emprise"]) : avant, couches: corps["couches"].map(lireCouche),
+    attributionOsm: objet(a) && typeof a["attribution"] === "string" && a["attribution"].trim() !== "" ? a["attribution"] : null };
 }
 
 /** Rôle retenu d'une couche : le rôle déclaré, sinon le choix de l'utilisateur s'il est compatible, sinon aucun. */

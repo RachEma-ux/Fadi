@@ -316,6 +316,8 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ error: "etat-change", coucheIds: [voirie.coucheId] });
     expect(r.body.couches[0].etat).toMatchObject({ etat: "depassement", disponibles: 3, plafond: 2 });
+    // L'attribution de la fiche reste dans le refus : obligation de licence, dans tous les états (revue E-27 T12-5, P2).
+    expect(r.body.attributionOsm).toMatchObject({ attribution: expect.stringContaining("OpenStreetMap"), liens: { copyright: expect.stringMatching(/^https:/) } });
     expect(JSON.stringify(r.body)).not.toMatch(/LineString|"objets"/);
   });
 });

@@ -363,6 +363,14 @@ jeuxContexteRouter.get("/contexte/jeux/:id/etat", async (req, res) => {
 
 // ——— Import par Studio 05 (T12-5) ———
 
+/**
+ * Corps du refus d'import « etat-change » (409) : état recompté et, dès qu'une couche OSM figure au jeu, l'attribution
+ * de la fiche de source. L'attribution est une obligation de licence : elle reste dans tous les états, refus compris.
+ */
+export function corpsRefusEtatChange<C, R, A>(coucheIds: readonly string[], revision: number, etat: { readonly couches: C; readonly resume: R; readonly attributionOsm: A }) {
+  return { coucheIds, revision, couches: etat.couches, resume: etat.resume, attributionOsm: etat.attributionOsm };
+}
+
 const demandeImport = z.strictObject({
   revisionAttendue,
   couches: z.array(z.strictObject({ coucheId: identifiant, versionId: identifiant })).min(1).max(50),
@@ -409,7 +417,7 @@ jeuxContexteRouter.post("/contexte/jeux/:id/import", async (req, res) => {
   const conflit = async (coucheIds: readonly string[]) => {
     await journal(userId, "contexte.jeu.import.refuse", id.data, "refus", { motif: "etat-change", couches: coucheIds.length });
     return erreur(res, 409, "etat-change", "Une couche n'est plus prête : rien n'est importé. Les états ont été recomptés.",
-      { coucheIds, revision: j.revision, couches: etat.couches, resume: etat.resume });
+      corpsRefusEtatChange(coucheIds, j.revision, etat));
   };
   const decision = decisionImport(d.data.couches, j.jeu.couches, new Map(etat.couches.map((c) => [c.coucheId, c.etat])));
   if (!decision.ok && decision.statut === 400) return erreur(res, 400, "invalid_input", "Couche à importer absente du jeu, ou demandée deux fois.", { motifs: [decision.motif] });

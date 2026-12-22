@@ -143,6 +143,7 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
           {c.etat === "prete" && r && !r.declare && r.compatibles.length === 0 && <small>Aucun rôle possible pour cette géométrie : couche non posée.</small>}
         </li>;
       })}</ul>
+      {lu.attributionOsm && <p data-c3-jeu-attribution-osm translate="no">{lu.attributionOsm}</p>}
       {parRole.voirie.length > 1 && <label>Couche de voirie
         <select value={voirie?.coucheId ?? ""} disabled={lecture} onChange={(x) => { setVoirieId(x.target.value); effacer(); }}>
           <option value="">Choisir</option>

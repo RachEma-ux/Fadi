@@ -76,6 +76,9 @@ describe("T12-5 · mise en mots (maquette, écran 5)", () => {
     expect(ops.texteAttribution(etat)).toBe(`${ATTRIBUTION_OSM} · couches publiées : source et licence de leur version`);
     // Sans fiche valide rendue par GeoData, aucune attribution OSM n'est inventée (GEO-OSM P3-1).
     expect(ops.texteAttribution(ops.lireEtatJeu({ ...etatBrut, attributionOsm: null })!)).toBe("couches publiées : source et licence de leur version");
+    // Le corps d'un refus 409 « etat-change » porte l'attribution de la fiche : elle reste affichée (revue E-27 T12-5, P2).
+    const refus = { error: "etat-change", coucheIds: ["voirie-p118"], revision: etatBrut.revision, couches: etatBrut.couches, resume: {}, attributionOsm: { attribution: ATTRIBUTION_OSM } };
+    expect(ops.texteAttribution(ops.lireEtatJeu(refus)!)).toBe(`${ATTRIBUTION_OSM} · couches publiées : source et licence de leur version`);
     expect(ops.texteRefusImport("etat-change", ["voirie-p118"], etat)).toBe("La couche « Voirie P.118 » n'est plus prête : rien n'a été importé. États recomptés.");
     expect(ops.texteRefusImport("revision_conflict", [], null)).toMatch(/^Le jeu a été modifié dans GeoData/);
   });
