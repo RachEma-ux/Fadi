@@ -1029,6 +1029,11 @@ export const atelierPropositions = pgTable("atelier_propositions", {
  */
 export type StudioFusionRevision =
   | { type: "fusion"; sourceVariantId: string; sourceRevisionId: string; ancetreRevisionId: string; resolutions: Record<string, "source" | "cible">; conflits: number; empreinte: string }
+  /**
+   * Mise à jour depuis une Planche (IP-2) : `copie` garde les commandes converties ce jour-là (JSON, gzip, base64), ancêtre
+   * de la mise à jour suivante ; jamais rendue par l'API. Aucune position (`lib/planche-vers-studio.ts`).
+   */
+  | { type: "planche"; plancheId: string; version: number; empreinteSource: string; convertisseur: string; prendre: string[]; desaccords: number; empreinte: string; copie: string }
   | { type: "annulation"; revisionAnnulee: string; revisionRendue: string };
 export interface StudioContext {
   study: { id: string; name: string; projectId: string };

@@ -69,7 +69,8 @@ import { raisonEntree, type EtatDroit } from "./variante/droits";
 import { Dessin2D, type PointPose } from "./planche2d/Dessin2D";
 import { cadrer, emprise } from "./planche2d/geometrie-2d";
 import { SourcePlanche } from "./import/DialogueImportPlanche";
-import { niveauDAccueil, NOM_PLANCHE_VIDE, sourcesPlanche } from "./import/planche-client";
+import { lirePlanchesAMettreAJour } from "./import/maj-planche-client";
+import { niveauDAccueil, NOM_PLANCHE_VIDE, portePlanche, sourcesPlanche } from "./import/planche-client";
 import { PanneauCalques } from "./planche2d/PanneauCalques";
 import { COMMANDES_EDITEUR, OUTILS_BATIMENT, OUTILS_MODES, OUTILS_VOLUME_LIBRE, OUTILS_TRACE, type CibleRaccourci, type CommandeEditeur, type IdCommandeEditeur, type StudioToolEntry, type StudioToolId } from "./planche2d/raccourcis";
 import { basculer, commandesDeplacement, elements, estForme, selectionValide, toutSelectionnable, type Element2D } from "./planche2d/selection";
@@ -90,6 +91,7 @@ import { PanneauObservations } from "./observations/PanneauObservations";
 import { PanneauQuantites } from "./quantites/PanneauQuantites";
 import { PanneauExigences } from "./exigences/PanneauExigences";
 import { cibleSelection } from "./exigences/exigences-ui";
+import { PanneauOuvrage } from "./ouvrages/PanneauOuvrage";
 import { PanneauArchitecture } from "./planche2d/architecture/PanneauArchitecture";
 import { PanneauBatiment } from "./batiment/PanneauBatiment";
 import { choixVueValide, type ChoixVueNiveau } from "./batiment/batiment-ui";
@@ -356,6 +358,14 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     if (domaineActif !== "dessin") { if (rendu) choisirDomaine("visualisation"); else choisirDomaine("dessin", "3d"); return; }
     if (modePlanche === "2d") poserPlanche("3d");
   }
+  /** Montre un ouvrage : Planche 3D, tous niveaux, l'ouvrage choisi et cadré ; sa fiche s'ouvre avec lui. */
+  function montrerOuvrage(id: string | null) {
+    setSolide3d(id);
+    if (id === null) return;
+    setVueNiveau(null);
+    ouvrir3d();
+    setDemande3d(d => ({ action: `cadrer:${id}`, n: (d?.n ?? 0) + 1 }));
+  }
   /** Commentaires : leur panneau appartient à Documentation, métrés et collaboration ; l'ouvrir y conduit. */
   function basculerCommentaires() {
     if (commentaires && domaineActif === "documentation") { ecrireAdresse({ domaine: "documentation", planche: null, commentaires: false }, true); return; }
@@ -393,6 +403,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   // Objet du panneau Architecture : l'ouverture ou le mur désigné, ou le seul mur de la sélection.
   const panneauArchi = elementArchitectural(drawing, selectionArchi) ? selectionArchi
     : selectionIds.length === 1 && (elementArchitectural(drawing, selectionIds[0]!)?.type ?? "opening") !== "opening" ? selectionIds[0]! : null;
+  // Ouvrage (IP-4a) choisi dans la vue 3D : sa fiche prend la place du panneau Architecture.
+  const ouvrage3d = selectionIds.length === 0 && drawing?.subdivisions?.some((s) => s.id === solide3d && s.ouvrage) ? solide3d : null;
   const calques = drawing ? listeCalques(drawing) : [];
   const { calque: actif, repli: calqueReplie } = calqueActifOuPremier(calques, calqueActif);
   // Le calque actif a disparu : le premier calque devient réellement actif (il ne reviendra pas seul après un rétablir).
@@ -546,6 +558,19 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     montrerPlanche(documentBrouillon(appliquerBrouillon(brouillon, cs)));
     setInfo(`Planche « ${nom.trim() || NOM_PLANCHE_VIDE} » ajoutée au brouillon. Enregistrez pour l’envoyer au serveur.`);
   }
+  // Copies plus anciennes que leur Planche (IP-2) : lues pour la version enregistrée, au retour dans l'onglet aussi.
+  const copiesDePlanche = !!context && !historical && !autonome && context.canWrite && portePlanche(context.revision.document);
+  const misesAJour = useQuery({ queryKey: ["studio-planches-maj", variantId, context?.revision.id], queryFn: () => lirePlanchesAMettreAJour({ projectId, studyId, variantId }), enabled: copiesDePlanche, staleTime: 0, retry: 1, refetchOnWindowFocus: "always" });
+  const plusRecentes = copiesDePlanche ? misesAJour.data?.planches ?? [] : [];
+  const [plancheMaj, setPlancheMaj] = useState<string | null>(null);
+  /** Après la mise à jour : la nouvelle tête est relue sur place. */
+  async function relireApresMaj() {
+    const c = await api.studioContext(projectId, studyId, variantId);
+    if (!alive.current) return;
+    setContext(c); setBrouillon(creerBrouillon(c.revision.document)); cancelTrace(); enr.setSaved(false); setError("");
+    setDialogue(null);
+    setInfo("Variante mise à jour depuis la Planche. « Annuler la dernière fusion » rend la version d’avant.");
+  }
   // Même vue à l'ouverture d'une variante qui porte une copie de Planche, une fois par ouverture.
   const plancheMontree = useRef(false);
   useEffect(() => {
@@ -669,7 +694,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       return;
     }
     if (toolId === "studio.solide.supprimer") {
-      if (!solide3d || !drawing.solides?.some(s => s.id === solide3d)) { setInfo("Sélectionnez d’abord, dans la vue 3D, le solide à supprimer."); return; }
+      if (!solide3d || (!ouvrage3d && !drawing.solides?.some(s => s.id === solide3d))) { setInfo("Sélectionnez d’abord, dans la vue 3D, le solide à supprimer."); return; }
       if (apply([{ toolId: "studio.solide.supprimer", params: { ids: [solide3d] } }])) setSolide3d(null);
       return;
     }
@@ -726,7 +751,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   function renameLayer() {
     if (!drawing || !actif || !writable) return;
     const name = nomCalque.trim();
-    if (!name || name === actif.name) { setInfo("Saisissez le nouveau nom du calque actif, puis validez."); nomRef.current?.focus(); return; }
+    if (!name || name === actif.name) { setInfo("Saisissez le nouveau nom du calque actif, puis validez."); nomRef.current?.closest("details")?.setAttribute("open", ""); nomRef.current?.focus(); return; }
     setLayer({ ...actif, name });
   }
   function undo() { if (brouillon && peutAnnuler(brouillon) && writable) { cancelTrace(); setBrouillon(annulerBrouillon(brouillon)); setError(""); } }
@@ -925,7 +950,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         <PanneauObservations projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} revision={context.revision.document} selection={selectionIds}
           vue={vue3d ? "3d" : "plan"} surSelection={ids => { setTool("studio.dessin.selection"); cancelTrace(); select(ids); }} /></div>;
       case "revisions": return <RevisionsPanel projectId={projectId} studyId={studyId} variantId={variantId} headRevisionId={context.variant.headRevisionId} shownRevisionId={context.revision.id} adresse={adresseDomaine} />;
-      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} />;
+      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} surMontrer={montrerOuvrage} />;
     }
   }
   /** Canevas : Planche 2D, Planche 3D ou les deux (Double vue) ; la vue 3D garde sa place (même moteur d'un domaine à l'autre). */
@@ -972,8 +997,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         {d.id === "dessin" && <PanneauLateral id="proprietes" titre="Propriétés">
           <PanneauProprietes titre={toolEntry?.libelleFR} drawing={drawing} selectionIds={selectionIds} selected={selected} writable={writable} formesChoisies={formesChoisies} extrusion={extrusion}
             surExtrusion={setExtrusion} surExtruder={extrude} surAplatir={() => runTool("studio.objet.aplatir")} surSupprimer={() => runTool("studio.dessin.supprimer")}
-            architecture={<><PanneauArchitecture doc={drawing} outil={tool} selection={panneauArchi} modifiable={writable} parametres={parametresArchi} surParametres={setParametresArchi}
-              contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })} surCommandes={apply} surErreur={setError} surSelection={(id) => (id ? choisirArchitecture(id, false) : select([]))} feuille={context?.variant.name} />
+            architecture={<>{ouvrage3d ? <PanneauOuvrage doc={drawing} id={ouvrage3d} affiche={domaineActif === "dessin"} modifiable={writable} surCommandes={apply} surMontrer={montrerOuvrage} /> : <PanneauArchitecture doc={drawing} outil={tool} selection={panneauArchi} modifiable={writable} parametres={parametresArchi} surParametres={setParametresArchi}
+              contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })} surCommandes={apply} surErreur={setError} surSelection={(id) => (id ? choisirArchitecture(id, false) : select([]))} feuille={context?.variant.name} />}
               {OUTILS_BATIMENT.has(tool) && <PanneauBatiment doc={drawing} outil={tool} modifiable={writable} contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })}
                 surCommandes={apply} surErreur={setError} vueNiveau={choixNiveau} surVueNiveau={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(false); }} masquerLibres={masquerLibres} surMasquerLibres={setMasquerLibres} />}</>}
             formulaire={tool !== "studio.dessin.selection" && !OUTILS_VOLUME_LIBRE.has(tool) && !OUTILS_BATIMENT.has(tool) && !tool.startsWith("studio.architecture.") && <FormulaireValeurs tool={tool} selected={selected} desactive={!writable || formulaireInactif(tool, selectionIds, selected) || (tool === "studio.dessin.modifier" && (selected?.type === "dimension" || selected?.type === "angular-dimension") && selected.toResolve)}
@@ -1017,7 +1042,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   return <section className="studio-workspace" ref={shell} aria-label="Studio" data-studio-variante={autonome ? undefined : variantId} data-studio-console-outil={autonome ? "" : undefined} data-studio-revision-vue={historical ? revisionId : undefined}
     data-studio-domaine-affiche={domaineActif} data-studio-affichage={affichage} data-studio-telephone={telephone ? "" : undefined}>
     <TitreEspace context={context} />
-    {drawing && <SourcePlanche doc={drawing} />}
+    {drawing && <SourcePlanche doc={drawing} misesAJour={plusRecentes} surMettreAJour={(id) => { setPlancheMaj(id); setDialogue("maj-planche"); }} />}
     <div className="studio-ecran" ref={ecran} style={hauteur ? { height: hauteur } : undefined}>
       {/* Barre de l'espace, persistante en haut quel que soit le domaine (téléphone compris) : domaines, planches, phase,
           actions de l'espace et commentaires. */}
@@ -1063,6 +1088,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${r.rapport.entites.total} objet(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
       surImporterIfc={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import IFC ajouté au brouillon : ${r.rapport.entites.total} objet(s) natif(s), ${r.rapport.nonNatifsTotal} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
       surImporterPlanche={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); montrerImportPlanche(cs, r.planche.nom); return true; }}
+      majPlanche={{ planches: plusRecentes, id: plancheMaj, surEcrite: relireApresMaj }}
       ecritureServeur={!historical && context.canWrite}
       revision={context.revision.document} brouillonNonEnregistre={commands.length > 0}
       cartouche={() => cartoucheInitial({ projet: projet.data, etude: context.study, variante: context.variant, revision: { id: context.revision.id, ...revisionAffichee }, utilisateur: user })}

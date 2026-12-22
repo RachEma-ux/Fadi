@@ -390,6 +390,8 @@ try {
   await page.locator("[data-studio-cotes-a-resoudre]").waitFor();
   check("suppression (Suppr) : la ligne disparaît, la cote passe « à résoudre »", (await lignes.count()) === 0 && (await cote.getAttribute("data-studio-cote-etat")) === "a-resoudre" && (await cote.locator("text").textContent()) === "à résoudre");
   await cliquerBouton(outils, "Nouveau calque");
+  // La liste des calques est repliée ; son résumé dit le calque actif.
+  await page.locator("[data-studio-calques-repli] > summary").click();
   const rangees = page.locator("[data-studio-calque-ligne]");
   check("calques : « Nouveau calque » ajoute un calque, devenu actif", (await rangees.count()) === 2 && (await rangees.nth(1).getAttribute("aria-current")) === "true");
   const calqueId = await rangees.nth(1).getAttribute("data-studio-calque-ligne");

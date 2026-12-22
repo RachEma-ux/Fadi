@@ -9,6 +9,7 @@ import type { StudioSolid } from "../objets-3d/solides.js";
 import type { StudioSolideExact } from "../objets-3d/exacts.js";
 import type { StudioSurfaceLibre } from "../objets-3d/surfaces-libres.js";
 import type { StudioSurfaceSubdivision } from "../objets-3d/subdivisions.js";
+import { STUDIO_CLASSES_OUVRAGE_IFC } from "../objets-3d/ifc.js";
 import type { StudioCoteFace } from "../objets-3d/cotes-faces.js";
 import type { StudioArchitectureItem } from "../architecture/types.js";
 import type { StudioPropriete } from "../exigences/proprietes.js";
@@ -65,6 +66,9 @@ export const STUDIO_RAISONS_FIDELITE = Object.freeze([
   "surface-libre-hors-export",
   // Surfaces de subdivision (X.1-05) : maillage 3D, dans aucun format de dessin ni en IFC (OBJ / STL maillés).
   "surface-subdivision-hors-export",
+  // Ouvrages (IP-4a) : volume exact dans la classe IFC déclarée ; classe sans écriture ici : objet générique, classe gardée
+  // en propriété.
+  "ouvrage-en-classe", "ouvrage-en-generique",
   // Graphismes (EX-055) : spline découpée en DXF R12 (pas de courbe de Bézier), transparence non portée en DXF R12,
   // graphismes absents de l'IFC (dessin 2D seulement).
   "spline-decoupee", "transparence-non-portee", "graphisme-hors-ifc",
@@ -204,7 +208,7 @@ export const STUDIO_CAPACITES_EXPORT: {
     "surface-libre": { svg: () => nonCouvert("surface-libre-hors-export"), dxf: () => nonCouvert("surface-libre-hors-export"), ifc: () => nonCouvert("surface-libre-hors-export") },
   },
   subdivisions: {
-    "surface-subdivision": { svg: () => nonCouvert("surface-subdivision-hors-export"), dxf: () => nonCouvert("surface-subdivision-hors-export"), ifc: () => nonCouvert("surface-subdivision-hors-export") },
+    "surface-subdivision": { svg: () => nonCouvert("surface-subdivision-hors-export"), dxf: () => nonCouvert("surface-subdivision-hors-export"), ifc: (s) => (!s.ouvrage ? nonCouvert("surface-subdivision-hors-export") : s.ouvrage.classe === null || STUDIO_CLASSES_OUVRAGE_IFC.has(s.ouvrage.classe) ? exact("ouvrage-en-classe") : approche("ouvrage-en-generique")) },
   },
   cotesFaces: {
     "face-dimension": { svg: () => nonCouvert("solide-hors-2d"), dxf: () => nonCouvert("solide-hors-2d"), ifc: () => nonCouvert("cote-hors-ifc") },

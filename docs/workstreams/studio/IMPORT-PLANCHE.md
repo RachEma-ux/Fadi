@@ -36,9 +36,59 @@ Suivre l'origine objet par objet ne couvre pas toutes les commandes. Une règle 
 - Un import IFC fait avant le 22 décembre 2026 n'a pas d'origine enregistrée : ses objets restent dans la Planche, listés avec le conseil de réimporter le fichier IFC. Un groupe dessiné avant cet ancien import et sans trace d'IFC reste aussi, car rien ne le distingue d'un objet importé sans identifiant lisible ; les ouvrages de la Planche (murs, dalles, toitures, escaliers) et ce qui est dessiné ensuite passent.
 - L'origine suit l'objet dans la Planche (`origine-objets.ts`) : un terrain importé ou posé depuis le site, éclaté, regroupé, coupé puis collé, ou rangé ailleurs, reste reconnu et ne passe pas. Un volume calculé à partir de lui (union, soustraction, intersection, scission, coque, écrêtage, composant remplacé) ne garde aucune origine : il relève de la règle suivante. Un mur importé d'un bâtiment, éclaté puis regroupé, passe dans un dessin sans site ; il est à vérifier dans les autres. Seule une forme redessinée à la main ne porte aucune trace : elle est copiée, et l'interface le dit avant l'import. Une forme éclatée avant cette version, depuis un terrain posé par le site, n'en porte pas non plus.
 - Un ouvrage trop lourd pour être enregistré retient la ligne « Source » avec lui : l'étude ne se dit pas importée tant qu'il manque.
-- Enregistrement : les commandes partent en lots de 500 et de 240 000 octets au plus, sous les 256 Ko que l'API lit. Après un refus en cours d'envoi, « Enregistrer » reprend à la suite, sans doublon ; la ligne « Source » part en dernier. Une forme refusée par Studio reste dans la Planche et le bilan donne son nom.
+- Enregistrement : les commandes partent en lots de 500 et de 240 000 octets au plus, sous les 256 Ko que l'API lit. Après un refus en cours d'envoi, « Enregistrer » reprend à la suite, sans doublon ; la ligne « Source » part en dernier. Si la page a été fermée entre-temps, la variante signale « Import interrompu » à son propriétaire et « Terminer l’import » ajoute ce qui manque, sans doublon, puis pose la « Source ». Une forme refusée par Studio reste dans la Planche et le bilan donne son nom.
 - Vides de dalle : les vides qui se touchent par un côté sont réunis au volume exact. Une dalle de la Planche dont deux vides se touchent par un seul coin devient une forme. Une dalle dessinée à la main dans Studio avec deux vides en contact ponctuel garde un volume exact, mais son maillage n'est pas étanche au sens strict en ce point et son IFC garde deux vides en contact ponctuel (limite acceptée par le coordinateur le 22 décembre 2026).
 
 ### Preuves
 
 `apps/api/src/lib/planche-vers-studio.test.ts` (objets fictifs, fichiers IFC lus par les deux vrais imports), `apps/api/src/routes/planches-studio-base-simulee.test.ts` (les deux routes, sans PostgreSQL), `apps/web/src/modules/sandbox/planche/site-importe.test.ts` (vrai moteur de solides, annulation, liste des sorties), `packages/sandbox-planche-model/src/agents-propositions.test.ts` (proposition d'agent), recette `apps/web/e2e/studio-import-planche.mjs`.
+
+## IP-2 — Mettre à jour depuis la Planche
+
+Le bouton « Mettre à jour » de la ligne « Source » ne paraît que si la Planche enregistrée est plus récente que la copie, et pour son propriétaire seulement. La Planche n'est jamais modifiée ; la variante reçoit une nouvelle révision, que « Annuler la dernière fusion » retire.
+
+### Règles
+
+- Comparaison propriété par propriété entre trois états : la dernière copie de la Planche, la Planche d'aujourd'hui convertie, et la variante.
+- Une propriété changée d'un seul côté suit ce côté. Changée des deux côtés, elle est « À trancher » ; Studio est gardé si l'utilisateur ne choisit rien. Sans désaccord, cette section n'apparaît pas.
+- La copie de référence suivante est la Planche convertie ce jour-là, jamais le résultat de la fusion : un désaccord gardé ne revient pas tant que la Planche ne change pas.
+- Éléments à vérifier d'un dessin qui a contenu un site importé (volumes sans classe, locaux, scènes, niveaux inutilisés) : ceux déjà copiés dans la variante restent suivis, avec le niveau dont ils se servent ; les autres restent dans la Planche, et l'aperçu les compte.
+- Une Planche n'est inscrite qu'une fois dans les sources d'une variante : Studio refuse la seconde ligne. Une variante qui en porte déjà deux (ou qui en reçoit deux par une fusion de variantes) se répare par « Mettre à jour », proposé avec un message même sans version plus récente : la ligne redatée reste seule, aucun objet n'est retiré.
+- Import interrompu : la copie de référence est la dernière avant la tête. Si des objets importés ont été supprimés puis importés de nouveau, elle recommence là, avec ce que la variante gardait de la précédente ; les objets supprimés avant cette reprise reviennent donc avec « Terminer l'import », et l'aperçu les annonce.
+- Import interrompu d'un dessin qui a contenu un site importé : les éléments à vérifier qui manquent sont comptés et nommés dans « Copier aussi », case jamais cochée d'office, même si elle l'avait été à l'import, car l'histoire n'en garde pas la preuve.
+- Ce qui est dessiné dans Studio, les exigences, commentaires, scènes, cotes et feuilles sont conservés.
+- L'accord porte sur l'aperçu montré : si la variante ou la Planche a changé entre-temps, l'écriture est refusée et l'aperçu refait.
+
+### Données
+
+Aucune migration. La copie de référence est retrouvée dans l'historique (commandes de l'import) ou dans la révision de fusion (`fusion.copie`) ; elle ne sort pas de l'API.
+
+### Limites
+
+- Une variante dont l'historique ne contient plus l'import ne propose pas de mise à jour.
+- Un objet que la règle d'origine IFC écarte désormais est retiré de la variante à la mise à jour s'il n'y a pas été modifié ; les révisions antérieures le gardent.
+
+### Preuves
+
+`packages/atelier-model/src/studio/mise-a-jour-planche.test.ts`, `apps/api/src/routes/studio-planche-maj.test.ts` (base simulée), `apps/web/src/modules/studio/import/maj-planche.test.ts`, étapes 7a à 7n de la recette.
+
+## IP-4a — Ouvrages
+
+Un volume fermé de la Planche qui n'est ni un mur, ni une dalle, ni un poteau, ni une baie, ni un escalier arrive dans Studio comme **« Ouvrage »** : volume exact, nom, classe IFC déclarée et type écrits à la source. C'est une surface de subdivision au niveau 0 qui porte la déclaration `ouvrage` (`packages/atelier-model/src/studio/objets-3d/ouvrages.ts`).
+
+### Règles
+
+- La classe n'est jamais proposée ni déduite du nom : sans classe à la source, « Classe non déclarée ».
+- Le type écrit à la main reste un texte. Une « Réservation » ne perce pas les dalles ; elle n'est comptée comme vide que si la Planche la déclare ainsi.
+- La règle d'origine IFC d'IP-1b s'applique aussi aux ouvrages.
+- Quantités : les ouvrages sont comptés à part, jamais dans les totaux des murs, dalles et poteaux. Un total par classe ; aucun total pour « Objet générique », détaillé par type déclaré. Un volume que la source dit « estimé » garde la mention, jusque dans le total de sa classe.
+- Superpositions entre ouvrages (`superpositions.ts`) : volume commun calculé sur les faces, signalé à partir de 0,001 m³ et de 1 % du plus petit volume. Au-delà du plafond de calcul (1 000 000 de couples de faces par paire, 5 000 000 en tout), la paire est « Non évalué », jamais « aucune superposition ». Rien n'est corrigé ni déduit.
+
+### Limites
+
+- Les superpositions entre un ouvrage et un mur, une dalle ou un poteau ne sont pas cherchées.
+- Un volume ouvert ou retourné n'est pas un ouvrage : il reste une forme, sans volume compté.
+
+### Preuves
+
+`packages/atelier-model/src/studio/ouvrages.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/quantites/csv-quantites.test.ts`, étapes 3b, 3c et 8a à 8c de la recette.

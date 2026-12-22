@@ -42,7 +42,8 @@ export function PanneauSubdivisions({ doc, outil, revision, modifiable, selectio
   surCommandes?: (cs: StudioCommand[]) => boolean;
   surSelection?: (id: string | null) => void;
 }) {
-  const subdivisions = doc.subdivisions ?? [];
+  // Un ouvrage venu de la Planche a sa fiche (`PanneauOuvrage`) : sa forme ne se modifie pas ici et ne se solidifie pas.
+  const subdivisions = (doc.subdivisions ?? []).filter((s) => !s.ouvrage);
   const choisie = subdivisions.find((s) => s.id === selection) ?? null;
   const [texteSommets, setTexteSommets] = useState("");
   const [texteFaces, setTexteFaces] = useState("");
