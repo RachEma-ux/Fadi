@@ -260,8 +260,8 @@ export interface CroisementBaieP118 {
   baieId: string;
   repere: string | null;
   murHoteId: string;
-  /** Mur dont un bout tombe dans la baie, ou poteau de source. */
-  par: { famille: "walls" | "columns"; id: string };
+  /** Mur dont un bout tombe dans la baie, ou poteau de source ; nom et type tels que la source les écrit (sinon null). */
+  par: { famille: "walls" | "columns"; id: string; nom: string | null; type: string | null };
   /** Position du bout (ou du centre du poteau) le long du mur hôte, depuis le centre de la baie (m, signe du sens a → b). */
   distanceCentre: number;
 }
@@ -559,7 +559,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   };
 
   // ——— Murs ———
-  const murs = new Map<string, { mur: StudioWall; g: GeometrieMur; poses: StudioOpening[] }>();
+  const murs = new Map<string, { mur: StudioWall; g: GeometrieMur; poses: StudioOpening[]; nom: string | null; type: string | null }>();
   const mursBruts = liste(niveau, "walls");
   let lineRefAbsent = 0;
   for (const w of mursBruts) {
@@ -579,7 +579,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     if (!libre("walls", id)) continue;
     noteCalque(w);
     commandes.push({ toolId: "studio.architecture.mur", params: mur });
-    murs.set(id, { mur, g: g.valeur, poses: [] });
+    murs.set(id, { mur, g: g.valeur, poses: [], nom: chaine(w["name"]), type: chaine(w["type"]) });
     comptes.murs++;
     propriete(id, "Nom", w["name"]);
     propriete(id, "Type", w["type"]);
@@ -891,8 +891,8 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
           croisements.push({ baieId: b.id, repere: b.repere, murHoteId: b.hostId, par, distanceCentre: Math.round((u - b.centre) * 1000) / 1000 });
         }
       };
-      for (const [murId, { mur }] of murs) if (murId !== b.hostId) for (const p of mur.axis) croise(p, mur.thickness / 2, { famille: "walls", id: murId });
-      for (const c of poteauxSource) croise(c.position, Math.max(c.provenance.width ?? 0, c.provenance.depth ?? 0) / 2, { famille: "columns", id: c.id });
+      for (const [murId, { mur, nom, type }] of murs) if (murId !== b.hostId) for (const p of mur.axis) croise(p, mur.thickness / 2, { famille: "walls", id: murId, nom, type });
+      for (const c of poteauxSource) croise(c.position, Math.max(c.provenance.width ?? 0, c.provenance.depth ?? 0) / 2, { famille: "columns", id: c.id, nom: null, type: null });
     }
     // Portes du niveau de départ de la rampe dont la bande de dégagement (largeur de la porte × SEUIL_RAMPE_P118 depuis la
     // face) reçoit la trémie : elles ouvriraient sur la rampe. Repère local du mur hôte : u le long de l'axe, v vers sa gauche.

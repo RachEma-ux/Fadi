@@ -98,33 +98,48 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(render(3, niveau())).not.toContain("data-studio-dalles-source");
   });
 
-  it("« Façades du projet retenu » : source, statut, croisements signalés et éléments non représentés, plié par défaut", () => {
+  it("« Façades du projet retenu » en sections pliées : source, statut, croisements par étage, rampe, fosse et non représentés", () => {
     const facade = {
       source: "P118-retenu-peau-flottante.json (proposition 2 « Peau flottante », retenue par le maître d’ouvrage le 21.12.2026)",
       statut: "estimé, non vérifié",
-      roles: [{ baieId: "rdc-doors-9", repere: null, motif: "porte de service" }],
-      croisements: [{ baieId: "rdc-windows-3", repere: "F-03", murHoteId: "W1", par: { famille: "walls" as const, id: "W7" }, distanceCentre: -0.4 }],
-      conflitsRampe: [{ baieId: "rdc-doors-11", repere: "P02", murHoteId: "W1", rampeId: "RAMPE", distanceBord: 0.354 }],
-      prochesFosse: [{ baieId: "rdc-doors-12", repere: "P02", murHoteId: "W1", rampeId: "RAMPE", distanceBord: 0.539 }],
+      roles: [{ baieId: "EX-rdc-doors-9", repere: null, motif: "porte de service" }],
+      croisements: [{ baieId: "EX-rdc-windows-3", repere: "F02", murHoteId: "W1", par: { famille: "walls" as const, id: "EX-rdc-W-7", nom: "Formation", type: "cloison" }, distanceCentre: -1.209 }],
+      conflitsRampe: [{ baieId: "EX-rdc-doors-11", repere: "P02", murHoteId: "W1", rampeId: "RAMPE", distanceBord: 0.354 }],
+      prochesFosse: [{ baieId: "EX-rdc-doors-12", repere: "P02", murHoteId: "W1", rampeId: "RAMPE", distanceBord: 0.539 }],
       nonRepresentes: ["seconde peau métallique des trois plateaux (R+1 à R+3)", "socle"],
     };
-    const html = render(6, niveau({ facade }), { ...niveau({ facade: { ...facade, roles: [], conflitsRampe: [], prochesFosse: [], croisements: [{ ...facade.croisements[0]!, baieId: "r1-windows-1", repere: null, par: { famille: "columns" as const, id: "C-2" }, distanceCentre: 0.25 }] } }), niveauId: "r1", nom: "R+1" });
-    expect(html).toContain('<details data-studio-facade-source="true"><summary><span>Façades du projet retenu</span> <span data-studio-facade-resume="true">2 croisements signalés · 1 porte sur la rampe · 2 éléments non représentés</span></summary>');
-    expect(html).not.toMatch(/data-studio-facade-source="true" open/);
+    const r1 = { ...facade, roles: [], conflitsRampe: [], prochesFosse: [], croisements: [
+      { ...facade.croisements[0]!, baieId: "EX-r1-windows-1", repere: null, par: { famille: "columns" as const, id: "C-2", nom: null, type: null }, distanceCentre: 0.25 },
+      { ...facade.croisements[0]!, baieId: "EX-r1-windows-2", par: { famille: "walls" as const, id: "EX-r1-G", nom: "Garde-corps · rive", type: "mur" }, distanceCentre: 0.5 },
+    ] };
+    const html = render(6, niveau({ facade }), { ...niveau({ facade: r1 }), niveauId: "r1", nom: "R+1" });
+    // Section pliée du Studio (sans le triangle du navigateur), pliée par défaut, résumé sur sa propre ligne.
+    expect(html).toContain('<div data-studio-facade-source="true"><details class="as-section-pliee"><summary>');
+    expect(html).toContain('<span class="as-section-titre">Façades du projet retenu</span><span class="as-section-ligne">3 croisements signalés · 1 porte sur la rampe · 2 éléments non représentés</span>');
+    expect(html).not.toMatch(/<details[^>]* open/);
     expect(html).toContain('data-studio-facade-statut="true">estimé, non vérifié</dd>');
     expect(html).toContain('data-studio-facade-origine="true">P118-retenu-peau-flottante.json');
     expect(html).toContain('data-studio-facade-motifs="true">1</dd>');
-    expect(html).toContain('<code translate="no">F-03</code> croisée par le mur <code translate="no">W7</code> · -0,4 m du centre de la baie');
-    expect(html).toContain('<code translate="no">r1-windows-1</code> croisée par le poteau <code translate="no">C-2</code>');
+    // Quatre sous-sections pliées, leur compte dans le titre.
+    for (const titre of ["Baies croisées : 3", "Portes sur la rampe : 1", "Portes près de la fosse : 1", "Non représentés : 2"]) {
+      expect(html).toContain(`<span class="as-section-titre">${titre}</span>`);
+    }
+    expect(html).toContain('<span class="as-section-ligne">Signalées, non corrigées, sur 2 étages</span>');
+    // Croisements par étage ; texte courant sans identifiant technique, distance sans signe, identifiant en petit à la suite.
+    expect(html).toContain('<h5 translate="no">RDC</h5><ul><li data-studio-facade-croisement="EX-rdc-windows-3">Fenêtre 3 (F02) croisée par cloison Formation · à 1,209 m du centre <small class="rapport-facade-id"><code translate="no">EX-rdc-windows-3 × EX-rdc-W-7</code></small></li></ul>');
+    expect(html).toContain('<h5 translate="no">R+1</h5>');
+    expect(html).toContain(">Fenêtre 1 croisée par poteau de source · à 0,25 m du centre <small");
+    expect(html).toContain(">Fenêtre 2 (F02) croisée par Garde-corps · rive · à 0,5 m du centre <small");
+    expect(html).not.toMatch(/-\d,\d+ m/);
+    expect(html).toContain('data-studio-facade-conflit-rampe="EX-rdc-doors-11"><span translate="no">RDC</span> · Porte 11 (P02) · à 0,354 m du bord de la trémie de la rampe <small');
+    expect(html).toContain('data-studio-facade-proche-fosse="EX-rdc-doors-12"><span translate="no">RDC</span> · Porte 12 (P02) · à 0,539 m du bord de la fosse, protection à prévoir (estimé) <small');
     expect(html).toContain("<li>seconde peau métallique des trois plateaux (R+1 à R+3)</li>");
-    expect(html).toContain('<code translate="no">P02</code> <code translate="no">rdc-doors-11</code> · à 0,354 m du bord de la trémie de la rampe <code translate="no">RAMPE</code>');
-    // Sans porte en conflit : le résumé ne le mentionne pas, la liste le dit.
-    const sans = render(6, niveau({ facade: { ...facade, conflitsRampe: [] } }));
-    expect(sans).toContain('data-studio-facade-resume="true">1 croisement signalé · 2 éléments non représentés</span>');
+    // Sans conflit ni porte près de la fosse : « aucune » dans les titres, le résumé général ne parle pas de la rampe.
+    const sans = render(6, niveau({ facade: { ...facade, conflitsRampe: [], prochesFosse: [] } }));
+    expect(sans).toContain('<span class="as-section-ligne">1 croisement signalé · 2 éléments non représentés</span>');
+    expect(sans).toContain('<span class="as-section-titre">Portes sur la rampe : aucune</span>');
+    expect(sans).toContain('<span class="as-section-titre">Portes près de la fosse : aucune</span>');
     expect(sans).toContain("Aucune porte sur la trémie de la rampe.");
-    // Information distincte du conflit : la porte près de la fosse, sans ouvrir dessus.
-    expect(sans).toContain('<code translate="no">rdc-doors-12</code> · à 0,539 m du bord de la fosse, protection à prévoir (estimé)');
-    expect(render(6, niveau({ facade: { ...facade, conflitsRampe: [], prochesFosse: [] } }))).not.toContain("data-studio-facade-proches-fosse");
     // Sans rapport de façade (conversion antérieure), aucun volet.
     expect(render(5, niveau())).not.toContain("data-studio-facade-source");
   });

@@ -158,6 +158,9 @@ describe("Façade P.118 : reprise du projet retenu « Peau flottante »", () => 
       "EX118-r3-windows-24 · walls EX118-r3-W-021 · 0.745",
     ]);
     expect(croisements.some((c) => c.includes("-doors-") || c.includes("PORTAL"))).toBe(false);
+    // Nom et type du mur croisant, tels que la source les écrit (désignation lisible à l'écran).
+    const par = Object.values(facades).flatMap((f) => f!.croisements.map((c) => `${c.par.type} · ${c.par.nom}`));
+    expect([...new Set(par)].sort()).toEqual(["cloison · Cloison formation", "cloison · Direction", "cloison · Formation", "cloison · Support", "mur · Garde-corps · nouvelle rive mezzanine"]);
     // Clé role : déclarée absente avec sa raison (portes et fenêtres).
     const absents = conversion.niveaux.find((n) => n.niveauId === "rdc")!.rapport.absents.map((a) => a.famille);
     expect(absents).toContain("windows · role");

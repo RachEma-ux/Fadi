@@ -4,7 +4,7 @@
  * rapprochée (murs, baies et poteaux), et vue 3D de la variante RDC. Lancée avant puis après la reprise de la source
  * (projet retenu « Peau flottante »), avec un OUT différent, pour comparer. Contrôle que la variante s'ouvre et que le mur
  * EXT-0 est dessiné ; après la reprise (APRES=1), contrôle aussi la conversion 6, le rapport des façades et son volet
- * « Façades du projet retenu » à l'écran (capturé plié puis ouvert).
+ * « Façades du projet retenu » à l'écran (capturé plié, ouvert, puis sous-sections ouvertes).
  *
  * BASE_URL=http://localhost:3001 OUT=/chemin [APRES=1] node apps/web/e2e/studio-facade-p118-captures.mjs
  */
@@ -103,25 +103,38 @@ try {
       await p.goto(`${BASE}/studio/projets/${cid}`);
       await p.locator("[data-studio-charger-exemple]").click();
       await p.locator("[data-studio-ouvrir-exemple]").waitFor({ timeout: 120000 });
-      if (OUT) await p.addStyleTag({ content: ".fadi-skip{visibility:hidden}" });
+      // Liens d'évitement et barre du bas (position fixe) masqués pour la capture seulement : ils recouvriraient le volet.
+      if (OUT) await p.addStyleTag({ content: ".fadi-skip,.fd-barre-bas{visibility:hidden}" });
       const rapportUi = p.locator("[data-studio-exemple-rapport]");
       await rapportUi.locator(":scope > summary").click();
-      const facadeUi = rapportUi.locator("[data-studio-facade-source]");
-      const resume = (await facadeUi.locator("[data-studio-facade-resume]").textContent())?.trim();
-      check(`${largeur} : « Façades du projet retenu » replié, résumé « 11 croisements signalés · 7 éléments non représentés »`,
+      // Section pliée du Studio (SectionPliee), pliée par défaut, résumé sur sa propre ligne ; dedans, quatre sous-sections pliées.
+      const cadre = rapportUi.locator("[data-studio-facade-source]");
+      const facadeUi = cadre.locator(":scope > details");
+      const resume = (await facadeUi.locator(":scope > summary .as-section-ligne").textContent())?.trim();
+      check(`${largeur} : « Façades du projet retenu » plié, résumé « 11 croisements signalés · 7 éléments non représentés »`,
         !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements signalés · 7 éléments non représentés", resume);
-      await facadeUi.scrollIntoViewIfNeeded();
+      await cadre.scrollIntoViewIfNeeded();
       await blur(p);
-      if (OUT) await facadeUi.screenshot({ path: `${OUT}/facade-rapport-plie-${largeur}.png` });
+      if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-plie-${largeur}.png` });
       await facadeUi.locator(":scope > summary").click();
-      check(`${largeur} : statut « estimé, non vérifié », 11 croisements listés, aucune porte sur la rampe, la porte 12 près de la fosse, seconde peau en tête des non représentés`,
+      const sous = facadeUi.locator(".as-sections-pliees > div > details");
+      const titres = (await sous.locator(":scope > summary .as-section-titre").allTextContents()).map((t) => t.trim());
+      check(`${largeur} : quatre sous-sections pliées « Baies croisées : 11 », « Portes sur la rampe : aucune », « Portes près de la fosse : 1 », « Non représentés : 7 »`,
+        titres.join(" | ") === "Baies croisées : 11 | Portes sur la rampe : aucune | Portes près de la fosse : 1 | Non représentés : 7"
+        && (await sous.evaluateAll((ds) => ds.every((d) => !d.open))), titres.join(" | "));
+      await blur(p);
+      if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-ouvert-${largeur}.png` });
+      for (const s of await sous.all()) await s.locator(":scope > summary").click();
+      const texte = (await facadeUi.locator("[data-studio-facade-croisements] li").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
+      check(`${largeur} : statut « estimé, non vérifié », 11 croisements sur 4 étages, distances sans signe, porte 12 près de la fosse, seconde peau en tête`,
         (await facadeUi.locator("[data-studio-facade-statut]").textContent())?.trim() === "estimé, non vérifié"
-        && (await facadeUi.locator("[data-studio-facade-croisement]").count()) === 11
+        && texte.length === 11 && (await facadeUi.locator("[data-studio-facade-croisements] h5").count()) === 4
+        && texte.every((t) => /^(Fenêtre|Porte) \d+ .* croisée par .* · à \d+,\d+ m du centre EX118-/.test(t))
         && (await facadeUi.locator("[data-studio-facade-conflit-rampe]").count()) === 0
         && (await facadeUi.locator("[data-studio-facade-proche-fosse]").count()) === 1
-        && ((await facadeUi.locator("[data-studio-facade-non-representes] > li").first().textContent()) ?? "").startsWith("seconde peau "));
+        && ((await facadeUi.locator("[data-studio-facade-non-representes] li").first().textContent()) ?? "").startsWith("seconde peau "), texte[0]);
       await blur(p);
-      if (OUT) await facadeUi.screenshot({ path: `${OUT}/facade-rapport-ouvert-${largeur}.png` });
+      if (OUT) await cadre.screenshot({ path: `${OUT}/facade-rapport-detail-${largeur}.png` });
     }
     if (p !== page) await ctx.close();
   }
