@@ -541,24 +541,48 @@ planche.sur("modele.change", () => essayer(() => planche.fichiers.ouvrir()).then
   const PERMISSIONS = ["modele.lire", "fichiers"] as const;
 
   it("ouvrir : l'extension reçoit le seul fichier choisi, relu ; le délai ne court pas pendant le choix", async () => {
-    const f = fichiersFaux();
-    const h = creerHoteExtension(avecCode(code, [...PERMISSIONS]), { creer: faux().creer, delaiCommandeMs: 60, fichiers: f.fichiers });
-    const appel = h.appeler("demande", "commande.ouvrir");
-    const fenetre = await f.attendre();
-    expect(fenetre).toMatchObject({ sorte: "ouvrir", demande: { types: [".csv"] } });
-    await pause(150);
-    expect(h.enMarche()).toBe(true);
-    fenetre.repondre({ nom: "/home/moi/liste.csv", texte: "a;b\n1;2" });
-    expect(await appel).toEqual({ genre: "fini", resultat: { nom: "liste.csv", texte: "a;b\n1;2" } });
+    // Horloge simulée : le délai de 60 ms ne dépend plus de la charge du banc (deux échecs sous charge, 22.12). L'horloge
+    // avance d'une milliseconde par étape (chaque relais du Worker simulé en coûte une) ; pendant le choix, 150 ms d'un
+    // coup : si le délai y courait, il expirerait.
+    vi.useFakeTimers();
+    try {
+      const f = fichiersFaux();
+      const h = creerHoteExtension(avecCode(code, [...PERMISSIONS]), { creer: faux().creer, delaiCommandeMs: 60, fichiers: f.fichiers });
+      const jusqua = async (vrai: () => boolean) => {
+        for (let i = 0; i < 50 && !vrai(); i++) await vi.advanceTimersByTimeAsync(1);
+        expect(vrai()).toBe(true);
+      };
+      const fenetre = async () => {
+        const avant = f.ouvertes.length;
+        await jusqua(() => f.ouvertes.length > avant);
+        return f.ouvertes[f.ouvertes.length - 1]!;
+      };
+      const rendu = async (appel: Promise<unknown>) => {
+        let fait = false, valeur: unknown;
+        void appel.then((v) => { fait = true; valeur = v; });
+        await jusqua(() => fait);
+        return valeur;
+      };
 
-    const renonce = h.appeler("demande", "commande.ouvrir");
-    (await f.attendre()).repondre(null);
-    expect(await renonce).toEqual({ genre: "fini", resultat: null });
+      const appel = h.appeler("demande", "commande.ouvrir");
+      const choix = await fenetre();
+      expect(choix).toMatchObject({ sorte: "ouvrir", demande: { types: [".csv"] } });
+      await vi.advanceTimersByTimeAsync(150);
+      expect(h.enMarche()).toBe(true);
+      choix.repondre({ nom: "/home/moi/liste.csv", texte: "a;b\n1;2" });
+      expect(await rendu(appel)).toEqual({ genre: "fini", resultat: { nom: "liste.csv", texte: "a;b\n1;2" } });
 
-    const autreType = h.appeler("demande", "commande.ouvrir");
-    (await f.attendre()).repondre({ nom: "notes.txt", texte: "x" });
-    expect(await autreType).toMatchObject({ genre: "fini", resultat: expect.stringMatching(/^argument_invalide : fichier d'un autre type/) });
-    h.arreter();
+      const renonce = h.appeler("demande", "commande.ouvrir");
+      (await fenetre()).repondre(null);
+      expect(await rendu(renonce)).toEqual({ genre: "fini", resultat: null });
+
+      const autreType = h.appeler("demande", "commande.ouvrir");
+      (await fenetre()).repondre({ nom: "notes.txt", texte: "x" });
+      expect(await rendu(autreType)).toMatchObject({ genre: "fini", resultat: expect.stringMatching(/^argument_invalide : fichier d'un autre type/) });
+      h.arreter();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("enregistrer : vrai si l'utilisateur accepte, faux s'il renonce ; l'arrêt referme la fenêtre", async () => {
