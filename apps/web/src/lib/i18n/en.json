@@ -19177,5 +19177,7 @@
 "1 zone non lue": "1 unread zone",
 "Zone non lue · Non évalué": "Unread zone · Not evaluated",
 "Bornage du jeu": "Set bounds",
-"Légende du bornage": "Bounds legend"
+"Légende du bornage": "Bounds legend",
+"Disponibles : plus de {0} · plafond {1}": "Available: more than {0} · cap {1}",
+"Disponibles : plus de {0} · plafond {1} · Dépassement": "Available: more than {0} · cap {1} · Over the cap"
 }

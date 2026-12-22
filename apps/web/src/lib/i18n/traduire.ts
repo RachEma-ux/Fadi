@@ -54,8 +54,9 @@ export class Traducteur {
         }
       } else this.exact.set(fr.replace(/\s+/g, " ").trim(), en);
     }
-    // Les motifs les plus longs (les plus précis) d'abord.
-    this.motifs.sort((a, b) => b.indice.length - a.indice.length);
+    // Les motifs les plus longs (les plus précis) d'abord ; à indice égal, celui qui a le plus de lettres littérales
+    // (« Disponibles : plus de {0} · plafond {1} » passe avant « Disponibles : plus de {0} », qui capturerait la suite).
+    this.motifs.sort((a, b) => b.indice.length - a.indice.length || b.lettres - a.lettres);
   }
 
   /** Traduction du cœur d'un texte (sans ses espaces de bord), ou null si inconnu. */
