@@ -126,7 +126,7 @@ export function PanneauImportEchange({
         <>
           <h4>{t("planche.echange.objet")}</h4>
           <dl className="planche-accrochage-genres" data-planche-echange-objet>
-            <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.nom")}</dt><dd>{objet.nom}</dd></div>
+            <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.nom")}</dt><dd translate="no">{objet.nom}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.classe")}</dt><dd translate="no">{objet.donnees.classe}</dd></div>
             <div className="planche-accrochage-ligne"><dt>GlobalId</dt><dd translate="no" data-planche-echange-globalid>{objet.donnees.globalId ?? t("planche.echange.non-evalue")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.proprietes")}</dt><dd translate="no">{Object.entries(objet.donnees.proprietes).map(([k, p]) => `${k} · ${Object.keys(p).length}`).join(" ; ") || t("planche.echange.non-evalue")}</dd></div>
@@ -501,7 +501,7 @@ function ArbreGroupesSvg({ lecture, fichier }: { lecture: LectureColle; fichier:
     return [
       <li key={i} style={{ paddingLeft: `${niveau * 18}px` }} data-planche-coller-groupe={groupes[i]!.nom}>
         <span className={`planche-svg-fleche${sous.length ? " est-ouverte" : ""}`} aria-hidden="true" />
-        {groupes[i]!.nom}
+        <span translate="no">{groupes[i]!.nom}</span>
         {n > 0 && <small> · {t(n > 1 ? "planche.echange.svg.traces" : "planche.echange.svg.trace", { n: String(n) })}</small>}
       </li>,
       ...sous.flatMap((k) => branche(k, niveau + 1)),

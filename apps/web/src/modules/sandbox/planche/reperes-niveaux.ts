@@ -100,9 +100,15 @@ export function choisirPile(reperes: readonly RepereNiveau[], zone: ZoneReperes,
  */
 export function placerReperes(reperes: readonly RepereNiveau[], pile: PileReperes, zone: ZoneReperes, bouton: { readonly l: number; readonly h: number }, ouvert: boolean): { readonly places: PlaceRepere[]; readonly force: number } {
   type Ligne = { rang: number | null; repos: Point2; ancre: Point2; l: number; h: number };
+  // Coin passé sous la palette de gauche : le repère glisse le long de son niveau pour rester lisible, tant que le niveau se voit.
+  const aRepos = (r: RepereNiveau, coin: Point2): Point2 => {
+    if (coin.x >= zone.gauche) return coin;
+    const bout = Math.max(...r.coins.map((c) => c?.x ?? -Infinity));
+    return { x: Math.max(coin.x, Math.min(zone.gauche, bout - r.l)), y: coin.y };
+  };
   const lignes: Ligne[] = reperes.flatMap((r, rang) => {
     const ancre = r.coins[pile.coin] ?? r.coins[0];
-    return ancre ? [{ rang, repos: r.coins[0] ?? ancre, ancre, l: r.l, h: r.h }] : [];
+    return ancre ? [{ rang, repos: aRepos(r, r.coins[0] ?? ancre), ancre, l: r.l, h: r.h }] : [];
   });
   if (pile.inverse) lignes.reverse();
   const reduite = pile.replie && !ouvert && lignes.length >= REPLI_MIN;

@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { modelesTemoins } from "./lib-volume-f04.mjs";
 
@@ -93,6 +94,7 @@ try{
     await p.evaluate(o=>window.fadiPlanche.choisir([o]),occurence);
     if(await p.evaluate(()=>window.fadiPlanche.panneau()!=="info-entite"))await p.locator('[data-planche-panneau-icone="info-entite"]').click();
     await liste.waitFor();
+    await deplierInfo(p,"volumes");
   };
   const premiereFace=f=>Object.keys(f.modele.definitions[f.modele.racine.occurrences[f.occ].definition].contenu.faces)[0];
   await ouvrir("volume-f04-leger",petit.occ,premiereFace(petit));
@@ -187,6 +189,7 @@ try{
     await p2.evaluate(o=>window.fadiPlanche.choisir([o]),disjoint.occ);
     if(await p2.evaluate(()=>window.fadiPlanche.panneau()!=="info-entite"))await p2.locator('[data-planche-panneau-icone="info-entite"]').click();
     await l2.waitFor();
+    await deplierInfo(p2,"volumes");
     const k=await p2.evaluate(()=>window.fadiPlanche.pas());
     await l2.getByRole("combobox").selectOption("intersection");
     await l2.getByRole("checkbox").click();

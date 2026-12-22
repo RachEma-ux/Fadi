@@ -3,7 +3,7 @@ import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, emp
 import { lireCouchesContexte, lireObjetsEmprise, type CoucheContexte } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { ContexteJeu } from "./planche-c3-jeu";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
@@ -36,7 +36,7 @@ interface Props {
   appliquer: (avant: Modele, apres: Modele, titre: string) => boolean;
 }
 
-const nombre = (v: number | null) => v === null ? "Non évalué" : v.toLocaleString(LOCALE, { maximumFractionDigits: 6 });
+const nombre = (v: number | null) => v === null ? "Non évalué" : v.toLocaleString(NOMBRES, { maximumFractionDigits: 6 });
 
 export function PanneauC3(p: Props) {
   return <div className="planche-c3" data-planche-c3={p.commande}>

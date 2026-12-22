@@ -14,7 +14,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { STUDIO_PHASES_WORKFLOW, type StudioPhaseWorkflow } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { ariaRaccourci, COMMANDES_EDITEUR, libelleRaccourci, type CommandeEditeur, type IdCommandeEditeur } from "../planche2d/raccourcis";
 import { LIBELLES_RAISON, type RaisonIndisponible } from "../variante/droits";
 import { ACTIONS_ESPACE, definitionDomaine, type DomaineStudio } from "../domaines/domaines";
@@ -136,7 +136,7 @@ export function PastilleWorkflow({ phase, declarer, adresses, surDomaine }: {
 /** Coordonnées affichées (mètres, repère local), ou un tiret sans pointeur sur le canevas. */
 export const texteCoordonnees = (p: { x: number; y: number } | null | undefined): string => {
   if (!p) return "X — · Y —";
-  const n = (v: number) => v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const n = (v: number) => v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `X ${n(p.x)} · Y ${n(p.y)}`;
 };
 

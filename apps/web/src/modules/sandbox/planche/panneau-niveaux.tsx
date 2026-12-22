@@ -285,7 +285,7 @@ export function PanneauNiveaux({
                 const z = zones.find((x) => x.id === e.target.value) ?? null;
                 onArase({ ...arase, zone: z?.id ?? null, nom: z?.nom ?? "", source: z?.source ?? "", points: z ? z.points.map((p) => [p.x, p.y, p.z].map((v) => String(v).replace(".", separateur())).join(" ; ")).join("\n") : "" });
               }} data-planche-arase-zone>
-                {zones.map((z) => <option key={z.id} value={z.id}>{z.source ? `${z.nom} (${z.source})` : z.nom}</option>)}
+                {zones.map((z) => <option key={z.id} value={z.id} translate="no">{z.source ? `${z.nom} (${z.source})` : z.nom}</option>)}
                 <option value="">{t("planche.arase.nouvelle")}</option>
               </select>
             </label>
