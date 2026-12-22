@@ -19792,7 +19792,6 @@
 "Déjà dans cette variante.": "Already in this variant.",
 "Copie du {0}.": "Copied on {0}.",
 "copie du": "copied on",
-"mur": "wall",
 "{0} porte": "{0} door",
 "{0} portes": "{0} doors",
 "porte": "door",
@@ -19885,7 +19884,6 @@
 "{0} désaccords": "{0} disagreements",
 "Studio est gardé si vous ne changez rien": "Studio is kept if you change nothing",
 "Exigences, commentaires, scènes, cotes et feuilles de Studio sont conservés. Une nouvelle révision est créée ; « Annuler la dernière fusion » rend l’ancienne.": "Studio requirements, comments, scenes, dimensions and sheets are kept. A new revision is created; “Undo the last merge” restores the previous one.",
-"et {0} autres": "and {0} others",
 "Garder Studio": "Keep Studio",
 "Prendre la Planche": "Take the Planche",
 "Garder, avec ce qui lui est lié": "Keep, with what is linked to it",
@@ -20900,7 +20898,6 @@
 "Résolution": "Resolution",
 "Zone d’étude renseignée par la source": "Study area covered by the source",
 "Projection à surfaces égales": "Equal-area projection",
-"Nom indisponible": "Name unavailable",
 "Contraintes dures : aucune saisie": "Hard constraints: none entered",
 "Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}"
 }
