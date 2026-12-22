@@ -8,7 +8,7 @@ R6 détache l’annotation d’une dalle dont l’occurrence disparaît, même s
 
 1. **Anciens deltas.** Si les deltas de suppression et de réutilisation d’ID ne contiennent aucune invalidation, leur rejeu fidèle peut réactiver le mur et son classement. R6 ne réécrit pas ces historiques.
 2. **Collage d’un mur après annulation.** Copier le mur, annuler sa création, poser une dalle qui réutilise la définition, puis coller peut introduire la dalle à la place du mur.
-3. **Couche éclatée puis recréée.** Éclater une couche en six faces puis les regrouper détruit la filiation. Le groupe recréé redevient chiffrable, environ 213 CHF sur le témoin de C.
+3. **Couche éclatée puis recréée. Fermée le 22 décembre 2026** par les surfaces par définition (section ci-dessous) : une couche a une épaisseur, donc aucune surface définie. Constat d'origine : éclater une couche en six faces puis les regrouper détruit la filiation. Le groupe recréé redevient chiffrable, environ 213 CHF sur le témoin de C.
 
 Les trois tests « limite connue » décrivent les défauts actuels. Leur réussite ne valide pas l’activation. Après correction, remplacer chaque constat par une attente de non-régression et confier la contre-revue à C avant décision du coordinateur.
 
@@ -25,3 +25,20 @@ Sur la base R6 `6ed01fa7`, le [renvoi R7](https://github.com/RachEma-ux/Fadi/iss
 ## R8 — Huit genres du métré
 
 Le même critère de rupture vaut pour le mur, la dalle, la toiture, l’escalier droit, l’escalier V2, le garde-corps, la rampe et la menuiserie générée. L’annotation d’un escalier V2 est retirée, parce que son format refuse un identifiant vide. Remise [R8](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895279149), [contre-revue favorable](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895370374), témoins dans `metre-classe-r8.test.ts`. La publication reste fermée.
+
+## Surfaces par définition (22 décembre 2026)
+
+Une quantité en m² n'est plus la somme des faces. Chaque objet, natif ou importé, donne la surface de sa classe par une seule fonction, `lecteurSurfaces` (`surface-definition.ts`) :
+
+| Objet | Surface |
+| --- | --- |
+| Dalle (native, `IfcSlab`) | Dessus net des trémies |
+| Toiture (native, `IfcRoof`) | Même fonction pour une plaque ; rampante pour une toiture native |
+| Porte, fenêtre | Baie, largeur × hauteur |
+| Objet plan | Sa surface, avec provenance prouvée |
+| Mur | Non évaluée : surface de mur non qualifiée |
+| Autre (poteau, escalier, volume) | Non évaluée : aucune surface définie |
+
+Une dalle importée reste « non évaluée » tant que l'import n'a pas écrit `donnees.ifc.vides = "lus"` (`VIDES_IFC_LUS`) : l'import actuel peut boucher ses trémies sans le dire. La branche LOD-V, qui perce ou annonce les vides, doit écrire cette attestation quand tous les vides déclarés pour l'objet ont été percés.
+
+La somme reste lisible sous le nom « Surface de toutes les faces », jamais reliée à un prix. Les estimatifs enregistrés gardent leurs chiffres ; sans `regleSurface`, un estimatif qui a des m² signale que la règle a changé. La publication du métré classé reste fermée. Un panneau bois F08 porte désormais le motif « aucune surface définie ».

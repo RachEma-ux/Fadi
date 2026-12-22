@@ -1,6 +1,7 @@
 /** F11.4 : données saisies, pas de catalogue ni de quantités persistées. */
 import { ANNOTATIONS_VIDES } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
+import type { MotifSurface } from "./surface-definition.js";
 import { inventorierOccurrencesMetrees, type MesureOccurrenceClassee, type PorteeMetre } from "./metres.js";
 
 export type UniteMetreClasse = "u" | "m" | "m²" | "m³";
@@ -181,22 +182,36 @@ export function supprimerCategorieMetre(m: Modele, id: Id, detacher: boolean): M
 }
 
 export type MotifQuantiteClassee = "chevauchement" | "non-solide" | "grandeur-absente" |
-  "surface-mur-non-qualifiee" | "provenance-non-prouvee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
+  MotifSurface | "surface-mur-non-qualifiee" | "provenance-non-prouvee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
 export interface QuantiteMetreClasse {
   readonly chemin: readonly Id[];
   readonly unite: UniteMetreClasse;
   readonly quantite: number | null;
   readonly motif?: MotifQuantiteClassee;
+  /** En m² : somme de toutes les faces, pour information ; jamais reliée à un prix. */
+  readonly toutesFaces?: number;
+  /** En m² : la surface est calculée sur un objet importé d'IFC. Son identité prouve l'origine, pas la justesse. */
+  readonly surImport?: true;
 }
 const UNITES: readonly UniteMetreClasse[] = ["u", "m", "m²", "m³"];
+const estMurIfc = (classe: string | undefined) => classe !== undefined && /^IfcWall/.test(classe);
+/** Surface d'un objet selon sa définition : jamais la somme de ses faces. */
+export function surfaceClassee(o: MesureOccurrenceClassee): { readonly quantite: number | null; readonly motif?: MotifQuantiteClassee; readonly surImport?: true } {
+  if (o.surfaceMurNonQualifiee || estMurIfc(o.importeIfc)) return { quantite: null, motif: "surface-mur-non-qualifiee" };
+  if (!o.nombreFaces) return { quantite: null, motif: "grandeur-absente" };
+  const s = o.surfaceDefinie;
+  if (s.surface === null) return { quantite: null, motif: s.motif };
+  // L'identité IFC atteste l'origine de l'objet importé ; un groupe sans origine reste sans surface.
+  if (o.importeIfc) return { quantite: s.surface, surImport: true };
+  return o.provenanceNonProuvee ? { quantite: null, motif: "provenance-non-prouvee" } : { quantite: s.surface };
+}
 function quantite(o: MesureOccurrenceClassee, unite: UniteMetreClasse, chevauche: boolean): QuantiteMetreClasse {
   if (chevauche) return { chemin: o.chemin, unite, quantite: null, motif: "chevauchement" };
-  if (unite === "m²" && o.surfaceMurNonQualifiee) return { chemin: o.chemin, unite, quantite: null, motif: "surface-mur-non-qualifiee" };
-  if (unite === "m²" && o.provenanceNonProuvee) return { chemin: o.chemin, unite, quantite: null, motif: "provenance-non-prouvee" };
+  if (unite === "m²") return { chemin: o.chemin, unite, ...surfaceClassee(o), ...(o.nombreFaces ? { toutesFaces: o.faces } : {}) };
   if (unite === "m³" && o.orientationIncoherente) return { chemin: o.chemin, unite, quantite: null, motif: "orientation-incoherente" };
   if (unite === "m³" && o.relationCoquesNonQualifiee) return { chemin: o.chemin, unite, quantite: null, motif: "relation-coques-non-qualifiee" };
   const q = unite === "u" ? 1 : unite === "m" ? (o.aAretes ? o.aretes : null)
-    : unite === "m²" ? (o.nombreFaces ? o.faces : null) : o.volume;
+    : o.volume;
   const valide = q !== null && Number.isFinite(q) && q >= 0;
   return valide ? { chemin: o.chemin, unite, quantite: q }
       : { chemin: o.chemin, unite, quantite: null, motif: unite === "m³" && o.nombreFaces > 0 && o.motifVolume ? "non-solide" : "grandeur-absente" };
@@ -237,8 +252,8 @@ export type RapportMetreClasse =
     readonly ok: true;
     readonly lots: readonly { readonly lot: string; readonly lignes: readonly LigneMetreClasse[]; readonly sousTotaux: readonly CouvertureMetreClasse[] }[];
     readonly nonClasses: { readonly chemins: readonly (readonly Id[])[]; readonly parUnite: readonly CouvertureMetreClasse[];
-      /** Objets non classés dont la surface manque faute de provenance prouvée ; absent quand il n'y en a pas. */
-      readonly sansProvenance?: number };
+      /** Objets non classés sans surface, comptés par motif ; absent quand il n'y en a pas. */
+      readonly sansSurface?: readonly { readonly motif: MotifQuantiteClassee; readonly n: number }[] };
     readonly orphelins: readonly (readonly Id[])[];
     readonly geometrieNue: boolean;
   };
@@ -303,10 +318,15 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
     const mesures = (u === "u" ? nonClasses : racinesNC).map(o => quantite(o, u, u !== "u" && contientClasse.has(cleChemin(o.chemin))));
     return mesures.some(o => o.quantite !== null) ? [couverture(u, mesures)] : [];
   });
-  const sansProvenance = racinesNC.filter(o => o.nombreFaces > 0 &&
-    quantite(o, "m²", contientClasse.has(cleChemin(o.chemin))).motif === "provenance-non-prouvee").length;
+  const parMotif = new Map<MotifQuantiteClassee, number>();
+  for (const o of racinesNC) {
+    if (o.nombreFaces === 0 || contientClasse.has(cleChemin(o.chemin))) continue;
+    const { motif } = surfaceClassee(o);
+    if (motif) parMotif.set(motif, (parMotif.get(motif) ?? 0) + 1);
+  }
+  const sansSurface = [...parMotif].map(([motif, n]) => ({ motif, n }));
   return {
-    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite, ...(sansProvenance ? { sansProvenance } : {}) },
+    ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite, ...(sansSurface.length ? { sansSurface } : {}) },
     orphelins: portee.portee === "tout" ? d.affectations.filter(a => a.orpheline || !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
     geometrieNue: inv.geometrieNue,
   };

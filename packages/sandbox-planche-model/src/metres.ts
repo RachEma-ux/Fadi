@@ -18,6 +18,7 @@
  * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
  */
 import { definitionsNativesMurs } from "./provenance-mur.js";
+import { lecteurSurfaces, type SupportFaces, type SurfaceDefinie } from "./surface-definition.js";
 import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
@@ -595,6 +596,10 @@ export interface MesureOccurrenceClassee extends GrandeursMetre {
   readonly aAretes: boolean;
   readonly surfaceMurNonQualifiee: boolean;
   readonly provenanceNonProuvee: boolean;
+  /** Surface selon la définition de la classe ; `faces` reste la somme de toutes les faces. */
+  readonly surfaceDefinie: SurfaceDefinie;
+  /** Classe IFC de l'objet importé dont la surface est calculée. */
+  readonly importeIfc?: string;
   readonly orientationIncoherente: boolean;
   readonly relationCoquesNonQualifiee: boolean;
 }
@@ -633,10 +638,11 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   // enfant de provenance mur : une couche détachée, même rangée dans une autre, n'est pas un mur entier. Cette preuve
   // est indépendante de `dansMur` (provenance héritée, qui protège les surfaces) : une copie entière rangée sous une
   // couche détachée reste un mur ; les affectations concurrentes parent/enfant relèvent de la garde du classement.
+  const surfaceDe = lecteurSurfaces(m);
   const definitionsMursEntiers = new Set<Id>();
   const estMurEntier = (definition: Id): boolean => definitionsMursEntiers.has(definition);
   function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean): {
-    acc: Accumulateur; aAretes: boolean; mm: MatiereMetree; surfaceMurNonQualifiee: boolean; provenanceNonProuvee: boolean;
+    acc: Accumulateur; aAretes: boolean; mm: MatiereMetree; surfaceMurNonQualifiee: boolean; provenanceNonProuvee: boolean; support: SupportFaces | null | undefined;
   } {
     if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
     const acc = vide();
@@ -645,6 +651,8 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     mesurerGeometrie(c, W, acc, budget, true);
     let surfaceMurNonQualifiee = dansMur;
     let provenanceNonProuvee = false;
+    // Seul contexte qui porte des faces ; null dès qu'il y en a deux, absent s'il n'y en a pas.
+    let support: SupportFaces | null | undefined = Object.keys(c.faces).length > 0 ? { contexte: c, monde: W } : undefined;
     let mm: MatiereMetree;
     for (const f of Object.values(c.faces)) {
       const a = f.materiauRecto ?? matiere;
@@ -660,9 +668,10 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
       aAretes ||= enfant.aAretes;
       surfaceMurNonQualifiee ||= enfant.surfaceMurNonQualifiee;
       provenanceNonProuvee ||= enfant.provenanceNonProuvee;
+      if (enfant.support !== undefined) support = support === undefined ? enfant.support : null;
       mm = joindreMatieres(mm, enfant.mm);
     }
-    return { acc, aAretes, mm, surfaceMurNonQualifiee, provenanceNonProuvee };
+    return { acc, aAretes, mm, surfaceMurNonQualifiee, provenanceNonProuvee, support };
   }
   function occurrence(o: Contexte["occurrences"][Id], W: Matrice4, parent: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
     engager(budget, 1);
@@ -670,7 +679,8 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     const d = m.definitions[o.definition]!;
     const p = [...parent, o.id];
     const b = o.balise ?? balise;
-    const s = parcourir(d.contenu, composer(W, o.transformation), p, o.materiau ?? matiere, b, dansMur || estMur(o));
+    const Wo = composer(W, o.transformation);
+    const s = parcourir(d.contenu, Wo, p, o.materiau ?? matiere, b, dansMur || estMur(o));
     taireVolume(o, d, s.acc);
     const v = ligne(d.id, d.genre, o.nom ?? d.nom, [o.id], 1, s.acc);
     // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
@@ -684,6 +694,7 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
       chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
       volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
       surfaceMurNonQualifiee: s.surfaceMurNonQualifiee, provenanceNonProuvee: s.provenanceNonProuvee,
+      surfaceDefinie: surfaceDe(o, g, s.support ?? null, Wo), ...(o.ifc && !g ? { importeIfc: o.ifc.classe } : {}),
       orientationIncoherente: !!s.acc.orientationIncoherente,
       relationCoquesNonQualifiee: !!s.acc.relationCoquesNonQualifiee,
       ...(b && Object.hasOwn(m.annotations?.balises ?? {}, b) ? { balise: b } : {}),
