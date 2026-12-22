@@ -662,7 +662,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     decoupesFaites += percees;
     const enEntier = !illisible;
     const motifs = refus;
-    const { corps, percees: perces, dejaPercees, retires } = percerHoteIfc(lu, ouverturesDe(e.id), formeVide, o.booleens, motifs, bornes);
+    const { corps, percees: perces, dejaPercees, baies: volumesBaies } = percerHoteIfc(lu, ouverturesDe(e.id), formeVide, o.booleens, motifs, bornes);
     decoupesFaites += perces.length;
     for (const id of [...perces, ...dejaPercees]) videsPerces.add(id);
     const nonFaites = [...motifs.values()].reduce((s, n) => s + n, 0);
@@ -671,7 +671,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     objets.push({
       ...(baie ? { baie } : {}),
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : enEntier ? { videsLus: true as const } : {}),
-      ...(estClasseMur(classe) ? { mur: { retires: [...perces.map((id) => retires.get(id) || null), ...dejaPercees.map(() => null)], ...murDit(e.id) } } : {}),
+      ...(estClasseMur(classe) ? { mur: { retires: volumesBaies, ...murDit(e.id) } } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,

@@ -33,6 +33,9 @@ it("P. 118 : les 220 murs, leurs 211 baies, le seuil, puis export et réimport m
   expect(total(lus)).toBeCloseTo(3569.297, 2);
   expect(lus.reduce((s, x) => s + x.mur!.deduites.n, 0)).toBe(211);
   expect(lus.reduce((s, x) => s + x.mur!.deduites.surface, 0)).toBeCloseTo(1353.51, 1);
+  // 15 cloisons entrent d'une demi-épaisseur dans leur voisine : gardées, avec les 1,99 m² comptés deux fois.
+  expect(lus.filter((x) => x.mur!.recouvert)).toHaveLength(15);
+  expect(lus.reduce((s, x) => s + (x.mur!.recouvert ?? 0), 0)).toBeCloseTo(1.992, 3);
   const deux = murs(definirSeuilBaies(m, 2)!);
   expect(deux.reduce((s, x) => s + x.mur!.nonDeduites.n, 0)).toBe(12);
   expect(total(deux) - total(lus)).toBeCloseTo(21.42, 2);

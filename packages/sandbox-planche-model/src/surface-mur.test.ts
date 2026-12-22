@@ -59,12 +59,13 @@ describe("surface d'un mur dessiné, calculée à la main", () => {
     expect(lire(c.modele, couche)).toEqual({ quantite: null, motif: "surface-mur-non-qualifiee" });
   });
 
-  it("croix : le mur coupé perd l'épaisseur de l'autre ; nœud sans paire alignée : non évalué, la partie commune compterait deux fois", () => {
+  it("croix : le mur coupé perd l'épaisseur de l'autre ; nœud sans paire alignée : gardé, sa partie commune est dite", () => {
     const x = poser([[v3(0, 0, 0), v3(6, 0, 0)], [v3(3, -2, 0), v3(3, 2, 0)]]);
     expect(m2(x.modele, x.ids[0]!)).toBeCloseTo(18, 9);
     expect(m2(x.modele, x.ids[1]!)).toBeCloseTo((4 - 0.2) * 3, 9);
     const n = poser([[v3(0, 0, 0), v3(4, 0, 0)], [v3(0, 0, 0), v3(-2, 3, 0)], [v3(0, 0, 0), v3(-2, -3, 0)]]);
-    expect(lire(n.modele, occ(n.modele, n.ids[2]!))).toEqual({ quantite: null, motif: "raccord-non-resolu", mur: null });
+    const noeud = n.ids.map((id) => lire(n.modele, occ(n.modele, id)));
+    expect(noeud.every((x) => x.quantite !== null && x.mur!.recouvert! > 0 && x.mur!.recouvert! < 0.03 * x.quantite)).toBe(true);
   });
 
   it("baies déduites : fenêtre, porte au pied, baie en limite du mur", () => {
@@ -127,10 +128,10 @@ describe("bilan des murs et estimatif enregistré", () => {
   it("compte les baies, les côtés et les raisons ; ce qui n'est pas un mur n'y entre pas", () => {
     const mur = { deduites: { n: 1, surface: 2.5 }, nonDeduites: { n: 0, surface: 0 }, sansMesure: 0, exterieur: true };
     expect(bilanMurs([{ quantite: 3 }, { quantite: null, motif: "vides-non-lus" }])).toBeNull();
-    const b = bilanMurs([{ quantite: 15.5, mur }, { quantite: 12, mur: { ...mur, deduites: { n: 0, surface: 0 }, exterieur: null } },
+    const b = bilanMurs([{ quantite: 15.5, mur }, { quantite: 12, mur: { ...mur, recouvert: 0.03, deduites: { n: 0, surface: 0 }, exterieur: null } },
       { quantite: null, motif: "geometrie-modifiee", mur: null }, { quantite: null, motif: "geometrie-modifiee", mur: null }, { quantite: 4 }]);
     expect(b).toEqual({ evalues: 2, surface: 27.5, deduites: { n: 1, surface: 2.5 }, nonDeduites: { n: 0, surface: 0 }, sansMesure: 0,
-      exterieurs: { n: 1, surface: 15.5 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 12 }, nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }] });
+      exterieurs: { n: 1, surface: 15.5 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 12 }, recouverts: { n: 1, surface: 0.03 }, nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }] });
   });
 
   it("un estimatif garde son seuil dans le fichier et signale celui, différent, de la Planche", () => {

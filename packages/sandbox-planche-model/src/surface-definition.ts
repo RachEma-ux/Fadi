@@ -6,7 +6,8 @@
  * - porte, fenêtre et menuiserie générée : leur baie, largeur × hauteur ;
  * - objet plan (toutes ses faces dans un même plan) : cette surface ;
  * - mur : une face, au milieu de l'épaisseur, baies déduites (volume net ÷ épaisseur, soit la moyenne des deux grandes
- *   faces) ; une baie plus petite que le seuil saisi avec le classement n'est pas déduite (`surface-mur.ts`).
+ *   faces) ; une baie plus petite que le seuil saisi avec le classement n'est pas déduite (`surface-mur.ts`) ; deux murs
+ *   qui se recouvrent gardent leur surface avec un avis jusqu'à `RECOUVREMENT_ADMIS`, et la perdent au-delà (`recouvrement-murs.ts`).
  *
  * Deux faces d'un même plan ne s'additionnent que si elles ne se recouvrent pas : un objet importé peut porter deux corps
  * qui se chevauchent, ou le même corps écrit deux fois.
@@ -29,7 +30,7 @@ import { cross, dot, len, normalize, sub, type Vec3 } from "./vecteur.js";
 export const REGLE_SURFACE = 3;
 
 export type DefinitionSurface = "dessus" | "rampante" | "baie" | "plane" | "mur";
-export type MotifSurface = "definition-absente" | "geometrie-modifiee" | "vides-non-lus" | "corps-superposes" | "plaque-non-horizontale" | "mur-non-plan" | "raccord-non-resolu";
+export type MotifSurface = "definition-absente" | "geometrie-modifiee" | "vides-non-lus" | "corps-superposes" | "plaque-non-horizontale" | "mur-non-plan" | "mur-incline" | "murs-superposes";
 export type SurfaceDefinie =
   | { readonly surface: number; readonly definition: DefinitionSurface; readonly mur?: DetailMur }
   | { readonly surface: null; readonly motif: MotifSurface };

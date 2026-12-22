@@ -11,11 +11,12 @@
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
 import type { Mur } from "./annotations.js";
 import { appliquer, composer, IDENTITE, positionsFace, videsNonPercesDe, type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
-import { formeSignee, jonctionsDuMur } from "./murs.js";
+import { formeSignee } from "./murs.js";
 import { empreinteFaces } from "./preuve-ouvrage.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import { signerGroupeMur } from "./provenance-mur.js";
 import { longueursConservees } from "./qualification-baies-ifc.js";
+import { recouvrementsMurs } from "./recouvrement-murs.js";
 import { facesDisjointes, type MotifSurface } from "./surface-definition.js";
 import { type Vec3, add, cross, dot, sub, v3 } from "./vecteur.js";
 
@@ -25,6 +26,8 @@ export interface FicheMurIfc {
   readonly faces: string;
   /** Des corps du mur se recouvrent : son volume et ses faces compteraient deux fois la même matière. */
   readonly superposes?: true;
+  /** Ses faces penchent : il n'a pas de surface verticale à mesurer. */
+  readonly incline?: true;
   /** Surface nette (m²) ; absente : le mur n'a pas deux grandes faces planes, verticales et parallèles. */
   readonly nette?: number;
   readonly baies: readonly number[];
@@ -38,6 +41,8 @@ export interface MesureMur {
   readonly baies: readonly number[];
   readonly sansMesure: number;
   readonly exterieur: boolean | null;
+  /** Sa part de la matière commune avec d'autres murs mesurés (m²), dans la limite de `RECOUVREMENT_ADMIS` ; absente s'il n'y en a pas. */
+  readonly recouvert?: number;
 }
 export interface DetailMur {
   readonly deduites: { readonly n: number; readonly surface: number };
@@ -45,19 +50,21 @@ export interface DetailMur {
   /** Baies déduites sans mesure sûre : le seuil ne peut pas s'y appliquer. */
   readonly sansMesure: number;
   readonly exterieur: boolean | null;
+  /** Voir `MesureMur.recouvert` : la somme des murs d'un métré est la surface comptée deux fois. */
+  readonly recouvert?: number;
 }
 
 export const estClasseMur = (classe: string | undefined): boolean => classe !== undefined && /^IfcWall/.test(classe);
 const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const positif = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
-const CLES = new Set(["faces", "nette", "baies", "sansMesure", "exterieur", "superposes"]);
+const CLES = new Set(["faces", "nette", "baies", "sansMesure", "exterieur", "superposes", "incline"]);
 
 /** Fiche reçue (document, delta, session) : jamais crue sur parole. */
 export const estFicheMurIfc = (v: unknown): v is FicheMurIfc =>
   objet(v) && Object.keys(v).every((k) => CLES.has(k)) && typeof v["faces"] === "string" && /^\d+(?:-[0-9a-f]{1,8}){2}$/.test(v["faces"])
   && (v["nette"] === undefined || positif(v["nette"])) && Array.isArray(v["baies"]) && v["baies"].every(positif)
   && Number.isSafeInteger(v["sansMesure"]) && (v["sansMesure"] as number) >= 0
-  && (v["superposes"] === undefined || v["superposes"] === true)
+  && (v["superposes"] === undefined || v["superposes"] === true) && (v["incline"] === undefined || v["incline"] === true)
   && (v["exterieur"] === undefined || typeof v["exterieur"] === "boolean");
 
 export const ficheMurIfc = (d: Definition | undefined): FicheMurIfc | null => {
@@ -92,25 +99,30 @@ function cone(b: readonly Vec3[], o: Vec3): number {
 }
 
 const TOL_ANGLE = 1e-6, TOL_PLAN = 1e-5;
+/** Un millimètre par mètre : en deçà, une face est verticale, aux décimales d'un fichier près. */
+const TOL_VERTICAL = 1e-3;
 /**
  * Surface au milieu de l'épaisseur d'un mur d'après ses faces : ses deux plus grands plans verticaux, parallèles et opposés. `null` si une autre
- * face leur est parallèle (niche, ressaut, second pan) ou si leur moyenne n'est pas la surface au milieu (mur courbe) ; « corps-superposes » si les faces d'un de ces plans se recouvrent.
+ * face leur est parallèle (niche, ressaut, second pan) ou si leur moyenne n'est pas la surface au milieu (mur courbe) ; « corps-superposes » si les faces d'un de ces plans se recouvrent ;
+ * « mur-incline » si les faces en pente, vues de côté, pèsent face à ces plans : d'un mur penché, il ne resterait que les deux bouts. Le dessus d'un pignon, bien plus petit que ses faces, passe.
  */
-export function surfaceDesFaces(c: Contexte, volume: number | null): number | "corps-superposes" | null {
+export function surfaceDesFaces(c: Contexte, volume: number | null): number | "corps-superposes" | "mur-incline" | null {
   const plans: { n: Vec3; d: number; aire: number; faces: Contexte["faces"][Id][] }[] = [];
-  let origine: Vec3 | undefined;
+  let origine: Vec3 | undefined, penchees = 0;
   for (const f of Object.values(c.faces)) {
-    if (Math.abs(f.normale.z) > TOL_ANGLE) continue;
+    const n = f.normale, z = Math.abs(n.z);
+    if (z > 1 - TOL_ANGLE) continue;
     const { exterieur, trous } = positionsFace(c, f);
-    const o = (origine ??= exterieur[0]!);
-    const n = f.normale;
     const aire = [exterieur, ...trous].reduce((s, b, i) => s + (i ? -1 : 1) * Math.abs(aireBoucle(b, n)), 0);
+    if (z > TOL_VERTICAL) { penchees += aire * Math.sqrt(1 - z * z); continue; }
+    const o = (origine ??= exterieur[0]!);
     const d = dot(n, sub(exterieur[0]!, o));
     const plan = plans.find((p) => dot(p.n, n) > 1 - TOL_ANGLE && Math.abs(p.d - d) <= TOL_PLAN);
     if (plan) { plan.aire += aire; plan.faces.push(f); }
     else plans.push({ n, d, aire, faces: [f] });
   }
   const a = plans.reduce<(typeof plans)[number] | null>((x, p) => (x && x.aire >= p.aire ? x : p), null);
+  if (penchees > (a?.aire ?? 0) / 2) return "mur-incline";
   if (!a) return null;
   const paralleles = plans.filter((p) => p !== a && Math.abs(dot(p.n, a.n)) > 1 - TOL_ANGLE);
   const b = paralleles[0];
@@ -121,6 +133,11 @@ export function surfaceDesFaces(c: Contexte, volume: number | null): number | "c
   const moyenne = (a.aire + b.aire) / 2;
   return e > TOL_PLAN && Math.abs(volume / e - moyenne) <= 0.01 * moyenne ? volume / e : null;
 }
+/** Somme des aires des faces verticales (m²). */
+const airesVerticales = (c: Contexte): number => Object.values(c.faces).filter((f) => Math.abs(f.normale.z) <= TOL_VERTICAL).reduce((s, f) => {
+  const { exterieur, trous } = positionsFace(c, f);
+  return s + [exterieur, ...trous].reduce((t, b, i) => t + (i ? -1 : 1) * Math.abs(aireBoucle(b, f.normale)), 0);
+}, 0);
 /** Aire signée d'une boucle plane, vue le long de `n`. */
 function aireBoucle(b: readonly Vec3[], n: Vec3): number {
   const o = b[0]!;
@@ -142,18 +159,23 @@ export interface MurDeclare { readonly surface: number; readonly volume: number;
 /** Le corps lu est celui qui a été écrit : même volume, aux décimales du fichier près. */
 export const memeVolume = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-5 * Math.max(a, b) + 1e-6;
 
-/** Fin d'import d'un mur : ce que sa forme permet de dire. `retires` : volume ôté par chaque ouverture, `null` si inconnu. */
+/** Fin d'import d'un mur : ce que sa forme permet de dire. `retires` : volume ôté par chaque baie, `null` si inconnu. */
 export function constaterMur(m: Modele, d: Definition, lu: { readonly retires: readonly (number | null)[]; readonly exterieur?: boolean; readonly declare?: MurDeclare }): FicheMurIfc {
   const base = { faces: empreinteFaces(d.contenu), ...(lu.exterieur === undefined ? {} : { exterieur: lu.exterieur }) };
   const volume = volumeFaces(m, d), arrondi = (x: number) => Math.round(x * 1e6) / 1e6;
-  if (lu.declare && memeVolume(volume, lu.declare.volume)) return { ...base, nette: lu.declare.surface, baies: lu.declare.baies, sansMesure: lu.declare.sansMesure };
   const s = surfaceDesFaces(d.contenu, volume);
+  if (s === "mur-incline") return { ...base, incline: true, baies: [], sansMesure: lu.retires.length };
+  // Une surface déclarée ne vaut que si le corps lu la permet : celle de ses deux grandes faces, sinon la moitié de ses faces verticales au plus.
+  if (lu.declare && memeVolume(volume, lu.declare.volume)) {
+    const { surface, baies, sansMesure } = lu.declare;
+    if (typeof s === "number" ? Math.abs(surface - s) <= 1e-4 * s : surface <= airesVerticales(d.contenu) / 2 * (1 + 1e-4)) return { ...base, nette: surface, baies, sansMesure };
+  }
   if (s === "corps-superposes") return { ...base, superposes: true, baies: [], sansMesure: lu.retires.length };
   if (s === null) return { ...base, baies: [], sansMesure: lu.retires.length };
   const epaisseur = volume / s;
   const baies = lu.retires.flatMap((v) => (v !== null && v / epaisseur > 1e-4 ? [arrondi(v / epaisseur)] : []));
   // Un trou de la grande face qu'aucune ouverture n'explique est une baie sans mesure sûre.
-  const trous = Math.max(0, ...Object.values(d.contenu.faces).filter((f) => Math.abs(f.normale.z) <= TOL_ANGLE).map((f) => f.trous.length));
+  const trous = Math.max(0, ...Object.values(d.contenu.faces).filter((f) => Math.abs(f.normale.z) <= TOL_VERTICAL).map((f) => f.trous.length));
   return { ...base, nette: Math.round(s * 1e9) / 1e9, baies, sansMesure: Math.max(lu.retires.length - baies.length, trous - baies.length) };
 }
 
@@ -168,21 +190,22 @@ export function lecteurMurs(m: Modele): (o: Occurrence, W: Matrice4) => MesureMu
       for (const x of Object.values(c.occurrences)) { const mur = parOccurrence.get(x.id); if (mur) r.set(x.definition, { mur, occurrence: x }); }
     return r;
   };
-  // Forme et raccords d'un mur posé : jugés une fois, quel que soit son nombre de copies.
+  const lirePosesUneFois = () => (poses ??= lirePoses());
+  // Forme d'un mur posé : jugée une fois, quel que soit le nombre de copies.
   const juges = new Map<Id, MotifSurface | null>();
   const juger = (mur: Mur, o: Occurrence, d: Definition): MotifSurface | null =>
-    formeSignee(signerGroupeMur(m, o, d, 0)) !== formeSignee(mur.signature) ? "geometrie-modifiee"
-      // Sans paire alignée, les murs d'un nœud se recouvrent : leur partie commune serait comptée plusieurs fois.
-      : jonctionsDuMur(m, mur).nonResolues.some((l) => l.jonction === "noeud") ? "raccord-non-resolu" : null;
-  return (o, W) => {
+    formeSignee(signerGroupeMur(m, o, d, 0)) !== formeSignee(mur.signature) ? "geometrie-modifiee" : null;
+  /** Le mur pour lui-même, sans regarder ses voisins. */
+  const seul = (o: Occurrence, W: Matrice4): MesureMur | MotifSurface => {
     const d = m.definitions[o.definition];
     if (!d) return "definition-absente";
-    const pose = (poses ??= lirePoses()).get(o.definition);
+    const pose = lirePosesUneFois().get(o.definition);
     if (pose) {
       let motif = juges.get(o.definition);
       if (motif === undefined) juges.set(o.definition, motif = juger(pose.mur, pose.occurrence, d));
       if (motif) return motif;
       if (!longueursConservees(IDENTITE, W)) return "geometrie-modifiee";
+      if (!resteVertical(W)) return "mur-incline";
       const { epaisseur, baies = [] } = pose.mur;
       return { nette: volumeFaces(m, d) / epaisseur, baies: baies.map((b) => b.largeur * b.hauteur), sansMesure: 0, exterieur: murExterieur(m, d.id) };
     }
@@ -191,10 +214,28 @@ export function lecteurMurs(m: Modele): (o: Occurrence, W: Matrice4) => MesureMu
     if (!f || videsNonPercesDe(o, d)) return "vides-non-lus";
     if (f.faces !== empreinteFaces(d.contenu) || Object.keys(d.contenu.occurrences).length || !longueursConservees(IDENTITE, W)) return "geometrie-modifiee";
     if (f.superposes) return "corps-superposes";
+    if (f.incline || !resteVertical(W)) return "mur-incline";
     if (f.nette === undefined) return "mur-non-plan";
     return { nette: f.nette, baies: f.baies, sansMesure: f.sansMesure, exterieur: murExterieur(m, d.id) };
   };
+  let recouvrements: ReturnType<typeof recouvrementsMurs> | undefined;
+  return (o, W) => {
+    const mesure = seul(o, W);
+    if (typeof mesure === "string") return mesure;
+    recouvrements ??= recouvrementsMurs(m, (x, T) => {
+      if (!lirePosesUneFois().has(x.definition) && !estClasseMur(x.ifc?.classe)) return null;
+      const s = seul(x, T);
+      return typeof s === "string" ? null : { nette: s.nette, epaisseur: volumeFaces(m, m.definitions[x.definition]!) / s.nette };
+    });
+    const commun = recouvrements(o.id, W);
+    return commun === "trop" ? "murs-superposes" : commun > 0 ? { ...mesure, recouvert: commun } : mesure;
+  };
 }
+/** Le haut du mur reste en haut (ou en bas, en miroir) : un mur couché ou penché après coup n'est plus vertical. */
+const resteVertical = (W: Matrice4): boolean => {
+  const z = sub(appliquer(W, v3(0, 0, 1)), appliquer(W, v3(0, 0, 0)));
+  return Math.hypot(z.x, z.y) <= TOL_VERTICAL * Math.abs(z.z);
+};
 /** Centimètre carré : l'écart entre une baie de 2 m² saisie et la même, mesurée dans un fichier reçu. */
 const auCm2 = (x: number): number => Math.round(x * 1e4);
 /** Surface retenue : une baie plus petite que le seuil n'est pas déduite ; sans seuil, toutes le sont. */
@@ -206,7 +247,7 @@ export function surfaceMur(f: MesureMur, seuil: number | null): { readonly surfa
     surface: f.nette + nonDeduites.surface,
     detail: {
       deduites: { n: f.baies.length - petites.length + f.sansMesure, surface: somme(f.baies) - nonDeduites.surface },
-      nonDeduites, sansMesure: f.sansMesure, exterieur: f.exterieur,
+      nonDeduites, sansMesure: f.sansMesure, exterieur: f.exterieur, ...(f.recouvert ? { recouvert: f.recouvert } : {}),
     },
   };
 }
@@ -222,6 +263,8 @@ export interface BilanMurs {
   readonly exterieurs: PartMurs;
   readonly interieurs: PartMurs;
   readonly nonPrecises: PartMurs;
+  /** Murs gardés malgré une partie commune, et surface qu'elle fait compter deux fois. */
+  readonly recouverts: PartMurs;
   readonly nonEvalues: readonly { readonly motif: MotifSurface; readonly n: number }[];
 }
 /** Bilan des murs d'une liste de surfaces ; `null` s'il n'y en a aucun. */
@@ -243,6 +286,7 @@ export function bilanMurs(objets: readonly { readonly quantite: number | null; r
     deduites: part(evalues.map((x) => x.mur.deduites)), nonDeduites: part(evalues.map((x) => x.mur.nonDeduites)),
     sansMesure: evalues.reduce((s, x) => s + x.mur.sansMesure, 0),
     exterieurs: cote(true), interieurs: cote(false), nonPrecises: cote(null),
+    recouverts: part(evalues.flatMap((x) => (x.mur.recouvert ? [{ n: 1, surface: x.mur.recouvert }] : []))),
     nonEvalues: [...motifs].map(([motif, n]) => ({ motif, n })),
   };
 }

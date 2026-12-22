@@ -49,16 +49,17 @@ it("murs : définition et seuil saisis, détail, et raison des murs absents du t
   const couverture = { unite: "m²", quantite: "28.44", objets: 4, evalues: 2 } as const;
   const murs: BilanMurs = {
     evalues: 2, surface: 28.44, deduites: { n: 1, surface: 2.52 }, nonDeduites: { n: 1, surface: 1.2 }, sansMesure: 1,
-    exterieurs: { n: 1, surface: 20.4 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 8.04 },
+    exterieurs: { n: 1, surface: 20.4 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 8.04 }, recouverts: { n: 2, surface: 0.09 },
     nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }],
   };
-  const r: Extract<RapportMetreClasse, { ok: true }> = { ok: true, geometrieNue: false, orphelins: [], nonClasses: { chemins: [["a"]], parUnite: [], murs: { ...murs, evalues: 0, surface: 0, nonEvalues: [{ motif: "raccord-non-resolu", n: 1 }] } },
+  const r: Extract<RapportMetreClasse, { ok: true }> = { ok: true, geometrieNue: false, orphelins: [], nonClasses: { chemins: [["a"]], parUnite: [], murs: { ...murs, evalues: 0, surface: 0, nonEvalues: [{ motif: "murs-superposes", n: 1 }] } },
     lots: [{ lot: "Lot", sousTotaux: [couverture], lignes: [{ categorie: { id: "c", lot: "Lot", codeOuvrage: "M", libelle: "Murs", unite: "m²" }, couverture, objets: [], murs }] }] };
   const csv = csvMetreClasse(r, 2);
   expect(csv).toContain('"Surface des murs";"Lot";"M";"Une face, à l\'axe du mur, baies de 2 m² et plus déduites";"m²";"28,44";"4";"2";"Partielle";"";""\r\n');
   expect(csv).toContain('"Détail des murs";"Lot";"M";"Baies non déduites";"m²";"1,2";"1";"1";"Évaluée";"";""\r\n');
   expect(csv).toContain('"Détail des murs";"Lot";"M";"Côté non précisé dans le modèle";"m²";"8,04";"1";"1";"Évaluée";"";""\r\n');
   expect(csv).toContain('"Murs non évalués";"Lot";"M";"Absents du total";"m²";"";"2";"0";"Non évaluée";"Surface non évaluée :');
-  expect(csv).toContain('"Murs non évalués";"Non classés";"";"Absents du total";"m²";"";"1";"0";"Non évaluée";"Surface non évaluée : raccord entre murs non calculé";""\r\n');
+  expect(csv).toContain('"Murs non évalués";"Non classés";"";"Absents du total";"m²";"";"1";"0";"Non évaluée";"Surface non évaluée : murs qui se recouvrent sur plus de 3 %, ou trop nombreux pour être comparés";""\r\n');
+  expect(csv).toContain('"Détail des murs";"Lot";"M";"Murs qui se recouvrent, comptés deux fois (jusqu\'à 3 % de leur surface)";"m²";"0,09";"2";"2";"Évaluée";"";""\r\n');
   expect(csvMetreClasse(r, null)).toContain("Une face, à l'axe du mur, baies déduites\"");
 });

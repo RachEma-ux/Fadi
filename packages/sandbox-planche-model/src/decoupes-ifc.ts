@@ -251,10 +251,9 @@ export function repartirOuvertures(
 export type FormeOuverture = CorpsIfc | "deja-percee" | MotifDecoupeIfc;
 
 /** Perce un hôte par ses ouvertures ; rend le corps et les ouvertures percées, et compte les autres dans `refus`. */
-export function percerHoteIfc(corps: CorpsIfc, ouvertures: OuverturesHote, forme: (id: number) => FormeOuverture, moteur: MoteurDecoupe | undefined, refus: RefusDecoupes, bornes = new BornesLectureIfc()): { readonly corps: CorpsIfc; readonly percees: readonly number[]; readonly dejaPercees: readonly number[]; readonly retires: ReadonlyMap<number, number> } {
+export function percerHoteIfc(corps: CorpsIfc, ouvertures: OuverturesHote, forme: (id: number) => FormeOuverture, moteur: MoteurDecoupe | undefined, refus: RefusDecoupes, bornes = new BornesLectureIfc()): { readonly corps: CorpsIfc; readonly percees: readonly number[]; readonly dejaPercees: readonly number[]; readonly baies: readonly (number | null)[] } {
   const percees: number[] = [], dejaPercees: number[] = [];
-  // Volume que chaque ouverture a réellement ôté à l'hôte ; 0 : elle était déjà dans le corps lu.
-  const retires = new Map<number, number>();
+  const faites: { readonly corps: CorpsIfc; readonly retire: number }[] = [];
   let courant = corps;
   if (ouvertures.incomplet) noterRefus(refus, "limite-atteinte");
   for (const [ids, propre] of [[ouvertures.propres, true], [ouvertures.recues, false]] as const) {
@@ -269,12 +268,39 @@ export function percerHoteIfc(corps: CorpsIfc, ouvertures: OuverturesHote, forme
     const r = percerCorpsIfc(courant, lisibles.map((x) => x.corps), moteur, bornes);
     courant = r.corps;
     r.motifs.forEach((motif, i) => {
-      if (!motif) { percees.push(lisibles[i]!.id); retires.set(lisibles[i]!.id, r.retires[i] ?? 0); }
+      if (!motif) { percees.push(lisibles[i]!.id); faites.push({ corps: lisibles[i]!.corps, retire: r.retires[i] ?? 0 }); }
       // Une partie que l'ouverture de l'ensemble ne touche pas n'a rien à percer.
       else if (propre || motif !== "sans-contact") noterRefus(refus, motif);
     });
   }
-  return { corps: courant, percees, dejaPercees, retires };
+  return { corps: courant, percees, dejaPercees, baies: [...baiesReunies(faites, moteur, bornes), ...dejaPercees.map(() => null)] };
+}
+
+/**
+ * Volume ôté à l'hôte par chaque baie ; `null` : inconnu, son vide était déjà dans le corps lu. Des ouvertures qui se
+ * recouvrent ne font qu'une baie : percées l'une après l'autre, la somme de ce qu'elles ôtent est leur réunion, quel que
+ * soit leur ordre dans le fichier. Deux ouvertures qui se touchent seulement restent deux baies.
+ */
+function baiesReunies(faites: readonly { readonly corps: CorpsIfc; readonly retire: number }[], moteur: MoteurDecoupe | undefined, bornes: BornesLectureIfc): (number | null)[] {
+  const groupe = faites.map((_, i) => i);
+  const chef = (i: number): number => { while (groupe[i] !== i) i = groupe[i]!; return i; };
+  const [ox, oy, oz] = [0, 1, 2].map((k) => faites[0]?.corps.positions[k] ?? 0) as [number, number, number];
+  const formes = faites.map(({ corps }) => { const c = sortant(corps), p = points(c.positions).map((q) => sub(q, v3(ox, oy, oz))); return { p, c: { positions: aplat(p), triangles: c.triangles } }; });
+  // Au-delà du temps donné au fichier, une paire non comparée laisse ses deux baies sans mesure sûre.
+  const inconnues = new Set<number>();
+  for (let i = 0; i < faites.length; i++) for (let j = i + 1; j < faites.length; j++) {
+    const [a, b] = [formes[i]!, formes[j]!];
+    if (chef(i) === chef(j) || !dansBoite(a.p, b.p)) continue;
+    if (!moteur || bornes.epuise) { inconnues.add(i).add(j); continue; }
+    const volume = volumeSigne(b.c);
+    try {
+      const reste = bornes.mesurer(() => moteur.difference(b.c, a.c));
+      if (volume - (reste.triangles.length ? volumeSigne(reste) : 0) > 1e-4 * Math.min(volume, volumeSigne(a.c))) groupe[chef(j)] = chef(i);
+    } catch { inconnues.add(i).add(j); }
+  }
+  const baies = new Map<number, number | null>();
+  faites.forEach((f, i) => { const g = chef(i), v = baies.get(g); baies.set(g, v === null || inconnues.has(i) ? null : (v ?? 0) + f.retire); });
+  return [...baies.values()].map((v) => v || null);
 }
 
 export interface ResultatPercement {

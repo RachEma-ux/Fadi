@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   affecterMetreClasse, calculerMetreClasse, classementMetre, confirmerReglesMetre, definirSeuilBaies, estSeuilBaies, lireNombreSaisi, ecrireClassementMetre,
-  preparerReglesMetre, supprimerCategorieMetre,
+  RECOUVREMENT_ADMIS, preparerReglesMetre, supprimerCategorieMetre,
   type ApercuReglesMetre, type BilanMurs, type CategorieMetreClasse, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type MotifQuantiteClassee, type UniteMetreClasse,
 } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -35,6 +35,7 @@ const intituleCategorie = (c: CategorieMetreClasse) => `${c.lot} / ${c.codeOuvra
 /** Le français met zéro au singulier (« 0 objet »), l'anglais au pluriel (« 0 objects »). */
 const nombre = (n: number) => t(n === 1 || (n === 0 && LANGUE_INTERFACE === "fr") ? "planche.metre-classe.effectif-un" : "planche.metre-classe.effectif", { n: String(n) });
 const formatVue = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 });
+const formatPart = new Intl.NumberFormat(NOMBRES, { style: "percent", maximumFractionDigits: 1 });
 const grandeur = (q: string | null, u: UniteMetreClasse) => {
   if (q === null) return t("planche.metre-classe.absente");
   const v = Number(q);
@@ -74,10 +75,13 @@ function DetailsSurface({ objets }: { objets: readonly { readonly toutesFaces?: 
  */
 function SurfaceMurs({ nom, bilan: b, seuil, children }: { nom: string; bilan: BilanMurs; seuil: number | null; children?: ReactNode }) {
   const absents = nombreNonEvalues(b);
-  const lignes = [["deduites", b.deduites], ["non-deduites", b.nonDeduites], ["exterieurs", b.exterieurs], ["interieurs", b.interieurs], ["non-precises", b.nonPrecises]] as const;
+  const lignes = [["deduites", b.deduites], ["non-deduites", b.nonDeduites], ["exterieurs", b.exterieurs], ["interieurs", b.interieurs], ["non-precises", b.nonPrecises],
+    ...(b.recouverts.n ? [["compte-double", b.recouverts]] as const : [])] as const;
   return <div className="planche-metre-classe-murs" data-metre-classe-murs={b.evalues}>
     <p data-metre-classe-definition><b>{seuil === null ? t("planche.metre-classe.mur.definition") : t("planche.metre-classe.mur.definition-seuil", { seuil: formatVue.format(seuil) })}</b></p>
     {absents > 0 && <p data-metre-classe-murs-absents={absents}><b>{absents === 1 ? t("planche.metre-classe.mur.non-evalues-un") : t("planche.metre-classe.mur.non-evalues", { n: String(absents) })}</b></p>}
+    {b.recouverts.n > 0 && <p data-metre-classe-murs-recouverts={b.recouverts.n}>{b.recouverts.n === 1 ? t("planche.metre-classe.mur.recouverts-un", { surface: formatVue.format(b.recouverts.surface) }) : t("planche.metre-classe.mur.recouverts", { n: String(b.recouverts.n), surface: formatVue.format(b.recouverts.surface) })}</p>}
+    <p className="inspecteur-aide" data-metre-classe-regle-recouvrement>{t("planche.metre-classe.mur.regle-recouvrement", { limite: formatPart.format(RECOUVREMENT_ADMIS) })}</p>
     <SectionPliable nom={`murs-${nom}`} titre={t("planche.metre-classe.mur.detail")} resume={nombreMurs(b.evalues + absents)}>
       {b.nonEvalues.map(x => <span key={x.motif} className="planche-metre-classe-motif" data-metre-classe-mur-motif={x.motif}>{t(`planche.metre-classe.mur.motif.${x.motif}`)} ({nombreMurs(x.n)})</span>)}
       {b.evalues > 0 && <table><thead><tr><td/><th scope="col">{t("planche.metre-classe.mur.nombre")}</th><th scope="col">{t("planche.metre-classe.mur.surface")}</th></tr></thead><tbody>{lignes.map(([cle, p]) => <tr key={cle} data-metre-classe-mur-ligne={cle}>

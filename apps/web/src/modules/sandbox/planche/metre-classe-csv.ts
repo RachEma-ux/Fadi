@@ -1,8 +1,9 @@
-import { celluleTexteCsvChiffrage as texte, type BilanMurs, type RapportMetreClasse } from "@parcours/sandbox-planche-model";
+import { celluleTexteCsvChiffrage as texte, RECOUVREMENT_ADMIS, type BilanMurs, type RapportMetreClasse } from "@parcours/sandbox-planche-model";
 
 // Les textes saisis ne doivent jamais devenir des formules de tableur.
 const citer = (v: string) => `"${v.replace(/"/g, '""')}"`;
 const quantite = (v: string | null) => v?.replace(".", ",") ?? "";
+const LIMITE_RECOUVREMENT = `${quantite(String(RECOUVREMENT_ADMIS * 100))} %`;
 const motif = { "non-solide": "Volume : support non solide", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente",
   "provenance-non-prouvee": "Surface non évaluée : provenance non prouvée",
   "definition-absente": "Surface non évaluée : aucune surface définie pour cet objet (genre sans surface, ou copie dont l'original a été refait)",
@@ -10,8 +11,9 @@ const motif = { "non-solide": "Volume : support non solide", chevauchement: "Che
   "plaque-non-horizontale": "Surface non évaluée : dalle ou toiture importée en pente, à ressaut ou à plusieurs niveaux",
   "geometrie-modifiee": "Surface non évaluée : la forme ne suit plus sa définition",
   "vides-non-lus": "Surface non évaluée : trémies du fichier IFC non attestées",
-  "mur-non-plan": "Surface non évaluée : mur reçu courbe, incliné, en plusieurs pans ou d'épaisseur variable",
-  "raccord-non-resolu": "Surface non évaluée : raccord entre murs non calculé",
+  "mur-non-plan": "Surface non évaluée : mur reçu courbe, en plusieurs pans ou d'épaisseur variable",
+  "mur-incline": "Surface non évaluée : mur incliné",
+  "murs-superposes": `Surface non évaluée : murs qui se recouvrent sur plus de ${LIMITE_RECOUVREMENT}, ou trop nombreux pour être comparés`,
   "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
   "orientation-incoherente": "Volume : orientation des faces incohérente",
   "relation-coques-non-qualifiee": "Volume : relation entre les coques non qualifiée" } as const;
@@ -27,6 +29,7 @@ function lignesMurs(lot: string, code: string, b: BilanMurs, seuil: number | nul
       String(b.evalues + b.nonEvalues.reduce((s, x) => s + x.n, 0)), String(b.evalues), !b.evalues ? "Non évaluée" : b.nonEvalues.length ? "Partielle" : "Évaluée", ""],
     part("Baies déduites", b.deduites), part("Baies non déduites", b.nonDeduites),
     ...(b.sansMesure ? [["Détail des murs", texte(lot), texte(code), "Baies sans mesure sûre, toujours déduites", "u", String(b.sansMesure), String(b.sansMesure), "0", "Non évaluée", ""]] : []),
+    ...(b.recouverts.n ? [["Détail des murs", texte(lot), texte(code), `Murs qui se recouvrent, comptés deux fois (jusqu'à ${LIMITE_RECOUVREMENT} de leur surface)`, "m²", quantite(String(b.recouverts.surface)), String(b.recouverts.n), String(b.recouverts.n), "Évaluée", ""]] : []),
     part("Murs extérieurs", b.exterieurs), part("Murs intérieurs", b.interieurs), part("Côté non précisé dans le modèle", b.nonPrecises),
     ...b.nonEvalues.map(x => ["Murs non évalués", texte(lot), texte(code), "Absents du total", "m²", "", String(x.n), "0", "Non évaluée", motif[x.motif]]),
   ];

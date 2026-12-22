@@ -1,6 +1,6 @@
 /** Surface d'un mur reçu par IFC, ouvertures percées par le vrai moteur ; dessin, export et réimport donnent le même chiffre. */
 import {
-  definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, poserBaie, poserMurs, surfaceClassee,
+  copier, definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, poserBaie, poserMurs, surfaceClassee,
   transformer, type Id, type Modele, type ParametresMur, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -75,6 +75,127 @@ describe("mur reçu d'un autre logiciel", () => {
     const m = importer(mur([PLEIN])), id = Object.keys(m.racine.occurrences)[0] as Id;
     expect(cas(transformer(m, [id], [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).modele)).toEqual([[null, "geometrie-modifiee"]]);
     expect(cas(importerIfcStructure(modeleVide(), lireIfcStructure(mur([PLEIN], ouverture(200, 1, 0, 1, 2))), { niveaux: true, trame: false, georef: false }, "x").modele)).toEqual([[null, "vides-non-lus"]]);
+  });
+});
+
+/** Extrusion d'un contour fermé, dans la direction et depuis le repère donnés. */
+const extrusion = (contour: readonly string[], direction: string, longueur: string, repere = "#4", suite = "") => `${contour.map((p, i) => `#${110 + i}=IFCCARTESIANPOINT((${p}));`).join("\n")}
+#101=IFCPOLYLINE((${contour.map((_, i) => `#${110 + i}`).join(",")},#110));\n#102=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#101);\n#103=IFCDIRECTION((${direction}));${suite}
+#100=IFCEXTRUDEDAREASOLID(#102,${repere},#103,${longueur});`;
+/** Repère dont le plan est vertical : contour vu de côté, le long de l'axe x (« bout ») ou y (« face »). */
+const DEBOUT = { bout: "\n#107=IFCDIRECTION((1.,0.,0.));\n#106=IFCDIRECTION((0.,1.,0.));\n#105=IFCAXIS2PLACEMENT3D(#3,#107,#106);", face: "\n#107=IFCDIRECTION((0.,-1.,0.));\n#106=IFCDIRECTION((1.,0.,0.));\n#105=IFCAXIS2PLACEMENT3D(#3,#107,#106);" };
+const quantites = (m: Modele) => murs(m).map((w) => w.quantite ?? w.motif);
+const arrondies = (m: Modele) => quantites(m).map((x) => (typeof x === "number" ? Math.round(x * 1e4) / 1e4 : x));
+
+describe("verticalité prouvée sur la forme reçue", () => {
+  it("mur penché ou à fruit : « mur incliné », jamais la surface de ses bouts", () => {
+    expect(arrondies(importer(mur([extrusion(["0.,0.", "4.,0.", "4.,0.2", "0.,0.2"], "0.,0.3,1.", "3.")])))).toEqual(["mur-incline"]);
+    expect(arrondies(importer(mur([extrusion(["-0.3,0.", "0.3,0.", "0.1,3.", "-0.1,3."], "0.,0.,1.", "4.", "#105", DEBOUT.bout)])))).toEqual(["mur-incline"]);
+    // Une seule face penchée.
+    expect(arrondies(importer(mur([extrusion(["0.,0.", "0.6,0.", "0.2,3.", "0.,3."], "0.,0.,1.", "4.", "#105", DEBOUT.bout)])))).toEqual(["mur-incline"]);
+  });
+
+  it("pignon, hauteur variable et dessus en pente : évalués, au milieu de l'épaisseur", () => {
+    // 4 m de long, 2 m aux bords, 3 m au faîte : 10 m².
+    expect(arrondies(importer(mur([extrusion(["0.,0.", "4.,0.", "4.,2.", "2.,3.", "0.,2."], "0.,0.,1.", "0.2", "#105", DEBOUT.face)])))).toEqual([10]);
+    expect(arrondies(importer(mur([extrusion(["0.,0.", "4.,0.", "4.,3.", "0.,1."], "0.,0.,1.", "0.2", "#105", DEBOUT.face)])))).toEqual([8]);
+    // Acrotère de 0,4 m de haut et 0,4 m d'épaisseur, dessus en pente vers l'intérieur : 0,38 m au milieu.
+    expect(arrondies(importer(mur([extrusion(["0.,0.", "0.4,0.", "0.4,0.36", "0.,0.4"], "0.,0.,1.", "4.", "#105", DEBOUT.bout)])))).toEqual([1.52]);
+  });
+
+  it("mur courbe reçu : non évalué ; couché ou penché dans la Planche : « mur incliné » ; tourné ou en miroir : inchangé", () => {
+    const arc = (r: number, sens: 1 | -1) => Array.from({ length: 13 }, (_, i) => (Math.PI / 2) * (sens > 0 ? i : 12 - i) / 12).map((a) => `${(r * Math.cos(a)).toFixed(6)},${(r * Math.sin(a)).toFixed(6)}`);
+    expect(arrondies(importer(mur([extrusion([...arc(3.1, 1), ...arc(2.9, -1)], "0.,0.,1.", "3.")])))).toEqual(["mur-non-plan"]);
+    const m = importer(mur([PLEIN])), id = Object.keys(m.racine.occurrences)[0] as Id, [c, s] = [Math.cos(0.1), Math.sin(0.1)];
+    const pose = (t: readonly number[]) => arrondies(transformer(m, [id], t as Parameters<typeof transformer>[2]).modele);
+    expect(pose([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1])).toEqual(["mur-incline"]);
+    expect(pose([1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1])).toEqual(["mur-incline"]);
+    expect(pose([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])).toEqual([12]);
+    expect(pose([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])).toEqual([12]);
+    expect(pose([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1])).toEqual(["geometrie-modifiee"]);
+  });
+
+  it("surface déclarée dans le fichier : reprise seulement si le corps lu la permet", () => {
+    const d = exporter(ok(poserMurs(modeleVide(), [[v(0, 0), v(4, 0)]], P)).modele);
+    expect(arrondies(importer(d.replace(/('SurfaceNette',\$,IFCAREAMEASURE\()[^)]*/, "$1999.")))).toEqual([12]);
+    const pans = exporter(ok(poserMurs(modeleVide(), [[v(0, 0), v(4, 0), v(4, 3)]], P)).modele);
+    expect(arrondies(importer(pans))).toEqual([21]);
+    expect(arrondies(importer(pans.replace(/('SurfaceNette',\$,IFCAREAMEASURE\()[^)]*/, "$1999.")))).toEqual(["mur-non-plan"]);
+  });
+});
+
+describe("ouvertures qui se chevauchent", () => {
+  const seuils = (m: Modele, s: number | null) => murs(definirSeuilBaies(m, s)!)[0]!;
+  it("leur réunion est une seule baie, comparée au seuil et déduite une fois, dans les deux ordres", () => {
+    const [a, b] = [ouverture(200, 1, 0, 1, 2), ouverture(300, 1.5, 0, 1, 2)];
+    for (const ordre of [[a, b], [b, a]]) {
+      const m = importer(mur([PLEIN], ...ordre));
+      expect(seuils(m, null).quantite).toBeCloseTo(9, 5);
+      expect(seuils(m, 1.5).quantite).toBeCloseTo(9, 5);
+      expect(seuils(m, 2.5).quantite).toBeCloseTo(9, 5);
+      expect(seuils(m, 3.1).quantite).toBeCloseTo(12, 5);
+      expect(seuils(m, null).mur).toMatchObject({ deduites: { n: 1 }, sansMesure: 0 });
+    }
+  });
+  it("la même ouverture écrite deux fois compte une fois ; deux ouvertures qui se touchent restent deux baies", () => {
+    const double = importer(mur([PLEIN], ouverture(200, 1, 0, 1, 2), ouverture(300, 1, 0, 1, 2)));
+    expect(seuils(double, 2.1)).toMatchObject({ mur: { deduites: { n: 0 }, nonDeduites: { n: 1 }, sansMesure: 0 } });
+    const voisines = importer(mur([PLEIN], ouverture(200, 1, 0, 1, 2), ouverture(300, 2, 0, 1, 2)));
+    expect(seuils(voisines, null).mur).toMatchObject({ deduites: { n: 2 }, sansMesure: 0 });
+  });
+});
+
+describe("murs qui se recouvrent", () => {
+  /** Un mur de 4 × 0,2 × 3 m et un second, de boîte donnée. */
+  const deux = (b: string, a = PLEIN) => recu([a, forme(150, "#100"), `#110001=IFCWALL('${GUID(110)}',$,'A',$,$,#9,#151,$,.NOTDEFINED.);`, b, forme(170, "#160"), `#110002=IFCWALL('${GUID(111)}',$,'B',$,$,#9,#171,$,.NOTDEFINED.);`].join("\n"));
+  const TROP = ["murs-superposes", "murs-superposes"];
+  it("en croix, l'un sur l'autre, reçus deux fois ou copiés en travers : non évalués, avec leur motif", () => {
+    expect(quantites(importer(deux(boite(160, 1.9, -2, 0, 0.2, 4, 3))))).toEqual(TROP);
+    expect(quantites(importer(deux(boite(160, 0, 0, 0, 4, 0.2, 3))))).toEqual(TROP);
+    const t = mur([PLEIN], ouverture(200, 1, 0, 1, 2));
+    expect(quantites(importerIfcStructure(importer(t), lireIfcStructure(t, { booleens }), { niveaux: true, trame: false, georef: false }, "x.ifc").modele)).toEqual(TROP);
+    const r = ok(poserMurs(modeleVide(), [[v(0, 0), v(5, 0)], [v(8, -2), v(8, 2)]], P));
+    const copie = copier(r.modele, [r.modele.annotations!.murs![r.ids[1]!]!.occurrence], v(-6, 0, 0)).modele;
+    expect(murs(copie).map((w) => w.motif ?? null)).toEqual(["murs-superposes", null]);
+  });
+
+  it("posés bout à bout, côte à côte ou l'un au-dessus de l'autre : ils se touchent sans se recouvrir", () => {
+    for (const b of [boite(160, 4, 0, 0, 4, 0.2, 3), boite(160, 0, 0.2, 0, 4, 0.2, 3), boite(160, 0, 0, 3, 4, 0.2, 3)]) {
+      const lus = murs(importer(deux(b)));
+      expect(lus.map((w) => w.quantite)).toEqual([12, 12]);
+      expect(lus.every((w) => w.mur!.recouvert === undefined)).toBe(true);
+    }
+  });
+
+  it("jusqu'à 3 % : surfaces gardées, et la surface comptée deux fois est dite une fois ; juste au-delà : non évalués", () => {
+    // Bout commun de 11 cm sur 3 m de haut : 0,33 m² pour 12 m², soit 2,75 %.
+    const lus = murs(importer(deux(boite(160, 3.89, 0, 0, 4, 0.2, 3))));
+    expect(lus.map((w) => w.quantite)).toEqual([12, 12]);
+    expect(lus.reduce((s, w) => s + w.mur!.recouvert!, 0)).toBeCloseTo(0.33, 5);
+    expect(quantites(importer(deux(boite(160, 3.87, 0, 0, 4, 0.2, 3))))).toEqual(TROP);
+    // Un court mur en travers d'un très long : le court n'est plus évalué, il ne reste rien de compté deux fois.
+    const long = murs(importer(deux(boite(160, 10, -0.5, 0, 0.2, 1.2, 3), boite(100, 0, 0, 0, 40, 0.2, 3))));
+    expect(long.map((w) => w.quantite ?? w.motif)).toEqual([120, "murs-superposes"]);
+    expect(long[0]!.mur!.recouvert).toBeUndefined();
+  });
+
+  it("une baie percée là où l'autre mur passe : aucune matière commune", () => {
+    const m = importer(deux(boite(160, 1.4, -2, 0, 0.2, 4, 2)).replace("ENDSEC;\nEND-ISO", `${ouverture(200, 1, 0, 1, 2)}\nENDSEC;\nEND-ISO`));
+    expect(arrondies(m)).toEqual([10, 8]);
+  });
+
+  it.each([
+    ["même axe, 2 m communs", true, [[v(0, 0), v(5, 0)], [v(3, 0), v(8, 0)]]],
+    ["nœud de trois murs de 0,8 à 1 m", true, [[v(0, 0), v(1, 0)], [v(0, 0), v(-0.5, 0.75)], [v(0, 0), v(-0.5, -0.75)]]],
+    ["nœud de trois murs de 3,6 à 4 m", false, [[v(0, 0), v(4, 0)], [v(0, 0), v(-2, 3)], [v(0, 0), v(-2, -3)]]],
+    ["bout dans l'épaisseur sans toucher l'axe", false, [[v(0, 0), v(5, 0)], [v(2, 0.02), v(2, 3)]]],
+  ] as [string, boolean, Vec3[][]][])("dessinés, %s : même réponse, chiffrée, avant et après export et réimport", (_nom, trop, traces) => {
+    const m = ok(poserMurs(modeleVide(), traces, P)).modele, avant = arrondies(m);
+    const lu = importer(exporter(m)), double = (x: Modele) => murs(x).reduce((s, w) => s + (w.mur?.recouvert ?? 0), 0);
+    expect(avant.includes("murs-superposes")).toBe(trop);
+    expect(double(m) > 0.05).toBe(!trop);
+    expect(arrondies(lu).map(String).sort()).toEqual(avant.map(String).sort());
+    expect(double(lu)).toBeCloseTo(double(m), 4);
   });
 });
 
