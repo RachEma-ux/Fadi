@@ -12,6 +12,7 @@ import { IconeRecit } from "./IconeRecit";
 import { MESSAGES_PRESENTER as M, MESSAGES_VUES as V, MOTIFS_VUES_PROPRES } from "./messages";
 import { MOTIFS_RECIT, remplir } from "./messages-recit";
 import { adresseAnalyse } from "./navigation";
+import { SectionPliee as SectionCarte } from "./SectionPliee";
 
 export { VUE_DIAGRAMME };
 
@@ -149,7 +150,18 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
           </li>)}
       </ul>
       <section className="as-presenter-carte" aria-label={M.representation} data-presenter-diagramme={choisi ? etatChoisi : "aucun"}>
-        <h2>{M.representation}</h2>
+        {/* Règle du 22.12.2026 : pliée par défaut ; le résumé dit le diagramme retenu ou ce qui manque ; une lecture
+            impossible l'ouvre. */}
+        <SectionCarte titre={M.representation} entier data-presenter-section="representation"
+          ouvrirSi={horsZone || liste?.etat === "indisponible"}
+          resume={choisi
+            ? horsZone ? V.diagrammeIndisponible
+              : courant ? <><span translate="no">{courant.nom}</span> · {remplir(V.optionRevision, courant.reference.revision)}</>
+              : remplir(V.diagrammeRetenu, choisi.revision)
+            : !zone ? V.zoneAucune
+            : liste?.etat === "lecture" ? V.lectureListe
+            : liste?.etat === "indisponible" ? V.listeIndisponible
+            : liste?.etat === "prete" && !proposable ? V.aucunPublie : V.choisirDiagramme}>
         {!zone && !choisi && <div className="as-presenter-sans-resultat">
           <p>{V.zoneAucune}</p>
           <Link to={adresseAnalyse("cadrer")}>{V.allerCadrer}</Link>
@@ -190,6 +202,7 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
           </div>
         </>}
         <Preferences mode={mode} vue={vue} />
+        </SectionCarte>
       </section>
     </div>
   );
