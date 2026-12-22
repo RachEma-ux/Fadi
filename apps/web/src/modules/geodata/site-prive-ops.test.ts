@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { validerSitePrive } from "@parcours/geodata-model";
-import { avertissementsConfidentialite, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
+import { avertissementsConfidentialite, cadrageInitialRenonce, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
 
 describe("Site de projet — opérations pures (SU-3)", () => {
   it("périmètres : vide = non défini (jamais zéro), virgule décimale, zéro ou texte refusé en nommant l'échelle ; aller-retour de saisie", () => {
@@ -64,6 +64,9 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     expect(empriseCadrageInitial({ ...base, onglet: "source" })).toBeNull();
     expect(empriseCadrageInitial({ ...base, moteurPret: false })).toBeNull();
     expect(empriseCadrageInitial({ ...base, site: null })).toBeNull();
+    // Quitter la Carte avant le cadrage y renonce : le retour rétablit la caméra publique (recette geodata-source-contexte).
+    expect(cadrageInitialRenonce("source")).toBe(true);
+    expect(cadrageInitialRenonce("cartes")).toBe(false);
     const page = readFileSync(new URL("./PageGeoData.tsx", import.meta.url), "utf8");
     expect(page).toContain("moteur.current.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });");
     expect(page).toContain('void ouvrirCarte(derniere, true).finally(() => setVueInitiale("libre"));');

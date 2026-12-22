@@ -45,7 +45,7 @@ import { BoutonSites } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
-import { empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
+import { cadrageInitialRenonce, empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
 import { LIBELLE_CHAMPS, PanneauChamps } from "./panneaux/Champs";
 import type { AffichageChamp } from "./champs-ops";
 import { BoutonTerrain, PanneauTerrain, useTerrain } from "./panneaux/Terrain";
@@ -1493,6 +1493,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     moteur.current?.afficherSitePrive(a ? { contour: geojsonSite(a.geometrie), perimetres: contoursPerimetres(a).map((c) => ({ echelle: c.echelle, anneau: c.anneau })) } : null);
   }, [affichageSitePrive, generation, ongletPage, neutreApplique, siteSource, siteCadre, volet, apercuPrive]);
   useEffect(() => {
+    // Recette geodata-source-contexte : un site activé depuis Source ne recadre pas la Carte au retour.
+    if (cadrageInitialRenonce(ongletPage)) { cadrageInitialFait.current = true; return; }
     const e = empriseCadrageInitial({ dejaCadre: cadrageInitialFait.current, vue: vueInitiale, onglet: ongletPage, moteurPret: etatMoteur.cas === "pret", site: siteSource });
     if (!e || !moteur.current) return;
     cadrageInitialFait.current = true;

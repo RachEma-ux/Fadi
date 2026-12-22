@@ -86,7 +86,8 @@ export type VueInitiale = "attente" | "adresse" | "libre";
 /**
  * Premier affichage de la Carte avec un site privé actif : emprise du site, une seule fois, quand le moteur est prêt et
  * que la dernière carte a été rouverte (sa caméra ne repasse pas par-dessus) ; jamais quand une adresse de vue fixe la
- * caméra, ni hors de l'onglet Carte, ni sans site actif confirmé.
+ * caméra, ni hors de l'onglet Carte, ni sans site actif confirmé. Quitter la Carte avant ce cadrage y renonce
+ * (`cadrageInitialRenonce`) : au retour, la caméra publique de la carte est rétablie telle quelle.
  */
 export function empriseCadrageInitial(e: {
   readonly dejaCadre: boolean; readonly vue: VueInitiale; readonly onglet: string; readonly moteurPret: boolean;
@@ -94,6 +95,11 @@ export function empriseCadrageInitial(e: {
 }): [number, number, number, number] | null {
   if (e.dejaCadre || e.vue !== "libre" || e.onglet !== "cartes" || !e.moteurPret || !e.site) return null;
   return empriseSite(e.site.geometrie);
+}
+
+/** Le cadrage initial ne vaut que pour le premier affichage de la Carte : tout autre onglet y renonce. */
+export function cadrageInitialRenonce(onglet: string): boolean {
+  return onglet !== "cartes";
 }
 
 /** Lignes du compte rendu de lecture : ce qui est retenu, ce qui est écarté (texte source, nombres à part). */
