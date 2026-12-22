@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Icon } from "../../../components/Icon";
 import { apiRequest, ApiError } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import type { EtatGlobe } from "./etat-globe";
+import "./section-pliee.css";
 
 const categories = { bld: "Buildings", geo: "Geography", env: "Environment" } as const;
 
@@ -25,6 +27,8 @@ interface Catalogue {
   pays: { id: string; nom: string }[];
   fournisseurs: { id: string; nom: string }[];
   notices: Notice[];
+  /** Révision relue par une étude : ses sources qui ne sont plus au catalogue. */
+  retirees?: string[];
 }
 
 type CatalogueActif = { catalogue: Catalogue } | { catalogue: null; motif: "aucun_import" | "non_consultable" };
@@ -85,6 +89,7 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
   const { id, revision } = catalogue.reference.catalogue;
   const choisir = (changement: Partial<EtatGlobe>) => modifier({ catalogue: { id, revision }, ...changement });
   // Les filtres ne proposent que ce que les notices déclarent : ni catégorie ni thème deviné.
+  const retirees = new Set(catalogue.retirees);
   const categorisees = Boolean(categorie) || catalogue.notices.some(n => n.categories.length > 0);
   const themes = [...new Set(catalogue.notices.flatMap(n => n.theme ?? []))];
   const rangement = useQuery({
@@ -102,7 +107,8 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
     && (!themeChoisi || (n.theme !== undefined && libelleTheme(n.theme) === themeChoisi)));
   return <section>
     <h3>Sources du catalogue</h3>
-    <p>{nombre(catalogue.pays.length, "pays", "pays")}, {nombre(catalogue.notices.length, "source", "sources")}</p>
+    <p>{nombre(catalogue.pays.length, "pays", "pays")}, {nombre(catalogue.notices.length - retirees.size, "source", "sources")}</p>
+    {retirees.size > 0 && <p>{nombre(retirees.size, "source retirée du catalogue depuis ce choix", "sources retirées du catalogue depuis ce choix")}</p>}
     <label>Pays du catalogue
       <select value={pays} onChange={event => choisir({ pays: event.target.value, notice: "" })}>
         <option value="">Tous les pays</option>
@@ -121,14 +127,19 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
     </div>}
     {sansSource ? <p role="status">Aucune source au catalogue pour ce territoire.</p>
       : notices.length === 0 && <p>Aucune notice pour cette sélection.</p>}
-    {notices.map(notice => {
+    <div className="as-sections-pliees">{notices.map(notice => {
       const producteur = catalogue.fournisseurs.find(f => f.id === notice.fournisseurId)?.nom;
       const nomPays = catalogue.pays.find(p => p.id === notice.paysId)?.nom;
-      return <details key={notice.id} open={etat.notice === notice.id}>
+      return <details key={notice.id} className="as-section-pliee" open={etat.notice === notice.id}>
         <summary onClick={event => {
           event.preventDefault();
           choisir({ notice: etat.notice === notice.id ? "" : notice.id });
-        }}>{notice.titre ? <span translate="no">{notice.titre}</span> : <>{producteur} · {nomPays}</>}</summary>
+        }}>
+          <Icon name="chevron-right" size={16} />
+          <span className="as-section-titre">{notice.titre ? <span translate="no">{notice.titre}</span> : <>{producteur} · {nomPays}</>}</span>
+          {retirees.has(notice.id) && <span className="as-section-ligne">Retirée du catalogue</span>}
+        </summary>
+        <div className="as-section-corps">
         <dl>
           {notice.titre && <>
             <dt>Producteur</dt><dd translate="no">{producteur}</dd>
@@ -144,8 +155,9 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
         {notice.lien && /^https?:\/\//i.test(notice.lien)
           ? <a href={notice.lien} target="_blank" rel="noreferrer">Consulter la source</a>
           : <p>Lien non renseigné</p>}
+        </div>
       </details>;
-    })}
+    })}</div>
     <p>{catalogue.reference.attribution}</p>
   </section>;
 }

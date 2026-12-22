@@ -336,6 +336,22 @@ async function sources(largeur, langue) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await s.contexte.close();
 
+  // Une source retirée depuis le choix d'une étude reste décrite dans la révision gardée, et l'écran le dit.
+  const gardee = await ouvrir({ largeur, langue, actif: { catalogue: { ...catalogueDeclare, notices: catalogueDeclare.notices.slice(1) } } });
+  const compte = (n) => gardee.studio.getByText(langue === "en" ? `1 country, ${n} sources` : `1 pays, ${n} sources`, { exact: true });
+  await compte(2).waitFor();
+  await gardee.page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/1", r => r.fulfill({ json: { ...catalogueDeclare, retirees: ["s1"] } }));
+  // La lecture du catalogue reste fraîche deux secondes : le choix fait ensuite relit la révision gardée.
+  await gardee.page.waitForTimeout(2100);
+  await gardee.studio.getByRole("combobox", { name: new RegExp("^" + t("Pays du catalogue")) }).selectOption("XX");
+  await gardee.studio.getByText(langue === "en" ? "1 source withdrawn from the catalogue since this choice" : "1 source retirée du catalogue depuis ce choix", { exact: true }).waitFor();
+  await compte(2).waitFor();
+  const notices = await gardee.studio.locator("aside details > summary").allInnerTexts();
+  assert.equal(notices.length, 3);
+  assert.deepEqual(notices.filter(x => x.includes(t("Retirée du catalogue"))).map(x => x.split("\n")[0]), ["Relief d’essai"]);
+  assert.deepEqual(gardee.erreurs, []);
+  await gardee.contexte.close();
+
   const vide = await ouvrir({ largeur, langue, actif: { catalogue: null, motif: "aucun_import" } });
   await vide.studio.getByText(vide.t("Aucun catalogue du globe disponible.")).waitFor();
   const motif = vide.studio.getByText(vide.t("Aucune source n’a encore été chargée sur ce serveur."));
