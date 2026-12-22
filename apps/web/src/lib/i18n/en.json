@@ -19317,6 +19317,8 @@
 "Aucune conclusion": "No conclusion",
 "Aucune limite ajoutée, seulement les limites obligatoires": "No limit added, only the mandatory limits",
 "1 limite ajoutée, plus les limites obligatoires": "1 limit added, plus the mandatory limits",
+"1 limite saisie, à ajouter": "1 limit typed, to be added",
+"Une limite est saisie sans être ajoutée : ajoutez-la ou videz le champ avant de publier.": "A limit is typed but not added: add it or clear the field before publishing.",
 "{0} limites ajoutées, plus les limites obligatoires": "{0} limits added, plus the mandatory limits",
 "Refus à lire dans cette section": "Refusal to read in this section",
 "Parcours : non proposée": "Journey: not proposed",

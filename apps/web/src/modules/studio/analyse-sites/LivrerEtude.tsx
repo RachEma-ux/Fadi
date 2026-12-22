@@ -19,6 +19,7 @@ import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
 import { MESSAGES_LIVRER as M } from "./messages";
 import { remplir } from "./messages-recit";
+import { erreurProjet, limiteEnAttente, resumeLimites } from "./etats-sections";
 import "./livrer-etude.css";
 
 const API_ETUDES = "/studio05/api/studies";
@@ -216,9 +217,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     <div className="as-livrer">
       <div className="as-livrer-panneaux">
         <SectionPliee data-livrer-section="projet" titre={<><Icon name="folder" size={18} />{M.projet}</>} entier
-          ouvrirSi={refus?.zone === "projet"} resume={refus?.zone === "projet" ? M.resumeRefus : !r.rattachee ? M.nonRattachee
+          ouvrirSi={erreurProjet(refus?.zone, projets.etat) !== null} resume={erreurProjet(refus?.zone, projets.etat) ?? (!r.rattachee ? M.nonRattachee
             : r.lecture && projetTexte ? <><span>{M.rattachee}</span> · <span translate="no">{projetTexte}</span></>
-            : <><span>{M.rattachee}</span> · <span>{M.projetMasque}</span></>}>
+            : <><span>{M.rattachee}</span> · <span>{M.projetMasque}</span></>)}>
           {r.rattachee ? (
             <>
               <p>
@@ -274,8 +275,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             </label>
           </SectionPliee>
           <SectionPliee data-livrer-section="limites" titre={M.limitesDossier} entier
-            ouvrirSi={refus?.code === "redaction"} resume={limites.length === 0 ? M.aucuneLimiteAjoutee
-              : limites.length === 1 ? M.uneLimiteAjoutee : remplir(M.limitesAjoutees, limites.length.toLocaleString("fr-FR"))}>
+            ouvrirSi={refus?.code === "redaction"} resume={resumeLimites(limites.length, limite)}>
           <p className="as-aide">{M.limitesServeur}</p>
           {limites.length > 0 && (
             <ul className="as-limites">
@@ -294,7 +294,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           <Bouton icone="plus" disabled={!limite.trim() || limites.length >= 20} onClick={() => { setLimites([...limites, limite.trim()]); setLimite(""); }}>{M.ajouter}</Bouton>
           </SectionPliee>
           <div className="as-livrer-actions">
-            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours || motifPublication !== null} onClick={() => void geste("publier", async () => {
+            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours || motifPublication !== null || limiteEnAttente(limite)} onClick={() => void geste("publier", async () => {
               const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID());
               if (!corps) {
                 setRefus({ zone: "publier", code: "redaction", message: M.refusRedaction, cartes: [] });
@@ -306,6 +306,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             })}>{M.publier}</Bouton>
           </div>
           {motifPublication && <p className="as-refus" role="status" data-livrer-motif-publication>{motifPublication}</p>}
+          {limiteEnAttente(limite) && <p className="as-refus" role="status" data-livrer-motif-limite="">{M.motifLimiteNonAjoutee}</p>}
           {apercuPublication?.publiable && apercuPublication.zoneEtude && (
             <p className="as-aide" data-livrer-zone-etude>
               <span>{M.apercuZoneEtude}</span> <LigneZoneEtude zone={apercuPublication.zoneEtude} />. <span>{M.apercuZoneEtudeLimite}</span>

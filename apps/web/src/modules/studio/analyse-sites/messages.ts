@@ -229,6 +229,9 @@ export const MESSAGES_LIVRER = {
   aucuneLimiteAjoutee: "Aucune limite ajoutée, seulement les limites obligatoires",
   uneLimiteAjoutee: "1 limite ajoutée, plus les limites obligatoires",
   limitesAjoutees: "{0} limites ajoutées, plus les limites obligatoires",
+  // Relecture du 22.12.2026 : une limite écrite sans « Ajouter » ne part pas en silence.
+  limiteSaisieAAjouter: "1 limite saisie, à ajouter",
+  motifLimiteNonAjoutee: "Une limite est saisie sans être ajoutée : ajoutez-la ou videz le champ avant de publier.",
   publicationResume: "Révision {0} · {1}",
   resumeRefus: "Refus à lire dans cette section",
   resumeParcoursAucune: "Parcours : non proposée",

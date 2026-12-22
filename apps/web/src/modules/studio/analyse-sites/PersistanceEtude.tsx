@@ -11,6 +11,7 @@ import { ApiError, apiRequest } from "../../../lib/api";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
 import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
+import { ouvrirEtudes, statutEtudes } from "./etats-sections";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
 import { ScenariosSite } from "./ScenariosSite";
@@ -403,7 +404,11 @@ export function PersistanceEtude({
   const historiqueValide = revisionMax > 0 && /^[1-9]\d*$/.test(revisionHistorique)
     && Number.isSafeInteger(numeroLu) && numeroLu <= revisionMax;
   const statutBrouillon = conflit ? M.conflit : instantane === empreinteBrouillon ? M.enregistre : M.brouillon;
-  const statut = message ?? (occupe ? M.operation : statutBrouillon);
+  const statut = statutEtudes(message, occupe, statutBrouillon);
+  // Relecture du 22.12.2026 : un échec arrivé pendant que la section est repliée l'ouvre ; le résumé le dit aussi.
+  useEffect(() => {
+    if (ouvrirEtudes(message) && panneau.current) panneau.current.open = true;
+  }, [message]);
 
   return (
     <section hidden={!visible}>
@@ -419,7 +424,7 @@ export function PersistanceEtude({
         <summary>
           <Icon name="chevron-right" size={16} />
           <span className="as-section-titre">{M.etudes}</span>
-          <span className="as-section-ligne">{statutBrouillon}</span>
+          <span className="as-section-ligne as-section-ligne-entiere">{statut}</span>
         </summary>
         <fieldset disabled={occupe}>
           <label>
