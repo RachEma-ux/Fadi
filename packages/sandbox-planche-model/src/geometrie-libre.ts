@@ -61,6 +61,7 @@ import { avecOrigines, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin,
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
 import type { CalageTexture } from "./calage-texture.js";
+import { RAPPORT_OMIS, rapportOmis } from "./noyau-interne.js";
 import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation, REGLAGES_DEFAUT } from "./annotations.js";
 import {
   type BoutPiece,
@@ -1395,6 +1396,8 @@ function differencesParSegments(avant: Modele, apres: Modele): Rapport | null {
 }
 
 function differences(avant: Modele, apres: Modele): Rapport {
+  // Opération demandée sans rapport (`noyau-interne.ts`) : rien n'est comparé, et toute lecture du rapport est refusée.
+  if (rapportOmis()) return RAPPORT_OMIS;
   return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
 }
 
