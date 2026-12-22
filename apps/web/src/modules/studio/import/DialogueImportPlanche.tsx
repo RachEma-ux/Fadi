@@ -11,7 +11,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
-  avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, messageLectureImpossible, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
+  avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, messageLectureImpossible, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, PLANCHE_ABSENTE, resumes, sourcePlanche, sourcesPlanche,
   type BilanImport, type ImportPret, type LigneBilan, type PlancheDuCompte,
 } from "./planche-client";
 import { ElementsSansClasse } from "./ElementsSansClasse";
@@ -24,6 +24,8 @@ export interface DialogueImportPlancheProps {
   /** Document qui reçoit la copie ; absent : l'import crée une étude. */
   doc?: StudioDocument;
   modifiable: boolean;
+  /** Planche demandée par l'adresse : en tête et déjà choisie ; absente du compte, aucune autre n'est prise à sa place. */
+  planche?: string;
   aide: string;
   action: string;
   /** Reçoit le lot ; rend un message si rien n'est entré. */
@@ -34,11 +36,13 @@ export interface DialogueImportPlancheProps {
   miseAJour?: (plancheId: string) => ReactNode;
 }
 
-export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjouter, surFermer, misesAJour = [], miseAJour }: DialogueImportPlancheProps) {
+export function DialogueImportPlanche({ doc, modifiable, planche: demandee, aide, action, surAjouter, surFermer, misesAJour = [], miseAJour }: DialogueImportPlancheProps) {
   const liste = useQuery({ queryKey: ["studio-planches"], queryFn: lirePlanches, staleTime: 0, gcTime: 0, retry: 1, refetchOnWindowFocus: "always" });
-  const planches = liste.data?.planches ?? [];
-  const [choix, setChoix] = useState<string | null>(null);
-  const choisie = planches.find((p) => p.id === choix) ?? planches.find((p) => !p.vide) ?? planches[0];
+  const lues = liste.data?.planches ?? [];
+  const planches = [...lues.filter((p) => p.id === demandee), ...lues.filter((p) => p.id !== demandee)];
+  const [choix, setChoix] = useState<string | null>(demandee ?? null);
+  const manque = !!demandee && choix === demandee && !!liste.data && !lues.some((p) => p.id === demandee);
+  const choisie = planches.find((p) => p.id === choix) ?? (demandee ? undefined : planches.find((p) => !p.vide) ?? planches[0]);
   const lecture = useQuery({
     queryKey: ["studio-planche-import", choisie?.id, choisie?.version], queryFn: ({ signal }) => lireImportPlanche(choisie!.id, signal), enabled: !!choisie, staleTime: 0, gcTime: 0, retry: 1,
   });
@@ -66,6 +70,7 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
         {liste.isPending && <p role="status">Lecture de vos Planches…</p>}
         {liste.isError && <p role="alert">Vos Planches n’ont pas pu être lues. <button type="button" onClick={() => void liste.refetch()}>Réessayer</button></p>}
         {liste.data && !planches.length && <Message>Aucune Planche enregistrée sur votre compte.</Message>}
+        {manque && planches.length > 0 && <Message alerte="absente">{PLANCHE_ABSENTE}</Message>}
         {planches.length > 0 && <ul className="studio-planches" role="radiogroup" aria-labelledby="studio-import-planche-liste">{planches.map((p) => <li key={p.id}><label>
           <input type="radio" name="studio-planche" checked={p.id === choisie?.id} disabled={enCours} onChange={() => { setChoix(p.id); setRefus(""); }} data-studio-planche={p.id} />
           <span>{p.nom.trim() ? <span translate="no">{p.nom}</span> : NOM_PLANCHE_VIDE}<small>{details(p)}</small></span>

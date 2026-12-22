@@ -27,6 +27,8 @@ export const plancheOccupee = (e: unknown): boolean => e instanceof ApiError && 
 export const messageLectureImpossible = (e: unknown): string => (plancheOccupee(e) ? PLANCHE_OCCUPEE : e instanceof ApiError && e.status === 429 && e.serverMessage ? e.serverMessage : "Cette Planche n’a pas pu être lue.");
 
 export const NOM_PLANCHE_VIDE = "Planche sans titre";
+/** Planche donnée par une adresse, absente des Planches du compte (retirée, ou celle d'un autre). */
+export const PLANCHE_ABSENTE = "Cette Planche n’est pas sur votre compte.";
 export const dateCourte = (iso: string): string => new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
 
 const reunir = (a: readonly LigneBilan[], b: readonly LigneBilan[]): LigneBilan[] => {

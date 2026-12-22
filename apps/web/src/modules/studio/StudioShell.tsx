@@ -142,9 +142,9 @@ export function StudioShell() {
             {route.vue !== "inconnue" && !estRouteConsole(route) && <BadgeRole projectId={route.projectId} />}
           </nav>
         )}
-        {route.vue === "accueil" && <StudioAccueil key={search} domaine={route.domaine} />}
+        {route.vue === "accueil" && <StudioAccueil key={search} domaine={route.domaine} planche={route.importer} />}
         {route.vue === "projet" && (
-          <StudioProjet projectId={route.projectId} archives={route.archives} compteId={compte.id}
+          <StudioProjet key={route.importer ?? ""} projectId={route.projectId} planche={route.importer} archives={route.archives} compteId={compte.id}
             reprise={retourCourant?.siteVisite && retourCourant.adresse === adresse ? retourCourant.brouillon : undefined}
             memoriserRetour={brouillon => definirRetourAnalyse({ adresse, brouillon, siteVisite: false })}
             consommerRetour={() => definirRetourAnalyse(actuel => actuel === retourCourant ? null : actuel)} />
@@ -307,8 +307,10 @@ function BoutonArchive({ archive, confirmation, basculer, attribut, desactive = 
 const carte = { display: "flex", flexDirection: "column", gap: 8 } as const;
 const actions = { display: "flex", flexWrap: "wrap", gap: 6 } as const;
 
-function StudioProjet({ projectId, archives, compteId, reprise, memoriserRetour, consommerRetour }: {
+function StudioProjet({ projectId, planche, archives, compteId, reprise, memoriserRetour, consommerRetour }: {
   projectId: string;
+  /** Planche à importer d'office (« Contenus du projet ») : le formulaire et la boîte d'import s'ouvrent dessus. */
+  planche?: string;
   archives: boolean;
   compteId: string | null;
   reprise?: BrouillonAnalyseProjet;
@@ -316,7 +318,7 @@ function StudioProjet({ projectId, archives, compteId, reprise, memoriserRetour,
   consommerRetour: () => void;
 }) {
   const projet = useProjetStudio(projectId);
-  const [creation, setCreation] = useState(false);
+  const [creation, setCreation] = useState(!!planche);
   const accessible = projet.etat === "pret";
   const client = useQueryClient();
   const etudes = useQuery({ queryKey: ["studio-studies", projectId, { archives }], queryFn: () => api.studioStudies(projectId, archives), enabled: accessible, retry,
@@ -339,7 +341,7 @@ function StudioProjet({ projectId, archives, compteId, reprise, memoriserRetour,
         <h1>Études du projet</h1>
         {!lecteur && <button type="button" className="studio-bouton-principal" aria-expanded={creation} onClick={() => setCreation((c) => !c)} disabled={etudes.isError} data-studio-nouvelle-etude>Nouvelle étude</button>}
       </header>
-      {!lecteur && creation && <NouvelleEtude projectId={p.id} surAnnuler={() => setCreation(false)} />}
+      {!lecteur && creation && <NouvelleEtude projectId={p.id} planche={planche} importOuvert={!!planche} surAnnuler={() => setCreation(false)} />}
       {lecteur && <p data-studio-lecture-seule>Lecture seule : la création d’études est réservée au propriétaire et aux éditeurs.</p>}
       <BasculeArchives archives={archives} vers={(a) => cheminProjetStudio(p.id, { archives: a })} />
       {etudes.isPending && <p role="status">Chargement des études…</p>}

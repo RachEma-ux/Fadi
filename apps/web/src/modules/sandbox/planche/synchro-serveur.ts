@@ -302,6 +302,11 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       await d.ecrireVersions(v).catch(() => undefined);
       return avant;
     },
+    /** Attend les envois en cours ; vrai si le compte a bien le dernier dessin de `id` (ni attente, ni conflit, ni refus). */
+    async aJour(id: string) {
+      await file;
+      return !enAttente.has(id) && !bloquees.has(id) && ((await lesVersions())[id] ?? 0) > 0;
+    },
     /** Version du serveur connue pour `id` (0 = jamais envoyée). */
     async version(id: string) {
       return (await lesVersions())[id] ?? 0;

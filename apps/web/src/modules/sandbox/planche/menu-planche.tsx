@@ -39,6 +39,8 @@ export interface ActionsMenuPlanche {
   partager(): Promise<void>;
   /** Liens de consultation (cas 4, étape 7d) : ouvre le panneau « Liens de consultation ». */
   liensConsultation(): Promise<void>;
+  /** Ouvre Studio sur l'import de cette Planche, une fois son dernier dessin sur le compte ; faux : il n'y est pas. */
+  versStudio(): Promise<boolean>;
   /** Fonds calés (cas 4, lot C4, étape 1) : ouvre le panneau « Fonds calés » et le choix d'une image. */
   importerFond(): Promise<void>;
   /** F15, lot 4b : « glb » (glTF binaire) s'exporte seulement (l'import glTF passe par Formats des fabricants). */
@@ -116,6 +118,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
   const [erreur, setErreur] = useState<string | null>(null);
   const [unite, setUnite] = useState<UniteFichier>("m");
   const [occupe, setOccupe] = useState(false);
+  const [studioRefus, setStudioRefus] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
   const [fenetreExtensions, setFenetreExtensions] = useState(false);
   /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
@@ -232,6 +235,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     setErreur(null);
     setInfos(null);
     setFenetreExtensions(false);
+    setStudioRefus(false);
   };
   useEffect(() => {
     if (!ouvert) return;
@@ -467,6 +471,8 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
             <li role="none" className="avec-separateur" aria-hidden="true" />
             {item("partager", "menuPartager", t("planche.sb.partager"), () => void executer(() => actions.partager()))}
             {item("partager-lien", "menuLienConsultation", t("planche.sb.partager-lien"), () => void executer(() => actions.liensConsultation()))}
+            {item("studio", "menuStudio", t("planche.sb.studio"), () => { setStudioRefus(false); void executer(async () => setStudioRefus(!(await actions.versStudio())), false); })}
+            {studioRefus && <li role="none"><p className="planche-menu-erreur" role="alert" data-planche-studio-refus>{t("planche.sb.studio.refus")}</p></li>}
             {item("exporter", "menuExporter", t(formatsDxf ? "planche.sb.exporter.dxf" : "planche.sb.exporter"), () => basculer("exporter"), { etendu: section === "exporter" })}
             {section === "exporter" && (
               <li role="none" className="planche-menu-sous-liste">

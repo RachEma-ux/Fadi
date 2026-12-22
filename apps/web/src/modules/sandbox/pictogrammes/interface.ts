@@ -39,6 +39,7 @@ export const ICONES_INTERFACE = {
   menuSupprimer: "trash",
   menuPartager: "share",
   menuLienConsultation: "link",
+  menuStudio: "file-arrow-right",
   menuExporter: "file-export",
   menuImporter: "file-import",
   menuImporterFond: "photo-up",

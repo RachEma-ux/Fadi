@@ -89,5 +89,8 @@ export function adresse(projet: string, c: Contenu): string {
   }
 }
 
+/** Studio, sur la page du projet, avec l'import de cette Planche ouvert ; écrite en toutes lettres, aucun import de Studio. */
+export const adresseStudio = (projet: string, planche: string): string => `/studio/projets/${encodeURIComponent(projet)}?importer=${encodeURIComponent(planche)}`;
+
 /** Étendue d'une couche signalée, en km ; `null` : emprise inconnue. */
 export const etendue = (km: number | null) => (km === null ? "emprise inconnue" : km < 1 ? "moins de 1 km" : `environ ${Math.round(km)} km`);

@@ -16,6 +16,7 @@
  *      seconde ligne « Source » est refusée ;
  *   8. deux ouvrages au même endroit : la carte 04 signale la superposition, « Montrer » ouvre la fiche de l'ouvrage ;
  *   9. trois locaux : plan de leur niveau, fiche, section « Locaux » pliée des quantités, mise à jour d'un nom et d'une hauteur ;
+ *  12. « Envoyer vers Studio » depuis « Contenus du projet » et depuis le menu de la Planche (1280 et 390 px) ;
  *   6. la Planche n'est pas modifiée, et aucune position ne figure dans la réponse.
  *
  * BASE_URL=http://localhost:3001 node apps/web/e2e/studio-import-planche.mjs
@@ -486,6 +487,67 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("[data-studio-vantail]").length === 2);
   check("11e. « Non déclarés » : la porte n’a plus d’arc", (await vantaux.count()) === 2);
   check("6b. la Planche est inchangée", JSON.stringify((await api("get", "/sandbox/planches/maison")).body) === avant);
+  // 12. Entrées (lot IP-3) : « Contenus du projet » ouvre l'import dans ce projet, le menu de la Planche laisse choisir le projet.
+  const boite12 = page.locator("[data-studio-import-planche]");
+  const choisie = () => boite12.locator("input:checked").getAttribute("data-studio-planche");
+  const creer12 = async () => { await boite12.locator('[data-studio-bilan="repris"]').waitFor(); await boite12.locator("[data-studio-import-planche-ajouter]").click(); await page.waitForURL(/\/variantes\//); };
+  check("12a. Planche rattachée au projet", (await api("post", `/projects/${projet.id}/contenus`, { genre: "planche", cible: "locaux" })).status < 300);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(`${BASE}/projets/${projet.id}`);
+    await page.locator("[data-projet-contenus='pret'] > summary").click();
+    const lien = page.locator("[data-contenu-studio]");
+    await lien.scrollIntoViewIfNeeded();
+    check(`12b. « Envoyer vers Studio » à ${width} px, sans débordement`, (await lien.count()) === 1 && (await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)));
+    await photo(page, `entree-contenus-${width}`);
+  }
+  await page.locator("[data-contenu-studio]").click();
+  await boite12.locator('[data-studio-bilan="repris"]').waitFor();
+  check("12c. la boîte s'ouvre d'elle-même sur cette Planche, en tête de liste", (await choisie()) === "locaux" && (await boite12.locator("[data-studio-planche]").first().getAttribute("data-studio-planche")) === "locaux");
+  await photo(page, "entree-boite-390");
+  await creer12();
+  await page.goBack();
+  await page.locator("[data-projet-contenus='pret']").waitFor();
+  check("12d. étude créée ; « Précédent » revient au projet, pas à l'import", new URL(page.url()).pathname === `/projets/${projet.id}`);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(`${BASE}/sandbox?planche=maison`);
+    await page.waitForFunction(() => !location.search.includes("planche=") && /Maison/.test(document.querySelector("[data-planche-bandeau-nom], [data-sandbox-fil-planche]")?.textContent ?? "") || /Maison/.test(document.querySelector("[data-sandbox-fil-planche]")?.textContent ?? ""));
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    const entree = page.locator('[data-planche-menu-item="studio"]');
+    await entree.scrollIntoViewIfNeeded();
+    await photo(page, `entree-planche-${width}`);
+    if (width === 390) {
+      await page.route("**/sandbox/planches/maison", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
+      await page.locator('[data-planche-menu-item="renommer"]').click();
+      await page.locator("[data-planche-volet-nom]").fill("Maison bis");
+      await page.locator("[data-planche-volet-valider]").click();
+      await entree.waitFor({ state: "detached" });
+      await page.locator("[data-planche-menu-ouvrir]").click();
+      await entree.click();
+      await page.locator("[data-planche-studio-refus]").waitFor();
+      check("12e. dernier dessin pas sur le compte : dit sous l'entrée, Studio ne s'ouvre pas", new URL(page.url()).pathname === "/sandbox");
+      await photo(page, "entree-planche-refus-390");
+      await page.unroute("**/sandbox/planches/maison");
+    }
+    await entree.click();
+    await page.waitForURL(/\/studio\?importer=maison$/);
+    const bandeau = page.locator('[data-studio-planche-a-importer="maison"]');
+    await bandeau.getByText("Maison").waitFor();
+    check(`12f. l'accueil nomme la Planche et n'a qu'une action (${width} px)`, (await page.locator("[data-studio-importer-planche]").count()) === 1 && (await page.locator("[data-studio-ouvrir-etude]").count()) === 0
+      && (await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)));
+    await photo(page, `entree-accueil-${width}`);
+  }
+  await page.locator(`[data-studio-choix-projet-id="${projet.id}"]`).click();
+  await page.locator("[data-studio-importer-planche]").click();
+  await boite12.waitFor();
+  check("12g. la Planche demandée est choisie", (await choisie()) === "maison");
+  await creer12();
+  await page.goto(`${BASE}/studio?importer=inconnue`);
+  await page.locator("[data-studio-planche-a-importer]").getByText("Cette Planche n’est pas sur votre compte.").waitFor();
+  await page.locator("[data-studio-importer-planche]").click();
+  await boite12.locator('[data-studio-import-planche-message="absente"]').waitFor();
+  check("12h. Planche absente du compte : dite, aucune autre n'est prise à sa place", (await boite12.locator("input:checked").count()) === 0 && (await boite12.locator("[data-studio-import-planche-ajouter]").isDisabled()));
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {
   check("recette menée à son terme", false, String(e?.stack ?? e));

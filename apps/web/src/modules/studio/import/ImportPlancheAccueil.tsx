@@ -12,13 +12,13 @@ import { usePiegeFocus } from "../variante/usePiegeFocus";
 import { DialogueImportPlanche } from "./DialogueImportPlanche";
 import { CommandeTropLourde, nomsDesCommandes } from "./envoi";
 
-export function ImportPlancheAccueil({ projectId, nom, surFermer, surCreee }: { projectId: string; nom: string; surFermer: () => void; surCreee: (c: Cible) => void }) {
+export function ImportPlancheAccueil({ projectId, nom, planche, surFermer, surCreee }: { projectId: string; nom: string; planche?: string; surFermer: () => void; surCreee: (c: Cible) => void }) {
   const { zone, tabulation } = usePiegeFocus("import-planche", surFermer);
   const client = useQueryClient();
   // Une tentative par Planche et par choix des volumes à vérifier : ses commandes et ses identifiants de demande ne changent plus pendant la reprise.
   const tentative = useRef<{ cle: string; id: string; commandes: StudioCommand[]; etat: { current: EtatTransfert | null } } | null>(null);
   return <div ref={zone} onKeyDown={tabulation}>
-    <DialogueImportPlanche modifiable surFermer={surFermer} action="Créer l’étude"
+    <DialogueImportPlanche modifiable planche={planche} surFermer={surFermer} action="Créer l’étude"
       aide="Une copie datée de la Planche entre dans une nouvelle étude et sert aux cartes 01 à 04. Les membres du projet la verront. La Planche n’est jamais modifiée. L’étude est créée au clic."
       surAjouter={async (commandes, r) => {
         const cle = `${r.planche.id}\u0000${r.empreinteSha256}\u0000${r.objets}`;

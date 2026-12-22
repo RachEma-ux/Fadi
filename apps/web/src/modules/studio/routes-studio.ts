@@ -43,8 +43,8 @@ export const CHEMIN_ANALYSE_ECONOMIQUE_STUDIO = `${RACINE_STUDIO}/analyse-econom
 export interface CoteComparaisonStudio { variantId: string; revisionId: string | null }
 
 export type RouteStudio =
-  | { vue: "accueil"; domaine: DomaineStudio | null }
-  | { vue: "projet"; projectId: string; archives: boolean }
+  | { vue: "accueil"; domaine: DomaineStudio | null; importer?: string }
+  | { vue: "projet"; projectId: string; archives: boolean; importer?: string }
   | { vue: "etude"; projectId: string; studyId: string; archives: boolean }
   | { vue: "comparer"; projectId: string; studyId: string; de: CoteComparaisonStudio | null; a: CoteComparaisonStudio | null }
   | { vue: "variante"; projectId: string; studyId: string; variantId: string; revisionId: string | null; commentaires: boolean; domaine: DomaineStudio | null; planche: ModePlanche | null }
@@ -65,6 +65,15 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const COMMENTAIRES_OUVERTS = "ouverts";
 /** Seule valeur admise de `archives` : affiche aussi les archives (projet : études ; étude : variantes). */
 const ARCHIVES_AFFICHEES = "1";
+
+/**
+ * `importer` : Planche à importer, donnée par la Planche et par « Contenus du projet » (lot IP-3). Seul paramètre de son
+ * adresse, une seule fois ; `undefined` = adresse non reconnue.
+ */
+function lireImporter(params: URLSearchParams): string | undefined {
+  const cles = [...params.keys()], id = params.get("importer") ?? "";
+  return cles.length === 1 && ID.test(id) ? id : undefined;
+}
 
 /** `archives` seul admis, au plus une fois, valeur `1` ; `undefined` = adresse non reconnue. */
 function lireArchives(params: URLSearchParams): boolean | undefined {
@@ -94,6 +103,10 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
     return cles.length === 1 && etude && ID.test(etude) ? { vue: "analyse-economique", etude } : inconnue;
   }
   if (reste === "") {
+    if (params.has("importer")) {
+      const importer = lireImporter(params);
+      return importer === undefined ? inconnue : { vue: "accueil", domaine: null, importer };
+    }
     if (cles.some((k) => k !== "domaine")) return inconnue;
     const domaines = params.getAll("domaine");
     if (domaines.length > 1) return inconnue;
@@ -111,6 +124,10 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
   const [projets, projectId = "", etudes, studyId = "", variantes, variantId = ""] = ids;
   if (projets !== "projets" || !ID.test(projectId)) return inconnue;
   if (ids.length === 2) {
+    if (params.has("importer")) {
+      const importer = lireImporter(params);
+      return importer === undefined ? inconnue : { vue: "projet", projectId, archives: false, importer };
+    }
     const archives = lireArchives(params);
     return archives === undefined ? inconnue : { vue: "projet", projectId, archives };
   }

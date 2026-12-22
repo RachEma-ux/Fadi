@@ -889,6 +889,7 @@ import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
+import { cheminImportStudio } from "../routes-sandbox";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
@@ -4937,6 +4938,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setMessage(t("planche.echange.export.consigne", { format: format.toUpperCase() }));
       },
       liensConsultation: async () => setPanneau("consultations"),
+      versStudio: async () => {
+        try {
+          await ecrireCourante();
+          const id = indexRef.current.courante;
+          if (!(await synchro.aJour(id))) return false;
+          window.location.assign(cheminImportStudio(id));
+          return true;
+        } catch {
+          return false;
+        }
+      },
       importerFond: async () => {
         setPanneau("fonds");
         importFondRef.current?.click();

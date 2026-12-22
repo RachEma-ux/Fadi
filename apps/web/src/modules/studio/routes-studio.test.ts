@@ -138,6 +138,15 @@ describe("adresses de Studio", () => {
     expect(lireRouteStudio("/studio/projets/p_1/etudes/s_2/comparer", "?archives=1").vue).toBe("inconnue");
   });
 
+  it("Planche à importer : seule, une fois, sur l'accueil ou un projet", () => {
+    expect(lireRouteStudio("/studio", "?importer=p_1")).toEqual({ vue: "accueil", domaine: null, importer: "p_1" });
+    expect(lireRouteStudio("/studio/projets/pr", "?importer=p_1")).toEqual({ vue: "projet", projectId: "pr", archives: false, importer: "p_1" });
+    for (const q of ["?importer=", "?importer=a/b", "?importer=a&importer=b", "?importer=a&domaine=bim", "?importer=a&archives=1"]) {
+      for (const chemin of ["/studio", "/studio/projets/pr"]) expect(lireRouteStudio(chemin, q).vue, chemin + q).toBe("inconnue");
+    }
+    expect(lireRouteStudio("/studio/projets/pr/etudes/s", "?importer=a").vue).toBe("inconnue");
+  });
+
   it("paramètre sur l'accueil, un projet ou une étude → adresse non reconnue", () => {
     expect(lireRouteStudio("/studio", "?revision=a").vue).toBe("inconnue");
     expect(lireRouteStudio("/studio/projets/p_1", "?x=1").vue).toBe("inconnue");

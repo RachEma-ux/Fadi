@@ -9,3 +9,6 @@ export const CHEMIN_SANDBOX = "/sandbox";
 
 /** Ancienne adresse, dans la Console du Studio : elle redirige vers `CHEMIN_SANDBOX`. */
 export const ANCIEN_CHEMIN_SANDBOX = "/studio/console/sandbox";
+
+/** Accueil de Studio avec cette Planche à importer (lot IP-3) : un lien d'adresse, le Sandbox n'importe rien de Studio. */
+export const cheminImportStudio = (planche: string): string => `/studio?importer=${encodeURIComponent(planche)}`;

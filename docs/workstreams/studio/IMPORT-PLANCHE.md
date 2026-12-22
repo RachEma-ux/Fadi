@@ -190,3 +190,27 @@ avant la transaction, sur la révision acceptée ; sous le verrou, une révision
 Mesuré sur un poste de développement : 5 000 volumes distincts en 2,9 s ; 10 000 et 19 000 volumes répétés en 4,5 et 10 s ; pendant ce
 temps, la plus longue attente d'une autre demande est de 63 ms. Restent dans le serveur principal : l'écriture d'une
 révision et la relecture du document, communes à toute étude Studio.
+
+## IP-3 — « Envoyer vers Studio »
+
+Deux entrées, deux liens d'adresse ; ni la Planche ni « Contenus du projet » n'importent de code de Studio.
+
+- « Contenus du projet » : `/studio/projets/<projet>?importer=<planche>`. Le projet est connu, la boîte d'import s'ouvre sur
+  cette Planche. Montré à son propriétaire seulement, s'il peut écrire dans le projet et que le contenu y est rattaché.
+- Menu Fichier de la Planche : `/studio?importer=<planche>`. L'accueil nomme la Planche et fait choisir le projet.
+
+### Règles
+
+- La Planche enregistre d'abord son dessin et attend le compte (`aJour`, `synchro-serveur.ts`). S'il n'y est pas (hors ligne,
+  conflit, refus), l'entrée le dit et Studio ne s'ouvre pas : il lirait une version ancienne.
+- `importer` est le seul paramètre de son adresse. Une Planche absente du compte est dite ; aucune autre n'est prise à sa place.
+- Rien n'entre dans Studio avant le bouton de la boîte. Le droit reste jugé par le serveur, comme pour IP-1b.
+
+### Limites
+
+- Les deux entrées créent une étude. Pour une variante existante : Inser dans la variante, ou « Mettre à jour ».
+- L'entrée du menu n'a pas de raccourci, comme les autres entrées de Fichier.
+
+### Preuves
+
+`routes-studio.test.ts`, `projet-contenus/textes.test.ts`, `synchro-serveur.test.ts`, étapes 12a à 12h de la recette.

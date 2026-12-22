@@ -13,7 +13,7 @@ import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
 import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type ACorriger, type Contenu, type Genre, type GenreRattachable } from "./client";
-import { adresse, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
+import { adresse, adresseStudio, DETACHES, detail, etatDe, etendue, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
 import "./projet-contenus.css";
 
 const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { timeZone: "Europe/Zurich", day: "numeric", month: "short", year: "numeric" }) : null);
@@ -129,6 +129,7 @@ function Ligne({ projectId, contenu: x, proprietaire, peutEcrire, occupe, pannea
       </div>
       <div className="pc-actions">
         {x.present && (x.mien || !x.refus) && <Link className="pc-bouton pc-principal" to={adresse(projectId, x)} data-contenu-ouvrir>Ouvrir <Icon name="arrow-right" size={16} /></Link>}
+        {x.genre === "planche" && x.mien && x.present && x.cible !== null && !x.detacheLe && peutEcrire && <Link className="pc-bouton" to={adresseStudio(projectId, x.cible)} data-contenu-studio><Icon name="studio-import-planche" size={16} />Envoyer vers Studio</Link>}
         {x.mien && montrable && x.montre && <button type="button" className="pc-bouton" disabled={occupe} onClick={onCacher} data-contenu-cacher><Icon name="lock" size={16} />Ne plus montrer</button>}
         {x.mien && montrable && !x.detacheLe && !x.montre && x.present && peutEcrire && !panneau && <button type="button" className="pc-bouton" disabled={occupe} onClick={onMontrer} data-contenu-montrer><Icon name="members" size={16} />Montrer aux membres</button>}
         {(x.mien || proprietaire) && x.genre !== "etude" && <button type="button" className="pc-bouton" disabled={occupe} onClick={onDetacher} data-contenu-detacher><Icon name={x.detacheLe ? "close" : "detach"} size={16} />{x.detacheLe ? "Retirer de la liste" : "Détacher"}</button>}

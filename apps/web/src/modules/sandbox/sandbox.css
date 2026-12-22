@@ -3223,6 +3223,11 @@
   margin: 0;
   color: var(--danger, #a12626);
 }
+
+.sandbox-planche [data-planche-studio-refus] {
+  margin: 0;
+  padding: 2px 10px 8px 40px;
+}
 /* Fenêtre « Informations » de la Planche (un div) : à ne pas confondre avec la liste d'Info entité (un dl, même classe). */
 .sandbox-planche div.planche-info {
   position: fixed;

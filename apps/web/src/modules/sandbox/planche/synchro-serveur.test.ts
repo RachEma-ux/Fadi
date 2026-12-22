@@ -43,6 +43,18 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(b.annonces.at(-1)?.[1].genre).toBe("enregistre");
   });
 
+  it("à jour : seulement quand le compte a le dernier dessin (envoi en cours attendu)", async () => {
+    const serveur = { id: "p", nom: "P", version: 5, modifieLe: "t5" };
+    const b = banc([{ genre: "enregistre", version: 1, modifieLe: "t" }, { genre: "hors-ligne" }, { genre: "conflit", serveur }]);
+    expect(await b.s.aJour("p")).toBe(false);
+    void b.s.enregistre("p", "P", m);
+    expect(await b.s.aJour("p")).toBe(true);
+    await b.s.enregistre("p", "P", m);
+    expect(await b.s.aJour("p")).toBe(false);
+    await b.s.reprendre();
+    expect(await b.s.aJour("p")).toBe(false);
+  });
+
   it("conflit : plus rien n'est envoyé avant le choix ; garder la mienne repart sur la version du serveur", async () => {
     const serveur = { id: "p", nom: "P", version: 5, modifieLe: "t5" };
     const b = banc([{ genre: "conflit", serveur }, { genre: "enregistre", version: 6, modifieLe: "t6" }]);
