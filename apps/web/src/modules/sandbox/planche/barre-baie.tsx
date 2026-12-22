@@ -4,10 +4,11 @@
  * (fenêtre, porte, porte-fenêtre, ouverture), largeur, hauteur, allège « du niveau fini », vantaux (1 ou 2). Une valeur
  * non valable est signalée et bloque la pose.
  */
-import { GENRES_BAIE, entreeCommande, entreeOutil, outilParId, type GenreBaie } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { GENRES_BAIE, entreeCommande, type GenreBaie } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -34,20 +35,17 @@ export function MentionElement({ texte }: { texte: string | null }) {
 }
 
 export function BarreBaie({ saisie, onSaisie, valide, lecture, mention = null }: { saisie: SaisieBaieBarre; onSaisie: (s: SaisieBaieBarre) => void; valide: boolean; lecture: boolean; mention?: string | null }) {
-  const outil = entreeOutil("baie");
   const champ = (c: "largeur" | "hauteur" | "allege") => (
     <label className="planche-mur-champ">
       <span>{t(`planche.baie.${c}`)}</span>
-      <input value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-baie-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-baie-champ={c} />
       <span aria-hidden="true">m</span>
       {c === "allege" && <small>{t("planche.baie.du-niveau-fini")}</small>}
     </label>
   );
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.baie.barre")} data-planche-options data-planche-baie-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("baie")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="baie" />
       <span className="planche-option" role="group" aria-label={t("planche.baie.genre")} data-planche-option="genre">
         {GENRES_BAIE.map((g) => (
           <button key={g} type="button" aria-pressed={saisie.genre === g} disabled={lecture} onClick={() => onSaisie({ ...saisie, genre: g })} data-planche-option-valeur={`genre:${g}`}>

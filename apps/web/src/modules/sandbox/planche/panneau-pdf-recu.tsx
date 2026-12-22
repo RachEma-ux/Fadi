@@ -4,6 +4,7 @@
  * (mesure à l'échelle du fichier, barre d'échelle pointée), échelle proposée puis confirmée, niveau et origine ;
  * barre : ouvrir, mesurer, barre d'échelle, confirmer, insérer la page, poser une page scannée en fond.
  */
+import { ChampNombre } from "./champ-nombre";
 import { accrocherPdf, bilanFinitionsPdf, type RegroupementPdf, cheminCourbesPdf, estCercleComplet, estPageVectorielle, mesurePdf, type ImagePdf, type PagePdf, type PointPdf } from "@parcours/sandbox-planche-model";
 import { useMemo, useRef } from "react";
 import { NOMBRES } from "../../../lib/i18n";
@@ -188,7 +189,7 @@ export function PanneauPdfRecu({
                 {papier !== null && mode === "barre" ? t("planche.pdf.echelle.barre", { papier: nombre(papier, 1) }) : t("planche.pdf.echelle.barre-aide")}{" "}
                 {mode === "barre" && papier !== null && (
                   <>
-                    <input value={longueurBarre} inputMode="decimal" onKeyDown={arreter} onChange={(e) => onLongueurBarre(e.target.value)} data-planche-pdf-longueur-barre />{" "}
+                    <ChampNombre value={longueurBarre} inputMode="decimal" onKeyDown={arreter} onChange={(e) => onLongueurBarre(e.target.value)} data-planche-pdf-longueur-barre />{" "}
                     {echelleBarre !== null && (
                       <span data-planche-pdf-echelle-barre={echelleBarre.toFixed(3)}>
                         {t("planche.pdf.echelle.barre-resultat", { echelle: nombre(echelleBarre, 1) })}
@@ -204,7 +205,7 @@ export function PanneauPdfRecu({
           <div className="planche-pdf-reglages">
             <label>
               <span>{t("planche.pdf.echelle")}</span>
-              <input value={echelle} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onEchelle(e.target.value)} data-planche-pdf-echelle />
+              <ChampNombre value={echelle} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onEchelle(e.target.value)} data-planche-pdf-echelle />
             </label>
             <label>
               <span>{t("planche.pdf.niveau")}</span>
@@ -217,11 +218,11 @@ export function PanneauPdfRecu({
             </label>
             <label>
               <span>{t("planche.pdf.origine-x")}</span>
-              <input value={origine.x} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onOrigine({ ...origine, x: e.target.value })} data-planche-pdf-origine="x" />
+              <ChampNombre value={origine.x} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onOrigine({ ...origine, x: e.target.value })} data-planche-pdf-origine="x" />
             </label>
             <label>
               <span>{t("planche.pdf.origine-y")}</span>
-              <input value={origine.y} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onOrigine({ ...origine, y: e.target.value })} data-planche-pdf-origine="y" />
+              <ChampNombre value={origine.y} inputMode="decimal" disabled={lecture} onKeyDown={arreter} onChange={(e) => onOrigine({ ...origine, y: e.target.value })} data-planche-pdf-origine="y" />
             </label>
           </div>
         </>

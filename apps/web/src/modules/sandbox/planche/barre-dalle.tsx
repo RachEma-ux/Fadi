@@ -4,10 +4,10 @@
  * usage (plancher ou isolée), décalage du dessus, source du contour (tracé, murs, face). Une valeur non valable est
  * signalée et bloque la pose.
  */
-import { SOURCES_CONTOUR_DALLE, USAGES_DALLE, entreeOutil, outilParId, type SourceContourDalle, type UsageDalle } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { SOURCES_CONTOUR_DALLE, USAGES_DALLE, type SourceContourDalle, type UsageDalle } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -18,19 +18,16 @@ export interface SaisieDalleBarre {
 }
 
 export function BarreDalle({ saisie, onSaisie, contour, onContour, valide, lecture }: { saisie: SaisieDalleBarre; onSaisie: (s: SaisieDalleBarre) => void; contour: SourceContourDalle; onContour: (c: SourceContourDalle) => void; valide: boolean; lecture: boolean }) {
-  const outil = entreeOutil("dalle");
   const champ = (c: "epaisseur" | "decalage") => (
     <label className="planche-mur-champ">
       <span>{t(`planche.dalle.${c}`)}</span>
-      <input value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-dalle-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-dalle-champ={c} />
       <span aria-hidden="true">m</span>
     </label>
   );
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.dalle.barre")} data-planche-options data-planche-dalle-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("dalle")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="dalle" />
       {champ("epaisseur")}
       <span className="planche-option" role="group" aria-label={t("planche.dalle.usage")} data-planche-option="usage">
         <span className="planche-option-nom" aria-hidden="true">{t("planche.dalle.usage")}</span>

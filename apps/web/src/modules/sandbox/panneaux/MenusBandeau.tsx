@@ -7,10 +7,11 @@
  * l'ouvre à sa place ; flèches gauche / droite d'un menu à l'autre, haut / bas d'une entrée à l'autre ; Échap ou un clic
  * ailleurs referme. Une case à cocher ou un choix radio laisse le menu ouvert pour enchaîner ; une commande le ferme.
  * Les titres restent toujours visibles, comme sur la maquette validée (pas de menu replié) ; sur fenêtre étroite,
- * ils se resserrent et le nom de la Planche s'abrège.
+ * ils se resserrent et le nom de la Planche s'abrège ; les commandes qui ne tiennent plus forment le menu « Plus »
+ * (`BandeauRepliable`).
  * Composant de présentation : aucun état de la Planche ici, seulement des descriptions et des rappels.
  */
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 
@@ -59,6 +60,16 @@ export function MenusBandeau({ menus }: { menus: readonly MenuBandeau[] }) {
       focaliserPremiere.current = false;
       entreesActives(liste.current)[0]?.focus();
     }
+  }, [ouvert]);
+
+  // Un titre près du bord droit : sa liste recule pour rester entière dans la Planche.
+  useLayoutEffect(() => {
+    const l = liste.current;
+    const cadre = l?.closest("[data-planche]");
+    if (!l || !cadre) return;
+    l.style.left = "0";
+    const trop = l.getBoundingClientRect().right - cadre.getBoundingClientRect().right + 8;
+    if (trop > 0) l.style.left = `${-Math.ceil(trop)}px`;
   }, [ouvert]);
 
   // Liste des menus changée (extensions) : rien ne reste ouvert sur un titre disparu.

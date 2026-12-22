@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 // Planche au téléphone : rangée de saisie sans recouvrement (aide, Maj, Ctrl, Alt, Mesures, OK), consigne sur une ligne
 // au-dessus, langue et périphérique dans le menu ☰ « Réglages ». Recette autonome, sans compte ni réseau : la vraie Planche
 // et les vrais styles, montés dans une page éphémère avec la marge de la page Sandbox. À 761 px, rien ne change.
+// Options d'un outil : le bouton Agents et la colonne de panneaux restent au-dessus d'elles, entiers et touchables.
 // Clavier du téléphone (simulé : page réduite, ou fenêtre visible seule) : champ, OK et refus restent au-dessus, debout et couché.
 // CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/planche-barre-telephone.mjs
 import { build } from "esbuild";
@@ -121,6 +122,148 @@ async function verifierClavier(page, racine, { la, largeur, hauteur, visible, la
   }
 }
 
+/** Outils à options, de la plus courte à la plus haute : le bouton Agents entier et touchable, la colonne au-dessus. */
+async function verifierOptions(page, racine, la, fichier) {
+  for (const outil of ["selection", "decalage", "deplacer", "pousser-tirer", "selection"]) {
+    await racine.locator(`[data-planche-outil="${outil}"]`).first().evaluate((e) => e.click());
+    await page.waitForFunction((o) => window.fadiPlanche.outil() === o && !!document.querySelector(".planche-options-outil") === (o !== "selection"), outil);
+    const lire = () => page.evaluate(() => {
+      const b = document.querySelector("[data-planche-bouton-agents]"), r = b.getBoundingClientRect(), c = document.querySelector(".planche-colonne").getBoundingClientRect();
+      const o = document.querySelector(".planche-options-outil")?.getBoundingClientRect();
+      const libre = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.12], [0.5, 0.88]].every(([x, y]) => b.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)));
+      return { libre, colonne: !o || c.bottom <= o.top + 0.5, reste: Math.round(c.height), ecart: o ? Math.round(o.top - r.bottom) : null };
+    });
+    // Tailles relues après la mise en page (ResizeObserver) : la place se fait à l'image suivante.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const v = await lire();
+    assert.ok(v.libre && v.colonne && v.reste >= 44, `${la}, ${outil} : bouton Agents et colonne au-dessus des options ${JSON.stringify(v)}`);
+    if (process.env.OUT && outil !== "selection") await page.screenshot({ path: `${process.env.OUT}/options-${outil}-${fichier}.png` });
+  }
+}
+
+/**
+ * Options pliées : une ligne (nom, résumé, chevron) à la prise de l'outil, dépliée s'il manque une valeur obligatoire,
+ * repliée au premier point posé ; le choix de la personne tient pour la session ; dépliée, la barre laisse la vue.
+ */
+async function verifierPli(page, racine, la, langue) {
+  const prendre = async (outil, touches) => {
+    await racine.locator("[data-planche-vue]").focus();
+    for (const k of touches) await page.keyboard.press(k);
+    await page.waitForFunction((o) => window.fadiPlanche.outil() === o, outil);
+  };
+  const tete = racine.locator("[data-planche-options-plier]");
+  const ouverte = () => tete.getAttribute("aria-expanded");
+  const resume = async () => (await racine.locator("[data-planche-options-resume]").innerText()).replace(/\s+/g, " ").trim();
+  const mesurerPli = () => page.evaluate(() => {
+    const b = document.querySelector("[data-options-pliees]").getBoundingClientRect(), t = document.querySelector("[data-planche-options-plier]").getBoundingClientRect();
+    const coupe = (nom, boutons) => {
+      const c = document.querySelector(nom).getBoundingClientRect();
+      return [...document.querySelectorAll(boutons)].filter((e) => { const r = e.getBoundingClientRect(); return r.height && r.top < c.bottom - 2 && r.bottom > c.bottom + 2; }).length;
+    };
+    return { h: b.height, tete: t.height, bas: b.bottom, vue: innerHeight, coupes: coupe(".planche-colonne", ".planche-colonne .canevas-icone") };
+  });
+
+  await prendre("mur", ["Control+Shift+M"]);
+  assert.equal(await ouverte(), "false", `${la} : Mur se prend plié`);
+  assert.equal(await resume(), langue === "fr" ? "· 0,20 m · 2,50 m · Axe" : "· 0.20 m · 2.50 m · Axis", `${la} : résumé du Mur`);
+  assert.equal(await racine.locator(".planche-options-nom").innerText(), langue === "fr" ? "Mur" : "Wall", `${la} : nom sans raccourci`);
+  assert.match(await tete.getAttribute("title"), /\(Ctrl\+/, `${la} : raccourci en info-bulle`);
+  let m = await mesurerPli();
+  assert.ok(m.tete >= 43.9 && m.h <= 68, `${la} : une ligne de 44 px ${JSON.stringify(m)}`);
+
+  const epaisseur = racine.locator('[data-planche-mur-champ="epaisseur"]');
+  await tete.click();
+  m = await mesurerPli();
+  assert.ok(m.h <= m.vue * 0.4 + 2, `${la} : dépliée, 40 % de la hauteur au plus ${JSON.stringify(m)}`);
+  if (m.vue < 500 && la.includes("844")) assert.equal(m.coupes, 0, `${la} : aucune icône coupée`);
+  assert.equal(await epaisseur.inputValue(), langue === "fr" ? "0,20" : "0.20", `${la} : nombre dans la langue de l'écran`);
+  for (const v of ["", "0,3", "0.3"]) {
+    await epaisseur.fill(v);
+    assert.equal(await epaisseur.inputValue(), v, `${la} : ce qui est tapé reste tel quel`);
+    await epaisseur.blur();
+    assert.equal(await epaisseur.inputValue(), langue === "en" ? v.replace(",", ".") : v, `${la} : champ quitté, vide s'il est vidé`);
+    assert.equal(await epaisseur.getAttribute("aria-invalid"), String(v === ""), `${la} : « ${v} » ${v ? "se lit" : "n'est pas 0"}`);
+  }
+
+  await prendre("pousser-tirer", ["p"]);
+  assert.equal(await ouverte(), "false", `${la} : le choix du Mur ne vaut que pour le Mur`);
+  assert.match(await resume(), langue === "fr" ? /^· 0,00 m · / : /^· 0\.00 m · /, `${la} : Pousser/Tirer dit la distance d'abord`);
+  const mots = (await resume()).split(" · ").map((x) => x.replace("· ", ""));
+  assert.ok(mots.length <= 3 && new Set(mots).size === mots.length, `${la} : trois valeurs au plus, sans répétition ${mots}`);
+  await prendre("mur", ["Control+Shift+M"]);
+  assert.equal(await ouverte(), "true", `${la} : Mur se reprend déplié, comme laissé`);
+
+  await prendre("profile", ["Shift+Q"]);
+  assert.equal(await ouverte(), "true", `${la} : Profilé s'ouvre, sa section manque`);
+  assert.equal(await resume(), langue === "fr" ? "Valeur à saisir" : "Value needed");
+  const etat = await racine.locator("[data-planche-etat]").innerText();
+  assert.ok(langue === "fr" ? /Cliquez le début/.test(etat) : /^Click the start of the member\. First choose/.test(etat), `${la} : consigne dans la langue de l'écran ${etat}`);
+  await racine.locator("[data-planche-profiles-mode]").selectOption("saisie");
+  await racine.locator('[data-planche-profiles-champ="largeur"]').fill("100");
+  await racine.locator('[data-planche-profiles-champ="hauteur"]').fill("200");
+  assert.equal(await ouverte(), "true", `${la} : la barre ne se plie pas pendant la saisie`);
+  const vue = await racine.locator("[data-planche-vue] canvas").first().boundingBox();
+  const libre = await page.evaluate(({ x, y, l, h }) => {
+    for (let j = 0.2; j < 0.9; j += 0.1) for (let i = 0.25; i < 0.8; i += 0.1) {
+      const X = x + l * i, Y = y + h * j;
+      if (Y > 0 && Y < innerHeight && document.elementFromPoint(X, Y)?.tagName === "CANVAS") return [X, Y];
+    }
+    return null;
+  }, { x: vue.x, y: vue.y, l: vue.width, h: vue.height });
+  assert.ok(libre, `${la} : le dessin reste touchable, barre dépliée`);
+  await page.touchscreen.tap(...libre);
+  await page.waitForFunction(() => document.querySelector("[data-planche-options-plier]").getAttribute("aria-expanded") === "false");
+  assert.match(await resume(), /100\s?mm · 200\s?mm/, `${la} : résumé du Profilé`);
+  await tete.click();
+  await racine.locator('[data-planche-profiles-champ="hauteur"]').fill("100");
+  await tete.click();
+  assert.match(await resume(), /100\s?mm · 100\s?mm/, `${la} : section carrée, les deux côtés sont dits`);
+
+  await page.keyboard.press("Escape");
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/pli-profile-${la.replace(/ /g, "-")}.png` });
+  if (la.includes("390")) await verifierActionPliee(page, racine, la, langue, prendre);
+  await racine.locator('[data-planche-outil="selection"]').first().evaluate((e) => e.click());
+}
+
+/** Toiture pliée : le refus d'un contour en L, puis le bouton qui pose un contour juste, restent sous les yeux. */
+async function verifierActionPliee(page, racine, la, langue, prendre) {
+  const tracer = async (points) => {
+    await prendre("selection", ["Escape", " "]);
+    await prendre("toiture", ["Control+Shift+Space", "Shift+B", "o"]);
+    for (const [x, y] of points) {
+      const p = await page.evaluate((q) => {
+        const c = document.querySelector("[data-planche-vue] canvas").getBoundingClientRect(), e = window.fadiPlanche.versEcran(q);
+        const X = c.x + e.x, Y = c.y + e.y;
+        return { X, Y, libre: document.elementFromPoint(X, Y)?.tagName === "CANVAS" };
+      }, { x, y, z: 0 });
+      assert.ok(p.libre, `${la} : point ${x};${y} touchable`);
+      await page.mouse.move(p.X, p.Y);
+      await page.mouse.click(p.X, p.Y);
+      await page.waitForTimeout(120);
+    }
+    assert.equal(await racine.locator("[data-planche-options-plier]").getAttribute("aria-expanded"), "false", `${la} : Toiture pliée`);
+  };
+  const [statut, valider] = [racine.locator("[data-planche-toiture-apercu]"), racine.locator("[data-planche-toiture-valider]")];
+  await tracer([[-1, -1], [0, -1], [0, -0.5], [-0.5, -0.5], [-0.5, 0], [-1, 0], [-1, -1]]);
+  await racine.locator("[data-planche-toiture-apercu=refus]").waitFor();
+  assert.match(await statut.innerText(), langue === "fr" ? /contour convexe/ : /convex/, `${la} : refus lisible, barre pliée`);
+  assert.equal(await racine.locator(".planche-options-nom").innerText(), langue === "fr" ? "Toiture" : "Roof", `${la} : nom de l'outil dans la langue de l'écran`);
+  assert.ok(!(await racine.locator("[data-planche-options-resume]").innerText()).includes(langue === "fr" ? "Toiture" : "Roof"), `${la} : le résumé ne répète pas le nom`);
+  assert.equal(await valider.isVisible(), false, `${la} : rien à valider sur un refus`);
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/pli-toiture-refus-${langue}.png` });
+  await tracer([[-1, -1], [0, -1], [0, 0], [-1, 0], [-1, -1]]);
+  await racine.locator("[data-planche-toiture-apercu=pret]").waitFor({ state: "attached" });
+  const b = await valider.boundingBox();
+  assert.ok(b && b.height >= 43.9, `${la} : le bouton qui pose la toiture reste, barre pliée ${JSON.stringify(b)}`);
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/pli-toiture-pret-${langue}.png` });
+  await valider.click();
+  await page.waitForFunction(() => window.fadiPlanche.pas() > 0);
+  await page.keyboard.press("Escape");
+}
+
+// Pour rejouer une partie : LANGUES=fr LARGEURS=390,844. Sans elles, tout est joué.
+const LANGUES = (process.env.LANGUES ?? "fr,en").split(",");
+const voulue = (l) => !process.env.LARGEURS || process.env.LARGEURS.split(",").includes(String(l));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--enable-unsafe-swiftshader"] });
 async function ouvrir(langue, largeur, hauteur, tel) {
   const ctx = await browser.newContext({ viewport: { width: largeur, height: hauteur }, ...(tel ? { hasTouch: true, isMobile: true } : {}) });
@@ -146,8 +289,28 @@ async function ouvrir(langue, largeur, hauteur, tel) {
   await page.locator("[data-planche-etat]").waitFor({ state: "attached" });
   return { ctx, page, erreurs };
 }
+/** Panneau Agents au clavier : le focus y entre, Échap le ferme et rend le focus au bouton, qui reste entier et lisible. */
+async function verifierAgents(page, racine, la) {
+  const bouton = racine.locator("[data-planche-bouton-agents]");
+  await bouton.scrollIntoViewIfNeeded();
+  const vu = await bouton.evaluate((b) => {
+    const r = b.getBoundingClientRect();
+    const pts = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5]].map(([i, j]) => document.elementFromPoint(r.x + r.width * i, r.y + r.height * j));
+    return { libre: pts.every((e) => e && b.contains(e)), texte: getComputedStyle(b).color, icone: getComputedStyle(b.querySelector("svg")).color };
+  });
+  assert.ok(vu.libre, `${la} : bouton Agents touchable jusqu'à ses bords`);
+  assert.equal(vu.icone, vu.texte, `${la} : icône Agents de la couleur du texte`);
+  await bouton.focus();
+  await page.keyboard.press("Enter");
+  const panneau = racine.locator('[data-planche-panneau="agents"]');
+  await panneau.waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest('[data-planche-panneau="agents"]'));
+  await page.keyboard.press("Escape");
+  await panneau.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.matches("[data-planche-bouton-agents]"));
+}
 try {
-  for (const langue of ["fr", "en"]) for (const largeur of [320, 360, 390, 430, 761, 1280]) {
+  for (const langue of LANGUES) for (const largeur of [320, 360, 390, 430, 761, 1280].filter(voulue)) {
     const tel = largeur <= 760;
     const { ctx, page, erreurs } = await ouvrir(langue, largeur, 780, tel);
     const racine = page.locator("[data-sandbox-planche]");
@@ -178,6 +341,10 @@ try {
     assert.ok(m.page <= 1, `${la} : la page ne déborde pas`);
     if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/barre-${largeur}-${langue}.png` });
 
+    await verifierOptions(page, racine, la, `${largeur}-${langue}`);
+    await verifierAgents(page, racine, la);
+    await verifierPli(page, racine, la, langue);
+
     // Saisie : le champ garde sa largeur quand on tape.
     await racine.locator("[data-planche-mesures]").fill("12,345");
     assert.deepEqual((await page.evaluate(mesurer)).recouvrements, []);
@@ -205,12 +372,15 @@ try {
     await ctx.close();
   }
   // Téléphone couché, sous et au-dessus de la limite de 760 px.
-  for (const langue of ["fr", "en"]) for (const largeur of [740, 844]) {
+  for (const langue of LANGUES) for (const largeur of [740, 844].filter(voulue)) {
     const la = `couché ${largeur} ${langue}`;
     const { ctx, page, erreurs } = await ouvrir(langue, largeur, 360, true);
     const racine = page.locator("[data-sandbox-planche]");
     await racine.locator(".planche-pied").scrollIntoViewIfNeeded();
     await verifierClavier(page, racine, { la, largeur, hauteur: 360, visible: 190, langue });
+    await page.setViewportSize({ width: largeur, height: 390 });
+    await verifierAgents(page, racine, la);
+    await verifierPli(page, racine, la, langue);
     assert.deepEqual(erreurs, []);
     console.log(la, "saisie au-dessus du clavier, refus entier, rangée stable OK");
     await ctx.close();

@@ -13,6 +13,8 @@ import { COMMANDES_IFC, type Disponibilite, type IdCommandeIfc } from "./command
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
+/** Constats comptés qui ont leur phrase au singulier. */
+const ACCORDES: ReadonlySet<string> = new Set(["objets-sans-niveau", "non-etanches", "niveaux-vides", "classes-ramenees", "generiques", "baies-hors-plan", "non-evaluees", "quantites-omises"]);
 export type FormatFichierIfc = "ifc" | "ifczip";
 
 function Bouton({ id, executer, disponibilite, principal = false }: { id: IdCommandeIfc; executer: (id: IdCommandeIfc) => void; disponibilite: (id: IdCommandeIfc) => Disponibilite; principal?: boolean }) {
@@ -139,8 +141,13 @@ export function PanneauIfcStructure({
                   <p>{t("planche.ifc.controle.escaliers-modifies.texte")}</p>
                   <ul>{c.pieces.map(({ motif, nom }, i) => <li key={i} data-planche-ifc-escalier-motif={motif}>{t(`planche.ifc.escalier-modifie.${motif}`, { nom })}</li>)}</ul>
                 </SectionPliable>
+              ) : c.volees ? (
+                <SectionPliable nom="foulees-vides" titre={t("planche.ifc.controle.foulees-vides")} resume={<span data-planche-ifc-foulees-vides={c.nombre}>{t(c.nombre === 1 ? "planche.ifc.controle.foulees-vides.une" : "planche.ifc.controle.foulees-vides.plusieurs", { nombre: String(c.nombre ?? 0) })}</span>}>
+                  <p>{t("planche.ifc.controle.foulees-vides.texte")}</p>
+                  <ul>{c.volees.map(({ motif, nom }, i) => <li key={i} data-planche-ifc-foulee-motif={motif}>{t(`planche.ifc.foulee-vide.${motif}`, { nom })}</li>)}</ul>
+                </SectionPliable>
               ) : (<>
-              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? c.champs?.map((x) => t(`planche.ifc.controle.champ.${x}`)).join(", ") ?? "", objets: String(c.objets ?? 0) })}
+              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.nombre === 1 && ACCORDES.has(c.cle) ? `${c.cle}.un` : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? c.champs?.map((x) => t(`planche.ifc.controle.champ.${x}`)).join(", ") ?? "", objets: String(c.objets ?? 0) })}
               </>)}
             </li>
           ))}

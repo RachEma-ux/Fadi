@@ -5,6 +5,7 @@
  * préréglages, point libre local, origine du repère de travail) et orientation sont deux choix séparés ; l'aperçu
  * montre la nouvelle origine et les nouveaux axes sur l'objet ; un refus dit pourquoi ; Appliquer = un seul pas.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useMemo, useState } from "react";
 import {
   ANCRAGE_CENTRE_BASE,
@@ -155,7 +156,7 @@ export function PanneauOrigineComposant(p: PropsPanneauOrigine) {
             (["x", "y", "z"] as const).map((k, i) => (
               <label key={k}>
                 {k.toUpperCase()}
-                <input inputMode="decimal" value={local[i]} onChange={(e) => setLocal((v) => v.map((x, j) => (j === i ? e.target.value : x)) as [string, string, string])} data-origine-local={k} />
+                <ChampNombre inputMode="decimal" value={local[i]} onChange={(e) => setLocal((v) => v.map((x, j) => (j === i ? e.target.value : x)) as [string, string, string])} data-origine-local={k} />
               </label>
             ))}
         </fieldset>

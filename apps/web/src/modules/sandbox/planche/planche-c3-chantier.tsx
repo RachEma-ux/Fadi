@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useLayoutEffect, useRef, useState } from "react";
 import { estRelevePercements, exporterCobie, instantPhoto, lireNombreSaisi, lirePhotoJpeg, locauxTries,
   versDessin, rangDuJour, rapprocherPercements, type MetadonneesPhoto, type Modele, type RelevePercements,
@@ -61,7 +62,7 @@ function Percements() {
     </details>
     <div>Repère commun et unité</div>
     {[accord,recu].map((r,i)=><p key={i}>{r?[r.repere,r.reference,r.unite,r.source].map(x=>x||absent).join(" / "):absent}</p>)}
-    <label>Tolérance<input inputMode="decimal" value={seuil} onChange={e=>s(e.target.value)}/></label>
+    <label>Tolérance<ChampNombre inputMode="decimal" value={seuil} onChange={e=>s(e.target.value)}/></label>
     <label>Source de la tolérance<input value={source} onChange={e=>t(e.target.value)}/></label>
     <button type="button" disabled={!accord||!recu} onClick={()=>voir(true)}>Comparer les percements</button>
     <div>Écarts<span>{bilan?.lignes.length || absent}</span></div>

@@ -5,6 +5,7 @@
  * du niveau lu et écart signalé, coupures aux baies, longueur de plinthe, Régénérer, Retirer le sol, Retirer la plinthe.
  * Modifiés à la main, ils ne sont plus suivis : les champs sont figés et c'est dit.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import { type Modele, type SolPlinthes, calculSolPlinthes, lireLocal, solPlinthesIntacte } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -17,7 +18,7 @@ function Champ({ valeur, nom, fige, onValider }: { valeur: string; nom: ChampSol
     if (texte !== valeur) onValider(texte);
   };
   return (
-    <input
+    <ChampNombre
       className="planche-garde-corps-champ"
       value={texte}
       inputMode="decimal"

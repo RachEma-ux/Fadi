@@ -9,6 +9,7 @@
  * F17, lot 7 (maquettes f17-lot7a à d) : colonne Zone, choix de plusieurs locaux (Maj), sections Zones thermiques, Parois et
  * Constructions passées en enfants.
  */
+import { ChampNombre } from "./champ-nombre";
 import type { ErreurLocal, Id, Local, MesureLocal, SaisieLocal } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -31,7 +32,7 @@ function CelluleFauxPlafond({ local, lecture, onFauxPlafond }: { local: Local; l
     if (texte !== valeur) onFauxPlafond(local.id, texte);
   };
   return (
-    <input className="planche-locaux-faux-plafond" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.locaux.colonne.faux-plafond")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-local-faux-plafond={local.id} />
+    <ChampNombre className="planche-locaux-faux-plafond" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.locaux.colonne.faux-plafond")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-local-faux-plafond={local.id} />
   );
 }
 
@@ -150,7 +151,7 @@ export function PanneauLocaux({
           {CHAMPS.map((c) => (
             <label key={c} className="planche-debit-champ">
               <span>{t(`planche.locaux.champ.${c}`)}</span>
-              <input
+              <ChampNombre
                 value={saisie[c]}
                 disabled={lecture}
                 inputMode={c === "hauteur" ? "decimal" : "text"}

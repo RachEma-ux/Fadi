@@ -100,7 +100,7 @@ check("Ctrl+Maj+Espace, Maj+B, I choisit l'outil Escalier", (await page.evaluate
 const texteBarre = (await barre.textContent()) ?? "";
 check(
   "barre d'options : nom et raccourci, De RDC à R+1, 1,00, 16 marches, 0,18, Droit",
-  texteBarre.includes("Escalier (Ctrl+Maj+Espace, Maj+B, I)") &&
+  (await barre.locator('.planche-options-tete[title="Escalier (Ctrl+Maj+Espace, Maj+B, I)"]').count()) === 1 &&
     (await barre.locator("[data-planche-escalier-niveau='depart']").inputValue()) === rdc.id &&
     (await barre.locator("[data-planche-escalier-niveau='arrivee']").inputValue()) === r1.id &&
     (await barre.locator("[data-planche-escalier-champ='largeur']").inputValue()) === "1,00" &&

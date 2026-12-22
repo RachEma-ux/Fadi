@@ -105,7 +105,7 @@ check("Ctrl+Maj+Espace, Maj+B, O choisit l'outil Toiture", (await page.evaluate(
 const texteBarre = (await barre.textContent()) ?? "";
 check(
   "barre d'options : nom et raccourci, Deux pans, 35°, 0,30, base 0,00 du niveau brut",
-  texteBarre.includes("Toiture (Ctrl+Maj+Espace, Maj+B, O)") &&
+  (await barre.locator('.planche-options-tete[title="Toiture (Ctrl+Maj+Espace, Maj+B, O)"]').count()) === 1 &&
     (await barre.locator("[data-planche-option-valeur='type:deux-pans']").getAttribute("aria-pressed")) === "true" &&
     (await barre.locator("[data-planche-option-valeur^='type:']").count()) === 4 &&
     (await barre.locator("[data-planche-toiture-champ='debord']").inputValue()) === "0,00" &&

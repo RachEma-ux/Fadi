@@ -3,6 +3,7 @@
  * en référence verrouillée ; tranche horizontale (altitude, épaisseur) et boîte de découpe réglée par ses poignées dans
  * la vue ; accrochage aux points mesurés ; plan ajusté aux points choisis (maquette validée).
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, type ReactNode } from "react";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -104,11 +105,11 @@ export function PanneauNuage({
           <div className="planche-nuage-tranche">
             <label>
               {t("planche.nuage.altitude")}
-              <input type="text" inputMode="decimal" value={altitude} onKeyDown={arreter} onChange={(e) => onAltitude(e.target.value)} data-planche-nuage-altitude />
+              <ChampNombre type="text" inputMode="decimal" value={altitude} onKeyDown={arreter} onChange={(e) => onAltitude(e.target.value)} data-planche-nuage-altitude />
             </label>
             <label>
               {t("planche.nuage.epaisseur")}
-              <input type="text" inputMode="decimal" value={epaisseur} onKeyDown={arreter} onChange={(e) => onEpaisseur(e.target.value)} data-planche-nuage-epaisseur />
+              <ChampNombre type="text" inputMode="decimal" value={epaisseur} onKeyDown={arreter} onChange={(e) => onEpaisseur(e.target.value)} data-planche-nuage-epaisseur />
             </label>
           </div>
           <div className="planche-debit-barre" role="group" aria-label={t("planche.nuage.recadrage")}>

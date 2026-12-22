@@ -7,6 +7,7 @@
  *   palier, tableau des tronçons et paliers, contrôle « non évalué », Modifier le chemin, Régénérer, Garde-corps sur une
  *   rive… Chaque valeur modifiée régénère la rampe en un pas. Une rampe modifiée à la main est figée.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import { denivele, lireRampe, rampeIntacte, repereRampe, type CalculRampe, type Id, type Modele, type Rampe } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -95,7 +96,7 @@ function Champ({ valeur, nom, fige, onValider }: { valeur: string; nom: ChampRam
     if (texte !== valeur) onValider(texte);
   };
   return (
-    <input
+    <ChampNombre
       className="planche-garde-corps-champ"
       value={texte}
       inputMode="decimal"

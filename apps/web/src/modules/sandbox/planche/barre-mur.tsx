@@ -6,11 +6,13 @@
  * champ « Couches » (nom facultatif et épaisseur, de gauche à droite) ; saisies, l'épaisseur est leur somme, lue. Suite C1,
  * point 2 (D4-F5-004, maquette `c1-suite-2b-remplacer-type.png`) : champ « Type » (sans type, ou un type de la Planche).
  */
-import { REFERENCES_MUR, entreeOutil, outilParId, type ReferenceMur } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { REFERENCES_MUR, type ReferenceMur } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_MUR, type Disponibilite, type IdCommandeMur } from "./commandes-objets";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
+import { afficherRaccourci } from "./outils-planche";
 import { MentionElement } from "./barre-baie";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -52,13 +54,12 @@ export function BarreMur({
   /** (Bibliothèque d'éléments) Élément posé, nommé tant que ses valeurs n'ont pas été changées à la main. */
   mention?: string | null;
 }) {
-  const outil = entreeOutil("mur");
   const champ = (c: "epaisseur" | "hauteur") => {
     const lue = c === "epaisseur" && somme !== null;
     return (
       <label className="planche-mur-champ">
         <span>{t(`planche.mur.${c}`)}</span>
-        <input value={lue ? formaterSomme(somme) : saisie[c]} inputMode="decimal" disabled={lecture || lue} readOnly={lue} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-mur-champ={c} />
+        <ChampNombre value={lue ? formaterSomme(somme) : saisie[c]} inputMode="decimal" disabled={lecture || lue} readOnly={lue} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-mur-champ={c} />
         <span aria-hidden="true">m</span>
         {lue && <span className="planche-mur-somme" data-planche-mur-somme>{t("planche.mur.somme")}</span>}
       </label>
@@ -66,9 +67,7 @@ export function BarreMur({
   };
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.mur.barre")} data-planche-options data-planche-mur-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("mur")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="mur" />
       {champ("epaisseur")}
       {champ("hauteur")}
       <span className="planche-option" role="group" aria-label={t("planche.option.mur.reference")} data-planche-option="reference">
@@ -90,19 +89,19 @@ export function BarreMur({
       </label>
       <label className="planche-mur-champ planche-mur-champ-couches">
         <span>{t("planche.mur.couches")}</span>
-        <input value={saisie.couches} placeholder={t("planche.mur.couches.aide")} disabled={lecture} aria-invalid={couchesInvalides} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, couches: e.target.value })} data-planche-mur-champ="couches" />
+        <ChampNombre liste value={saisie.couches} placeholder={t("planche.mur.couches.aide")} disabled={lecture} aria-invalid={couchesInvalides} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, couches: e.target.value })} data-planche-mur-champ="couches" />
       </label>
       {COMMANDES_MUR.map((c) => {
         const d = disponibilite(c.id);
         return (
-          <button key={c.id} type="button" className="planche-mur-commande" disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(c.id)} data-planche-commande={c.id}>
-            <Pictogramme picto={c.picto} /> {`${t(c.court)} (${afficherRaccourci(c.raccourci)})`}
+          <button key={c.id} type="button" className="planche-mur-commande" disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(c.id)} data-options-action="oui" data-planche-commande={c.id}>
+            <Pictogramme picto={c.picto} /> {t(c.court)}
           </button>
         );
       })}
       {!valide && <span className="planche-mur-erreur" role="alert" data-planche-mur-erreur>{t(couchesInvalides ? "planche.mur.motif.couches" : "planche.mur.motif.parametres")}</span>}
       <MentionElement texte={mention} />
-      {note && <span className="planche-mur-note" role="status" data-planche-mur-note>{note}</span>}
+      {note && <span className="planche-mur-note" role="status" data-options-refus="" data-planche-mur-note>{note}</span>}
     </div>
   );
 }

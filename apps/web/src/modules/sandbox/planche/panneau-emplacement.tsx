@@ -6,6 +6,7 @@
  * 27 novembre 2026 : section « Emplacements geoData » — les emplacements enregistrés dans GeoData (bouton « Emplacements
  * Projets » de la carte) se choisissent dans une liste et deviennent l'Emplacement de la Planche (un pas d'historique).
  */
+import { ChampNombre } from "./champ-nombre";
 import { type ChampEmplacement, type Emplacement, lireEmplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { ChoixStatut } from "./panneaux-l5";
@@ -93,7 +94,7 @@ export function PanneauEmplacement({
           <Fragment key={c}>
           <label className="planche-debit-champ">
             <span>{t(`planche.emplacement.${c}`)}</span>
-            <input value={saisie[c]} disabled={lecture} inputMode={c === "lieu" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value, ...(c === "nord" ? { nordStatut: "" } : {}) })} data-planche-lieu-champ={c} />
+            <ChampNombre value={saisie[c]} disabled={lecture} inputMode={c === "lieu" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value, ...(c === "nord" ? { nordStatut: "" } : {}) })} data-planche-lieu-champ={c} />
           </label>
           {c === "nord" && (
             <label className="planche-debit-champ">

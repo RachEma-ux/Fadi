@@ -133,7 +133,7 @@ await barre.waitFor();
 check("Ctrl+Maj+Espace, Maj+B, Maj+L choisit l'outil Sol et plinthes", (await page.evaluate(() => window.fadiPlanche.outil())) === "sol-plinthes");
 const texteBarre = (await barre.textContent()) ?? "";
 const vides = await barre.locator("[data-planche-sol-plinthes-champ]").evaluateAll((l) => l.filter((x) => x.value === "").length);
-check("barre : nom et raccourci, trois champs vides au départ", texteBarre.includes("Sol et plinthes (Ctrl+Maj+Espace, Maj+B, Maj+L)") && vides === 3, texteBarre);
+check("barre : nom et raccourci, trois champs vides au départ", (await barre.locator('.planche-options-tete[title="Sol et plinthes (Ctrl+Maj+Espace, Maj+B, Maj+L)"]').count()) === 1 && vides === 3, texteBarre);
 const centre = { x: (xMin + xMax) / 2, y: (yMin + yMax) / 2 - 0.3, z: z0 };
 const pasSans = await pas();
 e = await viser(centre);

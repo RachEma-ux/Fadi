@@ -3,6 +3,7 @@
  * `cas-4/maquettes/c3-etape-1a-terrain.png` et `c3-etape-1b-altitude-grille.png`, point 50 validé par Roch le 29.11.2026).
  * Présentation seulement : la lecture dans GeoData et la pose (un pas) sont faites par la Planche.
  */
+import { ChampNombre } from "./champ-nombre";
 import type { InfoTerrainSite, ProduitTerrainSite, SourceTerrainLue } from "@parcours/sandbox-planche-model";
 import { referenceVerticaleDe } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -60,7 +61,7 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
   const n = (x: number, d = 2) => x.toFixed(d).replace(".", p.separateur);
   const s = p.saisie;
   const champ = (cle: "largeur" | "profondeur" | "pas" | "pasCotes", desactive = false) => (
-    <input
+    <ChampNombre
       value={s[cle]}
       inputMode="decimal"
       disabled={p.lecture || desactive}

@@ -14,6 +14,7 @@
  * Lot C1, étape 1c, deuxième partie (D4-F23-046) : « Altitude variable » : zone de l'arase (nom, source, points mesurés),
  * altitude relevée et reprise calculées, niveau neuf raccordé ; la colonne Brut montre la plage relevée (« arase relevée »).
  */
+import { ChampNombre } from "./champ-nombre";
 import { type ErreurArase, type ErreurNiveau, type ErreurRepetition, type EtatLien, mesurerZone, plageArase, type Id, type Niveau, altitudeFinie, altitudeNGF, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -63,7 +64,7 @@ function CelluleCoupe({ niveau, lecture, onCoupe }: { niveau: Niveau; lecture: b
     if (texte !== valeur) onCoupe(niveau.id, texte);
   };
   return (
-    <input className="planche-niveaux-coupe" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.niveaux.colonne.coupe")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-niveau-coupe={niveau.id} />
+    <ChampNombre className="planche-niveaux-coupe" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.niveaux.colonne.coupe")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-niveau-coupe={niveau.id} />
   );
 }
 
@@ -76,7 +77,7 @@ function CelluleSolFini({ niveau, lecture, onSolFini }: { niveau: Niveau; lectur
     if (texte !== valeur) onSolFini(niveau.id, texte);
   };
   return (
-    <input className="planche-niveaux-coupe" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.niveaux.colonne.sol-fini")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-niveau-sol-fini={niveau.id} />
+    <ChampNombre className="planche-niveaux-coupe" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.niveaux.colonne.sol-fini")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-niveau-sol-fini={niveau.id} />
   );
 }
 
@@ -176,7 +177,7 @@ export function PanneauNiveaux({
       <div className="planche-niveaux-reference">
         <label>
           <span>{t("planche.niveaux.reference")}</span>
-          <input value={ref} disabled={lecture || referenceFigee !== null || referenceNonLue} placeholder={referenceNonLue ? t("planche.zero.non-lu") : undefined} inputMode="decimal" aria-invalid={erreur === "reference"} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerRef(); }} onBlur={enregistrerRef} onChange={(e) => setRef(e.target.value)} data-planche-niveaux-reference />
+          <ChampNombre value={ref} disabled={lecture || referenceFigee !== null || referenceNonLue} placeholder={referenceNonLue ? t("planche.zero.non-lu") : undefined} inputMode="decimal" aria-invalid={erreur === "reference"} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerRef(); }} onBlur={enregistrerRef} onChange={(e) => setRef(e.target.value)} data-planche-niveaux-reference />
           <span>{systemeVertical ? `m ${systemeVertical}` : t("planche.niveaux.reference.unite")}</span>
         </label>
         <span className="planche-niveaux-reference-aide">{!systemeVertical && reference !== null ? `${t("planche.niveaux.reference.sans-systeme")} ` : ""}{referenceFigee ?? t(referenceNonLue ? "planche.zero.non-lu.aide" : "planche.niveaux.reference.aide")}</span>
@@ -256,7 +257,7 @@ export function PanneauNiveaux({
           {(["fois", "hauteur", "noms"] as const).map((c) => (
             <label key={c} className="planche-debit-champ">
               <span>{c === "fois" ? t("planche.etages.champ.fois", { nom: niveaux.find((n) => n.id === repetition.source)?.nom ?? "" }) : t(`planche.etages.champ.${c}`)}</span>
-              <input value={repetition[c]} disabled={lecture} inputMode={c === "noms" ? "text" : "decimal"} aria-invalid={erreurRepetition === c || (c === "noms" && erreurRepetition === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onAppliquerRepetition(); }} onChange={(e) => onRepetition({ ...repetition, [c]: e.target.value })} data-planche-repetition-champ={c} />
+              <ChampNombre value={repetition[c]} disabled={lecture} inputMode={c === "noms" ? "text" : "decimal"} aria-invalid={erreurRepetition === c || (c === "noms" && erreurRepetition === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onAppliquerRepetition(); }} onChange={(e) => onRepetition({ ...repetition, [c]: e.target.value })} data-planche-repetition-champ={c} />
             </label>
           ))}
           <p className="inspecteur-aide">{t("planche.etages.aide")}</p>
@@ -273,7 +274,7 @@ export function PanneauNiveaux({
         const champ = (c: "nom" | "source" | "raccord") => (
           <label key={c} className="planche-debit-champ">
             <span>{t(`planche.arase.champ.${c}`)}</span>
-            <input value={arase[c]} disabled={lecture} inputMode={c === "raccord" ? "decimal" : "text"} aria-invalid={erreurArase === c || (c === "nom" && erreurArase === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") (c === "raccord" ? onRaccord : onEnregistrerZone)(); }} onBlur={c === "raccord" ? onRaccord : onEnregistrerZone} onChange={(e) => onArase({ ...arase, [c]: e.target.value })} data-planche-arase-champ={c} />
+            <ChampNombre value={arase[c]} disabled={lecture} inputMode={c === "raccord" ? "decimal" : "text"} aria-invalid={erreurArase === c || (c === "nom" && erreurArase === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") (c === "raccord" ? onRaccord : onEnregistrerZone)(); }} onBlur={c === "raccord" ? onRaccord : onEnregistrerZone} onChange={(e) => onArase({ ...arase, [c]: e.target.value })} data-planche-arase-champ={c} />
           </label>
         );
         return (
@@ -312,7 +313,7 @@ export function PanneauNiveaux({
         {CHAMPS.map((c) => (
           <label key={c} className="planche-debit-champ">
             <span>{t(`planche.niveaux.champ.${c}`)}</span>
-            <input value={saisie[c]} disabled={lecture} inputMode={c === "nom" ? "text" : "decimal"} aria-invalid={erreur === c || (c === "nom" && erreur === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter" && courant) enregistrer(); }} onBlur={enregistrer} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value })} data-planche-niveau-champ={c} />
+            <ChampNombre value={saisie[c]} disabled={lecture} inputMode={c === "nom" ? "text" : "decimal"} aria-invalid={erreur === c || (c === "nom" && erreur === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter" && courant) enregistrer(); }} onBlur={enregistrer} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value })} data-planche-niveau-champ={c} />
           </label>
         ))}
       </div>

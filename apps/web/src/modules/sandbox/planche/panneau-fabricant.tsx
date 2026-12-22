@@ -4,6 +4,7 @@
  * (glTF, GLB, 3MF, COLLADA, 3DS, PLY ; FBX, 3DM et USD refusés avec leur motif), unité et axe vertical confirmés,
  * dimensions, matières et maillages répétés ; pose en objets du dessin ou en référence contrôlée (relevé au capteur).
  */
+import { ChampNombre } from "./champ-nombre";
 import type { AxeHaut } from "@parcours/sandbox-planche-model";
 import type { ReactElement } from "react";
 import { t } from "../messages";
@@ -257,7 +258,7 @@ export function PanneauFabricant({
                   </label>
                   <label className="planche-alleger-ligne">
                     {t("planche.fabricant.alleger.ecart")}
-                    <input type="text" inputMode="decimal" size={5} value={alleger.ecart} aria-invalid={!alleger.ecartValide} onKeyDown={arreter} onChange={(e) => onAlleger({ ecart: e.target.value })} data-planche-alleger-ecart />
+                    <ChampNombre type="text" inputMode="decimal" size={5} value={alleger.ecart} aria-invalid={!alleger.ecartValide} onKeyDown={arreter} onChange={(e) => onAlleger({ ecart: e.target.value })} data-planche-alleger-ecart />
                     mm
                   </label>
                   {alleger.calcul && <p className="inspecteur-aide" data-planche-alleger-calcul>{t("planche.fabricant.alleger.calcul")}</p>}

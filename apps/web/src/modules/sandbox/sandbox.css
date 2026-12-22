@@ -3442,7 +3442,7 @@
 @media (max-width: 760px) {
   .sandbox-planche .planche-colonne {
     top: calc(0.5rem + 2 * 54px + 0.85rem + 0.25rem + 36px - 1px);
-    max-height: calc(100% - var(--volet-h, 10rem) - 2 * 54px - 1.5rem - 39px);
+    max-height: calc(100% - var(--volet-h, 10rem) - var(--barres-h, 0px) - 2 * 54px - 1.5rem - 39px);
   }
 }
 .sandbox-planche .planche-colonne {
@@ -4034,6 +4034,9 @@
 .sandbox-planche .planche-bandeau-actions,
 .sandbox-planche .planche-bandeau-droite {
   display: none;
+}
+.sandbox-planche .planche-bandeau-corps {
+  display: contents;
 }
 @media (min-width: 761px) {
   .sandbox-planche .planche-bandeau-nom {
@@ -8783,7 +8786,8 @@
 .sandbox-planche .planche-bouton-agents {
   justify-self: end;
   align-self: end;
-  z-index: 6;
+  /* Devant la zone vide de la colonne, plus large que ses boutons à cause de ses libellés ; derrière les panneaux (7, posés après). */
+  z-index: 7;
   margin: 0 calc(var(--colonne-l) + 1rem) calc(var(--pied-h, 2.5rem) + 0.75rem) 0;
   display: inline-flex;
   align-items: center;
@@ -8803,6 +8807,10 @@
   height: 20px;
   color: #fff;
   stroke: currentColor;
+}
+/* La teinte de famille du pictogramme serait illisible sur le fond foncé du bouton. */
+.sandbox-planche .planche-bouton-agents .sandbox-picto[data-teinte] {
+  color: inherit;
 }
 .sandbox-planche .planche button.planche-bouton-agents[aria-pressed="true"],
 .sandbox-planche .planche button.planche-bouton-agents:hover:not(:disabled) {
@@ -8969,7 +8977,8 @@
     min-height: 52px;
     justify-content: center;
     padding: 0;
-    margin: 0 calc(var(--colonne-l) + 1rem) 0.75rem 0;
+    /* Au-dessus des options de l'outil, dont la hauteur varie (barres-basses.ts). */
+    margin: 0 calc(var(--colonne-l) + 1rem) calc(var(--barres-h, 0px) + 0.75rem) 0;
   }
   .sandbox-planche .planche-bouton-agents-texte {
     position: absolute;
@@ -11616,6 +11625,44 @@
     flex: 1 1 auto;
   }
 }
+/* Tablette : le champ des mesures et OK se touchent au doigt (44 px). */
+@media (min-width: 761px) and (min-height: 501px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-pied .planche-mesures input {
+    min-height: 44px;
+  }
+  .sandbox-planche .planche.planche-tactile .planche-pied .planche-ok {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* Tablette : la Planche dépasse le bas de l'écran tant que la page n'a pas défilé ; le bandeau des étages se pose en haut de
+   la vue, entre la barre d'outils et la colonne, et ses détails s'ouvrent vers le bas. */
+@media (min-width: 761px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-etages-bandeau {
+    top: 0.5rem;
+    bottom: auto;
+    left: 4.75rem;
+    right: calc(var(--colonne-l) + 0.5rem);
+    display: flex;
+    flex-direction: column-reverse;
+    width: auto;
+    max-width: 46rem;
+    max-height: calc(100dvh - 20rem);
+    overflow-y: auto;
+    transform: none;
+  }
+  .sandbox-planche .planche-etages-barre {
+    flex-wrap: wrap;
+  }
+  .sandbox-planche .planche-etages-barre > p {
+    flex-basis: 9rem;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-etages-barre > p {
+    flex-basis: calc(100% - 2.5rem);
+  }
+}
 /* Menu « Vues » : le raccourci est long, la liste s'élargit au lieu de le poser sur le nom. */
 .sandbox-planche .planche-bandeau-menu-liste[data-planche-menu-bandeau-liste="vues"] {
   width: max-content;
@@ -11634,6 +11681,6 @@
   }
   /* La colonne s'arrête au-dessus du bandeau replié : « Vues » et « Étages » restent à portée de défilement. */
   .sandbox-planche .planche[data-vue-eclatee] .planche-colonne {
-    max-height: calc(100% - var(--volet-h, 10rem) - 2 * 54px - 1.5rem - 39px - 8.5rem);
+    max-height: calc(100% - var(--volet-h, 10rem) - var(--barres-h, 0px) - 2 * 54px - 1.5rem - 39px - 8.5rem);
   }
 }

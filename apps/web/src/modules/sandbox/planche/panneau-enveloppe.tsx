@@ -6,6 +6,7 @@
  * Écart déclaré à la maquette : la fiche de la règle choisie (libellé, seuil, source) et les commandes Ajouter /
  * Supprimer une règle, sans lesquelles aucun seuil ne pourrait être saisi.
  */
+import { ChampNombre } from "./champ-nombre";
 import type { LigneControle, ReglagesEnveloppe, RegleHauteur, ResultatControleEnveloppe } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
@@ -78,7 +79,7 @@ export function PanneauEnveloppe({
   const champ = (c: keyof Champs) => (
     <label className="planche-reserves-champ" data-champ={c}>
       <span>{t(`planche.enveloppe.champ.${c}`)}</span>
-      <input type="text" inputMode={c === "seuil" ? "decimal" : undefined} value={champs[c]} disabled={lecture} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(c); }} onBlur={() => enregistrer(c)} onChange={(e) => setChamps({ ...champs, [c]: e.target.value })} data-planche-enveloppe-champ={c} />
+      <ChampNombre type="text" inputMode={c === "seuil" ? "decimal" : undefined} value={champs[c]} disabled={lecture} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(c); }} onBlur={() => enregistrer(c)} onChange={(e) => setChamps({ ...champs, [c]: e.target.value })} data-planche-enveloppe-champ={c} />
     </label>
   );
   return (

@@ -51,7 +51,7 @@ await vue.focus();
 await page.keyboard.press("Control+Shift+M");
 await barre.waitFor();
 check("Ctrl+Maj+M active l'outil Mur", (await page.evaluate(() => window.fadiPlanche.outil())) === "mur");
-check("barre d'options : nom et raccourci, épaisseur 0,20, hauteur 2,50", ((await barre.textContent()) ?? "").includes("Mur (Ctrl+Maj+M)") && (await barre.locator("[data-planche-mur-champ='epaisseur']").inputValue()) === "0,20" && (await barre.locator("[data-planche-mur-champ='hauteur']").inputValue()) === "2,50", (await barre.textContent()) ?? "");
+check("barre d'options : nom et raccourci, épaisseur 0,20, hauteur 2,50", (await barre.locator('.planche-options-tete[title="Mur (Ctrl+Maj+M)"]').count()) === 1 && (await barre.locator("[data-planche-mur-champ='epaisseur']").inputValue()) === "0,20" && (await barre.locator("[data-planche-mur-champ='hauteur']").inputValue()) === "2,50", (await barre.textContent()) ?? "");
 check("référence : Axe choisi, trois choix", (await barre.locator("[data-planche-option-valeur='reference:axe']").getAttribute("aria-pressed")) === "true" && (await barre.locator("[data-planche-option-valeur^='reference:']").count()) === 3);
 check("sans arête choisie : « Murs depuis les arêtes » grisé avec son motif", (await barre.locator("[data-planche-commande='murs-depuis-aretes']").isDisabled()) && ((await barre.locator("[data-planche-commande='murs-depuis-aretes']").getAttribute("title")) ?? "").includes("arêtes horizontales"));
 

@@ -5,6 +5,7 @@
  * contrôle (E et suivants) ; une loupe suit le pointeur. Dimensions du rectangle, positions des contrôles et pose dans le
  * dessin sont saisies ; les résidus et l'alerte de façade non plane sont recalculés à chaque saisie.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useRef, useState } from "react";
 import type { PixelFond } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -141,7 +142,7 @@ export function PanneauRedressement({
   const champ = (cle: keyof Omit<SaisieRedressement, "controles">, libelle: string) => (
     <label>
       {libelle}{" "}
-      <input type="text" inputMode="decimal" size={7} value={saisie[cle]} disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [cle]: e.target.value })} data-planche-redressement-champ={cle} />
+      <ChampNombre type="text" inputMode="decimal" size={7} value={saisie[cle]} disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [cle]: e.target.value })} data-planche-redressement-champ={cle} />
     </label>
   );
   const controles = Math.max(0, points.length - 4);
@@ -188,8 +189,8 @@ export function PanneauRedressement({
                 return (
                   <span key={id}>
                     {id}{" "}
-                    <input type="text" inputMode="decimal" size={6} value={v.s} disabled={lecture} aria-label={t("planche.redressement.controle.s", { id })} onKeyDown={arreter} onChange={(e) => maj({ ...v, s: e.target.value })} data-planche-redressement-controle={`${id}-s`} />{" "}
-                    <input type="text" inputMode="decimal" size={6} value={v.t} disabled={lecture} aria-label={t("planche.redressement.controle.t", { id })} onKeyDown={arreter} onChange={(e) => maj({ ...v, t: e.target.value })} data-planche-redressement-controle={`${id}-t`} />
+                    <ChampNombre type="text" inputMode="decimal" size={6} value={v.s} disabled={lecture} aria-label={t("planche.redressement.controle.s", { id })} onKeyDown={arreter} onChange={(e) => maj({ ...v, s: e.target.value })} data-planche-redressement-controle={`${id}-s`} />{" "}
+                    <ChampNombre type="text" inputMode="decimal" size={6} value={v.t} disabled={lecture} aria-label={t("planche.redressement.controle.t", { id })} onKeyDown={arreter} onChange={(e) => maj({ ...v, t: e.target.value })} data-planche-redressement-controle={`${id}-t`} />
                   </span>
                 );
               })}

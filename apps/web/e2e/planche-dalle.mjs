@@ -72,7 +72,7 @@ check("Ctrl+Maj+Espace, Maj+B, F choisit l'outil Dalle", (await page.evaluate(()
 const texteBarre = (await barre.textContent()) ?? "";
 check(
   "barre d'options : nom et raccourci, 0,22, Plancher, décalage 0,00, contour Tracé",
-  texteBarre.includes("Dalle (Ctrl+Maj+Espace, Maj+B, F)") &&
+  (await barre.locator('.planche-options-tete[title="Dalle (Ctrl+Maj+Espace, Maj+B, F)"]').count()) === 1 &&
     (await barre.locator("[data-planche-dalle-champ='epaisseur']").inputValue()) === "0,22" &&
     (await barre.locator("[data-planche-option-valeur='usage:plancher']").getAttribute("aria-pressed")) === "true" &&
     (await barre.locator("[data-planche-option-valeur^='usage:']").count()) === 2 &&

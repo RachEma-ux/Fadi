@@ -3,8 +3,11 @@
  * calcule rien : `sections-planche.ts` fait la conversion, la Planche passe la section aux machines.
  */
 import type { SectionCourante } from "@parcours/sandbox-planche-model";
+import type { ReactNode } from "react";
 import { t } from "../messages";
 import { type DimensionsSaisies, FORMES_SAISIE, SAISIE_AVEC_AILE, SAISIE_AVEC_EPAISSEUR, SAISIE_AVEC_HAUTEUR, texteSource, type FormeSaisie } from "./sections-planche";
+import { ChampNombre } from "./champ-nombre";
+import { TeteOptions } from "./tete-options";
 
 export type ChoixSection =
   | { readonly mode: "saisie"; readonly dimensions: DimensionsSaisies }
@@ -20,6 +23,8 @@ export function PanneauProfiles({
   onFace,
   onPoser,
   lecture,
+  outil,
+  children,
 }: {
   choix: ChoixSection;
   onChoix: (c: ChoixSection) => void;
@@ -28,21 +33,27 @@ export function PanneauProfiles({
   onFace: () => void;
   onPoser?: () => void;
   lecture: boolean;
+  /** Outil actif dont ce panneau tient les options ; absent, le panneau est celui de la pièce choisie. */
+  outil?: string;
+  /** Options de l'outil, dans la même boîte pliable au téléphone. */
+  children?: ReactNode;
 }) {
   const champ = (cle: keyof DimensionsSaisies, libelle: string, d: DimensionsSaisies) => (
     <label className="planche-profiles-champ">
       <span>{libelle}</span>
-      <input inputMode="decimal" value={d[cle]} disabled={lecture} data-planche-profiles-champ={cle} onKeyDown={arreter} onChange={(e) => onChoix({ mode: "saisie", dimensions: { ...d, [cle]: e.target.value } })} />
+      <ChampNombre inputMode="decimal" value={d[cle]} disabled={lecture} data-planche-profiles-champ={cle} onKeyDown={arreter} onChange={(e) => onChoix({ mode: "saisie", dimensions: { ...d, [cle]: e.target.value } })} />
     </label>
   );
   return (
     <section className="planche-profiles" aria-label={t("planche.profiles.titre")} data-planche-profiles>
+      {outil && <TeteOptions key={outil} outil={outil} manque={section === null} seulementPliable />}
       <label className="planche-profiles-champ">
         <span>{t("planche.profiles.source")}</span>
         <select
           value={choix.mode}
           disabled={lecture}
           data-planche-profiles-mode
+          data-hors-resume
           onKeyDown={arreter}
           onChange={(e) => {
             const v = e.target.value;
@@ -76,7 +87,7 @@ export function PanneauProfiles({
           {t("planche.profiles.face")}
         </button>
       )}
-      <output className={erreur ? "planche-profiles-etat planche-profiles-erreur" : "planche-profiles-etat"} aria-live="polite" data-planche-profiles-section={section ? "ok" : "aucune"}>
+      <output className={erreur ? "planche-profiles-etat planche-profiles-erreur" : "planche-profiles-etat"} aria-live="polite" data-options-refus={erreur ? "" : undefined} data-planche-profiles-section={section ? "ok" : "aucune"}>
         {/* Données du projet (désignation, source du catalogue) : jamais traduites par la couche DOM. */}
         {section ? (
           <>
@@ -87,10 +98,11 @@ export function PanneauProfiles({
         ) : (erreur ?? t("planche.profiles.aucune"))}
       </output>
       {onPoser && (
-        <button type="button" disabled={lecture || !section} onClick={onPoser} data-planche-profiles-poser>
+        <button type="button" disabled={lecture || !section} onClick={onPoser} data-options-action="oui" data-planche-profiles-poser>
           {t("planche.profiles.poser")}
         </button>
       )}
+      {children}
     </section>
   );
 }

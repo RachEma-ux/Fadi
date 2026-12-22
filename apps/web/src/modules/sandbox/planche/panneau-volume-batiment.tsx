@@ -3,6 +3,7 @@
  * `cas-4/maquettes/c1-suite-5a-volume.png`). Présentation seulement : l'aperçu (étages, altitudes, murs, surfaces
  * indicatives) est calculé par la Planche sans rien modifier ; « Créer » fait un seul pas d'historique.
  */
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -43,7 +44,7 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
   const n = (x: number, d = 2) => x.toFixed(d).replace(".", p.separateur);
   const s = p.saisie;
   const champ = (cle: keyof SaisieVolumeBatiment, large = false) => (
-    <input
+    <ChampNombre
       className={large ? "planche-volume-nom" : undefined}
       value={s[cle]}
       inputMode={cle === "nom" ? "text" : "decimal"}

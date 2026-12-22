@@ -7,6 +7,7 @@
  * leurs tolérances, parcours un à un et correction en un geste ; vues « Préparer un fond DAO » (et faces intérieures) et
  * « Pièces du permis » (fichier de règles sourcé, site avant émission). Rien n'est corrigé sans clic.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useState } from "react";
 import {
   type PointBatiment,
@@ -83,7 +84,7 @@ function ChampSeuil({ rubrique, reglages, sep, lecture, onReglages }: { rubrique
   };
   return (
     <span className="planche-controle-seuil">
-      <input
+      <ChampNombre
         value={brouillon ?? valeur}
         disabled={lecture}
         inputMode="decimal"
@@ -470,7 +471,7 @@ function ChampTolerance({ cle, reglages, sep, lecture, onReglages }: { cle: "rac
   };
   return (
     <span className="planche-controle-seuil">
-      <input
+      <ChampNombre
         value={brouillon ?? valeur}
         disabled={lecture}
         inputMode="decimal"

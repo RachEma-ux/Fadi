@@ -7,6 +7,7 @@
  * Le panneau ne calcule rien : lignes, places et aperçus viennent du paquet `sandbox-planche-model` ; une valeur absente
  * s'affiche « non évaluée ».
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState, type ReactNode } from "react";
 import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
@@ -149,7 +150,7 @@ function ChampValide(p: { readonly valeur: string; readonly champ: string; reado
   const [brouillon, setBrouillon] = useState(p.valeur);
   useEffect(() => setBrouillon(p.valeur), [p.valeur]);
   return (
-    <input
+    <ChampNombre
       className={p.large ? "large" : ""}
       value={brouillon}
       disabled={p.desactive}

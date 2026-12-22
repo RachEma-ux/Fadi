@@ -39,6 +39,23 @@ describe("Panneau IFC : ce qui manque se voit", () => {
     expect(html(2, 1)).toBe("Escaliers importés non réunis 2 escaliers, 1 pièce isolée");
   });
 
+  it("les valeurs de foulée vides sont annoncées pliées, sans alerte, une ligne par volée", () => {
+    const html = panneau([{ cle: "foulees-vides", niveau: "information", nombre: 2, volees: [{ motif: "giron-irregulier", nom: "V" }, { motif: "giron-non-evalue", nom: "W" }] }]);
+    expect(html).toMatch(/<details(?![^>]* open)[^>]*data-section-pliable="foulees-vides"/);
+    expect(html).toContain('class="est-information"');
+    expect(html).not.toContain("est-alerte");
+    expect(resume(html)).toBe("Valeurs de foulée laissées vides 2 volées");
+    expect(html).toContain("Volée «\u00a0V\u00a0» : giron vide, il varie le long de la foulée.");
+    expect(resume(panneau([{ cle: "foulees-vides", niveau: "information", nombre: 1, volees: [{ motif: "giron-irregulier", nom: "V" }] }]))).toBe("Valeurs de foulée laissées vides 1 volée");
+  });
+
+  it("les constats comptés s'accordent", () => {
+    const html = (nombre: number) => panneau([{ cle: "objets-sans-niveau", niveau: "attention", nombre }, { cle: "niveaux-vides", niveau: "attention", nombre, noms: "R+1" }]);
+    expect(html(4)).toContain("4 objets sans niveau (rangés dans le bâtiment)");
+    expect(html(1)).toContain("1 objet sans niveau (rangé dans le bâtiment)");
+    expect(html(1)).toContain("1 niveau sans objet (R+1)");
+  });
+
   it("un export non géoréférencé, une estimation et un statut absent ont chacun leur ligne d'avertissement", () => {
     const html = panneau([{ cle: "vertical-absent", niveau: "attention" }, { cle: "valeurs-estimees", niveau: "attention", champs: ["altitude", "nord"] }, { cle: "statuts-non-precises", niveau: "attention", champs: ["nord"] }]);
     expect(html).toContain("Export non géoréférencé : système vertical non déclaré");

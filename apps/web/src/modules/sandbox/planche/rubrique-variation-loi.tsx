@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FONCTIONS_DYNAMIQUES, joindreImageVariation, planLoiNative, projectionLoiImage, proposerLoiNative, tracerApercuLoi,
@@ -131,7 +132,7 @@ export function RubriqueVariationLoi({ modele, ids, dans, contexteAvant, lecture
   const stopper = (e: { stopPropagation(): void }) => e.stopPropagation();
   const unite = effet === "echelle" ? t("planche.loi.facteur") : effet === "rotation" ? "°" : "m";
   const champ = (libelle: "min" | "max" | "rayon" | "puissance" | "largeur" | "hauteur", valeur: string, setter: (s: string) => void) => <label>
-    {t(`planche.loi.${libelle}`)}{" "}<input data-varier-loi-champ={libelle} inputMode="decimal" maxLength={18} value={valeur} onKeyDown={stopper} onChange={(e) => actualiser(() => setter(e.currentTarget.value))} />
+    {t(`planche.loi.${libelle}`)}{" "}<ChampNombre data-varier-loi-champ={libelle} inputMode="decimal" maxLength={18} value={valeur} onKeyDown={stopper} onChange={(e) => actualiser(() => setter(e.currentTarget.value))} />
   </label>;
   return <div data-varier-loi>
     <fieldset disabled={lecture || charge}>

@@ -14,6 +14,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-calepinage node apps/web/e2e/planche-calepinage.mjs
  */
+import { deplierOptions } from "./lib-barre.mjs";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -251,6 +252,7 @@ await porte("Shift+R");
 await barre.waitFor();
 await vue.focus();
 await saisir("600;300;3");
+await deplierOptions(page);
 const largeur = await barre.evaluate((b) => b.getBoundingClientRect().right);
 check("téléphone : barre dans l'écran, motif en liste", largeur <= 390 && (await barre.locator("[data-planche-calepinage-motif-liste]").isVisible()), String(largeur));
 await page.screenshot({ path: `${OUT}/f12-4e-telephone.png` });

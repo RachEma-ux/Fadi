@@ -149,7 +149,7 @@ check("Ctrl+Maj+Espace, Maj+B, Maj+A choisit l'outil Garde-corps", (await page.e
 const texteBarre = (await barre.textContent()) ?? "";
 check(
   "barre : nom et raccourci, Suivre (trois façons), Rive de dalle choisie, valeurs vides et signalées",
-  texteBarre.includes("Garde-corps (Ctrl+Maj+Espace, Maj+B, Maj+A)") &&
+  (await barre.locator('.planche-options-tete[title="Garde-corps (Ctrl+Maj+Espace, Maj+B, Maj+A)"]').count()) === 1 &&
     ["Chemin tracé", "Rive de dalle", "Rive d'escalier"].every((x) => texteBarre.includes(x)) &&
     (await barre.locator("[data-planche-option-valeur='suivre:rive']").getAttribute("aria-pressed")) === "true" &&
     (await barre.locator("[data-planche-garde-corps-champ='hauteur']").inputValue()) === "" &&

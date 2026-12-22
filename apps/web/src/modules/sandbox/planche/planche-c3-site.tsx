@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, resumeBati, zonesNonLues, type CoucheContexte, type ZoneNonLue } from "./contexte-geodata";
@@ -174,7 +175,7 @@ function Limite({site, modele, lecture, appliquer}: Props) {
     <p>Une paire de coordonnées par sommet, dans l’ordre du contour.</p>
     <table><thead><tr><th>Sommet</th><th>Est</th><th>Nord</th></tr></thead>
       <tbody>{lignes.map((ligne,i)=><tr key={i}><td>{i+1}</td>{ligne.map((val,j)=>
-        <td key={j}><input aria-label={(j ? "N" : "E")+" "+(i+1)} value={val} inputMode="decimal" disabled={lecture}
+        <td key={j}><ChampNombre aria-label={(j ? "N" : "E")+" "+(i+1)} value={val} inputMode="decimal" disabled={lecture}
           onChange={e=>{
             const valeur = e.target.value;
             setRefus(false);
@@ -360,7 +361,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     {!e && <p>Déclarez l’emplacement et le nord du dessin avant de charger le contexte.</p>}
     <div>Emplacement<span>{e ? nombre(e.latitude) + " / " + nombre(e.longitude) : "Non évalué"}</span></div>
     <label>Côté de l’emprise (m)
-      <input data-c3-cote value={cote} inputMode="decimal" disabled={lecture || !e} onChange={(x) => { setCote(x.target.value); effacer(); }} /></label>
+      <ChampNombre data-c3-cote value={cote} inputMode="decimal" disabled={lecture || !e} onChange={(x) => { setCote(x.target.value); effacer(); }} /></label>
     {e && !emprise && (valeur === null || !coteContexteValide(valeur)) && <p role="alert">Côté attendu entre 0 et 1 000 m.</p>}
     {e && !emprise && valeur !== null && coteContexteValide(valeur) && <p role="alert">Emprise trop grande à cette latitude : réduisez le côté</p>}
     <button type="button" data-c3-chercher disabled={lecture || !emprise || couches === "lecture"} onClick={() => void chercher()}>Chercher la voirie publiée</button>

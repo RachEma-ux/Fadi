@@ -1,8 +1,9 @@
 /** Barre native F08.5/6, sans fenêtre flottante. Les accessoires et pièces continues sont optionnels. */
-import { entreeOutil, outilParId, type EntreeCatalogueBois, type Materiau, type ParametresOutilAgencement } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { outilParId, type EntreeCatalogueBois, type Materiau, type ParametresOutilAgencement } from "@parcours/sandbox-planche-model";
 import { t as tr } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
+import { nomOutil } from "./outils-planche";
 
 export const LIBELLES_AGENCEMENT={
   mode:"planche.agencement-bois.mode",
@@ -177,8 +178,8 @@ interface Props {
 }
 export function BarreAgencementBois({id,s,modifier,catalogue,matieres,lecture,valide,confirmer}:Props){
   const mode:Mode=id==="lineaire-niche"?"lineaire":s.mode==="tiroir"?"tiroir":"facades";
-  const outil=entreeOutil(id), stop=(e:{stopPropagation():void})=>e.stopPropagation();
-  const x=(k:K)=><label key={k} className="planche-mur-champ"><span>{t(k)}</span><input aria-label={t(k)} inputMode="decimal" value={s.chiffres[k]??""} disabled={lecture} onKeyDown={stop}
+  const stop=(e:{stopPropagation():void})=>e.stopPropagation();
+  const x=(k:K)=><label key={k} className="planche-mur-champ"><span>{t(k)}</span><ChampNombre aria-label={t(k)} inputMode="decimal" value={s.chiffres[k]??""} disabled={lecture} onKeyDown={stop}
     onChange={e=>modifier({...s,chiffres:{...s.chiffres,[k]:e.target.value}})} data-planche-agencement-champ={k}/></label>;
   const quelques=(...keys:K[])=>keys.map(x);
   const option=(k:K, children:React.ReactNode)=><div className="planche-mur-champ" key={k}><label>
@@ -188,7 +189,7 @@ export function BarreAgencementBois({id,s,modifier,catalogue,matieres,lecture,va
     <select value={s[champ]} disabled={lecture} onKeyDown={stop} data-planche-agencement-choix={champ} onChange={e=>modifier({...s,[champ]:e.target.value})}>
     <option value="">{t("manque")}</option>{elements.map(e=><option key={cle(e)} value={cle(e)} translate="no">{e.nom} · {e.reference} · {e.source} · v{e.version}</option>)}</select></label>;
   return <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={nomOutil(outilParId(id)!)} data-planche-agencement-barre={id}>
-    <b className="planche-mur-nom"><Pictogramme picto={outil.pictogramme}/><span>{nomOutil(outilParId(id)!)} ({afficherRaccourci(outil.raccourci??"")})</span></b>
+    <TeteOptions outil={id} manque={!valide} />
     {id==="facades-tiroirs"&&<label className="planche-mur-champ"><span>{t("mode")}</span><select value={mode} disabled={lecture} onKeyDown={stop} onChange={e=>modifier({...s,mode:e.target.value as Mode,profil:""})}>
       <option value="facades">{t("facades")}</option><option value="tiroir">{t("tiroir")}</option></select></label>}
     <label className="planche-mur-champ"><span>{t("matiere")}</span><select value={s.matiere} disabled={lecture} onKeyDown={stop} onChange={e=>modifier({...s,matiere:e.target.value})}>
@@ -218,6 +219,6 @@ export function BarreAgencementBois({id,s,modifier,catalogue,matieres,lecture,va
       {option("socle",quelques("profondeurSocle","epaisseurSocle"))}
     </>}
     {!catalogue?.length&&<span role="status">{t("charger")}</span>}
-    <button type="button" disabled={lecture||!valide} onClick={confirmer} data-planche-agencement-confirmer>{t("confirma")}</button>
+    <button type="button" disabled={lecture||!valide} onClick={confirmer} data-options-action="oui" data-planche-agencement-confirmer>{t("confirma")}</button>
   </div>;
 }

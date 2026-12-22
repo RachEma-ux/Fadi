@@ -6,6 +6,7 @@
  * cette interface ne fait que traduire pointeur et clavier en `EvenementOutil`, appeler `traiter`, puis afficher
  * `vue()`. Brouillon LOCAL (C6) : aucun envoi au serveur, aucune commande ; annuler / rétablir local.
  */
+import { ChampNombre } from "./champ-nombre";
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -905,8 +906,10 @@ import { useVignettesScenes } from "./use-vignettes-scenes";
 import { type ApercuRemplacementComposants, type ChoixRemplacementComposants, refusRemplacementComposants } from "./panneau-remplacement-composants";
 import { DialogueComposant, DialogueDeplacer, DialogueRangementPartage, MenuContextuel, NavigateurPlanche, PanneauAdoucir, PanneauAffichage, PanneauComposants, PanneauInfoEntite, type ChangementPanneauSaisi, PanneauInfoModele, PanneauOmbres, PanneauScenes, PanneauStyles, type EntreeMenu, type ParametresComposant } from "./panneaux-objets";
 import { type ActionBarre, BarreActions } from "../panneaux/BarreActions";
-import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
-import { MenusBandeau, type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
+import { BoutonBandeau } from "../panneaux/ActionsBandeau";
+import { useFocusPanneaux } from "./focus-panneau";
+import { BandeauRepliable } from "../panneaux/BandeauRepliable";
+import { type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
 import { tailleFenetreDetachee } from "./taille-fenetre-detachee";
 import { largeurVueEcranLarge } from "./ecran-large";
 import { REGISTRE_COMMANDES, COMMANDES_DEUX_TEMPS, OUTILS_TROIS_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
@@ -1043,6 +1046,7 @@ import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliage
 import { COMMANDES_FABRICATION, disponibiliteFabrication, estCommandePatron, type IdCommandeFabrication, type IdCommandePatron } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
+import { suivreBarresBasses } from "./barres-basses";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
@@ -1084,6 +1088,7 @@ import { BarrePinceau } from "./barre-pinceau";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
 import { BarreCalerTexture, lireSaisieCalage, saisieDeReglagesCalage, type SaisieCalage } from "./barre-caler-texture";
 import { BarreCalepinage, SectionCalepinage, lireMesuresCalepinage, lireSaisieCalepinage, saisieCalepinageVide, saisieDeReglages, type EtatBarreCalepinage, type SaisieCalepinage } from "./barre-calepinage";
+import { signalerPointPose, TeteOptions, useOptionsPliables } from "./tete-options";
 import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type ModeToitureBarre, type SaisieLucarneBarre, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
@@ -1102,7 +1107,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, nombreEcran, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
@@ -1284,6 +1289,10 @@ export interface PropsPlanche {
   readOnly?: boolean;
 }
 
+/** Tablette : le bandeau des étages éclatés est en haut de la vue (même condition que sandbox.css). */
+const bandeauEtagesEnHaut = () => window.matchMedia("(min-width: 761px) and (hover: none) and (pointer: coarse)").matches;
+/** Boutons du tracé en cours au téléphone (Terminer, Retirer un point…) : des gestes, pas des réglages ; ils restent quand la barre se plie. */
+const ACTIONS_TRACE: ReadonlySet<string> = new Set(["trace", "edition"]);
 /** Locale française du champ Mesures : virgule décimale, point-virgule de liste (proposition P-3, cahier §5.3). */
 const SEPARATEUR_DECIMAL = "," as const;
 /** Date du jour « AAAA-MM-JJ », heure locale de l'appareil (réserves de chantier). */
@@ -1618,6 +1627,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     panneauExtensionRef.current = x;
     setPanneauExtensionEtat(x);
   }, [propositionsLocales]);
+  /** Escalier dont la carte attend le clavier ; la demande est tenue une seule fois, par la carte prête de cet escalier. */
+  const carteEscalierDemandee = useRef<string | null>(null);
+  const [demandeCarteEscalier, setDemandeCarteEscalier] = useState(0);
+  // Une nouvelle demande change la fonction : la carte déjà ouverte la relit.
+  const tenirCarteEscalier = useCallback((occurrence: string) => {
+    if (carteEscalierDemandee.current !== occurrence) return false;
+    carteEscalierDemandee.current = null;
+    return true;
+  }, [demandeCarteEscalier]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Ce que l'extension envoie à la page de son panneau ouvert. */
   const canalPanneauRef = useRef<((donnees: unknown) => void) | null>(null);
   const brancherPanneau = useCallback((recevoir: (donnees: unknown) => void) => {
@@ -1863,7 +1881,48 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). Les boutons du
   // tracé des courbes libres (F03, « ↶ Point », « Fermer », « Terminer ») et ceux de « Modifier la courbe » (F03 lot 2,
   // « Angle / lisse », « Retirer le point », « Terminer ») ne s'affichent qu'au téléphone.
-  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? (o.valeurs.some((v) => v.disponible) || o.champ?.disponible === true) : o.id !== "trace" && o.id !== "edition"));
+  const pliable = useOptionsPliables();
+  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? (o.valeurs.some((v) => v.disponible) || o.champ?.disponible === true) : !ACTIONS_TRACE.has(o.id)));
+  /** Options de l'outil actif : dans leur barre ou, au téléphone, dans le panneau Profilé. */
+  const groupesOptions = optionsAffichees.map((o) => (
+        <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id} data-options-actions={ACTIONS_TRACE.has(o.id) || undefined}>
+          {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
+          {!ACTIONS_TRACE.has(o.id) && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
+          {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
+          {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
+          {o.id === "pas-objet" ? (
+            <select
+              aria-label={libelleOption(outilId, o.id)}
+              value={o.valeur}
+              disabled={!o.valeurs.some(v => v.disponible)}
+              onChange={e => configurerOutil(o.id, e.currentTarget.value)}
+            >
+              {o.valeurs.map(v => (
+                <option key={v.id} value={v.id} disabled={!v.disponible}>
+                  {libelleOption(outilId, o.id, v.id)}
+                </option>
+              ))}
+            </select>
+          ) : o.valeurs.map((v) => {
+            const nom = libelleOption(outilId, o.id, v.id);
+            const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
+            return (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={o.valeur === v.id}
+                disabled={!v.disponible}
+                title={titre}
+                data-planche-option-valeur={`${o.id}:${v.id}`}
+                onClick={() => configurerOutil(o.id, v.id)}
+              >
+                {o.id === "trace" && v.id === "retirer" && <IconeSandbox nom="retirerPoint" />}
+                {nom}
+              </button>
+            );
+          })}
+        </span>
+      ));
   // Écran tactile dès l'ouverture (un pointeur grossier, même secondaire, ou des points de contact) : les boutons zoom + / −
   // sont visibles sans attendre un premier toucher, y compris sur un portable à écran tactile piloté à la souris.
   const [pointeurGrossier] = useState(() => typeof window !== "undefined" && (window.matchMedia("(any-pointer: coarse)").matches || (navigator.maxTouchPoints ?? 0) > 0));
@@ -2544,6 +2603,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (emis && emis !== (avant as EtatOutilExtension | null)?.emis) transmettreOutilRef.current(outilRef.current, emis.nom, emis.donnees);
       }
       let change = tr.etat !== avant;
+      if (change && (ev.genre === "clic" || ev.genre === "relache")) signalerPointPose();
       if (tr.modele && tr.modele !== ctx.modele && !readOnly) {
         // Cas 4, lot C1, étape 3 : la saisie validée telle que le tir l'a remplie donne aux arêtes créées la provenance
         // « mesurée au télémètre », dans le même pas d'annulation.
@@ -4238,6 +4298,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * cours, un outil de dessin ou de modification reste actif, Sélection vide la sélection, et seuls les outils de caméra
    * (Orbite, Panoramique, Zoom) rendent l'outil précédent. D-156 reste inchangé pour Plan / 3D.
    */
+  const surClavierPanneau = useFocusPanneaux({
+    racine: racineRef,
+    panneau: panneau ?? (panneauExtension && clePanneauExtension(panneauExtension.extension, panneauExtension.panneau)),
+    enCours: () => {
+      const e = etatMachineRef.current as { readonly etape?: unknown; readonly points?: readonly unknown[] } | null;
+      return (e?.points?.length ?? 0) > 0 || e?.etape !== (machineParId(outilRef.current)?.initial() as { readonly etape?: unknown } | undefined)?.etape;
+    },
+    modele: () => histRef.current.present.modele,
+    fermer: () => (panneauExtensionRef.current ? setPanneauExtension(null) : setPanneau(null)),
+    prevenir: () => setMessage(t("planche.panneau.saisie-en-cours")),
+  });
   const echap = useCallback(() => {
     frappeRef.current = consommerFrappe(frappeRef.current);
     // Étages éclatés : Échap lâche l'étage pris ; « Rassembler » seul quitte la vue.
@@ -4372,6 +4443,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (volet) o.observe(volet);
     return () => o.disconnect();
   }, []);
+
+  // Téléphone : le bouton Agents et la colonne restent au-dessus des options de l'outil, du fil et de l'isolement.
+  const barresBassesRef = useRef<ReturnType<typeof suivreBarresBasses> | null>(null);
+  useEffect(() => {
+    if (!racineRef.current || !voletRef.current) return;
+    const suivi = suivreBarresBasses(racineRef.current, voletRef.current);
+    barresBassesRef.current = suivi;
+    return () => suivi.arreter();
+  }, []);
+  useEffect(() => barresBassesRef.current?.relever());
 
   // Téléphone : le champ Mesures et OK restent au-dessus du clavier pendant la saisie.
   useEffect(() => (piedRef.current ? suivreClavier(piedRef.current) : undefined), [detache]);
@@ -5325,11 +5406,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (e.key === "Home" && e.shiftKey && !mod && dansRef.current !== undefined && !dansMesures) {
         e.preventDefault();
         fermerContexte("fermer-tout");
-        return;
-      }
-      if (e.key === "Escape" && panneauRef.current === "propositions") {
-        e.preventDefault();
-        setPanneau(null);
         return;
       }
       if (e.key === "Escape" && annulerImportRef.current) {
@@ -12036,14 +12112,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Bords libres de la vue éclatée ; au téléphone, les outils refusés s'effacent, le menu et la colonne restent. */
   const margesEtages = () => {
     const m = margesVue(racineRef.current);
-    return etroitRef.current ? { ...m, haut: 62, droite: etagesEclatesRef.current?.pris ? 0 : 56, bas: 0 } : m;
+    if (etroitRef.current) return { ...m, haut: 62, droite: etagesEclatesRef.current?.pris ? 0 : 56, bas: 0 };
+    // Tablette : le bandeau des étages est en haut de la vue (sandbox.css), les étiquettes passent dessous.
+    const [racine, barre] = [racineRef.current, racineRef.current?.querySelector(".planche-etages-barre")];
+    return racine && barre && bandeauEtagesEnHaut() ? { ...m, haut: Math.max(m.haut, barre.getBoundingClientRect().bottom - racine.getBoundingClientRect().top + 8) } : m;
   };
   useEffect(() => {
     vueRef.current?.poserEtagesEclates(reglageEtages && { etat: reglageEtages, pris: etagePris });
     if (!reglageEtages || !cadrerEtages.current) return;
     cadrerEtages.current = false;
     const m = margesEtages();
-    vueRef.current?.cadrerEtages({ ...m, gauche: m.gauche + 120, bas: m.bas + 130 });
+    vueRef.current?.cadrerEtages({ ...m, gauche: m.gauche + 120, bas: m.bas + (bandeauEtagesEnHaut() ? 20 : 130) });
   }, [reglageEtages, etagePris]);
   const rassemblerEtages = () => {
     setEtagesEclates(null);
@@ -12755,6 +12834,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Panneaux des extensions installées, à la suite de ceux de la Planche dans la colonne. */
   const panneauxInstalles = paquetsInstalles.flatMap((p) => p.fiche.panneaux.map((x) => ({ paquet: p, id: x.id, cle: clePanneauExtension(p.fiche.id, x.id), titre: texteFiche(x.titre), image: imageIcone(p, x.icone) })));
   const panneauExtensionOuvert = panneauExtension ? (panneauxInstalles.find((x) => x.paquet.fiche.id === panneauExtension.extension && x.id === panneauExtension.panneau) ?? null) : null;
+  /** Maj+B, Maj+6 : ouvre le panneau Escaliers sur l'escalier choisi et donne le clavier à sa carte. */
+  const activerCarteEscalier = () => {
+    const [occurrence] = selectionRef.current;
+    if (dansRef.current !== undefined || selectionRef.current.length !== 1 || !occurrence || !lireEscalierNatifParOccurrence(histRef.current.present.modele, occurrence))
+      return setMessage(t("planche.carte-escalier.motif.selection"));
+    if (!paquetsRef.current.some((p) => p.fiche.id === "escaliers")) return setMessage(t("planche.carte-escalier.motif.extension"));
+    carteEscalierDemandee.current = occurrence;
+    setDemandeCarteEscalier((n) => n + 1);
+    if (panneauExtensionRef.current?.extension !== "escaliers" || panneauExtensionRef.current.panneau !== "escaliers") setPanneauExtension({ extension: "escaliers", panneau: "escaliers" });
+  };
   // Carte BIM dans le seul panneau Escaliers. Elle ne reçoit aucun message ni donnée du Worker.
   const rendreCarteEscalierBim = () => {
     const p = panneauExtensionOuvert?.paquet;
@@ -12784,7 +12873,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     });
     const preuveToujoursActive = async () => correspond(lire()) && await prouverCarteEscalierActive(p, lirePreuveEscaliersOfficiels) && correspond(lire());
     return <CarteEscalierBimHote key={`${cible.planche}:${cible.occurrence}:${cible.revision}`} paquet={p} cible={cible}
-      lireCible={lire} lirePreuve={lirePreuveEscaliersOfficiels} langue={LANGUE_INTERFACE} services={{
+      lireCible={lire} lirePreuve={lirePreuveEscaliersOfficiels} langue={LANGUE_INTERFACE} tenirActivation={tenirCarteEscalier} rendreLaMain={() => hoteRef.current?.focus()}
+      sequenceEnCours={() => deuxTempsRef.current} toucheGardee={() => { frappeRef.current = consommerFrappe(frappeRef.current); }} services={{
         ...(webgl === "ok" && vueRef.current ? { cadrerDansVueNative: () => {
           const boite = boiteSelection();
           if (!boite || !vueRef.current) return false;
@@ -17928,6 +18018,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     else if (c.famille === "murs-scan") executerMursScan();
     else if (c.famille === "conge") executerConge();
     else if (c.famille === "menuiserie") executerMenuiseries();
+    else if (c.famille === "carte-escalier") activerCarteEscalier();
     else if (c.famille === "metre") executerMetres(c.id === "metre-classe" ? "metre-classe" : "metres");
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
@@ -18687,7 +18778,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // La Planche est rendue dans sa porte (portail) : dans la page, la porte est posée dans `emplacement` ; détachée,
   // elle vit dans la fenêtre séparée et la carte d'état prend sa place ici.
   const planche = (
-    <div ref={racineRef} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-vue-eclatee={etagesEclates ? (etagesEclates.pris ? "pris" : "") : undefined} data-outil-actif={outilId} data-planche-detache={detache}>
+    <div ref={racineRef} onKeyDown={surClavierPanneau} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-vue-eclatee={etagesEclates ? (etagesEclates.pris ? "pris" : "") : undefined} data-outil-actif={outilId} data-planche-detache={detache}>
       <div className="planche-vue-cadre" data-planche-cadre>
         <div
           ref={hoteRef}
@@ -19020,8 +19111,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         <p className="planche-bandeau-nom" data-planche-bandeau-nom>
           <span className="planche-bandeau-prefixe" translate="no">{t("planche.bandeau.prefixe")}</span>{!nomDansFil && <> <span>{nomCourant}</span></>}
         </p>
-        {!etroit && <MenusBandeau menus={menusBandeau} />}
-        {!etroit && <ActionsBandeau groupes={[groupeHistorique, groupeVue]} />}
+        {!etroit && <BandeauRepliable menus={menusBandeau} groupes={[groupeHistorique, groupeVue]} />}
         {!etroit && (
           <div className="planche-bandeau-droite" data-planche-bandeau-droite>
             <BoutonBandeau a={actionBandeauDroite} />
@@ -22062,8 +22152,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           erreur={erreurSection}
           onFace={sectionDeLaFace}
           lecture={readOnly}
+          outil={outilId}
           {...(outilId === "profiles-aretes" ? { onPoser: () => void envoyer({ genre: "saisie", texte: "" }) } : {})}
-        />
+        >
+          {pliable && groupesOptions}
+        </PanneauProfiles>
       )}
       {outilId !== "profile" && outilId !== "profiles-aretes" && pieceSelectionnee() !== null && (
         <div className="planche-piece-edition" role="group" aria-label={t("planche.piece.titre")} data-planche-piece-edition>
@@ -22080,7 +22173,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             })}
             <label className="planche-piece-angle">
               <span>{t("planche.piece.angle")}</span>
-              <input inputMode="decimal" value={angleRotation} disabled={readOnly} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setAngleRotation(e.target.value)} data-planche-piece-angle />
+              <ChampNombre inputMode="decimal" value={angleRotation} disabled={readOnly} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setAngleRotation(e.target.value)} data-planche-piece-angle />
             </label>
           </div>
           <PanneauProfiles
@@ -22230,47 +22323,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && outilId !== "sol-plinthes" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && outilId !== "sol-plinthes" && !(pliable && (outilId === "profile" || outilId === "profiles-aretes")) && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
-          {optionsAffichees.map((o) => (
-            <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
-              {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
-              {o.id !== "trace" && o.id !== "edition" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
-              {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
-              {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
-              {o.id === "pas-objet" ? (
-                <select
-                  aria-label={libelleOption(outilId, o.id)}
-                  value={o.valeur}
-                  disabled={!o.valeurs.some(v => v.disponible)}
-                  onChange={e => configurerOutil(o.id, e.currentTarget.value)}
-                >
-                  {o.valeurs.map(v => (
-                    <option key={v.id} value={v.id} disabled={!v.disponible}>
-                      {libelleOption(outilId, o.id, v.id)}
-                    </option>
-                  ))}
-                </select>
-              ) : o.valeurs.map((v) => {
-                const nom = libelleOption(outilId, o.id, v.id);
-                const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    aria-pressed={o.valeur === v.id}
-                    disabled={!v.disponible}
-                    title={titre}
-                    data-planche-option-valeur={`${o.id}:${v.id}`}
-                    onClick={() => configurerOutil(o.id, v.id)}
-                  >
-                    {o.id === "trace" && v.id === "retirer" && <IconeSandbox nom="retirerPoint" />}
-                    {nom}
-                  </button>
-                );
-              })}
-            </span>
-          ))}
+          {optionsAffichees.some((o) => !ACTIONS_TRACE.has(o.id)) && <TeteOptions key={outilId} outil={outilId} seulementPliable mesure={outilId === "pousser-tirer" ? nombreEcran(valeurMesures) : ""} />}
+          {groupesOptions}
         </div>
       )}
       <div className="planche-saisie">
@@ -22348,7 +22404,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           }}
         >
           <label htmlFor="planche-mesures">{attenteNomJalon ? t("planche.version.nom-jalon") : attenteNomExtrait ? t("planche.references.planche.extraire.nom") : attenteFabActive ? t(attenteFabActive.genre === "ecart" ? "planche.fabrication.ecart" : "planche.fabrication.profondeur") : (vue.mesures?.libelle ?? t("planche.mesures"))}</label>
-          <input
+          <ChampNombre
             id="planche-mesures"
             ref={champMesures}
             inputMode={attenteNomJalon || attenteNomExtrait ? "text" : "decimal"}
@@ -22543,7 +22599,7 @@ function ChampOption({ id, valeur, unite, disponible, libelle, valider }: { id: 
   };
   return (
     <span className="planche-option-champ">
-      <input
+      <ChampNombre
         type="text"
         inputMode="decimal"
         size={4}
@@ -22827,14 +22883,14 @@ function DialogueTexte3D({ etat, onOk, onAnnuler }: { etat: EtatTexte3D; onOk: (
         <div className="planche-texte3d-champs">
           <label>
             {t("planche.texte3d.hauteur")}
-            <input inputMode="decimal" value={hauteur} onChange={(e) => setHauteur(e.target.value)} data-planche-texte3d-hauteur />
+            <ChampNombre inputMode="decimal" value={hauteur} onChange={(e) => setHauteur(e.target.value)} data-planche-texte3d-hauteur />
           </label>
           <label>
             <input type="checkbox" checked={plein} onChange={(e) => setPlein(e.target.checked)} data-planche-texte3d-plein /> {t("planche.texte3d.plein")}
           </label>
           <label>
             {t("planche.texte3d.extrusion")}
-            <input inputMode="decimal" value={extrusion} onChange={(e) => setExtrusion(e.target.value)} data-planche-texte3d-extrusion />
+            <ChampNombre inputMode="decimal" value={extrusion} onChange={(e) => setExtrusion(e.target.value)} data-planche-texte3d-extrusion />
           </label>
         </div>
         <p className="inspecteur-aide">{t("planche.texte3d.police")}</p>

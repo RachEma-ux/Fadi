@@ -1872,6 +1872,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-escaliers-documents-obstacles NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-escaliers-documents-obstacles.mjs 2>&1 | tee -a e2e.log
+      - name: F07.4 — touches de la carte Objet Escalier BIM (Maj+B, Maj+6, puis une touche par commande), écran tactile et valeurs de foulée vides au contrôle IFC, FR et EN, 1 280 et 390 px (apps/web/e2e/planche-escaliers-raccourcis.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-escaliers-raccourcis NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-escaliers-raccourcis.mjs 2>&1 | tee -a e2e.log
       - name: Recette du garde-corps (famille F07, lots 0 et 1, point 45) — Maj+B, Maj+A ; valeurs vides signalées, rives de trémie suivies, rive d'escalier, double-clic (panneau, hauteur, Régénérer, Modifier le chemin) (apps/web/e2e/planche-garde-corps.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2392,6 +2397,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-etages-eclates node apps/web/e2e/planche-etages-eclates.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la Planche sur tablette — aucune commande du bandeau hors de l'écran de 761 à 1100 px (menu « Plus »), étages éclatés visibles sans défiler, champ des mesures au doigt, debout et couchée, FR et EN (apps/web/e2e/planche-tablette.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-tablette node apps/web/e2e/planche-tablette.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des panneaux au clavier et au doigt — focus à l'ouverture, Échap ferme si le focus y est, saisie non appliquée dite avant d'être perdue, jamais le clavier de l'écran à l'ouverture (apps/web/e2e/planche-panneaux-clavier.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-panneaux-clavier.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'emplacement, des altitudes et du soleil (cas 2, lot 5) — ±0,00 unique, systèmes connus, altitudes dans Info entité et Mesures, heure légale, course solaire (apps/web/e2e/planche-emplacement-soleil.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

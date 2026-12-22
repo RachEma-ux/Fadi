@@ -171,12 +171,6 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
       aria-label={t("panneau.agents")}
       data-planche-panneau="agents"
       data-planche-agents
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onFermer();
-        }
-      }}
     >
       <header className="canevas-panneau-tete">
         <h3>

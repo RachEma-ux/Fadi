@@ -5,6 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
+import { ChampNombre } from "./champ-nombre";
 import { filesDuModele, type ZeroProjet, type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { Fragment, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -56,7 +57,7 @@ function LigneTableEchelles({ ligne, lecture, onChanger, onRetirer }: { ligne: L
       </td>
       {PLUMES.map((k) => (
         <td key={k}>
-          <input value={plumes[k]} disabled={lecture} inputMode="decimal" aria-label={t(`planche.feuilles.table.${k}`)} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(k); }} onBlur={() => valider(k)} onChange={(e) => setPlumes({ ...plumes, [k]: e.target.value })} data-planche-table-champ={k} />
+          <ChampNombre value={plumes[k]} disabled={lecture} inputMode="decimal" aria-label={t(`planche.feuilles.table.${k}`)} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(k); }} onBlur={() => valider(k)} onChange={(e) => setPlumes({ ...plumes, [k]: e.target.value })} data-planche-table-champ={k} />
         </td>
       ))}
       <td>
@@ -114,7 +115,7 @@ function LigneTablePlumes({ ligne, noms, lecture, onChanger, onRetirer }: { lign
       </th>
       {(["plume", "gris"] as const).map((k) => (
         <td key={k}>
-          <input value={v[k]} disabled={lecture} inputMode="decimal" placeholder={k === "plume" ? t("planche.feuilles.plumes.plume-vide") : undefined} aria-label={t(`planche.feuilles.plumes.${k}`)} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(k); }} onBlur={() => valider(k)} onChange={(e) => setV({ ...v, [k]: e.target.value })} data-planche-plume-champ={k} />
+          <ChampNombre value={v[k]} disabled={lecture} inputMode="decimal" placeholder={k === "plume" ? t("planche.feuilles.plumes.plume-vide") : undefined} aria-label={t(`planche.feuilles.plumes.${k}`)} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(k); }} onBlur={() => valider(k)} onChange={(e) => setV({ ...v, [k]: e.target.value })} data-planche-plume-champ={k} />
         </td>
       ))}
       <td>
@@ -210,7 +211,7 @@ function DialogueImpression({ feuille, dimensions, controles, onImprimer, onPdf,
 }
 
 /** (C2, D3a) Champ en mètres (ou mm papier) : vide = valeur par défaut (affichée en indication), validé à Entrée ou à la sortie. */
-function ChampNombre({ valeur, indication, lecture, onValider, donnee, libelle }: { valeur: number | undefined; indication: string; lecture: boolean; onValider: (v: number | undefined) => void; donnee: string; libelle: string }) {
+function ChampValeur({ valeur, indication, lecture, onValider, donnee, libelle }: { valeur: number | undefined; indication: string; lecture: boolean; onValider: (v: number | undefined) => void; donnee: string; libelle: string }) {
   const texte = () => (valeur === undefined ? "" : String(valeur).replace(".", separateur()));
   const [v, setV] = useState(texte);
   useEffect(() => setV(texte()), [valeur]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -220,7 +221,7 @@ function ChampNombre({ valeur, indication, lecture, onValider, donnee, libelle }
     if (n === null) return setV(texte());
     if (n !== valeur) onValider(n);
   };
-  return <input value={v} placeholder={indication} aria-label={libelle} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(); }} onBlur={valider} onChange={(e) => setV(e.target.value)} data-planche-etage-champ={donnee} />;
+  return <ChampNombre value={v} placeholder={indication} aria-label={libelle} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(); }} onBlur={valider} onChange={(e) => setV(e.target.value)} data-planche-etage-champ={donnee} />;
 }
 
 const NATURES_FENETRE = ["scene", "plan-etage", "coupe", "axonometrie", "perspective", "toiture"] as const;
@@ -260,11 +261,11 @@ function ProfilFenetre({ p, modele, altitude, lecture, onModifier }: { p: Profil
       </p>
       <label className="planche-feuilles-champ">
         <span>{t("planche.feuilles.profil.pas")}</span>
-        <input value={pas} placeholder={t("planche.feuilles.profil.sans-travers")} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerTravers(); }} onBlur={validerTravers} onChange={(e) => setPas(e.target.value)} data-planche-profil-champ="pas" />
+        <ChampNombre value={pas} placeholder={t("planche.feuilles.profil.sans-travers")} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerTravers(); }} onBlur={validerTravers} onChange={(e) => setPas(e.target.value)} data-planche-profil-champ="pas" />
       </label>
       <label className="planche-feuilles-champ">
         <span>{t("planche.feuilles.profil.largeur")}</span>
-        <input value={largeur} placeholder={t("planche.feuilles.profil.sans-travers")} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerTravers(); }} onBlur={validerTravers} onChange={(e) => setLargeur(e.target.value)} data-planche-profil-champ="largeur" />
+        <ChampNombre value={largeur} placeholder={t("planche.feuilles.profil.sans-travers")} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerTravers(); }} onBlur={validerTravers} onChange={(e) => setLargeur(e.target.value)} data-planche-profil-champ="largeur" />
       </label>
       <label className="planche-feuilles-champ">
         <span>{t("planche.feuilles.profil.reference")}</span>
@@ -435,7 +436,7 @@ function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue;
       </div>
       <label className="planche-feuilles-champ">
         <span>{t("planche.feuilles.coupe.profondeur")}</span>
-        <ChampNombre valeur={c.profondeur} indication={t("planche.feuilles.coupe.profondeur-plan")} lecture={lecture} onValider={(v) => regler({ profondeur: v })} donnee="profondeur" libelle={t("planche.feuilles.coupe.profondeur")} />
+        <ChampValeur valeur={c.profondeur} indication={t("planche.feuilles.coupe.profondeur-plan")} lecture={lecture} onValider={(v) => regler({ profondeur: v })} donnee="profondeur" libelle={t("planche.feuilles.coupe.profondeur")} />
       </label>
       {choixBalise("tn")}
       {choixBalise("tf")}
@@ -456,8 +457,8 @@ function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue;
             <select value={ajout.genre} disabled={lecture} aria-label={t("planche.feuilles.coupe.gabarit-genre")} onKeyDown={arreter} onChange={(e) => setAjout({ ...ajout, genre: e.target.value as GenreGabarit })} data-planche-gabarit-champ="genre">
               {GENRES_GABARIT.map((g) => <option key={g} value={g}>{t(`planche.feuilles.coupe.gabarit.${g}`)}</option>)}
             </select>
-            <input value={ajout.valeur} placeholder={t(`planche.feuilles.coupe.gabarit-valeur.${ajout.genre}`)} aria-label={t(`planche.feuilles.coupe.gabarit-valeur.${ajout.genre}`)} disabled={lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => { setAjout({ ...ajout, valeur: e.target.value }); setAjoutRefuse(false); }} data-planche-gabarit-champ="valeur" />
-            {ajout.genre === "prospect" && <input value={ajout.pied} placeholder={t("planche.feuilles.coupe.gabarit-pied")} aria-label={t("planche.feuilles.coupe.gabarit-pied")} disabled={lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => setAjout({ ...ajout, pied: e.target.value })} data-planche-gabarit-champ="pied" />}
+            <ChampNombre value={ajout.valeur} placeholder={t(`planche.feuilles.coupe.gabarit-valeur.${ajout.genre}`)} aria-label={t(`planche.feuilles.coupe.gabarit-valeur.${ajout.genre}`)} disabled={lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => { setAjout({ ...ajout, valeur: e.target.value }); setAjoutRefuse(false); }} data-planche-gabarit-champ="valeur" />
+            {ajout.genre === "prospect" && <ChampNombre value={ajout.pied} placeholder={t("planche.feuilles.coupe.gabarit-pied")} aria-label={t("planche.feuilles.coupe.gabarit-pied")} disabled={lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => setAjout({ ...ajout, pied: e.target.value })} data-planche-gabarit-champ="pied" />}
             <input value={ajout.source} placeholder={t("planche.feuilles.coupe.gabarit-source")} aria-label={t("planche.feuilles.coupe.gabarit-source")} disabled={lecture} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") ajouterLigne(); }} onChange={(e) => setAjout({ ...ajout, source: e.target.value })} data-planche-gabarit-champ="source" />
             <button type="button" disabled={lecture || !ajout.valeur.trim()} onClick={ajouterLigne} data-planche-gabarit-ajouter>{t("planche.feuilles.coupe.gabarit-ajouter")}</button>
           </div>
@@ -560,11 +561,11 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
           </label>
           <label className="planche-feuilles-champ">
             <span>{t("planche.feuilles.etage.hauteur")}</span>
-            <ChampNombre valeur={e.hauteur} indication={niveau ? nombre(hauteurDePlan(niveau)) : ""} lecture={lecture} onValider={(v) => regler({ hauteur: v })} donnee="hauteur" libelle={t("planche.feuilles.etage.hauteur")} />
+            <ChampValeur valeur={e.hauteur} indication={niveau ? nombre(hauteurDePlan(niveau)) : ""} lecture={lecture} onValider={(v) => regler({ hauteur: v })} donnee="hauteur" libelle={t("planche.feuilles.etage.hauteur")} />
           </label>
           <label className="planche-feuilles-champ">
             <span>{t("planche.feuilles.etage.dessus")}</span>
-            <ChampNombre valeur={e.dessus} indication={nombre(DESSUS_DEFAUT)} lecture={lecture} onValider={(v) => regler({ dessus: v })} donnee="dessus" libelle={t("planche.feuilles.etage.dessus")} />
+            <ChampValeur valeur={e.dessus} indication={nombre(DESSUS_DEFAUT)} lecture={lecture} onValider={(v) => regler({ dessus: v })} donnee="dessus" libelle={t("planche.feuilles.etage.dessus")} />
           </label>
           <p className="inspecteur-aide">{t("planche.feuilles.etage.aide", { hauteur: hauteur === undefined ? "" : nombre(hauteur), dessus: nombre(e.dessus ?? DESSUS_DEFAUT) })}</p>
           <div className="planche-feuilles-champ est-large planche-feuilles-zones" role="group" aria-label={t("planche.feuilles.etage.zones")} data-planche-etage-zones={e.zones?.length ?? 0}>
@@ -573,13 +574,13 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
               {(e.zones ?? []).map((z, i) => (
                 <div key={i} className="planche-feuilles-zone" data-planche-etage-zone={i}>
                   <span>{t("planche.feuilles.etage.zone", { numero: String(i + 1) })} <small>{etendue(z)}</small></span>
-                  <ChampNombre valeur={z.hauteur} indication="" lecture={lecture} onValider={(v) => v !== undefined && modifierZone(i, { ...z, hauteur: v })} donnee={`zone-${i}`} libelle={t("planche.feuilles.etage.zone-hauteur", { numero: String(i + 1) })} />
+                  <ChampValeur valeur={z.hauteur} indication="" lecture={lecture} onValider={(v) => v !== undefined && modifierZone(i, { ...z, hauteur: v })} donnee={`zone-${i}`} libelle={t("planche.feuilles.etage.zone-hauteur", { numero: String(i + 1) })} />
                   <button type="button" disabled={lecture} onClick={() => modifierZone(i, null)} data-planche-etage-zone-retirer={i}>{t("planche.feuilles.etage.zone-retirer")}</button>
                 </div>
               ))}
               <div className="planche-feuilles-zone">
                 <button type="button" className={dessin ? "est-actif" : undefined} aria-pressed={dessin} disabled={lecture} onClick={onDessiner} data-planche-etage-dessiner>{t(dessin ? "planche.feuilles.etage.dessiner-fin" : "planche.feuilles.etage.dessiner")}</button>
-                <input value={saisie} placeholder={t("planche.feuilles.etage.saisie-indication")} aria-label={t("planche.feuilles.etage.saisie")} disabled={lecture} inputMode="decimal" onKeyDown={(x) => { arreter(x); if (x.key === "Enter") ajouterZone(); }} onChange={(x) => { setSaisie(x.target.value); setSaisieRefusee(false); }} data-planche-etage-saisie />
+                <ChampNombre value={saisie} placeholder={t("planche.feuilles.etage.saisie-indication")} aria-label={t("planche.feuilles.etage.saisie")} disabled={lecture} inputMode="decimal" onKeyDown={(x) => { arreter(x); if (x.key === "Enter") ajouterZone(); }} onChange={(x) => { setSaisie(x.target.value); setSaisieRefusee(false); }} data-planche-etage-saisie />
                 <button type="button" disabled={lecture || !saisie.trim()} onClick={ajouterZone} data-planche-etage-ajouter>{t("planche.feuilles.etage.ajouter")}</button>
               </div>
               {saisieRefusee && <small role="alert" className="planche-feuilles-alerte">{t("planche.feuilles.etage.saisie-refusee")}</small>}
@@ -593,7 +594,7 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
         <summary>{t("planche.feuilles.selon-echelle")}</summary>
         <label className="planche-feuilles-champ">
           <span>{t("planche.feuilles.selon-echelle.detail")}</span>
-          <ChampNombre valeur={w.detailOmis} indication={nombre(nature === "plan-etage" ? DETAIL_OMIS_DEFAUT : 0)} lecture={lecture} onValider={(v) => onModifier({ detailOmis: v })} donnee="detail-omis" libelle={t("planche.feuilles.selon-echelle.detail")} />
+          <ChampValeur valeur={w.detailOmis} indication={nombre(nature === "plan-etage" ? DETAIL_OMIS_DEFAUT : 0)} lecture={lecture} onValider={(v) => onModifier({ detailOmis: v })} donnee="detail-omis" libelle={t("planche.feuilles.selon-echelle.detail")} />
         </label>
         {balises.length > 0 && (
           <table>
@@ -838,7 +839,7 @@ function RemplacementsFenetreVue({ w, balises, lecture, onModifier, onRevenir }:
                     <input type="checkbox" checked={cachee} disabled={lecture} aria-label={t("planche.feuilles.remplacements.cacher", { nom: b.nom })} onKeyDown={arreter} onChange={() => appliquer({ ...r, cachees: cachee ? (r.cachees ?? []).filter((x) => x !== b.id) : [...(r.cachees ?? []), b.id] })} data-planche-remplacement-cacher={b.nom} />
                   </td>
                   <td>
-                    <input
+                    <ChampNombre
                       inputMode="decimal"
                       disabled={lecture || cachee}
                       placeholder={t("planche.feuilles.remplacements.plume-scene")}
@@ -1355,7 +1356,7 @@ export function PanneauFeuilles({
                   <span>{t("planche.feuilles.sortie.permis")}</span>
                   <label>
                     {t("planche.feuilles.sortie.permis.coupe")}{" "}
-                    <input value={coupePermis} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerCoupePermis(); }} onBlur={validerCoupePermis} onChange={(e) => setCoupePermis(e.target.value)} data-planche-permis-champ="coupe" />
+                    <ChampNombre value={coupePermis} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerCoupePermis(); }} onBlur={validerCoupePermis} onChange={(e) => setCoupePermis(e.target.value)} data-planche-permis-champ="coupe" />
                   </label>
                   {(["titres", "cotes"] as const).map((k) => (
                     <label key={k}>
@@ -1426,7 +1427,7 @@ export function PanneauFeuilles({
                   <div className="planche-feuilles-champ planche-feuilles-autre" data-planche-fenetre-autre>
                     <label>
                       <span>{t("planche.feuilles.echelle.saisie")}</span>
-                      <input value={autre} autoFocus inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") confirmerAutre(); if (e.key === "Escape") setAutre(null); }} onChange={(e) => { setAutre(e.target.value); setErreurAutre(false); }} data-planche-fenetre-autre-saisie />
+                      <ChampNombre value={autre} autoFocus inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") confirmerAutre(); if (e.key === "Escape") setAutre(null); }} onChange={(e) => { setAutre(e.target.value); setErreurAutre(false); }} data-planche-fenetre-autre-saisie />
                     </label>
                     {autreLue !== null && <small role="status">{t("planche.feuilles.echelle.confirmation", { e: libelleEchelle(autreLue) })}</small>}
                     {erreurAutre && <small role="alert" className="planche-feuilles-alerte">{t("planche.feuilles.echelle.illisible")}</small>}
@@ -1454,7 +1455,7 @@ export function PanneauFeuilles({
                 )}
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.position")}</span>
-                  <input value={position} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onModifierFenetre({ position }); }} onBlur={() => position !== positionDe(w) && onModifierFenetre({ position })} onChange={(e) => setPosition(e.target.value)} data-planche-fenetre-champ="position" />
+                  <ChampNombre value={position} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onModifierFenetre({ position }); }} onBlur={() => position !== positionDe(w) && onModifierFenetre({ position })} onChange={(e) => setPosition(e.target.value)} data-planche-fenetre-champ="position" />
                 </label>
                 <div className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.taille")}</span>

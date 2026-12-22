@@ -5,10 +5,10 @@
  * composant d'agence (un garde-corps d'agence posé dans la Planche prête ses valeurs). Aucune valeur n'est fournie par
  * Fadi : une valeur absente ou non valable est signalée et bloque la pose.
  */
-import { entreeOutil, outilParId, type GardeCorpsAgence, type GenreSourceChemin } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { type GardeCorpsAgence, type GenreSourceChemin } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -27,11 +27,10 @@ export interface SaisieGardeCorpsBarre {
 }
 
 export function BarreGardeCorps({ saisie, onSaisie, agences, valide, lecture, ecrire }: { saisie: SaisieGardeCorpsBarre; onSaisie: (s: SaisieGardeCorpsBarre) => void; agences: readonly GardeCorpsAgence[]; valide: boolean; lecture: boolean; ecrire: (v: number) => string }) {
-  const outil = entreeOutil("garde-corps");
   const champ = (c: ChampGardeCorps) => (
     <label className="planche-mur-champ">
       <span>{t(`planche.garde-corps.${c}`)}</span>
-      <input value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide && saisie[c].trim() === ""} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value, agence: null })} data-planche-garde-corps-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide && saisie[c].trim() === ""} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value, agence: null })} data-planche-garde-corps-champ={c} />
       <span aria-hidden="true">m</span>
     </label>
   );
@@ -42,9 +41,7 @@ export function BarreGardeCorps({ saisie, onSaisie, agences, valide, lecture, ec
   };
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.garde-corps.barre")} data-planche-options data-planche-garde-corps-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("garde-corps")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="garde-corps" />
       <span className="planche-option" role="group" aria-label={t("planche.garde-corps.suivre")} data-planche-option="suivre">
         <span className="planche-option-nom">{t("planche.garde-corps.suivre")}</span>
         {(["trace", "rive", "escalier", "rampe"] as const).map((s) => (

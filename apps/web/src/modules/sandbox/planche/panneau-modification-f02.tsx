@@ -6,40 +6,20 @@
  * mode choisi dans le panneau, cible par deux coins opposés, mur étiré par son axe) ; lot 3 « Copier le long d'un chemin » ;
  * lot 5 « Projeter sur une face » et « Déformer » (point 85). Tout l'état vient de la vue de l'outil.
  */
-import { AXES_CIBLE, dixieme, entreeOutil, MODES_ETIRER, outilParId, type VueOutil } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { AXES_CIBLE, dixieme, MODES_ETIRER, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { t, type CleMessage } from "../messages";
-import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import "./panneau-modification-f02.css";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
 function Tete({ id }: { id: string }) {
-  const outil = entreeOutil(id);
-  const touches = afficherRaccourci(outil.raccourci ?? "")
-    .split(", ")
-    .map((temps) => temps.split("+"));
   return (
     <header className="canevas-panneau-tete planche-f02-tete">
-      <h3>
-        <Pictogramme picto={outil.pictogramme} /> {nomOutil(outilParId(id)!)}{" "}
-        <span className="planche-f02-raccourci" translate="no" aria-label={afficherRaccourci(outil.raccourci ?? "")}>
-          (
-          {touches.map((temps, i) => (
-            <span key={i}>
-              {i > 0 && ", "}
-              {temps.map((k, j) => (
-                <span key={j}>
-                  {j > 0 && "+"}
-                  <kbd>{k}</kbd>
-                </span>
-              ))}
-            </span>
-          ))}
-          )
-        </span>
-      </h3>
+      <TeteOptions outil={id} titrePanneau />
     </header>
   );
 }
@@ -123,7 +103,7 @@ export function PanneauRendreCoplanaire({ vue, configurer, appliquer, lecture }:
             {ligne(
               "altitude",
               <label className="planche-f02-altitude">
-                <input
+                <ChampNombre
                   value={c.altitude}
                   inputMode="decimal"
                   disabled={lecture}
@@ -159,10 +139,10 @@ export function PanneauRendreCoplanaire({ vue, configurer, appliquer, lecture }:
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!c.pret} onClick={appliquer} data-planche-coplanaire-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!c.pret} onClick={appliquer} data-planche-coplanaire-appliquer>
             {t("planche.f02.coplanaire.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-coplanaire-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-coplanaire-annuler>
             {t("planche.f02.coplanaire.annuler")}
           </button>
         </div>
@@ -181,7 +161,7 @@ export function PanneauEtirer({ vue, sep, configurer, appliquer, lecture }: { vu
   if (!e) return null;
   const champ = (unite: string) => (
     <label className="planche-f02-altitude">
-      <input
+      <ChampNombre
         value={e.allongement}
         inputMode="decimal"
         disabled={lecture}
@@ -369,10 +349,10 @@ export function PanneauEtirer({ vue, sep, configurer, appliquer, lecture }: { vu
           </table>
         )}
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!e.pret} onClick={appliquer} data-planche-etirer-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!e.pret} onClick={appliquer} data-planche-etirer-appliquer>
             {t("planche.f02.etirer.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-etirer-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-etirer-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -389,10 +369,11 @@ export function PanneauCopierChemin({ vue, sep, configurer, appliquer, lecture }
   if (!c) return null;
   const champ = (unite: string | null) => (
     <label className="planche-f02-altitude">
-      <input
+      <ChampNombre
         value={c.valeur}
         inputMode={c.repartition === "nombre" ? "numeric" : "decimal"}
         disabled={lecture}
+        aria-invalid={c.valeur.trim() === "" || undefined}
         aria-label={t(`planche.f02.chemin.champ.${c.repartition}` as CleMessage)}
         onKeyDown={arreter}
         onChange={(ev) => configurer("valeur", ev.target.value)}
@@ -496,10 +477,10 @@ export function PanneauCopierChemin({ vue, sep, configurer, appliquer, lecture }
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!c.pret} onClick={appliquer} data-planche-chemin-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!c.pret} onClick={appliquer} data-planche-chemin-appliquer>
             {t("planche.f02.chemin.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-chemin-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-chemin-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -574,10 +555,10 @@ export function PanneauProjeterFace({ vue, sep, configurer, appliquer, lecture }
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!p.pret} onClick={appliquer} data-planche-projeter-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!p.pret} onClick={appliquer} data-planche-projeter-appliquer>
             {t("planche.f02.projeter.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-projeter-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-projeter-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -686,10 +667,10 @@ export function PanneauDeformer({ vue, sep, configurer, appliquer, lecture }: { 
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!d.pret} onClick={appliquer} data-planche-deformer-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!d.pret} onClick={appliquer} data-planche-deformer-appliquer>
             {t("planche.f02.deformer.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-deformer-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-deformer-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>
@@ -819,10 +800,10 @@ export function PanneauPlier({ vue, sep, configurer, appliquer, lecture }: { vue
           </tbody>
         </table>
         <div className="planche-f02-actions">
-          <button type="button" className="planche-f02-appliquer" disabled={!p.pret} onClick={appliquer} data-planche-plier-appliquer>
+          <button type="button" className="planche-f02-appliquer" data-options-action="oui" disabled={!p.pret} onClick={appliquer} data-planche-plier-appliquer>
             {t("planche.f02.plier.appliquer")}
           </button>
-          <button type="button" onClick={() => configurer("annuler", "")} data-planche-plier-annuler>
+          <button type="button" onClick={() => configurer("annuler", "")} data-options-action="annuler" data-planche-plier-annuler>
             {t("planche.f02.etirer.annuler")}
           </button>
         </div>

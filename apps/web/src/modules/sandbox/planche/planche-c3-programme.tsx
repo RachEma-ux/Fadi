@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { t } from "../messages";
 import { useMemo, useState } from "react";
 import { lireNombreSaisi, lireExigences, saisirExigence, tableauLocaux, verifierProgramme,
@@ -79,7 +80,7 @@ function Fiche({modele,lecture,commande,appliquer}:Props) {
       <option value="">Choisir le sens</option>
       <option value="minimum">Minimum</option><option value="maximum">Maximum</option><option value="egal">Égalité</option>
     </select></label>
-    <label>{t("planche.c3.valeur",{unite:unites[grandeur]})}<input inputMode="decimal" value={texte} onChange={e=>saisir(e.target.value)}/></label>
+    <label>{t("planche.c3.valeur",{unite:unites[grandeur]})}<ChampNombre inputMode="decimal" value={texte} onChange={e=>saisir(e.target.value)}/></label>
     <label>Source du critère<input value={source} onChange={e=>citer(e.target.value)} placeholder={hauteurs?"Pièce et référence":"Fiche programme et version"}/></label>
     <div>Mesure / résultat<span>{nombre(ligne?.[grandeur])} · {resultat[bilans[entrees.length]?.etat ?? "non-evalue"]}</span></div>
     <p>Une mesure ou une source manquante laisse le contrôle non évalué.</p>

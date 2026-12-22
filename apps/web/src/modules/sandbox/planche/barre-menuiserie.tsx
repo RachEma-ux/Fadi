@@ -4,10 +4,10 @@
  * ouvrant, vitrage, seuil, pose et sa valeur, petits-bois (colonnes × rangées, largeur), puis la consigne. Les valeurs sont
  * contrôlées au clic, selon le genre de la baie visée (une porte n'a ni vitrage ni petits-bois).
  */
-import { entreeOutil, outilParId, type PoseMenuiserie } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { type PoseMenuiserie } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -22,20 +22,17 @@ function Champ({ c, saisie, onSaisie, lecture, libelle }: { c: ChampMenuiserie; 
   return (
     <label className="planche-mur-champ">
       {libelle && <span>{libelle}</span>}
-      <input value={saisie[c]} inputMode={carreaux ? "numeric" : "decimal"} size={carreaux ? 2 : 5} disabled={lecture} aria-label={t(`planche.menuiserie.champ.${c}`)} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-menuiserie-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode={carreaux ? "numeric" : "decimal"} size={carreaux ? 2 : 5} disabled={lecture} aria-label={t(`planche.menuiserie.champ.${c}`)} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-hors-resume={carreaux || undefined} data-planche-menuiserie-champ={c} />
       {!carreaux && <span aria-hidden="true">m</span>}
     </label>
   );
 }
 
 export function BarreMenuiserie({ saisie, onSaisie, lecture }: { saisie: SaisieMenuiserieBarre; onSaisie: (s: SaisieMenuiserieBarre) => void; lecture: boolean }) {
-  const outil = entreeOutil("menuiserie");
   const champ = (c: ChampMenuiserie, libelle?: string) => <Champ c={c} saisie={saisie} onSaisie={onSaisie} lecture={lecture} {...(libelle ? { libelle } : {})} />;
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.menuiserie.barre")} data-planche-options data-planche-menuiserie-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("menuiserie")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="menuiserie" />
       {champ("dormant", t("planche.menuiserie.dormant"))}
       {champ("profondeur", t("planche.menuiserie.par"))}
       {champ("ouvrant", t("planche.menuiserie.ouvrant"))}

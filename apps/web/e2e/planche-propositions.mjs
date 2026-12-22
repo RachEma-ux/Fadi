@@ -14,6 +14,7 @@ try {
   if (!fixture) {
     const { inscrireDansLaPage } = await import("./lib-inscription.mjs");
     await inscrireDansLaPage(page, `planche-propositions-${Date.now()}@example.com`, "planche-propositions-ci-123", base);
+    await page.waitForURL(/\/(accueil|projets)$/);
   }
   await page.goto(base + (fixture ?? "/sandbox"));
   const vue = page.locator("[data-planche-vue]");
@@ -79,6 +80,7 @@ try {
   if (!fixture) {
     const { inscrireDansLaPage } = await import("./lib-inscription.mjs");
     await inscrireDansLaPage(anglais, `planche-propositions-en-${Date.now()}@example.com`, "planche-propositions-ci-123", base);
+    await anglais.waitForURL(/\/(accueil|projets)$/);
   }
   await anglais.goto(base + (fixture ?? "/sandbox"));
   const vueAnglaise = anglais.locator("[data-planche-vue]");

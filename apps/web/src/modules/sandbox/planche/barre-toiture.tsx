@@ -1,11 +1,8 @@
 /** Barre de l'outil Toiture : conserver la commande native, sans raccourci global pour le percement. */
-import {
-  SOURCES_CONTOUR_TOITURE, TYPES_LUCARNE, TYPES_TOITURE, entreeOutil, lireNombreSaisi, outilParId,
-  type SaisieLucarne, type SourceContourToiture, type TypeToiture, type VueOutil,
-} from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { SOURCES_CONTOUR_TOITURE, TYPES_LUCARNE, TYPES_TOITURE, lireNombreSaisi, type SaisieLucarne, type SourceContourToiture, type TypeToiture, type VueOutil } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 type ApercuToiture = NonNullable<VueOutil["toiture"]>;
@@ -50,12 +47,11 @@ interface PropsBarreToiture {
 const champsLucarne = ["x", "y", "largeur", "profondeur", "hauteur"] as const;
 
 export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, onContour, apercu, onMode, onValider, peutModifier, ajusterMurs, onAjusterMurs, valide, lecture, ecrireMetres }: PropsBarreToiture) {
-  const outil = entreeOutil("toiture");
   const mode = apercu?.mode ?? "toiture";
   const champ = (c: "pente" | "epaisseur" | "base" | "debord", unite: string) => (
     <label className="planche-mur-champ">
       <span>{t(`planche.toiture.${c}`)}</span>
-      <input value={saisie[c]} inputMode="decimal" disabled={lecture || (c === "pente" && saisie.type === "plate")} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-toiture-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode="decimal" disabled={lecture || (c === "pente" && saisie.type === "plate")} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-toiture-champ={c} />
       <span aria-hidden="true">{unite}</span>
       {c === "base" && <small>{t("planche.toiture.du-niveau-brut")}</small>}
     </label>
@@ -68,9 +64,7 @@ export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, on
   const erreur = apercu?.refus ? t(`planche.toiture.erreur.${apercu.refus}`) : null;
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.toiture.barre")} data-planche-options data-planche-toiture-barre data-planche-toiture-mode={mode}>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("toiture")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="toiture" />
       <span className="planche-option" role="group" aria-label={t("planche.toiture.mode")}>
         {(["toiture", "modifier", "lucarne"] as const).map((m) => (
           <button key={m} type="button" aria-pressed={mode === m} disabled={lecture || (m === "modifier" && !peutModifier)} onClick={() => onMode(m)} data-planche-toiture-mode-valeur={m}>
@@ -101,7 +95,7 @@ export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, on
             return (
               <label className="planche-mur-champ" key={c}>
                 <span>{t(`planche.toiture.lucarne.champ.${c}`)}</span>
-                <input value={lucarne[c]} inputMode="decimal" disabled={lecture} aria-invalid={invalide} placeholder={pointe === undefined ? undefined : ecrireMetres(pointe)} onKeyDown={arreter} onChange={(e) => onLucarne({ ...lucarne, [c]: e.target.value })} data-planche-lucarne-champ={c} />
+                <ChampNombre value={lucarne[c]} inputMode="decimal" disabled={lecture} aria-invalid={invalide} placeholder={pointe === undefined ? undefined : ecrireMetres(pointe)} onKeyDown={arreter} onChange={(e) => onLucarne({ ...lucarne, [c]: e.target.value })} data-planche-lucarne-champ={c} />
                 <span aria-hidden="true">m</span>
               </label>
             );
@@ -140,10 +134,10 @@ export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, on
           {cote("faitage", apercu?.altitudeFaitage)}
         </>
       )}
-      <span role="status" data-planche-toiture-apercu={apercu?.pret ? "pret" : erreur ? "refus" : "attente"}>
+      <span role="status" data-options-refus={erreur ? "" : undefined} data-planche-toiture-apercu={apercu?.pret ? "pret" : erreur ? "refus" : "attente"}>
         {erreur ?? (apercu?.pret ? t(mode === "lucarne" ? "planche.toiture.lucarne.apercu" : "planche.toiture.apercu") : mode === "lucarne" ? t("planche.toiture.lucarne.attente") : null)}
       </span>
-      <button type="button" className="planche-mur-commande" disabled={lecture || !apercu?.pret} onClick={onValider} data-planche-toiture-valider>
+      <button type="button" className="planche-mur-commande" disabled={lecture || !apercu?.pret} onClick={onValider} data-options-action="oui" data-planche-toiture-valider>
         {t(mode === "lucarne" ? "planche.toiture.lucarne.poser" : "planche.toiture.valider")}
       </button>
     </div>

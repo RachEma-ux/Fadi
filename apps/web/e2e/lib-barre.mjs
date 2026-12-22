@@ -60,3 +60,10 @@ export const ecarterBarreActions = (page) =>
       // stockage indisponible : la barre reste à sa position par défaut
     }
   });
+
+/** Options de l'outil repliées en une ligne au téléphone : les déplie, comme la personne qui touche la ligne. */
+export const deplierOptions = async (page) => {
+  const tete = page.locator("[data-planche-options-plier]").first();
+  await tete.waitFor();
+  if ((await tete.getAttribute("aria-expanded")) === "false") await tete.click();
+};

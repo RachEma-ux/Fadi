@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { citer } from "../../../lib/i18n";
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
@@ -323,7 +324,7 @@ function ChampBaie({ valeur, separateur, lecture, libelle, onValeur, cle }: { va
     if (v === null || Math.abs(v - valeur) < 1e-9) setSaisie(texte);
     else onValeur(v);
   };
-  return <input value={saisie} inputMode="decimal" disabled={lecture} aria-label={libelle} onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-baie-cellule={cle} />;
+  return <ChampNombre value={saisie} inputMode="decimal" disabled={lecture} aria-label={libelle} onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-baie-cellule={cle} />;
 }
 
 /** Ouvertures possibles d'une baie : main et côté de poussée (gauche de l'axe = intérieur, comme le nu intérieur du Mur). */
@@ -963,7 +964,7 @@ function InfoDalle({ modele, occurrence, separateur, lecture, actions }: { model
       <dd data-planche-info-dalle={intacte ? "intacte" : "modifiee"}>{intacte ? "" : t("planche.info.dalle.modifiee")}</dd>
       <dt>{t("planche.dalle.epaisseur")}</dt>
       <dd>
-        <input value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.dalle.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-info-dalle-epaisseur={d.epaisseur} /> m
+        <ChampNombre value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.dalle.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-info-dalle-epaisseur={d.epaisseur} /> m
       </dd>
       <dt>{t("planche.dalle.usage")}</dt>
       <dd>
@@ -1163,17 +1164,17 @@ function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { mod
         <>
           <dt>{t("planche.toiture.pente")}</dt>
           <dd>
-            <input value={pente} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.pente")} onChange={(e) => setPente(e.target.value)} onBlur={validerPente} onKeyDown={touche(validerPente)} data-planche-info-toiture-pente={tt.pente ?? ""} /> °
+            <ChampNombre value={pente} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.pente")} onChange={(e) => setPente(e.target.value)} onBlur={validerPente} onKeyDown={touche(validerPente)} data-planche-info-toiture-pente={tt.pente ?? ""} /> °
           </dd>
         </>
       )}
       <dt>{t("planche.toiture.epaisseur")}</dt>
       <dd>
-        <input value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={validerEpaisseur} onKeyDown={touche(validerEpaisseur)} data-planche-info-toiture-epaisseur={tt.epaisseur} /> m
+        <ChampNombre value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={validerEpaisseur} onKeyDown={touche(validerEpaisseur)} data-planche-info-toiture-epaisseur={tt.epaisseur} /> m
       </dd>
       <dt>{t("planche.toiture.debord")}</dt>
       <dd>
-        <input value={debord} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.debord")} onChange={(e) => setDebord(e.target.value)} onBlur={validerDebord} onKeyDown={touche(validerDebord)} data-planche-info-toiture-debord={tt.debord ?? 0} /> m
+        <ChampNombre value={debord} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.debord")} onChange={(e) => setDebord(e.target.value)} onBlur={validerDebord} onKeyDown={touche(validerDebord)} data-planche-info-toiture-debord={tt.debord ?? 0} /> m
       </dd>
       <dt>{t("planche.info.toiture.egout")}</dt>
       <dd data-planche-info-toiture-egout={egout ?? ""}>{egout === null ? t("planche.info.toiture.non-evaluee") : t("planche.info.toiture.calcule", { valeur: `${egout >= 0 ? "+" : ""}${ecrire(egout, 2)}` })}</dd>
@@ -1262,11 +1263,11 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
       <dd data-planche-info-escalier-giron={calcul?.giron ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.giron.valeur", { valeur: ecrire(calcul.giron, 3) })}</dd>
       <dt>{t("planche.escalier.largeur")}</dt>
       <dd>
-        <input value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} {...champEscalier("largeur", ecrire(es.largeur, 2), setLargeur)} data-planche-info-escalier-largeur={es.largeur} /> m
+        <ChampNombre value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} {...champEscalier("largeur", ecrire(es.largeur, 2), setLargeur)} data-planche-info-escalier-largeur={es.largeur} /> m
       </dd>
       <dt>{t("planche.escalier.paillasse")}</dt>
       <dd>
-        <input value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} {...champEscalier("paillasse", ecrire(es.paillasse, 2), setPaillasse)} data-planche-info-escalier-paillasse={es.paillasse} /> m
+        <ChampNombre value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} {...champEscalier("paillasse", ecrire(es.paillasse, 2), setPaillasse)} data-planche-info-escalier-paillasse={es.paillasse} /> m
       </dd>
       {dalle === null ? (
         <dd className="planche-info-large" data-planche-info-escalier-tremie="sans-dalle">{t("planche.info.escalier.tremie.sans-dalle")}</dd>
@@ -1937,7 +1938,7 @@ function ChampNordOmbres({ nord, lecture, onNord }: { nord: number | null; lectu
     <>
       <label data-planche-ombres-nord>
         {t("planche.ombres.nord", { angle: nord === null ? "—" : virgule(nord, 1) })}
-        <input
+        <ChampNombre
           type="text"
           inputMode="decimal"
           value={saisie}
@@ -2163,11 +2164,11 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       </label>
       <label>
         {t("planche.infomodele.accrochage-longueur")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageLongueur ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageLongueur: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-longueur />
+        <ChampNombre inputMode="decimal" disabled={lecture} value={brouillon.accrochageLongueur ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageLongueur: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-longueur />
       </label>
       <label>
         {t("planche.infomodele.accrochage-angle")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
+        <ChampNombre inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
       </label>
       </>)}
       {parametres}
@@ -2176,7 +2177,7 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         resume={!ressautSaisi ? t("planche.section.ressaut.non-evalue") : ressautSansSource ? t("planche.section.ressaut.sans-source") : t("planche.section.ressaut.saisi", { valeur: ressautTexte.trim() })}>
       <label>
         {t("planche.ressaut.max")}
-        <input inputMode="decimal" disabled={lecture} placeholder={t("planche.ressaut.placeholder")} value={ressautTexte} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setRessautTexte(e.target.value)} data-planche-ressaut-max />
+        <ChampNombre inputMode="decimal" disabled={lecture} placeholder={t("planche.ressaut.placeholder")} value={ressautTexte} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setRessautTexte(e.target.value)} data-planche-ressaut-max />
       </label>
       {ressautTexte.trim() !== "" && (
         <label>

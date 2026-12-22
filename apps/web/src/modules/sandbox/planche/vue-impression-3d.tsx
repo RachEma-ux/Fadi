@@ -1,3 +1,4 @@
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useRef, useState } from "react";
 import { BUDGET_IMPRESSION, exporterStlImpression, type CibleImpression, type MaillageImpression, type Modele } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -163,7 +164,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
       </label>
       <fieldset>
         <legend>{t("planche.impression.parametres")}</legend>
-        {CHAMPS.map((k) => <label key={k}>{t(TITRES[k])}{" "}<input data-impression-champ={k} inputMode="decimal" maxLength={18} value={champs[k]} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setChamps({ ...champs, [k]: e.target.value })} /></label>)}
+        {CHAMPS.map((k) => <label key={k}>{t(TITRES[k])}{" "}<ChampNombre data-impression-champ={k} inputMode="decimal" maxLength={18} value={champs[k]} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setChamps({ ...champs, [k]: e.target.value })} /></label>)}
       </fieldset>
       <fieldset>
         <legend>{t("planche.impression.profil")}</legend>

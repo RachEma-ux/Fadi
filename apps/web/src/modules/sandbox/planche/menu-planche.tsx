@@ -5,6 +5,7 @@
  * place de la liste, sous ☰). Les Planches de Sandbox sont nommées, écrites dans ce navigateur puis sur le compte (lot 7) :
  * aucun projet ; l'état du serveur lui est donné. Composant pur : il reçoit les Planches et des rappels ; la Planche exécute.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import type { Modele, Pictogramme as DescriptionPictogramme, QualiteAltitude } from "@parcours/sandbox-planche-model";
@@ -544,7 +545,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
               {(volet === "nouvelle" || volet === "renommer") && (
                 <label>
                   {t("planche.sb.niveau")}
-                  <input value={altitude} disabled={volet === "renommer" && zeroNonLu} placeholder={volet === "renommer" && zeroNonLu ? t("planche.zero.non-lu") : undefined} inputMode="decimal" onChange={(e) => setAltitude(e.target.value)} autoComplete="off" data-planche-volet-niveau />
+                  <ChampNombre value={altitude} disabled={volet === "renommer" && zeroNonLu} placeholder={volet === "renommer" && zeroNonLu ? t("planche.zero.non-lu") : undefined} inputMode="decimal" onChange={(e) => setAltitude(e.target.value)} autoComplete="off" data-planche-volet-niveau />
                   <small className="inspecteur-aide">{t(volet === "renommer" && zeroNonLu ? "planche.zero.non-lu.aide" : "planche.sb.niveau.aide")}</small>
                 </label>
               )}

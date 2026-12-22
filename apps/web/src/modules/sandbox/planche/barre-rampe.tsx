@@ -4,10 +4,10 @@
  * largeur, pente, palier, épaisseur, garde-corps posé avec la rampe (aucun, rive gauche, rive droite, deux rives), puis
  * la consigne. Une valeur non valable est signalée et bloque la pose.
  */
-import { entreeOutil, outilParId, type Id } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { type Id } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -28,7 +28,6 @@ export interface SaisieRampeBarre {
 }
 
 export function BarreRampe({ saisie, onSaisie, niveaux, valide, lecture }: { saisie: SaisieRampeBarre; onSaisie: (s: SaisieRampeBarre) => void; niveaux: readonly { readonly id: Id; readonly nom: string }[]; valide: boolean; lecture: boolean }) {
-  const outil = entreeOutil("rampe");
   const choix = (c: "depart" | "arrivee") => (
     <label className="planche-mur-champ">
       <span>{t(c === "depart" ? "planche.rampe.de" : "planche.rampe.a")}</span>
@@ -45,15 +44,13 @@ export function BarreRampe({ saisie, onSaisie, niveaux, valide, lecture }: { sai
   const champ = (c: ChampRampe) => (
     <label className="planche-mur-champ">
       <span>{t(`planche.rampe.${c}`)}</span>
-      <input value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide && saisie[c].trim() === ""} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-rampe-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide && saisie[c].trim() === ""} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-rampe-champ={c} />
       <span aria-hidden="true">{c === "pente" ? "%" : "m"}</span>
     </label>
   );
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.rampe.barre")} data-planche-options data-planche-rampe-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("rampe")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="rampe" />
       {choix("depart")}
       {choix("arrivee")}
       {CHAMPS_RAMPE.map((c) => (

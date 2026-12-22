@@ -13,7 +13,8 @@ import { OUTILS } from "@parcours/sandbox-planche-model";
 import { OUTILS as OUTILS_ATELIER } from "@parcours/planche-model";
 import dico from "./en.json";
 import { Traducteur } from "./traduire";
-import { afficherRaccourci } from "../../modules/sandbox/planche/outils-planche";
+import { traduireTexteInterface } from "./index";
+import { afficherRaccourci, nomOutil } from "../../modules/sandbox/planche/outils-planche";
 
 const t = new Traducteur(dico as Record<string, string>);
 const MODELE = join(__dirname, "..", "..", "..", "..", "..", "packages", "sandbox-planche-model", "src");
@@ -136,5 +137,13 @@ describe("Planche en anglais, lot A : outils", () => {
     expect(plusLongs).toHaveLength(20);
     // Les vingt plus longs ne dépassent pas leur français (relevé dans le compte rendu du lot).
     for (const en of plusLongs) expect(en.length).toBeLessThanOrEqual(paires.find(([, e]) => e === en)![0].length * 4 / 3);
+  });
+});
+
+describe("nom des outils en anglais", () => {
+  it("chaque outil a un nom, les outils propres à Fadi compris", async () => {
+    await traduireTexteInterface("", "en");
+    const fautes = OUTILS.filter((o) => { const n = nomOutil(o, "en"); return !/[A-Za-z]{2}/.test(n) || (n === o.libelle && !MEMES.has(n)); }).map((o) => `${o.id} : ${nomOutil(o, "en")}`);
+    expect(fautes).toEqual([]);
   });
 });

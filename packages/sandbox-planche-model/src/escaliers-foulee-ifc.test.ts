@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mesurerFouleesIfc, valeurCommune, type PartieAMesurer } from "./escaliers-foulee-ifc.js";
 import {
-  SCHEMAS_IFC, ajouterNiveau, enumDe, exporterEscalierIfcDecompose, exporterIfcStructure, importerIfcStructure, lireIfcStructure, lireStep, modeleVide,
+  SCHEMAS_IFC, ajouterNiveau, controlerAvantEmissionIfc, enumDe, exporterEscalierIfcDecompose, exporterIfcStructure, importerIfcStructure, lireIfcStructure, lireStep, modeleVide,
   modifierSolFini, nombreDe, poserEscalier, poserObjetEscalierV2, relireIfcStructure, texteDe, v3,
   type DeclarationEscalier, type Maillage, type Modele, type ParametresTypologieEscalierV2, type SchemaIfc,
 } from "./index.js";
@@ -73,6 +73,10 @@ describe.each(SCHEMAS_IFC)("Valeurs de foulée écrites, %s", (schema) => {
     const x = exporterIfcStructure(poser({ ...commun, type: "balance", contremarchesAvantPalier: 4 }, une).modele, options(schema));
     expect(volees(x.contenu)).toEqual(new Map([["V", [10, 9, .3, null]]]));
     expect(x.fouleesIncompletes).toMatchObject([{ nom: "V", motifs: ["giron-irregulier"] }]);
+    const constat = (m: Modele) => controlerAvantEmissionIfc(m, options(schema)).find((c) => c.cle === "foulees-vides");
+    expect(constat(poser({ ...commun, type: "balance", contremarchesAvantPalier: 4 }, une).modele))
+      .toEqual({ cle: "foulees-vides", niveau: "information", nombre: 1, volees: [{ motif: "giron-irregulier", nom: "V" }] });
+    expect(constat(poser({ ...commun, type: "l", contremarchesAvantPalier: 4 }, deux).modele)).toBeUndefined();
   });
 
   it("hélicoïdal : giron vide sans foulée déclarée, mesuré sinon, au-delà d'un tour", () => {

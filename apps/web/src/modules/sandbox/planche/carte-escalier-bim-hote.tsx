@@ -1,11 +1,15 @@
 import { concevoirEscalierV2, lireEscalierNatifParOccurrence, proposerTremieFormeEscalier, type Modele, type Id } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PaquetExtension, PlanProjete } from "@parcours/sandbox-planche-model";
 import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEscalier, type CoupeF10Escalier, type DiagnosticObstacleEscalier,
   type ObstacleEscalier, type PlanF10Escalier, type PointFoulee } from "./escaliers-v2-bim-actions";
 import { capacitesLectureBimNatives, prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
+import { COMMANDE_CARTE_ESCALIER } from "./commandes-objets";
+import { afficherRaccourci } from "./outils-planche";
 import { SectionPliable } from "./section-pliable";
+import { gardeeParCarteBim, TOUCHE_COMMANDE_BIM, TOUCHE_RESULTAT_BIM, toucheCarteBim } from "./touches-carte-escalier";
+import "./carte-escalier-bim.css";
 import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_RESULTAT_BIM, ICONE_CALCUL_RESULTAT_BIM, ICONE_COMMANDE_BIM, type NomIconeEscalier } from "./icones-escaliers";
 import { NOMBRES } from "../../../lib/i18n";
 
@@ -14,6 +18,8 @@ function IconeEscalier({ nom }: { nom: NomIconeEscalier }) {
   return <svg aria-hidden="true" data-tabler={nom} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none" }}><path d={CHEMINS_ICONES_ESCALIERS[nom]} /></svg>;
 }
+/** Touche affichée sur le bouton ; décorative, `aria-keyshortcuts` la dit aux lecteurs d'écran. */
+const Touche = ({ nom }: { nom: string }) => <kbd aria-hidden="true" translate="no">{nom}</kbd>;
 const avecIcone = { display: "inline-flex", alignItems: "center", gap: "0.4rem" } as const;
 
 type Actions = NonNullable<ReturnType<typeof preparerActionsBimEscalier>>;
@@ -121,7 +127,7 @@ function BlocPlanF10({ donnees, coupe, occupee, couper }: {
           <option value="">{"Choisir un plan de coupe"}</option>
           {donnees.coupes.map((p) => <option key={p.id} value={p.id} translate="no">{p.nom}</option>)}
         </select></label>
-      <button type="button" data-escalier-bim-couper disabled={occupee || !planId} style={avecIcone} onClick={couper(planId)}><IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM.couper} />{"Calculer la coupe"}</button>
+      <button type="button" data-escalier-bim-couper aria-keyshortcuts={TOUCHE_RESULTAT_BIM.couper} disabled={occupee || !planId} style={avecIcone} onClick={couper(planId)}><IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM.couper} />{"Calculer la coupe"}<Touche nom={TOUCHE_RESULTAT_BIM.couper} /></button>
     </> : <p data-escalier-bim-coupe="non-evaluee"><NonEvaluee motif="aucun plan de coupe dans le dessin" /></p>}
     {coupe && (coupe.ok ? <div data-escalier-bim-coupe={coupe.planId}>
       <p>{"Plan de coupe"}{" : "}<strong translate="no">{nomCoupe}</strong></p>
@@ -162,8 +168,8 @@ function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesur
           <option value="">{points.length ? "Sans mesure d’échappée" : "Ligne de foulée non évaluée"}</option>
           {points.map((p) => <option key={p.rang} value={p.rang}>{`${p.role === "palier" ? "Palier" : "Marche"} ${p.rang}`}</option>)}
         </select></label>
-      <button type="button" data-escalier-bim-controler-obstacle disabled={occupee || !obstacle} style={avecIcone}
-        onClick={controler(obstacle, rang ? Number(rang) : null)}><IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM["controler-obstacle"]} />{"Contrôler l’obstacle"}</button>
+      <button type="button" data-escalier-bim-controler-obstacle aria-keyshortcuts={TOUCHE_RESULTAT_BIM["controler-obstacle"]} disabled={occupee || !obstacle} style={avecIcone}
+        onClick={controler(obstacle, rang ? Number(rang) : null)}><IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM["controler-obstacle"]} />{"Contrôler l’obstacle"}<Touche nom={TOUCHE_RESULTAT_BIM["controler-obstacle"]} /></button>
     </> : <p>{"Aucun autre objet visible dans le dessin."}</p>}
     {diagnostic && <dl role="status" data-escalier-bim-diagnostic={diagnostic.rapport}>
       <div><dt>{"Objet contrôlé"}</dt><dd translate="no">{diagnostic.nom}</dd></div>
@@ -177,15 +183,26 @@ function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesur
   </div></SectionPliable>;
 }
 
-export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, services, langue }: {
+export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, services, langue, tenirActivation, rendreLaMain, sequenceEnCours, toucheGardee }: {
   paquet: PaquetExtension; cible: CibleBimEscalier; lireCible: () => CibleBimEscalier | null;
   lirePreuve: () => Promise<string | null>; services: Service; langue: "fr" | "en";
+  /** Demande de clavier de la commande Maj+B, Maj+6 : tenue une seule fois, dès que la carte est prête. */
+  tenirActivation: (occurrence: Id) => boolean;
+  rendreLaMain: () => void;
+  /** Vrai entre deux temps d'un raccourci du dessin (Ctrl+Maj+Espace, Maj+B…) : la carte ne garde alors aucune touche. */
+  sequenceEnCours: () => boolean;
+  /** Prévient le dessin qu'une touche s'est arrêtée à la carte : un Maj tenu avec elle n'est pas « Maj seule ». */
+  toucheGardee: () => void;
 }) {
   const [actions, setActions] = useState<Actions | null>(null);
   const [resultat, setResultat] = useState<Reponse | null>(null);
   const [occupee, setOccupee] = useState(false);
   const [plansEtat, setPlansEtat] = useState<"sans-objet" | "chargement" | "ok" | "indisponible">("sans-objet");
   const vue = !!services.cadrerDansVueNative;
+  const carteRef = useRef<HTMLElement>(null);
+  /** Vrai pendant le clic déclenché par une vraie touche : un clic de script reste refusé. */
+  const parTouche = useRef(false);
+  const boutonRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     let active = true;
     setActions(null); setResultat(null); setOccupee(false); setPlansEtat("sans-objet");
@@ -208,6 +225,15 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     return () => { active = false; };
     // Les services sont attachés au panneau ; les callbacks consultent uniquement les refs hôte fraîches.
   }, [paquet, cible.planche, cible.modele, cible.occurrence, cible.revision, cible.lecture, vue, langue]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pret = actions !== null;
+  useEffect(() => { if (pret && tenirActivation(cible.occurrence)) carteRef.current?.focus(); }, [pret, tenirActivation, cible.occurrence]);
+  // Le bouton utilisé reprend le focus une fois le calcul fini : la tabulation continue de là, pas du début de la carte.
+  useEffect(() => {
+    const bouton = boutonRef.current;
+    if (occupee || !bouton) return;
+    boutonRef.current = null;
+    if (bouton.isConnected && !bouton.disabled && bouton.ownerDocument.activeElement === carteRef.current) bouton.focus({ preventScroll: true });
+  }, [occupee]);
   if (!actions) return null;
   const forme = lireFormeRadiale(cible.modele, cible.occurrence);
   const ne = "Non évalué";
@@ -232,17 +258,36 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     finally { setOccupee(false); }
   };
   const commencer = (action: () => Reponse | Promise<Reponse>) => (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (e.nativeEvent.isTrusted && !occupee) void agir(action);
+    if (!(e.nativeEvent.isTrusted || parTouche.current) || occupee) return;
+    boutonRef.current = parTouche.current ? null : e.currentTarget;
+    void agir(action);
+    // Le bouton se grise pendant le calcul : sans ce retour, le clavier irait au dessin et Suppr effacerait l'escalier.
+    carteRef.current?.focus({ preventScroll: true });
   };
-  return <section data-carte-escalier-bim-natif={cible.occurrence} data-escalier-bim-moteur-plan={plansEtat} aria-label={actions.carte.titre} style={{padding: "0.7rem", overflowWrap: "anywhere"}}>
-    <h4>{actions.carte.titre}</h4><p>{actions.carte.description}</p>
+  const surTouche = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!e.nativeEvent.isTrusted || (e.target as HTMLElement).closest("input, select, textarea, [contenteditable]")) return;
+    if (sequenceEnCours()) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rendreLaMain(); return; }
+    if (!gardeeParCarteBim(e)) return;
+    // Une touche de la carte n'atteint jamais le dessin, même quand sa commande est indisponible.
+    e.preventDefault(); e.stopPropagation();
+    toucheGardee();
+    const touche = toucheCarteBim(e);
+    const bouton = touche && e.currentTarget.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${touche}"]`);
+    if (!bouton || bouton.disabled || !bouton.checkVisibility()) return;
+    parTouche.current = true;
+    try { bouton.click(); } finally { parTouche.current = false; }
+  };
+  return <section ref={carteRef} tabIndex={-1} onKeyDown={surTouche} className="planche-carte-escalier" data-carte-escalier-bim-natif={cible.occurrence} data-escalier-bim-moteur-plan={plansEtat} aria-label={actions.carte.titre} style={{padding: "0.7rem", overflowWrap: "anywhere"}}>
+    <h4>{actions.carte.titre} <kbd aria-hidden="true">{afficherRaccourci(COMMANDE_CARTE_ESCALIER.raccourci)}</kbd></h4><p>{actions.carte.description}</p>
+    <p className="inspecteur-aide planche-carte-escalier-aide">{"Carte active : une touche lance la commande, Échap rend la main au dessin."}</p>
     {forme && <BlocForme forme={forme} quantite={quantite} />}
     {plansEtat === "chargement" && <p role="status">{langue === "en" ? "Loading opening geometry…" : "Chargement de la géométrie de trémie…"}</p>}
     {plansEtat === "indisponible" && <p role="status">{langue === "en" ? "The opening geometry engine is unavailable." : "Le moteur de géométrie de trémie est indisponible."}</p>}
     <div style={{display: "grid", gap: "0.45rem", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))"}}>
-      {actions.carte.commandes.map((c) => <div key={c.id}><button type="button" data-commande-bim={c.id} style={avecIcone}
+      {actions.carte.commandes.map((c) => <div key={c.id}><button type="button" data-commande-bim={c.id} aria-keyshortcuts={TOUCHE_COMMANDE_BIM[c.id]} style={avecIcone}
         disabled={occupee || !("action" in c)}
-        {...("action" in c ? { onClick: commencer(() => c.action === "modifier-forme" ? actions.modifierForme() : actions.executer(c.action)) } : { title: c.motif })}><IconeEscalier nom={ICONE_COMMANDE_BIM[c.id]} />{c.libelle}</button>
+        {...("action" in c ? { onClick: commencer(() => c.action === "modifier-forme" ? actions.modifierForme() : actions.executer(c.action)) } : { title: c.motif })}><IconeEscalier nom={ICONE_COMMANDE_BIM[c.id]} /><span>{c.libelle}{"formats" in c && c.formats && <small className="planche-carte-escalier-format" translate="no">{c.formats}</small>}</span><Touche nom={TOUCHE_COMMANDE_BIM[c.id]} /></button>
         {"motif" in c && <small style={{display: "block"}}>{c.motif}</small>}</div>)}
     </div>
     {resultat?.etat === "effectuee" && <p role="status">{"Action effectuée."}</p>}
@@ -267,12 +312,12 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     {resultat.obstacles && <BlocObstacle obstacles={resultat.obstacles} points={resultat.points ?? []} diagnostic={resultat.diagnostic} occupee={occupee}
       controler={(obstacle, rang) => commencer(() => actions.controlerObstacle(obstacle, rang))} mesure={(v) => quantite(v, "m")} />}</>}
     {resultat?.etat === "choix-export" && <p>{resultat.formats.map((f) => <button key={f} type="button" disabled={occupee}
-      data-escalier-bim-export={f} style={avecIcone} onClick={commencer(() => actions.exporter(f))}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM[f]} />{f.toUpperCase()}</button>)}</p>}
+      data-escalier-bim-export={f} aria-keyshortcuts={TOUCHE_RESULTAT_BIM[f]} style={avecIcone} onClick={commencer(() => actions.exporter(f))}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM[f]} />{f.toUpperCase()}<Touche nom={TOUCHE_RESULTAT_BIM[f]} /></button>)}</p>}
     {resultat?.etat === "tremie" && <div data-escalier-bim-tremie>
       {resultat.proposition.etat === "a-confirmer" ? <>
         <p>{"Aperçu sur la dalle d’arrivée. Aucun percement appliqué."}</p>
         <Schema traits={[[...resultat.proposition.contour, resultat.proposition.contour[0]!].map((p) => [p.x, p.y])]} titre={"Contour proposé"} />
-        {resultat.confirmable && <button type="button" disabled={occupee} data-escalier-bim-percer style={avecIcone} onClick={commencer(actions.confirmerTremie)}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM.percer} />{"Demander le percement"}</button>}
+        {resultat.confirmable && <button type="button" disabled={occupee} data-escalier-bim-percer aria-keyshortcuts={TOUCHE_RESULTAT_BIM.percer} style={avecIcone} onClick={commencer(actions.confirmerTremie)}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM.percer} />{"Demander le percement"}<Touche nom={TOUCHE_RESULTAT_BIM.percer} /></button>}
       </> : <p>{resultat.proposition.etat === "deja-percee" ? "Cette trémie existe déjà."
         // Revue de A sur #890 : une ouverture indépendante n'est pas reprise ; un refus du percement est dit avec son motif.
         : resultat.proposition.raison === "ouverture-independante" ? "Une ouverture indépendante occupe ce contour. Elle n’est pas liée à cet escalier : rien n’est percé."

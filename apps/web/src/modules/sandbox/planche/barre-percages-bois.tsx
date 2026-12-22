@@ -1,7 +1,7 @@
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
 import { entreeOutil, GENRES_QUINCAILLERIE_BOIS, type EntreeCatalogueBois, type GenreQuincaillerieBois, type ParametresOutilPercagesBois } from "@parcours/sandbox-planche-model";
 import { t as tr } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci } from "./outils-planche";
 
 export const LIBELLES_PERCAGES_BOIS={
   titre:"planche.percages-bois.titre",
@@ -50,18 +50,18 @@ interface Props{
 export function BarrePercagesBois({s,onSaisie,catalogue,lecture,valide,onConfirmer,onSvg,svgDisponible}:Props){
   const t=libellePercagesBois, outil=entreeOutil("quincaillerie-percages"),stop=(e:{stopPropagation():void})=>e.stopPropagation();
   return <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("titre")} data-planche-percages-bois>
-    <b className="planche-mur-nom"><Pictogramme picto={outil.pictogramme}/><span>{t("titre")} ({afficherRaccourci(outil.raccourci??"")})</span></b>
+    <TeteOptions outil="percages-bois" nom={t("titre")} picto={outil.pictogramme} raccourci={outil.raccourci ?? ""} manque={!valide} />
     <label>{t("source")} <select value={s.reference} onChange={e=>onSaisie({...s,reference:e.target.value})} onKeyDown={stop} disabled={lecture} data-planche-percages-reference>
       <option value="">{t("nonEvalue")}</option>{catalogue?.filter(e=>e.genre==="quincaillerie").map(e=><option key={cle(e)} value={cle(e)} translate="no">{e.nom} · {e.reference} · {e.source} · v{e.version}</option>)}
     </select></label>
     <label>{t("genre")} <select value={s.genre} onChange={e=>onSaisie({...s,genre:e.target.value as GenreQuincaillerieBois})} onKeyDown={stop} disabled={lecture}>
       {GENRES_QUINCAILLERIE_BOIS.map(g=><option key={g} value={g}>{t(g)}</option>)}</select></label>
-    {(["pas","origineX","origineY"] as const).map(k=><label key={k}>{t(k)} <input value={s[k]} disabled={lecture} inputMode="decimal" onKeyDown={stop}
+    {(["pas","origineX","origineY"] as const).map(k=><label key={k}>{t(k)} <ChampNombre value={s[k]} disabled={lecture} inputMode="decimal" onKeyDown={stop}
       onChange={e=>onSaisie({...s,[k]:e.target.value})} data-planche-percages-champ={k}/></label>)}
     <label>{t("direction")} <select value={s.axe} disabled={lecture} onKeyDown={stop} onChange={e=>onSaisie({...s,axe:e.target.value as SaisiePercagesBois["axe"]})}>
       {(["x","y","xy"] as const).map(a=><option key={a} value={a}>{a.toUpperCase()}</option>)}</select></label>
     <label>{t("trous")} <textarea value={s.trous} onChange={e=>onSaisie({...s,trous:e.target.value})} onKeyDown={stop} disabled={lecture} data-planche-percages-lignes/></label>
-    <button type="button" disabled={lecture||!valide} onClick={onConfirmer} data-planche-percages-confirmer>{t("confirmer")}</button>
-    <button type="button" disabled={!svgDisponible} onClick={onSvg} data-planche-percages-svg>{t("svg")}</button>
+    <button type="button" disabled={lecture||!valide} onClick={onConfirmer} data-options-action="oui" data-planche-percages-confirmer>{t("confirmer")}</button>
+    <button type="button" disabled={!svgDisponible} onClick={onSvg} data-options-action="oui" data-planche-percages-svg>{t("svg")}</button>
   </div>;
 }

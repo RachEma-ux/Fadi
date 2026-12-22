@@ -4,10 +4,10 @@
  * départ et d'arrivée, largeur, marches (contremarches), paillasse, type « Droit » (seul type repris). Une valeur non
  * valable est signalée et bloque la pose.
  */
-import { entreeOutil, outilParId, type Id } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { type Id } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -20,7 +20,6 @@ export interface SaisieEscalierBarre {
 }
 
 export function BarreEscalier({ saisie, onSaisie, niveaux, valide, lecture }: { saisie: SaisieEscalierBarre; onSaisie: (s: SaisieEscalierBarre) => void; niveaux: readonly { readonly id: Id; readonly nom: string }[]; valide: boolean; lecture: boolean }) {
-  const outil = entreeOutil("escalier");
   const choix = (c: "depart" | "arrivee") => (
     <label className="planche-mur-champ">
       <span>{t(c === "depart" ? "planche.escalier.de" : "planche.escalier.a")}</span>
@@ -37,15 +36,13 @@ export function BarreEscalier({ saisie, onSaisie, niveaux, valide, lecture }: { 
   const champ = (c: "largeur" | "marches" | "paillasse") => (
     <label className="planche-mur-champ">
       <span>{t(`planche.escalier.${c}`)}</span>
-      <input value={saisie[c]} inputMode={c === "marches" ? "numeric" : "decimal"} disabled={lecture} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-escalier-champ={c} />
+      <ChampNombre value={saisie[c]} inputMode={c === "marches" ? "numeric" : "decimal"} disabled={lecture} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-escalier-champ={c} />
       {c !== "marches" && <span aria-hidden="true">m</span>}
     </label>
   );
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.escalier.barre")} data-planche-options data-planche-escalier-barre>
-      <b className="planche-mur-nom">
-        <Pictogramme picto={outil.pictogramme} /> <span translate="no">{`${nomOutil(outilParId("escalier")!)} (${afficherRaccourci(outil.raccourci ?? "")})`}</span>
-      </b>
+      <TeteOptions outil="escalier" />
       {choix("depart")}
       {choix("arrivee")}
       {champ("largeur")}

@@ -1,7 +1,8 @@
-import { entreeOutil, outilParId, type EntreeCatalogueBois, type Materiau } from "@parcours/sandbox-planche-model";
+import { TeteOptions } from "./tete-options";
+import { ChampNombre } from "./champ-nombre";
+import { outilParId, type EntreeCatalogueBois, type Materiau } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { afficherRaccourci, nomOutil } from "./outils-planche";
+import { nomOutil } from "./outils-planche";
 
 export type ModeCasesBois = "egale" | "pourcentages" | "cotes";
 export const CHAMPS_CAISSON = ["largeur", "hauteur", "profondeur", "epaisseur", "fondEpaisseur", "fondRecul", "rainure", "assiseHauteur", "assiseRetrait", "assiseEpaisseur", "piedLargeur", "piedProfondeur"] as const;
@@ -34,12 +35,11 @@ export interface BarreCaissonProps {
 }
 
 export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, lecture, valide, onConfirmer }: BarreCaissonProps) {
-  const outil = entreeOutil(outilId);
   const modifier = <K extends keyof SaisieCaisson>(k: K, v: SaisieCaisson[K]) => onSaisie({ ...saisie, [k]:v });
   const arreter = (e:{ stopPropagation():void }) => e.stopPropagation();
   const champ = (k: ChampCaisson) => <label key={k} className="planche-mur-champ">
     <span>{t(`planche.caisson.champ.${k}`)}</span>
-    <input value={saisie[k]} inputMode="decimal" disabled={lecture} onChange={e => modifier(k,e.target.value)} onKeyDown={arreter} data-planche-caisson-champ={k} />
+    <ChampNombre value={saisie[k]} inputMode="decimal" disabled={lecture} onChange={e => modifier(k,e.target.value)} onKeyDown={arreter} data-planche-caisson-champ={k} />
     <span aria-hidden="true">m</span>
   </label>;
   const repartition = (id: "colonnes" | "rangees") => {
@@ -54,7 +54,7 @@ export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, l
   };
   const propres = catalogue?.filter(r=>r.genre === "matiere-panneau") ?? [];
   return <div className="planche-options-outil planche-mur-barre" role="toolbar" data-planche-options data-planche-caisson-barre aria-label={nomOutil(outilParId(outilId)!)}>
-    <b className="planche-mur-nom"><Pictogramme picto={outil.pictogramme} /><span>{nomOutil(outilParId(outilId)!)} ({afficherRaccourci(outil.raccourci ?? "")})</span></b>
+    <TeteOptions outil={outilId} manque={!valide} />
     {outilId === "caisson" && (["largeur","hauteur","profondeur"] as const).map(champ)}
     {champ("epaisseur")}
     <label className="planche-mur-champ"><span>{t("planche.caisson.matiere")}</span>
@@ -87,6 +87,6 @@ export function BarreCaisson({ outilId, saisie, onSaisie, catalogue, matieres, l
     {saisie.assise !== "aucune" && (["assiseHauteur","assiseRetrait"] as const).map(champ)}
     {saisie.assise === "socle" && champ("assiseEpaisseur")}
     {saisie.assise === "pieds" && (["piedLargeur","piedProfondeur"] as const).map(champ)}
-    <button type="button" onClick={onConfirmer} disabled={lecture || !valide} data-planche-caisson-confirmer>{t("planche.caisson.confirmer")}</button>
+    <button type="button" onClick={onConfirmer} disabled={lecture || !valide} data-options-action="oui" data-planche-caisson-confirmer>{t("planche.caisson.confirmer")}</button>
   </div>;
 }

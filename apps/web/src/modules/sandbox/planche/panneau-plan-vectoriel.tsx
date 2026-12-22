@@ -4,6 +4,7 @@
  * épaisseurs des traits coupé / vu / caché, aperçu SVG, export ; section « Motifs de hachure » : tableau (motif, aperçu,
  * angle, pas en mm papier, matières), nouveau motif, import d'un fichier .pat, suppression. Aucun motif n'est fourni.
  */
+import { ChampNombre } from "./champ-nombre";
 import { type ClasseTrait, type Id, type Materiau, type MotifHachure, type PlanDeCoupe, ECHELLES_SERIE, EPAISSEURS_TRAITS } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -207,7 +208,7 @@ export function PanneauPlanVectoriel({
               const est = m.id === choisi;
               const edition = est && !lecture;
               const champ = (c: keyof SaisieMotif) => (
-                <input
+                <ChampNombre
                   value={saisie[c]}
                   inputMode={c === "nom" ? "text" : "decimal"}
                   aria-label={t(`planche.plan.champ.${c}`)}

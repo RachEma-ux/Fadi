@@ -6,6 +6,7 @@
  * Vue normale, Affichage des axes, Inspecteur). L'inspecteur porte les valeurs exactes : origine, orientation, rotation
  * par axe NOMMÉ et angle signé, plan de travail, verrou. Aucune de ces commandes ne modifie le document (AX-D3).
  */
+import { ChampNombre } from "./champ-nombre";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { BaseAxe, ContexteTravail, NomAxe, PlanRepere, Vec3 } from "@parcours/sandbox-planche-model";
 import { PLANS_REPERE, entreeOutil, repereDuContexte } from "@parcours/sandbox-planche-model";
@@ -397,7 +398,7 @@ function Inspecteur(p: PropsBarreReperes & { onFermerInspecteur: () => void }) {
         {(["x", "y", "z"] as const).map((k, i) => (
           <label key={k}>
             {k.toUpperCase()}
-            <input
+            <ChampNombre
               inputMode="decimal"
               value={origine[i]}
               onChange={(e) => setOrigine((o) => o.map((x, j) => (j === i ? e.target.value : x)) as [string, string, string])}
@@ -440,7 +441,7 @@ function Inspecteur(p: PropsBarreReperes & { onFermerInspecteur: () => void }) {
         </label>
         <label>
           {t("planche.reperes.pivoter.angle")}
-          <input inputMode="decimal" value={angle} onChange={(e) => setAngle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pivoter()} data-reperes-pivoter-angle />
+          <ChampNombre inputMode="decimal" value={angle} onChange={(e) => setAngle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pivoter()} data-reperes-pivoter-angle />
         </label>
         <button type="button" onClick={pivoter} data-reperes-pivoter>
           {t("planche.reperes.pivoter.appliquer")}

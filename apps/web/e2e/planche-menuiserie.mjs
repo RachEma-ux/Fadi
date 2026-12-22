@@ -113,7 +113,7 @@ await barre.waitFor();
 check("Ctrl+Maj+Espace, Maj+B, Maj+F choisit l'outil Menuiserie", (await page.evaluate(() => window.fadiPlanche.outil())) === "menuiserie");
 const texteBarre = (await barre.textContent()) ?? "";
 const vides = await barre.locator("[data-planche-menuiserie-champ]").evaluateAll((l) => l.filter((x) => x.value === "").map((x) => x.getAttribute("data-planche-menuiserie-champ")));
-check("barre : nom et raccourci, champs de valeurs vides au départ", texteBarre.includes("Menuiserie (Ctrl+Maj+Espace, Maj+B, Maj+F)") && ["dormant", "profondeur", "ouvrant", "vitrage", "seuil", "decalage", "petitBois"].every((c) => vides.includes(c)), `${texteBarre} | ${vides.join(",")}`);
+check("barre : nom et raccourci, champs de valeurs vides au départ", (await barre.locator('.planche-options-tete[title="Menuiserie (Ctrl+Maj+Espace, Maj+B, Maj+F)"]').count()) === 1 && ["dormant", "profondeur", "ouvrant", "vitrage", "seuil", "decalage", "petitBois"].every((c) => vides.includes(c)), `${texteBarre} | ${vides.join(",")}`);
 const pasSans = await pas();
 let e = await viser(centreF1);
 await page.mouse.click(e.x, e.y);

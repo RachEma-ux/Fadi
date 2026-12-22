@@ -8,6 +8,7 @@
  * redonnent la valeur sont gardées ; le second tir départage et confirme, puis le profil appris est rangé en base. Le
  * format peut aussi être saisi depuis la notice ; il est vérifié sur un tir avant d'être rangé.
  */
+import { ChampNombre } from "./champ-nombre";
 import { useEffect, useState } from "react";
 import {
   ECART_LECTURE,
@@ -215,7 +216,7 @@ export function PanneauTelemetre({
   const champValeur = (
     <label className="planche-telemetre-valeur">
       {t("planche.telemetre.valeur-lue")}
-      <input
+      <ChampNombre
         type="text"
         inputMode="decimal"
         value={valeur}
