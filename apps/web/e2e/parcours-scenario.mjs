@@ -94,7 +94,10 @@ import { fileURLToPath } from "node:url";
 import { ouvrirVoletProjets } from "./lib-projets.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreDansLaPage } from "./lib-attente.mjs";
+import { ouvrirSectionsPliables } from "./lib-sections-pliables.mjs";
 
+/** En-tête de la section Harmonie (hors étape 01 et référence protégée) : titre et résumé d'une ligne. */
+const HARMONIE = '[data-section-pliable-bouton="harmonie"]';
 const BASE = process.env.BASE_URL ?? "http://localhost:4173";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "../../../docs/migration/captures/webapp");
 mkdirSync(OUT, { recursive: true });
@@ -136,6 +139,7 @@ async function axeCheck(target, label) {
 
 const browser = await chromium.launch(launch);
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await ouvrirSectionsPliables(ctx);
 const page = await ctx.newPage();
 const consoleErrors = [];
 page.on("pageerror", (e) => consoleErrors.push(e.message));
@@ -179,15 +183,15 @@ await page.waitForSelector(".overview-step");
 // 2. Étape 02 — Harmonie
 await page.locator(".overview-step").nth(1).click();
 await page.waitForSelector(".h7-panel");
-check("étape 02 : panneau Harmonie « 0 choix retenu(s) »", (await page.locator(".h7-panel > summary").textContent()).includes("0 choix retenu(s)"));
+check("étape 02 : panneau Harmonie « À arbitrer »", (await page.locator(HARMONIE).textContent()).includes("À arbitrer"));
 check("étape 02 : 3 propositions", (await page.locator(".h7-proposal").count()) === 3);
 check("étape 02 : 12 rubriques du formulaire", (await page.locator(".biz-field").count()) === 12);
 await page.locator(".h7-proposal").nth(0).locator('button:has-text("Retenir")').first().click();
-await page.waitForFunction(() => document.querySelector(".h7-panel > summary")?.textContent?.includes("1 choix retenu(s)"));
+await page.waitForFunction((h) => document.querySelector(h)?.textContent?.includes("1 choix retenu"), HARMONIE);
 check("retenir A → 1 choix retenu", true);
 await page.locator(".h7-proposal").nth(1).locator('button:has-text("Retenir")').first().click();
 await page.waitForFunction(() => document.querySelectorAll(".h7-proposal")[0]?.querySelector(".h7-chip")?.textContent === "Écartée avec motif");
-check("retenir B → A écartée (« Écartée avec motif »), toujours 1 choix retenu", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu(s)"));
+check("retenir B → A écartée (« Écartée avec motif »), toujours 1 choix retenu", (await page.locator(HARMONIE).textContent()).includes("1 choix retenu"));
 // Adapter C sans motif suffisant → refus serveur affiché
 const cardC = page.locator(".h7-proposal").nth(2);
 await cardC.locator('button:has-text("Adapter / motiver")').click();
@@ -222,8 +226,7 @@ await page.screenshot({ path: `${OUT}/new-06-desktop.png`, fullPage: true });
 // 3b. Bibliothèque des bâtiments — depuis le pli de l'étape 06 du projet vierge
 await page.goto(`${projectUrl}?module=parcours&etape=6`);
 await page.waitForSelector(".library-fold");
-check("étape 06 : pli « Bibliothèque d’exemples par type de bâtiment »", (await page.locator(".library-fold > summary").textContent()) === "Bibliothèque d’exemples par type de bâtiment");
-await page.evaluate(() => { document.querySelector(".library-fold").open = true; });
+check("étape 06 : pli « Bibliothèque d’exemples par type de bâtiment »", (await page.locator(".library-fold .section-pliable-titre").textContent()) === "Bibliothèque d’exemples par type de bâtiment");
 await page.locator('.library-fold a:has-text("Ouvrir la bibliothèque")').click();
 await page.waitForURL(/bibliotheque\/batiments\?projet=/);
 await page.waitForSelector(".bl-case-card");
@@ -297,7 +300,7 @@ await page.waitForFunction(() => /révision 2/.test(document.querySelector(".pro
 check("étape 10 : sous-page « Harmonie du bâtiment » → « Programme lié · Hôtel urbain … · révision 2 »", /Programme lié · Hôtel urbain.*révision 2/.test((await page.locator(".programme-transmission").first().textContent()).replace(/\s+/g, " ")));
 await page.goto(`${projectUrl}?module=parcours&etape=2`);
 await page.waitForSelector(".library-fold");
-check("étape 02 : pli « Exemples · qualités du site par type de bâtiment »", (await page.locator(".library-fold > summary").textContent()) === "Exemples · qualités du site par type de bâtiment");
+check("étape 02 : pli « Exemples · qualités du site par type de bâtiment »", (await page.locator(".library-fold .section-pliable-titre").textContent()) === "Exemples · qualités du site par type de bâtiment");
 
 // 4. Étape 14 — finance
 await page.goto(`${projectUrl}?module=parcours&etape=14`);
@@ -387,7 +390,7 @@ check("vue d'ensemble : 1 / 21 étapes terminées", (await page.locator(".parcou
 await page.goto(`${projectUrl}?module=parcours&etape=12`);
 await page.waitForSelector(".h7-proposal");
 await page.locator(".h7-proposal").nth(0).locator('button:has-text("Retenir")').first().click();
-await page.waitForFunction(() => document.querySelector(".h7-panel > summary")?.textContent?.includes("1 choix retenu(s)"));
+await page.waitForFunction((h) => document.querySelector(h)?.textContent?.includes("1 choix retenu"), HARMONIE);
 await page.goto(`${projectUrl}?module=parcours&etape=19`);
 await page.waitForSelector(".decision-grid");
 await page.waitForFunction(() => document.querySelector('.decision-grid button[aria-pressed="true"]')?.textContent === "À reprendre", null, { timeout: 10000 }).catch(() => {}); // cache restauré périmé puis relu
@@ -605,6 +608,7 @@ const afterRedo = await rdcWallsOf(atelierPid);
 check("copie de travail : rétablir → 40 murs, révision 4 (le rétablissement est persisté lui aussi)", afterRedo.walls === 40 && afterRedo.revision === 4, JSON.stringify(afterRedo));
 // Second appareil (même compte, autre navigateur) : le modèle enregistré est relu à la même révision, avec le mur rétabli.
 const ctxDevice2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await ouvrirSectionsPliables(ctxDevice2);
 const device2 = await ctxDevice2.newPage();
 await device2.goto(`${BASE}/connexion`);
 await device2.fill('input[name="email"]', email);
@@ -698,6 +702,7 @@ const afterRedoMezz = await wallsOn(atelierPid, "mezz");
 check("acceptation · annuler (hauteur) puis rétablir : chaque pas persisté (révisions successives), état final = hauteur 2,40 m", afterUndoMezz.revision > beforeUndoMezz.revision && !afterUndoMezz.heights.some((h) => Math.abs(Number(h) - 2.4) < 1e-6) && afterRedoMezz.revision > afterUndoMezz.revision && afterRedoMezz.heights.some((h) => Math.abs(Number(h) - 2.4) < 1e-6), `${beforeUndoMezz.revision} → ${afterUndoMezz.revision} → ${afterRedoMezz.revision}`);
 await atelierEnregistre();
 const ctxDevice3 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await ouvrirSectionsPliables(ctxDevice3);
 const device3 = await ctxDevice3.newPage();
 await device3.goto(`${BASE}/connexion`);
 await device3.fill('input[name="email"]', email);
@@ -775,10 +780,10 @@ check("étape 10 : données mobilisées « Modèle courant : 6 niveaux · … zo
 // L'exemple (`makeProject` du prototype) a adapté chaque local avec sa réponse retenue et le parti C : compteur = parti + locaux.
 const localCount = await page.locator(".h7-locals .h7-proposal").count();
 const localChip = await localCard.locator(".h7-chip").first().textContent();
-check("étape 10 : chaque local porte la réponse adaptée par l'exemple (« Adaptée et retenue »), compteur « 1 + N choix retenu(s) »", /Adaptée et retenue/.test(localChip) && (await page.locator(".h7-panel > summary").textContent()).includes(`${1 + localCount} choix retenu(s)`), `${localChip} · ${localCount} locaux`);
+check("étape 10 : chaque local porte la réponse adaptée par l'exemple (« Adaptée et retenue »), compteur « 1 + N choix retenus »", /Adaptée et retenue/.test(localChip) && (await page.locator(HARMONIE).textContent()).includes(`${1 + localCount} choix retenus`), `${localChip} · ${localCount} locaux`);
 await localCard.locator('button:has-text("Confirmer ce choix")').first().click();
 await page.waitForFunction(() => /^Retenue/.test(document.querySelector(".h7-locals .h7-proposal .h7-chip")?.textContent || ""), null, { timeout: 10000 });
-check("étape 10 : local confirmé (« Retenue »), indépendant du parti retenu → compteur inchangé", (await page.locator(".h7-panel > summary").textContent()).includes(`${1 + localCount} choix retenu(s)`));
+check("étape 10 : local confirmé (« Retenue »), indépendant du parti retenu → compteur inchangé", (await page.locator(HARMONIE).textContent()).includes(`${1 + localCount} choix retenus`));
 await page.screenshot({ path: `${OUT}/10-desktop.png`, fullPage: true });
 
 // 6b'. Bilan Harmonie du bâtiment conçu (flow-v62) : pli, bilan en ligne, plans, transmission, revue, rapport, références directionnelles
@@ -861,8 +866,8 @@ await page.locator('.design-compass input[type="checkbox"]').check();
 await page.locator('button:has-text("Enregistrer les références")').click();
 await page.waitForFunction(() => /"ready": true/.test(document.querySelector(".design-compass .h7-json")?.textContent || ""), null, { timeout: 10000 });
 check("références directionnelles : « Enregistrer les références » → prêtes (Gua calculé sous hypothèse), étape 10 à réexaminer", /"name": "Qian"/.test(await page.locator(".design-compass .h7-json").textContent()));
-await page.waitForFunction(() => /à réexaminer/.test(document.querySelector(".h7-panel > summary")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
-check("références directionnelles : l'empreinte de l'étape 10 change → « … · à réexaminer »", /à réexaminer/.test(await page.locator(".h7-panel > summary").textContent()));
+await page.waitForFunction((h) => /À réexaminer/.test(document.querySelector(h)?.textContent || ""), HARMONIE, { timeout: 10000 }).catch(() => {});
+check("références directionnelles : l'empreinte de l'étape 10 change → « … · À réexaminer »", /À réexaminer/.test(await page.locator(HARMONIE).textContent()));
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => document.getElementById("atelier-harmonie-page")?.hidden === true);
 check("sous-page : Échap → « Retour à l’Atelier », le dessin réapparaît", await page.locator(".atelier-n").isVisible());
@@ -942,9 +947,8 @@ check("variante étape 01 : « Collecter centre + sommets » → 5 positions (ce
 // 6e. Péremption (« À réexaminer ») et rapports : les données du site de la variante viennent de changer → son étape 02, arbitrée à l'import, est à réexaminer
 await page.goto(`${variantUrl}?module=parcours&etape=2`);
 await page.waitForSelector(".h7-panel");
-await page.waitForFunction(() => /à réexaminer/.test(document.querySelector(".h7-panel > summary")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
-await page.evaluate(() => { document.querySelector(".h7-panel").open = true; });
-check("variante étape 02 : « … · 1 choix retenu(s) · à réexaminer » après modification des données du site", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu(s) · à réexaminer"));
+await page.waitForFunction((h) => /À réexaminer/.test(document.querySelector(h)?.textContent || ""), HARMONIE, { timeout: 10000 }).catch(() => {});
+check("variante étape 02 : « 1 choix retenu · … · À réexaminer » après modification des données du site", /1 choix retenu · .* · À réexaminer$/.test(await page.locator(`${HARMONIE} .section-pliable-resume`).textContent()));
 check("variante étape 02 : encart « Données pertinentes modifiées. »", /Données pertinentes modifiées\. Les choix sont conservés, mais doivent être réexaminés\./.test(await page.locator(".h7-stale").textContent()));
 const staleCard = page.locator(".h7-proposal.stale").first();
 check("variante étape 02 : chip « À réexaminer · choix conservé » sur le choix de l'exemple", (await staleCard.locator(".h7-chip").first().textContent()) === "À réexaminer · choix conservé");
@@ -960,7 +964,7 @@ await page.waitForFunction(() => !document.querySelector(".h7-stale"), null, { t
 check("variante étape 02 : « Actualiser les propositions » → encart retiré, toast du prototype, choix toujours à réexaminer", (await page.locator(".h7-toast").textContent().catch(() => "")) === "Propositions actualisées ; les choix antérieurs sont conservés pour réexamen." && (await page.locator(".h7-proposal.stale").count()) === 1);
 await page.locator(".h7-proposal.stale").first().locator('button:has-text("Confirmer ce choix")').click();
 await page.waitForFunction(() => document.querySelectorAll(".h7-proposal.stale").length === 0, null, { timeout: 10000 });
-check("variante étape 02 : « Confirmer ce choix » → « Retenue », plus rien à réexaminer", (await page.locator(".h7-panel > summary").textContent()).includes("1 choix retenu(s)") && !(await page.locator(".h7-panel > summary").textContent()).includes("à réexaminer"));
+check("variante étape 02 : « Confirmer ce choix » → « Retenue », plus rien à réexaminer", (await page.locator(HARMONIE).textContent()).includes("1 choix retenu") && !(await page.locator(HARMONIE).textContent()).includes("À réexaminer"));
 const [stageReport] = await Promise.all([page.waitForEvent("download"), page.locator('.h7-head a:has-text("Rapport de cette étape")').click()]);
 const stageReportHtml = await (await import("node:fs/promises")).readFile(await stageReport.path(), "utf8");
 check("variante étape 02 : « Rapport de cette étape » → Harmonie_Etape_02_V7.html, cartes et choix à transmettre", stageReport.suggestedFilename() === "Harmonie_Etape_02_V7.html" && stageReportHtml.includes("PARCOURS V7 · DIMENSION HARMONIE PAR ÉTAPE") && stageReportHtml.includes("<h3>Choix à transmettre</h3>") && /<title>Harmonie · ma variante de l’exemple résolu · 02 · /.test(stageReportHtml));
@@ -1062,7 +1066,7 @@ await page.waitForFunction(() => document.querySelector('#bl-hypotheses select[a
 check("preuve renseignée → « Confirmée par preuve », conservée après rechargement", (await page.locator('#bl-hypotheses select[aria-label="Statut H-USAGE"]').inputValue()) === "Confirmée par preuve" && (await page.locator('#bl-hypotheses textarea[aria-label="Preuve ou motif H-USAGE"]').inputValue()) === "Note de renseignements du 12/03");
 await page.locator('#bl-hypotheses a:has-text("Harmony")').click();
 await page.waitForSelector(".h7-transfer-fold");
-check("« Harmony » → étape 07, panneau Harmonie ouvert, pli « Proposer un transfert surfacique à total constant »", /etape=7&harmonie=1/.test(page.url()) && (await page.locator(".h7-panel").evaluate((d) => d.open)) === true);
+check("« Harmony » → étape 07, panneau Harmonie ouvert, pli « Proposer un transfert surfacique à total constant »", /etape=7&harmonie=1/.test(page.url()) && (await page.locator(".h7-panel").getAttribute("data-ouverte")) === "oui");
 await page.locator(".h7-transfer-fold > summary").click();
 check("transfert : 74 fiches donneuses « nom · m² », bénéficiaire « Choisir »", (await page.locator("#h7-from option").count()) === 74 && (await page.locator("#h7-from option").first().textContent()).replace(/[  ]/g, " ") === "S01 · Archives sèches · 230,61 m²" && (await page.locator("#h7-to option").first().textContent()) === "Choisir");
 await page.locator("#h7-to").selectOption(await page.locator("#h7-to option").nth(2).getAttribute("value"));
@@ -1139,8 +1143,7 @@ await page.locator(".documents-module .biz-card").nth(2).screenshot({ path: `${O
 // 6j. Collaboration : commentaire depuis une étape, accès et synchronisation annoncés tels quels, journal des révisions, suppression par l'auteur
 await page.goto(`${exampleUrl}?module=parcours&etape=8`);
 await page.waitForSelector(".step-comments");
-await page.locator(".step-comments > summary").click();
-check("étape 08 : pli « Commentaires (0) » vide", /Commentaires \(0\)/.test(await page.locator(".step-comments > summary").textContent()) && /Aucun commentaire sur cette étape/.test(await page.locator(".step-comments").textContent()));
+check("étape 08 : pli « Commentaires », « Aucun commentaire »", (await page.locator('[data-section-pliable-resume="commentaires"]').textContent()) === "Aucun commentaire" && /Aucun commentaire sur cette étape/.test(await page.locator(".step-comments").textContent()));
 const texteCommentaire = "Vérifier la hauteur sous plafond avec le BET.";
 await page.locator(".step-comments textarea").fill(texteCommentaire);
 // Vérifier séparément l'écriture serveur et le rafraîchissement visible :
@@ -1154,7 +1157,7 @@ const reponsePublication = await publication;
 const commentaireCree = await reponsePublication.json().catch(() => null);
 check("étape 08 : commentaire accepté et enregistré par le serveur", reponsePublication.ok() && commentaireCree?.id && commentaireCree.stepNumber === 8 && commentaireCree.body === texteCommentaire, `${reponsePublication.status()} · ${JSON.stringify(commentaireCree).slice(0, 240)}`);
 const commentaireVisible = await page.waitForFunction(
-  () => /Commentaires \(1\)/.test(document.querySelector(".step-comments > summary")?.textContent || ""),
+  () => document.querySelector('[data-section-pliable-resume="commentaires"]')?.textContent === "1 commentaire",
   null, { timeout: 10000 },
 ).then(() => true, () => false);
 if (!commentaireVisible) {
@@ -1162,13 +1165,13 @@ if (!commentaireVisible) {
   const erreurUi = await page.locator(".step-comments .h7-error").textContent().catch(() => "");
   throw new Error(`Étape 08 : commentaire accepté mais non affiché : API ${enBase.status()} · ${(await enBase.text()).slice(0, 300)} · interface ${erreurUi}`);
 }
-check("étape 08 : « Publier le commentaire » → « Commentaires (1) », auteur et date", (await page.locator(".step-comments .comment-meta").first().textContent()).includes(email) && (await page.locator(".step-comments .comment > p").first().textContent()) === texteCommentaire);
+check("étape 08 : « Publier le commentaire » → « 1 commentaire », auteur et date", (await page.locator(".step-comments .comment-meta").first().textContent()).includes(email) && (await page.locator(".step-comments .comment > p").first().textContent()) === texteCommentaire);
 // Réponse en fil : rattachée au commentaire d'origine, comptée, affichée en retrait.
 await page.locator('.step-comments button:has-text("Répondre")').first().click();
 await page.locator(".step-comments .comment-reply-form textarea").fill("Vu avec le BET : 3,20 m confirmés.");
 await page.locator('.step-comments button:has-text("Publier la réponse")').click();
 await page.waitForFunction(() => document.querySelectorAll(".step-comments .comment-reply").length === 1, null, { timeout: 10000 });
-check("étape 08 : « Répondre » → réponse en fil sous le commentaire d'origine, « Commentaires (2) »", /Commentaires \(2\)/.test(await page.locator(".step-comments > summary").textContent()) && (await page.locator(".step-comments .comment-reply p").textContent()) === "Vu avec le BET : 3,20 m confirmés." && (await page.locator(".step-comments .comment-reply").getAttribute("data-parent")) === (await page.locator(".step-comments li.comment").first().getAttribute("data-comment")));
+check("étape 08 : « Répondre » → réponse en fil sous le commentaire d'origine, « 2 commentaires »", (await page.locator('[data-section-pliable-resume="commentaires"]').textContent()) === "2 commentaires" && (await page.locator(".step-comments .comment-reply p").textContent()) === "Vu avec le BET : 3,20 m confirmés." && (await page.locator(".step-comments .comment-reply").getAttribute("data-parent")) === (await page.locator(".step-comments li.comment").first().getAttribute("data-comment")));
 await page.goto(`${exampleUrl}?module=collaboration`);
 await page.waitForSelector(".journal-table tbody tr", { timeout: 30000 });
 const collabKpis = (await page.locator(".collaboration-module .biz-kpis").textContent()).replace(/\s+/g, " ");
@@ -1406,7 +1409,6 @@ await page.waitForSelector("#biz-f1", { timeout: 20000 });
 // 6d. Sources de l'étape (étape 03 de l'exemple) : import, liste, téléchargement, suppression
 await page.goto(`${exampleUrl}?module=parcours&etape=3`);
 await page.waitForSelector(".step-sources");
-await page.evaluate(() => { document.querySelector(".step-sources").open = true; });
 await page.waitForFunction(() => /Aucune source importée/.test(document.querySelector(".sources-list")?.textContent || ""));
 check("sources : « Aucune source importée pour cette étape. » au départ", true);
 await page.locator('.step-sources input[type="file"]').setInputFiles({ name: "ZONE-I-5 règlement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% pièce de démonstration\n") });
@@ -1422,7 +1424,6 @@ await page.waitForFunction(() => /ZONE-I-5 règlement\.pdf/.test(document.queryS
 check("module Projets et sources : la pièce apparaît sous « Étape 03 »", /Étape 03 · .*ZONE-I-5 règlement\.pdf/s.test((await page.locator(".project-sources").textContent()).replace(/\s+/g, " ")));
 await page.goto(`${exampleUrl}?module=parcours&etape=3`);
 await page.waitForSelector(".step-sources");
-await page.evaluate(() => { document.querySelector(".step-sources").open = true; });
 await page.waitForFunction(() => /ZONE-I-5 règlement\.pdf/.test(document.querySelector(".sources-list")?.textContent || ""), null, { timeout: 10000 });
 page.once("dialog", (d) => d.accept());
 await page.locator('.source-row button:has-text("Supprimer")').first().click();
@@ -1431,6 +1432,7 @@ check("sources : suppression confirmée → liste vide", true);
 
 // 6m. Partage du projet : invitation par adresse, rôle vérifié côté serveur (lecteur : lecture et commentaires ; éditeur : modifications), départ
 const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await ouvrirSectionsPliables(ctx2);
 const page2 = await ctx2.newPage();
 page2.on("pageerror", (e) => consoleErrors.push(e.message));
 const readerEmail = `lecteur-${Date.now()}@example.com`;
@@ -1506,7 +1508,6 @@ check("lecteur : en-tête « lecteur · partagé par … » et bandeau « Projet
 check("lecteur : saisies désactivées (fieldset), « Retenir » inactif, « Marquer terminée » inactif, pas d'import de sources", (await page2.locator("fieldset.biz-grid[disabled]").count()) === 1 && (await page2.locator("#biz-f1").isDisabled()) && (await page2.locator('.h7-proposal button:has-text("Retenir")').first().isDisabled()) && (await page2.locator('button:has-text("Marquer terminée")').isDisabled()) && (await page2.locator('.step-sources button:has-text("Importer des fichiers")').count()) === 0);
 check("lecteur : la valeur saisie par le propriétaire reste lisible", (await page2.inputValue("#biz-f1")).length > 0);
 await axeCheck(page2, "étape 02 en lecture seule (lecteur)");
-await page2.evaluate(() => { document.querySelector(".step-comments").open = true; });
 await page2.fill(".step-comments textarea", "Lecture faite : à confirmer avec le BET.");
 await page2.locator('.step-comments button:has-text("Publier le commentaire")').click();
 await page2.waitForFunction(() => /Lecture faite : à confirmer avec le BET\./.test(document.querySelector(".step-comments")?.textContent || ""), null, { timeout: 10000 });
@@ -1541,7 +1542,6 @@ await page2.waitForFunction(() => document.querySelector("#biz-f1")?.disabled, n
 check("éditeur pendant la réservation : « Édition réservée par … », bandeau, saisies et arbitrages inactifs", new RegExp(`Édition réservée par ${email} jusqu’à`).test(await page2.locator(".editing-lock-other").textContent()) && /Édition réservée par .* lecture et commentaires seulement/.test(await page2.locator(".access-banner").textContent()) && (await page2.locator("#biz-f1").isDisabled()) && (await page2.locator('.h7-proposal button:has-text("Retenir")').first().isDisabled()));
 const lockedPatch = await page2.request.patch(`${BASE}/projects/${testPid}/steps/2`, { data: { fields: { f1: "tentative pendant la réservation" } } });
 check("éditeur pendant la réservation : une écriture forcée est refusée (423, motif et échéance)", lockedPatch.status() === 423 && /^Édition réservée par .* jusqu'à \d{2}:\d{2}/.test(((await lockedPatch.json()).message) || ""), String(lockedPatch.status()));
-await page2.evaluate(() => { document.querySelector(".step-comments").open = true; });
 await page2.fill(".step-comments textarea", "Je relis pendant la réservation.");
 await page2.locator('.step-comments button:has-text("Publier le commentaire")').click();
 await page2.waitForFunction(() => /Je relis pendant la réservation\./.test(document.querySelector(".step-comments")?.textContent || ""), null, { timeout: 10000 });
@@ -1713,6 +1713,7 @@ await page.waitForSelector('section[role=tabpanel] button:has-text("Ouvrir le mo
 check("bibliothèque · cas P.118, rubrique Technique : « P.118 conserve ses polygones réels » et « Ouvrir le modèle P.118 » à la place du gabarit", /P\.118 conserve ses polygones réels/.test(await page.locator("section[role=tabpanel]").textContent()) && (await page.locator("section[role=tabpanel] svg").count()) === 0);
 // Un compte sans l'exemple : l'exemple est importé puis ouvert (« Dossier source absent » n'arrive pas).
 const ctxFresh = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await ouvrirSectionsPliables(ctxFresh);
 const pageFresh = await ctxFresh.newPage();
 await inscrireDansLaPage(pageFresh, `fresh-${Date.now()}@example.com`, "scenario-pass-123", BASE);
 await pageFresh.waitForURL(/\/(projets|accueil)/);
