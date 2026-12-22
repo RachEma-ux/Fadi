@@ -10,6 +10,7 @@ import { applyRolePasswords } from "./db/role-passwords.js";
 import { chargerCatalogues, ligneBilanCatalogues } from "./db/catalogues-chargement.js";
 import { mailRuntime } from "./lib/mailer/index.js";
 import { initialiserStockageFichiers } from "./lib/stockage-objet/index.js";
+import { menageExports } from "./lib/donnees-compte/preparation.js";
 import { startAccountWorkers } from "./lib/account-jobs.js";
 import { startSurveillance } from "./lib/studio-surveillance-db.js";
 import { attacherTempsReel } from "./lib/temps-reel-canal.js";
@@ -96,6 +97,8 @@ Promise.resolve()
     process.exit(0);
   })
   .then(checkLeastPrivilege)
+  // Export personnel : archives laissées sur le disque par un arrêt brutal.
+  .then(menageExports)
   .then(() => {
     // Courriel (D-1) : configuration invalide = refus de démarrer (MAIL_FROM ≠ SMTP_USER, console en production…).
     const { config } = mailRuntime();

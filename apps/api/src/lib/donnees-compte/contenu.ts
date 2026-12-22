@@ -12,6 +12,8 @@ export interface BilanExtrait {
   readonly fichiers: number;
   /** Fichiers cités dont le contenu n'a pas pu être relu. */
   readonly manquants: number;
+  /** Éléments d'un projet que le compte n'a plus le droit d'exporter : ils ne sont pas joints. */
+  readonly retenus: number;
 }
 
 export interface BilanExport {
@@ -23,12 +25,27 @@ export function sansAcces(ligne: Record<string, unknown>): Record<string, unknow
   return Object.fromEntries(Object.entries(ligne).filter(([k]) => !ACCES.test(k)));
 }
 
-/** Nom de fichier sûr dans l'archive : ni dossier, ni caractère de contrôle ; le rang évite toute collision. */
+/** Début du texte qui tient dans `octets` octets UTF-8, sans couper un caractère. */
+function tronque(texte: string, octets: number): string {
+  let pris = "";
+  let n = 0;
+  for (const c of texte) {
+    n += Buffer.byteLength(c);
+    if (n > octets) break;
+    pris += c;
+  }
+  return pris;
+}
+
+/**
+ * Nom de fichier sûr dans l'archive : ni dossier, ni caractère de contrôle ou de sens d'écriture, ni point final (refusé par
+ * Windows), et moins de 255 octets ; le rang évite toute collision.
+ */
 export function nomDansArchive(chemin: string, rang: number, nom: string | null | undefined): string {
-  const propre = (nom ?? "").normalize("NFC").replace(/[\u0000-\u001f\u007f\\/:*?"<>|]+/g, "_").replace(/^\.+/, "").trim();
+  const propre = (nom ?? "").normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\\/:*?"<>|]+/gu, "_").replace(/^\.+/, "").replace(/[. ]+$/, "").trim();
   const point = propre.lastIndexOf(".");
-  const extension = point > 0 ? propre.slice(point).slice(0, 12) : "";
-  const base = [...(point > 0 ? propre.slice(0, point) : propre)].slice(0, 80).join("");
+  const extension = point > 0 ? tronque(propre.slice(point), 24) : "";
+  const base = tronque(point > 0 ? propre.slice(0, point) : propre, 180);
   return `fichiers/${chemin}/${String(rang).padStart(4, "0")}-${base || "fichier"}${extension}`;
 }
 
@@ -37,7 +54,8 @@ const heureSuisse = (d: Date) => new Intl.DateTimeFormat("fr-CH", { timeZone: "E
 
 export function lisezMoi(b: BilanExport, date: Date): string {
   const pleins = b.extraits.filter((e) => e.lignes > 0);
-  const vides = b.extraits.filter((e) => e.lignes === 0);
+  const vides = b.extraits.filter((e) => e.lignes === 0 && e.retenus === 0);
+  const retenus = b.extraits.filter((e) => e.retenus > 0);
   const l = [
     "FADI : EXPORT DE VOS DONNÉES PERSONNELLES",
     `Établi le ${heureSuisse(date)} (heure suisse). Format ${FORMAT_EXPORT_COMPLET}.`,
@@ -52,13 +70,23 @@ export function lisezMoi(b: BilanExport, date: Date): string {
       + (e.manquants ? ` ; ATTENTION, ${e.manquants} fichier(s) n'ont pas pu être relus` : "")),
     ...b.projets.map((p) => p.fichier ? `  ${p.fichier} : projet ${p.code}` : `  ATTENTION, la sauvegarde du projet ${p.code} (${p.nom}) n'a pas pu être jointe ; exportez-la depuis le projet`),
     "",
+    ...(retenus.length ? [
+      "Non joint : vous n'avez pas, ou plus, le droit d'exporter le contenu de ces projets",
+      ...retenus.map((e) => `  ${e.titre} (${e.retenus})`),
+      "  Vos messages et vos commentaires dans ces projets sont joints.",
+      "",
+    ] : []),
     "Sans contenu pour votre compte",
     ...(vides.length ? vides.map((e) => `  ${e.titre}`) : ["  Aucun."]),
     "",
     "Ce que l'archive ne contient pas",
     "  Les mots de passe, codes, clés et liens d'accès : ils ouvriraient votre compte ou vos partages à qui lirait ce fichier.",
     "  Le contenu des projets des autres : vous y trouvez vos messages, commentaires et fichiers, pas le projet.",
+    "  Les courriels envoyés à une ancienne adresse du compte.",
     "  Les référentiels communs (cartes, prix, bibliothèques), même si vous avez aidé à les tenir.",
+    "",
+    "À savoir avant de transmettre cette archive",
+    "  Un message partagé recopie les messages d'autres personnes. Un motif de décision ou une délégation peut les nommer.",
     "",
   ];
   return l.join("\r\n");

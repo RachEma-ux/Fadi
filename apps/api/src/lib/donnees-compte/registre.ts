@@ -2,13 +2,16 @@
  * Registre des données d'un compte : chaque table de la base y déclare ce qu'elle devient dans l'export personnel.
  *
  * Une table nouvelle sans déclaration fait échouer `registre.test.ts` : la question « ces lignes appartiennent-elles à un
- * compte ? » se pose donc au moment où la table est créée, pas des mois plus tard.
+ * compte ? » se pose donc au moment où la table est créée, pas des mois plus tard. Une colonne nouvelle d'une table exportée
+ * fait échouer le même essai, tant que `colonnes.ts` ne la cite pas.
  *
  * Règles d'écriture d'un extrait :
  * - `$1` est l'identifiant du compte ; une ligne n'est rendue que si elle est à lui ou écrite par lui ;
  * - la colonne `ligne` porte la ligne en JSON ; un extrait à fichier rend aussi `fichier_nom`, puis `fichier_contenu`,
  *   `fichier_cle` (stockage objet) et `fichier_empreinte` ;
  * - les colonnes binaires ne passent jamais par `to_jsonb` : l'extrait liste alors ses colonnes ;
+ * - une ligne qui porte le contenu d'un projet, et pas seulement un texte de son auteur, rend aussi son projet dans la
+ *   colonne `projet` : elle n'est jointe que si le compte a encore le droit d'exporter ce projet ;
  * - mots de passe, jetons, empreintes de jetons et liens d'accès ne sortent pas.
  */
 
@@ -110,7 +113,7 @@ export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
   "public.project_steps": projet("Étapes du projet."),
   "public.step_files": projet("Pièces jointes des étapes du projet."),
   "public.drawing_exports": exporte("projets/dessins-produits", "Dessins produits par le compte",
-    "SELECT jsonb_build_object('id', t.id, 'projet_id', t.project_id, 'genre', t.kind, 'nom', t.file_name, 'type', t.mime, 'taille', t.size, 'niveau', t.level_name, 'revision', t.model_revision, 'cree_le', t.created_at) AS ligne, t.file_name AS fichier_nom, t.content AS fichier_contenu, t.objet_cle AS fichier_cle, t.empreinte AS fichier_empreinte FROM drawing_exports t WHERE t.created_by = $1 ORDER BY t.created_at", 1),
+    "SELECT jsonb_build_object('id', t.id, 'projet_id', t.project_id, 'genre', t.kind, 'nom', t.file_name, 'type', t.mime, 'taille', t.size, 'niveau', t.level_name, 'revision', t.model_revision, 'cree_le', t.created_at) AS ligne, t.file_name AS fichier_nom, t.content AS fichier_contenu, t.objet_cle AS fichier_cle, t.empreinte AS fichier_empreinte, t.project_id AS projet FROM drawing_exports t WHERE t.created_by = $1 ORDER BY t.created_at", 1),
 
   // --- Messages et contributions, dans tous les projets ---------------------------------------------------------------
   "public.project_comments": exporte("contributions/commentaires", "Commentaires rédigés",
@@ -124,7 +127,7 @@ export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
   "public.com_message_versions": exporte("contributions/messages-anciennes-versions", "Anciennes versions des messages envoyés",
     "SELECT to_jsonb(t) AS ligne FROM com_message_versions t JOIN com_messages m ON m.id = t.message_id WHERE m.author_id = $1 ORDER BY t.id"),
   "public.com_pieces": exporte("contributions/pieces-jointes", "Pièces jointes envoyées",
-    "SELECT jsonb_build_object('id', t.id, 'projet_id', t.project_id, 'conversation_id', t.conversation_id, 'message_id', t.message_id, 'type', t.mime, 'taille', t.size, 'cree_le', t.created_at) AS ligne, t.id || '.' || split_part(t.mime, '/', 2) AS fichier_nom, t.content AS fichier_contenu, t.objet_cle AS fichier_cle, t.empreinte AS fichier_empreinte FROM com_pieces t WHERE t.author_id = $1 ORDER BY t.created_at", 1),
+    "SELECT jsonb_build_object('id', t.id, 'projet_id', t.project_id, 'conversation_id', t.conversation_id, 'message_id', t.message_id, 'type', t.mime, 'taille', t.size, 'cree_le', t.created_at) AS ligne, t.id || '.' || split_part(t.mime, '/', 2) AS fichier_nom, t.content AS fichier_contenu, t.objet_cle AS fichier_cle, t.empreinte AS fichier_empreinte, t.project_id AS projet FROM com_pieces t WHERE t.author_id = $1 ORDER BY t.created_at", 1),
   "public.com_participants": exporte("contributions/conversations", "Conversations suivies",
     "SELECT to_jsonb(t) - 'added_by' AS ligne FROM com_participants t WHERE t.user_id = $1 ORDER BY t.added_at"),
   "public.com_reads": exporte("contributions/conversations-lues", "Dernières lectures des conversations",
@@ -166,13 +169,13 @@ export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
   "public.atelier_variants": projet(ATELIER),
   "public.atelier_versions": projet(ATELIER),
   "public.atelier_scripts": exporte("contributions/scripts-atelier", "Scripts d'Atelier rédigés",
-    "SELECT to_jsonb(t) AS ligne FROM atelier_scripts t WHERE t.author_id = $1 ORDER BY t.created_at"),
+    "SELECT to_jsonb(t) AS ligne, t.project_id AS projet FROM atelier_scripts t WHERE t.author_id = $1 ORDER BY t.created_at"),
   "public.atelier_propositions": exporte("contributions/propositions-atelier", "Demandes faites à l'assistant de l'Atelier",
-    "SELECT to_jsonb(t) AS ligne FROM atelier_propositions t WHERE t.author_id = $1 ORDER BY t.created_at", 1),
+    "SELECT to_jsonb(t) AS ligne, t.project_id AS projet FROM atelier_propositions t WHERE t.author_id = $1 ORDER BY t.created_at", 1),
   "public.studio_agent_tokens": exporte("contributions/cles-agents-studio", "Clés d'agents Studio créées (sans la clé)",
     "SELECT to_jsonb(t) - 'key_digest' AS ligne FROM studio_agent_tokens t WHERE t.user_id = $1 ORDER BY t.created_at"),
   "public.studio_agent_proposals": exporte("contributions/propositions-agents-studio", "Propositions des agents Studio du compte",
-    "SELECT to_jsonb(t) - ARRAY['request_id', 'payload_hash'] AS ligne FROM studio_agent_proposals t WHERE t.user_id = $1 ORDER BY t.created_at", 1),
+    "SELECT to_jsonb(t) - ARRAY['request_id', 'payload_hash'] AS ligne, t.project_id AS projet FROM studio_agent_proposals t WHERE t.user_id = $1 ORDER BY t.created_at", 1),
   "public.studio_agent_events": exporte("contributions/journal-agents-studio", "Journal des agents Studio du compte",
     "SELECT to_jsonb(t) AS ligne FROM studio_agent_events t WHERE t.actor_id = $1 ORDER BY t.created_at", 200),
   "public.studio_approval_delegations": exporte("contributions/delegations-studio", "Délégations d'approbation données ou reçues",
@@ -272,11 +275,11 @@ export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
   "public.sandbox_feuille_visas": exporte("planches/visas", "Visas donnés sur des feuilles",
     "SELECT to_jsonb(t) AS ligne FROM sandbox_feuille_visas t WHERE t.auteur_id = $1 ORDER BY t.cree_le"),
   "public.sandbox_sessions_dessin": exporte("planches/sessions-de-dessin", "Séances de dessin ouvertes par le compte",
-    "SELECT to_jsonb(t) - 'request_id' AS ligne FROM sandbox_sessions_dessin t WHERE t.hote_id = $1 ORDER BY t.cree_le", 1),
+    "SELECT to_jsonb(t) - 'request_id' AS ligne, t.projet_id AS projet FROM sandbox_sessions_dessin t WHERE t.hote_id = $1 ORDER BY t.cree_le", 1),
   "public.sandbox_sessions_dessin_participants": exporte("planches/participations-aux-sessions", "Participations à des séances de dessin",
     "SELECT to_jsonb(t) AS ligne FROM sandbox_sessions_dessin_participants t WHERE t.user_id = $1 ORDER BY t.ajoute_le"),
   "public.sandbox_sessions_dessin_operations": exporte("planches/operations-en-session", "Opérations de dessin faites en séance",
-    "SELECT to_jsonb(t) - 'request_id' AS ligne FROM sandbox_sessions_dessin_operations t WHERE t.auteur_id = $1 ORDER BY t.session_id, t.seq", 20),
+    "SELECT to_jsonb(t) - 'request_id' AS ligne, s.projet_id AS projet FROM sandbox_sessions_dessin_operations t JOIN sandbox_sessions_dessin s ON s.id = t.session_id WHERE t.auteur_id = $1 ORDER BY t.session_id, t.seq", 20),
   "public.sandbox_sessions_dessin_reservations": commun("Réservations du moment dans une séance de dessin."),
   "public.sandbox_agents_jetons": exporte("planches/cles-agents", "Clés d'agents de la Planche créées (sans la clé)",
     "SELECT to_jsonb(t) - 'empreinte' AS ligne FROM sandbox_agents_jetons t WHERE t.proprietaire_id = $1 ORDER BY t.cree_le"),
@@ -289,9 +292,9 @@ export const REGISTRE_COMPTE: Readonly<Record<string, Sort>> = {
   "public.sandbox_assistant_projets": projet("Réglage de l'assistant dans le projet."),
   "public.sandbox_assistant_reglages": commun("Réglage de l'assistant, tenu par l'exploitation."),
   "public.sandbox_chiffrage_estimatifs": exporte("planches/estimatifs", "Estimatifs partagés par le compte",
-    "SELECT to_jsonb(t) AS ligne FROM sandbox_chiffrage_estimatifs t WHERE t.auteur_id = $1 ORDER BY t.id", 5),
+    "SELECT to_jsonb(t) AS ligne, t.projet_id AS projet FROM sandbox_chiffrage_estimatifs t WHERE t.auteur_id = $1 ORDER BY t.id", 5),
   "public.sandbox_chiffrage_affectations": exporte("planches/estimatifs-lignes", "Lignes des estimatifs partagés par le compte",
-    "SELECT to_jsonb(t) AS ligne FROM sandbox_chiffrage_affectations t JOIN sandbox_chiffrage_estimatifs e ON e.id = t.estimatif_id WHERE e.auteur_id = $1 ORDER BY t.estimatif_id, t.ordre", 200),
+    "SELECT to_jsonb(t) AS ligne, e.projet_id AS projet FROM sandbox_chiffrage_affectations t JOIN sandbox_chiffrage_estimatifs e ON e.id = t.estimatif_id WHERE e.auteur_id = $1 ORDER BY t.estimatif_id, t.ordre", 200),
   "public.sandbox_chiffrage_bordereaux": projet("Bordereaux de prix du projet."),
   "public.sandbox_chiffrage_prix": projet("Bordereaux de prix du projet."),
   "public.sandbox_bibliotheque_elements": commun(BIBLIOTHEQUE),

@@ -176,6 +176,40 @@ function SessionsSection() {
   );
 }
 
+/** Export de toutes les données : le mot de passe donne un billet, le billet donne l'archive. */
+function ExportComplet() {
+  const online = useOnline();
+  const [password, setPassword] = useState("");
+  const prepare = useMutation({
+    mutationFn: () => accountApi.prepareExport(password),
+    onSuccess: ({ billet }) => {
+      setPassword("");
+      const lien = document.createElement("a");
+      lien.href = accountApi.exportUrl(billet);
+      lien.download = "";
+      lien.click();
+    },
+  });
+  const err = prepare.error;
+  // L'attente se dit telle quelle ; les autres 429 sont des essais de mot de passe trop nombreux.
+  const refus = err instanceof ApiError && err.code === "export_busy" && err.serverMessage ? err.serverMessage : apiMessage(err, "L’export n’a pas pu être préparé.");
+  return (
+    <>
+      <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); prepare.mutate(); }}>
+        <label htmlFor="export-password">Mot de passe, pour exporter</label>
+        <input id="export-password" type="password" autoComplete="current-password" required disabled={prepare.isPending} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <button type="submit" className="button-secondary" disabled={!online || !password || prepare.isPending} data-account-export>Exporter toutes mes données (ZIP)</button>
+      </form>
+      <p><small>Projets, planches, sites, cartes, études, fichiers, messages et journal.</small></p>
+      <div role="status" data-account-export-state={prepare.status}>
+        {prepare.isPending && <p className="h7-muted">Préparation en cours. Cela peut durer quelques minutes : gardez cette page ouverte.</p>}
+        {prepare.isSuccess && <p className="h7-muted">Archive prête : le téléchargement commence.</p>}
+      </div>
+      {prepare.isError && <Status ok={false}>{refus}</Status>}
+    </>
+  );
+}
+
 function EmailAndExport() {
   const { user } = useAuth();
   const online = useOnline();
@@ -192,11 +226,8 @@ function EmailAndExport() {
         Adresse : <span translate="no">{user?.email}</span> — {user?.emailVerified ? "confirmée" : "non confirmée"}{" "}
         {!user?.emailVerified && <button type="button" className="button-secondary" disabled={!online || verify.isPending} onClick={() => verify.mutate()}>Recevoir un lien de confirmation</button>}
       </p>
-      <p>
-        <a className="button-secondary" href={accountApi.exportUrl} download data-account-export>Exporter toutes mes données (ZIP)</a>
-        <br /><small>Projets, planches, sites, cartes, études, fichiers, messages et journal. La préparation peut durer quelques minutes.</small>
-      </p>
       {msg && <Status ok={msg.ok}>{msg.text}</Status>}
+      <ExportComplet />
     </div>
   );
 }

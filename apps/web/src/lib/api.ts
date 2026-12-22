@@ -511,7 +511,9 @@ export const accountApi = {
   mfaEnable: (password: string, code: string) => request<{ enabled: true; recoveryCodes: string[] }>("/auth/me/mfa/enable", json(withLocale({ password, code }))),
   mfaDisable: (password: string, code: string) => request<{ enabled: false }>("/auth/me/mfa/disable", json(withLocale({ password, code }))),
   mfaRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>("/auth/me/mfa/recovery-codes", json({ password, code })),
-  exportUrl: "/auth/me/export/complet",
+  /** Prépare l'archive du compte ; la réponse arrive quand elle est prête. Le billet ne sert qu'une fois. */
+  prepareExport: (password: string) => request<{ billet: string }>("/auth/me/export/complet", json({ password })),
+  exportUrl: (billet: string) => `/auth/me/export/complet?billet=${encodeURIComponent(billet)}`,
   deleteAccount: (password: string) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER" })) }),
   // --- Administration (404 pour un non-administrateur, 403 `mfa_required` sans double authentification) ---
   adminUsers: (f: AdminUsersFilters) => request<AdminUsersPage>(`/admin/users${query({ q: f.q, status: f.status, role: f.role, page: f.page, pageSize: f.pageSize, hideTest: f.hideTest ? "true" : "false" })}`),

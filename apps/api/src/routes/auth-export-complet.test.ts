@@ -45,8 +45,15 @@ async function semer(c: Compte, marque: string) {
   return { projet: projet.body.id as string, fichier, jeton };
 }
 
+const MOT = { password: "correct-horse-battery" };
+const demander = (c: Compte) => c.client.post("/auth/me/export/complet").send(MOT);
+const prendre = (c: Compte, billet: string) => c.client.get("/auth/me/export/complet").query({ billet });
+
 async function exporter(c: Compte): Promise<Map<string, Buffer>> {
-  const r = await c.client.get("/auth/me/export/complet").buffer(true).parse((res, done) => {
+  const demande = await demander(c);
+  expect(demande.status).toBe(200);
+  expect(demande.headers["cache-control"]).toBe("private, no-store");
+  const r = await prendre(c, demande.body.billet as string).buffer(true).parse((res, done) => {
     const morceaux: Buffer[] = [];
     res.on("data", (b: Buffer) => morceaux.push(b));
     res.on("end", () => done(null, Buffer.concat(morceaux)));
@@ -61,7 +68,7 @@ async function exporter(c: Compte): Promise<Map<string, Buffer>> {
 }
 const json = (m: Map<string, Buffer>, chemin: string) => JSON.parse(m.get(`donnees/${chemin}.json`)!.toString("utf8")) as Record<string, unknown>[];
 
-describe("GET /auth/me/export/complet", () => {
+describe("/auth/me/export/complet", () => {
   it("rend toutes les données du compte, ses fichiers et ses projets, et rien d'un autre compte", async () => {
     const a = await compte("export-a@example.com");
     const b = await compte("export-b@example.com");
@@ -103,12 +110,59 @@ describe("GET /auth/me/export/complet", () => {
     expect(journal).toEqual([{ metadata: { format: "complet" } }]);
   });
 
-  it("exige une session, et ne prépare qu'un export à la fois par compte", async () => {
+  it("ne joint pas le contenu d'un projet que le compte n'a plus le droit d'exporter, mais garde ses textes", async () => {
+    const a = await compte("export-d@example.com");
+    const b = await compte("export-e@example.com");
+    const projet = (await b.client.post("/projects").send({ code: "DEB", name: "Projet de B" })).body.id as string;
+    const sien = (await a.client.post("/projects").send({ code: "DEA", name: "Projet de A" })).body.id as string;
+    for (const [p, nom] of [[projet, "dessin-de-b.svg"], [sien, "dessin-de-a.svg"]] as const) {
+      await pool.query("INSERT INTO drawing_exports (id, project_id, kind, file_name, mime, content, size, view, model_revision, native_hash, created_by) VALUES ($1, $2, 'plan', $3, 'image/svg+xml', convert_to($3, 'UTF8'), 15, '{}', 1, 'h', $4)", [randomUUID(), p, nom, a.id]);
+      await pool.query("INSERT INTO project_comments (id, project_id, author_id, author_email, body) VALUES ($1, $2, $3, $4, $5)", [randomUUID(), p, a.id, a.email, `Avis sur ${nom}`]);
+    }
+    const lu = await exporter(a);
+    expect(json(lu, "projets/dessins-produits").map((d) => d["nom"])).toEqual(["dessin-de-a.svg"]);
+    expect([...lu.values()].some((c) => c.toString("utf8") === "dessin-de-b.svg")).toBe(false);
+    expect(json(lu, "contributions/commentaires")).toHaveLength(2);
+    expect(lu.get("LISEZMOI.txt")!.toString("utf8")).toMatch(/le droit d'exporter le contenu de ces projets\r\n  Dessins produits par le compte \(1\)/);
+  });
+
+  it("demande le mot de passe ; un billet ne sert qu'une fois, dans la session qui l'a reçu", async () => {
     expect((await request(app).get("/auth/me/export/complet")).status).toBe(401);
+    expect((await request(app).post("/auth/me/export/complet").send(MOT)).status).toBe(401);
     const a = await compte("export-c@example.com");
-    const reponses = await Promise.all([a.client.get("/auth/me/export/complet"), a.client.get("/auth/me/export/complet")]);
+    expect((await a.client.get("/auth/me/export/complet")).status).toBe(410);
+    expect((await a.client.post("/auth/me/export/complet").send({})).status).toBe(400);
+
+    const billet = (await demander(a)).body.billet as string;
+    const autre = request.agent(app);
+    expect((await autre.post("/auth/login").send({ email: a.email, ...MOT })).status).toBe(200);
+    expect((await autre.get("/auth/me/export/complet").query({ billet })).status).toBe(410);
+    expect((await prendre(a, `${billet}x`)).status).toBe(410);
+    expect((await a.client.head("/auth/me/export/complet").query({ billet })).status).toBe(410);
+    expect((await prendre(a, billet)).status).toBe(200);
+    expect((await prendre(a, billet)).status).toBe(410);
+  });
+
+  it("ne prépare qu'un export à la fois par compte, et dit l'attente", async () => {
+    const a = await compte("export-f@example.com");
+    const reponses = await Promise.all([demander(a), demander(a)]);
     expect(reponses.map((r) => r.status).sort()).toEqual([200, 429]);
-    expect(reponses.find((r) => r.status === 429)!.headers["retry-after"]).toBe("60");
-    expect((await a.client.get("/auth/me/export/complet")).status).toBe(200);
+    const refus = reponses.find((r) => r.status === 429)!;
+    expect([refus.headers["retry-after"], refus.body.error]).toEqual(["60", "export_busy"]);
+    // Une archive prête que personne n'a prise est remplacée : son billet ne vaut plus rien.
+    const ancien = reponses.find((r) => r.status === 200)!.body.billet as string;
+    const nouveau = (await demander(a)).body.billet as string;
+    expect((await prendre(a, ancien)).status).toBe(410);
+    expect((await prendre(a, nouveau)).status).toBe(200);
+  });
+
+  it("compte les mots de passe refusés comme la connexion, jusqu'au verrouillage", async () => {
+    const a = await compte("export-g@example.com");
+    for (let i = 0; i < 5; i++) expect((await a.client.post("/auth/me/export/complet").send({ password: "mauvais-mot" })).status).toBe(403);
+    const { rows } = await pool.query("SELECT failed_login_count AS n, locked_until > now() AS verrou FROM users WHERE id = $1", [a.id]);
+    expect(rows).toEqual([{ n: 5, verrou: true }]);
+    const refus = await demander(a);
+    expect([refus.status, refus.body.error]).toEqual([429, "too_many_attempts"]);
+    expect((await request(app).post("/auth/login").send({ email: a.email, ...MOT })).status).toBe(401);
   });
 });

@@ -11,7 +11,8 @@
  *   POST   /auth/me/mfa/setup|enable|disable|recovery-codes   double authentification TOTP (D-6)
  *   GET    /auth/me/history                « Mon historique » (journal d'activité filtré, phase 3 bis), curseur `before`
  *   GET    /auth/me/export                 résumé JSON des données personnelles (D-5)
- *   GET    /auth/me/export/complet         archive ZIP de toutes les données du compte (D-5, lib/donnees-compte)
+ *   POST   /auth/me/export/complet         { password } → { billet } : prépare l'archive ZIP de toutes les données du compte
+ *   GET    /auth/me/export/complet?billet= cette archive, une seule fois, dans la même session (D-5, lib/donnees-compte)
  *   DELETE /auth/me                        { password, confirm } → suppression programmée à 30 jours (D-5)
  *   POST   /auth/verify-email/request|confirm
  *   POST   /auth/forgot-password           réponse identique que le compte existe ou non
@@ -23,8 +24,6 @@
  * « identifiants invalides » (compte inconnu, mauvais mot de passe, compte verrouillé), avec une vérification factice
  * pour un temps de réponse constant ; seul le titulaire du bon mot de passe apprend qu'un compte est suspendu.
  */
-import { createReadStream } from "node:fs";
-import { pipeline } from "node:stream/promises";
 import { representedOrganizationOfMandate } from "../lib/mandate-invitations-db.js";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -48,7 +47,7 @@ import {
   activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterAccountActive, inviterStillAuthorized, projectParticipationRefusal,
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
-import { avecExportCompte } from "../lib/donnees-compte/export.js";
+import { ATTENTE_S, envoyerExport, oublierExport, prendreExport, preparerExport } from "../lib/donnees-compte/preparation.js";
 import { organizationNameOf } from "../lib/organizations.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
@@ -128,7 +127,7 @@ const publicUser = (u: ReturnType<typeof toSessionUser>) => {
  * (revue Codex de la PR #255) : des échecs simultanés ne s'écrasent pas ; la durée du verrouillage se calcule sur la valeur
  * renvoyée par la base, sous le verrou de ligne de cette même transaction. Renvoie la durée du verrouillage posé (0 sinon).
  */
-async function recordLoginFailure(req: Request, user: typeof users.$inferSelect, reason: "bad_password" | "bad_mfa_code", now = new Date()): Promise<number> {
+async function recordLoginFailure(req: Request, user: typeof users.$inferSelect, reason: "bad_password" | "bad_mfa_code" | "bad_export_password", now = new Date()): Promise<number> {
   return db.transaction(async (tx) => {
     const [row] = await tx.update(users).set({ failedLoginCount: sql`${users.failedLoginCount} + 1` }).where(eq(users.id, user.id))
       .returning({ failures: users.failedLoginCount });
@@ -836,28 +835,86 @@ authRouter.get("/me/export", async (req, res) => {
   });
 });
 
-/** Toutes les données du compte, ses fichiers et la sauvegarde de ses projets, en une archive ZIP. */
+/** Mot de passe redemandé avant l'export : 10 essais par 15 min et par compte, comme à la connexion. */
+const exportLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env["AUTH_IDENTIFIER_RATE_LIMIT"] ?? 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `export:${req.user?.id ?? sha256Hex(req.ip ?? "")}`,
+  message: { error: "too_many_attempts", message: "Trop de tentatives : réessayez dans quelques minutes." },
+});
+const exportSchema = z.object({ password: passwordInput });
+
+/** Prépare l'archive de toutes les données du compte, de ses fichiers et de ses projets ; rend un billet pour la télécharger. */
+authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
+  if (!requireUser(req, res)) return;
+  const parsed = exportSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "invalid_input" });
+    return;
+  }
+  const date = new Date();
+  const [user] = await db.select().from(users).where(eq(users.id, req.user.id)).limit(1);
+  // Un compte verrouillé par des échecs répétés l'est aussi ici ; le bon mot de passe n'y change rien et n'est pas confirmé.
+  if (user && isLocked(user.lockedUntil, date)) {
+    await verifyDummyPassword(parsed.data.password);
+    res.status(429).json({ error: "too_many_attempts", message: "Trop de tentatives : réessayez dans quelques minutes." });
+    return;
+  }
+  if (!user || !(await verifyPassword(user.passwordHash, parsed.data.password))) {
+    if (user) await recordLoginFailure(req, user, "bad_export_password", date);
+    res.status(403).json({ error: "invalid_password", message: "Mot de passe incorrect." });
+    return;
+  }
+  // Le compteur d'échecs repart, sauf sous double authentification : seule la connexion complète l'y remet à zéro.
+  if (user.failedLoginCount && !user.totpEnabledAt) await db.update(users).set({ failedLoginCount: 0, lockedUntil: null }).where(eq(users.id, user.id));
+  let fait;
+  try {
+    fait = await preparerExport(user.id, req.user.sessionId, date, () => res.destroyed);
+  } catch (e) {
+    // Le navigateur a fermé la connexion pendant la préparation : il n'y a plus personne à qui répondre.
+    if (res.destroyed) return;
+    throw e;
+  }
+  if ("refus" in fait) {
+    res.setHeader("Retry-After", String(ATTENTE_S));
+    res.status(429).json({
+      error: "export_busy",
+      message: fait.refus === "compte" ? "Un export de votre compte est déjà en cours. Réessayez dans 1 minute." : "D’autres exports sont en cours. Réessayez dans 1 minute.",
+    });
+    return;
+  }
+  if (res.destroyed) {
+    await oublierExport(user.id);
+    return;
+  }
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ billet: fait.billet });
+});
+
 authRouter.get("/me/export/complet", async (req, res) => {
   if (!requireUser(req, res)) return;
   const uid = req.user.id;
-  const date = new Date();
+  const billet = req.query["billet"];
+  // Express sert aussi HEAD par cette route : il ne doit pas user le billet.
+  const archive = req.method === "GET" && typeof billet === "string" ? prendreExport(uid, req.user.sessionId, billet) : null;
+  if (!archive) {
+    res.status(410).json({ error: "export_expired", message: "Cette archive n’est plus disponible : redemandez l’export." });
+    return;
+  }
   try {
-    const fait = await avecExportCompte(uid, date, () => res.destroyed, async (chemin, taille) => {
+    await envoyerExport(uid, archive, res, async () => {
       await audit(db, { actorId: uid, action: "account.export", target: { type: "user", id: uid }, metadata: { format: "complet" }, ip: clientIp(req) });
       res.setHeader("Content-Type", "application/zip");
-      res.setHeader("Content-Length", String(taille));
-      res.setHeader("Content-Disposition", `attachment; filename="fadi-mes-donnees-${date.toISOString().slice(0, 10)}.zip"`);
+      res.setHeader("Content-Length", String(archive.taille));
+      res.setHeader("Content-Disposition", `attachment; filename="fadi-mes-donnees-${archive.date.toISOString().slice(0, 10)}.zip"`);
       res.setHeader("Cache-Control", "private, no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
-      await pipeline(createReadStream(chemin), res);
     });
-    if (!fait) {
-      res.setHeader("Retry-After", "60");
-      res.status(429).json({ error: "export_busy", message: "Un export est déjà en préparation. Réessayez dans quelques minutes." });
-    }
   } catch (e) {
-    // Le navigateur a fermé la connexion pendant la préparation ou l'envoi : il n'y a plus personne à qui répondre.
-    if (res.destroyed) return;
+    // Envoi commencé, coupé par le navigateur ou par le délai : la réponse est déjà fermée.
+    if (res.destroyed || res.headersSent) return;
     throw e;
   }
 });
