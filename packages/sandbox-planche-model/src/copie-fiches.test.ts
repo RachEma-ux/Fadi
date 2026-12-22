@@ -139,7 +139,8 @@ describe("copier un ouvrage garde sa fiche", () => {
     expect(Object.values(r.annotations!.dalles!).map((x) => x.escaliersTremies)).toEqual([["e1"], undefined]);
     const e = OUVRAGES["escalier"]!().modele, id = Object.keys(e.annotations!.escaliers!)[0]!;
     const g = oui(P.poserGardeCorps(e, { genre: "escalier", escalier: id, cote: "gauche" }, { hauteur: 1, pas: 1.5, barreau: 0.02, vide: 0.11, mainCourante: 0.04 })).modele;
-    const s = suivre(g, P.copier(g, Object.keys(g.racine.occurrences), LOIN).modele).modele;
+    const suivi = suivre(g, P.copier(g, Object.keys(g.racine.occurrences), LOIN).modele), s = suivi.modele;
+    expect(suivi.sansFiche).toBe(1);
     expect([fiches(s, "escaliers").length, fiches(s, "gardeCorps").length]).toEqual([2, 1]);
   });
 
@@ -226,7 +227,12 @@ describe("copier un ouvrage garde sa fiche", () => {
     const n = niveaux(), pose0 = oui(P.poserMurs(n.m, [[v3(0, 0, 0), v3(8, 0, 0)]], MUR));
     const rattache = P.rattacherOccurrencesNiveau(pose0.modele, Object.keys(pose0.modele.racine.occurrences), n.depart).modele;
     const perce = oui(P.poserBaie(rattache, pose0.ids[0]!, BAIE)).modele, w = () => perce.annotations!.murs![pose0.ids[0]!]!;
-    const copiees = (m: Modele, f: Famille = "murs") => fiches(suivre(m, P.copier(m, Object.keys(m.racine.occurrences), LOIN).modele).modele, f).length - 1;
+    const copiees = (m: Modele, f: Famille = "murs") => {
+      const s = suivre(m, P.copier(m, Object.keys(m.racine.occurrences), LOIN).modele), n = fiches(s.modele, f).length - 1;
+      // Une copie sans fiche est toujours dite, une copie avec sa fiche jamais.
+      expect(s.sansFiche ?? 0).toBe(1 - n);
+      return n;
+    };
     const retouche = (c: object) => ({ ...perce, annotations: { ...perce.annotations!, murs: { [w().id]: { ...w(), ...c } } } }) as Modele;
     expect(copiees(perce)).toBe(1);
     for (const c of [{ epaisseur: 0.35 }, { hauteur: 2.5 }, { baies: w().baies!.map((b) => ({ ...b, largeur: 2 })) }]) for (const m of [retouche(c), peindre(retouche(c), w().occurrence)]) expect(copiees(m), JSON.stringify(c)).toBe(0);

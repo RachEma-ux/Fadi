@@ -177,13 +177,14 @@ for (const [largeur, hauteur] of [[1280, 800], [390, 844]]) {
 }
 await page.locator("[data-planche-copies-fermer]").click();
 check("« Ne rien copier » : l'avis se ferme, le dessin n'a pas changé", (await avis.count()) === 0 && JSON.stringify(await modele()) === avantGrande);
+const auDessin = () => vue.evaluate((e) => e.contains(document.activeElement));
+check("l'avis fermé rend le clavier au dessin", await auDessin());
 await page.setViewportSize({ width: 1440, height: 900 });
-await vue.focus();
 await page.keyboard.type("x2500");
 await page.keyboard.press("Enter");
 await page.locator("[data-planche-copies-formes]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2501);
-check("« Copier les formes seules » : 2500 formes, aucune copiée à moitié, toujours un seul pas, avis fermé", (await murs()).length === 1 && (await pas()) === pas2 + 1 && (await avis.count()) === 0);
+check("« Copier les formes seules » : 2500 formes, aucune copiée à moitié, toujours un seul pas, avis fermé", (await murs()).length === 1 && (await pas()) === pas2 + 1 && (await avis.count()) === 0 && (await auDessin()));
 await vue.focus();
 await page.keyboard.press("Control+z");
 await nombreDeMurs(1);
