@@ -54,7 +54,9 @@ export const REMPLACEMENTS_CLE_FOURNIE = [
       "  const compteDe=v=>{try{return JSON.parse(v||'null')?.id??null;}catch{return null;}};\n" +
       "  window.addEventListener('storage',e=>{if(e.key===null||(e.key==='fadi.lastUser'&&compteDe(e.oldValue)!==compteDe(e.newValue)))oublierConnexionCompte();});\n" +
       "  // Relecture de T11 (P2) : l'identité est vérifiée au moment de la collecte, pas seulement sur le signal entre onglets.\n" +
-      "  let compteDepart=null;try{compteDepart=compteDe(localStorage.getItem('fadi.lastUser'));}catch{}\n" +
+      "  // Le compte est celui qu'affiche l'onglet, posé par l'application ; le stockage est partagé entre onglets et peut déjà\n" +
+      "  // nommer un autre compte. Il ne sert que si l'outil est ouvert seul.\n" +
+      "  let compteDepart=null;try{compteDepart=parent!==window&&'fadiCompteOnglet' in parent?parent.fadiCompteOnglet:compteDe(localStorage.getItem('fadi.lastUser'));}catch{}\n" +
       "  async function verifierCompte(){const depart=oubliCompte;let session;try{const r=await fetch('/auth/me',{credentials:'same-origin',cache:'no-store'});session=r.status===401?null:r.ok?(await r.json()).id:undefined;}catch{}if(depart!==oubliCompte)throw new DOMException('Compte changé','AbortError');if(session===undefined||!compteDepart)throw Error('identité du compte non vérifiée auprès du serveur.');if(session!==compteDepart){oublierConnexionCompte();try{parent.dispatchEvent(new Event('fadi-identite-changee'));}catch{}throw new DOMException('Compte changé','AbortError');}}\n" +
       "  function registerTools(){",
   ],

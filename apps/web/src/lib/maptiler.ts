@@ -106,6 +106,8 @@ export type IdentiteOnglet = "conforme" | "changee" | "inconnue";
 /** Compte affiché par cet onglet (`null` : aucun). */
 export function definirCompteOnglet(id: string | null): void {
   compteOnglet = id;
+  // Lu par l'outil Parcelle, ouvert dans un cadre de la même origine.
+  (globalThis as { fadiCompteOnglet?: string | null }).fadiCompteOnglet = id;
 }
 
 /** Prévenu quand une vérification constate que la session n'est plus celle du compte de l'onglet. */

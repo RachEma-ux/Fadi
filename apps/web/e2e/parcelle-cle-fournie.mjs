@@ -7,16 +7,18 @@
  * OUT=<dossier> : captures à 1280 et 390 px, sections pliées puis dépliées.
  */
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { partagerEnBase } from "./lib-partage-sql.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
-const MOT_DE_PASSE = "parcelle-cle-ci-123";
+const MOT_DE_PASSE = randomBytes(18).toString("base64url");
 const JETON = "jeton-de-recette-t11-0001";
 const FICHES = "/admin/fournisseurs-carte";
 const TUILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaGj4DwAEhAKAgZ3rWQAAAABJRU5ErkJggg==", "base64");
@@ -103,13 +105,20 @@ try {
   assert.equal(projet.status, 201, projet.texte);
   let retenirGeocodage = false;
   const geocodages = [];
+  let signalerRetenue = () => {};
   const clesVues = new Set();
   await usager.contexte.route("https://api.maptiler.com/**", async route => {
     const u = new URL(route.request().url());
     clesVues.add(u.searchParams.get("key"));
     if (u.pathname.startsWith("/geocoding/")) {
-      if (retenirGeocodage) await new Promise(suite => geocodages.push(suite));
-      return route.fulfill({ json: { features: [{ id: "address.1", place_name: "Adresse de recette", context: [{ id: "place.1", text: "Commune de recette" }] }] } }).catch(() => {});
+      let livree = () => {};
+      if (retenirGeocodage) {
+        await new Promise(suite => {
+          geocodages.push(() => new Promise(fin => { livree = fin; suite(); }));
+          signalerRetenue();
+        });
+      }
+      return route.fulfill({ json: { features: [{ id: "address.1", place_name: "Adresse de recette", context: [{ id: "place.1", text: "Commune de recette" }] }] } }).catch(() => {}).finally(() => livree());
     }
     if (u.pathname === "/maps/satellite/style.json") {
       return route.fulfill({ json: { layers: [{ type: "raster", source: "s" }], sources: { s: { type: "raster", tileSize: 256, tiles: ["https://api.maptiler.com/tiles/recette/{z}/{x}/{y}.jpg"] } } } });
@@ -186,24 +195,34 @@ try {
   assert.ok(await parcelleVisible(), "Après la collecte, la parcelle reste dans la vue.");
   for (const height of ["2200px", ""]) {
     await page.locator(".parcelle-tool iframe").evaluate((f, h) => { f.style.height = h; }, height);
-    await page.waitForTimeout(300);
+    // La carte réagit au cadre, puis à la fenêtre : on attend que son tracé garde la même place vingt images de suite.
+    await outil.locator("#map").evaluate(carte => new Promise(fin => {
+      let place = "", images = 0;
+      const suivre = () => {
+        const { width, height } = carte.getBoundingClientRect();
+        const { left, top } = carte.querySelector(".leaflet-overlay-pane path").getBoundingClientRect();
+        const actuelle = [width, height, left, top].join(" ");
+        images = actuelle === place ? images + 1 : 0;
+        place = actuelle;
+        if (images < 20) requestAnimationFrame(suivre); else fin();
+      };
+      suivre();
+    }));
     assert.ok(await parcelleVisible(), `Cadre redimensionné (${height || "taille d'origine"}) : la parcelle reste dans la vue.`);
   }
   await photo("2-informations-du-site");
   await photo("2-informations-du-site-colonne", true);
   // La commune reçue change la parcelle : l'application la transmet au modèle (l'étape 01 en dépend, partie 5).
-  for (let i = 0; !(await usager.appel("GET", `/projects/${projet.json.id}/parcels`)).json.transmission; i++) {
-    assert.ok(i < 40, "Parcelle non transmise au modèle.");
-    await page.waitForTimeout(250);
-  }
+  await attendreDansLaPage(page, async id => (await (await fetch(`/projects/${id}/parcels`)).json()).transmission, projet.json.id);
 
   // ——— 3. Un autre onglet annonce un changement de compte pendant une lecture : la requête est coupée, l'écran est
   //      démonté, l'onglet relit la session et rouvre l'outil ; la réponse tardive n'est appliquée nulle part.
   await outil.locator("#site-info-address").evaluate(e => { e.value = ""; });
   await page.evaluate(() => { document.querySelector(".parcelle-tool iframe").dataset.avant = "oui"; });
   retenirGeocodage = true;
+  const retenue = new Promise(fin => { signalerRetenue = fin; });
   await outil.locator("#site-info-refresh").click();
-  while (!geocodages.length) await page.waitForTimeout(50);
+  await retenue;
   const coupee = page.waitForEvent("requestfailed", r => new URL(r.url()).pathname.startsWith("/geocoding/"));
   const autre = await usager.contexte.newPage();
   await autre.goto(`${BASE}/health`);
@@ -213,8 +232,9 @@ try {
     const f = document.querySelector(".parcelle-tool iframe");
     return f && !f.dataset.avant && f.contentWindow?.ParcoursParcel?.ready;
   });
-  geocodages.shift()();
-  await page.waitForTimeout(500);
+  // La réponse est livrée à la route, puis la page a eu le temps de la traiter : rien n'en est appliqué.
+  await geocodages.shift()();
+  await outil.locator("#site-info-address").evaluate(() => new Promise(fin => requestAnimationFrame(() => requestAnimationFrame(fin))));
   assert.equal(await outil.locator("#site-info-address").inputValue(), "", "La réponse demandée avant la bascule n'est pas appliquée.");
   geocodages.splice(0).forEach(suite => suite());
   await photo("3-compte-relu");
@@ -279,6 +299,18 @@ try {
     await bouton("Utiliser cette clé").click();
     assert.equal(await ongletA.evaluate(k => sessionStorage.getItem(k), CLE_SESSION), CLE_A);
   };
+  const echecs = [];
+  const controler = (nom, condition) => { if (!condition) echecs.push(nom); };
+  /** Marque l'outil affiché : sa disparition prouve que l'écran du compte précédent a été démonté. */
+  const marquer = () => ongletA.locator(".parcelle-tool iframe").evaluate(f => { f.dataset.avant = "oui"; });
+  /** Clé vidée, ancien écran démonté, outil rouvert sous la session relue. Au délai, les contrôles qui suivent tranchent. */
+  const attendreBascule = async nom => {
+    const faite = await ongletA.waitForFunction(k => {
+      const f = document.querySelector(".parcelle-tool iframe");
+      return sessionStorage.getItem(k) === null && f && !f.dataset.avant && f.contentWindow?.ParcoursParcel?.ready;
+    }, CLE_SESSION, { timeout: 15_000 }).then(() => true, () => false);
+    controler(`${nom} : écran du compte précédent démonté et clé vidée`, faite);
+  };
   const cleRestante = () => ongletA.evaluate(k => sessionStorage.getItem(k), CLE_SESSION);
 
   // Témoin : sous le compte A, la collecte part bien avec sa clé et s'enregistre.
@@ -289,14 +321,13 @@ try {
   assert.equal(enregistrements.length, 1);
 
   // 5 a. L'autre onglet passe au compte B dans l'application : l'onglet resté ouvert vide tout et relit la session.
-  const echecs = [];
-  const controler = (nom, condition) => { if (!condition) echecs.push(nom); };
   requetes.length = 0; enregistrements.length = 0;
+  await marquer();
   await connecter(autreCompte);
   const ongletB = await deux.newPage();
   await ongletB.goto(`${BASE}/accueil`);
   await ongletB.waitForFunction(id => JSON.parse(localStorage.getItem("fadi.lastUser") || "null")?.id === id, autreCompte.id);
-  await ongletA.waitForTimeout(1500);
+  await attendreBascule("signal entre onglets");
   await attendreEtape1();
   controler("la clé de session du compte A est vidée", (await cleRestante()) === null);
   await bouton("Collecter centre + sommets").click();
@@ -308,9 +339,10 @@ try {
   // 5 b. La session change sans aucun signal entre onglets : l'identité est relue au moment même de la collecte.
   await ouvrirAvecCleA();
   requetes.length = 0; enregistrements.length = 0;
+  await marquer();
   await connecter(autreCompte);
   await bouton("Collecter centre + sommets").click();
-  await ongletA.waitForTimeout(1500);
+  await attendreBascule("sans signal");
   controler(`sans signal, aucune requête (${requetes})`, requetes.length === 0);
   controler("sans signal, aucun enregistrement", enregistrements.length === 0);
   controler("sans signal, la clé est vidée à la collecte", (await cleRestante()) === null);
@@ -319,9 +351,10 @@ try {
   await ouvrirAvecCleA();
   await outilA.locator("#api-key").evaluate((e, k) => { e.value = k; }, CLE_A);
   requetes.length = 0;
+  await marquer();
   await connecter(autreCompte);
   await outilA.locator("#site-info-collect").evaluate(b => b.click());
-  await ongletA.waitForTimeout(1500);
+  await attendreBascule("Parcelle, sans signal");
   controler(`Parcelle, sans signal, aucune requête (${requetes})`, requetes.length === 0);
   controler("Parcelle, sans signal, la clé est vidée", (await cleRestante()) === null);
   await deux.close();

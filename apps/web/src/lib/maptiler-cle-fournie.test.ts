@@ -176,6 +176,17 @@ describe("outil Parcelle : adaptation 3 (clé fournie)", () => {
     expect(lire("auth-context.tsx")).toMatch(/LAST_USER_KEY = "fadi\.lastUser"/);
   });
 
+  it("Parcelle vérifie le compte affiché par l'onglet, pas celui que le stockage partagé nomme", () => {
+    definirCompteOnglet("compte-de-l-onglet");
+    expect((globalThis as { fadiCompteOnglet?: string | null }).fadiCompteOnglet).toBe("compte-de-l-onglet");
+    const depart = parcelle.slice(parcelle.indexOf("let compteDepart=null"), parcelle.indexOf("async function verifierCompte"));
+    const lire = (parent: object, stocke: string) => new Function("parent", "window", "localStorage", "compteDe", `${depart}return compteDepart;`)(
+      parent, {}, { getItem: () => stocke }, (v: string) => (JSON.parse(v) as { id: string }).id) as string | null;
+    expect(lire({ fadiCompteOnglet: "A" }, '{"id":"B"}')).toBe("A");
+    expect(lire({ fadiCompteOnglet: null }, '{"id":"B"}')).toBeNull();
+    expect(lire({}, '{"id":"B"}')).toBe("B");
+  });
+
   it("un point d'ancrage absent fait échouer l'extraction", () => {
     expect(() => adapterCleFournie("<html></html>")).toThrow(/point d'ancrage/);
   });
