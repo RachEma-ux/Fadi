@@ -145,6 +145,6 @@ export function recouvrementsMurs(m: Modele, mesurer: (o: Occurrence, W: Matrice
   const ecart = (i: number, W: Matrice4) => murs[i]!.W.reduce((s, x, k) => s + Math.abs(x - W[k]!), 0);
   return (id, W) => {
     const i = parId.get(id)?.reduce((x, y) => (ecart(y, W) < ecart(x, W) ? y : x));
-    return i === undefined ? 0 : trop[i] ? "trop" : double[i]!;
+    return i === undefined ? 0 : trop[i] ? "trop" : Math.round(double[i]! * 1e6) / 1e6;
   };
 }

@@ -1,7 +1,7 @@
 /** Métré classé du chiffrage, dans le vrai processus séparé (sources TypeScript, lanceur de développement). */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, copier, ecrireClassementMetre, grouper, lignesChiffrables, lireModelePlanche, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import { affecterMetreClasse, ajouterRectangle, copier, definirSeuilBaies, ecrireClassementMetre, grouper, lignesChiffrables, lireModelePlanche, modeleVide, poserMurs, v3 } from "@parcours/sandbox-planche-model";
 import { avecPlaceDeLecture } from "./lecture-a-part.js";
 import { lignesMetreClasseHorsFil } from "./metre-classe-calcul.js";
 
@@ -28,6 +28,14 @@ describe("métré classé du chiffrage hors de l'API", () => {
   it("rend les mêmes lignes que le calcul direct", async () => {
     const m = temoin();
     expect(await lignesMetreClasseHorsFil("a", JSON.stringify(m))).toEqual({ ok: true, lignes: JSON.parse(JSON.stringify(lignesChiffrables(m, "metre-classe"))), seuilBaies: null });
+  }, 60_000);
+
+  it("rend le seuil des baies et les murs qui se recouvrent", async () => {
+    const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)], [v3(4.9, 0, 0), v3(8.9, 0, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" });
+    if (!r.ok) throw Error("murs");
+    const classe = ecrireClassementMetre(definirSeuilBaies(r.modele, 2)!, { version: 1, categories: [{ ...categorie, unite: "m²" }], regles: [], affectations: [], seuilBaies: 2 })!;
+    const m = affecterMetreClasse(classe, r.ids.map(id => [r.modele.annotations!.murs![id]!.occurrence]), "cat1")!;
+    expect(await lignesMetreClasseHorsFil("a", JSON.stringify(m))).toMatchObject({ ok: true, seuilBaies: 2, lignes: [{ mursRecouverts: { nombre: 2, surface: "0.3" } }] });
   }, 60_000);
 
   it("évalue un modèle que la garde des agents refuse", async () => {

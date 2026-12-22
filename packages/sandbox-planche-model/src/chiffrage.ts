@@ -5,6 +5,7 @@ import { tableauLocaux } from "./locaux.js";
 import { BUDGET_METRE_AGENT, inventorierOccurrencesMetrees, metrePourAgent } from "./metres.js";
 import { calculerMetreClasse, surfaceClassee, type MotifQuantiteClassee } from "./metre-classe.js";
 import { REGLE_SURFACE } from "./surface-definition.js";
+import type { DetailMur } from "./surface-mur.js";
 import type { Modele } from "./geometrie-libre.js";
 
 export const PORTEES_CHIFFRAGE = ["debit", "locaux", "metres", "metre-classe"] as const;
@@ -17,6 +18,8 @@ export const MOTIFS_CONTRACTUELS = ["surface-mur-non-qualifiee", "provenance-non
 type MotifQuantiteContractuelle = typeof MOTIFS_CONTRACTUELS[number];
 const motifsContractuels = (motifs: readonly (MotifQuantiteClassee | undefined)[]): MotifQuantiteContractuelle[] =>
   MOTIFS_CONTRACTUELS.filter(m => motifs.includes(m)).sort();
+/** Murs dont la surface est gardée malgré une partie commune, et m² qu'elle fait compter deux fois dans la quantité. */
+export interface MursRecouverts { readonly nombre: number; readonly surface: string }
 export interface LigneChiffrable {
   readonly id: string;
   readonly origine: OrigineChiffrage;
@@ -24,6 +27,7 @@ export interface LigneChiffrable {
   readonly grandeurs: readonly GrandeurChiffrage[];
   readonly chemins: readonly (readonly string[])[];
   readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
+  readonly mursRecouverts?: MursRecouverts;
   /** Présent seulement pour une ligne recalculée depuis le classement de la Planche privée exacte. */
   readonly classement?: { readonly categorie: string; readonly lot: string; readonly code: string; readonly horsQuantite: boolean };
 }
@@ -37,6 +41,8 @@ export interface PosteChiffre {
   readonly prixUnitaire: string | null; readonly sourcePrix: string | null;
   readonly montant: string | null; readonly motif: MotifChiffrage | null;
   readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
+  /** Pour une surface seulement. */
+  readonly mursRecouverts?: MursRecouverts;
 }
 export interface EstimationChiffrage {
   readonly postes: readonly PosteChiffre[];
@@ -60,6 +66,10 @@ export function decimalQuantite(x: number | null): string | null {
       : `${chiffres.slice(0, deplacement)}.${chiffres.slice(deplacement)}`;
 }
 const g = (unite: string, quantite: number | null): GrandeurChiffrage => ({ unite, quantite: decimalQuantite(quantite) });
+const recouverts = (objets: readonly { readonly mur?: DetailMur | null }[]): { mursRecouverts?: MursRecouverts } => {
+  const parts = objets.flatMap(o => (o.mur?.recouvert ? [o.mur.recouvert] : []));
+  return parts.length ? { mursRecouverts: { nombre: parts.length, surface: decimalQuantite(Math.round(parts.reduce((s, x) => s + x, 0) * 1e6) / 1e6)! } } : {};
+};
 /** Une publication enregistrée garde ses chiffres ; elle le signale quand sa surface suivait une autre règle. */
 export const surfaceAncienneRegle = (portee: PorteeChiffrage, regleSurface: number | undefined, postes: readonly Pick<PosteChiffre, "unite" | "quantite">[]): boolean =>
   (portee === "metres" || portee === "metre-classe") && regleSurface !== REGLE_SURFACE && postes.some(p => p.unite === "m²" && p.quantite !== null);
@@ -86,7 +96,7 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limit
         lignes.push({
           id: `classe:${lignes.length}`, origine: "metre-classe", libelle: c.libelle,
           classement: { categorie: c.id, lot: lot.lot, code: c.codeOuvrage.trim(), horsQuantite },
-          chemins, ...(motifsQuantite.length ? { motifsQuantite } : {}), grandeurs: [{ unite: c.unite === "u" ? "pièce" : c.unite, quantite: horsQuantite ? null : l.couverture.quantite }],
+          chemins, ...(motifsQuantite.length ? { motifsQuantite } : {}), ...recouverts(objets), grandeurs: [{ unite: c.unite === "u" ? "pièce" : c.unite, quantite: horsQuantite ? null : l.couverture.quantite }],
         });
       }
     }
@@ -123,7 +133,7 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limit
       const motifsQuantite = surface === null ? motifsContractuels(s.map(x => x?.motif)) : [];
       return {
         id: `metres:${i}`, origine: "metres", libelle: l.nom, chemins: l.occurrences.map(x => [x]),
-        ...(motifsQuantite.length ? { motifsQuantite } : {}),
+        ...(motifsQuantite.length ? { motifsQuantite } : {}), ...(surface === null ? {} : recouverts(s.flatMap(x => x ?? []))),
         grandeurs: [g("pièce", l.nombre), g("m", l.aretes), g("m²", surface), g("m³", l.volume)],
       };
     });
@@ -247,7 +257,8 @@ export function chiffrer(
     lots.set(a.lot, lot);
     return { genre: l.origine, libelle: a.libellePartage ?? "", lot: a.lot, unite: grandeur.unite, quantite: grandeur.quantite,
       code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif,
-      ...(motif === "quantite" && l.motifsQuantite?.length && (l.origine !== "metres" || grandeur.unite === "m²") ? { motifsQuantite: l.motifsQuantite } : {}) };
+      ...(motif === "quantite" && l.motifsQuantite?.length && (l.origine !== "metres" || grandeur.unite === "m²") ? { motifsQuantite: l.motifsQuantite } : {}),
+      ...(l.mursRecouverts && grandeur.unite === "m²" && grandeur.quantite !== null ? { mursRecouverts: l.mursRecouverts } : {}) };
   });
   return {
     postes, coefficient: facteur, sousTotal: evalues ? texte(total) : null, total: evalues ? texte(facteur ? produit(total, lire(facteur.valeur)!) : total) : null,

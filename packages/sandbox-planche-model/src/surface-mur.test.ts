@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { poserBaie } from "./baies.js";
-import { seuilBaiesDifferent } from "./chiffrage.js";
+import { chiffrer, lignesChiffrables, seuilBaiesDifferent } from "./chiffrage.js";
 import { csvChiffragePublication } from "./chiffrage-sorties.js";
 import { copier, deplacer, deplacerVersContexte, echelle, grouperVide, modeleVide, pousserTirer, transformer, contexte, type Id, type Modele } from "./geometrie-libre.js";
-import { calculerMetreClasse, classementMetre, definirSeuilBaies, estClassementMetre, surfaceClassee } from "./metre-classe.js";
+import { affecterMetreClasse, calculerMetreClasse, classementMetre, ecrireClassementMetre, definirSeuilBaies, estClassementMetre, surfaceClassee } from "./metre-classe.js";
 import { inventorierOccurrencesMetrees } from "./metres.js";
 import { poserMurs, type ParametresMur } from "./murs.js";
 import { poserProprieteIfc } from "./proprietes-ifc.js";
@@ -134,6 +134,18 @@ describe("bilan des murs et estimatif enregistré", () => {
       exterieurs: { n: 1, surface: 15.5 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 12 }, recouverts: { n: 1, surface: 0.03 }, nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }] });
   });
 
+  it("l'estimatif reprend les murs qui se recouvrent, pour ses m² seulement", () => {
+    // Bout commun de 10 cm sur 3 m : 0,3 m², soit 2 % et 2,5 % des deux murs.
+    const r = poser([[v3(0, 0, 0), v3(5, 0, 0)], [v3(4.9, 0, 0), v3(8.9, 0, 0)]]), chemins = r.ids.map((id) => [occ(r.modele, id)]);
+    const classer = (unite: "m²" | "m³") => affecterMetreClasse(ecrireClassementMetre(r.modele, { version: 1, categories: [{ id: "c", lot: "GO", codeOuvrage: "M", libelle: "Murs", unite }], regles: [], affectations: [] })!, chemins, "c")!;
+    const estimer = (m: Modele, portee: "metres" | "metre-classe", unite: "m²" | "m³") => chiffrer(lignesChiffrables(m, portee)!, [{ code: "M", unite, prixUnitaire: "10", source: "Témoin" }],
+      lignesChiffrables(m, portee)!.map((l) => ({ id: l.id, unite, code: "M", lot: "GO" })), null)!.postes;
+    expect(estimer(classer("m²"), "metre-classe", "m²")).toMatchObject([{ quantite: "27", mursRecouverts: { nombre: 2, surface: "0.3" } }]);
+    expect(estimer(classer("m³"), "metre-classe", "m³")[0]).not.toHaveProperty("mursRecouverts");
+    expect(estimer(r.modele, "metres", "m²").reduce((s, p) => s + Number(p.mursRecouverts?.surface ?? 0), 0)).toBeCloseTo(0.3, 6);
+    expect(estimer(r.modele, "metres", "m³").every((p) => !p.mursRecouverts)).toBe(true);
+  });
+
   it("un estimatif garde son seuil dans le fichier et signale celui, différent, de la Planche", () => {
     const poste = { genre: "metres", libelle: "Murs", lot: "GO", unite: "m²", quantite: "42.5", code: "M", prixUnitaire: "10", sourcePrix: "Témoin", montant: "425", motif: null } as const;
     expect(seuilBaiesDifferent("metres", REGLE_SURFACE, 2, null, [poste])).toBe(true);
@@ -144,8 +156,9 @@ describe("bilan des murs et estimatif enregistré", () => {
     expect(seuilBaiesDifferent("metres", undefined, undefined, 2, [poste])).toBe(false);
     const calcul = { postes: [poste], lots: [], coefficient: null, sousTotal: "425", total: "425", evalues: 1, nombre: 1 };
     const publication = { id: "1", portee: "metres", bordereau: "1", empreinteBordereau: "x", devise: "CHF", date: "2026-12-20", regleSurface: REGLE_SURFACE, calcul } as const;
-    expect(csvChiffragePublication({ ...publication, seuilBaies: 2 })).toMatch(/"seuil_baies_m2"\r\n.*"complet";"2"\r\n$/);
+    expect(csvChiffragePublication({ ...publication, seuilBaies: 2 })).toMatch(/"seuil_baies_m2";"murs_recouverts";"surface_comptee_deux_fois_m2"\r\n.*"complet";"2";"";""\r\n$/);
     expect(csvChiffragePublication({ ...publication, seuilBaies: null })).toContain('"complet";"aucun"');
     expect(csvChiffragePublication(publication)).toContain('"complet";""');
+    expect(csvChiffragePublication({ ...publication, calcul: { ...calcul, postes: [{ ...poste, mursRecouverts: { nombre: 2, surface: "0.3" } }] } })).toMatch(/"complet";"";"2";"0.3"\r\n$/);
   });
 });

@@ -14,7 +14,7 @@ const GRAINE = JSON.parse(readFileSync(new URL("./donnees/planche-metres-modele.
 const ESTIMATIF = { id: "7", partageLe: "2026-12-20T00:00:00Z", peutRetirer: false, portee: "metres", bordereau: "12", devise: "CHF", date: "2026-12-19",
   empreinteBordereau: "a".repeat(64), regleSurface: 3, seuilBaies: 2, calcul: { evalues: 1, nombre: 1, sousTotal: "425", total: "425", coefficient: null,
     lots: [{ lot: "Maçonnerie", montant: "425", evalues: 1, nombre: 1 }],
-    postes: [{ genre: "metres", libelle: "", lot: "Maçonnerie", unite: "m²", quantite: "42.5", code: "M", prixUnitaire: "10", sourcePrix: "Offre témoin", montant: "425", motif: null }] } };
+    postes: [{ genre: "metres", libelle: "", lot: "Maçonnerie", unite: "m²", quantite: "42.5", code: "M", prixUnitaire: "10", sourcePrix: "Offre témoin", montant: "425", motif: null, mursRecouverts: { nombre: 2, surface: "0.3" } }] } };
 const CHIFFRAGE = {
   "/projects": [{ id: "f114-projet", code: "T01", name: "Projet témoin", role: "proprietaire" }],
   "/projects/f114-projet/sandbox/chiffrage/bordereaux": { bordereaux: [{ revision: "12", date: "2026-12-19", devise: "CHF", sha256: "a".repeat(64) }], avant: null },
@@ -154,7 +154,8 @@ try {
     console.log(`OK ${langue} ${largeur} : commande, catégories, règle, confirmation, surbrillance, couleurs, CSV français`);
     await context.close();
 
-    // Murs : 6 × 3 − 1,2 − 2,5 (extérieur), 5 × 3 (intérieur) et 4 × 3 m² ; deux murs étirés n'ont pas de surface.
+    // Murs : 6 × 3 − 1,2 − 2,5 (extérieur), 5 × 3 (intérieur) et 4 × 3 m² ; un mur étiré et un mur penché n'ont pas de surface.
+    // Les deux derniers murs mesurés se recouvrent de 10 cm : 0,3 m² comptés deux fois.
     const m = await ouvrir(langue, largeur, MURS, chemin => CHIFFRAGE[chemin]);
     await m.panneau("metre-classe", "Shift+Digit5");
     const metre = m.page.locator("[data-planche-metre-classe]");
@@ -172,7 +173,11 @@ try {
     assert.equal(await lireLigne("exterieurs"), `1 ${nb("14,3")} m²`);
     assert.equal(await lireLigne("interieurs"), "1 15 m²");
     assert.equal(await lireLigne("non-precises"), "1 12 m²");
-    await murs.locator("[data-metre-classe-mur-motif='geometrie-modifiee']").getByText(lib(/\(2 murs\)$/, /\(2 walls\)$/)).waitFor();
+    await murs.locator("[data-metre-classe-mur-motif='geometrie-modifiee']").getByText(lib(/\(1 mur\)$/, /\(1 wall\)$/)).waitFor();
+    await murs.locator("[data-metre-classe-mur-motif='mur-incline']").getByText(lib("Mur incliné (1 mur)", "Inclined wall (1 wall)"), { exact: true }).waitFor();
+    await murs.locator("[data-metre-classe-murs-recouverts='2']").getByText(lib("2 murs se recouvrent : 0,3 m² comptés deux fois dans ce total", "2 walls overlap: 0.3 m² counted twice in this total"), { exact: true }).waitFor();
+    await murs.locator("[data-metre-classe-regle-recouvrement]").getByText(lib(/jusqu'à 3\s% en commun/, /up to 3% in common/)).waitFor();
+    assert.equal(await lireLigne("compte-double"), `2 ${nb("0,3")} m²`);
     // Une saisie refusée ne change rien ; un seuil saisi change le chiffre, la définition et le fichier.
     await seuil.fill("-1"); await seuil.press("Enter");
     await metre.getByRole("alert").waitFor();
@@ -184,7 +189,8 @@ try {
     const [exportMurs] = await Promise.all([m.page.waitForEvent("download"), metre.getByRole("button", { name: lib("Exporter le CSV", "Export CSV") }).click()]);
     const csvMurs = readFileSync(await exportMurs.path(), "utf8");
     assert.match(csvMurs, /"Surface des murs";"Maçonnerie";"M1";"Une face, à l'axe du mur, baies de 1,5 m² et plus déduites";"m²";"42,5";"5";"3";"Partielle"/);
-    assert.match(csvMurs, /"Murs non évalués";"Maçonnerie";"M1";"Absents du total";"m²";"";"2"/);
+    assert.match(csvMurs, /"Murs non évalués";"Maçonnerie";"M1";"Absents du total";"m²";"";"1";"0";"Non évaluée";"Surface non évaluée : mur incliné"/);
+    assert.match(csvMurs, /"Murs qui se recouvrent, comptés deux fois \(jusqu'à 3 % de leur surface\)";"m²";"0,3";"2"/);
     // Le seuil est gardé avec le dessin envoyé au compte.
     for (let i = 0; i < 100 && m.compte().annotations.classementMetre.seuilBaies !== 1.5; i++) await m.page.waitForTimeout(100);
     assert.equal(m.compte().annotations.classementMetre.seuilBaies, 1.5);
@@ -194,7 +200,7 @@ try {
     // Détail replié : la définition et les murs absents du total restent visibles.
     await murs.locator("summary").click();
     assert.equal(await murs.locator("[data-metre-classe-mur-ligne]").filter({ visible: true }).count(), 0);
-    for (const x of ["definition", "murs-absents"]) assert.equal(await murs.locator(`[data-metre-classe-${x}]`).isVisible(), true);
+    for (const x of ["definition", "murs-absents", "murs-recouverts", "regle-recouvrement"]) assert.equal(await murs.locator(`[data-metre-classe-${x}]`).isVisible(), true);
     await seuil.scrollIntoViewIfNeeded();
     await murs.locator("[data-metre-classe-murs-absents]").scrollIntoViewIfNeeded();
     await m.page.screenshot({ path: resolve(OUT, `murs-plie-${langue}-${largeur}.png`) });
@@ -204,9 +210,12 @@ try {
     await chiffrage.locator("[data-chiffrage-projet]").selectOption("f114-projet");
     const estimatif = chiffrage.locator("[data-chiffrage-partage='7']");
     await estimatif.locator("summary").click();
-    await estimatif.locator("[data-chiffrage-seuil-baies]").getByText(lib("Estimatif calculé avec un autre seuil de baies : 2 m². La Planche utilise maintenant : 1,5 m². Ses chiffres ne changent pas.",
-      "Estimate calculated with another opening threshold: 2 m². The Planche now uses: 1.5 m². Its figures do not change."), { exact: true }).waitFor();
+    await estimatif.locator("[data-chiffrage-seuil-baies]").getByText(lib("Estimatif calculé avec un autre seuil de baies : 2 m². La Planche ouverte utilise : 1,5 m². Ses chiffres ne changent pas.",
+      "Estimate calculated with another opening threshold: 2 m². The open Planche uses: 1.5 m². Its figures do not change."), { exact: true }).waitFor();
     assert.equal(await estimatif.getByText(nb("425,00") + " CHF", { exact: true }).count() > 0, true);
+    await estimatif.locator("[data-chiffrage-murs-recouverts='2']").getByText(lib(/^Murs qui se recouvrent\s: 2, soit 0,3\sm² comptés deux fois.*jusqu'à 3\s%/, /^Overlapping walls: 2, that is 0\.3\sm² counted twice.*up to 3%/)).waitFor();
+    await estimatif.locator("[data-chiffrage-murs-recouverts]").scrollIntoViewIfNeeded();
+    await m.page.screenshot({ path: resolve(OUT, `estimatif-recouverts-${langue}-${largeur}.png`) });
     await estimatif.locator("[data-chiffrage-seuil-baies]").scrollIntoViewIfNeeded();
     await m.page.screenshot({ path: resolve(OUT, `seuil-${langue}-${largeur}.png`) });
     assert.deepEqual(m.erreurs, []);
