@@ -48,6 +48,14 @@ describe("Planche en anglais, lot 2", () => {
     expect(tr.traduire("Béton")).toBe("Concrete");
     expect(estCite("« A » et « B »")).toBe(false);
   });
+  it("(a) un nom de balise XML vient du fichier lu : il ne se traduit jamais", () => {
+    expect(dico["Mur"]).toBe("Wall");
+    expect(tr.traduire("Balise <Mur> non fermée.")).toBe("Unclosed <Mur> tag.");
+    expect(tr.traduire("Balise <Mur> non terminée.")).toBe("Unterminated <Mur> tag.");
+    expect(tr.traduire("Balise fermante inattendue : </Mur>.")).toBe("Unexpected closing tag: </Mur>.");
+    expect(tr.traduire("Attribut « Nom » non fermé dans <Mur>.")).toBe("Unclosed attribute “Nom” in <Mur>.");
+    expect(tr.traduire("Attribut « Nom » sans guillemets dans <Mur>.")).toBe("Attribute “Nom” without quotes in <Mur>.");
+  });
   it("(a) les noms saisis s'affichent dans un élément translate=\"no\" (listes, pastilles, boutons, après une icône)", () => {
     // Tout enfant JSX `{x.nom}` / `{x.name}` de la Planche est dans un élément `translate="no"` (une icône, une pastille
     // ou une autre valeur peuvent le précéder) : une balise nommée « Escalier » ne devient pas « Staircase ».

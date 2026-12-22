@@ -21016,6 +21016,7 @@
 "Section CDATA non fermée.": "Unclosed CDATA section.",
 "Instruction XML non fermée.": "Unclosed XML instruction.",
 "Balise fermante non terminée.": "Unterminated closing tag.",
+"Balise fermante inattendue : </{0}>.": "Unexpected closing tag: </{0}>.",
 "Balise <{0}> non terminée.": "Unterminated <{0}> tag.",
 "Attribut « {0} » sans guillemets dans <{1}>.": "Attribute “{0}” without quotes in <{1}>.",
 "Attribut « {0} » non fermé dans <{1}>.": "Unclosed attribute “{0}” in <{1}>.",
