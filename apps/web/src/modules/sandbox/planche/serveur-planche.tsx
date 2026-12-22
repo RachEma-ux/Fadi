@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ContenuDessin } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { dateHeureServeur } from "./informations-planche";
 import type { EtatServeur } from "./synchro-serveur";
@@ -86,7 +86,7 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
 }
 
 /** Mo à deux décimales, arrondi au-dessus : un dessin à peine trop lourd ne s'affiche pas au poids de la limite. */
-const poidsEnMo = (octets: number): string => (Math.ceil((octets / (1024 * 1024)) * 100) / 100).toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+const poidsEnMo = (octets: number): string => (Math.ceil((octets / (1024 * 1024)) * 100) / 100).toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 
 export function BandeauRefusServeur({ refus }: { refus: Refus }) {
   const [details, setDetails] = useState(false);
