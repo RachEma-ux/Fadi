@@ -116,7 +116,7 @@ export type Cote =
        * sur l'altitude de l'Emplacement, pour qu'une cote d'altitude lise le même zéro que le terrain qu'elle cote.
        */
       readonly altitudeZero?: number;
-      /** (Cas 4, C3, recette F09) Système vertical déclaré (point de base), affiché à la place de « NGF ». */
+      /** (Cas 4, C3, recette F09) Système vertical déclaré (point de base), affiché après la valeur. */
       readonly systeme?: string;
     })
   /** (Cas 2, lot 1) Cote de pente entre deux points : dénivelé / distance horizontale en %, flèche dans le sens de la descente. */

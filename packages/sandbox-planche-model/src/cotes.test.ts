@@ -93,7 +93,7 @@ describe("Direction mesurée, texte forcé, Info entité (n° 42, 64)", () => {
 });
 
 describe("Cotes de niveau, de pente, angulaire (n° 3, 30, 107)", () => {
-  it("niveau : ±0,00 du projet, NGF depuis l'altitude déclarée, « non évaluable » sans elle", () => {
+  it("niveau : ±0,00 du projet, altitude absolue avec son système déclaré, « non évalué » sans lui, jamais « NGF » supposé", () => {
     let m = avecCotes(modeleVide(), [
       { genre: "niveau", point: v3(0, 0, 0), reference: "projet", position: v3(1, 0, 0) },
       { genre: "niveau", point: v3(0, 0, 6.1), reference: "projet", position: v3(1, 0, 6.1) },
@@ -103,8 +103,11 @@ describe("Cotes de niveau, de pente, angulaire (n° 3, 30, 107)", () => {
     expect(texteCote(m, z0!, 2, ",").texte).toBe("±0,00");
     expect(texteCote(m, z1!, 2, ",").texte).toBe("+6,10");
     expect(valeurCote(m, ngf!)).toBeNull();
+    expect(texteCote(m, ngf!, 2, ",").texte).toBe("altitude non évaluée");
     m = avecReglages(m, { emplacement: { latitude: 46, longitude: 7, nord: 0, altitude: 152.25 } });
-    expect(texteCote(m, cotes(m)[2]!, 2, ",").texte).toBe("+152,25 NGF");
+    expect(texteCote(m, cotes(m)[2]!, 2, ",").texte).toBe("+152,25 (système non évalué)");
+    m = avecReglages(m, { pointDeBase: { e: 0, n: 0, systeme: "EPSG:26191", systemeVertical: "EGM2008", rotation: 0 } });
+    expect(texteCote(m, cotes(m)[2]!, 2, ",").texte).toBe("+152,25 EGM2008");
   });
   it("pente en % ; flèche vers le point bas", () => {
     const m = avecCotes(modeleVide(), [{ genre: "pente", a: v3(0, 0, 4.2), b: v3(10, 0, 0), position: v3(5, 1, 2) }]);
