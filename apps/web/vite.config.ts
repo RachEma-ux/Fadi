@@ -190,6 +190,10 @@ export default defineConfig({
   // Workers en modules ES (P2-1) : le Worker du noyau exact importe occt-wasm, dont le chargeur découpe son code ;
   // le format IIFE par défaut de Vite refuse ce découpage. Le `.wasm` reste un fichier séparé (`?url`, D-177).
   worker: { format: "es", plugins: () => [releveModulesWorkers()] },
+  // TR-AC-002 (22.12) : les morceaux de moins de 8 Ko (charpente, contrôles, étapes liées, ordonnanceur, protocole des
+  // Workers…) sont fusionnés là où Rollup le permet sans changer aucun effet de bord ; Studio en exécute 10 au lieu de
+  // 14. Le garde du découpage (B.3-06) vérifie ensuite qu'aucune famille interdite n'entre où elle ne doit pas.
+  build: { rollupOptions: { output: { experimentalMinChunkSize: 8_000 } } },
   // Le même identifiant de build, lisible par l'application (page Paramètres : « Version »).
   define: { __FADI_BUILD__: JSON.stringify(buildId()) },
   server: {
