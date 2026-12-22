@@ -3,7 +3,7 @@
 Suite de [GDE-L13a](GDE-L13a-P118.md) et [GDE-L13b](GDE-L13b-P118.md), 22.12.2026. Recette `apps/web/e2e/gde-p118.mjs`,
 jeu `apps/web/e2e/donnees/gde-p118.json`. Aucune migration.
 
-**État : codé, joué sur base jetable locale** (PostGIS 16, build de production, Chromium) : 12 lots vérifiés, 5 partiels,
+**État : codé, joué sur base jetable locale** (PostGIS 16, build de production, Chromium) : 14 lots vérifiés, 3 partiels,
 0 échec. Avant ce lot : 9 vérifiés, 6 partiels. La CI fait foi.
 
 ## Ce qui est ajouté
@@ -43,13 +43,15 @@ Seules deux égalités sont exigées, vues cadrées : écarter les calques ne ch
    sont pliées par défaut, avec un résumé d'une ligne. La lecture, les alertes et les conflits restent visibles. Masquer un
    calque ou passer en Plan ne replie pas une section ouverte. Les dates des révisions sont en heure suisse.
 
+8. **L07 et L10b levés** : le contrat ne déclare aucun espacement maximal, la seule limite est celle du dessin. Au-delà, l'écran
+   refuse, le dit même section pliée, garde la vue et reprend avec une valeur admise. Le récit est joué au toucher sur un
+   écran tactile de 390 px : chapitre, début, progression, lecture et pause.
+
 ## Ce qui reste non évalué
 
 - L06 : brouillon analytique créé depuis l'écran (il est créé par l'API puis rouvert).
-- L07 : aucune borne haute de l'espacement n'est déclarée par le contrat.
 - L08 : aucune version du jeu ne déclare d'indicateur de repère (estimé, mesuré, calculé).
 - L09 : aucune famille du catalogue n'a de source qualifiée sur la sélection.
-- L10b : toucher dans le lecteur de récit.
 - Mesures sur une vraie carte graphique.
 
 Le droit d'export refusé est vérifié avec une fiche de recette écrite dans un dossier temporaire (contours des communes, ce

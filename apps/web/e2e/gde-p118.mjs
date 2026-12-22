@@ -760,8 +760,24 @@ try {
     assert.ok(calques(lz).every((n) => (n.translation?.[2] ?? 0) === 0), "espacement 0 : aucun décalage vertical");
     assert.ok(calques(le).every((n) => n.translation?.[2] === n.extras.rang * ESPACEMENT), "décalage vertical = rang × espacement");
     assert.equal(le.json.nodes[0].extras.espacementM, ESPACEMENT, "espacement relu dans le GLB");
-    return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)),
-      nonEvalue: ["espacement « maximal » : aucune borne haute n'est déclarée par le contrat, valeur de recette 100 m"] };
+    // Borne haute : le contrat n'en déclare pas, la seule limite est celle du dessin (nombres à simple précision). Au-delà,
+    // l'écran refuse, le dit même section pliée, garde la vue, puis reprend avec un espacement admis.
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await d.locator("canvas.gd-diagramme-canevas").waitFor();
+    await deplierSection(d, "presentation");
+    const reglage = d.locator("[data-gd-eclatement]"), avis = "Cet espacement dépasse la capacité de rendu de l’aperçu.";
+    await reglage.getByRole("spinbutton").fill("1e39");
+    await reglage.getByRole("button", { name: "Éclater", exact: true }).click();
+    await reglage.getByRole("status").filter({ hasText: avis }).waitFor();
+    const section = d.locator('[data-gd-section="presentation"] > summary');
+    await section.click();
+    assert.ok((await section.innerText()).includes(avis), "refus visible dans le résumé, section pliée");
+    assert.ok(await d.locator("canvas.gd-diagramme-canevas").isVisible(), "espacement refusé : la vue reste affichée");
+    await section.click();
+    await reglage.getByRole("spinbutton").fill(String(ESPACEMENT));
+    await reglage.getByRole("status").filter({ hasText: "Calques écartés" }).waitFor();
+    return { espacementM: ESPACEMENT, calques: calques(le).length, empreinteGeometrie: sha(Buffer.from(lz.bin)), refusAuDela: "capacité de rendu" };
   });
 
   // L08 : repère illustratif conservé à la réouverture ; une valeur mesurée sans indicateur déclaré est refusée.
@@ -908,8 +924,40 @@ try {
       await page.emulateMedia({ reducedMotion: null });
     }
     assert.deepEqual(appels, [], "aucun calcul ni lecture pendant le récit");
-    return { note: "récit de démonstration enregistré et relu ; lecture, pause, chapitres au clavier et mouvement réduit dans l'écran",
-      chapitres: timeline.length, nonEvalue: ["toucher dans le lecteur : page de recette sans écran tactile"] };
+    // Même récit au toucher, sur un écran tactile de téléphone.
+    const contexteTactile = await navigateur.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+      storageState: await page.context().storageState() });
+    try {
+      const mobile = await contexteTactile.newPage();
+      mobile.setDefaultTimeout(30000);
+      const t = await rouvrir(jeu.recit.nom, mobile);
+      await t.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).tap();
+      const lecteur = t.locator("[data-gd-recit]");
+      const chapitre = (n) => lecteur.locator("[data-gd-compteur]").filter({ hasText: `Chapitre ${n} sur ${timeline.length}` }).waitFor();
+      await chapitre(1);
+      await lecteur.scrollIntoViewIfNeeded();
+      await capturer(mobile, join(OUT, "gde-p118-fr390-recit-plie.png"));
+      await lecteur.locator('[data-gd-section="chapitres"] > summary').tap();
+      await lecteur.locator(".gd-chapitres button").nth(1).tap();
+      await chapitre(2);
+      await lecteur.getByRole("button", { name: "Début", exact: true }).tap();
+      await chapitre(1);
+      await lecteur.locator('[data-gd-section="progression"] > summary').tap();
+      const curseur = lecteur.getByRole("slider");
+      await curseur.tap();
+      const milieu = Number(await curseur.inputValue());
+      assert.ok(milieu > 0.4 && milieu < 0.6, "curseur au toucher : milieu de la progression");
+      await lecteur.locator("[data-gd-lecture]").tap();
+      await mobile.waitForFunction((avant) => Number(document.querySelector("[data-gd-recit] input[type=range]").value) > avant, milieu);
+      await lecteur.locator("[data-gd-lecture]").filter({ hasText: "Mettre en pause" }).tap();
+      await lecteur.locator("[data-gd-lecture]").filter({ hasText: "Lire" }).waitFor();
+      assert.equal(await t.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit au toucher : aucun débordement à 390 px");
+      await capturer(mobile, join(OUT, "gde-p118-fr390-recit.png"));
+    } finally {
+      await contexteTactile.close();
+    }
+    return { note: "récit de démonstration enregistré et relu ; lecture, pause, chapitres au clavier et au toucher, mouvement réduit dans l'écran",
+      chapitres: timeline.length };
   });
 
   // L11 : export GLB relu (identifiants et calques égaux à la lecture 3D) ; raster visible refusé avec son motif.
