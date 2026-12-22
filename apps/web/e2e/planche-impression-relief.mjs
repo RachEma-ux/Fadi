@@ -153,7 +153,7 @@ try {
       await fabrication.waitFor();
       {
         assert.equal(await fabrication.evaluate(d => d.open), false, "Fabrication numérique pliée par défaut.");
-        assert.match(espaces(await fabrication.locator("summary").innerText()), en ? /Digital fabrication 3D printing of the relief: in the Planche/ : /Fabrication numérique Impression 3D du relief : dans la Planche/);
+        assert.match(espaces(await fabrication.locator("summary").innerText()), en ? /Digital fabrication 3D printing of the relief and laser cutting: in the Planche/ : /Fabrication numérique Impression 3D du relief et découpe laser : dans la Planche/);
         await fabrication.locator("summary").click();
         assert.equal(await fabrication.locator("[data-gd-fabrication-planche]").getAttribute("href"), "/sandbox");
         await capture("geodata-fabrication");

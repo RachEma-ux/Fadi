@@ -866,7 +866,7 @@ import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
 import { ProgrammeC3, type CommandeProgramme } from "./planche-c3-programme";
 import { LogementC3, type CommandeLogement } from "./planche-c3-logement";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
-import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireTerrainK1 } from "./terrain-geodata";
+import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireContoursK1, relireTerrainK1 } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
@@ -1088,7 +1088,7 @@ import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type Regl
 import { enregistrerScript, nomPriseScript, scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { commencerPrise, resultatPrise, suivrePrise, type PriseGestes, type SourceGeste } from "./enregistrement-gestes";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
-import { PanneauRelief, reliefPourImpression, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
+import { decoupePourLaser, PanneauRelief, reliefPourImpression, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { controleProfilA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE } from "../../../lib/i18n";
@@ -5960,6 +5960,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setPanneau("controle");
       return;
     }
+    if (id === "controle-decoupe-laser") {
+      setNoteControle(null);
+      setVueControle("decoupe-laser");
+      setPanneau("controle");
+      return;
+    }
     if (id === "controler") {
       setNoteControle(null);
       setVueControle("releve");
@@ -6119,6 +6125,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // G21-a : impression 3D du relief, proposée seulement quand le relief relu est posé sur le site du dessin.
   const reliefImpression = reliefPourImpression(terrainScene, documentK1, repereK1, relireTerrainK1,
     (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), "relief-du-site-mm.stl"));
+  // G21-b : découpe laser des contours d'une couche du contexte K1 (même document, mêmes droits relus au serveur).
+  const decoupeLaser = useMemo(() => decoupePourLaser(terrainScene, documentK1, repereK1, relireTerrainK1, relireContoursK1,
+    (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (e) => e instanceof ErreurTerrainGeoData && e.code === "trop-grand",
+    (nom, texte, type) => telechargerFichier(new Blob([texte], { type }), nom)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- le repère est recréé à chaque rendu : sa valeur fait foi.
+    [terrainScene, documentK1, JSON.stringify(repereK1)]);
   const reliefA10 = terrainScene.tuiles;
   useEffect(() => {
     vueRef.current?.poserRelief(reliefA10);
@@ -20918,6 +20930,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   exporter: (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), `${nomFichierPlanche()}-mm.stl`),
                   relief: reliefImpression,
                 } : null}
+                decoupe={vueControle === "decoupe-laser" ? decoupeLaser : null}
                 separateur={SEPARATEUR_DECIMAL}
                 defauts={defautsControle}
                 compte={compteControle}

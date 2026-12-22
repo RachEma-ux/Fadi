@@ -1,9 +1,9 @@
 import {
-  encombrementImpression, solideDuRelief, versDessin, type GrilleRelief, type Triplet,
+  analyserDecoupe, encombrementImpression, solideDuRelief, tailleDecoupeMm, versDessin, type AnalyseDecoupe, type GrilleRelief, type Triplet,
 } from "@parcours/sandbox-planche-model";
 import { canonique } from "@parcours/geodata-model";
 import { comparerSiteK1, type RepereDessinK1 } from "./comparaison-k1";
-import { lireContratK1, type ContratK1, type PorteeK1 } from "./contrat-geodata-k1";
+import { lireContratK1, type ContratK1, type PorteeK1, type VersionK1 } from "./contrat-geodata-k1";
 import { controlerFabricationG21, type RaccordG21, type ResultatG21 } from "./fabrication-geodata-g21";
 import { demandeK1, type RelireK1 } from "./lecture-k1";
 import type { RecuTerrainNumeriqueK1 } from "./tuilage-k1-traitements";
@@ -99,4 +99,96 @@ export async function controlerReliefG21(brut: unknown, dessin: RepereDessinK1 |
     // Les droits export et téléchargement viennent d'être relus au serveur pour cette version : la relecture a réussi.
     () => true, raccordReliefG21(grille, demande.socleMm));
   return { resultat, grille };
+}
+
+/**
+ * G21-b (22.12.2026) : découpe laser des contours d'une couche du contexte K1. Les contours viennent de la route
+ * `POST /geodata/api/terrain/k1/contours` (six usages relus, découpe à l'emprise du site au serveur) ; ils sont convertis
+ * en mètres du dessin par `versDessin`, puis analysés dans la Planche (`analyserDecoupe`). Rien n'est réparé ni fusionné.
+ */
+export interface DemandeContoursG21 {
+  readonly versionId: string;
+  readonly empreinteVersion: string;
+  readonly echelle: number;
+  readonly plateauMm: readonly [number, number];
+  readonly largeurMinMm: number;
+}
+
+export interface ReponseContoursK1 {
+  readonly versionId: string; readonly empreinteVersion: string;
+  readonly titre: string | null; readonly licence: string | null; readonly attribution: string | null;
+  readonly emprise: readonly (readonly [number, number])[];
+  readonly polygones: readonly (readonly (readonly (readonly [number, number])[])[])[];
+  readonly nonDecoupes: number; readonly invalides: number;
+}
+
+export type RelireContoursK1 = (demande: { document: ReturnType<typeof demandeK1>; versionId: string; empreinteVersion: string }, signal: AbortSignal) => Promise<unknown>;
+
+export type ResultatContoursG21 = ResultatG21
+  | { readonly ok: false; readonly motif: "document" | "annule" | "volume" | "vide" | "hors-contexte" | "bande" }
+  | { readonly ok: false; readonly motif: "ouverts"; readonly ouverts: number; readonly total: number }
+  | { readonly ok: false; readonly motif: "invalides"; readonly invalides: number };
+
+export interface ControleContoursG21 {
+  readonly resultat: ResultatContoursG21;
+  readonly analyse: Extract<AnalyseDecoupe, { ok: true }> | null;
+  readonly couche: Pick<ReponseContoursK1, "titre" | "licence" | "attribution" | "nonDecoupes" | "invalides"> | null;
+}
+
+/** Raccord du mode laser : contours analysés, taille découpée dans le repère de la pièce. */
+export function raccordContoursG21(analyse: Extract<AnalyseDecoupe, { ok: true }>): RaccordG21 {
+  return {
+    contours: () => analyse.contours.map((c) => ({ classe: c.classe, points: [...c.points, c.points[0]!] })),
+    decoupe: (_contours, _profil, echelle) => {
+      const [largeur, hauteur] = tailleDecoupeMm(analyse.empriseM, echelle);
+      return { largeur, hauteur };
+    },
+    relief: () => null,
+    impression: () => null,
+  };
+}
+
+/**
+ * Relit le document K1 (comparé au fichier et au dessin), puis les contours de la version choisie au serveur, et
+ * contrôle la découpe : contours fermés, plateau, bande la plus fine. Les contacts et les bords coupés sont dits, pas refusés.
+ */
+export async function controlerContoursG21(brut: unknown, dessin: RepereDessinK1 | null, demande: DemandeContoursG21,
+  relire: RelireK1, relireContours: RelireContoursK1, signal: AbortSignal, refusDroits: (erreur: unknown) => boolean,
+  refusVolume: (erreur: unknown) => boolean,
+): Promise<ControleContoursG21> {
+  const sans = (resultat: ResultatContoursG21): ControleContoursG21 => ({ resultat, analyse: null, couche: null });
+  const echec = (erreur: unknown) => sans(signal.aborted ? { ok: false, motif: "annule" } : { ok: false, motif: refusDroits(erreur) ? "droits" : "document" });
+  let reponse: { contrat: unknown; portee: PorteeK1; qualification: { nomsVerticaux?: readonly string[] } | null };
+  try { reponse = await relire(demandeK1(brut), signal) as typeof reponse; } catch (e) { return echec(e); }
+  const relu = lireContratK1(reponse.contrat, reponse.portee), fichier = lireContratK1(brut, reponse.portee);
+  if (!relu.ok || !fichier.ok || canonique(relu.contrat) !== canonique(fichier.contrat)) return sans({ ok: false, motif: "document" });
+  const k = relu.contrat;
+  const verticaux = [k.terrain?.systemeVertical, ...reponse.qualification?.nomsVerticaux ?? []].filter((v): v is string => typeof v === "string");
+  const comparaison = comparerSiteK1(k.repere, dessin, { nomsVerticaux: verticaux });
+  if (comparaison.etat !== "conforme") return sans({ ok: false, motif: "site" });
+  const source = k.contexte.map((i) => k.site.sources[i]!).find((s) => s.versionId === demande.versionId && s.empreinteVersion === demande.empreinteVersion);
+  if (!source) return sans({ ok: false, motif: "hors-contexte" });
+  let c: ReponseContoursK1;
+  try {
+    c = await relireContours({ document: demandeK1(brut), versionId: demande.versionId, empreinteVersion: demande.empreinteVersion }, signal) as ReponseContoursK1;
+  } catch (e) {
+    if (!signal.aborted && refusVolume(e)) return sans({ ok: false, motif: "volume" });
+    return echec(e);
+  }
+  if (c.versionId !== demande.versionId || c.empreinteVersion !== demande.empreinteVersion) return sans({ ok: false, motif: "document" });
+  const couche = { titre: c.titre, licence: c.licence, attribution: c.attribution, nonDecoupes: c.nonDecoupes, invalides: c.invalides };
+  if (c.invalides > 0) return { resultat: { ok: false, motif: "invalides", invalides: c.invalides }, analyse: null, couche };
+  const emplacement = { longitude: k.repere.origine.lon, latitude: k.repere.origine.lat, nord: k.repere.nord };
+  const enDessin = ([lon, lat]: readonly [number, number]) => versDessin(emplacement, lon, lat);
+  const analyse = analyserDecoupe(c.polygones.map((p) => p.map((a) => a.map(enDessin))), c.emprise.map(enDessin));
+  if (!analyse.ok) return { resultat: analyse.motif === "vide" ? { ok: false, motif: "vide" } : { ok: false, motif: "ouverts", ouverts: analyse.ouverts, total: analyse.total }, analyse: null, couche };
+  const resultat = controlerFabricationG21(reponse.contrat, reponse.portee,
+    { mode: "laser", source: { versionId: source.versionId, empreinteVersion: source.empreinteVersion } as VersionK1, echelle: demande.echelle, profil: "laser" },
+    // Les six usages de la version viennent d'être relus au serveur : la lecture des contours a réussi.
+    () => true, raccordContoursG21(analyse));
+  if (!resultat.ok) return { resultat, analyse, couche };
+  const [l, h] = tailleDecoupeMm(analyse.empriseM, demande.echelle);
+  if (l > demande.plateauMm[0] || h > demande.plateauMm[1]) return { resultat: { ok: false, motif: "plateau" }, analyse, couche };
+  if (analyse.bandeM !== null && analyse.bandeM * 1000 / demande.echelle < demande.largeurMinMm) return { resultat: { ok: false, motif: "bande" }, analyse, couche };
+  return { resultat, analyse, couche };
 }

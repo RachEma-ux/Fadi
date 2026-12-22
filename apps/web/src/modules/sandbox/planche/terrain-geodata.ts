@@ -63,6 +63,11 @@ export function relireTerrainK1(demande: unknown, signal: AbortSignal) {
   return appel(`${ADRESSE_TERRAIN_GEODATA}/k1`, { method: "POST", signal, cache: "no-store", body: JSON.stringify(demande) });
 }
 
+/** G21-b : contours d'une couche du contexte K1, à l'emprise du site, relus avec leurs six usages. */
+export function relireContoursK1(demande: unknown, signal: AbortSignal) {
+  return appel(`${ADRESSE_TERRAIN_GEODATA}/k1/contours`, { method: "POST", signal, cache: "no-store", body: JSON.stringify(demande) });
+}
+
 /** Un profil de GeoData entre deux points WGS 84, au pas demandé. */
 export async function lireProfil(controleProfil: ControleProfil, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrainSite, version: VersionProfilTerrain | null, signal: AbortSignal): Promise<ReturnType<typeof lireProfilTerrain>> {
   const lecture = await appel(`${ADRESSE_TERRAIN_GEODATA}/profil`, { method: "POST", signal, cache: "no-store", body: JSON.stringify({ ligne, pas, produit, ...version }) });

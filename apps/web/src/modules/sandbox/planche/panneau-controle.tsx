@@ -45,10 +45,11 @@ import { COMMANDES_CONTROLE, COMMANDES_REDUCTION_MAILLAGE, type Disponibilite, t
 import { afficherRaccourci } from "./outils-planche";
 import { lireNombre } from "./panneau-accrochage";
 import { VueImpression, type PropsImpression } from "./vue-impression-3d";
+import { VueDecoupeLaser, type DecoupeLaser } from "./vue-decoupe-laser";
 import { motifResteSolide } from "./motif-solide";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-export type VueControle = "impression" | "releve" | "fond-dao" | "pieces" | "solide";
+export type VueControle = "impression" | "decoupe-laser" | "releve" | "fond-dao" | "pieces" | "solide";
 
 /** Tolérance de chaque rubrique : clé des réglages, unité d'affichage et facteur vers l'unité stockée. */
 const SEUILS: Partial<Record<RubriqueControle, { cle: keyof ReglagesControle; unite: "mm" | "°" | "m"; facteur: number }>> = {
@@ -116,6 +117,8 @@ export interface ProprietesPanneauControle {
   // Cas 2, lot 3
   vue?: VueControle;
   impression?: PropsImpression | null;
+  /** G21-b : découpe laser des contours d'une couche du site ; `null` sans document K1 conforme ouvert. */
+  decoupe?: DecoupeLaser | null;
   separateur?: "." | ",";
   defauts?: readonly Defaut[];
   compte?: Readonly<Record<RubriqueControle, number>>;
@@ -206,6 +209,8 @@ export function PanneauControle(p: ProprietesPanneauControle) {
   const vue = p.vue ?? "releve";
   const sep = p.separateur ?? ",";
   if (vue === "impression" && p.impression) return <VueImpression {...p.impression} sep={sep} />;
+  if (vue === "decoupe-laser") return p.decoupe ? <VueDecoupeLaser decoupe={p.decoupe} />
+    : <p className="inspecteur-aide" data-decoupe-indisponible="">{t("planche.decoupe.indisponible")}</p>;
   if (vue === "fond-dao") return <VueFondDao {...p} sep={sep} />;
   if (vue === "pieces") return <VuePieces {...p} />;
   if (vue === "solide" && p.solide) return <VueSolide {...p} s={p.solide} sep={sep} />;
@@ -277,7 +282,7 @@ export function PanneauControle(p: ProprietesPanneauControle) {
         </>
       )}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.controle.barre")}>
-        {COMMANDES_CONTROLE.filter((c) => c.id === "nettoyer" || c.id === "preparer-fond-dao" || c.id === "fusionner-volumes" || c.id === "pieces-permis" || c.id === "controle-impression-3d").map((c) => (
+        {COMMANDES_CONTROLE.filter((c) => c.id === "nettoyer" || c.id === "preparer-fond-dao" || c.id === "fusionner-volumes" || c.id === "pieces-permis" || c.id === "controle-impression-3d" || c.id === "controle-decoupe-laser").map((c) => (
           <Bouton key={c.id} c={c} d={disponibilite(c.id)} executer={executer} />
         ))}
       </div>

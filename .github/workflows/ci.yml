@@ -1072,6 +1072,14 @@ jobs:
           set -o pipefail
           export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/planche-impression-relief node apps/web/e2e/planche-impression-relief.mjs 2>&1 | tee -a e2e.log
+      # G21-b : découpe laser des contours d'une couche du site dans la Planche. Même MNT synthétique, même API ; la route
+      # réelle des contours est appelée (refus hors contexte), la couche de contexte est synthétique (page.route).
+      - name: Recette G21-b sur base jetable uniquement — découpe laser des contours, Non évalué, contours ouverts refusés, échelle proposée, bande trop fine, droits refusés, contacts et bords coupés, SVG et DXF avec attribution, français et anglais, 1 280 et 390 px (apps/web/e2e/planche-decoupe-laser.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/planche-decoupe-laser node apps/web/e2e/planche-decoupe-laser.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)

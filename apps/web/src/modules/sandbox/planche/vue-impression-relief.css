@@ -31,7 +31,8 @@
 }
 
 /* Liste « Périmètre » et profils : style commun des champs de l'application, cible de 44 px. */
-.sandbox-planche [data-planche-impression-3d] select {
+.sandbox-planche [data-planche-impression-3d] select,
+.sandbox-planche .planche-decoupe-laser select {
   display: block;
   width: 100%;
   min-width: 0;
