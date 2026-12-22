@@ -125,9 +125,9 @@ async function ecrireProjets(zip: ArchiveZip, compte: string, date: Date, abando
   return bilan;
 }
 
-/** Écrit l'archive complète du compte à `chemin` ; rend sa taille et son bilan. */
-export async function ecrireExportCompte(compte: string, chemin: string, date: Date, abandon: () => boolean = () => false): Promise<{ taille: number; bilan: BilanExport }> {
-  const zip = await ArchiveZip.creer(chemin, date);
+/** Écrit l'archive complète du compte à `chemin` ; `reserver` est appelé avant qu'elle ne grandisse. Rend sa taille et son bilan. */
+export async function ecrireExportCompte(compte: string, chemin: string, date: Date, abandon: () => boolean = () => false, reserver?: (taille: number) => Promise<void>): Promise<{ taille: number; bilan: BilanExport }> {
+  const zip = await ArchiveZip.creer(chemin, date, undefined, reserver);
   try {
     const extraits: BilanExtrait[] = [];
     const client = await pool.connect();

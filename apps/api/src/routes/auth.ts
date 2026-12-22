@@ -848,6 +848,11 @@ const exportLimiter = rateLimit({
   message: { error: "too_many_attempts", message: "Trop de tentatives : réessayez dans quelques minutes." },
 });
 const exportSchema = z.object({ password: passwordInput });
+const MESSAGES_ATTENTE = {
+  compte: "Un export de votre compte est déjà en cours. Réessayez dans 1 minute.",
+  serveur: "D’autres exports sont en cours. Réessayez dans 1 minute.",
+  disque: "Le serveur manque de place pour préparer votre archive. Réessayez dans 1 minute.",
+} as const;
 
 /** Prépare l'archive de toutes les données du compte, de ses fichiers et de ses projets ; rend un billet pour la télécharger. */
 authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
@@ -881,13 +886,15 @@ authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
     throw e;
   }
   if ("refus" in fait) {
-    // Le serveur plein n'est pas un essai de mot de passe : ce refus ne compte pas.
-    if (fait.refus === "serveur") await essaisExport.decrement(cleExport(req));
+    if (res.destroyed) return;
+    // Ces refus ne sont pas des essais de mot de passe : ils ne comptent pas.
+    if (fait.refus !== "compte") await essaisExport.decrement(cleExport(req));
+    if (fait.refus === "taille") {
+      res.status(413).json({ error: "export_too_large", message: "Vos données dépassent la taille d’une archive (2 Go). Écrivez à l’administrateur de Fadi pour les recevoir." });
+      return;
+    }
     res.setHeader("Retry-After", String(ATTENTE_S));
-    res.status(429).json({
-      error: "export_busy",
-      message: fait.refus === "compte" ? "Un export de votre compte est déjà en cours. Réessayez dans 1 minute." : "D’autres exports sont en cours. Réessayez dans 1 minute.",
-    });
+    res.status(429).json({ error: "export_busy", message: MESSAGES_ATTENTE[fait.refus] });
     return;
   }
   if (res.destroyed) {

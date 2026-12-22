@@ -25,13 +25,13 @@ export function sansAcces(ligne: Record<string, unknown>): Record<string, unknow
   return Object.fromEntries(Object.entries(ligne).filter(([k]) => !ACCES.test(k)));
 }
 
-/** Début du texte qui tient dans `octets` octets UTF-8, sans couper un caractère. */
+/** Début du texte qui tient dans `octets` octets UTF-8, sans couper un caractère ; la coupe ne laisse ni espace ni point final. */
 function tronque(texte: string, octets: number): string {
   let pris = "";
   let n = 0;
   for (const c of texte) {
     n += Buffer.byteLength(c);
-    if (n > octets) break;
+    if (n > octets) return pris.replace(/[.\s]+$/u, "");
     pris += c;
   }
   return pris;

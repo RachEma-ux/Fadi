@@ -192,7 +192,7 @@ function ExportComplet() {
   });
   const err = prepare.error;
   // L'attente se dit telle quelle ; les autres 429 sont des essais de mot de passe trop nombreux.
-  const refus = err instanceof ApiError && err.code === "export_busy" && err.serverMessage ? err.serverMessage : apiMessage(err, "L’export n’a pas pu être préparé.");
+  const refus = err instanceof ApiError && (err.code === "export_busy" || err.code === "export_too_large") && err.serverMessage ? err.serverMessage : apiMessage(err, "L’export n’a pas pu être préparé.");
   return (
     <>
       <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); prepare.mutate(); }}>

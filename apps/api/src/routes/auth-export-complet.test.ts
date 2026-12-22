@@ -3,15 +3,19 @@
  * fichiers ; rien d'un autre compte ; ni mot de passe, ni jeton, ni lien d'accès.
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { deplierZip, lireZip } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
+import { LIMITES_DISQUE, preparerExport } from "../lib/donnees-compte/preparation.js";
 import { sha256Hex } from "../lib/security/tokens.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
+
+// La CI desserre cette limite pour toutes les suites ; ici, c'est la vraie qui est essayée.
+vi.hoisted(() => { process.env["AUTH_IDENTIFIER_RATE_LIMIT"] = "10"; });
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -157,23 +161,41 @@ describe("/auth/me/export/complet", () => {
     expect((await prendre(a, nouveau)).status).toBe(200);
   });
 
-  it("une adresse ne tient que deux places, et ce refus n'use pas les essais de mot de passe", async () => {
+  it("des archives prêtes ne retiennent personne, et la limite des essais joue toujours", async () => {
     const [a, b, c] = [await compte("export-h@example.com"), await compte("export-i@example.com"), await compte("export-j@example.com")];
-    const billets = [(await demander(a)).body.billet as string, (await demander(b)).body.billet as string];
-    for (let i = 0; i < 12; i++) expect((await demander(c)).body.error).toBe("export_busy");
-    expect((await prendre(a, billets[0]!)).status).toBe(200);
-    const billet = (await demander(c)).body.billet as string;
-    expect((await prendre(c, billet)).status).toBe(200);
-    expect((await prendre(b, billets[1]!)).status).toBe(200);
+    const billets: [Compte, string][] = [];
+    for (const x of [a, b, c]) billets.push([x, (await demander(x)).body.billet as string]);
+    for (const [x, billet] of billets) expect((await prendre(x, billet)).status).toBe(200);
+    // Chaque archive rendue compte pour un essai.
+    const statuts = [];
+    for (let i = 0; i < 10; i++) statuts.push((await a.client.post("/auth/me/export/complet").send(MOT)).body.error ?? "billet");
+    expect(statuts.at(0)).toBe("billet");
+    expect(statuts.at(-1)).toBe("too_many_attempts");
   });
 
-  it("un lecteur sans droit d'export, ou dont l'accès est retiré, ne reçoit pas le contenu du projet", async () => {
+  it("un serveur plein n'use pas les essais de mot de passe", async () => {
+    const a = await compte("export-m@example.com");
+    let fini = false;
+    const occuper = (n: string, adresse: string) => preparerExport(`essai-${n}`, "s", adresse, new Date(), () => fini, undefined, { ...LIMITES_DISQUE, total: 0 });
+    // Deux préparations qui attendent du disque, puis deux demandes en file depuis l'adresse de l'essai.
+    const autres = [occuper("1", "x"), occuper("2", "y"), occuper("3", "127.0.0.1"), occuper("4", "127.0.0.1")];
+    for (let i = 0; i < 12; i++) expect((await demander(a)).body.error).toBe("export_busy");
+    fini = true;
+    expect((await Promise.all(autres)).every((r) => "refus" in r)).toBe(true);
+    expect((await demander(a)).body.billet).toBeTruthy();
+  });
+
+  it("un lecteur sans droit d'export, ou dont l'accès est retiré ou échu, ne reçoit pas le contenu du projet", async () => {
     const [a, b] = [await compte("export-k@example.com"), await compte("export-l@example.com")];
-    const cas = [["ouvert", true], ["ferme", false], ["retire", true]] as const;
+    const cas = [["ouvert", true], ["ferme", false], ["retire", true], ["echu", true]] as const;
     for (const [nom, droit] of cas) {
       const projet = (await b.client.post("/projects").send({ code: nom, name: nom })).body.id as string;
       await partagerEnBase(projet, a.id, "lecteur", { canExport: droit });
       if (nom === "retire") await retirerPartageEnBase(projet, a.id);
+      if (nom === "echu") {
+        const r = await pool.query("UPDATE project_participations SET access_expires_at = now() - interval '1 hour' WHERE project_id = $1 AND person_id = (SELECT id FROM people WHERE user_id = $2)", [projet, a.id]);
+        expect(r.rowCount).toBe(1);
+      }
       await pool.query("INSERT INTO drawing_exports (id, project_id, kind, file_name, mime, content, size, view, model_revision, native_hash, created_by) VALUES ($1, $2, 'plan', $3, 'image/svg+xml', 'x', 1, '{}', 1, 'h', $4)", [randomUUID(), projet, nom, a.id]);
     }
     expect(json(await exporter(a), "projets/dessins-produits").map((d) => d["nom"])).toEqual(["ouvert"]);
