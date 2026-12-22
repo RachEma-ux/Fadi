@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT;
@@ -109,7 +110,7 @@ async function recette(browser, langue, viewport) {
   const ouvrirEtude = async (etude) => {
     etat.etude = etude;
     await onglet("cadrer");
-    const sommaire = studio.locator("summary").filter({ hasText: new RegExp(`^${t("Études")}$`) }), panneau = sommaire.locator("xpath=..");
+    const sommaire = studio.locator("summary").filter({ hasText: new RegExp(`^${t("Études")}`) }), panneau = sommaire.locator("xpath=..");
     if (await panneau.getAttribute("open") === null) await sommaire.click();
     const choisir = panneau.getByLabel(t("Choisir une étude"), { exact: true });
     await choisir.locator('option[value="41"]').waitFor({ state: "attached" });
@@ -118,10 +119,7 @@ async function recette(browser, langue, viewport) {
   };
   const famille = async (numero) => {
     await onglet("analyser");
-    const cible = studio.locator("#as-liste-familles button").filter({ hasText: numero + " · " });
-    await cible.or(studio.locator(".as-familles-bascule:visible")).first().waitFor();
-    if (!(await cible.isVisible())) await studio.locator(".as-familles-bascule").click();
-    await cible.click();
+    await (await listeFamilles(studio)).locator("button").filter({ hasText: numero + " · " }).click();
   };
   const deplier = async (racine) => { for (const s of await racine.locator("details.as-section-pliee:not([open]) > summary").all().then((l) => l.reverse())) await s.click(); };
   const photo = async (racine, nom) => { if (OUT) await racine.screenshot({ path: `${OUT}/${nom}-${langue}-${viewport.width}.png`, style: ".fadi-skip { visibility: hidden !important; }" }); };

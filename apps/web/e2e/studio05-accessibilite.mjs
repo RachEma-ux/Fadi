@@ -9,6 +9,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "";
@@ -143,14 +144,11 @@ async function jouer(largeur, langue) {
     const { width, height } = page.viewportSize();
     await page.setViewportSize({ width: Math.max(320, Math.round(width / 2)), height: Math.round(height / 2) });
     await page.waitForTimeout(150);
-    const bascule = studio.locator(".as-familles-bascule");
-    if (await bascule.isVisible().catch(() => false) && await bascule.getAttribute("aria-expanded") === "false") await bascule.click();
     for (const d of await debords(page)) constater(ou, `à 200 % : ${d}`);
     const apres = await commandes(page);
     for (const c of avant) if (!apres.includes(c)) constater(ou, `à 200 % : commande perdue : ${c}`);
     if (OUT) await page.screenshot({ path: `${OUT}/${etape}-${largeur}-${langue}-200.png`, fullPage: true });
     await page.setViewportSize({ width, height });
-    if (await bascule.isVisible().catch(() => false) && await bascule.getAttribute("aria-expanded") === "true") await bascule.click();
     console.log(`${largeur} ${langue} · ${ou} : ${arrets} arrêts, ${avant.length} commandes`);
   }
 
@@ -161,9 +159,8 @@ async function jouer(largeur, langue) {
     if (i) await onglet(id);
     if (id === "analyser") {
       for (let f = 0; f < FAMILLES; f++) {
-        const bascule = studio.locator(".as-familles-bascule");
-        if (await bascule.isVisible()) await bascule.click();
-        await studio.locator("#as-liste-familles button").nth(f).click();
+        // La liste des familles est une section pliée : l'ouvrir avant chaque choix (un choix la replie à l'étroit).
+        await (await listeFamilles(studio)).locator("button").nth(f).click();
         await repos();
         await deplier();
         await ecran(`analyser, famille ${String(f + 1).padStart(2, "0")}`, `analyser-${String(f + 1).padStart(2, "0")}`);
