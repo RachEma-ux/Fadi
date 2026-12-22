@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 // Planche au téléphone : rangée de saisie sans recouvrement (aide, Maj, Ctrl, Alt, Mesures, OK), consigne sur une ligne
 // au-dessus, langue et périphérique dans le menu ☰ « Réglages ». Recette autonome, sans compte ni réseau : la vraie Planche
 // et les vrais styles, montés dans une page éphémère avec la marge de la page Sandbox. À 761 px, rien ne change.
+// Options d'un outil : le bouton Agents et la colonne de panneaux restent au-dessus d'elles, entiers et touchables.
 // Clavier du téléphone (simulé : page réduite, ou fenêtre visible seule) : champ, OK et refus restent au-dessus, debout et couché.
 // CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/planche-barre-telephone.mjs
 import { build } from "esbuild";
@@ -121,6 +122,25 @@ async function verifierClavier(page, racine, { la, largeur, hauteur, visible, la
   }
 }
 
+/** Outils à options, de la plus courte à la plus haute : le bouton Agents entier et touchable, la colonne au-dessus. */
+async function verifierOptions(page, racine, la, fichier) {
+  for (const outil of ["selection", "decalage", "deplacer", "pousser-tirer", "selection"]) {
+    await racine.locator(`[data-planche-outil="${outil}"]`).first().evaluate((e) => e.click());
+    await page.waitForFunction((o) => window.fadiPlanche.outil() === o && !!document.querySelector(".planche-options-outil") === (o !== "selection"), outil);
+    const lire = () => page.evaluate(() => {
+      const b = document.querySelector("[data-planche-bouton-agents]"), r = b.getBoundingClientRect(), c = document.querySelector(".planche-colonne").getBoundingClientRect();
+      const o = document.querySelector(".planche-options-outil")?.getBoundingClientRect();
+      const libre = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.12], [0.5, 0.88]].every(([x, y]) => b.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)));
+      return { libre, colonne: !o || c.bottom <= o.top + 0.5, reste: Math.round(c.height), ecart: o ? Math.round(o.top - r.bottom) : null };
+    });
+    // Tailles relues après la mise en page (ResizeObserver) : la place se fait à l'image suivante.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const v = await lire();
+    assert.ok(v.libre && v.colonne && v.reste >= 44, `${la}, ${outil} : bouton Agents et colonne au-dessus des options ${JSON.stringify(v)}`);
+    if (process.env.OUT && outil !== "selection") await page.screenshot({ path: `${process.env.OUT}/options-${outil}-${fichier}.png` });
+  }
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--enable-unsafe-swiftshader"] });
 async function ouvrir(langue, largeur, hauteur, tel) {
   const ctx = await browser.newContext({ viewport: { width: largeur, height: hauteur }, ...(tel ? { hasTouch: true, isMobile: true } : {}) });
@@ -177,6 +197,8 @@ try {
     assert.deepEqual([m.etat.coupe, m.etat.blanc], ["ellipsis", "nowrap"]);
     assert.ok(m.page <= 1, `${la} : la page ne déborde pas`);
     if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/barre-${largeur}-${langue}.png` });
+
+    await verifierOptions(page, racine, la, `${largeur}-${langue}`);
 
     // Saisie : le champ garde sa largeur quand on tape.
     await racine.locator("[data-planche-mesures]").fill("12,345");

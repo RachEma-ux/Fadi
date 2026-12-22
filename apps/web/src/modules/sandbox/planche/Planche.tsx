@@ -1035,6 +1035,7 @@ import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliage
 import { COMMANDES_FABRICATION, disponibiliteFabrication, estCommandePatron, type IdCommandeFabrication, type IdCommandePatron } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
+import { suivreBarresBasses } from "./barres-basses";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
@@ -4253,6 +4254,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (volet) o.observe(volet);
     return () => o.disconnect();
   }, []);
+
+  // Téléphone : le bouton Agents et la colonne restent au-dessus des options de l'outil, du fil et de l'isolement.
+  const barresBassesRef = useRef<ReturnType<typeof suivreBarresBasses> | null>(null);
+  useEffect(() => {
+    if (!racineRef.current || !voletRef.current) return;
+    const suivi = suivreBarresBasses(racineRef.current, voletRef.current);
+    barresBassesRef.current = suivi;
+    return () => suivi.arreter();
+  }, []);
+  useEffect(() => barresBassesRef.current?.relever());
 
   // Téléphone : le champ Mesures et OK restent au-dessus du clavier pendant la saisie.
   useEffect(() => (piedRef.current ? suivreClavier(piedRef.current) : undefined), [detache]);
