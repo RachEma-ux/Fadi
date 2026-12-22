@@ -13,7 +13,7 @@ K1-M1 et K1-M2 sont levés ; la suite de la fiche décrit l'état du 20 décembr
 | K1-M1 | Producteur unique : `apps/api/src/lib/geodata/terrain/raccord-k1.ts` (`POST /geodata/api/terrain/k1`). Le format est défini une fois, dans `packages/geodata-model/src/contrats.ts`, et repris par le contrat. Une lacune, même d'un rang entier, reste une lacune : ce qui est couvert se charge ; rien de couvert est un refus. |
 | K1-M2 | Appelant unique de `preparerTerrainSceneA10` : `apps/web/src/lib/contrats-projet/lecture-k1.ts`. Avant toute pose, `comparaison-k1.ts` compare l'emplacement (1 m), le nord vrai (0,01°), le ±0,00 (0,01 m) et le système vertical du document à ceux du dessin. Un écart est affiché et le relief n'est pas posé ; une valeur non déclarée donne « Non évalué ». |
 
-Limites : l'Atelier ne déclare ni position géographique, ni nord vrai, ni altitude du ±0,00, donc un relief y est toujours « Non évalué : aucun emplacement ». K1-M3 (sources des points de contrôle) reste ouvert : le positionnement est « non évalué ».
+Limites : l'Atelier ne déclare ni position géographique, ni nord vrai, ni altitude du ±0,00 ; il n'a donc plus de section « Terrain du site » (visa du 22 décembre). La Planche est le seul hôte. La scène 3D de l'Atelier sait toujours poser un relief (`poserRelief`, témoin A10), pour le jour où il déclarera sa position. K1-M3 (sources des points de contrôle) reste ouvert : le positionnement est « non évalué ».
 
 ## Verdict
 

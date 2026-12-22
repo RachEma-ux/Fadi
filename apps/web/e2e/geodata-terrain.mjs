@@ -487,9 +487,13 @@ check("Adapter à la vue : plage de la vue demandée pour la version, légende 5
 check("tuiles redemandées avec la portée explicite (min / max)", appels.some((a) => /\/tuiles\/ter-test-a\/altitude\/.*\?min=500\.50&max=540\.25$/.test(a)));
 // Nouvelle adaptation en échec : la plage précédente ne survit pas, couleurs et tuiles reviennent à la version.
 statistiquesIndisponibles = true;
-const tuilesAvant = appels.length;
+// Pendant la lecture, l'ancienne plage reste affichée (aucun clignotement) : une tuile à cette portée peut encore partir. La
+// règle porte sur les tuiles demandées une fois l'échec affiché et la première tuile sans portée partie.
+const sansPortee = page.waitForRequest((r) => /\/tuiles\/ter-test-a\/altitude\//.test(r.url()) && !r.url().includes("min="));
 await page.locator("[data-gd-terrain-adapter]").click();
 await page.locator("[data-gd-terrain-adaptation-erreur]").waitFor();
+await sansPortee;
+const tuilesAvant = appels.length;
 await page.waitForTimeout(1200);
 check("adaptation en échec : légende revenue à la plage de la version (480 → 620 m), tuiles sans portée", /480 m/.test(await page.locator("[data-gd-terrain-legende='m']").textContent()) && /620 m/.test(await page.locator("[data-gd-terrain-legende='m']").textContent()) && /verrouillée/.test(await page.locator("[data-gd-terrain-portee]").textContent()) && !appels.slice(tuilesAvant).some((a) => /\/tuiles\/ter-test-a\/altitude\/.*\?min=500/.test(a)));
 statistiquesIndisponibles = false;

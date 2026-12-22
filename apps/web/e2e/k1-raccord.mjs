@@ -1,7 +1,6 @@
 /**
  * La recette publie son MNT synthétique à lacunes sur base jetable (rayon de 500 m).
  * K1_LIEU contient le JSON {lon,lat,id} de son centre et de sa version. Aucun appui de production.
- * P.118 sert uniquement de témoin d’ouverture de l’Atelier : sans position déclarée, il ne reçoit aucun relief.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -38,6 +37,10 @@ async function emettre(page) {
   await formulaire.locator("[name=version]").selectOption(id);
   assert.ok(await telecharger.isDisabled());
   await formulaire.locator("[name=zero]").fill("0");
+  assert.doesNotMatch(await formulaire.innerText(), /EPSG/, "code seulement sous « Références techniques »");
+  await formulaire.locator("[data-gd-references-techniques] > summary").click();
+  assert.match(await formulaire.innerText(), /EPSG:5728/);
+  await formulaire.locator("[data-gd-references-techniques] > summary").click();
   await telecharger.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${out}/${await page.locator("html").getAttribute("lang")}-${page.viewportSize().width}-geodata.png` });
   const lecture = page.waitForResponse(r => r.url().endsWith("/terrain/k1"));
@@ -192,33 +195,6 @@ async function controler(page, { chemin, preuve }, nom) {
   }
   console.log(nom, n, "indices", "couverture vérifiée, appuis non évalués, retrait vérifié");
 }
-/** L'Atelier ne déclare pas de position géographique : le relief y est dit non évalué, jamais posé. */
-async function controlerAtelier(page, { chemin, preuve }, nom) {
-  await refuser(page, chemin, indicesAttendus(preuve.contrat.terrain.profils), "site-non-compare",
-    nom.startsWith("en") ? /Not evaluated: no location/ : /Non évalué : aucun emplacement/, nom);
-  console.log(nom, "relief non posé, aucun emplacement");
-}
-async function ouvrirAtelier(page) {
-  await page.goto(`${base}/projets`);
-  await page.locator(".example-card").filter({ hasText: "P.118" }).first().locator("button").first().click();
-  await page.waitForURL(/\/projets\/proj_/);
-  const projet = page.url().split("?")[0];
-  await page.goto(`${projet}?module=atelier`);
-  await page.locator(".plan2d .plan-objets [data-objet]").first().waitFor();
-  await page.locator(".barre-mode").getByRole("button", { name: "3D", exact: true }).click();
-  await page.waitForFunction(() => window.fadiMesures3D?.moteur === "webgl2" && window.fadiMesures3D.triangles > 0);
-  const affichage = page.locator('[data-panneau-icone="affichage"]');
-  if (!await affichage.isVisible()) {
-    const reglages = page.locator("[data-reglages]");
-    await reglages.locator("summary").click();
-    await reglages.locator("[data-disposition-canevas]").click();
-    await affichage.waitFor();
-    // Le menu ⚙ reste ouvert après le choix : le refermer par son résumé (Échap ne ferme pas un <details>).
-    if (await page.locator("[data-reglages][open]").count()) await reglages.locator("summary").click();
-  }
-  await affichage.click();
-}
-
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
   for (const langue of ["fr", "en"]) for (const width of [1280, 390]) {
@@ -243,8 +219,6 @@ try {
       await page.locator("[data-planche-vue] canvas").waitFor();
       await page.locator('[data-sandbox-planche] [data-planche-panneau-icone="affichage"]').click();
       await controler(page, document, cas + "-planche");
-      await ouvrirAtelier(page);
-      await controlerAtelier(page, document, cas + "-atelier");
       assert.deepEqual(erreurs, []);
     } catch (e) {
       console.error(cas, erreurs, await page.locator("[data-terrain-a10] [role=status], [data-k1-transmission] [role=alert]").allTextContents());

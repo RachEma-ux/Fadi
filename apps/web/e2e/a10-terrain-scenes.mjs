@@ -1,6 +1,6 @@
 /**
- * A10, recette de la CI (tranche p2) : Affichage dans Planche et Atelier, FR/EN, 1 280 et 390 px.
- * Le P.118 est importé par le parcours standard. Le reçu numérique GeoData est absent dans ce témoin.
+ * A10, recette de la CI (tranche p2) : Affichage dans la Planche, FR/EN, 1 280 et 390 px.
+ * L’Atelier ne déclare aucune position : son panneau Affichage n’a pas de section « Terrain du site ». Le reçu numérique GeoData est absent dans ce témoin.
  * Un banc séparé vérifie ensuite le retrait des maillages avec un reçu synthétique.
  */
 import assert from "node:assert/strict";
@@ -95,9 +95,12 @@ async function verifierAtelier(page, largeur, langue) {
     if (await page.locator("[data-reglages][open]").count()) await reglages.locator("summary").click();
   }
   await affichage.click();
-  await verifierPanneau(page, "atelier-p118", largeur, langue, "version-numerique-non-attestee");
+  const panneau = page.locator('[data-panneau-flottant="affichage"]');
+  await panneau.locator("[data-affichage-panneau]").waitFor();
+  assert.equal(await panneau.locator("[data-terrain-a10]").count(), 0);
+  await page.screenshot({ path: `${captures}/atelier-p118-${largeur}-${langue}.png` });
   await page.locator('[data-panneau-flottant="affichage"] .canevas-fermer').click();
-  await page.locator("[data-terrain-a10]").waitFor({ state: "hidden" });
+  await panneau.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("data-panneau-icone") === "affichage");
   assert.equal(await page.evaluate(() => window.fadiMesures3D.moteur), "webgl2");
 }

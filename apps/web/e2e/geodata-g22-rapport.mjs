@@ -38,7 +38,7 @@ try {
     await page.route("**/*", route => {
       const chemin = new URL(route.request().url()).pathname;
       if (chemin === "/") return route.fulfill({ contentType: "text/html",
-        body: '<!doctype html><div class="geodata-page"><main></main></div>' });
+        body: '<!doctype html><div class="geodata-page"><aside class="gd-volet"><main></main></aside></div>' });
       if (chemin !== "/geodata/api/couches/c/objets/T") return route.abort();
       if (reponse === 0) return route.abort();
       return route.fulfill({ status: reponse, json: reponse === 200 ? fiche : {} });
@@ -58,6 +58,8 @@ try {
     // Les styles de l'application, police comprise, comme sur la vraie page.
     await page.addStyleTag({ path: racine + "../../style.css" });
     await page.addStyleTag({ path: racine + "geodata.css" });
+    // Marges du vrai volet ; seule sa hauteur est libérée, pour capturer le rapport entier.
+    await page.addStyleTag({ content: ".geodata-page{display:block;height:auto;overflow:visible}.geodata-page .gd-volet{position:static;max-width:none;max-height:none;overflow:visible}" });
     await page.addScriptTag({ content: outputFiles[0].text });
     const bouton = page.locator("button");
     await page.locator(".gd-rapport > summary").press("Enter");

@@ -1,4 +1,8 @@
 {
+"Système vertical :": "Vertical system:",
+"nom non fourni par la source": "name not provided by the source",
+"Code du système vertical": "Vertical system code",
+"Code du système vertical et version": "Vertical system code and version",
 "Relief non posé": "Terrain not placed",
 "Ce relief ne correspond pas au site du dessin.": "This terrain does not match the drawing’s site.",
 "Non évalué : aucun emplacement": "Not evaluated: no location",

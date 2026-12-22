@@ -82,7 +82,13 @@ export function TransmissionK1({ lecture, capacites }: { lecture: LectureSite; c
       <label className="gd-champ"><span>Altitude du zéro du dessin (m)</span>
         <input name="zero" disabled={charge || !systeme} type="number" step="any" value={zero} onChange={e => setZero(e.target.value)} />
       </label>
-      <p className="gd-discret">{systeme ? <span translate="no">{systeme}</span> : "Système vertical non renseigné."}</p>
+      <p className="gd-discret">{v?.statut === "declaree" ? <><span>Système vertical :</span>{" "}
+        {v.libelle.trim() ? <span translate="no">{v.libelle}</span> : <span>nom non fourni par la source</span>}</> : "Système vertical non renseigné."}</p>
+      {jeu && <details className="gd-terrain-details" data-gd-references-techniques>
+        <SommairePliable titre="Références techniques" resume="Code du système vertical et version" />
+        {v?.statut === "declaree" && <p><span>Code du système vertical</span> {v.code ? <span translate="no">{v.code}</span> : <span>non déclaré</span>}</p>}
+        <p><span>Version du terrain</span> <span translate="no">{jeu.versionId}</span></p>
+      </details>}
       {erreur && <p role="alert" className="gd-alerte">Transmission non évaluée. Site ou version non attesté.</p>}
       <button type="submit" title="Télécharger le document K1 du site" disabled={!valide || charge}><IconeTabler nom="download" /><span>Télécharger le relief</span></button>
     </form>
