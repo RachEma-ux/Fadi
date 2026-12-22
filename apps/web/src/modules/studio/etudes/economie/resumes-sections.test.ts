@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nouvelleSaisieCadre } from "./cadre-etude";
 import { TEXTES_SECTIONS_STUDIO06 } from "./messages";
 import {
-  conventionInvalide, enumerer, resumeConventions, resumeDiagnostic, resumeEtude, resumeEtudes, resumeRetenues, resumeRevisions, resumeRubriques, resumeSources,
+  conventionInvalide, enumerer, resumeConventions, resumeDiagnostic, resumeEtude, resumeEtudes, resumeRetenues, resumeRevisions, resumeRubriques, resumeDemande, resumeFlux, resumePostes, resumeResultat, resumeSources,
 } from "./resumes-sections";
 
 const saisie = { ...nouvelleSaisieCadre(), question: "Comparer deux variantes", perimetre: "Hors foncier" };
@@ -52,6 +52,22 @@ describe("Studio 06 · sections pliables : résumés de Cadrer", () => {
     expect(resumeRetenues("prete", 1, 1, "fr").texte).toBe("1 donnée retenue · 1 dans l’étude");
     expect(resumeRetenues("prete", 2, 0, "en").texte).toBe("2 data items selected");
     expect(resumeRetenues("chargement", 0, 0, "fr").texte).toBe("Lecture…");
+  });
+
+  it("Analyser : demande, postes (métré bloquant), résultat partiel, VAN et TRI", () => {
+    expect(resumeDemande("sans-scenario", 0, null, "fr").texte).toBe("Non évaluée : aucun scénario");
+    expect(resumeDemande("non-evaluee", 2, null, "fr").texte).toBe("Non évaluée : chaîne incomplète · 2 étapes");
+    expect(resumeDemande("evaluee", 1, "120 ménages", "fr").texte).toBe("120 ménages · 1 étape");
+    expect(resumePostes(3, ["Gros œuvre"], true, true, "fr"))
+      .toEqual({ texte: "Bloquant : quantité liée à un métré · Non évalué : Gros œuvre · 3 postes", bloquant: true });
+    expect(resumePostes(2, [], false, false, "fr")).toEqual({ texte: "Non évalué : devise non déclarée · 2 postes", bloquant: false });
+    expect(resumePostes(0, [], true, false, "fr").texte).toBe("Aucun poste");
+    expect(resumeResultat(2, 3, ["Gros œuvre"], true, "fr").texte).toBe("Non évalué : Gros œuvre · partiel 2 sur 3");
+    expect(resumeResultat(3, 3, [], true, "fr").texte).toBe("Valorisés : 3 sur 3");
+    expect(resumeResultat(0, 3, [], false, "fr").texte).toBe("Non évalué : devise non déclarée");
+    expect(resumeFlux(null, null, "fr").texte).toBe("Non évaluées : VAN, TRI");
+    expect(resumeFlux("1 200 XTS", "4,5 %", "fr").texte).toBe("VAN 1 200 XTS · TRI 4,5 %");
+    expect(resumeFlux("1,200 XTS", null, "en").texte).toBe("Not evaluated: IRR · NPV 1,200 XTS");
   });
 
   it("textes français et anglais aux mêmes clés", () => {

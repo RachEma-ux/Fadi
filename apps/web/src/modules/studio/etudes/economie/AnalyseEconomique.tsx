@@ -5,17 +5,20 @@ import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
 import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
 import { conventionsDeSaisie, dateAffichee } from "./cadre-etude";
-import { DonneesEtude, ListeRubriques } from "./DonneesEtude";
+import { DonneesEtude, ListeRubriques, rubriquesEtude } from "./DonneesEtude";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumeRubriques } from "./resumes-sections";
 import { DemandeEtude } from "./DemandeEtude";
 import { sansDemandesOrphelines } from "./diagnostic";
 import { sourcesDuDocument } from "./donnees-etude";
 import { sansPlagesOrphelines } from "./comparaison";
 import { ComparaisonEtude } from "./ComparaisonEtude";
-import { EstimationEtude } from "./EstimationEtude";
+import { BarreScenarios, EstimationEtude } from "./EstimationEtude";
+import { nouveauScenario } from "./estimation";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
 import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
-import { FournisseurSections, useSectionsEtude } from "./sections-etude";
+import { FournisseurSections, useSection, useSectionsEtude } from "./sections-etude";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
@@ -26,15 +29,14 @@ import "./analyse-economique.css";
 function SourcesEconomiques({ diagnostic }: { diagnostic: DiagnosticTerritorial }) {
   const declare = diagnostic.territoires.length > 0 || diagnostic.indicateurs.length > 0;
   return (
-    <details className="studio-economie-sources" data-studio-analyse-economique-rubriques data-etat={declare ? "declare" : "non-qualifie"}>
-      <summary><IconeAnalyse nom="chevron-down" taille={18} />{M.sources}</summary>
-      <div className="studio-economie-sources-corps">
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-analyse-economique-rubriques data-etat={declare ? "declare" : "non-qualifie"}>
+      <SectionPliee titre={M.sources} resume={resumeRubriques(rubriquesEtude(diagnostic), LANGUE).texte} resumeHorsTraduction {...useSection("analyser-sources")}>
         {diagnostic.territoires.length === 0 ? <p>{M.territoire}</p>
           : <p translate="no">{diagnostic.territoires.map((t) => t.nom).join(", ")}</p>}
         <h2>{M.statutSources}</h2>
         <ListeRubriques diagnostic={diagnostic} />
-      </div>
-    </details>
+      </SectionPliee>
+    </section>
   );
 }
 
@@ -51,6 +53,8 @@ export default function PageAnalyseEconomique() {
   // Sections pliées par défaut ; sur une première étude vide, « Étude » (question et périmètre) est ouverte.
   const sections = useSectionsEtude(["cadrer-etude"]);
   const { reinitialiser } = sections;
+  // Scénario affiché dans Analyser : la barre au-dessus des sections le choisit pour la demande, les postes et les flux.
+  const [scenarioActif, setScenarioActif] = useState<string | null>(null);
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
   // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
@@ -119,9 +123,11 @@ export default function PageAnalyseEconomique() {
           diagnostic={etude.diagnostic} modifierDiagnostic={etude.setDiagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
+        <BarreScenarios scenarios={etude.scenarios} actif={etude.scenarios.find((s) => s.id === scenarioActif)?.id ?? etude.scenarios[0]?.id ?? null}
+          choisir={setScenarioActif} ajouter={() => { const s = nouveauScenario(etude.scenarios); etude.setScenarios((c) => [...c, s]); setScenarioActif(s.id); }} />
         <DemandeEtude key={`demande-${version}`} diagnostic={etude.diagnostic} modifier={etude.setDiagnostic} scenarios={etude.scenarios}
-          sources={sourcesDuDocument(etude.sources)} />
-        <EstimationEtude key={version} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
+          sources={sourcesDuDocument(etude.sources)} actif={scenarioActif} />
+        <EstimationEtude key={version} actif={scenarioActif} choisir={setScenarioActif} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
           date={conventions.dateReference === null ? null : dateAffichee(conventions.dateReference, LANGUE)} scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
           devise={devise} enregistres={etude.enregistres} />
         <SourcesEconomiques diagnostic={etude.diagnostic} />

@@ -117,3 +117,44 @@ export function resumeRetenues(etat: "chargement" | "erreur" | "prete", n: numbe
   if (etat === "erreur") return resume(T.lectureImpossible);
   return resume(joindre([compter(T.retenues, n), dansEtude > 0 && gabarit(T.dansEtude, dansEtude)], langue));
 }
+
+/**
+ * Demande potentielle du scénario affiché. `etat` : celui de la section (sans-scenario, sans-base, vide,
+ * non-evaluee, evaluee) ; `resultat` : demande déjà formatée avec son unité.
+ */
+export function resumeDemande(etat: "sans-scenario" | "sans-base" | "vide" | "non-evaluee" | "evaluee", etapes: number, resultat: string | null, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (etat === "sans-scenario") return resume(gabarit(T.nonEvaluee, T.aucunScenario));
+  if (etat === "sans-base") return resume(gabarit(T.nonEvaluee, T.aucunEffectif));
+  if (etat === "vide") return resume(gabarit(T.nonEvaluee, T.aucuneChaine));
+  if (etat === "non-evaluee" || resultat === null) return resume(joindre([gabarit(T.nonEvaluee, T.chaineIncomplete), compter(T.etapes, etapes)], langue));
+  return resume(joindre([resultat, compter(T.etapes, etapes)], langue));
+}
+
+/** Postes du scénario affiché : métré lié (bloquant), devise absente, postes non évalués, puis le nombre de postes. */
+export function resumePostes(postes: number, nonEvalues: readonly string[], deviseDeclaree: boolean, lieMetre: boolean, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  return resume(joindre([
+    lieMetre && gabarit(T.bloquant, T.metre),
+    !deviseDeclaree && postes > 0 && gabarit(T.nonEvalue, T.deviseNonDeclaree),
+    nonEvalues.length > 0 && gabarit(T.nonEvalue, nonEvalues.join(T.liste)),
+    compter(T.postes, postes),
+  ], langue), lieMetre);
+}
+
+/** Résultat du scénario affiché : devise absente, postes non évalués et total partiel, sinon la couverture. */
+export function resumeResultat(valorises: number, comptes: number, nonEvalues: readonly string[], deviseDeclaree: boolean, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (!deviseDeclaree) return resume(gabarit(T.nonEvalue, T.deviseNonDeclaree));
+  if (nonEvalues.length > 0) return resume(joindre([gabarit(T.nonEvalue, nonEvalues.join(T.liste)), gabarit(T.partiel, valorises, comptes)], langue));
+  return resume(gabarit(T.valorises, valorises, comptes));
+}
+
+/** Flux par période : VAN et TRI, non évalués en tête (`van`, `tri` : valeurs formatées, ou `null`). */
+export function resumeFlux(van: string | null, tri: string | null, langue: Langue): Resume {
+  const T = TEXTES_SECTIONS_STUDIO06[langue];
+  if (van === null && tri === null) return resume(gabarit(T.nonEvaluees, T.vanTri));
+  if (van === null) return resume(joindre([gabarit(T.nonEvaluee, T.vanSeule), gabarit(T.tri, tri!)], langue));
+  if (tri === null) return resume(joindre([gabarit(T.nonEvalue, T.triSeul), gabarit(T.van, van)], langue));
+  return resume(joindre([gabarit(T.van, van), gabarit(T.tri, tri)], langue));
+}

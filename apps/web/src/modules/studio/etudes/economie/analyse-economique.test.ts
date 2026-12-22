@@ -12,7 +12,8 @@ describe("S02 : analyse économique temporaire", () => {
   it("présente les sources non qualifiées ; le bloc de session n'est plus sur la page (ECO-L07)", () => {
     const html = renderToStaticMarkup(createElement(PageAnalyseEconomique));
     expect(html).toContain("Session temporaire");
-    const sources = html.match(/<details[^>]*data-studio-analyse-economique-rubriques[^>]*>/)?.[0];
+    // Sections pliables : la rubrique est une section de la page, pliée par défaut.
+    const sources = html.match(/<section[^>]*data-studio-analyse-economique-rubriques[^>]*><details[^>]*>/)?.[0];
     expect(sources).toContain('data-etat="non-qualifie"');
     expect(sources).not.toMatch(/\sopen(?:[\s=>])/);
     // ECO-L05 : les rubriques suivent le diagnostic déclaré ; sans déclaration, chacune reste non évaluée avec son motif.

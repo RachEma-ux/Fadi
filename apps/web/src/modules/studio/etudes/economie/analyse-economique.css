@@ -1,35 +1,6 @@
-.studio-economie-sources,
 .studio-economie-scenario {
   min-width: 0;
   border: 1px solid #d5e1e4;
-}
-
-.studio-economie-sources {
-  margin-block: 0 14px;
-  padding: 14px 16px;
-  border-radius: 12px;
-}
-
-.studio-economie-sources > summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 8px;
-  list-style: none;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.studio-economie-sources > summary::-webkit-details-marker {
-  display: none;
-}
-
-.studio-economie-sources[open] > summary svg {
-  transform: rotate(180deg);
-}
-
-.studio-economie-sources-corps {
-  padding-top: 8px;
 }
 
 .studio-economie-scenario {
@@ -128,10 +99,6 @@
 }
 
 @media (max-width: 540px) {
-  .studio-economie-sources {
-    padding: 10px 12px;
-  }
-
   .studio-economie-scenario {
     padding: 11px;
   }
