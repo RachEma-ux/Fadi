@@ -19245,7 +19245,7 @@
 "Lecture du champ impossible. Droit de consultation retiré.": "Unable to read the field. Read access was revoked.",
 "Point non évalué. Cellule sans donnée (NoData).": "Point not evaluated. No data for this cell (NoData).",
 "Parcourir les instants du champ": "Browse the field's time steps",
-"Non évaluée : résolution de la grille indéterminée.": "Not evaluated: grid resolution could not be determined.",
+"Non évalué : résolution de la grille indéterminée.": "Not evaluated: grid resolution could not be determined.",
 "Clauses recoupant le périmètre": "Clauses overlapping the perimeter",
 "Les clauses affichées demandent une revue de leur applicabilité.": "The clauses shown need a review of their applicability.",
 "Constats d’eau et de risque": "Water and risk findings",

@@ -24,7 +24,7 @@ export const MESSAGES_CHAMP = {
   observe: "Champ observé. Parcours des instants disponible selon le champ.",
   pasMax: "Pas maximal acceptable dans le repère source",
   instant: "Instant avec fuseau",
-  grilleIndeterminee: "Non évaluée : résolution de la grille indéterminée.",
+  grilleIndeterminee: "Non évalué : résolution de la grille indéterminée.",
   horsCouverture: "Point hors couverture.",
   horsPeriode: "Instant hors période.",
   pasInsuffisant: "Résolution insuffisante pour le pas demandé.",
@@ -36,6 +36,6 @@ export const MESSAGES_CHAMP = {
   absente: "Référence absente ou version indisponible.",
   nonQualifiee: "Une version source n’est plus qualifiée.",
   retiree: "Lecture du champ impossible. Droit de consultation retiré.",
-  nonEvaluee: "Non évaluée",
+  nonEvalue: "Non évalué",
   noData: "Point non évalué. Cellule sans donnée (NoData).",
 } as const;

@@ -273,10 +273,10 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
     ? formater(typeof resultat.valeur === "number" ? resultat.valeur : resultat.valeur.vitesse) + " " + champ.unite : null;
   const resumePoint = motif ?? (pointSaisi && instant ? "X " + formater(x) + " · Y " + formater(y) + " · " + instant : M.nonRenseigne);
   const resumeEchantillon = attente ? M.lecturePoint
-    : resultat?.etat === "refus" ? M.nonEvaluee + " · " + resultat.motif
+    : resultat?.etat === "refus" ? M.nonEvalue + " · " + resultat.motif
     : resultat?.etat === "lu" ? valeurLue ?? M.noData
-    : motif === null ? M.nonEvaluee
-    : motif === M.grilleIndeterminee ? motif : M.nonEvaluee + " · " + motif;
+    : motif === null ? M.nonEvalue
+    : motif === M.grilleIndeterminee ? motif : M.nonEvalue + " · " + motif;
 
   return <article className="as-sections-pliees">
     <div className="as-sections-pliees" data-testid="studio05-champ-contexte">
@@ -312,7 +312,7 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
               ? <p role="status">{M.noData}</p>
               : <output translate="no">{valeurLue}</output>
           )}
-          {!demande && <p role="status">{motif ?? M.nonEvaluee}</p>}
+          {!demande && <p role="status">{motif ?? M.nonEvalue}</p>}
         </div>
       </SectionPliee>
     </>}

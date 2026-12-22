@@ -38,7 +38,7 @@ const textes = {
     lire: "Échantillonner",
     nodata: "Point non évalué. Cellule sans donnée (NoData).",
     hors: "Point hors couverture.",
-    grilleIndeterminee: "Non évaluée : résolution de la grille indéterminée.",
+    grilleIndeterminee: "Non évalué : résolution de la grille indéterminée.",
     pas: "Résolution insuffisante pour le pas demandé.",
     periode: "Instant hors période.",
     droit: "Lecture du champ impossible. Droit de consultation retiré.",
