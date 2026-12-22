@@ -63,6 +63,7 @@ export * from "./annotations-plan.js";
 
 export * from "./presentation-diagramme.js";
 export * from "./axonometrie-diagramme.js";
+export * from "./gltf-ecriture.js";
 export * from "./timeline-diagramme.js";
 export * from "./filtre-classe.js";
 export * from "./osm-emprise.js";

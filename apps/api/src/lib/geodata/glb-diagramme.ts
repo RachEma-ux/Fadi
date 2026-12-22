@@ -1,8 +1,7 @@
-import { studioCouleurLineaire } from "@parcours/atelier-model";
 import {
   cleObjetDiagramme, decalagesEclates, preparerAxonometrie, type CalqueAxonometrie, type LectureAxonometrie, type SourceDiagramme,
+  couleurLineaire, empaqueterGlbDiagramme, MATRICE_Z_HAUT_VERS_GLTF,
 } from "@parcours/geodata-model";
-import { empaqueterGlb, MATRICE_VERS_GLTF } from "@parcours/sandbox-planche-model";
 
 type RepereMetrique = Extract<SourceDiagramme["spatial"]["repereLocal"], { unite: "m" }>;
 
@@ -66,7 +65,7 @@ interface Noeud {
   extras: Json;
 }
 
-const RACINE_Y_HAUT = Array.from({ length: 16 }, (_, i) => MATRICE_VERS_GLTF[(i % 4) * 4 + Math.floor(i / 4)]!);
+const RACINE_Y_HAUT = Array.from({ length: 16 }, (_, i) => MATRICE_Z_HAUT_VERS_GLTF[(i % 4) * 4 + Math.floor(i / 4)]!);
 
 export class SurfaceGlbInrepresentable extends RangeError {}
 
@@ -139,7 +138,7 @@ export function exporterGlbDiagramme(scene: SceneGlbDiagramme): Uint8Array {
     if (existante !== undefined) return existante;
     const index = matieres.length;
     matieres.push({
-      pbrMetallicRoughness: { baseColorFactor: [...studioCouleurLineaire(couleur), opacite] },
+      pbrMetallicRoughness: { baseColorFactor: [...couleurLineaire(couleur), opacite] },
       doubleSided: true, extensions: { KHR_materials_unlit: {} }, ...(opacite < 1 ? { alphaMode: "BLEND" } : {}),
     });
     indexMatieres.set(cle, index);
@@ -183,7 +182,7 @@ export function exporterGlbDiagramme(scene: SceneGlbDiagramme): Uint8Array {
     }
   }
 
-  return empaqueterGlb({
+  return empaqueterGlbDiagramme({
     asset: { version: "2.0", generator: "Fadi GeoData" }, extensionsUsed: ["KHR_materials_unlit"],
     scene: 0, scenes: [{ nodes: [0] }], nodes: noeuds, meshes: maillages, materials: matieres,
     buffers: [{ byteLength: longueur }], bufferViews: vues, accessors: accesseurs,
