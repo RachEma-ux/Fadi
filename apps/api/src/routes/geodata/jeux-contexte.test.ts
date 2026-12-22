@@ -13,7 +13,7 @@ import type { MailleStockee, StockageOsm } from "../../lib/geodata/osm-emprise.j
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { compterObjets, jeuxContexteRouter } = await import("./jeux-contexte.js");
+const { compterObjets, jeuxContexteRouter, saisieDeCorps } = await import("./jeux-contexte.js");
 const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
@@ -139,6 +139,16 @@ describe("T12-2 · demandes refusées avant toute lecture", () => {
     expect(await r.json()).toMatchObject({ motifs: ["saisie-invalide"] });
     expect((await envoyer("GET", "/contexte/jeux/j%201")).status).toBe(404);
     expect((await envoyer("DELETE", "/contexte/jeux/j%201")).status).toBe(404);
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("PUT accepte ce que GET rend : champs de lecture ignorés, identifiant du corps contrôlé", async () => {
+    const id = "01941f2a-7c00-7abc-8def-0123456789ab";
+    expect(saisieDeCorps({ id, revision: 3, sitePrive: true, modifieLe: "2026-12-22", nom: "Voirie" }, id)).toEqual({ ok: true, saisie: { nom: "Voirie" } });
+    expect(saisieDeCorps({ nom: "Voirie" }, id)).toEqual({ ok: true, saisie: { nom: "Voirie" } });
+    expect(saisieDeCorps({ id: "01941f2a-7c00-7abc-8def-0123456789ac", nom: "Voirie" }, id)).toEqual({ ok: false });
+    const r = await envoyer("PUT", `/contexte/jeux/${id}`, { revisionAttendue: 1, id: "01941f2a-7c00-7abc-8def-0123456789ac" });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ champs: ["id"] });
     expect(query).not.toHaveBeenCalled();
   });
   it("jeux : côté au-delà de la limite du serveur refusé avec son motif", async () => {

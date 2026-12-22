@@ -22,7 +22,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  LIMITES_LECTURE_EMPRISE, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
+  JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, MAILLES_MAX_EMPRISE_OSM, bornageCarre, centreRendu, coucheOsmDeId, etatCoucheJeu, lireFiltreClasse, maillesDeEmprise,
   resumeJeu, selectionObjetsOsm, validerGabarit, validerJeu,
   type CompteObjets, type CoucheJeu, type EmpriseContexte, type FiltreClasse, type GabaritContexte, type JeuContexte,
 } from "@parcours/geodata-model";
@@ -129,9 +129,11 @@ jeuxContexteRouter.post("/contexte/gabarits", exiger, async (req, res) => {
 
 jeuxContexteRouter.put("/contexte/gabarits/:id", exiger, async (req, res) => {
   const id = identifiantJeu.safeParse(req.params["id"]);
-  const { revisionAttendue: rev, etat, ...saisie } = (req.body ?? {}) as Record<string, unknown>;
+  // L'écran renvoie le gabarit lu : `id` (s'il est celui de l'adresse) et `revision` sont acceptés et ignorés.
+  const { revisionAttendue: rev, etat, id: idCorps, revision: _revision, ...saisie } = (req.body ?? {}) as Record<string, unknown>;
   const r = revisionAttendue.safeParse(rev);
   if (!id.success) return introuvable(res);
+  if (idCorps !== undefined && idCorps !== id.data) return erreur(res, 400, "invalid_input", "Identifiant du corps différent de celui de l'adresse.", { champs: ["id"] });
   if (!r.success) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
   if (etat !== undefined && etat !== "actif" && etat !== "archive") return erreur(res, 400, "invalid_input", "État : actif ou archive.", { champs: ["etat"] });
   const v = validerGabarit(saisie);
@@ -196,6 +198,27 @@ async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string
   return { ok: true, jeu: v.jeu };
 }
 
+/** Corps d'un PUT : l'écran renvoie le jeu lu ; ses champs de lecture (`id`, `revision`, `sitePrive`, `modifieLe`) sont ignorés. */
+export function saisieDeCorps(corps: Record<string, unknown>, idAdresse: string): { ok: true; saisie: Record<string, unknown> } | { ok: false } {
+  const { id, revision: _r, sitePrive: _s, modifieLe: _m, ...saisie } = corps;
+  return id !== undefined && id !== idAdresse ? { ok: false } : { ok: true, saisie };
+}
+
+class RefusJeu extends Error {
+  constructor(readonly statut: 400 | 404 | 409, readonly motifs: readonly string[] = []) { super("refus"); }
+}
+
+/**
+ * Dans la transaction d'écriture : le gabarit désigné est relu et verrouillé (FOR SHARE, l'archivage attend) ; un
+ * gabarit archivé ne peut plus être rattaché, sauf au jeu qui le désignait déjà (`gabaritAvant`, relu sous verrou).
+ */
+async function verifierGabarit(ex: Executeur, gabaritId: string | null, gabaritAvant: string | null | undefined): Promise<void> {
+  if (gabaritId === null) return;
+  const [g] = await requete<{ etat: string }>("SELECT etat FROM geodata_gabarits_contexte WHERE id = $1 FOR SHARE", [gabaritId], ex);
+  if (!g) throw new RefusJeu(400, ["gabarit-introuvable"]);
+  if (g.etat === "archive" && gabaritAvant !== gabaritId) throw new RefusJeu(400, ["gabarit-archive"]);
+}
+
 async function ecrireCouches(ex: Executeur, jeuId: string, espaceId: string, couches: readonly CoucheJeu[]) {
   await ex.query("DELETE FROM geodata_jeux_contexte_couches WHERE jeu_id = $1", [jeuId]);
   for (const [i, c] of couches.entries()) {
@@ -212,7 +235,7 @@ jeuxContexteRouter.get("/contexte/jeux", async (req, res) => {
   const lignes = await requete<{ id: string; nom: string; gabarit_id: string | null; origine_centre: string; cote_m: number; revision: number; modifie_le: string; couches: string }>(
     `SELECT j.id, j.nom, j.gabarit_id, j.origine_centre, j.cote_m, j.revision, j.modifie_le,
             (SELECT count(*) FROM geodata_jeux_contexte_couches k WHERE k.jeu_id = j.id) AS couches
-       FROM geodata_jeux_contexte j WHERE j.espace_id = $1 ORDER BY j.modifie_le DESC, j.id`, [espaceId]);
+       FROM geodata_jeux_contexte j WHERE j.espace_id = $1 ORDER BY j.modifie_le DESC, j.id LIMIT $2`, [espaceId, JEUX_CONTEXTE_MAX_PAR_ESPACE]);
   res.json({ jeux: lignes.map((l) => ({ id: l.id, nom: l.nom, gabaritId: l.gabarit_id, origineCentre: l.origine_centre, coteM: Number(l.cote_m),
     revision: Number(l.revision), modifieLe: l.modifie_le, couches: Number(l.couches) })) });
 });
@@ -249,37 +272,62 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const id = newUuidV7();
   const j = v.jeu;
-  await transaction(async (client) => {
-    await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive)
-      VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10)`,
-      [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant()]);
-    await ecrireCouches(client, id, espaceId, j.couches);
-  });
+  try {
+    await transaction(async (client) => {
+      // Plafond par espace, compté sous le verrou de l'espace (deux créations simultanées ne le dépassent pas).
+      await client.query("SELECT 1 FROM geodata_espaces WHERE id = $1 FOR UPDATE", [espaceId]);
+      const [n] = await requete<{ n: string }>("SELECT count(*) AS n FROM geodata_jeux_contexte WHERE espace_id = $1", [espaceId], client);
+      if (Number(n?.n ?? 0) >= JEUX_CONTEXTE_MAX_PAR_ESPACE) throw new RefusJeu(409, ["plafond-de-jeux"]);
+      await verifierGabarit(client, j.gabaritId, undefined);
+      await client.query(`INSERT INTO geodata_jeux_contexte (id, espace_id, proprietaire_id, nom, gabarit_id, centre, origine_centre, cote_m, site_prive)
+        VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10)`,
+        [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant()]);
+      await ecrireCouches(client, id, espaceId, j.couches);
+    });
+  } catch (e) {
+    if (!(e instanceof RefusJeu)) throw e;
+    await journal(req.user!.id, "contexte.jeu.refuse", null, "refus", { motifs: e.motifs });
+    if (e.statut === 409) return erreur(res, 409, "quota", `${JEUX_CONTEXTE_MAX_PAR_ESPACE} jeux de contexte au plus : supprimez-en un avant d'en créer un autre.`, { motifs: e.motifs });
+    return refus(res, { statut: 400, motifs: e.motifs });
+  }
   await journal(req.user!.id, "contexte.jeu.cree", id, "succes", { couches: j.couches.length });
   res.status(201).json(rendu((await lireJeu(espaceId, id, req.user!.id))!));
 });
 
 jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
   const id = identifiantJeu.safeParse(req.params["id"]);
-  const { revisionAttendue: rev, ...corps } = (req.body ?? {}) as Record<string, unknown>;
+  const { revisionAttendue: rev, ...brut } = (req.body ?? {}) as Record<string, unknown>;
   const r = revisionAttendue.safeParse(rev);
   if (!id.success) return introuvable(res);
   if (!r.success) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
+  const corps = saisieDeCorps(brut, id.data);
+  if (!corps.ok) return erreur(res, 400, "invalid_input", "Identifiant du corps différent de celui de l'adresse.", { champs: ["id"] });
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const avant = await lireJeu(espaceId, id.data, req.user!.id);
   if (!avant) return introuvable(res);
-  const v = await controlerJeu(req.user!.id, corps, avant.jeu.gabaritId);
+  const v = await controlerJeu(req.user!.id, corps.saisie, avant.jeu.gabaritId);
   if (!v.ok) return refus(res, v);
   const j = v.jeu;
-  const ecrit = await transaction(async (client) => {
-    const lignes = await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, centre = ST_SetSRID(ST_MakePoint($6, $7), 4326),
-        origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, revision = revision + 1, modifie_le = now()
-      WHERE id = $1 AND espace_id = $2 AND revision = $3 RETURNING id`,
-      [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant()]);
-    if (!lignes.rowCount) return false;
-    await ecrireCouches(client, id.data, espaceId, j.couches);
-    return true;
-  });
+  let ecrit: boolean;
+  try {
+    ecrit = await transaction(async (client) => {
+      // « Avant » relu sous verrou : le gabarit qu'il désignait décide seul si un gabarit archivé peut rester rattaché.
+      const [ligne] = await requete<{ gabarit_id: string | null; revision: number }>(
+        "SELECT gabarit_id, revision FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2 FOR UPDATE", [id.data, espaceId], client);
+      if (!ligne || Number(ligne.revision) !== r.data) return false;
+      await verifierGabarit(client, j.gabaritId, ligne.gabarit_id);
+      await client.query(`UPDATE geodata_jeux_contexte SET nom = $4, gabarit_id = $5, centre = ST_SetSRID(ST_MakePoint($6, $7), 4326),
+          origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, revision = revision + 1, modifie_le = now()
+        WHERE id = $1 AND espace_id = $2 AND revision = $3`,
+        [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, j.centre.longitude, j.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant()]);
+      await ecrireCouches(client, id.data, espaceId, j.couches);
+      return true;
+    });
+  } catch (e) {
+    if (!(e instanceof RefusJeu)) throw e;
+    await journal(req.user!.id, "contexte.jeu.refuse", id.data, "refus", { motifs: e.motifs });
+    return refus(res, { statut: 400, motifs: e.motifs });
+  }
   if (!ecrit) {
     const actuel = await lireJeu(espaceId, id.data, req.user!.id);
     if (!actuel) return introuvable(res);

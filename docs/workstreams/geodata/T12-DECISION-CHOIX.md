@@ -1,6 +1,6 @@
 # T12 · jeu de contexte : choix adoptés provisoirement
 
-Les neuf choix ci-dessous ont été **adoptés provisoirement par le coordinateur le 22.12.2026**, sous délégation de Roch.
+Les choix ci-dessous ont été **adoptés provisoirement par le coordinateur le 22.12.2026**, sous délégation de Roch.
 Ils reprennent les recommandations du plan T12 (`analyses/t12-voirie/`). **Roch peut les changer** : le code renvoie à
 cette note, et seuls les choix qu'il lit y figurent comme constantes (`packages/geodata-model/src/jeu-contexte.ts`).
 
@@ -15,3 +15,8 @@ cette note, et seuls les choix qu'il lit y figurent comme constantes (`packages/
 | 7 | Portée d'un jeu | l'espace personnel du compte | tables et routes (T12-2) |
 | 8 | Planche C3 | lira aussi un jeu, sans perdre son côté libre | lot T12-6 |
 | 9 | Migration | une seule migration pour les trois tables (0127, attribuée par le coordinateur) | T12-2 |
+| 10 | Jeux par espace | 200 au plus ; la liste rendue est bornée de même, la création au-delà est refusée (409) | `JEUX_CONTEXTE_MAX_PAR_ESPACE` (révision 1 de T12-2) |
+
+Règle d'écriture (révision 1 de T12-2, sans choix de Roch) : un `PUT` accepte le corps tel que le `GET` le rend ; les
+champs de lecture (`id` s'il est celui de l'adresse, `revision`, `sitePrive`, `modifieLe`) sont ignorés, la révision
+attendue reste obligatoire.

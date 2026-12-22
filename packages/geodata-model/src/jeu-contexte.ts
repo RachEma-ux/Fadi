@@ -32,6 +32,12 @@ export const LIMITES_LECTURE_EMPRISE = Object.freeze({ coteMaxDegres: 0.02, obje
  */
 export const GABARIT_OBLIGATOIRE = false;
 
+/**
+ * Jeux de contexte au plus par espace personnel (choix provisoire, T12-DECISION-CHOIX) : borne la liste rendue et la
+ * création ; au-delà, l'utilisateur supprime un jeu avant d'en créer un autre.
+ */
+export const JEUX_CONTEXTE_MAX_PAR_ESPACE = 200;
+
 /** Marge d'arrondi sur la limite de côté (1e-6°, environ 0,1 m), lue aussi par la lecture par emprise. */
 export const MARGE_DEGRES_CONTEXTE = 1e-6;
 /** Mètres par degré de latitude (sphère de rayon moyen 6 371 008,8 m), pour un bornage indicatif en WGS 84. */
