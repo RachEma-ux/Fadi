@@ -86,6 +86,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_altimetrie",
   "public.sites_fichiers",
   "public.sites_liens",
+  // Contenus du projet (migration 0128) : liens d’un compte vers sa Planche, sa carte ou sa présentation, en SQL brut.
+  "public.projets_contenus",
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",
@@ -115,6 +117,10 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
   // ASP-L02 : études autonomes, historique et liens au registre GeoData.
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
+  // ASP-L15a (migration 0119) : résultats figés et leurs représentations.
+  "public.studio05_representations", "public.studio05_resultats",
+  // ASP-L14b (migration 0117) : publications figées ; ASP-L14c (0118) : décisions K5.
+  "public.studio05_publications", "public.studio05_decisions_k5",
   // ECO-L01 (migration 0103) : études économiques autonomes Studio 06 et leurs révisions immuables ; ECO-L08b (0113) : publications figées ; ECO-L08b-2 (0114) : décisions K5.
   "public.studio06_etudes", "public.studio06_etudes_sources", "public.studio06_etudes_versions", "public.studio06_publications", "public.studio06_decisions_k5",
   // P01 : versions privées du Portfolio d’un dossier Parcours.

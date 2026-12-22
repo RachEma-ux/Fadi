@@ -19,6 +19,8 @@
  * répétée ou une planche hors de `dessin` donne l'adresse non reconnue. Ils se combinent avec `revision` et
  * `commentaires` ; le contexte projet → étude → variante reste dans le chemin. Ils ne transmettent aucun droit.
  *
+ * Analyse économique (`/studio/analyse-economique`) : `etude=<id>` (une seule fois, facultatif) ouvre cette étude du compte.
+ *
  * Console (`/studio/console…`, demande du maître d'ouvrage du 20 octobre 2026) : `/studio/console` est la page des cartes ;
  * `/studio/console/sandbox` l'ancienne adresse de la Sandbox, qui redirige vers le module Sandbox (`/sandbox`, lot 1) ; `/studio/console/outil?domaine=…` (`dessin|bim|visualisation|
  * documentation`, obligatoire, une seule fois) ouvre l'outil de ce domaine INDÉPENDAMMENT DE TOUT PROJET : aucun projet,
@@ -47,7 +49,7 @@ export type RouteStudio =
   | { vue: "comparer"; projectId: string; studyId: string; de: CoteComparaisonStudio | null; a: CoteComparaisonStudio | null }
   | { vue: "variante"; projectId: string; studyId: string; variantId: string; revisionId: string | null; commentaires: boolean; domaine: DomaineStudio | null; planche: ModePlanche | null }
   | { vue: "analyse-sites"; onglet: Onglet }
-  | { vue: "analyse-economique" }
+  | { vue: "analyse-economique"; etude: string | null }
   | { vue: "console" }
   | { vue: "console-sandbox" }
   | { vue: "console-outil"; domaine: DomaineStudio; planche: ModePlanche | null }
@@ -86,7 +88,11 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
     const onglet = params.get("onglet");
     return cles.length === 1 && onglet && estOnglet(onglet) ? { vue: "analyse-sites", onglet } : inconnue;
   }
-  if (reste === "/analyse-economique") return cles.length === 0 ? { vue: "analyse-economique" } : inconnue;
+  if (reste === "/analyse-economique") {
+    const etude = params.get("etude");
+    if (cles.length === 0) return { vue: "analyse-economique", etude: null };
+    return cles.length === 1 && etude && ID.test(etude) ? { vue: "analyse-economique", etude } : inconnue;
+  }
   if (reste === "") {
     if (cles.some((k) => k !== "domaine")) return inconnue;
     const domaines = params.getAll("domaine");

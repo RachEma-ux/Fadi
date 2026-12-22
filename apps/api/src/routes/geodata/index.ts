@@ -29,6 +29,7 @@ import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
+import { ratioSpatialRouter } from "./ratio-spatial.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
 import { registreSourcesRouter } from "./registre-sources.js";
 import { sourceRetenuesRouter } from "./source-retenues.js";
@@ -88,6 +89,7 @@ geodataRouter.use(fondDiagrammeRouter);
 // Objets exacts d'une couche dans une emprise (F09.9, contexte de la Planche) : lecture seule, consultation + export.
 geodataRouter.use(objetsEmpriseRouter);
 geodataRouter.use(diagrammesRouter);
+geodataRouter.use(ratioSpatialRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
 // Sites privés (SU-3, « Site de projet ») : /sites, /sites/:id, /sites/:id/activer, /sites-desactiver.

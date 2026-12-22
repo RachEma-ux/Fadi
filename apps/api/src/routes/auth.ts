@@ -42,7 +42,7 @@ import {
 } from "../lib/account.js";
 import { ReviewActivationRefused, reviewInvitationContext } from "../lib/reviews-core.js";
 import {
-  activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterStillAuthorized, projectParticipationRefusal,
+  activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterAccountActive, inviterStillAuthorized, projectParticipationRefusal,
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
 import { organizationNameOf } from "../lib/organizations.js";
@@ -681,7 +681,8 @@ async function describeInvitation(inv: typeof invitations.$inferSelect) {
 authRouter.post("/invitations/lookup", async (req, res) => {
   const parsed = tokenSchema.safeParse(req.body);
   const inv = parsed.success ? await findInvitationByToken(parsed.data.token) : null;
-  if (!inv) {
+  // La fiche d'une invitation suit l'état du compte qui l'a envoyée.
+  if (!inv || !(await inviterAccountActive(inv))) {
     res.status(404).json({ error: "not_found", message: INVITATION_REFUSAL_MESSAGE.not_found });
     return;
   }

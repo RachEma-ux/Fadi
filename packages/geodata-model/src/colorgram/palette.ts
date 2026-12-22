@@ -133,11 +133,23 @@ function applyEdit(palette: PaletteV1, edit: ColorgramEdit): ValidationColorgram
       return incoming.ok ? valid(replacePalette(palette, incoming.value, edit.newId)) : invalid(`palette.${incoming.path}`);
     }
     case "origine": {
+      const { couleursOrigine } = edit;
+      if (couleursOrigine !== undefined && !record(couleursOrigine)) return invalid("couleursOrigine");
+      const surcharges = { ...couleursOrigine };
+      if (Object.entries(surcharges).some(
+        ([role, hex]) => !Object.hasOwn(COLORGRAM_DEFAULT_PROFILE.roles, role) || !isHex(hex),
+      )) return invalid("couleursOrigine");
+
       const original = originalColorgramPalette();
-      if (!palette.colors.some(color => color.locked)) return valid(original);
-      // Avec des verrous : restauration par ID (jamais par position, une suppression décalerait les rôles),
-      // puis par le premier rôle lié ; une couleur sans origine ni rôle reste telle quelle.
-      const byId = new Map(original.colors.map(color => [color.id, color.hex]));
+      const roles = { ...COLORGRAM_DEFAULT_PROFILE.roles, ...surcharges };
+      const byId = new Map(COLORGRAM_ROLES.map(role => [original.bindings[role], roles[role]]));
+      if (!palette.colors.some(color => color.locked)) return valid({
+        ...original,
+        colors: original.colors.map(color => ({ ...color, hex: byId.get(color.id) ?? color.hex })),
+      });
+
+      // Une couleur d'origine explicite suit le premier rôle lié à la case. Sinon, on restaure par ID natif,
+      // puis par rôle. Une couleur sans origine ni rôle reste telle quelle.
       const roleOf = (id: ColorId) => COLORGRAM_ROLES.find(role => palette.bindings[role] === id);
       return valid({
         ...palette,
@@ -145,7 +157,8 @@ function applyEdit(palette: PaletteV1, edit: ColorgramEdit): ValidationColorgram
         colors: palette.colors.map(color => {
           if (color.locked) return color;
           const role = roleOf(color.id);
-          const hex = byId.get(color.id) ?? (role === undefined ? undefined : COLORGRAM_DEFAULT_PROFILE.roles[role]);
+          const explicite = role === undefined ? undefined : surcharges[role];
+          const hex = explicite ?? byId.get(color.id) ?? (role === undefined ? undefined : roles[role]);
           return hex === undefined ? color : { ...color, hex };
         }),
       });

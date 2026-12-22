@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { lireTransect, lireZone, qualifierProfilTerrain, surfacesParcelle, type ProfilTerrainRecu, type ZoneGeoData } from "./contexte-terrain";
+import { lireSituation } from "./situation-etude";
 
 const site: Parameters<typeof surfacesParcelle>[0] = {
   id: "site-a", revision: 4,
@@ -35,6 +36,22 @@ const zone: ZoneGeoData = {
   geometrie: { type: "MultiPolygon", coordinates: [[exterieur, trou], [ile]] },
   aireM2: 123,
 };
+
+it("représente la zone Situation à la révision retenue avec trous et parties disjointes", () => {
+  const situation = lireSituation([{ ...zone, revision: 8 }, zone], { id: zone.id, revision: "7" });
+  expect(situation.etat).toBe("prete");
+  if (situation.etat !== "prete") throw new Error("Le plan témoin est requis");
+  expect(situation.plan.definition).toMatchObject({ zoneId: zone.id, revision: 7, format: "geospatial-zone-plan/1" });
+  expect(situation.plan.chemins.map(chemin => chemin.match(/M/g)?.length)).toEqual([2, 1]);
+});
+
+it("écarte le contour d’une révision différente ou d’une zone archivée", () => {
+  const reference = { id: zone.id, revision: "7" };
+  expect(lireSituation([{ ...zone, revision: 8 }], reference)).toEqual({ etat: "reference-indisponible" });
+  expect(lireSituation([{ ...zone, etat: "archivee" }], reference)).toEqual({ etat: "reference-indisponible" });
+  expect(lireSituation([{ ...zone, id: "autre-zone" }], reference)).toEqual({ etat: "reference-indisponible" });
+  expect(lireSituation([{ ...zone, crs: "EPSG:999999" }], reference)).toEqual({ etat: "plan-indisponible" });
+});
 
 it("conserve toutes les parties et lit l’aire ellipsoïdale de GeoData", () => {
   const lecture = lireZone(zone, "zone-etude");

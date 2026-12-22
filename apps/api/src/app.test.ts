@@ -2638,6 +2638,15 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
       expect(newToken).not.toBe(oldToken);
       expect((await agent().post("/auth/invitations/lookup").send({ token: oldToken })).status).toBe(404);
       const fresh = await agent().post("/auth/invitations/lookup").send({ token: newToken });
+      // La fiche suit l'état du compte qui invite.
+      const inconnue = await agent().post("/auth/invitations/lookup").send({ token: "x".repeat(40) });
+      for (const [avant, apres] of [["status = 'suspended'", "status = 'active'"], ["deletion_requested_at = now()", "deletion_requested_at = NULL"]]) {
+        await pool.query(`UPDATE users SET ${avant} WHERE id = $1`, [boss.id]);
+        const lue = await agent().post("/auth/invitations/lookup").send({ token: newToken });
+        expect([lue.status, lue.body], avant).toEqual([404, inconnue.body]);
+        await pool.query(`UPDATE users SET ${apres} WHERE id = $1`, [boss.id]);
+      }
+      expect((await agent().post("/auth/invitations/lookup").send({ token: newToken })).status).toBe(200);
       expect(fresh.status).toBe(200);
       expect(fresh.body.invitation.email).toBe(invitee);
       // Le serveur ne garde ni l'un ni l'autre lien en clair : une seule ligne, dont le jeton est une empreinte.

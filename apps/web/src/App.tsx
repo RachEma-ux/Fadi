@@ -17,6 +17,8 @@ import { AnnulerSuppressionPage, InvitationPage, MotDePasseOubliePage, Reinitial
 // Les pages lourdes (projet ouvert avec ses sept modules, bibliothèque des bâtiments) sont chargées à leur première ouverture ;
 // l'enveloppe (connexion, accueil, liste des projets) reste légère. Le moteur de l'Atelier est lui-même un morceau séparé.
 const PageConsultation = lazy(() => import("./modules/sandbox/consultation/PageConsultation").then((m) => ({ default: m.PageConsultation })));
+// Contenu d'un projet montré par un autre membre : lecteurs de la Planche, chargés à la demande.
+const PageContenu = lazy(() => import("./modules/projet-contenus/PageContenu").then((m) => ({ default: m.PageContenu })));
 const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
 const PageEditionFeuille = lazy(() => import("./modules/sandbox/planche/page-edition-feuille").then((m) => ({ default: m.PageEditionFeuille })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
@@ -104,6 +106,17 @@ export function App() {
             <Suspense fallback={<Loading />}>
               <PagePresentation />
             </Suspense>
+          }
+        />
+        {/* Planche, carte ou présentation montrée aux membres d'un projet : lecture seule, plein écran, hors de l'enveloppe. */}
+        <Route
+          path="/projets/:projectId/contenus/:contenuId/:genre"
+          element={
+            <RequireAuth>
+              <Suspense fallback={<Loading />}>
+                <PageContenu />
+              </Suspense>
+            </RequireAuth>
           }
         />
 

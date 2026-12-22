@@ -31,3 +31,53 @@ it("limite L04a aux lectures Sites, Zones et au profil terrain en mémoire", () 
   expect(contexte + profil).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(contexte + profil).not.toMatch(/\/projects|\/studio05\/api|configuration\.references/);
 });
+
+it("lit la version GeoData retenue et garde le ratio de couverture en mémoire", () => {
+  const ratios = lire("./RatiosSpatiaux.tsx");
+  expect(ratios).toContain('from "../../../lib/api"');
+  expect(ratios).toContain('/geodata/api/catalogue');
+  expect(ratios).toContain('"/geodata/api/ratios-spatiaux"');
+  expect(ratios).toContain('cache: "no-store"');
+  expect(ratios).toContain("AbortController");
+  expect(ratios).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(ratios).not.toMatch(/\/projects|\/studio05\/api/);
+  // ASP-L15d : la conservation de la mesure passe par Analyser (recit-raccord), qui seul parle à l'étude.
+  expect(lire("./recit-raccord.tsx")).toContain('"/studio05/api/studies/"');
+});
+
+it("lit le contour Situation par le client commun avec le couple exact en mémoire", () => {
+  const situation = lire("./SituationEtude.tsx");
+  const adaptateur = lire("./situation-etude.ts");
+  expect(situation).toContain('from "../../../lib/api"');
+  expect(situation).toContain('"/geodata/api/zones"');
+  expect(situation).toContain('cache: "no-store"');
+  expect(situation).toContain("AbortController");
+  expect(adaptateur).toContain('from "@parcours/geodata-model"');
+  expect(situation + adaptateur).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery)\b/);
+  expect(situation + adaptateur).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api\/(?:analyses|ratios-spatiaux)/);
+});
+
+it("limite les palettes de Présenter au moteur partagé et à l’API personnelle Colorgram", () => {
+  const editeur = lire("./ColorgramEtude.tsx");
+  const palette = lire("./palette-presentation.ts");
+  expect(editeur).toContain('from "../../../lib/api"');
+  expect(editeur).toContain('"/geodata/api/colorgram/palettes"');
+  expect(editeur).toContain('cache: "no-store"');
+  expect(editeur).toContain("AbortController");
+  expect(palette).toContain('from "@parcours/geodata-model"');
+  expect(editeur + palette).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery)\b/);
+  expect(editeur + palette).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api\/(?:analyses|ratios-spatiaux)/);
+});
+
+it("Livrer ne lit la liste des projets que dans le geste « Rattacher à un projet »", () => {
+  const livrer = lire("./LivrerEtude.tsx");
+  // Une seule lecture de /projects dans l'onglet, et elle se trouve dans `lireProjets`.
+  expect(livrer.match(/["'`]\/projects(?:\/|["'`])/g)).toEqual(['"/projects"']);
+  const geste = livrer.slice(livrer.indexOf("const lireProjets = () => {"));
+  expect(geste.slice(0, geste.indexOf("\n  };")).match(/["'`]\/projects["'`]/g)).toHaveLength(1);
+  // `lireProjets` n'est déclenché que par le bouton du geste, jamais par un effet.
+  expect(livrer.match(/\blireProjets\b/g)).toHaveLength(2);
+  expect(livrer).toMatch(/onClick=\{lireProjets\}[^>]*data-livrer-lire-projets/);
+  // Les autres modules du client Livrer n'appellent pas /projects.
+  expect(lire("./livrer-client.ts")).not.toMatch(/["'`]\/projects(?:\/|["'`])/);
+});

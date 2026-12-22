@@ -1,5 +1,7 @@
 /**
  * Navigation discrète C2, commune au lecteur de présentation de la Planche et au récit de Studio 05 (ASP-L13a).
+ * Studio en garde une copie locale (apps/web/src/lib/contrats-projet/navigation-c2.ts, AX18) : tout changement ici
+ * s'y reporte, sous peine d'échec de son test de parité.
  * Pure : une touche devient une commande, puis une destination exprimée dans l'unité de l'appelant (progression du
  * plan de vol pour le lecteur, index de carte pour le récit). Flèches droite / bas, Page bas et Espace = suivant ;
  * flèches gauche / haut, Page haut = précédent ; Début = premier ; Fin = dernier.

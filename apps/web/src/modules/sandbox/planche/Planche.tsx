@@ -881,7 +881,7 @@ import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
-import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
+import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
 import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
@@ -7368,6 +7368,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       (e: unknown) => setGeodataErreur(t(e instanceof ErreurEmplacementsGeoData && e.statut === 404 ? "planche.emplacement.geodata.introuvable" : "planche.emplacement.geodata.erreur")),
     );
   }, [brouillonCharge, readOnly]);
+  // Adresse `/sandbox?planche=<id>` (« Ouvrir » de la page du projet) : même ouverture que « Ouvrir une Planche ».
+  const plancheAOuvrir = useRef(typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(PARAMETRE_PLANCHE));
+  useEffect(() => {
+    const id = plancheAOuvrir.current;
+    if (!brouillonCharge || !id) return;
+    plancheAOuvrir.current = null;
+    const adresse = new URL(window.location.href);
+    adresse.searchParams.delete(PARAMETRE_PLANCHE);
+    window.history.replaceState(window.history.state, "", `${adresse.pathname}${adresse.search}${adresse.hash}`);
+    void actionsMenu.listerCompte().then((l) => (l.locales.some((p) => p.info.id === id) ? actionsMenu.ouvrir(id) : actionsMenu.ouvrirDuCompte(id)));
+  }, [brouillonCharge, actionsMenu]);
   // Ouverture depuis GeoData : l'extension « Emplacement » est activée si elle ne l'est pas (choix explicite de la personne,
   // réversible dans Personnaliser), une fois les préférences du compte lues, puis son panneau s'ouvre.
   const [ouvrirEmplacementGeoData, setOuvrirEmplacementGeoData] = useState(false);

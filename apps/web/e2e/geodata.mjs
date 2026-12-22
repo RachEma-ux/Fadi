@@ -806,7 +806,7 @@ await page.locator("[data-gd-collection-valider-sous]").click();
 await page.waitForFunction((id) => { const e = document.querySelector("[data-gd-collection-ouverte]"); return e && e.getAttribute("data-gd-collection-ouverte") !== id; }, idCollection);
 const idCopie = await panneauCol.getAttribute("data-gd-collection-ouverte");
 const copieBase = await page.evaluate(async (id) => (await (await fetch(`/geodata/api/collections/${id}`)).json()), idCopie);
-check("collection : Enregistrer sous crée une copie (nouveau titre, mêmes cartes dans le même ordre)", copieBase.nom === "Atlas de recette (copie)" && JSON.stringify(copieBase.cartes.map((c) => c.id)) === JSON.stringify([carteB.id, carteA.id]));
+check("collection : Enregistrer sous crée une copie (nouveau titre, mêmes cartes dans le même ordre)", copieBase.nom === "Atlas de recette (copie)" && JSON.stringify(copieBase.cartes.map((c) => c.id)) === JSON.stringify([carteB.id, carteA.id]), JSON.stringify({ nom: copieBase.nom, cartes: copieBase.cartes }));
 // Rouvrir l'originale : tout est conservé ; un clic sur une carte l'ouvre.
 await entreeMenu(page, "collection:ouvrir");
 await page.locator(`[data-gd-collection-ouvrir='${idCollection}']`).click();
