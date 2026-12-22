@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { resumeScenarios, ScenariosSite, textePoint, type Recu } from "./ScenariosSite";
 
 const recu = (revisionEtude: number): Recu => ({
-  id: String(revisionEtude), revisionEtude, producteur: "00", sourceId: "p", revisionSource: "3", objetId: "e1",
+  id: String(revisionEtude), revisionEtude, producteur: "00", sourceId: "p", revisionSource: "3", objetId: "e1", auteurDisponible: true,
   segment: { repere: "local-3d", unite: "m", debut: { x: 1, y: 2, z: 0 }, fin: { x: 4, y: 6, z: 0 } },
 });
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
+const INCARNATION = "7c0f3a52-6a55-4d0a-9d0c-6f1d6a1b2c3d";
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -30,20 +31,21 @@ try {
       const chemin = new URL(r.request().url()).pathname.slice("/studio05/api/scenarios/sources/".length);
       if (chemin === "00") return r.fulfill({ json: { sources: [{ id: "planche-1", nom: "Planche d’essai", revision: revisionPlanche }] } });
       if (chemin === "01") return r.fulfill({ json: { sources: [{ id: "variante-1", nom: "Variante A", revision: "rev-7" }] } });
-      if (chemin === "00/planche-1") return r.fulfill({ json: { revision: revisionPlanche, segments: [
+      if (chemin === "00/planche-1") return r.fulfill({ json: { revision: revisionPlanche, incarnation: INCARNATION, segments: [
         { id: "e1", repere: "local-3d", unite: "m" }, { id: "e2", repere: "local-3d", unite: "m" },
       ] } });
-      if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", segments: [] } });
+      if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", incarnation: null, segments: [] } });
       return r.fulfill({ status: 404, json: { error: "not_found" } });
     });
     const recus = [];
+    let auteurDisponible = true;
     let envoi;
     await page.route(u => u.pathname === "/studio05/api/studies/41/scenarios", r => {
       if (r.request().method() === "GET") return r.fulfill({ json: { scenarios: recus } });
       envoi = r.request().postDataJSON();
       if (envoi.revisionSource !== revisionPlanche) return r.fulfill({ status: 409, json: { error: "revision_conflict" } });
       const recu = { id: String(recus.length + 1), revisionEtude: envoi.revisionEtude, producteur: envoi.producteur, sourceId: envoi.sourceId,
-        revisionSource: envoi.revisionSource, objetId: envoi.objetId,
+        revisionSource: envoi.revisionSource, objetId: envoi.objetId, auteurDisponible,
         segment: { id: envoi.objetId, repere: "local-3d", unite: "m", debut: { x: 0, y: 0, z: 0 }, fin: { x: 4.5, y: 0, z: 0 } } };
       recus.push(recu);
       return r.fulfill({ status: 201, json: { id: recu.id, revisionEtude: 1, revisionSource: envoi.revisionSource, segment: recu.segment } });
@@ -85,16 +87,28 @@ try {
     assert.equal(recus.length, 0);
     await groupe.getByRole("button", { name: /^Rattacher le segment à la révision 1$/ }).click();
     await groupe.getByText("Segment rattaché à la révision enregistrée.", { exact: true }).waitFor();
-    assert.deepEqual(envoi, { revisionEtude: 1, producteur: "00", sourceId: "planche-1", revisionSource: "3", objetId: "e1" });
+    assert.deepEqual(envoi, { revisionEtude: 1, producteur: "00", sourceId: "planche-1", incarnationSource: INCARNATION, revisionSource: "3", objetId: "e1" });
     await scenarios.getByRole("table").getByText("planche-1 · r3", { exact: true }).waitFor();
     await scenarios.getByRole("table").getByText("(0 ; 0 ; 0) → (4.5 ; 0 ; 0)").or(scenarios.getByRole("table").getByText("(0 ; 0 ; 0) → (4,5 ; 0 ; 0)")).waitFor();
     await scenarios.getByText("1 segment rattaché à la révision 1", { exact: true }).waitFor();
+    assert.equal(await scenarios.getByText("L’auteur de la source n’est plus disponible.", { exact: true }).count(), 0);
     await capture("scenarios-depliee");
     await groupe.getByLabel("Segment physique").selectOption("e2");
     revisionPlanche = "4";
     await groupe.getByRole("button", { name: /^Rattacher le segment/ }).click();
     await groupe.getByText("Révision modifiée. Choisissez à nouveau la source et le segment.", { exact: true }).waitFor();
     assert.equal(recus.length, 1);
+
+    // Compte de l'auteur supprimé : le reçu reste lisible et le dit.
+    recus[0] = { ...recus[0], auteurDisponible: false };
+    revisionPlanche = "3";
+    auteurDisponible = false;
+    await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("");
+    await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("planche-1");
+    await groupe.getByLabel("Segment physique").selectOption("e2");
+    await groupe.getByRole("button", { name: /^Rattacher le segment/ }).click();
+    await scenarios.getByText("L’auteur de la source n’est plus disponible.", { exact: true }).nth(1).waitFor();
+    await capture("scenarios-auteur-indisponible");
 
     // Brouillon modifié après l'enregistrement : rattachement refusé tant qu'il n'est pas enregistré.
     await studio.getByLabel("Nom de l’étude", { exact: true }).fill("Étude modifiée");
@@ -105,7 +119,7 @@ try {
     assert.ok(largeurPage <= largeur, `débordement horizontal ${largeurPage} > ${largeur}`);
     assert.ok(!requetes.some(({ chemin }) => /^\/projects(?:\/|$)|^\/sandbox\/planches(?:\/|$)/.test(chemin)));
     const ecritures = requetes.filter(({ chemin, methode }) => /^\/studio05\/api\/scenarios|\/scenarios$/.test(chemin) && methode !== "GET" && methode !== "HEAD");
-    assert.ok(ecritures.length === 2 && ecritures.every(({ chemin, methode }) => chemin === "/studio05/api/studies/41/scenarios" && methode === "POST"), JSON.stringify(ecritures));
+    assert.ok(ecritures.length === 3 && ecritures.every(({ chemin, methode }) => chemin === "/studio05/api/studies/41/scenarios" && methode === "POST"), JSON.stringify(ecritures));
     await page.close();
   }
   console.log("Studio 05 L11 : section pliée, segment Sandbox rattaché, Dessin non pris en charge, conflit de révision, brouillon modifié, 1 280 et 390 px.");

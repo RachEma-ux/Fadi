@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { MESSAGES_SCENARIOS as M } from "./messages-scenarios";
 import "./scenarios.css";
@@ -17,6 +18,8 @@ export interface Recu {
   readonly sourceId: string;
   readonly revisionSource: string;
   readonly objetId: string;
+  /** Faux quand le compte de l'auteur de la source est supprimé. */
+  readonly auteurDisponible: boolean;
   readonly segment: { readonly repere: string; readonly unite: string; readonly debut: Point; readonly fin: Point };
 }
 type Lecture<T> = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: T };
@@ -37,7 +40,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
   const [producteur, choisirProducteur] = useState<Producteur>("00");
   const [sources, definirSources] = useState<Lecture<readonly Source[]>>({ etat: "chargement" });
   const [sourceId, choisirSource] = useState("");
-  const [tete, definirTete] = useState<Lecture<{ revision: string; segments: readonly SegmentDisponible[] }> | null>(null);
+  const [tete, definirTete] = useState<Lecture<{ revision: string; incarnation: string | null; segments: readonly SegmentDisponible[] }> | null>(null);
   const [objet, choisirObjet] = useState("");
   const [recus, definirRecus] = useState<Lecture<readonly Recu[]>>({ etat: "chargement" });
   const [generation, relire] = useState(0);
@@ -57,7 +60,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
     if (!sourceId) { definirTete(null); return; }
     const c = new AbortController();
     definirTete({ etat: "chargement" });
-    apiRequest<{ revision: string; segments: SegmentDisponible[] }>(API_SOURCES_SCENARIOS + producteur + "/" + encodeURIComponent(sourceId), { signal: c.signal })
+    apiRequest<{ revision: string; incarnation: string | null; segments: SegmentDisponible[] }>(API_SOURCES_SCENARIOS + producteur + "/" + encodeURIComponent(sourceId), { signal: c.signal })
       .then(v => { if (!c.signal.aborted) definirTete({ etat: "prete", valeur: v }); })
       .catch(() => { if (!c.signal.aborted) definirTete({ etat: "erreur" }); });
     return () => c.abort();
@@ -77,7 +80,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
     informer("");
     try {
       await apiRequest(adresseRecus(etude.id), { method: "POST", body: JSON.stringify({
-        revisionEtude: etude.revision, producteur, sourceId, revisionSource: tete.valeur.revision, objetId: objet,
+        revisionEtude: etude.revision, producteur, sourceId, incarnationSource: tete.valeur.incarnation, revisionSource: tete.valeur.revision, objetId: objet,
       }) });
       informer(M.rattache);
     } catch (e) {
@@ -94,7 +97,7 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
   const libelleProducteur = (p: Producteur) => p === "00" ? M.sandbox : M.dessin;
   return (
     <details className="as-scenarios">
-      <summary><span className="as-scenarios-titre">{M.titre}</span><span className="as-scenarios-ligne">{resumeScenarios(recus, etude.revision)}</span></summary>
+      <summary><Icon name="chevron-right" size={16} /><span className="as-scenarios-titre">{M.titre}</span><span className="as-scenarios-ligne">{resumeScenarios(recus, etude.revision)}</span></summary>
       <fieldset disabled={attente || !enregistree}>
         <legend>{M.titre}</legend>
         <label>{M.producteur}
@@ -135,7 +138,10 @@ export function ScenariosSite({ etude, enregistree }: { etude: { readonly id: st
               <tr key={r.id}>
                 <td>{r.revisionEtude}</td>
                 <td>{libelleProducteur(r.producteur)}</td>
-                <td translate="no">{r.sourceId} · r{r.revisionSource}</td>
+                <td>
+                  <span translate="no">{r.sourceId} · r{r.revisionSource}</span>
+                  {!r.auteurDisponible && <div>{M.auteurIndisponible}</div>}
+                </td>
                 <td translate="no">{r.objetId}</td>
                 <td translate="no">{r.segment.repere} · {r.segment.unite}</td>
                 <td translate="no">{textePoint(r.segment.debut)} → {textePoint(r.segment.fin)}</td>

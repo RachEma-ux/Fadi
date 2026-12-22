@@ -20,6 +20,11 @@ describe("segment de scénario figé",()=>{
     expect(segmentsScenario("01",{...d,frame:"WGS84"})).toEqual([]);
     expect(segmentsScenario("01",{...d,objects:[{...d.objects[0],end:{x:Infinity,y:0}}]})).toEqual([]);
   });
+  it("écarte un segment de longueur nulle",()=>{
+    expect(segmentsScenario("01",{...d,objects:[{...d.objects[0],end:d.objects[0]!.start}]})).toEqual([]);
+    const b = {id:"b",position:s.racine.sommets.a.position};
+    expect(segmentsScenario("00",{racine:{...s.racine,sommets:{...s.racine.sommets,b}}})).toEqual([]);
+  });
   it("écarte une arête orpheline et une géométrie non prise en charge",()=>{
     expect(segmentsScenario("00",{racine:{...s.racine,sommets:{}}})).toEqual([]);
     expect(segmentsScenario("01",{...d,objects:[{id:"face",type:"mesh"}]})).toEqual([]);

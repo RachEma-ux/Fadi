@@ -25,4 +25,5 @@ export const MESSAGES_SCENARIOS = {
   segmentsRattaches: "{0} segments rattachés à la révision {1}",
   source: "Source",
   titre: "Scénarios de site",
+  auteurIndisponible: "L’auteur de la source n’est plus disponible.",
 } as const;

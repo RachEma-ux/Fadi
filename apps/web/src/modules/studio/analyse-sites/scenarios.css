@@ -17,14 +17,14 @@
   display: none;
 }
 
-.analyse-sites .as-scenarios > summary::before {
-  content: "▸";
+.analyse-sites .as-scenarios > summary > svg {
   grid-row: span 2;
+  align-self: center;
   color: var(--acc);
 }
 
-.analyse-sites .as-scenarios[open] > summary::before {
-  content: "▾";
+.analyse-sites .as-scenarios[open] > summary > svg {
+  transform: rotate(90deg);
 }
 
 .analyse-sites .as-scenarios-titre {
@@ -33,7 +33,7 @@
 
 .analyse-sites .as-scenarios-ligne {
   grid-column: 2;
-  color: #a9ada6;
+  opacity: .75;
   font-size: 13px;
   min-width: 0;
   overflow: hidden;

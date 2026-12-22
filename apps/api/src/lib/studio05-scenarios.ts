@@ -28,6 +28,9 @@ export interface SegmentScenario {
   readonly fin: { readonly x: number; readonly y: number; readonly z?: number };
 }
 
+/** Un segment de longueur nulle n'est pas un segment : il est écarté, comme par la contrainte de la base. */
+const distincts = (s: SegmentScenario) => s.debut.x !== s.fin.x || s.debut.y !== s.fin.y || s.debut.z !== s.fin.z;
+
 export function segmentsScenario(producteur: ProducteurScenario, document: unknown): SegmentScenario[] {
   if (producteur === "01") {
     const source = dessin.safeParse(document);
@@ -37,7 +40,7 @@ export function segmentsScenario(producteur: ProducteurScenario, document: unkno
       if (!segment.success) return [];
       const { id: ident, start, end } = segment.data;
       return [{ id: ident, repere: "local-2d" as const, unite: "m" as const, debut: { x: start.x, y: start.y }, fin: { x: end.x, y: end.y } }];
-    });
+    }).filter(distincts);
   }
   const source = planche.safeParse(document);
   if (!source.success) return [];
@@ -48,5 +51,5 @@ export function segmentsScenario(producteur: ProducteurScenario, document: unkno
     if (a.id !== cle || !debut || !fin || debut.id !== a.a || fin.id !== a.b) return [];
     const p = (v: { x: number; y: number; z: number }) => ({ x: v.x, y: v.y, z: v.z });
     return [{ id: a.id, repere: "local-3d" as const, unite: "m" as const, debut: p(debut.position), fin: p(fin.position) }];
-  });
+  }).filter(distincts);
 }
