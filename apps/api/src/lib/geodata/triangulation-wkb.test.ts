@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import { airePolygone, lirePolygonesWkb, SOMMETS_PAR_OBJET, sommetsDesPolygones, triangulerPolygone, triangulerWkb, type Polygone } from "./triangulation-wkb.js";
-import { triangulerIsole } from "./triangulation-isolee.js";
+import { calculerTriangulations } from "./triangulation-calques.js";
+import { DELAI_TRIANGULATION_MS, triangulerIsole } from "./triangulation-isolee.js";
 
 type P = [number, number];
 const ferme = (a: P[]): P[] => [...a, a[0]!];
@@ -100,7 +101,7 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
     assert.equal(sommetsDesPolygones(lirePolygonesWkb(wkb([[ferme(carre), ferme(trou)]]))!), 8);
   });
 
-  it("calcule hors du fil des requêtes, garde le contour au plafond de sommets sous la seconde", async () => {
+  it("calcule hors du fil des requêtes ; une étoile au plafond de sommets passe sous la seconde", async () => {
     // Contour en étoile de SOMMETS_PAR_OBJET sommets, tous alternés : cas défavorable d'earcut, au plafond de la borne.
     const n = SOMMETS_PAR_OBJET;
     const etoile: P[] = Array.from({ length: n }, (_, i) => {
@@ -120,5 +121,37 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
     assert.deepEqual(court, { ok: false, cause: "delai" });
     assert.deepEqual(await triangulerIsole({ wkb: [hex], limiteTriangles: 10 }), { ok: false, cause: "limite" });
     assert.deepEqual(await triangulerIsole({ wkb: [wkb([[ferme([[0, 0], [10, 10], [10, 0], [0, 10]])]])], limiteTriangles: 10 }), { ok: false, cause: "triangulation" });
+  }, 60_000);
+
+  // Relecture E-27 de e0905982 (P2) : spirale serrée de 20 000 sommets (43 s avec earcut seul), dix lectures ensemble.
+  it("spirale de 20 000 sommets, dix demandes : un seul calcul, échéance tenue, boucle libre, refus gardé", async () => {
+    const k = SOMMETS_PAR_OBJET / 2, tours = 200, dehors: P[] = [], dedans: P[] = [];
+    for (let i = 0; i < k; i++) {
+      const t = (i / k) * tours * 2 * Math.PI, r = 1 + t / (2 * Math.PI);
+      dehors.push([r * Math.cos(t), r * Math.sin(t)]);
+      dedans.push([(r - 0.5) * Math.cos(t), (r - 0.5) * Math.sin(t)]);
+    }
+    const hex = wkb([[ferme([...dehors, ...dedans.reverse()])]]);
+    // La boucle d'événements reste libre (une autre route répondrait) : retard maximal d'un minuteur de 20 ms.
+    let retard = 0, avant = performance.now();
+    const sonde = setInterval(() => { const n = performance.now(); retard = Math.max(retard, n - avant - 20); avant = n; }, 20);
+    const debut = performance.now();
+    const issues = await Promise.all(Array.from({ length: 10 }, () => calculerTriangulations([{ cle: "spirale|calque", wkb: [hex] }])));
+    const duree = performance.now() - debut;
+    clearInterval(sonde);
+    assert.ok(issues.every(m => m.get("spirale|calque") === "delai"), "délai dépassé, dit « délai »");
+    assert.ok(duree < DELAI_TRIANGULATION_MS + 1500, `dix demandes regroupées : ${Math.round(duree)} ms`);
+    assert.ok(retard < 200, `boucle d'événements libre : retard ${Math.round(retard)} ms`);
+    // Refus gardé : la même demande ne recalcule pas.
+    const t0 = performance.now();
+    assert.equal((await calculerTriangulations([{ cle: "spirale|calque", wkb: [hex] }])).get("spirale|calque"), "delai");
+    assert.ok(performance.now() - t0 < 50, "refus relu sans calcul");
+    // Une seconde clé derrière un calcul long : rendue à son échéance, « indisponible » (rien calculé), jamais gardée.
+    const [longue, attente] = await Promise.all([
+      triangulerIsole({ wkb: [hex], limiteTriangles: SOMMETS_PAR_OBJET }),
+      new Promise(r => setTimeout(r, 10)).then(() => triangulerIsole({ wkb: [hex], limiteTriangles: SOMMETS_PAR_OBJET }, 500)),
+    ]);
+    assert.deepEqual(longue, { ok: false, cause: "delai" });
+    assert.deepEqual(attente, { ok: false, cause: "indisponible" });
   }, 60_000);
 });

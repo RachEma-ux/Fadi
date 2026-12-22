@@ -19,7 +19,7 @@ import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.
 import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { newId } from "../../lib/ids.js";
 import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
-import { lireGeometriesQualifiees, type ResultatGeometriqueRelu } from "../../lib/geodata/lecture-axonometrie.js";
+import { calculerTriangulations, CalculTriangulationRequis, lireGeometriesQualifiees, type IssueCalque, type ResultatGeometriqueRelu } from "../../lib/geodata/lecture-axonometrie.js";
 
 export const diagrammesRouter = Router();
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
@@ -35,7 +35,7 @@ const entree = z.strictObject({
   precedent: z.strictObject({ id: identifiant, revision }).optional(),
 });
 type Saisie = z.infer<typeof entree>;
-export type Portee = { espaceId: string; auteur: string; cog?: ControleCog };
+export type Portee = { espaceId: string; auteur: string; cog?: ControleCog; triangulations?: ReadonlyMap<string, IssueCalque> };
 // Un refus nommé : conflit de révision, zone, couche ou composition actualisée depuis la saisie, publication figée.
 // Tout autre refus reste « indisponible » (404), l'existence d'un objet privé n'est pas révélée.
 export type Motif =
@@ -98,15 +98,23 @@ export async function preuvesPourCatalogue(db: Executeur, espace: string, carte:
 // Après rollback, on calcule hors transaction et on relit sous verrou la même
 // version, la fiche du fichier et ses attributs. Une seule reprise est permise.
 export async function transactionDiagramme<T>(p: Portee, action: (db: Executeur, portee: Portee) => Promise<T>) {
-  try {
-    return await transaction(db => action(db, p));
-  } catch (e) {
-    if (!(e instanceof CalculCogRequis)) throw e;
-    // Même un échec doit repasser par le contrôle des droits et la gestion
-    // des refus du lecteur (notamment à la remise d'un export). Si le
-    // calcul échoue, l'absence de résultat à la reprise vaut refus.
-    await preparerCog(e.controle).catch(() => undefined);
-    return transaction(db => action(db, { ...p, cog: e.controle }));
+  let portee = p;
+  for (;;) {
+    try {
+      return await transaction(db => action(db, portee));
+    } catch (e) {
+      // Un calcul long ne se fait jamais dans la transaction : elle est fermée (aucune connexion retenue), le calcul
+      // tourne, puis la lecture est rejouée avec son issue. Même un échec doit repasser par le contrôle des droits et
+      // la gestion des refus du lecteur (notamment à la remise d'un export) ; une seule reprise par calcul.
+      if (e instanceof CalculCogRequis && !portee.cog) {
+        // Si le calcul échoue, l'absence de résultat à la reprise vaut refus.
+        await preparerCog(e.controle).catch(() => undefined);
+        portee = { ...portee, cog: e.controle };
+      } else if (e instanceof CalculTriangulationRequis && !portee.triangulations) {
+        // GDE-L11 (relecture E-27 de e0905982, P2) : triangulation hors transaction, demandes identiques regroupées.
+        portee = { ...portee, triangulations: await calculerTriangulations(e.besoins) };
+      } else throw e;
+    }
   }
 }
 
@@ -474,7 +482,7 @@ diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)
 diagrammesRouter.get("/diagrammes/:id/:numero/axonometrie",(req,res)=>traiter(req,res,async(db,p):Promise<LectureAxonometrieTransmise>=>{
   const { diagramme, definition, contexte, resultatLocal, empreinteEntrees } = await chargerAvecContexte(
     db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)));
-  const lu = await lireGeometriesQualifiees(db, definition, contexte, resultatLocal, diagramme.nom);
+  const lu = await lireGeometriesQualifiees(db, definition, contexte, resultatLocal, diagramme.nom, p.triangulations);
   if (lu.etat !== "disponible") return lu;
   const { empreinteEntrees: _empreinte, ...contexteTransmis } = contexte;
   return { etat: "disponible", definition, contexte: contexteTransmis, empreinteEntrees, geometries: lu.geometries };

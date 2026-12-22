@@ -91,10 +91,9 @@ export function airePolygone(p: Polygone): number {
 
 /**
  * Bornes lues AVANT le calcul (relecture E-27 de 10983732, P2-1) : sommets d'un objet et sommets de tous les calques
- * d'une lecture (budget GDE). La borne par objet tient le calcul d'un seul contour sous la seconde avec earcut, même
- * pour un contour défavorable (étoile, tous les sommets alternés) : mesuré 0,23 s à 20 000 sommets, 1,5 s à 50 000,
- * 10,6 s à 100 000 ; un contour courant de 100 000 sommets prend 0,5 s. Les plus grands contours réels relus (régions
- * HCP, 5 903 sommets) passent largement. Au-delà, refus motivé « sommets ».
+ * d'une lecture (budget GDE). La borne tient la taille, pas le temps : earcut découpe un contour courant de 20 000
+ * sommets en 0,2 s, mais une spirale serrée de 20 000 sommets (200 tours) prend 43 s (mesuré le 22.12). Le temps est
+ * tenu par l'échéance du travailleur (triangulation-isolee.ts), hors de toute transaction (relecture de e0905982).
  */
 export const SOMMETS_PAR_OBJET = 20_000;
 

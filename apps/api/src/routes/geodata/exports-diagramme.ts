@@ -138,7 +138,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
   if (requete.format === "glb") {
     if (!lectureGlb) return { etat: "indisponible" };
     const { definition, contexte, resultatLocal } = lectureGlb;
-    const lecture = await lireGeometriesQualifiees(db, definition, contexte, resultatLocal, lu.nom);
+    const lecture = await lireGeometriesQualifiees(db, definition, contexte, resultatLocal, lu.nom, p.triangulations);
     if (lecture.etat === "indisponible") return { etat: "refuse", refus: lecture.refus, attributions };
     return {
       etat: "entrees-glb", lecture: { definition, contexte, geometries: lecture.geometries }, sources: lecture.sources,

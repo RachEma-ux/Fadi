@@ -8,8 +8,8 @@ import { categoriesDeCouche } from "../../routes/geodata/consultation.js";
 import type { Executeur } from "./acces.js";
 import type { SourceGlbDiagramme } from "./glb-diagramme.js";
 import { BUDGET_GDE } from "./intersection-gde.js";
-import { triangulerIsole } from "./triangulation-isolee.js";
-import { lirePolygonesWkb, sommetsDesPolygones, SOMMETS_PAR_OBJET, type Surface } from "./triangulation-wkb.js";
+import { cacheTriangulations, CalculTriangulationRequis, type BesoinTriangulation, type IssueCalque } from "./triangulation-calques.js";
+import { lirePolygonesWkb, sommetsDesPolygones, SOMMETS_PAR_OBJET } from "./triangulation-wkb.js";
 
 export interface ResultatGeometriqueRelu {
   readonly reference: ResultatAnalytiqueDiagramme;
@@ -28,6 +28,7 @@ export const MOTIFS_GEOMETRIE = {
   decoupage: "Les surfaces de ce calque ne se découpent pas en triangles fidèles à leur contour.",
   sommets: "Les surfaces de ce calque dépassent le nombre de sommets admis par l’aperçu.",
   delai: "Le calcul des surfaces de ce calque a dépassé le délai de l’aperçu.",
+  memoire: "Le calcul des surfaces de ce calque dépasse la mémoire admise par l’aperçu.",
   indisponible: "Le calcul des surfaces est indisponible pour le moment. Réessayez.",
 } as const;
 
@@ -39,16 +40,6 @@ const objetsLocaux = z.array(z.object({
 })).max(BUDGET_GDE.objets);
 type ObjetLocal = z.infer<typeof objetsLocaux>[number];
 
-type CauseRefus = "sommets" | "decoupage" | "delai" | "indisponible";
-type Triangulation = { surfaces: Surface[]; triangles: number };
-
-/**
- * Triangulations gardées pour un même résultat L02 (référence canonique, empreinte comprise) et un même calque : les
- * WKB d'une version relue ne changent pas. Retrait de la plus ancienne insertion à partir de 16 entrées.
- */
-const cacheTriangulations = new Map<string, Triangulation>();
-const CACHE_MAX = 16;
-
 /** Sommets lus avant le calcul ; `null` si un WKB est illisible. */
 function compterSommets(objets: readonly ObjetLocal[]): { total: number; max: number } | null {
   let total = 0, max = 0;
@@ -59,21 +50,6 @@ function compterSommets(objets: readonly ObjetLocal[]): { total: number; max: nu
     total += n; max = Math.max(max, n);
   }
   return { total, max };
-}
-
-/**
- * Triangulation en TypeScript (règle 7 : `ST_TriangulatePolygon` exige GEOS 3.11, absent de l'image PostGIS de la CI),
- * hors du fil des requêtes, dans la limite de triangles restante ; sinon la cause du refus.
- */
-async function trianguler(cle: string, objets: readonly ObjetLocal[], limite: number): Promise<Triangulation | CauseRefus> {
-  const garde = cacheTriangulations.get(cle);
-  if (garde) return garde.triangles > limite ? "sommets" : garde;
-  const issue = await triangulerIsole({ wkb: objets.map(o => o.wkbLocal), limiteTriangles: limite });
-  if (!issue.ok) return issue.cause === "triangulation" ? "decoupage" : issue.cause === "limite" ? "sommets" : issue.cause;
-  if (cacheTriangulations.size >= CACHE_MAX) cacheTriangulations.delete(cacheTriangulations.keys().next().value!);
-  const t = { surfaces: issue.surfaces, triangles: issue.triangles };
-  cacheTriangulations.set(cle, t);
-  return t;
 }
 
 async function couleurs(db: Executeur, k: CoucheComposee, codes: readonly string[]) {
@@ -100,8 +76,14 @@ async function couleurs(db: Executeur, k: CoucheComposee, codes: readonly string
 }
 
 /** Bâtit les maillages dans le repère du résultat L02 relu, à partir de ses WKB et des styles de la révision. */
+/**
+ * `calculs` : issues calculées hors transaction pour cette lecture (seconde passe) ; absent à la première passe, une
+ * triangulation qui manque lève `CalculTriangulationRequis` (aucun calcul dans la transaction).
+ */
+export { calculerTriangulations, CalculTriangulationRequis, type IssueCalque } from "./triangulation-calques.js";
+
 export async function lireGeometriesQualifiees(db: Executeur, definition: DefinitionDiagramme, contexte: ContexteDiagramme,
-  resultat: ResultatGeometriqueRelu | undefined, nom: string): Promise<VerdictGeometrie> {
+  resultat: ResultatGeometriqueRelu | undefined, nom: string, calculs?: ReadonlyMap<string, IssueCalque>): Promise<VerdictGeometrie> {
   const indisponible = (): VerdictGeometrie => ({ etat: "indisponible", refus: [{ coucheId: null, titre: nom, motif: MOTIFS_GEOMETRIE.preuve }] });
   if (!contexte.verdict || !resultat || !definition.resultats.some(r => canonique(r) === canonique(resultat.reference)))
     return indisponible();
@@ -125,6 +107,7 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
   const refus: RefusGeometrieDiagramme[] = [];
   let trianglesRestants = Math.floor(BUDGET_GDE.sommets / 3);
   let sommetsRestants = BUDGET_GDE.sommets;
+  const besoins: BesoinTriangulation[] = [];
   for (const k of calques) {
     const metadata = rows.find(r => r.couche_id === k.coucheId && r.version_id === k.versionId);
     const justificatif = contexte.couches.find(c => c.coucheId === k.coucheId && c.versionId === k.versionId);
@@ -145,7 +128,14 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
     if (!sommets) { qualifier(MOTIFS_GEOMETRIE.decoupage); continue; }
     if (sommets.max > SOMMETS_PAR_OBJET || sommets.total > sommetsRestants) { qualifier(MOTIFS_GEOMETRIE.sommets); continue; }
     sommetsRestants -= sommets.total;
-    const triangulation = await trianguler(`${canonique(resultat.reference)}|${k.coucheId}`, stock, trianglesRestants);
+    const cleCalque = `${canonique(resultat.reference)}|${k.coucheId}`;
+    const issue = cacheTriangulations.get(cleCalque) ?? calculs?.get(cleCalque);
+    if (!issue) {
+      if (calculs) qualifier(MOTIFS_GEOMETRIE.indisponible);
+      else besoins.push({ cle: cleCalque, wkb: stock.map(o => o.wkbLocal) });
+      continue;
+    }
+    const triangulation = typeof issue !== "string" && issue.triangles > trianglesRestants ? "sommets" : issue;
     if (typeof triangulation === "string") { qualifier(MOTIFS_GEOMETRIE[triangulation]); continue; }
     trianglesRestants -= triangulation.triangles;
     const { id, version, empreinte } = resultat.reference;
@@ -157,6 +147,8 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
     sources.push({ source: justificatif.source, titreCalque: metadata.titre, licence: justificatif.licence, attribution: justificatif.attribution,
       provenance: { sourceId: metadata.source_id, titre: metadata.titre_source, producteur: metadata.producteur } });
   }
+  // Tout ce qui manque est demandé d'un coup, après les contrôles : la transaction se ferme avant le calcul.
+  if (besoins.length && !refus.length) throw new CalculTriangulationRequis(besoins);
   return refus.length ? { etat: "indisponible", refus } : {
     etat: "disponible", sources, geometries: { referenceVerdict: contexte.verdict.reference, couches: maillages },
   };
