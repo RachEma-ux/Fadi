@@ -95,7 +95,7 @@ try {
   const groupes = panneau.locator("[data-chiffrage-classe]");
   const refusee = panneau.locator("[data-chiffrage-mesure='refusee']");
   for (const [motif, texte] of [
-    ["occupe", langue === "en" ? "The server is busy. Try again in a moment." : "Le serveur est occupé. Réessayez dans un instant."],
+    ["occupe", langue === "en" ? "The server is busy or unavailable. Try again in a moment." : "Le serveur est occupé ou indisponible. Réessayez dans un instant."],
     ["delai", langue === "en" ? "The quantity calculation exceeded the server limit." : "Le calcul du métré a dépassé la limite du serveur."],
   ]) {
     await panneau.getByRole("alert").getByText(texte, { exact: true }).waitFor();
