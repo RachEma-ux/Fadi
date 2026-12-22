@@ -91,6 +91,17 @@ export async function journal(acteurId: string | null, action: string, ressource
 }
 
 /**
+ * Condition SQL « cette source du registre des prix peut être servie » (alias `p`) : statut `active` ou `autorisee`,
+ * licence et preuve du registre présentes, date du jour (heure suisse) dans la période de la revue des droits. Passé
+ * `revue_avant`, plus rien n'est servi ni exporté tant que la revue n'est pas refaite. Seule définition : carte,
+ * catalogue, agrégats, cellules et exports la partagent. Toujours vraie ou fausse, jamais NULL.
+ */
+export const SOURCE_PRIX_SERVIE = (alias: string) =>
+  `((${alias}.statut IN ('active', 'autorisee') AND ${alias}.licence IS NOT NULL AND ${alias}.empreinte_registre IS NOT NULL
+     AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date >= ${alias}.revue_le
+     AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date < ${alias}.revue_avant) IS TRUE)`;
+
+/**
  * Condition SQL « la source de prix liée à cette version n'est pas suspendue » (alias `v`, PRX13) : une fiche GeoData
  * déclarée par le registre des prix (`geodata_prix_sources.fiche_geodata`, ex. le baromètre FeenWay et ses indicateurs)
  * n'est consultable — catalogue, carte et tuiles, fiche d'objet, export de carte — que tant que cette source est
@@ -100,10 +111,7 @@ export async function journal(acteurId: string | null, action: string, ressource
  */
 export const VERSION_SOURCE_PRIX_AUTORISEE = (alias: string) =>
   `NOT EXISTS (SELECT 1 FROM geodata_sources gsp JOIN geodata_prix_sources psp ON psp.fiche_geodata = gsp.cle
-     WHERE gsp.id = ${alias}.source_id AND gsp.espace_id IS NULL AND (
-       psp.statut NOT IN ('active', 'autorisee') OR psp.licence IS NULL OR psp.empreinte_registre IS NULL
-       OR ((statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date >= psp.revue_le
-         AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date < psp.revue_avant) IS NOT TRUE))`;
+     WHERE gsp.id = ${alias}.source_id AND gsp.espace_id IS NULL AND NOT ${SOURCE_PRIX_SERVIE("psp")})`;
 
 /**
  * Condition SQL « version consultable par l'espace `$n` » (alias `v`) : version commune publiée dont la consultation est

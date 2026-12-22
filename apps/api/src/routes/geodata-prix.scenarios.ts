@@ -394,6 +394,16 @@ export async function feenwayReel(ctx: ContexteEssai) {
   assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_journal WHERE action = 'prix.fiche.retablissement' AND ressource = 'feenway-barometre'"), 1);
   assert.equal((await admin.post(`${API}/exports`).send({ carteId: carteAdmin.body.id, revisionAttendue: 1 })).body.etat, "autorise");
 
+  // Revue des droits échue : agrégats, export et carte se ferment ensemble, puis se rouvrent.
+  const [{ avant: revueAvant }] = (await ctx.pool.query("SELECT revue_avant::text AS avant FROM geodata_prix_sources WHERE cle = 'feenway-barometre'")).rows;
+  await ctx.pool.query("UPDATE geodata_prix_sources SET revue_avant = (now() AT TIME ZONE 'Europe/Zurich')::date WHERE cle = 'feenway-barometre'");
+  assert.deepEqual((await lecteur.get(`${API}/prix/agregats-publies?code=6141010`)).body, { editions: [], lignes: [] });
+  assert.equal((await admin.get(`${API}/prix/export?format=csv&versionId=${v.versionId}`)).status, 404);
+  assert.equal((await lecteur.get(`${API}/couches/${v.coucheId}`)).status, 404);
+  assert.equal((await lecteur.get(`${API}/prix/sources`)).body.sources.find((s: { cle: string }) => s.cle === "feenway-barometre").statut, "droits-a-revoir");
+  await ctx.pool.query("UPDATE geodata_prix_sources SET revue_avant = $1 WHERE cle = 'feenway-barometre'", [revueAvant]);
+  assert.equal((await lecteur.get(`${API}/prix/agregats-publies?code=6141010`)).body.lignes.length, 66);
+
   // Export : réservé aux rôles ; attribution CC BY et identifiant d'édition dans chaque ligne ; aucune cellule n'est
   // une formule de tableur.
   assert.equal((await lecteur.get(`${API}/prix/export?format=csv`)).status, 403);
@@ -562,6 +572,17 @@ export async function chaineObservations(ctx: ContexteEssai) {
   assert.equal(ex.status, 200);
   assert.ok(ex.text.includes(s1.body.id) && ex.text.includes(s1.body.empreinte));
   assert.equal(ex.text.includes("A1"), false);
+
+  // Revue des droits échue (limite exclusive, heure suisse) sur UNE source de l'instantané : plus aucune cellule servie ni
+  // exportée, motif dit ; la revue refaite la rétablit sans nouvelle publication.
+  const echeance = (jours: number) => ctx.pool.query(
+    "UPDATE geodata_prix_sources SET revue_avant = (now() AT TIME ZONE 'Europe/Zurich')::date + $1::int WHERE cle = 'synthetique-b'", [jours]);
+  await echeance(0);
+  const echue = (await lecteur.client.get(`${API}/prix/cellules`)).body;
+  assert.deepEqual([echue.instantane, echue.etat, echue.motif, echue.cellules], [null, "non-autorise", "source-droits-a-revoir", []]);
+  assert.equal((await gestion.client.get(`${API}/prix/export?format=csv&produit=cellules`)).status, 403);
+  await echeance(1);
+  assert.equal((await lecteur.client.get(`${API}/prix/cellules`)).body.instantane.id, s1.body.id);
 
   // PRX13 et concurrence : une suspension (transaction tenue ouverte) et une publication simultanée. La publication
   // attend le verrou unique des sources, puis voit la source suspendue : refusée ; la suspension retire S1.

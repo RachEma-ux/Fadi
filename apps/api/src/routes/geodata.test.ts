@@ -1255,6 +1255,24 @@ describe("GEO 09 — exports", () => {
     expect(fiche.text).toContain("Attribution de test");
     expect(fiche.text).toContain("Jeu synthétique de test");
   });
+  it("analyse jointe et remise : mêmes droits que les couches de la carte, relus au téléchargement", async () => {
+    const alice = await compte("gd-jointe@example.com");
+    const libre = await publierReference({ cle: "libre-jointe" });
+    const fermee = await publierReference({ cle: "fermee-jointe", droits: { ...TOUT, export: "inconnu" } });
+    const zone = await alice.client.post(`${API}/zones`).send({ nature: "zone", nom: "Zone jointe", geometrie: { type: "Polygon", coordinates: carre(-8.9, 30.05, 0.3) } });
+    const permise = await alice.client.post(`${API}/analyses`).send({ zoneId: zone.body.id, coucheId: libre.coucheId });
+    const interdite = await alice.client.post(`${API}/analyses`).send({ zoneId: zone.body.id, coucheId: fermee.coucheId });
+    expect([permise.status, interdite.status]).toEqual([201, 201]);
+    const c = await alice.client.post(`${API}/cartes`).send({ nom: "Carte jointe", composition: composition(libre.coucheId, libre.versionId) });
+    const refus = await alice.client.post(`${API}/exports`).send({ carteId: c.body.id, revisionAttendue: 1, analyseIds: [permise.body.id, interdite.body.id] });
+    expect(refus.body).toMatchObject({ etat: "refuse", fiche: null, refus: [{ coucheId: fermee.coucheId, titre: "Analyse jointe : Unités" }] });
+    const ok = await alice.client.post(`${API}/exports`).send({ carteId: c.body.id, revisionAttendue: 1, analyseIds: [permise.body.id] });
+    expect(ok.body.etat).toBe("autorise");
+    expect((await alice.client.get(ok.body.fiche)).text).toContain(permise.body.id);
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication')", [alice.id]);
+    expect((await alice.client.post(`${API}/admin/versions/${libre.versionId}/retirer`).send({ motif: "Droits retirés (essai)" })).status).toBe(200);
+    expect((await alice.client.get(ok.body.fiche)).status).toBe(410);
+  });
   it("fond d'un fournisseur réglé dans le navigateur (D-GD-15) : carte enregistrée (identifiant seul), export refusé et motivé", async () => {
     const alice = await compte("gd-fond@example.com");
     const libre = await publierReference({ cle: "libre-fond" });

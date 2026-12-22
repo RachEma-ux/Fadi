@@ -6,6 +6,7 @@
 import { Router, type Request, type Response } from "express";
 import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees, lireDroits, lireQualification, OBJETS_PAR_COUCHE, PLAGES_GLYPHES, regroupementActif, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
+import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
 import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
 import type { DescriptionRaster } from "@parcours/geodata-model";
 import { prixPubliesDeLObjet } from "./prix.js";
@@ -108,7 +109,7 @@ consultationRouter.get("/catalogue", async (req, res) => {
   const espaceId = await espaceDe(req);
   const q = typeof req.query["q"] === "string" ? req.query["q"].trim().slice(0, 80).toLowerCase() : "";
   const version = req.query["version"] ?? null;
-  const debut = Number(req.query["debut"] ?? 0);
+  const debut = nombreDemande(req.query["debut"] ?? "0");
   if ((version !== null && (typeof version !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(version))) ||
       !Number.isSafeInteger(debut) || debut < 0) return erreur(res, 400, "invalid_input", "Paramètres de catalogue invalides.");
   const lignes = await requete(
@@ -350,8 +351,8 @@ consultationRouter.get("/raster/:coucheId/:z/:x/:y", async (req, res) => {
 
 /** Valeur d'une couche raster au point (lon, lat WGS 84) ; hors emprise ou nodata : `null` (« non évaluée »). */
 consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
-  const lon = Number(req.query["lon"]);
-  const lat = Number(req.query["lat"]);
+  const lon = nombreDemande(req.query["lon"]);
+  const lat = nombreDemande(req.query["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) return erreur(res, 400, "invalid_input", "Point lon/lat attendu.", { champs: ["lon", "lat"] });
   const couche = await coucheConsultable(await espaceDe(req), req.params.coucheId);
   if (!couche) return introuvable(res);
@@ -464,10 +465,10 @@ export const RAYONS_PROXIMITE = { min: 50, max: 5000 } as const;
  */
 consultationRouter.get("/proximite", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const lon = Number(req.query["lon"]);
-  const lat = Number(req.query["lat"]);
+  const lon = nombreDemande(req.query["lon"]);
+  const lat = nombreDemande(req.query["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) return erreur(res, 400, "invalid_input", "Point lon/lat attendu.", { champs: ["lon", "lat"] });
-  const rayon = Number(req.query["rayon"] ?? 500);
+  const rayon = nombreDemande(req.query["rayon"] ?? "500");
   if (!Number.isFinite(rayon) || rayon < RAYONS_PROXIMITE.min || rayon > RAYONS_PROXIMITE.max) return erreur(res, 400, "invalid_input", `Rayon attendu : ${RAYONS_PROXIMITE.min} à ${RAYONS_PROXIMITE.max} m.`, { champs: ["rayon"] });
   const ids = [...new Set(String(req.query["couches"] ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
   if (!ids.length || ids.length > 20 || !ids.every((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x))) return erreur(res, 400, "invalid_input", "Couches attendues : 1 à 20 identifiants.", { champs: ["couches"] });
@@ -496,7 +497,7 @@ consultationRouter.get("/proximite", async (req, res) => {
 
 consultationRouter.get("/couches/:id/objets/:code/proximite", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const rayon = Number(req.query["rayon"] ?? 500);
+  const rayon = nombreDemande(req.query["rayon"] ?? "500");
   if (!Number.isFinite(rayon) || rayon < RAYONS_PROXIMITE.min || rayon > RAYONS_PROXIMITE.max) return erreur(res, 400, "invalid_input", `Rayon attendu : ${RAYONS_PROXIMITE.min} à ${RAYONS_PROXIMITE.max} m.`, { champs: ["rayon"] });
   const ids = [...new Set(String(req.query["couches"] ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
   if (!ids.length || ids.length > 20 || !ids.every((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x))) return erreur(res, 400, "invalid_input", "Couches attendues : 1 à 20 identifiants.", { champs: ["couches"] });
