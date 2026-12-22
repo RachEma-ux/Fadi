@@ -41,7 +41,7 @@ import { sousVerrouProjet } from "../lib/atelier-mesures.js";
 import { EchecLot, appliquerCommandesInternes, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { poidsLectureIfc, poidsLectureStep } from "../lib/lectures-poids.js";
 import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
-import { avecPlaceDeLecture } from "../lib/lecture-a-part.js";
+import { avecPlaceDeLecture, type TourDeLecture } from "../lib/lecture-a-part.js";
 import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
 import { MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
 import { moteurExact, retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
@@ -309,7 +309,7 @@ interface ImportRecu {
   readonly project: AccessibleProject;
   readonly octets: Buffer;
   readonly signal: AbortSignal;
-  readonly tour: <R>(lire: () => Promise<R>) => Promise<R>;
+  readonly tour: TourDeLecture;
 }
 /**
  * Import d'un fichier lu à part. Dans l'ordre : les droits, une place (une par compte, sinon 429 et la demande est à
