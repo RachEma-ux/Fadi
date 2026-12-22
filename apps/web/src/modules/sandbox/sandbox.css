@@ -7198,6 +7198,9 @@
   display: block;
   color: #6b7672;
 }
+.sandbox-planche .planche-versions-ligne .planche-versions-sort {
+  color: var(--atelier-attention, #7a5a00);
+}
 .sandbox-planche .planche-versions-choisi .planche-versions-ligne {
   background: #eef4f0;
 }

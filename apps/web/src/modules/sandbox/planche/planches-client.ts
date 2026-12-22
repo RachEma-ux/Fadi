@@ -130,10 +130,19 @@ export async function envoyerVersionsServeur(id: string, infos: InfosPlancheComp
   return r?.ok ? lireVersions(await r.json().catch(() => null)) : null;
 }
 
-/** Range le contenu figé d'un jalon ; `true` s'il est sur le serveur. */
-export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<boolean> {
+/**
+ * Sort du contenu d'un jalon : `range` sur le compte ; `taille` ou `refus`, il ne peut pas l'être ; `attente`, rien n'est
+ * confirmé et l'envoi sera repris ; `ailleurs`, son contenu n'est ni sur le compte ni dans ce navigateur.
+ */
+export type SortJalon = "range" | "taille" | "refus" | "attente" | "ailleurs";
+
+/** Range le contenu figé d'un jalon ; pesé avant l'envoi, un contenu trop lourd ne monte pas à chaque enregistrement. */
+export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<Exclude<SortJalon, "ailleurs">> {
+  if (new Blob([contenu]).size > BORNES_PLANCHE_SERVEUR.octets) return "taille";
   const r = await appeler(adresseJalon(id, jalon), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contenu }) });
-  return r !== null && (r.status === 200 || r.status === 201);
+  if (!r) return "attente";
+  if (r.status === 200 || r.status === 201) return "range";
+  return r.status === 413 ? "taille" : r.status === 400 ? "refus" : "attente";
 }
 
 /** Contenu figé d'un jalon rangé sur le serveur (à contrôler par son empreinte) ; `null` sinon. */

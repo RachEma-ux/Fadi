@@ -880,7 +880,7 @@ import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, suivreSiteHistorique, enregistrer, enregistrerZero, historiqueInitial, joindreZero, operationAAnnuler, operationARetablir, retablir, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
-import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
+import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
@@ -11082,6 +11082,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
+  /** Où en est le contenu de chaque jalon sur le compte, pour la Planche `planche`. */
+  const [sortsJalons, setSortsJalons] = useState<{ readonly planche: string; readonly sorts: ReadonlyMap<string, SortJalon> } | null>(null);
   if (!versionsCompteRef.current)
     versionsCompteRef.current = creerSuiviVersionsCompte({
       info: (id) => indexRef.current.planches.find((p) => p.id === id),
@@ -11089,6 +11091,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (id !== indexRef.current.courante) return;
         registreRef.current = r;
         setRegistre(r);
+      },
+      sorts: (id, sorts) => {
+        if (id === indexRef.current.courante) setSortsJalons({ planche: id, sorts });
       },
     });
   registreRef.current = registre;
@@ -20837,6 +20842,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onRevision={poserUneRevision}
                 lecture={readOnly}
                 jalons={registre.jalons}
+                sorts={sortsJalons?.planche === plancheCourante ? sortsJalons.sorts : null}
                 choisi={jalonChoisi}
                 onChoisir={setJalonChoisi}
                 onPoserJalon={demanderNomJalon}
