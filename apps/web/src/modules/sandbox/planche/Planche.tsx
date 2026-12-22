@@ -17814,7 +17814,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const attente = avisOuverture();
     if (attente) return setSesErreur(attente);
     // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
-    if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
+    if (zeroNonLuRef.current()) return setSesErreur(t("planche.session.zero-non-lu"));
     setSesOccupe(true);
     setSesErreur(null);
     try {

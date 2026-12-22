@@ -393,6 +393,43 @@ const pointChez = (q) => q.page.evaluate(() => window.fadiPlanche.modele().annot
 const points = [await pointChez(hote), await pointChez(lea)], dalleArrivee = (await dalles(lea)) > avantDalle;
 check("point de base posé après une ouverture sans annonce : gardé chez l'hôte, jamais reçu par l'invitée ; le reste passe", points[0] === 2600120 && points[1] === null && dalleArrivee, `${points.join(" / ")} · dalle ${dalleArrivee}`);
 
+// --- ±0,00 du compte pas encore lu : la session ne s'ouvre pas, les invités recevraient une valeur vide -------------------
+const neuf = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH", storageState: { cookies: await hote.page.context().cookies(), origins: [] } });
+const page2 = await neuf.newPage();
+page2.setDefaultTimeout(30000);
+page2.on("pageerror", (e) => erreurs.push(`second navigateur : ${e.message}`));
+const appel2 = appelPlaywright(neuf.request, BASE);
+const essai = "essai-zero-non-lu";
+const depot = await appel2("PUT", `/sandbox/planches/${essai}`, { nom: "Zéro du compte", modele: await hote.page.evaluate(() => window.fadiPlanche.modele()), versionBase: 0, operations: [] });
+const versionsVides = (await appel2("GET", `/sandbox/planches/${essai}/versions`)).body;
+const infosDepot = await appel2("PUT", `/sandbox/planches/${essai}/versions`, { infos: { ...versionsVides?.infos, altitudeRef: 12.5 }, base: versionsVides?.infos ?? null, registre: versionsVides?.registre });
+check("Planche d'essai et son ±0,00 sur le compte", depot.status < 300 && infosDepot.status < 300, `${depot.status} / ${infosDepot.status} ${JSON.stringify(infosDepot.body).slice(0, 160)}`);
+let muet = true;
+const ouvertures = [];
+page2.on("request", (r) => { if (r.method() === "POST" && /sessions?/.test(r.url())) ouvertures.push(r.url()); });
+await page2.route(`**/sandbox/planches/${essai}/versions`, (route) => (muet && route.request().method() === "GET" ? route.abort() : route.continue()));
+await page2.goto(`${BASE}/sandbox`);
+await page2.waitForFunction(() => !!window.fadiPlanche);
+await page2.locator("[data-planche-menu-ouvrir]").click();
+await page2.locator("[data-planche-menu-item='ouvrir']").click();
+await page2.locator(`[data-planche-ouvrir-compte='${essai}']`).click();
+await page2.locator("[data-planche-infos-non-lues]").waitFor();
+const second = { page: page2, vue: page2.locator("[data-planche-vue]") };
+await commandeSession(second);
+await page2.locator("[data-planche-session-projet]").selectOption(pid);
+await page2.locator("[data-planche-session-ouvrir]").click();
+const refusSession = page2.locator(".planche-session-erreur");
+await refusSession.waitFor();
+await page2.screenshot({ path: `${OUT}/session-zero-non-lu.png` });
+check("±0,00 du compte non lu : la session ne s'ouvre pas et l'écran dit pourquoi", (await refusSession.innerText()).startsWith("Session non ouverte : le ±0,00 de votre compte n'est pas encore lu") && ouvertures.length === 0 && (await page2.locator("[data-planche-session-bandeau]").count()) === 0, `${await refusSession.innerText()} · ${ouvertures.length} envoi(s)`);
+muet = false;
+await page2.locator("[data-planche-infos-non-lues]").waitFor({ state: "detached", timeout: 45000 });
+await page2.locator("[data-planche-session-ouvrir]").click();
+await page2.locator("[data-planche-session-bandeau='connecte']").waitFor();
+await ouvrirEmplacement(second);
+check("±0,00 lu : la même session s'ouvre, avec 12,5", (await page2.locator("[data-planche-zero-session]").count()) === 1 && (await zeroDe(second)).valeur === "12.5", JSON.stringify(await zeroDe(second)));
+await neuf.close();
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs) {
