@@ -332,6 +332,9 @@ function ChampNom({ valeur, etiquette, onValider, onAnnuler }: { valeur: string;
   const champ = useRef<HTMLInputElement | null>(null);
   const fini = useRef(false);
   useEffect(() => {
+    // Lancé au clavier, la section « Mes scènes » peut être encore pliée : un champ replié ne prend pas le curseur.
+    const pliee = champ.current?.closest<HTMLDetailsElement>("details:not([open])");
+    if (pliee) pliee.open = true;
     champ.current?.focus();
     champ.current?.select();
   }, []);

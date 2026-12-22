@@ -153,6 +153,22 @@ async function parcours(langue) {
   await panneau("scenes").locator("[data-planche-scene-ajouter]").click();
   await section("mes-scenes").locator("[data-planche-scene]").first().waitFor({ state: "attached" });
   check(`${langue} : ajouter une scène laisse la section pliée et change son résumé`, !(await section("mes-scenes").evaluate((d) => d.open)) && /^1 sc[eè]ne$/.test(await resume("mes-scenes")), await resume("mes-scenes"));
+  // La scène choisie devient active ; la section est repliée avant la commande.
+  await basculer("mes-scenes");
+  await section("mes-scenes").locator("[data-planche-scene-choisir]").first().click();
+  await basculer("mes-scenes");
+  await racine.locator("[data-planche-vue]").focus();
+  for (const touche of ["Control+Shift+Space", "Shift+M", "r"]) {
+    await page.keyboard.press(touche);
+    await page.waitForTimeout(120);
+  }
+  const champNom = section("mes-scenes").locator("[data-planche-scene-champ-nom]");
+  await champNom.waitFor();
+  check(`${langue} : « Renommer la scène » ouvre « Mes scènes », le curseur dans le nom`, await champNom.evaluate((n) => document.activeElement === n && n.selectionStart === 0 && n.selectionEnd === n.value.length));
+  await page.keyboard.type("Toiture");
+  await page.keyboard.press("Enter");
+  await champNom.waitFor({ state: "detached" });
+  check(`${langue} : la scène prend le nom saisi, jamais traduit`, (await section("mes-scenes").locator("[data-planche-scene]").first().innerText()).includes("Toiture"));
 
   check(`${langue} : aucune erreur JavaScript`, erreurs.length === 0, erreurs.join(" | "));
   await context.close();

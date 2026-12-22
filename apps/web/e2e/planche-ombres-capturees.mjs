@@ -174,6 +174,15 @@ let g = await ombres();
 check("Capturer : groupe posé sous la balise « Ombres capturées »", g.length === 1 && g[0].nom === "Ombre 21.06 13 h 00" && g[0].balise === "Ombres capturées", JSON.stringify(g));
 check("Capturer : un seul pas d'annulation", (await pas()) === pasAvant + 1, `${pasAvant} → ${await pas()}`);
 await page.screenshot({ path: `${OUT}/1-ombre-capturee.png` });
+// Le résultat ouvre la section une fois ; repliée à la main, elle le reste quand le panneau change.
+const section = racine.locator('[data-section-pliable="capturer-ombre"]');
+await section.locator("> summary").click();
+await opt.locator('[data-planche-option="ombres"]').click();
+await page.waitForTimeout(300);
+await opt.locator('[data-planche-option="ombres"]').click();
+await page.waitForTimeout(300);
+check("Capturer : la section repliée reste pliée, son résumé nomme le groupe", !(await section.evaluate((d) => d.open)) && (await section.locator("> summary").innerText()).includes("Ombre 21.06 13 h 00"));
+await section.locator("> summary").click();
 await vue.focus();
 await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);

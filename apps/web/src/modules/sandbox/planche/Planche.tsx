@@ -6575,7 +6575,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [seuilHeures, setSeuilHeures] = useState({ seuil: "", source: "" });
   const calculHeuresRef = useRef<{ calcul: CalculEnsoleillement; revision: object } | null>(null);
   // Lot 4 (F17, validation n° 105) : capturer l'ombre, série d'une journée, ombres cumulées (même grille, même période).
-  const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number } | null>(null);
+  const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number; balise: string } | null>(null);
   const [noteOmbre, setNoteOmbre] = useState<string | null>(null);
   const [serieOmbre, setSerieOmbre] = useState({ de: 8, a: 18, pas: 2 });
   const [lignesSerieOmbres, setLignesSerieOmbres] = useState<readonly LigneSerieOmbres[] | null>(null);
@@ -7170,7 +7170,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     operer(nomOperation("planche.f17.capturer-ombre"), (m) => {
       const p = poserOmbres(m, [r.ombre], o.annee);
       const aire = p.occurrences[0]!.aire;
-      setResultatOmbre({ nom: r.ombre.nom, aire, part: r.ombre.aireFace > 0 ? aire / r.ombre.aireFace : 0 });
+      setResultatOmbre({ nom: r.ombre.nom, aire, part: r.ombre.aireFace > 0 ? aire / r.ombre.aireFace : 0, balise: NOM_BALISE_OMBRES });
       // La sélection reste la face choisie : sélectionner le groupe posé la remplacerait comme face analysée.
       return { modele: p.modele, message: t("planche.f17.ombre.pose", { nom: r.ombre.nom, aire: nombreF17(aire, 2) }) };
     });
@@ -21081,7 +21081,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       face={facesHeures[0] ? { nom: nomsFacesHeures(facesHeures)[0]!, aire: facesHeures[0].aire } : null}
                       soleil={soleilOmbres}
                       commande={boutonSoleil("capturer-ombre", false, true)}
-                      resultat={resultatOmbre ? { ...resultatOmbre, balise: NOM_BALISE_OMBRES } : null}
+                      resultat={resultatOmbre}
                       refus={noteOmbre}
                     />
                     <SectionSerieOmbres

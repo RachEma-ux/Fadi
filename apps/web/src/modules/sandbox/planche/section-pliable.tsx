@@ -4,7 +4,8 @@ import "./section-pliable.css";
 
 /**
  * Section de carte pliable au clavier, pliée par défaut, avec un résumé d'une ligne toujours visible. `resultat` est le
- * calcul montré par la section : chaque nouveau résultat l'ouvre, la personne reste libre de la replier. `alerte` : le
+ * calcul montré par la section : chaque nouveau résultat l'ouvre, la personne reste libre de la replier. Il se compare par
+ * identité : un objet refait à chaque rendu rouvrirait la section sans cesse. `alerte` : le
  * résumé porte l'icône d'avertissement, donc visible section pliée. La Planche
  * n'importe rien du Studio (independance.test.ts) : ce composant est l'équivalent de `SectionPliee`. Un résumé donné en texte
  * tient sur une ligne et s'abrège. Aucun résumé ne montre une position : « Position définie » ou « Position non définie ».
