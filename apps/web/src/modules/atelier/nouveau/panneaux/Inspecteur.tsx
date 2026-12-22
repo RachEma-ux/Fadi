@@ -15,7 +15,7 @@ import { OUTILS_PAR_ID } from "../outils";
 import { ChoixPhase, ChoixVerrou, Classification, Contraintes, CreerBloc, FicheOccurrenceBloc } from "./Complements";
 import { FicheSolideExact, OutilSolideExact } from "./SolideExact";
 import { FicheAssemblage, FicheLiaison, FichePieceMecanique, OutilAssemblage, OutilLiaison, OutilPieceMecanique } from "./Mecanique";
-import { FicheArmature, FicheAssemblageStructurel, FicheCoulage, FichePlaque, FichePoutre, FicheSoudure, FicheTrame, OutilArmature, OutilAssemblageStructurel, OutilCoulage, OutilPlaque, OutilPoutre, OutilSoudure, OutilTrame } from "./Structure";
+import { FicheTrame, OutilArmature, OutilAssemblageStructurel, OutilCoulage, OutilPlaque, OutilPoutre, OutilSoudure, OutilTrame } from "./Structure";
 import { FicheAssemblageBois, FicheElementBois, FicheOssature, FichePanneauClt, OutilAssemblageBois, OutilElementBois, OutilOssature, OutilPanneauClt } from "./Bois";
 import { FicheTole, OutilTole } from "./Tolerie";
 import { FicheReseau, FicheSupportReseau, OutilConnexionReseau, OutilEquipementReseau, OutilRaccordReseau, OutilSegmentReseau, OutilSpecificationReseau, OutilSupportReseau, OutilVanne } from "./Reseaux";
@@ -23,13 +23,18 @@ import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInst
 import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntelligente, FicheNuageDePoints, OutilAnnotationFabrication, OutilNuageDePoints } from "./Documentation";
 import { LOCALE } from "../../../../lib/i18n";
 import { NoyauAscenseur } from "./NoyauAscenseur";
+import { MODIFICATIONS } from "./modification";
+import { ModifierObjet, SaisiesEnAttente, type Envoyer, type RelireModele } from "./modification/ModifierObjet";
 
 export interface PropsInspecteur {
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
   demandeOutilsNoyau?: () => void;
-  onCommandes: (commandes: Commande[], label: string) => void;
+  onCommandes: Envoyer;
+  onRelireModele?: RelireModele;
+  /** Sélectionne un objet et le montre (objets liés, saisies en attente). */
+  onAller?: (objetId: string) => void;
   /** Projet (historique d'un objet, DA-21-06) ; absent dans les tests. */
   projectId?: string;
   /** Relecture du modèle après une écriture faite par le serveur hors commande locale (nuage de points, P2-7). */
@@ -84,6 +89,16 @@ const GEOMETRIQUES = new Set(["a", "b", "contour", "trous", "points", "polygones
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(3).replace(/0+$/, "").replace(".", ","));
 
 export function Inspecteur(props: PropsInspecteur) {
+  const { etat, ui, projectId, onAller } = props;
+  return (
+    <>
+      {projectId && onAller && <SaisiesEnAttente projet={projectId} affiche={ui.selection.length === 1 ? ui.selection[0]! : null} etat={etat} onAller={onAller} />}
+      <InspecteurCourant {...props} />
+    </>
+  );
+}
+
+function InspecteurCourant(props: PropsInspecteur) {
   const { etat, ui } = props;
   const sel = ui.selection.map((id) => etat.objets[id]).filter((o): o is OccurrenceQuelconque => !!o);
   const noyau = sel.length === 1 && sel[0]?.classe === "noyau:ascenseur" ? sel[0] : undefined;
@@ -105,20 +120,22 @@ export function Inspecteur(props: PropsInspecteur) {
   return <><InspecteurSelection {...props} />{inspecteurNoyau}</>;
 }
 
-function InspecteurSelection({ etat, ui, readOnly, onCommandes, projectId }: PropsInspecteur) {
+function InspecteurSelection({ etat, ui, readOnly, onCommandes, projectId, onRelireModele, onAller }: PropsInspecteur) {
   const sel = ui.selection.map((id) => etat.objets[id]).filter((o): o is OccurrenceQuelconque => !!o);
   if (sel.length > 1) return <SelectionMultiple sel={sel} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />;
   return (
     <>
-      <FicheObjet o={sel[0]!} etat={etat} readOnly={readOnly} onCommandes={onCommandes}  projectId={projectId} />
+      <FicheObjet o={sel[0]!} etat={etat} readOnly={readOnly} onCommandes={onCommandes} projectId={projectId} onRelireModele={onRelireModele} onAller={onAller} />
       {projectId && sel[0]!.classe === "piece" && <EspaceProgramme key={`prog-${sel[0]!.id}`} projectId={projectId} pieceId={`${sel[0]!.niveauId}|${sel[0]!.id}`} readOnly={readOnly} />}
       {projectId && <HistoriqueObjet key={sel[0]!.id} projectId={projectId} objetId={sel[0]!.id} />}
     </>
   );
 }
 
-function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: OccurrenceQuelconque; etat: ModeleAtelier; readOnly: boolean; onCommandes: PropsInspecteur["onCommandes"]; projectId?: string }) {
+function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele, onAller }: { o: OccurrenceQuelconque; etat: ModeleAtelier; readOnly: boolean; onCommandes: PropsInspecteur["onCommandes"]; projectId?: string; onRelireModele?: RelireModele; onAller?: (id: string) => void }) {
   const description = CLASSES[o.classe];
+  // Objets métier : leurs paramètres se modifient par sections (O62), pas dans la liste générale.
+  const modification = MODIFICATIONS[o.classe];
   const calque = o.calqueId ? etat.calques[o.calqueId] : null;
   const verrouille = !!calque?.verrouille;
   const params = o.params as unknown as Record<string, unknown>;
@@ -129,20 +146,21 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
   const verrouObjet = raisonVerrou(etat, o);
   const desactive = readOnly || verrouille || !!verrouObjet;
   // Représentation importée (R16) : paramètres en lecture seule ; calque, phase et transformations restent possibles.
-  const STRUCTURE = ["poutre", "trame", "plaque", "assemblage-structurel", "soudure", "armature", "coulage", "element-bois", "ossature", "panneau-clt", "assemblage-bois", "tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
-  const parametresFiges = desactive || o.classe === "objet-importe" || o.classe === "solide-exact" || o.classe === "piece-mecanique" || o.classe === "liaison" || STRUCTURE.includes(o.classe);
+  const FIGES = ["element-bois", "ossature", "panneau-clt", "assemblage-bois", "tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "terrain", "surface-libre", "annotation-fabrication", "nuage-de-points"];
+  const parametresFiges = desactive || o.classe === "objet-importe" || o.classe === "solide-exact" || o.classe === "piece-mecanique" || o.classe === "liaison" || FIGES.includes(o.classe);
 
   return (
     <section className="inspecteur" aria-label={`Inspecteur : ${description.libelle}`}>
       <header className="inspecteur-tete">
-        <h3>{description.libelle}{typeof params["nom"] === "string" && params["nom"] ? ` — ${params["nom"] as string}` : ""}</h3>
+        <h3 title={modification ? `${o.id} · IFC ${description.ifc}` : undefined}>{description.libelle}{typeof params["nom"] === "string" && params["nom"] ? ` — ${params["nom"] as string}` : ""}</h3>
         <p className="inspecteur-meta">
-          <span title="Identifiant stable">{o.id}</span> · IFC <span>{o.classe === "objet-importe" ? `${o.params.ifcClasse} (importé)` : description.ifc}</span>
-          {o.niveauId && etat.niveaux[o.niveauId] ? <> · {etat.niveaux[o.niveauId]!.nom}</> : null}
+          {!modification && <><span title="Identifiant stable">{o.id}</span> · IFC <span>{o.classe === "objet-importe" ? `${o.params.ifcClasse} (importé)` : description.ifc}</span></>}
+          {o.niveauId && etat.niveaux[o.niveauId] ? <>{!modification && " · "}{etat.niveaux[o.niveauId]!.nom}</> : null}
         </p>
       </header>
       {verrouille && <p className="inspecteur-alerte" role="note">Calque « {calque!.nom} » verrouillé : déverrouillez-le dans le navigateur pour modifier cet objet.</p>}
       {verrouObjet && <p className="inspecteur-alerte" role="note" data-verrou-objet>{verrouObjet === "objet verrouillé" ? "Objet verrouillé" : `Objet ${verrouObjet}`} : déverrouillez-le pour le modifier, le déplacer ou le supprimer.</p>}
+      {modification && <ModifierObjet key={o.id} o={o} etat={etat} modification={modification} desactive={desactive} projet={projectId ?? "consultation"} onCommandes={onCommandes} onRelireModele={onRelireModele} onAller={onAller} />}
       <dl className="inspecteur-champs">
         <div className="champ">
           <dt><label htmlFor={`calque-${o.id}`}>Calque</label></dt>
@@ -158,7 +176,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
         <ChoixType o={o} etat={etat} desactive={desactive} onCommandes={onCommandes} />
         <ChoixPhase sel={[o]} readOnly={desactive} onCommandes={onCommandes} />
         <ChoixVerrou sel={[o]} readOnly={readOnly || verrouille} onCommandes={onCommandes} />
-        {Object.entries(avecFacultatifs(o.classe, params)).map(([cle, valeur]) => {
+        {!modification && Object.entries(avecFacultatifs(o.classe, params)).map(([cle, valeur]) => {
           if (cle === "ouvrant" || cle === "menuiserie" || (cle === "murHoteId" && (o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture"))) return null; // contrôles dédiés ci-dessous
           if (cle === "motif" && !(o.classe === "esquisse" && o.params.forme === "hachure")) return null; // motif : hachures seulement (D-072)
           if (cle === "degrade" || cle === "motifLignes") return null; // dégradé (D-120), lignes de motif importé (D-121)
@@ -235,15 +253,9 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
       {o.classe === "piece-mecanique" && <FichePieceMecanique key={`pm-${o.id}`} o={o as Occurrence<"piece-mecanique">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "assemblage" && <FicheAssemblage o={o as Occurrence<"assemblage">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
       {o.classe === "liaison" && <FicheLiaison o={o as Occurrence<"liaison">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
-      {o.classe === "poutre" && <FichePoutre o={o as Occurrence<"poutre">} etat={etat} />}
       {o.classe === "trame" && <FicheTrame key={`trame-${o.id}`} o={o as Occurrence<"trame">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
-      {o.classe === "plaque" && <FichePlaque o={o as Occurrence<"plaque">} />}
-      {o.classe === "assemblage-structurel" && <FicheAssemblageStructurel o={o as Occurrence<"assemblage-structurel">} etat={etat} />}
-      {o.classe === "soudure" && <FicheSoudure o={o as Occurrence<"soudure">} etat={etat} />}
-      {o.classe === "armature" && <FicheArmature o={o as Occurrence<"armature">} etat={etat} />}
-      {o.classe === "coulage" && <FicheCoulage o={o as Occurrence<"coulage">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
-      {o.classe === "element-bois" && <FicheElementBois o={o as Occurrence<"element-bois">} etat={etat} />}
       {o.classe === "ossature" && <FicheOssature key={`oss-${o.id}`} o={o as Occurrence<"ossature">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
+      {o.classe === "element-bois" && <FicheElementBois o={o as Occurrence<"element-bois">} etat={etat} />}
       {o.classe === "panneau-clt" && <FichePanneauClt o={o as Occurrence<"panneau-clt">} />}
       {o.classe === "assemblage-bois" && <FicheAssemblageBois o={o as Occurrence<"assemblage-bois">} etat={etat} />}
       {o.classe === "tole" && <FicheTole o={o as Occurrence<"tole">} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}

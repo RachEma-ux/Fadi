@@ -1,0 +1,310 @@
+/**
+ * Fiche de modification d'un objet métier posé (O62, maquette visée le 22.12.2026) : sections pliées à l'ouverture, saisie
+ * qui attend « Appliquer », une seule entrée d'annulation. La saisie est une saisie gardée : changer d'objet, fermer la
+ * fiche ou une modification venue d'ailleurs ne l'effacent pas et n'écrasent rien.
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CLASSES, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { Icon } from "../../../../../components/Icon";
+import { memeContenu } from "../../../../../lib/saisie-gardee";
+import { useSaisieGardee } from "../../../../../lib/use-saisie-gardee";
+import { etatUi } from "../../etat-ui";
+import { signalerAttente, useAttentes } from "./attentes";
+import { champsChanges, Ecriture, essayer, nomObjet, superposer, type Avertissement, type Brouillon, type Champ, type ChampSimple, type Erreurs, type Ligne, type Modification, type Morceau, type Option, type Resultat, type Section, type Valeur } from "./modele";
+import "./modification.css";
+
+/** Ce que devient un lot : appliqué ici, refusé (l'erreur est affichée), ou parti dans la copie de travail d'un exemple protégé. */
+export type IssueCommandes = "applique" | "refuse" | "copie";
+/** `lus` : objets à ne modifier que s'ils n'ont pas changé depuis leur lecture (contrôlé jusqu'au serveur). */
+export type Envoyer = (commandes: Commande[], label: string, lus?: readonly string[]) => void | Promise<IssueCommandes>;
+/** Modèle relu sur le serveur (inchangé sans réseau) : ce qu'un autre membre a écrit est connu avant d'envoyer. */
+export type RelireModele = () => Promise<ModeleAtelier>;
+
+export const Texte = ({ m }: { m: Morceau }) => (typeof m === "string" ? <span>{m}</span> : <span translate="no">{m.donnee}</span>);
+const Suite = ({ morceaux }: { morceaux: readonly Morceau[] }) => <>{morceaux.map((m, i) => <span key={i}>{i > 0 && <span> · </span>}<Texte m={m} /></span>)}</>;
+const NON_EVALUE = "Non évalué";
+const AIDE_GARDEE = "Saisie gardée, pas encore appliquée : retrouvez-la dans l'inspecteur.";
+
+export function SectionModifiable({ id, titre, icone, resume, modifiee = false, enErreur = false, children }: { id: string; titre: string; icone: Section["icone"]; resume: readonly Morceau[]; modifiee?: boolean; enErreur?: boolean; children: ReactNode }) {
+  return (
+    <details className={`modif-section${modifiee ? " est-modifiee" : ""}${enErreur ? " est-refusee" : ""}`} data-section={id}>
+      <summary>
+        <Icon name="chevron-right" size={16} />
+        <Icon name={icone} size={18} />
+        <span className="modif-titre">{titre}</span>
+        <span className="modif-resume"><Suite morceaux={resume} /></span>
+      </summary>
+      <div className="modif-corps">{children}</div>
+    </details>
+  );
+}
+
+export function Alerte({ titre, children, attribut, urgent = false }: { titre: string; children?: ReactNode; attribut: string; urgent?: boolean }) {
+  return <div className="modif-alerte" role={urgent ? "alert" : "status"} data-alerte={attribut}><p className="modif-alerte-titre"><Icon name="alerte" size={18} /><span>{titre}</span></p>{children}</div>;
+}
+
+const Refus = ({ id, motif }: { id: string; motif: string }) => <p className="modif-refus" id={id}><Icon name="alerte" size={15} /><span>{motif}</span></p>;
+
+/** Valeur d'un champ telle qu'on la rappelle dans « Avant : ». */
+function valeurLisible(c: Champ, v: Valeur | undefined): Morceau {
+  if (c.genre === "case") return v ? "oui" : "non";
+  if (c.genre === "objets" || c.genre === "liste") return String((v as readonly unknown[] | undefined)?.length ?? 0);
+  const t = String(v ?? "");
+  if (c.genre === "choix") { const o = c.options.find((x) => x.valeur === t); return !o ? "autre" : o.donnee ? { donnee: o.libelle } : o.libelle; }
+  if (!t) return "vide";
+  return c.genre === "nombre" ? `${t}${c.unite ? (c.unite === "°" ? "°" : ` ${c.unite}`) : ""}` : { donnee: t };
+}
+const Avant = ({ c, v }: { c: Champ; v: Valeur | undefined }) => <p className="modif-avant"><span>Avant :</span> <Texte m={valeurLisible(c, v)} /></p>;
+
+const Options = ({ options }: { options: readonly Option[] }) => <>{options.map((o) => <option key={o.valeur} value={o.valeur} {...(o.donnee ? { translate: "no" as const } : {})}>{o.libelle}</option>)}</>;
+
+/** Un champ simple ; `nom` identifie la case (clé, ou liste, ligne et colonne). */
+function ChampSaisi({ c, nom, valeur, avant, erreur, desactive, onChange }: { c: ChampSimple; nom: string; valeur: string; avant: string | null; erreur: string | undefined; desactive: boolean; onChange: (v: string) => void }) {
+  const id = `modif-${nom}`, change = avant !== null && avant !== valeur;
+  const lie = { "aria-invalid": !!erreur || undefined, "aria-describedby": erreur ? `${id}-refus` : undefined };
+  return (
+    <div className={`modif-champ${change ? " est-change" : ""}${erreur ? " est-refuse" : ""}`} data-champ={nom}>
+      <label htmlFor={id}>{c.libelle}</label>
+      <span className="modif-case">
+        {c.genre === "choix"
+          ? <select id={id} value={valeur} disabled={desactive} {...lie} onChange={(e) => onChange(e.target.value)}><Options options={c.options} /></select>
+          : <input id={id} type="text" value={valeur} disabled={desactive} autoComplete="off" {...(c.genre === "nombre" ? { inputMode: "decimal" as const } : { maxLength: c.max })} {...lie} onChange={(e) => onChange(e.target.value)} />}
+        {c.genre === "nombre" && c.unite && <span className="modif-unite">{c.unite}</span>}
+      </span>
+      {c.aide && <p className="modif-aide">{c.aide}</p>}
+      {erreur ? <Refus id={`${id}-refus`} motif={erreur} /> : change && <Avant c={c} v={avant} />}
+    </div>
+  );
+}
+
+interface PropsChamp { c: Champ; valeur: Valeur | undefined; avant: Valeur | undefined; erreurs: Erreurs; desactive: boolean; onChange: (v: Valeur) => void }
+
+function ListeObjets({ c, valeur, avant, erreurs, desactive, onChange }: PropsChamp & { c: Extract<Champ, { genre: "objets" }> }) {
+  const choisis = (valeur ?? []) as readonly string[];
+  const nom = (id: string) => c.options.find((o) => o.valeur === id);
+  const restants = c.options.filter((o) => !choisis.includes(o.valeur));
+  const change = !memeContenu(valeur, avant);
+  return (
+    <div className={`modif-champ${change ? " est-change" : ""}`} data-champ={c.cle}>
+      <ul className="modif-liste" aria-label={c.libelle}>
+        {choisis.map((id) => (
+          <li key={id}>
+            <span {...(nom(id)?.donnee ? { translate: "no" as const } : {})}>{nom(id)?.libelle ?? "Objet disparu"}</span>
+            <button type="button" disabled={desactive} data-retirer-objet onClick={() => onChange(choisis.filter((x) => x !== id))}><Icon name="studio-delete" size={16} />Retirer</button>
+          </li>
+        ))}
+      </ul>
+      {choisis.length < c.max && (
+        <span className="modif-case">
+          <select aria-label={c.ajouter} value="" disabled={desactive || !restants.length} onChange={(e) => e.target.value && onChange([...choisis, e.target.value])}>
+            <option value="">{restants.length ? c.ajouter : "Aucun autre objet possible"}</option>
+            <Options options={restants} />
+          </select>
+        </span>
+      )}
+      {erreurs[c.cle] ? <Refus id={`modif-${c.cle}-refus`} motif={erreurs[c.cle]!} /> : change && <Avant c={c} v={avant} />}
+    </div>
+  );
+}
+
+function ListeLignes({ c, valeur, avant, erreurs, desactive, onChange }: PropsChamp & { c: Extract<Champ, { genre: "liste" }> }) {
+  const lignes = (valeur ?? []) as readonly Ligne[], anciennes = (avant ?? []) as readonly Ligne[];
+  const suivant = () => `n${lignes.reduce((n, l) => Math.max(n, l["_id"]!.startsWith("n") ? Number(l["_id"]!.slice(1)) : 0), 0) + 1}`;
+  return (
+    <div className="modif-lignes" data-champ={c.cle}>
+      {lignes.map((l, i) => {
+        const ancienne = anciennes.find((x) => x["_id"] === l["_id"]);
+        return (
+          <fieldset key={l["_id"]} className={`modif-ligne${ancienne ? "" : " est-nouvelle"}`}>
+            <legend>{`${c.ligne} ${i + 1}`}</legend>
+            <button type="button" className="modif-retirer" disabled={desactive || lignes.length <= c.min} aria-label={`Retirer : ${c.ligne} ${i + 1}`} onClick={() => onChange(lignes.filter((x) => x !== l))}><Icon name="studio-delete" size={16} /><span aria-hidden="true">Retirer</span></button>
+            <div className={`modif-colonnes modif-colonnes-${Math.min(3, c.colonnes.filter((k) => k.genre === "nombre").length)}`}>
+              {c.colonnes.map((k) => <ChampSaisi key={k.cle} c={k} nom={`${c.cle}.${l["_id"]}.${k.cle}`} valeur={l[k.cle] ?? ""} avant={ancienne ? (ancienne[k.cle] ?? "") : null} erreur={erreurs[`${c.cle}.${l["_id"]}.${k.cle}`]} desactive={desactive} onChange={(v) => onChange(lignes.map((x) => (x === l ? { ...x, [k.cle]: v } : x)))} />)}
+            </div>
+          </fieldset>
+        );
+      })}
+      {erreurs[c.cle] ? <Refus id={`modif-${c.cle}-refus`} motif={erreurs[c.cle]!} /> : lignes.length !== anciennes.length && <Avant c={c} v={avant} />}
+      <button type="button" className="modif-large" disabled={desactive || lignes.length >= c.max} data-ajouter={c.cle} onClick={() => onChange([...lignes, { ...c.nouvelle(lignes), _id: suivant() }])}><Icon name="plus" size={16} />{c.ajouter}</button>
+    </div>
+  );
+}
+
+function ChampDeSection(p: PropsChamp) {
+  const { c, valeur, avant, erreurs, desactive, onChange } = p;
+  if (c.genre === "objets") return <ListeObjets {...p} c={c} />;
+  if (c.genre === "liste") return <ListeLignes {...p} c={c} />;
+  if (c.genre === "case") {
+    const change = valeur !== avant;
+    return (
+      <div className={`modif-champ${change ? " est-change" : ""}`} data-champ={c.cle}>
+        <label className="modif-coche"><input type="checkbox" checked={valeur === true} disabled={desactive} onChange={(e) => onChange(e.target.checked)} /><span>{c.libelle}</span></label>
+        {change && <Avant c={c} v={avant} />}
+      </div>
+    );
+  }
+  return <ChampSaisi c={c} nom={c.cle} valeur={String(valeur ?? "")} avant={String(avant ?? "")} erreur={erreurs[c.cle]} desactive={desactive} onChange={onChange} />;
+}
+
+/** Champs concernés par une clé refusée ou changée (« plis.0.angle » appartient à « plis »). */
+const contient = (s: Section, cle: string) => s.champs.some((c) => cle === c.cle || cle.startsWith(`${c.cle}.`));
+const nommer = (sections: readonly Section[], cles: readonly string[]): string[] => [...new Set(cles.map((k) => {
+  const s = sections.find((x) => contient(x, k)), c = s?.champs.find((x) => k === x.cle || k.startsWith(`${x.cle}.`));
+  return c?.libelle ?? s?.titre ?? "Autre valeur";
+}))];
+
+function Avertir({ a, etat, onAller }: { a: Avertissement; etat: ModeleAtelier; onAller?: (id: string) => void }) {
+  return (
+    <Alerte titre={a.titre} attribut="liens">
+      <p>{a.texte}</p>
+      {a.liens.length > 0 && (
+        <ul className="modif-liste">
+          {a.liens.map((l) => {
+            const o = etat.objets[l.objetId];
+            return o && (
+              <li key={l.objetId}>
+                <Icon name={l.icone} size={18} />
+                <span><span>{CLASSES[o.classe].libelle}</span>{typeof nomObjet(o) !== "string" && <> <Texte m={nomObjet(o)} /></>}</span>
+                {onAller && <button type="button" data-voir={l.objetId} onClick={() => onAller(l.objetId)}><Icon name="search" size={16} />Voir</button>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Alerte>
+  );
+}
+
+function Resultats({ avant, apres, erreurs }: { avant: readonly Resultat[]; apres: readonly Resultat[] | null; erreurs: Erreurs }) {
+  const refuses = Object.keys(erreurs);
+  return (
+    <dl className="modif-resultats">
+      {(apres ?? avant).map((r) => {
+        const bloque = refuses.some((k) => r.selon.some((d) => k === d || k.startsWith(`${d}.`)));
+        const ancienne = avant.find((x) => x.libelle === r.libelle)?.valeur;
+        return (
+          <div key={r.libelle}>
+            <dt>{r.libelle}</dt>
+            <dd {...(r.attribut ? { [r.attribut]: "" } : {})}>
+              {bloque ? <span>{NON_EVALUE}</span> : <span {...(r.donnee ? { translate: "no" as const } : {})}>{r.valeur}</span>}
+              {!bloque && ancienne !== undefined && ancienne !== r.valeur && <span className="modif-ancienne"> (<span>avant</span> <span {...(r.donnee ? { translate: "no" as const } : {})}>{ancienne}</span>)</span>}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function ModifierObjet({ o, etat, modification, desactive, projet, onCommandes, onRelireModele, onAller }: { o: OccurrenceQuelconque; etat: ModeleAtelier; modification: Modification; desactive: boolean; projet: string; onCommandes: Envoyer; onRelireModele?: RelireModele; onAller?: (id: string) => void }) {
+  const modele = useMemo(() => modification.lire(o, etat), [modification, o, etat]);
+  const { etat: saisie, controle } = useSaisieGardee<Brouillon>(modele, { cle: `atelier:${projet}:${o.id}`, egal: memeContenu });
+  const [envoi, setEnvoi] = useState(false);
+  const { affiche, ailleurs, conflits } = superposer(saisie.saisie, saisie.base, modele);
+  const changes = champsChanges(affiche, modele);
+  const enAttente = changes.length > 0;
+
+  // Rien de saisi, ou rien qui diffère encore du modèle : la fiche suit le modèle sans rien signaler.
+  useEffect(() => { if (saisie.autre && !saisie.envois.length && !enAttente) controle.reprendre(modele); }, [saisie, enAttente, controle, modele]);
+  const nom = nomObjet(o);
+  useEffect(() => { signalerAttente(projet, o.id, enAttente ? nom : null); }, [projet, o.id, enAttente, nom]);
+  const attend = useRef(false);
+  attend.current = enAttente && !envoi;
+  useEffect(() => {
+    // Saisie retrouvée : le rappel en bas de l'écran n'a plus lieu d'être.
+    if (attend.current && etatUi.get().aide === AIDE_GARDEE) etatUi.set({ aide: "" });
+    return () => { if (attend.current) etatUi.set({ aide: AIDE_GARDEE }); };
+  }, [o.id]);
+
+  const { ecriture, commandes } = useMemo(() => {
+    const e = new Ecriture(affiche, modele);
+    modification.ecrire(e, o, etat);
+    const c: Commande[] = [...(Object.keys(e.params).length ? [{ type: modification.commande, params: { id: o.id, params: e.params } }] : []), ...e.autres];
+    return { ecriture: e, commandes: c };
+    // `affiche` est recomposé à chaque rendu : ses deux sources suffisent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saisie, modele, modification, o, etat]);
+  const essai = useMemo(() => (commandes.length ? essayer(etat, o.id, commandes) : null), [commandes, etat, o.id]);
+  const sections = modification.sections(affiche, essai?.objet ?? o, etat);
+  const refuses = Object.keys(ecriture.erreurs);
+  const avertissements = enAttente ? modification.avertissements?.((...d) => ecriture.change(...d), o, etat, affiche) ?? [] : [];
+  const pret = enAttente && commandes.length > 0 && !refuses.length && !!essai?.objet && !conflits.length && !desactive && !envoi;
+
+  const changer = (cle: string, v: Valeur) => {
+    const suite: Record<string, Valeur> = { ...saisie.saisie, [cle]: v };
+    // Une désignation n'a de sens que dans son catalogue.
+    if (cle.endsWith(".origine")) { const d = cle.replace(/origine$/, "designation"); if (d in suite) suite[d] = v === saisie.base[cle] ? saisie.base[d]! : ""; }
+    controle.taper(suite);
+  };
+  const garder = () => { const mienne = affiche; controle.reprendre(modele); controle.taper(mienne); };
+  const appliquer = async () => {
+    if (!pret || !essai?.objet) return;
+    const attendu = modification.lire(essai.objet, essai.etat);
+    setEnvoi(true);
+    try {
+      if (onRelireModele) {
+        // Le modèle n'est relu que toutes les minutes : sans cette relecture, l'envoi écraserait une modification plus récente.
+        const relu = await onRelireModele();
+        const actuel = relu.objets[o.id];
+        if (!actuel || !memeContenu(modification.lire(actuel, relu), modele)) return;
+      }
+      controle.taper(affiche);
+      await controle.soumettre(attendu, async () => {
+        const issue = await onCommandes(commandes, `${CLASSES[o.classe].libelle} : ${sections.filter((s) => changes.some((k) => contient(s, k))).map((s) => s.titre).join(", ")}`, [o.id]);
+        if (issue === "refuse") throw new Error("lot refusé");
+        // Exemple protégé : la saisie est partie dans la copie de travail, l'original reste tel quel.
+        return issue === "copie" ? modele : attendu;
+      });
+    } finally { setEnvoi(false); }
+  };
+
+  return (
+    <form className="modifier-objet" {...{ [modification.attribut]: "" }} data-modifier={o.classe} noValidate onSubmit={(e) => { e.preventDefault(); void appliquer(); }} onKeyDown={(e) => e.stopPropagation()}>
+      {saisie.autre && ailleurs.length > 0 && enAttente && (
+        <Alerte titre="Cet objet a changé pendant votre saisie" attribut="ailleurs" urgent>
+          <p>{conflits.length ? "Rien n'est écrasé. Ces champs ont été modifiés des deux côtés :" : "Rien n'est écrasé. Ces champs, que vous n'avez pas touchés, montrent la nouvelle valeur :"}</p>
+          <ul className="modif-noms">{nommer(sections, conflits.length ? conflits : ailleurs).map((x) => <li key={x}>{x}</li>)}</ul>
+          <div className="modif-boutons">
+            <button type="button" data-prendre-modele onClick={() => controle.reprendre(modele)}>Prendre les valeurs du projet</button>
+            <button type="button" data-garder-saisie onClick={garder}>Garder ma saisie</button>
+          </div>
+        </Alerte>
+      )}
+      {sections.map((s) => (
+        <SectionModifiable key={s.id} id={s.id} titre={s.titre} icone={s.icone} resume={s.resume} modifiee={changes.some((k) => contient(s, k))} enErreur={refuses.some((k) => contient(s, k))}>
+          <div className="modif-champs">{s.champs.map((c) => <ChampDeSection key={c.cle} c={c} valeur={affiche[c.cle]} avant={modele[c.cle]} erreurs={ecriture.erreurs} desactive={desactive || envoi} onChange={(v) => changer(c.cle, v)} />)}</div>
+        </SectionModifiable>
+      ))}
+      {avertissements.map((a) => <Avertir key={a.titre} a={a} etat={etat} onAller={onAller} />)}
+      <Resultats avant={modification.resultats?.(o, etat) ?? []} apres={essai?.objet ? modification.resultats?.(essai.objet, essai.etat) ?? [] : null} erreurs={ecriture.erreurs} />
+      {enAttente && (
+        <div className="modif-pied" data-saisie-en-attente>
+          <div aria-live="polite">
+            {refuses.length ? <p><span>À saisir ou corriger avant d'appliquer :</span> <span>{nommer(sections, refuses).join(", ")}</span></p>
+              : conflits.length ? <p>Choisissez d'abord quelles valeurs garder.</p>
+              : essai?.refus ? <p className="modif-refus" data-refus-modele><Icon name="alerte" size={15} /><span>{essai.refus}</span></p>
+              : <p>{changes.length === 1 ? "1 champ modifié" : `${changes.length} champs modifiés`}</p>}
+            {saisie.echec && <p className="modif-refus"><Icon name="alerte" size={15} /><span>Modification non enregistrée. Votre saisie est gardée.</span></p>}
+          </div>
+          <div className="modif-boutons">
+            <button type="button" disabled={envoi} data-abandonner onClick={() => controle.reprendre(modele)}><Icon name="close" size={16} />Abandonner</button>
+            <button type="submit" className="est-principal" disabled={!pret} data-appliquer><Icon name="check" size={16} />Appliquer</button>
+          </div>
+        </div>
+      )}
+    </form>
+  );
+}
+
+/** Objets dont la saisie attend, hors de celui affiché : jamais perdue en silence. */
+export function SaisiesEnAttente({ projet, affiche, etat, onAller }: { projet: string; affiche: string | null; etat: ModeleAtelier; onAller: (id: string) => void }) {
+  const attentes = useAttentes().filter((a) => a.projet === projet && a.objetId !== affiche && etat.objets[a.objetId]);
+  if (!attentes.length) return null;
+  return (
+    <div className="modifier-objet">
+      <Alerte titre={attentes.length === 1 ? "1 saisie attend d'être appliquée" : `${attentes.length} saisies attendent d'être appliquées`} attribut="attentes">
+        <ul className="modif-liste">{attentes.map((a) => <li key={a.objetId}><Texte m={a.nom} /><button type="button" data-reprendre={a.objetId} onClick={() => onAller(a.objetId)}><Icon name="chevron-right" size={16} />Reprendre la saisie</button></li>)}</ul>
+      </Alerte>
+    </div>
+  );
+}

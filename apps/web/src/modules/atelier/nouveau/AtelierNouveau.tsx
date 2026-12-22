@@ -4,6 +4,7 @@
  * passe par le bus de commandes (`atelierClient`) ; tout ce qui ne change que l'affichage reste dans `etatUi`
  * (R10). Clavier : Échap, Entrée, Suppr, Ctrl/⌘ Z / Maj Z / Y, Ctrl/⌘ K, raccourcis d'outil, saisie de précision.
  */
+import { reachability } from "../../../lib/reachability";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CLASSES, commandesColler, copierSelection, ensemblesPartages, lirePressePapiers, ErreurCommande, exporterBibliotheque, niveauxOrdonnes, type Commande, type ModeleAtelier, type OccurrenceQuelconque, LIBELLES_ONTOLOGIE, ontologiesActives } from "@parcours/atelier-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ import { messageEnregistrement, partagePossible, type EtatEnregistrement } from 
 import { AffichagePanneau, InfoModelePanneau, MateriauxPanneau } from "./panneaux/Affichage";
 import { libelleTouche, outilDeTouche, raccourciDe } from "./raccourcis";
 import { cadrerNiveau, Plan2D } from "./plan2d/Plan2D";
+import type { IssueCommandes } from "./panneaux/modification/ModifierObjet";
 import "./atelier-nouveau.css";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 
@@ -188,13 +190,14 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   }, []);
   const presseLocal = useRef<string | null>(null);
   const executer = useCallback(
-    async (commandes: Commande[], label: string, selectionnerCrees = true) => {
-      if (commandes.length === 0) return;
+    async (commandes: Commande[], label: string, selectionnerCrees = true, lus?: readonly string[]): Promise<IssueCommandes> => {
+      if (commandes.length === 0) return "applique";
       setErreur(null);
       if (protectedReference) {
         // Exemple protégé (prototype `copy(…, { stayInAtelier: true, automatic: true })`) : la copie de travail est créée à la
         // première modification, le lot y est appliqué, puis l'écran bascule sur elle (même module, même étape) ; la référence reste intacte.
-        if (copieEnCours.current) return;
+        if (copieEnCours.current) return "refuse";
+        let issue: IssueCommandes = "refuse";
         etatUi.set({ aide: "Exemple protégé : création de la copie de travail…" });
         copieEnCours.current = (async () => {
           try {
@@ -202,6 +205,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             const c = atelierClient(copie.id);
             await c.demarrage;
             await c.executer(commandes, label);
+            issue = "copie";
             await c.envoyer();
             void queryClient.invalidateQueries({ queryKey: ["projects"] });
             etatUi.set({ aide: "" });
@@ -212,16 +216,19 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
             copieEnCours.current = null;
           }
         })();
-        return;
+        await copieEnCours.current;
+        return issue;
       }
       try {
-        const { effets } = await client.executer(commandes, label);
+        const { effets } = await client.executer(commandes, label, { lus });
         const crees = effets.crees.filter((id) => client.getSnapshot().etat.objets[id]);
         if (selectionnerCrees && crees.length) etatUi.selectionner(crees);
         if (effets.referencesAReparer.length) etatUi.set({ aide: `${effets.referencesAReparer.length} référence(s) à réparer : voir le panneau des modifications.` });
+        return "applique";
       } catch (err) {
         const message = err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err);
         setErreur(message);
+        return "refuse";
       }
     },
     [client, protectedReference, projectId, navigate, location.search, queryClient],
@@ -793,11 +800,11 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       <main className="atelier-n-travail" ref={zone}>
         {planche ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">{msg("planche.chargement")}</p>}>
-            <Planche projectId={projectId} readOnly={readOnly} etat={etat} plancheId={ui.plancheId} onCommandes={consultation ? undefined : (c, l) => executer(c, l, false)} />
+            <Planche projectId={projectId} readOnly={readOnly} etat={etat} plancheId={ui.plancheId} onCommandes={consultation ? undefined : async (c, l) => { await executer(c, l, false); }} />
           </Suspense>
         ) : ui.mode === "documents" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement des documents…</p>}>
-            <Documents projectId={projectId} code={code} nomProjet={nomProjet} etat={etat} revision={inst.revisionServeur} readOnly={readOnly} niveauId={ui.niveauId} onNiveau={(id) => etatUi.set({ niveauId: id, selection: [], pointsEnCours: [] })} onCommandes={(c, l) => executer(c, l, false)} externes={documentsExternes} />
+            <Documents projectId={projectId} code={code} nomProjet={nomProjet} etat={etat} revision={inst.revisionServeur} readOnly={readOnly} niveauId={ui.niveauId} onNiveau={(id) => etatUi.set({ niveauId: id, selection: [], pointsEnCours: [] })} onCommandes={async (c, l) => { await executer(c, l, false); }} externes={documentsExternes} />
           </Suspense>
         ) : ui.mode === "3d" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement de la vue 3D…</p>}>
@@ -836,7 +843,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
 
       <aside className="atelier-n-droite" aria-label="Inspecteur et modifications">
         <div className="droite-inspecteur">
-          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} demandeOutilsNoyau={demandeOutilsNoyau ? () => setDemandeOutilsNoyau(false) : undefined} projectId={consultation ? undefined : projectId} onCommandes={(c, l) => void executer(c, l, false)} onRelire={(rev) => client.relireServeur(rev)} />
+          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} demandeOutilsNoyau={demandeOutilsNoyau ? () => setDemandeOutilsNoyau(false) : undefined} projectId={consultation ? undefined : projectId} onCommandes={(c, l, lus) => executer(c, l, false, lus)} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onRelireModele={async () => { if (reachability.get() === "reachable") await client.relireServeur(); return client.getSnapshot().etat; }} onRelire={(rev) => client.relireServeur(rev)} />
         </div>
         <div className="droite-modifications">
           <Modifications projectId={projectId} instantane={inst} readOnly={readOnly} onDecider={(id, d) => void client.decider(id, d)} onReprendre={(id, commandes, label) => void client.decider(id, "abandonner").then(() => executer(commandes, label, false))} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
