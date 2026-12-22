@@ -455,6 +455,10 @@ jobs:
   # (extensions déposées en base, dont une active par défaut ; bibliothèque, matières, textures, classification et
   # exigences d'un administrateur). Une recette déplacée ne passe jamais après un de ces états qu'elle ne voyait pas
   # dans son ancienne tranche. Une recette ajoutée va dans la tranche la plus légère, en respectant cette règle.
+  # Huitième tranche `geodata` (22 décembre 2026) : le bloc GeoData qui ouvrait complements (geodata.mjs à sites-projet,
+  # 24 recettes, ≈ 18 min) en sort tel quel, dans le même ordre et toujours en tête d'une base neuve ; complements garde
+  # Studio et les lots (≈ 8 min de recettes). complements durait 29,5 min en médiane (jusqu'à 36). Chaque recette est
+  # dans une tranche et une seule, et chaque tranche de la matrice est requise par `e2e` : scripts/ci/tranches-e2e.mjs.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
     name: e2e (${{ matrix.shard }})
@@ -470,7 +474,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [parcours, complements, organisations, atelier, planche, planche-suite, p2]
+        shard: [parcours, complements, geodata, organisations, atelier, planche, planche-suite, p2]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -915,7 +919,7 @@ jobs:
       # GeoData (9ᵉ module, ADR-GEODATA-02) : amorçage par la chaîne administrative réelle (rôles GeoData, jeu SYNTHÉTIQUE
       # publié), puis GEO 01 à GEO 13 dans le navigateur (WebGL logiciel), sans WebGL, au téléphone et en anglais.
       - name: Recette GeoData — compte sans projet, carte, catalogue, absence ≠ zéro, cartes et conflits, import, études, export, sans WebGL, téléphone, anglais (apps/web/e2e/geodata.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata node apps/web/e2e/geodata.mjs 2>&1 | tee -a e2e.log
@@ -923,37 +927,37 @@ jobs:
       # légende verrouillée / adaptée, équidistances jamais sous le seuil, altitude au point, profil, anglais) ; services du
       # terrain interceptés avec un jeu SYNTHÉTIQUE « test seulement » (la chaîne serveur est vérifiée par les suites DB-3).
       - name: Recette GeoData — terrain haute résolution, interface (apps/web/e2e/geodata-terrain.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-terrain node apps/web/e2e/geodata-terrain.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-6c sur base jetable uniquement — motif « indisponible », fiche territoriale, tableaux croisé et ventilé, copie imprimable, français et anglais (apps/web/e2e/geodata-src6c.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-axes node apps/web/e2e/geodata-source-axes.mjs 2>&1 | tee -a e2e.log
       # SRC-2abc. E2E_DEFAUT reprend automatiquement cet appel. Le panneau réel lit des réponses synthétiques.
       - name: Recette GeoData — qualification Source, fiches et retour clavier (apps/web/e2e/geodata-source-qualification.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-qualification node apps/web/e2e/geodata-source-qualification.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData — Contexte territorial et fond neutre, FR/EN bureau et mobile (apps/web/e2e/geodata-source-contexte.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-contexte node apps/web/e2e/geodata-source-contexte.mjs 2>&1 | tee -a e2e.log
       # SRC-5b : données retenues de Source sur la vraie API (base jetable) : retenir, relire, Tableau, Carte, retrait, aucune
       # autre écriture ni sortie. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — données retenues et présentation de Source (apps/web/e2e/geodata-source-retenues.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
@@ -967,81 +971,81 @@ jobs:
       # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
       # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-modes node apps/web/e2e/geodata-source-modes.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           SRC7_SHA_4C=bfc6179d32d2e3086953204191355e497897113b OUT=atelier-captures/geodata-source node apps/web/e2e/geodata-source.mjs 2>&1 | tee -a e2e.log
       # SRC-4d : motifs du mode 3D du bloc Source (toujours indisponible, motivé), panneau réel assemblé par esbuild,
       # réponses synthétiques isolées, sans base. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData SRC-4d — motifs du mode 3D du bloc Source, FR 1 280 et EN 390 px (apps/web/e2e/geodata-source-3d.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-3d node apps/web/e2e/geodata-source-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L02 (T02) — découpage analytique par zone, références immuables, base jetable (apps/web/e2e/geodata-gde-decoupage.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-decoupage.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
       # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
       # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
       - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-calques.mjs 2>&1 | tee -a e2e.log
       # GDE-L04b : Chromium sans WebGL, fond 2D du diagramme en repli SVG (GET /diagrammes/fond interceptée), MapLibre et
       # tuiles jamais demandés ; la route réelle est vérifiée par la suite DB-3 geodata-diagrammes.test.ts.
       - name: Recette GeoData GDE-L04b — fond du diagramme sans WebGL, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-sans-webgl.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-sans-webgl.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L08 — repères 2D, légende et preuves des valeurs, FR/EN à 1 280 et 390 px (apps/web/e2e/gde-annotations.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
       # GDE-L09 : archive du catalogue L09.0 (TSV, geodata_fichiers, idempotente) puis T07, catalogue thématique monté dans
       # DiagrammeEtude, relecture de preuve, verrou commun avec l'enregistrement. Crée des comptes : exclue de la préproduction.
       - name: Recette GeoData GDE-L09 — catalogue thématique des 36 familles, activation sur preuve, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-catalogue.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-gabarits.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — axonométrie des calques (apps/web/e2e/gde-axonometrie.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L07 — éclaté et empilement des calques, FR 1 280 et EN 390 px (apps/web/e2e/gde-eclate.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-eclate.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L10 — lecture narrative de l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-timeline.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-timeline.mjs 2>&1 | tee -a e2e.log
@@ -1053,7 +1057,7 @@ jobs:
       # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
       # verdict réel est couvert par la suite DB-3 geodata-diagrammes-exports.test.ts). Captures FR 1 280 et EN 390.
       - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-gde-exports node apps/web/e2e/geodata-gde-exports.mjs 2>&1 | tee -a e2e.log
@@ -1061,7 +1065,7 @@ jobs:
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
       - name: Recette GeoData — SU-7, chaîne Source universelle sur un site de projet (apps/web/e2e/recette-p118.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/recette-su7 node apps/web/e2e/recette-p118.mjs 2>&1 | tee -a e2e.log
@@ -1076,7 +1080,7 @@ jobs:
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
       - name: Recette Sites de projet — GeoData, Planche, étape 01 (apps/web/e2e/sites-projet.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
