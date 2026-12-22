@@ -40,6 +40,34 @@ function memoireDe(pid: number): number | null {
   }
 }
 
+/**
+ * Démarre un processus de lecture, borné en mémoire et arrêté avec l'API. Lève une erreur s'il ne peut pas démarrer.
+ * Rien de l'API ne lui passe : ni ses options, ni ses secrets.
+ */
+export function demarrerLecteur(o: { readonly developpement: URL; readonly production: URL; readonly objetsMo: number; readonly donnees?: object }): ChildProcess {
+  const lecteur = fork(fileURLToPath(existsSync(o.developpement) ? o.developpement : o.production), [JSON.stringify(o.donnees ?? {})], {
+    execArgv: [`--max-old-space-size=${o.objetsMo}`],
+    env: { PATH: process.env["PATH"] ?? "", TZ: process.env["TZ"] ?? "", NODE_ENV: process.env["NODE_ENV"] ?? "" },
+    serialization: "advanced",
+    stdio: ["pipe", "ignore", "ignore", "ipc"],
+  });
+  lecteurs.add(lecteur);
+  lecteur.once("exit", () => lecteurs.delete(lecteur));
+  // Un lecteur arrêté avant d'avoir tout reçu ferme son entrée : son arrêt suffit à le dire.
+  lecteur.stdin!.on("error", () => undefined);
+  if (lecteur.pid !== undefined) {
+    // Le calcul d'un fichier passe après les demandes de l'API.
+    try { setPriority(lecteur.pid, 10); } catch { /* sans effet sur la lecture */ }
+  }
+  return lecteur;
+}
+
+/** Appelle `trop` si la mémoire du processus passe la borne ; rend de quoi cesser. */
+export function surveillerMemoire(lecteur: ChildProcess, borneMo: number, trop: () => void): () => void {
+  const minuterie = setInterval(() => { if ((memoireDe(lecteur.pid!) ?? 0) > borneMo) trop(); }, 200);
+  return () => clearInterval(minuterie);
+}
+
 /** Lance un processus de lecture, attend sa réponse et l'arrête toujours. Ne lève jamais. */
 export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
   if (t.signal?.aborted) return Promise.resolve({ etat: "indisponible" });
@@ -47,38 +75,26 @@ export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
   return new Promise((resolve) => {
     let lecteur: ChildProcess;
     try {
-      lecteur = fork(fileURLToPath(existsSync(t.developpement) ? t.developpement : t.production), [JSON.stringify(t.donnees ?? {})], {
-        // Rien de l'API ne passe au lecteur : ni ses options, ni ses secrets.
-        execArgv: [`--max-old-space-size=${memoire.objets}`],
-        env: { PATH: process.env["PATH"] ?? "", TZ: process.env["TZ"] ?? "", NODE_ENV: process.env["NODE_ENV"] ?? "" },
-        serialization: "advanced",
-        stdio: ["pipe", "ignore", "ignore", "ipc"],
-      });
+      lecteur = demarrerLecteur({ developpement: t.developpement, production: t.production, objetsMo: memoire.objets, donnees: t.donnees ?? {} });
     } catch {
       resolve({ etat: "indisponible" });
       return;
     }
-    lecteurs.add(lecteur);
     let issue: IssueAPart<T> | null = null;
     const finir = (i: IssueAPart<T>) => {
       if (issue) return;
       issue = i;
       clearTimeout(minuterie);
-      clearInterval(surveillance);
+      cesser();
       t.signal?.removeEventListener("abort", annuler);
       if (lecteur.pid === undefined || lecteur.exitCode !== null || lecteur.signalCode !== null) finie();
       else lecteur.kill("SIGKILL");
     };
     // La réponse n'est rendue qu'une fois le processus fini : sa mémoire est alors libre pour la lecture suivante.
-    const finie = () => {
-      lecteurs.delete(lecteur);
-      resolve(issue!);
-    };
+    const finie = () => resolve(issue!);
     const annuler = () => finir({ etat: "indisponible" });
     const minuterie = setTimeout(() => finir({ etat: "interrompue" }), t.delai ?? DELAI_LECTURE_A_PART_MS);
-    const surveillance = setInterval(() => {
-      if ((memoireDe(lecteur.pid!) ?? 0) > memoire.processus) finir({ etat: "interrompue" });
-    }, 200);
+    const cesser = surveillerMemoire(lecteur, memoire.processus, () => finir({ etat: "interrompue" }));
     lecteur.once("message", (reponse) => finir({ etat: "lue", reponse: reponse as T }));
     lecteur.on("error", annuler);
     lecteur.once("exit", (_code, signal) => {
@@ -87,12 +103,6 @@ export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
       finie();
     });
     t.signal?.addEventListener("abort", annuler, { once: true });
-    if (lecteur.pid !== undefined) {
-      // Le calcul d'un fichier passe après les demandes de l'API.
-      try { setPriority(lecteur.pid, 10); } catch { /* sans effet sur la lecture */ }
-    }
-    // Un lecteur arrêté avant d'avoir tout reçu ferme son entrée : son arrêt suffit à le dire.
-    lecteur.stdin!.on("error", () => undefined);
     lecteur.stdin!.end(t.octets);
   });
 }
