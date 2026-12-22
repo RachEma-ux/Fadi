@@ -40,6 +40,12 @@ async function compte(email: string) {
   return client;
 }
 
+async function lireEtatRattachement(cible: string, sites: readonly string[]) {
+  const liens = await pool.query("SELECT site_id, cree_le FROM sites_liens WHERE genre = 'planche' AND cible = $1 ORDER BY site_id", [cible]);
+  const revisions = await pool.query("SELECT id, revision, modifie_le FROM sites_projet WHERE id = ANY($1::text[]) ORDER BY id", [sites]);
+  return { liens: liens.rows, revisions: revisions.rows };
+}
+
 describe("Sites de projet — API /sites/api", () => {
   it("crée, liste, lit, sauvegarde avec la révision attendue ; un nord absent reste non évalué", async () => {
     const a = await compte("site-a@example.com");
@@ -255,17 +261,84 @@ describe("Sites de projet — API /sites/api", () => {
     expect(site.body).toMatchObject({ revision: 1, parcelle, position: null });
   });
 
-  it("une Planche ne suit qu'un site à la fois", async () => {
+  it("une Planche ne suit qu'un site à la fois et exige la révision courante pour la rattacher", async () => {
     const a = await compte("site-d@example.com");
-    const s1 = await a.post(`${API}/sites`).send({ fiche: { nom: "Un" }, lien: { genre: "planche", cible: "p1" } });
-    const s2 = await a.post(`${API}/sites`).send({ fiche: { nom: "Deux" }, lien: { genre: "planche", cible: "p1" } });
-    expect((await a.get(`${API}/sites?genre=planche&cible=p1`)).body.sites.map((s: { id: string }) => s.id)).toEqual([s2.body.id]);
-    expect((await a.get(`${API}/sites/${s1.body.id}`)).body.liens).toEqual([]);
+    const lien = { genre: "planche", cible: "p1" };
+    const s1 = await a.post(`${API}/sites`).send({ fiche: { nom: "Un" }, lien });
+    const s2 = await a.post(`${API}/sites`).send({ fiche: { nom: "Deux" }, lien });
+    expect(s1.status).toBe(201);
+    expect(s2.status).toBe(201);
+    const id1 = s1.body.id as string;
+    const id2 = s2.body.id as string;
+    const adresse = `${API}/sites/${id1}`;
+    const listeLiee = `${API}/sites?genre=planche&cible=${lien.cible}`;
+    expect((await a.get(listeLiee)).body.sites).toMatchObject([{ id: id2 }]);
+    const consulte = await a.get(adresse);
+    expect(consulte.body).toMatchObject({ id: id1, revision: 1, liens: [] });
+    const modifie = await a.put(adresse).send({ fiche: { nom: "Un renommé" }, revisionAttendue: 1 });
+    expect(modifie.status).toBe(200);
+    expect(modifie.body).toMatchObject({ revision: 2 });
+    const lireEtat = () => lireEtatRattachement(lien.cible, [id1, id2]);
+    const avant = await lireEtat();
+    expect(avant.liens).toMatchObject([{ site_id: id2 }]);
+
+    for (const revisionAttendue of [undefined, null, "2", 1.5, 0]) {
+      const refus = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue });
+      expect(refus.status, String(revisionAttendue)).toBe(400);
+      expect(refus.body).toMatchObject({ error: "invalid_input", champs: ["revisionAttendue"] });
+      expect(await lireEtat()).toEqual(avant);
+    }
+    const perime = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: consulte.body.revision });
+    expect(perime.status).toBe(409);
+    expect(perime.body).toMatchObject({ error: "revision_conflict", revisionCourante: 2 });
+    expect(perime.body).not.toHaveProperty("motif");
+    expect(await lireEtat()).toEqual(avant);
+
     // Ouvrir un site depuis la Planche le rattache en base : la Planche suit le site ouvert, plus l'ancien.
-    const l = await a.post(`${API}/sites/${s1.body.id}/lien`).send({ lien: { genre: "planche", cible: "p1" } });
+    const l = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: 2 });
     expect(l.status).toBe(200);
-    expect((await a.get(`${API}/sites?genre=planche&cible=p1`)).body.sites.map((s: { id: string }) => s.id)).toEqual([s1.body.id]);
-    expect((await a.post(`${API}/sites/${s1.body.id}/lien`).send({ lien: { genre: "projet", cible: "x" } })).status).toBe(400);
+    expect(l.body).toMatchObject({ id: id1, revision: 2, liens: [lien] });
+    expect((await a.get(listeLiee)).body.sites).toMatchObject([{ id: id1 }]);
+    const apres = await lireEtat();
+    expect(apres.liens).toMatchObject([{ site_id: id1 }]);
+    expect(apres.revisions).toEqual(avant.revisions);
+    const refusProjet = await a.post(`${adresse}/lien`).send({ lien: { genre: "projet", cible: "x" }, revisionAttendue: 2 });
+    expect(refusProjet.status).toBe(400);
+    expect(refusProjet.body).toMatchObject({ error: "invalid_input", champs: ["lien"] });
+    expect(await lireEtat()).toEqual(apres);
+  });
+
+  it("un site historique incohérent ne remplace pas le rattachement, même avec la révision courante", async () => {
+    const a = await compte("site-lien-historique@example.com");
+    const lien = { genre: "planche", cible: "brouillon" };
+    const actif = await a.post(`${API}/sites`).send({ fiche: { nom: "Site rattaché" }, lien });
+    expect(actif.status).toBe(201);
+    const parcelle = { ...parcellesTemoins[0], units: "m" };
+    const candidat = await a.post(`${API}/sites`).send({ fiche: { nom: "Site consulté" }, parcelle });
+    expect(candidat.status).toBe(201);
+    const id = candidat.body.id as string;
+    const adresse = `${API}/sites/${id}`;
+    const consulte = await a.get(adresse);
+    expect(consulte.body).toMatchObject({ revision: 1, parcelle, position: { hypothese: false }, liens: [] });
+
+    // La fixture expose une révision historique incohérente entre la lecture et la demande de lien.
+    const parcelleHistorique = { ...parcelle, units: "ft" };
+    await pool.query("UPDATE sites_projet SET revision = 2 WHERE id = $1", [id]);
+    await pool.query("INSERT INTO sites_parcelles (site_id, revision, donnees) VALUES ($1, 2, $2)", [id, JSON.stringify(parcelleHistorique)]);
+    const lireEtat = () => lireEtatRattachement(lien.cible, [actif.body.id, id]);
+    const avant = await lireEtat();
+    expect(avant.liens).toMatchObject([{ site_id: actif.body.id }]);
+    const perime = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: consulte.body.revision });
+    expect(perime.status).toBe(409);
+    expect(perime.body).toMatchObject({ error: "revision_conflict", revisionCourante: 2, motif: "unite_pied" });
+    expect(await lireEtat()).toEqual(avant);
+
+    const incoherent = await a.post(`${adresse}/lien`).send({ lien, revisionAttendue: 2 });
+    expect(incoherent.status).toBe(400);
+    expect(incoherent.body).toMatchObject({ error: "invalid_input", champs: ["parcelle"], motif: "unite_pied" });
+    expect(await lireEtat()).toEqual(avant);
+    const relu = await a.get(adresse);
+    expect(relu.body).toMatchObject({ revision: 2, parcelle: parcelleHistorique, position: null, liens: [] });
   });
 
   it("isolation : un autre compte ne voit ni ne sauvegarde le site ; sans session : 401", async () => {

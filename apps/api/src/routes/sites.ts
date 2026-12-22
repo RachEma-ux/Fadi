@@ -10,7 +10,7 @@
 import { Router, type Request, type Response } from "express";
 import { fichierSite, GENRES_LIEN, lireFichierSite, validerContenuSite, type ChampSite, type GenreLien, type LienSite, type MotifUniteParcelle } from "@parcours/domain-model";
 import { requireAuth } from "../middleware/require-auth.js";
-import { archiverFichier, creerSite, lireSite, lierSeul, listerSites, sauvegarderSite, transaction, type SiteLu } from "../lib/sites/depot.js";
+import { archiverFichier, creerSite, lireSite, lierSeul, listerSites, rattacherSite, sauvegarderSite, transaction, type SiteLu } from "../lib/sites/depot.js";
 import { toWgs84 } from "../lib/site-context.js";
 
 export const sitesRouter = Router();
@@ -109,11 +109,22 @@ sitesRouter.put("/sites/:id", async (req, res) => {
 
 /** Rattacher le site ouvert (Ouvrir un site… dans la Planche) : la Planche suit désormais ce site, en base. */
 sitesRouter.post("/sites/:id/lien", async (req, res) => {
-  const lien = lienDe((req.body as Record<string, unknown> | undefined)?.["lien"]);
+  const corps = (req.body ?? {}) as Record<string, unknown>;
+  const lien = lienDe(corps["lien"]);
   if (!lien || lien === "invalide") return invalide(res, "lien");
-  if (!(await lireSite(moi(req), req.params["id"]!))) return introuvable(res);
-  await transaction((tx) => lierSeul(moi(req), req.params["id"]!, lien, tx));
-  res.json(reponseSite(await lireSite(moi(req), req.params["id"]!)));
+  const revision = corps["revisionAttendue"];
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
+    return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
+  }
+  const r = await transaction((tx) => rattacherSite(moi(req), req.params["id"]!, lien, revision, tx));
+  if (!r) return introuvable(res);
+  if (r.statut === "revision-perimee") {
+    return erreur(res, 409, "revision_conflict", "Le site a été modifié ailleurs : rechargez-le.", {
+      revisionCourante: r.revisionCourante, ...(r.motif ? { motif: r.motif } : {}),
+    });
+  }
+  if (r.statut === "parcelle-non-evaluee") return invalide(res, "parcelle", r.motif);
+  res.json(reponseSite(r.site));
 });
 
 /** « Sauvegarder sous… » : copie du site sous un autre nom (contenu reçu, ou celui du site s'il n'est pas fourni). */

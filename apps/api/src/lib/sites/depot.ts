@@ -186,6 +186,39 @@ export async function lierSeul(proprietaire: string, id: string, l: LienSite, ex
   await lier(id, l, ex);
 }
 
+type ResultatRattachement =
+  | { statut: "rattache"; site: SiteLu }
+  | { statut: "revision-perimee"; revisionCourante: number; motif?: MotifUniteParcelle }
+  | { statut: "parcelle-non-evaluee"; motif: MotifUniteParcelle }
+  | null;
+
+/** La révision et l’unité sont contrôlées avant de modifier le rattachement, sous le verrou des sauvegardes. */
+export async function rattacherSite(
+  proprietaire: string,
+  id: string,
+  lien: LienSite,
+  revisionAttendue: number,
+  ex: Executeur,
+): Promise<ResultatRattachement> {
+  const [actuel] = await requete<{ revision: number }>(
+    "SELECT revision FROM sites_projet WHERE id = $1 AND proprietaire_id = $2 FOR UPDATE",
+    [id, proprietaire], ex,
+  );
+  if (!actuel) return null;
+  const [parcelle] = await requete(
+    "SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1",
+    [id], ex,
+  );
+  const motif = motifUniteParcelle(parcelle?.["donnees"]);
+  if (actuel.revision !== revisionAttendue) {
+    return { statut: "revision-perimee", revisionCourante: actuel.revision, ...(motif ? { motif } : {}) };
+  }
+  if (motif) return { statut: "parcelle-non-evaluee", motif };
+  await lierSeul(proprietaire, id, lien, ex);
+  const site = await lireSite(proprietaire, id, ex);
+  return site && { statut: "rattache", site };
+}
+
 export async function archiverFichier(id: string, nom: string, type: string, contenu: Buffer, ex: Executeur): Promise<void> {
   await ex.query(`INSERT INTO sites_fichiers (id, site_id, nom, type, taille, contenu) VALUES ($1, $2, $3, $4, $5, $6)`, [newId("sitefic"), id, nom.slice(0, 200) || "site.json", type.slice(0, 120), contenu.length, contenu]);
 }
