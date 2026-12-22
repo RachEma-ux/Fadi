@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TYPE_RESTAURER, type Commande } from "@parcours/atelier-model";
-import { deballerCommande, emballerCommande, EntreeTropLourde, poidsJson } from "./journal-lourd.js";
+import { deballerCommande, emballerCommande, EntreeTropLourde, poidsJson, refusLectureLourde } from "./journal-lourd.js";
 
 const objet = (id: string, n: number) => ({ id, classe: "objet-importe", params: { nom: `Mur « ${id} »`, maillage: { positions: Array.from({ length: n }, (_, i) => Math.round((i * 7919) % 100003) / 1000), indices: Array.from({ length: n }, (_, i) => i) } } });
 const restaurer = (nombre: number, n: number): Commande => ({
@@ -27,7 +27,13 @@ describe("journal : entrées lourdes", () => {
   it("ce qui ne tient dans aucune forme est refusé avant l'écriture, avec la taille et ce qu'on peut faire", async () => {
     const lourde: Commande = { type: "objetImporte.creer", params: { maillage: { positions: new Array<number>(13_000_000).fill(1.5), indices: [] } } };
     await expect(emballerCommande(lourde)).rejects.toThrow(EntreeTropLourde);
-    await expect(emballerCommande(lourde)).rejects.toThrow(/117 Mo.*Rien n'a été enregistré.*plusieurs fois/);
+    await expect(emballerCommande(lourde)).rejects.toThrow(/environ 117 Mo.*Rien n'a été enregistré.*plusieurs fois/);
+  });
+
+  it("une révision trop lourde pour la mémoire de ce serveur est refusée avant d'être lue, avec sa taille et la limite", () => {
+    expect(refusLectureLourde(400, 1048)).toBeNull();
+    expect(refusLectureLourde(400, 512)).toMatch(/environ 460 Mo de mémoire ; ce serveur en accorde 409\./);
+    expect(refusLectureLourde(1)).toBeNull();
   });
 
   it("le poids estimé suit le texte écrit", () => {

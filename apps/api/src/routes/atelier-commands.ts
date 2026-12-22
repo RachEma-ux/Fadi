@@ -46,6 +46,7 @@ import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
 import { MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
 import { moteurExact, retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
 import { surveillanceStudio } from "../lib/studio-surveillance.js";
+import { envoyerJson } from "../lib/envoyer-json.js";
 import { deballerCommande } from "../lib/journal-lourd.js";
 import { remonterJournal } from "../lib/atelier-versions.js";
 
@@ -128,7 +129,7 @@ atelierCommandsRouter.get("/model", async (req, res) => {
     }
     try {
       const etat = await remonterJournal(db, project.id, charge.etat, project.modelRevision, n);
-      res.json({ revision: n, revisionCourante: project.modelRevision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
+      await envoyerJson(res, { revision: n, revisionCourante: project.modelRevision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
     } catch (err) {
       if (err instanceof ErreurCommande) {
         res.status(404).json({ erreur: "revision-inaccessible", message: err.message, revisionCourante: project.modelRevision });
@@ -138,7 +139,7 @@ atelierCommandsRouter.get("/model", async (req, res) => {
     }
     return;
   }
-  res.json({ revision: project.modelRevision, nativeId: charge.nativeId, modele: charge.etat });
+  await envoyerJson(res, { revision: project.modelRevision, nativeId: charge.nativeId, modele: charge.etat });
 });
 
 /** IFC d'une seule Planche (cahier-planche lot 7) : le modèle réduit à cette Planche (niveaux et site gardés, objets omis). */

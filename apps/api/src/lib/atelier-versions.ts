@@ -28,7 +28,7 @@ import { atelierCommands, atelierVersions, volumes, type DocumentPublie } from "
 import { chargerModele } from "./atelier-modele.js";
 import { atelierDocumentDescriptors, rendreDocumentAtelier } from "./atelier-documents.js";
 import { traitsExternesPour } from "./atelier-refexterne.js";
-import { deballerCommande } from "./journal-lourd.js";
+import { deballerCommande, poidsJson, refusLectureLourde } from "./journal-lourd.js";
 import type { OwnedProject } from "./owned-project.js";
 import { APPLICATION_VERSION } from "./project-archive.js";
 import type { Querier } from "./step-rows.js";
@@ -69,14 +69,24 @@ export async function remonterJournal(q: Querier, projectId: string, etat: Model
     revision: atelierCommands.resultRevision, label: atelierCommands.label,
     types: sql<string[]>`jsonb_path_query_array(${atelierCommands.commands}, '$[*].type')`,
     octets: sql<number>`pg_column_size(${atelierCommands.inverse})`,
+    mo: sql<number | null>`CASE WHEN pg_column_size(${atelierCommands.inverse}) > ${OCTETS_PAR_LECTURE} THEN (${atelierCommands.inverse} #>> '{params,diff,mo}')::float END`,
   }).from(atelierCommands).where(depuis(projectId, cible)).orderBy(desc(atelierCommands.resultRevision)) : [];
   // Mêmes refus que la reconstitution d'un bloc : révision hors du journal, journal incomplet, import entre les deux.
   if (entrees.length !== courante - cible) return etatARevision(etat, courante, [], cible);
   for (const e of entrees) if (estImport({ commands: e.types.map((type) => ({ type, params: {} })) })) throw new ErreurCommande("precondition", "revision", `révision ${cible} antérieure à l'import « ${e.label} » (révision ${e.revision}) : non reconstituable`);
   let lu = etat;
   for (let i = 0, fin = 0; i < entrees.length; i = fin) {
-    let octets = 0;
-    while (fin < entrees.length && fin - i < ENTREES_PAR_LECTURE && octets < OCTETS_PAR_LECTURE) octets += entrees[fin++]!.octets;
+    let octets = 0, mo = 0;
+    while (fin < entrees.length && fin - i < ENTREES_PAR_LECTURE && octets < OCTETS_PAR_LECTURE) {
+      // Une entrée lourde se lit seule, une fois rendu ce qui la précède.
+      if (fin > i && entrees[fin]!.mo !== null) break;
+      const e = entrees[fin++]!;
+      octets += e.octets;
+      mo += e.mo ?? e.octets / 1e6;
+    }
+    // Pesé avant de lire : un serveur à court de mémoire s'arrêterait pour tout le monde.
+    const refus = octets < OCTETS_PAR_LECTURE ? null : refusLectureLourde(poidsJson(etat) + (lu === etat ? 0 : poidsJson(lu)) + mo);
+    if (refus) throw new ErreurCommande("precondition", "revision", refus);
     const haut = entrees[i]!.revision, bas = entrees[fin - 1]!.revision - 1;
     const rows = await q.select({ revision: atelierCommands.resultRevision, label: atelierCommands.label, inverse: atelierCommands.inverse }).from(atelierCommands)
       .where(and(depuis(projectId, bas), lte(atelierCommands.resultRevision, haut)));
