@@ -21,7 +21,7 @@ export function textesErreurs(source: string): string[] {
     if (debut < 0) continue;
     for (const m of ligne.slice(debut).matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
       // `${test ? "a" : "b"}` compte pour sa première branche ; les phrases composées (`${nom} invalide.`, `Image source : …`, nombres accordés) sont contrôlées en entier plus bas.
-      if (/^(?:\$\{nom\} invalide|Image source : \$\{err\.message\})\.$|\$\{(?:accord|ARITE|quoi)\b|^\$\{nom\} de 1 000 000 m|^(?:mur|contrainte) \$\{[^}]*\} : \$\{[^}]*\}$/.test(m[2] ?? "")) continue;
+      if (/^(?:\$\{nom\} invalide|Image source : \$\{err\.message\})\.$|\$\{(?:accord|ARITE|quoi)\b|^\$\{nom\} (?:de 1 000 000 m|non vide attendu|sans espace de bord attendu)|^(?:mur|contrainte) \$\{[^}]*\} : \$\{[^}]*\}$/.test(m[2] ?? "")) continue;
       const lit = (m[1] ?? m[2])!.replace(/\$\{[^{}"?]*(?:"[^"]*")?[^{}"?]*\? "([^"]*)" : "[^"]*"\}/g, "$1").replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, "3");
       // Reste d'un gabarit imbriqué : du code, pas un texte. La phrase entière est contrôlée plus bas.
       if (/^\)\.|^\}|\$\{|^ : \(|^ : ""/.test(lit)) continue;
@@ -71,6 +71,20 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["../apps/api/src/routes/project-planning.ts", 2],
     ["../apps/api/src/routes/members.ts", 2],
     ["../apps/api/src/routes/sandbox-references.ts", 2],
+    ["atelier-model/src/studio/noyau/validation.ts", 2],
+    ["atelier-model/src/studio/import-dxf.ts", 2],
+    ["atelier-model/src/studio/import-ifc/step.ts", 2],
+    ["atelier-model/src/studio/reperes.ts", 2],
+    ["atelier-model/src/studio/vues-coupe.ts", 2],
+    ["atelier-model/src/studio/sources/sources.ts", 2],
+    ["atelier-model/src/studio/scenes/scenes.ts", 2],
+    ["atelier-model/src/studio/graphismes/graphismes.ts", 2],
+    ["atelier-model/src/studio/exigences/exigences.ts", 2],
+    ["atelier-model/src/studio/exigences/proprietes.ts", 2],
+    ["atelier-model/src/studio/dossier-conception.ts", 2],
+    ["atelier-model/src/studio/feuille.ts", 2],
+    ["atelier-model/src/studio/objets/arc.ts", 2],
+    ["atelier-model/src/studio/objets/rectangle.ts", 1],
     ["../apps/api/src/lib/geodata/prix/pipeline.ts", 20],
     ["../apps/api/src/lib/geodata/terrain/distant.ts", 15],
     ["../apps/api/src/lib/geodata/geopackage.ts", 5],
@@ -129,6 +143,9 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["le mur m1 porte 1 ouverture (o1) : supprimez-la d’abord, ou utilisez « Supprimer le mur et ses ouvertures » (cascade explicite)", "wall m1 carries 1 opening (o1): delete it first, or use “Delete the wall and its openings” (explicit cascade)"],
     ["le composant c1 a encore 2 occurrences (a, b) : supprimez-les d’abord, ou choisissez-les avec lui", "component c1 still has 2 instances (a, b): delete them first, or select them with the component"],
     ["commands[0] : apparence introuvable : a1", "commands[0]: appearance not found: a1"],
+    ["exigences[0].libelle : libellé non vide attendu", "exigences[0].libelle: enter a label"],
+    ["exigences[0].unite : unité sans espace de bord attendu", "exigences[0].unite: remove the space at the start or end of the unit"],
+    ["champ « Surface » : valeur de 40 caractères au plus", "field “Surface”: enter a value of 40 characters at most"],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toEqual(en);
   });
