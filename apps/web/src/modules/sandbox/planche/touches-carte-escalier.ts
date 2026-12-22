@@ -15,11 +15,24 @@ export const TOUCHE_RESULTAT_BIM = { percer: "P", json: "J", ifc: "I", couper: "
 export interface ToucheLue {
   readonly key: string; readonly code: string; readonly ctrlKey: boolean; readonly altKey: boolean; readonly metaKey: boolean; readonly shiftKey: boolean; readonly repeat: boolean;
 }
-/** Touche de la carte lue dans l'événement : chiffre sur la touche physique (AZERTY), lettre sur le caractère ; sinon `null`. */
+/**
+ * Touche de la carte lue dans l'événement : chiffre sur la touche physique, avec ou sans Maj (sur un clavier AZERTY, le
+ * chiffre s'écrit avec Maj) ; lettre sur le caractère, sans Maj ; sinon `null`.
+ */
 export function toucheCarteBim(e: ToucheLue): string | null {
-  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return null;
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return null;
   const chiffre = /^(?:Digit|Numpad)([1-7])$/.exec(e.code)?.[1];
   if (chiffre) return chiffre;
+  if (e.shiftKey) return null;
   const lettre = e.key.toUpperCase();
   return (Object.values(TOUCHE_RESULTAT_BIM) as string[]).includes(lettre) ? lettre : null;
+}
+/**
+ * Touche que la carte garde pour elle, même sans commande à lancer. Suppr et Retour arrière effaceraient l'escalier
+ * choisi, un chiffre ouvrirait une saisie dans « Mesures », une touche de la carte maintenue enfoncée partirait au dessin.
+ */
+export function gardeeParCarteBim(e: ToucheLue): boolean {
+  if (e.key === "Delete" || e.key === "Backspace") return true;
+  if (e.ctrlKey || e.altKey || e.metaKey) return false;
+  return /^(?:Digit|Numpad)[0-9]$/.test(e.code) || toucheCarteBim({ ...e, repeat: false }) !== null;
 }

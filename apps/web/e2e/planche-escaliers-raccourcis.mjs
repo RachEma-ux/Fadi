@@ -56,6 +56,12 @@ try {
   const depart = await serveur();
 
   await avecPaquetLivré(base, page, async () => {
+    // Playwright tape en clavier américain : une touche AZERTY passe par le protocole du navigateur (code physique et caractère).
+    const clavier = await ctx.newCDPSession(page);
+    const presser = async (touche) => {
+      await clavier.send("Input.dispatchKeyEvent", { type: "keyDown", ...touche });
+      await clavier.send("Input.dispatchKeyEvent", { type: "keyUp", ...touche });
+    };
     for (const langue of (process.env.LANGUES ?? "fr,en").split(",")) {
       const T = TEXTES[langue];
       await page.setViewportSize({ width: 1280, height: 860 });
@@ -107,6 +113,22 @@ try {
           await carte.locator(attendu).first().waitFor();
           assert(await active(carte), `la carte garde le clavier après ${touche}`);
         }
+        // Clavier AZERTY : Maj+3 écrit « 3 », Maj+4 écrit « 4 » ; la commande part et « Mesures » reste vide.
+        const mesures = () => page.locator("[data-planche-mesures]").first().evaluate((e) => ("value" in e ? e.value : e.textContent) ?? "");
+        const mesuresAvant = await mesures();
+        for (const [chiffre, code, vk, attendu] of [["3", "Digit3", 51, "[data-escalier-bim-quantites]"], ["4", "Digit4", 52, "[data-escalier-bim-tremie]"], ["6", "Numpad6", 102, "[data-escalier-bim-controles]"]]) {
+          await presser({ key: chiffre, code, text: chiffre, windowsVirtualKeyCode: vk, modifiers: 8 });
+          await carte.locator(attendu).first().waitFor();
+          assert(await active(carte), `la carte garde le clavier après Maj+${chiffre}`);
+          assert.equal(await mesures(), mesuresAvant, "le chiffre n'ouvre pas de saisie dans « Mesures »");
+        }
+        // Suppr, Retour arrière et un chiffre sans commande n'atteignent pas le dessin.
+        for (const t of ["Delete", "Backspace", "Digit8"]) await page.keyboard.press(t);
+        assert.equal(await mesures(), mesuresAvant);
+        assert(await page.evaluate((id) => Boolean(window.fadiPlanche.modele().racine.occurrences[id]), angle.occurrence), "l'escalier est toujours là");
+        assert(await active(carte), "la carte garde le clavier");
+        await page.keyboard.press("Digit2");
+        await carte.locator("[data-escalier-bim-f10]").first().waitFor();
         // C : sans effet tant que la coupe est repliée ou sans plan, puis calcule ; jamais depuis la liste de choix.
         const f10 = carte.locator("[data-escalier-bim-f10]"), choix = f10.locator("[data-escalier-bim-choix-coupe]");
         await page.keyboard.press("c");

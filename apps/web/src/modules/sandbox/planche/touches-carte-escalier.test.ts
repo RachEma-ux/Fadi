@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { COMMANDE_CARTE_ESCALIER } from "./commandes-objets";
 import { COMMANDES_TROIS_TEMPS, commandeDuTroisiemeTemps } from "./registre-commandes";
-import { TOUCHE_COMMANDE_BIM, TOUCHE_RESULTAT_BIM, toucheCarteBim, type ToucheLue } from "./touches-carte-escalier";
+import { gardeeParCarteBim, TOUCHE_COMMANDE_BIM, TOUCHE_RESULTAT_BIM, toucheCarteBim, type ToucheLue } from "./touches-carte-escalier";
 
 const touche = (x: Partial<ToucheLue>): ToucheLue => ({ key: "", code: "", ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, repeat: false, ...x });
 const carte = readFileSync(new URL("./carte-escalier-bim-hote.tsx", import.meta.url), "utf8");
@@ -28,7 +28,30 @@ describe("touches de la carte Objet Escalier BIM", () => {
     expect(toucheCarteBim(touche({ key: "7", code: "Numpad7" }))).toBe("7");
     expect(toucheCarteBim(touche({ key: "c", code: "KeyC" }))).toBe("C");
     for (const x of [{ key: "8", code: "Digit8" }, { key: "z", code: "KeyZ" }, { key: "Enter", code: "Enter" }, { key: "Tab", code: "Tab" }]) expect(toucheCarteBim(touche(x))).toBeNull();
-    for (const m of ["ctrlKey", "altKey", "metaKey", "shiftKey", "repeat"] as const) expect(toucheCarteBim(touche({ key: "1", code: "Digit1", [m]: true }))).toBeNull();
+    for (const m of ["ctrlKey", "altKey", "metaKey", "repeat"] as const) expect(toucheCarteBim(touche({ key: "1", code: "Digit1", [m]: true }))).toBeNull();
+  });
+
+  it("clavier AZERTY : le chiffre lance sa commande avec Maj comme sans Maj, une lettre avec Maj ne lance rien", () => {
+    const sansMaj = ["&", "é", '"', "'", "(", "-", "è"];
+    for (let n = 1; n <= 7; n++) {
+      for (const [code, seul] of [[`Digit${n}`, sansMaj[n - 1]!], [`Numpad${n}`, String(n)]] as const) {
+        expect(toucheCarteBim(touche({ key: seul, code }))).toBe(String(n));
+        expect(toucheCarteBim(touche({ key: String(n), code, shiftKey: true }))).toBe(String(n));
+      }
+    }
+    expect(toucheCarteBim(touche({ key: "C", code: "KeyC", shiftKey: true }))).toBeNull();
+  });
+
+  it("garde pour elle les touches qui écriraient dans le dessin : Suppr, Retour arrière, chiffres, touche maintenue", () => {
+    for (const key of ["Delete", "Backspace"]) for (const shiftKey of [false, true]) {
+      expect(gardeeParCarteBim(touche({ key, code: key, shiftKey }))).toBe(true);
+      expect(toucheCarteBim(touche({ key, code: key, shiftKey }))).toBeNull();
+    }
+    for (let n = 0; n <= 9; n++) expect(gardeeParCarteBim(touche({ key: String(n), code: `Digit${n}`, shiftKey: true }))).toBe(true);
+    expect(gardeeParCarteBim(touche({ key: "c", code: "KeyC", repeat: true }))).toBe(true);
+    for (const x of [{ key: "Tab", code: "Tab" }, { key: "Enter", code: "Enter" }, { key: " ", code: "Space" }, { key: "z", code: "KeyZ", ctrlKey: true }, { key: "1", code: "Digit1", ctrlKey: true }]) expect(gardeeParCarteBim(touche(x))).toBe(false);
+    // Le tri se fait avant toute commande, et l'événement gardé n'atteint pas le dessin.
+    expect(carte).toMatch(/if \(!gardeeParCarteBim\(e\)\) return;\s*(?:\/\/[^\n]*\s*)*e\.preventDefault\(\); e\.stopPropagation\(\);/);
   });
 
   it("chaque bouton dit sa touche ; l'écran tactile n'en montre aucune", () => {

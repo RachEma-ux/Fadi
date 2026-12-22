@@ -8,7 +8,7 @@ import { capacitesLectureBimNatives, prouverCarteEscalierActive } from "./escali
 import { COMMANDE_CARTE_ESCALIER } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { SectionPliable } from "./section-pliable";
-import { TOUCHE_COMMANDE_BIM, TOUCHE_RESULTAT_BIM, toucheCarteBim } from "./touches-carte-escalier";
+import { gardeeParCarteBim, TOUCHE_COMMANDE_BIM, TOUCHE_RESULTAT_BIM, toucheCarteBim } from "./touches-carte-escalier";
 import "./carte-escalier-bim.css";
 import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_RESULTAT_BIM, ICONE_CALCUL_RESULTAT_BIM, ICONE_COMMANDE_BIM, type NomIconeEscalier } from "./icones-escaliers";
 
@@ -250,11 +250,11 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   const surTouche = (e: React.KeyboardEvent<HTMLElement>) => {
     if (!e.nativeEvent.isTrusted || (e.target as HTMLElement).closest("input, select, textarea, [contenteditable]")) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rendreLaMain(); return; }
-    const touche = toucheCarteBim(e);
-    const bouton = touche && e.currentTarget.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${touche}"]`);
-    if (!touche) return;
+    if (!gardeeParCarteBim(e)) return;
     // Une touche de la carte n'atteint jamais le dessin, même quand sa commande est indisponible.
     e.preventDefault(); e.stopPropagation();
+    const touche = toucheCarteBim(e);
+    const bouton = touche && e.currentTarget.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${touche}"]`);
     if (!bouton || bouton.disabled || !bouton.checkVisibility()) return;
     parTouche.current = true;
     try { bouton.click(); } finally { parTouche.current = false; }
