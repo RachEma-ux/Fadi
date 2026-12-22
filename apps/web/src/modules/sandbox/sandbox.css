@@ -853,12 +853,19 @@
     box-shadow: none;
     padding: 0;
   }
+  /* La consigne tient sur une ligne au-dessus de la rangée de saisie, coupée par des points de suspension ; le texte entier
+     et les flèches restent dans le panneau « ? ». Les autres éléments de la barre restent hors écran, comme avant. */
   .sandbox-planche .planche-bas {
+    min-height: 24px;
+    margin: 0;
+    padding: 0 4px;
+  }
+  .sandbox-planche .planche-bas > :not(.planche-etat) {
     position: absolute;
     width: 1px;
     height: 1px;
+    min-width: 0;
     min-height: 0;
-    margin: 0;
     padding: 0;
     overflow: hidden;
     clip: rect(0 0 0 0);
@@ -915,9 +922,9 @@
     min-height: 44px;
   }
   .sandbox-planche .planche-saisie {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: flex-start;
-    gap: 4px;
+    gap: 2px;
   }
   .sandbox-planche .planche-modificateurs {
     display: flex;
@@ -954,46 +961,76 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
+  /* Rangée de saisie : aide, Maj, Ctrl, Alt, OK (44 px chacun) et un champ de 96 px au moins, soit 326 px : la largeur
+     utile d'un écran de 360 px. Plus étroit, le champ et OK passent à la ligne ; rien ne se recouvre. */
+  .sandbox-planche .planche-saisie .planche-mesures {
+    flex: 1 1 142px;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
   .sandbox-planche .planche-mesures input {
-    flex: 1 1 3rem;
-    width: 3rem;
-    min-width: 0;
-    min-height: 36px;
+    flex: 1 1 96px;
+    width: 96px;
+    min-width: 96px;
+    min-height: 44px;
     padding: 0 0.4rem;
+    /* Sous 16 px, un iPhone agrandit la page à la saisie. */
+    font-size: 16px;
   }
   .sandbox-planche .planche-pied {
-    padding: 2px 0.3rem;
-  }
-  .sandbox-planche .planche-saisie {
-    gap: 3px;
+    padding: 2px;
   }
   .sandbox-planche .planche-saisie .canevas-bas {
     flex: none;
     gap: 3px;
   }
-  .sandbox-planche .planche-saisie .planche-choix-icone {
-    width: 36px;
-    height: 36px;
-    box-sizing: border-box;
-    border: 1px solid var(--atelier-ligne, #dce5df);
-    border-radius: 6px;
-  }
-  /* Zone au toucher de 44 px de haut, plus grande que le dessin et décalée vers le haut (la Planche coupe ce qui
-     dépasse en bas) : la rangée ne s'élargit pas. */
-  .sandbox-planche .planche-saisie .planche-choix-icone > label {
-    inset: -7px -2px -3px;
-  }
   .sandbox-planche .planche-saisie .canevas-bas .lien,
   .sandbox-planche .planche-modificateurs button,
   .sandbox-planche .planche-ok {
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0 0.3rem;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.2rem;
     font-size: 0.9rem;
     line-height: 1;
   }
+  .sandbox-planche .planche-saisie > .canevas-bas {
+    flex: none;
+  }
   .sandbox-planche .planche-modificateurs {
-    gap: 3px;
+    gap: 2px;
+  }
+  /* Flèches du tirage d'arête : leur propre rangée, sous la rangée de saisie. */
+  .sandbox-planche .planche-modificateurs:has(.planche-fleches.au-toucher) {
+    display: contents;
+  }
+  .sandbox-planche .planche-modificateurs .planche-fleches.au-toucher {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .sandbox-planche .planche-menu-reglages {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.85rem;
+  }
+  .sandbox-planche .planche-menu-reglages label {
+    display: grid;
+    color: inherit;
+    gap: 0.2rem;
+  }
+  .sandbox-planche .planche-menu-reglages .sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+  .sandbox-planche .planche-menu-reglages label select {
+    width: 100%;
+    min-height: 44px;
   }
   .sandbox-planche .planche-recherche-carte {
     position: absolute;
@@ -1091,6 +1128,20 @@
   }
   .sandbox-planche .planche-recherche-fond {
     padding-top: 1rem;
+  }
+}
+/* Clavier qui réduit la fenêtre : la rangée de saisie se pose à son bord bas le temps de la saisie, au-dessus de la
+   navigation ; la consigne s'efface. OK garde le focus dans la rangée : elle ne bouge pas sous le doigt. */
+@media (max-width: 760px) and (max-height: 520px) {
+  .sandbox-planche .planche-pied:focus-within {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1000;
+    background: var(--flottant-fond);
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-pied:focus-within > .planche-bas {
+    display: none;
   }
 }
 .sandbox-planche .planche.outils-replies .planche-outils .outil-libelle,

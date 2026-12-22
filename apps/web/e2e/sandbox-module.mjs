@@ -142,8 +142,11 @@ async function disposition(page, contexte, tactile = contexte === "téléphone")
     await toucherColonneEtChevron(page, racine, contexte, repos);
   }
   if (contexte === "téléphone") {
-    const choix = await racine.locator(".canevas-bas select").first().isVisible().catch(() => false);
-    check("téléphone : langue et périphérique restent accessibles (barre du bas)", choix === true);
+    await racine.locator("[data-planche-menu-ouvrir]").click();
+    await racine.locator('[data-planche-menu-item="reglages"]').click();
+    const choix = await racine.locator("[data-planche-menu-reglages] select").evaluateAll((l) => l.filter((x) => x.getBoundingClientRect().height >= 44).length);
+    check("téléphone : langue et périphérique accessibles (menu ☰, Réglages)", choix === 2, String(choix));
+    await page.keyboard.press("Escape");
     check("téléphone : boutons zoom + / − visibles", (await racine.locator('[data-barre-actions] [data-planche-zoom="plus"]').isVisible()) && (await racine.locator('[data-barre-actions] [data-planche-zoom="moins"]').isVisible()));
     // Commandes du registre : leur raccourci est affiché dans l'info-bulle (F8, Alt+Maj+Y).
     const titres = await racine.locator("[data-barre-actions] [data-planche-zoom]").evaluateAll((l) => l.map((b) => b.getAttribute("title") ?? ""));
