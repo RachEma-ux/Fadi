@@ -6,6 +6,8 @@ import { studioRingSimple, studioSignedArea } from "../courbes.js";
 import { geometrieMur, ouverturesSeChevauchent, placerOuverture, type GeometrieMur } from "../architecture/geometrie.js";
 import { STUDIO_LIMITS } from "../noyau/limites.js";
 import { identifier, StudioValidationError } from "../noyau/validation.js";
+import { validerNiveau } from "../batiment/niveaux.js";
+import type { StudioNiveau } from "../batiment/niveaux.js";
 import type { StudioPoint } from "../noyau/types.js";
 import { STUDIO_TEXT_MAX } from "../objets/texte.js";
 
@@ -20,6 +22,10 @@ import { STUDIO_TEXT_MAX } from "../objets/texte.js";
  * niveau + `baseOffset`, `height` en épaisseur de REPRÉSENTATION (`statutEpaisseur`) ; l'épaisseur structurelle, le
  * matériau et toute quantité structurelle restent non évalués, et la valeur `thickness` de l'exemple est rapportée
  * non reprise. Une dalle refusée (motif et identifiant au rapport) reste lisible en polylignes, comme avant.
+ * Niveaux (LOD-S3) : chaque feuille définit en tête son niveau de document (identifiant = clé du niveau, nom = `name`,
+ * ou la clé quand il manque, signalé ; cote = `elevation`). Murs et dalles y sont rattachés (`niveauId`), les ouvertures
+ * par leur mur ; les bases restent absolues (le niveau les référence sans s'y ajouter). Les poteaux de source restent
+ * hors document, non rattachés ; les dessins (cotes, textes, polylignes) restent sur la feuille.
  *
  * Rapport EXHAUSTIF : pour chaque famille lue (`niveau`, `layers`, `walls`, `doors`, `windows`, `paths`, `paths · holes`,
  * `dims`, `texts`, `rooms`, `columns`, `stairs`), `CLES_CONSOMMEES_P118` liste les clés que le convertisseur lit ; toute
@@ -47,7 +53,7 @@ import { STUDIO_TEXT_MAX } from "../objets/texte.js";
  */
 
 /** Version du convertisseur (à incrémenter dès que le résultat d'installation change). */
-export const VERSION_CONVERSION_P118 = 4;
+export const VERSION_CONVERSION_P118 = 5;
 
 /** Familles de l'exemple inventoriées par le rapport. */
 export const FAMILLES_P118 = ["niveau", "layers", "walls", "doors", "windows", "paths", "paths · floor-slab", "paths · holes", "dims", "texts", "rooms", "columns", "stairs"] as const;
@@ -367,6 +373,20 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     refus.push({ famille, id, raison, ...(code ? { code } : {}) });
   const niveauConcordant = niveauAttendu === undefined || niveau["id"] === niveauAttendu;
   if (!niveauConcordant) refuser("niveau", niveauId, "identifiant interne du niveau absent ou différent de sa clé dans floorDesign.levels : plan converti sous sa clé, poteaux de source refusés");
+  // ——— Niveau de document de la feuille (LOD-S3), en tête : murs et dalles y sont rattachés ———
+  const nomSource = chaine(niveau["name"]);
+  let niveauDoc: StudioNiveau | null = null;
+  try {
+    niveauDoc = validerNiveau({ id: niveauId, nom, cote: elevation }, "niveau");
+  } catch (e) {
+    if (!(e instanceof StudioValidationError)) throw e;
+    refuser("niveau", niveauId, `niveau de document non créé (${e.message}) : objets laissés sur la feuille, à leur cote absolue`);
+  }
+  if (niveauDoc) {
+    ids.add(niveauDoc.id);
+    commandes.push({ toolId: "studio.niveau.definir", params: niveauDoc });
+  }
+  const rattache = niveauDoc ? { niveauId: niveauDoc.id } : {};
   const refuserPoteauIdentifie = (id: string, raison: string, code: CodeRefusPoteauP118) =>
     refus.push({ famille: "columns", id, raison, code, sourceId: id });
   const libre = (famille: string, id: string): boolean => {
@@ -442,7 +462,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     const lineRef = w["lineRef"];
     if (lineRef !== undefined && lineRef !== "axe") { refuser("walls", id, `référence de tracé « ${String(lineRef)} » non représentée (seul l'axe l'est)`); continue; }
     if (lineRef === undefined) lineRefAbsent++;
-    const mur: StudioWall = { id, type: "wall", ...calque(w), axis: [a, b], thickness, height, base: elevation, justification: "center" };
+    const mur: StudioWall = { id, type: "wall", ...calque(w), ...rattache, axis: [a, b], thickness, height, base: elevation, justification: "center" };
     const g = geometrieMur(mur);
     if (!g.ok) { refuser("walls", id, g.raison); continue; }
     if (!libre("walls", id)) continue;
@@ -537,7 +557,7 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     const height = nombre(p["height"]), baseOffset = nombre(p["baseOffset"]);
     if (height === null || height <= 0 || baseOffset === null) { dallesPlanSeul++; return false; }
     const dalle: StudioSlab = {
-      id, type: "slab", ...calque(p), contour, ...(vides.length ? { holes: vides } : {}),
+      id, type: "slab", ...calque(p), ...rattache, contour, ...(vides.length ? { holes: vides } : {}),
       thickness: height, statutEpaisseur: "representation", base: elevation + baseOffset,
     };
     try { validerDalle(dalle, "dalle"); } catch (e) {
@@ -726,6 +746,13 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     { nom: "texte · justification", valeur: "gauche (textes de l'exemple), centre (noms des locaux)", raison: "l'exemple ne donne aucune justification" },
     { nom: "calque · noms des locaux", valeur: "visible, déverrouillé", raison: "calque créé par le convertisseur pour les étiquettes dérivées" },
   );
+  if (niveauDoc) {
+    conventions.push(
+      { nom: "niveau · document", valeur: `${niveauDoc.nom} · cote ${niveauDoc.cote} m`, raison: "un niveau par feuille, lu de floorDesign.levels ; murs et dalles rattachés, ouvertures par leur mur ; bases absolues, la cote n'est pas ajoutée ; poteaux de source hors document, non rattachés ; cotes, textes et polylignes restent sur la feuille" },
+      { nom: "IFC · Niveau de référence", valeur: "étage vide à z = 0", raison: "écrit par tout export Studio comme repère local ; ce n'est pas un niveau de P.118" },
+    );
+    if (!nomSource) conventions.push({ nom: "niveau · nom", valeur: niveauDoc.nom, raison: "nom absent dans la source : l'identifiant du niveau sert de nom" });
+  }
   const rapportDalles: RapportDallesP118 | undefined = dallesSource.length ? {
     source: dallesSource.length, converties: dalles.length, refusees: dallesRefusees, planSeul: dallesPlanSeul,
     vides: videsDalles, videsConvertis: dalles.reduce((n, d) => n + d.vides.length, 0),
