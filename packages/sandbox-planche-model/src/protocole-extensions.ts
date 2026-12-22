@@ -34,6 +34,11 @@ export const BORNES_EXTENSION = {
    * compte que l'extension ; le plafond arrête celle qui occupe la Planche par ses demandes. `docs/planche/extensions-limites.md`.
    */
   plafondDelais: 10,
+  /**
+   * Plafond par extension, tous appels confondus : elle ne prend pas à la Planche plus du plafond d'un événement (10 s)
+   * sur une fenêtre glissante de ce nombre de plafonds (20 s).
+   */
+  fenetrePlafond: 2,
   commandes: 40,
   outils: 20,
   panneaux: 10,
