@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { deplierSection } from "./lib-gde-sections.mjs";
 import { createServer } from "vite";
 
 function anneauDuTemoin(demiLargeur) {
@@ -119,6 +120,7 @@ try {
       const saisie = commandes.getByRole("spinbutton");
       const action = commandes.getByRole("button");
       const choisirCentre = dialogue.getByRole("button", { name: francais ? "Sélectionner au centre" : "Select at center" });
+      await deplierSection(dialogue, "presentation");
       await commandes.waitFor();
       assert.equal(await saisie.getAttribute("max"), null);
       assert.equal(await action.isDisabled(), true);
@@ -169,6 +171,7 @@ try {
       await boutonPlan.click();
       await commandes.waitFor({ state: "detached" });
       await axonometrie.click();
+      await deplierSection(dialogue, "presentation");
       await commandes.waitFor();
       assert.equal(await saisie.inputValue(), String(espacementDuTemoin));
       assert.equal(await action.getAttribute("aria-pressed"), "false");
@@ -178,6 +181,7 @@ try {
       await commandes.waitFor({ state: "detached" });
       const depuisPlan = await page.evaluate(() => window.temoinEclate.images.length);
       await axonometrie.click();
+      await deplierSection(dialogue, "presentation");
       await commandes.waitFor();
       assert.equal(await saisie.inputValue(), String(espacementDuTemoin));
       assert.equal(await action.getAttribute("aria-pressed"), "true");

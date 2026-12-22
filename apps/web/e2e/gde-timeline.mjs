@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { deplierSection } from "./lib-gde-sections.mjs";
 import { createServer } from "vite";
 
 function anneauDuTemoin(demiLargeur) {
@@ -140,6 +141,11 @@ try {
       await recit.waitFor({timeout:10000});
       await zoom.waitFor({timeout:5000});
       await compteur.waitFor();
+      // Sections pliées par défaut, boutons de lecture visibles, puis dépliées pour les contrôles.
+      assert.equal(await dialogue.locator("details[data-gd-section][open]").count(),0);
+      assert.ok(await lecture.isVisible());
+      const deplier = () => deplierSection(dialogue,"progression","chapitres","calques-visibles","presentation");
+      await deplier();
       assert.equal(await chapitre.count(),3);
       assert.ok(await dialogue.evaluate(el => el.scrollWidth <= el.clientWidth+1));
       assert.match(await lecture.innerText(),francais ? /Lire/ : /Play/);
@@ -204,7 +210,7 @@ try {
             await page.waitForFunction(ms => document.querySelector(".gd-instant strong").textContent.replace(/[^0-9]/g,"") === ms,
               instant, { polling: 20, timeout: 3000 });
             const actif = await chapitre.evaluateAll(elements => elements.findIndex(b => b.getAttribute("aria-pressed") === "true"));
-            const visibles = await recit.locator(".gd-chapitres ~ div[translate=no]").allTextContents();
+            const visibles = await recit.locator("[data-gd-calque-visible]").allTextContents();
             console.log("Cadence", langue, width, pas, index * 3000, actif + 1, visibles);
             assert.equal(actif, index);
             assert.deepEqual(visibles, titres.slice(0, index + 1));
@@ -260,6 +266,7 @@ try {
       await verifierSortie();
       await axonometrie.press("Enter");
       await page.clock.runFor(120);
+      await deplier();
       await chapitre.first().press("Enter");
       await page.clock.runFor(64);
       const ecartement = dialogue.locator("[data-gd-eclatement]").getByRole("spinbutton");
@@ -289,6 +296,7 @@ try {
         await dialogue.locator("svg[role=img]").waitFor();
         await axonometrie.click();
         if (cas==="long") {
+          await deplier();
           await chapitre.nth(21).waitFor();
           await aller(15);
           assert.match(await compteur.innerText(),francais?/Chapitre 16 sur 22/:/Chapter 16 of 22/);

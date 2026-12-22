@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Composition } from "@parcours/geodata-model";
 import type { useRevisions } from "../etat/revisions-diagramme";
+import { heureSuisse } from "../contexte-osm-ops";
+import { SectionPliable, useSections } from "./diagramme/SectionPliable";
 import { IconeTabler } from "./IconeTabler";
 import { RACCOURCI_EXPORT_DIAGRAMME } from "./ExportDiagramme";
 
@@ -9,6 +11,7 @@ function Versions({carte}:{carte:Composition}){
   return <ul>{carte.couches.map(k=><li key={k.coucheId} translate="no">{k.coucheId} / {k.versionId}</li>)}</ul>;
 }
 export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Composition}){
+  const sections=useSections();
   const [actualisation,voir]=useState(false);
   const [demande,demander]=useState<{id:string;revision:number}>();
   const recharger=(v:{id:string;revision:number})=>{
@@ -16,8 +19,7 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
     else void r.relire(v);
   };
   const cible=r.conflit&&r.lecture?{id:r.lecture.id,revision:r.conflit}:null;
-  return <fieldset disabled={r.occupe} className="gd-revisions">
-    <legend>Révisions</legend>
+  return <fieldset disabled={r.occupe} className="gd-revisions" aria-label="Révisions">
     {demande&&<div role="alert">
       <p>Abandonner les modifications locales ?</p>
       <button type="button" onClick={()=>demander(undefined)}><IconeTabler nom="arrow-left"/> Continuer à modifier</button>
@@ -33,12 +35,14 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
       <button type="button" onClick={()=>r.enregistrer(true)} disabled={r.refus||r.preuveRefusee||!r.nom.trim()}><IconeTabler nom="bookmark-plus"/> Enregistrer une copie</button>
       <button type="button" onClick={()=>recharger(cible)}><IconeTabler nom="bookmarks"/> Recharger</button>
     </div>}
+    <SectionPliable nom="revisions" sections={sections} avant={<IconeTabler nom="bookmarks"/>} titre="Révisions"
+      resume={r.lecture?<><span>{r.lecture.etat==="publie"?"Publication figée":"Brouillon"}</span> {r.lecture.revision}</>:"Aucune révision ouverte"}>
     <button type="button" onClick={r.revisions}><IconeTabler nom="bookmarks"/> Rouvrir</button>
     {r.liste.map(v=><button type="button" key={v.id+":"+v.revision} className="gd-choix-revision"
       onClick={()=>recharger(v)}>
       <IconeTabler nom={v.etat==="publie"?"lock":"file-description"}/>
       <span translate="no">{v.nom}</span><span>{v.etat==="publie"?"Publication figée":"Brouillon"}</span>
-      <span>{v.revision}</span><time dateTime={v.creeLe}>{new Date(v.creeLe).toLocaleString(document.documentElement.lang)}</time>
+      <span>{v.revision}</span><time dateTime={v.creeLe}>{heureSuisse(v.creeLe)}</time>
     </button>)}
     {r.lecture&&!r.refus&&<>
       <button type="button" onClick={()=>r.detacher(false)}><IconeTabler nom="bookmark-plus"/> Nouveau brouillon</button>
@@ -50,6 +54,7 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
         <button type="button" onClick={()=>{r.detacher(true);voir(false);}}><IconeTabler nom="circle-check"/> Confirmer l’actualisation</button>
       </div>}
     </>}
+    </SectionPliable>
   </fieldset>;
 }
 /** GDE-L05 : une révision enregistrée et non modifiée s'exporte ; un brouillon modifié doit d'abord être enregistré. */

@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierSection } from "./lib-gde-sections.mjs";
 // T08, valeurs et géométrie synthétiques réservées à cette recette.
 function triangle(cote){const o=[0,0];return [o,[0,cote],[cote,cote],o];}
 const zone={id:"t08",revision:1,nature:"zone",nom:"Témoin synthétique T08",geometrieReparee:false,
@@ -106,7 +107,7 @@ try{
     assert.equal(versions[0].annotations[0].repere.preuve.valeur,0);
     assert.equal(versions[0].annotations[0].repere.trait,"tirets");
     await btn("Supprimer","Delete").click();
-    await btn("Révisions","Revisions").click();
+    await btn("Révisions","Revisions").click();await deplierSection(d,"revisions");
     await btn("Rouvrir","Reopen").click();await d.locator(".gd-choix-revision").first().click();
     await btn("Confirmer le rechargement","Confirm reload").click();
     await marque.waitFor();

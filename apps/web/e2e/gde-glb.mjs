@@ -8,6 +8,7 @@ import { createServer } from "vite";
 import { FORMAT_DIAGRAMME, entreesCanoniquesDiagramme } from "@parcours/geodata-model";
 import { lireConteneurGlb } from "@parcours/sandbox-planche-model";
 import { exporterGlbDiagramme } from "../../api/src/lib/geodata/glb-diagramme.ts";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const ids = ["triangle-synthetique", "milieu-synthetique", "haut-synthetique"];
 const fermerAnneau = sommets => [...sommets, sommets[0]];
@@ -153,6 +154,7 @@ try {
       await dialogue.locator("canvas.gd-diagramme-canevas").waitFor();
       if (pose) {
         const eclatement = dialogue.locator("[data-gd-eclatement]");
+        await deplierSection(dialogue, "presentation");
         await eclatement.getByRole("spinbutton").fill(String(pose));
         await eclatement.getByRole("button", { name: "Explode", exact: true }).click();
       }

@@ -20,6 +20,7 @@ import type { ObjetAxonometrie, VueAxonometrie } from "../etat/adaptateur-axonom
 import { animerEclatement, decalagesEclates } from "../etat/eclatement-diagramme";
 import { MESSAGES_AXONOMETRIE as texte } from "./diagramme/messages";
 import { PresentationEclatee, type PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
+import type { SectionsOuvertes } from "./diagramme/SectionPliable";
 import { IconeTabler } from "./IconeTabler";
 
 type Scene = Extract<VueAxonometrie, { etat: "disponible" }>;
@@ -38,6 +39,7 @@ type Props = {
   selectionner(id: string | null): void;
   replier(motif: MotifRendu): void;
   nomDe: NomDeCouche;
+  sections: SectionsOuvertes;
 } & (
   | { presentation?: undefined; modifierPresentation?: undefined }
   | { presentation: PresentationCalquesEclates; modifierPresentation(presentation: PresentationCalquesEclates): void }
@@ -365,7 +367,7 @@ export function DiagrammeAxonometrie(props: Props) {
   return <VueAvecEclatement key={JSON.stringify([props.vue.diagrammeId, props.vue.revision])} {...props} />;
 }
 
-function VueAvecEclatement({ vue, nomDe, selection, selectionner, replier, presentation, modifierPresentation }: Props) {
+function VueAvecEclatement({ vue, nomDe, sections, selection, selectionner, replier, presentation, modifierPresentation }: Props) {
   const canevas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof monterScene>>(null);
   const nouvelleScene = useRef(true);
@@ -434,9 +436,9 @@ function VueAvecEclatement({ vue, nomDe, selection, selectionner, replier, prese
       <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
       {vue.calques.some(c => c.elevation.mode === "planimetrique" && c.objets.length > 0) && <p>{texte.altitude}</p>}
     </div>
-    {vue.narration ? <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques} nomDe={nomDe}
-      reduit={mouvementReduit} appliquer={raconter} /> : <SansRecit calques={vue.calques} nomDe={nomDe} />}
+    {vue.narration ? <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques} nomDe={nomDe} sections={sections}
+      reduit={mouvementReduit} appliquer={raconter} /> : <SansRecit calques={vue.calques} nomDe={nomDe} sections={sections} />}
     <PresentationEclatee presentation={reglage} modifier={regler}
-      horsCapacite={horsCapacite} />
+      horsCapacite={horsCapacite} sections={sections} />
   </div>;
 }

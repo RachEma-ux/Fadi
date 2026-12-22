@@ -8,6 +8,7 @@ import { createServer } from "vite";
 
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 function triangle(cote) {
   const origine=[0,0];
@@ -184,7 +185,7 @@ try {
       assert.equal(await feuille.locator("select").first().inputValue(),"polygone");
       assert.match(await feuille.locator(".gd-credits").innerText(),/beta-v1[\s\S]*alpha-v1/);
     }
-    await bouton("Révisions","Revisions").click();
+    await bouton("Révisions","Revisions").click();await deplierSection(d,"revisions");
     await bouton("Rouvrir","Reopen").click();
     const relire=async()=>{
       await d.locator(".gd-choix-revision").click();
@@ -399,7 +400,7 @@ async function verifierRelance(page,{carte,traces,mode,feuille},fr,avis) {
     assert.equal(await d.locator("[data-gd-export-avis]").count(),0,"Ne pas proposer un enregistrement bloqué");
     assert.equal(posts.length,2);
   }
-  await bouton("Révisions","Revisions").click();
+  await bouton("Révisions","Revisions").click();await deplierSection(d,"revisions");
   await lister();
   await choix.click();
   await enregistrer(200,initiale);

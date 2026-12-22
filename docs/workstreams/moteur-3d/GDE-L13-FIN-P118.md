@@ -39,6 +39,10 @@ Seules deux égalités sont exigées, vues cadrées : écarter les calques ne ch
 6. **Captures de la recette** : le masque de Playwright passait sous la fenêtre modale. Le dessin est maintenant masqué par
    un style posé avant la capture.
 
+7. **Sections du récit** (retouche du visa) : Progression narrative, Chapitres, Calques visibles, Présentation et Révisions
+   sont pliées par défaut, avec un résumé d'une ligne. La lecture, les alertes et les conflits restent visibles. Masquer un
+   calque ou passer en Plan ne replie pas une section ouverte. Les dates des révisions sont en heure suisse.
+
 ## Ce qui reste non évalué
 
 - L06 : brouillon analytique créé depuis l'écran (il est créé par l'API puis rouvert).

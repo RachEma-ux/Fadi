@@ -19,6 +19,7 @@ import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EXPORT_GLB as texteGlb } from "
 import { MenuCommandesDiagramme } from "./diagramme/MenuCommandesDiagramme";
 import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "../raccourcis";
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
+import { useSections } from "./diagramme/SectionPliable";
 import "./diagramme-etude.css";
 
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
@@ -144,6 +145,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   const [eclatement, reglerEclatement] = useState<{
     diagrammeId: string; revision: number; presentation: PresentationCalquesEclates;
   }>();
+  // Gardées ici : masquer un calque ou passer en Plan recrée la vue 3D sans replier ses sections.
+  const sections3D = useSections();
   const demander3D = modeApercu === "axonometrie";
   const diagrammeId = r.lecture?.id;
   const revision3D = r.lecture?.revision;
@@ -357,7 +360,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
                 : <p role="status">Aucune couche visible.</p>}
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
             </div>
-            {afficher3D && presentation && <Vue3D vue={scene3D} selection={selection?.objetId ?? null}
+            {afficher3D && presentation && <Vue3D vue={scene3D} sections={sections3D} selection={selection?.objetId ?? null}
               nomDe={id => nomCouche(lu.couches.get(id)?.titre, id, true)}
               presentation={presentation} modifierPresentation={reglage => reglerEclatement({
                 diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,

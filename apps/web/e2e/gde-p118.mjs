@@ -26,6 +26,7 @@ import pg from "pg";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/gde-p118";
@@ -91,7 +92,7 @@ function ecrireRapport() {
  * Capture pour les artefacts publics de la CI : le dessin du diagramme (plan SVG, aperçu 3D, carte) est masqué par un
  * aplat posé en style, car le masque de Playwright passe sous une boîte de dialogue modale ; seuls les panneaux, verdicts et textes restent lisibles. Aucune coordonnée ni cadrage du site n'est publié.
  */
-const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg), canvas, .maplibregl-map, [data-gd-apercu-3d]";
+const MASQUE_CAPTURE = "svg[role=img], .gd-feuille svg:not(button svg, summary svg), .gd-diagramme-grille h3 > [translate=no], canvas, .maplibregl-map, [data-gd-apercu-3d]";
 const capturer = async (page, path) => {
   const style = await page.addStyleTag({ content: `:is(${MASQUE_CAPTURE}){filter:brightness(0) invert(.6)!important;background:#000!important}
     :is(${MASQUE_CAPTURE}) *{visibility:hidden!important}` });
@@ -309,6 +310,7 @@ try {
     // Même refus dans l'interface (Alt+N sur la révision publiée).
     const d = await ouvrirDiagramme();
     await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: "Publication figée" }).first().click();
     await d.getByText("Révision ouverte", { exact: true }).waitFor();
@@ -530,6 +532,7 @@ try {
   const rouvrir = async (nom, dans = page) => {
     const d = await ouvrirDiagramme(carteDiagramme, dans);
     await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: nom }).first().click();
     await d.getByText("Révision ouverte", { exact: true }).waitFor();
@@ -648,6 +651,7 @@ try {
       return { appelsDessin: m.appelsDessin, triangles: m.triangles, rendus: m.rendus.length, renduMedianMs: mediane(m.rendus), memoireMo: arrondi(usedSize / 1e6) };
     };
     const eclatement = d.locator("[data-gd-eclatement]");
+    await deplierSection(d, "presentation");
     const rassemble = await mesurer();
     await eclatement.getByLabel("Espacement de présentation (m)").fill("10");
     // Trames pendant l'animation : intervalles entre deux images du navigateur, du clic à dix images sans nouveau rendu.
@@ -852,6 +856,11 @@ try {
     await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
     const recit = d.locator("[data-gd-recit]");
     await recit.waitFor();
+    // Sections pliées par défaut, avec leur résumé ; les boutons de lecture restent visibles.
+    assert.equal(await d.locator("[data-gd-axonometrie] details[data-gd-section][open]").count(), 0, "sections du récit pliées par défaut");
+    assert.ok(await recit.locator("[data-gd-lecture]").isVisible(), "lecture visible, sections pliées");
+    await capturer(page, join(OUT, "gde-p118-fr1280-recit-plie.png"));
+    await deplierSection(d, "progression", "chapitres", "calques-visibles");
     const appels = [];
     const relever = (q) => { if (/\/geodata\/api\/(decoupages|diagrammes)/.test(q.url())) appels.push(q.method()); };
     page.on("request", relever);
@@ -860,7 +869,7 @@ try {
       assert.equal(await recit.getByText(/gdcou_|gdver_/).count(), 0, "aucun identifiant technique dans le récit");
       const progression = () => recit.locator("input[type=range]").inputValue().then(Number);
       const compteur = (n) => recit.locator("[data-gd-compteur]").filter({ hasText: `Chapitre ${n} sur ${timeline.length}` }).waitFor();
-      const noms = recit.locator(".gd-chapitres ~ div[translate=no]");
+      const noms = recit.locator("[data-gd-calque-visible]");
       await compteur(1);
       assert.deepEqual(await noms.allTextContents(), [couches.get(jeu.recit.chapitres[0].fiches[0]).titre], "calque du premier chapitre, par son nom");
       // Chapitres au clavier.
@@ -931,6 +940,7 @@ try {
     const d = await rouvrir(NOM_ANALYTIQUE);
     await d.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
     await d.locator("canvas.gd-diagramme-canevas").waitFor();
+    await deplierSection(d, "presentation");
     await d.getByLabel("Espacement de présentation (m)").fill("100");
     await d.locator("[data-gd-eclatement]").getByRole("button", { name: "Éclater", exact: true }).click();
     const demandeGlb = page.waitForRequest((q) => q.method() === "POST" && /\/diagrammes\/[^/]+\/\d+\/exports$/.test(q.url()));
@@ -963,6 +973,7 @@ try {
     await d.locator("aside").first().scrollIntoViewIfNeeded();
     await capturer(page, join(OUT, "gde-p118-en390-calques.png"));
     await d.getByRole("button", { name: "Revisions", exact: true }).click();
+    await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Reopen", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: "Frozen publication" }).first().click();
     await d.getByText("Revision opened", { exact: true }).waitFor();
@@ -974,6 +985,7 @@ try {
     if (!timelinePresente) return { note: "textes traduits, aucun débordement" };
     // Récit de démonstration en anglais : commandes traduites, chapitres (donnée) tels qu'écrits, sans débordement.
     await d.getByRole("button", { name: "Revisions", exact: true }).click();
+    await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Reopen", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: jeu.recit.nom }).first().click();
     await d.getByText("Revision opened", { exact: true }).waitFor();
@@ -982,6 +994,10 @@ try {
     await recit.getByRole("button", { name: "Play", exact: true }).waitFor();
     assert.deepEqual(await recit.locator(".gd-chapitres button span").allTextContents(), jeu.recit.chapitres.map((c) => c.titre));
     assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit : aucun débordement à 390 px");
+    await recit.scrollIntoViewIfNeeded();
+    await capturer(page, join(OUT, "gde-p118-en390-recit-plie.png"));
+    await deplierSection(d, "progression", "chapitres", "calques-visibles", "presentation");
+    assert.equal(await d.evaluate((el) => el.scrollWidth <= el.clientWidth), true, "récit déplié : aucun débordement à 390 px");
     await recit.scrollIntoViewIfNeeded();
     await capturer(page, join(OUT, "gde-p118-en390-recit.png"));
     return { note: "textes traduits, aucun débordement, récit compris" };
