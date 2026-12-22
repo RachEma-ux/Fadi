@@ -31,6 +31,8 @@ const attendues = new Map(corpus.domains.levels.map(({ id }) => {
 }));
 const totalDalles = [...attendues.values()].flat().length;
 const totalVides = [...attendues.values()].flat().reduce((s, d) => s + d.vides.length, 0);
+const nomRdc = corpus.domains.floorDesign.levels.rdc.name;
+const nomRdcStep = nomRdc.replace(/'/g, "''"); // nom ASCII dans le corpus ; un caractère non ASCII serait encodé \X2\
 const niveauxAvecDalle = [...attendues.values()].filter((d) => d.length > 0).length;
 const totalPoteaux = corpus.domains.levels.reduce((s, { id }) => s + (corpus.domains.floorDesign.levels[id].columns ?? []).length, 0);
 const proche = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
@@ -62,7 +64,7 @@ try {
   const sid = (await api("get", `${studio(pid)}/studies`)).body.studies[0].id;
   const installe = await api("post", `${studio(pid)}/exemple`);
   const rapport = installe.body?.rapport;
-  check("rapport de conversion version 4", rapport?.version === 4, String(rapport?.version));
+  check("rapport de conversion version 5", rapport?.version === 5, String(rapport?.version));
   check(`corpus : ${totalDalles} dalles et ${totalVides} vides attendus (dérivés)`, totalDalles > 0, `${totalDalles} / ${totalVides}`);
   let dallesLues = 0, videsLus = 0;
   for (const n of rapport.niveaux) {
@@ -70,6 +72,13 @@ try {
     const ctx = (await api("get", `${studio(pid)}/studies/${sid}/variants/${n.variantId}`)).body;
     const doc = ctx.revision.document;
     const dalles = (doc.architecture ?? []).filter((x) => x.type === "slab");
+    // LOD-S3 : niveau du document = niveau de la source (clé, nom, cote) ; murs et dalles rattachés, aucun poteau dans le document.
+    const source = corpus.domains.floorDesign.levels[n.niveauId];
+    check(`${n.niveauId} : niveau du document « ${source.name} » à ${source.elevation} m, murs et dalles rattachés`,
+      isDeepStrictEqual(doc.niveaux, [{ id: n.niveauId, nom: source.name, cote: source.elevation }])
+      && (doc.architecture ?? []).filter((x) => x.type === "wall" || x.type === "slab").every((x) => x.niveauId === n.niveauId)
+      && !(doc.architecture ?? []).some((x) => x.type === "column"));
+    check(`${n.niveauId} : rapport, « Niveau de référence » déclaré vide et étranger à P.118`, n.rapport.conventions.some((c) => c.nom === "IFC · Niveau de référence"));
     dallesLues += dalles.length;
     videsLus += dalles.reduce((s, d) => s + (d.holes?.length ?? 0), 0);
     check(`${n.niveauId} : dalles = tracés floor-slab du corpus, mêmes identités`, isDeepStrictEqual(dalles.map((d) => d.id), att.map((a) => a.id)), dalles.map((d) => d.id).join(","));
@@ -144,6 +153,21 @@ try {
     const vRdc = ((await api("get", `${studio(cid)}/studies/${sidCopie}/variants`)).body.variants).find((v) => v.name === "RDC");
     await p.goto(`${BASE}/studio/projets/${cid}/etudes/${sidCopie}/variantes/${vRdc.id}?domaine=dessin&planche=2d`);
     const rdcAtt = attendues.get("rdc")[0];
+    if (largeur === 1280) {
+      // LOD-S3 : l'IFC exporté par l'API place murs, ouvertures et dalle dans l'étage « RDC », à sa cote ; « Niveau de
+      // référence » reste sans contenu ; aucun poteau (ceux de source sont hors document).
+      const r = await page.request.get(`${BASE}${studio(cid)}/studies/${sidCopie}/variants/${vRdc.id}/export?format=ifc`, { timeout: 120000 });
+      const ifc = await r.text();
+      const lignes = new Map([...ifc.matchAll(/^#(\d+)=(.*);$/gm)].map((m) => [m[1], m[2]]));
+      const etage = [...lignes].find(([, l]) => l.startsWith("IFCBUILDINGSTOREY(") && l.includes(`,$,'${nomRdcStep}',`));
+      const contenance = [...lignes.values()].filter((l) => l.startsWith("IFCRELCONTAINEDINSPATIALSTRUCTURE("));
+      const dalleIfc = [...lignes].find(([, l]) => l.startsWith("IFCSLAB(") && l.includes(`'${rdcAtt.id}'`));
+      const contenus = new Set(contenance.length === 1 ? contenance[0].match(/\(([^()]*)\),#\d+\)$/)[1].split(",") : []);
+      check("IFC exporté : étage « RDC » à sa cote, seul contenant, avec la dalle ; aucun poteau",
+        r.status() === 200 && !!etage && !!dalleIfc && proche(Number(etage[1].match(/,([^,]*)\)$/)[1]), rdcAtt.elevation)
+        && contenance.length === 1 && contenance[0].endsWith(`#${etage[0]})`) && contenus.has(`#${dalleIfc[0]}`)
+        && ![...lignes.values()].some((l) => l.startsWith("IFCCOLUMN(")), String(r.status()));
+    }
     const dalle2d = p.locator(`[aria-label="Planche de dessin 2D"] [data-studio-architecture="${rdcAtt.id}"]`);
     await dalle2d.waitFor({ state: "attached" });
     check(`${largeur} : plan RDC, dalle percée en pair-impair et ${rdcAtt.vides.length} bords de vide`,
@@ -177,10 +201,13 @@ try {
     check(`${largeur} : fiche de la dalle, ${rdcAtt.vides.length} vides, statut de représentation`, (await fiche.getAttribute("data-studio-vides")) === String(rdcAtt.vides.length)
       && (await fiche.getAttribute("data-studio-statut-epaisseur")) === "representation" && (await fiche.locator("dd").filter({ hasText: /^Non évalué$/ }).count()) === 2);
     const fiche2 = p.locator(`[data-studio-architecture-choisi="${rdcAtt.id}"]`);
-    check(`${largeur} : titre « Dalle sélectionnée », rattachement porté par la feuille RDC`, ((await fiche2.locator("h3").textContent()) ?? "").trim() === "Dalle sélectionnée"
-      && ((await fiche2.locator("[data-studio-rattachement-feuille]").textContent()) ?? "").trim() === `Rattachement : feuille ${vRdc.name}, cote absolue`);
+    // LOD-S3 : la dalle est rattachée au niveau « RDC » du document ; la ligne de rattachement par feuille disparaît.
+    const menuNiveau = fiche2.locator(`[data-studio-rattacher-niveau="${rdcAtt.id}"]`);
+    check(`${largeur} : titre « Dalle sélectionnée », niveau de rattachement « ${nomRdc} » (niveau du document), sans ligne de feuille`, ((await fiche2.locator("h3").textContent()) ?? "").trim() === "Dalle sélectionnée"
+      && (await menuNiveau.inputValue()) === "rdc" && ((await menuNiveau.locator("option:checked").textContent()) ?? "").trim() === nomRdc
+      && (await fiche2.locator("[data-studio-rattachement-feuille]").count()) === 0);
     await fiche.scrollIntoViewIfNeeded();
-    await capture(p, `lod-s2-fiche-dalle-${largeur}`, p.locator("[data-studio-dalle-fiche]").locator("xpath=.."));
+    await capture(p, `lod-s3-fiche-dalle-${largeur}`, p.locator("[data-studio-dalle-fiche]").locator("xpath=.."));
     if (p !== page) await ctx.close();
   }
   check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
