@@ -19,8 +19,12 @@
 import { chromium } from "playwright";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
+const OUT = process.env.OUT ?? "atelier-captures/studio-espace";
+mkdirSync(OUT, { recursive: true });
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const DOMAINES = ["dessin", "bim", "visualisation", "documentation"];
 const NOMS = { dessin: "Dessin et modélisation", bim: "BIM et coordination", visualisation: "Visualisation, rendu et immersion", documentation: "Documentation, métrés et collaboration" };

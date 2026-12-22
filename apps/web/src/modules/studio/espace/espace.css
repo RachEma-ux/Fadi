@@ -113,9 +113,12 @@
   .studio-actions-espace{gap:2px;flex:none}
   :is(.studio-shell,.studio-workspace) .studio-barre-espace button{min-height:44px;min-width:44px}
   :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-actions-espace button{padding:0;justify-content:center}
+  .studio-barre-espace .studio-planches{padding:0}
   :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-planches button{padding:0 6px}
   :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-domaines-menu{padding:4px 6px;gap:4px;overflow:hidden}
   .studio-domaines-menu>span:not([aria-hidden]){flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+  /* Carte 01 : 2D et 3D prennent la place du nom ; il reste lu, et se lit dans la liste. */
+  [data-studio-domaine-affiche=dessin] .studio-domaines-menu>span:not([aria-hidden]){position:absolute;width:1px;height:1px;clip:rect(0 0 0 0)}
   .studio-espace-plus-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:45;width:260px;max-width:100%;max-height:60vh;overflow:auto;box-sizing:border-box;display:grid;gap:2px;padding:6px;background:#fff;border:1px solid #c9d8db;border-radius:10px;box-shadow:0 12px 30px #0d262c2e}
   .studio-espace-plus-menu[hidden]{display:none}
   :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-espace-plus-menu button{width:100%;justify-content:flex-start;gap:10px;padding:4px 10px;font-size:13px}

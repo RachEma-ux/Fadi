@@ -100,10 +100,11 @@ try {
   // ——— Éléments du dessin : structure ———
   const options = liste.getByRole("option");
   check("liste : groupée par calque (calque implicite et « Murs »)", (await liste.getByRole("group").count()) === 2 && (await liste.locator('[data-studio-elements-calque="murs"] [role="option"]').count()) === 1);
-  check("liste : type, calque, identifiant court et extrusion affichés", (await options.count()) === 4
+  check("liste : nom, calque et extrusion affichés, identifiant en infobulle seulement", (await options.count()) === 4
     && ((await liste.locator('[data-studio-element="e-ligne-2"]').textContent()) ?? "").includes("extrudé : hauteur 2,5 m")
     && ((await liste.locator('[data-studio-element="e-rect-murs"]').textContent()) ?? "").includes("Murs")
-    && ((await liste.locator('[data-studio-element="e-rect-murs"]').textContent()) ?? "").includes("e-rect-m"));
+    && !((await liste.locator('[data-studio-element="e-rect-murs"]').textContent()) ?? "").includes("e-rect-m")
+    && (await liste.locator('[data-studio-element="e-rect-murs"] [title="e-rect-murs"]').count()) === 1);
   check("liste : une seule ligne dans l'ordre de tabulation", (await liste.locator('[role="option"][tabindex="0"]').count()) === 1);
   const focus = () => page.evaluate(() => document.activeElement?.getAttribute("data-studio-element") ?? document.activeElement?.tagName ?? null);
   const choisis = () => liste.locator('[role="option"][aria-selected="true"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-element")));

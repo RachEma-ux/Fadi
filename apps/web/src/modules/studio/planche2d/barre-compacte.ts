@@ -44,8 +44,7 @@ export const FAMILLES_STUDIO: readonly FamilleStudio[] = Object.freeze([
   { id: "catalogue", libelleFR: "Catalogue", trace: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3ZM5 17a3 3 0 0 1 3-3h11M9 8h6" },
 ]);
 
-/** Icône du menu « Plus » (familles qui ne tiennent pas dans la rangée). */
-export const TRACE_PLUS = "M5 12h.01M12 12h.01M19 12h.01M4 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0";
+export { TRACE_PLUS } from "../espace/trace-plus";
 
 /** Placements explicites ; les autres suivent leur barre (`DEPUIS_BARRE`). */
 const PLACEMENT: Readonly<Record<string, IdFamille>> = Object.freeze({

@@ -19,7 +19,7 @@ import { ariaRaccourci, COMMANDES_EDITEUR, libelleRaccourci, type CommandeEditeu
 import { LIBELLES_RAISON, type RaisonIndisponible } from "../variante/droits";
 import { ACTIONS_ESPACE, definitionDomaine, type DomaineStudio } from "../domaines/domaines";
 import { clicSimple } from "../domaines/DomainesStudio";
-import { TRACE_PLUS } from "../planche2d/barre-compacte";
+import { TRACE_PLUS } from "./trace-plus";
 import "./espace.css";
 
 /** Au téléphone, seules ces actions restent dans la rangée ; les autres passent sous « Plus », avec leur nom. */
