@@ -806,6 +806,9 @@
 .geodata-page .gd-colorgram-drafts summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600}
 .geodata-page .gd-colorgram-drafts button{min-height:44px}
 .geodata-page .gd-colorgram-drafts small{display:inline}
+.geodata-page .gd-colorgram-drafts li{flex-wrap:wrap}
+.geodata-page .gd-colorgram-drafts .gd-colorgram-confirm{flex-basis:100%;scroll-margin-bottom:16px}
+.geodata-page .gd-colorgram-drafts .gd-colorgram-confirm p{margin:4px 0 8px}
 .geodata-page .gd-colorgram button.gd-colorgram-danger{background:#a4262c;color:#fff;border-color:#a4262c}
 /* B5 : baromètre vérifié contre son fichier d'origine, sources économiques bloquées. */
 .geodata-page .gd-prix-barometre{border:1px solid var(--gd-ligne);border-radius:8px;padding:4px 10px;margin:10px 0}

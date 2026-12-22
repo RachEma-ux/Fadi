@@ -6,6 +6,7 @@
  * « Enregistrer la palette » crée ou remplace une palette privée. Aucune valeur inventée : une erreur est dite, jamais
  * remplacée par une valeur de repli.
  */
+import { heureSuisse } from "../../contexte-osm-ops";
 import {
   COLORGRAM_MOODS, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
   type Mood, type MoodParameters, type PaletteV1, type SessionColorgram,
@@ -211,3 +212,6 @@ export class SynchroBrouillon {
     this.enAttente = null;
   }
 }
+
+/** Date affichée dans Colorgram : la date commune de GeoData (« 22.12.2026 21:40 », heure suisse), jamais au format du navigateur. */
+export const dateColorgram = (iso: string): string => heureSuisse(iso);

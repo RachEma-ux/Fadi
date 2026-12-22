@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appliquer, colorgramShades, retirerApplique, COLORGRAM_DEFAULT_PROFILE, COLORGRAM_MOODS, editColorgramSession, type Mood, type SessionColorgram } from "@parcours/geodata-model";
-import { apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue, type ResumeBrouillonColorgram } from "../../client";
+import { api, apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue, type ResumeBrouillonColorgram } from "../../client";
 import type { ColorgramProps } from "./Colorgram";
 import {
   adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisDemonstration,
@@ -50,7 +50,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   const supprime = useRef<string | null>(null);
   const catalogueLu = useRef(false);
   // B2 : brouillons du compte (une ligne par carte), lus à la demande ; suppression en deux temps dans le panneau.
-  const [brouillons, setBrouillons] = useState<{ etat: "repos" | "chargement" | "charges" | "erreur"; liste: ResumeBrouillonColorgram[]; limite: number | null }>({ etat: "repos", liste: [], limite: null });
+  const [brouillons, setBrouillons] = useState<{ etat: "repos" | "chargement" | "charges" | "erreur"; liste: ResumeBrouillonColorgram[]; limite: number | null; noms?: ReadonlyMap<string, string> }>({ etat: "repos", liste: [], limite: null });
   const [relecture, setRelecture] = useState(0);
 
   // Changement de carte : nouvelle session (palette enregistrée avec la carte, sinon origine), écriture précédente vidée.
@@ -131,7 +131,12 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
 
   const lireBrouillons = useCallback(async () => {
     setBrouillons((b) => ({ ...b, etat: "chargement" }));
-    try { const r = await apiColorgram.brouillons(); setBrouillons({ etat: "charges", liste: r.brouillons, limite: r.limite }); }
+    try {
+      // Nom de chaque carte (actives et archivées) : l'identifiant technique ne s'affiche jamais.
+      const [r, actives, archivees] = await Promise.all([apiColorgram.brouillons(), api.cartes("active"), api.cartes("archivee")]);
+      const noms = new Map([...actives.cartes, ...archivees.cartes].map((c) => [c.id, c.nom]));
+      setBrouillons({ etat: "charges", liste: r.brouillons, limite: r.limite, noms });
+    }
     catch (e) { setBrouillons((b) => ({ ...b, etat: "erreur" })); setNotice({ texte: `${MESSAGES.brouillonsIndisponibles} ${messageErreur(e)}`, erreur: true }); }
   }, []);
 
@@ -205,7 +210,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
         } catch (e) { throw new ErreurColorgram(messageErreur(e)); }
         setFavoris((f) => (favori ? [...new Set([...f, id])] : f.filter((x) => x !== id)));
       },
-      drafts: { state: brouillons.etat, list: brouillons.liste.map((b) => ({ map: b.carte, revision: b.revision, modifiedAt: b.modifieLe, current: b.carte === cle })),
+      drafts: { state: brouillons.etat, list: brouillons.liste.map((b) => ({ map: b.carte, name: brouillons.noms?.get(b.carte) || null, revision: b.revision, modifiedAt: b.modifieLe, current: b.carte === cle })),
         limit: brouillons.limite, onRead: lireBrouillons, onDelete: supprimerBrouillon },
       mapStyle: carteEnregistree ? {
         saved: paletteDeCarte(carte) !== null,

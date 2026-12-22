@@ -115,17 +115,22 @@ describe("B2 · brouillons Colorgram du compte", () => {
       shades: () => [], onEdit: vi.fn(), onHistory: vi.fn(), onApply: vi.fn(),
       onSavePalette: vi.fn(), onDeletePalette: vi.fn(), onFavorite: vi.fn(), onClose: vi.fn(),
       drafts: { state: "charges", limit: 20, onRead: vi.fn(), onDelete: vi.fn(),
-        list: [{ map: "gdcarte_a", revision: 3, modifiedAt: "2026-12-22T20:00:00Z", current: true }, { map: "gdcarte_b", revision: 1, modifiedAt: "2026-12-21T08:00:00Z", current: false }] },
+        list: [{ map: "gdcarte_a", name: "Casablanca, densité", revision: 3, modifiedAt: "2026-12-22T20:00:00Z", current: true }, { map: "gdcarte_b", name: null, revision: 1, modifiedAt: "2026-12-21T08:00:00Z", current: false }] },
     };
     const html = renderToStaticMarkup(createElement(ColorgramPanel<"Auto">, { ...props, id: "t" }));
     expect(html).toContain("<details class=\"gd-colorgram-drafts\"");
     expect(html).not.toMatch(/gd-colorgram-drafts"[^>]* open/);
     expect(html).toContain("Brouillons enregistrés · 2/20");
     expect(html).toContain("Carte ouverte");
+    expect(html).toContain("Casablanca, densité");
+    expect(html).toContain("Carte sans nom");
+    // L'identifiant technique ne se montre pas ; la date est la date commune (heure suisse), pas celle du navigateur.
+    expect(html).not.toContain(">gdcarte_");
+    expect(html).toContain("22.12.2026 21:00");
     expect(html.match(/data-gd-supprimer-brouillon/g)).toHaveLength(2);
     // La confirmation n'apparaît qu'après le premier geste.
     expect(html).not.toContain("data-gd-confirmer-suppression");
-    for (const k of ["Brouillons enregistrés", "Carte ouverte", "Autre carte", "Supprimer le brouillon", "Supprimer définitivement", "Aucun brouillon enregistré."])
+    for (const k of ["Brouillons enregistrés", "Carte ouverte", "Autre carte", "Supprimer le brouillon", "Supprimer définitivement", "Aucun brouillon enregistré.", "Carte sans nom"])
       expect((en as Record<string, string>)[k]).toBeTruthy();
   });
 });

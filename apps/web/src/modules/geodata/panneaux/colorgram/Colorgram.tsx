@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, Ref } from 'react';
-import { ErreurColorgram } from './colorgram-hote';
+import { dateColorgram, ErreurColorgram } from './colorgram-hote';
 
 export type Hex = `#${string}`;
 export type Role = 'ground' | 'vegetation' | 'roads' | 'buildings' | 'studyBoundary';
@@ -80,7 +80,7 @@ export type ColorgramProps<Mood extends string> = {
    */
   drafts?: {
     state: 'repos' | 'chargement' | 'charges' | 'erreur';
-    list: readonly { map: string; revision: number; modifiedAt: string; current: boolean }[];
+    list: readonly { map: string; name: string | null; revision: number; modifiedAt: string; current: boolean }[];
     limit: number | null;
     onRead: () => void | Promise<void>;
     onDelete: (map: string) => void | Promise<void>;
@@ -480,7 +480,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           <ol reversed className="gd-colorgram-list">
             {history.map((entry, i) => <li key={entry.id} className="gd-colorgram-history">
               <div><strong>{t(entry.action)}</strong><br />
-                <time dateTime={entry.at}>{new Date(entry.at).toLocaleString()}</time></div>
+                <time dateTime={entry.at}>{dateColorgram(entry.at)}</time></div>
               {cursor === i ? <span aria-current="step">{t('État actuel')}</span>
                 : <button type="button" disabled={busy} onClick={() => void run(() => props.onHistory(i))}>{t('Restaurer')}</button>}
             </li>).reverse()}
@@ -510,6 +510,9 @@ function Drafts({ drafts, t, busy, run }: {
   run: (operation: () => void | Promise<void>, success?: string) => Promise<unknown>;
 }) {
   const [confirm, setConfirm] = useState<string | null>(null);
+  // Confirmation entièrement visible au téléphone : la zone défilante l'amène au-dessus du pied du panneau.
+  const confirmation = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (confirm) confirmation.current?.scrollIntoView?.({ block: 'nearest' }); }, [confirm]);
   const summary = drafts.state === 'charges'
     ? `${t('Brouillons enregistrés')} · ${drafts.list.length}${drafts.limit !== null ? `/${drafts.limit}` : ''}`
     : t('Brouillons enregistrés');
@@ -522,18 +525,20 @@ function Drafts({ drafts, t, busy, run }: {
     {drafts.state === 'charges' && drafts.list.length > 0 && <ul className="gd-colorgram-list">
       {drafts.list.map((d) => <li key={d.map} className="gd-colorgram-history" data-gd-colorgram-brouillon={d.map}>
         <div>
-          <strong>{d.current ? t('Carte ouverte') : t('Autre carte')}</strong> <small translate="no">{d.map}</small><br />
-          <span>{t('Révision')} {d.revision} · <time dateTime={d.modifiedAt}>{new Date(d.modifiedAt).toLocaleString()}</time></span>
+          <strong translate="no">{d.name ?? t('Carte sans nom')}</strong> <small>{d.current ? t('Carte ouverte') : t('Autre carte')}</small><br />
+          <span>{t('Révision')} {d.revision} · <time dateTime={d.modifiedAt}>{dateColorgram(d.modifiedAt)}</time></span>
         </div>
         {confirm === d.map
-          ? <div className="gd-colorgram-row" role="group" aria-label={t('Confirmer la suppression du brouillon')}>
-            <button type="button" className="gd-colorgram-danger" disabled={busy} data-gd-confirmer-suppression
-              onClick={() => { setConfirm(null); void run(() => drafts.onDelete(d.map), 'Brouillon supprimé.'); }}>{t('Supprimer définitivement')}</button>
-            <button type="button" disabled={busy} onClick={() => setConfirm(null)}>{t('Annuler')}</button>
+          ? <div ref={confirmation} className="gd-colorgram-confirm" data-gd-colorgram-confirmation>
+            <p role="note">{t('La suppression est définitive : le brouillon disparaît du compte. La carte et son style enregistré ne changent pas.')}</p>
+            <div className="gd-colorgram-row" role="group" aria-label={t('Confirmer la suppression du brouillon')}>
+              <button type="button" className="gd-colorgram-danger" disabled={busy} data-gd-confirmer-suppression
+                onClick={() => { setConfirm(null); void run(() => drafts.onDelete(d.map), 'Brouillon supprimé.'); }}>{t('Supprimer définitivement')}</button>
+              <button type="button" disabled={busy} onClick={() => setConfirm(null)}>{t('Annuler')}</button>
+            </div>
           </div>
           : <button type="button" disabled={busy} data-gd-supprimer-brouillon onClick={() => setConfirm(d.map)}>{t('Supprimer le brouillon')}</button>}
       </li>)}
     </ul>}
-    {confirm && <p role="note">{t('La suppression est définitive : le brouillon disparaît du compte. La carte et son style enregistré ne changent pas.')}</p>}
   </details>;
 }
