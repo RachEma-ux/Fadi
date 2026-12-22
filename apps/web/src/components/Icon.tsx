@@ -145,6 +145,10 @@ export type IconName =
   | "studio-merge-undo"
   | "studio-import-ifc"
   | "studio-external-models"
+  | "studio-import-planche"
+  | "studio-import-convert"
+  | "studio-import-omit"
+  | "info"
   | "studio-illustration"
   | "studio-agents"
   | "studio-non-native-keep"
@@ -350,6 +354,11 @@ const PATHS: Record<IconName, string> = {
   "studio-merge-undo": "M6 3v5a6 6 0 0 0 6 6M18 3v5a6 6 0 0 1-6 6v3M8 21h7a3 3 0 0 0 0-6M8 21l2-2M8 21l2 2",
   // Import IFC (lot F3) : fichier, petit volume et flèche entrant par la gauche (le pendant de l’export IFC).
   "studio-import-ifc": "M9 3h7l4 4v14H9v-4M16 3v4h4M12 10l3-2 3 2v4l-3 2-3-2ZM12 10l3 2 3-2M15 12v4M2 13h7M6 10l3 3-3 3",
+  // Import de la Planche (IP-1b) : flèche entrant dans une feuille ; converti, laissé de côté, information.
+  "studio-import-planche": "M13 3h6v6M19 3l-7 7M11 5H5v14h14v-6M8 16h5M8 13h2",
+  "studio-import-convert": "M4 8h13l-3-3M20 16H7l3 3",
+  "studio-import-omit": "M6 6l12 12M18 6 6 18",
+  info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01",
   // Modèles externes (lot F3) : deux maquettes côte à côte reliées par une coche de validation.
   "studio-external-models": "M3 8l4-2 4 2v5l-4 2-4-2ZM3 8l4 2 4-2M7 10v5M13 8l4-2 4 2v5l-4 2-4-2ZM13 8l4 2 4-2M17 10v5M9 19l2 2 4-4",
   // Illustration depuis la vue (lot F) : cadre de rendu et pinceau posé en diagonale (image séparée, jamais le modèle).

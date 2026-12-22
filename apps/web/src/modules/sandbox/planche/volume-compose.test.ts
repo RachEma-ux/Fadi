@@ -9,6 +9,10 @@ import {
   appliquerDeltaPlanche,
   composerVolume,
   deplacer,
+  eclater,
+  modifierDefinition,
+  originesLibres,
+  originesObjet,
   differencePlanche,
   ErreurVolume,
   estSolide,
@@ -68,6 +72,20 @@ describe("F04 lot 0 — volume composé", () => {
     for (const s of v.sources) expect(r.modele.definitions[s.definition]).toBeDefined();
     expect(r.modele.racine.occurrences[a]).toBeUndefined();
     expect(r.modele.racine.occurrences[b]).toBeUndefined();
+  });
+
+  it("l'origine d'une source (terrain, fichier IFC) suit le résultat, finalisé, éclaté, relu et transmis", async () => {
+    const moteur = await chargerBooleens();
+    const a = boite(modeleVide(), 0), b = boite(a.modele, 1);
+    const m = modifierDefinition(b.modele, a.definition, { donnees: { ifc: { classe: "IfcGeographicElement" } } } as never).modele;
+    const r = composerVolume(m, moteur, "union", a.occurrence, b.occurrence);
+    const f = finaliserVolume(r.modele, r.occurrence), o = f.racine.occurrences[r.occurrence]!;
+    const attendue = [{ classes: ["IfcGeographicElement"] }];
+    expect(originesObjet(o, f.definitions[o.definition], new Set())).toEqual(attendue);
+    const e = eclater(f, r.occurrence).modele;
+    expect(originesLibres(e, null)).toEqual(attendue);
+    expect(originesLibres(appliquerDeltaPlanche(f, differencePlanche(f, e)!), null)).toEqual(attendue);
+    expect(originesLibres(lireModelePlanche(JSON.parse(JSON.stringify(e)))!, null)).toEqual(attendue);
   });
 
   it("ouvrir, déplacer le volume retiré, fermer : le résultat est recalculé (le trou a bougé)", async () => {

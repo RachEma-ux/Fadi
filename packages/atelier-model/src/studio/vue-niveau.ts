@@ -39,7 +39,8 @@ export function studioVueNiveau(document: StudioDocument, filtre: StudioFiltreNi
   const architecture = (doc.architecture ?? []).filter((x) => membres.has(x.id));
   const occurrences = (doc.occurrences ?? []).filter((o) => membres.has(o.id));
   const objects = masquer ? [] : doc.objects;
-  const presents = new Set<string>([...objects.map((o) => o.id), ...architecture.map((a) => a.id), ...occurrences.map((o) => o.id), ...(masquer ? [] : (doc.solides ?? []).map((s) => s.id))]);
+  // Surfaces de subdivision gardées (IP-1a) : leur apparence et leurs propriétés restent dans la vue par niveau.
+  const presents = new Set<string>([...objects.map((o) => o.id), ...architecture.map((a) => a.id), ...occurrences.map((o) => o.id), ...(masquer ? [] : [...(doc.solides ?? []), ...(doc.subdivisions ?? [])].map((s) => s.id))]);
   const lien = (l: { objectId: string } | null | undefined) => !l || presents.has(l.objectId);
   // Une cote libre est de la géométrie libre ; une cote liée suit les objets qu'elle désigne.
   const archi = new Set(architecture.map((a) => a.id));

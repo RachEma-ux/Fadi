@@ -275,6 +275,8 @@ export interface CorrespondanceImport {
   readonly format: "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx";
   readonly fichier: string;
   readonly metresParUnite: number;
+  /** Import IFC : chaque objet porte son origine (`donnees.ifc.origine`) ; absent pour un import antérieur au 22 décembre 2026. */
+  readonly origines?: true;
 }
 
 /** Capture de repère d'une scène (chantier Axes, AX-3). */

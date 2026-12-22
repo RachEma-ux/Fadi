@@ -156,3 +156,15 @@ describe("EX-027 (lot G2) — outil Échelle d'accès sur la planche : un clic, 
     expect(radiansOrientation(360)).toBe(0);
   });
 });
+
+describe("IP-1a · « Modifier une dalle » garde ses vides", () => {
+  it("épaisseur et base changées depuis le panneau : les vides (holes) repartent tels quels, le contour aussi", () => {
+    const vide = [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 3 }, { x: 1, y: 3 }];
+    const d = applyStudioCommands(newStudioDocument("ip-1a"), [{ toolId: "studio.structure.element", params: { id: "d1", type: "slab", contour: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 5 }, { x: 0, y: 5 }], thickness: 0.2, base: 0, holes: [vide] } } as StudioCommand]);
+    const dalle = d.architecture![0]!;
+    const e = editionDe(dalle);
+    expect(e).toMatchObject({ type: "slab", epaisseur: 0.2, base: 0 });
+    const d2 = appliquer(d, commandeModifierArchitecture(dalle, { ...(e as { type: "slab" }), epaisseur: 0.3, base: -0.3 } as never, lireSommets));
+    expect(d2.architecture![0]).toMatchObject({ id: "d1", thickness: 0.3, base: -0.3, holes: [vide] });
+  });
+});

@@ -57,10 +57,11 @@ import {
 import { erreurPlanche, exigerComplexite } from "./diagnostics.js";
 import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS_LIBRE_MAX, compterAncres, echantillonner, estPlane, msgSegmentsLibre, normaleDesPoints, segmentsMinimum, seCroise, transformerControle } from "./courbes-libres.js";
 import { triangulerFace } from "./maillage.js";
+import { avecOrigines, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesChemin, originesLibres, originesObjet, type OrigineSuivie, suivreSiteImporte, unirOrigines } from "./origine-objets.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
 import type { CalageTexture } from "./calage-texture.js";
-import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation } from "./annotations.js";
+import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation, REGLAGES_DEFAUT } from "./annotations.js";
 import {
   type BoutPiece,
   type PlacementPiece,
@@ -296,11 +297,14 @@ export const estJeuxProprietesIfc = (v: unknown): v is readonly JeuProprietesIfc
 export interface ClasseIfcDefinition {
   readonly classe: string;
   readonly type?: string;
+  /** Empreinte des faces au moment où la personne a posé la classe : elle ne prouve que ces faces-là. */
+  readonly faces?: string;
 }
 
 /** Classe IFC de définition reçue (document, delta) : une classe non vide, un type texte s'il y en a un. */
 export const estClasseIfcDefinition = (v: unknown): v is ClasseIfcDefinition =>
-  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string");
+  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string") &&
+  ((v as { faces?: unknown }).faces === undefined || typeof (v as { faces?: unknown }).faces === "string");
 
 /** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
 export interface ComposantAgenceDefinition {
@@ -857,6 +861,8 @@ class Travail {
   /** Contextes d'origine, réutilisés tels quels s'ils n'ont pas été ouverts en écriture. */
   private readonly origines = new Map<Ctx, Contexte>();
   private readonly sales = new Set<Ctx>();
+  /** Définitions copiées d'une autre (I7) : elles gardent les origines de celle-ci. */
+  private readonly copiees = new Set<Id>();
 
   annotations: AnnotationsMutables;
   annotationsSales = false;
@@ -941,6 +947,7 @@ class Travail {
     const pourOcc = garderIds ? def.contenu : copie;
     // Composants dynamiques : la définition qui reçoit le clone voit ses règles suivre les nouveaux identifiants.
     if (garderIds) this.definitions.set(def.id, reporterDynamique({ ...def, contenu: copie }, map));
+    this.copiees.add(id);
     this.definitions.set(id, { id, nom: this.nomUnique(def.nom), genre: def.genre, contenu: pourOcc, ...metaDe(garderIds ? def : reporterDynamique(def, map)) });
     ctx.occurrences.set(occId, { ...occ, definition: id });
     return this.salir(pourOcc);
@@ -951,7 +958,75 @@ class Travail {
     return o && !this.sales.has(c) ? o : versContexte(c);
   }
 
+  /** Pose des origines sur des objets : sur leur définition si elle n'est posée que par eux, sinon sur chacun. */
+  marquerOrigines(ctx: Ctx, ids: readonly Id[], origines: readonly OrigineSuivie[]): void {
+    if (!origines.length) return;
+    const memes = new Set(ids);
+    for (const id of ids) {
+      const occ = ctx.occurrences.get(id), def = occ && this.definitions.get(occ.definition);
+      if (!occ || !def) continue;
+      const ailleurs = this.tousContextes().some((c) => [...c.occurrences.values()].some((o) => o.definition === def.id && !(c === ctx && memes.has(o.id))));
+      if (ailleurs) {
+        const donnees = avecOrigines(occ.donnees, "objet", unirOrigines(origines, originesPosees(occ.donnees)));
+        ctx.occurrences.set(id, { ...occ, ...(donnees ? { donnees } : {}) });
+      } else this.marquerDefinition(def, origines);
+    }
+  }
+
+  private marquerDefinition(def: DefTravail, origines: readonly OrigineSuivie[]): void {
+    const donnees = avecOrigines(def.donnees, "objet", unirOrigines(origines, originesPosees(def.donnees)));
+    if (donnees) this.definitions.set(def.id, { ...def, donnees });
+  }
+
+  /** Origine des faces et arêtes nues d'un contexte ouvert ; vide : effacée. */
+  poserOriginesLibres(ctx: Ctx, origines: readonly OrigineSuivie[]): void {
+    if (ctx === this.racine) {
+      const { donneesExtensions, ...reste } = this.annotations.reglages ?? REGLAGES_DEFAUT;
+      const donnees = avecOrigines(donneesExtensions, "libre", origines);
+      this.annotations.reglages = { ...reste, ...(donnees ? { donneesExtensions: donnees } : {}) };
+      this.annotationsSales = true;
+      return;
+    }
+    const def = [...this.definitions.values()].find((d) => d.contenu === ctx);
+    if (!def) return;
+    const { donnees: _avant, ...reste } = def, donnees = avecOrigines(def.donnees, "libre", origines);
+    this.definitions.set(def.id, { ...reste, ...(donnees ? { donnees } : {}) });
+  }
+
+  /**
+   * L'origine IFC ou du site suit la matière, quelle que soit la commande : ce qui remplace un objet disparu (éclaté,
+   * fusionné) reçoit la sienne ; un groupe tiré des faces nues d'un contexte reçoit celle de ces faces.
+   */
+  private suivreOrigines(): void {
+    const m = this.modele, designes = objetsDuSiteDesignes(m);
+    const restants = new Set(this.tousContextes().flatMap((c) => [...c.occurrences.keys()]));
+    const recues: (readonly OrigineSuivie[])[] = [], reprises: (readonly OrigineSuivie[])[] = [];
+    const ouverts = [...this.sales].flatMap((ctx) => { const avant = this.origines.get(ctx); return avant ? [{ ctx, avant }] : []; });
+    const defDe = (avant: Contexte): Definition | null => (avant === m.racine ? null : Object.values(m.definitions).find((d) => d.contenu === avant) ?? null);
+    for (const { ctx, avant } of ouverts) {
+      for (const o of Object.values(avant.occurrences)) if (!restants.has(o.id)) {
+        const d = m.definitions[o.definition];
+        recues.push(originesObjet(o, d, designes), d ? originesLibres(m, d) : []);
+      }
+      const libres = originesLibres(m, defDe(avant));
+      if (libres.length && (Object.keys(avant.faces).some((id) => !ctx.faces.has(id)) || Object.keys(avant.aretes).some((id) => !ctx.aretes.has(id)))) reprises.push(libres);
+    }
+    const recu = unirOrigines(...recues);
+    if (recu.length) for (const { ctx, avant } of ouverts) {
+      this.marquerOrigines(ctx, [...ctx.occurrences.keys()].filter((id) => !Object.hasOwn(avant.occurrences, id)), recu);
+      if ([...ctx.faces.keys()].some((id) => !Object.hasOwn(avant.faces, id)) || [...ctx.aretes.keys()].some((id) => !Object.hasOwn(avant.aretes, id)))
+        this.poserOriginesLibres(ctx, unirOrigines(originesLibres(m, defDe(avant)), recu));
+    }
+    const pourNeuves = unirOrigines(recu, ...reprises);
+    if (pourNeuves.length) for (const d of [...this.definitions.values()]) {
+      // Une définition qui porte déjà l'origine lue dans un fichier (import) dit elle-même d'où elle vient.
+      if (!m.definitions[d.id] && !this.copiees.has(d.id) && !d.donnees?.["ifc"]) this.marquerDefinition(d, pourNeuves);
+    }
+    for (const { ctx, avant } of ouverts) if (!ctx.faces.size && !ctx.aretes.size && originesLibres(m, defDe(avant)).length) this.poserOriginesLibres(ctx, []);
+  }
+
   fermer(): Modele {
+    this.suivreOrigines();
     const definitions: Record<Id, Definition> = {};
     // (F04) Les définitions citées par un volume composé gardé (sources, résultat rangé) ne sont jamais purgées.
     const posees = [...this.definitions.values()].filter((d) => this.nombreOccurrences(d.id) > 0).map((d) => d.id);
@@ -1030,6 +1105,11 @@ class Travail {
     }
   }
 }
+
+const originesPosees = (donnees: DonneesExtensions | undefined): readonly OrigineSuivie[] => {
+  const v = donnees?.[CLE_ORIGINE_OBJETS]?.["objet"];
+  return Array.isArray(v) ? (v as readonly OrigineSuivie[]) : [];
+};
 
 /** Copie d'un contexte avec de nouveaux identifiants (I2). */
 /** Description dynamique d'une définition dont le contenu vient d'être cloné : règles et copies suivent les nouveaux identifiants. */
@@ -3547,6 +3627,9 @@ export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: r
     if (occurrence) ajouterDefinition(occurrence.definition);
   }
   copierTransforme(t, c, entites, [translation(vecteur)], versCtx(lecture));
+  // Faces et arêtes coupées puis collées : leur origine est restée dans l'instantané.
+  const libres = originesLibres(instantane, o.dans === undefined ? null : instantane.definitions[trouverOccurrence(instantane, o.dans)?.definition ?? ""]);
+  if (libres.length && entites.some((id) => lecture.faces[id] || lecture.aretes[id] || lecture.courbes[id])) t.poserOriginesLibres(c, unirOrigines(libres, originesLibres(m, contexteActif ? m.definitions[contexteActif] : null)));
   const apres = versContexte(c);
   const contient = <T>(a: Readonly<Record<Id, T>>, b: Readonly<Record<Id, T>>) =>
     Object.entries(a).every(([id, v]) => b[id] === v || JSON.stringify(b[id]) === JSON.stringify(v));
@@ -3557,7 +3640,8 @@ export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: r
   if (Object.entries(m.definitions).some(([id, d]) => id !== contexteActif && resultat.definitions[id] !== d)) return inchange;
   const rapport = differences(m, resultat);
   const selection = rapport.crees.filter(id => apres.sommets[id] || apres.aretes[id] || apres.faces[id] || apres.courbes[id] || apres.occurrences[id]);
-  return selection.length ? { modele: resultat, rapport, selection } : inchange;
+  // La mémoire d'un site importé suit ce qu'on en copie vers un autre dessin.
+  return selection.length ? { modele: suivreSiteImporte(instantane, resultat), rapport, selection } : inchange;
 }
 
 /**
@@ -4885,6 +4969,8 @@ export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | 
   const dst = t.ouvrir(cible);
   const passage = composer(inverse, source);
   for (const occ of occs) dst.occurrences.set(occ.id, { ...occ, transformation: composer(passage, occ.transformation) });
+  // Un objet sorti d'un objet importé ou du site garde l'origine de ses contenants.
+  t.marquerOrigines(dst, ids, originesChemin(m, cheminSrc.filter((id) => !chemin.includes(id))));
   actualiserExtrusions(t);
   actualiserPieces(t);
   const modele = t.fermer();

@@ -240,6 +240,17 @@ describe("noyau exact — STEP nommé (E.6-04)", () => {
     expect(lues[2]!.boite!.max.x).toBeCloseTo(11.5, 4);
   });
 
+  it("IP-1a STEP : description d'en-tête facultative (remarques au lecteur), absente : en-tête d'OCCT inchangé", () => {
+    const sans = M.exporterStepPieces(pieces(), H);
+    const avec = M.exporterStepPieces(pieces(), { ...H, description: ["dalle d1 : une seule dalle", "volume net exact"] });
+    expect(avec).toContain("FILE_DESCRIPTION(('dalle d1 : une seule dalle','volume net exact'),'2;1')");
+    expect(avec.replace(/FILE_DESCRIPTION\([^;]*;1'\)/, "")).toBe(sans.replace(/FILE_DESCRIPTION\([^;]*;1'\)/, ""));
+    expect(sans).not.toContain("une seule dalle");
+    expect(M.lireStepPieces(avec).map((p) => p.nom)).toEqual(["boite-1", "mur-1", "oblique~00E9~"]);
+    expect(() => M.exporterStepPieces(pieces(), { ...H, description: ["l'apostrophe"] })).toThrow(/description/);
+    expect(() => M.exporterStepPieces(pieces(), { ...H, description: [] })).toThrow(/description/);
+  });
+
   it("E.6-04 STEP : reproductible (horodatage de la révision), entrées mal formées refusées", () => {
     expect(M.exporterStepPieces(pieces(), H)).toBe(M.exporterStepPieces(pieces(), H));
     expect(() => M.exporterStepPieces([], H)).toThrow(/pièces/);

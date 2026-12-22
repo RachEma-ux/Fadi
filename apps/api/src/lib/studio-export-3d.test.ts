@@ -55,6 +55,19 @@ describe("E.6-04 — export STEP de Studio par le serveur (noyau exact)", () => 
     expect(await exportStudioStep(d, "2026-10-26T08:00:00", "essai.step")).toBe(step);
   });
 
+  it("IP-1a STEP serveur : dalle 6 × 5 m à deux vides, une pièce de prismes juxtaposés, volume net exact, annoncée dans l'en-tête", async () => {
+    const r = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    const d = applyStudioCommands(newStudioDocument("vides"), [{ toolId: "studio.structure.element", params: { id: "d1", type: "slab", contour: r(0, 0, 6, 5), thickness: 0.2, base: 0, holes: [r(1, 1, 2, 3), r(4, 1, 5, 2)] } } as StudioCommand]);
+    const step = (await exportStudioStep(d, "2026-12-22T08:00:00", "vides.step"))!;
+    expect(step).toMatch(/FILE_DESCRIPTION\(\('dalle d1 : une seule dalle, ecrite en \d+ prismes juxtaposes de sa surface nette \(2 vide\(s\) deduit\(s\)\), volume net exact'\),'2;1'\)/);
+    const lues = (await MoteurExact.charger()).lireStepPieces(step);
+    expect(lues.map((p) => p.nom)).toEqual(["d1"]);
+    expect(lues[0]!.volume).toBeCloseTo((30 - 2 - 1) * 0.2, 6);
+    // Sans vide : en-tête d'OCCT inchangé.
+    const plein = applyStudioCommands(newStudioDocument("plein"), [{ toolId: "studio.structure.element", params: { id: "d1", type: "slab", contour: r(0, 0, 6, 5), thickness: 0.2, base: 0 } } as StudioCommand]);
+    expect(await exportStudioStep(plein, "2026-12-22T08:00:00", "plein.step")).not.toContain("une seule dalle");
+  });
+
   it("E.6-04 STEP serveur : révision sans solide — aucun fichier (null), l'API répond 422 nothing_to_export", async () => {
     const d = applyStudioCommands(newStudioDocument("vide"), [{ toolId: "studio.dessin.ligne", params: { id: "l", type: "line", start: { x: 0, y: 0 }, end: { x: 1, y: 0 } } } as StudioCommand]);
     expect(await exportStudioStep(d, "2026-10-26T08:00:00", "vide.step")).toBeNull();

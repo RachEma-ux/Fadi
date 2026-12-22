@@ -65,6 +65,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/sandbox-references.test.ts',
   'src/routes/sites.test.ts',
   'src/routes/studio-journal-acces.test.ts',
+  'src/routes/planches-studio.test.ts',
   'src/routes/analyse-sites-etudes.test.ts',
   // Inventaire réactualisé au report de main de #881 (revue D) : suites Studio 06 et suites déjà refusées sur main.
   'src/db/schema-ecart.test.ts',

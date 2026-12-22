@@ -238,7 +238,7 @@ describe("cas 2, lot 6 — import dans la Planche et rapport d'échange (n° 6)"
     const murs = Object.values(contexte(r.modele, etage1.id).occurrences)[0]!;
     const mur = Object.values(contexte(r.modele, murs.id).occurrences)[0]!;
     expect(r.modele.definitions[mur.definition]!.nom).toBe("Mur façade sud");
-    expect(donneesIfcDe(r.modele, mur)).toEqual({ globalId: "2O2Fr$t4X7Zf8NOew3FLOH", classe: "IfcWall", etage: "Étage 1", proprietes: { Pset_WallCommon: { IsExternal: "vrai", Reference: "M-01" }, Qto_WallBaseQuantities: { Length: "4" } }, types: { Pset_WallCommon: { IsExternal: "IFCBOOLEAN", Reference: "IFCIDENTIFIER" }, Qto_WallBaseQuantities: { Length: "IFCQUANTITYLENGTH" } } });
+    expect(donneesIfcDe(r.modele, mur)).toEqual({ globalId: "2O2Fr$t4X7Zf8NOew3FLOH", classe: "IfcWall", etage: "Étage 1", origine: { classe: "IFCWALL", parents: [], batiment: true, faces: expect.stringMatching(/^6-/) }, proprietes: { Pset_WallCommon: { IsExternal: "vrai", Reference: "M-01" }, Qto_WallBaseQuantities: { Length: "4" } }, types: { Pset_WallCommon: { IsExternal: "IFCBOOLEAN", Reference: "IFCIDENTIFIER" }, Qto_WallBaseQuantities: { Length: "IFCQUANTITYLENGTH" } } });
     expect(Object.values(r.modele.annotations!.correspondances ?? {})[0]).toMatchObject({ format: "ifc", fichier: "Immeuble.ifc", metresParUnite: 0.001 });
   });
 
