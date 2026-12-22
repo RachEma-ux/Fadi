@@ -27,7 +27,7 @@ import {
   type StudioCommand, type StudioDocument, type StudioPoint,
 } from "@parcours/atelier-model";
 import {
-  CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
+  CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace, solDuLocal,
   type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 
@@ -453,9 +453,9 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   // Locaux : contour fermé et nom, sur un calque masqué par niveau.
   const calquesLocaux = new Set<string>();
   for (const l of locauxTries(m)) {
-    const q = mesurerLocal(m, l), f = m.racine.faces[l.face];
-    if (q.etat !== "ferme" || !f) { absent.ajouter("locaux-ouverts"); continue; }
-    const pos = positionsFace(m.racine, f), calque = calqueLocaux(q.niveau?.id ?? null);
+    const q = mesurerLocal(m, l), pos = solDuLocal(m, l);
+    if (q.etat !== "ferme" || !pos) { absent.ajouter("locaux-ouverts"); continue; }
+    const calque = calqueLocaux(q.niveau?.id ?? null);
     const nouveau: StudioCommand[] = calquesLocaux.has(calque) ? [] : [{ toolId: "studio.calque.creer", params: { id: calque, name: `Locaux ${q.niveau?.nom ?? "sans niveau"}`.slice(0, STUDIO_LIMITS.layerName), visible: false, locked: false } }];
     const contour: StudioCommand = { toolId: "studio.dessin.polyligne", params: { id: id(l.id), type: "polyline", layerId: calque, points: pos.exterieur.map(plan), closed: true } };
     const nom: StudioCommand[] = q.centre ? [{ toolId: "studio.dessin.texte", params: { id: id(`${l.id}-nom`), type: "text", layerId: calque, position: plan(q.centre), height: 0.25, rotation: 0, content: `${l.numero} ${l.nom}`.trim(), justification: "center" } }] : [];

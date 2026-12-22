@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, type StudioDocument } from "@parcours/atelier-model";
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
-  ajouterNiveau, collerDepuisInstantane, contexte, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
+  ajouterNiveau, collerDepuisInstantane, contexte, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, guidIfc, importerIfc, importerIfcAvecLocaux, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
   poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, GENRES_COMMANDES, type ConversionPlanche } from "./planche-vers-studio.js";
@@ -28,6 +28,48 @@ function maison(): Modele {
   const carre = (x: number, y: number, l: number) => [v3(x, y, 0), v3(x + l, y, 0), v3(x + l, y + l, 0), v3(x, y + l, 0)];
   return oui(poserDalle(m, carre(0, 0, 10), [carre(1, 1, 1), carre(5, 5, 2)], { epaisseur: 0.25, usage: null, decalage: 0 }, null)).modele;
 }
+
+/** Un local « R12 Salle » de 8 m². */
+const IFC_LOCAL = `ISO-10303-21;
+HEADER; FILE_SCHEMA(('IFC4')); ENDSEC;
+DATA;
+#1=IFCPROJECT('${guidIfc("p")}',$,'P',$,$,$,$,(#40),#2);
+#2=IFCUNITASSIGNMENT((#3,#4));
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#4=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);
+#5=IFCBUILDINGSTOREY('${guidIfc("e")}',$,'N',$,$,#6,$,$,.ELEMENT.,3.);
+#28=IFCSITE('${guidIfc("site-test")}',$,'Site',$,$,#29,$,$,.ELEMENT.,$,$,$,$,$);
+#29=IFCLOCALPLACEMENT($,#10);
+#30=IFCBUILDING('${guidIfc("bat-test")}',$,'B',$,$,#31,$,$,.ELEMENT.,$,$,$);
+#31=IFCLOCALPLACEMENT(#29,#10);
+#32=IFCRELAGGREGATES('${guidIfc("ps")}',$,$,$,#1,(#28));
+#33=IFCRELAGGREGATES('${guidIfc("sb")}',$,$,$,#28,(#30));
+#34=IFCRELAGGREGATES('${guidIfc("be")}',$,$,$,#30,(#5));
+#6=IFCLOCALPLACEMENT(#31,#7);
+#7=IFCAXIS2PLACEMENT3D(#8,$,$);
+#8=IFCCARTESIANPOINT((0.,0.,3.));
+#9=IFCLOCALPLACEMENT(#6,#10);
+#10=IFCAXIS2PLACEMENT3D(#11,$,$);
+#11=IFCCARTESIANPOINT((0.,0.,0.));
+#12=IFCSPACE('${guidIfc("espace")}',$,'A',$,$,#9,#13,'Salle',.ELEMENT.,.SPACE.,$);
+#13=IFCPRODUCTDEFINITIONSHAPE($,$,(#14));
+#14=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#15));
+#15=IFCPOLYLINE((#16,#17,#18,#19,#16));
+#16=IFCCARTESIANPOINT((0.,0.));
+#17=IFCCARTESIANPOINT((2.,0.));
+#18=IFCCARTESIANPOINT((2.,4.));
+#19=IFCCARTESIANPOINT((0.,4.));
+#20=IFCRELAGGREGATES('${guidIfc("a")}',$,$,$,#5,(#12));
+#21=IFCPROPERTYSET('${guidIfc("ref")}',$,'Pset_SpaceCommon',$,(#22));
+#22=IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER('R12'),$);
+#23=IFCRELDEFINESBYPROPERTIES('${guidIfc("num")}',$,$,$,(#12),#21);
+#24=IFCELEMENTQUANTITY('${guidIfc("q")}',$,'Qto_SpaceBaseQuantities',$,$,(#25,#26));
+#25=IFCQUANTITYLENGTH('Height',$,$,2.75,$);
+#26=IFCQUANTITYAREA('NetFloorArea',$,$,7.9,$);
+#27=IFCRELDEFINESBYPROPERTIES('${guidIfc("mes")}',$,$,$,(#12),#24);
+#40=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#10,$);
+ENDSEC;
+END-ISO-10303-21;`;
 
 describe("convertirPlanche", () => {
   it("reprend niveaux, murs, baies et dalle percée au même volume, angles et raccords en T compris", () => {
@@ -75,6 +117,13 @@ describe("convertirPlanche", () => {
     expect(doc.annotations).toMatchObject([{ type: "text", content: "01 Séjour" }]);
     expect(doc.layers?.filter((l) => l.name.startsWith("Locaux")).map((l) => l.visible)).toEqual([false]);
     expect(doc.scenes).toHaveLength(1);
+  });
+
+  it("local importé d'un IFC : son contour part vers Studio, il n'est pas dit « ouvert »", () => {
+    const m = importerIfcAvecLocaux(modeleVide(), new TextEncoder().encode(IFC_LOCAL), { niveaux: true, trame: false, georef: false }, "a.ifc").modele;
+    const r = pret(convertirPlanche(m, "pl-a"));
+    expect([nombre(r.bilan.converti, "locaux"), nombre(r.bilan.absent, "locaux-ouverts")]).toEqual([1, 0]);
+    expect(ouvrir(r).annotations).toMatchObject([{ type: "text", content: "R12 Salle" }]);
   });
 
   it("une forme trop détaillée pour Studio reste dans la Planche, nommée ; le reste passe, en commandes plus légères qu'une enveloppe", () => {

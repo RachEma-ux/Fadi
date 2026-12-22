@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ajouterNiveau, creerLocauxTrouves, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rechercherLocaux, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocauxTrouves, guidIfc, importerIfcAvecLocaux, lireModelePlanche, locauxTries, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rechercherLocaux, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { annuler, enregistrer, historiqueInitial } from "./historique";
 
@@ -32,6 +32,48 @@ function temoin(ilot = false) {
   if (ilot) m = poser(m, a.id, [trace(0, [1, 1], [2, 1])]);
   return { m, rdc: a.id, haut: b.id };
 }
+/** Un local « R12 » de 8 m² au niveau +3,00. */
+const ifcLocal = `ISO-10303-21;
+HEADER; FILE_SCHEMA(('IFC4')); ENDSEC;
+DATA;
+#1=IFCPROJECT('${guidIfc("p")}',$,'P',$,$,$,$,(#40),#2);
+#2=IFCUNITASSIGNMENT((#3,#4));
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#4=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);
+#5=IFCBUILDINGSTOREY('${guidIfc("e")}',$,'N',$,$,#6,$,$,.ELEMENT.,3.);
+#28=IFCSITE('${guidIfc("site-test")}',$,'Site',$,$,#29,$,$,.ELEMENT.,$,$,$,$,$);
+#29=IFCLOCALPLACEMENT($,#10);
+#30=IFCBUILDING('${guidIfc("bat-test")}',$,'B',$,$,#31,$,$,.ELEMENT.,$,$,$);
+#31=IFCLOCALPLACEMENT(#29,#10);
+#32=IFCRELAGGREGATES('${guidIfc("ps")}',$,$,$,#1,(#28));
+#33=IFCRELAGGREGATES('${guidIfc("sb")}',$,$,$,#28,(#30));
+#34=IFCRELAGGREGATES('${guidIfc("be")}',$,$,$,#30,(#5));
+#6=IFCLOCALPLACEMENT(#31,#7);
+#7=IFCAXIS2PLACEMENT3D(#8,$,$);
+#8=IFCCARTESIANPOINT((0.,0.,3.));
+#9=IFCLOCALPLACEMENT(#6,#10);
+#10=IFCAXIS2PLACEMENT3D(#11,$,$);
+#11=IFCCARTESIANPOINT((0.,0.,0.));
+#12=IFCSPACE('${guidIfc("espace")}',$,'A',$,$,#9,#13,'Salle',.ELEMENT.,.SPACE.,$);
+#13=IFCPRODUCTDEFINITIONSHAPE($,$,(#14));
+#14=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#15));
+#15=IFCPOLYLINE((#16,#17,#18,#19,#16));
+#16=IFCCARTESIANPOINT((0.,0.));
+#17=IFCCARTESIANPOINT((2.,0.));
+#18=IFCCARTESIANPOINT((2.,4.));
+#19=IFCCARTESIANPOINT((0.,4.));
+#20=IFCRELAGGREGATES('${guidIfc("a")}',$,$,$,#5,(#12));
+#21=IFCPROPERTYSET('${guidIfc("ref")}',$,'Pset_SpaceCommon',$,(#22));
+#22=IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER('R12'),$);
+#23=IFCRELDEFINESBYPROPERTIES('${guidIfc("num")}',$,$,$,(#12),#21);
+#24=IFCELEMENTQUANTITY('${guidIfc("q")}',$,'Qto_SpaceBaseQuantities',$,$,(#25,#26));
+#25=IFCQUANTITYLENGTH('Height',$,$,2.75,$);
+#26=IFCQUANTITYAREA('NetFloorArea',$,$,7.9,$);
+#27=IFCRELDEFINESBYPROPERTIES('${guidIfc("mes")}',$,$,$,(#12),#24);
+#40=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#10,$);
+ENDSEC;
+END-ISO-10303-21;`;
+
 describe("F11.5 : recherche et création natives dans les locaux", () => {
   it("détecte deux pièces aux nus, localise la brèche d'un seul tracé et ignore l’étage superposé", () => {
     const { m, rdc, haut } = temoin();
@@ -41,6 +83,16 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     expect(r.ouvertures).toEqual([[11.08, 0], [11, 0]]);
     expect(ok(rechercherLocaux(m, haut, plans)).recherche.candidats).toHaveLength(1);
     expect(JSON.stringify(m)).toBe(avant);
+  });
+
+  it("compte un local importé d'un IFC comme déjà créé, au même titre qu'un local dessiné", () => {
+    const r = importerIfcAvecLocaux(modeleVide(), new TextEncoder().encode(ifcLocal), { niveaux: true, trame: false, georef: false }, "a.ifc");
+    const niveau = Object.keys(r.modele.annotations!.niveaux!)[0]!;
+    const murs = [trace(3, [-0.05, -0.05], [2.05, -0.05], [2.05, 4.05], [-0.05, 4.05], [-0.05, -0.05]), trace(3, [2.05, 0], [6, 0], [6, 4], [2.05, 4])];
+    const m = poser(r.modele, niveau, murs);
+    expect(locauxTries(m).map((l) => [l.numero, mesurerLocal(m, l).surface])).toEqual([["R12", 8]]);
+    // Seule la pièce voisine, sans local, est proposée.
+    expect(ok(rechercherLocaux(m, niveau, plans)).recherche.candidats.map((c) => Math.min(...c.exterieur.map((p) => p[0])) > 2)).toEqual([true]);
   });
 
   it("crée la pièce cochée avec un trou en un pas, sans masquer l'autre ni proposer de doublon", () => {

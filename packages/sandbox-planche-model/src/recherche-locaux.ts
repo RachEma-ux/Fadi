@@ -1,6 +1,6 @@
 /** F11.5 : recherche transitoire de vides bornés entre murs natifs, sans créer de fermeture. */
-import { type Id, type Modele, positionsFace, remplacerFaces } from "./geometrie-libre.js";
-import { creerLocal, locauxTries, numeroSuivant } from "./locaux.js";
+import { type Id, type Modele, remplacerFaces } from "./geometrie-libre.js";
+import { creerLocal, locauxTries, numeroSuivant, solDuLocal } from "./locaux.js";
 import { empreinteMur, geometrieMurIntacte, mursDuModele } from "./murs.js";
 import type { AdaptateurPlans, PointPlan, PolygonePlan } from "./outils/machine.js";
 import type { Vec3 } from "./vecteur.js";
@@ -91,9 +91,9 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   }
 
   const declares = locauxTries(m).flatMap((l) => {
-    const f = m.racine.faces[l.face];
-    if (!f) return [];
-    const p = positionsFace(m.racine, f);
+    // Un local importé a son sol hors des faces dessinées : il compte comme les autres.
+    const p = solDuLocal(m, l);
+    if (!p) return [];
     if (!p.exterieur.every((v) => Math.abs(v.z - n.altitude) <= EPS_NIVEAU_LOCAL)) return [];
     return [{ exterieur: p.exterieur.map(xy), trous: p.trous.map((t) => t.map(xy)) }];
   });
