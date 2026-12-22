@@ -1,7 +1,7 @@
 /**
  * BD-4.8 (décision D-BD-7) — choix du verrou d'une écriture Studio, sans base : le lot de commandes verrouille sa
  * VARIANTE (projet en `FOR SHARE`, variante en `FOR UPDATE`) ; toute autre écriture garde le verrou exclusif du projet
- * (`lockProject`, `FOR UPDATE`). La démonstration de concurrence réelle (deux variantes en parallèle, même variante
+ * (`lockProject`, `FOR NO KEY UPDATE`). La démonstration de concurrence réelle (deux variantes en parallèle, même variante
  * sérialisée) se fait sur une base PostgreSQL jetable, hors de cette suite.
  */
 import { readFileSync } from "node:fs";
@@ -18,8 +18,10 @@ import type { Tx } from "./atelier-validation.js";
 
 /** Transaction enregistreuse : table lue et mode de verrou demandé. */
 function txEnregistreuse() {
-  const appels: { table: unknown; mode: string | null }[] = [];
+  const appels: { table: unknown; mode: string | null }[] = [], bornes: number[] = [];
   const tx = {
+    // `set_config` : l'attente du verrou est bornée avant de le demander.
+    execute: () => { bornes.push(appels.length); return Promise.resolve(undefined); },
     select: () => ({
       from: (table: unknown) => {
         const appel = { table, mode: null as string | null };
@@ -29,19 +31,20 @@ function txEnregistreuse() {
       },
     }),
   };
-  return { tx: tx as unknown as Tx, appels };
+  return { tx: tx as unknown as Tx, appels, bornes };
 }
 
 describe("BD-4.8 — portée du verrou Studio", () => {
-  it("choix pur : `variante` → FOR SHARE sur le projet ; `projet` → FOR UPDATE", () => {
+  it("choix pur : `variante` → FOR SHARE sur le projet ; `projet` → `lockProject`", () => {
     expect(modeVerrouProjetStudio("variante")).toBe("share");
     expect(modeVerrouProjetStudio("projet")).toBe("update");
   });
 
   it("`variante` : ligne `projects` en FOR SHARE, jamais `lockProject` (aucune montée de verrou)", async () => {
     lockProject.mockClear();
-    const { tx, appels } = txEnregistreuse();
+    const { tx, appels, bornes } = txEnregistreuse();
     await verrouillerProjetStudio(tx, "p", "variante");
+    expect(bornes).toEqual([0]);
     expect(lockProject).not.toHaveBeenCalled();
     expect(appels).toEqual([{ table: projects, mode: "share" }]);
   });

@@ -38,6 +38,7 @@ import {
 import {
   applyStatusChange, eraseContactIn, impactOf, listParticipants, lockedParticipation, visibleOrganizationsCondition, visiblePeopleCondition,
 } from "../lib/participants-db.js";
+import { bornerAttenteVerrou } from "../lib/attente-verrou.js";
 import { lockProject, type Tx } from "../lib/step-rows.js";
 import { isProjectResponsible } from "../lib/project-responsables.js";
 import { projectOrganizations } from "../lib/project-organizations.js";
@@ -466,6 +467,7 @@ participantsRouter.put("/closure", (req, res) => write(res, async () => {
   if (!parsed.success) fail(400, "invalid_input", "closed : vrai ou faux.");
   const closed = parsed.data!.closed;
   return db.transaction(async (tx) => {
+    await bornerAttenteVerrou(tx);
     const [before] = await tx.select({ closedAt: projects.closedAt }).from(projects).where(eq(projects.id, project.id)).limit(1).for("update");
     if (Boolean(before?.closedAt) === closed) return { body: { closedAt: before?.closedAt ? before.closedAt.toISOString() : null, unchanged: true } };
     const [row] = await tx.update(projects).set({ closedAt: closed ? new Date() : null }).where(eq(projects.id, project.id)).returning({ closedAt: projects.closedAt });

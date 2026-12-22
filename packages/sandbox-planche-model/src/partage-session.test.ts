@@ -260,6 +260,22 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     expect(rendreReserve(recu, bouge, null)).toEqual(bouge);
   });
 
+  it("mur déplacé par l'hôte, remis exactement à sa place par un invité : sa fiche et celle de sa menuiserie restent", () => {
+    const pose = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe" });
+    if (!pose.ok) throw new Error(pose.erreur);
+    const mur = Object.values(pose.modele.annotations!.murs!)[0]!, m = modifierAnnotations(pose.modele, (a) => {
+      a.menuiseriesGenerees["g1"] = { id: "g1", mur: mur.id, baie: "b1", occurrence: mur.occurrence, signature: mur.signature } as unknown as MenuiserieGeneree;
+    }).modele;
+    const o = m.racine.occurrences[mur.occurrence]!, placer = (x: Modele, transformation: Occurrence["transformation"]): Modele => ({ ...x, racine: { ...x.racine, occurrences: { ...x.racine.occurrences, [o.id]: { ...o, transformation } } } });
+    const deplace = placer(m, o.transformation.map((v, i) => (i === 3 ? v + 2 : v)) as unknown as Occurrence["transformation"]);
+    const chezInvite = modelePartage(deplace, null);
+    expect([chezInvite.annotations!.murs, chezInvite.annotations!.menuiseriesGenerees]).toEqual([{}, {}]);
+    const remis = placer(chezInvite, o.transformation);
+    expect(rendreReserve(remis, deplace, null)).toEqual(m);
+    // La session avance ainsi par opérations : l'invité reçoit ensuite les deux fiches, de nouveau justes.
+    expect(modelePartage(rendreReserve(remis, deplace, null), null)).toEqual(m);
+  });
+
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {
     const pdb = { e: 1, n: 2, systeme: "EPSG:26191", rotation: 0 };
     const m = reglages(dessinHote(), { pointDeBase: pdb });

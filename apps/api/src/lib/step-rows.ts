@@ -3,10 +3,11 @@
  * d'un projet), partagées par le routeur des étapes, les transmissions du
  * programme (bibliothèque des bâtiments) et les imports.
  */
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { EMPTY_HARMONIE_STEP_STATE, type HarmonieStepState, type ParcoursStepContent, type ParcoursStepStatus } from "@parcours/domain-model";
 import type { db } from "../db/client.js";
 import { projects, projectSteps } from "../db/schema.js";
+import { bornerAttenteVerrou } from "./attente-verrou.js";
 import { EMPTY_STEP_CONTENT } from "../data/parcours.js";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -16,18 +17,23 @@ export type StepRows = Map<number, { status: ParcoursStepStatus; content: Parcou
 /**
  * Sérialise les écritures d'un projet : toute transaction qui relit un
  * état (étapes, programme, dossier Harmony, parcelles) pour le réécrire
- * commence par verrouiller la ligne du projet (`FOR UPDATE`). Deux
+ * commence par verrouiller la ligne du projet (`FOR NO KEY UPDATE`). Deux
  * requêtes simultanées — deux champs d'un même formulaire, deux éditeurs,
  * un rejeu hors-ligne — s'enchaînent alors au lieu de se relire l'une
  * l'autre, et aucune ne perd l'écriture de l'autre (un « dernier écrit
  * gagne » sur le JSON complet de l'étape effaçait la saisie concurrente).
  * Les contrôles par champ / par version (409) s'appliquent ensuite sur
  * l'état réellement courant.
+ *
+ * L'attente est bornée : une écriture longue (gros import, variante) peut tenir ce verrou, et chaque demande qui attend
+ * garde une connexion que les autres comptes partagent. Au-delà d'`ATTENTE_VERROU_MS`, moins que l'attente d'une
+ * connexion, la base refuse (`55P03`) et l'API répond 503 « étude occupée » : rien n'est écrit, la demande est à refaire.
+ * `NO KEY` : ajouter une ligne liée au projet (commentaire, journal…) n'attend pas ; toute autre écriture qui prend ce
+ * verrou, le partage (`FOR SHARE`), change ou supprime la ligne du projet attend comme avant.
  */
-/** `attenteMs` borne l'attente du verrou (écritures de l'Atelier, `sousVerrouProjet`) ; sans elle, l'écriture attend son tour. */
-export async function lockProject(tx: Tx, projectId: string, attenteMs?: number): Promise<void> {
-  if (attenteMs !== undefined) await tx.execute(sql`SELECT set_config('lock_timeout', ${String(attenteMs)}, true)`);
-  await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
+export async function lockProject(tx: Tx, projectId: string): Promise<void> {
+  await bornerAttenteVerrou(tx);
+  await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("no key update");
 }
 
 /** Les lignes écrites avant l'ajout des champs `fields`/`harmonie` sont lues avec leurs valeurs vides. */

@@ -338,7 +338,8 @@ export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
 
 /**
  * Fiches d'ouvrage que la session n'a pas pour la seule raison qu'elles y sont périmées : l'hôte les garde. Une fiche
- * retirée par un participant, ou dont il a effacé l'ouvrage, reste retirée.
+ * retirée par un participant, ou dont il a effacé l'ouvrage, reste retirée ; une fiche déjà périmée chez l'hôte n'a
+ * jamais été transmise, personne n'a donc pu la retirer.
  */
 function rendreFiches(recu: Modele, local: Modele): Modele {
   const absentes: Record<string, Record<Id, unknown>> = {};
@@ -354,8 +355,8 @@ function rendreFiches(recu: Modele, local: Modele): Modele {
     for (const [t, x] of Object.entries(tables)) suite[t] = { ...(base[t as keyof Annotations] as object | undefined), ...x };
     return { ...recu, annotations: suite as unknown as Annotations };
   };
-  const perimees = fichesPerimees(avec(absentes)), rendues: Record<string, Record<Id, unknown>> = {};
-  for (const t of TABLES_OUVRAGES) for (const [id, f] of Object.entries(absentes[t] ?? {})) if (perimees?.get(t)?.has(id)) (rendues[t] ??= {})[id] = f;
+  const deja = fichesPerimees(local), perimees = fichesPerimees(avec(absentes)), rendues: Record<string, Record<Id, unknown>> = {};
+  for (const t of TABLES_OUVRAGES) for (const [id, f] of Object.entries(absentes[t] ?? {})) if (deja?.get(t)?.has(id) || perimees?.get(t)?.has(id)) (rendues[t] ??= {})[id] = f;
   return Object.keys(rendues).length ? avec(rendues) : recu;
 }
 
