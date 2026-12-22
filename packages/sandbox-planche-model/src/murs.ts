@@ -398,6 +398,9 @@ export const murIntact = (m: Modele, w: Mur): boolean => signatureGroupe(m, w.oc
 /** Signature réduite à la géométrie : matières et verrou retirés, à chaque niveau de groupe (codex PR #582). */
 const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
 
+/** Même géométrie, à la même place : matières et verrou ne comptent pas. */
+export const memeGeometrieSignee = (a: string, b: string): boolean => geometrieSeule(a) === geometrieSeule(b);
+
 /**
  * La géométrie du groupe du mur est-elle encore celle qui a été posée ? Un mur seulement verrouillé ou peint garde ses
  * baies percées : le contrôle de la maquette ne le relève pas, contrairement à la régénération qui, elle, effacerait
@@ -405,7 +408,7 @@ const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]
  */
 export function geometrieMurIntacte(m: Modele, w: Mur): boolean {
   const s = signatureGroupe(m, w.occurrence);
-  return s !== null && geometrieSeule(s) === geometrieSeule(w.signature);
+  return s !== null && memeGeometrieSignee(s, w.signature);
 }
 
 /**

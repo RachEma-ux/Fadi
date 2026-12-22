@@ -236,6 +236,9 @@ export function ouvrirObjetEscalierV2(m: Modele, occurrence: Id): Readonly<{
 }
 
 
+/** Le groupe de l'escalier est-il encore celui que sa fiche décrit, à la même place ? */
+export const escalierV2SelonFiche = (m: Modele, e: ObjetEscalierV2): boolean => signatureNatif(m, e.occurrence, e.version, e) === e.signature;
+
 /** Les pièces de l'escalier sont encore celles que la Planche a construites, même s'il a été déplacé, verrouillé ou groupé. */
 export function piecesEscalierV2Conservees(m: Modele, objet: ObjetEscalierV2, o: Occurrence): boolean {
   const signe = (x: Occurrence): boolean => signatureNatif({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [o.id]: x } } }, o.id, objet.version, objet) === objet.signature;

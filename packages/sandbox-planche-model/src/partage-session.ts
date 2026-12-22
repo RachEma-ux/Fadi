@@ -1,6 +1,7 @@
 import { ranger } from "./cles-reservees.js";
 import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
+import { fichesPerimees, TABLES_OUVRAGES } from "./fiches-ouvrages.js";
 import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
 import { CLE_ORIGINE_OBJETS } from "./origine-objets.js";
@@ -21,6 +22,10 @@ import type { ChampFiche, FicheProjet } from "./versions-l7.js";
  * - Les propriétés IFC, lues dans un fichier ou saisies, portent des noms et des valeurs libres (adresse, coordonnées) :
  *   seuls les oui ou non et les mesures d'un ouvrage partent (`proprietePart`), les autres sont comptés
  *   (`proprietesNonPartagees`) et annoncées à l'hôte.
+ *
+ * - La fiche d'un ouvrage modifié à la main (`fiches-ouvrages.ts`) décrit encore sa place d'avant : elle reste chez l'hôte,
+ *   l'invité voit l'ouvrage comme un groupe. Seul un dessin entier permet d'en juger : une opération seule ne le dit pas,
+ *   c'est l'auteur de l'opération qui la compose entre deux dessins déjà transmissibles.
  *
  * Même règle des deux côtés : le navigateur ne l'envoie pas, le serveur le retire de ce qu'il reçoit et de ce qu'il
  * rend. L'hôte garde ses valeurs (`rendreReserve`), l'invité ne les a jamais. Limite : un texte libre (note, nom, titre
@@ -299,6 +304,12 @@ export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
     const reglages = reglagesPartages(annotations.reglages, p);
     if (reglages !== annotations.reglages) annotations = { ...annotations, reglages };
   }
+  const perimees = annotations && fichesPerimees(m);
+  if (annotations && perimees) {
+    const suite: Record<string, unknown> = { ...annotations };
+    for (const [t, ids] of perimees) suite[t] = garder(annotations[t]!, (id) => !ids.has(id));
+    annotations = suite as unknown as Annotations;
+  }
   if (racine === m.racine && definitions === m.definitions && annotations === m.annotations) return m;
   return { ...m, racine, definitions, ...(annotations ? { annotations } : {}) };
 }
@@ -325,8 +336,32 @@ export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
   return (r?.pointDeBase !== undefined && !avecPoint(p)) || (r?.emplacement !== undefined && !avecEmplacement(p));
 }
 
+/**
+ * Fiches d'ouvrage que la session n'a pas pour la seule raison qu'elles y sont périmées : l'hôte les garde. Une fiche
+ * retirée par un participant, ou dont il a effacé l'ouvrage, reste retirée.
+ */
+function rendreFiches(recu: Modele, local: Modele): Modele {
+  const absentes: Record<string, Record<Id, unknown>> = {};
+  for (const t of TABLES_OUVRAGES) for (const [id, f] of Object.entries(local.annotations?.[t] ?? {})) {
+    if (recu.annotations?.[t]?.[id]) continue;
+    const groupes: (Id | null)[] = "occurrence" in f ? [f.occurrence] : [f.occurrenceSol, f.occurrencePlinthe];
+    if (groupes.every((o) => o === null || recu.racine.occurrences[o] || !local.racine.occurrences[o])) (absentes[t] ??= {})[id] = f;
+  }
+  if (!Object.keys(absentes).length) return recu;
+  const avec = (tables: Readonly<Record<string, Record<Id, unknown>>>): Modele => {
+    const base = recu.annotations ?? { guides: {}, cotes: {}, textes: {}, plansDeCoupe: {}, materiaux: {}, balises: {} };
+    const suite: Record<string, unknown> = { ...base };
+    for (const [t, x] of Object.entries(tables)) suite[t] = { ...(base[t as keyof Annotations] as object | undefined), ...x };
+    return { ...recu, annotations: suite as unknown as Annotations };
+  };
+  const perimees = fichesPerimees(avec(absentes)), rendues: Record<string, Record<Id, unknown>> = {};
+  for (const t of TABLES_OUVRAGES) for (const [id, f] of Object.entries(absentes[t] ?? {})) if (perimees?.get(t)?.has(id)) (rendues[t] ??= {})[id] = f;
+  return Object.keys(rendues).length ? avec(rendues) : recu;
+}
+
 /** Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. */
-export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
+export function rendreReserve(recuSeul: Modele, local: Modele, p: PositionAnnoncee): Modele {
+  const recu = rendreFiches(recuSeul, local);
   const rendre = <T extends Porteur>(x: T, y: T | undefined, contenu?: Contexte): T => {
     const s = y && separer(y.donnees, false, p, contenu);
     return s?.reserve ? { ...x, donnees: joindre(x.donnees, s.reserve) } : x;

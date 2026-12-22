@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
+import { REGLAGES_DEFAUT, type Mur, type ReglagesPlanche } from "./annotations.js";
+import { poserDalle } from "./dalles.js";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
-import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele, type Occurrence } from "./geometrie-libre.js";
 import type { Fond } from "./fonds.js";
+import type { MenuiserieGeneree } from "./menuiseries-generees.js";
+import { poserMurs } from "./murs.js";
+import { ajouterNiveau } from "./niveaux.js";
 import { aContenuSite, marquerSiteImporte } from "./origine-objets.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
 import { empreinteFaces } from "./preuve-ouvrage.js";
@@ -202,6 +206,58 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     // Reclassé par l'invité : l'empreinte de l'ancienne classe ne prouve pas la nouvelle.
     const reclasse = { ...recu, definitions: { ...recu.definitions, [id]: { ...recu.definitions[id]!, classeIfc: { classe: "IfcSlab" } } } } as Modele;
     expect(rendreReserve(reclasse, recentre, "les-deux").definitions[id]!.classeIfc).toEqual({ classe: "IfcSlab" });
+  });
+
+  it("fiche d'un ouvrage modifié à la main : son ancienne place reste chez l'hôte, et lui revient", () => {
+    const p = { epaisseur: 0.2, hauteur: 2.5, reference: "axe" as const };
+    const pose = poserMurs(modeleVide(), [[v3(777.125, 0, 0), v3(782.125, 0, 0)], [v3(777.125, 9, 0), v3(782.125, 9, 0)]], p);
+    if (!pose.ok) throw new Error(pose.erreur);
+    const n = ajouterNiveau(pose.modele, { nom: "RDC", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw new Error(n.erreur);
+    const dalle = poserDalle(n.modele, [v3(777.125, 20, 0), v3(782.125, 20, 0), v3(782.125, 24, 0), v3(777.125, 24, 0)], [], { epaisseur: 0.2, usage: "plancher", decalage: 0 }, n.modele.annotations!.niveaux![n.id]!);
+    if (!dalle.ok) throw new Error(dalle.erreur);
+    const m = dalle.modele, [mur, autre] = Object.values(m.annotations!.murs!) as [Mur, Mur], place = "777";
+    expect(modelePartage(m, null)).toBe(m);
+    // Peint ou verrouillé : la fiche décrit toujours l'ouvrage.
+    const occ = (x: Modele, id: string, f: (o: Occurrence) => Occurrence): Modele => ({ ...x, racine: { ...x.racine, occurrences: { ...x.racine.occurrences, [id]: f(x.racine.occurrences[id]!) } } });
+    expect(modelePartage(occ(m, mur.occurrence, (o) => ({ ...o, verrouille: true })), null).annotations!.murs![mur.id]).toEqual(mur);
+
+    // Déplacé par son groupe, ou de l'intérieur.
+    const def = m.racine.occurrences[mur.occurrence]!.definition;
+    const hisse = (x: Modele, id: string) => occ(x, id, (o) => ({ ...o, transformation: o.transformation.map((v, i) => (i === 3 ? v - 700 : i === 11 ? v + 1 : v)) as unknown as Occurrence["transformation"] }));
+    const dedans: Modele = { ...m, definitions: { ...m.definitions, [def]: { ...m.definitions[def]!, contenu: { ...m.definitions[def]!.contenu, sommets: Object.fromEntries(Object.entries(m.definitions[def]!.contenu.sommets).map(([k, s]) => [k, { ...s, position: { ...s.position, x: s.position.x - 700 } }])) } } } };
+    for (const change of [hisse(m, mur.occurrence), dedans]) {
+      const recu = modelePartage(change, "les-deux");
+      expect(recu.annotations!.murs).toEqual({ [autre.id]: autre });
+      expect(recu.racine.occurrences[mur.occurrence]).toBeDefined();
+      expect(rendreReserve(recu, change, "les-deux")).toEqual(change);
+      expect(JSON.stringify(differencePlanche(modelePartage(m, null), recu)!.annotations)).not.toContain(place);
+      // Déplacé par un invité, dont le dessin n'a plus la fiche : l'hôte garde la sienne.
+      expect(rendreReserve(recu, m, null).annotations!.murs![mur.id]).toEqual(mur);
+      // Remis en place : la fiche repart.
+      expect(modelePartage(m, null).annotations!.murs![mur.id]).toEqual(mur);
+    }
+    const d = Object.values(m.annotations!.dalles!)[0]!, bougee = hisse(m, d.occurrence);
+    expect(modelePartage(bougee, null).annotations!.dalles).toEqual({});
+    expect(rendreReserve(modelePartage(bougee, null), bougee, null)).toEqual(bougee);
+
+    // Fiche ou ouvrage retiré par un participant : rien ne revient.
+    const { [mur.id]: _w, ...murs } = m.annotations!.murs!, sansFiche: Modele = { ...m, annotations: { ...m.annotations!, murs } };
+    expect(rendreReserve(sansFiche, m, null)).toBe(sansFiche);
+    const { [mur.occurrence]: _o, ...occurrences } = m.racine.occurrences, efface: Modele = { ...sansFiche, racine: { ...m.racine, occurrences } };
+    expect(rendreReserve(efface, m, null)).toBe(efface);
+  });
+
+  it("menuiserie d'un mur modifié à la main : sa fiche reste avec celle du mur", () => {
+    const pose = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe" });
+    if (!pose.ok) throw new Error(pose.erreur);
+    const mur = Object.values(pose.modele.annotations!.murs!)[0]!, m = modifierAnnotations(pose.modele, (a) => {
+      a.menuiseriesGenerees["g1"] = { id: "g1", mur: mur.id, baie: "b1", occurrence: mur.occurrence, signature: mur.signature } as unknown as MenuiserieGeneree;
+    }).modele;
+    expect(modelePartage(m, null)).toBe(m);
+    const bouge = modifierAnnotations(m, (a) => { a.murs[mur.id] = { ...mur, signature: "autre" }; }).modele, recu = modelePartage(bouge, null);
+    expect([recu.annotations!.murs, recu.annotations!.menuiseriesGenerees]).toEqual([{}, {}]);
+    expect(rendreReserve(recu, bouge, null)).toEqual(bouge);
   });
 
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {
