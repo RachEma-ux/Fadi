@@ -1,5 +1,5 @@
 import { ChampNombre } from "./champ-nombre";
-import { citer } from "../../../lib/i18n";
+import { citer, NOMBRES } from "../../../lib/i18n";
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
@@ -27,12 +27,13 @@ import { fondVignette } from "./section-texture";
 import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, CLASSES_IFC_CIRCULATION, choixClasseIfc, selectionAClasser, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC, COMMANDES_LIGNE_NAVIGATEUR, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur } from "./commandes-objets";
-import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, parcoursNavigateur, SANS_BALISE_NAVIGATEUR, type FiltresNavigateur } from "./navigateur-objets";
+import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, resultatNavigateur, SANS_BALISE_NAVIGATEUR, type FiltresNavigateur } from "./navigateur-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 import { PanneauRemplacementComposants } from "./panneau-remplacement-composants";
 /** F05.2 : icône de « Remonter » (registre), la même dans le menu de ligne et dans la barre du Navigateur. */
 const PICTO_REMONTER = COMMANDES_NAVIGATEUR.find((c) => c.id === "remonter-navigateur")!.picto;
 
+const NOMBRE = new Intl.NumberFormat(NOMBRES);
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2315,7 +2316,11 @@ export function NavigateurPlanche({
   const [tenuTactile, setTenuTactile] = useState(false);
   useEffect(() => () => { if (tactile.current) clearTimeout(tactile.current.timer); }, []);
   const nomObjet = t("planche.navigateur.objet-sans-nom");
-  const arbre = useMemo(() => parcoursNavigateur(modele, filtres, deplies, nomObjet), [modele, filtres, deplies, nomObjet]);
+  // Sur un très gros dessin, l'objet choisi (vingt au plus), ses parents et la ligne renommée restent dans la liste.
+  const suivis = selection.slice(0, 20);
+  const cleEpinglees = JSON.stringify([...suivis.map((id) => [...cheminContexte, id]), ...(renommage ? [renommage] : [])]);
+  const epinglees = useMemo(() => new Set((JSON.parse(cleEpinglees) as Id[][]).flatMap((c) => c.map((_, i) => cleCheminNavigateur(c.slice(0, i + 1))))), [cleEpinglees]);
+  const { lignes: arbre, total: totalLignes, correspondances: nombreResultats } = useMemo(() => resultatNavigateur(modele, filtres, deplies, nomObjet, epinglees), [modele, filtres, deplies, nomObjet, epinglees]);
   const choix = new Set(selection.map((id) => cleCheminNavigateur([...cheminContexte, id])));
   const cleRenommage = renommage ? cleCheminNavigateur(renommage) : null;
   const cleContexte = cleCheminNavigateur(cheminContexte);
@@ -2330,8 +2335,7 @@ export function NavigateurPlanche({
     if (renommage && renommage.length > 1) setDeplies((s) => deplierAncetresNavigateur(s, renommage.slice(0, -1)));
   }, [renommage]);
   const nombreFiltres = Object.values(filtres).filter((v) => v.trim()).length;
-  const nombreResultats = arbre.filter((n) => n.correspond).length;
-  const selectionHorsFiltres = nombreFiltres > 0 && selection.some((id) => {
+  const selectionHorsFiltres = nombreFiltres > 0 && suivis.some((id) => {
     let contexteSelection = modele.racine;
     for (const parent of cheminContexte) {
       const occ = contexteSelection.occurrences[parent];
@@ -2494,6 +2498,9 @@ export function NavigateurPlanche({
         </div>
       )}
       {nombreFiltres > 0 && <span role="status" className="inspecteur-aide">{t("planche.navigateur.resultats", { nombre: String(nombreResultats) })}</span>}
+      {totalLignes > arbre.length && <p role="status" className="inspecteur-aide" data-planche-navigateur-tronque={totalLignes - arbre.length}>
+        {t("planche.navigateur.tronque", { affichees: NOMBRE.format(arbre.length), total: NOMBRE.format(totalLignes), masquees: NOMBRE.format(totalLignes - arbre.length) })}
+      </p>}
       {selectionHorsFiltres && <p className="inspecteur-aide">{t("planche.navigateur.hors-filtres")} <button type="button" onClick={() => setFiltres(FILTRES_VIDES)}>{t("planche.navigateur.reveler-selection")}</button></p>}
       <ul role="tree">
         <li
