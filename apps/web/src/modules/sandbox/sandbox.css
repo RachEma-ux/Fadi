@@ -4023,6 +4023,9 @@
 .sandbox-planche .planche-bandeau-droite {
   display: none;
 }
+.sandbox-planche .planche-bandeau-corps {
+  display: contents;
+}
 @media (min-width: 761px) {
   .sandbox-planche .planche-bandeau-nom {
     flex: 0 1 auto;
@@ -11591,6 +11594,44 @@
   }
   .sandbox-planche .planche .planche-etages-barre > button.est-principal {
     flex: 1 1 auto;
+  }
+}
+/* Tablette : le champ des mesures et OK se touchent au doigt (44 px). */
+@media (min-width: 761px) and (min-height: 501px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-pied .planche-mesures input {
+    min-height: 44px;
+  }
+  .sandbox-planche .planche.planche-tactile .planche-pied .planche-ok {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* Tablette : la Planche dépasse le bas de l'écran tant que la page n'a pas défilé ; le bandeau des étages se pose en haut de
+   la vue, entre la barre d'outils et la colonne, et ses détails s'ouvrent vers le bas. */
+@media (min-width: 761px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-etages-bandeau {
+    top: 0.5rem;
+    bottom: auto;
+    left: 4.75rem;
+    right: calc(var(--colonne-l) + 0.5rem);
+    display: flex;
+    flex-direction: column-reverse;
+    width: auto;
+    max-width: 46rem;
+    max-height: calc(100dvh - 20rem);
+    overflow-y: auto;
+    transform: none;
+  }
+  .sandbox-planche .planche-etages-barre {
+    flex-wrap: wrap;
+  }
+  .sandbox-planche .planche-etages-barre > p {
+    flex-basis: 9rem;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-etages-barre > p {
+    flex-basis: calc(100% - 2.5rem);
   }
 }
 /* Menu « Vues » : le raccourci est long, la liste s'élargit au lieu de le poser sur le nom. */

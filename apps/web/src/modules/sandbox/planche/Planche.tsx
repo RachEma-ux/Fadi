@@ -901,8 +901,9 @@ import { useVignettesScenes } from "./use-vignettes-scenes";
 import { type ApercuRemplacementComposants, type ChoixRemplacementComposants, refusRemplacementComposants } from "./panneau-remplacement-composants";
 import { DialogueComposant, DialogueDeplacer, DialogueRangementPartage, MenuContextuel, NavigateurPlanche, PanneauAdoucir, PanneauAffichage, PanneauComposants, PanneauInfoEntite, type ChangementPanneauSaisi, PanneauInfoModele, PanneauOmbres, PanneauScenes, PanneauStyles, type EntreeMenu, type ParametresComposant } from "./panneaux-objets";
 import { type ActionBarre, BarreActions } from "../panneaux/BarreActions";
-import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
-import { MenusBandeau, type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
+import { BoutonBandeau } from "../panneaux/ActionsBandeau";
+import { BandeauRepliable } from "../panneaux/BandeauRepliable";
+import { type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
 import { tailleFenetreDetachee } from "./taille-fenetre-detachee";
 import { largeurVueEcranLarge } from "./ecran-large";
 import { REGISTRE_COMMANDES, COMMANDES_DEUX_TEMPS, OUTILS_TROIS_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
@@ -1280,6 +1281,8 @@ export interface PropsPlanche {
 }
 
 /** Boutons du tracé en cours au téléphone (Terminer, Retirer un point…) : des gestes, pas des réglages ; ils restent quand la barre se plie. */
+/** Tablette : le bandeau des étages éclatés est en haut de la vue (même condition que sandbox.css). */
+const bandeauEtagesEnHaut = () => window.matchMedia("(min-width: 761px) and (hover: none) and (pointer: coarse)").matches;
 const ACTIONS_TRACE: ReadonlySet<string> = new Set(["trace", "edition"]);
 /** Locale française du champ Mesures : virgule décimale, point-virgule de liste (proposition P-3, cahier §5.3). */
 const SEPARATEUR_DECIMAL = "," as const;
@@ -11865,14 +11868,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Bords libres de la vue éclatée ; au téléphone, les outils refusés s'effacent, le menu et la colonne restent. */
   const margesEtages = () => {
     const m = margesVue(racineRef.current);
-    return etroitRef.current ? { ...m, haut: 62, droite: etagesEclatesRef.current?.pris ? 0 : 56, bas: 0 } : m;
+    if (etroitRef.current) return { ...m, haut: 62, droite: etagesEclatesRef.current?.pris ? 0 : 56, bas: 0 };
+    // Tablette : le bandeau des étages est en haut de la vue (sandbox.css), les étiquettes passent dessous.
+    const [racine, barre] = [racineRef.current, racineRef.current?.querySelector(".planche-etages-barre")];
+    return racine && barre && bandeauEtagesEnHaut() ? { ...m, haut: Math.max(m.haut, barre.getBoundingClientRect().bottom - racine.getBoundingClientRect().top + 8) } : m;
   };
   useEffect(() => {
     vueRef.current?.poserEtagesEclates(reglageEtages && { etat: reglageEtages, pris: etagePris });
     if (!reglageEtages || !cadrerEtages.current) return;
     cadrerEtages.current = false;
     const m = margesEtages();
-    vueRef.current?.cadrerEtages({ ...m, gauche: m.gauche + 120, bas: m.bas + 130 });
+    vueRef.current?.cadrerEtages({ ...m, gauche: m.gauche + 120, bas: m.bas + (bandeauEtagesEnHaut() ? 20 : 130) });
   }, [reglageEtages, etagePris]);
   const rassemblerEtages = () => {
     setEtagesEclates(null);
@@ -18807,8 +18813,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         <p className="planche-bandeau-nom" data-planche-bandeau-nom>
           <span className="planche-bandeau-prefixe" translate="no">{t("planche.bandeau.prefixe")}</span>{!nomDansFil && <> <span>{nomCourant}</span></>}
         </p>
-        {!etroit && <MenusBandeau menus={menusBandeau} />}
-        {!etroit && <ActionsBandeau groupes={[groupeHistorique, groupeVue]} />}
+        {!etroit && <BandeauRepliable menus={menusBandeau} groupes={[groupeHistorique, groupeVue]} />}
         {!etroit && (
           <div className="planche-bandeau-droite" data-planche-bandeau-droite>
             <BoutonBandeau a={actionBandeauDroite} />
