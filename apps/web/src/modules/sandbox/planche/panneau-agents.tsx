@@ -10,6 +10,7 @@ import { SectionAssistantIntegre } from "./assistant-integre";
  */
 import { PanneauPropositionsAgents,type PropsPropositionsAgents } from "./panneau-propositions-agents";
 import { CatalogueAgents } from "./catalogue-agents";
+import { useFocusPanneau } from "./focus-panneau";
 import { afficherRaccourci } from "./outils-planche";
 import { useCallback, useEffect, useState } from "react";
 import { JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, type Pictogramme as PictogrammeRegistre } from "@parcours/sandbox-planche-model";
@@ -162,11 +163,14 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
       setErreur(messageRefus(e));
     }
   };
+  const panneauRef = useFocusPanneau<HTMLElement>("[data-planche-bouton-agents]");
   const portee = (j: Pick<JetonAgentLu, "plancheId" | "nomPlanche">) => (j.plancheId === null ? t("planche.agents.portee.toutes") : j.plancheId === plancheId ? nomPlanche : (j.nomPlanche ?? j.plancheId));
   const adresse = adresseServeurAgents(origine);
 
   return (
     <section
+      ref={panneauRef}
+      tabIndex={-1}
       className="planche-panneau planche-agents"
       aria-label={t("panneau.agents")}
       data-planche-panneau="agents"

@@ -8736,7 +8736,8 @@
 .sandbox-planche .planche-bouton-agents {
   justify-self: end;
   align-self: end;
-  z-index: 6;
+  /* Devant la zone vide de la colonne, plus large que ses boutons à cause de ses libellés ; derrière les panneaux (7, posés après). */
+  z-index: 7;
   margin: 0 calc(var(--colonne-l) + 1rem) calc(var(--pied-h, 2.5rem) + 0.75rem) 0;
   display: inline-flex;
   align-items: center;
@@ -8756,6 +8757,10 @@
   height: 20px;
   color: #fff;
   stroke: currentColor;
+}
+/* La teinte de famille du pictogramme serait illisible sur le fond foncé du bouton. */
+.sandbox-planche .planche-bouton-agents .sandbox-picto[data-teinte] {
+  color: inherit;
 }
 .sandbox-planche .planche button.planche-bouton-agents[aria-pressed="true"],
 .sandbox-planche .planche button.planche-bouton-agents:hover:not(:disabled) {

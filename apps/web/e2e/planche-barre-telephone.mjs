@@ -166,6 +166,26 @@ async function ouvrir(langue, largeur, hauteur, tel) {
   await page.locator("[data-planche-etat]").waitFor({ state: "attached" });
   return { ctx, page, erreurs };
 }
+/** Panneau Agents au clavier : le focus y entre, Échap le ferme et rend le focus au bouton, qui reste entier et lisible. */
+async function verifierAgents(page, racine, la) {
+  const bouton = racine.locator("[data-planche-bouton-agents]");
+  await bouton.scrollIntoViewIfNeeded();
+  const vu = await bouton.evaluate((b) => {
+    const r = b.getBoundingClientRect();
+    const pts = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5]].map(([i, j]) => document.elementFromPoint(r.x + r.width * i, r.y + r.height * j));
+    return { libre: pts.every((e) => e && b.contains(e)), texte: getComputedStyle(b).color, icone: getComputedStyle(b.querySelector("svg")).color };
+  });
+  assert.ok(vu.libre, `${la} : bouton Agents touchable jusqu'à ses bords`);
+  assert.equal(vu.icone, vu.texte, `${la} : icône Agents de la couleur du texte`);
+  await bouton.focus();
+  await page.keyboard.press("Enter");
+  const panneau = racine.locator('[data-planche-panneau="agents"]');
+  await panneau.waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest('[data-planche-panneau="agents"]'));
+  await page.keyboard.press("Escape");
+  await panneau.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.matches("[data-planche-bouton-agents]"));
+}
 try {
   for (const langue of ["fr", "en"]) for (const largeur of [320, 360, 390, 430, 761, 1280]) {
     const tel = largeur <= 760;
@@ -199,6 +219,7 @@ try {
     if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/barre-${largeur}-${langue}.png` });
 
     await verifierOptions(page, racine, la, `${largeur}-${langue}`);
+    await verifierAgents(page, racine, la);
 
     // Saisie : le champ garde sa largeur quand on tape.
     await racine.locator("[data-planche-mesures]").fill("12,345");
@@ -233,6 +254,8 @@ try {
     const racine = page.locator("[data-sandbox-planche]");
     await racine.locator(".planche-pied").scrollIntoViewIfNeeded();
     await verifierClavier(page, racine, { la, largeur, hauteur: 360, visible: 190, langue });
+    await page.setViewportSize({ width: largeur, height: 390 });
+    await verifierAgents(page, racine, la);
     assert.deepEqual(erreurs, []);
     console.log(la, "saisie au-dessus du clavier, refus entier, rangée stable OK");
     await ctx.close();
