@@ -106,7 +106,7 @@ async function parcours(langue) {
         sections: [...n.querySelectorAll("details[data-section-pliable]")].map((d) => {
           const s = d.querySelector(":scope > summary");
           const r = s.querySelector(".planche-section-resume");
-          const abrege = [...r.querySelectorAll(".est-abregeable")].some((x) => x.scrollWidth > x.clientWidth + 1);
+          const abrege = [...r.querySelectorAll(".est-abregeable")].some((x) => x.scrollWidth > x.clientWidth);
           return { nom: d.dataset.sectionPliable, ouverte: d.open, haut: s.getBoundingClientRect().height, resume: r.textContent.trim(), abrege };
         }),
       }));

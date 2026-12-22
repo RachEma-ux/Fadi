@@ -4,7 +4,7 @@ import {
   preparerReglesMetre, supprimerCategorieMetre,
   type ApercuReglesMetre, type CategorieMetreClasse, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type UniteMetreClasse,
 } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { csvMetreClasse } from "./metre-classe-csv";
 import { SectionPliable } from "./section-pliable";
@@ -32,7 +32,8 @@ const PIC_REGLES = { source: "tabler", nom: "filter", teinte: "objets" } as cons
 const PIC_COULEURS = { source: "tabler", nom: "palette", teinte: "objets" } as const;
 const PIC_EXPORT = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
 const intituleCategorie = (c: CategorieMetreClasse) => `${c.lot} / ${c.codeOuvrage} / ${c.libelle}`;
-const nombre = (n: number) => t(n === 1 ? "planche.metre-classe.effectif-un" : "planche.metre-classe.effectif", { n: String(n) });
+/** Le français met zéro au singulier (« 0 objet »), l'anglais au pluriel (« 0 objects »). */
+const nombre = (n: number) => t(n === 1 || (n === 0 && LANGUE_INTERFACE === "fr") ? "planche.metre-classe.effectif-un" : "planche.metre-classe.effectif", { n: String(n) });
 const formatVue = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 });
 const grandeur = (q: string | null, u: UniteMetreClasse) => {
   if (q === null) return t("planche.metre-classe.absente");

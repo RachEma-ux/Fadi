@@ -222,7 +222,7 @@ export function PanneauBalises({
           }}
           data-planche-balise-creation
         >
-          <SectionPliable nom="nouvelle-balise" titre={t("planche.balise.nouvelle")} resume={nom.trim() || t("planche.section.balise-nouvelle")}>
+          <SectionPliable nom="nouvelle-balise" titre={t("planche.balise.nouvelle")} resume={nom.trim() ? <span className="est-abregeable" translate="no">{nom.trim()}</span> : t("planche.section.balise-nouvelle")}>
           <label>
             {t("planche.materiau.nom")}
             <input value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="off" data-planche-balise-nom />

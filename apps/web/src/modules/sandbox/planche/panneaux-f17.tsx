@@ -29,8 +29,8 @@ export function nomDateF17(mois: number, jour: number): string {
 }
 
 /** « 21 juin 2026 ». */
-export function nomDateCompleteF17(annee: number, mois: number, jour: number): string {
-  return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
+export function nomDateCompleteF17(annee: number, mois: number, jour: number, forme: "long" | "short" = "long"): string {
+  return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: forme, year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
 }
 
 /** Nom d'une scène de l'étude : « 21 juin, 13:00 ». */

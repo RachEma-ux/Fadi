@@ -22,13 +22,12 @@ export function PanneauRelief({ terrain }: { readonly terrain: TerrainSceneA10 }
   return (
     <details className="terrain-a10" data-terrain-a10={terrain.etat}>
       <summary>
-        <IconeTerrain nom="mountain" />
+        <IconeTerrain nom="chevron-right" />
         <span className="terrain-a10-titre">
           <span>{texte.titre}</span>
           {/* Toujours lisible section pliée ; le statut ne donne aucune position. */}
           <small data-terrain-a10-resume>{statut.titre}</small>
         </span>
-        <IconeTerrain nom="chevron-down" className="terrain-a10-chevron" />
       </summary>
       <div className="terrain-a10-contenu">
         <div role="status" className="terrain-a10-statut">
