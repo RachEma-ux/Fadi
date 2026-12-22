@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+/**
+ * Captures « Façade P.118 » (1280 et 390) sur l'application réelle : plan du RDC cadré, façade EXT-0 du RDC
+ * rapprochée (murs, baies et poteaux), et vue 3D de la variante RDC. Lancée avant puis après la reprise de la source
+ * (projet retenu « Peau flottante »), avec un OUT différent, pour comparer. Contrôle que la variante s'ouvre et que le mur
+ * EXT-0 est dessiné ; après la reprise (APRES=1), contrôle aussi la conversion 6, le rapport des façades et son volet
+ * « Façades du projet retenu » à l'écran (capturé plié puis ouvert).
+ *
+ * BASE_URL=http://localhost:3001 OUT=/chemin [APRES=1] node apps/web/e2e/studio-facade-p118-captures.mjs
+ */
+import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "";
+const MUR = "EX118-rdc-EXT-0";
+let echecs = 0;
+function check(nom, ok, detail = "") {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${String(detail).slice(0, 400)}` : ""}`);
+  if (!ok) echecs += 1;
+}
+
+if (OUT) await mkdir(OUT, { recursive: true });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  await inscrireDansLaPage(page, `studio-facade-p118-${Date.now()}@example.com`, "studio-facade-ci-123", BASE);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  const api = async (method, path, data) => {
+    const r = await page.request[method](`${BASE}${path}`, data === undefined ? { timeout: 120000 } : { data, timeout: 120000 });
+    return { status: r.status(), body: await r.json().catch(() => null) };
+  };
+  const studio = (pid) => `/projects/${pid}/studio`;
+  const imp = await api("post", "/examples/p118-exemple-complet/import");
+  check("import de l'exemple P.118", imp.status === 201, String(imp.status));
+  const pid = imp.body.id;
+  const installe = await api("post", `${studio(pid)}/exemple`);
+  check("étude exemple installée", installe.status === 200 || installe.status === 201, `${installe.status} · version ${installe.body?.rapport?.version}`);
+  const sid = installe.body.etude.study.id;
+  // Après la reprise (APRES=1) : conversion 6, rapport des façades (source retenue, statut « estimé », 5 motifs écrits,
+  // 11 croisements signalés, 7 éléments non représentés, la seconde peau en tête).
+  const APRES = Boolean(process.env.APRES);
+  if (APRES) {
+    const niveaux = installe.body?.rapport?.niveaux ?? [];
+    const facades = niveaux.map((n) => n.rapport?.facade).filter(Boolean);
+    check("conversion version 6", installe.body?.rapport?.version === 6, String(installe.body?.rapport?.version));
+    check("rapport des façades : source « Peau flottante » et statut « estimé, non vérifié » sur chaque niveau à baies",
+      facades.length > 0 && facades.every((f) => f.statut === "estimé, non vérifié" && f.source.includes("« Peau flottante »")), String(facades.length));
+    const motifs = facades.flatMap((f) => f.roles).length, croisements = facades.flatMap((f) => f.croisements).length;
+    check("5 motifs écrits par la source, 11 baies croisées signalées", motifs === 5 && croisements === 11, `${motifs} · ${croisements}`);
+    check("7 éléments non représentés, la seconde peau en tête", facades.every((f) => f.nonRepresentes.length === 7 && f.nonRepresentes[0].startsWith("seconde peau ")));
+  }
+  const vRdc = (await api("get", `${studio(pid)}/studies/${sid}/variants`)).body.variants.find((v) => v.name === "RDC");
+  const blur = (p) => p.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  // Pas d'attente fixe : on attend un état observable. Plan 2D : le viewBox a changé et ne bouge plus (même valeur sur
+  // 5 lectures de suite, toutes les 50 ms). Vue 3D : maillage terminé, puis deux images peintes.
+  const PLANCHE = 'svg[aria-label="Planche de dessin 2D"]';
+  const cadre = (p) => p.locator(PLANCHE).first().getAttribute("viewBox");
+  const attendreCadre = (p, avant) => p.waitForFunction(({ sel, avant }) => {
+    const v = document.querySelector(sel)?.getAttribute("viewBox") ?? null;
+    const w = window;
+    if (v === null || v === avant) { w.__cadreVu = undefined; return false; }
+    if (w.__cadreVu === v) w.__cadreStable += 1; else { w.__cadreVu = v; w.__cadreStable = 0; }
+    return w.__cadreStable >= 5;
+  }, { sel: PLANCHE, avant }, { polling: 50 });
+  const deuxImages = (p) => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(undefined)))));
+
+  for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
+    const ctx = largeur === 1280 ? context : await browser.newContext({ viewport: { width: largeur, height: hauteur }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await context.storageState() });
+    const p = largeur === 1280 ? page : await ctx.newPage();
+    await p.goto(`${BASE}/studio/projets/${pid}/etudes/${sid}/variantes/${vRdc.id}?domaine=dessin&planche=2d`);
+    const mur = p.locator(`[aria-label="Planche de dessin 2D"] [data-studio-architecture="${MUR}"]`);
+    await mur.waitFor({ state: "attached" });
+    check(`${largeur} : plan RDC, mur ${MUR} dessiné`, (await mur.count()) === 1);
+    await p.locator('[aria-label="Planche de dessin 2D"]').first().focus().catch(() => undefined);
+    const avantCadrage = await cadre(p);
+    await p.keyboard.press("Shift+Z");
+    await attendreCadre(p, avantCadrage);
+    await blur(p);
+    if (OUT) await p.screenshot({ path: `${OUT}/facade-plan-rdc-${largeur}.png` });
+    // Façade EXT-0 rapprochée : molette sur le milieu du mur, puis la fenêtre entière (baies et poteaux du mur visibles).
+    const b0 = await mur.boundingBox();
+    await p.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2);
+    for (let i = 0; i < 3; i++) { const avant = await cadre(p); await p.mouse.wheel(0, -240); await attendreCadre(p, avant); }
+    await blur(p);
+    if (OUT) await p.screenshot({ path: `${OUT}/facade-ext0-rdc-${largeur}.png` });
+    await p.goto(`${BASE}/studio/projets/${pid}/etudes/${sid}/variantes/${vRdc.id}?domaine=dessin&planche=3d`);
+    await p.locator("[data-studio-vue3d-canvas]").first().waitFor({ state: "attached", timeout: 60000 });
+    await p.locator('[data-studio-vue3d][data-studio-maillage="done"]').first().waitFor({ timeout: 60000 });
+    await deuxImages(p);
+    await blur(p);
+    if (OUT) await p.screenshot({ path: `${OUT}/facade-3d-rdc-${largeur}.png` });
+    if (APRES) {
+      // Volet « Façades du projet retenu » du rapport de l'exemple, sur une copie du projet : plié, puis ouvert.
+      const cid = (await api("post", `/projects/${pid}/copies`, {})).body.id;
+      await p.goto(`${BASE}/studio/projets/${cid}`);
+      await p.locator("[data-studio-charger-exemple]").click();
+      await p.locator("[data-studio-ouvrir-exemple]").waitFor({ timeout: 120000 });
+      if (OUT) await p.addStyleTag({ content: ".fadi-skip{visibility:hidden}" });
+      const rapportUi = p.locator("[data-studio-exemple-rapport]");
+      await rapportUi.locator(":scope > summary").click();
+      const facadeUi = rapportUi.locator("[data-studio-facade-source]");
+      const resume = (await facadeUi.locator("[data-studio-facade-resume]").textContent())?.trim();
+      check(`${largeur} : « Façades du projet retenu » replié, résumé « 11 croisements signalés · 7 éléments non représentés »`,
+        !(await facadeUi.evaluate((d) => d.open)) && resume === "11 croisements signalés · 7 éléments non représentés", resume);
+      await facadeUi.scrollIntoViewIfNeeded();
+      await blur(p);
+      if (OUT) await facadeUi.screenshot({ path: `${OUT}/facade-rapport-plie-${largeur}.png` });
+      await facadeUi.locator(":scope > summary").click();
+      check(`${largeur} : statut « estimé, non vérifié », 11 croisements listés, seconde peau en tête des non représentés`,
+        (await facadeUi.locator("[data-studio-facade-statut]").textContent())?.trim() === "estimé, non vérifié"
+        && (await facadeUi.locator("[data-studio-facade-croisement]").count()) === 11
+        && ((await facadeUi.locator("[data-studio-facade-non-representes] > li").first().textContent()) ?? "").startsWith("seconde peau "));
+      await blur(p);
+      if (OUT) await facadeUi.screenshot({ path: `${OUT}/facade-rapport-ouvert-${largeur}.png` });
+    }
+    if (p !== page) await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+if (echecs) { console.error(`${echecs} contrôle(s) en échec`); process.exit(1); }
+console.log("Captures Façade P.118 : prêtes.");
