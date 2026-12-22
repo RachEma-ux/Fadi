@@ -170,6 +170,11 @@ export interface MoteurCarte {
   tournerGlobe(): void;
   afficherPays(contours: readonly { code: string; geometrie: unknown }[], selection: string | null): void;
   afficherEmprises(emprises: readonly unknown[] | null): void;
+  /**
+   * GEO-OSM : voirie (par classe ; « non-evaluee » en tireté, jamais en desserte) et bâti lus à l'emprise, bloc lu en
+   * trait, mailles non évaluées grisées et hachurées. `null` retire tout.
+   */
+  afficherContexteOsm(c: { readonly voirie: unknown | null; readonly bati: unknown | null; readonly blocs: readonly unknown[]; readonly nonEvaluees: readonly unknown[] } | null): void;
   /** Entité sélectionnée par clic sans couche chargée (D-GD-34) : contour et mise en évidence, ou rien. */
   afficherEntite(contour: unknown | null): void;
   /** Terrain haute résolution (TER-05) ; null : tout retiré. */

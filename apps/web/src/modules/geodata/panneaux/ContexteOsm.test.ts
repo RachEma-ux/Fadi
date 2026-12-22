@@ -1,0 +1,86 @@
+/**
+ * GEO-OSM · rendu de la rubrique « Contexte OpenStreetMap (lu à l'emprise) » et de sa légende (maquette visée le
+ * 22.12.2026, retouches 1 à 4). Lectures synthétiques, identifiées comme telles.
+ */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { MOTIFS_OSM } from "@parcours/geodata-model";
+import type { LectureOsmRecue, MailleOsmRecue } from "../client";
+import { doitLire, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { CarteCoucheOsm, LegendeOsm, RubriqueContexteOsm } from "./ContexteOsm";
+
+const maille = (m: string, x: Partial<MailleOsmRecue> = {}): MailleOsmRecue => ({
+  maille: m, etat: "lue", motif: null, cache: false, baseOsm: "2026-12-22T03:00:00Z", lueLe: "2026-12-22T03:12:00Z", nbObjets: 1, ecartes: 0, perimee: false, ...x,
+});
+const MAILLES = ["-732_3369", "-731_3369", "-730_3369", "-732_3370", "-731_3370", "-730_3370", "-732_3371", "-731_3371", "-730_3371"];
+const lecture = (mailles: MailleOsmRecue[], x: Partial<LectureOsmRecue> = {}): LectureOsmRecue => ({
+  couche: "voirie", coucheId: "osm-emprise-voirie", bloc: [-7.32, 33.69, -7.29, 33.72], mailles, sitePriveActif: false, fournisseurConfigure: true,
+  budget: { faites: 12, parJour: 50 }, attribution: "© contributeurs OpenStreetMap (ODbL)",
+  liens: { copyright: "https://www.openstreetmap.org/copyright", correction: "https://www.openstreetmap.org/fixthemap" },
+  objets: { type: "FeatureCollection", features: [{ type: "Feature", id: "w1", geometry: null, properties: { highway: "primary", classe: "principale" } }] }, ...x,
+});
+const etat = (x: Partial<EtatCoucheOsm> = {}): EtatCoucheOsm => ({ ...ETAT_OSM_INITIAL, active: true, ...x });
+const rendre = (p: Parameters<typeof CarteCoucheOsm>[0]) => renderToStaticMarkup(createElement(CarteCoucheOsm, p));
+const rien = () => undefined;
+
+describe("GEO-OSM, carte d'une couche", () => {
+  it("résumé d'une ligne, détail plié par défaut, attribution liée à la page de droits d'auteur", () => {
+    const html = rendre({ couche: "voirie", etat: etat({ lecture: lecture(MAILLES.map((m, k) => maille(m, { cache: k < 4 }))) }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien });
+    expect(html).toContain("9 maille(s) lue(s) sur 9, dont 4 en cache ; 1 objet(s).");
+    expect(html).not.toContain("data-gd-osm-detail-ouvert");
+    expect(html).not.toContain("Budget du jour");
+    expect(html).toContain('href="https://www.openstreetmap.org/copyright"');
+    expect(html).toContain("© contributeurs OpenStreetMap (ODbL)");
+    expect(html).toContain('href="https://www.openstreetmap.org/fixthemap"');
+    expect(html).toContain("Retirer de la carte");
+  });
+
+  it("détail déplié : base, dates, écartés, confidentialité exacte, budget", () => {
+    const html = rendre({ couche: "voirie", etat: etat({ lecture: lecture(MAILLES.map((m) => maille(m))) }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, detailOuvert: true });
+    expect(html).toContain("Base OpenStreetMap : 2026-12-22T03:00:00Z.");
+    expect(html).toContain("Budget du jour : 12 requête(s) sur 50.");
+    expect(html).toContain(TEXTE_CONFIDENTIALITE_OSM);
+  });
+
+  it("tout état « Non évaluée » reste visible sans déplier, avec son motif", () => {
+    const l = lecture([...MAILLES.slice(0, 7).map((m) => maille(m)), maille(MAILLES[7]!, { etat: "non-evaluee", motif: MOTIFS_OSM.budget, nbObjets: 0 }), maille(MAILLES[8]!, { etat: "non-evaluee", motif: MOTIFS_OSM.budget, nbObjets: 0 })]);
+    const html = rendre({ couche: "voirie", etat: etat({ lecture: l }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien });
+    expect(html).toContain(`Non évaluée : ${MOTIFS_OSM.budget} (2 maille(s)`);
+    expect(nonEvaluees(l)).toEqual([{ motif: MOTIFS_OSM.budget, mailles: 2 }]);
+    expect(polygonesNonEvalues(l)).toHaveLength(2);
+  });
+
+  it("site privé actif : le bouton « Lire par emprise anonymisée » et le texte exact restent visibles sans déplier", () => {
+    const l = lecture(MAILLES.map((m) => maille(m, { etat: "non-evaluee", motif: MOTIFS_OSM.sitePrive, nbObjets: 0 })), { sitePriveActif: true });
+    const html = rendre({ couche: "bati", etat: etat({ lecture: l }), zoom: 15, sitePriveActif: true, onBasculer: rien, onLireBloc: rien });
+    expect(html).toContain("Lire par emprise anonymisée");
+    expect(html).toContain("Site privé actif : rien n&#x27;est lu à la vue.");
+    expect(html).toContain(TEXTE_CONFIDENTIALITE_OSM);
+    expect(html).toContain('data-tabler="world"');
+  });
+
+  it("zoom insuffisant : le résumé le dit et aucune lecture n'est demandée", () => {
+    expect(resumeOsm("bati", etat(), 14)).toBe("Visible à partir du zoom 15.");
+    expect(doitLire("bati", etat(), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
+    expect(doitLire("bati", etat(), 15, [-7.32, 33.69, -7.29, 33.72])).toBe(true);
+    expect(doitLire("voirie", etat({ lecture: lecture([]) }), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
+  });
+
+  it("rubrique : deux couches, chacune avec sa propre icône", () => {
+    const html = renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats: { voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL }, zoom: 12, sitePriveActif: false, onBasculer: rien, onLireBloc: rien }));
+    expect(html).toContain("Contexte OpenStreetMap (lu à l&#x27;emprise)");
+    expect(html).toContain('data-tabler="road"');
+    expect(html).toContain('data-tabler="building"');
+    expect(html).toContain("Ajouter à la carte");
+  });
+});
+
+describe("GEO-OSM, légende", () => {
+  it("voirie par classe, avec une ligne « Classe non évaluée » à part, bâti et mailles non évaluées", () => {
+    const html = renderToStaticMarkup(createElement(LegendeOsm, { voirie: true, bati: true, nonEvaluees: true }));
+    for (const t of ["Voie principale", "Voie secondaire", "Desserte", "Classe non évaluée", "Bâti voisin", "Maille non évaluée"]) expect(html).toContain(t);
+    expect(html).toContain('data-gd-legende-voirie="non-evaluee"');
+    expect(renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false }))).toBe("");
+  });
+});

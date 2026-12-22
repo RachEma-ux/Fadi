@@ -722,3 +722,18 @@
 .geodata-page [data-gd-contour] [data-gd-svg]{justify-content:center;min-height:44px}
 .geodata-page [data-gd-contour] [data-gd-svg]:enabled{background:var(--gd-accent);color:white}
 .geodata-page [data-gd-contour] [role] svg{vertical-align:middle;margin-right:6px}
+/* GEO-OSM : contexte OpenStreetMap lu à l'emprise (couleurs déjà employées par GeoData). */
+.geodata-page .gd-attribution-osm a{color:inherit}
+.geodata-page [data-gd-osm] .gd-ligne-titre svg{color:var(--gd-accent);flex:none}
+.geodata-page [data-gd-osm] .gd-alerte svg{vertical-align:-3px}
+.geodata-page .gd-osm-detail{margin:6px 0 0;padding-left:16px}
+.geodata-page .gd-legende-osm{position:absolute;right:12px;bottom:40px;z-index:3;background:#fff;border:1px solid var(--gd-ligne);border-radius:8px;padding:8px 12px;font-size:12px;max-width:260px}
+.geodata-page .gd-legende-osm ul{list-style:none;margin:6px 0;padding:0}
+.geodata-page .gd-legende-osm li{display:flex;align-items:center;gap:8px;margin:3px 0}
+.geodata-page .gd-trait-osm{display:inline-block;width:36px;border-top:3px solid #577079}
+.geodata-page .gd-trait-principale{border-top-width:7px}
+.geodata-page .gd-trait-desserte{border-top-width:1.6px}
+.geodata-page .gd-trait-non-evaluee{border-top-style:dashed;border-top-width:2px}
+.geodata-page .gd-aplat-osm,.geodata-page .gd-hachure-osm{display:inline-block;width:36px;height:14px;background:#e3ecee;border:1px solid #8aa3a8}
+.geodata-page .gd-hachure-osm{background:repeating-linear-gradient(45deg,#e3ecee 0 4px,#8aa3a8 4px 6px)}
+@media (max-width:720px){.geodata-page .gd-legende-osm{left:8px;right:8px;bottom:56px;max-width:none}}

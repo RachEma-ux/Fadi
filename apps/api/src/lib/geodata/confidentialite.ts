@@ -27,3 +27,6 @@ export function sortieRefusee(sortie: SortieReseau): string | null {
   const d = decisionSortie(sortie, contexte.getStore()?.sitePriveActif === true);
   return d.autorisee ? null : d.motif;
 }
+
+/** Site privé actif pour la requête courante (contexte porté par l'intergiciel) ; faux hors contexte. */
+export const sitePriveActifCourant = (): boolean => contexte.getStore()?.sitePriveActif === true;

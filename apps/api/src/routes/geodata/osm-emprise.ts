@@ -1,0 +1,74 @@
+/**
+ * GEO-OSM · Contexte OpenStreetMap lu à l'emprise (voirie et bâti voisin).
+ *
+ * `GET /osm/:couche/mailles?bbox=ouest,sud,est,nord&mode=vue|bloc` lit le bloc de 3 × 3 mailles (0,03°) aligné sur la
+ * grille qui contient le centre de la vue : cache d'abord, puis le fournisseur Overpass réglé pour les mailles manquantes
+ * (`lib/geodata/osm-emprise.ts`). Site privé actif : seul `mode=bloc` (geste explicite « Lire par emprise anonymisée »)
+ * peut faire sortir une requête, et seulement le bloc entier ; sinon seul le cache est servi. Rend l'état de chaque maille
+ * (lue, en cache, non évaluée et son motif), les objets des mailles lues (GeoJSON, propriétés déclarées), l'attribution et
+ * le budget du jour. Aucune donnée de compte ni de site n'est transmise au fournisseur.
+ *
+ * Ces deux couches sont aussi annoncées au catalogue (`entreesCatalogueOsm`), qualifiées (ODbL), pour que la route
+ * `objets-emprise` de la Planche (F09.9) les lise depuis le cache (`objetsEmpriseOsm`).
+ */
+import { Router, type Response } from "express";
+import { z } from "zod";
+import {
+  ATTRIBUTION_OSM, blocAnonymise, COUCHES_OSM, COUCHES_OSM_EMPRISE, empriseValide, entreeCatalogueOsm, LIEN_COPYRIGHT_OSM, LIEN_CORRECTION_OSM,
+  maillesDeEmprise, objetsDansEmprise, reponseObjetsEmpriseOsm, type CoucheOsm, type EmpriseOsm,
+} from "@parcours/geodata-model";
+import { erreur } from "../../lib/geodata/acces.js";
+import { sitePriveActifCourant } from "../../lib/geodata/confidentialite.js";
+import { fournisseurOsm, lireMaillesOsm, type StockageOsm } from "../../lib/geodata/osm-emprise.js";
+import { maillesLues, stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
+
+export const osmEmpriseRouter = Router();
+
+const bboxSchema = z.string().max(120).transform((s) => s.split(",").map((v) => (v.trim() === "" ? Number.NaN : Number(v))));
+const demande = z.strictObject({ bbox: bboxSchema, mode: z.enum(["vue", "bloc"]).default("vue") });
+
+const DEBUT_JOUR = (t: Date) => new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
+
+osmEmpriseRouter.get("/osm/:couche/mailles", async (req, res) => {
+  const couche = COUCHES_OSM.find((c) => c === req.params["couche"]);
+  const d = demande.safeParse(req.query);
+  const vue = d.success ? empriseValide(d.data.bbox) : null;
+  if (!couche || !d.success || !vue) return erreur(res, 400, "invalid_input", "Couche (voirie ou bati) et emprise (ouest,sud,est,nord en WGS 84) attendues.", { champs: ["couche", "bbox"] });
+  const bloc = blocAnonymise(vue);
+  let fournisseur;
+  try { fournisseur = fournisseurOsm(); } catch { fournisseur = null; }
+  const { etats, lues } = await lireMaillesOsm(couche, bloc.mailles, { mode: d.data.mode, sitePriveActif: sitePriveActifCourant(), stockage: stockagePg, fournisseur });
+  const objets = objetsDansEmprise(lues, bloc.emprise);
+  const faites = await stockagePg.requetesDepuis(DEBUT_JOUR(new Date()));
+  res.json({
+    couche, coucheId: COUCHES_OSM_EMPRISE[couche].id, bloc: bloc.emprise, mailles: etats,
+    sitePriveActif: sitePriveActifCourant(), fournisseurConfigure: fournisseur !== null,
+    budget: { faites, parJour: fournisseur?.budgetJour ?? null },
+    attribution: ATTRIBUTION_OSM, liens: { copyright: LIEN_COPYRIGHT_OSM, correction: LIEN_CORRECTION_OSM },
+    objets: { type: "FeatureCollection", features: objets.map((o) => ({ type: "Feature", id: o.code, geometry: o.geometrie, properties: { code: o.code, ...o.proprietes } })) },
+  });
+});
+
+// ——— Catalogue et route objets-emprise de la Planche ———
+
+/** Entrées de catalogue des deux couches lues à l'emprise (mailles déjà lues ; aucune : pas d'entrée). */
+export async function entreesCatalogueOsm(lire: (c: CoucheOsm) => Promise<string[]> = maillesLues): Promise<Record<string, unknown>[]> {
+  const r: Record<string, unknown>[] = [];
+  for (const c of COUCHES_OSM) {
+    const e = entreeCatalogueOsm(c, await lire(c));
+    if (e) r.push(e);
+  }
+  return r;
+}
+
+/**
+ * Objets d'une couche OSM à l'emprise pour la route `objets-emprise` (F09.9), depuis le cache des mailles : la décision
+ * et la réponse sont celles du modèle (`reponseObjetsEmpriseOsm`) ; 409 nomme les mailles à lire, jamais de liste partielle.
+ */
+export async function objetsEmpriseOsm(res: Response, couche: CoucheOsm, version: string, emprise: EmpriseOsm, max: number,
+  stockage: StockageOsm = stockagePg, maintenant = new Date()): Promise<void> {
+  const mailles = maillesDeEmprise(emprise, 16) ?? [];
+  const r = reponseObjetsEmpriseOsm(couche, version, emprise, await stockage.lire(couche, mailles), max, maintenant);
+  if (r.statut !== 200) return erreur(res, r.statut, r.code, r.message, r.extra);
+  res.json(r.corps);
+}

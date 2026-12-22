@@ -17,13 +17,18 @@
  *
  * Rien n'est tronqué en silence : l'emprise est bornée (`COTE_MAX_DEGRES`) et, au-delà de `OBJETS_MAX_EMPRISE` objets,
  * la réponse est 413 sans aucun objet. Une couche matricielle n'a pas d'objet : 422. Aucune écriture.
+ *
+ * GEO-OSM : les couches OpenStreetMap lues à l'emprise (`osm-emprise-voirie`, `osm-emprise-bati`) sont servies depuis le
+ * cache des mailles ; une maille de l'emprise non lue ou non évaluée donne 409 avec les mailles à lire, jamais une liste
+ * partielle (`osm-emprise.ts`).
  */
 import { Router } from "express";
 import { z } from "zod";
-import { lireDroits, verifierUsage } from "@parcours/geodata-model";
+import { coucheOsmDeId, lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, rolesDe } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { coucheConsultable } from "./consultation.js";
+import { objetsEmpriseOsm } from "./osm-emprise.js";
 
 export const objetsEmpriseRouter = Router();
 
@@ -71,6 +76,9 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
   if (!coucheId.success || !d.success || !emprise) {
     return erreur(res, 400, "invalid_input", `Version et emprise (ouest,sud,est,nord en WGS 84, côté ≤ ${COTE_MAX_DEGRES}°) attendues.`, { champs: ["version", "bbox"] });
   }
+  // GEO-OSM : couche OpenStreetMap lue à l'emprise, servie depuis le cache des mailles (refus motivé si une maille manque).
+  const osm = coucheOsmDeId(coucheId.data);
+  if (osm) return objetsEmpriseOsm(res, osm, d.data.version, emprise, OBJETS_MAX_EMPRISE);
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const c = await coucheConsultable(espaceId, coucheId.data);
   const droits = c ? lireDroits(c["droits"]) : null;
