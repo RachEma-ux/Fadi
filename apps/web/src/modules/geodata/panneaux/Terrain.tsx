@@ -17,7 +17,7 @@ import { ExportRelief } from "./terrain/ExportRelief";
 import type { TraceSaisi } from "../etat/outils-ops";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import {
-  bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, resumeSource,
+  bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, nombreSeul, resumeSourceMorceaux,
   pasProfil, porteeLegende, traceProfil, type ModeLegende,
 } from "../terrain-ops";
 
@@ -259,6 +259,12 @@ function Picto({ d }: { d: string }) {
 }
 
 /** Étiquette du jeu (démonstration, test seulement…) : toujours visible avec lui, jamais confondue avec un site réel. */
+/** Résumé d'un jeu : le nom de la source reste tel quel, le pas et la précision sont du texte d'interface traduit. */
+function ResumeSource({ s }: { s: SourceTerrainRecue }) {
+  const { nom, reste } = resumeSourceMorceaux(s);
+  return <><span translate="no">{nom}</span><span>{` · ${reste}`}</span></>;
+}
+
 function Etiquette({ s }: { s: Pick<SourceTerrainRecue, "etiquette"> }) {
   return s.etiquette ? <p className="gd-terrain-etiquette" role="note" data-gd-terrain-etiquette><span translate="no">{s.etiquette}</span></p> : null;
 }
@@ -270,7 +276,7 @@ function SourcesEtPrecision({ s }: { s: SourceTerrainRecue }) {
         <div key={libelle} className="gd-terrain-ligne-source">
           <dt>{libelle}</dt>
           {/* Valeurs de la base : non traduites, sauf les états d'interface (« non évaluée », « non déclarée »…). */}
-          <dd translate={/^(non évaluée|non évaluée \(aucun point de contrôle\)|non déclarée|mesurée|déclarée par le producteur|conforme aux cibles|non conforme aux cibles|mesurée, sans cible|MNT \(terrain nu\)|MNS \(surface, bâtiments et végétation compris\))$/.test(valeur) ? undefined : "no"}>{valeur}</dd>
+          <dd translate={nombreSeul(valeur) || /^(non évaluée|non évaluée \(aucun point de contrôle\)|non déclarée|mesurée|déclarée par le producteur|conforme aux cibles|non conforme aux cibles|mesurée, sans cible|MNT \(terrain nu\)|MNS \(surface, bâtiments et végétation compris\))$/.test(valeur) ? undefined : "no"}>{valeur}</dd>
         </div>
       ))}
       {s.licence.url && <div className="gd-terrain-ligne-source"><dt>Conditions</dt><dd><a href={s.licence.url} target="_blank" rel="noreferrer noopener" translate="no">{s.licence.url}</a></dd></div>}
@@ -282,7 +288,7 @@ function Legende({ min, max, palette, unite, libelle, zone }: { min: number; max
   return (
     <figure className="gd-terrain-legende" data-gd-terrain-legende={unite}>
       <div className="gd-terrain-degrade" style={{ background: degrade(palette) }} aria-hidden="true" />
-      <div className="gd-terrain-graduations" translate="no">{graduations(min, max, 5).map((g, i) => <span key={i}>{`${nombreFr(g, max - min < 20 ? 1 : 0)} ${unite}`}</span>)}</div>
+      <div className="gd-terrain-graduations">{graduations(min, max, 5).map((g, i) => <span key={i}>{`${nombreFr(g, max - min < 20 ? 1 : 0)} ${unite}`}</span>)}</div>
       {libelle && <figcaption className="gd-discret" data-gd-terrain-portee><span>{libelle}</span>{zone && <> <span translate="no">{zone}</span></>}</figcaption>}
     </figure>
   );
@@ -335,11 +341,11 @@ function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [nu
       {recu.transitions.length > 0 && (
         <ul className="gd-liste" data-gd-profil-raccords>
           {recu.transitions.map((r, i) => (
-            <li key={i}><span>Raccord à</span> <span translate="no">{distanceFr(r.chainage)}</span> <span>:</span> <span translate="no">{r.de ? titres.get(r.de) ?? r.de : "—"}</span> <span>→</span> <span translate="no">{r.vers ? titres.get(r.vers) ?? r.vers : "—"}</span></li>
+            <li key={i}><span>Raccord à</span> <span>{distanceFr(r.chainage)}</span> <span>:</span> <span translate="no">{r.de ? titres.get(r.de) ?? r.de : "—"}</span> <span>→</span> <span translate="no">{r.vers ? titres.get(r.vers) ?? r.vers : "—"}</span></li>
           ))}
         </ul>
       )}
-      {recu.lacunes.length > 0 && <p className="gd-alerte" data-gd-profil-lacunes><span>Lacunes (hors couverture ou sans valeur) :</span> <span translate="no">{recu.lacunes.map((l) => `${distanceFr(l.debut)} – ${distanceFr(l.fin)}`).join(" ; ")}</span></p>}
+      {recu.lacunes.length > 0 && <p className="gd-alerte" data-gd-profil-lacunes><span>Lacunes (hors couverture ou sans valeur) :</span> <span>{recu.lacunes.map((l) => `${distanceFr(l.debut)} – ${distanceFr(l.fin)}`).join(" ; ")}</span></p>}
       {recu.referencesEcartees.length > 0 && <p className="gd-alerte" data-gd-profil-references><span>Jeux écartés (autre référence verticale, aucun mélange) :</span> <span translate="no">{recu.referencesEcartees.join(", ")}</span></p>}
       <p className="gd-discret"><span>Chaînage :</span> <span>{recu.chainage}</span></p>
     </figure>
@@ -384,7 +390,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
       {j && (
         <>
           {/* Ce qui s'affiche, en une ligne ; le détail est dans « Sources et précision », replié (TER-09). */}
-          <p className="gd-terrain-resume" data-gd-terrain-resume-jeu><span translate="no">{resumeSource(j)}</span></p>
+          <p className="gd-terrain-resume" data-gd-terrain-resume-jeu><ResumeSource s={j} /></p>
           {/* L'étiquette d'une démonstration ou d'un jeu de test reste en tête ; celle d'un modèle mondial (« précision de
               plusieurs mètres ») est déjà dite par le résumé, elle reste dans « Sources et précision ». */}
           {j.niveau !== "mondial" && <Etiquette s={j} />}
@@ -426,10 +432,10 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             <div data-gd-terrain-courbes>
             <label className="gd-terrain-equidistance"><span>Équidistance</span>
               <select value={t.courbes.equidistance ?? ""} disabled={!t.equidistances.length} onChange={(e) => t.setCourbes({ ...t.courbes, equidistance: Number(e.target.value) })} data-gd-terrain-equidistance>
-                {t.equidistances.map((e) => <option key={e} value={e} translate="no">{`${nombreFr(e, e < 1 ? 2 : 0)} m`}</option>)}
+                {t.equidistances.map((e) => <option key={e} value={e}>{`${nombreFr(e, e < 1 ? 2 : 0)} m`}</option>)}
               </select>
             </label>
-            <p className="gd-discret" data-gd-terrain-equidistance-min><span>Équidistance minimale admise par la précision de la source :</span> <span translate="no">{`${nombreFr(j.courbes.equidistanceMinimale, j.courbes.equidistanceMinimale < 1 ? 2 : 0)} m`}</span></p>
+            <p className="gd-discret" data-gd-terrain-equidistance-min><span>Équidistance minimale admise par la précision de la source :</span> <span>{`${nombreFr(j.courbes.equidistanceMinimale, j.courbes.equidistanceMinimale < 1 ? 2 : 0)} m`}</span></p>
             {!t.equidistances.length && <p className="gd-alerte">Aucune courbe calculée n'atteint ce seuil : courbes indisponibles pour cette version.</p>}
             </div>
           </fieldset>
@@ -453,8 +459,8 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           {t.point.etat === "ok" && !t.point.recu.disponible && <p className="gd-alerte" data-gd-terrain-indisponible>{t.point.recu.motif}</p>}
           {t.point.etat === "ok" && t.point.recu.disponible && (
             <>
-              <p className="gd-terrain-valeur" data-gd-terrain-altitude={t.point.recu.altitude}><span translate="no">{formaterAltitude(t.point.recu.altitude, t.point.recu.source)}</span></p>
-              <p className="gd-discret"><span translate="no">{resumeSource(t.point.recu.source)}</span></p>
+              <p className="gd-terrain-valeur" data-gd-terrain-altitude={t.point.recu.altitude}><span>{formaterAltitude(t.point.recu.altitude, t.point.recu.source)}</span></p>
+              <p className="gd-discret"><ResumeSource s={t.point.recu.source} /></p>
               <details className="gd-terrain-details" data-gd-terrain-point-details>
                 <summary>Détail de la valeur</summary>
                 <p className="gd-discret"><span>Arrondie à la précision de la source ;</span> <span>{t.point.recu.echantillonnage === "bilineaire" ? "interpolation bilinéaire entre quatre cellules" : "valeur de la cellule"}</span></p>
@@ -485,7 +491,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
       {t.jeux && t.jeux.length > 0 && (
         // Rigueur en un geste, repliée par défaut (TER-09) : jeux publiés et leur couverture, source détaillée.
         <details className="gd-terrain-details" data-gd-terrain-details>
-          <summary data-gd-terrain-details-ouvrir><span>Sources et précision</span>{j && <> <span className="gd-discret" translate="no">{resumeSource(j)}</span></>}</summary>
+          <summary data-gd-terrain-details-ouvrir><span>Sources et précision</span>{j && <> <span className="gd-discret"><ResumeSource s={j} /></span></>}</summary>
           {j && (
             <section aria-label="Sources et précision" data-gd-terrain-rubrique-sources>
               <h3>Sources et précision</h3>
@@ -505,7 +511,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
               {t.jeux.map((x) => (
                 <li key={x.versionId} data-gd-terrain-jeu={x.versionId}>
                   <label className="gd-case"><input type="radio" name="gd-terrain-jeu" checked={t.versionId === x.versionId} onChange={() => t.setVersionId(x.versionId)} /><span translate="no">{x.titre}</span></label>
-                  <span className="gd-discret"><span>Pas</span> <span translate="no">{`${nombreFr(x.pas.metres, x.pas.metres < 1 ? 2 : 1)} m`}</span></span>
+                  <span className="gd-discret"><span>Pas</span> <span>{`${nombreFr(x.pas.metres, x.pas.metres < 1 ? 2 : 1)} m`}</span></span>
                   <Etiquette s={x} />
                   {x.acces === "a-la-demande" && <span className="gd-discret" data-gd-terrain-a-la-demande>Fond mondial lu à la demande : emprise affichée seulement</span>}
                   {empriseGeometrie(x.couverture) && x.acces !== "a-la-demande" && <button type="button" onClick={() => onCentrer(empriseGeometrie(x.couverture)!)} data-gd-terrain-centrer={x.versionId}>Centrer sur la couverture</button>}

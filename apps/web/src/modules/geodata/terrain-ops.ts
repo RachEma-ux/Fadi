@@ -28,7 +28,8 @@ export function decimalesPour(precision: number | null): number {
   return 0;
 }
 
-/** Nombre au format français (virgule décimale, espace fine pour les milliers). */
+/** Nombre au format français `NOMBRES` (virgule décimale, espace fine insécable U+202F pour les milliers) : en anglais, la
+ * traduction de l'affichage le convertit, à condition qu'il ne soit pas sous `translate="no"` (voir `nombreSeul`). */
 export function nombreFr(v: number, decimales: number): string {
   const [ent, dec] = Math.abs(v).toFixed(decimales).split(".");
   const groupe = ent!.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -84,13 +85,23 @@ export function lignesSource(s: SourceTerrainRecue): [string, string][] {
  * d'un modèle mondial, sinon « précision non évaluée ».
  */
 export function resumeSource(s: SourceTerrainRecue): string {
+  const { nom, reste } = resumeSourceMorceaux(s);
+  return `${nom} · ${reste}`;
+}
+
+/** Valeur faite d'un nombre seul et de son unité (« 0,25 m », « 1 234 m ») : jamais une donnée nommée, donc traduite
+ * (ses décimales passent à l'anglaise) même là où les valeurs de la base ne le sont pas. */
+export const nombreSeul = (t: string): boolean => /^[−-]?\d[\d\u202f\u00a0]*(?:,\d+)?(?: (?:m|km|m²|km²|Ko|Mo))?$/.test(t.trim());
+
+/** Le résumé en deux morceaux : le nom de la source (donnée, non traduite) et le pas et la précision (interface). */
+export function resumeSourceMorceaux(s: SourceTerrainRecue): { nom: string; reste: string } {
   const nom = s.titre.split(" — ")[0]!.trim();
   const pas = `${nombreFr(s.pas.metres, s.pas.metres < 1 ? 2 : 0)} m`;
   const p = precisionSupportee(s);
   const precision = p.nature === "mesuree" && p.valeur !== null ? `précision mesurée ${nombreFr(p.valeur, 2)} m`
     : s.niveau === "mondial" ? "précision de plusieurs mètres"
     : p.nature === "declaree" && p.valeur !== null ? `précision déclarée ${nombreFr(p.valeur, 2)} m` : "précision non évaluée";
-  return `${nom} · ${pas} · ${precision}`;
+  return { nom, reste: `${pas} · ${precision}` };
 }
 
 /** Compte ce que le profil reçu permet de contrôler, pas la précision du relief ni une couverture surfacique. */

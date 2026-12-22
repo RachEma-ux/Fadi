@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { heureSuisse } from "../../contexte-osm-ops";
+import { nombreSeul } from "../../terrain-ops";
 import { api, ErreurGeoData, type ExportTerrainRecu, type FormatExportTerrain, type JeuTerrainRecu, type ZoneRecue } from "../../client";
 import { telecharger } from "../../export-png";
 import { IconeTabler } from "../IconeTabler";
@@ -91,11 +92,11 @@ export function ExportRelief({ jeu, equidistances, zones, zoneActiveId }: {
         </select></label>
       {format !== "geotiff" && equidistance !== null && <label className="gd-champ"><span>Équidistance</span>
         <select value={equidistance} onChange={e => espacer(Number(e.target.value))} data-gd-export-relief-equidistance="">
-          {equidistances.map(e => <option key={e} value={e} translate="no">{metres(e)}</option>)}
+          {equidistances.map(e => <option key={e} value={e}>{metres(e)}</option>)}
         </select></label>}
       <dl className="gd-terrain-sources" data-gd-export-relief-avant="">
         {lignesExport(jeu, zone).map(l => <div key={l.libelle} className="gd-terrain-ligne-source">
-          <dt>{l.libelle}</dt><dd translate={l.libre ? "no" : undefined}>{l.valeur}</dd></div>)}
+          <dt>{l.libelle}</dt><dd translate={l.libre && !nombreSeul(l.valeur) ? "no" : undefined}>{l.valeur}</dd></div>)}
       </dl>
       <p className="gd-discret">Le fichier couvre le rectangle qui entoure la zone, pas son contour exact. Il reste disponible 24 heures, pour vous seul.</p>
       <p data-gd-export-relief-position=""><IconeTabler nom="map-pin" /> <span>Ce fichier contient la position de la zone.</span></p>
