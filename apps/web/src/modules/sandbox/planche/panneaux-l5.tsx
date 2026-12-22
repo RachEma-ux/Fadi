@@ -154,17 +154,21 @@ export function SectionSystemes({ point, vertical, systemes, lecture, onSysteme 
 
 /** Rappel du système et du ±0,00 dans Info modèle (n° 92). */
 export function RappelSysteme({ point, reference, qualite }: { point: PointDeBase | null; reference: number | null; qualite: QualiteAltitude | null }) {
+  // Le résumé dit ce qui est déclaré, jamais le nom du système ni l'altitude : ils situeraient la parcelle.
+  const vertical = systemeVerticalPlanche(qualite, point);
+  const declares = [point?.systeme, vertical, reference !== null].filter(Boolean).length;
   return (
     <div className="planche-l5-rappel" data-planche-rappel-systeme={point?.systeme ?? "non-declare"}>
-      <h4>{t("planche.l5.systemes.titre")}</h4>
+      <SectionPliable nom="systeme" titre={t("planche.l5.systemes.titre")} alerte={declares < 3} resume={t(declares === 3 ? "planche.section.systeme.declare" : declares > 0 ? "planche.section.systeme.partiel" : "planche.section.systeme.absent")}>
       <dl>
         <dt>{t("planche.l5.systemes.horizontal")}</dt>
         <dd translate="no">{point?.systeme || t("planche.l5.systemes.non-declare")}</dd>
         <dt>{t("planche.l5.systemes.vertical")}</dt>
-        <dd translate="no">{systemeVerticalPlanche(qualite, point) || t("planche.l5.systemes.non-declare")}</dd>
+        <dd translate="no">{vertical || t("planche.l5.systemes.non-declare")}</dd>
         <dt>{t("planche.l5.zero.libelle")}</dt>
         <dd data-planche-rappel-zero>{reference === null ? t("planche.l5.zero.non-declare") : `${altitudeSaisieTexte(reference)}, ${libelleStatut(qualite?.statut ?? null)}`}</dd>
       </dl>
+      </SectionPliable>
     </div>
   );
 }

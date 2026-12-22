@@ -10,7 +10,7 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 import { texteSource } from "./sections-planche";
 import { type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
@@ -1960,8 +1960,10 @@ function enregistrerStyle(r: ReglagesPlanche, nom: string): ReglagesPlanche {
   return { ...r, stylesCote: styles, styleCote: id };
 }
 
-export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages, onAppliquerStyle, unites, parametres, rappelSysteme, textures }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void; onAppliquerStyle?: (style: Id | null) => void; /** (Cas 2, lot 2) Unité d'affichage et de saisie, contrôle d'écart. */ unites?: ReactNode; /** (Cas 2, lot 2) Paramètres du projet. */ parametres?: ReactNode; /** (Cas 2, lot 5, n° 92) Rappel du système et du ±0,00. */ rappelSysteme?: ReactNode; /** (F12, lot 6) Section Textures : poids, réduction, textures manquantes. */ textures?: ReactNode }) {
-  const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
+export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages, onAppliquerStyle, unites, parametres, rappelSysteme, textures }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void; onAppliquerStyle?: (style: Id | null) => void; /** (Cas 2, lot 2) Unité d'affichage et de saisie, contrôle d'écart ; le résumé cite la précision d'affichage, et la section reçoit les réglages qui suivent. */ unites: (precision: string, suite: ReactNode) => ReactNode; /** (Cas 2, lot 2) Paramètres du projet. */ parametres?: ReactNode; /** (Cas 2, lot 5, n° 92) Rappel du système et du ±0,00. */ rappelSysteme?: ReactNode; /** (F12, lot 6) Section Textures : poids, réduction, textures manquantes. */ textures?: ReactNode }) {
+  // Un dessin importé peut n'avoir qu'une partie des réglages : les autres sont ceux par défaut.
+  const reglages = modele.annotations?.reglages;
+  const r = useMemo<ReglagesPlanche>(() => ({ ...REGLAGES_DEFAUT, ...reglages }), [reglages]);
   const [brouillon, setBrouillon] = useState(r);
   const [nomStyle, setNomStyle] = useState("");
   const [ressautTexte, setRessautTexte] = useState(r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "");
@@ -1980,6 +1982,15 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       ))}
     </select>
   );
+  const nbChaines = useMemo(() => chainesDeCotes(modele, precision).length, [modele, precision]);
+  const ecartsCotes = controle.chaines.length + controle.orphelines.length + controle.horsPlage.length;
+  const ressautSaisi = ressautTexte.trim() !== "";
+  const ressautSansSource = ressautSaisi && ressautSource.trim() === "";
+  // Ce qui est tapé mais pas encore dans la Planche : dit à côté d'« Enregistrer », donc visible sections pliées.
+  const nonEnregistre = JSON.stringify(brouillon) !== JSON.stringify(r)
+    || ressautTexte !== (r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "")
+    || (ressautSaisi && ressautSource !== (r.ressautMax?.source ?? ""));
+  const textePrecision = precision === 0 ? "0" : `0,${"0".repeat(precision)}`;
   return (
     <form
       className="planche-options planche-creation"
@@ -1994,9 +2005,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         else onReglages(brouillon);
       }}
     >
-      <h4>{t("planche.infomodele.unites")}</h4>
       {rappelSysteme}
-      {unites}
+      {unites(textePrecision, <>
       <p className="inspecteur-aide">{t("planche.infomodele.longueur", { precision: `0,${"0".repeat(precision)} m` })}</p>
       <label>
         {t("planche.infomodele.precision")}
@@ -2014,9 +2024,11 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         {t("planche.infomodele.accrochage-angle")}
         <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
       </label>
+      </>)}
       {parametres}
       {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}
-      <h4>{t("planche.ressaut.titre")}</h4>
+      <SectionPliable nom="ressaut" titre={t("planche.ressaut.titre")} alerte={ressautSansSource}
+        resume={!ressautSaisi ? t("planche.section.ressaut.non-evalue") : ressautSansSource ? t("planche.section.ressaut.sans-source") : t("planche.section.ressaut.saisi", { valeur: ressautTexte.trim() })}>
       <label>
         {t("planche.ressaut.max")}
         <input inputMode="decimal" disabled={lecture} placeholder={t("planche.ressaut.placeholder")} value={ressautTexte} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setRessautTexte(e.target.value)} data-planche-ressaut-max />
@@ -2028,7 +2040,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         </label>
       )}
       <p className="inspecteur-aide" data-planche-ressaut-aide>{t(brouillon.ressautMax ? "planche.ressaut.saisi" : "planche.ressaut.aide", brouillon.ressautMax ? { valeur: String(brouillon.ressautMax.valeur).replace(".", ","), source: brouillon.ressautMax.source } : {})}</p>
-      <h4>{t("planche.infomodele.texte")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="texte" titre={t("planche.infomodele.texte")} resume={`${t(`planche.infomodele.ext.${brouillon.extremitesTexte}`)} · ${t(`planche.infomodele.al.${brouillon.alignerTexte}`)}`}>
       <label>
         {t("planche.infomodele.extremites")}
         {ext(brouillon.extremitesTexte, (v) => setBrouillon({ ...brouillon, extremitesTexte: v }), t("planche.infomodele.extremites"))}
@@ -2040,7 +2053,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
           <option value="epingle">{t("planche.infomodele.al.epingle")}</option>
         </select>
       </label>
-      <h4>{t("planche.infomodele.cotes")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="cotes" titre={t("planche.infomodele.cotes")} resume={`${t(`planche.infomodele.format.${brouillon.formatCote ?? "metres"}`)} · ${t(`planche.infomodele.ext.${brouillon.extremitesCote}`)} · ${t(`planche.infomodele.al.${brouillon.alignerCote}`)}`}>
       <label>
         {t("planche.infomodele.extremites")}
         {ext(brouillon.extremitesCote, (v) => setBrouillon({ ...brouillon, extremitesCote: v }), t("planche.infomodele.extremites"))}
@@ -2082,9 +2096,11 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
           {t("planche.infomodele.style-cote.appliquer", { nombre: String(nbCotes) })}
         </button>
       )}
-      <h4>{t("planche.infomodele.controle-chaines")}</h4>
+      </SectionPliable>
+      <SectionPliable nom="controle-chaines" titre={t("planche.infomodele.controle-chaines")} alerte={ecartsCotes > 0}
+        resume={ecartsCotes > 0 ? t(ecartsCotes === 1 ? "planche.section.ecarts.un" : "planche.section.ecarts", { n: String(ecartsCotes) }) : t(nbChaines === 0 ? "planche.section.chaines.aucune" : "planche.section.ecarts.aucun")}>
       {controle.chaines.length === 0 && controle.orphelines.length === 0 && controle.horsPlage.length === 0 ? (
-        <p className="inspecteur-aide" data-planche-controle-chaines="ok">{t("planche.infomodele.controle-chaines.ok")}</p>
+        <p className="inspecteur-aide" data-planche-controle-chaines={nbChaines === 0 ? "aucune" : "ok"}>{t(nbChaines === 0 ? "planche.section.chaines.aucune-aide" : "planche.infomodele.controle-chaines.ok")}</p>
       ) : (
         <ul className="planche-controle-points" data-planche-controle-chaines={controle.chaines.length}>
           {controle.chaines.map((ch) => (
@@ -2098,8 +2114,12 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       )}
       <p className="inspecteur-aide">{t("planche.infomodele.arrondi")}</p>
       <p className="inspecteur-aide">{t("planche.infomodele.police")}</p>
-      <button type="submit" disabled={lecture} data-planche-reglages-enregistrer>{t("planche.composants.enregistrer")}</button>
+      </SectionPliable>
       {textures && <section className="planche-textures-modele-section" data-planche-info-textures>{textures}</section>}
+      <div className="planche-info-enregistrer">
+        <p role="status" data-planche-reglages-etat={nonEnregistre ? "non-enregistres" : "enregistres"}>{nonEnregistre && <><IconeSandbox nom="constatAttention" /> {t("planche.section.non-enregistre")}</>}</p>
+        <button type="submit" className={nonEnregistre ? "est-principal" : undefined} disabled={lecture} data-planche-reglages-enregistrer>{t("planche.composants.enregistrer")}</button>
+      </div>
     </form>
   );
 }
