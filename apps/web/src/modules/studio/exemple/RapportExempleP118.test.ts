@@ -35,4 +35,13 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(html).toContain('<code translate="no">natif-1</code>');
     expect(html).not.toContain("columns[0]");
   });
+
+  it("montre le repère d'un identifiant renseigné mais invalide, distinct d'une entrée sans identifiant", () => {
+    const html = render(3, niveau({ refus: [
+      { famille: "columns", id: "columns[0]", raison: "absent", code: "identifiant-invalide" },
+      { famille: "columns", id: "C\\u0000-01", repere: "C\\u0000-01", raison: "invalide", code: "identifiant-invalide" },
+    ] }));
+    expect(html).toContain('<li><span>Identifiant invalide</span></li>');
+    expect(html).toContain('<li><span>Identifiant invalide</span> <code translate="no">C\\u0000-01</code></li>');
+  });
 });

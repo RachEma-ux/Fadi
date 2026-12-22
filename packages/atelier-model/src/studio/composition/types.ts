@@ -15,7 +15,7 @@ import type { StudioSurfaceSubdivision } from "../objets-3d/subdivisions.js";
 import type { STUDIO_CONTRACT } from "../noyau/limites.js";
 import type { StudioLayer, StudioPoint } from "../noyau/types.js";
 import type { StudioArchitectureItem, StudioLadder, StudioOpening, StudioStructuralElement, StudioWall } from "../architecture/types.js";
-import type { StudioPoteauSource } from "./poteaux-source.js";
+import type { StudioPoteauSource } from "../architecture/poteaux-source.js";
 import type { StudioNiveau } from "../batiment/niveaux.js";
 import type { StudioComposant, StudioOccurrence } from "../batiment/composants.js";
 import type { StudioPropriete } from "../exigences/proprietes.js";

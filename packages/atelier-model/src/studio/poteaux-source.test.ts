@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { studioQuantitesArchitecture } from "../architecture/quantites.js";
-import { studioCopieIndependante } from "../copie-independante.js";
-import { applyStudioCommands, newStudioDocument, validateStudioDocument, type StudioCommand, type StudioPoteauSource } from "../document-2d.js";
-import { STUDIO_LIMITS } from "../noyau/limites.js";
-import { STUDIO_DOCUMENT_SCHEMA } from "../registre/schemas.js";
+import { studioQuantitesArchitecture } from "./architecture/quantites.js";
+import { studioCopieIndependante } from "./copie-independante.js";
+import { applyStudioCommands, newStudioDocument, validateStudioDocument, type StudioCommand, type StudioPoteauSource } from "./document-2d.js";
+import { STUDIO_LIMITS } from "./noyau/limites.js";
+import { STUDIO_DOCUMENT_SCHEMA } from "./registre/schemas.js";
 
 const poteau: StudioPoteauSource = {
   id: "poteau-source", niveauId: "niveau-natif",

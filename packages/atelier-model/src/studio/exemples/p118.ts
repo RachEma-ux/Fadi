@@ -1,5 +1,5 @@
 import type { StudioCommand } from "../composition/types.js";
-import type { StudioPoteauSource } from "../composition/poteaux-source.js";
+import type { StudioPoteauSource } from "../architecture/poteaux-source.js";
 import type { StudioOpening, StudioOpeningKind, StudioWall } from "../architecture/types.js";
 import { geometrieMur, ouverturesSeChevauchent, placerOuverture, type GeometrieMur } from "../architecture/geometrie.js";
 import { STUDIO_LIMITS } from "../noyau/limites.js";
@@ -128,6 +128,8 @@ export interface RefusConversion {
   code?: CodeRefusPoteauP118;
   /** Identifiant natif validé d'un poteau source refusé. */
   sourceId?: string;
+  /** Repère lisible d'un identifiant natif renseigné mais invalide (`repereSource`) : une désignation, jamais une identité. */
+  repere?: string;
 }
 export interface ConventionConversion {
   nom: string;
@@ -155,6 +157,12 @@ export interface RapportPoteauxP118 {
   hauteursNonEvaluees: number;
   materiauxNonEvalues: number;
 }
+/** Niveau de l'exemple refusé en entier : aucune commande, aucune variante ; son rapport garde les motifs. */
+export interface NiveauRefuseP118 {
+  niveauId: string;
+  nom: string;
+  rapport: ConversionNiveauP118["rapport"];
+}
 export interface ConversionNiveauP118 {
   niveauId: string;
   nom: string;
@@ -176,8 +184,27 @@ const estObjet = (v: unknown): v is Brut => !!v && typeof v === "object" && !Arr
 const nombre = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const chaine = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
 const liste = (src: Brut, k: string): Brut[] => (Array.isArray(src[k]) ? (src[k] as unknown[]).filter(estObjet) : []);
+/** Caractères que PostgreSQL refuse dans un texte `jsonb` : caractère nul et demi-codet UTF-16 isolé. */
+const HORS_JSONB = /[\0\p{Cs}]/gu;
+const echapper = (c: string): string => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
+/** Copie d'une valeur JSON dont chaque texte est représentable en `jsonb` (caractères refusés écrits « \\uXXXX »). */
+function representable<T>(v: T): T {
+  if (typeof v === "string") return v.replace(HORS_JSONB, echapper) as T;
+  if (Array.isArray(v)) return v.map(representable) as T;
+  if (estObjet(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, representable(x)])) as T;
+  return v;
+}
+/** Repère d'un identifiant invalide : caractères de contrôle rendus visibles, longueur bornée ; null s'il n'est pas renseigné. */
+function repereSource(v: unknown): string | null {
+  const brut = typeof v === "number" ? String(v) : chaine(v);
+  if (brut === null) return null;
+  const signes = [...brut];
+  const debut = signes.slice(0, LONGUEUR_REPERE).join("").replace(/[\p{Cc}\p{Cs}]/gu, echapper);
+  return signes.length > LONGUEUR_REPERE ? `${debut}…` : debut;
+}
+const LONGUEUR_REPERE = 128;
 function identifiantPoteau(v: unknown): string | null {
-  if (typeof v !== "string" || v !== v.trim()) return null;
+  if (typeof v !== "string" || v !== v.trim() || /\p{Cs}/u.test(v)) return null;
   try {
     return identifier(v, "columns.id");
   } catch (err) {
@@ -278,11 +305,12 @@ export function convertirNiveauP118(niveau: unknown): ConversionNiveauP118 {
 
 function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string>, niveauAttendu?: string): ConversionNiveauP118 {
   if (!estObjet(niveau)) throw new Error("niveau floorDesign attendu");
-  const niveauId = chaine(niveau["id"]);
+  // La clé d'inventaire fait foi quand elle est connue ; l'identifiant interne ne sert alors qu'au contrôle.
+  const niveauId = niveauAttendu ?? chaine(niveau["id"]);
   const elevation = nombre(niveau["elevation"]);
   if (!niveauId) throw new Error("niveau sans identifiant");
   if (elevation === null) throw new Error(`niveau ${niveauId} : altitude (elevation) absente`);
-  const nom = chaine(niveau["name"]) ?? niveauId;
+  const nom = representable(chaine(niveau["name"]) ?? niveauId);
   const commandes: StudioCommand[] = [];
   const convertis: LigneConversion[] = [];
   const absents: AbsentConversion[] = [];
@@ -292,6 +320,8 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   const ids = new Set<string>();
   const refuser = (famille: string, id: string, raison: string, code?: CodeRefusPoteauP118) =>
     refus.push({ famille, id, raison, ...(code ? { code } : {}) });
+  const niveauConcordant = niveauAttendu === undefined || niveau["id"] === niveauAttendu;
+  if (!niveauConcordant) refuser("niveau", niveauId, "identifiant interne du niveau absent ou différent de sa clé dans floorDesign.levels : plan converti sous sa clé, poteaux de source refusés");
   const refuserPoteauIdentifie = (id: string, raison: string, code: CodeRefusPoteauP118) =>
     refus.push({ famille: "columns", id, raison, code, sourceId: id });
   const libre = (famille: string, id: string): boolean => {
@@ -513,13 +543,17 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
   // Poteaux relevés sur la source. Les dimensions indicatives ne sont jamais transformées en section.
   const poteauxSource: StudioPoteauSource[] = [];
   const columns: unknown[] | null = Array.isArray(niveau["columns"]) ? niveau["columns"] : null;
-  const niveauPoteauValide = identifiantPoteau(niveauId) !== null && (niveauAttendu === undefined || niveauId === niveauAttendu);
+  const niveauPoteauValide = identifiantPoteau(niveauId) !== null && niveauConcordant;
   if (columns) {
     for (const [indice, brut] of columns.entries()) {
       const emplacement = `columns[${indice}]`;
       if (!estObjet(brut)) { refuser("columns", emplacement, "entrée de poteau source non objet", "entree-invalide"); continue; }
       const id = identifiantPoteau(brut["id"]);
-      if (!id) { refuser("columns", chaine(brut["id"]) ?? emplacement, "identifiant de poteau source absent ou invalide", "identifiant-invalide"); continue; }
+      if (!id) {
+        const repere = repereSource(brut["id"]);
+        refus.push({ famille: "columns", id: repere ?? emplacement, raison: "identifiant de poteau source absent ou invalide", code: "identifiant-invalide", ...(repere ? { repere } : {}) });
+        continue;
+      }
       if (!niveauPoteauValide) { refuserPoteauIdentifie(id, "niveau de poteau source invalide ou divergent", "niveau-invalide"); continue; }
       if (natureRefusee("columns", id, brut)) continue;
       const p = brut["p"];
@@ -574,13 +608,15 @@ function convertirNiveauAvecPoteaux(niveau: unknown, ambigus: ReadonlySet<string
     { nom: "texte · justification", valeur: "gauche (textes de l'exemple), centre (noms des locaux)", raison: "l'exemple ne donne aucune justification" },
     { nom: "calque · noms des locaux", valeur: "visible, déverrouillé", raison: "calque créé par le convertisseur pour les étiquettes dérivées" },
   );
-  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: { convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}) } };
+  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: representable({ convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}) }) };
 }
 
 export interface ConversionExempleP118 {
   /** `VERSION_CONVERSION_P118` du convertisseur qui a produit ces données. */
   version: number;
   niveaux: ConversionNiveauP118[];
+  /** Niveaux annoncés ou présents dans l'exemple, mais non convertibles : jamais retirés en silence. */
+  niveauxRefuses: NiveauRefuseP118[];
 }
 
 /** Éléments bruts de chaque famille inventoriée d'un niveau (les éléments non-objets sont ignorés). */
@@ -590,18 +626,50 @@ function objetsParFamille(niveau: Brut): [FamilleP118, Brut[]][] {
   return FAMILLES_P118.map((f) => [f, f === "niveau" ? [niveau] : f === "layers" ? calques : f === "paths · holes" ? trous : liste(niveau, f)]);
 }
 
+/** Motif de refus d'un niveau entier de `floorDesign.levels`, ou null s'il est convertible. */
+function motifNiveauRefuse(cle: string, niveau: unknown): string | null {
+  if (identifiantPoteau(cle) === null) return "clé du niveau vide ou invalide dans floorDesign.levels";
+  if (!estObjet(niveau)) return "niveau non objet dans floorDesign.levels";
+  if (nombre(niveau["elevation"]) === null) return "altitude (elevation) absente : base des murs non évaluée";
+  return null;
+}
+function niveauRefuse(cle: string, niveau: unknown, raison: string): NiveauRefuseP118 {
+  const niveauId = repereSource(cle) ?? "(clé vide)";
+  const brut = estObjet(niveau) ? niveau : {};
+  const columns: unknown[] | null = Array.isArray(brut["columns"]) ? brut["columns"] : null;
+  const refus: RefusConversion[] = [{ famille: "niveau", id: niveauId, raison: `${raison} ; niveau refusé en entier` }];
+  for (const [i, c] of (columns ?? []).entries()) {
+    const id = estObjet(c) ? identifiantPoteau(c["id"]) : null;
+    const repere = estObjet(c) && !id ? repereSource(c["id"]) : null;
+    refus.push({ famille: "columns", id: id ?? repere ?? `columns[${i}]`, raison: "niveau du poteau source refusé", code: "niveau-invalide", ...(id ? { sourceId: id } : {}), ...(repere ? { repere } : {}) });
+  }
+  const poteaux: RapportPoteauxP118 | undefined = columns
+    ? { source: columns.length, convertis: 0, refuses: columns.length, sectionsNonEvaluees: 0, hauteursDeclarees: 0, hauteursNonEvaluees: 0, materiauxNonEvalues: 0 }
+    : undefined;
+  return representable({ niveauId, nom: chaine(brut["name"]) ?? niveauId, rapport: { convertis: [], absents: [], refus, conventions: [], ...(poteaux ? { poteaux } : {}) } });
+}
+
 /**
- * Tous les niveaux du `floorDesign` de l'exemple, dans l'ordre de `domains.levels` (sinon l'ordre des clés). Les
- * domaines cadastraux (`nativeParcel`, `buildingFootprint`) ne sont jamais lus.
+ * Tous les niveaux du `floorDesign` de l'exemple. Les clés de `floorDesign.levels` sont l'INVENTAIRE ; `domains.levels`
+ * ne donne que l'ordre (sans répétition), les niveaux qu'il n'annonce pas viennent ensuite. Un niveau non convertible,
+ * ou annoncé sans plan, est rapporté dans `niveauxRefuses`. Les domaines cadastraux (`nativeParcel`,
+ * `buildingFootprint`) ne sont jamais lus.
  */
 export function convertirExempleP118(domains: { levels?: unknown; floorDesign?: unknown }): ConversionExempleP118 {
   const fd = estObjet(domains.floorDesign) ? domains.floorDesign : null;
-  const niveaux = fd && estObjet(fd["levels"]) ? fd["levels"] : null;
-  if (!niveaux) throw new Error("floorDesign.levels attendu");
-  const ordre = Array.isArray(domains.levels) ? domains.levels.filter(estObjet).map((l) => chaine(l["id"])).filter((id): id is string => !!id && estObjet(niveaux[id])) : [];
-  const ids = ordre.length ? ordre : Object.keys(niveaux);
-  const ambigus = identifiantsPoteauxAmbigus(Object.values(niveaux));
-  return { version: VERSION_CONVERSION_P118, niveaux: ids.map((id) => convertirNiveauAvecPoteaux(niveaux[id], ambigus, id)) };
+  const inventaire = fd && estObjet(fd["levels"]) ? fd["levels"] : null;
+  if (!inventaire) throw new Error("floorDesign.levels attendu");
+  const annonces = (Array.isArray(domains.levels) ? (domains.levels as unknown[]) : []).map((l, i) => (estObjet(l) ? chaine(l["id"]) : null) ?? `levels[${i}]`);
+  const ambigus = identifiantsPoteauxAmbigus(Object.values(inventaire));
+  const niveaux: ConversionNiveauP118[] = [];
+  const niveauxRefuses: NiveauRefuseP118[] = [];
+  for (const cle of new Set([...annonces, ...Object.keys(inventaire)])) {
+    const niveau = Object.hasOwn(inventaire, cle) ? inventaire[cle] : undefined;
+    const motif = Object.hasOwn(inventaire, cle) ? motifNiveauRefuse(cle, niveau) : "niveau annoncé par domains.levels sans plan dans floorDesign.levels";
+    if (motif) niveauxRefuses.push(niveauRefuse(cle, niveau, motif));
+    else niveaux.push(convertirNiveauAvecPoteaux(niveau, ambigus, cle));
+  }
+  return { version: VERSION_CONVERSION_P118, niveaux, niveauxRefuses };
 }
 
 /** Découpe une liste de commandes en lots d'au plus `taille` commandes, ordre conservé (borne d'enveloppe : 500). */

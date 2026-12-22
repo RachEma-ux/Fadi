@@ -130,6 +130,59 @@ describe("Exemple P.118 → commandes Studio (convertisseur pur)", () => {
     });
   });
 
+  it("inventaire des niveaux : clés de floorDesign.levels, jamais retirées par l'ordre ni comptées deux fois", () => {
+    const poteaux = (c: ReturnType<typeof convertirExempleP118>) => c.niveaux.reduce((n, x) => n + x.poteauxSource.length, 0);
+    const annonces = JEU.domains.levels as Brut[];
+    const sansR3 = convertirExempleP118({ levels: annonces.filter((l) => l.id !== "r3"), floorDesign: JEU.domains.floorDesign });
+    expect(sansR3.niveaux.map((n) => n.niveauId)).toEqual(["ss", "rdc", "mezz", "r1", "r2", "r3"]);
+    expect(poteaux(sansR3)).toBe(120);
+    const ssDeuxFois = convertirExempleP118({ levels: [annonces[0], ...annonces], floorDesign: JEU.domains.floorDesign });
+    expect(ssDeuxFois.niveaux.map((n) => n.niveauId)).toEqual(["ss", "rdc", "mezz", "r1", "r2", "r3"]);
+    expect(poteaux(ssDeuxFois)).toBe(120);
+    expect([...sansR3.niveauxRefuses, ...ssDeuxFois.niveauxRefuses, ...conversion.niveauxRefuses]).toEqual([]);
+  });
+
+  it("niveau sans identifiant interne, sans altitude, non objet ou sans plan : refus explicites, conversion menée à son terme", () => {
+    const p = { kind: "column", p: [0, 0], width: 0.3, depth: 0.3, height: 3 };
+    const c = convertirExempleP118({
+      levels: [{ id: "ss" }, { id: "fantome", name: "Fantôme" }],
+      floorDesign: { levels: {
+        ss: { elevation: -2, columns: [{ ...p, id: "a" }] },
+        rdc: { id: "rdc", name: "RDC", columns: [{ ...p, id: "b" }, { ...p, id: "b\0" }, null] },
+        r1: null,
+        r2: { id: "r2", elevation: 6, columns: [{ ...p, id: "c" }] },
+      } },
+    });
+    expect(c.niveaux.map((n) => [n.niveauId, n.poteauxSource.length, n.rapport.poteaux?.refuses])).toEqual([["ss", 0, 1], ["r2", 1, 0]]);
+    expect(c.niveaux[0]!.rapport.refus).toEqual([
+      expect.objectContaining({ famille: "niveau", id: "ss" }),
+      expect.objectContaining({ famille: "columns", code: "niveau-invalide", sourceId: "a" }),
+    ]);
+    expect(c.niveauxRefuses.map((n) => [n.niveauId, n.nom, n.rapport.poteaux?.refuses, n.rapport.refus[0]!.raison])).toEqual([
+      ["fantome", "fantome", undefined, expect.stringMatching(/sans plan/)],
+      ["rdc", "RDC", 3, expect.stringMatching(/altitude/)],
+      ["r1", "r1", undefined, expect.stringMatching(/non objet/)],
+    ]);
+    expect(c.niveauxRefuses[1]!.rapport.refus.slice(1).map((r) => [r.code, r.sourceId, r.repere])).toEqual([
+      ["niveau-invalide", "b", undefined], ["niveau-invalide", undefined, "b\\u0000"], ["niveau-invalide", undefined, undefined],
+    ]);
+  });
+
+  it("rapport toujours enregistrable en jsonb : ni caractère nul ni demi-codet isolé, repère sûr gardé", () => {
+    const p = { kind: "column", p: [0, 0], width: 0.3, depth: 0.3, height: 3 };
+    const c = convertirNiveauP118({
+      id: "ss", name: "Sous\0sol", elevation: -2, "cle\0": 1,
+      walls: [{ id: "m\0", kind: "x\0" }],
+      columns: [{ ...p, id: "C\0-01" }, { ...p, id: "D\ud800" }, { ...p, id: "x".repeat(200) }, { ...p, id: 12 }, { ...p }],
+    });
+    expect(c.rapport.refus.filter((r) => r.famille === "columns").map((r) => [r.code, r.repere])).toEqual([
+      ["identifiant-invalide", "C\\u0000-01"], ["identifiant-invalide", "D\\ud800"], ["identifiant-invalide", `${"x".repeat(128)}…`],
+      ["identifiant-invalide", "12"], ["identifiant-invalide", undefined],
+    ]);
+    // Dans un texte JSON, ces caractères s'écrivent « \\u0000 » et « \\udXXX » précédés d'une seule barre oblique inverse.
+    expect(JSON.stringify([c.nom, c.rapport])).not.toMatch(/(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f])/);
+  });
+
   it("comptes par niveau : chaque élément de l'exemple est converti ou refusé avec son motif, jamais perdu en silence", () => {
     for (const c of conversion.niveaux) {
       const n = NIVEAUX[c.niveauId]!;

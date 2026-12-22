@@ -2,7 +2,7 @@ import { studioDxfLayerNames } from "../export.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { validateStudioDocument } from "../composition/document.js";
 import type { StudioDocument } from "../composition/types.js";
-import type { StudioPoteauSource } from "../composition/poteaux-source.js";
+import type { StudioPoteauSource } from "../architecture/poteaux-source.js";
 import type { StudioAnnotation, StudioShape } from "../objets/formes.js";
 import type { StudioDimension } from "../objets/cote.js";
 import type { StudioSolid } from "../objets-3d/solides.js";

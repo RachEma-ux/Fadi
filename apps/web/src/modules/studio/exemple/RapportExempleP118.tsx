@@ -52,10 +52,10 @@ export function RapportExempleP118({ rapport }: { rapport: StudioExempleRapport 
             {refusAutres > 0 && <p>{messages.nombreRefus.replace("{0}", String(refusAutres))}</p>}
             {refusPoteaux.length > 0 && (
               <ul aria-label={messages.refuses}>
-                {refusPoteaux.map(({ code, sourceId }, i) => (
-                  <li key={`${sourceId ?? code}-${i}`}>
+                {refusPoteaux.map(({ code, sourceId, repere }, i) => (
+                  <li key={`${sourceId ?? repere ?? code}-${i}`}>
                     <span>{(code && LIBELLES_REFUS_POTEAUX[code]) || messages.refusAutre}</span>
-                    {sourceId && <> <code translate="no">{sourceId}</code></>}
+                    {(sourceId ?? repere) && <> <code translate="no">{sourceId ?? repere}</code></>}
                   </li>
                 ))}
               </ul>

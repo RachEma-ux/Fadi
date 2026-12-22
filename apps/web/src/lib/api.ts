@@ -1141,7 +1141,7 @@ export interface StudioExempleRapport {
     variantId: string | null;
     rapport: {
       absents: AbsentConversion[];
-      refus: { famille: string; id: string; raison: string; code?: CodeRefusPoteauP118; sourceId?: string }[];
+      refus: { famille: string; id: string; raison: string; code?: CodeRefusPoteauP118; sourceId?: string; repere?: string }[];
       poteaux?: RapportPoteauxP118;
     };
   }[];

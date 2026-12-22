@@ -24,7 +24,7 @@ import { validerSources, type StudioSourceExterne } from "../sources/sources.js"
 import { controlerBlocs, validerDefinitionBloc, validerInsertionBloc, type StudioDefinitionBloc, type StudioInsertionBloc } from "../blocs/blocs.js";
 import { STUDIO_LIMITES_CONTRAINTES, studioRefusContrainte, validerContrainte, type StudioContrainte } from "../contraintes/contraintes.js";
 import type { StudioDocument } from "./types.js";
-import { validerPoteauSource, type StudioPoteauSource } from "./poteaux-source.js";
+import { validerPoteauSource, type StudioPoteauSource } from "../architecture/poteaux-source.js";
 import { validerNiveaux, type StudioNiveau } from "../batiment/niveaux.js";
 import { validerComposants, validerOccurrence, type StudioComposant, type StudioOccurrence } from "../batiment/composants.js";
 

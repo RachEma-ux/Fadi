@@ -72,7 +72,7 @@ const idLot = (prefixe: string, niveauId: string, k: number) => `${prefixe}:${ni
 export interface RapportExempleStudio {
   version: number;
   empreinte: string;
-  niveaux: { niveauId: string; nom: string; elevation: number; variantId: string | null; comptes: ConversionNiveauP118["comptes"]; rapport: ConversionNiveauP118["rapport"] }[];
+  niveaux: { niveauId: string; nom: string; elevation: number | null; variantId: string | null; comptes: ConversionNiveauP118["comptes"] | null; rapport: ConversionNiveauP118["rapport"] }[];
 }
 export interface StudioExempleInstalle {
   /** Vrai si cet appel a créé ou repris l'étude ; faux si elle existait déjà, complète (rien n'est écrit). */
@@ -119,7 +119,11 @@ async function variantesParNiveau(etude: { id: string; initialVariantId: string 
 function rapportDe(signee: Pick<ConversionSignee, "conversion" | "version" | "empreinte">, variantes: Map<string, string>): RapportExempleStudio {
   return {
     version: signee.version, empreinte: signee.empreinte,
-    niveaux: signee.conversion.niveaux.map((n) => ({ niveauId: n.niveauId, nom: n.nom, elevation: n.elevation, variantId: variantes.get(n.niveauId) ?? null, comptes: n.comptes, rapport: n.rapport })),
+    niveaux: [
+      ...signee.conversion.niveaux.map((n) => ({ niveauId: n.niveauId, nom: n.nom, elevation: n.elevation, variantId: variantes.get(n.niveauId) ?? null, comptes: n.comptes, rapport: n.rapport })),
+      // Niveaux refusés en entier : aucune variante, mais leurs motifs et leurs poteaux restent au rapport.
+      ...signee.conversion.niveauxRefuses.map((n) => ({ niveauId: n.niveauId, nom: n.nom, elevation: null, variantId: null, comptes: null, rapport: n.rapport })),
+    ],
   };
 }
 /** Rapport enregistré d'une installation (sans variantes), complété des variantes retrouvées. */

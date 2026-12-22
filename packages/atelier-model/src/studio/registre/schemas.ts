@@ -13,7 +13,7 @@ import { SCHEMA_COTE_FACE } from "../objets-3d/cotes-faces.js";
 import { SCHEMA_SURFACE_LIBRE } from "../objets-3d/surfaces-libres.js";
 import { SCHEMA_SURFACE_SUBDIVISION } from "../objets-3d/subdivisions.js";
 import { SCHEMA_ARCHITECTURE } from "../architecture/schemas.js";
-import { SCHEMA_POTEAU_SOURCE } from "../composition/poteaux-source.js";
+import { SCHEMA_POTEAU_SOURCE } from "../architecture/poteaux-source.js";
 import { SCHEMA_PROPRIETE } from "../exigences/schemas.js";
 import { SCHEMA_ELEMENT_VISUALISATION, STUDIO_LIMITES_SCENES } from "../scenes/scenes.js";
 import { SCHEMA_NON_NATIF } from "../non-natifs/non-natifs.js";
