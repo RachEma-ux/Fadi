@@ -154,7 +154,7 @@ check("lecteur : le nom du projet mis en sourdine est contrôlé, celui du propr
   lues.lecteur.some((x) => x.modele === "/preferences/notifications" && x.texte.includes(projet)) && portees(lues.proprietaire.find((x) => x.modele === "/preferences/notifications")?.texte ?? "").length > 0);
 
 // --- Un projet lu depuis un autre : reprise, version nommée, variante. La copie serait au compte, hors de toute garde -------
-for (const [nom, c, attendu] of [["lecteur", lecteur, 403], ["avecExport", avecExport, 200]]) {
+for (const [nom, c, attendu] of [["lecteur", lecteur, 403], ["support", support, 403], ["avecExport", avecExport, 200]]) {
   const cible = idDe((await c.appel("POST", "/projects", { code: `CIB-${nom.slice(0, 3)}-${T}`, name: `Cible ${nom}` })).body, "id"), R = `/projects/${cible}/atelier/reprise`;
   const options = { familles: ["architecture"], site: true, sources: true, hypotheses: true };
   for (const [quoi, source] of [["modèle courant", { projectId: projet }], ["version nommée", { projectId: projet, versionId: VALEURS.versionId }]]) {
