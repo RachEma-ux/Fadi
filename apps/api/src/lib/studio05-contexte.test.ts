@@ -6,7 +6,7 @@ import type { Executeur } from "./geodata/acces.js";
 
 // Le pool réel exige une base de test attestée (DB-3) : il n'est jamais ouvert ici.
 vi.mock("../db/client.js", () => ({ pool: { query: () => { throw new Error("aucune base dans ce test"); } } }));
-import { resoudreContexteStudio05 } from "./studio05-contexte.js";
+import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "./studio05-contexte.js";
 
 const ANNEAU = [[6.6301, 46.5201], [6.6309, 46.5201], [6.6309, 46.5206], [6.6301, 46.5206], [6.6301, 46.5201]];
 
@@ -100,5 +100,17 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     expect(JSON.stringify(exporte)).not.toContain("gds_A");
     // une trace abîmée fait perdre la zone plutôt que d'inventer une source
     expect((await resoudreContexteStudio05(executeur({ zone: true, aire: 3712.4, trace: { source: { genre: "fichier" } } }).ex, "u1", selection(), "consultation"))?.perimetres).toEqual([]);
+  });
+
+  // Revue G2, 2e passe (#884 7931066505) : la version enregistrée garde l'origine complète (usage « stockage ») ;
+  // GET …/versions/1/export la relit et ne doit rendre que sa nature.
+  it("revue G2 : l'export d'une version enregistrée ne porte que la nature de l'origine, ni l'id ni la révision du KML", async () => {
+    const stocke = await resoudreContexteStudio05(executeur({ zone: true, aire: 3712.4, trace: { source: { genre: "kml", id: "gds_A", revision: 3 } } }).ex, "u1", selection(), "stockage");
+    expect(stocke?.perimetres[0]?.origine).toEqual({ genre: "kml", geometrie: { id: "gds_A", revision: "3" } });
+    const exporte = contexteSansOriginePrivee(stocke!);
+    expect(exporte.perimetres[0]?.origine).toEqual({ genre: "kml" });
+    expect(JSON.stringify(exporte)).not.toContain("gds_A");
+    expect(exporte.perimetres[0]).toMatchObject({ role: "zone-etude", estimee: true, surfaceMesuree: { m2: 3712.4 } });
+    expect(stocke?.perimetres[0]?.origine).toEqual({ genre: "kml", geometrie: { id: "gds_A", revision: "3" } });
   });
 });

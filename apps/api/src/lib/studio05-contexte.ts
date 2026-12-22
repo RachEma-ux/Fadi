@@ -20,6 +20,18 @@ function airePlane(site: SiteLu): number | null {
   return Number.isFinite(aire) && aire > 0 ? aire : null;
 }
 
+/**
+ * Revue G2 (2e passe) : à l'export, l'origine d'un périmètre ne garde que sa nature (KML, tracé, sélection). Une version
+ * enregistrée porte l'identifiant et la révision du site privé d'origine (usage « stockage ») : ils sont retirés ici,
+ * quel que soit le contexte relu.
+ */
+export function contexteSansOriginePrivee<T extends { readonly perimetres: readonly { readonly origine?: { readonly genre: string } | undefined }[] }>(contexte: T): T {
+  return {
+    ...contexte,
+    perimetres: contexte.perimetres.map(perimetre => (perimetre.origine ? { ...perimetre, origine: { genre: perimetre.origine.genre } } : perimetre)),
+  };
+}
+
 export async function resoudreContexteStudio05(
   ex: Executeur,
   utilisateur: string,

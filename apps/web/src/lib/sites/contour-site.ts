@@ -10,7 +10,7 @@
  * de la zone ou sont invalides, la zone le dit (`trousNonPortes`) et sa surface reste non évaluée. La zone garde aussi
  * sa source : nature du site privé (KML, tracé, sélection), son identifiant et sa révision.
  */
-import { SOMMETS_ZONE_MAX, type ContenuSite, type ObservationsSite, type ZoneIndicative } from "@parcours/domain-model";
+import { positionsAnneauFerme, positionsZoneFermee, SOMMETS_ZONE_MAX, type ContenuSite, type ObservationsSite, type ZoneIndicative } from "@parcours/domain-model";
 
 /** Ce que le module sait du lieu (champs absents = rien d'écrit). */
 export interface EtatModuleSite {
@@ -47,7 +47,7 @@ const PROVENANCE: Record<ContourSitePrive["origine"], ZoneIndicative["provenance
 
 const enPoints = (a: readonly Position[]) => a.map((p): [number, number] => [Number(p[0]), Number(p[1])]);
 const anneauValide = (pts: readonly (readonly [number, number])[]) =>
-  pts.length >= 3 && pts.length <= SOMMETS_MAX && pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 180 && Math.abs(y) <= 90);
+  pts.length >= 3 && positionsAnneauFerme(pts) <= SOMMETS_MAX && pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 180 && Math.abs(y) <= 90);
 
 /** Zone indicative tirée du site privé : un seul polygone, ses trous compris, et sa source ; sinon `null`. */
 export function zoneDepuisSitePrive(site: ContourSitePrive | null): ZoneIndicative | null {
@@ -60,7 +60,7 @@ export function zoneDepuisSitePrive(site: ContourSitePrive | null): ZoneIndicati
   if (!anneauValide(pts)) return null;
   // Trous : gardés tant que la zone peut les porter ; sinon écartés, et la zone le dit (surface non évaluée).
   const trous = anneaux.slice(1).map(enPoints);
-  const portes = trous.every(anneauValide) && pts.length + trous.reduce((n, t) => n + t.length, 0) <= SOMMETS_MAX;
+  const portes = trous.every(anneauValide) && positionsZoneFermee(pts, trous) <= SOMMETS_MAX;
   const source = site.origine === "emplacement" ? null : {
     genre: site.origine,
     ...(typeof site.id === "string" && Number.isInteger(site.revision) ? { id: site.id, revision: site.revision! } : {}),

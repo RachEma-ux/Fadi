@@ -54,8 +54,23 @@ export interface SourceZone {
 }
 export const GENRES_SOURCE_ZONE: readonly SourceZone["genre"][] = ["kml", "dessin", "selection"];
 
-/** Borne d'une zone indicative : sommets de tous ses anneaux réunis (extérieur et trous). */
+/** Borne d'une zone indicative : positions de tous ses anneaux réunis (extérieur et trous), chacun compté fermé. */
 export const SOMMETS_ZONE_MAX = 2000;
+
+/**
+ * Positions d'un anneau tel que la base l'écrit, **fermé** (dernier point = premier) : un anneau ouvert en gagne une.
+ * La borne `SOMMETS_ZONE_MAX` se compte ainsi, à l'écriture comme à la relecture (revue G2, 2e passe : une zone acceptée
+ * ne doit pas disparaître à la relecture pour une position ajoutée par la fermeture).
+ */
+export function positionsAnneauFerme(a: readonly (readonly number[])[]): number {
+  const p0 = a[0];
+  const pn = a[a.length - 1];
+  return a.length + (p0 && pn && a.length > 1 && p0[0] === pn[0] && p0[1] === pn[1] ? 0 : 1);
+}
+
+/** Positions de la zone entière (anneau extérieur et trous), chaque anneau compté fermé. */
+export const positionsZoneFermee = (anneau: readonly (readonly number[])[], trous: readonly (readonly (readonly number[])[])[] = []): number =>
+  positionsAnneauFerme(anneau) + trous.reduce((n, t) => n + positionsAnneauFerme(t), 0);
 
 /** Zone indicative en WGS 84 (`[longitude, latitude]`, anneau fermé ou non) : jamais une parcelle cadastrale. */
 export interface ZoneIndicative {
@@ -192,8 +207,9 @@ export function validerAltimetrie(v: unknown): Validation<SiteElevation | null> 
 }
 
 const anneauValide = (a: unknown): a is number[][] =>
-  Array.isArray(a) && a.length >= 3 && a.length <= SOMMETS_ZONE_MAX &&
-  a.every((p) => Array.isArray(p) && p.length >= 2 && fini(p[0]) && fini(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90);
+  Array.isArray(a) && a.length >= 3 &&
+  a.every((p) => Array.isArray(p) && p.length >= 2 && fini(p[0]) && fini(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90) &&
+  positionsAnneauFerme(a as number[][]) <= SOMMETS_ZONE_MAX;
 const points = (a: number[][]): Point2[] => a.map((p) => [p[0]!, p[1]!] as Point2);
 const ID_SOURCE = /^[A-Za-z0-9_.:-]{1,80}$/;
 
@@ -212,11 +228,11 @@ export function validerZone(v: unknown): Validation<ZoneIndicative | null> {
   const anneau = v["anneau"];
   const provenance = v["provenance"];
   if (provenance !== "dessin" && provenance !== "import" && provenance !== "coordonnees" && provenance !== "vue") return { ok: false, champ: "zone" };
-  // Trous : anneaux valides, dans la borne de la zone (sommets de tous les anneaux réunis).
+  // Trous : anneaux valides, dans la borne de la zone (positions de tous les anneaux réunis, chacun compté fermé).
   const trous = v["trous"];
   if (trous !== undefined && (!Array.isArray(trous) || !trous.every(anneauValide))) return { ok: false, champ: "zone" };
   const lus = (trous ?? []) as number[][][];
-  if (anneau.length + lus.reduce((n, t) => n + t.length, 0) > SOMMETS_ZONE_MAX) return { ok: false, champ: "zone" };
+  if (positionsZoneFermee(anneau, lus) > SOMMETS_ZONE_MAX) return { ok: false, champ: "zone" };
   const nonPortes = v["trousNonPortes"];
   if (nonPortes !== undefined && nonPortes !== true) return { ok: false, champ: "zone" };
   const source = validerSourceZone(v["source"]);

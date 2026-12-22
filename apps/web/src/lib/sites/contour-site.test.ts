@@ -98,4 +98,17 @@ describe("Menu Sites — contour du site privé (P.118 bis)", () => {
     const long = Array.from({ length: 2001 }, (_, i) => [6.63 + Math.cos(i / 318) * 1e-3, 46.52 + Math.sin(i / 318) * 1e-3] as const);
     expect(zoneDepuisSitePrive({ ...KMZ, geometrie: { ...KMZ.geometrie, coordinates: [[...long, long[0]!]] } })).toBeNull();
   });
+
+  it("revue G2, 2e passe : la borne se compte anneaux fermés ; un trou ouvert de 1 995 positions n'est pas porté", () => {
+    const cercle = (n: number) => Array.from({ length: n }, (_, i) => [0.0005 + Math.cos(i / n * 6.28) * 0.0003, 0.0005 + Math.sin(i / n * 6.28) * 0.0003] as const);
+    // 5 positions (carré fermé) + 1 995 ouvertes = 2 000 avant fermeture, 2 001 après : la base ne pourrait pas le relire.
+    const z = zoneDepuisSitePrive({ origine: "kml", geometrie: { type: "Polygon", coordinates: [CARRE, cercle(1995)] } });
+    expect(z?.trous).toBeUndefined();
+    expect(z?.trousNonPortes).toBe(true);
+    expect(validerContenuSite({ ...VIDE, zone: z }).ok).toBe(true);
+    // à la borne exacte (1 994 ouvertes, 1 995 fermées), le trou est porté et le serveur l'accepte
+    const juste = zoneDepuisSitePrive({ origine: "kml", geometrie: { type: "Polygon", coordinates: [CARRE, cercle(1994)] } });
+    expect(juste?.trous?.[0]).toHaveLength(1994);
+    expect(validerContenuSite({ ...VIDE, zone: juste }).ok).toBe(true);
+  });
 });
