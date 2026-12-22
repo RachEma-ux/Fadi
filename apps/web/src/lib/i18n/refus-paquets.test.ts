@@ -191,7 +191,7 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["saisi depuis la notice de l'appareil, le 22.12.2026", "entered from the device's manual, on 22.12.2026"],
     ["Zorg : règle « Blip » non évaluable : cycle d'expressions : a → b", "Zorg: rule “Blip” cannot be evaluated: its expressions refer to each other in a loop: a → b"],
     ["Zorg : règle « Blip » non évaluable : L : résultat non fini (division par zéro ?)", "Zorg: rule “Blip” cannot be evaluated: L: the result is not finite (division by zero?)"],
-    ["liaison l1 : une pièce a disparu — à réparer", "link l1: a part no longer exists — to be repaired"],
+    ["liaison l1 : une pièce a disparu — à réparer", "joint l1: a part no longer exists — to be repaired"],
     ["armature s1 : l'hôte h1 a disparu — à réparer", "reinforcement s1: its host h1 no longer exists — to be repaired"],
     ["Source « Zorg » : la classification « interne » n’est pas admise au transfert.", "Source “Zorg”: the classification “interne” may not be transferred."],
     ["largeur de section : valeur strictement positive attendue", "section width: enter a value greater than 0"],
@@ -206,7 +206,13 @@ describe("refus des paquets partagés traduits à l'affichage", () => {
     ["Présentation illisible : glb : en-tête absent", "The presentation cannot be read: glb: the header is missing"],
     ["archive BCF : entrée décompressée au-delà de la borne (50000000 octets)", "BCF archive: an unpacked entry is over the limit (50000000 bytes)"],
     ["OSM_OVERPASS_CONTACT invalide : adresse https publique de l'application attendue, sans adresse électronique.", "Invalid OSM_OVERPASS_CONTACT: give the public https address of the application, without an email address."],
-    ["Angle a5 (deux côtés) périphérique chantier", "Angle a5 (both sides) all round, on site"],
+    ["Angle a5 (deux côtés) périphérique chantier", "Fillet a5 (both sides) all around, field weld"],
+    ["ligne 3 : objet attendu", "row 3: the row cannot be read; enter it again"],
+    ["ligne 3 : rôle métier de 120 caractères au plus", "row 3: enter a business role of 120 characters at most"],
+    ["ligne 3 : responsabilités inconnues", "row 3: unknown responsibilities; choose them from the list"],
+    ["ligne 3 : responsabilité en double", "row 3: the same responsibility appears twice; remove one"],
+    ["ligne 3 : rôles proposés inconnus", "row 3: unknown proposed roles; choose them from the list"],
+    ["ligne 3 : groupe invalide", "row 3: invalid group; choose another one"],
     ["Poteau refusé : ligne 3 : désignation absente", "Column refused: row 3: the designation is missing"],
   ])("phrase entière : %s", (fr, en) => {
     expect(t.traduire(fr)).toEqual(en);
