@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  type Contexte, type Id, type Modele, type Resultat, ajouterRectangle, ajouterSegment, copier, deplacer, eclater,
-  effacerArete, grouper, modeleVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, tourner,
+  type Contexte, type Id, type Modele, type Resultat, ajouterRectangle, ajouterSegment, copier, deplacer, differencesPourTest,
+  eclater, effacerArete, grouper, modeleVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, tourner,
 } from "./geometrie-libre.js";
+import { empreinteMur, poserMurs, suivreMursDeplacesAvecOccurrences, type MurLu } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -96,5 +97,112 @@ describe("rapport des opérations : identique à l'ancien calcul", () => {
     }
     // Chaque étape a bien produit un changement (le raccourci par identité n'a rien masqué).
     for (const e of etapes) expect(e.rapport.crees.length + e.rapport.supprimes.length + e.rapport.modifies.length, e.nom).toBeGreaterThan(0);
+  });
+});
+
+// ——— Calcul par segments (seuls les enregistrements qui ne sont pas le même objet sont relus), contre la référence.
+const { parSegments, completes } = differencesPourTest;
+const memes = (avant: Modele, apres: Modele, nom: string): void => {
+  const attendu = differencesReference(avant, apres);
+  expect({ nom, ...completes(avant, apres) }).toEqual({ nom, ...attendu });
+  expect({ nom, ...parSegments(avant, apres) }).toEqual({ nom, ...attendu });
+};
+const ok = <T,>(r: { ok: true; modele: T } | { ok: false }): T => {
+  if (!r.ok) throw new Error("refus");
+  return r.modele;
+};
+
+describe("rapport par segments : identique à l'ancien calcul", () => {
+  it("chaîne d'opérations (index repris d'une opération à l'autre), branches qui repartent d'un état antérieur", () => {
+    let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const etats: Modele[] = [m];
+    const face = Object.keys(m.racine.faces)[0] as Id;
+    const suite: ((x: Modele) => Modele)[] = [
+      (x) => pousserTirer(x, face, 2).modele,
+      (x) => grouper(x, Object.keys(x.racine.faces) as Id[], { nom: "Bloc" }).modele,
+      (x) => copier(x, Object.keys(x.racine.occurrences) as Id[], v3(0, 6, 0), { copies: 2 }).modele,
+      (x) => deplacer(x, [Object.keys(x.racine.occurrences)[0] as Id], v3(1, 0, 0)).modele,
+      (x) => modifierAnnotations(x, (a, id) => { const i = id("g"); (a.guides as Record<string, unknown>)[i] = { id: i, a: [0, 0, 0], b: [1, 0, 0] }; }).modele,
+      (x) => ajouterSegment(x, v3(20, 0, 0), v3(22, 0, 0)).modele,
+      (x) => eclater(x, Object.keys(x.racine.occurrences).at(-1) as Id).modele,
+    ];
+    for (const [k, f] of suite.entries()) {
+      const n = f(m);
+      memes(m, n, `étape ${k}`);
+      etats.push(n);
+      m = n;
+    }
+    // Comparaisons hors de la chaîne : index à reconstruire ou à faire avancer depuis un autre état.
+    memes(etats[1]!, etats[5]!, "saut 1 → 5");
+    memes(etats[6]!, etats[2]!, "retour 6 → 2");
+    memes(etats[3]!, etats[3]!, "même modèle");
+    memes(etats[4]!, { ...etats[4]!, annotations: undefined } as unknown as Modele, "annotations retirées");
+  });
+
+  it("identifiant répété dans deux contextes, avant ou après : même rapport (calcul complet)", () => {
+    const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const p = pousserTirer(r, Object.keys(r.racine.faces)[0] as Id, 1).modele;
+    const m = grouper(p, Object.keys(p.racine.faces) as Id[], { nom: "B" }).modele;
+    const def = Object.values(m.definitions)[0]!;
+    const sommet = Object.keys(def.contenu.sommets)[0] as Id;
+    // Le même sommet recopié à la racine, puis modifié d'un seul côté.
+    const double = { ...m, racine: { ...m.racine, sommets: { ...m.racine.sommets, [sommet]: def.contenu.sommets[sommet]! } } } as Modele;
+    const bouge = { ...double, racine: { ...double.racine, sommets: { ...double.racine.sommets, [sommet]: { id: sommet, position: v3(9, 9, 9) } } } } as Modele;
+    memes(m, double, "répété après");
+    memes(double, m, "répété avant");
+    memes(double, bouge, "répété des deux côtés, valeur changée");
+    memes(bouge, double, "répété des deux côtés, valeur rendue");
+  });
+
+  it("valeurs sans texte stable (toJSON) ou sans texte (undefined) dans un enregistrement commun", () => {
+    const m = modifierAnnotations(ajouterSegment(modeleVide(), v3(0, 0, 0), v3(1, 0, 0)).modele, (a, id) => { const i = id("g"); (a.guides as Record<string, unknown>)[i] = { id: i }; }).modele;
+    let n = 0;
+    const variable = { toJSON: () => `appel ${++n}` };
+    const avecVariable = { ...m, annotations: { ...m.annotations!, guides: { g1: variable, g2: undefined } } } as unknown as Modele;
+    const autre = ajouterSegment(avecVariable, v3(5, 0, 0), v3(6, 0, 0)).modele;
+    memes(avecVariable, avecVariable, "même modèle, toJSON");
+    memes(avecVariable, autre, "opération, guides communs");
+  });
+
+  it("déplacer des murs raccordés : rapport de chaque opération du suivi identique à la référence", () => {
+    const m = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(6, 0, 0), v3(6, 4, 0)], [v3(3, 0, 0), v3(3, -3, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe" }));
+    const w = Object.values(m.annotations!.murs!)[0]!;
+    const d = deplacer(m, [w.occurrence], v3(0.3, 0, 0));
+    memes(m, d.modele, "déplacer");
+    const suivi = suivreMursDeplacesAvecOccurrences(d.modele);
+    expect(suivi.modele).not.toBe(d.modele);
+    memes(d.modele, suivi.modele, "suivi");
+    memes(m, suivi.modele, "avant → suivi");
+  });
+});
+
+describe("empreinte d'un mur : les murs sans contact d'axe n'y changent rien", () => {
+  const mur = (id: string, a: [number, number], b: [number, number], epaisseur = 0.2): MurLu & { id: Id } =>
+    ({ id: id as Id, axe: [v3(a[0], a[1], 0), v3(b[0], b[1], 0)], ferme: false, epaisseur, hauteur: 2.5, reference: "axe" });
+  it("L, T, croix, nœud, contact à la tolérance : même empreinte avec ou sans des murs éloignés", () => {
+    const proches = [
+      mur("w2", [4, 0], [4, 3]), // L à l'extrémité
+      mur("w3", [2, 0], [2, -2]), // T sur l'axe
+      mur("w1", [1, -1], [1, 1]), // croix avec un mur plus ancien
+      mur("w5", [0, 0], [0, 2]), // nœud à l'origine
+      mur("w6", [0, 0], [0, -2]),
+      mur("w7", [3, 1e-4 * 0.9], [3, 1.5]), // extrémité sur l'axe, à la tolérance
+    ];
+    const loin = [mur("w8", [50, 50], [55, 50]), mur("w9", [-30, 0], [-20, 0]), mur("w10", [4.0012, 0], [8, 0]), mur("w11", [0, 0.0012], [4, 0.0012])];
+    const cible = mur("w4", [0, 0], [4, 0]);
+    const ref = empreinteMur(cible, proches);
+    expect(ref.jonctions.length).toBeGreaterThan(0);
+    // Chaque mur proche compte (le filtre ne l'écarte pas), y compris celui posé à la tolérance.
+    for (const p of proches) {
+      const agitSurCible = JSON.stringify(empreinteMur(cible, proches.filter((x) => x !== p))) !== JSON.stringify(ref);
+      const subitCible = JSON.stringify(empreinteMur(p, [cible])) !== JSON.stringify(empreinteMur(p, []));
+      expect(agitSurCible || subitCible, p.id).toBe(true);
+    }
+    for (let k = 0; k <= loin.length; k++) {
+      const tous = [...loin.slice(0, k), ...proches.slice(0, 3), ...loin.slice(k), ...proches.slice(3)];
+      expect(empreinteMur(cible, tous)).toEqual(empreinteMur(cible, [...proches.slice(0, 3), ...proches.slice(3)]));
+    }
+    const tresLoin = loin.slice(0, 2);
+    for (const p of proches) expect(empreinteMur(p, [cible, ...tresLoin, ...proches])).toEqual(empreinteMur(p, [cible, ...proches]));
   });
 });
