@@ -29,3 +29,71 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.analyse-sites .as-soleil-curseurs {
+  display: grid;
+  gap: .75rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.analyse-sites .as-soleil-curseurs > label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .25rem;
+}
+
+.analyse-sites .as-soleil-curseurs input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--acc);
+}
+
+.analyse-sites .as-soleil-ligne-controles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: end;
+}
+
+.analyse-sites .as-soleil-ligne-controles label {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+
+.analyse-sites .as-soleil-diagramme {
+  margin: 0 0 .75rem;
+}
+
+.analyse-sites .as-soleil-diagramme svg {
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  font-size: 9px;
+  fill: #a9ada6;
+}
+
+.analyse-sites .as-soleil-grille {
+  stroke: var(--line);
+}
+
+.analyse-sites .as-soleil-courbe {
+  fill: none;
+  stroke: var(--acc);
+  stroke-width: 2;
+}
+
+.analyse-sites .as-soleil-point {
+  fill: #f2c14e;
+  stroke: #161616;
+  stroke-width: 2;
+  cursor: grab;
+}
+
+.analyse-sites .as-soleil-diagramme figcaption {
+  color: #a9ada6;
+  font-size: 12px;
+}

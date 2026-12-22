@@ -15,18 +15,30 @@ describe("SoleilSite", () => {
   it("propose la saisie libre sans contexte et lit le site du contexte sinon", () => {
     const libre = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />);
     expect(libre).toContain("Coordonnées saisies, sans site de l’étude.");
-    expect(libre).toContain("Calculer la trajectoire sur une heure");
-    expect(libre).toMatch(/<input[^>]+value="UTC"/);
+    // Maquette validée : sections pliées par défaut, résumé d'une ligne, contrôles désactivés et non évalués sans emplacement.
+    expect(libre.match(/<details class="as-section-pliee">/g)).toHaveLength(4);
+    expect(libre).not.toMatch(/<details[^>]* open/);
+    expect(libre).toMatch(/<fieldset class="as-soleil-curseurs" disabled="">/);
+    expect(libre).toContain("Non évalué : aucun emplacement renseigné.");
+    expect(libre).toMatch(/<input type="range" min="0" max="1430" step="10" value="720"/);
+    expect(libre).toMatch(/<input type="range" min="1" max="365"/);
+    expect(libre).toMatch(/<button type="button" aria-pressed="false">Lecture<\/button>/);
+    expect(libre).not.toContain("Calculer la trajectoire sur une heure");
+    // Relecture (P2) : aucun fuseau par défaut, jamais « UTC » silencieux.
+    expect(libre).not.toMatch(/value="UTC"/);
+    expect(libre).toMatch(/<input translate="no" value=""\/>/);
+    expect(libre).toContain("fuseau non évalué");
     expect(libre).not.toContain("readonly");
     expect(libre).not.toContain("Durée d’exposition");
     const contexte = renderToStaticMarkup(<SoleilSite selectionContexte={{ site: { id: "site-1", revision: "2" }, zones: [] }} exposition={false} />);
     expect(contexte).toContain('role="status"');
-    expect(contexte).not.toContain("Calculer la trajectoire sur une heure");
+    expect(contexte).not.toContain("as-soleil-curseurs");
   });
 
   it("déclare non évaluées la durée d’exposition et l’irradiation", () => {
     const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition />);
     expect(html).toContain("Durée d’exposition");
+    expect(html.match(/<details class="as-section-pliee">/g)).toHaveLength(5);
     expect(html).toContain("Non évalué : aucun obstacle ni récepteur référencé.");
     expect(html).toContain("Non évalué : aucune méthode énergétique.");
   });

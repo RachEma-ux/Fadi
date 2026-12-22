@@ -66,11 +66,27 @@ try {
       await page.screenshot({ path: `${OUT}/${nom}-${largeur}.png`, fullPage: true });
     };
     await studio.getByRole("heading", { name: "Trajectoires solaires", level: 1 }).waitFor();
+    // Motif plié (maquette validée) : sections pliées par défaut, ouvertes à la demande.
+    const section = (racine, titre) => racine.locator("details.as-section-pliee").filter({ has: page.locator("summary .as-section-titre", { hasText: new RegExp("^" + titre + "$") }) });
+    const deplier = async (racine, titre) => {
+      const d = section(racine, titre);
+      if (await d.getAttribute("open") === null) await d.locator("summary").click();
+    };
+    const resume = (racine, titre) => section(racine, titre).locator("summary .as-section-ligne");
     const resultat = (racine, nom) => racine.locator("dt").filter({ hasText: new RegExp("^" + nom + "$") }).locator("xpath=following-sibling::dd[1]");
 
     // Famille 07, saisie libre : seules les couches qualifiées, datées et réelles sont proposées.
     await ouvrir(/Mobilité et accès/);
     const trajet = studio.locator('article[aria-label="Trajet vers un équipement"]');
+    await resume(trajet, "Paramètres du calcul").filter({ hasText: /^Distance directe · Couches d’équipements disponibles : 1$/ }).waitFor();
+    assert.equal(await trajet.locator("details.as-section-pliee").count(), 3);
+    assert.equal(await trajet.locator("details.as-section-pliee[open]").count(), 0);
+    assert.equal(await resume(trajet, "Résultat").textContent(), "Aucun calcul pour l’instant.");
+    assert.equal(await resume(trajet, "Isochrones").textContent(), "Non évalué");
+    await capture("mobilite-pliee");
+    await deplier(trajet, "Paramètres du calcul");
+    await deplier(trajet, "Résultat");
+    await deplier(trajet, "Isochrones");
     const couches = trajet.getByLabel("Couche d’équipements");
     await couches.waitFor();
     assert.deepEqual(await couches.locator("option").allTextContents(), ["Équipements scolaires · 2025"]);
@@ -80,6 +96,7 @@ try {
     await trajet.getByLabel("Latitude WGS 84 (°)").fill("46.52");
     await trajet.getByRole("button", { name: "Calculer le trajet" }).click();
     await trajet.locator("output").filter({ hasText: /^155[.,]4 m$/ }).waitFor();
+    assert.match(await resume(trajet, "Résultat").textContent(), /^155[.,]4 m$/);
     assert.deepEqual(params, { equipements: "equip", code: "001", methode: "directe", lon: 6.63, lat: 46.52 });
     await trajet.getByText("abc123", { exact: true }).waitFor();
     await capture("mobilite-directe");
@@ -111,6 +128,9 @@ try {
     await studio.getByRole("combobox", { name: "Site", exact: true }).selectOption({ label: "Site de recette / 3" });
     await studio.getByRole("button", { name: "Retenir la référence", exact: true }).click();
     await ouvrir(/Mobilité et accès/);
+    await resume(trajet, "Paramètres du calcul").waitFor();
+    await deplier(trajet, "Paramètres du calcul");
+    await deplier(trajet, "Résultat");
     await trajet.getByText("Point de départ : site du contexte de l’étude", { exact: true }).waitFor();
     assert.equal(await trajet.getByLabel("Longitude WGS 84 (°)").count(), 0);
     await trajet.getByLabel("Code de l’équipement").fill("001");
@@ -122,6 +142,10 @@ try {
     // Famille 08 : offre documentée, champ absent « Non documenté », capacité non évaluée ; droit de calcul refusé.
     await ouvrir(/Équipements et services/);
     const offreArticle = studio.locator('article[aria-label="Offre de services"]');
+    await resume(offreArticle, "Paramètres du calcul").filter({ hasText: /^Couches d’équipements disponibles : 1$/ }).waitFor();
+    assert.equal(await offreArticle.locator("details.as-section-pliee[open]").count(), 0);
+    await deplier(offreArticle, "Paramètres du calcul");
+    await deplier(offreArticle, "Résultat");
     await offreArticle.getByLabel("Code de l’équipement").fill("001");
     await offreArticle.getByRole("button", { name: "Consulter l’offre" }).click();
     assert.equal(await resultat(offreArticle, "Portée du service").textContent(), "primaire");
@@ -129,6 +153,7 @@ try {
     assert.equal(await resultat(offreArticle, "Accessibilité déclarée").textContent(), "Rampe d’accès");
     assert.equal(await resultat(offreArticle, "Capacité d’accueil").textContent(), "Non évalué : la proximité ne mesure pas la capacité d’accueil.");
     assert.deepEqual(params, { equipements: "equip", code: "001", methode: "offre" });
+    assert.equal(await resume(offreArticle, "Résultat").textContent(), "École de recette");
     await capture("mobilite-offre");
     await offreArticle.getByLabel("Code de l’équipement").fill("refuse");
     await offreArticle.getByRole("button", { name: "Consulter l’offre" }).click();

@@ -3,6 +3,7 @@ import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { MESSAGES_MOBILITE as M, MOTIFS_MOBILITE } from "./messages-mobilite";
+import { SectionPliee } from "./SectionPliee";
 import { lectureSite } from "./SoleilSite";
 import "./mobilite.css";
 
@@ -126,9 +127,17 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
   }
 
   const titre = offreSeule ? M.offre : M.trajet;
+  const libelleMethode = { directe: M.distanceDirecte, "distance-reseau": M.distanceReseau, "temps-reseau": M.tempsReseau }[methode];
+  const resumeSaisie = erreur ? M.sourcesIndisponibles : !catalogue ? M.chargement : !equipements.length ? M.nonEvalue
+    : offreSeule ? M.couchesEquipements.replace("{0}", String(equipements.length)) : `${libelleMethode} · ${M.couchesEquipements.replace("{0}", String(equipements.length))}`;
+  const resumeResultat = attente ? M.calculEnCours : !resultat ? M.aucunResultat : resultat.motif ? M.nonEvalue
+    : offreSeule ? (resultat.offre?.nom ?? M.nonEvalue)
+    : typeof resultat.valeur === "number" && resultat.unite ? texteValeur(resultat.valeur, resultat.unite) : M.nonEvalue;
   return (
     <article className="as-mobilite" aria-label={titre}>
       <h3>{titre}</h3>
+      <div className="as-sections-pliees">
+      <SectionPliee titre={M.saisie} resume={resumeSaisie}>
       {erreur && <p role="alert">{M.sourcesIndisponibles}</p>}
       {!erreur && !catalogue && <p role="status">{M.chargement}</p>}
       {catalogue && !equipements.length && <p role="status">{M.aucunEquipement}</p>}
@@ -194,6 +203,8 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
           <button disabled={attente || (reseau && !reseaux.length) || departSiteIndisponible}>{offreSeule ? M.consulter : M.calculer}</button>
         </form>
       )}
+      </SectionPliee>
+      <SectionPliee titre={M.resultat} resume={resumeResultat}>
       <div aria-live="polite">
         {resultat && (
           <section aria-label={M.resultat}>
@@ -222,8 +233,15 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             )}
           </section>
         )}
+        {!resultat && <p role="status">{M.aucunResultat}</p>}
       </div>
-      {!offreSeule && <dl className="as-mobilite-resultat"><div><dt>{M.isochrones}</dt><dd>{M.isochronesNonEvaluees}</dd></div></dl>}
+      </SectionPliee>
+      {!offreSeule && (
+        <SectionPliee titre={M.isochrones} resume={M.nonEvalue}>
+          <dl className="as-mobilite-resultat"><div><dt>{M.isochrones}</dt><dd>{M.isochronesNonEvaluees}</dd></div></dl>
+        </SectionPliee>
+      )}
+      </div>
     </article>
   );
 }

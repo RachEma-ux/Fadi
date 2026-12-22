@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { emplacementDepuisSite, type SelectionContexteStudio05 } from "@parcours/domain-model";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { MESSAGES_SOLEIL as M } from "./messages-soleil";
+import { SectionPliee } from "./SectionPliee";
 import { courseSite, instantsCivils, type CourseSite, type SiteSolaire } from "./soleil";
 import "./soleil.css";
 
@@ -38,24 +39,33 @@ export function SoleilSite({ selectionContexte, exposition }: { selectionContext
   return (
     <article className="as-soleil" aria-label={M.emplacement}>
       <h3>{M.emplacement}</h3>
-      {!site && <><p>{M.saisieLibre}</p><ParametresSoleil /></>}
+      {!site && <><p>{M.saisieLibre}</p><ParametresSoleil exposition={exposition} /></>}
       {site && lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
       {site && lecture.etat === "erreur" && <p role="alert">{M.siteIndisponible}</p>}
       {site && lecture.etat === "revision" && <p role="alert">{M.revisionModifiee}</p>}
       {site && lecture.etat === "prete" && (lecture.valeur.position
-        ? <ParametresSoleil key={site.id + ":" + site.revision} site={lecture.valeur} />
+        ? <ParametresSoleil key={site.id + ":" + site.revision} site={lecture.valeur} exposition={exposition} />
         : <p role="status">{M.positionNonEvaluee}</p>)}
-      {exposition && (
-        <dl className="as-soleil-exposition">
-          <div><dt>{M.dureeExposition}</dt><dd>{M.dureeNonEvaluee}</dd></div>
-          <div><dt>{M.irradiation}</dt><dd>{M.irradiationNonEvaluee}</dd></div>
-        </dl>
-      )}
     </article>
   );
 }
 
-function ParametresSoleil({ site }: { site?: SiteOuvert }) {
+const JOUR = 1440 * MINUTE;
+const LARGEUR = 360, HAUTEUR = 120;
+
+function aujourdhui(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+function dateDuRang(annee: number, rang: number): string {
+  return new Date(Date.UTC(annee, 0, rang)).toISOString().slice(0, 10);
+}
+function rangDuJour(date: string): number {
+  const d = Date.parse(date + "T00:00Z");
+  return Math.round((d - Date.UTC(new Date(d).getUTCFullYear(), 0, 1)) / JOUR) + 1;
+}
+const texteMinute = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+function ParametresSoleil({ site, exposition = false }: { site?: SiteOuvert; exposition?: boolean }) {
   const id = useId();
   const emplacement = site ? emplacementDepuisSite(site, site.position) : null;
   const nord = emplacement?.nordEvalue ? emplacement.nord : null;
@@ -63,81 +73,138 @@ function ParametresSoleil({ site }: { site?: SiteOuvert }) {
     latitude: emplacement ? String(emplacement.latitude) : "",
     longitude: emplacement ? String(emplacement.longitude) : "",
   });
-  const [civil, definirCivil] = useState("");
-  const [fuseau, definirFuseau] = useState("UTC");
-  const [resultat, definirResultat] = useState<CourseSite | null>(null);
-  const [erreur, definirErreur] = useState(false);
-  const effacer = () => { definirResultat(null); definirErreur(false); };
-  const champs = [
-    { cle: "latitude", texte: M.latitude, borne: 90, lecture: !!site },
-    { cle: "longitude", texte: M.longitude, borne: 180, lecture: !!site },
-  ] as const;
+  const [date, definirDate] = useState(aujourdhui());
+  const [minute, definirMinute] = useState(720);
+  // Relecture (P2) : aucun fuseau par défaut. Le modèle de site ne porte pas de fuseau : il reste « Non évalué »
+  // jusqu'à ce qu'un fuseau IANA soit saisi.
+  const [fuseau, definirFuseau] = useState("");
+  const fuseauSaisi = fuseau.trim() !== "";
+  const [lecture, definirLectureAnim] = useState(false);
+  const svg = useRef<SVGSVGElement>(null);
+
+  const latitude = Number(lieu.latitude), longitude = Number(lieu.longitude);
+  const lieuValide = lieu.latitude !== "" && lieu.longitude !== "" && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+  const lieuSolaire: SiteSolaire | null = lieuValide ? {
+    latitude, longitude, ...(nord !== null ? { nord } : {}),
+    ...(site?.position ? { reference: { id: site.id, revision: site.revision, source: site.position.source, hypothese: site.position.hypothese } } : {}),
+  } : null;
+  const instants = instantsCivils(`${date}T${texteMinute(minute)}`, fuseau.trim());
+  const minuit = instantsCivils(`${date}T00:00`, fuseau.trim())[0] ?? instantsCivils(`${date}T01:00`, fuseau.trim())[0];
+  let journee: CourseSite | null = null, heure: CourseSite | null = null;
+  if (lieuSolaire && instants.length === 1) {
+    try {
+      heure = courseSite(lieuSolaire, instants[0]!, instants[0]! + 60 * MINUTE, 10);
+      if (minuit !== undefined) journee = courseSite(lieuSolaire, minuit, minuit + JOUR, 10);
+    } catch { heure = null; }
+  }
+
+  useEffect(() => {
+    if (!lecture || !heure) return;
+    const t = setInterval(() => definirMinute(m => (m + 10) % 1440), 250);
+    return () => clearInterval(t);
+  }, [lecture, !!heure]);
+
+  const x = (azimut: number) => (azimut / 360) * LARGEUR;
+  const y = (hauteur: number) => HAUTEUR - (Math.max(0, hauteur) / 90) * HAUTEUR;
+  const jour = journee?.points.filter(p => p.hauteur > 0) ?? [];
+  function deplacer(e: PointerEvent<SVGSVGElement>) {
+    if (!svg.current || !jour.length || !minuit || (e.type === "pointermove" && e.buttons !== 1)) return;
+    const r = svg.current.getBoundingClientRect();
+    const az = ((e.clientX - r.left) / r.width) * 360;
+    const proche = jour.reduce((a, b) => Math.abs(b.azimut - az) < Math.abs(a.azimut - az) ? b : a);
+    definirMinute(Math.round((proche.utc - 5 * MINUTE - minuit) / MINUTE / 10) * 10);
+  }
+  const position = heure?.position ?? null;
+  const resumeEmplacement = !lieuValide ? M.nonEvalue
+    : `${site ? `${site.id} / ${site.revision} · ` : ""}${degres(latitude)} ; ${degres(longitude)}${nord === null ? " · " + M.nordAbsent : ""}`;
+  const resumeDate = `${date} · ${texteMinute(minute)} · ${fuseauSaisi ? fuseau.trim() : M.fuseauNonEvalueCourt}`;
+  const motifNonEvalue = !lieuValide ? M.controlesNonEvalues : !fuseauSaisi ? M.fuseauNonEvalue : M.instantNonEvalue;
+  const resumeCourse = position ? `${M.hauteurCourte} ${degres(position.hauteur)}° · ${M.azimutCourt} ${degres(position.azimut)}°` : M.nonEvalue;
+  const resumeTableau = heure ? `${heure.points.length} × 10 min · ${heureUtc(heure.provenance.debut)} UTC` : M.nonEvalue;
 
   return (
-    <>
-      {site?.position && (
-        <p>
-          <strong>{M.siteContexte}</strong>{" "}
-          <code translate="no">{site.id} / {site.revision}</code>{" "}· {M.positionSite} : <span translate="no">{site.position.source}</span>
-          {site.position.hypothese && <> · {M.hypothese}</>}
-        </p>
-      )}
-      {nord === null ? <p>{M.nordNonRenseigne}</p> : <p>{M.nord} : {degres(nord)}</p>}
-      <form onSubmit={event => {
-        event.preventDefault();
-        const instants = instantsCivils(civil, fuseau.trim());
-        if (instants.length !== 1) { definirResultat(null); definirErreur(true); return; }
-        const debut = instants[0]!;
-        const position = site?.position;
-        const lieuSolaire: SiteSolaire = {
-          latitude: Number(lieu.latitude), longitude: Number(lieu.longitude), ...(nord !== null ? { nord } : {}),
-          ...(site && position ? { reference: { id: site.id, revision: site.revision, source: position.source, hypothese: position.hypothese } } : {}),
-        };
-        try {
-          definirResultat(courseSite(lieuSolaire, debut, debut + 60 * MINUTE, 10));
-        } catch {
-          definirResultat(null);
-          definirErreur(true);
-        }
-      }}>
+    <div className="as-sections-pliees">
+      <SectionPliee titre={M.emplacementCourt} resume={resumeEmplacement}>
+        {site?.position && (
+          <p>
+            <strong>{M.siteContexte}</strong>{" "}
+            <code translate="no">{site.id} / {site.revision}</code>{" "}· {M.positionSite} : <span translate="no">{site.position.source}</span>
+            {site.position.hypothese && <> · {M.hypothese}</>}
+          </p>
+        )}
+        {nord === null ? <p>{M.nordNonRenseigne}</p> : <p>{M.nord} : {degres(nord)}</p>}
         <fieldset className="as-soleil-saisie">
-          {champs.map(c => (
-            <label key={c.cle}>{c.texte}
-              <input type="number" required step="any" min={-c.borne} max={c.borne} readOnly={c.lecture}
-                value={lieu[c.cle]} onChange={e => { effacer(); definirLieu({ ...lieu, [c.cle]: e.target.value }); }} />
+          {([["latitude", M.latitude, 90], ["longitude", M.longitude, 180]] as const).map(([cle, texte, borne]) => (
+            <label key={cle}>{texte}
+              <input type="number" step="any" min={-borne} max={borne} readOnly={!!site}
+                value={lieu[cle]} onChange={e => definirLieu({ ...lieu, [cle]: e.target.value })} />
             </label>
           ))}
-          <label>{M.dateHeure}
-            <input type="datetime-local" required value={civil} onChange={e => { effacer(); definirCivil(e.target.value); }} />
-          </label>
-          <label>{M.fuseau}
-            <input required translate="no" value={fuseau} onChange={e => { effacer(); definirFuseau(e.target.value); }} />
-          </label>
         </fieldset>
-        <button>{M.calculer}</button>
-      </form>
-      {erreur && <p role="alert">{M.instantInvalide}</p>}
-      <div aria-live="polite">
-        {resultat && (
-          <section aria-labelledby={id + "-tableau"}>
-            <dl className="as-soleil-resume">
-              <div><dt>{M.methode}</dt><dd translate="no">{resultat.methode}</dd></div>
-              <div><dt>{M.instant}</dt><dd translate="no">{new Date(resultat.provenance.debut).toISOString().slice(0, 16).replace("T", " ")} UTC</dd></div>
-              <div><dt>{M.hauteur}</dt><dd>{degres(resultat.position.hauteur)}</dd></div>
-              <div><dt>{M.azimut}</dt><dd>{degres(resultat.position.azimut)}</dd></div>
-            </dl>
-            <div className="as-profile-table" role="region" aria-label={M.tableau} tabIndex={0}>
-              <table>
-                <caption id={id + "-tableau"}>{M.tableau}</caption>
-                <thead><tr><th>{M.utc}</th><th>{M.hauteur}</th><th>{M.azimut}</th></tr></thead>
-                <tbody>{resultat.points.map(p => (
-                  <tr key={p.utc}><td translate="no">{heureUtc(p.utc)}</td><td>{degres(p.hauteur)}</td><td>{degres(p.azimut)}</td></tr>
-                ))}</tbody>
-              </table>
-            </div>
-          </section>
+      </SectionPliee>
+      <SectionPliee titre={M.dateHeureCourt} resume={resumeDate}>
+        <fieldset className="as-soleil-curseurs" disabled={!lieuValide}>
+          <label>{M.jourAnnee} <output translate="no">{date}</output>
+            <input type="range" min={1} max={365} value={rangDuJour(date)}
+              onChange={e => definirDate(dateDuRang(Number(date.slice(0, 4)), Number(e.target.value)))} />
+          </label>
+          <label>{M.heureCivile} <output translate="no">{texteMinute(minute)}</output>
+            <input type="range" min={0} max={1430} step={10} value={minute} onChange={e => definirMinute(Number(e.target.value))} />
+          </label>
+          <div className="as-soleil-ligne-controles">
+            <button type="button" aria-pressed={lecture} onClick={() => definirLectureAnim(v => !v)}>{lecture ? M.pause : M.lecture}</button>
+            <label>{M.date}<input type="date" value={date} onChange={e => e.target.value && definirDate(e.target.value)} /></label>
+            <label>{M.fuseau}<input translate="no" value={fuseau} onChange={e => definirFuseau(e.target.value)} /></label>
+          </div>
+        </fieldset>
+        {!lieuValide && <p role="status">{M.controlesNonEvalues}</p>}
+        {lieuValide && !fuseauSaisi && <p role="status">{M.fuseauNonEvalue}</p>}
+        {lieuValide && fuseauSaisi && instants.length !== 1 && <p role="alert">{M.instantInvalide}</p>}
+      </SectionPliee>
+      <SectionPliee titre={M.course} resume={resumeCourse}>
+        {journee && position ? (
+          <figure className="as-soleil-diagramme">
+            <svg ref={svg} viewBox={`-28 -8 ${LARGEUR + 40} ${HAUTEUR + 30}`} role="img" aria-label={M.diagramme}
+              onPointerDown={deplacer} onPointerMove={deplacer}>
+              {[0, 30, 60, 90].map(h => <g key={h}><line x1={0} x2={LARGEUR} y1={y(h)} y2={y(h)} className="as-soleil-grille" /><text x={-6} y={y(h) + 3} textAnchor="end">{h}°</text></g>)}
+              {[0, 90, 180, 270, 360].map(a => <g key={a}><line x1={x(a)} x2={x(a)} y1={0} y2={HAUTEUR} className="as-soleil-grille" /><text x={x(a)} y={HAUTEUR + 14} textAnchor="middle">{["N", "E", "S", "O", "N"][a / 90]}</text></g>)}
+              <polyline className="as-soleil-courbe" points={jour.map(p => `${x(p.azimut)},${y(p.hauteur)}`).join(" ")} />
+              {position.hauteur > 0 && <circle className="as-soleil-point" cx={x(position.azimut)} cy={y(position.hauteur)} r={6} />}
+            </svg>
+            <figcaption>{M.legendeDiagramme}</figcaption>
+          </figure>
+        ) : <p role="status">{motifNonEvalue}</p>}
+        {position && position.hauteur <= 0 && <p>{M.sousHorizon}</p>}
+        {heure && (
+          <dl className="as-soleil-resume">
+            <div><dt>{M.methode}</dt><dd translate="no">{heure.methode}</dd></div>
+            <div><dt>{M.instant}</dt><dd translate="no">{new Date(heure.provenance.debut).toISOString().slice(0, 16).replace("T", " ")} UTC</dd></div>
+            <div><dt>{M.hauteur}</dt><dd>{degres(heure.position.hauteur)}</dd></div>
+            <div><dt>{M.azimut}</dt><dd>{degres(heure.position.azimut)}</dd></div>
+          </dl>
         )}
-      </div>
-    </>
+      </SectionPliee>
+      <SectionPliee titre={M.tableauCourt} resume={resumeTableau}>
+        {heure ? (
+          <div className="as-profile-table" role="region" aria-label={M.tableau} tabIndex={0}>
+            <table>
+              <caption id={id + "-tableau"}>{M.tableau}</caption>
+              <thead><tr><th>{M.utc}</th><th>{M.hauteur}</th><th>{M.azimut}</th></tr></thead>
+              <tbody>{heure.points.map(p => (
+                <tr key={p.utc}><td translate="no">{heureUtc(p.utc)}</td><td>{degres(p.hauteur)}</td><td>{degres(p.azimut)}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p role="status">{motifNonEvalue}</p>}
+      </SectionPliee>
+      {exposition && (
+        <SectionPliee titre={M.expositionCourt} resume={M.nonEvalue}>
+          <dl className="as-soleil-exposition">
+            <div><dt>{M.dureeExposition}</dt><dd>{M.dureeNonEvaluee}</dd></div>
+            <div><dt>{M.irradiation}</dt><dd>{M.irradiationNonEvaluee}</dd></div>
+          </dl>
+        </SectionPliee>
+      )}
+    </div>
   );
 }
