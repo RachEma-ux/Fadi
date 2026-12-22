@@ -134,16 +134,39 @@ try {
   const plis = outil.locator("details[data-panel-fold]");
   assert.ok(await plis.count() > 5);
   assert.equal(await outil.locator("details[data-panel-fold][open]").count(), 0, "Sections pliées par défaut.");
+  // Résumé d'une ligne sous chaque titre : jamais vide, jamais coupé à 390 px, y compris dans les sections imbriquées.
+  const resumes = () => plis.evaluateAll(sections => sections.map(s => {
+    const ligne = s.querySelector(":scope > summary .fold-resume");
+    return { id: s.id, texte: ligne?.textContent ?? "", visible: !!ligne?.checkVisibility(), coupe: !!ligne && ligne.scrollWidth > ligne.clientWidth };
+  }));
+  await page.waitForFunction(() => document.querySelector(".parcelle-tool iframe").contentDocument.querySelector("#fold-my-parcels .fold-resume")?.textContent === "1 parcelle enregistrée");
+  const plies = await resumes();
+  assert.deepEqual(plies.filter(r => !r.texte), [], "Chaque section a son résumé.");
+  assert.deepEqual(plies.filter(r => r.visible).map(r => r.id), ["fold-my-parcels", "open-file-panel", "fold-parcel", "fold-construction"]);
+  assert.equal(plies.find(r => r.id === "fold-construction").texte, "Non évalué");
 
-  const photo = async nom => {
+  /** Captures à 1280 et 390 px : l'outil, et sa colonne entière quand `colonne` est demandée (sous la carte à 390 px). */
+  const photo = async (nom, colonne = false) => {
     if (!OUT) return;
     for (const width of [1280, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.locator(".parcelle-tool iframe").screenshot({ path: `${OUT}/${nom}-${width}.png` });
+      await page.setViewportSize({ width, height: colonne ? 2600 : 900 });
+      await page.locator(".parcelle-tool iframe").evaluate((f, h) => { f.style.height = h; }, colonne ? "2200px" : "");
+      await (colonne ? outil.locator("#coordinates") : page.locator(".parcelle-tool iframe")).screenshot({ path: `${OUT}/${nom}-${width}.png` });
     }
+    await page.locator(".parcelle-tool iframe").evaluate(f => { f.style.height = ""; });
     await page.setViewportSize({ width: 1280, height: 900 });
   };
   await photo("1-plie");
+  await photo("1-plie-colonne", true);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await outil.locator("#open-file-panel > summary").click();
+  await outil.locator("#fold-parcel > summary").click();
+  await outil.locator("#fold-construction > summary").click();
+  const deplies = await resumes();
+  assert.ok(deplies.every(r => r.visible));
+  assert.deepEqual(deplies.filter(r => r.coupe), [], "Chaque résumé tient sur une ligne à 390 px.");
+  await photo("1b-domaines-deplies", true);
+  await plis.evaluateAll(sections => { for (const s of sections) s.open = false; });
   await page.evaluate(() => document.querySelector(".parcelle-tool iframe").contentWindow.ParcelPanels.reveal("site-info-panel"));
   await outil.locator("#site-info-refresh").click();
   await outil.locator("#site-info-status").filter({ hasText: /^Informations MapTiler chargées\.$/ }).waitFor();

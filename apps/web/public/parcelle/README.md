@@ -1,7 +1,7 @@
 # Outil Parcelle — extrait tel quel du prototype
 
 Source : `EMB.parcel` de `Parcours_V8_19_Escalier_B_Mezzanine.html` (SHA-256 `e91492a0b382dd4ca11c20abe70f11ebe44d3bb48d2951b0b9eba9451171f0b9`),
-document « Parcelle — Atelier satellite » (968746 octets après adaptation). Généré par
+document « Parcelle — Atelier satellite » (973887 octets après adaptation). Généré par
 `apps/web/scripts/extract-parcelle.mjs` — ne pas modifier `index.html` à la main.
 
 Modules du document (attribut `data-source`) : vendor/leaflet.js, vendor/proj4.js, geometry.js,
@@ -14,6 +14,10 @@ Adaptation T11-5 (`scripts/parcelle-cle-fournie.mjs`) : le fond satellite se con
 restreinte fournie par la plateforme (`GET /geodata/api/cle-maptiler?usage=parcelle`), gardée en mémoire seulement ;
 la clé personnelle mémorisée sur l'appareil reste le repli, relue au moment même. À la déconnexion du compte, la
 connexion satellite est coupée et une lecture en vol ne se rebranche jamais.
+Le compte est comparé à celui de la session au moment de chaque géocodage et de chaque collecte.
+
+Adaptation 4 (`scripts/parcelle-resumes.mjs`) : un résumé d'une ligne sous le titre de chaque section pliable, lu dans
+l'état réel de la parcelle ouverte ; « Non évalué » quand la donnée manque.
 
 Contrat serveur attendu par `project-files.js`, servi par `apps/api/src/routes/parcels.ts` :
 `GET /projects/:id/parcels`, `GET|PUT|DELETE /projects/:id/parcels/:parcelId` (révision par fichier, 409 en cas d'écriture périmée).

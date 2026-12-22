@@ -8,7 +8,7 @@
  *
  * Produit `apps/web/public/parcelle/index.html` : le document tel quel
  * (Leaflet 1.9.4, proj4, JSZip, géométrie, import KML/KMZ, annotations,
- * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec trois
+ * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec quatre
  * adaptations, les deux premières étant celles que le prototype lui appliquait :
  *
  * 1. `local-files.js` (persistance localStorage « parcours-ancienne-
@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adapterCleFournie } from "./parcelle-cle-fournie.mjs";
+import { adapterResumes } from "./parcelle-resumes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const htmlPath = process.argv[2];
@@ -67,6 +68,9 @@ doc = doc.replace(
 // 3. (T11-5) clé MapTiler fournie par la plateforme d'abord, clé personnelle mémorisée en repli
 doc = adapterCleFournie(doc);
 
+// 4. résumé d'une ligne sous le titre de chaque section pliable (état réel, sinon « Non évalué »)
+doc = adapterResumes(doc);
+
 const outDir = join(here, "..", "public", "parcelle");
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), doc);
@@ -88,6 +92,10 @@ Adaptation T11-5 (\`scripts/parcelle-cle-fournie.mjs\`) : le fond satellite se c
 restreinte fournie par la plateforme (\`GET /geodata/api/cle-maptiler?usage=parcelle\`), gardée en mémoire seulement ;
 la clé personnelle mémorisée sur l'appareil reste le repli, relue au moment même. À la déconnexion du compte, la
 connexion satellite est coupée et une lecture en vol ne se rebranche jamais.
+Le compte est comparé à celui de la session au moment de chaque géocodage et de chaque collecte.
+
+Adaptation 4 (\`scripts/parcelle-resumes.mjs\`) : un résumé d'une ligne sous le titre de chaque section pliable, lu dans
+l'état réel de la parcelle ouverte ; « Non évalué » quand la donnée manque.
 
 Contrat serveur attendu par \`project-files.js\`, servi par \`apps/api/src/routes/parcels.ts\` :
 \`GET /projects/:id/parcels\`, \`GET|PUT|DELETE /projects/:id/parcels/:parcelId\` (révision par fichier, 409 en cas d'écriture périmée).
