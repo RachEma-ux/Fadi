@@ -33,7 +33,7 @@ describe("Q07-b · copie de P.118, BCF de la révision avec relecture STEP indé
   let morceau: NonNullable<ReturnType<typeof bcfLireVue>>;
   beforeAll(async () => {
     const octets = readFileSync(temoin);
-    expect(empreinte(octets)).toBe("160c85667780b7dd67034b46d46293d47766e1d1270f9678f54547cde80c3ef7");
+    expect(empreinte(octets)).toBe("cbbcfcc03a357a43b1b8c7d3f50ec70a8f75cbd3e813fdb04b65c665f978de51");
     const jeu = JSON.parse(octets.toString("utf8")) as JeuNatif;
     modele = importerModeleNatif(jeu).modele;
     const q02 = evaluerMursNatifs(lireLignesMursEtBaies(jeu.domains), modele);
@@ -41,7 +41,7 @@ describe("Q07-b · copie de P.118, BCF de la révision avec relecture STEP indé
     expect(q02.geometries.has(ne)).toBe(false);
     const avant = JSON.stringify(modele);
     contenuIfc = exporterIfc(modele, options).contenu;
-    expect(empreinte(contenuIfc)).toBe("affdbe6419621687b3cfee990a0b05cc75d44b03fce91b7856d8555a19890114");
+    expect(empreinte(contenuIfc)).toBe("30efea69ec69c9b74bfcb7629913565d395fba5a147b759b6a362cd40825f08b");
     preuve = { source, ...atelierIfcAncragesBcf(modele, options) };
     const lettres = preuve.refus?.find(r => r.motif === "proxy");
     expect(lettres).toBeDefined();

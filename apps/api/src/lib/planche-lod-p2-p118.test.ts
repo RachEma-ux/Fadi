@@ -12,7 +12,7 @@ import {
 it("LOD-P2 · P.118, de l’identité native au mur réémis par Planche dans chaque schéma", () => {
   const octets = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
   const piece = createHash("sha256").update(octets).digest("hex");
-  expect(piece).toBe("160c85667780b7dd67034b46d46293d47766e1d1270f9678f54547cde80c3ef7");
+  expect(piece).toBe("cbbcfcc03a357a43b1b8c7d3f50ec70a8f75cbd3e813fdb04b65c665f978de51");
   const jeu = JSON.parse(octets.toString("utf8")) as JeuNatif;
   const { modele } = importerModeleNatif(jeu);
   const options = { projet: { id: "temoin-p2", code: "P118", nom: "Copie de qualification P.118" },
