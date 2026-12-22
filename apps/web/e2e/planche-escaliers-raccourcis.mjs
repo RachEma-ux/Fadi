@@ -127,6 +127,15 @@ try {
         assert.equal(await mesures(), mesuresAvant);
         assert(await page.evaluate((id) => Boolean(window.fadiPlanche.modele().racine.occurrences[id]), angle.occurrence), "l'escalier est toujours là");
         assert(await active(carte), "la carte garde le clavier");
+        // Même retour du clavier après un clic : Suppr laisse l'escalier, un signe n'ouvre pas de saisie.
+        for (const [commande, attendu] of [["quantitatifs", "[data-escalier-bim-quantites]"], ["controles", "[data-escalier-bim-controles]"]]) {
+          await carte.locator(`[data-commande-bim="${commande}"]`).click();
+          await carte.locator(attendu).first().waitFor();
+          assert(await active(carte), `la carte a le clavier après un clic sur ${commande}`);
+          for (const t of ["Delete", "Backspace", "NumpadSubtract"]) await page.keyboard.press(t);
+          assert(await page.evaluate((id) => Boolean(window.fadiPlanche.modele().racine.occurrences[id]), angle.occurrence), "l'escalier est toujours là après un clic puis Suppr");
+          assert.equal(await mesures(), mesuresAvant);
+        }
         await page.keyboard.press("Digit2");
         await carte.locator("[data-escalier-bim-f10]").first().waitFor();
         // C : sans effet tant que la coupe est repliée ou sans plan, puis calcule ; jamais depuis la liste de choix.
@@ -154,6 +163,32 @@ try {
         await page.keyboard.press("Digit5");
         await carte.locator("[data-escalier-bim-export]").first().waitFor();
         await capture("exporter", carte);
+        // Une séquence en trois temps traverse la carte : Maj+4 ouvre Chiffrage, pas la commande 4.
+        for (const t of ["Control+Shift+Space", "Shift+B", "Shift+Digit4"]) await page.keyboard.press(t);
+        await page.waitForFunction(() => window.fadiPlanche.panneau() === "chiffrage");
+        assert.equal(await page.locator("[data-planche-deux-temps]").count(), 0, "la séquence est finie");
+        // Pousser/Tirer change de mode sur « Maj » frappé seul (témoin) ; Maj+3 gardé par la carte n'en est pas un.
+        const outil = () => page.evaluate(() => JSON.stringify(window.fadiPlanche.etatOutil()));
+        await vue.focus();
+        await page.keyboard.press("p");
+        await page.evaluate((id) => window.fadiPlanche.choisir([id]), angle.occurrence);
+        const mode = await outil();
+        await page.keyboard.press("Shift");
+        await page.waitForFunction((m) => JSON.stringify(window.fadiPlanche.etatOutil()) !== m, mode);
+        await page.keyboard.press("Shift");
+        await page.waitForFunction((m) => JSON.stringify(window.fadiPlanche.etatOutil()) === m, mode);
+        await activer();
+        await page.waitForFunction((id) => document.activeElement?.getAttribute("data-carte-escalier-bim-natif") === id, angle.occurrence);
+        assert.equal(await outil(), mode, "Pousser/Tirer reste actif sous la carte");
+        await page.keyboard.press("Shift+Digit3");
+        await carte.locator("[data-escalier-bim-quantites]").first().waitFor();
+        await page.keyboard.press("Shift+Delete");
+        assert.equal(await outil(), mode, "Maj avec une touche de la carte ne change pas le mode de l'outil");
+        await vue.focus();
+        await page.keyboard.press("Space");
+        await page.evaluate((id) => window.fadiPlanche.choisir([id]), angle.occurrence);
+        await activer();
+        await page.waitForFunction((id) => document.activeElement?.getAttribute("data-carte-escalier-bim-natif") === id, angle.occurrence);
         // Échap rend la main au dessin ; les touches n'agissent plus sur la carte.
         await page.keyboard.press("Escape");
         assert(await vue.evaluate((e) => e === document.activeElement), "Échap rend la main au dessin");

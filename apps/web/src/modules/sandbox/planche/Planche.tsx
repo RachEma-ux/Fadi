@@ -12263,7 +12263,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     });
     const preuveToujoursActive = async () => correspond(lire()) && await prouverCarteEscalierActive(p, lirePreuveEscaliersOfficiels) && correspond(lire());
     return <CarteEscalierBimHote key={`${cible.planche}:${cible.occurrence}:${cible.revision}`} paquet={p} cible={cible}
-      lireCible={lire} lirePreuve={lirePreuveEscaliersOfficiels} langue={LANGUE_INTERFACE} tenirActivation={tenirCarteEscalier} rendreLaMain={() => hoteRef.current?.focus()} services={{
+      lireCible={lire} lirePreuve={lirePreuveEscaliersOfficiels} langue={LANGUE_INTERFACE} tenirActivation={tenirCarteEscalier} rendreLaMain={() => hoteRef.current?.focus()}
+      sequenceEnCours={() => deuxTempsRef.current} toucheGardee={() => { frappeRef.current = consommerFrappe(frappeRef.current); }} services={{
         ...(webgl === "ok" && vueRef.current ? { cadrerDansVueNative: () => {
           const boite = boiteSelection();
           if (!boite || !vueRef.current) return false;

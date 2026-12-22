@@ -182,12 +182,16 @@ function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesur
   </div></SectionPliable>;
 }
 
-export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, services, langue, tenirActivation, rendreLaMain }: {
+export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, services, langue, tenirActivation, rendreLaMain, sequenceEnCours, toucheGardee }: {
   paquet: PaquetExtension; cible: CibleBimEscalier; lireCible: () => CibleBimEscalier | null;
   lirePreuve: () => Promise<string | null>; services: Service; langue: "fr" | "en";
   /** Demande de clavier de la commande Maj+B, Maj+6 : tenue une seule fois, dès que la carte est prête. */
   tenirActivation: (occurrence: Id) => boolean;
   rendreLaMain: () => void;
+  /** Vrai entre deux temps d'un raccourci du dessin (Ctrl+Maj+Espace, Maj+B…) : la carte ne garde alors aucune touche. */
+  sequenceEnCours: () => boolean;
+  /** Prévient le dessin qu'une touche s'est arrêtée à la carte : un Maj tenu avec elle n'est pas « Maj seule ». */
+  toucheGardee: () => void;
 }) {
   const [actions, setActions] = useState<Actions | null>(null);
   const [resultat, setResultat] = useState<Reponse | null>(null);
@@ -245,20 +249,24 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     finally { setOccupee(false); }
   };
   const commencer = (action: () => Reponse | Promise<Reponse>) => (e: React.MouseEvent<HTMLButtonElement>) => {
-    if ((e.nativeEvent.isTrusted || parTouche.current) && !occupee) void agir(action);
+    if (!(e.nativeEvent.isTrusted || parTouche.current) || occupee) return;
+    void agir(action);
+    // Le bouton se grise pendant le calcul : sans ce retour, le clavier irait au dessin et Suppr effacerait l'escalier.
+    carteRef.current?.focus({ preventScroll: true });
   };
   const surTouche = (e: React.KeyboardEvent<HTMLElement>) => {
     if (!e.nativeEvent.isTrusted || (e.target as HTMLElement).closest("input, select, textarea, [contenteditable]")) return;
+    if (sequenceEnCours()) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rendreLaMain(); return; }
     if (!gardeeParCarteBim(e)) return;
     // Une touche de la carte n'atteint jamais le dessin, même quand sa commande est indisponible.
     e.preventDefault(); e.stopPropagation();
+    toucheGardee();
     const touche = toucheCarteBim(e);
     const bouton = touche && e.currentTarget.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${touche}"]`);
     if (!bouton || bouton.disabled || !bouton.checkVisibility()) return;
     parTouche.current = true;
     try { bouton.click(); } finally { parTouche.current = false; }
-    e.currentTarget.focus();
   };
   return <section ref={carteRef} tabIndex={-1} onKeyDown={surTouche} className="planche-carte-escalier" data-carte-escalier-bim-natif={cible.occurrence} data-escalier-bim-moteur-plan={plansEtat} aria-label={actions.carte.titre} style={{padding: "0.7rem", overflowWrap: "anywhere"}}>
     <h4>{actions.carte.titre} <kbd aria-hidden="true">{afficherRaccourci(COMMANDE_CARTE_ESCALIER.raccourci)}</kbd></h4><p>{actions.carte.description}</p>

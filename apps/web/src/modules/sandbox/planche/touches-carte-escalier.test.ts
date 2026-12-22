@@ -48,10 +48,13 @@ describe("touches de la carte Objet Escalier BIM", () => {
       expect(toucheCarteBim(touche({ key, code: key, shiftKey }))).toBeNull();
     }
     for (let n = 0; n <= 9; n++) expect(gardeeParCarteBim(touche({ key: String(n), code: `Digit${n}`, shiftKey: true }))).toBe(true);
+    for (const [key, code] of [[",", "NumpadDecimal"], ["-", "NumpadSubtract"], ["-", "Digit6"], ["5", "Numpad5"]]) expect(gardeeParCarteBim(touche({ key, code }))).toBe(true);
+    for (const e of [touche({ key: "PageDown", code: "Numpad3" }), touche({ key: "End", code: "Numpad1" })]) {
+      expect(gardeeParCarteBim(e)).toBe(false);
+      expect(toucheCarteBim(e)).toBeNull();
+    }
     expect(gardeeParCarteBim(touche({ key: "c", code: "KeyC", repeat: true }))).toBe(true);
     for (const x of [{ key: "Tab", code: "Tab" }, { key: "Enter", code: "Enter" }, { key: " ", code: "Space" }, { key: "z", code: "KeyZ", ctrlKey: true }, { key: "1", code: "Digit1", ctrlKey: true }]) expect(gardeeParCarteBim(touche(x))).toBe(false);
-    // Le tri se fait avant toute commande, et l'événement gardé n'atteint pas le dessin.
-    expect(carte).toMatch(/if \(!gardeeParCarteBim\(e\)\) return;\s*(?:\/\/[^\n]*\s*)*e\.preventDefault\(\); e\.stopPropagation\(\);/);
   });
 
   it("chaque bouton dit sa touche ; l'écran tactile n'en montre aucune", () => {

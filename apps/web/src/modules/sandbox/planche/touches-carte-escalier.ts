@@ -4,6 +4,7 @@
  * touches ne valent que si la carte a le focus, jamais dans un champ de saisie.
  */
 import type { IdBimEscalier } from "./escaliers-v2-bim-actions";
+import { commenceSaisie } from "./outils-planche";
 
 /** Les sept commandes, dans l'ordre de la carte : le chiffre ne dépend pas de la forme de l'escalier choisi. */
 export const TOUCHE_COMMANDE_BIM: Readonly<Record<IdBimEscalier, string>> = {
@@ -21,7 +22,8 @@ export interface ToucheLue {
  */
 export function toucheCarteBim(e: ToucheLue): string | null {
   if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return null;
-  const chiffre = /^(?:Digit|Numpad)([1-7])$/.exec(e.code)?.[1];
+  // Pavé numérique non verrouillé : Numpad3 vaut « page suivante », pas « 3 ».
+  const chiffre = /^Digit([1-7])$/.exec(e.code)?.[1] ?? (/^Numpad[1-7]$/.test(e.code) && e.key === e.code.slice(-1) ? e.key : undefined);
   if (chiffre) return chiffre;
   if (e.shiftKey) return null;
   const lettre = e.key.toUpperCase();
@@ -29,10 +31,10 @@ export function toucheCarteBim(e: ToucheLue): string | null {
 }
 /**
  * Touche que la carte garde pour elle, même sans commande à lancer. Suppr et Retour arrière effaceraient l'escalier
- * choisi, un chiffre ouvrirait une saisie dans « Mesures », une touche de la carte maintenue enfoncée partirait au dessin.
+ * choisi, un chiffre ou un signe ouvrirait une saisie dans « Mesures », une touche de la carte maintenue enfoncée partirait au dessin.
  */
 export function gardeeParCarteBim(e: ToucheLue): boolean {
   if (e.key === "Delete" || e.key === "Backspace") return true;
   if (e.ctrlKey || e.altKey || e.metaKey) return false;
-  return /^(?:Digit|Numpad)[0-9]$/.test(e.code) || toucheCarteBim({ ...e, repeat: false }) !== null;
+  return /^Digit[0-9]$/.test(e.code) || commenceSaisie(e.key) || toucheCarteBim({ ...e, repeat: false }) !== null;
 }
