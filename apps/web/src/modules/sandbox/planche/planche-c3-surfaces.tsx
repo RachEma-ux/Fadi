@@ -46,7 +46,7 @@ function Vignette({rang}:{rang:number|null}) {
 }
 
 const metresCarres = (n:number|null)=>n===null ? t("planche.c3.plan.non-evaluee")
-  : `${n.toLocaleString(LOCALE,{minimumFractionDigits:2,maximumFractionDigits:2})} m²`;
+  : `${n.toLocaleString(LOCALE,{minimumFractionDigits:2,maximumFractionDigits:2})}\u00a0m²`;
 
 function PlanSurfaces({modele,niveaux,lecture,appliquer,libelles,projet,ouvrirFeuille}:{modele:Modele;niveaux:Map<string,string>;lecture:boolean;
   appliquer:(m:Modele)=>void;libelles:LibellesFeuille;projet:string;ouvrirFeuille?:((id:string)=>void)|undefined}) {
@@ -105,14 +105,14 @@ function PlanSurfaces({modele,niveaux,lecture,appliquer,libelles,projet,ouvrirFe
     </div>
     {image && <img alt={t("planche.c3.plan.apercu")} data-c3-plan-apercu src={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(image)}/>}
     {plan && plan.legende.length>0 && <table className="c3-plan-table" data-c3-plan-table>
-      <thead><tr>{(["categorie","hachure","surface","locaux"] as const).map(c=><th key={c} scope="col">{t(`planche.c3.plan.${c}`)}</th>)}</tr></thead>
+      <thead><tr>{(["categorie","surface","locaux"] as const).map(c=><th key={c} scope="col">{t(`planche.c3.plan.${c}`)}</th>)}</tr></thead>
       <tbody>{plan.legende.map(l=><tr key={l.rang ?? "sans"}>
-        <td>{l.categorie===null ? t("planche.c3.plan.sans-regle") : <span translate="no">{l.categorie}</span>}</td>
-        <td><Vignette rang={l.surface===null?null:l.rang}/></td>
+        <td><Vignette rang={l.surface===null?null:l.rang}/>{l.categorie===null ? t("planche.c3.plan.sans-regle") : <span translate="no">{l.categorie}</span>}</td>
         <td className={l.surface===null?"c3-non-evalue":undefined}>{metresCarres(l.surface)}</td>
-        <td translate="no">{l.locaux.map(x=>x.numero+(x.pourcentage===100?"":` (${x.pourcentage.toLocaleString(LOCALE)} %)`)).join(", ")}</td>
+        <td translate="no">{l.locaux.map(x=>x.numero+(x.pourcentage===100?"":`\u00a0(${x.pourcentage.toLocaleString(LOCALE)}\u00a0%)`)).join(", ")}</td>
       </tr>)}</tbody>
     </table>}
+    {plan?.partages && <p data-c3-plan-partages>{t("planche.c3.plan.partages")}</p>}
     {plan && plan.zones.length>0 && <p role={plan.concorde?undefined:"alert"} data-c3-plan-concorde={plan.concorde}>{t(plan.concorde?"planche.c3.plan.concorde":"planche.c3.plan.ecart")}</p>}
     {refus && <p role="alert" data-c3-plan-refus={refus}>{t(`planche.c3.plan.refus.${refus}`)}</p>}
     <label>{t("planche.c3.plan.feuille")}<select value={feuille} disabled={lecture} onChange={e=>viser(e.target.value)} data-c3-plan-feuille>

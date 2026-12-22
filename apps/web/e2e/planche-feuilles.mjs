@@ -139,7 +139,7 @@ for (const [c, v] of [["numero", "A101"], ["nom", "Plan RDC"], ["indice", "B"], 
   await panneau.locator(`[data-planche-feuille-champ='${c}']`).press("Enter");
 }
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].cartouche.projet === "Maison Essai");
-check("cartouche saisi ; pied « Feuille A101 · A3 paysage · 1 fenêtre(s) de vue (1:100) »", ((await page.locator("[data-planche-feuilles-etat]").textContent()) ?? "").includes("Feuille A101 · A3 paysage · 1 fenêtre(s) de vue (1:100)"), (await page.locator("[data-planche-feuilles-etat]").textContent()) ?? "");
+check("cartouche saisi ; pied « Feuille A101 · A3 paysage · 1 fenêtre de vue (1:100) »", ((await page.locator("[data-planche-feuilles-etat]").textContent()) ?? "").includes("Feuille A101 · A3 paysage · 1 fenêtre de vue (1:100)"), (await page.locator("[data-planche-feuilles-etat]").textContent()) ?? "");
 const svg = decodeURIComponent((await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")) ?? "");
 check("aperçu : feuille 420 × 297 mm, cartouche avec le projet, fenêtre choisie encadrée", svg.includes('width="420mm" height="297mm"') && svg.includes("Maison Essai") && svg.includes("rgb(26,95,214)"));
 await panneau.screenshot({ path: `${OUT}/1-feuilles.png` });

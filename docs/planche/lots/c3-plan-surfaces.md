@@ -9,6 +9,8 @@ Panneau Surfaces, onglet Plan : niveau, échelle de la série, feuille existante
 - L'étiquette (numéro, nom, surface) est découpée dans la hachure. Si elle ne tient pas, il reste le numéro, au besoin à côté.
 - Un local sans règle saisie est dessiné sans hachure et compté à part. Une catégorie dont une part n'est pas mesurable est « non
   évaluée ». Une part partielle hachure tout le local et la légende dit son pourcentage : son emplacement n'est pas saisi.
+- Un local compté dans plusieurs catégories figure dans chaque total. Une phrase le dit sous la légende et sous le tableau : ces
+  totaux ne s'additionnent pas.
 - L'aire des contours dessinés est comparée aux surfaces du tableau (0,005 m² près) ; un écart est signalé.
 - Nouvelle feuille : paysage, premier format A3 à A0 où le plan tient. Feuille existante : première place libre, sans toucher aux
   autres vues. Aucun refus ne modifie le dessin. Un niveau supprimé rend la vue « périmée ».

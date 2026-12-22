@@ -1163,7 +1163,7 @@ export function PanneauFeuilles({
   const resume = (f: Feuille) => {
     const d = dimensionsFeuille(f);
     const nom = nomFormatFeuille(f);
-    return t("planche.feuilles.resume", { format: nom, sens: t(`planche.feuilles.sens.${f.sens}`), nombre: String(f.fenetres.length), indice: f.indice ? t("planche.feuilles.resume.indice", { indice: f.indice }) : "" }) + (f.rouleau ? "" : ` · ${Math.min(d.largeur, d.hauteur)} × ${Math.max(d.largeur, d.hauteur)}`);
+    return t(f.fenetres.length === 1 ? "planche.feuilles.resume.un" : "planche.feuilles.resume", { format: nom, sens: t(`planche.feuilles.sens.${f.sens}`), nombre: String(f.fenetres.length), indice: f.indice ? t("planche.feuilles.resume.indice", { indice: f.indice }) : "" }) + (f.rouleau ? "" : ` · ${Math.min(d.largeur, d.hauteur)} × ${Math.max(d.largeur, d.hauteur)}`);
   };
   return (
     <div className="planche-controle planche-feuilles" data-planche-feuilles={feuilles.length}>

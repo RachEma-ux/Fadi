@@ -28,6 +28,7 @@ export const LIBELLES_PLAN_SURFACES = {
   sansNiveau: "Sans niveau",
   sansRegle: "Sans règle saisie",
   nonEvaluee: "non évaluée",
+  partages: "Un local compté dans plusieurs catégories figure dans chaque total : ces totaux ne s’additionnent pas.",
 };
 export type LibellesPlanSurfaces = typeof LIBELLES_PLAN_SURFACES;
 
@@ -67,6 +68,8 @@ export interface PlanSurfaces {
   readonly zones: readonly ZoneSurface[];
   readonly legende: readonly LigneLegendeSurface[];
   readonly categories: number;
+  /** Un local au moins est compté dans plusieurs catégories : les totaux ne s'additionnent pas. */
+  readonly partages: boolean;
   /** L'aire des zones dessinées, relue sur leurs contours, donne les surfaces du tableau (à 0,005 m² près). */
   readonly concorde: boolean;
 }
@@ -104,6 +107,7 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
       locaux: lignes.map((p) => ({ numero: p.numero ?? "?", pourcentage: p.pourcentage })).sort((a, b) => a.numero.localeCompare(b.numero, "fr", { numeric: true })),
     }];
   });
+  const partages = parts.some((p) => parts.some((x) => x.local === p.local && x.categorie !== p.categorie));
   const sans = locaux.filter((l) => !parts.some((p) => p.local === l.local.id));
   if (sans.length) legende.push({
     rang: null, categorie: null, surface: sans.some((l) => l.surface === null) ? null : sans.reduce((s, l) => s + l.surface!, 0),
@@ -115,7 +119,7 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
     const lignes = parts.filter((p) => p.categorie === l.categorie);
     return Math.abs(lignes.reduce((s, p) => s + (dessinee.get(p.local) ?? NaN) * (p.pourcentage / 100), 0) - l.surface) <= 0.005;
   });
-  return { zones, legende, categories: rangs.size, concorde };
+  return { zones, legende, categories: rangs.size, partages, concorde };
 }
 
 /** Contours des locaux en traits de coupe ; les hachures et les textes sont posés sur le papier. */
@@ -243,6 +247,22 @@ export function primitivesPlanSurfaces(p: PlanSurfaces, c: ContextePlanSurfaces)
     }
     ecrire();
     y += Math.max(VIGNETTE.h, rang * interligne) + 2;
+  }
+  if (p.partages) {
+    let ligne = "";
+    const ecrire = (): void => {
+      habillage.push({ genre: "texte", x: c.x, y: y + c.taille, taille: c.taille, texte: ligne });
+      largeur = Math.max(largeur, c.largeurTexte(ligne, c.taille));
+      y += interligne;
+    };
+    for (const mot of c.libelles.partages.split(" ")) {
+      const suite = ligne ? `${ligne} ${mot}` : mot;
+      if (ligne && c.largeurTexte(suite, c.taille) > LIGNE_LEGENDE) {
+        ecrire();
+        ligne = mot;
+      } else ligne = suite;
+    }
+    ecrire();
   }
   return { poches, habillage, largeur };
 }

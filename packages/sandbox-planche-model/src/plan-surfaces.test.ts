@@ -63,6 +63,9 @@ describe("plan des surfaces posé sur une feuille", () => {
     expect(relirePdf(pdfFeuilles([c], "Surfaces"))?.echelles).toEqual(["1:100"]);
     const change = saisirSurface(lu, "surface-b", null)!;
     expect(textes(change, r.feuille)).toContain("SDP · 20,00 m²");
+    // Le 102 compte dans deux catégories : la légende dit que les totaux ne s'additionnent pas, et se tait dès qu'il n'y en a plus.
+    expect(textes(lu, r.feuille).join(" ")).toContain("Un local compté dans plusieurs catégories figure dans chaque total : ces totaux ne s’additionnent pas.");
+    expect(textes(change, r.feuille).join(" ")).not.toContain("plusieurs catégories");
   });
 
   it("l'étiquette tient dans son local, ou se réduit au numéro écrit à côté", () => {

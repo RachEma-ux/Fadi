@@ -14,6 +14,7 @@ const { outputFiles } = await build({
   stdin: { resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), loader: "tsx", contents: `
     import { createRoot } from "react-dom/client";
     import SandboxPlanche from "./modules/sandbox/SandboxPlanche";
+    import "./style.css";
     import "./modules/sandbox/sandbox.css";
     import { LANGUE } from "./lib/i18n";
     import { Traducteur } from "./lib/i18n/traduire";
@@ -98,6 +99,10 @@ try {
     assert.deepEqual((await lignes.allInnerTexts()).map(l=>l.replace(/\s+/g," ").trim()),langue==="fr"
       ? ["SDP 38,00 m² 101, 102, 103 (50 %)","SU tertiaire 12,00 m² 103","Sans règle saisie 12,00 m² 104"]
       : ["SDP 38.00 m² 101, 102, 103 (50 %)","SU tertiaire 12.00 m² 103","No rule entered 12.00 m² 104"]);
+    assert.match(await panneau.locator("[data-c3-plan-partages]").innerText(),langue==="fr"?/ne s’additionnent pas/:/do not add up/);
+    // Valeur et unité, numéro et part : jamais coupés entre deux lignes.
+    for (const insecable of [/38[.,]00\u00a0m²/,/103\u00a0\(50\u00a0%\)/]) assert.match(await lignes.first().textContent(),insecable);
+    assert.ok(await panneau.locator("[data-c3-plan-table]").evaluate(e=>e.scrollWidth<=e.parentElement.clientWidth+1));
     assert.equal(await panneau.locator("[data-c3-plan-concorde]").getAttribute("data-c3-plan-concorde"),"true");
     await panneau.locator("[data-c3-plan-table]").evaluate(e=>e.scrollIntoView({block:"end"}));
     await page.screenshot({ path:`${OUT}/plan-${width}-${langue}.png` });
@@ -113,6 +118,7 @@ try {
     };
     const svg = (await obtenir("svg")).toString("utf8");
     assert.match(svg,/101 Séjour/);
+    assert.match(svg,langue==="fr"?/Un local compté dans plusieurs catégories/:/A room counted in several categories/);
     assert.match(svg,langue==="fr"?/SDP · 38,00 m²/:/SDP · 38[.]00 m²/);
     const pdf = await obtenir("pdf");
     assert.equal(pdf.subarray(0,5).toString("latin1"),"%PDF-");
