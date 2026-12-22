@@ -10,6 +10,10 @@
  * Ce qui reste peut encore dire une position d'une façon que Fadi ne sait pas retirer : un dessin tracé en coordonnées
  * projetées, ou des coordonnées écrites dans un nom ou un texte. La copie est alors refusée, avec un motif qui ne répète
  * pas la donnée. Une adresse postale écrite à la main n'est pas reconnaissable : l'auteur en est averti avant de montrer.
+ *
+ * Limite : un terrain n'est reconnu que par sa marque ou par l'origine que Fadi en garde. Éclaté avant que cette origine
+ * soit enregistrée, ou lu d'un fichier IFC qui ne le déclare pas comme un site, il reste dans la copie comme une géométrie
+ * ordinaire. `reliefs-possibles.ts` signale les formes qui y ressemblent, pour une relecture.
  */
 import type { AnnotationsMutables, Cote, Materiau, Scene, TexteAnnotation } from "./annotations.js";
 import { lireModelePlanche } from "./delta.js";
@@ -18,6 +22,9 @@ import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-l
 import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
 import { cotesDuGroupe, estCoteDuTerrain, motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
 import type { ImageTexture } from "./textures.js";
+
+/** Marque d'une scène publiée dont les objets situés sont reconnus par leur origine, même éclatés (`scene-presentation.ts`). */
+export const MARQUE_SITUES = "origines";
 
 /** `a-republier` : présentation publiée sans la marque de ses objets situés (`presentation-sans-position.ts`). */
 export type MotifPosition = "illisible" | "a-republier" | "geometrie-projetee" | "texte-coordonnees" | "image-illisible";

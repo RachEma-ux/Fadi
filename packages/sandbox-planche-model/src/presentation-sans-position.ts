@@ -4,8 +4,8 @@
  * n'est pas modifiée.
  *
  * Une scène 3D ne dit pas d'elle-même lesquels de ses objets viennent d'une source géographique. L'export les marque
- * (`extras.situe`) et la scène dit qu'elle l'a fait (`extras.fadi.objetsSitues`). Une présentation publiée avant cette
- * marque n'est donc pas montrable : son auteur la publie de nouveau.
+ * (`extras.situe`) et la scène dit qu'elle l'a fait (`extras.fadi.objetsSitues`), terrain éclaté compris. Une présentation
+ * publiée avant cette marque n'est donc pas montrable : son auteur la publie de nouveau.
  *
  * Un son est réduit à son flux audio : ses étiquettes ne sont pas lues, elles partent toutes.
  *
@@ -16,7 +16,7 @@
  * Les octets d'un objet retiré n'y sont plus. Les noms techniques, que le lecteur n'affiche pas, sont laissés, ainsi que
  * la direction du soleil, calculée depuis l'Emplacement (le lecteur montre alors un ciel neutre).
  */
-import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
+import { type CopieRefusee, ELOIGNEMENT_MAX, enBase64, enDegres, MARQUE_SITUES, masquer, type ObjetSitue, texteSitue, tropImbrique } from "./copie-sans-position.js";
 import { type SonPlan, TAILLE_SON_MAX } from "./presentation.js";
 import { sonSansMetadonnees } from "./son-sans-metadonnees.js";
 import { decoderBase64 } from "./formats-3d.js";
@@ -74,7 +74,7 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
   const scene = liste(j["scenes"])[0] ?? {};
   const fadi = objet(objet(scene["extras"])["fadi"]);
   if (fadi["format"] !== FORMAT_SCENE_PRESENTATION) return illisible;
-  if (fadi["objetsSitues"] !== true) return { ok: false, motif: "a-republier" };
+  if (fadi["objetsSitues"] !== MARQUE_SITUES) return { ok: false, motif: "a-republier" };
   if ([...nombresOuTextes(j["extensionsUsed"]), ...nombresOuTextes(j["extensionsRequired"])].some((x) => x !== MESHOPT)) return illisible;
 
   const noeudsSource = liste(j["nodes"]), maillagesSource = liste(j["meshes"]), accesseursSource = liste(j["accessors"]), vuesSource = liste(j["bufferViews"]), matieresSource = liste(j["materials"]);

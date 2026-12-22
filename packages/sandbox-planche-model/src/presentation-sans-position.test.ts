@@ -58,6 +58,7 @@ describe("présentation publiée, sans position", () => {
   it("refuse une présentation publiée avant la marque des objets situés, ou illisible", () => {
     const ancienne = modifier(publiee(), (j) => { delete (j as unknown as { scenes: { extras: { fadi: { objetsSitues?: boolean } } }[] }).scenes[0]!.extras.fadi.objetsSitues; });
     expect(presentationSansPosition(ancienne)).toEqual({ ok: false, motif: "a-republier" });
+    expect(presentationSansPosition(modifier(publiee(), (j) => Object.assign((j as unknown as { scenes: { extras: { fadi: object } }[] }).scenes[0]!.extras.fadi, { objetsSitues: true })))).toEqual({ ok: false, motif: "a-republier" });
     expect(presentationSansPosition({ ...publiee(), scenes: { complete: new Uint8Array(30), allegee: new Uint8Array(30) } })).toEqual({ ok: false, motif: "illisible" });
     expect(presentationSansPosition(modifier(publiee(), (j) => Object.assign(j, { extensionsUsed: ["AUTRE"] })))).toEqual({ ok: false, motif: "illisible" });
   });

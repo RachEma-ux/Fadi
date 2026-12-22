@@ -20,6 +20,8 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
 - **D'un projet à l'autre** : reprendre un modèle, fusionner ou mettre à jour une variante, dupliquer un projet ou le
   référencer demande le droit d'export sur chaque projet lu. Sans lui, l'opération est refusée avec son motif.
 - **Hors du projet aussi** : historique, notifications, messages, revues externes, courriels d'invitation.
+- **Écrire sans lire la position** : le Concepteur d'une seule étude ou variante peut renvoyer un objet dont un nom lui est
+  masqué. Le serveur compare avec ce qu'il lui a servi et garde la valeur rangée.
 - **Export retiré** : le navigateur du membre oublie ses copies à sa prochaine lecture du projet, dans la minute si le projet
   est ouvert. Le propriétaire le lit au moment du retrait.
 
@@ -54,6 +56,10 @@ Une lecture d'un autre projet que celui de l'adresse, ou d'un nom de projet hors
   les nombres d'une position, un numéro de titre foncier et les noms de fichiers géographiques le sont.
 - L'orientation du projet reste lue ; les empreintes d'une parcelle permettent d'en confirmer une déjà connue, pas de la
   trouver.
+- Un dessin montré ne contient pas le terrain quand Fadi en connaît l'origine. Un terrain éclaté dans une version plus
+  ancienne, ou lu d'un fichier IFC qui ne le déclare pas comme un site, n'est plus qu'une géométrie ordinaire. Avant de
+  rouvrir les invitations, `npm run contenus:controle -w apps/api` (serveur : `node apps/api/dist/contenus-montres-controle.js`)
+  compte les Planches montrées qui ont une forme de relief, sans rien modifier ; leur auteur les relit.
 - La forme exacte d'un terrain peut permettre à un expert de le retrouver sur un plan cadastral public.
 
 Code : `apps/api/src/lib/position-projet.ts`, `apps/web/src/lib/project-cache-guard.ts`. Recette :

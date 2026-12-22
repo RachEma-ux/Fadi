@@ -114,7 +114,7 @@ const glb = (marquee = true) => {
   const prim = (i) => ({ primitives: [{ attributes: { POSITION: i }, indices: 2, mode: 4 }] });
   const json = {
     asset: { version: "2.0" }, scene: 0,
-    scenes: [{ nodes: [0, 1], extras: { fadi: { format: "fadi-scene-presentation/1", version: "complete", nom: NOM, ...(marquee ? { objetsSitues: true } : {}), plans: [] } } }],
+    scenes: [{ nodes: [0, 1], extras: { fadi: { format: "fadi-scene-presentation/1", version: "complete", nom: NOM, ...(marquee ? { objetsSitues: "origines" } : {}), plans: [] } } }],
     nodes: [{ name: "Mur", mesh: 0 }, { name: "Terrain-Temoin-Secret", mesh: 1, extras: { situe: true } }], meshes: [prim(0), prim(1)],
     accessors: [pos(0, 1), pos(1, MARQUE), { bufferView: 2, componentType: 5125, count: 3, type: "SCALAR" }],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36, target: 34962 }, { buffer: 0, byteOffset: 36, byteLength: 36, target: 34962 }, { buffer: 0, byteOffset: 72, byteLength: 12, target: 34963 }],
