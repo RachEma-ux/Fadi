@@ -395,8 +395,8 @@ export interface ReleveComptesFermes {
 export interface AdminTrashItem {
   id: string; email: string; displayName: string | null; platformRole: "user" | "admin"; status: "active" | "suspended";
   deletionRequestedAt: string; anonymisationAt: string; sharedProjects: number;
-  /** Programmée depuis un écran qui dit ce qui est effacé ; sinon le traitement précédent s'applique. */
-  effacementComplet: boolean;
+  /** Personne prévenue de l'effacement complet ; sinon le traitement précédent s'applique, sauf avis encore en file. */
+  effacementComplet: boolean; avisEnAttente: boolean;
   requestedBy: { kind: "user" | "admin"; actorId: string | null; actorEmail: string | null } | null;
 }
 export interface AdminAuditEntry { id: number; action: string; actorId: string | null; targetType: string | null; targetId: string | null; metadata: Record<string, unknown>; ip: string | null; createdAt: string }
@@ -559,7 +559,7 @@ export const accountApi = {
   adminSuspend: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/suspend`, json(withLocale({}))),
   adminReactivate: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/reactivate`, { method: "POST" }),
   adminRevokeSessions: (id: string) => request<{ revoked: number }>(`/admin/users/${encodeURIComponent(id)}/revoke-sessions`, { method: "POST" }),
-  adminDelete: (id: string) => request<{ deletionAt: string; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({ effacement: "complet" })) }),
+  adminDelete: (id: string) => request<{ deletionAt: string; effacementComplet: boolean; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({ effacement: "complet" })) }),
   adminClosedAccounts: () => request<ReleveComptesFermes>("/admin/trash/closed"),
   adminTrash: () => request<{ graceDays: number; closedAccounts: number; items: AdminTrashItem[] }>("/admin/trash"),
   adminRestore: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/restore`, { method: "POST" }),

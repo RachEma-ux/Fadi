@@ -39,7 +39,7 @@ import { Router, type Request, type Response } from "express";
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/client.js";
-import { auditLog, invitations, projectMembers, projectSupportGrants, projects, sessions, users } from "../../db/schema.js";
+import { auditLog, invitations, mailOutbox, projectMembers, projectSupportGrants, projects, sessions, users } from "../../db/schema.js";
 import { removesLastAdmin, requirePlatformRole } from "../../lib/platform-access.js";
 import { revokeUserAgentTokens, revokeUserSessions } from "../../lib/auth.js";
 import { audit, clientIp } from "../../lib/audit.js";
@@ -61,7 +61,7 @@ import { adminNuanciersRouter } from "./nuanciers.js";
 import { adminClassificationsRouter } from "./classifications.js";
 import { adminExigencesRouter } from "./exigences.js";
 import { adminFournisseursCarteRouter } from "./fournisseurs-carte.js";
-import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
+import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, effacementCompletLe, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
 export const adminRouter = Router();
 // Pas de `requireAuth` (401) : une personne anonyme reçoit le même 404 que tout non-administrateur.
@@ -288,7 +288,7 @@ adminRouter.delete("/users/:userId", async (req, res) => {
     return void res.status(409).json({ error: "deletion_already_requested" });
   }
   // Sans courriel en file, l'administrateur reçoit le lien d'annulation à transmettre lui-même (D-1, comme les invitations).
-  res.status(202).json({ deletionAt: scheduled.deletionAt.toISOString(), mail: deletionMail(scheduled) });
+  res.status(202).json({ deletionAt: scheduled.deletionAt.toISOString(), mail: deletionMail(scheduled), effacementComplet: scheduled.effacementComplet });
 });
 
 // ----- Corbeille (UM-27, amendement de D-5) -----
@@ -316,6 +316,8 @@ adminRouter.get("/trash", async (_req, res) => {
       .innerJoin(projectMembers, eq(projectMembers.projectId, projects.id)).where(inArray(projects.ownerId, ids));
     for (const p of owned) shared.set(p.ownerId, (shared.get(p.ownerId) ?? 0) + 1);
   }
+  const avisIds = rows.flatMap((u) => (u.effacementAvisId && !u.effacementAnnonceLe ? [u.effacementAvisId] : []));
+  const avis = new Set((avisIds.length ? await db.select({ id: mailOutbox.id }).from(mailOutbox).where(and(inArray(mailOutbox.id, avisIds), eq(mailOutbox.status, "pending"))) : []).map((m) => m.id));
   res.json({
     graceDays: DELETION_GRACE_DAYS,
     closedAccounts: await db.$count(users, eq(users.status, "closed")),
@@ -324,11 +326,12 @@ adminRouter.get("/trash", async (_req, res) => {
       const kind = deletionRequester(r?.action);
       return {
         id: u.id, email: u.email, displayName: u.displayName, platformRole: u.platformRole, status: u.status,
-        deletionRequestedAt: u.deletionRequestedAt!.toISOString(), anonymisationAt: anonymisationAt(u.deletionRequestedAt!).toISOString(),
+        deletionRequestedAt: u.deletionRequestedAt!.toISOString(), anonymisationAt: (effacementCompletLe(u) ?? anonymisationAt(u.deletionRequestedAt!)).toISOString(),
         requestedBy: kind ? { kind, actorId: r!.actorId, actorEmail: r!.actorId ? actors.get(r!.actorId) ?? null : null } : null,
         sharedProjects: shared.get(u.id) ?? 0,
-        // Programmée sans l'annonce de l'effacement complet : la confirmation dit l'ancien traitement.
-        effacementComplet: !!u.effacementAnnonceLe && u.effacementAnnonceLe >= u.deletionRequestedAt!,
+        effacementComplet: effacementCompletLe(u) !== null,
+        // Courriel d'avis encore en file : son départ décidera du traitement.
+        avisEnAttente: !!u.effacementAvisId && avis.has(u.effacementAvisId),
       };
     }),
   });

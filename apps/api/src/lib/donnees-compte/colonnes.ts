@@ -8,7 +8,7 @@ export const COLONNES_RELUES: Readonly<Record<string, string>> = {
   "public.studio05_resultats": "couche_id empreinte empreinte_entrees enregistre_le etude_id id methode requete_id resultat revision version_id zone_id zone_revision",
   "public.studio05_decisions_k5": "conclusions cree_le decide_le decide_par demandeur_id etat etudes id motif projet_id publication_id requete_id",
   "public.studio05_publications": "empreinte etude_id id projet_id publie_le rapport requete_id revision",
-  "public.users": "atelier_ensembles atelier_ensembles_at created_at deleted_at deletion_requested_at display_name effacement_annonce_le email email_verified_at failed_login_count id last_login_at locked_until notification_preferences notifications_seen_at organization_id password_changed_at password_hash platform_role self_control_allowed status terms_accepted_at totp_enabled_at totp_last_step totp_secret_enc",
+  "public.users": "atelier_ensembles atelier_ensembles_at created_at deleted_at deletion_requested_at display_name effacement_annonce_le effacement_avis_id email email_verified_at failed_login_count id last_login_at locked_until notification_preferences notifications_seen_at organization_id password_changed_at password_hash platform_role self_control_allowed status terms_accepted_at totp_enabled_at totp_last_step totp_secret_enc",
   "public.sessions": "absolute_expires_at created_at expires_at id ip last_seen_at mfa_pending mfa_verified_at revoked_at token_hash user_agent user_id",
   "auth.account_tokens": "created_at expires_at id purpose token_hash used_at user_id",
   "auth.user_recovery_codes": "code_hash created_at id used_at user_id",

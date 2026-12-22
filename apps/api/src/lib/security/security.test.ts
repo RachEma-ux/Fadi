@@ -179,7 +179,7 @@ describe("acceptation d'une invitation (UM-3)", () => {
   it("casse de l'adresse indifférente", () => { expect(invitationRefusal(inv, { ...account, email: "Invitee@Example.test" }, true, now)).toBeNull(); });
 });
 
-import { anonymisationAt, anonymisationDue, anonymisedEmail, anonymiseNowRefusal, deletionRequester } from "./deletion.js";
+import { anonymisationAt, anonymisationDue, anonymisedEmail, anonymiseNowRefusal, deletionRequester, effacementCompletLe } from "./deletion.js";
 describe("suppression (D-5)", () => {
   const req = new Date("2026-10-01T00:00:00Z");
   it("anonymisation due à 30 jours exactement, pas avant (horloge simulée)", () => {
@@ -203,6 +203,11 @@ describe("corbeille et « Anonymiser maintenant » (UM-27, amendement de D-5)", 
     expect(deletionRequester("account.deletion.requested")).toBe("user");
     expect(deletionRequester("admin.user.deletion_requested")).toBe("admin");
     expect(deletionRequester(undefined)).toBeNull();
+    // L'effacement complet attend 30 jours après l'avis ; un avis antérieur à la demande ne vaut pas.
+    const demande = new Date("2026-12-01T00:00:00Z");
+    expect(effacementCompletLe({ deletionRequestedAt: demande, effacementAnnonceLe: new Date("2026-12-03T00:00:00Z") })?.toISOString()).toBe("2027-01-02T00:00:00.000Z");
+    expect(effacementCompletLe({ deletionRequestedAt: demande, effacementAnnonceLe: new Date("2026-11-30T00:00:00Z") })).toBeNull();
+    expect(effacementCompletLe({ deletionRequestedAt: demande, effacementAnnonceLe: null })).toBeNull();
   });
   it("compte de la corbeille, adresse ressaisie (casse indifférente) : accepté", () => {
     expect(anonymiseNowRefusal(ok)).toBeNull();

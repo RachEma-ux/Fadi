@@ -1,6 +1,6 @@
 /** Décisions pures de la file d'envoi (testables sans base). */
 export type MailRefusal = "disabled" | "reserved_domain" | "daily_quota" | "recipient_limit";
-export interface EnqueueResult { queued: boolean; reason: MailRefusal | null }
+export interface EnqueueResult { queued: boolean; reason: MailRefusal | null; /** Ligne de la file. */ id?: string }
 
 /**
  * Noms réservés (RFC 2606, RFC 6761) : aucun courriel n'y est jamais remis. Les recettes en créent des comptes
