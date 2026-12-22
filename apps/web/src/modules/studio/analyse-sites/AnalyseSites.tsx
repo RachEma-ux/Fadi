@@ -407,7 +407,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         <Link to={adresseAnalyse("cadrer")}>
           {cadre.nom || "Analyse de sites de projets"}
         </Link>
-        <Link to="/studio/console">Console</Link>
+        <Link to="/studio/console" translate="no">Console</Link>
       </header>
       <nav aria-label="Onglets de l’étude" onFocus={event => {
         // Un onglet à demi caché, atteint au clavier, vient en entier. Rien ne bouge sous la souris ni le doigt.
