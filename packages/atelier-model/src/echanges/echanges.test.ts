@@ -271,7 +271,7 @@ describe("import DXF 2D", () => {
     expect(ell.params.rotation!.value).toBeCloseTo(90, 6);
     expect(esq.some((o) => o.params.forme === "polyligne" && o.params.points.some((q) => Math.abs(q.x - 702) < 1e-6))).toBe(true);
     expect(r.rapport.entites.find((x) => x.type === "ELLIPSE")).toMatchObject({ lues: 2, importees: 2 });
-    expect(r.rapport.remarques.some((x) => /4 insertion/.test(x) || /insertion\(s\) de bloc/.test(x))).toBe(true);
+    expect(r.rapport.remarques.some((x) => /4 insertion/.test(x) || /insertions? de bloc/.test(x))).toBe(true);
   });
 
   it("XREF résolue par un fichier joint de même nom (D-036) : unité convertie, calques « xref|calque », blocs du fichier joint", () => {

@@ -11,6 +11,7 @@ import { CLASSES, estClasse } from "../ontologie.js";
 import { estPoint2, type Point2, type SommetParcelle } from "../unites.js";
 import { ErreurCommande, effetsVides, lire, type ContexteCommande, type ResultatCommande } from "./base.js";
 import { supprimerIds } from "./objets.js";
+import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 
@@ -73,7 +74,7 @@ export const reducteursNiveau = {
     }
     const objets = objetsDuNiveau(etat, id);
     if (objets.length > 0 && !lire.booleen(p, "avecObjets", false)) {
-      throw new ErreurCommande("precondition", "id", `le niveau ${id} contient ${objets.length} objet(s) : indiquer avecObjets = true pour les supprimer avec lui, ou reaffecterA`);
+      throw new ErreurCommande("precondition", "id", `le niveau ${id} contient ${accord(objets.length, "objet")} : indiquer avecObjets = true pour les supprimer avec lui, ou reaffecterA`);
     }
     for (const o of Object.values(etat.objets)) {
       if (((o.classe === "mur" || o.classe === "espace") && o.params.niveauHautId === id) || (o.classe === "escalier" && (o.params.niveauArriveeId === id || o.params.niveauDepartId === id) && o.niveauId !== id)) {
@@ -190,7 +191,7 @@ export const reducteursCalque = {
     const id = lire.chaine(p, "id");
     if (!etat.calques[id]) throw new ErreurCommande("precondition", "id", `calque inconnu : ${id}`);
     const utilise = Object.values(etat.objets).filter((o) => o.calqueId === id);
-    if (utilise.length > 0) throw new ErreurCommande("precondition", "id", `le calque ${id} porte ${utilise.length} objet(s) : les réaffecter d'abord (calque.affecter)`);
+    if (utilise.length > 0) throw new ErreurCommande("precondition", "id", `le calque ${id} porte ${accord(utilise.length, "objet")} : les réaffecter d'abord (calque.affecter)`);
     const calques = { ...etat.calques };
     const parentSupprime = calques[id]!.parentId;
     delete calques[id];
@@ -631,8 +632,8 @@ export const reducteursDefinition = {
     // Bloc placé dans un autre bloc (D-078) : la définition qui l'imbrique est nommée.
     const parent = (d.classe === "bloc" || d.classe === "composant") ? Object.values(etat.definitions).find((x) => x.id !== id && ((x.params["contenu"] as { definitionId?: string | null }[] | undefined) ?? []).some((e) => e.definitionId === id)) : undefined;
     if (parent) throw new ErreurCommande("precondition", "id", `« ${d.nom} » est imbriqué dans le bloc « ${parent.nom} » : redéfinir ce bloc d'abord`);
-    if (occ.length && (d.classe === "bloc" || d.classe === "composant")) throw new ErreurCommande("precondition", "id", `« ${d.nom} » a ${occ.length} occurrence(s) : les décomposer ou les supprimer d'abord`);
-    if (occ.length && !detacher) throw new ErreurCommande("precondition", "id", `le type « ${d.nom} » est utilisé par ${occ.length} objet(s) : indiquer detacher = true (objets sans type) ou substituer un autre type`);
+    if (occ.length && (d.classe === "bloc" || d.classe === "composant")) throw new ErreurCommande("precondition", "id", `« ${d.nom} » a ${accord(occ.length, "occurrence")} : les décomposer ou les supprimer d'abord`);
+    if (occ.length && !detacher) throw new ErreurCommande("precondition", "id", `le type « ${d.nom} » est utilisé par ${accord(occ.length, "objet")} : indiquer detacher = true (objets sans type) ou substituer un autre type`);
     const objets = { ...etat.objets };
     const effets = effetsVides();
     for (const o of occ) {

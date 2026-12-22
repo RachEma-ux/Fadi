@@ -80,7 +80,7 @@ await mesurer("proposition d'un graphe (compilation, règles, essai à blanc, ap
   await page.waitForSelector('.auto-proposition[data-statut="proposee"]', { timeout: 60000 });
 });
 const texteProp = (await page.locator(".auto-proposition").textContent()) ?? "";
-check("proposition du graphe : statut proposé, « graphe de génération », 4 commandes, 3 règles tenues, hypothèses « emprise = 20 » et « nombre = 4 », essai 1 valide, aperçu 4 créations", /Proposée — en attente de votre accord/.test(texteProp) && /graphe de génération/.test(texteProp) && /4 commande\(s\), 3 règle\(s\) tenue\(s\)/.test(texteProp) && /emprise = 20/.test(texteProp) && /nombre = 4/.test(texteProp) && /Essai 1 : 4 commande\(s\), valide/.test(texteProp) && /4 création\(s\)/.test(texteProp), texteProp.slice(0, 300));
+check("proposition du graphe : statut proposé, « graphe de génération », 4 commandes, 3 règles tenues, hypothèses « emprise = 20 » et « nombre = 4 », essai 1 valide, aperçu 4 créations", /Proposée — en attente de votre accord/.test(texteProp) && /graphe de génération/.test(texteProp) && /4 commande\(s\), 3 règle\(s\) tenue\(s\)/.test(texteProp) && /emprise = 20/.test(texteProp) && /nombre = 4/.test(texteProp) && /Essai 1 : 4 commande\(s\), valide/.test(texteProp) && /4 objets créés/.test(texteProp), texteProp.slice(0, 300));
 check("rien n'est écrit avant l'accord", (await modele()).revision === r0);
 await page.locator(".auto-proposition").scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/p2-automatisation-proposition.png` });

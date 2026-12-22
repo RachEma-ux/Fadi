@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { fermerMenus, sousMenuExclusif } from "./MenuPrincipal";
-import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf } from "@parcours/atelier-model";
+import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf, accord } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 
@@ -42,7 +42,7 @@ async function synchroniser(client: AtelierClient): Promise<void> {
   await client.demarrage;
   await client.envoyer();
   const reste = client.getSnapshot().lots.length;
-  if (reste) throw new Error(`${reste} modification(s) pas encore enregistrée(s) sur le serveur : synchronisez avant l'échange.`);
+  if (reste) throw new Error(`${accord(reste, "modification pas encore enregistrée", "modifications pas encore enregistrées")} sur le serveur : synchronisez avant l'échange.`);
 }
 
 /** Export IFC : fichier produit par le serveur (même code que l'aperçu), rapport calculé ici sur le même modèle. */
@@ -95,7 +95,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
       await client.executer([plan.commande], `Bibliothèque « ${nom} » importée`);
       const n = Object.keys((plan.commande.params["ajouts"] as { definitions: Record<string, unknown> }).definitions).length;
       const reutilises = plan.rapport.homonymes.filter((h) => h.action === "reutilise").length;
-      onAide(`${n} définition(s) ajoutée(s) depuis « ${nom} »${reutilises ? ` ; ${reutilises} homonyme(s) réutilisé(s)` : ""}.`);
+      onAide(`${accord(n, "définition ajoutée", "définitions ajoutées")} depuis « ${nom} »${reutilises ? ` ; ${accord(reutilises, "homonyme réutilisé", "homonymes réutilisés")}` : ""}.`);
     } catch (err) {
       onErreur(err instanceof Error ? err.message : String(err));
     }
@@ -105,7 +105,7 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
     try {
       const { commandes, rapport } = commandesProprietesCsv(client.getSnapshot().etat, await f.text());
       if (commandes.length) await client.executer(commandes, `Propriétés importées de ${f.name} (${commandes.length})`);
-      onAide(`${rapport.retenues} propriété(s) importée(s) de ${f.name} sur ${rapport.lignes} ligne(s)${rapport.refus.length ? ` ; ${rapport.refus.length} refusée(s)` : ""}.`);
+      onAide(`${accord(rapport.retenues, "propriété importée", "propriétés importées")} de ${f.name} sur ${accord(rapport.lignes, "ligne")}${rapport.refus.length ? ` ; ${accord(rapport.refus.length, "refusée")}` : ""}.`);
       if (rapport.refus.length) onErreur(`Lignes refusées : ${rapport.refus.slice(0, 6).map((r) => `ligne ${r.ligne} (${r.motif})`).join(" ; ")}${rapport.refus.length > 6 ? " ; …" : ""}`);
     } catch (err) {
       onErreur(err instanceof Error ? err.message : String(err));
@@ -252,7 +252,7 @@ function ImportDxf({ client, etat, niveauId, onFermer, onRapport, onAide }: { cl
       const { lots, rapport } = commandesImportDxf(client.getSnapshot().etat, texte, { source: fichier.name, niveauId: niveau, repere, uniteSiAbsente: unite, xrefs });
       for (const l of lots) await client.executer(l.commands, l.label);
       const n = rapport.entites.reduce((s, x) => s + x.importees, 0);
-      onAide(`${n} entité(s) importée(s) de ${fichier.name} sur ${etat.niveaux[niveau]?.nom ?? niveau}.`);
+      onAide(`${accord(n, "entité importée", "entités importées")} de ${fichier.name} sur ${etat.niveaux[niveau]?.nom ?? niveau}.`);
       onRapport({ titre: "Import DXF 2D", fichier: fichier.name, dxf: rapport });
     } catch (err) {
       setErreur(err instanceof ErreurCommande ? `Import refusé : ${err.message}` : err instanceof Error ? err.message : String(err));
@@ -365,7 +365,7 @@ export function RapportEchangeDialogue({ rapport, onFermer }: { rapport: Rapport
               </tbody>
             </table>
           </div>
-          {ifc.aReparer > 0 && <p>{ifc.aReparer} référence(s) à réparer au moment de l'échange.</p>}
+          {ifc.aReparer > 0 && <p>{accord(ifc.aReparer, "référence à réparer au moment de l'échange.", "références à réparer au moment de l'échange.")}</p>}
           <ul className="rapport-remarques">
             {ifc.remarques.map((r) => (
               <li key={r}>{r}</li>

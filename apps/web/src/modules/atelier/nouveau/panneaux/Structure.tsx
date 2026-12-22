@@ -5,7 +5,7 @@
  * du projet (D-180) ; la masse n'existe que si la masse linéique est sourcée (R3).
  */
 import { useState } from "react";
-import { aireSection, designationSection, FORMES_SECTION, LIBELLES_FORME, longueurBarre, longueurPoutre, maillageObjet, nommerAxes, objetsDeTrame, planGeneration, volumeMaillage, type Commande, type FormeSection, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2 } from "@parcours/atelier-model";
+import { aireSection, designationSection, FORMES_SECTION, LIBELLES_FORME, longueurBarre, longueurPoutre, maillageObjet, nommerAxes, objetsDeTrame, planGeneration, volumeMaillage, type Commande, type FormeSection, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
 
@@ -156,7 +156,7 @@ export function OutilTrame({ etat, ui, readOnly, onCommandes }: { etat: ModeleAt
       <div className="champ"><label htmlFor="outil-trame-angle">Orientation (°)</label><input id="outil-trame-angle" inputMode="decimal" value={angle} onChange={(e) => setAngle(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <div className="champ"><label htmlFor="outil-trame-files">Files (m)</label><input id="outil-trame-files" value={files} onChange={(e) => setFiles(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-trame-files /></div>
       <div className="champ"><label htmlFor="outil-trame-rangs">Rangs (m)</label><input id="outil-trame-rangs" value={rangs} onChange={(e) => setRangs(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-trame-rangs /></div>
-      <p className="inspecteur-meta">{f.length} file(s) × {r.length} rang(s) = {f.length * r.length} intersection(s)</p>
+      <p className="inspecteur-meta">{accord(f.length, "file")} × {accord(r.length, "rang")} = {accord(f.length * r.length, "intersection")}</p>
       <div className="boutons"><button type="button" data-trame-creer disabled={readOnly || !onCommandes || !ui.niveauId || !ok} onClick={creer}>Créer la trame</button></div>
     </section>
   );
@@ -187,7 +187,7 @@ export function FicheTrame({ o, etat, readOnly, onCommandes }: { o: Occurrence<"
       <dl className="inspecteur-champs">
         <div className="champ"><dt>Files</dt><dd>{o.params.files.map((f) => `${f.nom} (${fmt(f.position)})`).join(", ")}</dd></div>
         <div className="champ"><dt>Rangs</dt><dd>{o.params.rangs.map((r) => `${r.nom} (${fmt(r.position)})`).join(", ")}</dd></div>
-        <div className="champ"><dt>Déjà généré</dt><dd data-trame-generes>{generes.length ? `${generes.filter((x) => x.classe === "poteau").length} poteau(x), ${generes.filter((x) => x.classe === "poutre").length} poutre(s)` : "rien"}</dd></div>
+        <div className="champ"><dt>Déjà généré</dt><dd data-trame-generes>{generes.length ? `${accord(generes.filter((x) => x.classe === "poteau").length, "poteau", "poteaux")}, ${accord(generes.filter((x) => x.classe === "poutre").length, "poutre")}` : "rien"}</dd></div>
       </dl>
       <fieldset className="generation-trame">
         <legend>Génération contrôlée</legend>
@@ -204,7 +204,7 @@ export function FicheTrame({ o, etat, readOnly, onCommandes }: { o: Occurrence<"
         )}
         {poutres && <EditeurSection id={`trame-sec-${o.id}`} etat={etat} valeur={section} onChange={setSection} />}
         <ChoixMateriau id={`trame-${o.id}`} materiau={materiau} materiauNom={materiauNom} onChange={(m, n) => { setMateriau(m); setMateriauNom(n); }} />
-        <p className="inspecteur-meta" data-trame-apercu>Aperçu : {plan.poteaux.length} poteau(x), {plan.poutres.length} poutre(s) seront créés (ce qui existe déjà à la même place n'est pas recréé).</p>
+        <p className="inspecteur-meta" data-trame-apercu>Aperçu : {accord(plan.poteaux.length, "poteau", "poteaux")}, {accord(plan.poutres.length, "poutre")} seront créés (ce qui existe déjà à la même place n'est pas recréé).</p>
         <div className="boutons"><button type="button" data-trame-generer disabled={readOnly || !onCommandes || !pret} onClick={generer}>Générer (accord)</button></div>
       </fieldset>
     </div>
@@ -338,7 +338,7 @@ export function OutilArmature({ etat, ui, readOnly, onCommandes }: { etat: Model
   return (
     <section className="outil-structure" aria-label="Armature" data-outil-armature>
       <p className="inspecteur-aide">Sélectionnez l'hôte (poutre, dalle, plaque, poteau) ou une esquisse pour le tracé ; diamètre, nombre, espacement et nuance sont saisis, jamais supposés.</p>
-      {points.length < 2 ? <p className="inspecteur-alerte" role="note" data-armature-message>Aucun hôte ni tracé dans la sélection.</p> : <p className="inspecteur-meta" data-armature-pret>{hote ? `Hôte : ${nomDe(hote)} · ` : ""}{points.length} point(s)</p>}
+      {points.length < 2 ? <p className="inspecteur-alerte" role="note" data-armature-message>Aucun hôte ni tracé dans la sélection.</p> : <p className="inspecteur-meta" data-armature-pret>{hote ? `Hôte : ${nomDe(hote)} · ` : ""}{accord(points.length, "point")}</p>}
       <div className="champ"><label htmlFor="outil-formeArmature">Forme</label><select id="outil-formeArmature" value={forme} onChange={(e) => setForme(e.target.value)}>{FORMES_ARMATURE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
       <div className="champ"><label htmlFor="outil-nomArmature">Nom</label><input id="outil-nomArmature" value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <div className="champ"><label htmlFor="outil-diametreArmature">Diamètre (mm)</label><input id="outil-diametreArmature" inputMode="decimal" value={diametre} onChange={(e) => setDiametre(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-armature-diametre /></div>
@@ -364,7 +364,7 @@ export function OutilCoulage({ etat, ui, readOnly, onCommandes }: { etat: Modele
   return (
     <section className="outil-structure" aria-label="Coulage" data-outil-coulage>
       <p className="inspecteur-aide">Un coulage groupe des poutres, poteaux, plaques et dalles ; un lot préfabriqué est un coulage marqué comme tel. Les quantités viennent des éléments.</p>
-      <p className="inspecteur-meta" data-coulage-elements>{elements.length} élément(s) sélectionné(s)</p>
+      <p className="inspecteur-meta" data-coulage-elements>{accord(elements.length, "élément sélectionné", "éléments sélectionnés")}</p>
       <div className="champ"><label htmlFor="outil-nomCoulage">Nom</label><input id="outil-nomCoulage" value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-coulage-nom /></div>
       <div className="champ"><label htmlFor="outil-numeroCoulage">Numéro</label><input id="outil-numeroCoulage" value={numero} maxLength={40} onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
       <label className="case"><input type="checkbox" checked={prefabrique} onChange={(e) => setPrefabrique(e.target.checked)} /> Lot préfabriqué</label>

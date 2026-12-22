@@ -336,6 +336,8 @@ const AJOUTS = {
   ]),
   types: new Set(["angular-dimension", "text", "wall", "opening", "scene", "appearance", "non-native", "spline", "hachure", "symbole", "source", "ladder", "face-dimension", "column", "beam", "slab", "occurrence"]),
   exports: new Set([
+    // Accord des noms comptés (« vrais pluriels », extension additive consignée, `accord.ts`).
+    "accord",
     // Dérivation en copie indépendante (TR-EX-013 / TR-INV-003) et tolérance contractuelle des gestes (TR-IF-002), P-12.
     "STUDIO_MODES_DERIVATION", "studioCopieIndependante", "studioIdentitesDocument", "studioIdentitesReutilisees",
     "STUDIO_TOLERANCES_GESTES", "studioDansToleranceGeste",

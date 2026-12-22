@@ -4,7 +4,7 @@
  * aucun ruban. Le solveur tourne dans le réducteur (navigateur et serveur) : la fiche montre son diagnostic.
  */
 import { useState } from "react";
-import { DDL_LIAISON, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, PILOTAGE, piecesDe, premierObstacle, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison } from "@parcours/atelier-model";
+import { DDL_LIAISON, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, PILOTAGE, piecesDe, premierObstacle, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
 
@@ -33,7 +33,7 @@ export function OutilPieceMecanique({ etat, ui, readOnly, onCommandes }: { etat:
   return (
     <section className="outil-mecanique" aria-label="Pièce mécanique" data-outil-piece>
       <p className="inspecteur-aide">Sélectionnez un ou plusieurs solides (exacts, extrudés, poteaux) : chacun devient une pièce dont la géométrie est copiée de sa source (la source reste un objet du dessin).</p>
-      {sources.length === 0 ? <p className="inspecteur-alerte" role="note" data-piece-message>Aucune source dans la sélection : choisissez un solide exact, un solide, un poteau ou une pièce.</p> : <p className="inspecteur-meta" data-piece-pret>{sources.length} source(s) : {sources.map(nomDe).join(", ")}</p>}
+      {sources.length === 0 ? <p className="inspecteur-alerte" role="note" data-piece-message>Aucune source dans la sélection : choisissez un solide exact, un solide, un poteau ou une pièce.</p> : <p className="inspecteur-meta" data-piece-pret>{accord(sources.length, "source")} : {sources.map(nomDe).join(", ")}</p>}
       <div className="champ">
         <label htmlFor="outil-assemblagePiece">Assemblage</label>
         <select id="outil-assemblagePiece" value={assemblageId} onChange={(e) => poser("assemblagePiece", e.target.value)}>
@@ -71,7 +71,7 @@ export function OutilAssemblage({ etat, ui, readOnly, onCommandes }: { etat: Mod
       <p className="inspecteur-aide">Un assemblage porte un repère (position, angle), ses pièces et leurs liaisons ; les pièces sélectionnées y entrent, posées là où elles sont.</p>
       <div className="champ"><label htmlFor="outil-nomAssemblage">Nom</label><input id="outil-nomAssemblage" value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-assemblage-nom /></div>
       <div className="champ"><label htmlFor="outil-numeroAssemblage">Numéro</label><input id="outil-numeroAssemblage" value={numero} maxLength={40} placeholder="préfixe de numérotation" onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></div>
-      <p className="inspecteur-meta">{pieces.length} pièce(s) libre(s) sélectionnée(s)</p>
+      <p className="inspecteur-meta">{accord(pieces.length, "pièce libre sélectionnée", "pièces libres sélectionnées")}</p>
       <div className="boutons"><button type="button" data-assemblage-creer disabled={readOnly || !onCommandes || !ui.niveauId} onClick={creer}>Créer l'assemblage</button></div>
     </section>
   );
@@ -228,7 +228,7 @@ function InertieAssemblageLigne({ etat, id }: { etat: ModeleAtelier; id: string 
   const a = inertieAssemblage(etat, id);
   if (!a.pieces.length) return null;
   return (
-    <div className="champ"><dt>Masse et inertie</dt><dd data-assemblage-inertie>{a.masse === null ? `non évaluées (masse volumique manquante : ${a.nonEvaluees.length} pièce(s))` : `${fmt(a.masse, 2)} kg · centre (${fmt(a.centreDeMasse![0])} ; ${fmt(a.centreDeMasse![1])} ; ${fmt(a.centreDeMasse![2])}) m · Izz ${fmt(a.inertie![8]!, 3)} kg·m²`}</dd></div>
+    <div className="champ"><dt>Masse et inertie</dt><dd data-assemblage-inertie>{a.masse === null ? `non évaluées (masse volumique manquante : ${accord(a.nonEvaluees.length, "pièce")})` : `${fmt(a.masse, 2)} kg · centre (${fmt(a.centreDeMasse![0])} ; ${fmt(a.centreDeMasse![1])} ; ${fmt(a.centreDeMasse![2])}) m · Izz ${fmt(a.inertie![8]!, 3)} kg·m²`}</dd></div>
   );
 }
 
@@ -283,7 +283,7 @@ function AnimationLiaison({ o, etat }: { o: Occurrence<"liaison">; etat: ModeleA
       {resultat && courant && (
         <>
           <p className="inspecteur-meta" data-animation-bilan>
-            {resultat.pas.length} pas · {resultat.echecs.length} non résolu(s) · {obstacle ? `premier obstacle au pas ${obstacle.indice + 1} (${fmt(obstacle.valeur, 2)} ${pilotage.unite === "deg" ? "°" : "m"})${obstacle.objets ? ` : ${obstacle.objets.join(" × ")}` : ""}` : "course libre sur toute la plage"}
+            {resultat.pas.length} pas · {accord(resultat.echecs.length, "non résolu", "non résolus")} · {obstacle ? `premier obstacle au pas ${obstacle.indice + 1} (${fmt(obstacle.valeur, 2)} ${pilotage.unite === "deg" ? "°" : "m"})${obstacle.objets ? ` : ${obstacle.objets.join(" × ")}` : ""}` : "course libre sur toute la plage"}
           </p>
           <div className="champ"><label htmlFor={`anim-pas-${o.id}`}>Pas courant : {pas + 1} — valeur {fmt(courant.valeur, 2)} {pilotage.unite === "deg" ? "°" : "m"}</label>
             <input id={`anim-pas-${o.id}`} type="range" min={0} max={resultat.pas.length - 1} step={1} value={pas} onChange={(e) => setPas(Number(e.target.value))} data-animation-pas />
@@ -304,7 +304,7 @@ export function FicheLiaison({ o, etat, readOnly, onCommandes }: { o: Occurrence
   return (
     <div className="fiche-mecanique" data-fiche-liaison>
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>Type</dt><dd>{LIBELLES_LIAISON[o.params.type]} · {o.params.ddl} ddl restant(s)</dd></div>
+        <div className="champ"><dt>Type</dt><dd>{LIBELLES_LIAISON[o.params.type]} · {accord(o.params.ddl, "ddl restant", "ddl restants")}</dd></div>
         <div className="champ"><dt>État</dt><dd data-liaison-etat>{o.params.etat ?? "non résolue"}</dd></div>
         <PilotageLiaison l={o} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
       </dl>
