@@ -5813,6 +5813,14 @@
 .sandbox-planche .planche-import-barre i.planche-import-indetermine {
   animation: planche-import-va-et-vient 1.2s ease-in-out infinite alternate;
 }
+.sandbox-planche .planche-avis-copies-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sandbox-planche .planche-avis-copies-choix button {
+  min-height: 44px;
+}
 @keyframes planche-import-va-et-vient {
   from { margin-left: 0; }
   to { margin-left: 70%; }

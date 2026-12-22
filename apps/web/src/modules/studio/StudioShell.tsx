@@ -35,6 +35,7 @@ import { PanneauPublications } from "./publication/PanneauPublications";
 import { NouvelleEtude, StudioAccueil } from "./accueil/AccueilStudio";
 import { libellePhase, PastilleWorkflow } from "./espace/EspaceStudio";
 import "./studio.css";
+import { NomRevision, rangRevision } from "./variante/NomRevision";
 
 /** Une création non confirmée (réseau, 5xx) se rejoue avec le même requestId : le serveur rend la même étude ou variante, sans doublon. */
 function demandeId(demande: { current: { nom: string; id: string } | null }, nom: string): string {
@@ -187,7 +188,7 @@ function FilProjet({ projectId, lien }: { projectId: string; lien: boolean }) {
   const projet = useProjetStudio(projectId);
   const code = projet.projet?.code ?? null;
   const texte = <span data-studio-fil-projet>Études</span>;
-  return <span> / {lien ? <Link to={cheminProjetStudio(projectId)} title={code ? `Études du projet ${code}` : undefined}>{texte}</Link> : <span aria-current="page">{texte}</span>}</span>;
+  return <span data-studio-fil-parents> / {lien ? <Link to={cheminProjetStudio(projectId)} title={code ? `Études du projet ${code}` : undefined}>{texte}</Link> : <span aria-current="page">{texte}</span>}</span>;
 }
 
 /** Rôle de l'utilisateur sur le projet, tel que le serveur le renvoie avec le projet (jamais déduit côté client). */
@@ -201,7 +202,7 @@ function BadgeRole({ projectId }: { projectId: string }) {
 function FilEtude({ projectId, studyId, lien }: { projectId: string; studyId: string; lien: boolean }) {
   const etude = useEtude(projectId, studyId);
   const nom = etude.data && !refused(etude.error) ? <span translate="no">{etude.data.study.name}</span> : "Étude";
-  return <span> / {lien ? <Link to={cheminEtudeStudio(projectId, studyId)}>{nom}</Link> : <span aria-current="page">{nom}</span>}</span>;
+  return <span className="studio-fil-etude"><span className="studio-fil-separateur"> / </span>{lien ? <Link to={cheminEtudeStudio(projectId, studyId)}>{nom}</Link> : <span aria-current="page">{nom}</span>}</span>;
 }
 
 /**
@@ -231,8 +232,8 @@ function FilVariante({ projectId, studyId, variantId, revisionId }: { projectId:
   const etude = useEtude(projectId, studyId);
   const variante = !refused(etude.error) ? etude.data?.variants.find((v) => v.id === variantId) : undefined;
   const revision = revisionId ?? variante?.headRevisionId ?? null;
-  return <span aria-current="page"> / {variante ? <span translate="no">{variante.name}</span> : "Variante"}
-    {revision && <span className="studio-fil-revision" data-studio-fil-revision={revision}>{" · "}{revisionId ? "Révision historique" : "Révision"} <span translate="no" title={revision}>{revision.slice(-8)}</span></span>}
+  return <span aria-current="page" data-studio-fil-variante> / {variante ? <span translate="no">{variante.name}</span> : "Variante"}
+    {revision && <span className="studio-fil-revision" data-studio-fil-revision={revision}>{" · "}{revisionId ? "Révision historique" : "Révision"} <NomRevision projectId={projectId} studyId={studyId} variantId={variantId} id={revision} /></span>}
   </span>;
 }
 
@@ -556,7 +557,7 @@ function DeriverVariante({ projectId, studyId, source }: { projectId: string; st
       <select id={`studio-deriver-revision-${source.id}`} value={revision} onChange={(e) => setRevision(e.target.value)} data-studio-deriver-revision>
         <option value="">Tête (version courante)</option>
         {historique.data?.revisions.filter((r) => r.id !== source.headRevisionId).map((r) => (
-          <option key={r.id} value={r.id}>{`Révision ${r.id.slice(-8)} — ${date(r.createdAt)} — ${SOURCES_REVISION[r.source] ?? r.source}`}</option>
+          <option key={r.id} value={r.id} title={r.id}>{`Révision ${rangRevision(historique.data.revisions, r.id)} — ${date(r.createdAt)} — ${SOURCES_REVISION[r.source] ?? r.source}`}</option>
         ))}
       </select>
       {historique.isError && <p role="alert">Historique indisponible : seule la tête peut être choisie.</p>}

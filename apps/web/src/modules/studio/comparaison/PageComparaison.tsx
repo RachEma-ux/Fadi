@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import type { StudioCompteDifferences, StudioDeplacement } from "@parcours/atelier-model";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
+import { NomRevision, rangRevision } from "../variante/NomRevision";
 import { api, ApiError, type StudioRevisionSummary, type StudioVariantSummary } from "../../../lib/api";
 import { cheminComparaisonStudio, cheminEtudeStudio, valeurCoteStudio, type CoteComparaisonStudio } from "../routes-studio";
 import { StudioRefus } from "../studio-ecrans";
@@ -61,9 +62,9 @@ export function PageComparaison({ projectId, studyId, de, a }: PageComparaisonPr
         : <p role="alert">Comparaison indisponible. <button type="button" onClick={() => void comparaison.refetch()}>Réessayer</button></p>)}
       {d && comparaison.data && <>
         <p className="studio-comparaison-resolu">
-          <span translate="no">{nomVariante(comparaison.data.from.variantId)}</span> · <span>Révision <span translate="no" title={comparaison.data.from.revisionId}>{comparaison.data.from.revisionId.slice(-8)}</span></span>
+          <span translate="no">{nomVariante(comparaison.data.from.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.from.variantId} id={comparaison.data.from.revisionId} /></span>
           {" → "}
-          <span translate="no">{nomVariante(comparaison.data.to.variantId)}</span> · <span>Révision <span translate="no" title={comparaison.data.to.revisionId}>{comparaison.data.to.revisionId.slice(-8)}</span></span>
+          <span translate="no">{nomVariante(comparaison.data.to.variantId)}</span> · <span>Révision <NomRevision projectId={projectId} studyId={studyId} variantId={comparaison.data.to.variantId} id={comparaison.data.to.revisionId} /></span>
         </p>
         <Resume titre="Objets" c={d.resume.objets} attr="objets" />
         <Resume titre="Calques" c={d.resume.calques} attr="calques" />
@@ -171,7 +172,7 @@ function SelecteurCote({ titre, cle, projectId, studyId, variants, valeur, onCha
       <select id={`studio-cmp-${cle}-revision`} value={valeur.revisionId ?? ""} onChange={(e) => onChange({ variantId: valeur.variantId, revisionId: e.target.value || null })}>
         <option value="">Tête (version courante)</option>
         {valeur.revisionId !== null && !liste.some((r) => r.id === valeur.revisionId) && <option value={valeur.revisionId}>Révision demandée</option>}
-        {liste.map((r) => <option key={r.id} value={r.id}>{`Révision ${r.id.slice(-8)} — ${new Date(r.createdAt).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}`}</option>)}
+        {liste.map((r) => <option key={r.id} value={r.id} title={r.id}>{`Révision ${rangRevision(liste, r.id)} — ${new Date(r.createdAt).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" })}`}</option>)}
       </select>
     </fieldset>
   );

@@ -152,7 +152,7 @@ const titre = (await rubrique.textContent()) ?? "";
 check("titre BIM et raccourci montré", titre.includes("BIM") && titre.includes("Maj+I"), titre);
 const choix = page.locator("[data-planche-info-bim-choix]");
 const options = await choix.locator("option").allTextContents();
-check("liste fermée : générique d'abord, 8 classes, puis la mention des outils", options.length === 9 && options[0] === "Générique (IfcBuildingElementProxy)" && options.includes("Poteau (IfcColumn)") && !options.some((o) => o.includes("IfcWall")), options.join(" | "));
+check("liste fermée : générique d'abord, 8 classes, 4 pièces d'escalier et de rampe, puis la mention des outils", options.length === 13 && options[0] === "Générique (IfcBuildingElementProxy)" && options.includes("Poteau (IfcColumn)") && !options.some((o) => o.includes("IfcWall")), options.join(" | "));
 const gid = (await page.locator("[data-planche-info-bim-global-id]").textContent()) ?? "";
 check("GlobalId montré (22 caractères)", /^[0-9A-Za-z_$]{22}$/.test(gid), gid);
 const pas0 = await pas();

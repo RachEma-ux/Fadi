@@ -218,7 +218,26 @@ try {
     };
   });
   check("téléphone : barre des domaines compacte en haut ; Double vue empilée ; palette en barre inférieure ; aucun débordement", m.compacte && m.navEnHaut && m.empilees && m.paletteSous && !m.deborde, JSON.stringify(m));
-  await mobile.getByRole("toolbar", { name: "Actions de l’espace" }).getByRole("button", { name: "Outils", exact: true }).tap();
+  const actions = mobile.getByRole("toolbar", { name: "Actions de l’espace" });
+  const rangee = () => mobile.evaluate(() => {
+    const barre = document.querySelector("[data-studio-barre-espace]"), b = barre.getBoundingClientRect();
+    const cibles = [...barre.querySelectorAll("button")].filter((e) => !e.closest("[hidden]")).map((e) => e.getBoundingClientRect());
+    return { hauteur: Math.round(b.height), cibles: cibles.length, petites: cibles.filter((r) => r.width < 44 || r.height < 44).length, dehors: cibles.filter((r) => r.left < b.left || r.right > b.right).length,
+      lignes: new Set(cibles.map((r) => Math.round(r.top + r.height / 2))).size, ctrl: barre.textContent.includes("Ctrl+K"), doubles: document.querySelectorAll('[data-studio-planche="double"]').length };
+  });
+  await mobile.goto(`${baseRestauree}?domaine=dessin`);
+  await mobile.locator('[data-studio-domaine-affiche="dessin"] [data-studio-espace-plus]').waitFor();
+  const r = await rangee();
+  check("téléphone : tout tient sur une rangée, cibles de 44 px dans les deux sens, sans Ctrl+K ni Double vue", r.lignes === 1 && r.petites === 0 && r.dehors === 0 && r.hauteur <= 56 && !r.ctrl && r.doubles === 0, JSON.stringify(r));
+  await mobile.screenshot({ path: join(OUT, "studio-rangee-390.png") });
+  await actions.getByRole("button", { name: "Autres actions", exact: true }).tap();
+  const dansMenu = await mobile.locator("[data-studio-espace-plus-menu]").evaluate((e) => { const b = e.getBoundingClientRect(); return { dans: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, noms: [...e.querySelectorAll("button")].map((x) => x.innerText.trim()) }; });
+  check("téléphone : « Autres actions » nomme Outils, la palette et les commentaires, dans l'écran", dansMenu.dans && ["Outils", "Palette de commandes", "Commentaires"].every((n) => dansMenu.noms.includes(n)), JSON.stringify(dansMenu));
+  await mobile.screenshot({ path: join(OUT, "studio-rangee-menu-390.png") });
+  await mobile.keyboard.press("Escape");
+  check("téléphone : Échap ferme le menu et rend le clavier à son bouton", await mobile.evaluate(() => document.activeElement?.matches("[data-studio-espace-plus][aria-expanded=false]") === true));
+  await actions.getByRole("button", { name: "Autres actions", exact: true }).tap();
+  await actions.getByRole("button", { name: "Outils", exact: true }).tap();
   await mobile.locator("[data-studio-gestionnaire-outils]").waitFor();
   check("téléphone : « Outils » s'ouvre depuis la barre de l'espace", true);
   await tel.close();

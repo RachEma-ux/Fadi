@@ -29,6 +29,9 @@ import {
   FILTRE_INITIAL, filtrerQuantites, lienCsvExportable, formaterQuantite, LIBELLE_GRANDEUR, LIBELLE_MOTIF, LIBELLE_NATURE, LIBELLE_REFUS_ENREGISTRE, LIBELLE_REVUE,
   LIBELLE_STATUT_AJUSTEMENT, lireNombre, NON_EVALUE, SYMBOLE_UNITE, type FiltreQuantites,
 } from "./quantites-vue";
+import { NomObjet } from "../NomObjet";
+import { nomObjet, nomsObjets } from "../noms-objets";
+import { SectionOuvrages } from "./SectionOuvrages";
 import "./quantites.css";
 
 export interface PanneauQuantitesProps {
@@ -43,6 +46,8 @@ export interface PanneauQuantitesProps {
   lectureSeule: boolean;
   /** Des modifications ne sont pas enregistrées : un ajustement porte sur la révision enregistrée. */
   nonEnregistre: boolean;
+  /** Montre un ouvrage dans la vue 3D (IP-4a). */
+  surMontrer?: (id: string) => void;
 }
 
 /** Sous `translate="no"` : la langue de l'écran. Dans un texte traduit : `NOMBRES`. */
@@ -98,7 +103,7 @@ function useLienCsv(contenu: string): string | null {
 
 const EVALUATION_VIDE: EvaluationAjustementsQuantites = { journal: [], objets: [], calques: [], aRevoir: [] };
 
-export function PanneauQuantites({ projectId, studyId, variantId, revisionId, doc, lectureSeule, nonEnregistre }: PanneauQuantitesProps) {
+export function PanneauQuantites({ projectId, studyId, variantId, revisionId, doc, lectureSeule, nonEnregistre, surMontrer }: PanneauQuantitesProps) {
   const { user } = useAuth();
   const auteur = user ? (user.displayName?.trim() || user.email) : "";
   const client = useQueryClient();
@@ -125,8 +130,11 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
     return derniere.current;
   }, [aJour, doc, brut, journal]);
   const vue = useMemo(() => appliquerAjustementsEnregistres(filtrerQuantites(brut, filtre), evaluation, { calques: filtre.nature === null }), [brut, filtre, evaluation]);
-  const csv = useMemo(() => csvQuantites(vue, { decimal }), [vue, decimal]);
+  const noms = useMemo(() => nomsObjets(doc), [doc]);
+  const csv = useMemo(() => csvQuantites(vue, { decimal, noms }), [vue, decimal, noms]);
   const lienCsv = lienCsvExportable(useLienCsv(csv), aJour);
+  // Formes sans déclaration d'ouvrage : aucune quantité ; les ouvrages ont leur section, à part (IP-4a).
+  const formes = doc.subdivisions?.filter((x) => !x.ouvrage).length ?? 0;
   const grandeurs = GRANDEURS_QUANTITE.filter((g) => brut.objets.some((o) => o.valeurs.some((v) => v.grandeur === g)));
 
   // Formulaire d'ajustement.
@@ -181,7 +189,8 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
       : <p data-studio-quantites-deductions><strong>Déductions : non déclarées</strong> — aucune ouverture n’est déduite d’un recouvrement ; les quantités nettes ne sont pas évaluées.</p>}
     {brut.cotesExclues > 0 && <p>{`${brut.cotesExclues} cote(s) exclue(s) du métré.`}</p>}
     {(brut.nonNatifsExclus ?? 0) > 0 && <p data-studio-metre-non-natifs={brut.nonNatifsExclus}>{`${brut.nonNatifsExclus} élément(s) non natif(s) exclu(s) du métré (importés sans équivalent natif).`}</p>}
-    {(doc.subdivisions?.length ?? 0) > 0 && <p role="note" data-studio-metre-sans-quantites={doc.subdivisions!.length}><strong>{doc.subdivisions!.length > 1 ? `${doc.subdivisions!.length} formes sans quantités` : "1 forme sans quantités"}</strong> — <span>ces volumes (surfaces de subdivision) n’entrent dans aucun total.</span></p>}
+    {formes > 0 && <p role="note" data-studio-metre-sans-quantites={formes}><strong>{formes > 1 ? `${formes} formes sans quantités` : "1 forme sans quantités"}</strong> — <span>ces volumes (surfaces de subdivision) n’entrent dans aucun total.</span></p>}
+    {brut.ouvrages && <SectionOuvrages q={brut.ouvrages} {...(surMontrer ? { surMontrer } : {})} />}
     {brut.nonPrisEnCharge > 0 && <p role="note" data-studio-quantites-inconnus>{`${brut.nonPrisEnCharge} objet(s) d’un type non pris en charge : non évalué(s).`}</p>}
     {evaluation.aRevoir.length > 0 && <p role="note" className="studio-quantites-revoir" data-studio-quantites-a-revoir={evaluation.aRevoir.length}>
       {`${evaluation.aRevoir.length} ajustement(s) à revoir : leur cible a changé depuis leur révision ; ils ne sont pas appliqués.`}
@@ -213,14 +222,14 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
 
     {metre.valeur !== undefined && vue.calques.length === 0 && <p role="status">Aucun objet à métrer.</p>}
     {vue.calques.map((c) => <div key={c.calqueId} className="studio-quantites-calque" data-studio-quantites-calque={c.calqueId} data-masque={c.masque || undefined}>
-      <h3>{c.implicite ? "Calque par défaut" : <span translate="no">{c.nom}</span>}{c.masque && <> <span className="studio-quantites-masque">(calque masqué : compté)</span></>}</h3>
+      <h3>{c.implicite ? "Calque par défaut" : <span translate="no">{c.nom}</span>}{c.objets.length > 0 && c.objets.every((o) => o.local) ? <> <span className="studio-quantites-masque">(locaux : comptés à part)</span></> : c.masque && <> <span className="studio-quantites-masque">(calque masqué : compté)</span></>}</h3>
       <div className="studio-quantites-defile" tabIndex={0} role="region" aria-label="Tableau défilant des quantités">
         <table>
           <thead><tr><th scope="col">Objet</th><th scope="col">Nature</th>{grandeurs.map((g) => <th key={g} scope="col">{LIBELLE_GRANDEUR[g]} <span translate="no">({SYMBOLE_UNITE[UNITE_GRANDEUR[g]]})</span></th>)}</tr></thead>
           <tbody>
             {c.objets.length === 0 && <tr><td colSpan={2 + grandeurs.length}>Aucun objet.</td></tr>}
             {c.objets.map((o) => <tr key={o.objetId} data-studio-quantites-objet={o.objetId}>
-              <th scope="row"><code translate="no">{o.objetId}</code></th>
+              <th scope="row"><NomObjet noms={noms} id={o.objetId} /></th>
               <td>{LIBELLE_NATURE[o.nature]}{o.nature === "non-pris-en-charge" && <> (<code translate="no">{o.type}</code>)</>}</td>
               {o.nature === "non-pris-en-charge"
                 ? grandeurs.map((g) => <td key={g}><span className="studio-quantites-ne" data-non-evalue>{NON_EVALUE}</span></td>)
@@ -234,9 +243,11 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
     {vue.calques.length > 0 && <div className="studio-quantites-defile" tabIndex={0} role="region" aria-label="Tableau défilant du total général" data-studio-quantites-total>
       <table>
         <thead><tr><td />{grandeurs.map((g) => <th key={g} scope="col">{LIBELLE_GRANDEUR[g]} <span translate="no">({SYMBOLE_UNITE[UNITE_GRANDEUR[g]]})</span></th>)}</tr></thead>
-        <tbody><tr><th scope="row">Total général</th>{grandeurs.map((g) => <CelluleTotal key={g} t={vue.totaux.find((t) => t.grandeur === g)} />)}</tr></tbody>
+        <tbody><tr><th scope="row">Total général</th>{grandeurs.map((g) => <CelluleTotal key={g} t={vue.totaux.find((t) => t.grandeur === g)} />)}</tr>
+          {vue.locaux && <tr data-studio-quantites-locaux={vue.locaux.nombre}><th scope="row"><span>Locaux, à part</span> <small>{vue.locaux.nombre > 1 ? `${vue.locaux.nombre} locaux` : "1 local"}</small></th>{grandeurs.map((g) => g === "surface" ? <CelluleTotal key={g} t={vue.locaux!.surface} /> : <td key={g} className="studio-quantites-sans" aria-label="sans objet">—</td>)}</tr>}</tbody>
       </table>
     </div>}
+    {vue.locaux && <p>La surface des locaux n’est jamais additionnée à celle des murs, dalles et poteaux.</p>}
 
     <h3>Ajustements manuels</h3>
     <p>La quantité brute n’est jamais remplacée : brute, ajustement et ajustée s’affichent ensemble. Chaque ajustement est enregistré avec la variante (journal versionné, jamais réécrit), avec son motif, son auteur, sa date et sa révision ; si sa cible change ensuite, il est « à revoir » et n’est plus appliqué.</p>
@@ -256,7 +267,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
         {typeCible === "objet" ? <label>Objet
           <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} data-studio-quantites-cible>
             <option value="">Choisir un objet</option>
-            {brut.objets.filter((o) => o.valeurs.length).map((o) => <option key={o.objetId} value={o.objetId} translate="no">{o.objetId}</option>)}
+            {brut.objets.filter((o) => o.valeurs.length).map((o) => <option key={o.objetId} value={o.objetId} translate={nomObjet(noms, o.objetId).donnee ? "no" : undefined}>{nomObjet(noms, o.objetId).texte}</option>)}
           </select>
         </label> : <label>Calque
           <select required value={cibleId} onChange={(e) => { setCibleId(e.target.value); setGrandeur(""); }} data-studio-quantites-cible>
@@ -287,7 +298,7 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
       : <ol className="studio-quantites-journal" data-studio-quantites-journal>
         {evaluation.journal.map(({ ajustement: a, statut, revue }) => <li key={a.id} data-sequence={a.sequence} data-statut={statut} data-en-vigueur={statut === "en-vigueur" || undefined}>
           <span translate="no">{`n° ${a.sequence}`}</span> · <span translate="no">{new Date(a.date).toLocaleString(LOCALE)}</span> · <span translate="no">{auteurDe(a)}</span>
-          {" · "}{a.cible.type === "objet" ? <code translate="no">{a.cible.id}</code> : <>{"total du calque "}<code translate="no">{a.cible.id}</code></>}
+          {" · "}{a.cible.type === "objet" ? <NomObjet noms={noms} id={a.cible.id} /> : <>{"total du calque "}<span translate="no" title={a.cible.id}>{brut.calques.find((c) => c.calqueId === a.cible.id)?.nom ?? a.cible.id}</span></>}
           {" · "}{LIBELLE_GRANDEUR[a.grandeur]}
           {" · brute "}{a.derivee === null ? NON_EVALUE : <span translate="no">{fmt(a.derivee)}</span>}
           {" → "}{a.valeur === null ? "retour à la valeur brute" : <span translate="no">{`${fmt(a.valeur)} ${SYMBOLE_UNITE[a.unite]}`}</span>}

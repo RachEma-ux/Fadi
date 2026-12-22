@@ -7,6 +7,8 @@
  * Un ajustement à revoir dont la cible n'existe plus a sa propre ligne. Pur : ni React, ni DOM.
  */
 import type { AjustementQuantiteEnregistre, QuantitesAjusteesEnregistrees, TotalAjusteEnregistre, ValeurAjusteeEnregistree } from "@parcours/atelier-model";
+import { codeClasse, libelleClasse } from "../ouvrages/ouvrages-ui";
+import { nomObjet, type NomsObjets } from "../noms-objets";
 import { LIBELLE_GRANDEUR, LIBELLE_MOTIF, LIBELLE_NATURE, NON_EVALUE, SYMBOLE_UNITE } from "./quantites-vue";
 
 export const BOM = "﻿";
@@ -36,7 +38,7 @@ export function nombreCsv(v: number, decimal: SeparateurDecimal): string {
 export const ENTETES_CSV = [
   "Calque", "Calque masqué", "Objet", "Type", "Nature", "Grandeur", "Unité",
   "Valeur dérivée", "Valeur ajustée", "Valeur retenue", "Motif de l’ajustement", "Auteur", "Date", "Remarque",
-  "Écart d’ajustement", "Statut de l’ajustement", "Révision de l’ajustement", "Valeur à revoir (non retenue)",
+  "Écart d’ajustement", "Statut de l’ajustement", "Révision de l’ajustement", "Valeur à revoir (non retenue)", "Identifiant",
 ] as const;
 
 /** Statut d'un ajustement tel que le CSV l'écrit. */
@@ -63,15 +65,15 @@ function colonnesAjustement(
   return { trace: [], suite: ["", "", "", ""] };
 }
 
-function ligneValeur(c: CalqueExporte, o: CalqueExporte["objets"][number], v: ValeurAjusteeEnregistree, d: SeparateurDecimal): string[] {
+function ligneValeur(c: CalqueExporte, o: CalqueExporte["objets"][number], nom: string, v: ValeurAjusteeEnregistree, d: SeparateurDecimal): string[] {
   const n = (x: number | null | undefined) => (x === null ? NON_EVALUE : x === undefined ? "" : nombreCsv(x, d));
   const a = v.ajustement;
   const remarque = v.derivee === null && v.motif ? `dérivée non évaluée : ${LIBELLE_MOTIF[v.motif]}` : a && a.valeur === null ? "retour à la valeur dérivée" : "";
   const { trace, suite } = colonnesAjustement(v.enregistre, v.aRevoir, v.ecart, n);
   const [motif, auteur, date] = v.enregistre || v.aRevoir ? trace : [a?.motif ?? "", a?.auteur ?? "", a?.date ?? ""];
   return [
-    nomCalque(c), c.masque ? "oui" : "non", o.objetId, o.type, LIBELLE_NATURE[o.nature], LIBELLE_GRANDEUR[v.grandeur], SYMBOLE_UNITE[v.unite],
-    n(v.derivee), n(v.ajustee), n(v.retenue), motif!, auteur!, date!, remarque, ...suite,
+    nomCalque(c), c.masque ? "oui" : "non", nom, o.type, LIBELLE_NATURE[o.nature], LIBELLE_GRANDEUR[v.grandeur], SYMBOLE_UNITE[v.unite],
+    n(v.derivee), n(v.ajustee), n(v.retenue), motif!, auteur!, date!, remarque, ...suite, o.objetId,
   ];
 }
 
@@ -88,21 +90,37 @@ function ligneTotal(calque: string, masque: string, objet: string, t: TotalAjust
   return [calque, masque, objet, "", "", LIBELLE_GRANDEUR[t.grandeur], SYMBOLE_UNITE[t.unite], n(t.valeur), n(t.ajusteeCalque), n(t.retenue), motif, auteur, date, notes, ...suiteTotal];
 }
 
-export interface OptionsCsvQuantites { decimal: SeparateurDecimal }
+/** `noms` : noms des objets de l'étude (`nomsObjets`) ; la dernière colonne garde l'identifiant. */
+export interface OptionsCsvQuantites { decimal: SeparateurDecimal; noms?: NomsObjets }
 
-export function csvQuantites(q: MetreExporte, { decimal }: OptionsCsvQuantites): string {
+export function csvQuantites(q: MetreExporte, { decimal, noms = new Map() }: OptionsCsvQuantites): string {
+  const nom = (id: string) => nomObjet(noms, id).texte;
   const lignes: string[][] = [[...ENTETES_CSV]];
   for (const c of q.calques) {
     for (const o of c.objets) {
       if (!o.valeurs.length) {
-        lignes.push([nomCalque(c), c.masque ? "oui" : "non", o.objetId, o.type, LIBELLE_NATURE[o.nature], "", "", NON_EVALUE, "", NON_EVALUE, "", "", "", o.motif ? LIBELLE_MOTIF[o.motif] : "", "", "", "", ""]);
+        lignes.push([nomCalque(c), c.masque ? "oui" : "non", nom(o.objetId), o.type, LIBELLE_NATURE[o.nature], "", "", NON_EVALUE, "", NON_EVALUE, "", "", "", o.motif ? LIBELLE_MOTIF[o.motif] : "", "", "", "", "", o.objetId]);
         continue;
       }
-      for (const v of o.valeurs) lignes.push(ligneValeur(c, o, v, decimal));
+      for (const v of o.valeurs) lignes.push(ligneValeur(c, o, nom(o.objetId), v, decimal));
     }
     for (const t of c.totaux) lignes.push(ligneTotal(nomCalque(c), c.masque ? "oui" : "non", "TOTAL DU CALQUE", t, decimal));
   }
   for (const t of q.totaux) lignes.push(ligneTotal("", "", "TOTAL GÉNÉRAL", t, decimal, "quantités brutes, déductions non déclarées"));
+  // Locaux : leur propre total, jamais dans le total général.
+  if (q.locaux) lignes.push(ligneTotal("", "", "TOTAL DES LOCAUX", q.locaux.surface, decimal, `${q.locaux.nombre} local(aux), compté(s) à part`));
+  // Ouvrages (IP-4a) : après le total général, qui ne les contient pas ; aucun total pour les objets génériques.
+  if (q.ouvrages) {
+    const calque = new Map(q.calques.map((c) => [c.calqueId, c])), n = (v: number) => nombreCsv(v, decimal), noms = new Map(q.ouvrages.ouvrages.map((o) => [o.objetId, o.nom]));
+    const rangee = (calqueNom: string, masque: string, objet: string, nature: string, volume: number, remarque: string) => lignes.push([calqueNom, masque, objet, "ouvrage", nature, LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, n(volume), "", n(volume), "", "", "", remarque, "", "", "", ""]);
+    for (const o of q.ouvrages.ouvrages) {
+      const c = calque.get(o.calqueId);
+      rangee(c ? nomCalque(c) : o.calqueId, c?.masque ? "oui" : "non", o.objetId, libelleClasse(o.classe), o.volume, [o.nom, codeClasse(o.classe) === null ? "" : `code : ${codeClasse(o.classe)}`, o.type === null ? "" : `type déclaré : ${o.type}`, o.estime ? "estimé" : "", "compté à part"].filter(Boolean).join(", "));
+    }
+    for (const g of q.ouvrages.groupes) if (g.volume !== null) rangee("", "", "TOTAL DES OUVRAGES", libelleClasse(g.classe), g.volume, `${codeClasse(g.classe) === null ? "" : `code : ${codeClasse(g.classe)}, `}compté à part${g.estimes ? `, estimé : ${g.estimes} sur ${g.nombre}` : ""}`);
+    for (const s of q.ouvrages.superpositions) rangee("", "", "SUPERPOSITION", "", s.volume, `${noms.get(s.a)} et ${noms.get(s.b)} : volume commun, compté deux fois, non corrigé`);
+    if (q.ouvrages.nonEvaluees) lignes.push(["", "", "SUPERPOSITION", "ouvrage", "", LIBELLE_GRANDEUR.volume, SYMBOLE_UNITE.m3, NON_EVALUE, "", NON_EVALUE, "", "", "", `${q.ouvrages.nonEvaluees} paire(s) au-delà du plafond de calcul`, "", "", "", ""]);
+  }
   // Ajustements à revoir dont la cible n'existe plus dans cette révision : jamais omis en silence.
   for (const l of q.evaluation?.journal ?? []) {
     if (l.statut !== "a-revoir" || l.revue !== "cible-absente") continue;
@@ -114,7 +132,7 @@ export function csvQuantites(q: MetreExporte, { decimal }: OptionsCsvQuantites):
       "", STATUT_CSV.absente, a.revisionId, a.valeur === null ? STATUT_CSV.retour : n(a.valeur),
     ]);
   }
-  return BOM + lignes.map((l) => l.map(celluleCsv).join(SEPARATEUR_CSV)).join("\r\n") + "\r\n";
+  return BOM + lignes.map((l) => ENTETES_CSV.map((_, i) => celluleCsv(l[i] ?? "")).join(SEPARATEUR_CSV)).join("\r\n") + "\r\n";
 }
 
 /** Nom de fichier sûr, dérivé de l'identifiant du document. */

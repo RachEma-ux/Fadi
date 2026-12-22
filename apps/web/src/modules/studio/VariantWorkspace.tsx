@@ -89,8 +89,10 @@ import { revisionDocument } from "./taches/empreinte";
 import { PanneauCommentaires } from "./commentaires/PanneauCommentaires";
 import { PanneauObservations } from "./observations/PanneauObservations";
 import { PanneauQuantites } from "./quantites/PanneauQuantites";
+import { EtageDuPlan } from "./batiment/EtageDuPlan";
 import { PanneauExigences } from "./exigences/PanneauExigences";
 import { cibleSelection } from "./exigences/exigences-ui";
+import { PanneauOuvrage } from "./ouvrages/PanneauOuvrage";
 import { PanneauArchitecture } from "./planche2d/architecture/PanneauArchitecture";
 import { PanneauBatiment } from "./batiment/PanneauBatiment";
 import { choixVueValide, type ChoixVueNiveau } from "./batiment/batiment-ui";
@@ -130,6 +132,7 @@ import { ActionsEspace, BarreEtat, PanneauLateral } from "./espace/EspaceStudio"
 import { memoriserContexte } from "./accueil/dernier-contexte";
 import "./studio.css";
 import "./planche2d/planche2d.css";
+import { NomRevision } from "./variante/NomRevision";
 
 /** Clé de version de la projection du plan 2D du brouillon (lot C.2) : révision de session et empreinte du contenu lu (les aperçus de geste, transitoires, ne sont pas versionnés). */
 function versionPlan(doc: StudioDocument): string {
@@ -357,6 +360,14 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     if (domaineActif !== "dessin") { if (rendu) choisirDomaine("visualisation"); else choisirDomaine("dessin", "3d"); return; }
     if (modePlanche === "2d") poserPlanche("3d");
   }
+  /** Montre un ouvrage : Planche 3D, tous niveaux, l'ouvrage choisi et cadré ; sa fiche s'ouvre avec lui. */
+  function montrerOuvrage(id: string | null) {
+    setSolide3d(id);
+    if (id === null) return;
+    setVueNiveau(null);
+    ouvrir3d();
+    setDemande3d(d => ({ action: `cadrer:${id}`, n: (d?.n ?? 0) + 1 }));
+  }
   /** Commentaires : leur panneau appartient à Documentation, métrés et collaboration ; l'ouvrir y conduit. */
   function basculerCommentaires() {
     if (commentaires && domaineActif === "documentation") { ecrireAdresse({ domaine: "documentation", planche: null, commentaires: false }, true); return; }
@@ -394,6 +405,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   // Objet du panneau Architecture : l'ouverture ou le mur désigné, ou le seul mur de la sélection.
   const panneauArchi = elementArchitectural(drawing, selectionArchi) ? selectionArchi
     : selectionIds.length === 1 && (elementArchitectural(drawing, selectionIds[0]!)?.type ?? "opening") !== "opening" ? selectionIds[0]! : null;
+  // Ouvrage (IP-4a) choisi dans la vue 3D : sa fiche prend la place du panneau Architecture.
+  const ouvrage3d = selectionIds.length === 0 && drawing?.subdivisions?.some((s) => s.id === solide3d && s.ouvrage) ? solide3d : null;
   const calques = drawing ? listeCalques(drawing) : [];
   const { calque: actif, repli: calqueReplie } = calqueActifOuPremier(calques, calqueActif);
   // Le calque actif a disparu : le premier calque devient réellement actif (il ne reviendra pas seul après un rétablir).
@@ -683,7 +696,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       return;
     }
     if (toolId === "studio.solide.supprimer") {
-      if (!solide3d || !drawing.solides?.some(s => s.id === solide3d)) { setInfo("Sélectionnez d’abord, dans la vue 3D, le solide à supprimer."); return; }
+      if (!solide3d || (!ouvrage3d && !drawing.solides?.some(s => s.id === solide3d))) { setInfo("Sélectionnez d’abord, dans la vue 3D, le solide à supprimer."); return; }
       if (apply([{ toolId: "studio.solide.supprimer", params: { ids: [solide3d] } }])) setSolide3d(null);
       return;
     }
@@ -740,7 +753,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   function renameLayer() {
     if (!drawing || !actif || !writable) return;
     const name = nomCalque.trim();
-    if (!name || name === actif.name) { setInfo("Saisissez le nouveau nom du calque actif, puis validez."); nomRef.current?.focus(); return; }
+    if (!name || name === actif.name) { setInfo("Saisissez le nouveau nom du calque actif, puis validez."); nomRef.current?.closest("details")?.setAttribute("open", ""); nomRef.current?.focus(); return; }
     setLayer({ ...actif, name });
   }
   function undo() { if (brouillon && peutAnnuler(brouillon) && writable) { cancelTrace(); setBrouillon(annulerBrouillon(brouillon)); setError(""); } }
@@ -890,8 +903,6 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   useEffect(() => { enr.noterApercu(outilApercu); }, [outilApercu]);
   // Document affiché par la planche et la vue 3D : le document entier, ou sa vue par niveau (dérivée, jamais enregistrée).
   const choixNiveau = choixVueValide(drawing ?? null, vueNiveau);
-  // Dit sous le plan seulement : la 3D garde tous les niveaux.
-  const niveauSeul = niveauDuPlanSeul && plan2d ? drawing?.niveaux?.find((n) => n.id === choixNiveau)?.nom : undefined;
   const docVue = (() => {
     if (!drawing || choixNiveau === null) return drawing;
     try { return studioVueNiveau(drawing, choixNiveau, { libres: masquerLibres ? "masquer" : "garder" }); } catch { return drawing; }
@@ -939,7 +950,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         <PanneauObservations projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} revision={context.revision.document} selection={selectionIds}
           vue={vue3d ? "3d" : "plan"} surSelection={ids => { setTool("studio.dessin.selection"); cancelTrace(); select(ids); }} /></div>;
       case "revisions": return <RevisionsPanel projectId={projectId} studyId={studyId} variantId={variantId} headRevisionId={context.variant.headRevisionId} shownRevisionId={context.revision.id} adresse={adresseDomaine} />;
-      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} />;
+      case "metre": return <PanneauQuantites projectId={projectId} studyId={studyId} variantId={variantId} revisionId={context.revision.id} doc={drawing} lectureSeule={!writable || historical} nonEnregistre={commands.length > 0} surMontrer={montrerOuvrage} />;
     }
   }
   /** Canevas : Planche 2D, Planche 3D ou les deux (Double vue) ; la vue 3D garde sa place (même moteur d'un domaine à l'autre). */
@@ -973,7 +984,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${toResolve} cote(s) à résoudre : un objet coté a été supprimé.`}</p>}
       {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${angulairesAResoudre} cote(s) angulaire(s) à résoudre : un segment lié a été supprimé.`}</p>}
       {info && <p className="studio-info" role="status">{info}</p>}
-      {niveauSeul !== undefined && <p className="studio-info" role="status" data-studio-plan-un-niveau>{`Le plan montre un seul niveau : « ${niveauSeul} » ; l’outil Niveau permet d’en changer.`}</p>}
+      {plan2d && <EtageDuPlan niveaux={drawing.niveaux ?? []} choix={choixNiveau} surChoix={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(true); }} />}
       {actif && !actif.visible && OUTILS_TRACE.has(tool) && <p className="studio-info">Le calque actif est masqué : ce que vous dessinez n’apparaîtra pas.</p>}
     </div>
   </div> : null;
@@ -986,8 +997,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
         {d.id === "dessin" && <PanneauLateral id="proprietes" titre="Propriétés">
           <PanneauProprietes titre={toolEntry?.libelleFR} drawing={drawing} selectionIds={selectionIds} selected={selected} writable={writable} formesChoisies={formesChoisies} extrusion={extrusion}
             surExtrusion={setExtrusion} surExtruder={extrude} surAplatir={() => runTool("studio.objet.aplatir")} surSupprimer={() => runTool("studio.dessin.supprimer")}
-            architecture={<><PanneauArchitecture doc={drawing} outil={tool} selection={panneauArchi} modifiable={writable} parametres={parametresArchi} surParametres={setParametresArchi}
-              contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })} surCommandes={apply} surErreur={setError} surSelection={(id) => (id ? choisirArchitecture(id, false) : select([]))} feuille={context?.variant.name} />
+            architecture={<>{ouvrage3d ? <PanneauOuvrage doc={drawing} id={ouvrage3d} affiche={domaineActif === "dessin"} modifiable={writable} surCommandes={apply} surMontrer={montrerOuvrage} /> : <PanneauArchitecture doc={drawing} outil={tool} selection={panneauArchi} modifiable={writable} parametres={parametresArchi} surParametres={setParametresArchi}
+              contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })} surCommandes={apply} surErreur={setError} surSelection={(id) => (id ? choisirArchitecture(id, false) : select([]))} feuille={context?.variant.name} />}
               {OUTILS_BATIMENT.has(tool) && <PanneauBatiment doc={drawing} outil={tool} modifiable={writable} contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })}
                 surCommandes={apply} surErreur={setError} vueNiveau={choixNiveau} surVueNiveau={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(false); }} masquerLibres={masquerLibres} surMasquerLibres={setMasquerLibres} />}</>}
             formulaire={tool !== "studio.dessin.selection" && !OUTILS_VOLUME_LIBRE.has(tool) && !OUTILS_BATIMENT.has(tool) && !tool.startsWith("studio.architecture.") && <FormulaireValeurs tool={tool} selected={selected} desactive={!writable || formulaireInactif(tool, selectionIds, selected) || (tool === "studio.dessin.modifier" && (selected?.type === "dimension" || selected?.type === "angular-dimension") && selected.toResolve)}
@@ -1002,6 +1013,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   </aside> : null;
   const barreEtat = context && drawing ? <BarreEtat aide={hint} coordonnees={plan2d ? survol?.point ?? null : null} accrochages={accrochagesActifs} pas={pas} pasAffiche={pasAffiche}
     planche={libelleModePlanche(affichage)} sousTitre={SOUS_TITRE_PLANCHE[affichage]} enAttente={commands.length} horsHistorique={brouillon ? pasHorsHistorique(brouillon) : 0} etat={etat} lectureSeule={!context.canWrite} revision={context.revision.id}
+    nomRevision={autonome ? undefined : <NomRevision projectId={projectId} studyId={studyId} variantId={variantId} id={context.revision.id} />} variante={telephone && !autonome ? context.variant.name : undefined}
     connexion={!historical && !autonome ? <EtatConnexionStudio etat={enr.horsLigne} /> : undefined} /> : null;
   /**
    * Session en direct : afficher la révision qu'elle montre, sur demande explicite. Tête de la variante : relue sur place
@@ -1037,14 +1049,16 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
           actions de l'espace et commentaires. */}
       <div className="studio-barre-espace" data-studio-barre-espace>
         <NavigationDomaines actif={domaineActif} adresse={adresseDuDomaine} surChoix={choisirDomaine} compacte={telephone} />
-        {domaineActif === "dessin" && <SelecteurPlanche active={plancheActive} surChoix={choisirPlanche} />}
+        {domaineActif === "dessin" && <SelecteurPlanche active={plancheActive} surChoix={choisirPlanche} compacte={telephone} />}
         <span className="studio-barre-espace-vide" />
-        {context && drawing && <ActionsEspace disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)} />}
-        {context && drawing && !autonome && <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}
-          surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />}
+        {context && drawing && <ActionsEspace disponible={commandAvailable} raison={(id) => raisonCible({ type: "commande", id })} libelle={libelleSave} surCommande={(id) => executer({ type: "commande", id }, true)}
+          compacte={telephone}>{!autonome && <>
+            <BandeauSession emplacement="barre" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}
+          surAfficherRevision={(r) => void afficherRevisionSession(r)} vueCourante={vueCourante} selectionIds={selectionIds} surVoirPointDeVue={voirPointDeVue} />
+            <button type="button" className="studio-bouton-commentaires" aria-pressed={commentaires} aria-label="Commentaires" title="Commentaires" onClick={basculerCommentaires} data-studio-basculer-commentaires><Icon name="studio-comments" size={18} />{telephone && <span>Commentaires</span>}</button>
+          </>}</ActionsEspace>}
         {pleinEcran && <button type="button" className="studio-bouton-commentaires" aria-label="Quitter le plein écran" title="Quitter le plein écran" aria-keyshortcuts="Control+Shift+F Escape"
           onClick={() => void document.exitFullscreen()} data-studio-quitter-plein-ecran><Icon name="studio-fullscreen" size={18} /></button>}
-        {context && drawing && !autonome && <button type="button" className="studio-bouton-commentaires" aria-pressed={commentaires} aria-label="Commentaires" title="Commentaires" onClick={basculerCommentaires} data-studio-basculer-commentaires><Icon name="studio-comments" size={18} /></button>}
       </div>
       <AlerteStudio error={error} blocked={blocked && !enr.horsLigne.conflit} surRecharger={() => void enr.rechargerServeur()} />
       {context && drawing && !autonome && <BandeauSession emplacement="bandeau" tr={tr} revisionAffichee={context.revision.id} teteVariante={context.variant.headRevisionId} nomVariante={context.variant.name} affichageLocal={affichage}

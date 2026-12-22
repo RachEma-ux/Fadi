@@ -22,7 +22,7 @@ import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
 import { fondVignette } from "./section-texture";
-import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
+import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, CLASSES_IFC_CIRCULATION, choixClasseIfc, selectionAClasser, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC, COMMANDES_LIGNE_NAVIGATEUR, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur } from "./commandes-objets";
 import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, parcoursNavigateur, SANS_BALISE_NAVIGATEUR, type FiltresNavigateur } from "./navigateur-objets";
@@ -251,6 +251,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string; readonly debord?: string }): void;
   /** (F16, lot 1) Classe l'objet (classe de la liste fermée, type libre), posé sur sa définition, en un pas. */
   classerIfc?(occurrence: Id, classe: string, type: string): void;
+  /** (IP-4c) Classe de plusieurs objets choisis ensemble, en un pas ; chacun garde son nom de type. */
+  classerPlusieursIfc?(occurrences: readonly Id[], classe: string): void;
   /** (F16, lot 2) Ajoute ou remplace une propriété IFC (sur la définition), en un pas. */
   proprieteIfc?(occurrence: Id, saisie: { readonly jeu: string; readonly nom: string; readonly valeur: string; readonly genre: GenreProprieteIfc }): void;
   /** (F16, lot 2) Retire une propriété IFC, en un pas. */
@@ -567,6 +569,46 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
   );
 }
 
+/** Liste fermée des classes (IP-4c : volée, palier et rampe en un groupe, leur code IFC sous le champ). `null` : plusieurs classes. */
+function ChoixClasseIfc({ choix, fige, choisir }: { choix: string | null; fige: boolean; choisir: (classe: string) => void }) {
+  const circulation = CLASSES_IFC_CIRCULATION as readonly string[];
+  const option = (c: string) => <option key={c} value={c}>{t(`planche.bim.classe.${c}` as CleMessage)}</option>;
+  return (
+    <>
+      <select value={choix ?? "plusieurs"} disabled={fige} aria-label={t("planche.bim.classe")} onChange={(e) => choisir(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-choix>
+        {choix === null && <option disabled value="plusieurs">{t("planche.info.multiple")}</option>}
+        {choix !== null && !(CLASSES_IFC_CHOISIES as readonly string[]).includes(choix) && <option disabled value={choix}>{choix}</option>}
+        {CLASSES_IFC_CHOISIES.filter((c) => !circulation.includes(c)).map(option)}
+        <optgroup label={t("planche.bim.classe.circulation")}>{circulation.map(option)}</optgroup>
+        <option disabled value="">{t("planche.bim.classe.outils")}</option>
+      </select>
+      {choix !== null && circulation.includes(choix) && <small className="planche-info-note" translate="no" data-planche-info-bim-code>{choix.replace(".", ", ")}</small>}
+    </>
+  );
+}
+
+/** (IP-4c) Rubrique BIM de plusieurs objets : une classe pour tous, en un pas ; ceux à classe fixe sont comptés, pas touchés. */
+function InfoBimPlusieurs({ modele, ids, lecture, actions }: { modele: Modele; ids: readonly Id[]; lecture: boolean; actions: ActionsInfoEntite }) {
+  const s = useMemo(() => selectionAClasser(modele, ids), [modele, ids]);
+  if (s.modifiables.length + s.fixes < 2) return null;
+  return (
+    <>
+      <dt className="planche-info-large planche-info-bim" data-planche-info-bim="plusieurs">
+        <IconeSandbox nom="classerIfc" /> {t("planche.bim.titre")} {s.modifiables.length > 0 && COMMANDE_CLASSER_IFC && <small>{afficherRaccourci(COMMANDE_CLASSER_IFC)}</small>}
+      </dt>
+      {s.modifiables.length > 0 && (
+        <>
+          <dt>{t("planche.bim.classe")}</dt>
+          <dd><ChoixClasseIfc choix={s.choix} fige={lecture || !actions.classerPlusieursIfc} choisir={(c) => actions.classerPlusieursIfc?.(ids, c)} /></dd>
+          <dd className="planche-info-large planche-info-note" data-planche-info-bim-ensemble={s.modifiables.length}>{t("planche.bim.ensemble", { nombre: String(s.modifiables.length) })}</dd>
+          {s.liees > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-liees={s.liees}>{t("planche.bim.ensemble.liees", { nombre: String(s.liees) })}</dd>}
+        </>
+      )}
+      {s.fixes > 0 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-fixes={s.fixes}>{t("planche.bim.ensemble.fixes", { nombre: String(s.fixes) })}</dd>}
+    </>
+  );
+}
+
 /**
  * (F16, lot 1) Rubrique BIM d'Info entité (maquette f16-lot-1-rubrique-bim) : classe IFC (fixe pour un objet d'architecture
  * ou importé, choisie dans une liste fermée sinon, posée sur la définition), type, GlobalId, puis propriétés, données
@@ -580,7 +622,7 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
   const m = (v: number) => v.toFixed(2).replace(".", separateur);
   const fige = lecture || !actions.classerIfc;
   const validerType = () => {
-    if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable && r.origine === "choisie" ? r.classe : "IfcBuildingElementProxy", type);
+    if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable && r.origine === "choisie" ? choixClasseIfc(r) : "IfcBuildingElementProxy", type);
   };
   const commande = COMMANDE_CLASSER_IFC ? afficherRaccourci(COMMANDE_CLASSER_IFC) : "";
   return (
@@ -591,18 +633,22 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
       <dt>{t("planche.bim.classe")}</dt>
       <dd data-planche-info-bim-classe={r.classe}>
         {r.modifiable ? (
-          <select value={r.classe} disabled={fige} aria-label={t("planche.bim.classe")} onChange={(e) => actions.classerIfc?.(occurrence, e.target.value, type)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-choix>
-            {CLASSES_IFC_CHOISIES.map((c) => (
-              <option key={c} value={c}>{t(`planche.bim.classe.${c}` as CleMessage)}</option>
-            ))}
-            <option disabled value="">{t("planche.bim.classe.outils")}</option>
-          </select>
+          <ChoixClasseIfc choix={choixClasseIfc(r)} fige={fige} choisir={(c) => actions.classerIfc?.(occurrence, c, type)} />
         ) : (
           <>
-            <span translate="no">{r.classe}</span> <span className="planche-info-note">{t(`planche.bim.fixe.${r.origine as "mur" | "dalle" | "toiture" | "escalier" | "importee"}`)}</span>
+            <span translate="no">{r.predefini ? `${r.classe}, ${r.predefini}` : r.classe}</span> <span className="planche-info-note">{t(`planche.bim.fixe.${r.origine as "mur" | "dalle" | "toiture" | "escalier" | "importee"}`)}</span>
           </>
         )}
       </dd>
+      {r.origine === "choisie" && r.classe === "IfcStairFlight" && (
+        <>
+          <dd className="planche-info-large planche-info-note" data-planche-info-bim-volee>{t("planche.bim.volee.note")}</dd>
+          <dt>{t("planche.bim.volee.contremarches")}</dt>
+          <dd>{t("planche.bim.volee.non-evalue")}</dd>
+          <dt>{t("planche.bim.volee.giron")}</dt>
+          <dd>{t("planche.bim.volee.non-evalue")}</dd>
+        </>
+      )}
       {r.modifiable ? (
         <>
           <dt>{t("planche.bim.type")}</dt>
@@ -1412,6 +1458,7 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
         )}
         {dans === undefined && <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} systemeVertical={systemeVertical} />}
         {dans === undefined && ids.every((id) => murDeOccurrence(modele, id)) && <TypeDesMurs modele={modele} murs={ids.map((id) => murDeOccurrence(modele, id)!)} separateur={separateur} lecture={lecture} actions={actions} />}
+        {dans === undefined && <InfoBimPlusieurs modele={modele} ids={selection} lecture={lecture} actions={actions} />}
         <SectionStyleTexte modele={modele} ids={ids} lecture={lecture} separateur={separateur} actions={actions} />
       </dl>
     );

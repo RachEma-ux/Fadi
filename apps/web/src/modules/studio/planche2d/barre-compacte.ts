@@ -200,10 +200,12 @@ export function indexNavigation(touche: string, courant: number, nombre: number)
  * Position d'un menu ouvert (coordonnées de la fenêtre) : sous son bouton, ramené dans la fenêtre (8 px de marge),
  * hauteur bornée au bas de la fenêtre, jamais moins de 120 px.
  */
-export function placementMenu(bouton: { left: number; bottom: number }, largeurMenu: number, fenetre: { largeur: number; hauteur: number }): { left: number; top: number; hauteurMax: number } {
-  const left = Math.max(8, Math.min(bouton.left, fenetre.largeur - largeurMenu - 8));
-  const top = Math.round(bouton.bottom + 4);
-  return { left: Math.round(left), top, hauteurMax: Math.max(120, Math.floor(fenetre.hauteur - top - 8)) };
+export function placementMenu(bouton: { left: number; top: number; bottom: number }, largeurMenu: number, hauteurMenu: number, fenetre: { largeur: number; hauteur: number }): { left: number; top: number; hauteurMax: number } {
+  const left = Math.round(Math.max(8, Math.min(bouton.left, fenetre.largeur - largeurMenu - 8)));
+  const top = Math.round(bouton.bottom + 4), dessous = Math.floor(fenetre.hauteur - top - 8), dessus = Math.floor(bouton.top - 12);
+  if (dessous >= hauteurMenu || dessous >= dessus) return { left, top, hauteurMax: Math.max(120, dessous) };
+  const hauteurMax = Math.max(120, dessus);
+  return { left, top: Math.max(8, Math.round(bouton.top - 4 - Math.min(hauteurMenu, hauteurMax))), hauteurMax };
 }
 
 /**
