@@ -12,7 +12,7 @@ const COMPOSANTS = ["Globe.tsx", "AnalyseSites.tsx", "PersistanceEtude.tsx", "Pa
   "SiteRepris.tsx", "ContexteRepris.tsx", "LivrerEtude.tsx", "RecitDossier.tsx"];
 const MODULES = ["messages.ts", "choix.ts", "navigation.ts", "references-etude.ts", "livrer-client.ts"];
 /** Marques, codes et textes déjà anglais à l'écran français : identiques dans les deux langues. */
-const IDENTIQUES = new Set(["FADI", "Studio 05", "STUDIO 05", "03 / ANALYSER", "DATA / GLOBE-MAP", "Data from around the world"]);
+const IDENTIQUES = new Set(["FADI", "Studio 05", "STUDIO 05", "03 / ANALYSER"]);
 
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
 const lire = (f: string) => sansCommentaires(readFileSync(new URL(DOSSIER + f, import.meta.url), "utf8"));

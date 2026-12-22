@@ -197,8 +197,7 @@ export default function Globe({ etat, modifier, choisir }: {
     .slice(0, 24);
   return (
     <>
-      <small>DATA / GLOBE-MAP</small>
-      <h1>Data from around the world</h1>
+      <h1>Données du monde entier</h1>
       <p>
         Explorez les territoires disponibles dans GeoData et choisissez le
         contexte de votre étude.
