@@ -324,6 +324,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   absent.ajouter("objets-traits", Object.values(occurrences).filter((o) => !o.masquee && !parOccurrence.has(o.id)).length);
   absent.ajouter("objets-site", retires);
 
+  // Identifiant tiré de l'objet Studio, pas de l'occurrence : poser une baie dans un mur renouvelle son occurrence.
   // Couleurs : la matière de l'objet, sinon celle qui couvre la plus grande aire. Seule la couleur passe.
   let apparences = 0;
   const matieresPosees = new Set<Id>();
@@ -338,7 +339,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
     if (!mat) continue;
     if (!/^#[0-9a-f]{6}$/i.test(mat.couleur) || apparences >= STUDIO_LIMITES_SCENES.apparences || (!typees.has(cible) && !couleursDeFormes)) { absent.ajouter("couleurs-refusees"); continue; }
     const translucide = mat.opacite !== undefined && mat.opacite < 1;
-    commandes.push({ toolId: "studio.apparence.definir", params: { id: id(`couleur-${occ}`), type: "appearance", target: { kind: "object", id: cible }, color: mat.couleur.toLowerCase(), ...(translucide ? { finish: "glass" as const } : {}) } });
+    commandes.push({ toolId: "studio.apparence.definir", params: { id: `couleur-${cible}`, type: "appearance", target: { kind: "object", id: cible }, color: mat.couleur.toLowerCase(), ...(translucide ? { finish: "glass" as const } : {}) } });
     apparences++;
     matieresPosees.add(mat.id);
     if (translucide) converti.ajouter("transparences");

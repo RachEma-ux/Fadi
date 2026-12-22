@@ -47,6 +47,19 @@ describe("convertirPlanche", () => {
     expect(() => applyStudioCommands(newStudioDocument("d"), deux)).not.toThrow();
   });
 
+  it("garde les identifiants d'une version à l'autre : une fenêtre de plus n'ajoute qu'elle, couleurs comprises", () => {
+    const base = maison();
+    const peint: Modele = { ...base, racine: { ...base.racine, occurrences: Object.fromEntries(Object.entries(base.racine.occurrences).map(([k, o]) => [k, { ...o, materiau: "mat" }])) },
+      annotations: { ...base.annotations!, materiaux: { mat: { id: "mat", nom: "Enduit", couleur: "#aabbcc" } } } } as never;
+    const mur = Object.values(peint.annotations!.murs!)[2]!;
+    const plus = oui(poserBaie(peint, mur.id, { genre: "fenetre", distance: 1, largeur: 1, hauteur: 1, allege: 1, vantaux: 1, main: "gauche", cote: "gauche" })).modele;
+    const ids = (m: Modele) => pret(convertirPlanche(m, "pl-a")).commandes.map((c) => (c.params as { id: string }).id);
+    const avant = ids(peint), apres = ids(plus);
+    expect(avant.filter((x) => x.startsWith("couleur-")).length).toBe(4);
+    expect(avant.filter((x) => !apres.includes(x))).toEqual([]);
+    expect(apres.filter((x) => !avant.includes(x))).toHaveLength(1);
+  });
+
   it("local fermé : contour et nom sur un calque masqué ; scène reprise ; surface libre comptée", () => {
     const a = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
     const avec = oui(creerLocal(a, Object.keys(a.racine.faces)[0]!, { numero: "01", nom: "Séjour" } as never)).modele;
