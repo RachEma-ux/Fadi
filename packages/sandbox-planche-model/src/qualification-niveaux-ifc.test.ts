@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT } from "./annotations.js";
+import { lireModelePlanche } from "./delta.js";
 import { guidIfc } from "./echanges-ifc.js";
 import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, type Modele } from "./geometrie-libre.js";
 import { lireStep, refDe, refsDe, texteDe } from "./ifc-step.js";
@@ -39,6 +40,18 @@ function temoin(schema: SchemaIfc = "IFC4") {
 }
 
 describe("LOD-P4 · niveaux de la Planche", () => {
+  it.each(SCHEMAS_IFC)("%s · un étage exclu pour doublon ne disqualifie pas son voisin", schema => {
+    const entree = temoin(schema);
+    const haut = guidIfc(`niveau|${entree.preuves[1]!.niveauId}`);
+    const ligne = entree.contenu.split("\n").find(s => s.includes(`=IFCBUILDINGSTOREY('${haut}'`))!;
+    const contenu = entree.contenu.replace(ligne, () => ligne + "\n" + ligne);
+    const [rez, etage] = qualifierNiveauxIfc({ ...entree, contenu }).lignes;
+    expect(etage?.motifs).toContain("definition-step-dupliquee");
+    expect(etage?.zLocal).toBe(false);
+    expect(rez).toMatchObject({ identite: true, zLocal: true, altitudeLocaleMetres: 0 });
+    expect(rez?.motifs).not.toContain("definition-step-dupliquee");
+  });
+
   it.each(SCHEMAS_IFC)("%s · étage vide identifié par GlobalId, zéro explicite et datum distinct du Z local", schema => {
     const entree = temoin(schema);
     const avant = structuredClone(entree);
@@ -79,6 +92,16 @@ describe("LOD-P4 · niveaux de la Planche", () => {
     const occupe = lignes.find(l => l.niveauId === rez);
     expect(occupe).toMatchObject({ identite: false, zLocal: false });
     expect(occupe?.motifs).toContain("lien-ifc-non-concordant");
+
+    // L'exclusion de la relation par le lecteur ne prouve pas que l'étage est vide.
+    const relation = entites.find(e => e.type === "IFCRELAGGREGATES" && refDe(e.args[4]) === etage.id)!;
+    const definition = contenu.split("\n").find(s => s.startsWith(`#${relation.id}=`))!;
+    const double = contenu.replace(definition, () => definition + "\n" + definition);
+    const relu = qualifierNiveauxIfc({ ...entree, modele: local.modele, contenu: double });
+    expect(relu.lignes.find(l => l.niveauId === haut)?.zLocal).toBe(true);
+    const ambigu = relu.lignes.find(l => l.niveauId === rez);
+    expect(ambigu).toMatchObject({ identite: false, zLocal: false, datum: false });
+    expect(ambigu?.motifs).toContain("definition-step-dupliquee");
   });
 });
 
@@ -361,6 +384,141 @@ describe("LOD-P4 · réimportation et réexportation en mémoire", () => {
     expect(contenu).not.toBe(reexport.contenu);
     const ligne = qualifierNiveauxIfc({ ...entree, reexport: { ...reexport, contenu } }).lignes[0]!;
     expect(ligne.conserve).toBe(false);
+    expect(ligne.motifs).toContain("identite-non-conservee");
+  });
+});
+
+describe.each(SCHEMAS_IFC)("LOD-P4 · pan de toiture importé en %s", schema => {
+  const pan = guidIfc("pan"), voisin = guidIfc("voisin"), toit = guidIfc("toit"), lien = guidIfc("lien");
+  const source = `ISO-10303-21;
+HEADER;FILE_SCHEMA(('IFC4'));ENDSEC;
+DATA;
+#1=IFCCARTESIANPOINT((0.,0.,3.));
+#2=IFCAXIS2PLACEMENT3D(#1,$,$);
+#3=IFCLOCALPLACEMENT($,#2);
+#4=IFCBUILDINGSTOREY('${guidIfc("etage")}',$,'Haut',$,$,#3,$,$,.ELEMENT.,3.);
+#5=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)),$);
+#6=IFCTRIANGULATEDFACESET(#5,$,$,((1,2,3)),$);
+#7=IFCSHAPEREPRESENTATION($,'Body','Tessellation',(#6));
+#8=IFCPRODUCTDEFINITIONSHAPE($,$,(#7));
+#9=IFCROOF('${toit}',$,'Toit',$,$,#3,$,$,.FLAT_ROOF.);
+#10=IFCSLAB('${pan}',$,'Pan',$,$,#3,#8,$,.ROOF.);
+#11=IFCSLAB('${voisin}',$,'Pan',$,$,#3,#8,$,.ROOF.);
+#12=IFCRELAGGREGATES('${lien}',$,$,$,#9,(#11,#10));
+#13=IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("contenance")}',$,$,$,(#9),#4);
+ENDSEC;
+END-ISO-10303-21;`;
+  const { modele, contenu } = reimporter(source, schema);
+  const objet = Object.values(modele.racine.occurrences).find(o => o.ifc?.globalId === pan);
+  if (!objet?.niveau) throw new Error("Pan sans niveau");
+  const preuve: Preuve = { sourceId: "haut", planId: "haut", niveauId: objet.niveau, altitude: 3,
+    unite: "m", repere: "local", datum: null, reference: null, temoins: [pan] };
+  const entree = { modele, contenu, schema, preuves: [preuve], piece: "toit", version: "1" };
+  const entites = [...lireStep(contenu).entites.values()];
+  const idPan = entites.find(e => texteDe(e.args[0]) === pan)!.id;
+  const etage = entites.find(e => e.type === "IFCBUILDINGSTOREY")!.id;
+  const relation = contenu.split("\n").find(s => s.includes(`=IFCRELAGGREGATES('${lien}'`))!;
+  // Seul le second membre disparaît. Le pan témoin reste présent.
+  const sansVoisin = relation.replace(/\(#[\d,#]+\)\);$/, `(#${idPan}));`);
+  const directe = `#9999=IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("directe")}',$,$,$,(#${idPan}),#${etage});`;
+
+  it.each(["IFCMATERIAL", "IFCQUANTITYLENGTH", "IFCPROPERTYSINGLEVALUE"])(
+    "préserve le niveau si le nom de %s reprend son GlobalId", type => {
+      const args = type === "IFCMATERIAL" ? "" : type === "IFCQUANTITYLENGTH" ? ",$,$,1.,$" : ",$,IFCTEXT('C'),$";
+      const haut = guidIfc(`niveau|${preuve.niveauId}`);
+      const texte = contenu.replace("DATA;", () => `DATA;\n#9999=${type}('${haut}'${args});`);
+      const [ligne] = qualifierNiveauxIfc({ ...entree, contenu: texte }).lignes;
+      expect(ligne).toMatchObject({ identite: true, zLocal: true, altitudeLocaleMetres: 3 });
+    },
+  );
+
+  function qualifierApresReouverture(step: string) {
+    const lecture = lireIfcStructure(step);
+    const importe = importerIfcStructure(modeleVide(), lecture,
+      { niveaux: true, trame: false, georef: false }, "toiture.ifc");
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(importe.modele)));
+    if (!relu) throw new Error("Modèle de toiture illisible");
+    const niveaux = Object.values(relu.annotations?.niveaux ?? {});
+    expect(niveaux).toHaveLength(1);
+    const niveau = niveaux[0]!;
+    expect(niveau.altitude).toBe(3);
+    const retour = exporter(relu, schema).contenu;
+    const qualifier = (temoins: string[]) => qualifierNiveauxIfc({
+      ...entree, modele: relu, contenu: retour, preuves: [{ ...preuve, niveauId: niveau.id, temoins }],
+    }).lignes[0]!;
+    return { qualifier, objets: lireIfcStructure(retour).objets.map(o => o.globalId).sort() };
+  }
+
+  it("atteste les deux pans à 3 m après import, réouverture JSON et réexport", () => {
+    const { qualifier, objets } = qualifierApresReouverture(contenu);
+    expect(objets).toEqual([pan, voisin].sort());
+    expect(qualifier([pan, voisin])).toMatchObject({ identite: true, zLocal: true, altitudeLocaleMetres: 3 });
+  });
+
+  it.each([["pan", pan], ["relation", lien]])("conserve le refus du doublon STEP après réouverture : %s", (_, guid) => {
+    const definitions = contenu.split("\n").filter(s => s.includes(`('${guid}'`));
+    expect(definitions).toHaveLength(1);
+    const definition = definitions[0]!;
+    const double = contenu.replace(definition, () => definition + "\n" + definition);
+    const { qualifier, objets } = qualifierApresReouverture(double);
+    expect(objets).toEqual(guid === pan ? [voisin] : [pan, voisin].sort());
+    // Après exclusion du pan dupliqué, son voisin ne peut pas attester seul le niveau.
+    const groupes = guid === pan ? [[pan, voisin], [voisin]] : [[pan, voisin]];
+    for (const temoins of groupes) {
+      const ligne = qualifier(temoins);
+      expect.soft(ligne).toMatchObject({ zLocal: false, altitudeLocaleMetres: null });
+      expect.soft(ligne.motifs).toContain("definition-step-dupliquee");
+    }
+  });
+
+  it("suit le pan par la décomposition du toit, puis la contenance du toit, aux deux émissions", () => {
+    const reexport = reimporter(contenu, schema);
+    const ligne = qualifierNiveauxIfc({ ...entree, reexport }).lignes[0]!;
+    expect(ligne).toMatchObject({ identite: true, zLocal: true, altitudeLocaleMetres: 3, zLocalReexport: true });
+    expect(ligne.globalIdReexport).not.toBeNull();
+  });
+
+  it.each([
+    ["relation absente", contenu.replace(relation, "")],
+    ["GUID de relation absent", contenu.replace(`'${lien}'`, "$")],
+    ["GUID de relation substitué", contenu.replace(lien, () => guidIfc("substitution"))],
+    ["contenance concurrente", contenu.replace(relation, () => relation + "\n" + directe)],
+    ["contenance directe à la place de la relation", contenu.replace(relation, () => directe)],
+    ["type du pan différent", contenu.replaceAll(".ROOF.", ".FLOOR.")],
+    ["représentation du pan non conforme", contenu.replaceAll("'Body'", "'Facetation'")],
+    ["ensemble de membres incomplet", contenu.replace(relation, () => sansVoisin)],
+  ])("refuse une chaîne modifiée dans le STEP : %s", (_, modifie) => {
+    expect(modifie).not.toBe(contenu);
+    const ligne = qualifierNiveauxIfc({ ...entree, contenu: modifie }).lignes[0]!;
+    expect(ligne).toMatchObject({ identite: false, zLocal: false, altitudeLocaleMetres: null });
+    expect(ligne.motifs).toContain("lien-ifc-non-concordant");
+  });
+
+  it.each(["absente", "altérée"])("refuse la preuve du modèle %s à STEP inchangé", cas => {
+    const copie = JSON.parse(JSON.stringify(modele));
+    const ifc = copie.racine.occurrences[objet.id].donnees.ifc;
+    if (cas === "absente") delete ifc.toiture;
+    else ifc.toiture.lien.relation = guidIfc("substitution");
+    const ligne = qualifierNiveauxIfc({ ...entree, modele: copie }).lignes[0]!;
+    expect(ligne).toMatchObject({ identite: false, zLocal: false });
+    expect(ligne.motifs).toContain("lien-ifc-non-concordant");
+  });
+
+  it("ne remplace pas le lien initial par une dalle ordinaire directement contenue au retour", () => {
+    const reexport = reimporter(contenu.replace(relation, () => directe).replaceAll(".ROOF.", ".FLOOR."), schema);
+    expect(reexport.contenu).not.toContain(lien);
+    expect(qualifierNiveauxIfc({ ...entree, ...reexport }).lignes[0]?.zLocal).toBe(true);
+    const ligne = qualifierNiveauxIfc({ ...entree, reexport }).lignes[0]!;
+    expect(ligne).toMatchObject({ identite: true, zLocal: true, conserve: false, zLocalReexport: false });
+  });
+
+  it("refuse le retour si une autre relation a été réellement importée entre les émissions", () => {
+    const autre = guidIfc("autre-lien");
+    const reexport = reimporter(contenu.replace(lien, () => autre), schema);
+    expect(reexport.contenu).toContain(autre);
+    expect(qualifierNiveauxIfc({ ...entree, ...reexport }).lignes[0]?.zLocal).toBe(true);
+    const ligne = qualifierNiveauxIfc({ ...entree, reexport }).lignes[0]!;
+    expect(ligne).toMatchObject({ identite: true, zLocal: true, conserve: false, zLocalReexport: false });
     expect(ligne.motifs).toContain("identite-non-conservee");
   });
 });

@@ -20,6 +20,18 @@ function airePlane(site: SiteLu): number | null {
   return Number.isFinite(aire) && aire > 0 ? aire : null;
 }
 
+/**
+ * Revue G2 (2e passe) : à l'export, l'origine d'un périmètre ne garde que sa nature (KML, tracé, sélection). Une version
+ * enregistrée porte l'identifiant et la révision du site privé d'origine (usage « stockage ») : ils sont retirés ici,
+ * quel que soit le contexte relu.
+ */
+export function contexteSansOriginePrivee<T extends { readonly perimetres: readonly { readonly origine?: { readonly genre: string } | undefined }[] }>(contexte: T): T {
+  return {
+    ...contexte,
+    perimetres: contexte.perimetres.map(perimetre => (perimetre.origine ? { ...perimetre, origine: { genre: perimetre.origine.genre } } : perimetre)),
+  };
+}
+
 export async function resoudreContexteStudio05(
   ex: Executeur,
   utilisateur: string,
@@ -29,8 +41,9 @@ export async function resoudreContexteStudio05(
   if (usage === "export" && selection.zones.length > 0) return null;
 
   // Les écritures Sites verrouillent le parent avant de modifier ses détails.
-  const [parent] = await requete<{ revision: number }>(`
-    SELECT revision FROM sites_projet
+  // Surface ellipsoïdale (WGS 84, PostGIS `geography`) du contour indicatif du site, lue sous le même verrou.
+  const [parent] = await requete<{ revision: number; zone_aire_m2: number | null }>(`
+    SELECT revision, ST_Area(zone::geography) AS zone_aire_m2 FROM sites_projet
     WHERE id = $1 AND proprietaire_id = $2
     FOR SHARE`, [selection.site.id, utilisateur], ex);
   if (!parent || String(parent.revision) !== selection.site.revision) return null;
@@ -84,6 +97,30 @@ export async function resoudreContexteStudio05(
         surfaceMesuree: aire !== null && Number.isFinite(aire) && aire >= 0 ? { m2: aire, source: geometrie } : null,
       });
     }
+  }
+
+  // Contour indicatif du site (KML / KMZ importé ou tracé, P.118 bis) : zone d'étude **estimée** quand aucune zone
+  // d'étude n'a été choisie dans GeoData ; jamais une parcelle juridique, rien n'y est qualifié.
+  // Revue G2 : les trous du contour sont dans la géométrie (ST_Area les retire) ; des trous que la zone n'a pas pu porter
+  // laissent la surface non évaluée. La source (site privé d'origine) est gardée, sans son identifiant à l'export.
+  if (site.zone && !perimetres.some(perimetre => perimetre.role === "zone-etude")) {
+    const geometrie = { id: site.id, revision: String(site.revision) };
+    const aire = parent.zone_aire_m2 === null || site.zone.trousNonPortes ? null : Number(parent.zone_aire_m2);
+    const source = site.zone.source;
+    perimetres.push({
+      role: "zone-etude",
+      geometrie,
+      repere: { type: "geographic", crs: "OGC:CRS84" },
+      surfaceDeclaree: null,
+      surfaceMesuree: aire !== null && Number.isFinite(aire) && aire > 0 ? { m2: aire, source: geometrie } : null,
+      estimee: true,
+      ...(source ? {
+        origine: {
+          genre: source.genre,
+          ...(usage !== "export" && source.id !== undefined && source.revision !== undefined ? { geometrie: { id: source.id, revision: String(source.revision) } } : {}),
+        },
+      } : {}),
+    });
   }
 
   const contexte = SiteContextSchema.safeParse({

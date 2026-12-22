@@ -140,7 +140,8 @@ describe("Lecteur commun de qualification IFC Planche", () => {
     const relire = vi.fn(lireIfcStructure);
     const lecteur = creerLecteurQualificationIfc(fichier, relire);
     expect(lecteur.lire(poteau)).toMatchObject({
-      ok: false, occurrenceId: poteau.occurrenceId, motif: "lien-ifc-non-concordant",
+      ok: false, occurrenceId: poteau.occurrenceId,
+      motif: variante === "absent" ? "lien-ifc-non-concordant" : "definition-step-dupliquee",
     });
     expect(relire).not.toHaveBeenCalled();
   });

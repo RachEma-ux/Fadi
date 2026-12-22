@@ -52,9 +52,12 @@ try {
   if (amorcage) for (const role of ["gestionnaire-donnees", "responsable-publication"]) npmApi("geodata:role", ["--email", gestionnaire, "--role", role]);
   const sortie = amorcage && npmApi("geodata:import-reference", ["--fiche", join(RACINE, "apps/api/test-corpus/geodata/synthetique-unites.fiche.json"),
     "--fichier", join(RACINE, "apps/api/test-corpus/geodata/synthetique-unites.geojson"), "--preparateur", gestionnaire, "--publier-par", gestionnaire]);
-  if (amorcage) assert.match(sortie, /Version (\S+ )?publiée|Version déjà présente/, "Jeu synthétique publié");
+  if (amorcage) assert.match(sortie, /Version (\S+ )?publiée|Version déjà présente .* \(publiee\)/, "Jeu synthétique publié");
 
-  await page.goto(`${BASE}/geodata/source`);
+  // Distinguer la lecture au montage de celle demandée par l’onglet, même si leurs réponses se croisent.
+  const urlCatalogue = new URL("/geodata/api/catalogue", BASE).href;
+  const catalogue = (r) => r.method() === "GET" && r.url() === urlCatalogue;
+  await Promise.all([page.waitForRequest(catalogue), page.goto(`${BASE}/geodata/source`)]);
   const panneau = page.locator("[data-gd-source-panel]");
   await panneau.waitFor();
   const retenues = panneau.locator("[data-gd-source-retenues]");
@@ -63,13 +66,20 @@ try {
   assert.equal(await panneau.locator("[data-gd-presentation-mode]:disabled").count(), 6, "Sans retenue, aucun mode n'est actif");
 
   // Retenir une couche publiée depuis « Couches publiées ».
-  await panneau.locator("[data-gd-source-mode='publie']").click();
+  // Au clic, le panneau affiche brièvement les anciennes couches puis les retire pendant le rechargement.
+  const [relecture] = await Promise.all([
+    page.waitForRequest(catalogue),
+    panneau.locator("[data-gd-source-mode='publie']").click(),
+  ]);
+  const reponse = await relecture.response();
+  assert.ok(reponse?.ok(), "Le rechargement du catalogue doit réussir");
   // Cas amorcé : viser le témoin publié ci-dessus, pas la première couche venue (revue Codex C #832).
   const toutes = panneau.locator("[data-gd-couche-publiee]");
   const couche = (amorcage ? toutes.filter({ has: page.locator("summary", { hasText: "Unités synthétiques (test)" }) }) : toutes).first();
-  await couche.or(panneau.getByText("Aucune couche publiée accessible.", { exact: true })).first().waitFor();
-  if (!(await couche.count())) {
+  const { couches, suivant } = await reponse.json();
+  if (couches.length === 0 && suivant === null) {
     assert.ok(!amorcage, "Le jeu synthétique publié doit apparaître dans « Couches publiées »");
+    await panneau.getByText("Aucune couche publiée accessible.", { exact: true }).waitFor();
     assert.deepEqual(erreurs, []);
     console.log("· Aucune couche publiée sur ce serveur : état vide vérifié, retenue non vérifiée ici");
     await navigateur.close();

@@ -10,6 +10,7 @@ import {
   validerAltimetrie,
   validerObservations,
   validerParcelle,
+  validerZone,
   type ContenuSite,
   type GenreLien,
   type LienSite,
@@ -71,15 +72,27 @@ export async function listerSites(proprietaire: string, filtre: { genre: GenreLi
   return lignes.map(resume);
 }
 
-function zoneDe(geojson: unknown, provenance: unknown): ZoneIndicative | null {
+/**
+ * Zone relue : anneau extérieur, trous (anneaux intérieurs du Polygon) et trace (source, trous non portés), repassés par
+ * `validerZone` ; une ligne abîmée perd sa zone plutôt que d'en inventer une (revue G2).
+ */
+function zoneDe(geojson: unknown, provenance: unknown, trace: unknown): ZoneIndicative | null {
   if (typeof geojson !== "string" || typeof provenance !== "string") return null;
   const g = JSON.parse(geojson) as { coordinates?: number[][][] };
-  const anneau = g.coordinates?.[0];
-  return anneau ? { anneau: anneau.map((p) => [p[0]!, p[1]!] as [number, number]), provenance: provenance as ZoneIndicative["provenance"] } : null;
+  const [anneau, ...trous] = g.coordinates ?? [];
+  if (!anneau) return null;
+  const t = (trace && typeof trace === "object" ? trace : {}) as { source?: unknown; trousNonPortes?: unknown };
+  const v = validerZone({
+    anneau, provenance,
+    ...(trous.length ? { trous } : {}),
+    ...(t.trousNonPortes !== undefined ? { trousNonPortes: t.trousNonPortes } : {}),
+    ...(t.source !== undefined ? { source: t.source } : {}),
+  });
+  return v.ok ? v.valeur : null;
 }
 
 export async function lireSite(proprietaire: string, id: string, ex: Executeur = pool): Promise<SiteLu | null> {
-  const [s] = await requete(`SELECT id, nom, nature, lieu, revision, cree_le, modifie_le, ST_AsGeoJSON(zone) AS zone, zone_provenance FROM sites_projet WHERE id = $1 AND proprietaire_id = $2`, [id, proprietaire], ex);
+  const [s] = await requete(`SELECT id, nom, nature, lieu, revision, cree_le, modifie_le, ST_AsGeoJSON(zone) AS zone, zone_provenance, zone_trace FROM sites_projet WHERE id = $1 AND proprietaire_id = $2`, [id, proprietaire], ex);
   if (!s) return null;
   const [p] = await requete(`SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1`, [id], ex);
   const [o] = await requete(`SELECT donnees FROM sites_observations WHERE site_id = $1`, [id], ex);
@@ -94,12 +107,18 @@ export async function lireSite(proprietaire: string, id: string, ex: Executeur =
     parcelle: parcelle.ok ? parcelle.valeur : null,
     observations: observations.ok ? observations.valeur : OBSERVATIONS_SITE_VIDES,
     altimetrie: altimetrie.ok ? altimetrie.valeur : null,
-    zone: zoneDe(s["zone"], s["zone_provenance"]),
+    zone: zoneDe(s["zone"], s["zone_provenance"], s["zone_trace"]),
   };
   return { id, revision: Number(s["revision"]), creeLe: iso(s["cree_le"]), modifieLe: iso(s["modifie_le"]), liens: liens.map((l) => ({ genre: l.genre, cible: l.cible })), ...contenu, position: positionSite(contenu, toWgs84) };
 }
 
-const zoneSql = (z: ZoneIndicative | null) => (z ? JSON.stringify({ type: "Polygon", coordinates: [fermer(z.anneau)] }) : null);
+// Revue G2 : les trous sont des anneaux intérieurs du Polygon (la surface PostGIS en tient compte).
+const zoneSql = (z: ZoneIndicative | null) => (z ? JSON.stringify({ type: "Polygon", coordinates: [z.anneau, ...(z.trous ?? [])].map(fermer) }) : null);
+/** Trace de la zone (source, trous non portés) ; `null` si elle n'en a pas. */
+const traceSql = (z: ZoneIndicative | null) => {
+  if (!z || (!z.source && !z.trousNonPortes)) return null;
+  return JSON.stringify({ ...(z.source ? { source: z.source } : {}), ...(z.trousNonPortes ? { trousNonPortes: true } : {}) });
+};
 function fermer(a: readonly (readonly [number, number])[]): number[][] {
   const pts = a.map((p) => [p[0], p[1]]);
   const [p0, pn] = [pts[0]!, pts[pts.length - 1]!];
@@ -116,8 +135,8 @@ async function ecrireDetails(id: string, revision: number, c: ContenuSite, parce
 export async function creerSite(proprietaire: string, c: ContenuSite, liens: readonly LienSite[], ex: Executeur): Promise<string> {
   const id = newId("site");
   await ex.query(
-    `INSERT INTO sites_projet (id, proprietaire_id, nom, nature, lieu, zone, zone_provenance) VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_GeomFromGeoJSON($6), 4326), $7)`,
-    [id, proprietaire, c.fiche.nom, c.fiche.nature, c.fiche.lieu, zoneSql(c.zone), c.zone?.provenance ?? null],
+    `INSERT INTO sites_projet (id, proprietaire_id, nom, nature, lieu, zone, zone_provenance, zone_trace) VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_GeomFromGeoJSON($6), 4326), $7, $8)`,
+    [id, proprietaire, c.fiche.nom, c.fiche.nature, c.fiche.lieu, zoneSql(c.zone), c.zone?.provenance ?? null, traceSql(c.zone)],
   );
   await ecrireDetails(id, 1, c, c.parcelle !== null, ex);
   for (const l of liens) await lier(id, l, ex);
@@ -131,8 +150,8 @@ export async function sauvegarderSite(proprietaire: string, id: string, revision
   if (Number(actuel["revision"]) !== revisionAttendue) return "conflit";
   const revision = revisionAttendue + 1;
   await ex.query(
-    `UPDATE sites_projet SET nom = $3, nature = $4, lieu = $5, zone = ST_SetSRID(ST_GeomFromGeoJSON($6), 4326), zone_provenance = $7, revision = $8, modifie_le = now() WHERE id = $1 AND proprietaire_id = $2`,
-    [id, proprietaire, c.fiche.nom, c.fiche.nature, c.fiche.lieu, zoneSql(c.zone), c.zone?.provenance ?? null, revision],
+    `UPDATE sites_projet SET nom = $3, nature = $4, lieu = $5, zone = ST_SetSRID(ST_GeomFromGeoJSON($6), 4326), zone_provenance = $7, zone_trace = $9, revision = $8, modifie_le = now() WHERE id = $1 AND proprietaire_id = $2`,
+    [id, proprietaire, c.fiche.nom, c.fiche.nature, c.fiche.lieu, zoneSql(c.zone), c.zone?.provenance ?? null, revision, traceSql(c.zone)],
   );
   const [p] = await requete(`SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1`, [id], ex);
   // jsonb réordonne les clés : la parcelle relue repasse le contrôle avant d'être comparée (même forme, même ordre).

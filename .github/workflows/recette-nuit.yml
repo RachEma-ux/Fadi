@@ -16,6 +16,12 @@ permissions:
 jobs:
   recette:
     if: ${{ github.repository == 'RachEma-ux/Fadi' }}
+    # ci.yml appelle l'aiguillage des jobs moyens (actions: read) : un appelant plus restreint fait échouer le
+    # démarrage du run (startup_failure du 21.12). Droit borné à ce job ; ces permissions remplacent celles du
+    # niveau global, d'où contents: read répété.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
     with:
       recette_nuit: true

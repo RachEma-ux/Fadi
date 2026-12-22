@@ -13,7 +13,7 @@ import {
 import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
-import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -311,6 +311,10 @@ async function lireEtude(
           contexteIndisponible: true,
         },
       };
+    }
+    // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
+    if (usage === "export" && ligne.configuration.contexteSite) {
+      return { statut: 200 as const, ligne: { ...ligne, configuration: { ...ligne.configuration, contexteSite: contexteSansOriginePrivee(ligne.configuration.contexteSite) } } };
     }
     return { statut: 200 as const, ligne };
   });
