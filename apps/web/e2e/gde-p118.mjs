@@ -703,6 +703,108 @@ try {
       ecran: "vue 3D préparée à l'écran : calque bloquant, délai dépassé, carte reprise, objet choisi en 3D et en Plan" };
   });
 
+  // GDE-L06 (écran, relecture E-27) : une division officielle de plus, pour retirer une couche sans passer sous deux calques.
+  const troisCalques = async () => {
+    const couchesTemoin = composition(true).couches.filter((k) => vectoriels.includes(k.coucheId));
+    const cle = "hcp-rgph2024-population-regions";
+    npmApi("geodata:import-reference", ["--fiche", cle, "--preparateur", courriel, "--publier-par", courriel]);
+    const fiche = JSON.parse(lire(`docs/geodata/sources/${cle}.json`));
+    const { couches: trouvees } = await ok("GET", "catalogue?q=" + encodeURIComponent((fiche.couche?.titre ?? fiche.titre).slice(0, 60)));
+    const k = trouvees.find((x) => x.version.empreinte === empreinteVersion(fiche));
+    assert.ok(k, `${cle} : couche publiée`);
+    couchesTemoin.push({ coucheId: k.id, versionId: k.version.id, opacite: 1, filtre: null, visible: true, style: couchesTemoin.find((x) => x.style.mode === "simple").style });
+    return ok("POST", "cartes", { nom: "GDE P.118 · trois calques", composition: { ...COMPOSITION_INITIALE, couches: couchesTemoin } });
+  };
+  const revisionsDe = async (nom) => (await ok("GET", `diagrammes?zoneId=${encodeURIComponent(zone.id)}`)).revisions.filter((r) => r.nom === nom);
+  const preparer3D = async (dialogue) => {
+    if (!await dialogue.locator("[data-gd-preparer-3d]").count())
+      await dialogue.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await dialogue.locator(".gd-preparer-3d-geste").click();
+  };
+  const vuePrete = (dialogue) => dialogue.locator("canvas.gd-diagramme-canevas").waitFor({ timeout: 60000 });
+  const retirerUneCouche = async (dialogue) => {
+    const retrait = dialogue.locator('[data-gd-reglage="carte"]').first().getByRole("button", { name: "Retirer la couche" });
+    if (!await retrait.isVisible()) await dialogue.getByRole("button", { name: "Calques", exact: true }).click();
+    await retrait.click();
+  };
+
+  // Une publication reste lisible quand un autre brouillon prépare sa propre vue 3D ; sa carte refuse toute modification.
+  await lot("L06 publication figée", async () => {
+    const d = await ouvrirDiagramme(await troisCalques());
+    const lire3D = async (r) => [(await appel("GET", `diagrammes/${r.id}/${r.revision}`)).statut, (await appel("GET", `diagrammes/${r.id}/${r.revision}/axonometrie`)).statut];
+    const carteDuCalcul = async (r) => (await ok("GET", `diagrammes/${r.id}/${r.revision}`)).definition.demande.composition;
+    await d.getByLabel("Nom du diagramme").fill("Témoin publié");
+    await preparer3D(d);
+    await vuePrete(d);
+    await d.getByRole("button", { name: "Publier", exact: true }).click();
+    await d.getByRole("button", { name: "Confirmer la publication", exact: true }).click();
+    await d.getByText("Publication figée", { exact: true }).first().waitFor();
+    const publiee = (await revisionsDe("Témoin publié")).find((r) => r.etat === "publie");
+    assert.deepEqual(await lire3D(publiee), [200, 200], "publication lisible, en plan comme en 3D");
+    const figee = await carteDuCalcul(publiee);
+    await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
+    await d.getByRole("button", { name: "Nouveau brouillon", exact: true }).click();
+    await d.getByLabel("Nom du diagramme").fill("Témoin suivant");
+    await d.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
+    await d.getByText("Brouillon enregistré", { exact: true }).waitFor();
+    await retirerUneCouche(d);
+    await preparer3D(d);
+    await vuePrete(d);
+    assert.deepEqual(await lire3D(publiee), [200, 200], "publication toujours lisible après la vue 3D d'un autre brouillon");
+    assert.notEqual((await carteDuCalcul((await revisionsDe("Témoin suivant"))[0])).carteId, figee.carteId, "carte neuve pour le second brouillon");
+    // Même règle pour tout écran qui le demanderait : modifier, renommer, archiver.
+    const { composition: contenu } = await ok("GET", `cartes/${figee.carteId}`);
+    for (const [methode, suite, corps] of [["PUT", "", { revisionAttendue: figee.revision, composition: contenu }],
+      ["PUT", "", { revisionAttendue: figee.revision, nom: "Autre nom" }], ["POST", "/archiver", {}]]) {
+      const r = await appel(methode, `cartes/${figee.carteId}${suite}`, corps);
+      assert.deepEqual([r.statut, r.corps.error], [409, "carte_figee"], "carte d'une publication : jamais modifiée");
+    }
+    assert.deepEqual(await lire3D(publiee), [200, 200], "publication intacte après les refus");
+    return { publication: "lisible en plan et en 3D après la préparation d'un autre brouillon", carteFigee: "modification, nom et archivage refusés" };
+  });
+
+  // Réponse perdue à l'enregistrement : dite inconnue, puis retrouvée à l'essai suivant, sans doublon ni conflit avec soi.
+  await lot("L06 réponse perdue", async () => {
+    const perdue = async (r) => { if (r.request().method() !== "POST") return r.fallback(); await r.fetch(); return r.abort(); };
+    const d = await ouvrirDiagramme(await troisCalques());
+    const nom = "Témoin sans réponse";
+    await d.getByLabel("Nom du diagramme").fill(nom);
+    try {
+      for (const attendues of [1, 2]) {
+        await page.route("**/geodata/api/diagrammes", perdue);
+        await preparer3D(d);
+        await d.locator("[data-gd-preparer-3d]").getByRole("alert").waitFor({ timeout: 60000 });
+        assert.match(await d.locator("[data-gd-preparer-3d]").getByRole("alert").innerText(), /Résultat inconnu/, "l'écran ne prétend pas que rien n'a changé");
+        assert.equal((await revisionsDe(nom)).length, attendues, "révision enregistrée malgré la réponse perdue");
+        if (attendues === 1) for (const [largeur, hauteur] of [[390, 844], [1280, 900]]) {
+          await page.setViewportSize({ width: largeur, height: hauteur });
+          await d.locator("[data-gd-preparer-3d]").getByRole("alert").scrollIntoViewIfNeeded();
+          await capturer(page, join(OUT, `gde-p118-fr${largeur}-preparer-inconnu.png`));
+        }
+        await page.unroute("**/geodata/api/diagrammes", perdue);
+        await preparer3D(d);
+        await vuePrete(d);
+        const revisions = await revisionsDe(nom);
+        assert.deepEqual([revisions.length, new Set(revisions.map((r) => r.id)).size], [attendues, 1], "même diagramme, même révision, aucun doublon");
+        if (attendues === 1) await retirerUneCouche(d);
+      }
+      // Publication sans réponse : l'essai suivant rend la publication déjà figée.
+      await page.route("**/geodata/api/diagrammes/*/publier", perdue);
+      await d.getByRole("button", { name: "Publier", exact: true }).click();
+      await d.getByRole("button", { name: "Confirmer la publication", exact: true }).click();
+      await d.getByRole("status").filter({ hasText: "Résultat inconnu" }).waitFor();
+      await page.unroute("**/geodata/api/diagrammes/*/publier", perdue);
+      await d.getByRole("button", { name: "Publier", exact: true }).click();
+      await d.getByRole("button", { name: "Confirmer la publication", exact: true }).click();
+      await d.getByText("Publication figée", { exact: true }).first().waitFor();
+      assert.deepEqual((await revisionsDe(nom)).map((r) => r.etat).sort(), ["brouillon", "brouillon", "publie"], "une seule publication");
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+    return { reprise: "création, révision et publication retrouvées après une réponse perdue" };
+  });
+
   // GDE-L13 (D1) : mesures de l'axonométrie avant et après éclatement, réglé dans l'écran. Aucun seuil : une mesure absente
   //                reste `null`, seules des égalités vraies par construction (géométrie inchangée) sont exigées.
   await lot("L13 mesures", async () => {
@@ -1141,7 +1243,7 @@ try {
     await d.getByRole("button", { name: "Revisions", exact: true }).click();
     await deplierSection(d, "revisions");
     await d.getByRole("button", { name: "Reopen", exact: true }).click();
-    await d.locator(".gd-choix-revision").filter({ hasText: "Frozen publication" }).first().click();
+    await d.locator(".gd-choix-revision").filter({ hasText: "Frozen publication", hasNotText: /Témoin/ }).first().click();
     await d.getByText("Revision opened", { exact: true }).waitFor();
     await d.locator("[data-gd-exporter-diagramme]").click();
     await d.locator('[data-gd-export-verdict="refuse"]').waitFor();
@@ -1162,6 +1264,24 @@ try {
       await aPreparer.scrollIntoViewIfNeeded();
       await capturer(page, join(OUT, `gde-p118-en${largeur}-preparer-bloque.png`));
     }
+    // Enregistrement sans réponse : même message en anglais, à 1280 et 390.
+    const temoin = await troisCalques();
+    await page.goto("about:blank");
+    const muet = await ouvrirDiagramme(temoin);
+    await muet.locator("[data-gd-modes-apercu]").getByRole("button", { name: "Axonometric", exact: true }).click();
+    const sansReponse = async (r) => (r.request().method() === "POST" ? r.abort() : r.fallback());
+    await page.route("**/geodata/api/diagrammes", sansReponse);
+    await muet.locator(".gd-preparer-3d-geste").click();
+    const inconnu = muet.locator("[data-gd-preparer-3d]").getByRole("alert");
+    await inconnu.waitFor({ timeout: 60000 });
+    assert.match(await inconnu.innerText(), /^Unknown result: /);
+    for (const [largeur, hauteur] of [[1280, 900], [390, 844]]) {
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      assert.equal(await muet.evaluate((el) => el.scrollWidth <= el.clientWidth), true, `résultat inconnu : aucun débordement à ${largeur} px`);
+      await inconnu.scrollIntoViewIfNeeded();
+      await capturer(page, join(OUT, `gde-p118-en${largeur}-preparer-inconnu.png`));
+    }
+    await page.unroute("**/geodata/api/diagrammes", sansReponse);
     await page.goto("about:blank");
     await ouvrirDiagramme();
     if (!timelinePresente) return { note: "textes traduits, aucun débordement" };

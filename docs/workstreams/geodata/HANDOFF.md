@@ -17,6 +17,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **GDE-L06 (22 décembre 2026)** : préparation de la vue 3D depuis l'écran, carte neuve à chaque préparation, carte d'une
+  publication figée, enregistrement repris sans doublon après une réponse perdue. Prochaine action : contre-relecture de
+  l'écart depuis eaaae595, puis PR par le fil d'intégration.
+
 - **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de
   main, reposés un à un sur la branche `claude/project-thread-mubwy4` ; V02 est posé sur la PR 915 (position et membres),
   migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), G21 (aucun hôte ne fournit de

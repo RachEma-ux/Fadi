@@ -14,6 +14,7 @@ export function PreparerVue3D({ calques, nomDe, nomCarte, superposition, fige, o
   const calcul = preparation?.etat === "calcul";
   const essai = preparation && !calcul ? preparation : undefined;
   const incertaine = essai?.etat === "echec" ? essai.incertaine : undefined;
+  const reprise = essai?.etat === "echec" || essai?.etat === "inconnu";
   return <section className="gd-preparer-3d" aria-label={texte.titre} aria-busy={calcul} data-gd-preparer-3d={bloque ? "bloque" : "pret"}>
     <h4>{texte.titre}</h4>
     {bloque ? <p>{insuffisant ? texte.insuffisant : texte.blocage}</p> : <>
@@ -26,7 +27,8 @@ export function PreparerVue3D({ calques, nomDe, nomCarte, superposition, fige, o
       <ul>{calques.map(c => <li key={c.coucheId}><span translate="no">{nomDe(c.coucheId)}</span>
         {c.motif && <span className="gd-discret">{texte.calques[c.motif]}</span>}</li>)}</ul>
     </SectionPliable>
-    {essai && <div role="alert">
+    {essai?.etat === "inconnu" && <p role="alert">{texte.inconnu}</p>}
+    {essai && essai.etat !== "inconnu" && <div role="alert">
       {essai.etat === "echec" && <p>{texte.echecs[essai.motif]}</p>}
       <p>{essai.carte || incertaine ? texte.inchange : texte.rien}</p>
       {incertaine && <p><span>{texte.carteIncertaine}</span> <q translate="no">{incertaine}</q></p>}
@@ -36,7 +38,7 @@ export function PreparerVue3D({ calques, nomDe, nomCarte, superposition, fige, o
     <div className="gd-diagramme-actions">
       {bloque && <button type="button" onClick={ouvrirCalques}><IconeTabler nom="stack-2" /> {texte.ouvrirCalques}</button>}
       <button type="button" className="gd-preparer-3d-geste" disabled={occupe || bloque} onClick={preparer}>
-        <IconeTabler nom={essai?.etat === "echec" ? "rotate-clockwise" : "stack-2"} /> {essai?.etat === "echec" ? texte.reessayer : texte.preparer}</button>
+        <IconeTabler nom={reprise ? "rotate-clockwise" : "stack-2"} /> {reprise ? texte.reessayer : texte.preparer}</button>
     </div>
   </section>;
 }

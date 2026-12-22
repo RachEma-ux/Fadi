@@ -72,8 +72,9 @@ const PAR_NOM = "nom:";
 export const reprendreParNom = (nom: string) => PAR_NOM + nom;
 
 /**
- * Carte de référence du calcul : une seule par diagramme. Celle d'un essai précédent est reprise telle quelle, ou révisée
- * si la composition a changé ; supprimée, archivée ou devenue une carte de travail, elle est remplacée.
+ * Carte de référence du calcul : neuve à chaque préparation. `connue` est la carte d'un essai qui n'a rien enregistré,
+ * jamais celle d'un diagramme : elle est reprise telle quelle, ou révisée si la composition a changé ; supprimée, archivée
+ * ou devenue une carte de travail, elle est remplacée.
  */
 export async function carteDeReference(api: AccesCartes, nom: string, composition: Composition, connue: string | undefined,
   introuvable: (e: unknown) => boolean): Promise<CarteRecue> {
@@ -119,6 +120,8 @@ export type MotifPreparation = "calques" | "delai" | "budget" | "feuille" | "ind
 /** `carte` : carte de référence déjà enregistrée quand l'essai s'arrête ; `incertaine` : création sans réponse ; sinon rien n'a été enregistré. */
 export type PreparationVue3D =
   | { readonly etat: "calcul" }
+  /** Enregistrement resté sans réponse : le diagramme est peut-être enregistré, l'essai suivant le retrouve. */
+  | { readonly etat: "inconnu" }
   | { readonly etat: "hors-zone"; readonly calques: ReadonlySet<string>; readonly carte: string }
   | { readonly etat: "echec"; readonly motif: MotifPreparation; readonly carte?: string; readonly incertaine?: string };
 

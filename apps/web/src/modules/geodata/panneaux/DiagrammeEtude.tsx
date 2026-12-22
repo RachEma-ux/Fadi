@@ -1,4 +1,3 @@
-import { LANGUE } from "../../../lib/i18n";
 import { libelleVersion, nomCouche, resumeSource } from "../etat/libelles-couche";
 import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
@@ -537,6 +536,6 @@ function Reglage(p: {
     </div>
     <label><span>Opacité</span><input type="range" min="0" max="100" value={Math.round(p.opacite * 100)}
       disabled={!p.visible} onChange={e => p.opacifier(e.currentTarget.valueAsNumber / 100)} />
-      <output>{Math.round(p.opacite * 100) + (LANGUE === "en" ? "%" : "\u00a0%")}</output></label>
+      <output>{Math.round(p.opacite * 100) + (document.documentElement.lang.startsWith("en") ? "%" : "\u00a0%")}</output></label>
   </fieldset>;
 }

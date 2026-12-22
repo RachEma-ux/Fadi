@@ -87,7 +87,7 @@ const echecs: Record<MotifPreparation, string> = {
 export const MESSAGES_PREPARATION = {
   titre: "Vue 3D à préparer",
   annonce: "Les calques seront découpés dans la zone, puis enregistrés dans une nouvelle révision du brouillon.",
-  carte: "Le calcul se rattache à une carte, ajoutée à vos cartes ou mise à jour si elle existe déjà :",
+  carte: "Le calcul se rattache à une carte neuve, ajoutée à vos cartes :",
   superposition: "La mise en page deviendra Superposition, requise par la vue 3D.",
   blocage: "Un calque ne peut pas être découpé. Corrigez-le dans Calques, ou gardez le plan.",
   insuffisant: "La vue 3D demande au moins deux calques. Annulez le retrait ou ajoutez un calque à la carte.",
@@ -97,6 +97,7 @@ export const MESSAGES_PREPARATION = {
   preparer: "Préparer la vue 3D",
   calcul: "Découpage en cours",
   reessayer: "Réessayer",
+  inconnu: "Résultat inconnu : le serveur n’a pas répondu. Réessayez, rien ne sera enregistré deux fois.",
   inchange: "Le diagramme n’a pas été modifié.",
   rien: "Rien n’a été enregistré.",
   carteIncertaine: "Aucune réponse du serveur : cette carte a peut-être été créée, l’essai suivant la reprendra :",
