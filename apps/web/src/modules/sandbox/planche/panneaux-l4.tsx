@@ -10,6 +10,8 @@
  * gabarit de l'agence.
  */
 import { citer } from "../../../lib/i18n";
+import { SectionPliable } from "./section-pliable";
+import { resumeNombreScenes } from "./resumes-sections";
 import { useEffect, useState } from "react";
 import {
   type ArchiveFichier,
@@ -286,7 +288,7 @@ export function SectionScenesL4({
   const planActif = s?.etat?.plansActifs?.map((id) => a?.plansDeCoupe[id]?.nom).filter(Boolean).join(", ");
   return (
     <div className="planche-accrochage planche-scenes-l4" data-planche-scenes-l4>
-      <h4>{t("planche.scene.projet")}</h4>
+      <SectionPliable nom="scenes-types" titre={t("planche.section.scenes-types")} resume={scenes.length === 0 ? resumeNombreScenes(0) : `${resumeNombreScenes(scenes.length)} · ${t(types.length === 0 ? "planche.section.scenes-types.aucun" : types.length === 1 ? "planche.section.scenes-types.un" : "planche.section.scenes-types.resume", { n: String(types.length) })}`}>
       {scenes.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
       <dl className="planche-accrochage-genres">
         {scenes.map((x) => (
@@ -317,9 +319,10 @@ export function SectionScenesL4({
           </li>
         </ul>
       )}
+      <p className="inspecteur-aide">{t("planche.scene.types.aide")}</p>
+      </SectionPliable>
       {s && (
-        <>
-          <h4>{t("planche.scene.memorise", { nom: s.nom })}</h4>
+        <SectionPliable nom="scene-memoire" titre={<span translate="no">{t("planche.scene.memorise", { nom: s.nom })}</span>} resume={t("planche.section.memorises", { n: String([s.etat?.balisesVisibles, s.etat?.plansActifs, s.etat?.style, s.etat?.masques, s.echelle, s.soleil].filter((x) => x !== undefined && x !== null).length) })}>
           <dl className="planche-accrochage-genres" data-planche-scene-memoire>
             <div className="planche-accrochage-ligne"><dt>{t("planche.scene.balises-visibles")}</dt><dd>{s.etat?.balisesVisibles ? balisesVisibles || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.scene.plan-actif")}</dt><dd>{s.etat?.plansActifs ? planActif || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
@@ -356,9 +359,8 @@ export function SectionScenesL4({
               }}
             />
           </label>
-        </>
+        </SectionPliable>
       )}
-      <p className="inspecteur-aide">{t("planche.scene.types.aide")}</p>
     </div>
   );
 }
