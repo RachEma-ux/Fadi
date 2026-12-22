@@ -31,6 +31,7 @@ const L = {
     echec: "Enregistrement impossible. Votre saisie est gardée.",
     rattacher: "Rattacher à un projet", projet: "Projet de rattachement",
     avisProjet: "À l’enregistrement, l’étude sera rattachée au projet R-01, Maison de recette. Ce rattachement ne pourra plus changer.",
+    rattacheeAilleurs: "Étude rattachée entre-temps au projet R-01, Maison de recette. Votre saisie y restera rattachée.",
   },
   en: {
     ouvrir: "Open", revision: "Save a revision", perimetre: "Study scope", donnees: "Data", analyser: "Analyse",
@@ -50,6 +51,7 @@ const L = {
     echec: "Saving not possible. Your input is kept.",
     rattacher: "Attach to a project", projet: "Project to attach to",
     avisProjet: "On saving, the study will be attached to project R-01, Maison de recette. This attachment can no longer change.",
+    rattacheeAilleurs: "Study attached meanwhile to project R-01, Maison de recette. Your input will stay attached to it.",
   },
 };
 
@@ -135,6 +137,11 @@ async function intercepter(context, appels, etat) {
       // Même demande rejouée (réponse perdue) : la révision déjà créée, sans en créer une autre, comme le serveur réel.
       const deja = etat.demandes.get(corps.requestId);
       if (deja) return json({ id: "1", revision: deja });
+      // Comme le serveur réel : une étude rattachée le reste, vérifié avant la révision attendue.
+      const rattachee = v.at(-1).etude.rattachement;
+      if (rattachee.type === "projet" && (corps.etude.rattachement.type !== "projet" || corps.etude.rattachement.projectId !== rattachee.projectId)) {
+        return json({ error: "attachment_immutable", message: "Une étude rattachée à un projet le reste." }, 422);
+      }
       if (corps.expectedRevision !== v.length) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: v.length }, 409);
       v.push({ etude: { ...corps.etude, responsable: "compte-recette-saisie" }, le: "2026-12-22T11:00:00Z" });
       etat.demandes.set(corps.requestId, v.length);
@@ -392,6 +399,36 @@ async function verifier(page, appels, etat, langue, largeur) {
   await enregistrer.click();
   await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
   assert.deepEqual(ecritures().at(-1).corps.etude.sources, [{ id: "v-b", revision: "e-b", titre: "Source de recette B" }]);
+
+  // Étude autonome rattachée à un projet depuis un autre onglet : le serveur refuse l'écriture autonome (422). L'écran
+  // montre le conflit, comme pour une révision, saisie gardée et message traduit ; « Garder ma saisie » écrit rattaché.
+  etat.versions.splice(0, etat.versions.length, { etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" });
+  etat.demandes.clear();
+  await page.goto(new URL(url, base).href);
+  await page.getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await page.locator('[data-studio-revision="1"]').waitFor();
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await cadrer.locator('[data-studio-rattachement="autonome"]').waitFor();
+  etat.versions.push({ etude: { ...structuredClone(etat.versions[0].etude), rattachement: { type: "projet", projectId: "r01" } }, le: "2026-12-22T11:45:00Z" });
+  await perimetre.fill("Ma saisie, étude rattachée ailleurs");
+  const ecritsAvantRefus = ecritures().length;
+  await enregistrer.click();
+  const conflit3 = page.locator('[data-studio-etude-conflit="2"]');
+  await conflit3.waitFor();
+  assert.equal(ecritures().length, ecritsAvantRefus + 1, "Une seule écriture, refusée.");
+  await page.getByRole("alert").filter({ hasText: T.conflit }).waitFor();
+  assert.equal((await conflit3.locator("[data-studio-conflit-rattachement]").innerText()).trim(), T.rattacheeAilleurs);
+  assert.equal(await page.getByText("Une étude rattachée à un projet le reste.").count(), 0, "Le message brut du serveur n'est pas montré.");
+  assert.equal(await perimetre.inputValue(), "Ma saisie, étude rattachée ailleurs", "La saisie reste.");
+  assert.equal(await enregistrer.isDisabled(), true, "Aucun enregistrement avant le choix.");
+  await capturer(page, `saisie-rattachee-ailleurs-${langue}-${largeur}`);
+  await conflit3.getByRole("button", { name: T.remplacer, exact: true }).click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  assert.equal(ecritures().length, ecritsAvantRefus + 2);
+  assert.equal(ecritures().at(-1).corps.expectedRevision, 2, "Écrit sur la révision rattachée.");
+  assert.deepEqual(ecritures().at(-1).corps.etude.rattachement, { type: "projet", projectId: "r01" }, "La saisie part rattachée au projet.");
+  assert.equal(etat.versions.at(-1).etude.perimetre, "Ma saisie, étude rattachée ailleurs");
+  await cadrer.locator('[data-studio-rattachement="rattachee"]').waitFor();
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
@@ -419,7 +456,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }

@@ -94,7 +94,11 @@ export type PartieEditeur = (typeof PARTIES_EDITEUR)[number];
  * Conflit d'enregistrement : le serveur porte une révision que l'écran n'avait pas lue. Rien n'est enregistré tant que
  * la personne n'a pas choisi : reprendre cette version, ou la remplacer par sa saisie.
  */
-export interface ConflitEtude { revision: number; enregistreLe: string | null; parties: PartieEditeur[] }
+export interface ConflitEtude {
+  revision: number; enregistreLe: string | null; parties: PartieEditeur[];
+  /** Projet auquel l'étude a été rattachée entre-temps (code et nom), si l'écran la lisait autonome. */
+  rattacheA?: string;
+}
 
 /** ECO-L08d : liste des projets rattachables, lue seulement à la demande (aucun projet lu à l'ouverture de Studio 06). */
 type ChoixProjets = { etat: "ferme" } | { etat: "chargement" } | { etat: "erreur" } | { etat: "liste"; projets: ProjetRattachable[] };
@@ -501,7 +505,10 @@ export function useEtudeEconomique() {
         issue = await ecrire(tete, c.signal);
       } catch (e) {
         if (c.signal.aborted) { issue = { type: "abandon" }; throw e; }
-        if (e instanceof ApiError && e.status === 409 && tete) {
+        // 422 « attachment_immutable » : l'étude a été rattachée à un projet entre-temps (autre onglet, autre appareil).
+        // Même choix qu'un conflit de révision : la tête est relue, la saisie reste.
+        const rattacheeAilleurs = e instanceof ApiError && e.status === 422 && e.code === "attachment_immutable";
+        if (e instanceof ApiError && (e.status === 409 || rattacheeAilleurs) && tete) {
           let relu: Awaited<ReturnType<typeof lireTete>> | null = null;
           try { relu = await lireTete(tete.id, c.signal); } catch { /* tête illisible : le conflit est dit sans elle */ }
           // « Nouvelle » ou « Ouvrir » pendant la relecture : l'écran est passé à autre chose, rien n'est dit.
@@ -528,8 +535,10 @@ export function useEtudeEconomique() {
       } else if (fin.type === "conflit" && fin.o && fin.editeur) {
         // La tête relue ne devient pas la base : aucun enregistrement avant le choix de la personne (relecture, P1).
         const lue = fin.o.revisions.find((r) => r.revision === fin.o!.revision);
+        const avant = teteLue.current?.projet ?? null;
+        const rattacheA = !avant && fin.projet ? projetAffiche(fin.projet) : undefined;
         setConflit({ revision: fin.o.revision, enregistreLe: lue?.enregistre_le ?? null, parties: partiesChangees(controle.etat().base, fin.editeur),
-          o: fin.o, projet: fin.projet, editeur: fin.editeur });
+          ...(rattacheA ? { rattacheA } : {}), o: fin.o, projet: fin.projet, editeur: fin.editeur });
       }
     }
     return issue as Issue;
@@ -542,8 +551,10 @@ export function useEtudeEconomique() {
     // Conflit en attente : la personne choisit d'abord (« Reprendre l’autre version » ou « Garder celle-ci »).
     if (conflitEnAttente.current || enReprise.current) return;
     const e0 = controle.etat().saisie;
+    // Rattachement de la tête lue (à jour dès « Garder ma saisie », avant le rendu suivant) : une étude rattachée le reste.
+    const lu = teteLue.current ?? ouverte;
     const doc = documentDeSaisie(e0.saisie, LANGUE, sourcesDuDocument(e0.sources), e0.scenarios, e0.sensibilites, e0.diagnostic,
-      ouverte?.projet ? { type: "projet", projectId: ouverte.projet.id } : { type: "autonome" });
+      lu?.projet ? { type: "projet", projectId: lu.projet.id } : { type: "autonome" });
     if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif, champ: champDuCadre(e0.saisie, LANGUE) }); return; }
     if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree, champ: CHAMPS_ERREUR.sources }); return; }
     const plages = controlerSensibilites(doc.etude);
@@ -724,7 +735,7 @@ export function useEtudeEconomique() {
     saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic,
     ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
     modifiee, repartir, version: `${relue.cle}#${generation}`, reprise,
-    conflit: conflit && { revision: conflit.revision, enregistreLe: conflit.enregistreLe, parties: conflit.parties }, reprendreAutre, remplacer,
+    conflit: conflit && { revision: conflit.revision, enregistreLe: conflit.enregistreLe, parties: conflit.parties, ...(conflit.rattacheA ? { rattacheA: conflit.rattacheA } : {}) }, reprendreAutre, remplacer,
   };
 }
 
@@ -742,6 +753,7 @@ export function ConflitEnregistrement({ conflit, reprendre, remplacer }: { confl
       <p translate="no" data-studio-conflit-detail>
         {conflit.enregistreLe ? gabaritValeurs(T.conflitDetail, conflit.revision, dateEnregistrement(conflit.enregistreLe)) : gabaritValeurs(T.conflitDetailSansDate, conflit.revision)}
       </p>
+      {conflit.rattacheA && <p translate="no" data-studio-conflit-rattachement>{gabaritValeurs(T.conflitRattachement, conflit.rattacheA)}</p>}
       <p translate="no" data-studio-conflit-parties>{parties ? gabaritValeurs(T.conflitParties, parties) : T.conflitAucune}</p>
       <div className="studio-economie-actions">
         <button type="button" onClick={reprendre} data-studio-conflit-reprendre>{M.reprendreAutre}</button>
