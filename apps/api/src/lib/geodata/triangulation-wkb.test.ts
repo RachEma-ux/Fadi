@@ -117,7 +117,7 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
     // Le travailleur rend le même découpage ; un délai trop court est dit « délai », jamais « découpage ».
     const isole = await triangulerIsole({ wkb: [hex], limiteTriangles: n });
     assert.ok(isole.ok && isole.triangles === n - 2);
-    const court = await triangulerIsole({ wkb: [hex], limiteTriangles: n }, 1);
+    const court = await triangulerIsole({ wkb: [hex], limiteTriangles: n }, 50);
     assert.deepEqual(court, { ok: false, cause: "delai" });
     assert.deepEqual(await triangulerIsole({ wkb: [hex], limiteTriangles: 10 }), { ok: false, cause: "limite" });
     assert.deepEqual(await triangulerIsole({ wkb: [wkb([[ferme([[0, 0], [10, 10], [10, 0], [0, 10]])]])], limiteTriangles: 10 }), { ok: false, cause: "triangulation" });
@@ -153,5 +153,33 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
     ]);
     assert.deepEqual(longue, { ok: false, cause: "delai" });
     assert.deepEqual(attente, { ok: false, cause: "indisponible" });
+  }, 60_000);
+
+  // Relecture E-27 de 662ed7c1 (P2) : un calque sain demandé juste après un calcul long n'a que la fin du délai ; il est
+  // rendu « indisponible », non gardé, puis calculé une fois l'API au calme.
+  it("un calque sain derrière une spirale n'est pas refusé « délai » ni gardé", async () => {
+    const k = SOMMETS_PAR_OBJET / 2, dehors: P[] = [], dedans: P[] = [];
+    for (let i = 0; i < k; i++) {
+      const t = (i / k) * 200 * 2 * Math.PI, r = 1 + t / (2 * Math.PI);
+      dehors.push([r * Math.cos(t), r * Math.sin(t)]);
+      dedans.push([(r - 0.5) * Math.cos(t), (r - 0.5) * Math.sin(t)]);
+    }
+    const spirale = wkb([[ferme([...dehors, ...dedans.reverse()])]]);
+    const n = SOMMETS_PAR_OBJET;
+    const etoile = wkb([[ferme(Array.from({ length: n }, (_, i): P => {
+      const a = (2 * Math.PI * i) / n, r = i % 2 ? 1000 : 900;
+      return [r * Math.cos(a), r * Math.sin(a)];
+    }))]]);
+    // Calque sain d'environ une seconde : quatre étoiles au plafond de sommets.
+    const sain = [etoile, etoile, etoile, etoile];
+    const issue = (m: Map<string, unknown>, cle: string) => { const v = m.get(cle); return typeof v === "string" ? v : v ? "calcule" : "absent"; };
+    const [lente, saine] = await Promise.all([
+      calculerTriangulations([{ cle: "spirale-2|calque", wkb: [spirale] }]),
+      new Promise(r => setTimeout(r, 200)).then(() => calculerTriangulations([{ cle: "etoiles|calque", wkb: sain }])),
+    ]);
+    assert.equal(issue(lente, "spirale-2|calque"), "delai", "la spirale a eu le délai entier");
+    assert.equal(issue(saine, "etoiles|calque"), "indisponible", "le calque sain n'a eu que la fin du délai");
+    const calme = (await calculerTriangulations([{ cle: "etoiles|calque", wkb: sain }])).get("etoiles|calque");
+    assert.ok(calme && typeof calme !== "string" && calme.triangles === 4 * (n - 2), "au calme, le calque est calculé (rien de gardé)");
   }, 60_000);
 });
