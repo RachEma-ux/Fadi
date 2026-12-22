@@ -3281,8 +3281,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     return { min, max };
   }, []);
-  // Passage à une autre Planche (ou première ouverture, fichier importé) : si la vue ne montre pas tout le dessin, il est
-  // cadré comme par « Cadrer ». La même Planche rechargée garde la vue de la personne (`gardeLaVue`).
+  // Passage à une autre Planche (ou première ouverture, fichier importé) : si la vue ne montre pas bien les ouvrages, ils sont
+  // cadrés, sans la parcelle ; « Cadrer » prend tout le dessin. La même Planche rechargée garde la vue de la personne (`gardeLaVue`).
   const ouvertureCadree = useRef(0);
   useEffect(() => {
     const v = vueRef.current;
@@ -3291,8 +3291,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (vueGardee.current) return;
     const avant = cameraAvantOuverture.current;
     if (avant && JSON.stringify(v.etatCamera()) !== JSON.stringify(avant)) return;
-    const boite = v.emprise();
     const { cadre, couvert } = margesOuverture(racineRef.current);
+    // Un bâtiment sur sa parcelle : la vue prend le bâtiment. Dessin entièrement à plat : elle prend tout le dessin.
+    const ouvrages = v.pointsOuvrages();
+    if (ouvrages.length > 0) {
+      if (!v.pointsCadres(ouvrages, cadre)) v.cadrerPoints(ouvrages, cadre);
+      return;
+    }
+    const boite = v.emprise();
     if (boite && !v.estCadre(boite, couvert)) v.cadrer(boite, cadre);
   }, [dessinCharge, webgl]);
   const zoomSelection = useCallback(() => {
