@@ -2119,8 +2119,22 @@ body.atelier-immersive .atelier-n {
   grid-column: 1 / -1;
 }
 /* Lot Design L3 : saisie refusée, message relié au champ ; bordure épaissie en plus de la couleur (jamais la couleur seule). */
-.biz-field input[aria-invalid="true"] {
+.biz-field input[aria-invalid="true"],
+[data-avis-saisie][aria-invalid="true"]:is(input, textarea, select) {
   border: 2px solid #9b2c2c;
+}
+/* Message d'un champ à saisie gardée, sous sa case (`lib/avis-champ.tsx`). */
+.avis-champ {
+  display: block;
+  margin: 4px 0 0;
+  color: #9b2c2c;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+}
+td .avis-champ {
+  max-width: 13rem;
 }
 .biz-erreur {
   margin: 0;
@@ -2777,6 +2791,10 @@ button.h7-chip.h7-goto:hover {
   font-size: 12.5px;
   font-weight: 700;
 }
+.h7-champ {
+  min-width: 0;
+}
+.h7-form .h7-champ.wide,
 .h7-form label.wide,
 .h7-form .h7-actions,
 .h7-form .h7-muted {
@@ -2847,6 +2865,17 @@ button.h7-chip.h7-goto:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px 14px;
+}
+.programme-champ {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.programme-champ .avis-champ {
+  margin-top: 0;
 }
 .programme-controls label {
   display: flex;

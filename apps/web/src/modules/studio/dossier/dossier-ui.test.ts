@@ -5,7 +5,7 @@ import { Traducteur } from "../../../lib/i18n/traduire";
 import { libelleErreurDossier } from "../../../lib/studio-dossier-erreurs";
 import { cibleRaccourci, COMMANDES_EDITEUR, RACCOURCIS_RESERVES } from "../planche2d/raccourcis";
 import {
-  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, libelleAjustements, libelleTotal, libelleVueSource, messageRefusDossier, numeroPropose, refusSaisie, resumeBilan,
+  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, etendueDessin, libelleAjustements, libelleTotal, libelleVueSource, messageRefusDossier, numeroPropose, refusSaisie, resumeBilan,
   saisieInitiale,
 } from "./dossier-ui";
 
@@ -90,5 +90,16 @@ describe("panneau « Feuilles et dossier » (E.3) — règles d'affichage", () =
       "Contrôle sur une même source : il ne vérifie pas les quantités de façon indépendante.",
     ];
     for (const l of libelles) expect(t.traduire(l), l).not.toBe(l);
+  });
+
+  it("étendue du dessin : en plan, au centimètre vers l'extérieur, calques masqués exclus ; rien à reprendre sans surface", () => {
+    const vide = newStudioDocument("e");
+    expect(etendueDessin(vide)).toBeNull();
+    const ligne = { toolId: "studio.dessin.ligne", params: { id: "l", type: "line", start: { x: -5, y: 1 }, end: { x: 2, y: 1 } } } as StudioCommand;
+    expect(etendueDessin(applyStudioCommands(vide, [ligne]))).toBeNull();
+    const rect = { toolId: "studio.dessin.rectangle", params: { id: "r", type: "rectangle", origin: { x: 0.3, y: -0.004 }, width: 2, height: 1.5 } } as StudioCommand;
+    expect(etendueDessin(applyStudioCommands(vide, [rect]))).toEqual({ xMin: "0.3", yMin: "-0.01", xMax: "2.3", yMax: "1.5" });
+    const boite = { toolId: "studio.solide.boite", params: { id: "b", type: "box", placement: { origin: { x: 10, y: 20, z: 0 }, rotation: 0 }, width: 1, depth: 2, height: 3 } } as unknown as StudioCommand;
+    expect(etendueDessin(applyStudioCommands(vide, [rect, boite]))).toEqual({ xMin: "0.3", yMin: "-0.01", xMax: "11", yMax: "22" });
   });
 });

@@ -11,10 +11,11 @@
  * Le schéma est calculé par `@parcours/domain-model` sur le contour local
  * servi par l'API ; rien n'est dessiné à partir d'une parcelle inventée.
  */
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SITE_OBSERVATION_LABELS, SITE_SVG_EMPTY, fmtFr, siteLegend, siteSvg } from "@parcours/domain-model";
 import { api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
+import { AvisChamp, lienAvis } from "../../lib/avis-champ";
 import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import { MapTilerCard } from "./MapTilerCard";
@@ -38,17 +39,18 @@ const LIBELLES_OBSERVATIONS: Record<keyof ObservationsSaisies, string> = {
   frontageEdge: "Côté d’approche étudié", approachStatus: "Nature de l’approche", priority: "Priorité du scénario", frontContext: "Contexte côté approche",
   backContext: "Contexte à l’arrière", source: "Source / date / portée", note: "Observation ou hypothèse de contexte",
 };
-/** Ce que le serveur porte maintenant pour chaque donnée changée par quelqu'un d'autre. */
-export function ecartObservations(lues: ObservationsSaisies, actuelles: ObservationsSaisies): string {
+/** Avis de chaque donnée changée par quelqu'un d'autre : ce que le serveur porte maintenant, pour le dire sous sa case. */
+export function ecartsObservations(lues: ObservationsSaisies, actuelles: ObservationsSaisies): Partial<Record<keyof ObservationsSaisies, string>> {
   const lire = (k: keyof ObservationsSaisies) => {
     const v = actuelles[k];
-    if (v === "") return "vide";
+    if (v === "") return "";
     if (k === "frontageEdge") return `n° ${Number(v) + 1}`;
     return k === "source" || k === "note" ? v : SITE_OBSERVATION_LABELS[k].find(([x]) => x === v)?.[1] ?? v;
   };
   const changees = (Object.keys(LIBELLES_OBSERVATIONS) as (keyof ObservationsSaisies)[]).filter((k) => lues[k] !== actuelles[k]);
-  return `Données du site modifiées entre-temps. Le serveur porte : ${changees.map((k) => `${LIBELLES_OBSERVATIONS[k]} « ${lire(k)} »`).join(" ; ")}. Votre saisie est gardée ; enregistrez de nouveau pour les remplacer.`;
+  return Object.fromEntries(changees.map((k) => [k, avisEcart(LIBELLES_OBSERVATIONS[k], lire(k))]));
 }
+const LIBELLES_REPERE: Record<keyof RepereSaisi, string> = { longitude: "Longitude WGS84", latitude: "Latitude WGS84", geoSource: "Source de localisation" };
 
 function download(name: string, type: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -140,8 +142,16 @@ export function SiteDataFold({
   const { frontageEdge, approachStatus, priority, frontContext, backContext, source, note } = obs.etat.saisie;
   const { longitude, latitude, geoSource } = geo.etat.saisie;
   // Données ou repère changés par quelqu'un d'autre pendant la saisie : dits, jamais remplacés en silence.
-  const ecart = obs.etat.autre ? ecartObservations(obs.etat.base, obs.etat.autre.valeur)
-    : geo.etat.autre ? avisEcart("Repère géographique du centre", [geo.etat.autre.valeur.longitude, geo.etat.autre.valeur.latitude, geo.etat.autre.valeur.geoSource].filter(Boolean).join(" / ")) : null;
+  const ecarts = obs.etat.autre ? ecartsObservations(obs.etat.base, obs.etat.autre.valeur) : {};
+  const geoAutre = geo.etat.autre?.valeur, geoLu = geo.etat.base;
+  const ecartRepere = (k: keyof RepereSaisi) => (geoAutre && geoAutre[k] !== geoLu[k] ? avisEcart(LIBELLES_REPERE[k], geoAutre[k]) : null);
+  const idAvis = useId();
+  const lien = (k: keyof ObservationsSaisies) => lienAvis(`${idAvis}-${k}`, ecarts[k]);
+  const avis = (k: keyof ObservationsSaisies) => <AvisChamp id={`${idAvis}-${k}`} avis={ecarts[k]} />;
+  const lienRepere = (k: keyof RepereSaisi) => lienAvis(`${idAvis}-${k}`, ecartRepere(k));
+  const avisRepere = (k: keyof RepereSaisi) => <AvisChamp id={`${idAvis}-${k}`} avis={ecartRepere(k)} />;
+  // Un refus est dit près du bouton qui l'a demandé.
+  const [repereDemande, setRepereDemande] = useState(false);
   const saisir = (patch: Partial<ObservationsSaisies>) => obs.controle.taper({ ...obs.controle.etat().saisie, ...patch });
   const saisirRepere = (patch: Partial<RepereSaisi>) => geo.controle.taper({ ...geo.controle.etat().saisie, ...patch });
 
@@ -150,6 +160,7 @@ export function SiteDataFold({
 
   /** Une seule requête porte les données du site (et le repère quand il est enregistré) ; chaque saisie suit sa réponse. */
   function enregistrer(avecRepere: boolean) {
+    setRepereDemande(avecRepere);
     const o = obs.controle.etat(), g = geo.controle.etat();
     const lon = Number(g.saisie.longitude), lat = Number(g.saisie.latitude);
     const input: SiteObservationsInput = {
@@ -200,65 +211,86 @@ export function SiteDataFold({
         </div>
         <p className="h7-muted">{site.geo.source}. Coordonnées affichées : longitude / latitude. Ni visite ni lecture satellite automatique.</p>
         <form className="h7-form" onSubmit={saveSite}>
-          <label>
-            Côté d’approche étudié
-            <select value={frontageEdge} onChange={(e) => saisir({ frontageEdge: e.target.value })}>
-              <option value="">Non documenté · repère provisoire</option>
-              {Array.from({ length: n }, (_, i) => (
-                <option key={i} value={String(i)} translate="no">
-                  {ids[i] || "B" + (i + 1)} → {ids[(i + 1) % n] || "B" + (((i + 1) % n) + 1)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Nature de l’approche
-            <select value={approachStatus} onChange={(e) => saisir({ approachStatus: e.target.value as typeof approachStatus })}>
-              {SITE_OBSERVATION_LABELS.approachStatus.map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Priorité du scénario
-            <select value={priority} onChange={(e) => saisir({ priority: e.target.value as typeof priority })}>
-              {SITE_OBSERVATION_LABELS.priority.map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Contexte côté approche
-            <select value={frontContext} onChange={(e) => saisir({ frontContext: e.target.value as typeof frontContext })}>
-              {SITE_OBSERVATION_LABELS.frontContext.map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Contexte à l’arrière
-            <select value={backContext} onChange={(e) => saisir({ backContext: e.target.value as typeof backContext })}>
-              {SITE_OBSERVATION_LABELS.backContext.map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Source / date / portée
-            <input value={source} maxLength={1000} placeholder="Photo, relevé, lecture MapTiler datée ou scénario explicite" onChange={(e) => saisir({ source: e.target.value })} />
-          </label>
-          <label className="wide">
-            Observation ou hypothèse de contexte
-            <textarea value={note} maxLength={6000} rows={3} onChange={(e) => saisir({ note: e.target.value })} />
-          </label>
+          <div className="h7-champ">
+            <label>
+              Côté d’approche étudié
+              <select {...lien("frontageEdge")} value={frontageEdge} onChange={(e) => saisir({ frontageEdge: e.target.value })}>
+                <option value="">Non documenté · repère provisoire</option>
+                {Array.from({ length: n }, (_, i) => (
+                  <option key={i} value={String(i)} translate="no">
+                    {ids[i] || "B" + (i + 1)} → {ids[(i + 1) % n] || "B" + (((i + 1) % n) + 1)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {avis("frontageEdge")}
+          </div>
+          <div className="h7-champ">
+            <label>
+              Nature de l’approche
+              <select {...lien("approachStatus")} value={approachStatus} onChange={(e) => saisir({ approachStatus: e.target.value as typeof approachStatus })}>
+                {SITE_OBSERVATION_LABELS.approachStatus.map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {avis("approachStatus")}
+          </div>
+          <div className="h7-champ">
+            <label>
+              Priorité du scénario
+              <select {...lien("priority")} value={priority} onChange={(e) => saisir({ priority: e.target.value as typeof priority })}>
+                {SITE_OBSERVATION_LABELS.priority.map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {avis("priority")}
+          </div>
+          <div className="h7-champ">
+            <label>
+              Contexte côté approche
+              <select {...lien("frontContext")} value={frontContext} onChange={(e) => saisir({ frontContext: e.target.value as typeof frontContext })}>
+                {SITE_OBSERVATION_LABELS.frontContext.map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {avis("frontContext")}
+          </div>
+          <div className="h7-champ">
+            <label>
+              Contexte à l’arrière
+              <select {...lien("backContext")} value={backContext} onChange={(e) => saisir({ backContext: e.target.value as typeof backContext })}>
+                {SITE_OBSERVATION_LABELS.backContext.map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {avis("backContext")}
+          </div>
+          <div className="h7-champ">
+            <label>
+              Source / date / portée
+              <input {...lien("source")} value={source} maxLength={1000} placeholder="Photo, relevé, lecture MapTiler datée ou scénario explicite" onChange={(e) => saisir({ source: e.target.value })} />
+            </label>
+            {avis("source")}
+          </div>
+          <div className="h7-champ wide">
+            <label>
+              Observation ou hypothèse de contexte
+              <textarea {...lien("note")} value={note} maxLength={6000} rows={3} onChange={(e) => saisir({ note: e.target.value })} />
+            </label>
+            {avis("note")}
+          </div>
           <p className="h7-callout">
             Un scénario saisi n’est pas une observation. Ni bruit, ni vents, ni sol, ni risque d’inondation ne sont déduits d’une simple image. L’eau éventuelle ne justifie aucun bassin automatique.
           </p>
@@ -267,33 +299,39 @@ export function SiteDataFold({
               Enregistrer ces données
             </button>
           </div>
-          {(ecart ?? error) && (
-            <p className="h7-error" role="alert">
-              {ecart ?? error}
-            </p>
-          )}
+          {error && !repereDemande && <p className="h7-error" role="alert">{error}</p>}
         </form>
         <MapTilerCard projectId={projectId} step={step} active={active} />
         <details className="h7-fold">
           <summary>Repère géographique du centre — si la conversion manque</summary>
           <div className="h7-form" ref={champsRepere}>
-            <label>
-              Longitude WGS84
-              <input type="number" min={-180} max={180} step="any" value={longitude} onChange={(e) => saisirRepere({ longitude: e.target.value })} />
-            </label>
-            <label>
-              Latitude WGS84
-              <input type="number" min={-85} max={85} step="any" value={latitude} onChange={(e) => saisirRepere({ latitude: e.target.value })} />
-            </label>
-            <label className="wide">
-              Source de localisation
-              <input value={geoSource} maxLength={500} onChange={(e) => saisirRepere({ geoSource: e.target.value })} />
-            </label>
+            <div className="h7-champ">
+              <label>
+                Longitude WGS84
+                <input type="number" min={-180} max={180} step="any" {...lienRepere("longitude")} value={longitude} onChange={(e) => saisirRepere({ longitude: e.target.value })} />
+              </label>
+              {avisRepere("longitude")}
+            </div>
+            <div className="h7-champ">
+              <label>
+                Latitude WGS84
+                <input type="number" min={-85} max={85} step="any" {...lienRepere("latitude")} value={latitude} onChange={(e) => saisirRepere({ latitude: e.target.value })} />
+              </label>
+              {avisRepere("latitude")}
+            </div>
+            <div className="h7-champ wide">
+              <label>
+                Source de localisation
+                <input {...lienRepere("geoSource")} value={geoSource} maxLength={500} onChange={(e) => saisirRepere({ geoSource: e.target.value })} />
+              </label>
+              {avisRepere("geoSource")}
+            </div>
             <div className="h7-actions">
               <button type="button" className="button-secondary" disabled={pending} onClick={saveGeographic}>
                 Enregistrer le repère
               </button>
             </div>
+            {error && repereDemande && <p className="h7-error" role="alert">{error}</p>}
             {uneCoordonneeManque && <p className="h7-callout warn" role="status">Position non évaluée : une coordonnée manque.</p>}
             <p className="h7-muted">Un point de centre ne géoréférence pas à lui seul le contour. La conversion du CRS source reste prioritaire.</p>
           </div>

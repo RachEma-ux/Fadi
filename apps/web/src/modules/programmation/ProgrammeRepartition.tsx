@@ -7,7 +7,7 @@
  * (P.118), la vue devient « Répartition renseignée et liée au modèle » :
  * sommes calculées depuis les fiches d'espaces, jamais recopiées.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
@@ -15,7 +15,8 @@ import { api, ApiError, type ProgrammeMode, type ProgrammeView } from "../../lib
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
 import { ProgrammeCaseEditor, ProgrammeTransmission, appliedCase } from "./ProgrammeCase";
 import { NOMBRES } from "../../lib/i18n";
-import { avisEcart, EcartServeur, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
+import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
+import { avisEcart, exigerValeurLue, valeurAttendue } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 import { NON_EVALUE, SURFACE_REFERENCE_MAX } from "@parcours/domain-model";
 import { ouNonEvalue, texteSaisi, textePartiel } from "../../lib/non-evalue";
@@ -27,7 +28,7 @@ const pct = (x: number | null) => ouNonEvalue(x, (v) => `${v.toLocaleString(NOMB
 const avisHorsLimite = (limite: number) => `Surface de 0 à ${limite.toLocaleString(NOMBRES)} m² attendue : la valeur saisie n’est pas enregistrée.`;
 
 /** Champ nombre de la répartition (vide = non évalué, jamais 0) : `onEnvoyer` écrit la valeur, fondée sur celle que l'écran avait lue, et rend celle du serveur. */
-function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, onEnvoyer, onAvis }: {
+function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, unite, onEnvoyer }: {
   /** Projet et champ : la saisie d'un projet ne passe jamais dans un autre. */
   cle: string;
   /** Nom du champ dans les avis. */
@@ -38,38 +39,44 @@ function NombreRepartition({ cle, libelle, id, ariaLabel, value, max, limite, on
   max?: number;
   /** Hors de 0 à `limite`, la valeur n'est ni envoyée ni ramenée à la limite : elle reste dans la case, dite « non enregistrée ». */
   limite?: number;
+  /** Affichée à droite de la case, avant le message. */
+  unite?: string;
   onEnvoyer: (v: number | null, lue: string) => Promise<string>;
-  onAvis: (libelle: string, avis: string | null) => void;
 }) {
   const { etat, controle } = useSaisieGardee(texteSaisi(value), { cle });
   const autre = etat.autre?.valeur;
   const saisi = Number(etat.saisie.replace(",", "."));
   const horsLimite = limite !== undefined && etat.saisie.trim() !== "" && !(saisi >= 0 && saisi <= limite);
-  const refus = horsLimite ? avisHorsLimite(limite) : null;
-  useEffect(() => { onAvis(libelle, refus ?? (autre === undefined ? null : avisEcart(libelle, autre))); }, [libelle, autre, refus, onAvis]);
+  const { motif, suivre } = useMotifRefus(etat);
+  const avis = horsLimite ? avisHorsLimite(limite) : autre !== undefined ? avisEcart(libelle, autre) : motif;
+  const idAvis = useId();
   return (
+    <>
     <input
       id={id}
+      {...lienAvis(idAvis, avis)}
       type="number"
       min={0}
       max={max ?? limite}
       step={0.1}
       aria-label={ariaLabel}
-      aria-invalid={horsLimite || undefined}
       placeholder={NON_EVALUE}
       value={etat.saisie}
       onChange={(e) => controle.taper(e.target.value)}
       onBlur={(e) => {
         // Une saisie illisible rend aussi un texte vide : seule une case réellement vidée devient « non évaluée ».
         if (e.currentTarget.validity.badInput) { controle.taper(valeurAttendue(etat)); return; }
-        if (etat.saisie.trim() === "") { void controle.soumettre("", (lue) => onEnvoyer(null, lue)); return; }
+        if (etat.saisie.trim() === "") { void controle.soumettre("", suivre((lue) => onEnvoyer(null, lue))); return; }
         if (horsLimite) return;
         const n = saisi;
         if (!Number.isFinite(n) || (max === undefined && n < 0)) { controle.taper(valeurAttendue(etat)); return; }
         const v = Math.min(max ?? Infinity, Math.max(0, n));
-        void controle.soumettre(String(v), (lue) => onEnvoyer(v, lue));
+        void controle.soumettre(String(v), suivre((lue) => onEnvoyer(v, lue)));
       }}
     />
+    {unite}
+    <AvisChamp id={idAvis} avis={avis} />
+    </>
   );
 }
 
@@ -195,15 +202,6 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
       void queryClient.invalidateQueries({ queryKey: ["steps", projectId] });
     },
   });
-  const [avis, setAvis] = useState<ReadonlyMap<string, string>>(new Map());
-  const noterAvis = useCallback((libelle: string, texte: string | null) => {
-    setAvis((m) => {
-      if ((m.get(libelle) ?? null) === texte) return m;
-      const n = new Map(m);
-      if (texte === null) n.delete(libelle); else n.set(libelle, texte);
-      return n;
-    });
-  }, []);
 
   if (query.isLoading) return <p role="status">Chargement de la répartition…</p>;
   if (!query.data) return <p role="alert">{estCatalogueNonCharge(query.error) ? MESSAGE_CATALOGUE_NON_CHARGE : "Impossible de charger la répartition programmatique."}</p>;
@@ -230,18 +228,17 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
             ))}
           </select>
         </label>
-        <label>
-          Surface de référence (m²)
+        <div className="programme-champ">
+          <label htmlFor="programme-area">Surface de référence (m²)</label>
           <NombreRepartition
             id="programme-area"
             cle={`repartition:${projectId}:surface`}
             libelle="Surface de référence (m²)"
             value={rep.baseArea}
             limite={SURFACE_REFERENCE_MAX}
-            onAvis={noterAvis}
             onEnvoyer={async (v, lue) => texteSaisi((await save.mutateAsync({ patch: { baseArea: v }, surfaceLue: lue })).repartition.baseArea)}
           />
-        </label>
+        </div>
         <label>
           Position dans la fourchette
           <select id="programme-mode" value={rep.mode} disabled={save.isPending} onChange={(e) => commit({ mode: e.target.value as ProgrammeMode, custom: {} })}>
@@ -292,8 +289,8 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
                   {r.range[0]}–{r.range[1]} %
                 </td>
                 <td className="programme-ratio">
-                  <NombreRepartition cle={`repartition:${projectId}:${rep.type}:${r.key}`} libelle={r.label} ariaLabel={`Ratio projet ${r.label}`} max={100} value={r.ratio} onAvis={noterAvis}
-                    onEnvoyer={async (v, lue) => ratioDe(await save.mutateAsync({ patch: {}, ratio: { famille: r.key, valeur: v, lue } }), r.key)} /> %
+                  <NombreRepartition cle={`repartition:${projectId}:${rep.type}:${r.key}`} libelle={r.label} ariaLabel={`Ratio projet ${r.label}`} max={100} value={r.ratio} unite=" %"
+                    onEnvoyer={async (v, lue) => ratioDe(await save.mutateAsync({ patch: {}, ratio: { famille: r.key, valeur: v, lue } }), r.key)} />
                 </td>
                 <td>{m2(r.area)}</td>
               </tr>
@@ -317,8 +314,8 @@ export function ProgrammeRepartition({ projectId }: { projectId: string }) {
         <b>Statut :</b> {view.reference.statusNote.replace(/^Statut : /, "")}
       </p>
       </WriteFieldset>
-      {[...avis.values()].map((texte) => <p key={texte} role="alert" className="h7-error">{texte}</p>)}
-      {save.isError && !(save.error instanceof EcartServeur) && (
+      {/* Refus d'un choix de liste ; celui d'une case est dit sous elle. */}
+      {save.isError && !save.variables.ratio && save.variables.surfaceLue === undefined && (
         <p role="alert" className="h7-error">
           {save.error instanceof ApiError && save.error.serverMessage ? save.error.serverMessage : "La répartition n’a pas pu être enregistrée."}
         </p>

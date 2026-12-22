@@ -5,10 +5,11 @@
  * Les calculs viennent de `@parcours/domain-model` — mêmes fonctions que
  * le serveur.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DECISION_CHOICES, financeKpis, scoreKpis } from "@parcours/domain-model";
 import type { ParcoursFieldValue, ParcoursFormField, ParcoursStep } from "../../lib/api";
 import { NOMBRES } from "../../lib/i18n";
+import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
 import { avisEcart } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
 
@@ -42,7 +43,6 @@ function Field({
   value,
   cle,
   onEnvoyer,
-  onEchec,
   lectureSeule,
 }: {
   field: ParcoursFormField;
@@ -50,7 +50,6 @@ function Field({
   /** Identité du champ dans tout le compte (projet, étape, champ) : sa saisie non enregistrée est retrouvée au retour sur l'étape. */
   cle: string;
   onEnvoyer: EnvoyerChamp;
-  onEchec: (key: string, echec: boolean) => void;
   lectureSeule: boolean;
 }) {
   // La réponse du serveur ne remplace jamais ce qui a été tapé depuis l'envoi (`lib/saisie-gardee.ts`).
@@ -60,7 +59,8 @@ function Field({
   const nonEnregistree = lectureSeule && etat.saisie !== draft && etat.saisie !== etat.base ? etat.saisie : null;
   const setDraft = controle.taper.bind(controle);
   const [erreur, setErreur] = useState<string | null>(null);
-  useEffect(() => { onEchec(field.key, etat.echec); }, [field.key, etat.echec, onEchec]);
+  const { motif, suivre } = useMotifRefus(etat);
+  const avis = erreur ?? (lectureSeule ? null : etat.autre ? avisEcart(field.label, etat.autre.valeur) : motif);
   const id = `biz-${field.key}`;
   const idErreur = `${id}-erreur`;
 
@@ -76,7 +76,7 @@ function Field({
       if (envoyee === null) { setErreur(MESSAGE_NOMBRE); return; }
     }
     setErreur(null);
-    void controle.soumettre(toInputValue(envoyee), (base) => onEnvoyer(field.key, envoyee, base === "" ? null : base), { file: true });
+    void controle.soumettre(toInputValue(envoyee), suivre((base) => onEnvoyer(field.key, envoyee, base === "" ? null : base)), { file: true });
   }
 
   const wide = field.type === "textarea";
@@ -85,7 +85,7 @@ function Field({
     <div className={`biz-field${wide ? " wide" : ""}`}>
       <label htmlFor={id}>{field.label}</label>
       {wide ? (
-        <textarea id={id} value={draft} placeholder="À documenter…" onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} rows={4} />
+        <textarea id={id} {...lienAvis(idErreur, avis)} value={draft} placeholder="À documenter…" onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} rows={4} />
       ) : (
         <input
           id={id}
@@ -95,8 +95,7 @@ function Field({
           autoComplete={nombre ? "off" : undefined}
           value={draft}
           placeholder={field.type === "text" ? "À documenter…" : undefined}
-          aria-invalid={erreur ? true : undefined}
-          aria-describedby={erreur ? idErreur : undefined}
+          {...lienAvis(idErreur, avis)}
           data-biz-erreur={erreur ? "" : undefined}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={(e) => commit(field.type === "date" && e.currentTarget.validity.badInput)}
@@ -105,9 +104,8 @@ function Field({
           }}
         />
       )}
-      {erreur && <p id={idErreur} className="biz-erreur" role="alert">{erreur}</p>}
+      <AvisChamp id={idErreur} avis={avis} attribut={erreur ? {} : etat.autre ? { "data-biz-autre": field.key } : { "data-biz-echec": field.key }} />
       {nonEnregistree !== null && <p className="biz-erreur" role="status" data-biz-non-enregistree={field.key}>{nonEnregistree === "" ? "Non enregistré : vous aviez vidé ce champ." : <>Saisie non enregistrée : <span translate="no">« {nonEnregistree} »</span></>}</p>}
-      {!lectureSeule && etat.autre && <p className="biz-erreur" role="alert" data-biz-autre={field.key}>{avisEcart(field.label, etat.autre.valeur)}</p>}
     </div>
   );
 }
@@ -190,7 +188,6 @@ export function StepForm({
   allSteps,
   onCommit,
   onEnvoyer,
-  onEchec,
   pending,
   readOnly = false,
 }: {
@@ -202,7 +199,6 @@ export function StepForm({
   /** Champs saisis au clavier : un envoi par champ, dans l'ordre. */
   onEnvoyer: EnvoyerChamp;
   /** Le dernier envoi d'un champ n'a pas abouti (sa saisie est gardée), ou a fini par aboutir. */
-  onEchec: (key: string, echec: boolean) => void;
   pending: boolean;
   /** Projet partagé en lecture : les champs restent lisibles, aucune saisie n'est envoyée. */
   readOnly?: boolean;
@@ -220,7 +216,7 @@ export function StepForm({
       {readOnly && <p className="h7-muted access-readonly-hint">Lecture seule : les valeurs saisies par le propriétaire ou les éditeurs sont affichées, sans modification possible.</p>}
       <fieldset className="biz-grid" disabled={readOnly}>
         {form.fields.map((f) => (
-          <Field key={f.key} field={f} value={fields[f.key]} cle={`etape:${projectId}:${step.number}:${f.key}`} onEnvoyer={onEnvoyer} onEchec={onEchec} lectureSeule={readOnly} />
+          <Field key={f.key} field={f} value={fields[f.key]} cle={`etape:${projectId}:${step.number}:${f.key}`} onEnvoyer={onEnvoyer} lectureSeule={readOnly} />
         ))}
       </fieldset>
     </section>

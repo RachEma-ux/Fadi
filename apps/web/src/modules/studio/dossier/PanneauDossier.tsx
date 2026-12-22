@@ -9,7 +9,7 @@
  *   fidélité ; le cartouche porte « non évalué » pour toute valeur absente. PDF et JSON téléchargeables ; le dossier
  *   figure aussi au catalogue des Documents du projet.
  */
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { STUDIO_SHEET_SCALES, type StudioDocument } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
@@ -19,7 +19,7 @@ import { Dialogue } from "../planche2d/CatalogueOutils";
 import { etatFeuille } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
 import {
-  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, libelleAjustements, libelleVueSource, messageRefusDossier, refusSaisie, resumeBilan, revisionCourte,
+  calquesProposes, corpsFeuille, deplacer, empreinteAbregee, etendueDessin, libelleAjustements, libelleVueSource, messageRefusDossier, refusSaisie, resumeBilan, revisionCourte,
   saisieInitiale, type SaisieFeuilleUi,
 } from "./dossier-ui";
 import "./dossier.css";
@@ -68,7 +68,7 @@ export function PanneauDossier({ projectId, studyId, variantId, revisionId, revi
           )}
           {ecriture && <NouvelleFeuille projectId={projectId} studyId={studyId} variantId={variantId} revisionId={revisionId} revision={revision} feuilles={liste} surCree={relire} />}
         </section>
-        <VuesCoupe projectId={projectId} studyId={studyId} variantId={variantId} vues={vues.data?.vues ?? []} ecriture={ecriture} surChange={relire} />
+        <VuesCoupe projectId={projectId} studyId={studyId} variantId={variantId} vues={vues.data?.vues ?? []} revision={revision} ecriture={ecriture} surChange={relire} />
         <section aria-labelledby="studio-dossier-conception-titre">
           <h3 id="studio-dossier-conception-titre">Dossier de conception</h3>
           {dossiers.isError && <p role="alert">Dossiers indisponibles. <button type="button" onClick={() => void dossiers.refetch()}>Réessayer</button></p>}
@@ -183,13 +183,14 @@ function NouvelleFeuille({ projectId, studyId, variantId, revisionId, revision, 
 
 /** Bords du cadrage d'une vue de coupe, dans l'ordre du formulaire. */
 const BORDS = ["xMin", "yMin", "xMax", "yMax"] as const;
+const LIBELLES_BORDS = { xMin: "X minimum", yMin: "Y minimum", xMax: "X maximum", yMax: "Y maximum" } as const;
 
 /**
  * Vues de coupe enregistrées (EX-075) : niveau (z, repère local-3d), cadrage, échelle, styles et annotations propres ;
  * chacune lit une révision enregistrée, devient « périmée » quand la variante avance et s'actualise explicitement. Une
  * annotation de la vue reste à la vue : elle ne modifie jamais un objet du modèle.
  */
-function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }: { projectId: string; studyId: string; variantId: string; vues: StudioSectionView[]; ecriture: boolean; surChange: () => Promise<unknown> }) {
+function VuesCoupe({ projectId, studyId, variantId, vues, revision, ecriture, surChange }: { projectId: string; studyId: string; variantId: string; vues: StudioSectionView[]; revision: StudioDocument; ecriture: boolean; surChange: () => Promise<unknown> }) {
   const [nom, setNom] = useState("Coupe AA");
   const [z, setZ] = useState("");
   const [cadrage, setCadrage] = useState({ xMin: "", yMin: "", xMax: "", yMax: "" });
@@ -206,7 +207,8 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
   }
   // Une case vide n'est pas 0 : la vue n'est pas créée tant qu'une cote ou un bord du cadrage manque.
   const nombre = (v: string) => lireNombre(v) ?? Number.NaN;
-  const manquants = [...(z.trim() === "" ? ["Cote du plan de coupe"] : []), ...BORDS.filter((k) => cadrage[k].trim() === "")];
+  const manquants = [...(z.trim() === "" ? ["Cote du plan de coupe"] : []), ...BORDS.filter((k) => cadrage[k].trim() === "").map((k) => LIBELLES_BORDS[k])];
+  const etendue = useMemo(() => etendueDessin(revision), [revision]);
   const idManque = useId();
   function creer(e: FormEvent) {
     e.preventDefault();
@@ -244,7 +246,9 @@ function VuesCoupe({ projectId, studyId, variantId, vues, ecriture, surChange }:
         <label>Nom<input value={nom} maxLength={200} onChange={(e) => setNom(e.target.value)} /></label>
         <label>Cote du plan de coupe (m, repère local 3D)<input inputMode="decimal" placeholder="Cote en m" value={z} onChange={(e) => setZ(e.target.value)} data-studio-vue-coupe-z /></label>
         <fieldset><legend>Cadrage (m, repère local du plan)</legend>
-          {BORDS.map((k) => <label key={k}>{k}<input inputMode="decimal" placeholder={`${k} en m`} value={cadrage[k]} onChange={(e) => setCadrage({ ...cadrage, [k]: e.target.value })} /></label>)}
+          {BORDS.map((k) => <label key={k}>{LIBELLES_BORDS[k]}<input inputMode="decimal" placeholder={`${LIBELLES_BORDS[k]} en m`} value={cadrage[k]} onChange={(e) => setCadrage({ ...cadrage, [k]: e.target.value })} /></label>)}
+          <button type="button" disabled={!etendue} onClick={() => { if (etendue) setCadrage(etendue); }} data-studio-vue-coupe-etendue>Reprendre l’étendue du dessin</button>
+          {!etendue && <p>Aucune étendue à reprendre : le dessin n’a pas encore de surface.</p>}
         </fieldset>
         <label>Échelle<select value={echelle} onChange={(e) => setEchelle(Number(e.target.value))}>{STUDIO_SHEET_SCALES.map((n) => <option key={n} value={n}>{`1:${n}`}</option>)}</select></label>
         <label>Trait de coupe<select value={trait} onChange={(e) => setTrait(e.target.value as typeof trait)}><option value="fin">Fin</option><option value="moyen">Moyen</option><option value="fort">Fort</option></select></label>

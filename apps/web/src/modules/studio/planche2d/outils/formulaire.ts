@@ -91,20 +91,36 @@ export function champsManquants(tool: StudioToolId, selected: Selectionne, value
   ];
 }
 
+/** Sens des champs partagés « a » et « b » pour l'outil actif (le libellé de « a » : Largeur, X final…) ; null : l'outil ne les emploie pas. */
+export function sensPartage(tool: StudioToolId, selected: Selectionne): string | null {
+  const { fields, label } = champsFormulaire(tool, selected);
+  return fields.includes("a") ? label("a") : null;
+}
+
+/**
+ * Valeurs lues par l'outil actif : « a » et « b » n'y figurent que s'ils ont été donnés sous le même libellé.
+ * La largeur d'un rectangle ne devient jamais l'extrémité d'une ligne ; position et rayon gardent leur sens et restent.
+ */
+export function valeursPourOutil(values: Valeurs, sens: string | null, tool: StudioToolId, selected: Selectionne): Valeurs {
+  const attendu = sensPartage(tool, selected);
+  return attendu === null || attendu === sens ? values : { ...values, a: VIDE, b: VIDE };
+}
+
 /** Le formulaire attend une sélection (Déplacer, Décaler) ou un objet unique (Modifier). */
 export const formulaireInactif = (tool: StudioToolId, selectionIds: readonly string[], selected: Selectionne): boolean =>
   tool === "studio.dessin.deplacer" || tool === "studio.dessin.decaler" || estTransformation(tool) ? selectionIds.length === 0 : tool === "studio.dessin.modifier" ? !selected : false;
 
-/** Valeurs reprises d'un objet sélectionné (jamais une proposition) : mise à jour des champs, des sommets d'une polyligne ou du texte. */
-export function valeursObjet(o: StudioShape | StudioDimension | StudioAnnotation): { maj?: (v: Valeurs) => Valeurs; sommets?: { texte: string; fermee: boolean }; texte?: SaisieContenu } {
+/** Valeurs reprises d'un objet sélectionné (jamais une proposition) : mise à jour des champs (et sens de « a » et « b »), des sommets d'une polyligne ou du texte. */
+export function valeursObjet(o: StudioShape | StudioDimension | StudioAnnotation): { sens?: string; maj?: (v: Valeurs) => Valeurs; sommets?: { texte: string; fermee: boolean }; texte?: SaisieContenu } {
+  const sens = champsFormulaire("studio.dessin.modifier", o).label("a");
   switch (o.type) {
-    case "rectangle": return { maj: v => ({ ...v, x: o.origin.x, y: o.origin.y, a: o.width, b: o.height }) };
+    case "rectangle": return { sens, maj: v => ({ ...v, x: o.origin.x, y: o.origin.y, a: o.width, b: o.height }) };
     case "circle": return { maj: v => ({ ...v, x: o.center.x, y: o.center.y, r: o.radius }) };
     case "arc": return { maj: v => ({ ...v, x: o.center.x, y: o.center.y, r: o.radius, a0: enDegres(o.startAngle), a1: enDegres(o.endAngle) }) };
     case "polyline": return { sommets: { texte: ecrireSommets(o.points), fermee: o.closed } };
-    case "angular-dimension": return { maj: v => ({ ...v, x: o.vertex.x, y: o.vertex.y, a: o.first.x, b: o.first.y, c: o.second.x, d: o.second.y, ra: o.radius }) };
+    case "angular-dimension": return { sens, maj: v => ({ ...v, x: o.vertex.x, y: o.vertex.y, a: o.first.x, b: o.first.y, c: o.second.x, d: o.second.y, ra: o.radius }) };
     case "text": return { maj: v => ({ ...v, x: o.position.x, y: o.position.y, h: o.height, rot: enDegres(o.rotation) }), texte: { contenu: o.content, justification: o.justification } };
-    default: return { maj: v => ({ ...v, x: o.start.x, y: o.start.y, a: o.end.x, b: o.end.y, ...(o.type === "dimension" ? { offset: o.offset } : {}) }) };
+    default: return { sens, maj: v => ({ ...v, x: o.start.x, y: o.start.y, a: o.end.x, b: o.end.y, ...(o.type === "dimension" ? { offset: o.offset } : {}) }) };
   }
 }
 

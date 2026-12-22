@@ -8,7 +8,7 @@ import { StepForm } from "./StepForm";
 beforeEach(oublierSaisies);
 
 const etape = { number: 2, title: "Règlement", form: { intro: "", fields: [{ key: "f1", label: "Zonage", type: "text" }] }, content: { fields: { f1: "Zone I" } } } as unknown as ParcoursStep;
-const rendre = (readOnly: boolean) => renderToStaticMarkup(createElement(StepForm, { projectId: "p", step: etape, allSteps: [etape], onCommit: () => undefined, onEnvoyer: async () => "", onEchec: () => undefined, pending: false, readOnly }));
+const rendre = (readOnly: boolean) => renderToStaticMarkup(createElement(StepForm, { projectId: "p", step: etape, allSteps: [etape], onCommit: () => undefined, onEnvoyer: async () => "", pending: false, readOnly }));
 
 it("en écriture, la saisie gardée est dans le champ", () => {
   saisiePour("etape:p:2:f1", "Zone I").taper("Zone I secteur 5");

@@ -12,7 +12,7 @@
  * Les textes et la structure sont ceux du prototype ; les calculs (sommes,
  * schémas, CSV) viennent de `@parcours/domain-model`.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -40,6 +40,7 @@ import {
 } from "@parcours/domain-model";
 import { api, ApiError, type ApplyProgrammeCaseInput, type BuildingCaseDetail } from "../../lib/api";
 import { estCatalogueNonCharge, MESSAGE_CATALOGUE_NON_CHARGE } from "../../lib/catalogues";
+import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
 import { avisEcart, valeurAttendue } from "../../lib/saisie-gardee";
 import { ouNonEvalue, texteSaisi, textePartiel } from "../../lib/non-evalue";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
@@ -178,9 +179,13 @@ export type ModifierEspace = (spaceId: string, key: "quantity" | "unitArea", val
 function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace; champ: "quantity" | "unitArea"; onEdit: ModifierEspace }) {
   const { etat, controle } = useSaisieGardee(texteSaisi(s[champ]), { cle: `${cle}:${s.id}:${champ}` });
   const libelle = `${champ === "quantity" ? "Quantité" : "Surface"} ${s.name}`;
+  const { motif, suivre } = useMotifRefus(etat);
+  const avis = etat.autre ? avisEcart(libelle, etat.autre.valeur) : motif;
+  const idAvis = useId();
   return (
     <>
     <input
+      {...lienAvis(idAvis, avis)}
       aria-label={libelle}
       type="number"
       min={0}
@@ -191,10 +196,10 @@ function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace;
       onBlur={(e) => {
         // Une saisie illisible rend aussi un texte vide : elle est retirée, seule une case vidée devient « non évaluée ».
         if (e.currentTarget.validity.badInput) controle.taper(valeurAttendue(etat));
-        else void controle.soumettre(etat.saisie, (lue) => onEdit(s.id, champ, etat.saisie, lue));
+        else void controle.soumettre(etat.saisie, suivre((lue) => onEdit(s.id, champ, etat.saisie, lue)));
       }}
     />
-    {etat.autre && <small role="alert">{avisEcart(libelle, etat.autre.valeur)}</small>}
+    <AvisChamp id={idAvis} avis={avis} />
     </>
   );
 }

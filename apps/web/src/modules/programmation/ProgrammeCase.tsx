@@ -13,11 +13,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
 import { TextConflictsTable } from "./TextConflicts";
 import { fmtLib, programmePartiel, type BuildingScenario, type LibrarySpace } from "@parcours/domain-model";
-import { api, ApiError, type ProgrammeCaseView, type ProgrammeView as ProgrammeViewData } from "../../lib/api";
+import { api, type ProgrammeCaseView, type ProgrammeView as ProgrammeViewData } from "../../lib/api";
 import { ProgrammeView } from "../bibliotheque/BuildingLibraryPage";
 import "../bibliotheque/building-library.css";
 import { LOCALE } from "../../lib/i18n";
-import { EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
+import { exigerValeurLue } from "../../lib/saisie-gardee";
 import { textePartiel, texteSaisi } from "../../lib/non-evalue";
 
 const fmt = fmtLib;
@@ -97,7 +97,6 @@ export function SiteQualitiesFold({ projectId, siteText }: { projectId: string; 
 export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; view: ProgrammeViewData }) {
   const queryClient = useQueryClient();
   const a = appliedCase(view)!;
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const libraryCase = useQuery({ queryKey: ["building-case", a.caseId], queryFn: () => api.getBuildingCase(a.caseId), staleTime: Infinity });
   const edit = useMutation({
@@ -114,13 +113,12 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
       return api.patchProgrammeSpace(projectId, spaceId, { [key]: value });
     },
     onSuccess: (next) => {
-      setError(null);
       setNotice("Surfaces et Répartition recalculées ; géométrie conservée, revues à reprendre.");
       queryClient.setQueryData(["programme", projectId], next);
       void queryClient.invalidateQueries({ queryKey: ["steps", projectId] });
     },
-    // Une valeur changée entre-temps est dite à côté de son champ (`NombreEspace`).
-    onError: (err) => setError(err instanceof EcartServeur ? null : err instanceof ApiError && err.serverMessage ? err.serverMessage : "Action interrompue."),
+    // Un refus, ou une valeur changée entre-temps, est dit sous sa case (`NombreEspace`).
+    onError: () => setNotice(null),
   });
   const c = libraryCase.data?.case;
   if (!c) return <p className="loading-notice">Chargement du programme…</p>;
@@ -157,11 +155,6 @@ export function ProgrammeCaseEditor({ projectId, view }: { projectId: string; vi
         {notice && (
           <p className="bl-note" role="status">
             {notice}
-          </p>
-        )}
-        {error && (
-          <p className="bl-note danger" role="alert">
-            Action interrompue : {error}
           </p>
         )}
       </section>
