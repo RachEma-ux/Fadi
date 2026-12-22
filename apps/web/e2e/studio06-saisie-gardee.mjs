@@ -23,7 +23,7 @@ const L = {
     reprise: (n, r) => `Révision ${n} créée à partir de la révision ${r}.`,
     repriseEnCours: "Reprise en cours… La saisie est bloquée jusqu’à la fin de la reprise.",
     conflit: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.",
-    conflitTitre: "Conflit d’enregistrement", reprendre: "Reprendre sa version", remplacer: "Remplacer par la mienne",
+    conflitTitre: "Conflit d’enregistrement", reprendre: "Reprendre l’autre version", remplacer: "Garder celle-ci",
     conflitDetail: (n) => `Révision ${n}, enregistrée le 22.12.2026 à 12 h 45 par vous, depuis un autre onglet ou un autre appareil.`,
     conflitParties: "Sections modifiées : cadre de l’étude, sources",
     conflitCadre: "Sections modifiées : cadre de l’étude",
@@ -41,7 +41,7 @@ const L = {
     reprise: (n, r) => `Revision ${n} created from revision ${r}.`,
     repriseEnCours: "Starting again… Editing is blocked until it is done.",
     conflit: "A newer revision was saved in the meantime; yours was not. Choose which version to keep.",
-    conflitTitre: "Save conflict", reprendre: "Take that version", remplacer: "Replace with mine",
+    conflitTitre: "Save conflict", reprendre: "Take the other version", remplacer: "Keep this one",
     conflitDetail: (n) => `Revision ${n}, saved on 22.12.2026 12:45 by you, from another tab or device.`,
     conflitParties: "Changed sections: study framework, sources",
     conflitCadre: "Changed sections: study framework",
@@ -304,7 +304,7 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.deepEqual(repris.scenarios[0].postes.map((x) => x.id), ["p1"]);
 
   // Conflit : un autre onglet enregistre entre-temps. Rien n'est enregistré avant le choix ; l'écran dit quelle révision,
-  // quand, et quelles sections diffèrent. « Remplacer par la mienne » écrit sur cette révision.
+  // quand, et quelles sections diffèrent. « Garder celle-ci » écrit sur cette révision.
   await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
   const ailleurs = (perimetreAilleurs, sources) => etat.versions.push({ etude: { ...structuredClone(etat.versions.at(-1).etude), perimetre: perimetreAilleurs, sources }, le: "2026-12-22T11:45:00Z" });
   ailleurs("Modifié dans un autre onglet", []);
@@ -328,7 +328,7 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(etat.versions.at(-1).etude.perimetre, "Ma version du périmètre");
   assert.equal(await page.locator("[data-studio-etude-conflit]").count(), 0);
 
-  // Second conflit : « Reprendre sa version » remplace la saisie par la révision enregistrée ailleurs, sans rien écrire.
+  // Second conflit : « Reprendre l’autre version » remplace la saisie par la révision enregistrée ailleurs, sans rien écrire.
   ailleurs("Encore modifié ailleurs", etat.versions.at(-1).etude.sources);
   const autre2 = etat.versions.length;
   await perimetre.fill("Ma seconde version");
@@ -340,7 +340,7 @@ async function verifier(page, appels, etat, langue, largeur) {
   await conflit2.getByRole("button", { name: T.reprendre, exact: true }).click();
   await avis.filter({ hasText: T.versionReprise }).waitFor();
   assert.equal(await perimetre.inputValue(), "Encore modifié ailleurs");
-  assert.equal(ecritures().length, ecritsAvantReprise, "Reprendre sa version n'écrit rien.");
+  assert.equal(ecritures().length, ecritsAvantReprise, "Reprendre l’autre version n'écrit rien.");
   assert.equal(etat.versions.length, autre2);
   assert.equal(await enregistrer.isDisabled(), false);
 }

@@ -537,7 +537,7 @@ export function useEtudeEconomique() {
   const intacte = () => controle.etat().envois.length === 0 && empreinteDe(controle.etat().saisie) === empreinteDe(controle.etat().base);
 
   const enregistrer = useCallback(async () => {
-    // Conflit en attente : la personne choisit d'abord (« Reprendre sa version » ou « Remplacer par la mienne »).
+    // Conflit en attente : la personne choisit d'abord (« Reprendre l’autre version » ou « Garder celle-ci »).
     if (conflitEnAttente.current || enReprise.current) return;
     const e0 = controle.etat().saisie;
     const doc = documentDeSaisie(e0.saisie, LANGUE, sourcesDuDocument(e0.sources), e0.scenarios, e0.sensibilites, e0.diagnostic,
@@ -735,8 +735,8 @@ export function ConflitEnregistrement({ conflit, reprendre, remplacer }: { confl
       </p>
       <p translate="no" data-studio-conflit-parties>{parties ? gabaritValeurs(T.conflitParties, parties) : T.conflitAucune}</p>
       <div className="studio-economie-actions">
-        <button type="button" onClick={reprendre} data-studio-conflit-reprendre>{M.reprendreSa}</button>
-        <button type="button" className="studio-bouton-principal" onClick={remplacer} data-studio-conflit-remplacer>{M.remplacerMienne}</button>
+        <button type="button" onClick={reprendre} data-studio-conflit-reprendre>{M.reprendreAutre}</button>
+        <button type="button" className="studio-bouton-principal" onClick={remplacer} data-studio-conflit-remplacer>{M.garderCelleCi}</button>
       </div>
     </section>
   );

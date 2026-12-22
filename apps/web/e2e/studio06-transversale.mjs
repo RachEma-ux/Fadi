@@ -14,7 +14,7 @@ const L = {
   fr: {
     enregistree: (n) => `Étude enregistrée, révision ${n}`, cadrer: "Cadrer", donnees: "Données", analyser: "Analyser", comparer: "Comparer",
     revision: "Enregistrer une révision", ouvrir: "Ouvrir", retirer: "Retirer",
-    conflit: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.", reprendre: "Reprendre sa version",
+    conflit: "Une révision plus récente a été enregistrée entre-temps ; la vôtre ne l’est pas. Choisissez la version à garder.", reprendre: "Reprendre l’autre version",
     indisponible: "Source devenue indisponible : version retirée. Retirez-la pour enregistrer une révision.",
     refus: "Enregistrement refusé : une source n’est pas disponible. Retirez-la pour enregistrer une révision.",
     aucuneSource: "Aucune source retenue pour cette étude.",
@@ -26,7 +26,7 @@ const L = {
   en: {
     enregistree: (n) => `Saved study, revision ${n}`, cadrer: "Scope", donnees: "Data", analyser: "Analyse", comparer: "Compare",
     revision: "Save a revision", ouvrir: "Open", retirer: "Remove",
-    conflit: "A newer revision was saved in the meantime; yours was not. Choose which version to keep.", reprendre: "Take that version",
+    conflit: "A newer revision was saved in the meantime; yours was not. Choose which version to keep.", reprendre: "Take the other version",
     indisponible: "Source no longer available: version withdrawn. Remove it to save a revision.",
     refus: "Save refused: a source is not available. Remove it to save a revision.",
     aucuneSource: "No source selected for this study.",
