@@ -13,6 +13,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, type ParcoursFieldValue } from "./api";
+import { cadragesNonEnregistres, rendreCadrages, type CadrageDeCote } from "./cadrage-studio05";
 import { localStore, PREFIXE_MISE_DE_COTE, type KeyValueEntry, type LotEntry } from "./local-store";
 import { MUTATION_KEYS, type StepPatchVars } from "./mutations";
 import { QUERY_CACHE_VERSION } from "./query-persister";
@@ -31,9 +32,11 @@ export interface ContenuDeCote {
   readonly dessins: number;
   readonly lots: readonly LotEntry[];
   readonly champs: readonly ChampDeCote[];
+  /** Études de Studio 05 (privées à leur compte) : les textes de « Cadrer » seulement, jamais leur site ni leur contexte. */
+  readonly cadrages: readonly CadrageDeCote[];
 }
-const VIDE: ContenuDeCote = { planches: {}, dessins: 0, lots: [], champs: [] };
-const estVide = (c: ContenuDeCote): boolean => c.dessins === 0 && c.lots.length === 0 && c.champs.length === 0;
+const VIDE: ContenuDeCote = { planches: {}, dessins: 0, lots: [], champs: [], cadrages: [] };
+const estVide = (c: ContenuDeCote): boolean => c.dessins === 0 && c.lots.length === 0 && c.champs.length === 0 && c.cadrages.length === 0;
 
 /** Le serveur a-t-il dit que la session a simplement expiré ? */
 export const estExpirationSimple = (err: unknown): boolean =>
@@ -73,6 +76,8 @@ const cleChamp = (projectId: string, etape: number, champ: string): string => `e
 /** Ce que cet onglet tient en mémoire et ce que le disque garde, du seul compte `compte`, pas encore envoyé. */
 export async function collecter(queryClient: QueryClient, compte: string): Promise<ContenuDeCote> {
   const champs = new Map<string, ChampDeCote>();
+  // Lu avant toute attente : l'écran peut se fermer pendant la lecture du disque.
+  const cadrages = cadragesNonEnregistres();
   const donnees = queryClient.getQueryCache().getAll().map((q) => ({ cle: q.queryKey, data: q.state.data as unknown }));
   const envois: unknown[] = queryClient.getMutationCache().getAll()
     .filter((m) => m.options.mutationKey?.[0] === MUTATION_KEYS.stepPatch[0] && m.state.status !== "success").map((m) => m.state.variables);
@@ -98,7 +103,7 @@ export async function collecter(queryClient: QueryClient, compte: string): Promi
   }
   const lots = (await localStore.lotsNonEnvoyes(compte)).filter((l) => propre(l.projectId));
   const p = planches ? await (await planches()).collecter() : { lignes: {}, dessins: 0 };
-  return { planches: p.lignes, dessins: p.dessins, lots, champs: [...champs.values()] };
+  return { planches: p.lignes, dessins: p.dessins, lots, champs: [...champs.values()], cadrages };
 }
 
 /** Collecte bornée : un échec ou un délai dépassé rend `null`, et l'appareil est effacé comme avant. */
@@ -138,6 +143,7 @@ export function ranger(lignes: readonly KeyValueEntry[], compte: string, contenu
     dessins: Object.keys(planchesReunies).filter((k) => !HORS_DESSINS.has(k)).length,
     lots: [...new Map([...a.lots, ...contenu.lots].map((l) => [l.id, l])).values()],
     champs: [...new Map([...a.champs, ...contenu.champs].map((c) => [c.cle, c])).values()],
+    cadrages: [...new Map([...a.cadrages, ...contenu.cadrages].map((c) => [c.etude, c])).values()],
   };
   if (estVide(total)) return [];
   const misA = avant?.misA ?? new Date(maintenant).toISOString();
@@ -147,7 +153,7 @@ export function ranger(lignes: readonly KeyValueEntry[], compte: string, contenu
 /** Lignes de la Planche qui ne sont pas un dessin (index et suivi : `registre-planches.ts`, `brouillon.ts`). */
 const HORS_DESSINS = new Set(["sandbox-planches-index", "sandbox-planche-brouillon:serveur"]);
 
-export interface Retrouve { readonly dessins: number; readonly modifications: number; readonly champs: number }
+export interface Retrouve { readonly dessins: number; readonly modifications: number; readonly champs: number; readonly cadrages: number }
 let retrouve: Retrouve | null = null;
 const ecouteurs = new Set<() => void>();
 /** Ce que le retour du compte a rendu, à dire à l'écran jusqu'à ce que la personne ferme l'avis. */
@@ -172,5 +178,6 @@ export async function rendreMiseDeCote(compte: string, maintenant = Date.now()):
     const s = saisiePour(c.cle, c.base);
     if (s.propre()) s.taper(c.saisie);
   }
-  retourMiseDeCote.poser({ dessins: contenu.dessins, modifications: contenu.lots.length, champs: contenu.champs.length });
+  rendreCadrages(contenu.cadrages);
+  retourMiseDeCote.poser({ dessins: contenu.dessins, modifications: contenu.lots.length, champs: contenu.champs.length, cadrages: contenu.cadrages.length });
 }

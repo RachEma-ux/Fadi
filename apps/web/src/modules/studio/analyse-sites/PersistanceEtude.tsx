@@ -140,7 +140,8 @@ export function PersistanceEtude({
   /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
   mesures: readonly MesureDemandee[];
   signalerRefus: (refus: MesureRefusee[]) => void;
-  lier: (version: VersionLiee) => void;
+  /** `formulaire` : celui que l'étude enregistrée porte. Rend ce qu'il faut dire d'un cadrage retrouvé, sinon `null`. */
+  lier: (version: VersionLiee, formulaire: BrouillonEtude["cadre"], ouverture: boolean) => string | null;
   restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
   confirmerCriteres: (enregistree: SaisieCriteres) => void;
@@ -236,10 +237,10 @@ export function PersistanceEtude({
       : null;
     restaurer(reprise, lecture.sources, contexteIndisponible);
     setEtude(lecture);
-    lier({
+    const retrouve = lier({
       id: lecture.id, revision: lecture.revision, sources: lecture.sources,
       ...(lecture.historique ? { historique: true } : {}),
-    });
+    }, reprise.formulaire, true);
     setApercu(null);
     setInstantane(signature({
       configuration: configurationTravailEtude(reprise), sources: lecture.sources,
@@ -247,7 +248,7 @@ export function PersistanceEtude({
     }));
     setSelection(lecture.id);
     setConflit(false);
-    setMessage(null);
+    setMessage(retrouve);
     demande.current = null;
   }
 
@@ -342,7 +343,7 @@ export function PersistanceEtude({
       }
       demande.current = null;
       setEtude({ ...version, configuration: contenu.configuration, sources: contenu.sources, historique: false });
-      lier({ ...version, sources: contenu.sources });
+      lier({ ...version, sources: contenu.sources }, contenu.configuration.formulaire ?? contenu.configuration.cadre, false);
       confirmerContexte(selectionContexte);
       if (criteres) confirmerCriteres(criteres.saisie);
       setApercu(null);

@@ -23129,5 +23129,8 @@
 "{0} modifications de l'Atelier": "{0} Workshop changes",
 "1 champ du Parcours": "1 Journey field",
 "{0} champs du Parcours": "{0} Journey fields",
-"Rouvrez-les pour les enregistrer.": "Reopen them to save them."
+"1 cadrage de Studio 05": "1 Studio 05 framing",
+"{0} cadrages de Studio 05": "{0} Studio 05 framings",
+"Cette étude a été enregistrée ailleurs entre-temps. Votre cadrage retrouvé est affiché : l’enregistrer remplace celui de l’étude.": "This study was saved elsewhere in the meantime. Your recovered framing is shown: saving it replaces the one in the study.",
+"Rouvrez ce contenu pour l’enregistrer.": "Reopen this content to save it."
 }

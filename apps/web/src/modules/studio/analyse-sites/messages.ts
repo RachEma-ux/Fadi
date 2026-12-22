@@ -11,6 +11,7 @@ export const MESSAGES_PERSISTANCE = {
   cadrage: "Cadrage de l’étude",
   abandonnerSaisie: "Abandonner ma saisie",
   annuler: "Annuler",
+  cadrageAutre: "Cette étude a été enregistrée ailleurs entre-temps. Votre cadrage retrouvé est affiché : l’enregistrer remplace celui de l’étude.",
   brouillonNonExporte: "Brouillon, non exporté",
   exporterBrouillon: "Exporter le brouillon JSON",
   exporterRevision: "Exporter la révision JSON",

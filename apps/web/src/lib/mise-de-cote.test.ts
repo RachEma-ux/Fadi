@@ -35,6 +35,7 @@ vi.mock("dexie", () => ({
 }));
 
 import { ApiError } from "./api";
+import { cadrageRetrouve, cadragesNonEnregistres, declarerCadrage } from "./cadrage-studio05";
 import { creerGardeSession, forgetDevice } from "./auth-context";
 import { localStore, type LotEntry } from "./local-store";
 import { declarerCollecteurPlanches, DUREE_MISE_DE_COTE_MS, encoreValables, estExpirationSimple, rendreMiseDeCote, retourMiseDeCote } from "./mise-de-cote";
@@ -146,7 +147,7 @@ describe("mise de côté après une expiration simple", () => {
     await expirer();
     connecter(A);
     await rendreMiseDeCote(A);
-    expect(retourMiseDeCote.get()).toEqual({ dessins: 2, modifications: 1, champs: 1 });
+    expect(retourMiseDeCote.get()).toEqual({ dessins: 2, modifications: 1, champs: 1, cadrages: 0 });
     expect((await chargerIndex()).planches.map((p) => p.nom)).toEqual(["Villa", "Esquisse"]);
     expect(JSON.parse(String(valeurs().get("sandbox-planche-brouillon:serveur")!["value"]))).toMatchObject({ versions: { modifie: 2 } });
     expect([...base.tables["lots"]!.values()].map((l) => l["etat"])).toEqual(["local"]);
@@ -172,6 +173,35 @@ describe("mise de côté après une expiration simple", () => {
     expect(texte).toContain("Esquisse");
   });
 
+  it("Studio 05 : seuls les textes du cadrage pas encore enregistré, rendus une fois à la même étude", async () => {
+    const vide = { nom: "", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
+    const ecrit = { ...vide, nom: "Cour partagée", referenceSite: { longitude: 6.14 } };
+    const retirer = declarerCadrage(() => ({ etude: "12", formulaire: ecrit, base: vide }));
+    await expirer();
+    retirer();
+    const texte = String(deCote()[0]!["value"]);
+    expect(texte).toContain("Cour partagée");
+    expect(texte).not.toContain("referenceSite");
+    expect(cadragesNonEnregistres()).toEqual([]);
+    await rendreMiseDeCote(A);
+    expect(retourMiseDeCote.get()).toMatchObject({ cadrages: 1 });
+    expect([cadrageRetrouve(null), cadrageRetrouve("12")?.formulaire.nom]).toEqual([null, "Cour partagée"]);
+    // Pas encore rouvert, la session expire de nouveau : il attend encore. Session révoquée : effacé.
+    connecter(A);
+    await expirer();
+    expect(String(deCote()[0]!["value"])).toContain("Cour partagée");
+    await rendreMiseDeCote(A);
+    connecter(A);
+    await forgetDevice(qc);
+    expect([deCote().length, cadragesNonEnregistres().length]).toEqual([0, 0]);
+  });
+  it("Studio 05 : un cadrage déjà enregistré ne laisse rien", async () => {
+    const f = { nom: "Enregistrée", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
+    const retirer = declarerCadrage(() => ({ etude: "12", formulaire: f, base: { ...f } }));
+    expect(cadragesNonEnregistres()).toEqual([]);
+    retirer();
+  });
+
   it("deux onglets expirent ensemble : le second ajoute ce qu'il tient, sans perdre ce que le premier a rangé", async () => {
     await expirer();
     connecter(A);
@@ -179,7 +209,7 @@ describe("mise de côté après une expiration simple", () => {
     saisiePour("etape:p-propre:4:note", "").taper("à revoir");
     await expirer();
     await rendreMiseDeCote(A);
-    expect(retourMiseDeCote.get()).toEqual({ dessins: 2, modifications: 1, champs: 2 });
+    expect(retourMiseDeCote.get()).toEqual({ dessins: 2, modifications: 1, champs: 2, cadrages: 0 });
   });
 
   it("saisies en file sur le disque après un rechargement : gardées pour le propriétaire seulement", async () => {

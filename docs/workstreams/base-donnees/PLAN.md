@@ -185,7 +185,8 @@ volumes ; taille d'une révision divisée par deux sur un même scénario.
   6. jamais un dessin qui a affiché une session partagée, ni un projet dont le compte n'est pas propriétaire (sa position
      peut être masquée) ; un rôle inconnu vaut non-propriétaire.
 
-  Portée : dessins de la Planche, modifications de l'Atelier en attente, champs du Parcours. Jalons, brouillons d'essai,
+  Portée : dessins de la Planche, modifications de l'Atelier en attente, champs du Parcours, cadrage d'une étude de
+  Studio 05 (ses cinq textes saisis, jamais son site, ses contextes ni ses références). Jalons, brouillons d'essai,
   commentaires, messages et photos s'effacent comme avant. Les lignes ne sont pas chiffrées : comme le reste du stockage du
   navigateur, qui tient la session de l'appareil peut les lire hors de l'application.
 - BD-7.5 `oublierProjet` supprime le brouillon Planche. (A6)

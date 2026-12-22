@@ -1,3 +1,4 @@
+import { oublierCadrages } from "./cadrage-studio05";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { definirCompteOnglet, ecouterIdentiteChangee, oublierCleMaptilerFadi } from "./maptiler";
@@ -80,6 +81,7 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
   oublierBrouillons();
   // Saisies non enregistrées gardées en mémoire : jamais montrées ni envoyées par le compte suivant.
   oublierSaisies();
+  oublierCadrages();
   // T11-5 : la clé MapTiler fournie par la plateforme, gardée en mémoire, est relue par le compte suivant.
   oublierCleMaptilerFadi();
   writeLastUser(null);
@@ -106,6 +108,7 @@ export function oublierOnglet(queryClient: ReturnType<typeof useQueryClient>): v
   conflictsStore.oublierMemoire();
   localStore.setOwner(null);
   localStore.oublierMemoire();
+  oublierCadrages();
   oublierStockageOnglet();
 }
 

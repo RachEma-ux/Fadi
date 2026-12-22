@@ -13,8 +13,9 @@ export function AvisMiseDeCote() {
         {r.dessins > 0 && <li>{`${accord(r.dessins, "dessin")} de la Planche`}</li>}
         {r.modifications > 0 && <li>{`${accord(r.modifications, "modification")} de l'Atelier`}</li>}
         {r.champs > 0 && <li>{`${accord(r.champs, "champ")} du Parcours`}</li>}
+        {r.cadrages > 0 && <li>{`${accord(r.cadrages, "cadrage")} de Studio 05`}</li>}
       </ul>
-      <p>Rouvrez-les pour les enregistrer.</p>
+      <p>Rouvrez ce contenu pour l’enregistrer.</p>
       <button type="button" className="ghost" onClick={() => retourMiseDeCote.poser(null)}>Fermer</button>
     </div>
   );

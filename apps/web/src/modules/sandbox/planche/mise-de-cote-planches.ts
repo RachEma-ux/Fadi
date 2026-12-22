@@ -21,7 +21,7 @@ export function declarerPlancheOuverte(ecrire: () => Promise<unknown>): () => vo
 
 const suiviDe = (s: SuiviServeur, ids: readonly string[]): SuiviServeur => {
   const garder = <T>(r: Readonly<Record<string, T>> = {}) => Object.fromEntries(Object.entries(r).filter(([id]) => ids.includes(id)));
-  return { versions: garder(s.versions), envois: garder(s.envois), empreintes: garder(s.empreintes) };
+  return { versions: garder(s.versions), envois: garder(s.envois), empreintes: garder(s.empreintes), acceptes: garder(s.acceptes) };
 };
 
 export async function collecter(): Promise<{ lignes: Lignes; dessins: number }> {
