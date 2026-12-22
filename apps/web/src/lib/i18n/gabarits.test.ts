@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accord } from "@parcours/atelier-model";
+import { CATALOGUE as ATELIER, t as tAtelier } from "../../modules/atelier/nouveau/messages";
 import { CATALOGUE as PLANCHE, t as tPlanche } from "../../modules/sandbox/messages";
 import { estSingulier, remplirGabarit } from "./gabarits";
 
@@ -20,7 +21,7 @@ describe("gabarits accordés `{n|objet|objets}`", () => {
   it("une valeur qui contient des accolades n'est jamais relue comme un gabarit", () => {
     expect(remplirGabarit("« {nom} » : {n} {n|objet|objets}", { nom: "{n|a|b}", n: "1" }, "fr")).toBe("« {n|a|b} » : 1 objet");
   });
-  it.each([["Planche", PLANCHE]] as const)("%s : chaque nom accordé dépend d'un paramètre affiché, le même en français et en anglais", (_, c) => {
+  it.each([["Planche", PLANCHE], ["Atelier", ATELIER]] as const)("%s : chaque nom accordé dépend d'un paramètre affiché, le même en français et en anglais", (_, c) => {
     const fautes: string[] = [];
     for (const langue of ["fr", "en"] as const) for (const [cle, texte] of Object.entries(c[langue])) {
       const accordes = [...texte.matchAll(/\{(\w+)\|([^|{}]*)\|([^|{}]*)\}/g)];
@@ -29,12 +30,13 @@ describe("gabarits accordés `{n|objet|objets}`", () => {
     }
     expect(fautes).toEqual([]);
   });
-  it("exemples du catalogue", () => {
+  it("exemples des deux catalogues", () => {
     expect(tPlanche("planche.controle.solides.ouverts", { ouverts: "1", objets: "4" }, "fr")).toBe("1 objet sur 4 n'est pas un solide fermé.");
     expect(tPlanche("planche.controle.solides.ouverts", { ouverts: "1", objets: "4" }, "en")).toBe("1 of 4 objects is not a closed solid.");
     expect(tPlanche("planche.garde-corps.nombre.poteaux", { nombre: "3" }, "fr")).toBe("soit 3 poteaux");
     expect(tPlanche("planche.etages.note.repete", { nombre: "1", nom: "Étage 2" }, "fr")).toBe("1 étage lié à Étage 2 créé.");
     expect(tPlanche("planche.affichage.reaffiche", { nombre: "0" }, "fr")).toBe("0 entité réaffichée.");
     expect(tPlanche("planche.affichage.reaffiche", { nombre: "0" }, "en")).toBe("0 entities unhidden.");
+    expect(tAtelier("planche.aire.resultat", { valeur: "2 m²", nombre: "1" }, "fr")).toBe("Aire : 2 m² (1 face)");
   });
 });

@@ -45,7 +45,6 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "web:analyses/AnalysesModule.tsx": { textes: 4, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
   "web:atelier/nouveau/AtelierNouveau.tsx": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "web:atelier/nouveau/fichier.ts": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
-  "web:atelier/nouveau/messages.ts": { textes: 40, motif: "Catalogue de la Planche (clés « planche.* ») : étape 5, sur signal du coordinateur." },
   "web:atelier/nouveau/panneaux/Automatisation.tsx": { textes: 2, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "web:atelier/nouveau/panneaux/Echanges.tsx": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
   "web:atelier/nouveau/panneaux/EditeurScript.tsx": { textes: 1, motif: "Phrases qui comptent des commandes, des lots, des règles, des nœuds ou des liens : hors du lot." },
