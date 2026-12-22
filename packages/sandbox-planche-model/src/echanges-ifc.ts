@@ -9,7 +9,7 @@ import type { Id, Modele } from "./geometrie-libre.js";
 import { mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { maillagesPlanche } from "./representation.js";
-import { nonEtanchesDe, omisExport, type ExportMaillage } from "./echanges.js";
+import { nonEtanchesDe, nonMesurablesDe, omisExport, type ExportMaillage } from "./echanges.js";
 
 /** Chaîne STEP : apostrophes doublées, caractères hors ASCII en `\X2\…\X0\`. */
 export function chaineIfc(s: string): string {
@@ -135,5 +135,5 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
   }
   if (produits.length > 0) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("contient")}',$,$,$,(${produits.map((p) => `#${p}`).join(",")}),#${site})`);
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
-  return { contenu, objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages) };
+  return { contenu, objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages) };
 }

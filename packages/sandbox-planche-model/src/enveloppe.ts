@@ -13,9 +13,9 @@
  * celles qui ont au moins un sommet dehors. La hauteur se mesure depuis le zéro du modèle (z = 0).
  */
 import { maillagesPlanche } from "./representation.js";
-import type { Id, Modele } from "./geometrie-libre.js";
-import { estSolide, modifierAnnotations } from "./geometrie-libre.js";
-import { maillageDuSolide, motifNonSolide } from "./maillage.js";
+import type { Contexte, Id, Modele } from "./geometrie-libre.js";
+import { estSolide, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
+import { maillageDuSolideControle, motifNonSolide, triangulerFaceControlee } from "./maillage.js";
 import { type Vec3, add, cross, dot, len, scale, sub, v3 } from "./vecteur.js";
 
 export interface RegleHauteur {
@@ -112,7 +112,7 @@ export function supprimerRegleHauteur(m: Modele, id: string): ResultatReglages {
 // ————————————————————————————————————————————————————————————— Contrôle
 
 export type EtatRegle = "verifiee" | "ecart" | "non-evaluee";
-export type MotifNonEvaluee = "sans-enveloppe" | "enveloppe-absente" | "enveloppe-ouverte" | "sans-projet" | "sans-seuil";
+export type MotifNonEvaluee = "sans-enveloppe" | "enveloppe-absente" | "enveloppe-ouverte" | "enveloppe-non-mesurable" | "sans-projet" | "sans-seuil";
 
 export interface LigneControle {
   /** "contenu" ou l'identifiant de la règle de hauteur. */
@@ -192,6 +192,12 @@ function dansSolide(p: Vec3, tris: readonly (readonly [Vec3, Vec3, Vec3])[]): bo
 
 const sommetDe = (pos: readonly number[], i: number): Vec3 => v3(pos[i * 3] as number, pos[i * 3 + 1] as number, pos[i * 3 + 2] as number);
 
+/** Une face au moins n'a pas de triangulation exacte (trémies qui se touchent, contour croisé) : motif distinct d'une enveloppe ouverte. */
+const aFaceNonTriangulable = (c: Contexte): boolean => Object.values(c.faces).some((f) => {
+  const { exterieur, trous } = positionsFace(c, f);
+  return !triangulerFaceControlee(exterieur, trous, f.normale).exacte;
+});
+
 /** Contrôle complet (pur ; lancé dans un travailleur par la Planche). */
 export function controlerEnveloppe(m: Modele): ResultatControleEnveloppe {
   const e = enveloppeDe(m);
@@ -199,8 +205,10 @@ export function controlerEnveloppe(m: Modele): ResultatControleEnveloppe {
   const projet = mailles.filter((x) => x.id !== "racine" && x.id !== e.objet);
   // L'enveloppe peut être masquée : son maillage est calculé directement.
   const occEnv = e.objet ? m.racine.occurrences[e.objet] : undefined;
-  const envSolide = !!occEnv && !!m.definitions[occEnv.definition] && !motifNonSolide(m, occEnv.id) && estSolide(m, occEnv.id);
-  const env = occEnv && m.definitions[occEnv.definition] ? { nom: occEnv.nom ?? m.definitions[occEnv.definition]!.nom, solide: envSolide, ...(envSolide ? maillageDuSolide(m, occEnv.id) : { positions: [] as number[], triangles: [] as number[] }) } : undefined;
+  const mesureEnv = occEnv && m.definitions[occEnv.definition] && !motifNonSolide(m, occEnv.id) && estSolide(m, occEnv.id) ? maillageDuSolideControle(m, occEnv.id) : null;
+  // Une face sans triangulation exacte : l'enveloppe n'est pas mesurable, le contrôle reste « non évalué ».
+  const maillageEnv = mesureEnv && mesureEnv.facesNonTriangulees.length === 0 ? mesureEnv.maillage : null;
+  const env = occEnv && m.definitions[occEnv.definition] ? { nom: occEnv.nom ?? m.definitions[occEnv.definition]!.nom, solide: !!maillageEnv, ...(maillageEnv ?? { positions: [] as number[], triangles: [] as number[] }) } : undefined;
   // Sommets du projet (dédoublonnés au millimètre).
   const vus = new Map<string, Vec3>();
   for (const x of projet) for (let i = 0; i < x.positions.length / 3; i++) {
@@ -215,7 +223,7 @@ export function controlerEnveloppe(m: Modele): ResultatControleEnveloppe {
   const contenu = (etat: EtatRegle, motif: MotifNonEvaluee | null, valeur: number | null, point: Vec3 | null): LigneControle => ({ id: "contenu", genre: "contenu", libelle: nomEnv, source: "", valeur, seuil: valeur === null ? null : 0, marge: valeur === null ? null : -valeur, etat, motif, point });
   if (!e.objet) lignes.push(contenu("non-evaluee", "sans-enveloppe", null, null));
   else if (!m.racine.occurrences[e.objet] || !env) lignes.push(contenu("non-evaluee", "enveloppe-absente", null, null));
-  else if (!env.solide) lignes.push(contenu("non-evaluee", "enveloppe-ouverte", null, null));
+  else if (!env.solide) lignes.push(contenu("non-evaluee", occEnv && aFaceNonTriangulable(m.definitions[occEnv.definition]!.contenu) ? "enveloppe-non-mesurable" : "enveloppe-ouverte", null, null));
   else if (sommets.length === 0) lignes.push(contenu("non-evaluee", "sans-projet", null, null));
   else {
     const tris: [Vec3, Vec3, Vec3][] = [];
