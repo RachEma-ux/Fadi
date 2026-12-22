@@ -1,4 +1,4 @@
-import type { CodeRefusDalleP118, CodeRefusPoteauP118 } from "@parcours/atelier-model/studio-exemples";
+import type { CodeRefusDalleP118, CodeRefusPoteauP118, MotifRampeNonEvalueeP118 } from "@parcours/atelier-model/studio-exemples";
 
 export const MESSAGES_EXEMPLE_STUDIO = {
   rapport: "Rapport de conversion",
@@ -50,7 +50,59 @@ export const MESSAGES_EXEMPLE_STUDIO = {
   legendeAires: "Aire nette en plan = aire du contour moins celle des vides, dérivée de la géométrie ; ni volume ni charge.",
   metres: "{0} m",
   refusDalleAutre: "Dalle de source refusée",
+  porte: "Porte {0}",
+  fenetre: "Fenêtre {0}",
+  baie: "Baie",
+  mur: "mur",
+  poteau: "poteau de source",
+  croiseePar: "croisée par {0}",
+  distanceCentre: "à {0} du centre",
+  titreCroisements: "Baies croisées : {0}",
+  aucunCroisement: "Aucune baie croisée.",
+  titreConflitsRampe: "Portes sur la rampe : {0}",
+  aucune: "aucune",
+  resumeRegleRampe: "Trémie dans la bande de 1 m devant la porte, au niveau de départ de la rampe",
+  aucunConflitRampe: "Aucune porte sur la trémie de la rampe.",
+  conflitRampeDistance: "à {0} du bord de la trémie de la rampe",
+  titreProchesFosse: "Portes près de la fosse : {0}",
+  resumeProchesFosse: "Information, distincte des conflits : protection à prévoir (estimé)",
+  aucuneProcheFosse: "Aucune porte à moins de 1 m de la fosse.",
+  procheFosseDistance: "à {0} du bord de la fosse, protection à prévoir (estimé)",
+  titreNonRepresentes: "Non représentés : {0}",
+  courtCroisements: "{0} croisements",
+  courtCroisement: "{0} croisement",
+  courtNonRepresentes: "{0} non représentés",
+  courtNonRepresente: "{0} non représenté",
+  courtEtages: "Non corrigées, sur {0} étages",
+  courtEtage: "Non corrigées, sur {0} étage",
+  courtRegleRampe: "Bande de 1 m devant la porte",
+  courtProchesFosse: "Protection à prévoir (estimé)",
+  courtNonRepresentesListe: "Déclarés, jamais dessinés",
+  completNonRepresentes: "Éléments de façade du projet retenu déclarés dans les données, jamais dessinés ni approchés.",
+  facade: "Façades du projet retenu",
+  statutSource: "Statut écrit dans la source",
+  motifsEcrits: "Baies dont la source écrit le motif",
+  resumeConflitsRampe: "{0} portes sur la rampe",
+  resumeConflitRampe: "{0} porte sur la rampe",
+  revisionSource: "révision {0}",
+  referencesModele: "Références du modèle",
+  resumeReference: "{0} référence",
+  resumeReferences: "{0} références",
+  nonEvalueMotif: "Non évalué : {0}",
+  sourceNonLue: "projet retenu non lu",
+  motifRampeAutreNiveau: "aucun niveau à baies de façade à l’altitude de départ de la rampe (tolérance 1 cm)",
+  motifRampeAbsentDuRapport: "contrôle de la rampe absent de ce rapport",
+  motifRampeInconnu: "déclaration de la rampe incomplète",
 } as const;
+
+/** Motifs d'un contrôle de rampe non fait (rapport de conversion 6). */
+export const MOTIFS_RAMPE_NON_EVALUEE: Record<MotifRampeNonEvalueeP118, string> = {
+  "acces-sous-sol-absent": "accès au sous-sol non déclaré",
+  "identifiant-absent": "rampe sans identifiant",
+  "cote-depart-absente": "cote de départ de la rampe absente",
+  "tremie-absente": "trémie de la rampe absente",
+  "tremie-illisible": "trémie de la rampe illisible",
+};
 
 export const LIBELLES_REFUS_DALLES = {
   "contour-invalide": "Contour de dalle invalide",
