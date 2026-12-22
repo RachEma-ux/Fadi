@@ -499,7 +499,14 @@ export async function createStudioVariant(projectId: string, studyId: string, ac
 }
 
 /** Réponse d'une écriture de fusion ou d'annulation (lot W3-D) : contexte, rejeu, effets, provenance de la fusion. */
-export type StudioFusionEcrite = StudioContext & { replayed: boolean; effects?: StudioEffetsCommande; eventId?: string; fusion: StudioFusionRevision };
+export type StudioFusionEcrite = StudioContext & { replayed: boolean; effects?: StudioEffetsCommande; eventId?: string; fusion: StudioProvenanceFusion };
+/** Provenance rendue à l'appelant : sans la copie de la Planche (IP-2), lue par le serveur seul. */
+export type StudioProvenanceFusion = Exclude<StudioFusionRevision, { type: "planche" }> | Omit<Extract<StudioFusionRevision, { type: "planche" }>, "copie">;
+function provenanceFusion(f: StudioFusionRevision): StudioProvenanceFusion {
+  if (f.type !== "planche") return f;
+  const { copie: _copie, ...reste } = f;
+  return reste;
+}
 
 export type StudioEcritureFusion = { document: StudioDocument; fusion: StudioFusionRevision; source: "variant-merge" | "variant-merge-undo" };
 
@@ -541,7 +548,7 @@ export async function ecrireRevisionFusionStudio(scope: StudioScope, actorId: st
         if (previous.authorId !== actorId || previous.payloadHash !== payloadHash || !previous.fusion) {
           throw new StudioRequestError(409, { error: "request_conflict", message: "Cet identifiant de requête est déjà utilisé pour un autre contenu ou auteur." });
         }
-        return { ...structuredClone(previous.response), replayed: true, fusion: previous.fusion };
+        return { ...structuredClone(previous.response), replayed: true, fusion: provenanceFusion(previous.fusion) };
       },
       cheminEcriture: async (t, captured) => {
         const refus = await controlerCheminEcriture(t, captured);
@@ -565,7 +572,7 @@ export async function ecrireRevisionFusionStudio(scope: StudioScope, actorId: st
           transactionId, projectId: scope.projectId, studyId: scope.studyId, variantId: scope.variantId, baseRevisionId: tete.variant.headRevisionId,
           revisionId: id, authorId: actorId, requestId, effects, jobId: null,
         });
-        return { ...response, replayed: false, effects, eventId, fusion: e.fusion };
+        return { ...response, replayed: false, effects, eventId, fusion: provenanceFusion(e.fusion) };
       },
     });
   }), (r) => {

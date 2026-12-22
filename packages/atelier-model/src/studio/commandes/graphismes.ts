@@ -50,10 +50,12 @@ export const definirSystemeProjet: Gestionnaire = (state, params, path) => {
   state.systemeProjet = { versions: [...versions, v] };
 };
 
-/** `studio.source.declarer` (EX-014) : ajoute la provenance d'un fichier importé ; identifiant libre dans la liste. */
+/** `studio.source.declarer` (EX-014) : ajoute la provenance d'un fichier importé ; identifiant libre dans la liste. Une Planche n'y
+ * est inscrite qu'une fois : sa mise à jour redate la ligne, une seconde rendrait la copie d'origine introuvable. */
 export const declarerSource: Gestionnaire = (state, params, path) => {
   const s = validerSource(params, `${path}.params`);
   if (state.sources.some((x) => x.id === s.id)) fail(`${path}.params.id`, "identifiant de source déjà utilisé");
+  if (s.planche && state.sources.some((x) => x.planche?.id === s.planche!.id)) fail(`${path}.params.planche.id`, "cette Planche est déjà dans la variante : mettez-la à jour depuis la ligne « Source »");
   if (state.sources.length + 1 > STUDIO_LIMITES_SOURCES.sources) fail(path, `${STUDIO_LIMITES_SOURCES.sources} sources au plus`);
   state.sources.push(s);
 };

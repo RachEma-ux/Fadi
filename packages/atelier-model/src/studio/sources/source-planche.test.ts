@@ -25,6 +25,13 @@ describe("IP-1a · source « planche »", () => {
     expect(studioExportProvenance(d).sources[0]!.planche).toEqual(planche);
   });
 
+  it("une seconde source de la même Planche est refusée, même sous un autre identifiant ; une autre Planche passe", () => {
+    const declarer = (over: Record<string, unknown>) => ({ toolId: "studio.source.declarer", params: validerSource(source(over), "s") }) as const;
+    const d = applyStudioCommands(newStudioDocument("d"), [declarer({}), declarer({ id: "src-q", planche: { ...planche, id: "planche-2" } })]);
+    expect(d.sources).toHaveLength(2);
+    expect(refus(() => applyStudioCommands(d, [declarer({ id: "src-r", planche: { ...planche, version: 4 } })]))).toMatch(/planche\.id.*déjà dans la variante/);
+  });
+
   it("Planche d'origine absente, en trop, ou avec une clé inconnue : refusée", () => {
     const { planche: _p, ...sans } = source();
     expect(refus(() => validerSource(sans, "s"))).toMatch(/s\.planche/);
