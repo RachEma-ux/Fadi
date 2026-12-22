@@ -39,6 +39,8 @@ export interface CoucheEtat {
   readonly coucheId: string;
   readonly versionId: string;
   readonly titre: string | null;
+  /** T12-7 : nom gardé à l'enregistrement du jeu, rendu par le serveur pour une couche vraiment retirée seulement. */
+  readonly titreEnregistre?: string | null;
   readonly etat: EtatCoucheJeu;
 }
 
@@ -95,7 +97,7 @@ const lireEtatCouche = (c: unknown): CoucheEtat | null => {
   if (e["etat"] === "prete" && !entier(e["disponibles"])) return null;
   if (e["etat"] === "depassement" && e["disponibles"] !== null && !entier(e["disponibles"])) return null;
   if (e["etat"] === "non-evaluee" && typeof e["motif"] !== "string") return null;
-  return { coucheId: c["coucheId"], versionId: c["versionId"], titre: texte(c["titre"]), etat: e as unknown as EtatCoucheJeu };
+  return { coucheId: c["coucheId"], versionId: c["versionId"], titre: texte(c["titre"]), titreEnregistre: texte(c["titreEnregistre"]), etat: e as unknown as EtatCoucheJeu };
 };
 
 /** État d'un jeu (`/etat`, ou corps d'un 409 d'import) ; une couche mal formée devient « non évaluée », jamais prête. */
@@ -107,7 +109,7 @@ export function lireEtatJeu(corps: unknown): EtatJeu | null {
     attributionOsm: objet(a) && typeof a["attribution"] === "string" && a["attribution"] ? a["attribution"] : null,
     couches: corps["couches"].map((c) => lireEtatCouche(c) ?? {
       coucheId: objet(c) && typeof c["coucheId"] === "string" ? c["coucheId"] : "?", versionId: objet(c) && typeof c["versionId"] === "string" ? c["versionId"] : "?",
-      titre: null, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 0, motif: "etat-illisible" },
+      titre: null, titreEnregistre: null, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 0, motif: "etat-illisible" },
     }),
   };
 }
@@ -164,8 +166,12 @@ const MOTIFS: Readonly<Record<string, string>> = {
   "etat-illisible": "état illisible.",
 };
 
-/** Titre d'une couche : celui de GeoData, sinon un libellé neutre (une couche illisible reste anonyme). */
-export const titreCouche = (c: Pick<CoucheEtat, "titre">): string => c.titre ?? "Couche non lisible";
+/**
+ * Titre d'une couche : celui de GeoData ; pour une couche retirée du catalogue, le nom gardé à l'enregistrement du jeu
+ * (T12-7) ; sinon un libellé neutre (une couche illisible reste anonyme).
+ */
+export const titreCouche = (c: Pick<CoucheEtat, "titre"> & { readonly titreEnregistre?: string | null }): string =>
+  c.titre ?? (c.titreEnregistre ? `${c.titreEnregistre} · retirée du catalogue` : "Couche non lisible");
 
 /** Ligne d'une couche : prête avec son nombre d'objets, refusée avec l'écart et les gestes, non évaluée avec son motif. */
 export function ligneCouche(c: CoucheEtat): string {

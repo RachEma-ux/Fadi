@@ -725,6 +725,8 @@ export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte
   id: string; revision: number; sitePrive: boolean; modifieLe: string; centre: import("@parcours/geodata-model").CentreContexte | null;
   /** « site-supprime » : le site dont venait le centre a été supprimé ; le jeu doit être recentré. */
   motifCentre: string | null;
+  /** T12-7 : nom gardé à l'enregistrement, pour les seules couches vraiment retirées du catalogue (champ de lecture). */
+  couchesRetirees?: { coucheId: string; titreEnregistre: string }[];
 };
 export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
 /** Attribution et liens de la fiche de source OSM rendus avec un nombre tiré d'OSM (null sans fiche valide). */

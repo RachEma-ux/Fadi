@@ -27,6 +27,8 @@ export interface CouchePlanche {
   readonly versionId: string;
   /** Titre lisible, sinon `null` : une couche illisible reste anonyme et sans rôle. */
   readonly titre: string | null;
+  /** T12-7 : nom gardé à l'enregistrement du jeu, rendu par le serveur pour une couche vraiment retirée seulement. */
+  readonly titreEnregistre?: string | null;
   readonly etat: "prete" | "depassement" | "non-evaluee";
   readonly disponibles: number | null;
   readonly plafond: number;
@@ -72,7 +74,8 @@ function lireCouche(c: unknown): CouchePlanche {
   const r = objet(c) ? c : {};
   const e = objet(r["etat"]) ? r["etat"] : {};
   const base = { coucheId: typeof r["coucheId"] === "string" ? r["coucheId"] : "?", versionId: typeof r["versionId"] === "string" ? r["versionId"] : "?",
-    titre: typeof r["titre"] === "string" && r["titre"].trim() !== "" ? r["titre"] : null, role: lireRole(r["role"]) };
+    titre: typeof r["titre"] === "string" && r["titre"].trim() !== "" ? r["titre"] : null,
+    titreEnregistre: typeof r["titreEnregistre"] === "string" && r["titreEnregistre"].trim() !== "" ? r["titreEnregistre"] : null, role: lireRole(r["role"]) };
   const plafond = entier(e["plafond"]) ? e["plafond"] : 0;
   if (e["etat"] === "prete" && entier(e["disponibles"]) && base.coucheId !== "?" && base.versionId !== "?") return { ...base, etat: "prete", disponibles: e["disponibles"], plafond, motif: null };
   if (e["etat"] === "depassement") return { ...base, etat: "depassement", disponibles: entier(e["disponibles"]) ? e["disponibles"] : null, plafond, motif: null };
@@ -119,9 +122,16 @@ const MOTIFS: Readonly<Record<string, string>> = {
   "etat-illisible": "état illisible.",
 };
 
+/**
+ * Titre d'une couche : celui de GeoData ; pour une couche retirée du catalogue, le nom gardé à l'enregistrement du jeu
+ * (T12-7) ; sinon « Couche non lisible » (une couche illisible reste anonyme).
+ */
+export const titreCouchePlanche = (c: Pick<CouchePlanche, "titre" | "titreEnregistre">): string =>
+  c.titre ?? (c.titreEnregistre ? `${c.titreEnregistre} · retirée du catalogue` : "Couche non lisible");
+
 /** Ligne d'une couche : titre, puis prête avec ses objets, refusée avec l'écart, ou non évaluée avec son motif. */
 export function ligneCouchePlanche(c: CouchePlanche): string {
-  const t = c.titre ?? "Couche non lisible";
+  const t = titreCouchePlanche(c);
   if (c.etat === "prete") return `${t} · ${c.disponibles === 1 ? "1 objet" : `${nombre(c.disponibles ?? 0)} objets`} · prête`;
   if (c.etat === "depassement") return `${t} · refusée · ${c.disponibles === null ? "trop d’objets" : `${nombre(c.disponibles)} objets`} · plafond ${nombre(c.plafond)}`;
   return `${t} · Non évalué : ${MOTIFS[c.motif ?? ""] ?? `${c.motif}.`}`;

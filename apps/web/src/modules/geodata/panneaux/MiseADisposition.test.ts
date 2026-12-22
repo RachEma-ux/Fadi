@@ -54,6 +54,15 @@ describe("T12-3 r1 · carte d'une couche", () => {
     expect(html.replace(/data-gd-jeu-couche="[^"]*"/, "")).not.toContain("ancienne-couche");
     expect(html).toMatch(/<input type="checkbox" aria-label="Retenir la couche « Couche retirée du catalogue »" checked=""/);
   });
+  it("T12-7 · couche vraiment retirée : le nom gardé à l'enregistrement du jeu, sans identifiant brut", () => {
+    const html = rendre({ candidate: null, coucheId: "ancienne-couche", titreRetire: "Routes 2025" });
+    expect(html).toContain('data-gd-jeu-etat="hors-catalogue"');
+    expect(html).toContain("Routes 2025 · retirée du catalogue");
+    expect(html).toMatch(/aria-label="Retenir la couche « Routes 2025 · retirée du catalogue »"/);
+    expect(html.replace(/data-gd-jeu-couche="[^"]*"/, "")).not.toContain("ancienne-couche");
+    // Une candidate garde son titre courant, même si un nom enregistré était fourni.
+    expect(rendre({ titreRetire: "Routes 2025" })).not.toContain("Routes 2025");
+  });
   it("plafond retenu invalide : signalé, le plafond enregistré est dit", () => {
     const html = rendre({ plafondTexte: "abc" });
     expect(html).toContain('aria-invalid="true"');

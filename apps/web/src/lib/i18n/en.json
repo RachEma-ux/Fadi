@@ -19329,5 +19329,6 @@
   "Version du bâti": "Buildings version",
   "Aucun axe de voirie dans le bornage.": "No road axis within the bounds.",
   "trop d’objets": "too many objects",
-  "plafond {0}": "cap {0}"
+  "plafond {0}": "cap {0}",
+"retirée du catalogue": "removed from the catalogue"
 }

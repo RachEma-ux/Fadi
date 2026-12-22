@@ -27,6 +27,8 @@ describe("T12-6 · textes de l'écran traduits en anglais (traduire.ts sur en.js
         ops.ligneCouchePlanche({ coucheId: "c", versionId: "v", titre: null, etat: "non-evaluee", disponibles: null, plafond: 5, motif, role: null })),
       ops.ligneCouchePlanche({ coucheId: "c", versionId: "v", titre: "Voirie P.118", etat: "depassement", disponibles: null, plafond: 5000, motif: null, role: null }),
       ops.ligneCouchePlanche({ coucheId: "c", versionId: "v", titre: "Voirie P.118", etat: "prete", disponibles: 1, plafond: 5000, motif: null, role: null }),
+      // T12-7 : couche retirée du catalogue, avec le nom gardé à l'enregistrement du jeu.
+      ops.ligneCouchePlanche({ coucheId: "c", versionId: "v", titre: null, titreEnregistre: "Voirie P.118", etat: "non-evaluee", disponibles: null, plafond: 5, motif: "couche-non-lisible", role: null }),
       ops.texteJeuChange(3, 5)!, ops.texteJeuChange(3, null)!, ops.texteRole("voirie"), ops.texteRole("bati"),
       "Côté libre", "Jeu de contexte", "Origine du contexte", "Lecture des jeux de contexte…", "Aucun jeu de contexte : préparez-en un dans GeoData.",
       "Bornage du jeu", "Carré de 1 000 m", "Relire le jeu", "Lecture de l’état du jeu…", "État recompté", "Bornage du jeu non évalué : recentrez le jeu dans GeoData.",

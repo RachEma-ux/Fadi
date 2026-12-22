@@ -130,6 +130,7 @@ describe("T12-5 · textes de l'écran traduits en anglais (traduire.ts sur en.js
       ...["couche-non-lisible", "couche-matricielle", "filtre-refuse", "emprise-refusee", "site-supprime", "centre-invalide", "etat-illisible"].map((motif) =>
         ops.ligneCouche({ coucheId: "c", versionId: "v", titre: null, etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 5, motif } })),
       ops.ligneCouche({ coucheId: "c", versionId: "v", titre: "Voirie P.118", etat: { etat: "depassement", disponibles: null, retenus: 0, plafond: 5000, gestes: [] } }),
+      ops.ligneCouche({ coucheId: "c", versionId: "v", titre: null, titreEnregistre: "Voirie P.118", etat: { etat: "non-evaluee", disponibles: null, retenus: null, plafond: 5, motif: "couche-non-lisible" } }),
       ...[0, 1, 2].map(ops.texteImporter), ops.texteAttribution(etat)!, ops.texteAttribution({ revision: 1, couches: [etat.couches[1]!] })!,
       ops.texteRefusImport("etat-change", ["voirie-p118"], etat), ops.texteRefusImport("etat-change", ["a", "b"], etat), ops.texteRefusImport("revision_conflict", [], null),
       "Bâti cadastral · 1 objet importé · source de la version : Cadastre · licence de la version : non renseignée",

@@ -16,7 +16,7 @@ const FICHE = ficheOsm();
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../db/client.js", () => ({ pool: { query, connect: vi.fn() }, db: {} }));
 
-const { centreDuJeu, compterObjets, corpsRefusEtatChange, decisionImport, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
+const { centreDuJeu, compterObjets, corpsRefusEtatChange, couchesRetirees, decisionImport, jeuxContexteRouter, RefusJeu, saisieDeCorps, verifierGabarit } = await import("./jeux-contexte.js");
 const lireFiltreRequete = lireFiltreClasse;
 
 let base = "";
@@ -157,10 +157,29 @@ describe("T12-2 · demandes refusées avant toute lecture", () => {
     const id = "01941f2a-7c00-7abc-8def-0123456789ab";
     expect(saisieDeCorps({ id, revision: 3, sitePrive: true, modifieLe: "2026-12-22", nom: "Voirie" }, id)).toEqual({ ok: true, saisie: { nom: "Voirie" } });
     expect(saisieDeCorps({ nom: "Voirie" }, id)).toEqual({ ok: true, saisie: { nom: "Voirie" } });
+    // T12-7 : les noms de couches retirées sont un champ de lecture ; un nom n'est jamais pris de l'écran.
+    expect(saisieDeCorps({ id, nom: "Voirie", couchesRetirees: [{ coucheId: "c", titreEnregistre: "X" }] }, id)).toEqual({ ok: true, saisie: { nom: "Voirie" } });
     expect(saisieDeCorps({ id: "01941f2a-7c00-7abc-8def-0123456789ac", nom: "Voirie" }, id)).toEqual({ ok: false });
     const r = await envoyer("PUT", `/contexte/jeux/${id}`, { revisionAttendue: 1, id: "01941f2a-7c00-7abc-8def-0123456789ac" });
     expect(r.status).toBe(400);
     expect(await r.json()).toMatchObject({ champs: ["id"] });
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("T12-7 : nom enregistré rendu pour une couche vraiment retirée seulement, jamais pour une couche encore publiée", async () => {
+    const titres = new Map([["c-retiree@v1", "Routes 2025"], ["c-publiee@v1", "Bâti"], ["osm-emprise-voirie@ancienne", "Voirie OSM"]]);
+    query.mockResolvedValueOnce({ rows: [{ id: "c-publiee", version_id: "v1" }], rowCount: 1 });
+    const r = await couchesRetirees([
+      { coucheId: "c-retiree", versionId: "v1" }, { coucheId: "c-publiee", versionId: "v1" }, { coucheId: "c-sans-nom", versionId: "v1" },
+      { coucheId: "osm-emprise-voirie", versionId: "ancienne" }, { coucheId: "osm-emprise-bati", versionId: COUCHES_OSM_EMPRISE.bati.versionId },
+    ], titres);
+    expect([...r]).toEqual([["c-retiree", "Routes 2025"], ["osm-emprise-voirie", "Voirie OSM"]]);
+    // Une seule lecture, sur les couches du catalogue qui ont un nom enregistré, versions publiées seulement.
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]![0]).toMatch(/v\.etat = 'publiee'/);
+    expect(query.mock.calls[0]![1]).toEqual([["c-retiree", "c-publiee"]]);
+    // Sans nom enregistré (jeu d'avant T12-7) : rien, sans lecture.
+    query.mockClear();
+    expect((await couchesRetirees([{ coucheId: "c-retiree", versionId: "v1" }], new Map())).size).toBe(0);
     expect(query).not.toHaveBeenCalled();
   });
   it("jeux : côté au-delà de la limite du serveur refusé avec son motif", async () => {

@@ -5,13 +5,14 @@
  * d'origine « site » est pris par le serveur ; le lien au site ne tombe qu'à un vrai déplacement, mesuré depuis le centre
  * d'origine du site (r1e).
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { bornageCarre, centreSite, COUCHES_OSM_EMPRISE, JEUX_CONTEXTE_MAX_PAR_ESPACE, MAILLES_MAX_EMPRISE_OSM, maillesDeEmprise, type GeometrieSite, type ObjetOsm } from "@parcours/geodata-model";
+import { bornageCarre, centreSite, COUCHES_OSM_EMPRISE, DROITS_IMPORT_PERSONNEL, JEUX_CONTEXTE_MAX_PAR_ESPACE, MAILLES_MAX_EMPRISE_OSM, maillesDeEmprise, type GeometrieSite, type ObjetOsm } from "@parcours/geodata-model";
 import { stockagePg } from "../lib/geodata/osm-emprise-pg.js";
 import { espacePersonnel } from "../lib/geodata/acces.js";
 
@@ -319,5 +320,56 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     // L'attribution de la fiche reste dans le refus : obligation de licence, dans tous les états (revue E-27 T12-5, P2).
     expect(r.body.attributionOsm).toMatchObject({ attribution: expect.stringContaining("OpenStreetMap"), liens: { copyright: expect.stringMatching(/^https:/) } });
     expect(JSON.stringify(r.body)).not.toMatch(/LineString|"objets"/);
+  });
+
+  it("T12-7 · nom de couche gardé à l'enregistrement : rendu seulement si elle est vraiment retirée, jamais dans un journal", async () => {
+    const a = await compte("t127-a@example.com");
+    // Couche commune du catalogue, à une version publiée, consultable et exportable (montage des scénarios GeoData).
+    const source = "t12-7-" + randomUUID(), versionId = source + "-v1", coucheId = randomUUID(), TITRE = "Couche T12-7 " + source.slice(-6);
+    await pool.query("INSERT INTO geodata_sources(id, cle, titre, producteur, theme, couverture) VALUES ($1, $1, 'Essai', 'Essai', 'Essai', 'Essai')", [source]);
+    await pool.query(`INSERT INTO geodata_versions(id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+      VALUES ($1, $2, 'Essai', $3, 'Essai', 'Essai', $4, 'CRS84', 'preparation', 'qualifiee')`, [versionId, source, "e".repeat(64), DROITS_IMPORT_PERSONNEL]);
+    await pool.query("INSERT INTO geodata_couches(id, version_id, titre, type_geometrie, nombre_objets) VALUES ($1, $2, $3, 'point', 0)", [coucheId, versionId, TITRE]);
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = now() WHERE id = $1", [versionId]);
+    try {
+      const couche = { coucheId, versionId, plafond: 10, filtre: null };
+      const j = await a.post(JEUX).send({ ...jeu("vue"), couches: [couche] });
+      expect(j.status).toBe(201);
+      const enBase = async () => (await pool.query("SELECT titre_enregistre AS t FROM geodata_jeux_contexte_couches WHERE jeu_id = $1", [j.body.id])).rows.map((r) => r.t);
+      expect(await enBase()).toEqual([TITRE]);
+      // Couche lisible : son titre courant, aucun nom enregistré rendu.
+      expect(j.body.couchesRetirees).toEqual([]);
+      expect((await a.get(`${JEUX}/${j.body.id}/etat`)).body.couches[0]).toMatchObject({ titre: TITRE, titreEnregistre: null });
+      // Une modification qui ne change pas la couche garde son nom enregistré.
+      const lu = (await a.get(`${JEUX}/${j.body.id}`)).body;
+      expect((await a.put(`${JEUX}/${j.body.id}`).send({ ...lu, nom: "Renommé", revisionAttendue: 1 })).status).toBe(200);
+      expect(await enBase()).toEqual([TITRE]);
+      // Couche encore publiée mais plus lisible par ce compte (registre des prix) : anonyme, aucun nom rendu.
+      await pool.query(`INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
+        VALUES ($1, 'Essai', 'officielle', 'agregat-publie', 'active', 'Essai', $1)`, [source]);
+      expect((await a.get(`${JEUX}/${j.body.id}/etat`)).body.couches[0]).toMatchObject({ titre: null, titreEnregistre: null });
+      expect((await a.get(`${JEUX}/${j.body.id}`)).body.couchesRetirees).toEqual([]);
+      await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [source]);
+      // Version retirée du catalogue : le nom gardé à l'enregistrement est rendu, à l'état et à la lecture du jeu.
+      await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [versionId]);
+      expect((await a.get(`${JEUX}/${j.body.id}/etat`)).body.couches[0]).toMatchObject({ titre: null, titreEnregistre: TITRE, etat: { etat: "non-evaluee" } });
+      expect((await a.get(`${JEUX}/${j.body.id}`)).body.couchesRetirees).toEqual([{ coucheId, titreEnregistre: TITRE }]);
+      // Un autre compte ne lit pas le jeu ; le nom n'est écrit dans aucun journal.
+      const b = await compte("t127-b@example.com");
+      expect((await b.get(`${JEUX}/${j.body.id}/etat`)).status).toBe(404);
+      const journaux = (await pool.query("SELECT coalesce(details::text, '') AS d FROM geodata_journal WHERE action LIKE 'contexte.%'")).rows;
+      expect(JSON.stringify(journaux)).not.toContain(TITRE);
+      // Jeu d'avant T12-7 (nom non conservé) : rien n'est reconstitué.
+      await pool.query("UPDATE geodata_jeux_contexte_couches SET titre_enregistre = NULL WHERE jeu_id = $1", [j.body.id]);
+      expect((await a.get(`${JEUX}/${j.body.id}/etat`)).body.couches[0]).toMatchObject({ titre: null, titreEnregistre: null });
+      // Effacement du compte : le jeu, ses couches et leur nom partent avec lui.
+      const [u] = (await pool.query("SELECT id FROM users WHERE lower(email) = 't127-a@example.com'")).rows;
+      await pool.query("DELETE FROM users WHERE id = $1", [u.id]);
+      expect((await pool.query("SELECT count(*)::int AS n FROM geodata_jeux_contexte_couches WHERE jeu_id = $1", [j.body.id])).rows[0].n).toBe(0);
+    } finally {
+      // Même nettoyage que les scénarios GeoData : la source emporte sa version et sa couche.
+      await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [source]);
+      await pool.query("DELETE FROM geodata_sources WHERE id = $1", [source]);
+    }
   });
 });

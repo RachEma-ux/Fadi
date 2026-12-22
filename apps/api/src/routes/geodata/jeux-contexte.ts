@@ -181,21 +181,52 @@ type JeuLu = Omit<JeuContexte, "centre"> & { centre: JeuContexte["centre"] | nul
 async function lireJeu(espaceId: string, id: string, userId: string, ex?: Executeur) {
   const [l] = await requete<LigneJeu>(`SELECT ${COLONNES_JEU} FROM geodata_jeux_contexte WHERE id = $1 AND espace_id = $2`, [id, espaceId], ex);
   if (!l) return null;
-  const couches = await requete<{ couche_id: string; version_id: string; plafond: number; filtre: unknown }>(
-    "SELECT couche_id, version_id, plafond, filtre FROM geodata_jeux_contexte_couches WHERE jeu_id = $1 ORDER BY rang", [id], ex);
+  const couches = await requete<{ couche_id: string; version_id: string; plafond: number; filtre: unknown; titre_enregistre: string | null }>(
+    "SELECT couche_id, version_id, plafond, filtre, titre_enregistre FROM geodata_jeux_contexte_couches WHERE jeu_id = $1 ORDER BY rang", [id], ex);
   const jeu: JeuLu = {
     nom: l.nom, gabaritId: l.gabarit_id, origineCentre: l.origine_centre === "site" ? "site" : "vue", coteM: Number(l.cote_m),
     centre: l.lon === null || l.lat === null ? null : { repere: "geographic", longitude: Number(l.lon), latitude: Number(l.lat) },
     couches: couches.map((c) => ({ coucheId: c.couche_id, versionId: c.version_id, plafond: Number(c.plafond), filtre: (c.filtre ?? null) as CoucheJeu["filtre"] })),
   };
+  // T12-7 : nom de chaque couche à l'enregistrement, interne ; rendu seulement pour une couche vraiment retirée.
+  const titresEnregistres = new Map(couches.flatMap((c) => c.titre_enregistre ? [[cleCouche(c.couche_id, c.version_id), c.titre_enregistre] as const] : []));
   return { id: l.id, revision: Number(l.revision), sitePrive: l.site_prive, modifieLe: l.modifie_le, jeu, motifCentre: l.motif_centre,
-    centre: jeu.centre ? centreRendu({ centre: jeu.centre }, l.site_prive, l.proprietaire_id === userId) : null };
+    centre: jeu.centre ? centreRendu({ centre: jeu.centre }, l.site_prive, l.proprietaire_id === userId) : null, titresEnregistres };
 }
 
-/** Rendu public d'un jeu : le centre n'apparaît que s'il est rendu au compte (site privé). */
-const rendu = (j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) => ({
+const cleCouche = (coucheId: string, versionId: string) => `${coucheId}@${versionId}`;
+
+/**
+ * T12-7 : couches du jeu vraiment retirées, avec leur nom enregistré. Retirée = plus aucune version publiée de cette
+ * couche à cette version (catalogue de GeoData) ; pour une couche OSM, version qui n'est plus celle du connecteur. Une
+ * couche qui existe encore mais que le compte ne peut plus lire n'est pas retirée : elle reste anonyme (aucune couche
+ * privée d'un autre espace n'est révélée). Sans nom enregistré (jeu d'avant T12-7), rien n'est rendu.
+ */
+export async function couchesRetirees(couches: readonly { coucheId: string; versionId: string }[], titres: ReadonlyMap<string, string>, ex?: Executeur):
+  Promise<Map<string, string>> {
+  const avecTitre = couches.filter((c) => titres.has(cleCouche(c.coucheId, c.versionId)));
+  const retirees = new Map<string, string>();
+  if (!avecTitre.length) return retirees;
+  const catalogue = avecTitre.filter((c) => !coucheOsmDeId(c.coucheId));
+  const publiees = catalogue.length ? new Set((await requete<{ id: string; version_id: string }>(
+    `SELECT c.id, c.version_id FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id
+      WHERE c.id = ANY($1::text[]) AND v.etat = 'publiee'`, [catalogue.map((c) => c.coucheId)], ex)).map((l) => cleCouche(l.id, l.version_id))) : new Set<string>();
+  for (const c of avecTitre) {
+    const osm = coucheOsmDeId(c.coucheId);
+    const presente = osm ? COUCHES_OSM_EMPRISE[osm]?.versionId === c.versionId : publiees.has(cleCouche(c.coucheId, c.versionId));
+    if (!presente) retirees.set(c.coucheId, titres.get(cleCouche(c.coucheId, c.versionId))!);
+  }
+  return retirees;
+}
+
+/**
+ * Rendu public d'un jeu : le centre n'apparaît que s'il est rendu au compte (site privé). T12-7 : `couchesRetirees`
+ * (champ de lecture, ignoré au PUT) donne le nom enregistré des seules couches vraiment retirées.
+ */
+const rendu = async (j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) => ({
   id: j.id, revision: j.revision, sitePrive: j.sitePrive, modifieLe: j.modifieLe,
   ...j.jeu, centre: j.centre, motifCentre: j.motifCentre,
+  couchesRetirees: [...(await couchesRetirees(j.jeu.couches, j.titresEnregistres))].map(([coucheId, titreEnregistre]) => ({ coucheId, titreEnregistre })),
 });
 
 /**
@@ -204,7 +235,7 @@ const rendu = (j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) => ({
  * plus de nouveau jeu, mais un jeu existant qui le désigne déjà reste enregistrable.
  */
 async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string | null | undefined):
-  Promise<{ ok: true; jeu: JeuContexte } | { ok: false; statut: 400 | 404; motifs?: readonly string[] }> {
+  Promise<{ ok: true; jeu: JeuContexte; titres: Map<string, string> } | { ok: false; statut: 400 | 404; motifs?: readonly string[] }> {
   const brut = (corps ?? {}) as Record<string, unknown>;
   const gid = typeof brut["gabaritId"] === "string" ? brut["gabaritId"] : null;
   const gabarit = gid && RE_UUID.test(gid) ? await lireGabarit(gid) : null;
@@ -215,12 +246,21 @@ async function controlerJeu(userId: string, corps: unknown, gabaritAvant: string
     if (r === null) return { ok: false, statut: 404 };
     if (r === "filtre-refuse") return { ok: false, statut: 400, motifs: ["filtre-refuse"] };
   }
-  return { ok: true, jeu: v.jeu };
+  // T12-7 : nom de chaque couche lu maintenant, avec les droits du compte (jamais celui de l'écran).
+  const titres = new Map<string, string>();
+  for (const c of v.jeu.couches) {
+    const t = (await coucheLisible(userId, c.coucheId, c.versionId))?.titre.trim().slice(0, 200);
+    if (t) titres.set(cleCouche(c.coucheId, c.versionId), t);
+  }
+  return { ok: true, jeu: v.jeu, titres };
 }
 
-/** Corps d'un PUT : l'écran renvoie le jeu lu ; ses champs de lecture (`id`, `revision`, `sitePrive`, `modifieLe`, `motifCentre`) sont ignorés. */
+/**
+ * Corps d'un PUT : l'écran renvoie le jeu lu ; ses champs de lecture (`id`, `revision`, `sitePrive`, `modifieLe`,
+ * `motifCentre`, `couchesRetirees`) sont ignorés. Un nom de couche n'est jamais pris de l'écran (T12-7).
+ */
 export function saisieDeCorps(corps: Record<string, unknown>, idAdresse: string): { ok: true; saisie: Record<string, unknown> } | { ok: false } {
-  const { id, revision: _r, sitePrive: _s, modifieLe: _m, motifCentre: _c, ...saisie } = corps;
+  const { id, revision: _r, sitePrive: _s, modifieLe: _m, motifCentre: _c, couchesRetirees: _t, ...saisie } = corps;
   return id !== undefined && id !== idAdresse ? { ok: false } : { ok: true, saisie };
 }
 
@@ -283,11 +323,20 @@ export async function verifierGabarit(ex: Executeur, jeu: JeuContexte, gabaritAv
   if (!v.ok) throw new RefusJeu(400, v.motifs);
 }
 
-async function ecrireCouches(ex: Executeur, jeuId: string, espaceId: string, couches: readonly CoucheJeu[]) {
+/**
+ * Couches d'un jeu réécrites. T12-7 : nom enregistré = celui lu à cet enregistrement ; à défaut (couche non relue), celui
+ * déjà gardé pour la même couche à la même version : une modification qui ne touche pas une couche ne l'efface pas.
+ */
+async function ecrireCouches(ex: Executeur, jeuId: string, espaceId: string, couches: readonly CoucheJeu[], titres: ReadonlyMap<string, string>) {
+  const avant = new Map((await requete<{ couche_id: string; version_id: string; titre_enregistre: string | null }>(
+    "SELECT couche_id, version_id, titre_enregistre FROM geodata_jeux_contexte_couches WHERE jeu_id = $1", [jeuId], ex))
+    .map((l) => [cleCouche(l.couche_id, l.version_id), l.titre_enregistre]));
   await ex.query("DELETE FROM geodata_jeux_contexte_couches WHERE jeu_id = $1", [jeuId]);
   for (const [i, c] of couches.entries()) {
-    await ex.query(`INSERT INTO geodata_jeux_contexte_couches (jeu_id, espace_id, couche_id, version_id, plafond, filtre, rang)
-      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`, [jeuId, espaceId, c.coucheId, c.versionId, c.plafond, c.filtre ? JSON.stringify(c.filtre) : null, i + 1]);
+    const cle = cleCouche(c.coucheId, c.versionId);
+    await ex.query(`INSERT INTO geodata_jeux_contexte_couches (jeu_id, espace_id, couche_id, version_id, plafond, filtre, rang, titre_enregistre)
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`,
+    [jeuId, espaceId, c.coucheId, c.versionId, c.plafond, c.filtre ? JSON.stringify(c.filtre) : null, i + 1, titres.get(cle) ?? avant.get(cle) ?? null]);
   }
 }
 
@@ -309,7 +358,7 @@ jeuxContexteRouter.get("/contexte/jeux/:id", async (req, res) => {
   if (!id.success) return introuvable(res);
   const j = await lireJeu((await espacePersonnel(req.user!.id)).id, id.data, req.user!.id);
   if (!j) return introuvable(res);
-  res.json(rendu(j));
+  res.json(await rendu(j));
 });
 
 /**
@@ -337,13 +386,16 @@ function attributionFicheOsm(): { attribution: string; liens: { copyright: strin
 
 async function etatsDuJeu(userId: string, j: NonNullable<Awaited<ReturnType<typeof lireJeu>>>) {
   const b = j.jeu.centre ? bornageCarre(j.jeu.centre, j.jeu.coteM) : { ok: false as const, motif: j.motifCentre ?? "centre-invalide" };
-  const couches: { coucheId: string; versionId: string; titre: string | null; role: RoleCoucheContexte | null; etat: EtatCoucheJeu }[] = [];
+  const couches: { coucheId: string; versionId: string; titre: string | null; titreEnregistre: string | null; role: RoleCoucheContexte | null; etat: EtatCoucheJeu }[] = [];
+  const retirees = await couchesRetirees(j.jeu.couches, j.titresEnregistres);
   for (const c of j.jeu.couches) {
     const r = b.ok ? await compterObjets(userId, c.coucheId, c.versionId, b.emprise, c.filtre) : null;
     const compte: CompteObjets = r === null ? { etat: "non-evalue", motif: b.ok ? "couche-non-lisible" : b.motif }
       : r === "filtre-refuse" ? { etat: "non-evalue", motif: "filtre-refuse" } : r;
     const l = await coucheLisible(userId, c.coucheId, c.versionId);
-    couches.push({ coucheId: c.coucheId, versionId: c.versionId, titre: l?.titre ?? null, role: l?.role ?? null, etat: etatCoucheJeu(c, compte) });
+    // T12-7 : nom enregistré seulement pour une couche vraiment retirée et non lue maintenant.
+    couches.push({ coucheId: c.coucheId, versionId: c.versionId, titre: l?.titre ?? null, titreEnregistre: l ? null : retirees.get(c.coucheId) ?? null,
+      role: l?.role ?? null, etat: etatCoucheJeu(c, compte) });
   }
   // Attribution OpenStreetMap : celle de la fiche de source, dès qu'une couche OSM figure au jeu (un nombre tiré d'OSM
   // est montré, comptage compris) ; aucune valeur de repli dans le code (GEO-OSM P3-1).
@@ -471,7 +523,7 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
         VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10, $11,
           CASE WHEN $11::uuid IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint($6, $7), 4326) END)`,
         [id, espaceId, req.user!.id, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), c.lien.siteId]);
-      await ecrireCouches(client, id, espaceId, j.couches);
+      await ecrireCouches(client, id, espaceId, j.couches, v.titres);
     });
   } catch (e) {
     if (!(e instanceof RefusJeu)) throw e;
@@ -480,7 +532,7 @@ jeuxContexteRouter.post("/contexte/jeux", async (req, res) => {
     return refus(res, { statut: 400, motifs: e.motifs });
   }
   await journal(req.user!.id, "contexte.jeu.cree", id, "succes", { couches: j.couches.length });
-  res.status(201).json(rendu((await lireJeu(espaceId, id, req.user!.id))!));
+  res.status(201).json(await rendu((await lireJeu(espaceId, id, req.user!.id))!));
 });
 
 jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
@@ -521,7 +573,7 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
           origine_centre = $8, cote_m = $9, site_prive = site_prive OR $10, site_id = $11, revision = revision + 1, modifie_le = now()
         WHERE id = $1 AND espace_id = $2 AND revision = $3`,
         [id.data, espaceId, r.data, j.nom.trim(), j.gabaritId, c.centre.longitude, c.centre.latitude, j.origineCentre, j.coteM, sitePriveActifCourant(), c.lien.siteId]);
-      await ecrireCouches(client, id.data, espaceId, j.couches);
+      await ecrireCouches(client, id.data, espaceId, j.couches, v.titres);
       return true;
     });
   } catch (e) {
@@ -533,10 +585,10 @@ jeuxContexteRouter.put("/contexte/jeux/:id", async (req, res) => {
     const actuel = await lireJeu(espaceId, id.data, req.user!.id);
     if (!actuel) return introuvable(res);
     await journal(req.user!.id, "contexte.jeu.conflit", id.data, "refus", { attendue: r.data, courante: actuel.revision });
-    return erreur(res, 409, "revision_conflict", "Le jeu de contexte a été modifié depuis son ouverture : rechargez-le avant d'enregistrer.", { revisionCourante: actuel.revision, jeu: rendu(actuel) });
+    return erreur(res, 409, "revision_conflict", "Le jeu de contexte a été modifié depuis son ouverture : rechargez-le avant d'enregistrer.", { revisionCourante: actuel.revision, jeu: await rendu(actuel) });
   }
   await journal(req.user!.id, "contexte.jeu.enregistre", id.data, "succes", { couches: j.couches.length });
-  res.json(rendu((await lireJeu(espaceId, id.data, req.user!.id))!));
+  res.json(await rendu((await lireJeu(espaceId, id.data, req.user!.id))!));
 });
 
 jeuxContexteRouter.delete("/contexte/jeux/:id", async (req, res) => {

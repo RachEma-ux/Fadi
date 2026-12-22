@@ -48,13 +48,15 @@ type Candidate = NonNullable<ReturnType<typeof coucheCandidate>>;
 export function CarteCoucheJeu(p: {
   readonly candidate: Candidate | null; readonly coucheId: string; readonly couche: CoucheJeu | null; readonly etat: EtatCoucheJeu | null;
   readonly gabarit: GabaritContexte | null; readonly plafondTexte: string | null; readonly filtreOuvert: boolean; readonly lectureZones: boolean;
+  /** T12-7 : nom gardé à l'enregistrement du jeu, rendu par le serveur pour une couche vraiment retirée seulement. */
+  readonly titreRetire?: string | null;
   readonly onBasculer: () => void; readonly onPlafond: (t: string) => void; readonly onFiltre: (f: CoucheJeu["filtre"]) => void;
   readonly onGeste: (g: GesteDepassement) => void; readonly onLireZones: () => void;
 }) {
   const { candidate: k, couche: c, etat: e } = p;
-  // Le jeu n'enregistre que les identifiants de ses couches : une couche qui n'est plus au catalogue n'a plus de nom lisible,
-  // jamais d'identifiant brut à l'écran (visa du 22.12.2026).
-  const titre = k?.titre ?? "Couche retirée du catalogue";
+  // Une couche qui n'est plus au catalogue garde le nom enregistré avec le jeu si elle est vraiment retirée (T12-7) ;
+  // sinon un libellé neutre, jamais d'identifiant brut à l'écran (visa du 22.12.2026).
+  const titre = k?.titre ?? (p.titreRetire ? `${p.titreRetire} · retirée du catalogue` : "Couche retirée du catalogue");
   const r = resumeCouche(e);
   const classe = e?.etat === "depassement" ? " gd-jeu-depasse" : c && (!e || e.etat === "non-evaluee") ? " gd-jeu-ne" : "";
   const plafondG = k ? plafondDuGabarit(p.gabarit, k) : null;
@@ -140,6 +142,7 @@ export function MiseADisposition(p: {
   // Centre figé au choix de l'origine (ou lu du jeu ouvert) : déplacer la carte ne relance aucun compte.
   const [centre, setCentre] = useState<CentreContexte | null>(() => centreChoisi(p.site ? "site" : "vue", p.site, p.vue));
   const [couches, setCouches] = useState<CoucheJeu[]>([]);
+  const [retirees, setRetirees] = useState<ReadonlyMap<string, string>>(new Map());
   const [plafondsSaisis, setPlafondsSaisis] = useState<Readonly<Record<string, string>>>({});
   const [comptes, setComptes] = useState<ReadonlyMap<string, CompteObjets>>(new Map());
   // Attribution de la fiche OSM rendue avec un compte OSM (coordinateur 22.12.2026 : un nombre tiré d'OSM montre l'attribution).
@@ -242,11 +245,12 @@ export function MiseADisposition(p: {
   function charger(j: JeuContexteRecu) {
     setOuvert({ id: j.id, revision: j.revision });
     setNom(j.nom); setGabaritId(j.gabaritId); setOrigine(j.origineCentre); setCentre(j.centre); setCote(String(j.coteM)); setCouches(j.couches);
+    setRetirees(new Map((j.couchesRetirees ?? []).map((r) => [r.coucheId, r.titreEnregistre])));
     setPlafondsSaisis({}); setConflit(null); setRefus([]); setErreur(j.motifCentre ? libelleBornage(j.motifCentre) : null);
     reference.current = { nom: j.nom.trim(), gabaritId: j.gabaritId, origine: j.origineCentre, centre: j.centre, cote: String(j.coteM), couches: j.couches };
   }
   function nouveau() {
-    setOuvert(null); setNom(JEU_CONTEXTE_PAR_DEFAUT.nom); setGabaritId(null); setCouches([]); setPlafondsSaisis({}); setConflit(null); setErreur(null); setRefus([]);
+    setOuvert(null); setNom(JEU_CONTEXTE_PAR_DEFAUT.nom); setGabaritId(null); setCouches([]); setRetirees(new Map()); setPlafondsSaisis({}); setConflit(null); setErreur(null); setRefus([]);
     reference.current = { nom: JEU_CONTEXTE_PAR_DEFAUT.nom, gabaritId: null, origine, centre, cote, couches: [] };
   }
   async function ouvrir(id: string) {
@@ -327,6 +331,7 @@ export function MiseADisposition(p: {
     const e = c ? etatDe(c) : null;
     return (
       <CarteCoucheJeu key={coucheId} candidate={k} coucheId={coucheId} couche={c} etat={e} gabarit={gabarit} plafondTexte={plafondsSaisis[coucheId] ?? null}
+        titreRetire={k ? null : retirees.get(coucheId) ?? null}
         filtreOuvert={filtreOuvert === coucheId} lectureZones={lectureZones === coucheId} onBasculer={() => basculer(k, coucheId)}
         onPlafond={(t) => c && saisirPlafond(c, t)} onFiltre={(f) => majCouche(coucheId, (x) => ({ ...x, filtre: f }))}
         onGeste={(g) => c && e?.etat === "depassement" && geste(c, e, g)} onLireZones={() => c && void lireZones(c, e)} />
