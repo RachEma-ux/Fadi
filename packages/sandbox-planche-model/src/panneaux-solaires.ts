@@ -18,7 +18,8 @@
  * Aucun format, marge, joint, recul, inclinaison ni nombre de fixations n'est fourni ici (règle D-180) : tout est saisi.
  * Production d'énergie et heures d'ensoleillement restent au cas 4 (C3).
  */
-import { soleil, directionNord } from "./emplacement.js";
+import { positionSoleil } from "@parcours/core-geometry";
+import { directionNord } from "./emplacement.js";
 import { type Id, type Matrice4, type Modele, baliserOccurrences, creerGroupeDepuisFaces, modifierAnnotations, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
 import { boiteMonde } from "./modelisation-l8.js";
 import { type Toiture, geometrieToiture, ouverturesDuPan, toitureIntacte, toituresDuModele } from "./toitures.js";
@@ -27,9 +28,8 @@ import type { Vec3 } from "./vecteur.js";
 export const NOM_BALISE_SOLAIRE = "Solaire";
 /** Borne de forme du calepinage (choix Fadi, pas une règle) : panneaux examinés au plus. */
 export const PANNEAUX_MAX = 2000;
-/** Jours de l'année des solstices d'hiver (année non bissextile) : 21 décembre et 21 juin. */
-export const JOUR_21_DECEMBRE = 355;
-export const JOUR_21_JUIN = 172;
+/** Année du calcul : fixe, pour qu'une même toiture donne toujours le même entraxe (la hauteur au solstice varie de moins de 0,01° d'une année à l'autre). */
+const ANNEE_SOLSTICE = 2026;
 
 export type OrientationPanneau = "portrait" | "paysage";
 
@@ -277,8 +277,7 @@ export function apercuPanneaux(m: Modele, s: SaisiePanneaux): ApercuPanneaux | E
     const em = m.annotations?.reglages?.emplacement;
     if (!em || !Number.isFinite(em.latitude)) return "emplacement";
     const nordSud = em.latitude >= 0;
-    const jour = nordSud ? JOUR_21_DECEMBRE : JOUR_21_JUIN;
-    const h = soleil({ jour, heure: 12, latitude: em.latitude, nord: em.nord }).hauteur;
+    const h = positionSoleil({ annee: ANNEE_SOLSTICE, mois: nordSud ? 12 : 6, jour: 21, heure: 12, latitude: em.latitude }).hauteur;
     const i = s.inclinaison * RAD;
     if (s.inclinaison > 0 && !(h > 0.5)) return "soleil";
     const n = directionNord(em.nord);
