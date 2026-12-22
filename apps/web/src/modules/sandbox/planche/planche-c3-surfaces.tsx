@@ -107,13 +107,13 @@ function PlanSurfaces({modele,niveaux,lecture,appliquer,libelles,projet,ouvrirFe
     {plan && plan.legende.length>0 && <table className="c3-plan-table" data-c3-plan-table>
       <thead><tr>{(["categorie","surface","locaux"] as const).map(c=><th key={c} scope="col">{t(`planche.c3.plan.${c}`)}</th>)}</tr></thead>
       <tbody>{plan.legende.map(l=><tr key={l.rang ?? "sans"}>
-        <td><Vignette rang={l.surface===null?null:l.rang}/>{l.categorie===null ? t("planche.c3.plan.sans-regle") : <span translate="no">{l.categorie}</span>}</td>
+        <td><Vignette rang={plan.zones.some(z=>l.rang!==null && z.rangs.includes(l.rang)) ? l.rang : null}/>{l.categorie===null ? t("planche.c3.plan.sans-regle") : <span translate="no">{l.categorie}</span>}</td>
         <td className={l.surface===null?"c3-non-evalue":undefined}>{metresCarres(l.surface)}</td>
-        <td translate="no">{l.locaux.map(x=>x.numero+(x.pourcentage===100?"":`\u00a0(${x.pourcentage.toLocaleString(LOCALE)}\u00a0%)`)).join(", ")}</td>
+        <td translate="no">{l.locaux.map(x=>(x.numero ?? t("planche.c3.plan.local-supprime"))+(x.pourcentage===100?"":`\u00a0(${x.pourcentage.toLocaleString(LOCALE)}\u00a0%)`)).join(", ")}</td>
       </tr>)}</tbody>
     </table>}
     {plan?.partages && <p data-c3-plan-partages>{t("planche.c3.plan.partages")}</p>}
-    {plan && plan.zones.length>0 && <p role={plan.concorde?undefined:"alert"} data-c3-plan-concorde={plan.concorde}>{t(plan.concorde?"planche.c3.plan.concorde":"planche.c3.plan.ecart")}</p>}
+    {plan && plan.zones.length>0 && <p role={plan.concorde && plan.complet?undefined:"alert"} data-c3-plan-concorde={plan.concorde && plan.complet}>{t(!plan.concorde?"planche.c3.plan.ecart":plan.complet?"planche.c3.plan.concorde":"planche.c3.plan.incomplet")}</p>}
     {refus && <p role="alert" data-c3-plan-refus={refus}>{t(`planche.c3.plan.refus.${refus}`)}</p>}
     <label>{t("planche.c3.plan.feuille")}<select value={feuille} disabled={lecture} onChange={e=>viser(e.target.value)} data-c3-plan-feuille>
       <option value="">{t("planche.c3.plan.nouvelle",{numero})}</option>

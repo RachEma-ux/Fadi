@@ -28,6 +28,7 @@ export const LIBELLES_PLAN_SURFACES = {
   sansNiveau: "Sans niveau",
   sansRegle: "Sans règle saisie",
   nonEvaluee: "non évaluée",
+  localSupprime: "local supprimé",
   partages: "Un local compté dans plusieurs catégories figure dans chaque total : ces totaux ne s’additionnent pas.",
 };
 export type LibellesPlanSurfaces = typeof LIBELLES_PLAN_SURFACES;
@@ -62,7 +63,8 @@ export interface LigneLegendeSurface {
   readonly categorie: string | null;
   /** Surface retenue à ce niveau (m²) ; `null` = non évaluée. */
   readonly surface: number | null;
-  readonly locaux: readonly { readonly numero: string; readonly pourcentage: number }[];
+  /** `numero` nul : le local n'existe plus, sa règle est restée. */
+  readonly locaux: readonly { readonly numero: string | null; readonly pourcentage: number }[];
 }
 export interface PlanSurfaces {
   readonly zones: readonly ZoneSurface[];
@@ -70,6 +72,8 @@ export interface PlanSurfaces {
   readonly categories: number;
   /** Un local au moins est compté dans plusieurs catégories : les totaux ne s'additionnent pas. */
   readonly partages: boolean;
+  /** Toutes les surfaces de la légende sont évaluées. */
+  readonly complet: boolean;
   /** L'aire des zones dessinées, relue sur leurs contours, donne les surfaces du tableau (à 0,005 m² près). */
   readonly concorde: boolean;
 }
@@ -88,7 +92,8 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
   if (!bilan || (v.niveau !== null && !m.annotations?.niveaux?.[v.niveau])) return null;
   const rangs = new Map([...new Set(bilan.parts.map((p) => p.categorie))].map((c, i) => [c, i]));
   const locaux = tableauLocaux(m).lignes.filter((l) => (l.niveau?.id ?? null) === v.niveau);
-  const parts = bilan.parts.filter((p) => p.niveau === v.niveau && locaux.some((l) => l.local.id === p.local));
+  // Règle dont le local a été supprimé : son niveau est inconnu, elle rend sa catégorie non évaluée à chaque niveau.
+  const parts = bilan.parts.filter((p) => p.numero === null || (p.niveau === v.niveau && locaux.some((l) => l.local.id === p.local)));
   const zones = locaux.flatMap((l): ZoneSurface[] => {
     const face = m.racine.faces[l.local.face];
     if (!face || l.surface === null) return [];
@@ -104,7 +109,7 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
     if (!lignes.length) return [];
     return [{
       rang, categorie, surface: lignes.some((p) => p.retenue === null) ? null : lignes.reduce((s, p) => s + p.retenue!, 0),
-      locaux: lignes.map((p) => ({ numero: p.numero ?? "?", pourcentage: p.pourcentage })).sort((a, b) => a.numero.localeCompare(b.numero, "fr", { numeric: true })),
+      locaux: lignes.map((p) => ({ numero: p.numero, pourcentage: p.pourcentage })).sort((a, b) => a.numero === null ? 1 : b.numero === null ? -1 : a.numero.localeCompare(b.numero, "fr", { numeric: true })),
     }];
   });
   const partages = parts.some((p) => parts.some((x) => x.local === p.local && x.categorie !== p.categorie));
@@ -119,7 +124,7 @@ export function planSurfaces(m: Modele, v: PlanSurfacesVue): PlanSurfaces | null
     const lignes = parts.filter((p) => p.categorie === l.categorie);
     return Math.abs(lignes.reduce((s, p) => s + (dessinee.get(p.local) ?? NaN) * (p.pourcentage / 100), 0) - l.surface) <= 0.005;
   });
-  return { zones, legende, categories: rangs.size, partages, concorde };
+  return { zones, legende, categories: rangs.size, partages, complet: legende.every((l) => l.surface !== null), concorde };
 }
 
 /** Contours des locaux en traits de coupe ; les hachures et les textes sont posés sur le papier. */
@@ -225,7 +230,7 @@ export function primitivesPlanSurfaces(p: PlanSurfaces, c: ContextePlanSurfaces)
   for (const l of p.legende) {
     const x = c.x + VIGNETTE.l + 2.5;
     const b = { x: c.x, y };
-    if (l.rang !== null && l.surface !== null) poches.push({ genre: "poche", boucles: [[b, { x: b.x + VIGNETTE.l, y }, { x: b.x + VIGNETTE.l, y: y + VIGNETTE.h }, { x: b.x, y: y + VIGNETTE.h }]], motif: motifCategories([l.rang]) });
+    if (l.rang !== null && p.zones.some((z) => z.rangs.includes(l.rang!))) poches.push({ genre: "poche", boucles: [[b, { x: b.x + VIGNETTE.l, y }, { x: b.x + VIGNETTE.l, y: y + VIGNETTE.h }, { x: b.x, y: y + VIGNETTE.h }]], motif: motifCategories([l.rang]) });
     habillage.push({ genre: "cadre", x: b.x, y, largeur: VIGNETTE.l, hauteur: VIGNETTE.h, epaisseur: 0.25 });
     const titre = `${l.categorie ?? c.libelles.sansRegle} · ${l.surface === null ? c.libelles.nonEvaluee : `${deux(l.surface, c.sep)} m²`}`;
     habillage.push({ genre: "texte", x, y: y + c.taille, taille: c.taille, texte: titre, gras: true });
@@ -238,7 +243,7 @@ export function primitivesPlanSurfaces(p: PlanSurfaces, c: ContextePlanSurfaces)
       largeur = Math.max(largeur, x - c.x + c.largeurTexte(ligne, c.taille));
     };
     for (const [i, r] of l.locaux.entries()) {
-      const mot = `${r.numero}${r.pourcentage === 100 ? "" : ` (${String(r.pourcentage).replace(".", c.sep)} %)`}${i + 1 < l.locaux.length ? ", " : ""}`;
+      const mot = `${r.numero ?? c.libelles.localSupprime}${r.pourcentage === 100 ? "" : ` (${String(r.pourcentage).replace(".", c.sep)} %)`}${i + 1 < l.locaux.length ? ", " : ""}`;
       if (ligne && c.largeurTexte(ligne + mot, c.taille) > LIGNE_LEGENDE) {
         ecrire();
         ligne = "";

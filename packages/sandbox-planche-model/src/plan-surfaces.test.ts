@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lireModelePlanche } from "./delta.js";
 import { composerFeuille, creerFeuille, modifierFenetre, pdfFeuilles, relirePdf, svgFeuille } from "./feuilles.js";
 import { type Modele, ajouterRectangle, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
-import { creerLocal } from "./locaux.js";
+import { creerLocal, supprimerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { CATEGORIES_PLAN_MAX, motifCategories, planSurfaces } from "./plan-surfaces.js";
 import { saisirSurface } from "./planche-c3-surfaces.js";
@@ -25,7 +25,7 @@ function etage(...largeurs: number[]): Modele {
     const avant = new Set(Object.keys(m.racine.faces));
     m = ajouterRectangle(m, v3(x, 0, 0), v3(l, 0, 0), v3(0, 4, 0)).modele;
     const face = Object.keys(m.racine.faces).find((f) => !avant.has(f))!;
-    m = creerLocal(m, face, { numero: String(101 + i), nom: ["Séjour", "Cuisine", "Cave"][i] ?? `Pièce ${i}` }).modele;
+    m = ok(creerLocal(m, face, { numero: String(101 + i), nom: ["Séjour", "Cuisine", "Cave"][i] ?? `Pièce ${i}` })).modele;
     x += l + 0.2;
   });
   return m;
@@ -66,6 +66,18 @@ describe("plan des surfaces posé sur une feuille", () => {
     // Le 102 compte dans deux catégories : la légende dit que les totaux ne s'additionnent pas, et se tait dès qu'il n'y en a plus.
     expect(textes(lu, r.feuille).join(" ")).toContain("Un local compté dans plusieurs catégories figure dans chaque total : ces totaux ne s’additionnent pas.");
     expect(textes(change, r.feuille).join(" ")).not.toContain("plusieurs catégories");
+  });
+
+  it("un local supprimé dont la règle reste : la catégorie est non évaluée, sur le plan aussi, et la part manquante est dite", () => {
+    const m0 = part(part(part(etage(5, 3), "surface-a", "101", "SDP"), "surface-b", "102", "SDP"), "surface-c", "101", "SU");
+    const m = ok(supprimerLocal(m0, idLocal(m0, "102"))).modele;
+    const p = planSurfaces(m, { niveau: niveauDe(m) })!;
+    expect(p.legende.map((l) => [l.categorie, l.surface, l.locaux.map((x) => x.numero)])).toEqual([["SDP", null, ["101", null]], ["SU", 20, ["101"]]]);
+    expect(p.complet).toBe(false);
+    const r = ok(poserPlanSurfaces(m, { niveau: niveauDe(m), echelle: 100, feuille: NOUVELLE }, LIB));
+    expect(textes(r.modele, r.feuille)).toEqual(expect.arrayContaining(["SDP · non évaluée", "101, local supprimé", "SU · 20,00 m²"]));
+    // La règle retirée, le total revient.
+    expect(planSurfaces(saisirSurface(m, "surface-b", null)!, { niveau: niveauDe(m) })).toMatchObject({ complet: true, legende: [{ surface: 20 }, { surface: 20 }] });
   });
 
   it("l'étiquette tient dans son local, ou se réduit au numéro écrit à côté", () => {
