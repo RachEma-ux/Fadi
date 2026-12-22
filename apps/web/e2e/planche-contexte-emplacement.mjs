@@ -27,7 +27,8 @@ const { outputFiles } = await build({
 });
 
 // Catalogue simulé : une couche linéaire autorisée, une couche de polygones sans qualification, une couche de polygones
-// provisoire et une couche linéaire sans droit d'export (écartées), et une couche bâtie qualifiée, autour du site d'essai.
+// provisoire, une couche de communes qualifiée mais non bâtie et une couche linéaire sans droit d'export (écartées), et
+// une couche bâtie qualifiée qui expose `building`, autour du site d'essai.
 const empriseCouche = JSON.stringify({ type: "Polygon", coordinates: [[[6.62, 46.51], [6.64, 46.51], [6.64, 46.53], [6.62, 46.53], [6.62, 46.51]]] });
 const droits = { consultation: "autorise", export: "autorise", tuiles: "autorise" };
 const version = (id, x = {}) => ({ id, libelle: "Base d'essai", licence: "ODbL 1.0", attribution: "© contributeurs d'essai", droits, source: { titre: "Voirie d'essai" }, ...x });
@@ -36,7 +37,9 @@ const CATALOGUE = { suivant: null, couches: [
   { id: "c-bati", titre: "Polygones d'essai", typeGeometrie: "polygone", raster: null, emprise: empriseCouche, version: version("v-bati") },
   { id: "c-bati-p", titre: "Bâti provisoire", typeGeometrie: "polygone", raster: null, emprise: empriseCouche,
     version: version("v-bati-p", { qualification: { etat: "provisoire", motif: "Relevé partiel d'essai", decision: "D-GD-1" } }) },
-  { id: "c-bati-q", titre: "Bâti d'essai", typeGeometrie: "polygone", raster: null, emprise: empriseCouche,
+  { id: "c-communes", titre: "Communes qualifiées", typeGeometrie: "polygone", raster: null, emprise: empriseCouche, proprietesExposees: ["code", "population"],
+    version: version("v-communes", { qualification: { etat: "qualifiee" } }) },
+  { id: "c-bati-q", titre: "Bâti d'essai", typeGeometrie: "polygone", raster: null, emprise: empriseCouche, proprietesExposees: ["code", "building", "height", "building:levels"],
     version: version("v-bati-q", { licence: "ODbL 1.0", attribution: "© bâti d'essai", qualification: { etat: "qualifiee" } }) },
   { id: "c-sans-export", titre: "Sans export", typeGeometrie: "ligne", raster: null, emprise: empriseCouche, version: version("v-se", { droits: { ...droits, export: "refuse" } }) },
 ] };
@@ -48,11 +51,13 @@ const OBJETS = [
   { code: "node/3", nom: null, geometrie: { type: "Point", coordinates: [6.6323, 46.5191] } },
 ];
 
-// Bâti : une emprise avec `height` en mètres, une avec ses seuls niveaux (hauteur non évaluée), un point écarté.
+// Bâti : une emprise avec `height` en mètres, une avec ses seuls niveaux (hauteur non évaluée), un point et un polygone
+// sans balise `building` écartés.
 const P = (pts) => ({ type: "Polygon", coordinates: [[...pts, pts[0]]] });
 const OBJETS_BATI = [
-  { code: "way/10", nom: null, geometrie: P([[6.6319, 46.5193], [6.6321, 46.5193], [6.6321, 46.5194], [6.6319, 46.5194]]), proprietes: { height: "9.5", "building:levels": "3" } },
-  { code: "way/11", nom: null, geometrie: P([[6.6325, 46.5188], [6.6327, 46.5188], [6.6327, 46.5189]]), proprietes: { "building:levels": "3" } },
+  { code: "way/10", nom: null, geometrie: P([[6.6319, 46.5193], [6.6321, 46.5193], [6.6321, 46.5194], [6.6319, 46.5194]]), proprietes: { building: "yes", height: "9.5", "building:levels": "3" } },
+  { code: "way/11", nom: null, geometrie: P([[6.6325, 46.5188], [6.6327, 46.5188], [6.6327, 46.5189]]), proprietes: { building: "house", "building:levels": "3" } },
+  { code: "way/13", nom: null, geometrie: P([[6.6315, 46.5186], [6.6316, 46.5186], [6.6316, 46.5187]]), proprietes: { "building:levels": "2" } },
   { code: "node/12", nom: null, geometrie: { type: "Point", coordinates: [6.6324, 46.5190] }, proprietes: {} },
 ];
 
@@ -64,9 +69,9 @@ try {
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
     await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
-    let refuser = false, rejeter = false;
+    let refuser = false, rejeter = false, retenir = false, liberer = () => {};
     const demandes = [];
-    await page.route("**/*", route => {
+    await page.route("**/*", async route => {
       const url = new URL(route.request().url());
       const path = url.pathname;
       if (path === "/") return route.fulfill({contentType:"text/html",body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>'});
@@ -76,6 +81,7 @@ try {
       if (path === "/geodata/api/catalogue") return route.fulfill({json:CATALOGUE});
       if (path === "/geodata/api/couches/c-voirie/objets-emprise") {
         demandes.push(Object.fromEntries(url.searchParams));
+        if (retenir) await new Promise(r => { liberer = r; });
         if (rejeter) return route.fulfill({status:400, json:{error:"validation", message:"Emprise trop grande."}});
         if (refuser) return route.fulfill({status:404, json:{error:"not_found", message:"Ressource introuvable."}});
         return route.fulfill({json:{coucheId:"c-voirie",versionId:"v-voirie",titre:"Voirie d'essai",source:"Voirie d'essai",libelle:"Base d'essai",
@@ -206,12 +212,28 @@ try {
     });
     assert.equal(poseBati.faces, 0);
     assert.deepEqual([poseBati.bati.etat, poseBati.bati.coucheId, poseBati.bati.versionId, poseBati.bati.attribution, poseBati.bati.emprises, poseBati.bati.ignores, poseBati.bati.hauteursEvaluees],
-      ["evalue", "c-bati-q", "v-bati-q", "© bâti d'essai", 2, 1, 1]);
+      ["evalue", "c-bati-q", "v-bati-q", "© bâti d'essai", 2, 2, 1]);
     assert.deepEqual(poseBati.bati.batiments.map(b => [b.code, b.hauteur.etat, b.hauteur.metres ?? null, b.niveaux.nombre ?? null]),
       [["way/10", "evaluee", 9.5, 3], ["way/11", "non-evaluee", null, 3]]);
     await vue.focus();
     await page.keyboard.press("Control+z");
     await page.waitForFunction(n=>window.fadiPlanche.pas()===n, avant);
+
+    // Réponse tardive (revue E-27, P1) : la lecture part à 200 m, le côté passe à 100 m avant la réponse ; elle est jetée,
+    // rien n'est affiché ni posable avec l'ancienne emprise.
+    retenir = true;
+    await panneau.locator("[data-c3-lire]").click();
+    await page.waitForFunction(() => document.querySelector('[data-c3-contexte="lecture"]'));
+    await panneau.locator("[data-c3-cote]").fill("100");
+    const reponseBati = page.waitForResponse(r => r.url().includes("/couches/c-bati-q/objets-emprise"));
+    retenir = false; liberer();
+    await reponseBati;
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(await panneau.locator("[data-c3-axes]").count(), 0);
+    assert.equal(await panneau.locator('[data-c3-bati="evalue"]').count(), 0);
+    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.equal(await pas(), avant);
+    await panneau.locator("[data-c3-cote]").fill("200");
 
     // Lecture refusée par GeoData : « non évalué », rien n'est posé.
     refuser = true;

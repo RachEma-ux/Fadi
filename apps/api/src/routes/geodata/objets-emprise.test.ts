@@ -29,13 +29,17 @@ describe("F09.9 · emprise de lecture", () => {
   it("accepte une emprise WGS 84 ordonnée et bornée", () => {
     expect(lireEmprise([6.63, 46.51, 6.64, 46.52])).toEqual([6.63, 46.51, 6.64, 46.52]);
     expect(lireEmprise([0, 0, COTE_MAX_DEGRES, COTE_MAX_DEGRES])).not.toBeNull();
+    // Écrite pile à 0,02° : 6.64 - 6.62 vaut 0.020000000000003126 en flottant, admise.
+    expect(lireEmprise([6.62, 46.51, 6.64, 46.53])).toEqual([6.62, 46.51, 6.64, 46.53]);
+    expect(lireEmprise([6.6200001, 46.51, 6.6400001, 46.5300001])).not.toBeNull();
   });
   it("refuse une emprise vide, inversée, hors domaine ou trop grande", () => {
     expect(lireEmprise([1, 1, 1, 1.001])).toBeNull();
     expect(lireEmprise([1.001, 1, 1, 1.001])).toBeNull();
     expect(lireEmprise([179.999, 0, 180.001, 0.001])).toBeNull();
-    expect(lireEmprise([0, 0, COTE_MAX_DEGRES + 1e-6, 0.001])).toBeNull();
-    expect(lireEmprise([0, 0, 0.001, COTE_MAX_DEGRES + 1e-6])).toBeNull();
+    expect(lireEmprise([0, 0, COTE_MAX_DEGRES + 2e-6, 0.001])).toBeNull();
+    expect(lireEmprise([0, 0, 0.001, COTE_MAX_DEGRES + 2e-6])).toBeNull();
+    expect(lireEmprise([6.62, 46.51, 6.6401, 46.53])).toBeNull();
   });
   it("répond 400 avant toute lecture à une demande invalide", async () => {
     for (const q of ["", "?version=v", "?bbox=0,0,0.001,0.001", "?version=v&bbox=0,0,0.001", "?version=v&bbox=0,0,1,1",

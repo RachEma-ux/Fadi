@@ -469,7 +469,7 @@ export const scenariosDiagrammes: Scenario[] = [
     // Au-delà de la borne : 413, aucun objet servi (jamais tronqué en silence).
     const grand = await nouvelle("F09-9-volume", DROITS_IMPORT_PERSONNEL, "point");
     await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom)
-      SELECT $1, 'G' || lpad(i::text, 5, '0'), ST_Point(i * 1e-7, 0, 4326) FROM generate_series(1, ${OBJETS_MAX_EMPRISE + 1}) AS i`, [grand.couche]);
+      SELECT $1, 'G' || lpad(i::text, 5, '0'), ST_Point(i * 1e-7, 0, 4326) FROM generate_series(1, $2::int) AS i`, [grand.couche, OBJETS_MAX_EMPRISE + 1]);
     await grand.publier();
     const trop = await lire(grand.couche, grand.version, "-0.001,-0.001,0.001,0.001");
     assert.equal(trop.status, 413);

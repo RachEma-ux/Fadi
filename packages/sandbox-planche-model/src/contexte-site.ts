@@ -7,8 +7,9 @@
  * tangent à l'Emplacement, nord vrai). Ils sont posés au sol (z = 0) comme des arêtes, sans face : un axe n'a aucune
  * largeur supposée, une boucle d'axes ne devient pas une surface.
  *
- * Bâti : lu seulement depuis une couche de polygones publiée **et qualifiée** dans GeoData, choisie à côté de la voirie.
- * Chaque emprise (anneaux des Polygon / MultiPolygon) est posée au sol en arêtes. Sa hauteur vient du seul attribut OSM
+ * Bâti : lu seulement depuis une couche de polygones publiée **et qualifiée** dans GeoData qui expose la balise OSM
+ * `building`, choisie à côté de la voirie ; un objet sans `building` (ou `building=no`) n'est pas un bâtiment : il est
+ * écarté, jamais posé (une commune ou une parcelle qualifiée ne devient pas un bâtiment). Chaque emprise (anneaux des Polygon / MultiPolygon) est posée au sol en arêtes. Sa hauteur vient du seul attribut OSM
  * `height` écrit en mètres (« 12 », « 12.5 », « 12 m ») ; tout autre écrit (pieds, virgule, plage, liste) ou son absence
  * la laisse « non évaluée ». `building:levels` est relu comme un nombre de niveaux, jamais converti en mètres (aucune
  * hauteur d'étage supposée). Une hauteur évaluée ajoute le contour haut et les arêtes verticales, sans face. Sans couche
@@ -165,9 +166,14 @@ function lignesDe(g: unknown): (readonly (readonly [number, number])[])[] | null
   return null;
 }
 
+/** Longueur en deçà de laquelle deux sommets du dessin sont confondus (m) : tolérance numérique, pas une règle métier. */
+const CONFONDUS = 1e-6;
+const distincts = (a: Vec3, b: Vec3) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > CONFONDUS;
+
 /**
  * Segments au sol (repère du dessin) des axes lus. Chaque sommet passe par `versDessin` ; un objet qui n'est pas une
- * ligne (ou une ligne illisible) est compté dans `ignores`, jamais converti ni deviné.
+ * ligne (ou une ligne illisible, ou dégénérée : tous ses sommets confondus) est compté dans `ignores`, jamais converti
+ * ni deviné. Un segment de longueur nulle n'est pas posé.
  */
 export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[]): { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly axes: number; readonly ignores: number } {
   const segments: [Vec3, Vec3][] = [];
@@ -175,12 +181,14 @@ export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[
   let ignores = 0;
   for (const o of objets) {
     const lignes = lignesDe(o.geometrie);
-    if (!lignes) { ignores++; continue; }
-    axes++;
-    for (const l of lignes) {
+    const propres: [Vec3, Vec3][] = [];
+    for (const l of lignes ?? []) {
       const p = l.map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }));
-      for (let i = 0; i + 1 < p.length; i++) segments.push([p[i]!, p[i + 1]!]);
+      for (let i = 0; i + 1 < p.length; i++) if (distincts(p[i]!, p[i + 1]!)) propres.push([p[i]!, p[i + 1]!]);
     }
+    if (propres.length === 0) { ignores++; continue; }
+    axes++;
+    segments.push(...propres);
   }
   return { segments, axes, ignores };
 }
@@ -204,9 +212,28 @@ function anneauxDe(g: unknown): (readonly (readonly [number, number])[])[] | nul
   return null;
 }
 
+/** Balise OSM `building` présente et différente de `no` : l'objet se déclare bâtiment. Pur, testé. */
+export function estBatiment(proprietes: ObjetContexteLu["proprietes"]): boolean {
+  const b = proprietes?.["building"];
+  return (typeof b === "string" && b.trim() !== "" && b.trim() !== "no") || b === true;
+}
+
+/** Anneau du dessin sans sommet répété, s'il garde trois sommets distincts et une aire non nulle ; sinon `null`. */
+function anneauPropre(a: readonly Vec3[]): readonly Vec3[] | null {
+  const p: Vec3[] = [];
+  for (const s of a) if (p.length === 0 || distincts(p[p.length - 1]!, s)) p.push(s);
+  while (p.length > 1 && !distincts(p[0]!, p[p.length - 1]!)) p.pop();
+  if (p.length < 3) return null;
+  let aire = 0;
+  for (let i = 0; i < p.length; i++) { const q = p[i]!, r = p[(i + 1) % p.length]!; aire += q.x * r.y - r.x * q.y; }
+  return Math.abs(aire) / 2 > CONFONDUS * CONFONDUS ? p : null;
+}
+
 /**
  * Arêtes (repère du dessin) du bâti lu : contour au sol de chaque anneau ; si la hauteur est évaluée, contour haut et
- * arêtes verticales. Un objet qui n'est pas un polygone fermé est compté dans `ignores`, jamais converti ni deviné.
+ * arêtes verticales. Un objet qui n'est pas un polygone fermé, dont un anneau est dégénéré (moins de trois sommets
+ * distincts, aire nulle) ou qui ne se déclare pas bâtiment (`building`) est compté dans `ignores`, jamais converti ni
+ * deviné.
  */
 export function batiDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[]):
   { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly batiments: readonly BatimentContexte[]; readonly ignores: number } {
@@ -214,12 +241,12 @@ export function batiDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[
   const batiments: BatimentContexte[] = [];
   let ignores = 0;
   for (const o of objets) {
-    const anneaux = anneauxDe(o.geometrie);
-    if (!anneaux) { ignores++; continue; }
+    const anneaux = estBatiment(o.proprietes) ? anneauxDe(o.geometrie) : null;
+    const propres = (anneaux ?? []).map((a) => anneauPropre(a.map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }))));
+    if (!anneaux || propres.some((a) => a === null)) { ignores++; continue; }
     const hauteur = hauteurBati(o.proprietes);
     batiments.push({ code: o.code, hauteur, niveaux: niveauxBati(o.proprietes) });
-    for (const a of anneaux) {
-      const bas = a.slice(0, -1).map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }));
+    for (const bas of propres as (readonly Vec3[])[]) {
       for (let i = 0; i < bas.length; i++) segments.push([bas[i]!, bas[(i + 1) % bas.length]!]);
       if (hauteur.etat !== "evaluee") continue;
       const haut = bas.map((p): Vec3 => ({ ...p, z: hauteur.metres }));

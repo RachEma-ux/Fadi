@@ -31,6 +31,11 @@ export const objetsEmpriseRouter = Router();
 export const OBJETS_MAX_EMPRISE = 5000;
 /** Côté maximal de l'emprise, en degrés (≈ 2 km en latitude ; tenue de la lecture, pas une règle métier). */
 export const COTE_MAX_DEGRES = 0.02;
+/**
+ * Marge d'arrondi sur la borne (1e-6°, environ 0,1 m) : une emprise écrite pile à 0,02° (6.62 à 6.64) donne en flottant
+ * 0.020000000000003126 et ne doit pas être refusée ; l'arrondi à sept décimales de la Planche reste dans la marge.
+ */
+const MARGE_DEGRES = 1e-6;
 
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const demande = z.strictObject({
@@ -55,7 +60,7 @@ export function proprietesExposees(proprietes: unknown, exposees: unknown): Reco
 export function lireEmprise(b: readonly [number, number, number, number]): readonly [number, number, number, number] | null {
   const [ouest, sud, est, nord] = b;
   if (!(ouest >= -180 && est <= 180 && sud >= -90 && nord <= 90 && ouest < est && sud < nord)) return null;
-  if (est - ouest > COTE_MAX_DEGRES || nord - sud > COTE_MAX_DEGRES) return null;
+  if (est - ouest > COTE_MAX_DEGRES + MARGE_DEGRES || nord - sud > COTE_MAX_DEGRES + MARGE_DEGRES) return null;
   return b;
 }
 

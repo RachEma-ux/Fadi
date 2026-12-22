@@ -263,18 +263,23 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
   const [couches, setCouches] = useState<{ emprise: string; liste: readonly CoucheContexte[]; bati: readonly CoucheContexte[]; complete: boolean } | "lecture" | "erreur" | null>(null);
   const [choix, setChoix] = useState("");
   const [choixBati, setChoixBati] = useState<string | null>(null);
-  const [lu, setLu] = useState<ContexteLu | null>(null);
-  const [luBati, setLuBati] = useState<ContexteLu | null>(null);
+  // Lecture rendue avec la demande qui l'a produite : une réponse arrivée après un changement de côté, d'emplacement ou de
+  // couche n'est ni affichée ni posable (revue E-27, P1), et une réponse d'une demande remplacée est jetée.
+  const [releve, setReleve] = useState<{ cle: string; cote: number; couche: string; bati: string; voirie: ContexteLu; batiLu: ContexteLu | null } | null>(null);
+  const demande = useRef(0);
   const [etat, setEtat] = useState<null | "lecture" | "refus" | "trop-grand" | "latitude" | "erreur" | "vide" | "pose">(null);
   const titre = t("planche.terrain.commande.contexte-emplacement");
   const cle = emprise?.join(",") ?? "";
   const liste = typeof couches === "object" && couches !== null && couches.emprise === cle ? couches : null;
   const couche = liste?.liste.find((c) => c.coucheId === choix) ?? (liste?.liste.length === 1 ? liste.liste[0] : undefined);
   const coucheB = liste ? (choixBati === null ? (liste.bati.length === 1 ? liste.bati[0] : undefined) : liste.bati.find((c) => c.coucheId === choixBati)) : undefined;
+  const actuel = releve && releve.cle === cle && releve.cote === valeur && releve.couche === couche?.coucheId && releve.bati === (coucheB?.coucheId ?? "") ? releve : null;
+  const lu = actuel?.voirie ?? null;
+  const luBati = actuel?.batiLu ?? null;
   const deja = contexteSiteDe(modele)?.info;
   const axes = useMemo(() => (e && lu ? axesDuContexte(e, lu.objets) : null), [e, lu]);
   const bati = useMemo(() => (e && luBati ? batiDuContexte(e, luBati.objets) : null), [e, luBati]);
-  const effacer = () => { setLu(null); setLuBati(null); setEtat(null); };
+  const effacer = () => { demande.current++; setReleve(null); setEtat(null); };
   async function chercher() {
     if (!emprise) return;
     setCouches("lecture"); effacer(); setChoix(""); setChoixBati(null);
@@ -282,18 +287,21 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     catch { setCouches("erreur"); }
   }
   async function lire() {
-    if (!emprise || !couche) return;
-    setEtat("lecture"); setLu(null); setLuBati(null);
+    if (!emprise || !couche || valeur === null) return;
+    const n = ++demande.current;
+    const pour = { cle, cote: valeur, couche: couche.coucheId, bati: coucheB?.coucheId ?? "" };
+    setEtat("lecture"); setReleve(null);
     try {
       const voirie = await lireObjetsEmprise(couche, emprise);
       const b = coucheB ? await lireObjetsEmprise(coucheB, emprise) : null;
-      setLu(voirie); setLuBati(b); setEtat(null);
+      if (n !== demande.current) return;
+      setReleve({ ...pour, voirie, batiLu: b }); setEtat(null);
     }
-    catch (x) { setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : x.code === "demande" ? "latitude" : "erreur") : "erreur"); }
+    catch (x) { if (n !== demande.current) return; setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : x.code === "demande" ? "latitude" : "erreur") : "erreur"); }
   }
   function poser() {
-    if (!e || !lu || valeur === null || lecture) return;
-    const r = poserContexteSite(modele, e, lu, valeur, luBati ? "Contexte GeoData" : "Voirie GeoData", luBati);
+    if (!e || !actuel || !lu || lecture) return;
+    const r = poserContexteSite(modele, e, lu, actuel.cote, luBati ? "Contexte GeoData" : "Voirie GeoData", luBati);
     if (!r.ok) return setEtat("vide");
     setEtat(appliquer(modele, r.modele, titre) ? "pose" : "erreur");
   }
@@ -351,7 +359,7 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
         <g stroke="currentColor" strokeWidth={demi / 100} fill="none">{pts.map(([a, b], i) => <line key={i} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} />)}</g>
         <rect x={-demi} y={-demi} width={2 * demi} height={2 * demi} fill="none" stroke="currentColor" strokeWidth={demi / 150} strokeDasharray={`${demi / 30} ${demi / 50}`} />
       </svg>}
-      <p>{luBati ? "Groupe de voirie et de bâti posé, annulable en une étape." : "Groupe de voirie posé au sol, annulable en une étape."}</p>
+      <p>{luBati ? "Voirie et bâti seront posés en un groupe, annulable en une étape." : "La voirie sera posée au sol en un groupe, annulable en une étape."}</p>
     </>}
     {deja && <p>Un contexte chargé depuis l’emplacement sera remplacé.</p>}
     {etat === "vide" && <p role="alert">Aucun axe de voirie dans l’emprise.</p>}

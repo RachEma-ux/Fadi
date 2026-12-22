@@ -11,12 +11,15 @@ import re
 # La balise OSM width utilise les mètres par défaut ; une largeur métrique
 # simple peut aussi porter l'unité « m ». Aucune autre expression n'est évaluée.
 # https://github.com/openstreetmap/id-tagging-schema/blob/main/data/fields/width.json
+# Absente ou non interprétable, la largeur a un seul motif, « non-evaluee » : celui que
+# l'indicateur de la fiche inscrit (motifSiAbsente), pour que propriété et indicateur
+# disent la même chose.
 LARGEUR_METRIQUE = re.compile(r"([0-9]+(?:\.[0-9]+)?)(?: ?m)?")
 
 
 def largeur_voie(width):
     if width is None:
-        return None, "non-publiee"
+        return None, "non-evaluee"
     lecture = LARGEUR_METRIQUE.fullmatch(width.strip()) if isinstance(width, str) else None
     if lecture is None:
         return None, "non-evaluee"

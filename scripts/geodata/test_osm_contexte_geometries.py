@@ -34,11 +34,11 @@ class OSMContexteTest(unittest.TestCase):
             {
                 "type": "Feature",
                 "geometry": {"type": "LineString", "coordinates": [[9, 30], [10, 30.5], [11, 31]]},
-                "properties": {"code": "way/10", "highway": "path", "largeur_m": None, "motif_largeur": "non-publiee"},
+                "properties": {"code": "way/10", "highway": "path", "largeur_m": None, "motif_largeur": "non-evaluee"},
             }, {
                 "type": "Feature",
                 "geometry": {"type": "LineString", "coordinates": [[10, 30.5], [9, 30], [10, 30.5]]},
-                "properties": {"code": "way/20", "highway": "raceway", "largeur_m": None, "motif_largeur": "non-publiee"},
+                "properties": {"code": "way/20", "highway": "raceway", "largeur_m": None, "motif_largeur": "non-evaluee"},
             },
         ]})
 
@@ -52,7 +52,7 @@ class OSMContexteTest(unittest.TestCase):
     def test_absence_ne_devient_pas_zero_ou_mesure_de_substitution(self):
         props = normaliser_voirie(reponse(voie(maxwidth="8", est_width="5")))["features"][0]["properties"]
         self.assertIsNone(props["largeur_m"])
-        self.assertEqual(props["motif_largeur"], "non-publiee")
+        self.assertEqual(props["motif_largeur"], "non-evaluee")
 
     def test_largeurs_ambigues_et_autres_unites_non_evaluees(self):
         for texte in ("0", "-3", "3;4", "3-4", "5 ft", "5' 6\"", "3,5", "5 km", "3e2", "", math.inf, "9" * 400):

@@ -38,7 +38,8 @@ describe("F09.9 · réponse relue", () => {
 });
 
 describe("F09.9 · couches de bâti proposées", () => {
-  const bati = (v: Record<string, unknown> = {}) => couche({ id: "b1", titre: "Bâti", typeGeometrie: "polygone" }, { id: "vb1", qualification: { etat: "qualifiee" }, ...v });
+  const bati = (v: Record<string, unknown> = {}, x: Record<string, unknown> = {}) =>
+    couche({ id: "b1", titre: "Bâti", typeGeometrie: "polygone", proprietesExposees: ["code", "building", "height", "building:levels"], ...x }, { id: "vb1", qualification: { etat: "qualifiee" }, ...v });
   it("retient une couche surfacique qualifiée, consultable et exportable, qui recoupe l'emprise", () => {
     expect(coucheBati(bati(), EMPRISE)).toMatchObject({ coucheId: "b1", versionId: "vb1", titre: "Bâti", licence: "ODbL 1.0", attribution: "© OSM" });
   });
@@ -48,6 +49,11 @@ describe("F09.9 · couches de bâti proposées", () => {
     expect(coucheBati(couche({}, { qualification: { etat: "qualifiee" } }), EMPRISE)).toBeNull();
     expect(coucheBati(bati({ droits: { ...droits, export: "refuse" } }), EMPRISE)).toBeNull();
     expect(coucheContexte(bati(), EMPRISE)).toBeNull();
+  });
+  it("écarte une couche de polygones qualifiée qui ne se déclare pas bâtie (commune, parcelle)", () => {
+    expect(coucheBati(bati({}, { titre: "Communes", proprietesExposees: ["code", "population"] }), EMPRISE)).toBeNull();
+    expect(coucheBati(bati({}, { proprietesExposees: null }), EMPRISE)).toBeNull();
+    expect(coucheBati(bati({}, { proprietesExposees: ["height", "building:levels"] }), EMPRISE)).toBeNull();
   });
   it("relit les propriétés scalaires exposées, sans rien convertir", () => {
     const r = lireContexte({ coucheId: "b1", versionId: "vb1", objets: [

@@ -18855,7 +18855,7 @@
 "Objets non linéaires écartés": "Non-line objects set aside",
 "Largeur des voies": "Street width",
 "Aperçu de la voirie": "Street preview",
-"Groupe de voirie posé au sol, annulable en une étape.": "Street group placed on the ground, undoable in one step.",
+"La voirie sera posée au sol en un groupe, annulable en une étape.": "Streets will be placed on the ground as one group, undoable in one step.",
 "Un contexte chargé depuis l’emplacement sera remplacé.": "A context loaded from the location will be replaced.",
 "Aucun axe de voirie dans l’emprise.": "No street axis in the extent.",
 "Voirie posée.": "Streets placed.",
@@ -18981,6 +18981,6 @@
 "Objets non surfaciques écartés": "Non-area objects set aside",
 "Hauteurs non évaluées": "Heights not assessed",
 "Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.": "Height read from the height attribute in metres only; levels are never converted into a height.",
-"Groupe de voirie et de bâti posé, annulable en une étape.": "Street and building group placed, undoable in one step.",
+"Voirie et bâti seront posés en un groupe, annulable en une étape.": "Streets and buildings will be placed as one group, undoable in one step.",
 "Voirie et bâti posés.": "Streets and buildings placed."
 }

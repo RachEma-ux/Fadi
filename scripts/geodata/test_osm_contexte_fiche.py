@@ -66,6 +66,9 @@ class FicheVoirieTest(unittest.TestCase):
         self.assertEqual(couche["proprietesExposees"], ["code", "highway", "largeur_m", "motif_largeur"])
         self.assertEqual(fiche["indicateurs"][0]["propriete"], "largeur_m")
         self.assertEqual(fiche["indicateurs"][0]["motifSiAbsente"], "non-evaluee")
+        # Même motif que la propriété motif_largeur d'une voie sans balise width.
+        from osm_contexte_geometries import largeur_voie
+        self.assertEqual(largeur_voie(None), (None, fiche["indicateurs"][0]["motifSiAbsente"]))
 
     def test_droits_lies_au_texte_et_a_l_attribution_du_lot(self):
         arguments = self.arguments()

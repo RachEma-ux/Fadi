@@ -2,8 +2,9 @@
  * Contexte du site depuis l'emplacement (F09.9, voirie et bâti) : lecture des couches publiées par GeoData, sur la
  * session du compte, sans import du module GeoData (adresses écrites en toutes lettres) et sans rien y modifier.
  * - `GET /geodata/api/catalogue` : couches consultables ; sont proposées les couches vectorielles qui recoupent
- *   l'emprise et autorisent consultation et export : linéaires pour la voirie, surfaciques **qualifiées** pour le bâti
- *   (une version provisoire n'est pas proposée) ;
+ *   l'emprise et autorisent consultation et export : linéaires pour la voirie, surfaciques **qualifiées** qui exposent
+ *   la balise OSM `building` pour le bâti (une version provisoire, ou une couche de polygones qui ne se déclare pas
+ *   bâtie, commune ou parcelle, n'est pas proposée) ;
  * - `GET /geodata/api/couches/:id/objets-emprise` : objets exacts de la couche dans l'emprise, avec leur provenance.
  */
 import type { ContexteLu, EmpriseWgs84, ObjetContexteLu } from "@parcours/sandbox-planche-model";
@@ -54,9 +55,12 @@ function coucheVectorielle(c: unknown, emprise: EmpriseWgs84, type: "ligne" | "p
 /** Couche de voirie retenue pour le contexte (linéaire), sinon `null`. Pur, testé. */
 export const coucheContexte = (c: unknown, emprise: EmpriseWgs84): CoucheContexte | null => coucheVectorielle(c, emprise, "ligne");
 
-/** Couche de bâti retenue (surfacique, version qualifiée), sinon `null`. Pur, testé. */
+/** Couche de bâti retenue (surfacique, version qualifiée, balise `building` exposée), sinon `null`. Pur, testé. */
 export function coucheBati(c: unknown, emprise: EmpriseWgs84): CoucheContexte | null {
-  return objet(objet(objet(c)["version"])["qualification"])["etat"] === "qualifiee" ? coucheVectorielle(c, emprise, "polygone") : null;
+  const r = objet(c);
+  const exposees = Array.isArray(r["proprietesExposees"]) ? r["proprietesExposees"] : [];
+  if (objet(objet(r["version"])["qualification"])["etat"] !== "qualifiee" || !exposees.includes("building")) return null;
+  return coucheVectorielle(c, emprise, "polygone");
 }
 
 /** Couches consultables qui recoupent l'emprise : linéaires (voirie) et surfaciques qualifiées (bâti). */

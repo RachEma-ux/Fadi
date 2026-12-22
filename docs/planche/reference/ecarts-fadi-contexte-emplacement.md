@@ -41,7 +41,9 @@ chargement par fichier (extension Contexte, #534) reste inchangé.
   de projet.
 - **Largeur des voies** : jamais supposée (« non évaluée »), un axe reste un axe.
 - **Bâti** : proposé seulement depuis une couche de polygones dont la version est **qualifiée** (une version provisoire
-  ou sans qualification n'est pas proposée), consultable et exportable ; désigné d'office s'il est seul, « Sans bâti »
+  ou sans qualification n'est pas proposée), consultable et exportable, **et qui expose la balise OSM `building`** : la
+  qualification porte sur la version, pas sur l'usage, et une couche de communes ou de parcelles ne devient pas du bâti
+  (revue E-27). Un objet sans `building`, ou `building=no`, est écarté et compté ; désigné d'office s'il est seul, « Sans bâti »
   toujours possible. Chaque anneau (Polygon, MultiPolygon, cours comprises) est posé en arêtes au sol, sans face.
   **Hauteur** : du seul attribut OSM `height` écrit en mètres (« 12 », « 12.5 », « 12 m ») ; pieds, virgule, plage,
   liste ou absence : « non évaluée », avec l'écrit de la source gardé. Une hauteur évaluée ajoute le contour haut et
@@ -49,11 +51,19 @@ chargement par fichier (extension Contexte, #534) reste inchangé.
   en hauteur** (aucune hauteur d'étage supposée). Provenance du bâti (couche, version, licence, attribution) gardée
   dans le groupe à côté de celle de la voirie. Sans couche bâtie qualifiée dans l'emprise : « Non évalué (aucune couche
   bâtie qualifiée dans l'emprise) » ; sans choix : motif `non-lu`.
+- **Formes dégénérées** : une ligne dont tous les sommets sont confondus n'est pas un axe, un anneau de moins de trois
+  sommets distincts ou d'aire nulle écarte son emprise ; un segment nul n'est jamais posé. Une lecture sans axe ni
+  emprise utilisable est refusée (« vide ») et ne remplace pas le contexte en place.
+- **Réponse tardive** : une lecture n'est affichée et posable que pour la demande qui l'a produite (côté, emplacement,
+  couches) ; changer le côté ou une couche pendant la lecture la jette, la pose prend toujours le côté de la lecture.
 - **Propriétés servies** : la route ne rend que les propriétés que la couche expose (`proprietes_exposees` de sa
   fiche), valeurs scalaires telles quelles ; rien n'est converti côté serveur.
 - **Hauteur** : les axes sont posés au sol du dessin (z = 0), sans drapage sur le terrain chargé.
-- **Bornes** : côté ≤ 1 000 m dans la Planche et emprise ≤ 0,02° (vérifiée aussi dans la Planche), 5 000 objets côté
-  serveur ; tenue de la lecture, pas des règles métier.
+- **Bornes** : côté ≤ 1 000 m dans la Planche et emprise ≤ 0,02° (vérifiée aussi dans la Planche ; le serveur admet une
+  marge d'arrondi de 1e-6°, une emprise écrite pile à 0,02° restant valide), 5 000 objets côté serveur ; tenue de la
+  lecture, pas des règles métier. Solution provisoire validée pour P. 118 bis (sélection par l'utilisateur plus tard).
+- **Largeur des voies (GL-OSM)** : sans balise `width` comme avec une largeur non interprétable, la propriété
+  `motif_largeur` et l'indicateur de la fiche disent le même motif, `non-evaluee`.
 - **Arêtes sans face** : `ajouterSegments` reçoit l'option `sansFaces` (défaut inchangé) pour qu'une boucle d'axes ne
   devienne pas une surface.
 
