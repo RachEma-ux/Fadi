@@ -19,6 +19,15 @@ export const STUDIO_WALL_JUSTIFICATIONS: readonly StudioWallJustification[] = Ob
 export type StudioOpeningKind = "porte" | "fenetre" | "baie";
 export const STUDIO_OPENING_KINDS: readonly StudioOpeningKind[] = Object.freeze(["porte", "fenetre", "baie"] as const);
 
+/**
+ * Vantaux déclarés d'une ouverture, par rapport à l'axe de son mur (premier point → dernier) : `side` = côté vers lequel
+ * ils s'ouvrent ; `hinge` = bord qui porte la charnière d'un vantail seul (`start` = bord de début). Deux vantaux
+ * égaux ont chacun leur bord. Saisis ou lus dans la source, jamais supposés ; absents : « Non déclaré ».
+ */
+export type StudioOpeningSwing =
+  | { leaves: 1; hinge: "start" | "end"; side: "left" | "right" }
+  | { leaves: 2; side: "left" | "right" };
+
 /** Mur : axe (ligne ou polyligne ouverte à segments droits), épaisseur, hauteur et cote de base saisies. */
 export interface StudioWall {
   id: string;
@@ -51,6 +60,7 @@ export interface StudioOpening {
   height: number;
   sill: number;
   kind?: StudioOpeningKind;
+  swing?: StudioOpeningSwing;
 }
 
 /**

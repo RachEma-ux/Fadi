@@ -5,7 +5,7 @@
  * ouvertures déclarées, volume net) et sa suppression (une cascade explicite pour un mur qui porte des ouvertures).
  * Aucune valeur n'est proposée ; un refus du modèle est affiché tel quel par l'espace de travail.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { studioQuantitesArchitecture, type StudioCommand, type StudioDocument, type StudioOpeningKind, type StudioWallJustification } from "@parcours/atelier-model";
 import { Icon } from "../../../../components/Icon";
 import { LOCALE } from "../../../../lib/i18n";
@@ -13,8 +13,8 @@ import { nomsObjets } from "../../noms-objets";
 import { lireSommets } from "../geometrie-2d";
 import type { StudioToolId } from "../raccourcis";
 import {
-  commandeEchelle, commandeModifierArchitecture, commandeRattacherNiveau, commandeMur, commandeOuverture, editionDe, elementArchitectural, LIBELLES_JUSTIFICATION, LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE, mursDu,
-  type ContexteArchitecture, type EditionArchitecture, type ParametresArchitecture, type ResultatArchitecture,
+  commandeEchelle, commandeModifierArchitecture, commandeRattacherNiveau, commandeMur, commandeOuverture, editionDe, elementArchitectural, LIBELLES_CHARNIERE, LIBELLES_COTE_VANTAUX, LIBELLES_JUSTIFICATION, LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE, mursDu, VANTAUX_NON_DECLARES,
+  type ContexteArchitecture, type EditionArchitecture, type ParametresArchitecture, type ResultatArchitecture, type SaisieVantaux,
 } from "./architecture-ui";
 import { ListeArchitecture } from "./ListeArchitecture";
 import "../rendus/architecture.css";
@@ -57,6 +57,26 @@ function TypeOuverture({ valeur, surValeur }: { valeur: StudioOpeningKind | ""; 
     {(Object.keys(LIBELLES_TYPE_OUVERTURE) as StudioOpeningKind[]).map((k) => <option key={k} value={k}>{LIBELLES_TYPE_OUVERTURE[k]}</option>)}
   </select></label>;
 }
+/** Vantaux d'une ouverture : dessinés en plan et portés par les exports quand ils sont déclarés. */
+function Vantaux({ valeur, surValeur }: { valeur: SaisieVantaux; surValeur: (v: SaisieVantaux) => void }) {
+  return <>
+    <label>Vantaux<select value={valeur.nombre} onChange={(e) => surValeur(e.target.value ? { ...valeur, nombre: e.target.value as "1" | "2" } : VANTAUX_NON_DECLARES)} data-studio-champ-architecture="vantaux">
+      <option value="">Non déclarés</option>
+      <option value="1">Un vantail</option>
+      <option value="2">Deux vantaux</option>
+    </select></label>
+    {valeur.nombre === "1" && <label>Charnière<select required value={valeur.charniere} onChange={(e) => surValeur({ ...valeur, charniere: e.target.value as SaisieVantaux["charniere"] })} data-studio-champ-architecture="charniere">
+      {!valeur.charniere && <option value="">Choisir…</option>}
+      <option value="start">{LIBELLES_CHARNIERE.start}</option>
+      <option value="end">{LIBELLES_CHARNIERE.end}</option>
+    </select></label>}
+    {valeur.nombre && <label>S’ouvre vers<select required value={valeur.cote} onChange={(e) => surValeur({ ...valeur, cote: e.target.value as SaisieVantaux["cote"] })} data-studio-champ-architecture="cote-vantaux">
+      {!valeur.cote && <option value="">Choisir…</option>}
+      <option value="left">{LIBELLES_COTE_VANTAUX.left}</option>
+      <option value="right">{LIBELLES_COTE_VANTAUX.right}</option>
+    </select></label>}
+  </>;
+}
 
 export function PanneauArchitecture({ doc, outil, selection, modifiable, parametres, surParametres, contexte, surCommandes, surErreur, surSelection, surOuvrage, feuille }: PropsPanneauArchitecture) {
   const choisi = elementArchitectural(doc, selection);
@@ -68,7 +88,9 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
   const [position, setPosition] = useState(Number.NaN);
   const [saisie, setSaisie] = useState<{ id: string; e: EditionArchitecture } | null>(null);
   // Les valeurs éditées reprennent celles de l'objet choisi (et après chaque modification acceptée ou annulée).
-  useEffect(() => { setSaisie(null); }, [choisi]);
+  // Une inversion n'applique que son champ : ce qui était tapé sans être appliqué reste dans la fiche.
+  const gardee = useRef<{ id: string; e: EditionArchitecture } | null>(null);
+  useEffect(() => { setSaisie(gardee.current?.id === choisi?.id ? gardee.current : null); gardee.current = null; }, [choisi]);
   const edition = choisi ? (saisie?.id === choisi.id ? saisie.e : editionDe(choisi)) : null;
   const setEdition = (e: EditionArchitecture) => { if (choisi) setSaisie({ id: choisi.id, e }); };
   const quantites = (() => { try { return studioQuantitesArchitecture(doc.architecture ?? []); } catch { return []; } })();
@@ -102,6 +124,15 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
     let id = "";
     envoyer(commandeEchelle({ ...c, nouvelId: () => (id = c.nouvelId()) }, points[0]!, p.echelle), () => surSelection(id));
   }
+  /** Un geste, un pas d'historique : la porte change aussitôt dans le plan. */
+  function inverser(v: Partial<SaisieVantaux>) {
+    const enregistree = choisi && editionDe(choisi);
+    if (!choisi || enregistree?.type !== "opening") return;
+    gardee.current = saisie?.id === choisi.id && saisie.e.type === "opening" ? { id: choisi.id, e: { ...saisie.e, vantaux: { ...saisie.e.vantaux, ...v } } } : null;
+    const r = commandeModifierArchitecture(choisi, { ...enregistree, vantaux: { ...enregistree.vantaux, ...v } }, lireSommets);
+    if ("erreur" in r || !surCommandes(r.commandes)) gardee.current = null;
+    if ("erreur" in r) surErreur(r.erreur);
+  }
   function modifier(e: FormEvent) {
     e.preventDefault();
     if (choisi && edition) envoyer(commandeModifierArchitecture(choisi, edition, lireSommets));
@@ -134,6 +165,7 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
         <Nombre nom="ouverture-hauteur" libelle="Hauteur (m)" valeur={p.ouverture.hauteur} surValeur={(hauteur) => surParametres({ ...p, ouverture: { ...p.ouverture, hauteur } })} />
         <Nombre nom="ouverture-allege" libelle="Allège (m)" valeur={p.ouverture.allege} surValeur={(allege) => surParametres({ ...p, ouverture: { ...p.ouverture, allege } })} />
         <TypeOuverture valeur={p.ouverture.type} surValeur={(type) => surParametres({ ...p, ouverture: { ...p.ouverture, type } })} />
+        <Vantaux valeur={p.ouverture.vantaux} surValeur={(vantaux) => surParametres({ ...p, ouverture: { ...p.ouverture, vantaux } })} />
         <label>Mur hôte<select value={hote} onChange={(e) => setHote(e.target.value)} data-studio-champ-architecture="hote">
           <option value="">Choisir un mur…</option>
           {murs.map((w, i) => <option key={w.id} value={w.id}>{`Mur ${i + 1}`}</option>)}
@@ -224,6 +256,12 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
           <Nombre nom="edition-hauteur" libelle="Hauteur (m)" valeur={edition.hauteur} surValeur={(hauteur) => setEdition({ ...edition, hauteur })} />
           <Nombre nom="edition-allege" libelle="Allège (m)" valeur={edition.allege} surValeur={(allege) => setEdition({ ...edition, allege })} />
           <TypeOuverture valeur={edition.genre} surValeur={(genre) => setEdition({ ...edition, genre })} />
+          <Vantaux valeur={edition.vantaux} surValeur={(vantaux) => setEdition({ ...edition, vantaux })} />
+          {choisi.type === "opening" && choisi.swing && <div className="studio-architecture-actions">
+            {choisi.swing.leaves === 1 && <button type="button" onClick={() => inverser({ charniere: choisi.type === "opening" && choisi.swing?.leaves === 1 && choisi.swing.hinge === "start" ? "end" : "start" })} data-studio-inverser-charniere><Icon name="studio-swing-hinge" size={18} /> Inverser la charnière</button>}
+            <button type="button" onClick={() => inverser({ cote: choisi.type === "opening" && choisi.swing?.side === "left" ? "right" : "left" })} data-studio-inverser-cote><Icon name="studio-swing-side" size={18} /> Inverser le côté</button>
+            <p className="studio-hint">La flèche posée sur l’ouverture donne le sens de l’axe du mur : du bord de début au bord de fin.</p>
+          </div>}
         </>}
         <div className="studio-architecture-actions">
           <button type="submit" data-studio-modifier-architecture><Icon name="studio-architecture-edit" size={18} /> Appliquer</button>

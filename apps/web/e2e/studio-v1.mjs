@@ -278,7 +278,7 @@ async function exerciseStudioUI(page, projectId) {
     // The registry toolbar can push the board below the fold: bring the target point into the viewport first
     // (a real pointer click outside the viewport reaches nothing), as studio-navigation.mjs does.
     const screen = await board.evaluate((svg, point) => {
-      const toScreen = () => new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM());
+      const toScreen = () => new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM().flipY());
       const s = toScreen();
       if (s.y < 40 || s.y > window.innerHeight - 40) window.scrollBy(0, s.y - window.innerHeight / 2);
       const p = toScreen();

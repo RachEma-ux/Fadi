@@ -142,3 +142,38 @@ La Planche range un fichier IFC importé en entier dans un seul groupe (fichier,
 ### Preuves
 
 `apps/api/src/lib/planche-vers-studio.test.ts`, étapes 10a à 10d de la recette.
+
+## Vantaux et sens d'ouverture
+
+Une porte, une porte-fenêtre ou une fenêtre de la Planche arrive avec ses vantaux : un ou deux, la charnière d'un vantail seul (bord de début ou de fin, dans le sens de l'axe du mur) et le côté vers lequel ils s'ouvrent. Le modèle les porte dans `swing`, facultatif (`packages/atelier-model/src/studio/architecture/types.ts`).
+
+### Règles
+
+- Le plan montre le vantail ouvert à angle droit et l'arc de son bout, au même endroit que la Planche (essai qui compare les deux tracés). Une ouverture libre n'a pas de vantail.
+- Sans déclaration, rien n'est dessiné, écrit ni supposé : les études déjà faites ne changent pas.
+- La fiche de l'ouverture les déclare, les change ou les retire. Une saisie incomplète est refusée. « Inverser la charnière » et « Inverser le côté » agissent en un geste, annulable ; une flèche sur l'ouverture choisie montre le sens de l'axe.
+- Une symétrie échange le côté ; une rotation, un déplacement ou une copie le garde.
+- SVG, DXF et feuille dessinent les vantaux. L'IFC les écrit dans `Fadi_StudioOpening` et, pour une porte, dans `OperationType` ; un fichier de Studio relu les rend à l'identique.
+- « Mettre à jour » les ajoute à une étude importée avant ce lot, quand la Planche change.
+
+### Limites
+
+- La vue 3D garde un vide : aucun vantail n'y est dessiné.
+- `OperationType` d'un IFC d'un autre logiciel n'est pas lu. Pour une fenêtre, les vantaux ne sont que dans le jeu de propriétés.
+- Le repère d'une baie (« P1 ») ne passe pas ; il est compté.
+
+### Preuves
+
+`packages/atelier-model/src/studio/vantaux.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, étapes 11a à 11e de la recette.
+
+Étude importée avant les vantaux, puis « Mettre à jour » : la porte prend ceux de la Planche si son mur est intact. Si le
+mur a été déplacé ou retourné dans Studio, la mise à jour demande de vérifier le côté et laisse la porte « Non déclarés »
+tant que rien n'est choisi. Limite : une symétrie d'un mur centré sur son propre axe ne change ni son axe ni sa
+justification ; elle ne se voit pas.
+
+## Sens de lecture du plan
+
+Le plan 2D de Studio se lit comme la Planche, la 3D et les exports : y du document monte à l'écran. La bascule se fait au
+rendu, à un seul endroit (`REPERE_DOCUMENT`, `planche2d/geometrie-2d.ts`) ; tout ce qui convertit un point de l'écran passe
+par `matriceDocument` ou `ecranVersPlanche`, tout texte tracé passe par `aLEndroit`. Aucune donnée ne change : la révision,
+le SVG, le DXF, l'IFC et le PDF sont identiques avant et après. Essai : `planche2d/orientation.test.ts`.

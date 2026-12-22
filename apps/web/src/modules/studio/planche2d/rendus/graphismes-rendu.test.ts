@@ -98,7 +98,7 @@ describe("F.1-02 — moteur Canvas de la planche, derrière la règle F.1-01 (d�
     expect(texteMoteurPlanche(moteurPlanche(sansAccessibilite))).toContain("critère d’équivalence absent");
   });
 
-  it("la planche en Canvas trace les mêmes traits que le SVG de référence, au cadre de la vue (axe y retourné)", () => {
+  it("la planche en Canvas trace les mêmes traits que le SVG de référence, au cadre de la vue", () => {
     const doc = sceneFidelite();
     const scene = scenePlanche(doc);
     const cadre = { x: -2, y: -3, w: 30, h: 16 };
@@ -115,7 +115,7 @@ describe("F.1-02 — moteur Canvas de la planche, derrière la règle F.1-01 (d�
     const k = cadrePlanche(cadre, L, H);
     for (const p of [{ x: 0, y: 0 }, { x: 9, y: 2 }, { x: 22.5, y: -1.25 }, { x: 27, y: 12 }]) {
       // Pixel du canevas pour le point p (scène exportée : y SVG = −y du document).
-      const px = { x: k.ox + p.x * k.echelle, y: k.oy + (k.sy ?? 1) * -p.y * k.echelle };
+      const px = { x: k.ox + p.x * k.echelle, y: k.oy - p.y * k.echelle };
       const relu = ecranVersPlanche(cadre, r, px);
       expect(relu.x).toBeCloseTo(p.x, 9);
       expect(relu.y).toBeCloseTo(p.y, 9);

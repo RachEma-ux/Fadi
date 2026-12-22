@@ -88,7 +88,7 @@ const ligne = (id, x, y = 0) => ({ toolId: "studio.dessin.ligne", params: { id, 
 const deplacer = (id, dx) => ({ toolId: "studio.dessin.deplacer", params: { id, dx, dy: 0 } });
 /** Point du repère de la planche → écran (la planche est ramenée dans la fenêtre au besoin). */
 const versEcran = (page, point) => page.getByRole("group", { name: "Planche de dessin 2D", exact: true }).evaluate((svg, p) => {
-  const ecran = () => new DOMPoint(p.x, p.y).matrixTransform(svg.getScreenCTM());
+  const ecran = () => new DOMPoint(p.x, p.y).matrixTransform(svg.getScreenCTM().flipY());
   const s = ecran();
   if (s.y < 40 || s.y > window.innerHeight - 40) window.scrollBy(0, s.y - window.innerHeight / 2);
   const e = ecran();

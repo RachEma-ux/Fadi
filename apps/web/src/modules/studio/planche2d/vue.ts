@@ -39,13 +39,13 @@ export function facteurMolette(deltaY: number, deltaMode = 0): number {
 export interface Rect { left: number; top: number; width: number; height: number }
 
 /**
- * Point de la planche sous un point de l'écran, pour un `<svg>` occupant `r` à l'écran avec le cadre `c` en viewBox
+ * Point du document sous un point de l'écran (y du document vers le haut), pour un `<svg>` occupant `r` à l'écran avec le cadre `c` en viewBox
  * (`preserveAspectRatio` par défaut : xMidYMid meet).
  */
 export function ecranVersPlanche(c: Cadre, r: Rect, ecran: { x: number; y: number }): StudioPoint {
   const s = Math.min(r.width / c.w, r.height / c.h) || 1;
   const ox = (r.width - c.w * s) / 2, oy = (r.height - c.h * s) / 2;
-  return { x: c.x + (ecran.x - r.left - ox) / s, y: c.y + (ecran.y - r.top - oy) / s };
+  return { x: c.x + (ecran.x - r.left - ox) / s, y: c.y + c.h - (ecran.y - r.top - oy) / s };
 }
 
 /**

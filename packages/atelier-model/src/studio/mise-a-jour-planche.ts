@@ -19,7 +19,7 @@ export interface StudioChangementMaj extends StudioObjetMaj { etat: StudioEtatCh
 export interface StudioDesaccordMaj {
   /** Conflits de la fusion que ce choix tranche ensemble. */
   ids: string[];
-  genre: "propriete" | "retire-planche" | "supprime-studio" | "objet";
+  genre: "propriete" | "retire-planche" | "supprime-studio" | "objet" | "vantaux-a-verifier";
   objet: StudioObjetMaj;
   /** Objets de Studio liés à l'ouvrage en cause (cote, baie…) : gardés ou retirés avec lui. */
   lies: StudioObjetMaj[];
@@ -71,8 +71,10 @@ const simple = (v: unknown): string | number | boolean | null | undefined => (v 
  * `noms` : noms connus des objets (identifiant Studio → nom), fournis par l'appelant ; `prendre` : conflits où la version
  * de la Planche est choisie (un identifiant inconnu est sans effet : l'empreinte du résultat fait foi).
  */
-export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: StudioDocument, cible: StudioDocument, prendre: readonly string[] = [], noms: Readonly<Record<string, string>> = {}): StudioMiseAJour {
-  const B = elements(base), S = elements(source), C = elements(cible), voulus = new Set(prendre);
+export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: StudioDocument, cible: StudioDocument, prendre: readonly string[] = [], noms: Readonly<Record<string, string>> = {}): StudioMiseAJour {
+  const voulus = new Set(prendre), incertains = vantauxIncertains(base, planche, cible);
+  const source = sansVantaux(planche, incertains.filter((id) => !voulus.has(idVantaux(id))));
+  const B = elements(base), S = elements(source), C = elements(cible);
   const resolutions: Record<string, StudioCoteFusion> = {}, caches = new Set<string>(), pris = new Set<string>();
   let a: StudioApercuFusion = studioFusionnerVariantes(base, source, cible);
   // Chaque tour tranche les conflits apparus au précédent : Studio est gardé, sauf choix explicite, qui entraîne ses liens.
@@ -103,8 +105,10 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: Stu
     return { cle, type: typeDe(cle, x), nom: nomDe(id, x), hote: porteur ? { type: typeDe(porteur, trouver(porteur) ?? {}), nom: nomDe(idDe(porteur), trouver(porteur)) } : null, niveau: typeof niveau?.nom === "string" ? niveau.nom : null };
   };
   const visibles = a.conflits.filter((c) => !caches.has(c.id));
-  const desaccords = regrouper(visibles, B, S, C, resolutions, decrire);
-  const enCause = new Set(visibles.flatMap((c) => (c.propriete ? c.propriete.split("+").map((p) => `${c.cles[0]}/${p}`) : c.cles)));
+  const desaccords = [...regrouper(visibles, B, S, C, resolutions, decrire), ...incertains.map((id): StudioDesaccordMaj => ({
+    ids: [idVantaux(id)], genre: "vantaux-a-verifier", objet: decrire(`architecture:${id}`), lies: [], propriete: { nom: "swing", studio: undefined, planche: undefined }, prendre: voulus.has(idVantaux(id)),
+  }))];
+  const enCause = new Set(visibles.flatMap((c) => (c.propriete ? c.propriete.split("+").map((p) => `${c.cles[0]}/${p}`) : c.cles)).concat(incertains.map((id) => `architecture:${id}/swing`)));
   const changements = (avant: Map<string, Item>, apres: Map<string, Item>, garder: (cle: string, p: string | null) => boolean): StudioChangementMaj[] => {
     const out: StudioChangementMaj[] = [];
     for (const cle of new Set([...avant.keys(), ...apres.keys()])) {
@@ -124,6 +128,30 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: Stu
     reste: changements(B, C, (cle, p) => (p === null ? D.has(cle) === C.has(cle) : egal(D.get(cle)?.[p], C.get(cle)?.[p]) && !egal(S.get(cle)?.[p], C.get(cle)?.[p]))),
     desaccords,
   };
+}
+
+const idVantaux = (id: string): string => `vantaux:architecture:${id}`;
+/**
+ * Baies dont la Planche apporte les vantaux à une copie qui n'en avait pas (étude d'avant leur import), alors que le mur
+ * a été retouché dans Studio : une symétrie a pu échanger ses deux côtés, et rien ne le dit. Le côté se vérifie, il ne se
+ * suppose pas.
+ */
+function vantauxIncertains(base: StudioDocument, planche: StudioDocument, cible: StudioDocument): string[] {
+  const parId = (d: StudioDocument) => new Map((d.architecture ?? []).map((x) => [x.id, x] as const));
+  const B = parId(base), C = parId(cible);
+  return (planche.architecture ?? []).flatMap((x) => {
+    if (x.type !== "opening" || !x.swing) return [];
+    const b = B.get(x.id), c = C.get(x.id);
+    if (b?.type !== "opening" || c?.type !== "opening" || b.swing || c.swing) return [];
+    const avant = B.get(b.hostId), apres = C.get(c.hostId);
+    const intact = b.hostId === c.hostId && avant?.type === "wall" && apres?.type === "wall" && egal(avant.axis, apres.axis) && avant.justification === apres.justification;
+    return intact ? [] : [x.id];
+  });
+}
+function sansVantaux(doc: StudioDocument, ids: readonly string[]): StudioDocument {
+  if (!ids.length) return doc;
+  const sans = new Set(ids);
+  return { ...doc, architecture: doc.architecture!.map((x) => { if (x.type !== "opening" || !sans.has(x.id)) return x; const { swing: _vantaux, ...reste } = x; return reste; }) };
 }
 
 function typeDe(cle: string, x: Item): string {

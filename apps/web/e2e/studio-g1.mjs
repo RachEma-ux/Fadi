@@ -93,7 +93,7 @@ try {
   /** Clic sur un point du repère du document (converti par la planche en point de l'écran). */
   const cliquerDoc = async (x, y) => {
     await planche.scrollIntoViewIfNeeded();
-    const p = await planche.evaluate((svg, w) => { const t = new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM()); return { x: t.x, y: t.y }; }, { x, y });
+    const p = await planche.evaluate((svg, w) => { const t = new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM().flipY()); return { x: t.x, y: t.y }; }, { x, y });
     await page.mouse.click(p.x, p.y);
   };
   const enAttente = (n) => page.waitForFunction((x) => document.querySelector("[data-studio-annuler-portee]")?.getAttribute("data-studio-en-attente-nombre") === x, String(n));

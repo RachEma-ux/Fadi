@@ -36,7 +36,7 @@ import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEcha
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 20 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 21 as const;
 /** Date de l'audit qui a établi la révision courante. */
 export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-22" as const;
 
@@ -248,7 +248,7 @@ const ECRITURE_IFC: NonNullable<StudioEntreeEchange["ecritureIfc"]> = {
     { entites: ["IfcBuildingElementProxy", "IfcCircleProfileDef"], detail: "Prisme .NOTDEFINED. (SweptSolid) : rectangle, cercle (profil exact) et polyligne fermée extrudés, solides libres ; jamais une dalle ni un poteau devinés." },
     { entites: ["IfcBuildingElementProxy", "IfcTriangulatedFaceSet", "IfcCartesianPointList3D"], detail: "Surface verticale ouverte .NOTDEFINED. (Tessellation) : ligne, arc ou polyligne ouverte extrudés sans épaisseur ; aucun solide." },
     { entites: ["IfcOpeningElement", "IfcRelVoidsElement"], detail: "Ouverture : boîte .OPENING. reliée au mur hôte, placée relativement au mur." },
-    { entites: ["IfcDoor", "IfcWindow", "IfcRelFillsElement"], detail: "Porte ou fenêtre seulement si son type est déclaré : remplit l’ouverture, sans représentation propre." },
+    { entites: ["IfcDoor", "IfcWindow", "IfcRelFillsElement"], detail: "Porte ou fenêtre seulement si son type est déclaré : remplit l’ouverture, sans représentation propre ; vantaux déclarés d’une porte : OperationType, lu vers le côté où elle s’ouvre." },
     { entites: ["IfcStair"], detail: "Échelle d’accès (EX-027) : type prédéfini .LADDER., montants et échelons extrudés (profils fermés), placée à la cote de son pied ; aucune valeur normative." },
     { entites: ["IfcBuildingStorey", "IfcRelContainedInSpatialStructure"], detail: "Niveaux du document (lot W3-B) : un IfcBuildingStorey par niveau (nom saisi, Elevation = cote), placé à sa cote ; les éléments rattachés y sont contenus, les autres restent au niveau de référence." },
     { entites: ["IfcColumn", "IfcBeam", "IfcSlab"], detail: "Poteau, poutre et dalle créés comme tels (lot W3-B) : type prédéfini .NOTDEFINED., sections saisies extrudées ; géométrie seulement, aucune vérification structurelle." },
@@ -262,7 +262,7 @@ const ECRITURE_IFC: NonNullable<StudioEntreeEchange["ecritureIfc"]> = {
     { nom: "Fadi_StudioExtrusion", detail: "Objet extrudé : identifiant Studio, base, hauteur, épaisseur si saisie." },
     { nom: "Fadi_StudioFreeSolid", detail: "Solide libre : identifiant, forme, origine, rotation, dimensions saisies." },
     { nom: "Fadi_StudioWall", detail: "Mur : identifiant, épaisseur, hauteur, base, justification, longueur d’axe." },
-    { nom: "Fadi_StudioOpening", detail: "Ouverture : identifiant, mur hôte, position, largeur, hauteur, allège, type déclaré." },
+    { nom: "Fadi_StudioOpening", detail: "Ouverture : identifiant, mur hôte, position, largeur, hauteur, allège, type et vantaux déclarés (nombre, charnière, côté)." },
     { nom: "Fadi_StudioLadder", detail: "Échelle d’accès : identifiant, entre-axe, hauteur, base, nombre et pas des échelons, section des montants." },
     { nom: "Fadi_StudioColumn", detail: "Poteau : identifiant, section saisie (largeur, profondeur), hauteur, base, orientation, volume dérivé." },
     { nom: "Fadi_StudioBeam", detail: "Poutre : identifiant, section saisie (largeur, hauteur), base, longueur d’axe, volume dérivé." },
@@ -581,7 +581,7 @@ const LIVREES: readonly StudioEntreeEchange[] = [
     entites: [
       { entite: "IfcWall, IfcWallStandardCase", couverture: "partielle", detail: "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire ; sinon prisme libre, perte comptée." },
       { entite: "IfcOpeningElement, IfcRelVoidsElement", couverture: "portee", detail: "Ouverture du mur importé : position, largeur, hauteur et allège lues de son corps." },
-      { entite: "IfcDoor, IfcWindow, IfcRelFillsElement", couverture: "partielle", detail: "Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée)." },
+      { entite: "IfcDoor, IfcWindow, IfcRelFillsElement", couverture: "partielle", detail: "Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée) ; vantaux repris d’un fichier de Studio, OperationType d’un autre logiciel non lu." },
       { entite: "IfcSlab", couverture: "partielle", detail: "Dalle écrite par Studio (jeu Fadi_StudioSlab attesté et concordant avec le corps) : même identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante, non native avec son motif. Dalle d’un autre logiciel : prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée)." },
       { entite: "IfcBuildingStorey", couverture: "partielle", detail: "Calque nommé d’après le niveau ; ses éléments y sont rangés ; l’élévation est portée par les placements." },
       { entite: "IfcSpace, IfcColumn, IfcBeam, IfcBuildingElementProxy…", couverture: "absente", detail: "Conservés comme éléments non natifs : type, GlobalId, nom, raison, empreinte lue ; non éditables, exclus des métrés." },

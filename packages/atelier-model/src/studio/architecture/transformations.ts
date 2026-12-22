@@ -6,7 +6,7 @@ import type { StudioLadder, StudioOpening, StudioWall } from "./types.js";
  * Le mur garde son identité de nature : axe transformé point par point (sens de parcours conservé) ; une symétrie
  * renverse l'orientation, donc la justification `left` ↔ `right` pour que le corps reste du même côté de l'image.
  * Les ouvertures suivent leur mur : leur position et leur largeur (longueurs le long de l'axe) sont multipliées par le
- * facteur ; épaisseur, hauteur, base et allège ne changent qu'avec l'échelle « volumes aussi », comme une extrusion.
+ * facteur ; une symétrie échange aussi le côté où s'ouvrent leurs vantaux ; épaisseur, hauteur, base et allège ne changent qu'avec l'échelle « volumes aussi », comme une extrusion.
  * Non revalidé : le gestionnaire de commande valide l'ensemble (une ouverture devenue incompatible refuse le lot).
  */
 const pur = (v: number) => (Object.is(v, -0) ? 0 : v);
@@ -36,5 +36,6 @@ export function transformerEchelle(e: StudioLadder, t: StudioTransformation, id:
 
 export function transformerOuverture(o: StudioOpening, t: StudioTransformation, id: string = o.id, hostId: string = o.hostId): StudioOpening {
   const k = t.volumes ? t.facteur : 1;
-  return { ...o, id, hostId, position: pur(o.position * t.facteur), width: o.width * t.facteur, height: o.height * k, sill: pur(o.sill * k) };
+  return { ...o, id, hostId, position: pur(o.position * t.facteur), width: o.width * t.facteur, height: o.height * k, sill: pur(o.sill * k),
+    ...(o.swing && t.miroir ? { swing: { ...o.swing, side: o.swing.side === "left" ? "right" : "left" } } : {}) };
 }

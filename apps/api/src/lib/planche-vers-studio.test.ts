@@ -1,11 +1,11 @@
 /** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
+import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioPlanArchitecture, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
   ajouterNiveau, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
-  poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
+  poserDalle, poserMurs, poserTerrainSite, traceBaie, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, GENRES_COMMANDES, type ConversionPlanche } from "./planche-vers-studio.js";
 
@@ -36,12 +36,31 @@ describe("convertirPlanche", () => {
     expect(["niveaux", "murs", "portes", "fenetres", "dalles"].map((c) => nombre(repris, c))).toEqual([1, 1, 1, 1, 1]);
     expect(converti.filter((l) => l.ecart !== undefined)).toEqual([]);
     expect(nombre(converti, "angles-murs")).toBe(2);
-    expect(nombre(absent, "sens-ouverture")).toBe(2);
+    expect(nombre(absent, "reperes-baies")).toBe(0);
     const doc = ouvrir(r);
     expect(doc.niveaux?.map((n) => n.nom)).toEqual(["Rez"]);
     const dalle = doc.architecture?.find((x) => x.type === "slab");
     expect(dalle).toMatchObject({ thickness: 0.25, base: -0.25 });
     expect((dalle as { holes?: unknown[] }).holes).toHaveLength(2);
+  });
+
+  it("vantaux : dessinés dans Studio exactement comme dans la Planche ; une ouverture libre n’en a pas ; un repère non repris est compté", () => {
+    for (const axe of [[v3(1, 2, 0), v3(7, 2, 0)], [v3(7, 5, 0), v3(1, 2, 0)]]) {
+      for (const [vantaux, main, cote] of [1, 2].flatMap((v) => (["gauche", "droite"] as const).flatMap((mn) => (["gauche", "droite"] as const).map((c) => [v as 1 | 2, mn, c] as const)))) {
+        const murs = oui(poserMurs(modeleVide(), [axe], { ...MUR, reference: "interieur" }));
+        const pose = oui(poserBaie(murs.modele, murs.ids[0]!, { genre: "porte", distance: 1, largeur: 0.9, hauteur: 2.1, allege: 0, vantaux, main, cote }));
+        const mur = pose.modele.annotations!.murs![murs.ids[0]!]!, planche = traceBaie(pose.modele, mur, mur.baies![0]!)!;
+        const studio = studioPlanArchitecture(ouvrir(convertirPlanche(pose.modele, "pl-a")).architecture).ouvertures[0]!.vantaux!;
+        const xy = (p: { x: number; y: number }) => [p.x, p.y].map((v) => Math.round(v * 1e6) / 1e6 + 0);
+        expect(studio.map((v) => [xy(v.charniere), xy(v.ouvert), xy(v.ferme)]), `${vantaux} ${main} ${cote}`).toEqual(planche.battants.map(([a, b], i) => [xy(a), xy(b), xy(planche.arcs[i]!.at(-1)!)]));
+      }
+    }
+    const murs = oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(8, 0, 0)]], MUR));
+    let m = oui(poserBaie(murs.modele, murs.ids[0]!, { genre: "ouverture", distance: 1, largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" })).modele;
+    m = oui(poserBaie(m, murs.ids[0]!, { genre: "porte", distance: 4, largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche", repere: "P1" })).modele;
+    const r = pret(convertirPlanche(m, "pl-a")), o = ouvrir(r).architecture!.filter((x) => x.type === "opening");
+    expect(o.map((x) => [x.kind, x.swing !== undefined])).toEqual([["baie", false], ["porte", true]]);
+    expect(nombre(r.bilan.absent, "reperes-baies")).toBe(1);
   });
 
   it("un volume fermé devient un ouvrage : nom, classe et type déclarés, niveau, volume exact ; jamais une classe devinée", () => {

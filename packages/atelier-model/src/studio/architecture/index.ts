@@ -5,7 +5,7 @@
  */
 export {
   STUDIO_OPENING_KINDS, STUDIO_TYPES_STRUCTURELS, STUDIO_WALL_JUSTIFICATIONS, estStructurel,
-  type StudioArchitectureItem, type StudioArchitectureRattachable, type StudioBeam, type StudioColumn, type StudioSlab, type StudioStructuralElement, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioWall, type StudioWallJustification,
+  type StudioArchitectureItem, type StudioArchitectureRattachable, type StudioBeam, type StudioColumn, type StudioSlab, type StudioStructuralElement, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioOpeningSwing, type StudioWall, type StudioWallJustification,
 } from "./types.js";
 export { SCHEMA_ARCHITECTURE, SCHEMA_DALLE, SCHEMA_ECHELLE, SCHEMA_ELEMENT_STRUCTUREL, SCHEMA_MUR, SCHEMA_OUVERTURE, SCHEMA_POTEAU, SCHEMA_POUTRE } from "./schemas.js";
 // Lot W3-B : éléments structurels typés (poteau, poutre, dalle), géométrie seulement.

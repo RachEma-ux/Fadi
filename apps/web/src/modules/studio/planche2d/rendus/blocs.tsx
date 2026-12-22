@@ -6,6 +6,7 @@
  */
 import type { StudioDocument } from "@parcours/atelier-model";
 import { SYMBOLES_CONTRAINTES, etatsContraintes } from "../../blocs/blocs-ui";
+import { aLEndroit } from "../geometrie-2d";
 import type { InsertionPosee } from "../selection";
 import { proprietesNom } from "../../noms-objets";
 import { TraceForme, type PropsElement } from "./formes";
@@ -36,7 +37,7 @@ export function MarquesContraintes({ doc, taille }: { doc: StudioDocument; taill
   return (
     <g className="studio-contraintes-marques" aria-hidden="true" data-studio-contraintes-marques={etats.length}>
       {etats.filter((c) => c.point).map((c) => (
-        <text key={c.id} x={c.point!.x} y={c.point!.y} fontSize={taille} {...SANS_TRADUCTION}
+        <text key={c.id} x={c.point!.x} y={c.point!.y} transform={aLEndroit(c.point!)} fontSize={taille} {...SANS_TRADUCTION}
           className={`studio-contrainte-marque${c.statut === "satisfaite" ? "" : " a-resoudre"}`} data-studio-contrainte-marque={c.id} data-studio-contrainte-statut={c.statut}>
           {SYMBOLES_CONTRAINTES[c.type]}
         </text>

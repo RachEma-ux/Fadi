@@ -4,7 +4,7 @@
  * personne : la présence ne dépend jamais de la seule couleur. Rien ici n'intercepte les clics (`pointer-events: none`).
  */
 import type { StudioDocument } from "@parcours/atelier-model";
-import { emprise, type Cadre } from "../planche2d/geometrie-2d";
+import { aLEndroit, emprise, type Cadre } from "../planche2d/geometrie-2d";
 import type { PointeurDistant } from "./etat-session";
 
 const TEINTES = ["#b4005a", "#005fb4", "#007a3d", "#8a4b00", "#5a2db4", "#00707a"];
@@ -42,12 +42,12 @@ export function Superposition2D({ doc, cadre, pointeurs, selections, noms }: Sup
           <g key={`${userId}:${id}`} data-tr-selection-distante={id} data-tr-de={userId}>
             <rect x={e.min.x - m} y={e.min.y - m} width={e.max.x - e.min.x + 2 * m} height={e.max.y - e.min.y + 2 * m}
               fill="none" stroke={teinte(userId)} strokeWidth={trait} strokeDasharray={`${trait * 4} ${trait * 3}`} />
-            <text x={e.min.x - m} y={e.min.y - m - police * 0.3} fontSize={police * 0.8} fill={teinte(userId)}>{noms[userId] ?? ""}</text>
+            <text x={e.min.x - m} y={e.max.y + m + police * 0.3} transform={aLEndroit({ x: e.min.x - m, y: e.max.y + m + police * 0.3 })} fontSize={police * 0.8} fill={teinte(userId)}>{noms[userId] ?? ""}</text>
           </g>
         );
       }))}
       {pointeurs.filter((p) => p.espace === "plan").map((p) => (
-        <g key={p.userId} data-tr-pointeur={p.userId} transform={`translate(${p.x} ${p.y})`}>
+        <g key={p.userId} data-tr-pointeur={p.userId} transform={`translate(${p.x} ${p.y}) scale(1 -1)`}>
           <circle r={r} fill={teinte(p.userId)} stroke="#fff" strokeWidth={trait} />
           <text x={r * 1.6} y={-r * 1.2} fontSize={police} fill={teinte(p.userId)} stroke="#fff" strokeWidth={trait * 0.6} paintOrder="stroke">{p.nom || noms[p.userId] || ""}</text>
         </g>

@@ -25,11 +25,11 @@
  */
 import {
   applyStudioCommands, newStudioDocument, STUDIO_ECART_SURFACE_LOCAL, STUDIO_LIMITS, STUDIO_LIMITES_OUVRAGES, STUDIO_LIMITES_SCENES, studioMesh3d, studioSuperpositions, studioSurfaceLocal, studioVolumeSubdivision, surfaceNetteDalle,
-  type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
+  type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOpening, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
 } from "@parcours/atelier-model";
 import {
   choixClasseIfc, donneesIfcDe, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
-  type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
+  type BaieMur, type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { degrouperImportsIfc } from "./planche-groupes-ifc.js";
 
@@ -392,6 +392,12 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
     return true;
   };
 
+  /** Vantaux tels que la Planche les dessine (`traceBaie`) : la main se lit du côté où l'on pousse. Une ouverture libre n'en a pas. */
+  const vantauxDe = (b: BaieMur): Pick<StudioOpening, "swing"> => {
+    if (b.genre === "ouverture") return {};
+    const side = b.cote === "gauche" ? "left" as const : "right" as const;
+    return { swing: b.vantaux === 2 ? { leaves: 2, side } : { leaves: 1, hinge: (b.main === "gauche") === (b.cote === "gauche") ? "start" : "end", side } };
+  };
   const JUSTIFICATION = { axe: "center", interieur: "right", exterieur: "left" } as const;
   for (const w of Object.values(an?.murs ?? {})) {
     const g = parOccurrence.get(w.occurrence);
@@ -404,10 +410,10 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
     if (w.ferme && points.length > 2) points.push({ ...points[0]! });
     const pose = typer(w.occurrence, cible, [
       { toolId: "studio.architecture.mur", params: { id: cible, type: "wall", ...lieu(o), axis: points, thickness: w.epaisseur, height: w.hauteur, base: net(w.axe[0]!.z), justification: JUSTIFICATION[w.reference] } },
-      ...baies.map((b): StudioCommand => ({ toolId: "studio.architecture.ouverture", params: { id: id(`${w.id}-${b.id}`), type: "opening", hostId: cible, position: net(b.distance - decalage), width: b.largeur, height: b.hauteur, sill: b.allege, ...(b.genre === "porte" || b.genre === "fenetre" ? { kind: b.genre } : { kind: "baie" as const }) } })),
+      ...baies.map((b): StudioCommand => ({ toolId: "studio.architecture.ouverture", params: { id: id(`${w.id}-${b.id}`), type: "opening", hostId: cible, position: net(b.distance - decalage), width: b.largeur, height: b.hauteur, sill: b.allege, ...(b.genre === "porte" || b.genre === "fenetre" ? { kind: b.genre } : { kind: "baie" as const }), ...vantauxDe(b) } })),
     ], "murs", { biais, lignes: baies.map((b) => ["repris", b.genre === "porte" ? "portes" : b.genre === "fenetre" ? "fenetres" : "baies"]) });
     if (!pose) absent.ajouter("baies-mur-forme", baies.length);
-    absent.ajouter("sens-ouverture", baies.length);
+    absent.ajouter("reperes-baies", baies.filter((b) => b.repere).length);
     if (w.couches?.length) absent.ajouter("couches-mur");
   }
   // Vides qui se touchent : réunis quand la surface nette reste un contour simple ; sinon la dalle passe en forme.

@@ -86,8 +86,8 @@ type Libelle = readonly [un: string, plusieurs: string];
 const LIBELLES: Readonly<Record<string, Libelle>> = {
   niveaux: ["n niveau, avec son nom et son altitude", "n niveaux, avec leur nom et leur altitude"],
   murs: ["n mur : tracé, épaisseur, hauteur, niveau", "n murs : tracé, épaisseur, hauteur, niveau"],
-  portes: ["n porte : place, largeur, hauteur", "n portes : place, largeur, hauteur"],
-  fenetres: ["n fenêtre : place, largeur, hauteur, allège", "n fenêtres : place, largeur, hauteur, allège"],
+  portes: ["n porte : place, largeur, hauteur, vantaux et sens d’ouverture", "n portes : place, largeur, hauteur, vantaux et sens d’ouverture"],
+  fenetres: ["n fenêtre : place, largeur, hauteur, allège, vantaux et sens d’ouverture", "n fenêtres : place, largeur, hauteur, allège, vantaux et sens d’ouverture"],
   baies: ["n baie libre : place, largeur, hauteur", "n baies libres : place, largeur, hauteur"],
   dalles: ["n dalle, avec ses vides", "n dalles, avec leurs vides"],
   poteaux: ["n poteau", "n poteaux"],
@@ -116,7 +116,7 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   locaux: ["n local : contour, vides, numéro, nom, usage et hauteur ; surface identique à la Planche", "n locaux : contours, vides, numéros, noms, usages et hauteurs ; surfaces identiques à la Planche"],
   "locaux-surface": ["n local dont la surface change : l’écart est dit dans les quantités", "n locaux dont la surface change : l’écart est dit dans les quantités"],
   "hauteurs-locaux": ["Hauteur de n local : non évaluée dans la Planche", "Hauteur de n locaux : non évaluée dans la Planche"],
-  "sens-ouverture": ["Vantaux, sens d’ouverture et repère de n baie", "Vantaux, sens d’ouverture et repère de n baies"],
+  "reperes-baies": ["Repère de n baie", "Repères de n baies"],
   "baies-mur-forme": ["n baie d’un mur importé comme forme", "n baies de murs importés comme formes"],
   "couches-mur": ["Couches de n mur", "Couches de n murs"],
   "formes-refusees": ["n forme refusée par Studio", "n formes refusées par Studio"],
@@ -169,14 +169,14 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
   const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
   const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
-  const reste = compter(absent, (x) => !["imports-ifc-groupes", "sens-ouverture", "surfaces-libres", "hauteurs-locaux", "volumes-a-verifier", "elements-a-verifier", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
+  const reste = compter(absent, (x) => !["imports-ifc-groupes", "reperes-baies", "surfaces-libres", "hauteurs-locaux", "volumes-a-verifier", "elements-a-verifier", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
       ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["ouverture", "ouvertures"]),
       ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("ouvrages", ["ouvrage", "ouvrages"]), ...r("locaux", ["local", "locaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x === "etages-ifc", ["étage IFC dont les objets arrivent sans niveau", "étages IFC dont les objets arrivent sans niveau"]), ...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x === "ouvrages-dalles", ["dalle devient un ouvrage", "dalles deviennent des ouvrages"]), ...c((x) => x.startsWith("formes-"), ["objet devient une forme visible en 3D, sans quantités", "objets deviennent des formes visibles en 3D, sans quantités"]),
       ...c((x) => x === "locaux-surface", ["local à la surface changée", "locaux à la surface changée"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],
-    absent: [...a((x) => x === "imports-ifc-groupes", ["import IFC laissé groupé", "imports IFC laissés groupés"]), ...a((x) => x === "volumes-a-verifier", ["volume sans classe", "volumes sans classe"]), ...a((x) => x === "elements-a-verifier", ["élément sans classe", "éléments sans classe"]), ...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "formes-refusees", ["forme refusée", "formes refusées"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "hauteurs-locaux", ["hauteur de local non évaluée", "hauteurs de locaux non évaluées"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+    absent: [...a((x) => x === "imports-ifc-groupes", ["import IFC laissé groupé", "imports IFC laissés groupés"]), ...a((x) => x === "volumes-a-verifier", ["volume sans classe", "volumes sans classe"]), ...a((x) => x === "elements-a-verifier", ["élément sans classe", "éléments sans classe"]), ...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "formes-refusees", ["forme refusée", "formes refusées"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "reperes-baies", ["repère de baie", "repères de baies"]), ...a((x) => x === "hauteurs-locaux", ["hauteur de local non évaluée", "hauteurs de locaux non évaluées"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
       ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
   };
 }

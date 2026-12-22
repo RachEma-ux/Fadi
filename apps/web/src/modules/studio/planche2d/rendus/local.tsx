@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { studioPlaceNomLocal, studioPlanArchitecture, studioPolylinePath, studioSurfaceLocal, studioSvgPath, type StudioDocument, type StudioPolyline } from "@parcours/atelier-model";
 import { ecrireLocal, LIGNE_NOM_PLAN, m2, segmentsDe, TAILLE_NOM_PLAN, type Segment } from "../../locaux/locaux-ui";
 import { proprietesNom } from "../../noms-objets";
-import type { Cadre } from "../geometrie-2d";
+import { aLEndroit, type Cadre } from "../geometrie-2d";
 import type { PropsElement } from "./formes";
 import "../../locaux/locaux.css";
 
@@ -50,7 +50,7 @@ function Local({ o, px, obstacles, sansNom, noms, choisie, selectionnable, surSe
       onClick={(e) => { if (versPlanche) return; e.stopPropagation(); if (selectionnable) surSelection(o.id, e.shiftKey); }}
       className={`studio-shape studio-local-plan${choisie ? " selected" : ""}${selectionnable ? "" : " verrouille"}`}>
       <path d={d} />
-      {ecrit && <text fontSize={h} {...SANS_TRADUCTION}>{ecrit.lignes.map((t, i) => <tspan key={i} x={ecrit.centre.x} y={ecrit.centre.y + h * (0.35 + LIGNE_NOM_PLAN * (i - (ecrit.lignes.length - 1) / 2))}>{t}</tspan>)}</text>}
+      {ecrit && <text transform={aLEndroit(ecrit.centre)} fontSize={h} {...SANS_TRADUCTION}>{ecrit.lignes.map((t, i) => <tspan key={i} x={ecrit.centre.x} y={ecrit.centre.y + h * (0.35 + LIGNE_NOM_PLAN * (i - (ecrit.lignes.length - 1) / 2))}>{t}</tspan>)}</text>}
     </g>
   );
 }

@@ -37,6 +37,19 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect([r.suivra[0]!.proprietes.map((p) => p.nom), r.reste[0]!.proprietes.map((p) => p.nom)]).toEqual([["height"], ["thickness"]]);
   });
 
+  it("vantaux apportés à une copie qui n'en avait pas : pris si le mur est intact, à vérifier s'il a été retouché dans Studio", () => {
+    const swing = { leaves: 1, hinge: "start", side: "left" }, source = planche({ p: porte("p", "a", { swing }) });
+    const intact = studioMettreAJourDepuisPlanche(base, source, modifier(base, "a", { thickness: 0.3 }));
+    expect([intact.desaccords, objet(intact.document, "p")!.swing]).toEqual([[], swing]);
+
+    const symetrie = modifier(base, "a", { axis: [{ x: 6, y: 0 }, { x: 0, y: 0 }] }), r = studioMettreAJourDepuisPlanche(base, source, symetrie);
+    expect(objet(r.document, "p")!.swing).toBeUndefined();
+    expect(r.desaccords).toMatchObject([{ genre: "vantaux-a-verifier", objet: { cle: "architecture:p", type: "porte" }, prendre: false }]);
+    expect(cles(r.suivra)).toEqual([]);
+    const pris = studioMettreAJourDepuisPlanche(base, source, symetrie, r.desaccords[0]!.ids);
+    expect([objet(pris.document, "p")!.swing, pris.desaccords[0]!.prendre, objet(pris.document, "a")!.axis]).toEqual([swing, true, [{ x: 6, y: 0 }, { x: 0, y: 0 }]]);
+  });
+
   it("un ouvrage change de nom et de classe : l'ancien et le nouveau se disent, chacun à part", () => {
     const S = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]].map(([x, y, z]) => ({ x, y, z })), F = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
     const ouvrage = (nom: string, classe: string | null) => cmd("studio.subdivision.creer", { id: "o", type: "surface-subdivision", ouvrage: { nom, classe, type: "GC-1" }, sommets: S, faces: F, niveau: 0 });

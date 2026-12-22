@@ -116,7 +116,7 @@ try {
   const planche = page.getByRole("group", { name: "Planche de dessin 2D", exact: true });
   const cliquer = async (x, y) => {
     const p = await planche.evaluate((svg, w) => {
-      const ecran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM());
+      const ecran = () => new DOMPoint(w.x, w.y).matrixTransform(svg.getScreenCTM().flipY());
       const s = ecran();
       if (s.y < 40 || s.y > window.innerHeight - 40) window.scrollBy(0, s.y - window.innerHeight / 2);
       const t = ecran();

@@ -68,7 +68,7 @@ const enregistrer = async (page) => {
 };
 /** Point du repère local-2d → écran (la planche défile si besoin). */
 const ecran = (page, monde) => page.getByRole("group", { name: "Planche de dessin 2D", exact: true }).evaluate((svg, point) => {
-  const versEcran = () => new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM());
+  const versEcran = () => new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM().flipY());
   const s = versEcran();
   if (s.y < 40 || s.y > window.innerHeight - 40) window.scrollBy(0, s.y - window.innerHeight / 2);
   const p = versEcran();

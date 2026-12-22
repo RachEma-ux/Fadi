@@ -1,8 +1,8 @@
 # Matrice d’échanges de Studio
 
-<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 20) : ne pas éditer à la main. -->
+<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 21) : ne pas éditer à la main. -->
 
-Établie le 2026-12-22 (révision 20, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
+Établie le 2026-12-22 (révision 21, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
 
 **Aucune entrée n’est une déclaration de conformité** : « livré » dit ce que le code écrit ou lit et le contrôle qui le vérifie ; la conformité d’un format reste non évaluée. Un format reporté est inscrit « non livré » avec sa raison et sa source ; « renoncé » exige une décision Studio admise (aucune aujourd’hui).
 
@@ -220,7 +220,7 @@ Entrées : 50 — livrées : 36, non livrées : 14, renoncées : 0.
 - Entités IFC écrites `IfcBuildingElementProxy`, `IfcCircleProfileDef` : Prisme .NOTDEFINED. (SweptSolid) : rectangle, cercle (profil exact) et polyligne fermée extrudés, solides libres ; jamais une dalle ni un poteau devinés.
 - Entités IFC écrites `IfcBuildingElementProxy`, `IfcTriangulatedFaceSet`, `IfcCartesianPointList3D` : Surface verticale ouverte .NOTDEFINED. (Tessellation) : ligne, arc ou polyligne ouverte extrudés sans épaisseur ; aucun solide.
 - Entités IFC écrites `IfcOpeningElement`, `IfcRelVoidsElement` : Ouverture : boîte .OPENING. reliée au mur hôte, placée relativement au mur.
-- Entités IFC écrites `IfcDoor`, `IfcWindow`, `IfcRelFillsElement` : Porte ou fenêtre seulement si son type est déclaré : remplit l’ouverture, sans représentation propre.
+- Entités IFC écrites `IfcDoor`, `IfcWindow`, `IfcRelFillsElement` : Porte ou fenêtre seulement si son type est déclaré : remplit l’ouverture, sans représentation propre ; vantaux déclarés d’une porte : OperationType, lu vers le côté où elle s’ouvre.
 - Entités IFC écrites `IfcStair` : Échelle d’accès (EX-027) : type prédéfini .LADDER., montants et échelons extrudés (profils fermés), placée à la cote de son pied ; aucune valeur normative.
 - Entités IFC écrites `IfcBuildingStorey`, `IfcRelContainedInSpatialStructure` : Niveaux du document (lot W3-B) : un IfcBuildingStorey par niveau (nom saisi, Elevation = cote), placé à sa cote ; les éléments rattachés y sont contenus, les autres restent au niveau de référence.
 - Entités IFC écrites `IfcColumn`, `IfcBeam`, `IfcSlab` : Poteau, poutre et dalle créés comme tels (lot W3-B) : type prédéfini .NOTDEFINED., sections saisies extrudées ; géométrie seulement, aucune vérification structurelle.
@@ -232,7 +232,7 @@ Entrées : 50 — livrées : 36, non livrées : 14, renoncées : 0.
 - Jeu de propriétés `Fadi_StudioExtrusion` : Objet extrudé : identifiant Studio, base, hauteur, épaisseur si saisie.
 - Jeu de propriétés `Fadi_StudioFreeSolid` : Solide libre : identifiant, forme, origine, rotation, dimensions saisies.
 - Jeu de propriétés `Fadi_StudioWall` : Mur : identifiant, épaisseur, hauteur, base, justification, longueur d’axe.
-- Jeu de propriétés `Fadi_StudioOpening` : Ouverture : identifiant, mur hôte, position, largeur, hauteur, allège, type déclaré.
+- Jeu de propriétés `Fadi_StudioOpening` : Ouverture : identifiant, mur hôte, position, largeur, hauteur, allège, type et vantaux déclarés (nombre, charnière, côté).
 - Jeu de propriétés `Fadi_StudioLadder` : Échelle d’accès : identifiant, entre-axe, hauteur, base, nombre et pas des échelons, section des montants.
 - Jeu de propriétés `Fadi_StudioColumn` : Poteau : identifiant, section saisie (largeur, profondeur), hauteur, base, orientation, volume dérivé.
 - Jeu de propriétés `Fadi_StudioBeam` : Poutre : identifiant, section saisie (largeur, hauteur), base, longueur d’axe, volume dérivé.
@@ -374,7 +374,7 @@ Entrées : 50 — livrées : 36, non livrées : 14, renoncées : 0.
 - Contrôle : Tests du lecteur (fixture IFC2X3 écrite à la main, IFC4 en pieds, aller-retour avec l’export IFC4X3 de Studio) ; recette studio-echanges.mjs (import par l’interface, éléments non natifs visibles).
 - Entité IfcWall, IfcWallStandardCase : partielle — Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire ; sinon prisme libre, perte comptée.
 - Entité IfcOpeningElement, IfcRelVoidsElement : portée — Ouverture du mur importé : position, largeur, hauteur et allège lues de son corps.
-- Entité IfcDoor, IfcWindow, IfcRelFillsElement : partielle — Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée).
+- Entité IfcDoor, IfcWindow, IfcRelFillsElement : partielle — Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée) ; vantaux repris d’un fichier de Studio, OperationType d’un autre logiciel non lu.
 - Entité IfcSlab : partielle — Dalle écrite par Studio (jeu Fadi_StudioSlab attesté et concordant avec le corps) : même identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante, non native avec son motif. Dalle d’un autre logiciel : prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée).
 - Entité IfcBuildingStorey : partielle — Calque nommé d’après le niveau ; ses éléments y sont rangés ; l’élévation est portée par les placements.
 - Entité IfcSpace, IfcColumn, IfcBeam, IfcBuildingElementProxy… : absente — Conservés comme éléments non natifs : type, GlobalId, nom, raison, empreinte lue ; non éditables, exclus des métrés.

@@ -12,7 +12,16 @@ export interface Cadre { x: number; y: number; w: number; h: number }
 export const CADRE_INITIAL: Cadre = Object.freeze({ x: -2, y: -2, w: 24, h: 18 });
 const RAPPORT = CADRE_INITIAL.w / CADRE_INITIAL.h;
 
-export const viewBox = (c: Cadre): string => `${c.x} ${c.y} ${c.w} ${c.h}`;
+/**
+ * L'écran montre l'axe y du document vers le haut, comme la Planche, la vue 3D et les exports : la `viewBox` porte −y et
+ * le dessin est posé dans un groupe `REPERE_DOCUMENT`, où les coordonnées restent celles du document.
+ */
+export const REPERE_DOCUMENT = "scale(1 -1)";
+export const viewBox = (c: Cadre): string => `${c.x} ${0 - (c.y + c.h)} ${c.w} ${c.h}`;
+/** Matrice du repère du document vers l'écran, pour le `<svg>` d'une planche. */
+export const matriceDocument = (svg: SVGSVGElement | null | undefined): DOMMatrix | null => svg?.getScreenCTM()?.flipY() ?? null;
+/** Texte ou symbole placé en `p`, remis à l'endroit, tourné de `degres` dans le sens trigonométrique du document. */
+export const aLEndroit = (p: StudioPoint, degres = 0): string => `${degres ? `rotate(${degres} ${p.x} ${p.y}) ` : ""}translate(0 ${2 * p.y}) scale(1 -1)`;
 
 /** Point arrondi au centimètre : supprime le bruit du pointeur sans imposer de grille. */
 export const auCentimetre = (p: StudioPoint): StudioPoint => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });

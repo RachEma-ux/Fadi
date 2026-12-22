@@ -5,20 +5,24 @@
  * d'ouverture sont choisis explicitement (le type peut rester « non déclaré »).
  */
 import {
-  geometrieEchelle, geometrieMur, lateraux, type StudioArchitectureItem, type StudioCommand, type StudioDocument, type StudioLadder, type StudioOpening, type StudioOpeningKind,
+  geometrieEchelle, geometrieMur, lateraux, type StudioArchitectureItem, type StudioCommand, type StudioDocument, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioOpeningSwing,
   type StudioPoint, type StudioPolyline, type StudioWall, type StudioWallJustification,
 } from "@parcours/atelier-model";
 
 export interface ParametresMur { epaisseur: number; hauteur: number; base: number; justification: StudioWallJustification | "" }
-export interface ParametresOuverture { largeur: number; hauteur: number; allege: number; type: StudioOpeningKind | "" }
+/** Vantaux saisis : un champ vide n'est pas déclaré ; la charnière ne vaut que pour un vantail seul. */
+export interface SaisieVantaux { nombre: "" | "1" | "2"; charniere: "" | "start" | "end"; cote: "" | "left" | "right" }
+export interface ParametresOuverture { largeur: number; hauteur: number; allege: number; type: StudioOpeningKind | ""; vantaux: SaisieVantaux }
 /** Échelle d'accès (EX-027) : entre-axe, hauteur, cote du pied, nombre d'échelons, section, orientation (degrés). */
 export interface ParametresEchelle { largeur: number; hauteur: number; base: number; echelons: number; section: number; orientation: number }
 export interface ParametresArchitecture { mur: ParametresMur; ouverture: ParametresOuverture; echelle: ParametresEchelle }
 
+export const VANTAUX_NON_DECLARES: SaisieVantaux = Object.freeze({ nombre: "", charniere: "", cote: "" });
+
 /** Rien n'est proposé : tous les champs sont vides tant que l'utilisateur ne les a pas saisis. */
 export const PARAMETRES_ARCHITECTURE_VIDES: ParametresArchitecture = Object.freeze({
   mur: Object.freeze({ epaisseur: Number.NaN, hauteur: Number.NaN, base: Number.NaN, justification: "" as const }),
-  ouverture: Object.freeze({ largeur: Number.NaN, hauteur: Number.NaN, allege: Number.NaN, type: "" as const }),
+  ouverture: Object.freeze({ largeur: Number.NaN, hauteur: Number.NaN, allege: Number.NaN, type: "" as const, vantaux: VANTAUX_NON_DECLARES }),
   echelle: Object.freeze({ largeur: Number.NaN, hauteur: Number.NaN, base: Number.NaN, echelons: Number.NaN, section: Number.NaN, orientation: Number.NaN }),
 });
 
@@ -53,10 +57,25 @@ export function contoursEchelles(doc: StudioDocument, visible: (layerId: string 
 export const LIBELLES_JUSTIFICATION: Readonly<Record<StudioWallJustification, string>> = { left: "À gauche de l’axe", center: "Centrée sur l’axe", right: "À droite de l’axe" };
 export const LIBELLES_TYPE_OUVERTURE: Readonly<Record<StudioOpeningKind, string>> = { porte: "Porte", fenetre: "Fenêtre", baie: "Baie" };
 
+export const LIBELLES_CHARNIERE = { start: "Au bord de début", end: "Au bord de fin" } as const;
+export const LIBELLES_COTE_VANTAUX = { left: "La gauche de l’axe", right: "La droite de l’axe" } as const;
+
 export type ResultatArchitecture = { commandes: StudioCommand[] } | { erreur: string };
 
 export const ERREUR_PARAMETRES_MUR = "Saisissez l’épaisseur, la hauteur et la cote de base du mur (m) et choisissez sa justification : aucune valeur n’est proposée.";
 export const ERREUR_PARAMETRES_OUVERTURE = "Saisissez la largeur, la hauteur et l’allège de l’ouverture (m) : aucune valeur n’est proposée.";
+
+export const ERREUR_VANTAUX = "Vantaux : choisissez le côté vers lequel ils s’ouvrent et, pour un vantail seul, le bord de sa charnière.";
+
+const vantauxDe = (s: StudioOpeningSwing | undefined): SaisieVantaux =>
+  s ? { nombre: s.leaves === 1 ? "1" : "2", charniere: s.leaves === 1 ? s.hinge : "", cote: s.side } : VANTAUX_NON_DECLARES;
+/** Vantaux déclarés, rien s'ils ne le sont pas, null si la saisie est incomplète. */
+function lireVantaux(v: SaisieVantaux): { swing?: StudioOpeningSwing } | null {
+  if (!v.nombre) return {};
+  if (!v.cote) return null;
+  if (v.nombre === "2") return { swing: { leaves: 2, side: v.cote } };
+  return v.charniere ? { swing: { leaves: 1, hinge: v.charniere, side: v.cote } } : null;
+}
 
 const fini = (v: number) => Number.isFinite(v);
 /** Arrondi au micromètre (pas de bruit flottant du pointeur dans les commandes). */
@@ -78,8 +97,10 @@ export function commandeMur(c: ContexteArchitecture, axe: readonly StudioPoint[]
 /** Ouverture dans le mur `hostId`, son bord de début à `position` le long de l'axe. */
 export function commandeOuverture(c: ContexteArchitecture, hostId: string, position: number, p: ParametresOuverture): ResultatArchitecture {
   if (![p.largeur, p.hauteur, p.allege, position].every(fini)) return { erreur: ERREUR_PARAMETRES_OUVERTURE };
+  const vantaux = lireVantaux(p.vantaux);
+  if (!vantaux) return { erreur: ERREUR_VANTAUX };
   const params: StudioOpening = {
-    id: c.nouvelId(), type: "opening", hostId, position: micro(position), width: p.largeur, height: p.hauteur, sill: p.allege, ...(p.type ? { kind: p.type } : {}),
+    id: c.nouvelId(), type: "opening", hostId, position: micro(position), width: p.largeur, height: p.hauteur, sill: p.allege, ...(p.type ? { kind: p.type } : {}), ...vantaux,
   };
   return { commandes: [{ toolId: "studio.architecture.ouverture", params }] };
 }
@@ -127,7 +148,7 @@ export function murSousPoint(doc: StudioDocument, p: StudioPoint, tolerance: num
 /** Valeurs d'édition d'un objet architectural (reprises telles que saisies). */
 export type EditionArchitecture =
   | { type: "wall"; axe: string; epaisseur: number; hauteur: number; base: number; justification: StudioWallJustification }
-  | { type: "opening"; position: number; largeur: number; hauteur: number; allege: number; genre: StudioOpeningKind | "" }
+  | { type: "opening"; position: number; largeur: number; hauteur: number; allege: number; genre: StudioOpeningKind | ""; vantaux: SaisieVantaux }
   | { type: "ladder"; pied: string; orientation: number; largeur: number; hauteur: number; base: number; echelons: number; section: number }
   // Lot W3-B : éléments structurels typés, modifiés comme les autres objets architecturaux (même identifiant).
   | { type: "column"; position: string; orientation: number; largeur: number; profondeur: number; hauteur: number; base: number }
@@ -145,7 +166,7 @@ export function editionDe(it: StudioArchitectureItem): EditionArchitecture {
   if (it.type === "slab") return { type: "slab", contour: ecrireAxe(it.contour), epaisseur: it.thickness, base: it.base };
   return it.type === "wall"
     ? { type: "wall", axe: ecrireAxe(it.axis), epaisseur: it.thickness, hauteur: it.height, base: it.base, justification: it.justification }
-    : { type: "opening", position: it.position, largeur: it.width, hauteur: it.height, allege: it.sill, genre: it.kind ?? "" };
+    : { type: "opening", position: it.position, largeur: it.width, hauteur: it.height, allege: it.sill, genre: it.kind ?? "", vantaux: vantauxDe(it.swing) };
 }
 
 export const ERREUR_PARAMETRES_STRUCTURE = "Saisissez la géométrie et les dimensions de l’élément structurel (m) : aucune section ni hauteur n’est proposée.";
@@ -160,8 +181,10 @@ export function commandeModifierArchitecture(it: StudioArchitectureItem, e: Edit
   }
   if (it.type === "opening" && e.type === "opening") {
     if (![e.position, e.largeur, e.hauteur, e.allege].every(fini)) return { erreur: ERREUR_PARAMETRES_OUVERTURE };
-    const { kind: _avant, ...reste } = it;
-    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...reste, position: e.position, width: e.largeur, height: e.hauteur, sill: e.allege, ...(e.genre ? { kind: e.genre } : {}) } }] };
+    const vantaux = lireVantaux(e.vantaux);
+    if (!vantaux) return { erreur: ERREUR_VANTAUX };
+    const { kind: _avant, swing: _vantaux, ...reste } = it;
+    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...reste, position: e.position, width: e.largeur, height: e.hauteur, sill: e.allege, ...(e.genre ? { kind: e.genre } : {}), ...vantaux } }] };
   }
   if (it.type === "ladder" && e.type === "ladder") {
     const pied = lireAxe(e.pied);

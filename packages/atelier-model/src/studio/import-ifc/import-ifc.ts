@@ -5,6 +5,7 @@ import type { StudioLayer, StudioPoint } from "../noyau/types.js";
 import type { StudioCommand, StudioDocument } from "../composition/types.js";
 import { validateStudioDocument } from "../composition/document.js";
 import { lateraux } from "../architecture/geometrie.js";
+import { operationPorteIfc } from "../architecture/ifc.js";
 import { metreStructurel, validerDalle } from "../architecture/structure.js";
 import type { StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
 import { controlerArchitecture, validerMur, validerOuverture } from "../architecture/validation.js";
@@ -207,6 +208,13 @@ function verifierEmpriseBaieStudio(c: Corps, mur: StudioWall, a: StudioPoint, t:
   }
 }
 
+/** Vantaux écrits par l'export dans `Fadi_StudioOpening` ; une déclaration incomplète est refusée par le modèle, jamais complétée. */
+function vantauxDeclares({ etiquettes: e }: IdentiteIfcStudio): { swing?: unknown } {
+  const n = e.get("SwingLeaves"), hinge = e.get("SwingHinge"), side = e.get("SwingSide");
+  if (n === undefined && hinge === undefined && side === undefined) return {};
+  return { swing: { leaves: Number(n), ...(hinge !== undefined ? { hinge } : {}), side } };
+}
+
 function verifierRemplissageStudio(lecture: Lecture, baie: Ent, rempl: Ent, hote: Ent, o: StudioOpening): void {
   const largeur = nombreDe(attr(rempl, 9)), hauteur = nombreDe(attr(rempl, 8));
   if (largeur === null || hauteur === null || Math.abs(largeur - o.width) > TOL_IDENTITE_IFC_M
@@ -221,7 +229,13 @@ function verifierRemplissageStudio(lecture: Lecture, baie: Ent, rempl: Ent, hote
   if (placementHote.t !== "ref" || pVide?.t !== "ref" || pRempl?.t !== "ref" || pVide.n !== placementHote.n || pRempl.n !== placementHote.n)
     throw new Refus("placement-non-interpretable", "Le remplissage et le vide IFC ne partagent pas leur placement dans le mur hôte.");
   const v = lecture.placement(placementVide), r = lecture.placement(placementRemplissage);
-  for (const k of ["o", "x", "y", "z"] as const) if (v[k].some((n, i) => Math.abs(n - r[k][i]!) > TOL_IDENTITE_IFC_M))
+  // Une porte qui ouvre à droite de l'axe est écrite depuis son bord de fin, tournée d'un demi-tour (`architecture/ifc.ts`).
+  const porte = rempl.type === "IFCDOOR" ? o.swing : undefined, operation = attr(rempl, 11);
+  if (porte ? operation.t !== "enum" || operation.v !== operationPorteIfc(porte) : operation.t !== "null")
+    throw new Refus("dimensions-non-interpretables", "Le type d’ouverture de la porte IFC ne concorde pas avec ses vantaux déclarés.");
+  const oppose = (d: readonly number[]) => d.map((n) => -n), attendu = porte?.side === "right"
+    ? { o: v.o.map((n, i) => n + v.x[i]! * o.width), x: oppose(v.x), y: oppose(v.y), z: v.z } : v;
+  for (const k of ["o", "x", "y", "z"] as const) if (attendu[k].some((n, i) => Math.abs(n - r[k][i]!) > TOL_IDENTITE_IFC_M))
     throw new Refus("placement-non-interpretable", "Le placement du remplissage IFC ne concorde pas avec celui du vide.");
 }
 
@@ -722,7 +736,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       if (debut < -tol || sill < -tol) throw new Refus("dimensions-non-interpretables", "IfcRelVoidsElement");
       const o = validerOuverture({
         id: preuve.etat === "native" ? preuve.id : idPour(e, { baie: kind }), type: "opening", hostId: mur.id, position: nano(Math.max(0, debut)), width: nano(fin - Math.max(0, debut)),
-        height: c.hauteur, sill: nano(Math.max(0, sill)), ...(kind ? { kind } : {}),
+        height: c.hauteur, sill: nano(Math.max(0, sill)), ...(kind ? { kind } : {}), ...(preuve.etat === "native" ? vantauxDeclares(preuve) : {}),
       }, "ifc.ouverture");
       if (preuve.etat === "native") {
         verifierLongueursStudio(preuve, { Position: o.position, Width: o.width, Height: o.height, Sill: o.sill });

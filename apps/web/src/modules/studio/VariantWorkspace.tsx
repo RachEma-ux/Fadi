@@ -67,7 +67,7 @@ import { useFocusConserve } from "./variante/useFocusConserve";
 import { CATALOGUE, type EntreeCatalogue } from "./planche2d/catalogue";
 import { raisonEntree, type EtatDroit } from "./variante/droits";
 import { Dessin2D, type PointPose } from "./planche2d/Dessin2D";
-import { cadrer, emprise } from "./planche2d/geometrie-2d";
+import { cadrer, emprise, matriceDocument } from "./planche2d/geometrie-2d";
 import { SourcePlanche } from "./import/DialogueImportPlanche";
 import { lirePlanchesAMettreAJour } from "./import/maj-planche-client";
 import { niveauDAccueil, NOM_PLANCHE_VIDE, portePlanche, sourcesPlanche } from "./import/planche-client";
@@ -487,7 +487,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   const pointeurSession = (e: { clientX: number; clientY: number; currentTarget: EventTarget } | null) => {
     if (!enDirect) return;
     const svg = e && (e.currentTarget as HTMLElement).querySelector<SVGSVGElement>(":scope > svg");
-    const m = svg?.getScreenCTM();
+    const m = matriceDocument(svg || null);
     if (!e || !m) { tr.canal.pointeur(null); return; }
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     tr.canal.pointeur({ espace: "plan", x: p.x, y: p.y });
