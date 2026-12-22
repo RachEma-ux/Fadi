@@ -10,6 +10,7 @@ import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PLAN, type Disponibilite, type IdCommandePlan } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { SectionPliable } from "./section-pliable";
 
 export type SourcePlan = "courante" | "perspective" | "dessus" | "avant" | "droite" | "arriere" | "gauche";
 export const SOURCES_PLAN: readonly SourcePlan[] = ["courante", "perspective", "dessus", "avant", "droite", "arriere", "gauche"];
@@ -96,7 +97,7 @@ export function PanneauPlanVectoriel({
   onAssocier: (materiau: Id, motif: Id | null) => void;
   executer: (id: IdCommandePlan) => void;
   disponibilite: (id: IdCommandePlan) => Disponibilite;
-  refMotifs: React.RefObject<HTMLHeadingElement | null>;
+  refMotifs: React.RefObject<HTMLDivElement | null>;
   erreur: string | null;
   note: string | null;
   /** Bouton ajouté à la barre du plan : ouvrir les feuilles (étape 6). */
@@ -185,10 +186,9 @@ export function PanneauPlanVectoriel({
       </div>
 
       {compositionFacades}
-      <h3 className="planche-plan-titre" tabIndex={-1} ref={refMotifs} data-planche-plan-motifs>
-        <Pictogramme picto={commandeMotifs.picto} /> {t("planche.plan.motifs")}
-        <span className="planche-plan-titre-raccourci">{afficherRaccourci(commandeMotifs.raccourci)}</span>
-      </h3>
+      <div className="planche-plan-motifs" tabIndex={-1} ref={refMotifs} data-planche-plan-motifs>
+      <SectionPliable nom="motifs-hachure" resume={t(motifs.length === 0 ? "planche.section.motifs.aucun" : motifs.length === 1 ? "planche.section.motifs.un" : "planche.section.motifs", { n: String(motifs.length) })}
+        titre={<><Pictogramme picto={commandeMotifs.picto} /> {t("planche.plan.motifs")} <span className="planche-plan-titre-raccourci">{afficherRaccourci(commandeMotifs.raccourci)}</span></>}>
       {motifs.length === 0 ? (
         <p className="inspecteur-aide" data-planche-motifs-vide>{t("planche.plan.motifs.vide")}</p>
       ) : (
@@ -250,8 +250,10 @@ export function PanneauPlanVectoriel({
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.plan.motifs.barre")}>
         {(["nouveau-motif", "importer-motif", "supprimer-motif"] as const).map((id) => bouton(id, ""))}
       </div>
-      {erreur && <p className="inspecteur-aide" role="alert" data-planche-plan-erreur>{erreur}</p>}
       <p className="inspecteur-aide">{t("planche.plan.motifs.note")}</p>
+      </SectionPliable>
+      </div>
+      {erreur && <p className="inspecteur-aide" role="alert" data-planche-plan-erreur>{erreur}</p>}
       {note && <p className="inspecteur-aide" role="status" data-planche-plan-note>{note}</p>}
     </div>
   );

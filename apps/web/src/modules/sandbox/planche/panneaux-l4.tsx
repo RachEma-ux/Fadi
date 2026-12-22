@@ -142,7 +142,7 @@ export function PanneauBalises({
         </select>
       </label>
       <p className="inspecteur-aide">{t("planche.balise.courante.aide")}</p>
-      <h4>{t("panneau.balises")}</h4>
+      <SectionPliable nom="balises" titre={t("panneau.balises")} resume={t(balises.length === 0 ? "planche.section.balises.aucune" : balises.length === 1 ? "planche.section.balises.un" : "planche.section.balises", { n: String(balises.length) })}>
       {balises.length > 0 && (
         <div className="planche-balises-tete" aria-hidden="true">
           <span />
@@ -185,6 +185,7 @@ export function PanneauBalises({
         })}
       </ul>
       {balises.length === 0 && <p className="inspecteur-aide">{t("planche.balise.aucune")}</p>}
+      </SectionPliable>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("panneau.balises")}>
         <BoutonCommande id="balises-phase" disponibilite={disponibilite} executer={executer} plein />
         <BoutonCommande id="classer-selection" disponibilite={disponibilite} executer={() => setClasser((v) => !v)} />
@@ -221,7 +222,7 @@ export function PanneauBalises({
           }}
           data-planche-balise-creation
         >
-          <h4>{t("planche.balise.nouvelle")}</h4>
+          <SectionPliable nom="nouvelle-balise" titre={t("planche.balise.nouvelle")} resume={nom.trim() || t("planche.section.balise-nouvelle")}>
           <label>
             {t("planche.materiau.nom")}
             <input value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="off" data-planche-balise-nom />
@@ -231,6 +232,7 @@ export function PanneauBalises({
             <input type="color" value={couleur} onChange={(e) => setCouleur(e.target.value)} data-planche-balise-couleur />
           </label>
           <button type="submit" data-planche-balise-creer>{t("planche.balise.creer")}</button>
+          </SectionPliable>
         </form>
       )}
     </div>
