@@ -23,7 +23,8 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
   (403 `position_masquee`), avec leur motif. Le propriétaire et les comptes qui ont l'export ne passent par aucun filtre.
 - **D'un projet à l'autre** : reprendre un modèle, fusionner ou mettre à jour une variante, dupliquer un projet ou le
   référencer demande le droit d'export sur chaque projet lu. Sans lui, l'opération est refusée avec son motif.
-- **Hors du projet aussi** : historique, notifications, messages, revues externes, courriels d'invitation.
+- **Hors du projet aussi** : historique, notifications, messages, revues externes, courriels d'invitation, études de Studio 05
+  et 06. Le code et le nom d'un projet y suivent la même règle, ensemble : `identiteDeProjet` est le seul chemin.
 - **Écrire sans lire la position** : le Concepteur d'une seule étude ou variante peut renvoyer un objet dont un nom lui est
   masqué. Le serveur compare avec ce qu'il lui a servi et garde la valeur rangée, même si l'export a été rendu pendant
   que son écran restait ouvert.
@@ -55,8 +56,9 @@ Une lecture d'un autre projet que celui de l'adresse, ou d'un nom de projet hors
 `position-lectures` la nomme tant qu'elle n'exige pas l'export de sa source, ou ne dit pas pourquoi rien n'en sort.
 
 Une route servie hors de `/projects/:projectId` qui touche à un projet : l'essai `position-hors-projet` la nomme tant
-qu'elle n'exige pas l'export, ne contrôle pas sa réponse, ou ne dit pas pourquoi rien n'en sort. Un aperçu et son
-application portent la même déclaration.
+qu'elle n'exige pas l'export, ne contrôle pas sa réponse, ou ne dit pas pourquoi rien n'en sort. Une réponse contrôlée
+nomme les champs couverts. Un code ou un nom de projet s'y lit en SQL sous `projet_code` et `projet_nom`, puis se sert par
+`identiteDeProjet` : l'essai nomme toute autre lecture. Un aperçu et son application portent la même déclaration.
 
 ## Limites connues
 

@@ -59,7 +59,7 @@ const NOMS: Readonly<Record<string, string>> = {
   "routes/admin/index.ts": "servi sous /admin",
 };
 const OU = "apps/api/src/lib/position-lectures.test.ts";
-const EXIGE = /"export"|\bsourceExportable\(|\bcontexteFusion\(/, CONTROLE = /\b(nomSansPosition|nomDeProjetPour|nomsDeProjetsPour)\(/;
+const EXIGE = /"export"|\bsourceExportable\(|\bcontexteFusion\(/, CONTROLE = /\b(nomSansPosition|identiteDeProjet|identitesDeProjets)\(/;
 
 describe("lecture d'un autre projet", () => {
   const { autres, noms } = releverLectures(fileURLToPath(new URL("../", import.meta.url)));

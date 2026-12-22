@@ -63,7 +63,7 @@ import { erreur, introuvable, requete, transaction, type Executeur } from "../li
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
-import { nomDeProjetPour, publicationPour } from "../lib/position-projet.js";
+import { identiteDeProjet, publicationPour } from "../lib/position-projet.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
@@ -106,10 +106,11 @@ studio05PublicationsRouter.get("/:id/rattachement", async (req, res) => {
   // Code et nom du projet lisible : Livrer les affiche sans lire la liste des projets (invariant « aucune requête de
   // projet » de Studio 05 ; la liste n'est lue que sur le geste « Rattacher à un projet »).
   const [nomme] = lecture
-    ? await requete<{ code: string; name: string }>("SELECT code, name FROM projects WHERE id = $1", [e.projet_id])
+    ? await requete<{ projet_code: string; projet_nom: string }>("SELECT p.code AS projet_code, p.name AS projet_nom FROM projects p WHERE p.id = $1", [e.projet_id])
     : [];
+  const identite = nomme ? await identiteDeProjet(utilisateur, { id: e.projet_id, code: nomme.projet_code, nom: nomme.projet_nom }) : null;
   res.json({
-    projet: lecture ? e.projet_id : null, projetCode: nomme?.code ?? null, projetNom: nomme ? await nomDeProjetPour(e.projet_id, utilisateur, nomme.name) : null, rattachee: true, lecture,
+    projet: lecture ? e.projet_id : null, projetCode: identite?.code ?? null, projetNom: identite?.nom ?? null, rattachee: true, lecture,
     ecriture: lecture && await projetPermis05(e.projet_id, utilisateur, "write"),
     diffusion: lecture && await projetPermis05(e.projet_id, utilisateur, "publish"),
   });
@@ -503,8 +504,8 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   const lisible = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
     ? await publicationPour(d.projet_id, req.user!.id, lu.publication, d.conclusions) : null;
   // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
-  // l'administrateur n'en reçoit que la référence et l'empreinte (comme Studio 06).
-  const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte }));
+  // l'administrateur n'en reçoit que la référence (comme Studio 06) ; l'empreinte de la publication la couvre.
+  const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source }) => ({ id, source }));
   // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
   // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
   const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication);

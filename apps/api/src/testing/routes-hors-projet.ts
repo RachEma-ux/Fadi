@@ -17,6 +17,24 @@ export interface RouteHorsProjet {
   readonly par: string;
   /** Noms de toutes les fonctions que la route peut appeler ; `can_export` : une requête exige ce droit. */
   readonly fonctions: ReadonlySet<string>;
+  /** Champs écrits par la route et par les fonctions de son fichier (`projetCode`, `publication`…). */
+  readonly champs: ReadonlySet<string>;
+  /** Codes et noms de projet lus en base sans passer par `identiteDeProjet` : extraits du code en cause. */
+  readonly identitesNues: readonly string[];
+}
+
+/** Colonnes d'un projet qui le nomment. En SQL, elles se lisent sous ces seuls noms, que la garde reconnaît. */
+const ALIAS: Readonly<Record<string, string>> = { code: "projet_code", name: "projet_nom" };
+const IDENTITE = /^identites?DeProjets?$/;
+/** Lectures SQL du code ou du nom d'un projet, hors de leurs noms convenus. */
+export function identitesSql(sql: string): string[] {
+  const alias = [...sql.matchAll(/\b(?:FROM|JOIN)\s+(?:public\.)?projects\b(?:\s+(?:AS\s+)?(?!(?:ON|WHERE|JOIN|LEFT|INNER|ORDER|GROUP|LIMIT|FOR|SET|USING|CROSS)\b)(\w+))?/gi)].map((m) => m[1] ?? "projects");
+  if (!alias.length) return [];
+  const nus = [...sql.matchAll(/(?<!\.)\b(\w+)\.(code|name|\*)(?![\w(])(\s+AS\s+(\w+))?/gi)]
+    .filter((m) => alias.includes(m[1]!) && (m[2] === "*" || m[4] !== ALIAS[m[2]!.toLowerCase()])).map((m) => m[0]);
+  // Sans préfixe, la colonne ne dit pas de quelle table elle vient : à écrire avec son alias.
+  const liste = /\bSELECT\s+([\s\S]*?)\bFROM\s+(?:public\.)?projects\b/i.exec(sql)?.[1] ?? "";
+  return [...nus, ...[...liste.matchAll(/(?<![.\w])(?:code|name|\*)(?![\w.(])/gi)].map((m) => `${m[0]} (sans alias)`)];
 }
 
 /** `gardes` : préfixes dont une garde relit déjà toutes les réponses. */
@@ -72,6 +90,42 @@ export function releverRoutesHorsProjet(racine: string, gardes: readonly string[
       ts.forEachChild(m, voir);
     };
     ts.forEachChild(n, voir);
+    return noms;
+  };
+
+  /** Lectures nues dans la route et tout ce qu'elle appelle. */
+  const identitesNues = (n: ts.Node, vus: Set<ts.Node>): string[] => {
+    const nus: string[] = [], noter = (m: ts.Node, quoi: string) => nus.push(`${m.getSourceFile().fileName.split("/src/")[1]} : ${quoi}`);
+    const relue = (m: ts.Node): boolean => { for (let p = m.parent; p && !ts.isFunctionLike(p) || (p && ts.isArrowFunction(p) && !ts.isBlock(p.body)); p = p.parent) if (ts.isCallExpression(p) && IDENTITE.test(p.expression.getText())) return true; return false; };
+    const voir = (m: ts.Node): void => {
+      if (ts.isTypeNode(m)) return;
+      if (ts.isStringLiteralLike(m) || ts.isTemplateExpression(m)) for (const x of identitesSql(m.getText())) noter(m, x);
+      if (ts.isPropertyAccessExpression(m)) {
+        if (Object.values(ALIAS).includes(m.name.text) && !relue(m)) noter(m, m.getText());
+        if (m.name.text in ALIAS && ts.isIdentifier(m.expression) && m.expression.text === "projects"
+          && !(ts.isPropertyAssignment(m.parent) && m.parent.name.getText() === ALIAS[m.name.text])) noter(m, m.getText());
+      }
+      if (ts.isBindingElement(m) && Object.values(ALIAS).includes((m.propertyName ?? m.name).getText())) noter(m, m.getText());
+      if (ts.isIdentifier(m)) for (const d of symbole(m)?.declarations ?? []) {
+        if (!interne(d) || vus.has(d) || !(ts.isFunctionDeclaration(d) || ts.isVariableDeclaration(d))) continue;
+        vus.add(d);
+        nus.push(...identitesNues(d, vus));
+      }
+      ts.forEachChild(m, voir);
+    };
+    ts.forEachChild(n, voir);
+    return [...new Set(nus)];
+  };
+  const champsDe = (n: ts.Node, noms = new Set<string>(), vus = new Set<ts.Node>()): Set<string> => {
+    ts.forEachChild(n, function voir(m): void {
+      if (ts.isIdentifier(m)) for (const d of symbole(m)?.declarations ?? []) {
+        if (d.getSourceFile() !== n.getSourceFile() || !ts.isFunctionDeclaration(d) || vus.has(d)) continue;
+        vus.add(d);
+        champsDe(d, noms, vus);
+      }
+      if ((ts.isPropertyAssignment(m) || ts.isShorthandPropertyAssignment(m)) && ts.isIdentifier(m.name)) noms.add(m.name.text);
+      ts.forEachChild(m, voir);
+    });
     return noms;
   };
 
@@ -147,7 +201,7 @@ export function releverRoutesHorsProjet(racine: string, gardes: readonly string[
       const route = `${r.verbe} ${prefixe}${c === "/" ? "" : c}`, vus = new Set<ts.Node>();
       toutes++;
       const par = suivre(r.noeud, vus);
-      if (par) touchent.push({ route, fichier: r.noeud.getSourceFile().fileName.split("/src/")[1]!, par: par.join(" > "), fonctions: fonctionsDe(r.noeud, new Set(), new Set()) });
+      if (par) touchent.push({ route, fichier: r.noeud.getSourceFile().fileName.split("/src/")[1]!, par: par.join(" > "), fonctions: fonctionsDe(r.noeud, new Set(), new Set()), champs: champsDe(r.noeud), identitesNues: identitesNues(r.noeud, new Set()) });
     }
     for (const m of montages.get(s) ?? []) visiter(m.cible, prefixe + m.chemin);
   };

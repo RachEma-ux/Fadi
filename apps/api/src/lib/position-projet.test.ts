@@ -5,7 +5,7 @@ vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
 import { FORMES } from "./position-formes.js";
 import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
-import { documentSansPosition, NOM_MASQUE, nomSansPosition, originesDuProjet, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
+import { documentSansPosition, identitesDeProjets, NOM_MASQUE, nomSansPosition, originesDuProjet, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansEmpreinte, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
 
 // Coordonnées fictives.
 const O = [111131.25, 222237.75] as const;
@@ -35,6 +35,21 @@ describe("réponse sans la position du terrain", () => {
       rapport: { cadre: { nom: "Étude", territoire: POSITION_MASQUEE }, referenceSite: attendue, contexteSite: null, zoneEtude: { nom: NOM_MASQUE, surfaceM2: 1200 }, recit: [{ texte: POSITION_MASQUEE }], conclusion: "Favorable." },
     });
     expect(publication).toEqual(avant);
+  });
+
+  it.each(["cles", "rattachement", "champFutur"])("publication figée : `%s`, à côté du rapport, n'est pas recopié", (champ) => {
+    const references = { format: "f", etude: "1", etudeRevision: 2, projet: "p", empreinte: "e" };
+    expect(publicationSansSite({ ...references, [champ]: [{ cle: "Vu à 30.7654321, -20.1234567" }], rapport: {} })).toEqual({ ...references, positionRetiree: true, empreinteControlee: true, rapport: {} });
+  });
+
+  it("publication figée : des entrées recopiées en texte ne sont jamais servies, les identifiants restent", () => {
+    const resultat = (cleEntrees: string) => ({ rapport: { scenarios: [{ id: "A", total: 12, note: "{ à préciser }", resultat: { cleEntrees } }] } });
+    expect(publicationSansSite(resultat(JSON.stringify({ nom: "Poste", valeur: 3 }))).rapport).toEqual(resultat(POSITION_MASQUEE).rapport);
+    expect(publicationSansSite(resultat("cle-1")).rapport).toEqual(resultat("cle-1").rapport);
+  });
+
+  it("conclusion : l'empreinte de son texte n'accompagne jamais un texte réduit", () => {
+    expect(sansEmpreinte({ id: "c1", source: { etude: "1" }, empreinte: "e" })).toEqual({ id: "c1", source: { etude: "1" } });
   });
 
   it("« (estimé) » reste à côté d'un nom masqué", () => {
@@ -310,5 +325,29 @@ describe("degrés d'un projet : point déclaré à l'étape 01, système de la p
   it("empreinte d'une fusion : elle porte sur le document entier, elle n'est pas servie", async () => {
     base({});
     expect(filtrer({ fusion: { type: "fusion", empreinte: "a".repeat(64) } }, [], { champs: new Set(["fusion"]) })).toEqual({ fusion: { type: "fusion", empreinte: null } });
+  });
+});
+
+describe("identité d'un projet servie hors de ses routes", () => {
+  const base = (ouverts: string[]) => vi.mocked(pool.query).mockImplementation(((sql: string) => Promise.resolve({
+    rows: /p\.id = ANY/.test(sql) ? ouverts.map((id) => ({ id })) : /spatial_ref_sys/.test(sql) ? [] : [{ voit: false, origine: { x: O[0], y: O[1] }, crs: null, bornes: [], geographique: null }],
+  })) as never);
+  const SITUE = "X 111111.25 Y 222222.75", PROCHE = "Lot 111140.5";
+
+  it("le code et le nom suivent la même règle, chacun pour lui", async () => {
+    base([]);
+    const lues = [...(await identitesDeProjets("u", [
+      { id: "code", code: SITUE, nom: "Villa" }, { id: "nom", code: "P.7", nom: SITUE }, { id: "proche", code: PROCHE, nom: PROCHE }, { id: "vide", code: null, nom: null },
+    ])).values()];
+    expect(lues).toEqual([
+      { id: "code", code: POSITION_MASQUEE, nom: "Villa" }, { id: "nom", code: "P.7", nom: NOM_MASQUE },
+      { id: "proche", code: POSITION_MASQUEE, nom: NOM_MASQUE }, { id: "vide", code: null, nom: null },
+    ]);
+  });
+
+  it("qui voit la position les lit tels quels, sans autre colonne", async () => {
+    base(["a"]);
+    const lu = { id: "a", code: SITUE, nom: SITUE };
+    expect((await identitesDeProjets("u", [{ ...lu, proprietaire: "x" } as never])).get("a")).toEqual(lu);
   });
 });

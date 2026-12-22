@@ -1,11 +1,11 @@
 # État — Studio
 
-## Position et membres — lectures selon le droit d'export · 2026-12-22 (heure suisse 17:00)
+## Position et membres — lectures selon le droit d'export · 2026-12-22 (heure suisse 18:00)
 
 PR #915 (`claude/project-thread-yrmaee`), sur le groupe B (#914).
 
 - **Implémenté.** Garde des réponses par déclaration, écritures d'un Concepteur sans export, mise à jour depuis la Planche et aperçu de fusion, canal de dessin.
-- **Vérifié localement.** Types, modèles, suite API sans base, construction, recettes `position-membres` et `projet-contenus`.
+- **Vérifié localement.** Types, modèles, suite API sans base, construction, recettes `position-membres`, `projet-contenus`, `studio06-publier` et `studio-import-planche`.
 - **Non vérifié.** CI complète et suites DB-3 (CI seulement).
 
 ## Groupe B — Mise à jour depuis la Planche, Studio 05, façade P.118 · 2026-12-22 (heure suisse 16:30)

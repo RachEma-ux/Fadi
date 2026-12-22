@@ -327,11 +327,66 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   const [chezLui, chezProprio] = [await fusion(lecteur), await fusion(proprio)];
   check("aperçu d'une fusion : rien de situé, et une empreinte qui ne sert qu'à cet aperçu", chezLui.status === 200 && portees(chezLui.texte).length === 0 && chezLui.body.apercu.empreinte !== chezProprio.body.apercu.empreinte, [chezLui.status, chezLui.texte.slice(0, 300)]);
   const corpsFusion = (a) => ({ requestId: crypto.randomUUID(), sourceVariantId: derivee, sourceRevisionId: a.source.revisionId, baseRevisionId: a.cible.revisionId, empreinte: chezLui.body.apercu.empreinte });
+  const autre = await lecteur.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, { ...corpsFusion(chezLui.body), empreinte: chezProprio.body.apercu.empreinte });
+  check("sans l'export, seul son propre aperçu vaut accord", autre.status === 409 && autre.body?.error === "apercu_perime", [autre.status, autre.texte.slice(0, 300)]);
   const emprunte = await proprio.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, corpsFusion(chezLui.body)), sienne = await lecteur.appel("POST", `${P}${VARIANTE_STUDIO}/fusion`, corpsFusion(chezLui.body));
   check("son aperçu ne vaut que pour lui : il fusionne, sans rien lire de situé", emprunte.status === 409 && sienne.status === 200 && portees(sienne.texte).length === 0, [emprunte.status, sienne.status, sienne.texte.slice(0, 300)]);
   check("la fusion garde les noms de l'auteur", (await lu(proprio)).revision.document.layers.some((c) => c.name === String(LAT)));
   check("ses lectures de la variante ne portent aucun degré écrit seul", portees(JSON.stringify(await lu(lecteur))).length === 0 && portees(JSON.stringify(await lu(proprio))).length > 0);
   check("un nom qu'il écrit lui-même passe", (await envoyer(lecteur, "studio.calque.modifier", { ...recu, name: "Notes" })).status < 300 && (await calque(proprio)).name === "Notes", await calque(proprio));
+}
+// --- Identité d'un projet hors de ses routes : le code et le nom, champ par champ --------------------------------------------
+{
+  const CODE = `E${E}`, NOM = `Projet ${E}, ${N}`, auteur = await compte("auteur-etudes");
+  const nomme = idDe((await proprio.appel("POST", "/projects", { code: CODE, name: NOM })).body, "id");
+  await partagerEnBase(sql, nomme, auteur.id, "editeur", "Propriétaire");
+  const etude06 = (texte) => ({
+    format: "studio06.etude-economique/1", question: texte, responsable: "valeur-recue", perimetre: texte, usage: null, rattachement: { type: "projet", projectId: nomme },
+    conventions: { devise: "XTS", dateReference: "2026-12-21", taxes: "hors-taxes", montants: "courants", definitionSurface: null, pas: null, horizon: null }, sources: [],
+    scenarios: [{ id: "A", nom: texte, revision: 1, programme: null, hypotheses: [], postes: [{ id: "p1", libelle: texte, categorie: "investissement", couverture: { relation: "autonome" },
+      valorisation: { mode: "unitaire", quantite: { etat: "hypothese", valeur: 2, unite: "m2", justification: texte, auteur: "valeur-recue" }, prixUnitaire: { etat: "hypothese", valeur: 3, unite: "XTS/m2", justification: texte, auteur: "valeur-recue" } } }] }],
+  });
+  const etude05 = {
+    schema: "studio05-brouillon/1", cadre: { nom: "Étude", territoire: "Recette", question: "Recette", scenario: "A", phase: "Opportunité" }, revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true,
+    mode: "Environnemental", vue: "Perspective", couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
+  };
+  const publier = async (c, texte) => {
+    const id = ok(await c.appel("POST", "/studio06/api/etudes", { creationId: crypto.randomUUID(), etude: etude06(texte) }), "étude 06").id;
+    const pub = ok(await c.appel("POST", `/studio06/api/etudes/${id}/publications`, { requestId: crypto.randomUUID(), revision: 1, scenarios: ["A"], comparaison: null, conclusion: texte, limites: [] }), "publication 06").id;
+    return { etude: `/studio06/api/etudes/${id}`, transmissions: `/studio06/api/etudes/${id}/publications/${pub}/transmissions` };
+  };
+  const [sienne, duProprietaire] = [await publier(auteur, "Recette"), await publier(proprio, NOM)];
+  const decision = ok(await proprio.appel("POST", duProprietaire.transmissions, { requestId: crypto.randomUUID(), conclusion: true }), "transmission").id;
+  const site = `/studio05/api/studies/${ok(await auteur.appel("POST", "/studio05/api/studies", { creationId: crypto.randomUUID(), configuration: etude05, sources: [] }), "étude 05").id}/rattachement`;
+  ok(await auteur.appel("PUT", site, { projectId: nomme }), "rattachement 05");
+  ok(await auteur.appel("PUT", `/preferences/notifications/projets/${nomme}`, { muet: true }), "sourdine");
+  const projetDe = (b) => [b?.projet?.code, b?.projet?.nom], plats = (b) => [b?.projetCode, b?.projetNom];
+  const LUES = [
+    ["étude économique", auteur, sienne.etude, projetDe], ["version d'une étude économique", auteur, `${sienne.etude}/versions/1`, projetDe], ["transmissions", auteur, sienne.transmissions, projetDe],
+    ["étude de site", auteur, site, plats], ["projets en sourdine", auteur, "/preferences/notifications", (b) => { const x = b?.projets?.find((y) => y.id === nomme); return [x?.code, x?.name]; }],
+  ];
+  for (const [quoi, c, chemin, champs] of LUES) {
+    const r = await c.appel("GET", chemin), [code, nom] = champs(r.body);
+    check(`${quoi} : un éditeur lit le code et le nom du projet`, r.status === 200 && code === CODE && nom === NOM, [r.status, code, nom]);
+  }
+  await partagerEnBase(sql, nomme, auteur.id, "lecteur", "Propriétaire");
+  const DECISIONS = [["file des décisions", support, "/studio06/api/decisions", (b) => plats(b?.decisions?.find((d) => d.id === decision))], ["décision", support, `/studio06/api/decisions/${decision}`, plats]];
+  for (const [quoi, c, chemin, champs] of [...LUES, ...DECISIONS]) {
+    const r = await c.appel("GET", chemin), [code, nom] = champs(r.body);
+    check(`${quoi} : sans l'export, le code du projet est contrôlé`, r.status === 200 && code === "Position non montrée par le propriétaire.", [r.status, code]);
+    check(`${quoi} : sans l'export, le nom du projet est contrôlé`, nom === "Nom non montré" && portees(r.texte).length === 0, [nom, portees(r.texte)]);
+  }
+  // Décision et sa publication, champ par champ : le propriétaire publie des textes situés, l'administration les relit.
+  const feuilles = (v, chemin = "") => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => feuilles(x, `${chemin}.${k}`)) : [[chemin, String(v)]]);
+  const detail = `/studio06/api/decisions/${decision}`, sansAcces = await support.appel("GET", detail);
+  check("décision sans accès au projet : références seules", sansAcces.body?.publication === null && sansAcces.body.conclusions.length === 1 && Object.keys(sansAcces.body.conclusions[0]).sort().join() === "id,source", sansAcces.texte.slice(0, 600));
+  await sql.query("INSERT INTO project_support_grants (id, project_id, admin_id, granted_by, purpose, granted_at, expires_at) VALUES ($1, $2, $3, $4, 'Recette', now(), now() + interval '1 hour')", [`sg2_${T}`, nomme, support.id, proprio.id]);
+  const lue = await support.appel("GET", detail), publication = lue.body?.publication;
+  check("décision avec accès : le rapport est servi", Boolean(publication?.rapport?.scenarios?.[0]?.postes ?? publication?.rapport?.scenarios?.[0]), lue.texte.slice(0, 600));
+  check("décision avec accès : seules les références accompagnent le rapport", Object.keys(publication ?? {}).sort().join() === "empreinte,empreinteControlee,etude,etudeRevision,format,positionRetiree,rapport", Object.keys(publication ?? {}));
+  check("décision avec accès : conclusion contrôlée, sans empreinte de texte", lue.body.conclusions.length === 1 && !("empreinte" in lue.body.conclusions[0]), lue.body.conclusions);
+  const nues = feuilles(lue.body).filter(([, x]) => portees(x).length);
+  check("décision avec accès : chaque champ est contrôlé", nues.length === 0, nues.slice(0, 10));
 }
 // --- Retrait de l'export, onglet ouvert : plus rien de la position dans la page ni dans le navigateur --------------------
 {

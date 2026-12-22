@@ -5,22 +5,25 @@
  */
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { releverRoutesHorsProjet } from "../testing/routes-hors-projet.js";
+import { identitesSql, releverRoutesHorsProjet } from "../testing/routes-hors-projet.js";
 
 /** Préfixes dont une garde relit toutes les réponses (`app.ts`, `routes/projects.ts`). */
 const GARDES = ["/projects", "/auth", "/admin", "/notifications", "/reviews", "/com", "/organizations"];
-const EXPORT = "export", CONTROLE = "contrôle";
-/** `EXPORT` : le droit d'export est exigé avant de lire. `CONTROLE` : ce qui vient du projet est contrôlé avant l'envoi. */
-const ROUTES: Readonly<Record<string, string>> = {
-  "POST /mcp/studio": CONTROLE,
+const EXPORT = "export";
+/** Réponse contrôlée : fonctions qui relisent ce qui vient du projet, et champs de la réponse qu'elles couvrent. */
+interface Controle { readonly par: readonly string[]; readonly champs: readonly string[] }
+const controle = (champs: string, ...par: string[]): Controle => ({ par, champs: champs.split(" ") });
+/** `EXPORT` : le droit d'export est exigé avant de lire. Une phrase : pourquoi rien du projet ne sort. */
+const ROUTES: Readonly<Record<string, string | Controle>> = {
+  "POST /mcp/studio": controle("*", "pourCompte"),
   "POST /examples/:exampleId/import": "crée un projet du compte, dont il devient propriétaire",
-  "GET /preferences/notifications": CONTROLE,
-  "PUT /preferences/notifications": CONTROLE,
-  "PUT /preferences/notifications/projets/:projectId": CONTROLE,
+  "GET /preferences/notifications": controle("code name", "identitesDeProjets"),
+  "PUT /preferences/notifications": controle("code name", "identitesDeProjets"),
+  "PUT /preferences/notifications/projets/:projectId": controle("code name", "identitesDeProjets"),
   "GET /studio/api/planches/mises-a-jour": "ne rend que les fiches des Planches du compte",
   "POST /studio/api/planches/:id/mise-a-jour/apercu": EXPORT,
   "POST /studio/api/planches/:id/mise-a-jour": EXPORT,
-  "GET /studio05/api/studies/:id/rattachement": CONTROLE,
+  "GET /studio05/api/studies/:id/rattachement": controle("projetCode projetNom", "identiteDeProjet"),
   "PUT /studio05/api/studies/:id/rattachement": "rend l'identifiant reçu",
   "POST /studio05/api/studies/:id/publications": "étude du compte, composée de ses propres données GeoData",
   "GET /studio05/api/studies/:id/publications": "étude du compte",
@@ -32,26 +35,26 @@ const ROUTES: Readonly<Record<string, string>> = {
   "GET /studio05/api/studies/:id/scenarios": EXPORT,
   "GET /studio05/api/scenarios/sources/:producteur": EXPORT,
   "GET /studio05/api/scenarios/sources/:producteur/:id": EXPORT,
-  "GET /studio05/api/decisions/:did": CONTROLE,
+  "GET /studio05/api/decisions/:did": controle("publication conclusions", "publicationPour"),
   "POST /studio05/api/decisions/:did": "rend l'état de la décision",
   "GET /studio06/api/etudes": "études du compte, projet désigné par son identifiant",
   "POST /studio06/api/etudes": "étude du compte",
-  "GET /studio06/api/etudes/:id": CONTROLE,
-  "GET /studio06/api/etudes/:id/versions/:revision": CONTROLE,
+  "GET /studio06/api/etudes/:id": controle("projet", "identiteDeProjet"),
+  "GET /studio06/api/etudes/:id/versions/:revision": controle("projet", "identiteDeProjet"),
   "PUT /studio06/api/etudes/:id": "étude du compte",
   "POST /studio06/api/etudes/:id/archive": "étude du compte",
   "POST /studio06/api/etudes/:id/publications": "étude du compte",
   "GET /studio06/api/etudes/:id/publications": "étude du compte",
   "GET /studio06/api/etudes/:id/publications/:pid": "étude du compte",
   "POST /studio06/api/etudes/:id/publications/:pid/transmissions": "étude du compte",
-  "GET /studio06/api/etudes/:id/publications/:pid/transmissions": CONTROLE,
+  "GET /studio06/api/etudes/:id/publications/:pid/transmissions": controle("projet", "identiteDeProjet"),
   "GET /studio06/api/etudes/:id/publications/:pid/transmissions/:did/k5": "étude du compte",
-  "GET /studio06/api/decisions": CONTROLE,
-  "GET /studio06/api/decisions/:did": CONTROLE,
+  "GET /studio06/api/decisions": controle("projetCode projetNom", "identitesDeProjets"),
+  "GET /studio06/api/decisions/:did": controle("projetCode projetNom publication conclusions", "identiteDeProjet", "publicationPour"),
   "POST /studio06/api/decisions/:did": "rend l'état de la décision",
 };
 const OU = "apps/api/src/lib/position-hors-projet.test.ts, ROUTES";
-const PREUVES: Readonly<Record<string, readonly string[]>> = { [EXPORT]: ["exigerExport", "can_export"], [CONTROLE]: ["pourCompte", "publicationPour", "nomDeProjetPour", "nomsDeProjetsPour", "nomSansPosition"] };
+const PREUVES_EXPORT = ["exigerExport", "can_export"];
 
 describe("routes hors d'un projet qui touchent à un projet", () => {
   const { toutes, touchent } = releverRoutesHorsProjet(fileURLToPath(new URL("../../", import.meta.url)), GARDES);
@@ -64,8 +67,28 @@ describe("routes hors d'un projet qui touchent à un projet", () => {
   });
 
   it("ce qui est déclaré est tenu par le code de la route", () => {
-    expect(touchent.filter((r) => { const p = PREUVES[ROUTES[r.route]!]; return p && !p.some((f) => r.fonctions.has(f)); }).map((r) => `« ${r.route} » n'appelle plus ${PREUVES[ROUTES[r.route]!]!.join(" ni ")}`)).toEqual([]);
+    expect(touchent.flatMap((r) => {
+      const d = ROUTES[r.route];
+      if (d === EXPORT) return PREUVES_EXPORT.some((f) => r.fonctions.has(f)) ? [] : [`« ${r.route} » n'exige plus l'export`];
+      if (typeof d !== "object") return [];
+      return [...d.par.filter((f) => !r.fonctions.has(f)).map((f) => `« ${r.route} » n'appelle plus ${f}`),
+        ...d.champs.filter((c) => c !== "*" && !r.champs.has(c)).map((c) => `« ${r.route} » ne sert plus « ${c} » : à retirer de ${OU}`)];
+    })).toEqual([]);
   });
+
+  it("un code ou un nom de projet ne sort que par identiteDeProjet, les deux ensemble", () => {
+    expect(touchent.flatMap((r) => r.identitesNues.map((x) => `« ${r.route} » lit ${x} : à écrire « AS projet_code » ou « AS projet_nom », puis à servir par identiteDeProjet`))).toEqual([]);
+    // Témoin : les routes qui nomment un projet sont bien relevées, chacune avec ses deux champs.
+    const nomment = Object.values(ROUTES).filter((d): d is Controle => typeof d === "object" && d.par.some((f) => f.startsWith("identite")));
+    expect(nomment).toHaveLength(9);
+    for (const { champs } of nomment) expect(champs.includes("projet") || (champs.some((c) => /code$/i.test(c)) && champs.some((c) => /(?:nom|name)$/i.test(c)))).toBe(true);
+  });
+
+  it.each([
+    ["SELECT p.code AS projet_code, p.name AS projet_nom FROM projects p", 0], ["SELECT d.code, x.name FROM decisions d JOIN projects p ON p.id = d.projet_id", 0],
+    ["SELECT p.code FROM projects p", 1], ["SELECT d.*, pr.code AS code_projet, pr.name AS projet_nom FROM d LEFT JOIN projects pr ON pr.id = d.p", 1],
+    ["SELECT code, name FROM projects WHERE id = $1", 2], ["SELECT pr.* FROM projects AS pr", 1], ["SELECT projects.name FROM projects", 1],
+  ])("lecture SQL %s : %i lecture nue", (sql, nues) => { expect(identitesSql(sql)).toHaveLength(nues); });
 
   it("un aperçu et son application demandent le même droit", () => {
     const paires = touchent.flatMap((r) => { const suite = lues.get(r.route.replace(/\/(?:apercu|preview)$/, "")); return suite && suite !== r ? [[r.route, suite.route] as const] : []; });
