@@ -90,6 +90,21 @@ describe("POST /projects/:id/atelier/commands", () => {
     expect((await client.get(`/projects/${pid}/atelier/model`)).status).toBe(404);
   });
 
+  it("deux modifications du même objet au même instant : une seule passe, l'autre est refusée en 409 sans rien écraser (O62)", async () => {
+    const owner = await registerAndLogin("owner-simult@example.com");
+    const editor = await registerAndLogin("editor-simult@example.com");
+    const pid = await projetVide(owner);
+    expect((await partager(owner, pid, "editor-simult@example.com", "editeur")).status).toBe(201);
+    expect((await owner.post(`/projects/${pid}/atelier/commands`).send(enveloppe("s0", 0, [niveau, mur("m1")]))).status).toBe(200);
+    const envoi = (client: typeof owner, id: string, hauteur: number) => client.post(`/projects/${pid}/atelier/commands`).send(enveloppe(id, 1, [{ type: "mur.modifier", params: { id: "m1", params: { hauteur: m(hauteur) } } }]));
+    const reponses = await Promise.all([envoi(owner, "s1", 2.5), envoi(editor, "s2", 2.8)]);
+    expect(reponses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(reponses.find((r) => r.status === 409)!.body).toMatchObject({ motif: "revision", baseRevision: 1, revisionCourante: 2, conflits: [{ objetId: "m1" }] });
+    const lu = (await owner.get(`/projects/${pid}/atelier/model`)).body;
+    expect(lu.revision).toBe(2);
+    expect(lu.modele.objets.m1.params.hauteur).toEqual(m(reponses[0].status === 200 ? 2.5 : 2.8));
+  });
+
   it("répond 409 détaillé sur une révision de base dépassée, avec les objets touchés entre-temps (T08)", async () => {
     const owner = await registerAndLogin("owner-conf@example.com");
     const editor = await registerAndLogin("editor-conf@example.com");

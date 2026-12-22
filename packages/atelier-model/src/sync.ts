@@ -43,6 +43,19 @@ export interface LotEnAttente {
   creeA: string;
   /** Détail du refus ou du conflit renvoyé par le serveur (409 / 400), s'il y en a un. */
   detail: Record<string, unknown> | null;
+  /**
+   * Objets tels que la personne les a lus avant de les modifier (identifiant → `empreinteObjet`). Le serveur refuse un
+   * lot fondé sur une révision dépassée ; au rejeu, un de ces objets changé depuis fait du lot un conflit à trancher.
+   */
+  lus?: Readonly<Record<string, string>>;
+}
+
+/** Contenu métier d'un objet, clés triées (la base ne garde pas leur ordre) ; chaîne vide si l'objet n'existe pas. */
+export function empreinteObjet(etat: ModeleAtelier, id: string): string {
+  const o = etat.objets[id];
+  if (!o) return "";
+  return JSON.stringify({ niveauId: o.niveauId ?? null, params: o.params }, (_cle, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v);
 }
 
 export interface ResultatRejeu {
@@ -66,6 +79,12 @@ export function rejouerLots(etatServeur: ModeleAtelier, revisionServeur: number,
   for (const lot of lots) {
     if (lot.etat === "conflit" || lot.etat === "refuse") {
       incompatibles.push({ lot, erreur: { code: "conserve", chemin: "", message: "brouillon en attente de décision" } });
+      continue;
+    }
+    const change = Object.entries(lot.lus ?? {}).find(([id, lu]) => empreinteObjet(courant, id) !== lu)?.[0];
+    if (change !== undefined) {
+      const erreur = { code: "precondition", chemin: `objets.${change}`, message: courant.objets[change] ? "Cet objet a été modifié entre-temps : rien n'a été écrasé" : "Cet objet a été supprimé entre-temps : rien n'a été enregistré" };
+      incompatibles.push({ lot: { ...lot, etat: "conflit", detail: erreur }, erreur });
       continue;
     }
     const enveloppe: Enveloppe = { ...lot.enveloppe, baseRevision: revision };

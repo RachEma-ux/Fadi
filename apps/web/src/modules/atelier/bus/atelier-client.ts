@@ -19,6 +19,7 @@ import {
   cibleAnnulation,
   cibleRetablissement,
   CONTRAT_COMMANDES,
+  empreinteObjet,
   ErreurCommande,
   modeleVide,
   rejouerLots,
@@ -58,11 +59,11 @@ type Ecouteur = () => void;
 const nouvelId = (): string => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 function versEntree(projectId: string, lot: LotEnAttente, ordre: number): LotEntry {
-  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre };
+  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre, ...(lot.lus ? { lus: JSON.stringify(lot.lus) } : {}) };
 }
 
 function depuisEntree(e: LotEntry): LotEnAttente {
-  return { enveloppe: JSON.parse(e.enveloppe) as Enveloppe, etat: e.etat, creeA: e.creeA, detail: e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : null };
+  return { enveloppe: JSON.parse(e.enveloppe) as Enveloppe, etat: e.etat, creeA: e.creeA, detail: e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : null, ...(e.lus ? { lus: JSON.parse(e.lus) as Record<string, string> } : {}) };
 }
 
 export class AtelierClient {
@@ -158,14 +159,15 @@ export class AtelierClient {
   // --- Commandes ---
   /**
    * Applique un lot localement (aperçu immédiat, identifiants déterministes) puis le met en file. Une erreur du
-   * réducteur est renvoyée telle quelle (objet, cause, action) : rien n'entre dans la file.
+   * réducteur est renvoyée telle quelle (objet, cause, action) : rien n'entre dans la file. `lus` : objets que ce lot ne
+   * modifie que s'ils sont restés tels qu'ils sont ici ; changés ailleurs avant l'envoi, le lot devient un conflit.
    */
-  async executer(commands: Commande[], label: string, options: { conserverRefaire?: boolean } = {}): Promise<{ effets: Effets; requestId: string }> {
+  async executer(commands: Commande[], label: string, options: { conserverRefaire?: boolean; lus?: readonly string[] } = {}): Promise<{ effets: Effets; requestId: string }> {
     if (this.instantane.readOnly) throw new ErreurCommande("precondition", "", "Projet en lecture seule");
     if (!options.conserverRefaire) this.refaireLocal = [];
     const enveloppe: Enveloppe = { requestId: nouvelId(), baseRevision: this.instantane.revision, contract: CONTRAT_COMMANDES, label, commands };
     const r = appliquerLot(this.instantane.etat, enveloppe);
-    const lot: LotEnAttente = { enveloppe, etat: "local", creeA: new Date().toISOString(), detail: null };
+    const lot: LotEnAttente = { enveloppe, etat: "local", creeA: new Date().toISOString(), detail: null, ...(options.lus ? { lus: Object.fromEntries(options.lus.map((id) => [id, empreinteObjet(this.instantane.etat, id)])) } : {}) };
     this.emettre({ etat: r.etat, revision: this.instantane.revision + 1, lots: [...this.instantane.lots, lot], dernierEffets: r.effets });
     try { await localStore.putLot(versEntree(this.projectId, lot, this.ordre++)); }
     catch { /* Le lot et l'aperçu restent en mémoire ; queuePersistenceStore expose l'échec et bloque l'envoi. */ }
@@ -284,7 +286,7 @@ export class AtelierClient {
       this.etatServeurCache = base;
       this.emettre({ revisionServeur: actuel.revision, nativeId: actuel.nativeId });
       this.conflitsEnReprise.set(requestId, lot);
-      const restants = this.instantane.lots.map((l) => (l.enveloppe.requestId === requestId ? { ...l, etat: "local" as const, detail: null } : l));
+      const restants = this.instantane.lots.map((l) => (l.enveloppe.requestId === requestId ? { ...l, etat: "local" as const, detail: null, lus: undefined } : l)); // décision prise : l'objet actuel est connu
       const rejeu = rejouerLots(base, this.instantane.revisionServeur, restants);
       this.emettre({ etat: rejeu.etat, revision: this.instantane.revisionServeur + rejeu.rejoues.length, lots: [...rejeu.rejoues, ...rejeu.incompatibles.map((i) => i.lot)] });
       await this.persisterLots();

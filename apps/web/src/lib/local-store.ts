@@ -84,6 +84,8 @@ export interface LotEntry {
   etat: "local" | "synchronisation" | "synchronise" | "conflit" | "refuse";
   detail: string | null;
   creeA: string;
+  /** Objets tels que lus avant la modification (`LotEnAttente.lus`), sérialisés ; absent pour les autres lots. */
+  lus?: string;
   ordre: number;
 }
 
