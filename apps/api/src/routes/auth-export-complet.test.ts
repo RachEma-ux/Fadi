@@ -173,6 +173,24 @@ describe("/auth/me/export/complet", () => {
     expect(statuts.at(-1)).toBe("too_many_attempts");
   });
 
+  it("une archive trop grosse est refusée pendant la lecture d'un extrait, sans gêner un autre export", async () => {
+    const [a, b] = [await compte("export-gros@example.com"), await compte("export-voisin@example.com")];
+    await semer(b, "VOISIN");
+    // Lignes peu compressibles, lues par lots : la borne est franchie entre deux lots.
+    const { rows: [espace] } = await pool.query("INSERT INTO geodata_espaces (id, type, proprietaire_id) VALUES ($1, 'personnel', $2) ON CONFLICT DO NOTHING RETURNING id", [randomUUID(), a.id]);
+    await pool.query(`INSERT INTO geodata_zones (id, espace_id, auteur_id, nature, nom, provenance, geom)
+      SELECT gen_random_uuid()::text, $1, $2, 'zone', md5(g::text) || md5((g + 1)::text), 'dessin', ST_SetSRID(ST_GeomFromGeoJSON($3), 4326) FROM generate_series(1, 20000) g`, [espace.id, a.id, CONTOUR]);
+    const petit = { ...LIMITES_DISQUE, libre: 0, bloc: 1000, archive: 300_000 };
+    const [gros, voisin] = await Promise.all([
+      preparerExport(a.id, "s", "1.1.1.1", new Date(), () => false, 0, petit),
+      preparerExport(b.id, "s", "2.2.2.2", new Date(), () => false, 0, { ...LIMITES_DISQUE, libre: 0 }),
+    ]);
+    expect(gros).toEqual({ refus: "taille" });
+    expect("billet" in voisin).toBe(true);
+    // Le même compte passe avec la vraie borne.
+    expect("billet" in await preparerExport(a.id, "s", "1.1.1.1", new Date(), () => false, 0, { ...LIMITES_DISQUE, libre: 0 })).toBe(true);
+  });
+
   it("un serveur plein n'use pas les essais de mot de passe", async () => {
     const a = await compte("export-m@example.com");
     let fini = false;

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,6 +63,29 @@ describe("archive ZIP au fil de l'eau", () => {
     await expect(zip.ajouter("a", ["y"])).rejects.toThrow(/déjà pris/);
     await expect(zip.ajouter("b", (async function* () { yield "x"; throw new Error("source perdue"); })())).rejects.toThrow("source perdue");
     await zip.fermer();
+  });
+});
+
+describe("archive ZIP, refus pendant que la source se fait attendre", () => {
+  // Comme la lecture d'un extrait en base : rien n'est écrit pendant l'attente du lot suivant. Un rejet sans gestionnaire
+  // arrêterait le serveur ; Vitest le compte comme un échec.
+  const extrait = async function* (lots: number) {
+    for (let i = 0; i < lots; i++) {
+      yield randomBytes(40_000);
+      await new Promise((r) => { setTimeout(r, 20); });
+    }
+  };
+  it.each([["à mi-chemin", 20], ["au dernier lot", 3]])("rend le refus à celui qui écrit (%s)", async (_cas, lots) => {
+    const zip = await ArchiveZip.creer(join(dossier, `borne-${lots}.zip`), new Date(), undefined, async (taille) => { if (taille > 60_000) throw new Error("trop grosse"); });
+    await expect(zip.ajouter("extrait.json", extrait(lots))).rejects.toThrow("trop grosse");
+    await zip.fermer();
+  });
+  it("rend de même une panne d'écriture du fichier", async () => {
+    const zip = await ArchiveZip.creer(join(dossier, "panne.zip"), new Date());
+    await zip.ajouter("a", ["x"]);
+    const refuse = expect(zip.ajouter("extrait.json", extrait(20))).rejects.toThrow();
+    await zip.fermer();
+    await refuse;
   });
 });
 

@@ -46,8 +46,17 @@ export class ArchiveZip {
 
   async #ecrire(b: Buffer): Promise<void> {
     await this.#reserver?.(this.#position + b.length);
-    await this.#f.write(b, 0, b.length, this.#position);
+    await this.#poser(b, this.#position);
     this.#position += b.length;
+  }
+
+  /** Un disque presque plein peut n'écrire qu'une partie, sans erreur : la suite est écrite, ou la panne se dit. */
+  async #poser(b: Buffer, position: number): Promise<void> {
+    for (let fait = 0; fait < b.length;) {
+      const { bytesWritten } = await this.#f.write(b, fait, b.length - fait, position + fait);
+      if (bytesWritten === 0) throw Object.assign(new Error("écriture de l'archive impossible"), { code: "ENOSPC" });
+      fait += bytesWritten;
+    }
   }
 
   #dateDos(): number {
@@ -77,6 +86,9 @@ export class ArchiveZip {
     const flux = createDeflateRaw();
     // Lecteur attaché avant la première écriture : la compression n'attend jamais un tampon plein.
     const sortie = (async () => { for await (const z of flux) await this.#ecrire(z as Buffer); })();
+    // Un refus peut tomber pendant que la source se fait attendre : sans ce gestionnaire, il arrêterait tout le serveur.
+    // Il est rendu à l'écriture suivante, ou à la fin.
+    sortie.catch(() => undefined);
     try {
       for await (const m of morceaux) {
         const b = typeof m === "string" ? Buffer.from(m, "utf8") : m;
@@ -97,7 +109,7 @@ export class ArchiveZip {
     tailles.writeUInt32LE(crc, 0);
     tailles.writeUInt32LE(compresse, 4);
     tailles.writeUInt32LE(taille, 8);
-    await this.#f.write(tailles, 0, 12, debut + 14);
+    await this.#poser(tailles, debut + 14);
     this.#entrees.push({ nom: octetsNom, debut, crc, compresse, taille });
   }
 
