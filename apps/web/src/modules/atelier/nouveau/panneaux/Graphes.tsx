@@ -219,7 +219,7 @@ export function Graphes({ projectId, etat, niveauId, readOnly, synchroniser, onP
                   {p.type === "niveau" ? (
                     <select value={valeurDe(p)} onChange={(e) => setValeurs({ ...valeurs, [p.nom]: e.target.value })} data-graphe-parametre={p.nom}>
                       {niveauxOrdonnes(etat).map((n) => (
-                        <option key={n.id} value={n.id}>
+                        <option key={n.id} value={n.id} translate="no">
                           {n.nom}
                         </option>
                       ))}

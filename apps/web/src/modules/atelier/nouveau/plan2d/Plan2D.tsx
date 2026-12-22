@@ -3,6 +3,7 @@
  * (bouton du milieu, Espace + glisser, deux doigts), accrochages visibles, aperçu du tracé en cours, sélection au
  * clic ou au cadre. Toute modification passe par `onCommandes` (bus de commandes) ; rien n'est écrit ici.
  */
+import { citer } from "../../../../lib/i18n";
 import { facteurPan, interpreterMolette } from "../../../../lib/moteur-3d/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { espacesTraversant, tolerancesAdaptatives, abscissesIntersections, effacerPortion, aireNette, centroide, cleTremie, pointDansPolygone, tremiesRetenues, cercleTroisPoints, polygoneMurCourbe, renflementTroisPoints, distance, intersectionSegments, proposerPlancher, rectangleEnglobant, simplifierTrace, ellipseTroisPoints, pointsEllipse, polygoneMur, polygoneRegulier, pointsSpline, pt, raisonVerrou, rectangleTroisPoints, type Commande, type ModeleAtelier, type OccurrenceQuelconque, type Point2, accord } from "@parcours/atelier-model";
@@ -553,7 +554,7 @@ export function Plan2D({ etat, ui, readOnly, onResultat, onTerminer, onCommandes
       ref={svgRef}
       className={`plan2d outil-${ui.outil}`}
       role="application"
-      aria-label={`Plan du niveau ${ui.niveauId ? etat.niveaux[ui.niveauId]?.nom ?? "" : "—"} ; outil ${ui.outil}`}
+      aria-label={`Plan du niveau ${ui.niveauId ? citer(etat.niveaux[ui.niveauId]?.nom ?? "") : "—"} ; outil ${ui.outil}`}
       onPointerMove={surMouvement}
       onPointerDown={surAppui}
       onPointerUp={surRelache}

@@ -82,7 +82,7 @@ export function InfoModelePanneau({ etat, revision }: { etat: ModeleAtelier; rev
         <thead><tr><th scope="col">Niveau</th><th scope="col">Altitude</th><th scope="col">Hauteur</th><th scope="col">Objets</th></tr></thead>
         <tbody>
           {i.niveaux.map((n) => (
-            <tr key={n.id}><th scope="row">{n.nom}</th><td>{metres(n.elevation)}</td><td>{n.hauteur === null ? "non renseignée" : metres(n.hauteur)}</td><td>{nombre(n.objets)}</td></tr>
+            <tr key={n.id}><th scope="row" translate="no">{n.nom}</th><td>{metres(n.elevation)}</td><td>{n.hauteur === null ? "non renseignée" : metres(n.hauteur)}</td><td>{nombre(n.objets)}</td></tr>
           ))}
         </tbody>
       </table>

@@ -203,7 +203,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
             <span>Niveau actif</span>
             <select value={niveau?.id ?? ""} onChange={(e) => onNiveau(e.target.value)} data-docs-niveau>
               {niveaux.map((n) => (
-                <option key={n.id} value={n.id}>
+                <option key={n.id} value={n.id} translate="no">
                   {n.nom}
                 </option>
               ))}
@@ -236,7 +236,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
               return (
                 <li key={d.id}>
                   <button type="button" className="docs-item" aria-current={choix?.type === "vue" && choix.id === d.id ? "true" : undefined} data-vue={d.id} onClick={() => setChoix({ type: "vue", id: d.id })}>
-                    <span className="docs-item-titre">{p.titre}</span>
+                    <span className="docs-item-titre" translate="no">{p.titre}</span>
                     <span className="docs-item-meta">{LIBELLES_TYPE[p.type]} · 1:{p.echelle}</span>
                     <span className={`docs-fraicheur fr-${f.etat}`}>{f.etat === "a-jour" ? "À jour" : f.etat === "perime" ? "Périmée" : f.etat === "modele" ? "À reproduire" : "Non produite"}</span>
                   </button>
@@ -457,7 +457,7 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
             <>
               <label>Niveau
                 <select value={form.niveauId} onChange={(e) => setForm({ ...form, niveauId: e.target.value })}>
-                  {niveauxOrdonnes(etat).map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+                  {niveauxOrdonnes(etat).map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
                 </select>
               </label>
               <label>Hauteur de coupe (m)<input inputMode="decimal" placeholder="1,00 (par défaut)" value={form.hauteurCoupe} onChange={(e) => setForm({ ...form, hauteurCoupe: e.target.value })} /></label>
@@ -615,7 +615,7 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
         <ul>
           {p.vues.map((v) => (
             <li key={v.vueId}>
-              <span>{etat.definitions[v.vueId]?.nom ?? v.vueId}</span>
+              <span translate="no">{etat.definitions[v.vueId]?.nom ?? v.vueId}</span>
               {readOnly ? (
                 <span className="docs-meta">centre {fmt(v.x)} ; {fmt(v.y)} mm</span>
               ) : (
@@ -924,7 +924,7 @@ function CentreVue({ x, y, vueId, libelle, onValider }: { x: number; y: number; 
       }}
     >
       <label>
-        <span className="sr-only">Centre de « {libelle} » (x ; y, mm)</span>
+        <span className="sr-only">Centre de « <span translate="no">{libelle}</span> » (x ; y, mm)</span>
         <input value={texte} onChange={(e) => setTexte(e.target.value)} inputMode="decimal" size={12} data-centre-vue={vueId} />
       </label>
       <button type="submit">Placer</button>

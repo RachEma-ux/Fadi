@@ -104,7 +104,7 @@ export function BoutonPlan({ actif, niveaux, niveauId, fmt, onMode, onNiveau }: 
           {niveaux.map((n) => (
             <li key={n.id} role="none">
               <button type="button" role="menuitemradio" aria-checked={n.id === niveauId} data-plan-niveau={n.id} onClick={() => choisir(n.id)}>
-                <span className="barre-plan-nom">{n.nom}</span>
+                <span className="barre-plan-nom" translate="no">{n.nom}</span>
                 <span className="barre-plan-elevation">{fmt(n.elevation)} m</span>
               </button>
             </li>

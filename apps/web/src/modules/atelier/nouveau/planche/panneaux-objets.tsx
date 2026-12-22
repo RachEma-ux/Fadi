@@ -561,7 +561,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
                 onAppliquer(s);
               }}
             >
-              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}</span>
+              <span translate="no">{s.nom}</span> <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}</span>
             </button>
             {!lecture && (
               <button type="button" className="canevas-icone" aria-label={t("planche.scenes.supprimer")} title={t("planche.scenes.supprimer")} onClick={() => onSupprimer(s.id)}>×</button>

@@ -85,7 +85,7 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
       {!r.ok && <p className="inspecteur-alerte" role="note" data-exact-message>{r.message}</p>}
       {r.ok && (
         <p className="inspecteur-meta" data-exact-pret>
-          {r.operation.libelle} — niveau {etat.niveaux[r.operation.niveauId]?.nom ?? r.operation.niveauId}
+          {r.operation.libelle} — niveau <span translate="no">{etat.niveaux[r.operation.niveauId]?.nom ?? r.operation.niveauId}</span>
         </p>
       )}
       <div className="boutons">

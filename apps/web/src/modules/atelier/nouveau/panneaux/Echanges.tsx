@@ -253,7 +253,7 @@ function ImportDxf({ client, etat, niveauId, onFermer, onRapport, onAide }: { cl
       const { lots, rapport } = commandesImportDxf(client.getSnapshot().etat, texte, { source: fichier.name, niveauId: niveau, repere, uniteSiAbsente: unite, xrefs });
       for (const l of lots) await client.executer(l.commands, l.label);
       const n = rapport.entites.reduce((s, x) => s + x.importees, 0);
-      onAide(`${accord(n, "entité importée", "entités importées")} de ${fichier.name} sur ${etat.niveaux[niveau]?.nom ?? niveau}.`);
+      onAide(`${accord(n, "entité importée", "entités importées")} de ${fichier.name} sur « ${etat.niveaux[niveau]?.nom ?? niveau} ».`);
       onRapport({ titre: "Import DXF 2D", fichier: fichier.name, dxf: rapport });
     } catch (err) {
       setErreur(err instanceof ErreurCommande ? texteLisible(`Import refusé : ${err.message}`) : err instanceof Error ? err.message : String(err));
@@ -280,7 +280,7 @@ function ImportDxf({ client, etat, niveauId, onFermer, onRapport, onAide }: { cl
           {Object.values(etat.niveaux)
             .sort((a, b) => a.elevation - b.elevation)
             .map((n) => (
-              <option key={n.id} value={n.id}>
+              <option key={n.id} value={n.id} translate="no">
                 {n.nom}
               </option>
             ))}
