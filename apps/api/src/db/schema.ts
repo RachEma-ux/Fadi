@@ -216,7 +216,7 @@ export const projects = pgTable("projects", {
   editingLock: jsonb("editing_lock").$type<EditingLock | null>(),
   /** Données annexes de l'exemple importé (faits, critères, hypothèses, données de zone) — non structurées dans le modèle de domaine, conservées telles quelles pour consultation. */
   sourceAttachment: jsonb("source_attachment").$type<Record<string, unknown> | null>(),
-  /** L'outil Parcelle a-t-il déjà enregistré (ou supprimé) une parcelle ? (`initialized` de son API : sans parcelle ET non initialisé, il propose sa parcelle d'exemple.) */
+  /** L'outil Parcelle a-t-il déjà enregistré (ou supprimé) une parcelle ? (`initialized` de son API : l'outil s'ouvre vide dans les deux cas, l'exemple n'entre dans un projet que sur un geste.) */
   parcelsInitialized: boolean("parcels_initialized").notNull().default(false),
   /** Dernière transmission de la parcelle (étape 01) vers le modèle : statut, motif, signature — voir lib/parcel-transmission.ts. */
   parcelTransmission: jsonb("parcel_transmission").$type<Record<string, unknown> | null>(),

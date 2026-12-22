@@ -1,0 +1,80 @@
+/* Maquette « Critères et poids » validée le 22.12.2026. */
+.analyse-sites .as-critere-champs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.analyse-sites .as-critere-large {
+  grid-column: 1 / -1;
+}
+
+.analyse-sites .as-criteres :is(p, ul, label) {
+  margin: 0;
+}
+
+.analyse-sites .as-criteres > :is(p, dl) {
+  margin-block: 0 12px;
+}
+
+.analyse-sites .as-criteres fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+
+.analyse-sites .as-criteres .as-critere-saisie {
+  margin-block-end: 12px;
+  padding: 0;
+  border: 0;
+}
+
+.analyse-sites .as-criteres :is(button, label > input, label > select) {
+  min-block-size: 44px;
+}
+
+.analyse-sites .as-criteres small {
+  display: block;
+  margin-block-start: 4px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.analyse-sites .as-criteres .as-critere-erreur {
+  color: var(--acc);
+}
+
+.analyse-sites .as-criteres [aria-invalid="true"] {
+  border-color: var(--acc);
+}
+
+.analyse-sites .as-criteres .as-critere-ajout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+
+.analyse-sites .as-criteres-pied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-block-start: 14px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
+}
+
+.analyse-sites .as-criteres-pied > span {
+  flex: 1 1 14em;
+}
+
+@media (max-width: 540px) {
+  .analyse-sites .as-critere-champs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

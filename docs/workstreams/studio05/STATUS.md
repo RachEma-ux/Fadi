@@ -1,6 +1,6 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## État
 
@@ -9,6 +9,14 @@ Les sous-parties 1 et 2 d’ASP-L06 / J2 et le raccord Présenter sont intégré
 ## Faits vérifiés
 
 Chromium a joué la recette Studio 05 avec le nouveau contour Situation, les 36 capacités GDE et la stabilité de la mesure L05 lors d’un changement d’affichage. Les bilans de L00 et L01 conservent les preuves des quarante-deux écrans et de la navigation au clavier.
+
+ASP-L10/J3 et ASP-L10-R (21.12) : profil documentaire GeoData des familles P20 et P21 et lecture API bornée, fin de validité masquée rendue indéterminée. Tests sans base verts ; recette PostGIS portée en suite DB-3 `geodata-contraintes-site-postgis.test.ts`, verte sur base locale migrée, rouge sans le correctif R. Voir ASP-L10/STATUS.md.
+
+ASP-L07 (trajectoires solaires et masques) livré sur la base 9b04bffb : familles 09 et 10, site retenu ou saisie libre, exposition et irradiation non évaluées. Voir ASP-L07/STATUS.md.
+
+ASP-L08 (mobilité et services) livré sur ASP-L07 : familles 07 et 08, route GeoData sans migration, capacité et isochrones non évaluées. Voir ASP-L08/STATUS.md.
+
+ASP-L11 (scénarios Sandbox et Dessin) livré sur la base 9b04bffb : migration 0125, reçus figés par révision d’étude, section pliée par défaut. Voir ASP-L11/STATUS.md.
 
 ## Points ouverts
 
@@ -45,3 +53,8 @@ Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la pr
   Aucune migration. Test DB-3 dans `geodata.test.ts`, à confirmer en CI.
 - Ouverts : montage composite dans `portfolio.ts` à l'intégration avec la pile Studio 06, index de `projet_id`
   (0119 prise par ASP-L15a).
+Correctif commun L07+L08 du 22.12.2026 : sections pliées par défaut (maquette validée), course solaire interactive, fuseau sans défaut, G15 rétabli, nœud de départ contrôlé par le serveur, témoin PostGIS DB-3. Voir ASP-L07/STATUS.md et ASP-L08/STATUS.md.
+
+## ASP-L12 (22.12.2026)
+
+Comparaison de scénarios portée sur la pile, sections pliées par défaut. Preuves : [ASP-L12/STATUS.md](ASP-L12/STATUS.md).

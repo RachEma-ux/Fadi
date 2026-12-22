@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chromium } from "playwright";
+const OUT = process.env.OUT ?? "";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
 });
@@ -21,6 +22,13 @@ try {
   });
   // Services de recette communs : toute requête d'API non servie ici recevrait un 401 du serveur réel,
   // qui met fin à la session (retour à la connexion). Les notifications de la barre sont donc servies vides.
+  // ASP-L11 : le panneau Études lit les reçus de scénarios de l'étude enregistrée. Aucun ici ; `studio05-scenarios.mjs` les couvre.
+  const sansScenario = async (route) => {
+    const requete = route.request();
+    if (requete.method() !== "GET" || !/^\/studio05\/api\/studies\/[^/]+\/scenarios$/.test(new URL(requete.url()).pathname)) return false;
+    await route.fulfill({ json: { scenarios: [] } });
+    return true;
+  };
   const servicesDeRecette = async (p) => {
     await p.route("**/auth/me", (r) =>
       r.fulfill({
@@ -129,7 +137,11 @@ try {
     .getByRole("heading", { name: "Trajectoires solaires" })
     .waitFor();
   await tabs.getByRole("link", { name: /Comparer/ }).click();
-  await module.getByText("Total : 100 points").waitFor();
+  const comparer = module.getByTestId("studio05-comparer");
+  await comparer.getByRole("region", { name: "Les preuves avant le classement", exact: true }).waitFor();
+  await comparer.locator("summary").filter({ hasText: /^Les preuves avant le classement/ }).click();
+  await comparer.locator("#preuves-comparaison").getByText("Aucun critère de comparaison déclaré.", { exact: true }).first().waitFor();
+  assert.equal(await comparer.locator("input, select, textarea").count(), 0);
   await tabs.getByRole("link", { name: /Présenter/ }).click();
   const presenter = module.getByRole("tablist", { name: "Présenter", exact: true });
   const panneauModes = module.getByRole("tabpanel", { name: "Modes", exact: true });
@@ -302,6 +314,528 @@ try {
   }
   assert.deepEqual(projets, []);
 
+  const baseComparaison = new URL(process.env.BASE_URL ?? "http://localhost:3001");
+  const photo = async (cible, nom, langue, largeur) => {
+    if (!OUT) return;
+    // Page haute le temps de la capture : la barre mobile fixe ne recouvre pas le panneau.
+    await cible.setViewportSize({ width: largeur, height: 4000 });
+    await cible.getByTestId("studio05-comparer").screenshot({ path: `${OUT}/${nom}-${langue}-${largeur}.png` });
+    await cible.setViewportSize({ width: largeur, height: 850 });
+  };
+  const textesComparaison = {
+    fr: {
+      titre: "Des variantes. Les mêmes questions.",
+      lirePreuves: "Consulter les preuves",
+      preuves: "Les preuves avant le classement",
+      base: "Détails de la base commune",
+      variantesVides: "Aucune variante définie.",
+      criteresVides: "Aucun critère de comparaison déclaré.",
+      criteresAbsents: "Aucun critère déclaré",
+      baseAbsente: "Base commune non établie",
+    },
+    en: {
+      titre: "Different variants. The same questions.",
+      lirePreuves: "Review the evidence",
+      preuves: "Evidence before ranking",
+      base: "Common basis details",
+      variantesVides: "No scenario defined.",
+      criteresVides: "No comparison criterion declared.",
+      criteresAbsents: "No criterion declared",
+      baseAbsente: "Common basis not established",
+    },
+  };
+  for (const langue of ["fr", "en"]) {
+    for (const width of [1280, 390]) {
+      const contexte = await browser.newContext({
+        viewport: { width, height: 850 },
+        deviceScaleFactor: OUT ? 2 : 1,
+        locale: langue === "fr" ? "fr-FR" : "en-GB",
+        hasTouch: width === 390,
+        serviceWorkers: "block",
+        // Seule la préférence d’interface est renseignée par la recette.
+        storageState: {
+          cookies: [],
+          origins: [{ origin: baseComparaison.origin, localStorage: [{ name: "fadi.langue", value: langue }] }],
+        },
+      });
+      try {
+        const onglet = await contexte.newPage();
+        await servicesDeRecette(onglet);
+        const horsPerimetre = [];
+        await onglet.route(url => /^\/projects(?:\/|$)/.test(url.pathname), route => {
+          horsPerimetre.push(route.request().url());
+          return route.abort();
+        });
+        onglet.on("request", request => {
+          const path = new URL(request.url()).pathname;
+          if (["fetch", "xhr"].includes(request.resourceType())
+              && (!["GET", "HEAD", "OPTIONS"].includes(request.method()) || /\/ratios-spatiaux(?:\/|$)/.test(path))) {
+            horsPerimetre.push(`${request.method()} ${path}`);
+          }
+        });
+        await onglet.goto(new URL("/studio/analyse-sites?onglet=comparer", baseComparaison).href);
+        const textes = textesComparaison[langue];
+        const panneau = onglet.getByTestId("studio05-comparer");
+        const preuve = panneau.getByRole("region", { name: textes.preuves, exact: true });
+        await preuve.waitFor();
+        await panneau.getByRole("heading", { name: textes.titre, level: 1, exact: true }).waitFor();
+        await panneau.getByText(textes.variantesVides, { exact: true }).waitFor();
+        const sections = panneau.locator("details.as-section-pliee");
+        assert.equal(await sections.count(), 6);
+        assert.equal(await panneau.locator("details[open]").count(), 0, "Toutes les sections sont pliées par défaut.");
+        const ligne = i => sections.nth(i).locator(".as-section-ligne");
+        assert.equal(await ligne(0).textContent(), textes.criteresAbsents);
+        assert.equal(await ligne(1).textContent(), textes.baseAbsente);
+        assert.equal(await sections.locator(".as-section-ligne").evaluateAll(lignes =>
+          lignes.filter(ligne => ligne.scrollWidth > ligne.clientWidth).length), 0, "Aucun résumé coupé.");
+        await photo(onglet, "1-vide-plie", langue, width);
+        assert.equal(await panneau.locator("input, select, textarea").count(), 0);
+        assert.equal(await panneau.getByText(/^Total\s*:?\s*\d+\s+points?\.?$/i).count(), 0);
+        assert.equal(await panneau.getByTestId("studio05-comparer-scores").count(), 0);
+        assert.equal(await panneau.getByText(/^(Volume compact|Barre orientée|Programme mixte|Compact volume|Oriented slab|Mixed programme)$/).count(), 0);
+        assert.deepEqual(await onglet.evaluate(() => {
+          const { clientWidth, scrollWidth } = document.documentElement;
+          return [clientWidth, scrollWidth];
+        }), [width, width], "Le document ne déborde pas horizontalement.");
+
+        const lien = panneau.getByRole("link", { name: textes.lirePreuves, exact: true });
+        await lien.focus();
+        await onglet.keyboard.press("Enter");
+        assert.equal(await preuve.evaluate(element => element === document.activeElement), true);
+        assert.equal(await sections.nth(1).evaluate(element => element.open), true, "Le lien déplie les preuves.");
+        await preuve.getByText(textes.criteresVides, { exact: true }).waitFor();
+        const resume = preuve.locator("summary").filter({ hasText: textes.base });
+        const chevron = resume.locator('svg[aria-hidden="true"][focusable="false"] path[d="m9 6 6 6-6 6"]');
+        assert.equal(await chevron.count(), 1, "Le détail utilise le tracé du chevron Tabler.");
+        const affichage = await resume.evaluate(element => {
+          const style = getComputedStyle(element);
+          return { display: style.display, listStyleType: style.listStyleType };
+        });
+        assert.ok(affichage.display !== "list-item" || affichage.listStyleType === "none", "Le marqueur natif est masqué.");
+        const details = resume.locator("xpath=..");
+        await resume.focus();
+        await onglet.keyboard.press("Enter");
+        assert.equal(await details.evaluate(element => element.open), true);
+        await onglet.keyboard.press("Space");
+        assert.equal(await details.evaluate(element => element.open), false);
+        assert.equal(await resume.evaluate(element => element === document.activeElement), true);
+        assert.deepEqual(horsPerimetre, []);
+      } finally {
+        await contexte.close();
+      }
+    }
+  }
+
+  const lectureComparaisonPage = await browser.newPage({
+    viewport: { width: 390, height: 850 }, serviceWorkers: "block", deviceScaleFactor: OUT ? 2 : 1,
+  });
+  try {
+    const racineEtudes = "/studio05/api/studies";
+    const id = "76";
+    const chemin = `${racineEtudes}/${id}`;
+    const version = revision => `${chemin}/versions/${revision}`;
+    const ref = id => ({ id, revision: "r1" });
+    const titres = ["Variante Alpha synthétique L12", "Variante Bêta synthétique L12"];
+    const choix = ["alpha", "beta"].map(id => ({ scenario: ref(`scenario-${id}`), definition: ref(`definition-${id}`) }));
+    const critere = { id: "distance-recette-l12", definition: ref("definition-distance"), repere: {
+      bas: 0, haut: 10, unite: "m", sens: "maximiser",
+    } };
+    const profil = { id: "jeu-recette", poids: [{ critereId: critere.id, points: 60 }] };
+    const sources = [ref("source-privee-synthetique-l12")];
+    const basePreuve = {
+      perimetre: ref("perimetre-commun-synthetique-l12"), repere: ref("repere-synthetique"),
+      periode: null, methode: ref("methode-synthetique"), parametres: {}, resolution: null,
+      couverture: { emprise: ref("emprise-synthetique"), proportion: 1 }, sources, nature: "observed",
+    };
+    const preuves = choix.map((variante, i) => ({
+      ...variante, etat: "qualifiee", titre: titres[i], contraintes: [],
+      criteres: [{
+        critereId: critere.id, definition: critere.definition, etat: "qualifiee", valeur: [7, 3][i], unite: "m",
+        preuve: { resultat: ref(`resultat-synthetique-${i}`), sources, qualite: ref("qualite-synthetique"), droits: [ref("droit-synthetique")] },
+        base: basePreuve,
+      }],
+    }));
+    const notes = [0.7, 0.3];
+    // Projection HTTP synthétique d'un sceau déjà écrit. Aucun service de mesure ou de définition n'est simulé.
+    const sceau = {
+      format: "studio.comparison-seal/1",
+      intention: { format: "studio.comparison-intent/1", variantes: choix, criteres: [critere], contraintes: [], profils: [profil] },
+      preuves,
+      evaluation: {
+        variantes: preuves.map(variante => ({
+          ...variante, etat: "admissible",
+          criteres: variante.criteres.map(critere => ({ ...critere, etat: "evaluee", normalisee: critere.valeur / 10 })),
+        })),
+        profils: [{
+          id: profil.id, total: 60, etat: "evaluee",
+          scores: choix.map(({ scenario }, i) => ({
+            scenario, etat: "evaluee", score: notes[i], contributions: [{ critereId: critere.id, valeur: notes[i] }],
+          })),
+          classement: choix.map(({ scenario }, i) => ({ rang: i + 1, scenarios: [scenario] })),
+        }],
+        sensibilite: { etat: "non_evaluee", motif: "profils_insuffisants" },
+      },
+    };
+    const etude = (revision, nom, comparaison) => {
+      const cadre = { nom, territoire: "", question: "", scenario: "A", phase: "Opportunité" };
+      return {
+        id, revision, sources: [],
+        configuration: {
+          schema: "studio05-brouillon/1", cadre, revision, references: [], poids: [35, 30, 20, 15],
+          contraintes: true, mode: "Environnemental", vue: "Perspective", recit: [],
+          couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" },
+        },
+        ...(comparaison === undefined ? {} : { comparaison }),
+      };
+    };
+    const historiqueL03 = etude(1, "Étude L03 synthétique avant comparaison");
+    const courante = etude(2, "Étude L12 synthétique avec comparaison", sceau);
+    const occultee = { etat: "non_evaluee", motif: "droit_indisponible" };
+    let occultation = false;
+    const lectures = [];
+    const inattendus = [];
+    const ecritures = [];
+
+    await servicesDeRecette(lectureComparaisonPage);
+    lectureComparaisonPage.on("request", requete => {
+      const path = new URL(requete.url()).pathname;
+      if (["fetch", "xhr"].includes(requete.resourceType()) && !["GET", "HEAD", "OPTIONS"].includes(requete.method())) {
+        ecritures.push({ methode: requete.method(), path });
+      }
+    });
+    await lectureComparaisonPage.route(url => /^\/projects(?:\/|$)/.test(url.pathname), route => {
+      inattendus.push(route.request().url());
+      return route.abort();
+    });
+    await lectureComparaisonPage.route(url => url.pathname === racineEtudes || url.pathname.startsWith(`${racineEtudes}/`), async route => {
+      if (await sansScenario(route)) return;
+      const requete = route.request();
+      const path = new URL(requete.url()).pathname;
+      if (requete.method() === "GET") {
+        lectures.push(path);
+        if (path === racineEtudes) {
+          return route.fulfill({ json: { studies: [{ id, revision: 2, nom: courante.configuration.cadre.nom }] } });
+        }
+        if (path === chemin) return route.fulfill({ json: courante });
+        if (path === version(1)) return route.fulfill({ json: historiqueL03 });
+        if (path === version(2)) {
+          return route.fulfill({ json: occultation ? { ...courante, comparaison: occultee } : courante });
+        }
+      }
+      if (requete.method() === "PUT" && path === chemin) return route.fulfill({ json: { id, revision: 3 } });
+      inattendus.push(`${requete.method()} ${path}`);
+      return route.fulfill({ status: 404, json: { error: "not_found", message: "Ressource introuvable." } });
+    });
+
+    await lectureComparaisonPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
+    const studio = lectureComparaisonPage.locator(".analyse-sites");
+    const onglet = nom => studio.getByRole("link", { name: new RegExp(nom) });
+    const etudes = studio.locator("summary").filter({ hasText: /^Études$/ });
+    const persistance = etudes.locator("xpath=..");
+    const saisirRevision = persistance.getByRole("group", { name: "Historique des révisions", exact: true });
+    const panneau = studio.getByTestId("studio05-comparer");
+    const preuve = panneau.getByRole("region", { name: "Les preuves avant le classement", exact: true });
+    const scores = panneau.getByTestId("studio05-comparer-scores");
+    const nom = studio.getByLabel("Nom de l’étude", { exact: true });
+    const action = async (path, declencher) => {
+      const [reponse] = await Promise.all([
+        lectureComparaisonPage.waitForResponse(reponse => reponse.request().method() === "GET" && new URL(reponse.url()).pathname === path),
+        declencher(),
+      ]);
+      assert.equal(reponse.status(), 200);
+      return reponse;
+    };
+    const attendreNom = async attendu => {
+      const champ = await nom.elementHandle();
+      try {
+        await lectureComparaisonPage.waitForFunction(({ champ, attendu }) => champ.value === attendu, { champ, attendu });
+      } finally {
+        await champ.dispose();
+      }
+    };
+    const ouvrirCourante = async () => {
+      await action(chemin, () => persistance.locator(":scope > fieldset > button").filter({ hasText: /^Ouvrir$/ }).click());
+      await attendreNom(courante.configuration.cadre.nom);
+    };
+    const comparerRevision = async revision => {
+      const debut = lectures.length;
+      const reponse = await action(version(revision), () => onglet("Comparer").click());
+      assert.deepEqual(lectures.slice(debut), [version(revision)], "Comparer relit seulement la révision liée.");
+      return reponse.json();
+    };
+    const verifierOccultation = async () => {
+      for (const titre of titres) assert.equal(await panneau.getByText(titre, { exact: true }).count(), 0);
+      assert.equal(await preuve.getByText(/^\s*(?:7|3)\s*m\s*$/).count(), 0);
+      assert.equal(await panneau.getByText(/^Score\s*:\s*(?:70|30)\s*%\s*$/).count(), 0);
+      assert.equal(await panneau.getByText(/perimetre-commun-synthetique-l12|source-privee-synthetique-l12/).count(), 0);
+    };
+
+    await etudes.click();
+    await persistance.getByLabel("Choisir une étude", { exact: true }).selectOption(id);
+    await ouvrirCourante();
+    assert.deepEqual(await comparerRevision(2), courante);
+    for (const titre of titres) await scores.getByText(titre, { exact: true }).waitFor();
+    // Une révision scellée garde ses sections pliées ; les résumés portent l'essentiel.
+    // Celles du panneau, sans les critères que la première contient.
+    const sections = panneau.locator("details.as-section-pliee:not(details.as-section-pliee details)");
+    assert.equal(await panneau.locator("details[open]").count(), 0);
+    assert.deepEqual(await sections.locator(":scope > summary .as-section-ligne").allTextContents(), [
+      "Évalués : 1 · Total 60 points", "Évalués : 2", "Résultats qualifiés : 2",
+      "Aucune contrainte vérifiée", "Sensibilité non évaluée", "Classement, pas conformité",
+    ]);
+    assert.deepEqual(await sections.locator(".as-section-ligne").evaluateAll(lignes =>
+      lignes.filter(ligne => ligne.scrollWidth > ligne.clientWidth).map(ligne => ligne.textContent)), [],
+    "Aucun résumé coupé à 390 px.");
+    assert.equal(await scores.getByText("Admissibilité : Non évaluée", { exact: true }).count(), 2);
+    assert.equal(await panneau.getByText("Variante admissible", { exact: true }).count(), 0,
+      "Aucune admissibilité affirmée sans contrainte vérifiée.");
+    const photos = async nom => {
+      if (!OUT) return;
+      for (const width of [1280, 390]) await photo(lectureComparaisonPage, nom, "fr", width);
+    };
+    await photos("2-scellee-plie");
+    await sections.nth(1).locator("summary").click();
+    await preuve.getByText(/^\s*7\s*m\s*$/).waitFor();
+    await scores.getByText(/^Score\s*:\s*70\s*%\s*$/).waitFor();
+    const matrice = preuve.locator(".as-comparaison-table-scroll");
+    const tableau = matrice.getByRole("table");
+    for (const titre of titres) await tableau.getByRole("columnheader", { name: titre, exact: true }).waitFor();
+    assert.ok(await matrice.evaluate(element => element.scrollWidth > element.clientWidth),
+      "La matrice large défile dans sa propre région à 390 px.");
+    await matrice.focus();
+    await lectureComparaisonPage.keyboard.press("ArrowRight");
+    await lectureComparaisonPage.waitForFunction(() =>
+      document.querySelector("#preuves-comparaison .as-comparaison-table-scroll")?.scrollLeft > 0);
+    // La colonne Motif, hors champ à l'ouverture, s'atteint entière au clavier.
+    const motifVisible = () => matrice.evaluate(element => {
+      const cadre = element.getBoundingClientRect();
+      const colonne = element.querySelector("thead th:last-child").getBoundingClientRect();
+      return colonne.left >= cadre.left && colonne.right <= cadre.right + 1;
+    });
+    for (let i = 0; i < 20 && !(await motifVisible()); i++) {
+      await lectureComparaisonPage.keyboard.press("ArrowRight");
+      await lectureComparaisonPage.waitForTimeout(100);
+    }
+    assert.equal(await motifVisible(), true, "Motif s'atteint au clavier.");
+    if (OUT) await matrice.screenshot({ path: `${OUT}/4-motif-atteint-fr-390.png` });
+    const baseCommune = preuve.locator("summary").filter({ hasText: /^Détails de la base commune/ });
+    await baseCommune.click();
+    await preuve.getByText(/perimetre-commun-synthetique-l12/).first().waitFor();
+    assert.deepEqual(await lectureComparaisonPage.evaluate(() => {
+      const { clientWidth, scrollWidth } = document.documentElement;
+      return [clientWidth, scrollWidth];
+    }), [390, 390]);
+    for (const i of [0, 3, 4, 5]) await sections.nth(i).locator(":scope > summary").click();
+    // Un critère scellé en /1 n'a pas d'intitulé : il est numéroté, et rien n'est à enregistrer tant qu'on n'y touche pas.
+    const criteresLus = panneau.getByTestId("studio05-criteres");
+    await criteresLus.locator("summary").filter({ hasText: "Critère sans intitulé (1)" }).click();
+    await criteresLus.getByText("60 points sur 60, soit 100 %", { exact: false }).waitFor();
+    assert.equal(await criteresLus.getByLabel("Intitulé", { exact: true }).inputValue(), "");
+    assert.equal(await criteresLus.getByLabel("Repère haut", { exact: true }).inputValue(), "10");
+    assert.equal(await criteresLus.getByRole("button", { name: "Enregistrer", exact: true }).isDisabled(), true);
+    await photos("3-scellee-deplie");
+
+    await onglet("Cadrer").click();
+    if (!(await persistance.evaluate(element => element.open))) await etudes.click();
+    await saisirRevision.getByLabel("Révision", { exact: true }).fill("1");
+    await action(version(1), () => saisirRevision.getByRole("button", { name: "Ouvrir", exact: true }).click());
+    await attendreNom(historiqueL03.configuration.cadre.nom);
+    assert.deepEqual(await comparerRevision(1), historiqueL03);
+    assert.equal(await panneau.getByTestId("studio05-comparer-revision").count(), 0);
+    await preuve.getByText("Base commune non établie", { exact: true }).waitFor();
+    await verifierOccultation();
+
+    await onglet("Cadrer").click();
+    if (!(await persistance.evaluate(element => element.open))) await etudes.click();
+    await ouvrirCourante();
+    occultation = true;
+    assert.deepEqual(await comparerRevision(2), { ...courante, comparaison: occultee });
+    await panneau.getByText("Comparaison non évaluée : droits indisponibles.", { exact: true }).waitFor();
+    await verifierOccultation();
+    assert.deepEqual(ecritures, []);
+    await onglet("Cadrer").click();
+    if (!(await persistance.evaluate(element => element.open))) await etudes.click();
+    // Une copie qui perdrait les critères illisibles est refusée avec son motif, sans écriture.
+    await saisirRevision.getByLabel("Révision", { exact: true }).fill("2");
+    await action(version(2), () => saisirRevision.getByRole("button", { name: "Ouvrir", exact: true }).click());
+    await action(version(2), () => persistance.getByRole("button", { name: "Dupliquer", exact: true }).click());
+    await persistance.getByRole("status")
+      .filter({ hasText: /^Duplication impossible : les critères de cette étude ne sont pas lisibles avec vos droits\.$/ }).waitFor();
+    assert.deepEqual(ecritures, []);
+    await ouvrirCourante();
+    await nom.fill("Cadrage modifié sans écriture de comparaison");
+    await studio.getByRole("button", { name: "Enregistrer le cadrage", exact: true }).click();
+    const [maj] = await Promise.all([
+      lectureComparaisonPage.waitForResponse(reponse => reponse.request().method() === "PUT"
+        && new URL(reponse.url()).pathname === chemin),
+      persistance.getByRole("button", { name: "Enregistrer", exact: true }).click(),
+    ]);
+    assert.equal(maj.status(), 200);
+    const corps = maj.request().postDataJSON();
+    assert.equal(corps.expectedRevision, 2);
+    assert.equal(corps.configuration.cadre.nom, "Cadrage modifié sans écriture de comparaison");
+    assert.ok(!Object.hasOwn(corps, "comparaison"), "Le PUT L03 laisse le serveur hériter de l’intention scellée.");
+    assert.ok(!Object.hasOwn(corps.configuration, "comparaison"), "La projection n’est jamais republiée dans la configuration.");
+    assert.deepEqual(corps.configuration.poids, courante.configuration.poids);
+    assert.equal(corps.configuration.contraintes, courante.configuration.contraintes);
+    assert.deepEqual(ecritures, [{ methode: "PUT", path: chemin }]);
+    assert.deepEqual(inattendus, []);
+    console.log("Studio 05 L12 : révision exacte, projection scellée, historique, occultation et écriture L03 sans comparaison vérifiés.");
+  } finally {
+    await lectureComparaisonPage.close();
+  }
+
+  // Critères et poids : saisie, correction, retrait annulé, enregistrement en /2 et relecture de la révision créée.
+  const criteresPage = await browser.newPage({
+    viewport: { width: 390, height: 850 }, serviceWorkers: "block", deviceScaleFactor: OUT ? 2 : 1,
+  });
+  try {
+    const id = "77";
+    const chemin = `/studio05/api/studies/${id}`;
+    const configuration = {
+      schema: "studio05-brouillon/1", cadre: { nom: "Étude des critères", territoire: "", question: "", scenario: "A", phase: "Opportunité" },
+      revision: 1, references: [], poids: [35, 30, 20, 15], contraintes: true, mode: "Environnemental", vue: "Perspective", recit: [],
+      couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" },
+    };
+    const versions = new Map([[1, { id, revision: 1, sources: [], configuration }]]);
+    const envois = [];
+    // Sceau tel que le serveur le rend sans variante déclarée : rien n'est évalué.
+    const sceller = intention => ({
+      format: "studio.comparison-seal/1", intention, preuves: [],
+      evaluation: {
+        variantes: [],
+        profils: intention.profils.map(profil => ({
+          id: profil.id, total: profil.poids.reduce((somme, { points }) => somme + points, 0),
+          etat: "non_evaluee", motif: "variantes_insuffisantes", scores: [], classement: [],
+        })),
+        sensibilite: { etat: "non_evaluee", motif: "classement_indisponible" },
+      },
+    });
+    await servicesDeRecette(criteresPage);
+    await criteresPage.route(url => url.pathname === "/studio05/api/studies" || url.pathname.startsWith(chemin), async route => {
+      if (await sansScenario(route)) return;
+      const requete = route.request();
+      const path = new URL(requete.url()).pathname;
+      const tete = Math.max(...versions.keys());
+      if (requete.method() === "PUT" && path === chemin) {
+        const { configuration: recue, comparaison } = requete.postDataJSON();
+        envois.push(requete.postDataJSON());
+        const suivante = comparaison === undefined ? versions.get(tete).comparaison : comparaison && sceller(comparaison);
+        versions.set(tete + 1, { id, revision: tete + 1, sources: [], configuration: recue, ...(suivante ? { comparaison: suivante } : {}) });
+        return route.fulfill({ json: { id, revision: tete + 1 } });
+      }
+      if (path === "/studio05/api/studies") return route.fulfill({ json: { studies: [{ id, revision: tete, nom: configuration.cadre.nom }] } });
+      if (path === chemin) return route.fulfill({ json: versions.get(tete) });
+      return route.fulfill({ json: versions.get(Number(path.split("/").at(-1))) });
+    });
+    await criteresPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
+    const studio = criteresPage.locator(".analyse-sites");
+    const onglet = nom => studio.getByRole("link", { name: new RegExp(nom) });
+    await studio.locator("summary").filter({ hasText: /^Études$/ }).click();
+    await studio.getByLabel("Choisir une étude", { exact: true }).selectOption(id);
+    await studio.locator("fieldset > button").filter({ hasText: /^Ouvrir$/ }).first().click();
+    await studio.getByLabel("Nom de l’étude", { exact: true }).and(criteresPage.locator('[value="Étude des critères"]')).waitFor();
+    await onglet("Comparer").click();
+
+    const panneau = studio.getByTestId("studio05-comparer");
+    const section = panneau.locator("details.as-section-pliee").first();
+    const resume = section.locator(":scope > summary .as-section-ligne");
+    const editeur = panneau.getByTestId("studio05-criteres");
+    const critere = i => editeur.locator("details.as-section-pliee").nth(i);
+    const resumeDe = i => critere(i).locator(":scope > summary .as-section-ligne");
+    // Texte entier : « Modifications non enregistrées » contient aussi « Enregistré ».
+    const attendreTexte = (cible, texte) => cible
+      .filter({ hasText: new RegExp(`^${texte.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s")}$`) }).waitFor();
+    const champ = (i, nom) => critere(i).getByLabel(nom, { exact: true });
+    const enregistrer = editeur.getByRole("button", { name: "Enregistrer", exact: true });
+    const statut = editeur.getByRole("status");
+    const ajouter = editeur.getByRole("button", { name: "Ajouter un critère", exact: true });
+    const photos = async nom => { if (OUT) for (const width of [1280, 390]) await photo(criteresPage, nom, "fr", width); };
+
+    await attendreTexte(resume, "Aucun critère déclaré");
+    await section.locator(":scope > summary").click();
+    await ajouter.click();
+    assert.equal(await champ(0, "Intitulé").evaluate(e => e === document.activeElement), true, "Le nouveau critère est prêt à saisir.");
+    await critere(0).getByText("Donnez un intitulé à ce critère.", { exact: true }).waitFor();
+    assert.equal(await enregistrer.isDisabled(), true, "Un critère sans intitulé ne s'enregistre pas.");
+    await champ(0, "Intitulé").fill("Ensoleillement de la cour");
+    // Un poids vide n'est ni zéro ni une part.
+    await attendreTexte(resumeDe(0), "Non évalué · Poids non saisi");
+    await critere(0).getByText("Facultatif, sert à tester la sensibilité du classement.", { exact: true }).waitFor();
+    await critere(0).locator(":scope > summary").click();
+    await ajouter.click();
+    await champ(1, "Intitulé").fill("Bruit de la rue");
+    await champ(1, "Poids, premier jeu (0 à 100)").fill("140");
+    await critere(1).getByText("Saisissez un nombre entier de 0 à 100, ou laissez vide.", { exact: true }).waitFor();
+    await attendreTexte(statut, "Corrigez les critères signalés avant d’enregistrer.");
+    await champ(1, "Poids, premier jeu (0 à 100)").fill("60");
+    await attendreTexte(resumeDe(1), "Non évalué · 60 points");
+    await editeur.getByText("Total 60 points.", { exact: true }).waitFor();
+    await editeur.getByText("Poids non saisis, non comptés : 1", { exact: true }).waitFor();
+    assert.doesNotMatch(await editeur.innerText(), /%/, "Aucune part tant qu'un poids manque.");
+    await attendreTexte(resume, "Non évalués : 2 · Poids non saisis : 1");
+    await photos("5-criteres-poids-non-saisi");
+
+    await critere(0).locator(":scope > summary").click();
+    await champ(0, "Poids, premier jeu (0 à 100)").fill("40");
+    await champ(0, "Poids, second jeu (0 à 100)").fill("80");
+    await champ(1, "Poids, second jeu (0 à 100)").fill("20");
+    await critere(1).getByRole("combobox", { name: "Sens", exact: true }).selectOption("minimiser");
+    await critere(1).getByText("Complétez les quatre champs du repère, ou videz-les tous.", { exact: true }).first().waitFor();
+    await champ(1, "Unité").fill("dB");
+    await champ(1, "Repère bas").fill("45,5");
+    await champ(1, "Repère haut").fill("70");
+    await attendreTexte(resumeDe(0), "Non évalué · 40 points sur 100, soit 40 %");
+
+    // Retirer se rattrape avant l'enregistrement.
+    await critere(1).getByRole("button", { name: "Retirer ce critère", exact: true }).click();
+    await attendreTexte(resumeDe(1), "Retiré au prochain enregistrement");
+    await attendreTexte(resume, "Non évalués : 1 · Total 40 points");
+    await photos("6-critere-retire");
+    await critere(1).getByRole("button", { name: "Rétablir ce critère", exact: true }).click();
+    assert.equal(await champ(1, "Repère bas").inputValue(), "45,5", "La saisie retirée revient entière.");
+    await attendreTexte(resume, "Non évalués : 2 · Total 100 points");
+    await photos("7-criteres-saisis");
+    assert.deepEqual(envois, [], "Rien ne part avant « Enregistrer ».");
+
+    await enregistrer.click();
+    // La révision créée est relue et la section reste ouverte pour le confirmer.
+    await attendreTexte(statut, "Enregistré");
+    await panneau.getByText("Révision lue 2", { exact: true }).waitFor();
+    assert.equal(envois.length, 1);
+    const { comparaison: envoyee, expectedRevision } = envois[0];
+    assert.equal(expectedRevision, 1);
+    const [soleil, bruit] = envoyee.criteres.map(({ id }) => id);
+    assert.deepEqual(envoyee, {
+      format: "studio.comparison-intent/2", variantes: [], contraintes: [],
+      criteres: [
+        { id: soleil, intitule: "Ensoleillement de la cour" },
+        { id: bruit, intitule: "Bruit de la rue", repere: { bas: 45.5, haut: 70, unite: "dB", sens: "minimiser" } },
+      ],
+      profils: [
+        { id: "jeu-1", poids: [{ critereId: soleil, points: 40 }, { critereId: bruit, points: 60 }] },
+        { id: "jeu-2", poids: [{ critereId: soleil, points: 80 }, { critereId: bruit, points: 20 }] },
+      ],
+    });
+
+    // Révision relue : mêmes critères. Une modification abandonnée rend la révision telle quelle.
+    await critere(1).locator("summary").filter({ hasText: "Bruit de la rue" }).waitFor();
+    await critere(0).locator(":scope > summary").click();
+    await critere(0).getByRole("button", { name: "Retirer ce critère", exact: true }).click();
+    await attendreTexte(resumeDe(0), "Retiré au prochain enregistrement");
+    await editeur.getByRole("button", { name: "Revenir à la dernière révision", exact: true }).click();
+    await attendreTexte(resume, "Non évalués : 2 · Total 100 points");
+    assert.equal(await enregistrer.isDisabled(), true);
+    assert.deepEqual(await criteresPage.evaluate(() => {
+      const { clientWidth, scrollWidth } = document.documentElement;
+      return [clientWidth, scrollWidth];
+    }), [390, 390]);
+    assert.equal(envois.length, 1);
+    console.log("Studio 05 critères et poids : saisie, contrôle, retrait annulé, enregistrement /2 et relecture vérifiés.");
+  } finally {
+    await criteresPage.close();
+  }
+
   const etudesPage = await browser.newPage({ serviceWorkers: "block" });
   try {
     await servicesDeRecette(etudesPage);
@@ -343,6 +877,7 @@ try {
       if (req.resourceType() === "fetch" && /^\/projects(?:\/|$)/.test(path)) projetsEtudes.push(path);
     });
     await etudesPage.route((url) => url.pathname === racineEtudes || url.pathname.startsWith(racineEtudes + "/"), async (r) => {
+      if (await sansScenario(r)) return;
       const req = r.request();
       const path = new URL(req.url()).pathname;
       const method = req.method();
@@ -930,6 +1465,7 @@ try {
       return r.fulfill({ status: 404, json: { error: "not_found" } });
     });
     await referencesPage.route(url => url.pathname === etudes || url.pathname.startsWith(etudes + "/"), async r => {
+      if (await sansScenario(r)) return;
       const req = r.request(), path = new URL(req.url()).pathname;
       if (req.method() === "GET" && path === etudes) {
         return r.fulfill({ json: { studies: [{ id, revision: tete, nom: revisions.get(tete).configuration.cadre.nom }] } });
@@ -1223,6 +1759,7 @@ try {
     }
 
     await contextePage.route(url => url.pathname === etudes || url.pathname.startsWith(etudes + "/"), async r => {
+      if (await sansScenario(r)) return;
       const req = r.request(), path = new URL(req.url()).pathname;
       if (req.method() === "GET" && path === etudes) {
         const resultat = revisions.get(revisionCourante);
@@ -1470,6 +2007,7 @@ try {
       json: { studies: [{ id: "82", revision: 1, nom: cadre.nom }] },
     }));
     await ratiosPage.route(url => url.pathname === etudes + "/82", r => r.fulfill({ json: revisions }));
+    await ratiosPage.route(url => url.pathname === etudes + "/82/scenarios", r => r.fulfill({ json: { scenarios: [] } }));
 
     const lectures = [];
     await ratiosPage.route(url => url.pathname === "/geodata/api/catalogue", r => {

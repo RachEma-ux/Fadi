@@ -1,6 +1,6 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-21 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## Point de reprise
 
@@ -14,9 +14,11 @@ La recette Studio 05 a passé en Chromium avec le contour exact et les garde-fou
 
 Pour la suite de la légende, qualifier le résultat L05 persisté, le fournisseur autorisé et le point d’entrée vers G06. Reprendre les contrats K2/K3/K4 selon l’ordre visé dans #692. [Visa du découpage](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879158082)
 
+Importer en préproduction des couches au profil ASP-L08 pour la recette authentifiée. Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
+
 ## Tests et preuves
 
-Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs.
+Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (panneau et routeur montés) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts. ASP-L07 : ASP-L07/STATUS.md et apps/web/e2e/studio05-soleil.mjs. ASP-L08 : ASP-L08/STATUS.md et apps/web/e2e/studio05-mobilite.mjs. ASP-L11 : ASP-L11/STATUS.md et apps/web/e2e/studio05-scenarios.mjs.
 
 ## Risques et blocages
 
@@ -36,3 +38,8 @@ Autorité Portfolio : `apps/api/src/lib/autorite-portfolio-studio05.ts`, non mon
 `apps/web/src/modules/studio/analyse-sites/LivrerEtude.tsx` et `livrer-client.ts`. Prochaine action : à l'intégration
 avec la pile Studio 06, monter `composerAutoritesPortfolio` (05 + 06) dans `routes/portfolio.ts` ; la ligne est donnée
 dans `transmission-studio-parcours.ts`. Les identifiants K5 de Studio 05 sont préfixés `s05-`.
+Après le correctif L07+L08 du 22.12.2026 : appliquer le même motif plié (`SectionPliee`) aux cartes des lots suivants d’Analyser.
+
+## Reprise ASP-L12 (22.12.2026)
+
+Comparer lit la comparaison scellée avec la révision : voir [ASP-L12/HANDOFF.md](ASP-L12/HANDOFF.md).

@@ -100,3 +100,71 @@ it("T12-5b · les jeux de contexte retenus ne partent jamais dans un fichier exp
   expect(ecran).toContain("const { contexteSite: _contexte, contextesGeoData: _jeux, ...documentLocal } = brouillon;");
   expect(ecran).toContain("const brouillon: BrouillonEtude = avecContextesGeoData({");
 });
+
+it("limite le champ environnemental au contexte et à l’échantillon GeoData de la révision sélectionnée", () => {
+  const champ = lire("./ChampEnvironnement.tsx");
+  expect(champ).toContain('from "../../../lib/api"');
+  expect(champ).toContain('"/geodata/api/champs"');
+  expect(champ).toContain('vue: "contexte"');
+  expect(champ).toContain('"/echantillon?"');
+  expect(champ).toContain('cache: "no-store"');
+  expect(champ).toContain("AbortController");
+  expect(champ).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(champ).not.toMatch(/\/projects|\/studio05\/api|\bprojectId\b|method: "(?:POST|PUT|PATCH|DELETE)"/);
+});
+
+it("limite Eau et risques et Règles et contraintes à la lecture GeoData de la révision retenue", () => {
+  const panneau = lire("./ContraintesSite.tsx");
+  const client = lire("./contraintes-client.ts");
+  expect(panneau).not.toMatch(/\bapiRequest\b/);
+  expect(client).toContain('from "../../../lib/api"');
+  expect(client).toContain('"/geodata/api/catalogue"');
+  expect(client).toContain('"/geodata/api/contraintes-site?"');
+  expect(client.match(/cache: "no-store"/g)).toHaveLength(2);
+  expect(panneau).toContain("AbortController");
+  expect(panneau + client).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(panneau + client).not.toMatch(/\/projects|\/studio05\/api|\bprojectId\b|method: "(?:POST|PUT|PATCH|DELETE)"/);
+});
+
+it("limite L07 à la lecture du site retenu et au calcul solaire en mémoire", () => {
+  const soleil = lire("./SoleilSite.tsx");
+  const noyau = lire("./soleil.ts");
+  expect(soleil).toContain('import { lireSite, type SiteOuvert } from "../../../lib/sites/client";');
+  expect(noyau).toContain('from "@parcours/sandbox-planche-model/soleil";');
+  expect(soleil + noyau).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery|listerSites)\b/);
+  expect(soleil + noyau).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api/);
+});
+
+it("limite L08 au client API partagé, à la lecture du site retenu et à la route de mobilité", () => {
+  const mobilite = lire("./MobiliteServices.tsx");
+  expect(mobilite).toContain('import { ApiError, apiRequest } from "../../../lib/api";');
+  expect(mobilite).toContain('import { lireSite, type SiteOuvert } from "../../../lib/sites/client";');
+  expect(mobilite).toContain('"/geodata/api/studio05/mobilite"');
+  expect(mobilite).toContain("/geodata/api/catalogue?debut=");
+  expect(mobilite).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery|listerSites)\b/);
+  expect(mobilite).not.toMatch(/\/projects|\/studio05\/api/);
+});
+
+it("limite L11 au client API partagé, aux sources de scénarios et aux reçus de l’étude", () => {
+  const scenarios = lire("./ScenariosSite.tsx");
+  expect(scenarios).toContain('import { ApiError, apiRequest } from "../../../lib/api";');
+  expect(scenarios).toContain('"/studio05/api/scenarios/sources/"');
+  expect(scenarios).toContain('"/studio05/api/studies/"');
+  expect(scenarios).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(scenarios).not.toMatch(/["'`]\/projects(?:\/|["'`])|\/sandbox\/planches/);
+});
+
+it("borne Comparer à la restitution en mémoire et à la lecture de la révision Studio 05", () => {
+  const panneau = lire("./ComparerEtude.tsx");
+  const client = lire("./comparaison-client.ts");
+
+  expect(panneau).not.toMatch(/\b(?:apiRequest|evaluerComparaison)\b/);
+  expect(client).toMatch(/import\s*\{[^}]*\bapiRequest\b[^}]*\}\s*from\s*"\.\.\/\.\.\/\.\.\/lib\/api"/);
+  expect(client).toContain("/studio05/api/studies");
+  expect(client).toContain("/versions/");
+  expect(client).toContain('cache: "no-store"');
+  expect(client).toMatch(/\bsignal\b/);
+  expect(client).not.toMatch(/\b(?:evaluerComparaison|POST|PUT|DELETE|PATCH)\b/);
+  expect(panneau + client).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(panneau + client).not.toMatch(/\/projects|\/geodata\/api|\/sites\/api/);
+});

@@ -41,6 +41,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/geodata-blocs.test.ts',
   'src/routes/geodata-champs.test.ts',
   'src/routes/geodata-colorgram.test.ts',
+  'src/routes/geodata-contraintes-site-postgis.test.ts',
   'src/routes/geodata-diagrammes-exports.test.ts',
   'src/routes/geodata-diagrammes-stockage.test.ts',
   'src/routes/geodata-diagrammes.test.ts',
@@ -49,6 +50,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/geodata-gde-gabarits-postgis.test.ts',
   'src/routes/geodata-jeux-contexte.test.ts',
   'src/routes/geodata-osm-espaces-postgis.test.ts',
+  'src/routes/geodata-trajets-acces-postgis.test.ts',
   'src/routes/geodata-prix.test.ts',
   'src/routes/geodata-regroupements.test.ts',
   'src/routes/geodata-sites.test.ts',
@@ -69,6 +71,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/sites.test.ts',
   'src/routes/studio-journal-acces.test.ts',
   'src/routes/planches-studio.test.ts',
+  'src/routes/studio05-scenarios-postgres.test.ts',
   'src/routes/analyse-sites-etudes.test.ts',
   'src/routes/analyse-sites-publications.test.ts',
   // Inventaire réactualisé au report de main de #881 (revue D) : suites Studio 06 et suites déjà refusées sur main.

@@ -16,6 +16,10 @@ import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
 import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
+import { ComparerEtude } from "./ComparerEtude";
+import type { EnregistrementEtude } from "./CriteresEtPoids";
+import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
+import { useComparaisonRevision } from "./comparaison-client";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
 import { PresenterEtude } from "./PresenterEtude";
@@ -26,7 +30,11 @@ import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContextesGeoData } from "./ContextesGeoData";
+import { SoleilSite } from "./SoleilSite";
+import { MobiliteServices } from "./MobiliteServices";
 import { ContexteRepris } from "./ContexteRepris";
+import { ChampEnvironnement } from "./ChampEnvironnement";
+import { ContraintesSite } from "./ContraintesSite";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
@@ -54,7 +62,8 @@ const initial = {
   phase: "Opportunité",
   scenario: "A",
 };
-const criteres = ["Exposition", "Accessibilité", "Paysage", "Terrassement"];
+// Les anciens formats /1 et /2 exigent encore ces champs. Ils ne déclarent aucun paramètre ASP-L12.
+const poidsBrouillonHistorique = [35, 30, 20, 15];
 function nouvelleSessionPalette(couleurs: CouleursPresentation, revision: number) {
   return creerPalettePresentation("studio05-brouillon", String(revision), couleurs, {
     id: "ouverture",
@@ -143,8 +152,6 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const famille = familleChoisie ?? 8;
   const [mode, setMode] = useState<string>("Environnemental"),
     [vue, setVue] = useState<string>("Perspective");
-  const [poids, setPoids] = useState([35, 30, 20, 15]),
-    [contraintes, setContraintes] = useState(true);
   const [liaisons, setLiaisons] = useState<ReferencesEtude>({ references: [], sources: [] });
   const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
@@ -178,6 +185,13 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const relireRecitEtude = useMemo(() => relireRecit(undefined, { etude: idEtude }), [idEtude]);
   useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
   useEffect(() => { setDerniereMesure(null); }, [idEtude]);
+  const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
+  const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(null);
+  const criteresAEnregistrer = useMemo(() => saisieCriteres && saisieModifiee(saisieCriteres)
+    ? { saisie: saisieCriteres, intention: saisieValide(saisieCriteres) ? intentionDeSaisie(saisieCriteres) : undefined }
+    : null, [saisieCriteres]);
+  const [enregistrement, setEnregistrement] = useState<EnregistrementEtude>({ message: null, occupe: false, bloque: false });
+  const commandeEnregistrer = useRef<(() => void) | null>(null);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
@@ -199,8 +213,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     cadre,
     revision,
     references: liaisons.references,
-    poids,
-    contraintes,
+    poids: reprise?.poids ?? poidsBrouillonHistorique,
+    contraintes: reprise?.contraintes ?? true,
     mode,
     vue,
     couleurs,
@@ -290,6 +304,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
 
   function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false) {
     lectureImport.current++;
+    setSaisieCriteres(null);
     const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
     const contexteLu = sources && c.schema === "studio05-brouillon/2" ? c.contexteSite ?? null : null;
     setContexte({
@@ -297,7 +312,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
     });
     // Le diagramme vit dans son propre état : retiré, il ne revient pas par la reprise.
-    const { diagramme: diagrammeLu, ...travail } = configurationTravailEtude(c);
+    const {
+      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, diagramme: diagrammeLu, ...travail
+    } = configurationTravailEtude(c) as BrouillonEtude & { comparaison?: unknown; schemaBrouillon?: unknown };
     setReprise({ ...travail, references });
     setDiagramme(diagrammeLu);
     // La vue importée est celle de l'étude : un retrait ultérieur la garde.
@@ -310,8 +327,6 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setJeuxRetenus(c.contextesGeoData ?? []);
     setRevision(c.revision);
     setLiaisons({ references, sources: sources ?? [] });
-    setPoids(c.poids);
-    setContraintes(c.contraintes);
     setMode(c.mode);
     setVue(c.vue);
     setCouleurs(c.couleurs);
@@ -319,6 +334,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setRecit(c.recit);
     setImportation(null);
   }
+
   const choix = (
     titre: string,
     valeur: string,
@@ -572,7 +588,22 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   enregistrerMesure={enregistrerMesureEtude(mode, vue)}
                 />
               )}
-              {famille > 5 && (
+              {famille === 10 && <ChampEnvironnement />}
+              {(famille === 11 || famille === 12) && (
+                <ContraintesSite
+                  key={famille}
+                  famille={famille === 11 ? "eau-risques" : "regles"}
+                  selection={contexte.selection}
+                  contexteIndisponible={contexte.indisponible}
+                />
+              )}
+              {(famille === 6 || famille === 7) && (
+                <MobiliteServices key={famille} selectionContexte={contexte.selection} offreSeule={famille === 7} />
+              )}
+              {(famille === 8 || famille === 9) && (
+                <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} />
+              )}
+              {famille > 12 && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>
@@ -587,48 +618,15 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           </div>
         )}
         {onglet === "comparer" && (
-          <>
-            <h1>Trois variantes. Les mêmes questions.</h1>
-            <div className="as-cards">
-              {[
-                "A — Volume compact",
-                "B — Barre orientée",
-                "C — Programme mixte",
-              ].map((s) => (
-                <article key={s}>
-                  <h3>{s}</h3>
-                  <p>Résultats à qualifier</p>
-                </article>
-              ))}
-            </div>
-            <h2>Critères de comparaison</h2>
-            {criteres.map((c, i) => (
-              <label key={c}>
-                {c} · {poids[i]}
-                <input
-                  type="range"
-                  value={poids[i]}
-                  min={0}
-                  max={100}
-                  onChange={(e) =>
-                    setPoids((p) =>
-                      p.map((x, j) => (j === i ? Number(e.target.value) : x)),
-                    )
-                  }
-                />
-              </label>
-            ))}
-            <p>Total : {poids.reduce((a, b) => a + b, 0)} points</p>
-            <label>
-              <input
-                type="checkbox"
-                checked={contraintes}
-                onChange={(e) => setContraintes(e.target.checked)}
-              />{" "}
-              Afficher les contraintes impératives
-            </label>
-            {contraintes && <p>Conformité à vérifier</p>}
-          </>
+          <ComparerEtude
+            lecture={lectureComparaison}
+            historique={versionLiee?.historique}
+            revisionLue={versionLiee && versionLiee.revision !== revision ? versionLiee.revision : undefined}
+            saisie={saisieCriteres}
+            modifierCriteres={setSaisieCriteres}
+            enregistrement={enregistrement}
+            enregistrer={() => commandeEnregistrer.current?.()}
+          />
         )}
         {onglet === "presenter" && (
           <PresenterEtude
@@ -731,6 +729,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           lier={setVersionLiee}
           restaurer={appliquerImport}
           confirmerContexte={confirmerContexte}
+          criteres={criteresAEnregistrer}
+          confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
+          signaler={setEnregistrement}
+          commande={commandeEnregistrer}
         />
       </div>
     </section>

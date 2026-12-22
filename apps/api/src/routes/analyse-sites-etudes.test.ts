@@ -47,6 +47,29 @@ function configuration(nom: string): ConfigurationStudio05 {
   };
 }
 
+const comparaisonVide = {
+  format: "studio.comparison-intent/1",
+  variantes: [],
+  criteres: [],
+  contraintes: [],
+  profils: [],
+};
+
+// Identités et paramètres synthétiques. Aucun producteur n'atteste ces références.
+const comparaisonDeRecette = {
+  ...comparaisonVide,
+  variantes: [{
+    scenario: { id: "variante-synthetique", revision: "1" },
+    definition: { id: "definition-synthetique", revision: "1" },
+  }],
+  criteres: [{
+    id: "critere1",
+    definition: { id: "definition-critere", revision: "1" },
+    repere: { bas: 0, haut: 1, unite: "m", sens: "maximiser" },
+  }],
+  profils: [{ id: "jeu1", poids: [{ critereId: "critere1", points: 0 }] }],
+};
+
 async function sourceDeRecette(espaceId: string | null = null) {
   const id = "asp-l02-" + randomUUID();
   sourcesDeRecette.add(id);
@@ -417,6 +440,267 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
       expect(lecture.body).not.toHaveProperty("configuration");
     }
     expect((await client.get(chemin + "/versions/1")).body.configuration).toEqual(valides);
+  });
+
+  it("scelle l'intention de comparaison d'une étude /1 sans accepter de preuve ni de rang client", async () => {
+    const proprietaire = await compte("asp-l12-proprietaire");
+    const autre = await compte("asp-l12-autre-compte");
+    const initiale = { ...configuration("Comparaison de recette"), poids: [60, 40, 0, 0] };
+    const sourceId = await sourceDeRecette();
+    const source = await publierVersion(sourceId, sourceId + "-v1", "1".repeat(64), true);
+    initiale.references = [{ id: source.id, titre: "Source synthétique", empreinte: source.revision }];
+    const demande = {
+      creationId: randomUUID(), configuration: initiale, sources: [source], comparaison: comparaisonDeRecette,
+    };
+
+    const cree = await proprietaire.post(etudes).send(demande);
+    expect(cree.status).toBe(201);
+    const { id } = cree.body;
+    const chemin = etudes + "/" + id;
+    const rejoue = await proprietaire.post(etudes).send(demande);
+    expect(rejoue.status).toBe(200);
+    expect(rejoue.body).toEqual(cree.body);
+    expect((await proprietaire.post(etudes).send({ ...demande, comparaison: comparaisonVide })).status).toBe(409);
+
+    const tete = await proprietaire.get(chemin);
+    expect(tete.status).toBe(200);
+    const sceau = tete.body.comparaison;
+    expect(sceau).toMatchObject({
+      format: "studio.comparison-seal/1", intention: comparaisonDeRecette, preuves: [],
+      evaluation: {
+        variantes: [{ scenario: comparaisonDeRecette.variantes[0]!.scenario,
+          etat: "non_evaluee", motif: "definition_introuvable" }],
+        profils: [{ id: "jeu1", etat: "non_evaluee", motif: "total_nul", total: 0, classement: [] }],
+        sensibilite: { etat: "non_evaluee" },
+      },
+    });
+    expect(sceau.evaluation.variantes[0]).not.toHaveProperty("titre");
+    expect(sceau.evaluation.profils[0].scores).not.toContainEqual(expect.objectContaining({ score: expect.any(Number) }));
+    expect(tete.body).toEqual({ id, revision: 1, configuration: initiale, sources: [source], comparaison: sceau });
+    const documentScelle = {
+      ...initiale, schema: "studio05-revision-comparaison/1", schemaBrouillon: initiale.schema, comparaison: sceau,
+    };
+    const { rows: [stockee] } = await pool.query<{ configuration: unknown }>(
+      "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = 1", [id],
+    );
+    expect(stockee?.configuration).toEqual(documentScelle);
+    for (const suffixe of ["", "/versions/1", "/versions/1/export"]) {
+      const lecture = await proprietaire.get(chemin + suffixe);
+      expect(lecture.status).toBe(200);
+      expect(lecture.headers["cache-control"]).toBe("private, no-store");
+      expect(lecture.body).toEqual(tete.body);
+      const privee = await autre.get(chemin + suffixe);
+      expect(privee.status).toBe(404);
+      expect(privee.body).not.toHaveProperty("comparaison");
+    }
+    const liste = await proprietaire.get(etudes);
+    expect(liste.status).toBe(200);
+    expect(liste.body.studies).toEqual([expect.objectContaining({ id, nom: initiale.cadre.nom, revision: 1 })]);
+
+    const miseAJour = { expectedRevision: 1, configuration: initiale, sources: [source], comparaison: comparaisonDeRecette };
+    const refusAutre = await autre.put(chemin).send({ requestId: randomUUID(), ...miseAJour });
+    expect(refusAutre.status).toBe(404);
+    expect(refusAutre.body).not.toHaveProperty("comparaison");
+
+    for (const invalide of [
+      { comparaison: { ...comparaisonDeRecette, preuves: [] } },
+      { comparaison: { ...comparaisonDeRecette, rang: 1 } },
+      { comparaison: sceau },
+      { configuration: { ...initiale, comparaison: comparaisonDeRecette } },
+      { configuration: { ...initiale, schemaBrouillon: initiale.schema } },
+      { configuration: documentScelle },
+    ]) {
+      const creation = await proprietaire.post(etudes).send({ ...demande, creationId: randomUUID(), ...invalide });
+      expect(creation.status).toBe(400);
+      expect(creation.body.error).toBe("invalid_input");
+      const modification = await proprietaire.put(chemin).send({ ...miseAJour, requestId: randomUUID(), ...invalide });
+      expect(modification.status).toBe(400);
+      expect(modification.body.error).toBe("invalid_input");
+    }
+    expect((await proprietaire.get(etudes)).body.studies).toEqual(liste.body.studies);
+    expect((await proprietaire.get(chemin)).body).toEqual(tete.body);
+    expect((await proprietaire.get(chemin + "/versions/2")).status).toBe(404);
+
+    const remplacee = await proprietaire.put(chemin).send({
+      ...miseAJour, requestId: randomUUID(), comparaison: comparaisonVide,
+    });
+    expect(remplacee.status).toBe(200);
+    expect(remplacee.body).toEqual({ id, revision: 2 });
+    const lue = await proprietaire.get(chemin);
+    expect(lue.status).toBe(200);
+    expect(lue.body.configuration).toEqual(initiale);
+    expect(lue.body.comparaison).toMatchObject({
+      intention: comparaisonVide, preuves: [], evaluation: { variantes: [], profils: [] },
+    });
+    expect((await proprietaire.get(chemin + "/versions/1")).body).toEqual(tete.body);
+
+    await pool.query(
+      "UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'Recette', retiree_le = now() WHERE id = $1",
+      [source.id],
+    );
+    for (const suffixe of ["", "/versions/1", "/versions/1/export"]) {
+      const retiree = await proprietaire.get(chemin + suffixe);
+      expect(retiree.status).toBe(422);
+      expect(retiree.body.error).toBe("source_reference_unavailable");
+      expect(retiree.body).not.toHaveProperty("comparaison");
+    }
+  });
+
+  it("hérite de l'intention de la révision /2 attendue et conserve l'historique après un retrait explicite", async () => {
+    const client = await compte("asp-l12-cycle");
+    const site = await creerSiteContexte(client, "Site de comparaison de recette");
+    const selectionContexte = { site, zones: [] };
+    const initiale = configuration("Comparaison avec site");
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: initiale, selectionContexte, comparaison: comparaisonDeRecette,
+    });
+    expect(cree.status).toBe(201);
+    const { id } = cree.body;
+    const chemin = etudes + "/" + id;
+    const premiere = await client.get(chemin + "/versions/1");
+    expect(premiere.status).toBe(200);
+    expect(premiere.body).toMatchObject({
+      id,
+      revision: 1,
+      configuration: { ...initiale, schema: "studio05-brouillon/2", contexteSite: { site } },
+      comparaison: { intention: comparaisonDeRecette, preuves: [] },
+    });
+    expect(premiere.body.configuration).not.toHaveProperty("comparaison");
+
+    const heritee = { requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Héritage /2") };
+    const seconde = await client.put(chemin).send(heritee);
+    expect(seconde.status).toBe(200);
+    expect(seconde.body).toEqual({ id, revision: 2 });
+    const lue = await client.get(chemin);
+    expect(lue.status).toBe(200);
+    expect(lue.body).toEqual({
+      ...premiere.body,
+      revision: 2,
+      configuration: { ...premiere.body.configuration, cadre: heritee.configuration.cadre },
+    });
+
+    const retiree = await client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 2, configuration: configuration("Retrait /2"), comparaison: null,
+    });
+    expect(retiree.status).toBe(200);
+    expect(retiree.body).toEqual({ id, revision: 3 });
+    const rejeu = await client.put(chemin).send(heritee);
+    expect(rejeu.status).toBe(200);
+    expect(rejeu.body).toEqual(seconde.body);
+    for (const enConflit of [
+      { ...heritee, comparaison: comparaisonVide },
+      { ...heritee, requestId: randomUUID(), comparaison: comparaisonDeRecette },
+    ]) {
+      const conflit = await client.put(chemin).send(enConflit);
+      expect(conflit.status).toBe(409);
+      expect(conflit.body).toMatchObject({ error: "revision_conflict", revision: 3 });
+    }
+
+    const tete = await client.get(chemin);
+    expect(tete.status).toBe(200);
+    expect(tete.body).toMatchObject({ id, revision: 3, configuration: {
+      schema: "studio05-brouillon/2", cadre: { nom: "Retrait /2" }, contexteSite: { site },
+    } });
+    expect(tete.body).not.toHaveProperty("comparaison");
+    expect(tete.body.configuration).not.toHaveProperty("comparaison");
+    expect((await client.get(chemin + "/versions/4")).status).toBe(404);
+
+    const versions = [premiere.body, lue.body, tete.body];
+    for (const version of versions) {
+      for (const suffixe of ["", "/export"]) {
+        const lecture = await client.get(chemin + "/versions/" + version.revision + suffixe);
+        expect(lecture.status).toBe(200);
+        expect(lecture.body).toEqual(version);
+      }
+    }
+    const { rows: stockees } = await pool.query<{ configuration: unknown }>(
+      "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 ORDER BY revision", [id],
+    );
+    expect(stockees.map(ligne => ligne.configuration)).toEqual([
+      ...versions.slice(0, 2).map(version => ({
+        ...version.configuration,
+        schema: "studio05-revision-comparaison/1",
+        schemaBrouillon: "studio05-brouillon/2",
+        comparaison: version.comparaison,
+      })),
+      tete.body.configuration,
+    ]);
+  });
+
+  it("scelle des critères déclarés sans définition et laisse la révision précédente inchangée", async () => {
+    const client = await compte("asp-l12-criteres-nommes");
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Critères nommés"), comparaison: comparaisonDeRecette,
+    });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const avant = await client.get(chemin + "/versions/1");
+    const nommee = {
+      ...comparaisonDeRecette, format: "studio.comparison-intent/2",
+      criteres: [...comparaisonDeRecette.criteres, { id: "critere2", intitule: "Bruit de la rue" }],
+    };
+    const ecrire = (comparaison: unknown) => client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Critères nommés"), comparaison,
+    });
+    // Un critère sans intitulé ni définition ne désigne rien ; en /1, l'intitulé n'existe pas.
+    expect((await ecrire({ ...nommee, criteres: [{ id: "critere2" }], profils: [] })).status).toBe(400);
+    expect((await ecrire({ ...nommee, format: "studio.comparison-intent/1" })).status).toBe(400);
+    expect((await ecrire(nommee)).status).toBe(200);
+
+    const apres = await client.get(chemin + "/versions/2");
+    expect(apres.body.comparaison).toMatchObject({ format: "studio.comparison-seal/1", intention: nommee, preuves: [] });
+    expect((await client.get(chemin + "/versions/1")).body).toEqual(avant.body);
+  });
+
+  it("traite une ancienne extension comparaison comme historique et conserve le JSONB scellé", async () => {
+    const client = await compte("asp-l12-extension-historique");
+    const initiale = configuration("Ancienne étude");
+    const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: initiale });
+    expect(cree.status).toBe(201);
+    const { id } = cree.body;
+    const chemin = etudes + "/" + id;
+    const nouvelle = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Témoin du sceau"), comparaison: comparaisonDeRecette,
+    });
+    expect(nouvelle.status).toBe(201);
+    const temoin = await client.get(etudes + "/" + nouvelle.body.id);
+    expect(temoin.status).toBe(200);
+    expect(temoin.body.comparaison).toMatchObject({ format: "studio.comparison-seal/1" });
+    const historique = {
+      ...initiale,
+      extension: { conservee: true },
+      comparaison: temoin.body.comparaison,
+    };
+    await transaction(async ex => {
+      await ex.query(
+        `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+         VALUES ($1, 2, $2, $3::jsonb, 0)`,
+        [id, randomUUID(), JSON.stringify(historique)],
+      );
+      await ex.query("UPDATE studio05_etudes SET revision = 2 WHERE id = $1", [id]);
+    });
+
+    expect((await client.get(chemin + "/versions/1")).body).toEqual({ id, revision: 1, configuration: initiale, sources: [] });
+    for (const suffixe of ["", "/versions/2", "/versions/2/export"]) {
+      const lecture = await client.get(chemin + suffixe);
+      expect(lecture.status).toBe(200);
+      expect(lecture.body).toEqual({
+        id, revision: 2, configuration: { ...initiale, extension: historique.extension }, sources: [],
+      });
+    }
+    const { rows: [stockee] } = await pool.query<{ configuration: unknown }>(
+      "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = 2", [id],
+    );
+    expect(stockee?.configuration).toEqual(historique);
+
+    const suivante = await client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 2, configuration: configuration("Reprise de l'ancienne étude"),
+    });
+    expect(suivante.status).toBe(200);
+    const tete = await client.get(chemin);
+    expect(tete.status).toBe(200);
+    expect(tete.body).not.toHaveProperty("comparaison");
+    expect(tete.body.configuration).not.toHaveProperty("comparaison");
   });
 
   // Revue G2, 2e passe (#884 7931066505) : la route d'export, jouée contre PostgreSQL, ne rend que la nature de
