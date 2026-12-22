@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { toleranceAire } from "./ratio-spatial.js";
 import { definitionRatioVariante, qualifierRatioVariante, sqlRatioVariante, type AiresVariante } from "./ratio-variante.js";
@@ -42,6 +43,10 @@ describe("emprise-couche-sur-variante/1", () => {
     expect(d.ecartBordDegres).toBeGreaterThan(Math.SQRT2 * 1e-7);
     expect(d.ecartBordDegres).toBeLessThan(2 * Math.SQRT2 * 1e-7);
     expect(sqlRatioVariante.split(`, ${d.ecartBordDegres})`)).toHaveLength(3);
+  });
+  it("garde la définition admise telle quelle : la modifier demande une révision 2 et une nouvelle décision", () => {
+    // Décision : docs/workstreams/studio05/ASP-L12/ADMISSION.md.
+    expect(createHash("sha256").update(JSON.stringify(definitionRatioVariante)).digest("hex")).toBe("37e9a4c9b05c5dae5dce9e4098f203c182faf8e55a7fef029eaa7b4ff7c2552e");
   });
   it("donne une précision propre à chaque variante, d'après son contour et son aire", () => {
     const precision = (contour: number, denominateur: number) => {

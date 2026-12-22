@@ -25,7 +25,10 @@ const METHODE = `${METHODE_RATIO_VARIANTE.id}/${METHODE_RATIO_VARIANTE.revision}
  * Méthodes admises à départager des variantes. Chaque ajout suit une décision écrite, après relecture et essais.
  * Une méthode absente rend ses critères « non évalués » avec le motif « méthode indisponible ».
  */
-export const METHODES_ADMISES: ReadonlySet<string> = new Set();
+export const METHODES_ADMISES: ReadonlySet<string> = new Set([
+  // Décision du coordinateur du projet, 22.12.2026 : docs/workstreams/studio05/ASP-L12/ADMISSION.md.
+  "emprise-couche-sur-variante/1",
+]);
 
 const memeRevision = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
 const enReference = ({ id, revision }: Zone): RevisionEtude => ({ id, revision: String(revision) });

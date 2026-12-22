@@ -335,7 +335,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const motifs = async (autorite?: typeof admise) => (await sceller(autorite)).evaluation.variantes
       .map(x => x.criteres[0] ? ("motif" in x.criteres[0] ? x.criteres[0].motif : x.criteres[0].etat) : "motif" in x && x.motif);
 
-    expect(await motifs(autoriteVariantesStudio05())).toEqual(["methode_indisponible", "methode_indisponible"]);
+    expect(await motifs(autoriteVariantesStudio05(new Set()))).toEqual(["methode_indisponible", "methode_indisponible"]);
     expect(await motifs()).toEqual(["resultat_introuvable", "resultat_introuvable"]);
     for (const variante of variantes) {
       await auteur.client.post("/studio05/api/studies/" + id + "/versions/2/mesures-variantes")

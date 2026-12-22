@@ -27,7 +27,7 @@ Limites : les contraintes ne se définissent pas encore dans l’interface. Le b
 - **Précision.** Chaque mesure garde sa précision : 100 × 0,0079 m × contour de la variante / aire de la variante. Deux variantes dont l’écart de score reste dans leurs précisions réunies ne sont pas départagées. Cette relation n’est pas transitive : le rang est donc 1 plus le nombre de variantes nettement meilleures. Deux variantes nettement distinctes n’ont donc jamais le même rang.
 - Une comparaison scellée n’est jamais recalculée d’office. Quand une de ses zones est révisée ou retirée ensuite, l’écran le dit avec la révision qui a servi (décision du coordinateur, 22.12). « Comparer avec la zone actuelle » enregistre une nouvelle révision avec les zones courantes des variantes. Si la zone d’étude elle-même a changé, elle se reprend d’abord dans Cadrer.
 - La définition complète de la méthode est `definitionRatioVariante` (`apps/api/src/lib/geodata/ratio-variante.ts`). `GET /studio05/api/methodes-comparaison` dit à l’écran quelles méthodes sont admises ; sinon il affiche « Méthode indisponible ».
-- `METHODES_ADMISES` est vide : aucune mesure ne départage encore de variantes dans l’application. L’admission ajoute une ligne à cette liste, avec sa décision.
+- `METHODES_ADMISES` contient la seule méthode admise, `emprise-couche-sur-variante/1` : [décision et limites](ADMISSION.md). Chaque ajout suit une décision écrite.
 - Le contexte de site n’admet qu’une zone par rôle. Les variantes sont donc portées par l’intention de comparaison, avec l’identifiant et la révision de leur zone.
 
 ## Preuves
