@@ -24,13 +24,24 @@ const contenuSchema=(s:SchemaParametrique)=>{
     :v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
 };
 /**
- * Brouillon non appliqué : un schéma ouvert qui a des nœuds et diffère de sa version enregistrée (ou n'en a pas). Ce qui le
- * remplacerait (import, nouveau schéma, exemple, choix dans la liste) demande d'abord confirmation : on y perdrait du travail.
+ * Brouillon non appliqué : un schéma ouvert qui diffère de sa version enregistrée, même vidé de ses nœuds ; sans version
+ * enregistrée, de son `depart` (nouveau schéma ou exemple tel que posé) ; sans départ (import), dès qu'il a des nœuds. Ce qui
+ * le remplacerait (import, nouveau schéma, exemple, choix dans la liste) demande d'abord confirmation : on y perdrait du travail.
  */
-export function brouillonNonApplique(brouillon:SchemaParametrique|null,schemas:SchemasParametriques):boolean{
-  if(!brouillon||brouillon.noeuds.length===0)return false;
-  const enregistre=schemas[brouillon.id]?.schema;
-  return !enregistre||contenuSchema(enregistre)!==contenuSchema(brouillon);
+export function brouillonNonApplique(brouillon:SchemaParametrique|null,schemas:SchemasParametriques,depart:SchemaParametrique|null=null):boolean{
+  if(!brouillon)return false;
+  const repere=schemas[brouillon.id]?.schema??depart;
+  return repere?contenuSchema(repere)!==contenuSchema(brouillon):brouillon.noeuds.length>0;
+}
+/** Brouillon gardé hors du panneau : changer d'onglet ou fermer le panneau ne le perd pas. */
+export interface BrouillonSchemas {
+  readonly schema:SchemaParametrique;
+  readonly depart:SchemaParametrique|null;
+  readonly actif:string|null;
+  readonly historique:readonly (readonly ChangementPortSchema[])[];
+  readonly refaire:readonly (readonly ChangementPortSchema[])[];
+  /** Un import reste sans aperçu tant qu'on ne l'a pas demandé, aussi au retour. */
+  readonly apercevoir:boolean;
 }
 /** F18 : lit un fichier de schéma choisi par l'utilisateur. La taille est bornée avant toute lecture ; rien n'est exécuté. */
 export async function lireFichierSchema(fichier:{readonly size:number;text():Promise<string>},ids:readonly string[]):Promise<ImportSchema>{
@@ -53,6 +64,8 @@ export interface ProprietesSchemas {
   readonly raison:Extract<IssueSchema,{ok:false}>["raison"]|null;
   readonly onBrouillon:(schema:SchemaParametrique|null)=>void;
   readonly onAppliquer:(schema:SchemaParametrique)=>boolean;
+  /** Tenu par la Planche : lu à l'ouverture du panneau, écrit à chaque changement du brouillon. */
+  readonly brouillonGarde?:{current:BrouillonSchemas|null};
 }
 /** Ce qui prendrait la place d'un brouillon non appliqué et attend l'accord. */
 type Remplacement={readonly genre:"import";readonly recu:Extract<ImportSchema,{ok:true}>}|{readonly genre:"nouveau"|"exemple"}|{readonly genre:"liste";readonly id:string};
@@ -90,23 +103,29 @@ function Exemple(s:SchemaParametrique):SchemaParametrique{
   ]};
 }
 export function PanneauSchemas(p:ProprietesSchemas){
-  const [schema,setSchema]=useState<SchemaParametrique|null>(null);
-  const [actif,setActif]=useState<string|null>(null);
+  const repris=useRef(p.brouillonGarde?.current??null).current;
+  const [schema,setSchema]=useState<SchemaParametrique|null>(repris?.schema??null);
+  const [depart,setDepart]=useState<SchemaParametrique|null>(repris?.depart??null);
+  const [actif,setActif]=useState<string|null>(repris?.actif??null);
   const [famille,setFamille]=useState<Famille|FonctionSchema>("parametre");
   // M1 : chaque lien posé ou retiré (graphe ou listes de la fiche) est un pas d'annulation du brouillon. M1-r1 : un pas ne
   // garde que les ports changés (nœud, port, ancienne et nouvelle source) ; Défaire ne perd rien de ce qui a été saisi depuis.
-  const [historique,setHistorique]=useState<readonly (readonly ChangementPortSchema[])[]>([]);
-  const [refaire,setRefaire]=useState<readonly (readonly ChangementPortSchema[])[]>([]);
+  const [historique,setHistorique]=useState<readonly (readonly ChangementPortSchema[])[]>(repris?.historique??[]);
+  const [refaire,setRefaire]=useState<readonly (readonly ChangementPortSchema[])[]>(repris?.refaire??[]);
   const lienFiche=useRef(false);
-  const [apercevoir,setApercevoir]=useState(true);
+  const [apercevoir,setApercevoir]=useState(repris?.apercevoir??true);
+  const {brouillonGarde}=p;
+  useEffect(()=>{
+    if(brouillonGarde)brouillonGarde.current=schema?{schema,depart,actif,historique,refaire,apercevoir}:null;
+  },[brouillonGarde,schema,depart,actif,historique,refaire,apercevoir]);
   const [importe,setImporte]=useState<ImportSchema|null>(null);
   const [aConfirmer,setAConfirmer]=useState<Remplacement|null>(null);
   const [garde,setGarde]=useState<Remplacement["genre"]|null>(null);
   const boutonGarder=useRef<HTMLButtonElement>(null),declencheur=useRef<HTMLElement|null>(null);
   useEffect(()=>{if(aConfirmer)boutonGarder.current?.focus()},[aConfirmer]);
   // État courant, relu après la lecture (asynchrone) d'un fichier.
-  const courant=useRef({schema,schemas:p.schemas});
-  useEffect(()=>{courant.current={schema,schemas:p.schemas}},[schema,p.schemas]);
+  const courant=useRef({schema,schemas:p.schemas,depart});
+  useEffect(()=>{courant.current={schema,schemas:p.schemas,depart}},[schema,p.schemas,depart]);
   const fichierImport=useRef<HTMLInputElement>(null);
   const [mobile,setMobile]=useState(()=>typeof window==="undefined"?false:window.matchMedia("(max-width: 720px)").matches);
   useEffect(()=>{
@@ -121,8 +140,8 @@ export function PanneauSchemas(p:ProprietesSchemas){
     return ()=>p.onBrouillon(null);
   },[apercevoir,compile,p.onBrouillon]);
   const n=schema?.noeuds.find(x=>x.id===actif);
-  const choisir=(s:SchemaParametrique)=>{
-    setSchema(s);setActif(s.noeuds[0]?.id??null);setHistorique([]);setRefaire([]);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(null);
+  const choisir=(s:SchemaParametrique,neuf=false)=>{
+    setSchema(s);setDepart(neuf?s:null);setActif(s.noeuds[0]?.id??null);setHistorique([]);setRefaire([]);setApercevoir(true);setImporte(null);setAConfirmer(null);setGarde(null);
   };
   const recevoir=(r:Extract<ImportSchema,{ok:true}>)=>{
     // Import reçu : le schéma devient le brouillon, aperçu éteint. Rien n'est compilé en script ni exécuté avant la demande.
@@ -145,13 +164,13 @@ export function PanneauSchemas(p:ProprietesSchemas){
       const s=p.schemas[x.id]?.schema;if(s)choisir(s);
     }else{
       const s=nouveauSchema(t(`planche.schemas.${x.genre}`),ids);
-      choisir(x.genre==="exemple"?Exemple(s):s);
+      choisir(x.genre==="exemple"?Exemple(s):s,true);
     }
   };
   /** Remplace le brouillon, ou demande d'abord s'il n'est pas appliqué. */
   function demander(x:Remplacement){
-    const {schema:brouillon,schemas}=courant.current;
-    if(!brouillonNonApplique(brouillon,schemas))return remplacer(x);
+    const {schema:brouillon,schemas,depart}=courant.current;
+    if(!brouillonNonApplique(brouillon,schemas,depart))return remplacer(x);
     declencheur.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     setImporte(null);setGarde(null);setAConfirmer(x);
   }
@@ -199,7 +218,8 @@ export function PanneauSchemas(p:ProprietesSchemas){
   const erreurs=compile&&!compile.ok?compile.raison:p.raison;
   const controls=n?.type==="parametre"&&schema?schema.controles?.[n.id]:undefined;
   const appliquer=()=>{
-    if(compile?.ok&&p.onAppliquer(compile.schema))setApercevoir(false);
+    // Appliqué : une question en attente n'a plus d'objet.
+    if(compile?.ok&&p.onAppliquer(compile.schema)){setApercevoir(false);setAConfirmer(null);}
   };
   function exporter(){
     if(!compile?.ok)return;

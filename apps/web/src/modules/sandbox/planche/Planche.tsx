@@ -944,6 +944,7 @@ import { CurseurDynamique } from "./curseur-dynamique";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
+import type { BrouillonSchemas } from "./panneau-schemas";
 import { lancerSchemaParametrique,type IssueSchema } from "./schema-parametrique-execution";
 import { type SchemaParametrique } from "@parcours/sandbox-planche-model";
 import { lignesApercuSchema } from "./schema-parametrique-apercu";
@@ -16041,6 +16042,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return true;
   };
   const [brouillonSchema,setBrouillonSchema]=useState<SchemaParametrique|null>(null);
+  const brouillonSchemas=useRef<BrouillonSchemas|null>(null);
   const [calculSchema,setCalculSchema]=useState(false);
   const [raisonSchema,setRaisonSchema]=useState<Extract<IssueSchema,{ok:false}>["raison"]|null>(null);
   const [resultatSchema,setResultatSchema]=useState<{base:Modele;produit:Modele;schema:SchemaParametrique;selection:string}|null>(null);
@@ -21050,7 +21052,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeScripts}
                 onArreter={() => executionScript.current?.arreter()}
                 schemas={{schemas:hist.present.modele.annotations?.schemasParametriques??{},lecture:readOnly||!!dans,
-                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema}}
+                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema,brouillonGarde:brouillonSchemas}}
                 prise={{ active: priseGestes !== null, disponible: !readOnly && !scriptEnCours, note: notePrise, basculer: basculerPrise }}
                 macros={{ choisir: changerMacro, lancer: lancerMacro, disponible: disponibiliteMacroLocale }}
               />
