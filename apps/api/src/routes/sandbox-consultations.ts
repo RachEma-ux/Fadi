@@ -107,6 +107,11 @@ sandboxConsultationsRouter.get("/", async (req, res) => {
   res.json({ liens: r.rows.map(lien) });
 });
 
+/** Droit de sortir la position de cette Planche dans un fichier (tableau des sommets d'une limite) : oui ou non, sans la raison. */
+sandboxConsultationsRouter.get("/position/:planche", async (req, res) => {
+  res.json({ accordee: await positionAccordee(req.user!.id, req.params.planche) });
+});
+
 sandboxConsultationsRouter.post("/", async (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });

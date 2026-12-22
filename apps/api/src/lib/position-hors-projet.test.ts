@@ -37,6 +37,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio05/api/scenarios/sources/:producteur/:id": EXPORT,
   "GET /studio05/api/decisions/:did": controle("publication conclusions", "publicationPour"),
   "POST /studio05/api/decisions/:did": "rend l'état de la décision",
+  "GET /sandbox/consultations/position/:planche": "ne rend que oui ou non : le droit d'export de ce compte sur ses projets",
   "POST /sandbox/consultations": "Planche du compte ; ses projets rattachés décident seulement si sa position peut être incluse",
   "GET /consultation/api/:jeton": "copie d'une Planche ; ses projets rattachés décident seulement si sa position est servie",
   "GET /studio06/api/etudes": "études du compte, projet désigné par son identifiant",

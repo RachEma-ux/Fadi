@@ -112,16 +112,21 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(await lire(sans)).toEqual([]);
     await pool.query("UPDATE sandbox_consultations SET modele = $1 WHERE jeton = $2", [JSON.stringify(fige([], true)), sans]);
     expect(await lire(sans)).toEqual([]);
-    // Position : une Planche du compte, enregistrée.
+    // Position : une Planche du compte, enregistrée. Le tableau des sommets d'une limite suit la même règle.
+    const exportable = async (compte = a) => (await compte.get("/sandbox/consultations/position/p1").expect(200)).body;
+    expect(await exportable()).toEqual({ accordee: false });
     expect((await creer(fige([], true)).expect(403)).body.error).toBe("export-requis");
     await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele: situe, versionBase: 0, operations: [] });
     const jeton = (await creer(fige([], true)).expect(201)).body.lien.jeton as string;
     expect(await lire(jeton)).toEqual(["TEMOIN-LIEU"]);
+    expect([await exportable(), await exportable(b)]).toEqual([{ accordee: true }, { accordee: false }]);
+    await request(app).get("/sandbox/consultations/position/p1").expect(401);
     // Rattachée au projet d'un autre, où ce compte est lecteur sans export : ni création, ni lecture.
     const projet = (await b.post("/projects").send({ name: "Fictif" })).body.id as string;
     const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;
     await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-consult', $1, $2, 'planche', 'p1')", [projet, await id("consult-rubriques@example.com")]);
     expect((await creer(fige([], true))).status).toBe(403);
+    expect(await exportable()).toEqual({ accordee: false });
     expect(await lire(jeton)).toEqual([]);
     await pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [await id("consult-rubriques@example.com"), projet]);
     expect(await lire(jeton)).toEqual(["TEMOIN-LIEU"]);
