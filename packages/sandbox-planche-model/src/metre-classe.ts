@@ -2,7 +2,7 @@
 import { ANNOTATIONS_VIDES } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import type { MotifSurface } from "./surface-definition.js";
-import { inventorierOccurrencesMetrees, type MesureOccurrenceClassee, type PorteeMetre } from "./metres.js";
+import { BUDGET_METRE_CLASSE, inventorierOccurrencesMetrees, type MesureOccurrenceClassee, type PorteeMetre } from "./metres.js";
 
 export type UniteMetreClasse = "u" | "m" | "m²" | "m³";
 export interface CategorieMetreClasse {
@@ -260,14 +260,14 @@ export type RapportMetreClasse =
 const ordre = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 
 /** Rapport pur, à partager entre écran, CSV et adaptateur serveur. */
-export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetreClasse {
-  const inv = inventorierOccurrencesMetrees(m, portee);
+export function calculerMetreClasse(m: Modele, portee: PorteeMetre, limite: number = BUDGET_METRE_CLASSE): RapportMetreClasse {
+  const inv = inventorierOccurrencesMetrees(m, portee, limite);
   if (!inv.ok) return inv;
   const d = classementMetre(m);
   const categories = new Map(d.categories.map(c => [c.id, c]));
   const affectations = new Map(d.affectations.filter(a => !a.orpheline).map(a => [cleChemin(a.chemin), a.categorieId]));
   // La sélection filtre le rendu, pas les conflits du classement persistant.
-  const global = portee.portee === "tout" ? inv : inventorierOccurrencesMetrees(m, { portee: "tout" });
+  const global = portee.portee === "tout" ? inv : inventorierOccurrencesMetrees(m, { portee: "tout" }, limite);
   if (!global.ok) return global;
   const objets = new Map(inv.objets.map(o => [cleChemin(o.chemin), o]));
   const objetsGlobaux = portee.portee === "tout" ? objets : new Map(global.objets.map(o => [cleChemin(o.chemin), o]));
