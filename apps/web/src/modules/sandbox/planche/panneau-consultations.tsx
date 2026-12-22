@@ -100,7 +100,7 @@ export function PanneauConsultations({
       <div className="planche-enveloppe-actions">{bouton("creer-lien", "est-principal")}</div>
       </SectionPliable>
       <SectionPliable nom="consultation-liens" titre={t("planche.consultation.section.liens")} resultat={choisi?.jeton} alerte={longue}
-        resume={!charge ? t("planche.consultation.chargement") : <>{t(`planche.consultation.section.liens.${actifs.length === 0 ? "aucun" : actifs.length === 1 ? "un" : "plusieurs"}`, { n: String(actifs.length) })}{longue && <> · {t("planche.consultation.section.liens.longue", { jours: String(COPIE_HEURES_MAX / 24) })}</>}</>}>
+        resume={!charge ? t("planche.consultation.chargement") : <span className="est-texte">{t(`planche.consultation.section.liens.${actifs.length === 0 ? "aucun" : actifs.length === 1 ? "un" : "plusieurs"}`, { n: String(actifs.length) })}{longue && <> · {t("planche.consultation.section.liens.longue", { jours: String(COPIE_HEURES_MAX / 24) })}</>}</span>}>
       {!charge ? (
         <p className="inspecteur-aide">{t("planche.consultation.chargement")}</p>
       ) : liens.length === 0 ? (

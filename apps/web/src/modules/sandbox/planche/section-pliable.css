@@ -63,6 +63,13 @@
   opacity: 1;
 }
 
+/* Un texte simple passe à la ligne à côté de l'icône, jamais dessous ni coupé. */
+.planche-section-resume > .est-texte {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+}
+
 .planche-section-resume.est-alerte > svg {
   margin-right: 0.3rem;
   color: rgba(178, 106, 0, 1);
