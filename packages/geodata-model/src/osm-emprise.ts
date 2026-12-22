@@ -187,14 +187,19 @@ export function classeVoirie(highway: unknown): ClasseVoirie {
 
 // ——— Requête et réponse du fournisseur ———
 
-/** Requête Overpass QL d'une maille (bbox au format Overpass : sud, ouest, nord, est). */
+/**
+ * Requête Overpass QL d'une maille (bbox au format Overpass : sud, ouest, nord, est). Le filtre d'emprise est posé sur
+ * chaque instruction, **sans** réglage `[bbox]` global : un `[bbox]` global découperait aussi la géométrie rendue par
+ * `out geom` à la maille, et un bâtiment à cheval sur deux mailles reviendrait en anneau ouvert, écarté des deux côtés.
+ * Ici chaque objet qui recoupe la maille revient entier ; un objet lu dans deux mailles est dédoublonné par son code.
+ */
 export function requeteOverpass(couche: CoucheOsm, maille: string): string {
   const [o, s, e, n] = empriseMaille(maille);
   const bbox = `${s},${o},${n},${e}`;
-  const entete = `[out:json][timeout:60][maxsize:${OCTETS_MAX_MAILLE_OSM * 4}][bbox:${bbox}];`;
+  const entete = `[out:json][timeout:60][maxsize:${OCTETS_MAX_MAILLE_OSM * 4}];`;
   return couche === "voirie"
-    ? `${entete}way["highway"~"^(${HIGHWAY_LUS.join("|")})$"];out tags geom;`
-    : `${entete}(way["building"];relation["building"]["type"="multipolygon"];);out tags geom;`;
+    ? `${entete}way["highway"~"^(${HIGHWAY_LUS.join("|")})$"](${bbox});out tags geom;`
+    : `${entete}(way["building"](${bbox});relation["building"]["type"="multipolygon"](${bbox}););out tags geom;`;
 }
 
 export interface ObjetOsm {

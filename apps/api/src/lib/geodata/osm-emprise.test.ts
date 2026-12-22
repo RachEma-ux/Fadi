@@ -45,7 +45,7 @@ function transportSynthetique(statut = 200): TransportOsm & { appels: { url: str
   const appels: { url: string; body: string; headers: Record<string, string> }[] = [];
   const f = (async (url: string, init: { headers: Record<string, string>; body: string }) => {
     appels.push({ url, body: decodeURIComponent(init.body), headers: init.headers });
-    const [s, o, n, e] = /\[bbox:([^\]]+)\]/.exec(decodeURIComponent(init.body))![1]!.split(",").map(Number) as [number, number, number, number];
+    const [s, o, n, e] = /\(([-\d.]+,[-\d.]+,[-\d.]+,[-\d.]+)\)/.exec(decodeURIComponent(init.body))![1]!.split(",").map(Number) as [number, number, number, number];
     const corps = JSON.stringify({ osm3s: { timestamp_osm_base: "2026-12-22T03:00:00Z" }, elements: [
       { type: "way", id: Math.round(o * 1000), tags: { highway: "primary" }, geometry: [{ lon: o + 0.001, lat: s + 0.005 }, { lon: e - 0.001, lat: n - 0.005 }] },
     ] });
@@ -185,7 +185,7 @@ describe("GEO-OSM, lecture des mailles", () => {
     const r = await lireMaillesOsm("voirie", BLOC, { mode: "bloc", sitePriveActif: true, fiche: FICHE, stockage: st, fournisseur: FOURNISSEUR, transport: tr, maintenant: () => T });
     expect(tr.appels).toHaveLength(7);
     // Chaque requête ne porte que l'emprise d'une maille du bloc : aucune géométrie ni identifiant de site.
-    for (const a of tr.appels) expect(a.body).toMatch(/^data=\[out:json\]\[timeout:60\]\[maxsize:\d+\]\[bbox:[-\d.]+,[-\d.]+,[-\d.]+,[-\d.]+\];way/);
+    for (const a of tr.appels) expect(a.body).toMatch(/^data=\[out:json\]\[timeout:60\]\[maxsize:\d+\];way\["highway"~"[^"]+"\]\([-\d.]+,[-\d.]+,[-\d.]+,[-\d.]+\);out tags geom;$/);
     expect(r.etats.every((e) => e.etat === "lue")).toBe(true);
   });
 });

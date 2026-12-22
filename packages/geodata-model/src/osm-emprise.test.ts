@@ -76,7 +76,11 @@ describe("GEO-OSM, classes de voirie", () => {
 describe("GEO-OSM, requête et réponse du fournisseur", () => {
   it("écrit la requête Overpass de la seule maille, dans l'ordre sud, ouest, nord, est", () => {
     const q = requeteOverpass("voirie", "-733_3370");
-    expect(q).toContain("[bbox:33.7,-7.33,33.71,-7.32]");
+    expect(q).toContain('way["highway"~"^(motorway|');
+    expect(q).toContain(")$\"](33.7,-7.33,33.71,-7.32);out tags geom;");
+    // Revue E-27 (contre-lecture) : aucun [bbox] global, qui découperait la géométrie de out geom à la maille.
+    expect(q).not.toContain("[bbox:");
+    expect(requeteOverpass("bati", "-733_3370")).toContain('way["building"](33.7,-7.33,33.71,-7.32);relation["building"]["type"="multipolygon"](33.7,-7.33,33.71,-7.32);');
     expect(q).toContain('way["highway"~"^(motorway|');
     expect(requeteOverpass("bati", "-733_3370")).toContain('relation["building"]["type"="multipolygon"]');
   });
