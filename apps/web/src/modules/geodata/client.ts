@@ -242,6 +242,14 @@ export interface JeuTerrainRecu extends SourceTerrainRecue {
   /** Fond mondial lu à la demande (TER-09) : zooms minimaux, couverture déclarée (lacunes « indisponibles ») ; null sinon. */
   fondMondial?: { zoomMinimal: number; zoomMinimalCourbes: number; couverture: "declaree" } | null;
 }
+/** Export du terrain (B6) : préparé en tâche de fond, remis au seul demandeur pendant 24 heures. */
+export type FormatExportTerrain = "geotiff" | "courbes-geojson" | "courbes-dxf";
+export interface DemandeExportTerrain { versionId: string; format: FormatExportTerrain; emprise: readonly [number, number, number, number]; equidistance?: number }
+export interface ExportTerrainRecu {
+  id: string; etat: "en_attente" | "pret" | "echec" | "expire"; format: FormatExportTerrain; nomFichier: string | null; taille: number | null; expireLe: string;
+  /** Vrai si le service d'export a pris la demande et y travaille ; faux ou absent : elle attend encore. */
+  enPreparation?: boolean;
+}
 export type AltitudeRecue =
   | { disponible: true; lon: number; lat: number; altitude: number; echantillonnage: string; source: SourceTerrainRecue }
   | { disponible: false; lon: number; lat: number; altitude: null; motif: string; etat?: "hors-couverture" | "indisponible" | "chargement" };
@@ -579,6 +587,10 @@ export const api = {
     appeler<{ jeux: JeuTerrainRecu[] }>(`/terrain/jeux?${new URLSearchParams({ produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) })}`),
   terrainPoint: (lon: number, lat: number, produit: ProduitTerrain) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`),
   terrainProfil: (ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain) => envoyer<ProfilRecu>("/terrain/profil", "POST", { ligne, pas, produit }),
+  /** Export du relief (B6) : demande, état, fichier. */
+  demanderExportTerrain: (demande: DemandeExportTerrain) => envoyer<{ id: string }>("/terrain/exports", "POST", demande),
+  exportTerrain: (id: string) => appeler<ExportTerrainRecu>(`/terrain/exports/${encodeURIComponent(id)}`),
+  fichierExportTerrain: (id: string) => appelerFichier(`/terrain/exports/${encodeURIComponent(id)}/fichier`),
   /** Plage d'altitude de la vue (légende adaptée à la vue, couleur seulement, lue sur un aperçu). */
   terrainPlage: (versionId: string, e: readonly [number, number, number, number]) =>
     appeler<{ plage: [number, number] | null; portee: "vue" }>(`/terrain/plage?${new URLSearchParams({ versionId, ouest: e[0].toFixed(6), sud: e[1].toFixed(6), est: e[2].toFixed(6), nord: e[3].toFixed(6) })}`),

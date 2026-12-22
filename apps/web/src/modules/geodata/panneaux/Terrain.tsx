@@ -11,8 +11,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PALETTE_ALTITUDE, PALETTE_PENTE, type ProduitTerrain } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type ProfilRecu, type SourceTerrainRecue } from "../client";
+import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type ProfilRecu, type SourceTerrainRecue, type ZoneRecue } from "../client";
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
+import { ExportRelief } from "./terrain/ExportRelief";
 import type { TraceSaisi } from "../etat/outils-ops";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import {
@@ -345,10 +346,12 @@ function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [nu
   );
 }
 
-export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, zoom, onTraceCoordonnees }: {
+export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, zoom, onTraceCoordonnees, zones = [], zoneActiveId = null }: {
   t: EtatTerrain; outil: OutilCarte; onOutil(o: OutilCarte): void; onCentrer(e: Emprise): void;
   /** Altitude ou profil saisis au clavier (P7) : même chemin que le clic ou le tracé sur la carte. */
   onTraceCoordonnees?(t: TraceSaisi): void;
+  /** Zones enregistrées et zone active : choix de la zone à exporter (B6). */
+  zones?: readonly ZoneRecue[]; zoneActiveId?: string | null;
   /** Zoom courant de la carte (fond mondial : zoom minimal d'affichage). */
   zoom?: number | null;
   /** Emprise de la vue courante (message de couverture). */
@@ -478,6 +481,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
         </section>
       )}
       {(t.point || t.profil) && <div className="gd-actions"><button type="button" onClick={t.effacerResultats} data-gd-terrain-effacer>Effacer les résultats</button></div>}
+      {j && <ExportRelief jeu={j} equidistances={t.equidistances} zones={zones} zoneActiveId={zoneActiveId} />}
       {t.jeux && t.jeux.length > 0 && (
         // Rigueur en un geste, repliée par défaut (TER-09) : jeux publiés et leur couverture, source détaillée.
         <details className="gd-terrain-details" data-gd-terrain-details>

@@ -437,6 +437,10 @@
 .geodata-page .gd-terrain-details{margin:8px 0;border-top:1px solid #ddd;padding-top:6px}
 .geodata-page .gd-terrain-details>summary{cursor:pointer;font-weight:600;padding:4px 0;min-height:32px}
 .geodata-page .gd-terrain-details>summary h3{display:inline;font-size:inherit;margin:0}
+/* B6 : export du relief ; cibles de 44 px. */
+.geodata-page .gd-export-relief>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px}
+.geodata-page .gd-export-relief select{width:100%;min-height:44px}
+.geodata-page .gd-export-relief button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .geodata-page .gd-terrain-bulle .maplibregl-popup-content{padding:4px 10px;font:600 14px/1.3 system-ui,sans-serif;color:#2b1d3d;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .geodata-page .gd-terrain-couche{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
 .geodata-page .gd-terrain-opacite,.geodata-page .gd-terrain-equidistance{display:flex;align-items:center;gap:6px;font-size:.82rem}

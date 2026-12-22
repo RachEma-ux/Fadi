@@ -209,7 +209,7 @@ terrainRouter.post("/terrain/exports", service(async (req, res) => {
 
 terrainRouter.get("/terrain/exports/:id", service(async (req, res) => {
   const e = await exportDuDemandeur(pool, String(req.params["id"]), req.user!.id);
-  res.json({ id: e.id, etat: e.etat, format: e.format, nomFichier: e.nom_fichier, taille: e.taille, empreinte: e.empreinte, motif: e.motif_echec, expireLe: e.expire_le, versionId: e.terrain_version_id });
+  res.json({ id: e.id, etat: e.etat, format: e.format, nomFichier: e.nom_fichier, taille: e.taille, empreinte: e.empreinte, motif: e.motif_echec, expireLe: e.expire_le, versionId: e.terrain_version_id, enPreparation: e.en_preparation });
 }));
 
 terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {

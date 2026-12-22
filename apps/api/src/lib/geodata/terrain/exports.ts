@@ -26,6 +26,15 @@ const executer = promisify(execFile);
 export type FormatExport = "geotiff" | "courbes-geojson" | "courbes-dxf";
 export const FORMATS_EXPORT: readonly FormatExport[] = ["geotiff", "courbes-geojson", "courbes-dxf"];
 
+/**
+ * Nom du fichier remis : contenu seulement. Le nom ou la clé du jeu peut situer la parcelle ; il reste dans les
+ * métadonnées du fichier (source et attribution exigées), jamais dans son nom.
+ */
+export function nomFichierExport(format: FormatExport, produit: string, equidistance: number | null): string {
+  if (format === "geotiff") return `relief-${produit.toLowerCase()}-altitude.tif`;
+  return `relief-${produit.toLowerCase()}-courbes-${equidistance}m.${format === "courbes-geojson" ? "geojson" : "dxf"}`;
+}
+
 /** Plus grande équidistance calculée qui divise l'équidistance demandée (les courbes en sont un sous-ensemble exact). */
 export async function baseCourbes(ex: Executeur, versionId: string, demandee: number): Promise<number | null> {
   const r = await ex.query<{ e: number }>("SELECT DISTINCT equidistance AS e FROM geodata_terrain_courbes WHERE terrain_version_id = $1 ORDER BY equidistance DESC", [versionId]);
@@ -132,10 +141,10 @@ async function enTransaction<T>(c: PoolClient, f: () => Promise<T>): Promise<T> 
 /** Fabrique le fichier d'un export pris, hors transaction, dans `dossier` ; renvoie son nom. */
 async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris, dossier: string): Promise<string> {
   const s = await sourcePubliee(c, t.terrain_version_id);
+  const nom = nomFichierExport(t.format, s.produit, t.equidistance);
   if (t.format === "geotiff") {
     const [x0, y0, x1, y1] = await empriseNative(c, s, t.emprise);
     const [{ cle_stockage: original }] = (await c.query<{ cle_stockage: string }>("SELECT cle_stockage FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'original'", [s.id])).rows as [{ cle_stockage: string }];
-    const nom = `${s.cle}-${s.produit.toLowerCase()}.tif`;
     const r = s.referenceVerticale;
     const vertical = r.statut === "declaree" && r.code ? Number(r.code.replace(/^EPSG:/, "")) : null;
     const mo = {
@@ -153,11 +162,9 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
   }
   const eq = t.equidistance!;
   if (t.format === "courbes-geojson") {
-    const nom = `${s.cle}-courbes-${eq}m.geojson`;
     await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(await courbesExport(c, s, t.emprise, eq, 4326), metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)")));
     return nom;
   }
-  const nom = `${s.cle}-courbes-${eq}m.dxf`;
   await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(await courbesExport(c, s, t.emprise, eq, s.srid), metaCourbes(s, eq, `EPSG:${s.srid}`)));
   return nom;
 }
@@ -301,8 +308,9 @@ export async function expirerExports(c: PoolClient, stockage: StockageTerrain): 
 
 /** Export du demandeur seulement (un autre compte reçoit 404), prêt et non expiré. */
 export async function exportDuDemandeur(ex: Executeur, id: string, demandeur: string) {
-  const [e] = (await ex.query<{ id: string; etat: string; format: string; nom_fichier: string | null; cle_stockage: string | null; taille: number | null; empreinte: string | null; motif_echec: string | null; expire_le: string; terrain_version_id: string }>(
-    "SELECT id, etat, format, nom_fichier, cle_stockage, taille::float8 AS taille, empreinte, motif_echec, expire_le, terrain_version_id FROM geodata_terrain_exports WHERE id = $1 AND demandeur_id = $2", [id, demandeur])).rows;
+  const [e] = (await ex.query<{ id: string; etat: string; format: string; nom_fichier: string | null; cle_stockage: string | null; taille: number | null; empreinte: string | null; motif_echec: string | null; expire_le: string; terrain_version_id: string; en_preparation: boolean }>(
+    `SELECT id, etat, format, nom_fichier, cle_stockage, taille::float8 AS taille, empreinte, motif_echec, expire_le, terrain_version_id,
+      (etat = 'en_attente' AND bail_expire_le IS NOT NULL AND bail_expire_le > now()) AS en_preparation FROM geodata_terrain_exports WHERE id = $1 AND demandeur_id = $2`, [id, demandeur])).rows;
   if (!e) throw new ServiceRefuse(404, "not_found", "Export introuvable.");
   if (e.etat === "pret" && new Date(e.expire_le).getTime() < Date.now()) return { ...e, etat: "expire" };
   return e;

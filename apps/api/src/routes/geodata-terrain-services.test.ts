@@ -249,13 +249,19 @@ describe("services numériques du terrain (TER-04)", () => {
     expect([geojson.status, dxf.status]).toEqual([202, 202]);
     expect((await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-dxf", emprise, equidistance: 2 })).status).toBe(422);
     expect((await u.get(`${API}/exports/${demande.body.id}/fichier`)).status).toBe(409);
+    // B6 : tant que le travailleur n'a rien pris, la demande attend ; un bail actif la dit en préparation.
+    expect((await u.get(`${API}/exports/${demande.body.id}`)).body).toMatchObject({ etat: "en_attente", enPreparation: false });
+    await pool.query("UPDATE geodata_terrain_exports SET bail_expire_le = now() + interval '1 minute' WHERE id = $1", [demande.body.id]);
+    expect((await u.get(`${API}/exports/${demande.body.id}`)).body.enPreparation).toBe(true);
+    await pool.query("UPDATE geodata_terrain_exports SET bail_expire_le = NULL WHERE id = $1", [demande.body.id]);
     const c = await pool.connect();
     try { while (await traiterUnExport(c, stockage)); } finally { c.release(); }
     expect((await autre.get(`${API}/exports/${demande.body.id}`)).status).toBe(404);
     const etat = (await u.get(`${API}/exports/${demande.body.id}`)).body;
-    expect(etat.etat).toBe("pret");
+    expect(etat).toMatchObject({ etat: "pret", enPreparation: false, nomFichier: "relief-mnt-altitude.tif" });
     const fichier = await u.get(`${API}/exports/${demande.body.id}/fichier`).buffer(true).parse(binaire);
     expect(fichier.status).toBe(200);
+    expect(fichier.headers["content-disposition"]).toContain("relief-mnt-altitude.tif");
     const chemin = join(racine, "export.tif");
     writeFileSync(chemin, fichier.body as Buffer);
     const info = JSON.parse(execFileSync("gdalinfo", ["-json", chemin]).toString());
