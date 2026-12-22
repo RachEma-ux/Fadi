@@ -1661,7 +1661,7 @@
 "Fermer cet aperçu": "Close this preview",
 "Aperçu des quatre façades sur la feuille": "Preview of the four elevations on the sheet",
 "Créez ou sélectionnez une feuille vide.": "Create or select an empty sheet.",
-"Choisissez une feuille vide de format fixe.": "Choose an empty sheet with a fixed size.",
+"Choisissez une feuille de format fixe, sans vue, note ni symbole.": "Choose a fixed-size sheet with no view, note or symbol.",
 "Les quatre façades ne tiennent pas : choisissez une échelle plus petite ou une feuille plus grande.": "The four elevations do not fit: choose a smaller scale or a larger sheet.",
 "Aucune série de quatre façades disponible.": "No set of four elevations is available.",
 "Échelle commune invalide.": "Invalid common scale.",
