@@ -33,6 +33,7 @@ type MotifQualificationPoteau =
   | "section-non-attestee"
   | "section-ambigue"
   | "section-non-concordante"
+  | "definition-step-dupliquee"
   | "lien-ifc-non-concordant"
   | "hauteur-non-attestee"
   | "corps-ifc-non-concordant";
@@ -109,7 +110,8 @@ export function qualifierPoteauxIfc(
     };
 
     if (!identite.ok) {
-      motifs.push(identite.motif === "niveau-non-resolu" ? identite.motif : "lien-ifc-non-concordant");
+      const { motif } = identite;
+      motifs.push(motif === "niveau-non-resolu" || motif === "definition-step-dupliquee" ? motif : "lien-ifc-non-concordant");
     }
     const preuves = preuvesParOccurrence.get(occurrenceId) ?? [];
     const preuve = preuves[0];

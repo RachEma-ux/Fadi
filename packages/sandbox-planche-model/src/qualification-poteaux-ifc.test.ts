@@ -137,6 +137,7 @@ describe("LOD-P1 · qualification des poteaux Planche", () => {
 
   it.each([
     { cause: "unité modifiée", motif: "corps-ifc-non-concordant" },
+    { cause: "GUID de contenance répété", motif: "definition-step-dupliquee" },
     { cause: "contenance doublée", motif: "lien-ifc-non-concordant" },
     { cause: "corps déplacé", motif: "corps-ifc-non-concordant" },
   ])("écarte un IFC divergent ($cause) malgré une preuve valide", ({ cause, motif }) => {
@@ -148,9 +149,11 @@ describe("LOD-P1 · qualification des poteaux Planche", () => {
     let divergent: string;
     if (cause === "unité modifiée") {
       divergent = contenu.replace("IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)", "IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)");
-    } else if (cause === "contenance doublée") {
+    } else if (cause === "contenance doublée" || cause === "GUID de contenance répété") {
       const ligne = contenu.split("\n").find(s => s.includes("=IFCRELCONTAINEDINSPATIALSTRUCTURE("))!;
-      const duplication = ligne.replace(/^#\d+/, "#9999");
+      const copie = ligne.replace(/^#\d+/, "#9999");
+      const duplication = cause === "GUID de contenance répété" ? copie
+        : copie.replace(/'[^']+'/, () => `'${guidIfc("autre contenance")}'`);
       divergent = contenu.replace("\nENDSEC;\nEND-ISO-10303-21;", `\n${duplication}\nENDSEC;\nEND-ISO-10303-21;`);
     } else {
       const deplace = transformer(modele, [occurrenceId], translation(v3(1, 0, 0))).modele;
