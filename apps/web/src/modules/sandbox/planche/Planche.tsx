@@ -20400,7 +20400,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 portee={porteeMetres} selection={metresMesuresRef.current} chemin={cheminRef.current}
                 visible={vueRef.current?.lireInventaireVisible()} nombreChoisis={metresMesuresRef.current.length}
                 onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
-                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)} />
+                onExporter={(contenu,nom,type) => telechargerFichier(new Blob([contenu], { type }), nom)} />
             )}
             {panneau === "metres" && ongletMetres === "metres" && metreCourant && (
               <PanneauMetres

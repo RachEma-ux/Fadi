@@ -40,6 +40,7 @@ export * from "./parcours-visite.js";
 export * from "./metres.js";
 export * from "./metre-classe.js";
 export * from "./metres-nomenclatures.js";
+export * from "./tableaux-export.js";
 export * from "./metres-parois.js";
 export * from "./murs.js";
 export * from "./types-murs.js";

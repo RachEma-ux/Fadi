@@ -3,7 +3,10 @@
  * source (D-163). En anglais, la traduction de l'affichage les convertit ; un nombre déjà écrit à l'anglaise y serait relu
  * comme français (« 1,234 » deviendrait « 1.234 »). `LOCALE` reste réservé aux dates.
  *
- * RESTANTS : appels encore en `LOCALE` (Planche et Studio, repris après les fusions en cours ; relevé
+ * Un nombre écrit dans un fichier produit (CSV, HTML, Markdown) suit la langue du fichier : sa ligne porte la marque
+ * `nombres-fichier`.
+ *
+ * RESTANTS : appels encore en `LOCALE` ou en littéral anglais (Planche et Studio, repris après les fusions en cours ; relevé
  * docs/workstreams/geodata/I18N-NOMBRES.md). La liste ne peut que rétrécir : un nouvel appel ailleurs échoue, et un fichier corrigé
  * doit en sortir.
  */
@@ -17,15 +20,19 @@ const RESTANTS: Readonly<Record<string, number>> = {
   "modules/atelier/nouveau/planche/panneau-debit.tsx": 1,
   "modules/sandbox/planche/Planche.tsx": 50,
   "modules/sandbox/planche/assistant-integre.tsx": 1,
+  "modules/sandbox/planche/irradiation-ui.ts": 1,
   "modules/sandbox/planche/lecteur-presentation.tsx": 1,
   "modules/sandbox/planche/panneau-debit.tsx": 4,
   "modules/sandbox/planche/panneau-dxf.tsx": 1,
   "modules/sandbox/planche/panneau-dynamique.tsx": 1,
   "modules/sandbox/planche/panneau-enveloppe.tsx": 1,
   "modules/sandbox/planche/panneau-fonds.tsx": 5,
+  "modules/sandbox/planche/panneau-metre-classe.tsx": 1,
+  "modules/sandbox/planche/panneau-parois.tsx": 2,
   "modules/sandbox/planche/panneau-pdf-recu.tsx": 7,
   "modules/sandbox/planche/panneau-plan-decoupe.tsx": 3,
   "modules/sandbox/planche/panneau-references.tsx": 4,
+  "modules/sandbox/planche/panneaux-f17.tsx": 5,
   "modules/sandbox/planche/planche-c3-consultation.tsx": 1,
   "modules/sandbox/planche/planche-c3-programme.tsx": 1,
   "modules/sandbox/planche/planche-c3-site.tsx": 1,
@@ -62,19 +69,27 @@ function sources(dossier: string): string[] {
   });
 }
 
-/** Récepteur date : `new Date(…).toLocaleString(LOCALE…)`, ou variable posée `= new Date(` sur la même ligne. */
-function estDate(ligne: string, avant: string): boolean {
+/** Récepteur date : `new Date(…).toLocaleString(…)`, ou variable posée `= new Date(` dans le même fichier. */
+function estDate(dates: ReadonlySet<string>, avant: string): boolean {
   if (/new Date\([^()]*(\([^()]*\))?[^()]*\)$/.test(avant)) return true;
   const v = /(\w+)$/.exec(avant)?.[1];
-  return !!v && new RegExp(`\\b${v}\\s*=\\s*new Date\\(`).test(ligne);
+  return !!v && dates.has(v);
 }
 
-/** Appels d'un nombre formaté selon la langue (`toLocaleString(LOCALE…)`, `Intl.NumberFormat(LOCALE…)`), par fichier. */
+/** Contenu d'un fichier produit (CSV, HTML, Markdown), jamais relu par la traduction de l'affichage : admis, marqué. */
+const MARQUE_FICHIER = "nombres-fichier";
+
+/**
+ * Appels d'un nombre formaté selon la langue, par fichier : `toLocaleString(LOCALE…)`, `Intl.NumberFormat(LOCALE…)`, et les
+ * mêmes appels avec un littéral anglais (`"en-GB"`, `"en-US"`, souvent dans `LANGUE === "en" ? "en-GB" : …`).
+ */
 export function appelsNombresLangue(texte: string): number {
   let n = 0;
+  const dates = new Set([...texte.matchAll(/(\w+)\s*=\s*new Date\(/g)].map((m) => m[1]!));
   for (const ligne of texte.split("\n")) {
-    for (const m of ligne.matchAll(/\.toLocaleString\(LOCALE|NumberFormat\(LOCALE/g)) {
-      if (m[0].startsWith(".") && estDate(ligne, ligne.slice(0, m.index))) continue;
+    if (ligne.includes(MARQUE_FICHIER)) continue;
+    for (const m of ligne.matchAll(/\.toLocaleString\((?:LOCALE|[^)]*["']en-(?:GB|US)["'])|NumberFormat\((?:LOCALE|[^)]*["']en-(?:GB|US)["'])/g)) {
+      if (m[0].startsWith(".") && estDate(dates, ligne.slice(0, m.index))) continue;
       n++;
     }
   }
@@ -88,6 +103,10 @@ describe("nombres d'interface en français (NOMBRES), dates seules en LOCALE", (
     expect(appelsNombresLangue("x = new Date(iso).toLocaleString(LOCALE);")).toBe(0);
     expect(appelsNombresLangue("const d = new Date(iso); return d.toLocaleString(LOCALE, {});")).toBe(0);
     expect(appelsNombresLangue("const a = n.toLocaleString(NOMBRES);")).toBe(0);
+    expect(appelsNombresLangue(`const f = new Intl.NumberFormat(L === "fr" ? "fr-CH" : "en-GB", {});`)).toBe(1);
+    expect(appelsNombresLangue(`const k = n.toLocaleString(L === "en" ? "en-GB" : "fr-FR");`)).toBe(1);
+    expect(appelsNombresLangue(`x = new Date(iso).toLocaleString(L === "en" ? "en-GB" : "fr-CH");`)).toBe(0);
+    expect(appelsNombresLangue(`const c = new Intl.NumberFormat(L === "fr" ? "fr-CH" : "en-GB", {}); // nombres-fichier : CSV`)).toBe(0);
   });
   it("aucun nouvel appel hors de la liste ; la liste suit les corrections", () => {
     const trouves: Record<string, number> = {};
