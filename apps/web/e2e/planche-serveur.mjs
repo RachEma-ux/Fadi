@@ -216,6 +216,9 @@ try {
       })).catch((x) => ({ lecture: String(x) }));
       console.log(`diagnostic tracer (${fx}, ${fy}) : ${n} faces avant, ${journalTrace.join(" ; ")} ; ${JSON.stringify(etat)}`);
       await p2.screenshot({ path: `${OUT}/echec-tracer-${fx}.png` }).catch(() => undefined);
+      // Petite image aussi dans le journal (les captures de la CI ne sont pas toujours téléchargeables).
+      const petite = await p2.screenshot({ type: "jpeg", quality: 25 }).catch(() => null);
+      if (petite) console.log(`diagnostic capture jpeg base64 : ${petite.toString("base64")}`);
       throw e;
     });
     await p2.keyboard.press("Space");
