@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE, surfaceAncienneRegle,
   type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage,
@@ -42,7 +42,7 @@ const post = <T,>(url: string, valeur: unknown, signal?: AbortSignal) => api<T>(
 });
 const MSG_ERREUR: Record<string, string> = {
   planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible", publication_classee_desactivee: "publication-classee-desactivee",
-  chiffrage_occupe: "serveur-occupe", chiffrage_indisponible: "calcul-interrompu", chiffrage_delai: "calcul-trop-long",
+  chiffrage_occupe: "serveur-occupe", chiffrage_deja_en_cours: "deja-en-cours", chiffrage_indisponible: "calcul-interrompu", chiffrage_delai: "calcul-trop-long",
   forbidden: "interdit", bordereau_invalide: "csv-invalide", doublon: "csv-doublon", invalid_input: "saisie-invalide",
   "export-indisponible": "export-indisponible", affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
 };
@@ -81,6 +81,8 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
   const [projets, setProjets] = useState<Projet[]>([]);
   const [projet, choisirProjet] = useState("");
   const [portee, choisirPortee] = useState<PorteeChiffrage>("debit");
+  /** Tant que la portée n'est pas choisie, un dessin trop grand pour la première passe au métré classé. */
+  const porteeChoisie = useRef(false);
   const [bordereaux, setBordereaux] = useState<Bordereau[]>([]);
   const [projetLu, setProjetLu] = useState("");
   const [revision, choisirRevision] = useState("");
@@ -138,7 +140,11 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
     setMesure(demandee ? "encours" : "aucune");
     if (demandee) void post<{ lignes: Ligne[] }>(base + "/estimatifs/lignes", { planche, version, incarnation, portee }, controle.signal)
       .then(r => { setLignes(r.lignes); setMesure("faite"); })
-      .catch(e => { if (!estAnnule(e)) setMesure({ refus: messageErreur(e) }); });
+      .catch(e => {
+        if (estAnnule(e)) return;
+        if (!porteeChoisie.current && portee === "debit" && e instanceof RefusChiffrage && e.code === "portee_indisponible") choisirPortee("metre-classe");
+        else setMesure({ refus: messageErreur(e) });
+      });
     return () => controle.abort();
   }, [base, projet, planche, version, incarnation, portee, essai]);
 
@@ -225,7 +231,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
         <SectionPliable key={`quantites-${projet}`} nom="quantites" titre={mot("quantites")} alerte={refusMesure !== null} resume={resumeQuantites}
           resultat={refusMesure !== null ? mesure : aRetenir || undefined}>
         <p>{mot("version-source", { n: String(source.version) })}</p>
-        <label>{mot("portee")}<select value={portee} data-chiffrage-portee="" disabled={charge} onChange={e => { effacerApercu(); choisirPortee(e.target.value as PorteeChiffrage); }}>
+        <label>{mot("portee")}<select value={portee} data-chiffrage-portee="" disabled={charge} onChange={e => { effacerApercu(); porteeChoisie.current = true; choisirPortee(e.target.value as PorteeChiffrage); }}>
           {PORTEES_CHIFFRAGE.map(p => <option key={p} value={p}>{porteeNom(p)}</option>)}
         </select></label>
         {mesure === "encours" && <p role="status" data-chiffrage-mesure="encours">{mot("calcul-encours")}</p>}

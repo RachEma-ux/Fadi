@@ -66,6 +66,19 @@ describe("métré classé : mesures gardées et premier calcul par paquets", () 
     expect(etapes(copier(m, [Object.keys(m.racine.occurrences)[0]!], v3(0, 50, 0)).modele)).toBe(0);
   });
 
+  it("un composant posé plus de 512 fois se garde en entier ; déplacer une pose ne remesure qu'elle", () => {
+    const { m, ids } = boites(700);
+    expect(etapes(m)).toBeGreaterThan(3);
+    expect(etapes(m)).toBe(0);
+    let x = m;
+    for (let i = 1; i <= 4; i++) {
+      x = transformer(x, [ids[0]!], echelle(v3(0, 0, 0), v3(1, 1, 1 + i))).modele;
+      expect(etapes(x)).toBe(0);
+      expect(inventorierOccurrencesMetrees(x, tout).ok).toBe(true);
+    }
+    expect(inventorierOccurrencesMetrees(x, tout)).toEqual(inventorierOccurrencesMetrees(neuf(x), tout));
+  });
+
   it("la garde compte pareil, mesures gardées ou non ; préparer un modèle trop grand s'arrête sans rien annoncer", () => {
     const { m } = boites(20);
     let limite = 1;
