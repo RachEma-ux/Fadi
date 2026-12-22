@@ -7,7 +7,7 @@
  * Une valeur absente reste absente (« non évaluée », jamais zéro) ; aucune précision n'est inventée : sans précision
  * mesurée ni déclarée, l'altitude est donnée au mètre.
  */
-import { EQUIDISTANCES, verifierEquidistance, type ReferenceVerticale } from "@parcours/geodata-model";
+import { EQUIDISTANCES, verifierEquidistance, type AbsenceRelief, type ReferenceVerticale } from "@parcours/geodata-model";
 import type { JeuTerrainRecu, ProfilRecu, SourceTerrainRecue } from "./client";
 
 export type NaturePrecision = "mesuree" | "declaree" | "non-evaluee";
@@ -103,6 +103,22 @@ export function bilanControleProfil(points: ProfilRecu["points"]): { natifs: num
     else bilan.natifs += 1;
   }
   return bilan;
+}
+
+export interface LacuneProfil { readonly cause: AbsenceRelief | null; readonly debut: number; readonly fin: number }
+
+/** Suites de points sans altitude, séparées dès que la cause change ; une cause non reçue reste null, jamais devinée. */
+export function lacunesParCause(points: ProfilRecu["points"]): LacuneProfil[] {
+  const suites: { cause: AbsenceRelief | null; debut: number; fin: number }[] = [];
+  let suivie = false;
+  for (const p of points) {
+    if (p.altitude !== null) { suivie = false; continue; }
+    const cause = p.absence ?? null, derniere = suites.at(-1);
+    if (suivie && derniere?.cause === cause) derniere.fin = p.chainage;
+    else suites.push({ cause, debut: p.chainage, fin: p.chainage });
+    suivie = true;
+  }
+  return suites;
 }
 
 export type ModeLegende = "verrouillee" | "adaptee";

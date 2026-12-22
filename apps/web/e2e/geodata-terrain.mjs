@@ -402,7 +402,7 @@ async function intercepter(ctx) {
     if (p === "/point") {
       if (attentePointG14) await attentePointG14;
       const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
-      if (lon < 6.99 || lon > 7.03 || lat < 46.99 || lat > 47.01) return json({ disponible: false, lon, lat, altitude: null, motif: "Aucune version publiée ne couvre ce point : altitude indisponible (jamais estimée)." });
+      if (lon < 6.99 || lon > 7.03 || lat < 46.99 || lat > 47.01) return json({ disponible: false, lon, lat, altitude: null, etat: "hors-couverture", absence: "hors-emprise", motif: "Hors de l'emprise : aucun relief publié ne s'étend jusqu'à ce point. Altitude indisponible, jamais estimée." });
       return json({ disponible: true, lon, lat, altitude: 512.3456, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) });
     }
     if (p === "/profil") {
@@ -414,7 +414,7 @@ async function intercepter(ctx) {
           recu: { versionId: JEU_B.versionId, empreinte: JEU_B.empreinte, droits: JEU_B.droits, echantillons: points } });
       }
       const pts = [];
-      for (let i = 0; i <= 40; i++) pts.push({ chainage: i * 25, lon: 7 + i * 0.0003, lat: 47, altitude: i >= 18 && i <= 22 ? null : 500 + i * 2, source: i >= 18 && i <= 22 ? null : i < 18 ? "ter-test-a" : "ter-test-b", interpolee: i > 30 });
+      for (let i = 0; i <= 40; i++) pts.push({ chainage: i * 25, lon: 7 + i * 0.0003, lat: 47, altitude: i >= 18 && i <= 22 ? null : 500 + i * 2, source: i >= 18 && i <= 22 ? null : i < 18 ? "ter-test-a" : "ter-test-b", interpolee: i > 30, ...(i >= 18 && i <= 22 && { absence: i < 21 ? "hors-emprise" : "sans-donnee" }) });
       return json({ points: pts, transitions: [{ chainage: 450, de: "ter-test-a", vers: null }, { chainage: 575, de: null, vers: "ter-test-b" }], lacunes: [{ debut: 450, fin: 550 }], sources: [source("ter-test-a", "Jeu synthétique A", 0.5), source("ter-test-b", "Jeu synthétique B", 2)], referencesEcartees: [], chainage: "mètres, projection transverse de Mercator locale (WGS 84) centrée sur le premier sommet" });
     }
     // Légende adaptée à la vue (TER-09) : plage de la vue lue sur un aperçu ; en échec avec les statistiques indisponibles.
@@ -547,7 +547,8 @@ await page.locator("[data-gd-terrain-profil]").waitFor();
 const corps = appels.find((a) => a.startsWith("POST /geodata/api/terrain/profil"));
 check("profil : ligne envoyée au service", !!corps);
 check("profil : lacune grisée (jamais comblée), raccords entre jeux, segment interpolé en pointillé", (await page.locator("[data-gd-profil-lacune]").count()) === 1 && (await page.locator("[data-gd-profil-transition]").count()) === 2 && (await page.locator("[data-gd-profil-segment='interpole']").count()) >= 1 && (await page.locator("[data-gd-profil-segment='natif']").count()) >= 2);
-check("profil : lacunes listées et raccords nommés", /450 m – 550 m/.test(await page.locator("[data-gd-profil-lacunes]").textContent()) && /Jeu synthétique A/.test(await page.locator("[data-gd-profil-raccords]").textContent()));
+check("O50 · profil : hors de l'emprise et sans donnée, chacun avec son étendue", /450 m – 500 m/.test(await page.locator("[data-gd-profil-lacunes] [data-gd-absence='hors-emprise']").textContent()) && /525 m – 550 m/.test(await page.locator("[data-gd-profil-lacunes] [data-gd-absence='sans-donnee']").textContent()));
+check("profil : lacunes listées et raccords nommés", (await page.locator("[data-gd-profil-lacunes]").count()) === 1 && /Jeu synthétique A/.test(await page.locator("[data-gd-profil-raccords]").textContent()));
 check("G09 : bilan d'échantillonnage distinct de la précision du profil", (await page.locator("[data-gd-profil-natifs]").textContent()) === "26" && (await page.locator("[data-gd-profil-interpoles]").textContent()) === "10" && (await page.locator("[data-gd-profil-sans-altitude]").textContent()) === "5");
 await page.screenshot({ path: join(OUT, "03-profil.png") });
 // La version locale impose le couple choisi. Changer de version retire immédiatement le profil.

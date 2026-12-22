@@ -3,7 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
-import type { ReponseVisibilite, CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
@@ -241,10 +241,10 @@ export interface JeuTerrainRecu extends SourceTerrainRecue {
 }
 export type AltitudeRecue =
   | { disponible: true; lon: number; lat: number; altitude: number; echantillonnage: string; source: SourceTerrainRecue }
-  | { disponible: false; lon: number; lat: number; altitude: null; motif: string; etat?: "hors-couverture" | "indisponible" | "chargement" };
+  | { disponible: false; lon: number; lat: number; altitude: null; motif: string; etat?: "hors-couverture" | "indisponible" | "chargement"; absence?: AbsenceRelief };
 export interface ProfilRecu {
   recu?: RecuProfilTerrain;
-  points: { chainage: number; lon: number; lat: number; altitude: number | null; source: string | null; interpolee: boolean }[];
+  points: { chainage: number; lon: number; lat: number; altitude: number | null; source: string | null; interpolee: boolean; /** Cause d'une altitude nulle (O50). */ absence?: AbsenceRelief }[];
   transitions: { chainage: number; de: string | null; vers: string | null }[];
   lacunes: { debut: number; fin: number }[];
   sources: SourceTerrainRecue[];

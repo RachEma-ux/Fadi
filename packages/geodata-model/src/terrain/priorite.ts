@@ -61,6 +61,12 @@ export function altitudeAuPoint(ordonnees: readonly SourceAltitude[], x: number,
   return null;
 }
 
+/**
+ * Pourquoi un point n'a pas d'altitude : aucun relief publié ne s'étend jusqu'à lui (« hors de l'emprise »), ou un relief
+ * s'y étend sans y donner de valeur (« sans donnée » : cellule vide, dalle absente). Jamais l'un pour l'autre.
+ */
+export type AbsenceRelief = "hors-emprise" | "sans-donnee";
+
 export interface PointProfil { readonly chainage: number; readonly x: number; readonly y: number; readonly altitude: number | null; readonly source: string | null; readonly interpolee: boolean }
 export interface Profil {
   readonly points: readonly PointProfil[];

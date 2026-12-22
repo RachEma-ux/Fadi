@@ -22236,5 +22236,13 @@
 "Non évalué : territoire hors de la couverture de la source": "Not evaluated: territory outside the source's coverage",
 "Non évalué : unité non appariée entre l'indicateur et les limites": "Not evaluated: unit not matched between the indicator and the boundaries",
 "Non évalué : valeur non comparable (définition ou période différente)": "Not evaluated: non-comparable value (different definition or period)",
-"Non évalué : sans objet (n'a pas lieu de figurer)": "Not evaluated: not applicable (no value to report)"
+"Non évalué : sans objet (n'a pas lieu de figurer)": "Not evaluated: not applicable (no value to report)",
+"Hors de l'emprise": "Outside the extent",
+"Sans donnée": "No data",
+"Non évaluée : lieu hors de l'emprise des reliefs publiés": "Not assessed: place outside the extent of the published terrain",
+"Non évaluée : relief publié à cet endroit, mais sans donnée": "Not assessed: terrain published at this place, but without data",
+"Hors de l'emprise des reliefs publiés :": "Outside the extent of the published terrain:",
+"Relief publié, mais sans donnée :": "Terrain published, but without data:",
+"Hors de l'emprise : aucun relief publié ne s'étend jusqu'à ce point. Altitude indisponible, jamais estimée.": "Outside the extent: no published terrain reaches this point. Elevation unavailable, never estimated.",
+"Sans donnée : un relief publié s'étend jusqu'à ce point, mais n'y donne aucune altitude (jamais estimée).": "No data: a published terrain reaches this point, but gives no elevation there (never estimated)."
 }

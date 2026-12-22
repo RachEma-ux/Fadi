@@ -32,6 +32,11 @@ describe("lecture de site (P12, donnees-1 TA-D5)", () => {
   it("prix et terrain : absence nommée, motif du serveur tel quel, erreur de lecture distincte", () => {
     expect(assemblerLectureSite({ ...base, prix: { ok: true, valeur: [] } }).prix).toMatchObject({ motif: "aucune-source-prix" });
     expect(assemblerLectureSite({ ...base, terrain: { ok: true, valeur: { disponible: false, motif: "Hors de la couverture des jeux publiés." } } }).terrain).toMatchObject({ motif: "terrain-indisponible", detail: "Hors de la couverture des jeux publiés." });
+    // O50 : la cause reçue du serveur choisit le libellé, sans texte du serveur à côté.
+    for (const [absence, motif, texte] of [["hors-emprise", "relief-hors-emprise", /hors de l'emprise/], ["sans-donnee", "relief-sans-donnee", /sans donnée/]] as const) {
+      expect(assemblerLectureSite({ ...base, terrain: { ok: true, valeur: { disponible: false, motif: "Motif", absence } } }).terrain).toMatchObject({ etat: "non-evaluee", motif, detail: null });
+      expect(libelleNonEvalue(motif)).toMatch(texte);
+    }
     expect(assemblerLectureSite({ ...base, terrain: { ok: false, erreur: "Délai dépassé" } }).terrain).toMatchObject({ motif: "lecture-impossible", detail: "Délai dépassé" });
     expect(assemblerLectureSite(base).parcelle).toMatchObject({ etat: "non-evaluee", motif: "source-a-qualifier" });
   });

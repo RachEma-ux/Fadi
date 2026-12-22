@@ -7,6 +7,7 @@
 import { categorieDe, type CoucheRangeable, type RangementCatalogue } from "./catalogue.js";
 import type { DroitsVersion } from "./droits.js";
 import type { Qualification } from "./qualification.js";
+import type { AbsenceRelief } from "./terrain/priorite.js";
 import { libelleAbsence, type MotifAbsence, type ValeurIndicateur } from "./valeurs.js";
 
 /** Provenance d'une valeur lue : une seule forme pour la fiche, le site et la référence. `empreinte` null : non fournie (terrain). */
@@ -37,7 +38,7 @@ export function provenanceDe(v: VersionLue): Provenance {
 
 /** Motifs d'une rubrique non évaluée : les 7 motifs d'absence lus en base, et ceux de la lecture de site (liste fermée). */
 export type MotifNonEvalue = MotifAbsence
-  | "aucune-unite" | "hors-emprise" | "sans-donnee" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible"
+  | "aucune-unite" | "hors-emprise" | "sans-donnee" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible" | "relief-hors-emprise" | "relief-sans-donnee"
   | "lecture-impossible" | "source-a-qualifier" | "sans-unite" | "aucune-couche-raster";
 
 const LIBELLES_SITE: Readonly<Record<Exclude<MotifNonEvalue, MotifAbsence>, string>> = {
@@ -48,6 +49,8 @@ const LIBELLES_SITE: Readonly<Record<Exclude<MotifNonEvalue, MotifAbsence>, stri
   "aucune-couche-services": "Non évalué : aucune couche de points affichée sur la carte",
   "aucune-source-prix": "Aucune source de prix publiée pour ce lieu",
   "terrain-indisponible": "Terrain indisponible à cet endroit",
+  "relief-hors-emprise": "Non évaluée : lieu hors de l'emprise des reliefs publiés",
+  "relief-sans-donnee": "Non évaluée : relief publié à cet endroit, mais sans donnée",
   "lecture-impossible": "Non évalué : lecture impossible pour l'instant",
   "source-a-qualifier": "Non évalué, source à qualifier",
   "sans-unite": "Non évalué : aucune unité du découpage à cet endroit",
@@ -133,7 +136,7 @@ export function assemblerLectureSite(e: {
   grilles?: Reponse<readonly ({ coucheId: string; accessible: false; titre?: string } | { coucheId: string; accessible: true; titre: string; grandeur: string; unite: string | null; valeur: number | null;
     /** Motif rendu par le serveur quand `valeur` est null ; absent : « sans-donnee » (jamais une absence de couverture affirmée). */
     motif?: MotifGrille | null; classe: string | null; version: VersionLue })[]>;
-  terrain: Reponse<{ disponible: true; altitude: number; produit: string; source: { versionId: string; titre: string; attribution: string; licence: string; date: string | null } } | { disponible: false; motif: string }>;
+  terrain: Reponse<{ disponible: true; altitude: number; produit: string; source: { versionId: string; titre: string; attribution: string; licence: string; date: string | null } } | { disponible: false; motif: string; absence?: AbsenceRelief }>;
 }): LectureSite {
   const lacunesDe = (cs: readonly { coucheId: string; accessible: boolean; titre?: string }[]): { lacunes?: readonly Lacune[] } => {
     const l = cs.filter((c) => !c.accessible).map((c) => ({ coucheId: c.coucheId, titre: c.titre ?? null, motif: "couche-inaccessible" as const }));
@@ -162,7 +165,9 @@ export function assemblerLectureSite(e: {
   let terrain: Rubrique<AltitudeLue>;
   if (!t) terrain = nonEvaluee("terrain-indisponible");
   else if (!t.ok) terrain = echec(t);
-  else if (!t.valeur.disponible) terrain = nonEvaluee("terrain-indisponible", t.valeur.motif);
+  else if (!t.valeur.disponible) terrain = t.valeur.absence
+    ? nonEvaluee(t.valeur.absence === "hors-emprise" ? "relief-hors-emprise" : "relief-sans-donnee")
+    : nonEvaluee("terrain-indisponible", t.valeur.motif);
   else {
     const src = t.valeur.source;
     const provenance: Provenance = { versionId: src.versionId, libelle: src.titre, empreinte: null, sourceId: null, titre: src.titre, producteur: null, periode: src.date, publieeLe: null, licence: src.licence, attribution: src.attribution, urlSource: null, couvertureDeclaree: null, precisionDeclaree: null, qualification: null, droits: null, privee: false };

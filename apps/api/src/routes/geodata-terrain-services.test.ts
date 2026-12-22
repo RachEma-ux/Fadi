@@ -123,7 +123,7 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(p.echantillonnage).toBe("bilineaire");
     expect(p.source).toMatchObject({ versionId: a, pas: { metres: 0.25 }, attribution: "Fixture de test Fadi" });
     const [lon2, lat2] = await lonLat(2662800, 1210492);
-    expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null });
+    expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture", absence: "hors-emprise" });
     expect((await u.get(`${API}/point`).query({ lon, lat, produit: "MNS" })).body.disponible).toBe(false);
     expect((await u.get(`${API}/point`).query({ lon: 500, lat })).status).toBe(400);
   });
@@ -142,6 +142,21 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(p.source.referenceVerticale.code).toBe("EPSG:3855");
     const [lon2, lat2] = await lonLat(2662515.1, 1210492.1);
     expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body.source.versionId).toBe(fine);
+  });
+
+  it("O50 : une cellule vide dans la grille est « sans donnée », un point au-delà est « hors de l'emprise », au point et au profil", async () => {
+    const u = await compte("lecteur@example.test");
+    // Colonnes 0 à 39 vides : la couverture valide commence à x = 2 662 510, la grille à x = 2 662 500.
+    const id = await jeu("test-trouee", { ...A, valeur: (c) => (c < 40 ? -9999 : 500 + 0.5 * c) });
+    const lire = async (x: number) => { const [lon, lat] = await lonLat(x, 1210492.1); return (await u.get(`${API}/point`).query({ lon, lat })).body; };
+    expect(await lire(2662503)).toMatchObject({ disponible: false, altitude: null, absence: "sans-donnee" });
+    expect(await lire(2662495)).toMatchObject({ disponible: false, altitude: null, absence: "hors-emprise" });
+    const { body } = await u.post(`${API}/profil`).send({ ligne: await Promise.all([lonLat(2662495, 1210492.1), lonLat(2662518, 1210492.1)]), pas: 1 }).expect(200);
+    const a = (d: number) => body.points.find((p: { chainage: number }) => p.chainage === d);
+    expect(a(2)).toMatchObject({ altitude: null, absence: "hors-emprise" });
+    expect(a(8)).toMatchObject({ altitude: null, absence: "sans-donnee" });
+    expect(a(20)).toMatchObject({ source: id });
+    expect(a(20)).not.toHaveProperty("absence");
   });
 
   it("profil : couture entre deux jeux marquée, le plus fin d'abord, lacune hors couverture, points interpolés signalés", async () => {

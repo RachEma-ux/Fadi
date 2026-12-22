@@ -180,7 +180,7 @@ terrainRouter.post("/terrain/profil", service(async (req, res) => {
     demande = { versionId: b.versionId, empreinte: b.empreinte };
   }
   const r = await profilTerrain(pool, stockageSiConfigure(), b.ligne as [number, number][], nombre(b.pas ?? 10, "pas", 0.05, 10_000), produitDe(b.produit), demande);
-  const points = r.profil.points.map((p, i) => ({ chainage: p.chainage, lon: r.lonLat[i]![0], lat: r.lonLat[i]![1], altitude: p.altitude, source: p.source, interpolee: p.interpolee }));
+  const points = r.profil.points.map((p, i) => ({ chainage: p.chainage, lon: r.lonLat[i]![0], lat: r.lonLat[i]![1], altitude: p.altitude, source: p.source, interpolee: p.interpolee, ...(r.absences.has(i) && { absence: r.absences.get(i)! }) }));
   res.json({
     points,
     ...(r.recu && { recu: { ...r.recu, echantillons: points.filter(p => p.altitude !== null) } }),
