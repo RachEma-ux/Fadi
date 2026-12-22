@@ -5,7 +5,7 @@
  * ouvertures déclarées, volume net) et sa suppression (une cascade explicite pour un mur qui porte des ouvertures).
  * Aucune valeur n'est proposée ; un refus du modèle est affiché tel quel par l'espace de travail.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { studioQuantitesArchitecture, type StudioCommand, type StudioDocument, type StudioOpeningKind, type StudioWallJustification } from "@parcours/atelier-model";
 import { Icon } from "../../../../components/Icon";
 import { LOCALE } from "../../../../lib/i18n";
@@ -88,7 +88,9 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
   const [position, setPosition] = useState(Number.NaN);
   const [saisie, setSaisie] = useState<{ id: string; e: EditionArchitecture } | null>(null);
   // Les valeurs éditées reprennent celles de l'objet choisi (et après chaque modification acceptée ou annulée).
-  useEffect(() => { setSaisie(null); }, [choisi]);
+  // Une inversion n'applique que son champ : ce qui était tapé sans être appliqué reste dans la fiche.
+  const gardee = useRef<{ id: string; e: EditionArchitecture } | null>(null);
+  useEffect(() => { setSaisie(gardee.current?.id === choisi?.id ? gardee.current : null); gardee.current = null; }, [choisi]);
   const edition = choisi ? (saisie?.id === choisi.id ? saisie.e : editionDe(choisi)) : null;
   const setEdition = (e: EditionArchitecture) => { if (choisi) setSaisie({ id: choisi.id, e }); };
   const quantites = (() => { try { return studioQuantitesArchitecture(doc.architecture ?? []); } catch { return []; } })();
@@ -124,7 +126,12 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
   }
   /** Un geste, un pas d'historique : la porte change aussitôt dans le plan. */
   function inverser(v: Partial<SaisieVantaux>) {
-    if (choisi && edition?.type === "opening") envoyer(commandeModifierArchitecture(choisi, { ...edition, vantaux: { ...edition.vantaux, ...v } }, lireSommets));
+    const enregistree = choisi && editionDe(choisi);
+    if (!choisi || enregistree?.type !== "opening") return;
+    gardee.current = saisie?.id === choisi.id && saisie.e.type === "opening" ? { id: choisi.id, e: { ...saisie.e, vantaux: { ...saisie.e.vantaux, ...v } } } : null;
+    const r = commandeModifierArchitecture(choisi, { ...enregistree, vantaux: { ...enregistree.vantaux, ...v } }, lireSommets);
+    if ("erreur" in r || !surCommandes(r.commandes)) gardee.current = null;
+    if ("erreur" in r) surErreur(r.erreur);
   }
   function modifier(e: FormEvent) {
     e.preventDefault();
@@ -250,9 +257,9 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
           <Nombre nom="edition-allege" libelle="Allège (m)" valeur={edition.allege} surValeur={(allege) => setEdition({ ...edition, allege })} />
           <TypeOuverture valeur={edition.genre} surValeur={(genre) => setEdition({ ...edition, genre })} />
           <Vantaux valeur={edition.vantaux} surValeur={(vantaux) => setEdition({ ...edition, vantaux })} />
-          {edition.vantaux.nombre && <div className="studio-architecture-actions">
-            {edition.vantaux.nombre === "1" && edition.vantaux.charniere && <button type="button" onClick={() => inverser({ charniere: edition.vantaux.charniere === "start" ? "end" : "start" })} data-studio-inverser-charniere><Icon name="studio-swing-hinge" size={18} /> Inverser la charnière</button>}
-            {edition.vantaux.cote && <button type="button" onClick={() => inverser({ cote: edition.vantaux.cote === "left" ? "right" : "left" })} data-studio-inverser-cote><Icon name="studio-swing-side" size={18} /> Inverser le côté</button>}
+          {choisi.type === "opening" && choisi.swing && <div className="studio-architecture-actions">
+            {choisi.swing.leaves === 1 && <button type="button" onClick={() => inverser({ charniere: choisi.type === "opening" && choisi.swing?.leaves === 1 && choisi.swing.hinge === "start" ? "end" : "start" })} data-studio-inverser-charniere><Icon name="studio-swing-hinge" size={18} /> Inverser la charnière</button>}
+            <button type="button" onClick={() => inverser({ cote: choisi.type === "opening" && choisi.swing?.side === "left" ? "right" : "left" })} data-studio-inverser-cote><Icon name="studio-swing-side" size={18} /> Inverser le côté</button>
             <p className="studio-hint">La flèche posée sur l’ouverture donne le sens de l’axe du mur : du bord de début au bord de fin.</p>
           </div>}
         </>}

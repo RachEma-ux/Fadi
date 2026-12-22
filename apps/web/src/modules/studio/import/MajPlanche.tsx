@@ -111,11 +111,13 @@ function Desaccord({ d, prendre, inactif, surChoix }: { d: StudioDesaccordMaj; p
   const [fait, garder, planche] = d.genre === "propriete" ? [null, "Garder Studio", "Prendre la Planche"] as const
     : d.genre === "retire-planche" ? [`${accorder("retiré", d.objet.type)} de la Planche`, lies ? "Garder, avec ce qui lui est lié" : "Garder dans Studio", lies ? "Retirer, avec ce qui lui est lié" : "Retirer"] as const
     : d.genre === "supprime-studio" ? [`${accorder("supprimé", d.objet.type)} dans Studio, changé dans la Planche`, "Laisser supprimé", "Remettre depuis la Planche"] as const
+    : d.genre === "vantaux-a-verifier" ? [null, "Laisser non déclarés", "Prendre la Planche, puis vérifier le côté"] as const
     : ["différent dans Studio et dans la Planche", "Garder Studio", "Prendre la Planche"] as const;
   const option = (choix: boolean, texte: string) => <label><input type="radio" name={`studio-maj-${d.ids[0]}`} checked={prendre === choix} disabled={inactif} onChange={() => surChoix(choix)} data-studio-maj-choix={choix ? "planche" : "studio"} />
     <span><span>{texte}</span>{p && valeurDe(p.nom, choix ? p.planche : p.studio) !== null && <> :<Valeur p={p.nom} v={choix ? p.planche : p.studio} /></>}</span></label>;
   return <fieldset data-studio-maj-desaccord={d.genre}>
     <legend><Objet o={d.objet} />{" : "}<span>{p ? nomPropriete(p.nom) : fait}</span>{d.genre === "retire-planche" && <>, {lies ? <><span>lié dans Studio à</span> <Resumes l={d.lies} /></> : <span>{`${accorder("modifié", d.objet.type)} dans Studio`}</span>}</>}</legend>
+    {d.genre === "vantaux-a-verifier" && <p className="studio-hint">Côté à vérifier : le mur a été déplacé ou retourné dans Studio, les vantaux pourraient s’ouvrir du mauvais côté.</p>}
     {option(false, garder)}{option(true, planche)}
   </fieldset>;
 }

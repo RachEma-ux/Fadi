@@ -166,6 +166,11 @@ Une porte, une porte-fenêtre ou une fenêtre de la Planche arrive avec ses vant
 
 `packages/atelier-model/src/studio/vantaux.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, étapes 11a à 11e de la recette.
 
+Étude importée avant les vantaux, puis « Mettre à jour » : la porte prend ceux de la Planche si son mur est intact. Si le
+mur a été déplacé ou retourné dans Studio, la mise à jour demande de vérifier le côté et laisse la porte « Non déclarés »
+tant que rien n'est choisi. Limite : une symétrie d'un mur centré sur son propre axe ne change ni son axe ni sa
+justification ; elle ne se voit pas.
+
 ## Sens de lecture du plan
 
 Le plan 2D de Studio se lit comme la Planche, la 3D et les exports : y du document monte à l'écran. La bascule se fait au

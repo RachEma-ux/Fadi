@@ -468,8 +468,13 @@ try {
   const survol = await page.locator("[data-studio-modifier-architecture]").evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
   check("11d ter. « Appliquer » reste lisible sous le pointeur", survol[0] === "rgb(23, 79, 84)" && survol[1] === "rgb(255, 255, 255)", survol.join(" "));
   await photo(page, "vantaux-modifies-1280");
+  const largeur = await champ11("edition-largeur").inputValue();
+  await champ11("edition-largeur").fill("0.7");
   await page.locator("[data-studio-inverser-charniere]").click();
   await page.waitForFunction(() => document.querySelector('[data-studio-champ-architecture="charniere"]')?.value === "start");
+  const rayon = (d) => d.split("A")[1].split(" ")[0];
+  check("11d quater. une inversion n’applique que son champ : la largeur tapée attend toujours « Appliquer »", (await champ11("edition-largeur").inputValue()) === "0.7" && rayon(await trace()) === rayon(traceAvant), `${await trace()} / ${traceAvant}`);
+  await champ11("edition-largeur").fill(largeur);
   await page.locator("[data-studio-inverser-cote]").click();
   await page.waitForFunction((d) => [...document.querySelectorAll("[data-studio-vantail]")].some((x) => x.getAttribute("d") === d), traceAvant);
   check("11d bis. « Inverser la charnière » puis « Inverser le côté » : la porte revient à son premier sens, la flèche dit l’axe", (await trace()) === traceAvant && (await porteP.locator("[data-studio-sens-axe]").count()) === 1);
