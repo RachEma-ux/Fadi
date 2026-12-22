@@ -139,6 +139,11 @@
 .analyse-sites nav a:focus-visible {
   outline-offset: -3px;
 }
+/* Le bouton du calendrier prend le focus dans le champ de date : le contour du champ reste. */
+.analyse-sites input[type="date"]:focus-within {
+  outline: 2px solid var(--acc);
+  outline-offset: 4px;
+}
 .analyse-sites label {
   display: block;
   margin: 12px 0;
