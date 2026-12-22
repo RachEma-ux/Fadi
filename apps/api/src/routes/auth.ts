@@ -47,7 +47,7 @@ import {
   activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterAccountActive, inviterStillAuthorized, projectParticipationRefusal,
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
-import { ATTENTE_S, EnvoiInterrompu, envoyerExport, LIMITES_DISQUE, oublierExport, prendreExport, preparerExport, reseau } from "../lib/donnees-compte/preparation.js";
+import { ATTENTE_S, EnvoiInterrompu, envoyerExport, LIMITES_DISQUE, oublierExport, prendreExport, preparerExport, reseau, type SuiviExport } from "../lib/donnees-compte/preparation.js";
 import { organizationNameOf } from "../lib/organizations.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
@@ -854,6 +854,41 @@ const MESSAGES_ATTENTE = {
   disque: "Le serveur manque de place pour préparer votre archive. Réessayez dans 1 minute.",
 } as const;
 
+/** L'attente peut durer : redite à ce rythme, elle garde aussi la connexion ouverte à travers les relais. */
+const SUIVI_MS = 15_000;
+/**
+ * Réponse de la préparation. L'écran demande des lignes JSON (`application/x-ndjson`) : une par changement d'attente, la
+ * dernière portant le résultat, avec son code d'erreur puisque le statut est déjà parti. Sans cela, une seule réponse JSON.
+ */
+function reponseSuivie(req: Request, res: Response) {
+  const suivie = (req.headers.accept ?? "").includes("application/x-ndjson");
+  let dernier: SuiviExport | undefined;
+  let rappel: NodeJS.Timeout | undefined;
+  const ecrire = (ligne: unknown) => { if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(ligne)}\n`); };
+  return {
+    dire: (suivi: SuiviExport) => {
+      if (!suivie || res.destroyed) return;
+      dernier = suivi;
+      if (!rappel) {
+        res.status(200).setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+        res.setHeader("Cache-Control", "private, no-store, no-transform");
+        rappel = setInterval(() => ecrire({ suivi: dernier }), SUIVI_MS);
+        res.once("close", () => clearInterval(rappel));
+      }
+      ecrire({ suivi });
+    },
+    finir: (status: number, corps: Record<string, unknown>) => {
+      clearInterval(rappel);
+      if (!rappel) res.status(status).json(corps);
+      else {
+        ecrire(status === 200 ? corps : { ...corps, status });
+        res.end();
+      }
+    },
+    commencee: () => rappel !== undefined,
+  };
+}
+
 /** Prépare l'archive de toutes les données du compte, de ses fichiers et de ses projets ; rend un billet pour la télécharger. */
 authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
   if (!requireUser(req, res)) return;
@@ -877,32 +912,37 @@ authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
   }
   // Le compteur d'échecs repart, sauf sous double authentification : seule la connexion complète l'y remet à zéro.
   if (user.failedLoginCount && !user.totpEnabledAt) await db.update(users).set({ failedLoginCount: 0, lockedUntil: null }).where(eq(users.id, user.id));
+  const reponse = reponseSuivie(req, res);
   let fait;
   try {
-    fait = await preparerExport(user.id, req.user.sessionId, reseau(clientIp(req)), date, () => res.destroyed);
+    fait = await preparerExport(user.id, req.user.sessionId, reseau(clientIp(req)), date, () => res.destroyed, undefined, undefined, reponse.dire);
   } catch (e) {
     // Le navigateur a fermé la connexion pendant la préparation : il n'y a plus personne à qui répondre.
     if (res.destroyed) return;
-    throw e;
+    if (!reponse.commencee()) throw e;
+    // eslint-disable-next-line no-console
+    console.error(JSON.stringify({ level: "error", message: "Export personnel : préparation en échec.", detail: (e as Error).name }));
+    reponse.finir(500, { error: "internal_error" });
+    return;
   }
   if ("refus" in fait) {
     // Ces refus ne sont pas des essais de mot de passe : ils ne comptent pas, même si le navigateur est parti entre-temps.
     if (fait.refus !== "compte") await essaisExport.decrement(cleExport(req));
     if (res.destroyed) return;
     if (fait.refus === "taille") {
-      res.status(413).json({ error: "export_too_large", limiteOctets: LIMITES_DISQUE.archive, message: "Vos données dépassent la taille d’une archive (2 Go). Écrivez à l’administrateur de Fadi pour les recevoir." });
+      reponse.finir(413, { error: "export_too_large", limiteOctets: LIMITES_DISQUE.archive, message: "Vos données dépassent la taille d’une archive (2 Go). Écrivez à l’administrateur de Fadi pour les recevoir." });
       return;
     }
-    res.setHeader("Retry-After", String(ATTENTE_S));
-    res.status(429).json({ error: "export_busy", message: MESSAGES_ATTENTE[fait.refus] });
+    if (!reponse.commencee()) res.setHeader("Retry-After", String(ATTENTE_S));
+    reponse.finir(429, { error: "export_busy", message: MESSAGES_ATTENTE[fait.refus] });
     return;
   }
   if (res.destroyed) {
     await oublierExport(user.id);
     return;
   }
-  res.setHeader("Cache-Control", "private, no-store");
-  res.json({ billet: fait.billet });
+  if (!reponse.commencee()) res.setHeader("Cache-Control", "private, no-store");
+  reponse.finir(200, { billet: fait.billet });
 });
 
 authRouter.get("/me/export/complet", async (req, res) => {

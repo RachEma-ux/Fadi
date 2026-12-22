@@ -58,7 +58,8 @@ export function estSessionPerdue(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 401 && err.code === "authentication_required";
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/** `lire` : lecture d'une réponse réussie (JSON par défaut). */
+export async function request<T>(path: string, init?: RequestInit, lire?: (res: Response) => Promise<T>): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -80,6 +81,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 204) {
     return undefined as T;
   }
+  if (res.ok && lire) return lire(res);
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const code = (body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : null) ?? `http_${res.status}`;
@@ -89,6 +91,30 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw err;
   }
   return body as T;
+}
+/** Où en est l'export demandé : retenu par un export de la même connexion, par ceux des autres, ou en préparation. */
+export type SuiviExport = "connexion" | "serveur" | "preparation";
+
+/** Lit les lignes de suivi de la préparation jusqu'à la dernière, qui porte le billet ou le refus. */
+export async function lireSuiviExport(res: Response, dire: (suivi: SuiviExport) => void): Promise<{ billet: string }> {
+  const lecteur = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let reste = "";
+  let fin: { billet?: string; error?: string; message?: string; status?: number } = {};
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    const lignes = (reste + (value ?? "")).split("\n");
+    reste = done ? "" : lignes.pop()!;
+    for (const l of lignes) {
+      if (!l) continue;
+      const o = JSON.parse(l) as typeof fin & { suivi?: SuiviExport };
+      if (o.suivi) dire(o.suivi);
+      else fin = o;
+    }
+    if (done) break;
+  }
+  if (fin.billet) return { billet: fin.billet };
+  // Aucune dernière ligne : la connexion a été coupée en route.
+  throw new ApiError(fin.status ?? 502, fin.error ?? "export_interrupted", fin.message ?? null, fin);
 }
 /** Même appel, pour les modules d'API voisins (journal d'activité, `lib/journal-activite.ts`). */
 export { request as apiRequest };
@@ -508,7 +534,11 @@ export const accountApi = {
   mfaDisable: (password: string, code: string) => request<{ enabled: false }>("/auth/me/mfa/disable", json(withLocale({ password, code }))),
   mfaRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>("/auth/me/mfa/recovery-codes", json({ password, code })),
   /** Prépare l'archive du compte ; la réponse arrive quand elle est prête. Le billet ne sert qu'une fois. */
-  prepareExport: (password: string) => request<{ billet: string }>("/auth/me/export/complet", json({ password })),
+  prepareExport: (password: string, dire: (suivi: SuiviExport) => void) => {
+    const init = json({ password });
+    return request<{ billet: string }>("/auth/me/export/complet", { ...init, headers: { ...init.headers, Accept: "application/x-ndjson, application/json" } },
+      (res) => (res.headers.get("Content-Type")?.includes("x-ndjson") ? lireSuiviExport(res, dire) : res.json() as Promise<{ billet: string }>));
+  },
   exportUrl: (billet: string) => `/auth/me/export/complet?billet=${encodeURIComponent(billet)}`,
   deleteAccount: (password: string) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER" })) }),
   // --- Administration (404 pour un non-administrateur, 403 `mfa_required` sans double authentification) ---

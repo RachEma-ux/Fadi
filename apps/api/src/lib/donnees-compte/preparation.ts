@@ -2,7 +2,8 @@
  * Préparation et remise de l'export personnel : le mot de passe donne un billet, le billet donne l'archive, une seule fois.
  *
  * - une place n'est prise que pendant la préparation, au rythme du serveur. Quand tout est pris, les demandes attendent
- *   leur tour dans l'ordre d'arrivée, connexion ouverte ; une adresse n'a qu'une préparation à la fois, longue ou non ;
+ *   leur tour dans l'ordre d'arrivée, connexion ouverte ; une adresse n'a qu'une préparation à la fois, longue ou non.
+ *   Derrière une préparation de sa propre adresse, une demande garde son tour tant que cette préparation avance ;
  * - une archive prête ou en cours d'envoi ne tient aucune place : elle occupe du disque, borné par archive et au total. S'il
  *   manque, une archive que personne ne prend est effacée, puis l'envoi le plus lent est coupé, une fois `GARANTIE_MS` passé ;
  * - une seule archive par compte, et un envoi avance d'au moins 1 Mio par minute ;
@@ -30,7 +31,7 @@ export const BILLET_MS = 30_000;
 export const PRISE_MS = 10_000;
 /** Temps assuré à un envoi, même lent, quand le disque manque. */
 export const GARANTIE_MS = 2 * 60_000;
-/** Attente de son tour, au plus ; ensuite, la demande est refusée. */
+/** Attente de son tour, au plus, sans que rien n'avance devant ; ensuite, la demande est refusée. */
 export const ATTENTE_MS = 3 * 60_000;
 export const EN_ATTENTE_PAR_ADRESSE = 2;
 export const EN_ATTENTE_MAX = 100;
@@ -51,11 +52,14 @@ const RACINE = join(tmpdir(), "fadi-exports");
 type Archive = { fichier: FileHandle; taille: number; date: Date };
 /** `disque` : octets réservés, puis taille réelle de l'archive. */
 type Etat = { depuis: number; disque: number } & (
-  | { etat: "preparation"; adresse: string }
+  /** `avance` : dernier signe de vie (lignes lues, octets écrits). */
+  | { etat: "preparation"; adresse: string; avance: number }
   | { etat: "envoi"; octets: number; cede: boolean; couper: () => void }
   | { etat: "prete"; archive: Archive; session: string; empreinte: string; echeance: NodeJS.Timeout });
 const etats = new Map<string, Etat>();
-type Demande = { compte: string; adresse: string; fin: number; abandon: () => boolean; repondre: (obtenue: boolean) => void };
+/** Où en est une demande : retenue par un export de la même connexion, par ceux des autres, ou en préparation. */
+export type SuiviExport = "connexion" | "serveur" | "preparation";
+type Demande = { compte: string; adresse: string; fin: number; attenteMs: number; dite?: SuiviExport; dire: (suivi: SuiviExport) => void; abandon: () => boolean; repondre: (obtenue: boolean) => void };
 const file: Demande[] = [];
 let relance: NodeJS.Timeout | undefined;
 
@@ -170,11 +174,15 @@ function reserverDisque(e: Etat, limites: LimitesDisque, attenteMs: number, aban
   };
 }
 
+/** La préparation en cours pour cette adresse ; au-delà de sa durée totale, une préparation bloquée ne retient plus personne. */
+const preparationDe = (adresse: string, maintenant: number) =>
+  [...etats.values()].flatMap((e) => (e.etat === "preparation" && e.adresse === adresse && maintenant - e.depuis <= PREPARATION_MS ? [e] : []))[0];
+
 /** Une préparation peut-elle commencer pour cette demande ? */
 function placeLibre({ adresse }: Demande, maintenant: number): boolean {
   const preparations = [...etats.values()].flatMap((e) => (e.etat === "preparation" ? [e] : []));
   const recentes = preparations.filter((e) => maintenant - e.depuis < GARANTIE_MS);
-  return !preparations.some((e) => e.adresse === adresse) && recentes.length < PREPARATIONS_MAX && preparations.length < PREPARATIONS_LONGUES_MAX;
+  return !preparationDe(adresse, maintenant) && recentes.length < PREPARATIONS_MAX && preparations.length < PREPARATIONS_LONGUES_MAX;
 }
 
 /** Sert la file dans l'ordre d'arrivée ; une demande que sa seule adresse retient ne bloque pas les suivantes. */
@@ -182,8 +190,15 @@ function distribuer(): void {
   const maintenant = Date.now();
   for (const d of [...file]) {
     const partie = d.abandon();
+    const devant = preparationDe(d.adresse, maintenant);
+    // L'attente repart de chaque avancée de la préparation qui retient la demande, et court dès que celle-ci s'arrête.
+    if (devant) d.fin = Math.max(d.fin, devant.avance + d.attenteMs);
     const obtenue = !partie && placeLibre(d, maintenant);
-    if (!obtenue && !partie && maintenant < d.fin) continue;
+    if (!obtenue && !partie && maintenant < d.fin) {
+      const suivi = devant ? "connexion" : "serveur";
+      if (d.dite !== suivi) d.dire(d.dite = suivi);
+      continue;
+    }
     file.splice(file.indexOf(d), 1);
     d.repondre(obtenue);
   }
@@ -201,21 +216,21 @@ function liberer(compte: string): void {
 
 /**
  * Attend son tour, prépare l'archive du compte et rend son billet, lié à la session ; une archive prête et jamais prise est
- * remplacée.
+ * remplacée. `dire` reçoit chaque changement de l'attente, puis le début de la préparation.
  */
-export async function preparerExport(compte: string, session: string, adresse: string, date: Date, abandon: () => boolean, attenteMs = ATTENTE_MS, disque: LimitesDisque = LIMITES_DISQUE): Promise<{ billet: string } | { refus: RefusExport }> {
+export async function preparerExport(compte: string, session: string, adresse: string, date: Date, abandon: () => boolean, attenteMs = ATTENTE_MS, disque: LimitesDisque = LIMITES_DISQUE, dire: (suivi: SuiviExport) => void = () => undefined): Promise<{ billet: string } | { refus: RefusExport }> {
   const occupe = () => { const e = etats.get(compte); return e !== undefined && e.etat !== "prete"; };
   if (occupe() || file.some((d) => d.compte === compte)) return { refus: "compte" };
   if (file.length >= EN_ATTENTE_MAX || file.filter((d) => d.adresse === adresse).length >= EN_ATTENTE_PAR_ADRESSE) return { refus: "serveur" };
-  const tour = await new Promise<{ refus: RefusExport } | { ancienne: Archive | null; place: Etat }>((resolve) => {
+  const tour = await new Promise<{ refus: RefusExport } | { ancienne: Archive | null; place: Extract<Etat, { etat: "preparation" }> }>((resolve) => {
     file.push({
-      compte, adresse, abandon, fin: Date.now() + attenteMs,
+      compte, adresse, abandon, attenteMs, dire, fin: Date.now() + attenteMs,
       // La place est prise dans le même tour de boucle que la décision, sinon deux demandes l'obtiendraient.
       repondre: (obtenue) => {
         // Pendant l'attente, l'ancienne archive du compte a pu commencer à partir.
         if (!obtenue || occupe()) return resolve({ refus: obtenue ? "compte" : "serveur" });
         const ancienne = retirer(compte);
-        const place: Etat = { etat: "preparation", adresse, depuis: Date.now(), disque: 0 };
+        const place = { etat: "preparation" as const, adresse, depuis: Date.now(), avance: Date.now(), disque: 0 };
         etats.set(compte, place);
         resolve({ ancienne, place });
       },
@@ -225,9 +240,13 @@ export async function preparerExport(compte: string, session: string, adresse: s
   if ("refus" in tour) return tour;
   const fin = Date.now() + PREPARATION_MS;
   try {
+    dire("preparation");
     await fermer(tour.ancienne);
+    const { place } = tour;
     const arret = () => abandon() || Date.now() > fin;
-    const archive = await ecrire(compte, date, arret, reserverDisque(tour.place, disque, attenteMs, arret));
+    const reserver = reserverDisque(place, disque, attenteMs, arret);
+    // Attendre du disque n'est pas avancer : le signe de vie vient après la réserve, et de chaque lot lu.
+    const archive = await ecrire(compte, date, () => { place.avance = Date.now(); return arret(); }, async (taille) => { await reserver(taille); place.avance = Date.now(); });
     const billet = randomBytes(32).toString("base64url");
     const echeance = setTimeout(() => { void oublierExport(compte); }, BILLET_MS);
     echeance.unref();

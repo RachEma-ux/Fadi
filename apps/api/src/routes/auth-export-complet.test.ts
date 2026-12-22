@@ -191,6 +191,25 @@ describe("/auth/me/export/complet", () => {
     expect("billet" in await preparerExport(a.id, "s", "1.1.1.1", new Date(), () => false, 0, { ...LIMITES_DISQUE, libre: 0 })).toBe(true);
   });
 
+  it("à l'écran qui le demande, dit l'attente derrière un export de la même connexion, puis donne le billet ou le refus", async () => {
+    const a = await compte("export-n@example.com");
+    const suivre = async () => {
+      const r = await demander(a).set("Accept", "application/x-ndjson, application/json").buffer(true).parse((res, fin) => { let t = ""; res.on("data", (b: Buffer) => { t += b.toString(); }); res.on("end", () => fin(null, t)); });
+      return { r, lignes: (r.body as string).trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>) };
+    };
+    let fini = false;
+    const devant = preparerExport("essai-devant", "s", "127.0.0.1", new Date(), () => fini, undefined, { ...LIMITES_DISQUE, total: 0 });
+    const attente = suivre();
+    setTimeout(() => { fini = true; }, 500);
+    const { r, lignes } = await attente;
+    expect("refus" in await devant).toBe(true);
+    expect([r.status, r.headers["content-type"], r.headers["cache-control"]]).toEqual([200, "application/x-ndjson; charset=utf-8", "private, no-store, no-transform"]);
+    expect(lignes.slice(0, -1)).toEqual([{ suivi: "connexion" }, { suivi: "preparation" }]);
+    expect((await prendre(a, lignes.at(-1)!["billet"] as string)).status).toBe(200);
+    // Un mot de passe refusé garde son statut : rien n'est commencé.
+    expect((await a.client.post("/auth/me/export/complet").set("Accept", "application/x-ndjson").send({ password: "mauvais-mot" })).status).toBe(403);
+  });
+
   it("un serveur plein n'use pas les essais de mot de passe", async () => {
     const a = await compte("export-m@example.com");
     let fini = false;

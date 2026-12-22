@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, inflateRawSync } from "node:zlib";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { ArchiveZip } from "./archive-zip.js";
 import { lisezMoi, nomDansArchive, sansAcces } from "./contenu.js";
 
@@ -90,6 +91,25 @@ describe("archive ZIP, refus pendant que la source se fait attendre", () => {
 });
 
 describe("noms et colonnes de l'export", () => {
+  it("une écriture partielle du disque est complétée, et une écriture nulle se dit", async () => {
+    const temoin = await open(join(dossier, "temoin"), "w");
+    const prototype = Object.getPrototypeOf(temoin) as { write: (b: Buffer, debut: number, longueur: number, position: number) => Promise<{ bytesWritten: number; buffer: Buffer }> };
+    await temoin.close();
+    const vrai = prototype.write;
+    const ecriture = vi.spyOn(prototype, "write").mockImplementation(function (this: unknown, b, debut, longueur, position) { return vrai.call(this, b, debut, Math.min(longueur, 1000), position); });
+    try {
+      const chemin = join(dossier, "partielle.zip");
+      const z = await ArchiveZip.creer(chemin, new Date());
+      const contenu = randomBytes(5000);
+      await z.ajouter("a.bin", [contenu]);
+      await z.terminer();
+      expect(lire(readFileSync(chemin)).get("a.bin")!.equals(contenu)).toBe(true);
+      ecriture.mockImplementation(async (b) => ({ bytesWritten: 0, buffer: b }));
+      const plein = await ArchiveZip.creer(join(dossier, "nulle.zip"), new Date());
+      await expect(plein.ajouter("a.bin", [contenu])).rejects.toMatchObject({ code: "ENOSPC" });
+      await plein.fermer().catch(() => undefined);
+    } finally { ecriture.mockRestore(); }
+  });
   it("un nom de fichier ne sort jamais de son dossier", () => {
     expect(nomDansArchive("sites/fichiers", 3, "../../etc/passwd")).toBe("fichiers/sites/fichiers/0003-_.._etc_passwd");
     expect(nomDansArchive("sites/fichiers", 4, "plan\u0000.pdf")).toBe("fichiers/sites/fichiers/0004-plan_.pdf");
