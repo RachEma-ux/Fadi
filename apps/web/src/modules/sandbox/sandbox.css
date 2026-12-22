@@ -6467,10 +6467,27 @@
 .sandbox-planche .planche-info dd:has(> .planche-baies) {
   overflow-x: auto;
 }
-/* (F16, lot 1) Rubrique BIM d'Info entité : une section pliable, ses champs l'un sous l'autre. */
-.sandbox-planche .planche-info .planche-info-bim dl {
+/* Sections pliables d'Info entité : les champs l'un sous l'autre ; une case à cocher à gauche de son libellé. */
+.sandbox-planche .planche-info .planche-info-section dl {
   grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
+}
+.sandbox-planche .planche-info .planche-info-section .planche-section-pliable {
+  margin: 0;
+}
+.sandbox-planche .planche-info .planche-info-case {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: inherit;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.sandbox-planche .planche-info .planche-info-case input {
+  flex: none;
+  width: auto;
+  min-height: 0;
+  margin: 0;
 }
 /* La liste des classes porte une mention longue (dernière option) : elle se plie à la largeur du panneau. */
 .sandbox-planche .planche-info [data-planche-info-bim-choix],

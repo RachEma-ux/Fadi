@@ -6,14 +6,16 @@ import "./section-pliable.css";
  * Section de carte pliable au clavier, pliée par défaut, avec un résumé d'une ligne toujours visible. `resultat` est le
  * calcul montré par la section : chaque nouveau résultat l'ouvre, la personne reste libre de la replier. `alerte` : le
  * résumé porte l'icône d'avertissement, donc visible section pliée. `icone` et `raccourci` : ceux de la commande qui
- * ouvre la section, s'il y en a une. La Planche
+ * ouvre la section, s'il y en a une. `etat` : l'ouverture est tenue par le parent (voir section-info). La Planche
  * n'importe rien du Studio (independance.test.ts) : ce composant est l'équivalent de `SectionPliee`.
  */
-export function SectionPliable({ nom, titre, resume, resultat, alerte = false, icone, raccourci, children }: {
-  nom: string; titre: string; resume: ReactNode; resultat?: unknown; alerte?: boolean; icone?: ReactNode; raccourci?: string; children: ReactNode;
+export function SectionPliable({ nom, titre, resume, resultat, alerte = false, icone, raccourci, etat, children }: {
+  nom: string; titre: string; resume: ReactNode; resultat?: unknown; alerte?: boolean; icone?: ReactNode; raccourci?: string; etat?: { ouverte: boolean | undefined; poser: (ouverte: boolean) => void }; children: ReactNode;
 }) {
-  const [ouverte, setOuverte] = useState(resultat !== undefined);
-  useEffect(() => { if (resultat !== undefined) setOuverte(true); }, [resultat]);
+  const [interne, setInterne] = useState(resultat !== undefined);
+  const ouverte = etat ? etat.ouverte ?? resultat !== undefined : interne;
+  const setOuverte = etat ? etat.poser : setInterne;
+  useEffect(() => { if (resultat !== undefined) setOuverte(true); }, [resultat]); // eslint-disable-line react-hooks/exhaustive-deps
   return <details className="planche-section-pliable" data-section-pliable={nom} open={ouverte} onToggle={(e) => setOuverte(e.currentTarget.open)}>
     <summary>
       <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"

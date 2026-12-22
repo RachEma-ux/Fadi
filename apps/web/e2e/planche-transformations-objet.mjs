@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
@@ -112,6 +113,7 @@ try {
     await selectionner("o7");
     const form = page.locator("[data-planche-transformation-objet]");
     const axe = (k) => form.locator(`[data-planche-transformation-axe='${k}']`);
+    await deplierInfo(page, "position");
     await form.waitFor();
     let p = await pas();
     assert.equal(await form.locator("button").innerText(), langue === "fr" ? "Appliquer la position" : "Apply position");

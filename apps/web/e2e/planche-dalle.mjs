@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-dalle";
@@ -110,6 +111,7 @@ await page.screenshot({ path: `${OUT}/1-dalle-tremie.png` });
 // --- Info entité ----------------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "dalle");
 await info.locator("[data-planche-info-dalle-epaisseur]").waitFor();
 check(
   "Info entité : intacte, 0,22, plancher, au niveau brut, 1 trémie, surface affichée",

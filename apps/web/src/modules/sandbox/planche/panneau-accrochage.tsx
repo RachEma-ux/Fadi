@@ -7,6 +7,7 @@
  * Composants React purs : ils reçoivent le modèle et des rappels ; la Planche applique les opérations (un pas
  * d'historique chacune). Aucune valeur réglementaire n'est fournie : sans valeur saisie, rien n'est évalué.
  */
+import { SectionInfo } from "./section-info";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   type GenreAccrochage,
@@ -354,9 +355,7 @@ export function SectionAccrochageObjet({ nom, exclu, balise, lecture, onExclure,
     </select>
   );
   return (
-    <>
-      <dt className="planche-info-titre">{t("planche.accrochage.titre")}</dt>
-      <dd />
+    <SectionInfo nom="accrochage" titre={t("planche.accrochage.titre")} resume={t(exclu || balise?.exclue ? "planche.accrochage.objet.exclu" : "planche.accrochage.objet.inclus")}>
       <dt>{t("planche.accrochage.objet", { nom })}</dt>
       <dd>{choix(exclu, onExclure, t("planche.accrochage.objet", { nom }), "accrochage-objet")}</dd>
       {balise && (
@@ -366,7 +365,7 @@ export function SectionAccrochageObjet({ nom, exclu, balise, lecture, onExclure,
         </>
       )}
       <dd className="inspecteur-aide planche-info-large">{t("planche.accrochage.objet.aide")}</dd>
-    </>
+    </SectionInfo>
   );
 }
 
@@ -382,9 +381,7 @@ export function SectionRemiseEchelle({ mesureeDefaut, separateur, mesuree, reell
   note: string | null;
 }) {
   return (
-    <>
-      <dt className="planche-info-titre">{t("planche.echelle.titre")}</dt>
-      <dd />
+    <SectionInfo nom="echelle" titre={t("planche.echelle.titre")} resume={reelle.trim() ? t("planche.info.resume.echelle", { mesuree: mesuree.trim() || (mesureeDefaut === null ? "?" : nb(mesureeDefaut, separateur, 2)), reelle: reelle.trim() }) : t("planche.info.resume.echelle-vide")}>
       <dt>{t("planche.echelle.mesuree")}</dt>
       <dd>
         <input inputMode="decimal" value={mesuree} placeholder={mesureeDefaut === null ? "" : nb(mesureeDefaut, separateur, 2)} aria-label={t("planche.echelle.mesuree")} onKeyDown={arreter} onChange={(e) => onMesuree(e.target.value)} data-planche-echelle-mesuree />
@@ -397,6 +394,6 @@ export function SectionRemiseEchelle({ mesureeDefaut, separateur, mesuree, reell
         <BoutonCommande id="remettre-echelle" disponibilite={disponibilite} executer={executer} plein />
       </dd>
       {note && <dd className="inspecteur-aide planche-info-large" role="status" data-planche-echelle-note>{note}</dd>}
-    </>
+    </SectionInfo>
   );
 }

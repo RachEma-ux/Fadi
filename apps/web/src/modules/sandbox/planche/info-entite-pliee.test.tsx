@@ -6,8 +6,8 @@ import { PanneauInfoEntite, type ActionsInfoEntite, type NomExtension } from "./
 const vide = () => ({ sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} });
 const pose = (id: string, definition: string) => ({ id, definition, transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
 const definition = (id: string, x: object = {}) => ({ id, nom: id, genre: "composant", contenu: vide(), ...x });
-function rendu(selection: string[], definitions: Record<string, object>, props: { nomExtension?: NomExtension } = {}) {
-  const occurrences = Object.fromEntries(Object.keys(definitions).map((d, i) => [`o${i + 1}`, pose(`o${i + 1}`, d)]));
+function rendu(selection: string[], definitions: Record<string, object>, objet: object = {}, props: { nomExtension?: NomExtension } = {}) {
+  const occurrences = Object.fromEntries(Object.keys(definitions).map((d, i) => [`o${i + 1}`, { ...pose(`o${i + 1}`, d), ...objet }]));
   const modele = lireModelePlanche({ racine: { ...vide(), occurrences }, definitions, prochainId: 50 });
   if (!modele) throw Error("fixture");
   const actions = { classerIfc: () => undefined, classerPlusieursIfc: () => undefined } as unknown as ActionsInfoEntite;
@@ -17,10 +17,10 @@ function rendu(selection: string[], definitions: Record<string, object>, props: 
 const resume = (html: string, nom: string) =>
   new RegExp(`data-section-pliable="${nom}"[\\s\\S]*?planche-section-resume">([\\s\\S]*?)</summary>`).exec(html)?.[1]?.replace(/<[^>]+>/g, "");
 
-describe("Info entité : rubrique BIM pliée", () => {
+describe("Info entité : sections pliées", () => {
   it("BIM, Propriétés et Données attachées sont des sections de la Planche, pliées, chacune avec son résumé", () => {
     const html = rendu(["o1"], { d1: definition("d1", { classeIfc: { classe: "IfcColumn" } }) });
-    expect([...html.matchAll(/data-section-pliable="([^"]+)"/g)].map((x) => x[1])).toEqual(["bim", "bim-proprietes", "bim-donnees"]);
+    expect([...html.matchAll(/data-section-pliable="([^"]+)"/g)].map((x) => x[1])).toEqual(["position", "niveau", "bim", "bim-proprietes", "bim-donnees", "affichage"]);
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html.match(/<details/g)).toHaveLength(html.match(/<details class="planche-section-pliable"/g)!.length);
     expect(resume(html, "bim")).toBe("Poteau (IfcColumn)");
@@ -38,14 +38,30 @@ describe("Info entité : rubrique BIM pliée", () => {
     expect(resume(rendu(["o1"], { d1: definition("d1") }), "bim")).toBe("Générique (IfcBuildingElementProxy)");
   });
 
-  it("la rubrique BIM a son propre terme pour un lecteur d'écran", () => {
-    expect(rendu(["o1"], { d1: definition("d1") })).toMatch(/<dt class="sr-only">BIM<\/dt><dd [^>]*data-planche-info-bim=/);
+  it("chaque rubrique a son propre terme pour un lecteur d'écran", () => {
+    const html = rendu(["o1"], { d1: definition("d1") });
+    expect(html).toMatch(/<dt class="sr-only">BIM<\/dt><dd [^>]*data-planche-info-bim=/);
+    expect(html.match(/<dt class="sr-only">/g)).toHaveLength(html.match(/planche-info-section"/g)!.length);
   });
 
   it("données attachées : le nom de l'extension, ou « non installée » avec son identifiant", () => {
     const d = { d1: definition("d1", { donnees: { "exemple-suivi": { lot: "A" } } }) };
-    expect(resume(rendu(["o1"], d, { nomExtension: () => "Suivi de chantier" }), "bim-donnees")).toBe("1 jeu(x) : Suivi de chantier (1)");
-    expect(resume(rendu(["o1"], d, { nomExtension: () => null }), "bim-donnees")).toBe("1 jeu(x) : extension non installée « exemple-suivi » (1)");
+    expect(resume(rendu(["o1"], d, {}, { nomExtension: () => "Suivi de chantier" }), "bim-donnees")).toBe("1 jeu(x) : Suivi de chantier (1)");
+    expect(resume(rendu(["o1"], d, {}, { nomExtension: () => null }), "bim-donnees")).toBe("1 jeu(x) : extension non installée « exemple-suivi » (1)");
+  });
+
+  it("Position et Affichage disent l'essentiel pliés ; un nom vide se lit « Sans nom », jamais l'identifiant", () => {
+    const html = rendu(["o1"], { d1: definition("d1") });
+    expect(resume(html, "position")).toBe("X 0 · Y 0 · Z 0 (m)");
+    expect(resume(html, "niveau")).toMatch(/^Sans niveau/);
+    expect(resume(html, "affichage")).toBe("Visible");
+    expect(html).toContain('placeholder="Sans nom"');
+    expect(html).not.toContain('placeholder="o1"');
+  });
+
+  it("Affichage dit « Verrouillé » et « Masqué »", () => {
+    expect(resume(rendu(["o1"], { d1: definition("d1") }, { verrouille: true }), "affichage")).toBe("Verrouillé");
+    expect(resume(rendu(["o1"], { d1: definition("d1") }, { verrouille: true, masquee: true }), "affichage")).toBe("Verrouillé, Masqué");
   });
 
   it("plusieurs objets : la classe commune, sinon « Multiple »", () => {
