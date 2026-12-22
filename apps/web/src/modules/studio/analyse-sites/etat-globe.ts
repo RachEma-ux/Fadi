@@ -6,7 +6,7 @@ export type Camera = EtatGlobe["camera"];
 
 export const cameraOrigine: Camera = { lon: -55, lat: 22, zoom: 1 };
 export const globeInitial: EtatGlobe = {
-  camera: cameraOrigine, code: "", marqueur: "", categorie: "bld", pays: "", notice: "", catalogue: null,
+  camera: cameraOrigine, code: "", marqueur: "", pays: "", notice: "", catalogue: null,
 };
 
 const rad = Math.PI / 180;

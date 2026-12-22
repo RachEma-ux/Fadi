@@ -61,7 +61,7 @@ function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }
   const { categorie, pays } = etat;
   const { id, revision } = catalogue.reference.catalogue;
   const choisir = (changement: Partial<EtatGlobe>) => modifier({ catalogue: { id, revision }, ...changement });
-  const notices = catalogue.notices.filter(n => (!pays || n.paysId === pays) && n.categories.includes(categorie));
+  const notices = catalogue.notices.filter(n => (!pays || n.paysId === pays) && (!categorie || n.categories.includes(categorie)));
   return <section>
     <h3>Sources du catalogue</h3>
     <label>Pays du catalogue
