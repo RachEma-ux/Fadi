@@ -99,9 +99,12 @@ export class EcartServeur<T> extends Error {
   }
 }
 
-/** Relecture juste avant d'écrire, là où l'API n'a pas de contrôle de version : refuse si le serveur porte autre chose que la valeur lue. */
-export function exigerValeurLue<T>(lue: T, actuelle: T, egal: Egal<T> = Object.is): void {
-  if (!egal(lue, actuelle)) throw new EcartServeur(actuelle);
+/**
+ * Relecture juste avant d'écrire, là où l'API n'a pas de contrôle de version : refuse si le serveur porte autre chose que
+ * la valeur lue. `voulue` : s'il porte déjà la valeur à écrire (réponse d'un premier envoi perdue), ce n'est pas un écart.
+ */
+export function exigerValeurLue<T>(lue: T, actuelle: T, voulue: T, egal: Egal<T> = Object.is): void {
+  if (!egal(lue, actuelle) && !egal(voulue, actuelle)) throw new EcartServeur(actuelle);
 }
 
 /** Ce que l'écran dit quand le serveur porte autre chose que la valeur lue. */
