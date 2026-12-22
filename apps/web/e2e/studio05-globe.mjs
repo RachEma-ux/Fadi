@@ -31,7 +31,21 @@ const catalogue = {
   notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["geo"], anneeDeclaree: 2024, derive: false, licenceDeclaree: null, lien: null }],
 };
 
-async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false }) {
+/** Notices telles que GeoData les déclare : titre et thème, sans catégorie ; ce que la fiche ne dit pas reste absent. */
+const declare = {
+  paysId: "XX", fournisseurId: "f1", categories: [], derive: null, anneeDeclaree: null, periodeDeclaree: null, licenceDeclaree: null, lien: null,
+};
+const catalogueDeclare = {
+  ...catalogue,
+  notices: [
+    { ...declare, id: "s1", titre: "Relief d’essai", theme: "relief", periodeDeclaree: "2011 à 2015", licenceDeclaree: "Licence d’essai", lien: "https://example.invalid/relief" },
+    { ...declare, id: "s2", titre: "Musées d’essai", theme: "patrimoine" },
+    { ...declare, id: "s3", titre: "Plages d’essai", theme: "tourisme", anneeDeclaree: 2020, periodeDeclaree: "2020" },
+  ],
+};
+const rangement = { categories: [{ id: "r", libelle: "Altitude et relief", themes: ["relief"] }, { id: "t", libelle: "Tourisme et patrimoine", themes: ["tourisme", "patrimoine"] }], affectations: {} };
+
+async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, actif = { catalogue } }) {
   const contexte = await browser.newContext({ viewport: { width: largeur, height: 900 }, hasTouch: tactile, serviceWorkers: "block", acceptDownloads: true });
   await contexte.addInitScript(({ langue: l, sansCanvas: sans }) => {
     localStorage.setItem("fadi.langue", l);
@@ -59,7 +73,8 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false }) 
   await servir("/geodata/api/territoires/YY/unites", { unites: [] });
   for (const u of unites) await servir(`/geodata/api/territoires/XX/unites/${u.code}`,
     contours[u.code] ? { attribution: "Contour d’essai", contour: contours[u.code] } : { error: "not_found" }, contours[u.code] ? 200 : 404);
-  await servir("/studio05/api/catalogues/actif", { catalogue });
+  await servir("/studio05/api/catalogues/actif", actif);
+  await servir("/geodata/api/categories", rangement);
   await servir("/studio05/api/catalogues/catalogue-essai/versions/1", catalogue);
   await servir("/studio05/api/studies", { studies: [] });
   await page.goto(BASE + "/studio/analyse-sites");
@@ -297,8 +312,42 @@ async function repli(largeur, langue) {
   console.log(`✓ ${largeur} ${langue} · sans Canvas`);
 }
 
+// ASP-L16-1 : sources sans catégorie, filtre par thème, valeurs absentes dites, territoire sans source, serveur sans catalogue.
+async function sources(largeur, langue) {
+  const s = await ouvrir({ largeur, langue, actif: { catalogue: catalogueDeclare } });
+  const { page, studio, bouton, t } = s;
+  const titres = () => studio.locator("aside details > summary").allInnerTexts();
+  await studio.getByText(langue === "en" ? "1 country, 3 sources" : "1 pays, 3 sources", { exact: true }).waitFor();
+  assert.equal(await studio.getByRole("group", { name: t("Catégories du catalogue") }).count(), 0, "aucune catégorie proposée quand aucune n'est déclarée");
+  const theme = studio.getByRole("combobox", { name: new RegExp("^" + t("Thème du catalogue")) });
+  await theme.selectOption({ label: t("Tourisme et patrimoine") });
+  assert.deepEqual(await titres(), ["Musées d’essai", "Plages d’essai"]);
+  await studio.getByText("Musées d’essai").click();
+  for (const absent of ["Caractère dérivé non renseigné", "Lien non renseigné", "Non déclaré"]) await studio.getByText(t(absent), { exact: true }).first().waitFor();
+  if (OUT) { await studio.getByText("Musées d’essai").scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}/globe-sources-${largeur}-${langue}.png` }); }
+  await theme.selectOption("");
+  await studio.getByText("Relief d’essai").click();
+  await studio.getByText("2011 à 2015", { exact: true }).waitFor();
+  assert.equal(await studio.getByRole("link", { name: t("Consulter la source") }).getAttribute("href"), "https://example.invalid/relief");
+  await bouton("Autre contrée", false).click();
+  await studio.getByText(t("Aucune source au catalogue pour ce territoire.")).waitFor();
+  assert.deepEqual(await titres(), []);
+  assert.deepEqual(s.erreurs, []);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  await s.contexte.close();
+
+  const vide = await ouvrir({ largeur, langue, actif: { catalogue: null, motif: "aucun_import" } });
+  await vide.studio.getByText(vide.t("Aucun catalogue du globe disponible.")).waitFor();
+  const motif = vide.studio.getByText(vide.t("Aucune source n’a encore été chargée sur ce serveur."));
+  await motif.scrollIntoViewIfNeeded();
+  assert.equal(await vide.bouton("Réessayer le catalogue").count(), 0, "rien à réessayer sans import");
+  if (OUT) await vide.page.screenshot({ path: `${OUT}/globe-sans-catalogue-${largeur}-${langue}.png` });
+  await vide.contexte.close();
+  console.log(`✓ ${largeur} ${langue} · sources sans catégorie, territoire sans source, serveur sans catalogue`);
+}
+
 try {
-  await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en")]);
+  await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en"), sources(1280, "fr"), sources(390, "en")]);
   console.log("Studio 05 L16-2 et L16-3 : globe vérifié.");
 } finally {
   await browser.close();

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../../../lib/api";
+import { LOCALE } from "../../../lib/i18n";
 import type { EtatGlobe } from "./etat-globe";
 
 const categories = { bld: "Buildings", geo: "Geography", env: "Environment" } as const;
@@ -9,6 +11,9 @@ interface Notice {
   paysId: string;
   fournisseurId: string;
   categories: string[];
+  titre?: string;
+  theme?: string;
+  periodeDeclaree?: string | null;
   lien: string | null;
   anneeDeclaree: number | null;
   derive: boolean | null;
@@ -72,34 +77,75 @@ export function SourcesGlobe({ etat, modifier }: Choix) {
   return <Notices catalogue={catalogue} etat={etat} modifier={modifier} />;
 }
 
+const nombre = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
+
 function Notices({ catalogue, etat, modifier }: Choix & { catalogue: Catalogue }) {
   const { categorie, pays } = etat;
+  const [theme, setTheme] = useState("");
   const { id, revision } = catalogue.reference.catalogue;
   const choisir = (changement: Partial<EtatGlobe>) => modifier({ catalogue: { id, revision }, ...changement });
-  const notices = catalogue.notices.filter(n => (!pays || n.paysId === pays) && (!categorie || n.categories.includes(categorie)));
+  // Les filtres ne proposent que ce que les notices déclarent : ni catégorie ni thème deviné.
+  const categorisees = Boolean(categorie) || catalogue.notices.some(n => n.categories.length > 0);
+  const themes = [...new Set(catalogue.notices.flatMap(n => n.theme ?? []))];
+  const rangement = useQuery({
+    queryKey: ["studio05", "rangement"],
+    enabled: themes.length > 0,
+    queryFn: ({ signal }) => apiRequest<{ categories: { libelle: string; themes: string[] }[] }>("/geodata/api/categories", { signal }),
+  });
+  // Rangement du catalogue GeoData, lu en base : le tourisme et le patrimoine y partagent un libellé.
+  const libelleTheme = (cle: string) => rangement.data?.categories.find(c => c.themes.includes(cle))?.libelle ?? cle;
+  const libelles = [...new Set(themes.map(libelleTheme))].sort((a, b) => a.localeCompare(b, LOCALE));
+  const themeChoisi = libelles.includes(theme) ? theme : "";
+  const sansSource = Boolean(etat.code) && !pays && !catalogue.pays.some(p => p.id === etat.code);
+  const notices = sansSource ? [] : catalogue.notices.filter(n => (!pays || n.paysId === pays)
+    && (!categorie || n.categories.includes(categorie))
+    && (!themeChoisi || (n.theme !== undefined && libelleTheme(n.theme) === themeChoisi)));
   return <section>
     <h3>Sources du catalogue</h3>
+    <p>{nombre(catalogue.pays.length, "pays", "pays")}, {nombre(catalogue.notices.length, "source", "sources")}</p>
     <label>Pays du catalogue
       <select value={pays} onChange={event => choisir({ pays: event.target.value, notice: "" })}>
         <option value="">Tous les pays</option>
         {catalogue.pays.map(p => <option key={p.id} value={p.id}>{p.nom}</option>)}
       </select>
     </label>
-    <div className="as-tools" role="group" aria-label="Catégories du catalogue">
+    {libelles.length > 0 && <label>Thème du catalogue
+      <select value={themeChoisi} onChange={event => setTheme(event.target.value)}>
+        <option value="">Tous les thèmes</option>
+        {libelles.map(l => <option key={l} value={l}>{l}</option>)}
+      </select>
+    </label>}
+    {categorisees && <div className="as-tools" role="group" aria-label="Catégories du catalogue">
       {(Object.keys(categories) as (keyof typeof categories)[]).map(id =>
         <button key={id} translate="no" aria-pressed={categorie === id} onClick={() => choisir({ categorie: id, notice: "" })}>{categories[id]}</button>)}
-    </div>
-    {notices.length === 0 && <p>Aucune notice pour cette sélection.</p>}
-    {notices.map(notice => <details key={notice.id} open={etat.notice === notice.id}>
-      <summary onClick={event => {
-        event.preventDefault();
-        choisir({ notice: etat.notice === notice.id ? "" : notice.id });
-      }}>{catalogue.fournisseurs.find(f => f.id === notice.fournisseurId)?.nom} · {catalogue.pays.find(p => p.id === notice.paysId)?.nom}</summary>
-      <p>{notice.derive === null ? "Non renseigné" : notice.derive ? "Dérivé" : "Référencé"}</p>
-      <p>Année déclarée <span>{notice.anneeDeclaree ?? "Non déclaré"}</span></p>
-      <p>Licence déclarée <span>{notice.licenceDeclaree ?? "Non déclaré"}</span></p>
-      {notice.lien && /^https?:\/\//i.test(notice.lien) && <a href={notice.lien} target="_blank" rel="noreferrer">Consulter la source</a>}
-    </details>)}
+    </div>}
+    {sansSource ? <p role="status">Aucune source au catalogue pour ce territoire.</p>
+      : notices.length === 0 && <p>Aucune notice pour cette sélection.</p>}
+    {notices.map(notice => {
+      const producteur = catalogue.fournisseurs.find(f => f.id === notice.fournisseurId)?.nom;
+      const nomPays = catalogue.pays.find(p => p.id === notice.paysId)?.nom;
+      return <details key={notice.id} open={etat.notice === notice.id}>
+        <summary onClick={event => {
+          event.preventDefault();
+          choisir({ notice: etat.notice === notice.id ? "" : notice.id });
+        }}>{notice.titre ? <span translate="no">{notice.titre}</span> : <>{producteur} · {nomPays}</>}</summary>
+        <dl>
+          {notice.titre && <>
+            <dt>Producteur</dt><dd translate="no">{producteur}</dd>
+            <dt>Pays</dt><dd translate="no">{nomPays}</dd>
+          </>}
+          {notice.theme && <><dt>Thème</dt><dd>{libelleTheme(notice.theme)}</dd></>}
+          {notice.periodeDeclaree && notice.anneeDeclaree === null
+            ? <><dt>Période déclarée</dt><dd translate="no">{notice.periodeDeclaree}</dd></>
+            : <><dt>Année déclarée</dt><dd>{notice.anneeDeclaree ?? "Non déclaré"}</dd></>}
+          <dt>Licence déclarée</dt><dd translate={notice.licenceDeclaree ? "no" : undefined}>{notice.licenceDeclaree ?? "Non déclaré"}</dd>
+        </dl>
+        <p>{notice.derive === null ? "Caractère dérivé non renseigné" : notice.derive ? "Dérivé" : "Référencé"}</p>
+        {notice.lien && /^https?:\/\//i.test(notice.lien)
+          ? <a href={notice.lien} target="_blank" rel="noreferrer">Consulter la source</a>
+          : <p>Lien non renseigné</p>}
+      </details>;
+    })}
     <p>{catalogue.reference.attribution}</p>
   </section>;
 }
