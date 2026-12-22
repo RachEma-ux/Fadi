@@ -47,7 +47,7 @@ export function LacunesProfil({ points }: { points: ProfilRecu["points"] }) {
         const l = lacunes.filter((x) => x.cause === cause);
         return l.length > 0 && (
           <p key={titre} className="gd-alerte" data-gd-absence={cause ?? "inconnue"}>
-            {cause && <Marque cause={cause} />}<span>{titre}</span> <span translate="no">{l.map((x) => etendue(x.debut, x.fin)).join(" ; ")}</span>
+            {cause && <Marque cause={cause} />}<span>{titre}</span> <span>{l.map((x) => etendue(x.debut, x.fin)).join(" ; ")}</span>
           </p>
         );
       })}
