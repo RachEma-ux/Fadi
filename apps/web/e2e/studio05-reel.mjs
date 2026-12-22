@@ -71,7 +71,8 @@ try {
   await page.goto(BASE + "/studio/analyse-sites");
   await module.getByRole("heading", { name: "Sources du catalogue", exact: true }).waitFor();
   const { catalogue } = await api("GET", "/studio05/api/catalogues/actif");
-  if (!catalogue) await module.getByText("Aucun catalogue du globe disponible.", { exact: true }).waitFor();
+  if (catalogue) await module.getByText(`${catalogue.pays.length} pays, ${catalogue.notices.length} source${catalogue.notices.length > 1 ? "s" : ""}`, { exact: true }).waitFor();
+  else await module.getByText("Aucun catalogue du globe disponible.", { exact: true }).waitFor();
   await capture("1-globe");
 
   // --- Cadrer.

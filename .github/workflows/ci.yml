@@ -2675,6 +2675,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-calculs-annules.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 sur le vrai serveur (ASP-L16-6) — aucune réponse simulée, de Cadrer à Livrer, parcelle fictive percée au large, surface et emprise comparées à un calcul indépendant, publication proposée au Parcours, relecture après rechargement (apps/web/e2e/studio05-reel.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-reel node apps/web/e2e/studio05-reel.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
