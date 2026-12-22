@@ -165,3 +165,10 @@ Une porte, une porte-fenêtre ou une fenêtre de la Planche arrive avec ses vant
 ### Preuves
 
 `packages/atelier-model/src/studio/vantaux.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, étapes 11a à 11e de la recette.
+
+## Sens de lecture du plan
+
+Le plan 2D de Studio se lit comme la Planche, la 3D et les exports : y du document monte à l'écran. La bascule se fait au
+rendu, à un seul endroit (`REPERE_DOCUMENT`, `planche2d/geometrie-2d.ts`) ; tout ce qui convertit un point de l'écran passe
+par `matriceDocument` ou `ecranVersPlanche`, tout texte tracé passe par `aLEndroit`. Aucune donnée ne change : la révision,
+le SVG, le DXF, l'IFC et le PDF sont identiques avant et après. Essai : `planche2d/orientation.test.ts`.
