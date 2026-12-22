@@ -54,7 +54,7 @@ qu'il est lent.
 | SIG (GeoData) | Classification en quantiles d'un indicateur (`colorationIndicateur`) | fil principal, `apps/web/src/modules/geodata/composition-ops.ts` | Worker, sauf si la mesure montre un coût négligeable | mesure du nombre de codes par indicateur |
 | SIG (serveur) | Dérivés du terrain (GDAL), exports, acquisitions | serveur, `apps/api/src/lib/geodata/terrain/derives.ts`, `apps/api/src/lib/geodata/acquisitions/execution.ts` | déjà en file sous bail (#753, SU-5) : rien à déplacer, qualifier seulement | — |
 | BIM | Imports IFC et formats étrangers | Worker propre, `apps/web/src/modules/sandbox/planche/import-planche.worker.ts` | protocole commun (`brancher`), annulation et résultat tardif comme en B3 | caractérisation de l'import P.118 |
-| BIM | Lecture STEP côté serveur | `worker_threads`, `apps/api/src/lib/sandbox-step.worker.ts` | inchangé (serveur) ; le bornage est à qualifier | — |
+| BIM | Lecture STEP côté serveur | processus séparé (`executerAPart`), `apps/api/src/lib/sandbox-step.worker.ts` | inchangé (serveur) ; le bornage est à qualifier | — |
 | BIM | Noyaux exacts OCCT | Workers propres Studio et Atelier | déjà prévu par OCCT-1/2 (option B) | OCCT-1/2 |
 | Visites | Graphe de visite (`construireGrapheVisite`) recalculé avec le modèle | fil principal, `apps/web/src/modules/sandbox/planche/visite-immersive.tsx` | Worker seulement si la mesure le justifie ; clé = révision du modèle | mesure sur P.118 |
 | Publication | Émission C5 (lecture du ZIP, préparation de l'émission) dans la requête | requête HTTP, `apps/api/src/lib/planche-c3-c5-emission.ts` | file sous bail (modèle B5-b) si la mesure dépasse le délai d'une requête ; migration **0107** seulement dans ce cas | mesure à la limite d'archive |
@@ -362,13 +362,72 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
   simultanés ne s'écrasent plus : témoin `import-hors-fil.test.ts`, rouge avant (débit de 10 000 au lieu de 2 000),
   vert après. Un aperçu d'allègement déjà calculé n'a pas de mesure et ne touche plus au débit (il pouvait reprendre la
   mesure d'un import antérieur). Caractérisation des neuf imports inchangée.
-- **Hors lot** : la lecture STEP côté serveur (`sandbox-step.worker.ts`) reste en `worker_threads` ; les noyaux OCCT
+- **Hors lot** : la lecture STEP côté serveur (`sandbox-step.worker.ts`) tourne dans un processus séparé ; les noyaux OCCT
   suivent OCCT-1/2.
+
+- **B8.3b et B8.3c, lecture STEP au serveur** : abandonnées le 22.12.2026. La limite de corps de 40 Mio et le code
+  « trop long » sont dépassés par les lectures en processus séparés, qui s'arrêtent au délai et répondent `step_limite`.
+  Conclusion gardée de B8.3c : pas de moteur OCCT tenu chaud (gain ≈ 0,25 s pour 290 Mio gardés).
+
+## 9. B8.2a et B8.2b — Publication : émission C5
+
+- **B8.2a, le banc** (constat) : `scripts/bench/planche-c5-emission-bench.mts`. Il mesure la partie synchrone de la
+  route de partage : empreinte de l'archive, `preparerEmissionC5`, comparaison des octets, et `lireZip` en lecture. Les
+  jalons sont synthétiques (rectangles et feuilles ; sorties PDF, DXF et IFC). Premier constat, sur le conteneur de
+  développement : la régénération prend ≈ 0,3 s pour 0,5 Mio, et 1,19 s pour une archive de 2 Mio (400 rectangles,
+  10 feuilles). La règle B8.2b (plus de 1 s à la limite de 5 Mio) est donc franchie avant la limite.
+
+  Mesure proche de la limite (21.12.2026), rapport [`b82-banc-c5.json`](b82-banc-c5.json), médiane de 7 passages sur
+  4 processeurs du conteneur :
+
+  | Jalon synthétique | Archive | Part de la limite | Partie synchrone (avant B8.2b) |
+  |---|---|---|---|
+  | 400 rectangles (`ajouterRectangle`), 26 feuilles | 2,06 Mio | 41 % | ≈ 1,1 à 1,3 s |
+  | 34 000 rectangles en grille (`--ecrire-grille`), 10 feuilles | 4,89 Mio | 98 % | ≈ 4,8 à 5,3 s |
+
+  Le modèle de 34 000 rectangles est écrit directement par le banc, car la construction par `ajouterRectangle` devient
+  trop lente au-delà de 400 rectangles. Près de la limite, la régénération prendrait donc environ 5 s sur la boucle de
+  l'API. Par le travailleur (B8.2b), un aller-retour complet sur ce jalon prend ≈ 8 s avec le travailleur de
+  développement (3 passages), bien sous le délai de 60 s. Le nombre de feuilles change peu la taille de l'archive ; le
+  nombre et la forme des faces la déterminent. Ces durées restent un constat ; aucun gain n'est revendiqué avant la
+  méthode B7c. Elles confirment l'option A : quelques secondes, pas plusieurs dizaines.
+- **B8.2b, option A** (coordinateur, 21.12.2026), sans migration et avec le même contrat HTTP. La route de partage
+  (`planche-c3-c5-emission.ts`) se déroule en trois temps :
+  1. une première transaction courte contrôle les droits, la taille, l'empreinte et le jalon, puis relâche les verrous ;
+  2. la régénération tourne dans un processus séparé (`planche-c5-emission.worker.ts`, lancé par `executerAPart` comme les
+     lectures de fichiers), avec un délai de 60 s, une mémoire bornée et une sortie validée ;
+  3. une seconde transaction reprend les verrous, relit les droits et le jalon (incarnation, jalon, contenu), compare
+     les octets et écrit.
+
+  Un jalon changé donne 409 « jalon ». Un délai ou une panne donne 503 (`emission_delai`, `emission_indisponible`). Dans
+  les deux cas, rien n'est écrit.
+
+  Relecture (21.12.2026, file refaite le 22.12.2026) :
+  - **File** (22.12.2026) : le `worker_threads` propre au lot et son plafond de 2 calculs sont abandonnés. L'émission
+    prend son tour dans la file des lectures (`avecPlaceDeLecture`) : un calcul à la fois, une demande par compte. Au-delà,
+    refus 503 `emission_indisponible`.
+  - **Connexions** : chaque transaction prend sa connexion du pool et la rend aussitôt. Aucune connexion n'est tenue
+    pendant le calcul.
+  - **Durée** : une requête de partage peut durer 60 s de calcul et davantage si elle attend son tour (attente du tour, délai du calcul et deux transactions). Le
+    délai du proxy et celui du client doivent être au moins égaux, sinon le client voit une coupure alors que le
+    serveur termine.
+  - **Reprise** : elle reste idempotente. Après un 503 ou une coupure, le client renvoie la même demande. Un partage
+    déjà écrit rend le même identifiant (clé projet, propriétaire, planche, incarnation, jalon, empreinte de
+    l'archive), jamais une seconde émission.
+- **Preuves B8.2b** :
+  - `sandbox-planches.test.ts`, caractérisation des codes et des octets, inchangée et verte ;
+  - `sandbox-planches-c5-hors-fil.db3.test.ts` : verrou du projet pris par une autre transaction pendant le calcul,
+    aucune connexion du pool tenue pendant le calcul (rouge avant la relecture), planche recréée pendant le calcul,
+    délai et panne ;
+  - `planche-c5-emission-calcul.test.ts` : le vrai travailleur rend les mêmes octets, avec refus, délai, panne,
+    file commune et validation de la sortie.
+- **File durable (option B)** : à reprendre seulement si une mesure montre des calculs de plusieurs dizaines de
+  secondes (décision du coordinateur). Elle demanderait une migration (0109 au 21.12), une réponse 202 et une maquette.
 
 ## 10. B8.4a — Visites : mesure du graphe de visite
 
 Numérotation commune aux branches de B8 : §6 = B8.1 (GeoData), §7 = B8.2c à B8.2e (documents), §8 = B8.3 (import),
-§9 = B8.2a et B8.2b (émission C5), §10 = B8.4 (visites). §9 (émission C5) attend les lectures en processus séparés.
+§9 = B8.2a et B8.2b (émission C5), §10 = B8.4 (visites). 
 
 - **Calcul mesuré** : `construireGrapheVisite` (paquet `sandbox-planche-model`) est recalculé sur le fil principal par
   un `useMemo` de `visite-immersive.tsx`, à chaque changement du modèle ou de l'état des travaux. `niveauxTries` est
