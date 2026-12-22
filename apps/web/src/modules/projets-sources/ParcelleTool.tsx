@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ParcelTransmission } from "../../lib/api";
-import { atelierClientExistant } from "../atelier/bus/atelier-client";
+import { atelierClientExistant } from "../atelier/bus/clients-ouverts";
 import { useProjectAccess } from "../../lib/access";
 import { LOCALE } from "../../lib/i18n";
 
