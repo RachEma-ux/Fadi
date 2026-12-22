@@ -3,7 +3,8 @@
  * `geodata-prix.test.ts` contre la base de test attestée (garde DB-3). Ils ne dépendent que de l'application Express et
  * d'un exécuteur SQL : aucune base n'est choisie ici.
  *
- * Données : la fiche FeenWay et le registre des sources RÉELS du dépôt ; tout le reste est SYNTHÉTIQUE et n'existe que
+ * Données : la fiche FeenWay RÉELLE et le registre des sources du dépôt, dont seule l'échéance de revue est repoussée
+ * (`registre-prix-essai.ts` : l'essai ne dépend pas du jour où il est joué) ; tout le reste est SYNTHÉTIQUE et n'existe que
  * dans la base de test — sources « synthetique-* » marquées actives ici seulement, pays « QZ », territoires
  * « Commune synthétique ». Ces jeux ne sont jamais livrés comme des prix.
  */
@@ -25,6 +26,7 @@ import { restaurerPrix, sauvegarderPrix } from "../lib/geodata/prix/sauvegarde.j
 import { horlogePrix } from "./geodata/prix.js";
 import type { FicheSource } from "../db/geodata-reference.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { dossierPrixEssai, ECHEANCE_ESSAI } from "../testing/registre-prix-essai.js";
 
 /**
  * Contexte d'essai. `reinitialiser` vide la base par le seul moyen admis par la garde DB-3 (`resetTestDatabase` sur
@@ -68,7 +70,8 @@ async function enTransaction<T>(ctx: ContexteEssai, f: (c: import("pg").PoolClie
   } finally { c.release(); }
 }
 
-export const chargerRegistre = (ctx: ContexteEssai) => enTransaction(ctx, (c) => chargerRegistrePrix(c, DOSSIER_SOURCES));
+const REGISTRE_ESSAI = dossierPrixEssai();
+export const chargerRegistre = (ctx: ContexteEssai) => enTransaction(ctx, (c) => chargerRegistrePrix(c, REGISTRE_ESSAI));
 
 /** Version de la fiche FeenWay réelle, écrite comme la chaîne d'import (`geodata-reference.ts`) puis publiée. */
 export async function importerFicheFeenway(ctx: ContexteEssai) {
@@ -231,7 +234,7 @@ export async function registreReel(ctx: ContexteEssai) {
   assert.equal(s.sources.length, 9);
   assert.equal(s.dossier, "docs/workstreams/geodata/PRIX-SOURCES.md");
   const feenway = s.sources.find((x: { cle: string }) => x.cle === "feenway-barometre");
-  assert.deepEqual([feenway.statut, feenway.couche, feenway.produit, feenway.ficheGeodata, feenway.revueLe, feenway.revueAvant], ["active", "annonces", "agregat-publie", "feenway-barometre-casablanca", "2026-10-31", "2027-01-31"]);
+  assert.deepEqual([feenway.statut, feenway.couche, feenway.produit, feenway.ficheGeodata, feenway.revueLe, feenway.revueAvant], ["active", "annonces", "agregat-publie", "feenway-barometre-casablanca", "2026-10-31", ECHEANCE_ESSAI]);
   const c = (await client.get(`${API}/prix/couches`)).body;
   const officielle = c.couches.find((x: { couche: string }) => x.couche === "officielle");
   assert.equal(officielle.etat, "non-autorise");

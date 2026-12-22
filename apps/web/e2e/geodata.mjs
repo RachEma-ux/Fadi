@@ -124,6 +124,10 @@ check("chaîne administrative : grille raster synthétique (GeoTIFF) préparée 
 // d'indicateurs et son annexe `prixPublies` : 66 lignes publiées, 16 rattachées à la commune, 50 quartiers commerciaux).
 const sortieRegistre = npmApi("geodata:import-reference", ["--prix-sources"]);
 check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 source\(s\)\)|9 source\(s\), )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
+// Les contrôles qui suivent se jouent sur le registre d'essai : même registre, échéance de revue repoussée, pour qu'ils ne
+// dépendent pas du jour de l'exécution. Il est rechargé après chaque archive des fichiers livrés.
+const registrePrixEssai = () => execFileSync(join(RACINE, "node_modules/.bin/tsx"), [join(RACINE, "apps/api/src/testing/registre-prix-essai.cli.ts")], { cwd: RACINE, env: process.env, encoding: "utf8" });
+registrePrixEssai();
 const sortieFeenway = npmApi("geodata:import-reference", ["--fiche", join(RACINE, "docs/geodata/sources/feenway-barometre-casablanca.json"), "--preparateur", gestionnaire, "--publier-par", gestionnaire]);
 const feenwayNeuf = /Version préparée : \S+ \(couche \S+, 1 objets/.test(sortieFeenway) && /Version \S+ publiée par /.test(sortieFeenway) && /Agrégats de prix publiés : 66 ligne\(s\), 16 rattachée\(s\), 50 non rattachée\(s\)\./.test(sortieFeenway);
 const feenwayDeja = /Version déjà présente \(même source, empreinte identique\) : \S+ \(publiee\)/.test(sortieFeenway);
@@ -1372,6 +1376,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const carte = await page.locator(".gd-carte").boundingBox(), boite = await panneau.boundingBox();
     check("Source : carte existante conservée à gauche, catalogue à droite", !!carte && !!boite && (await page.locator("[data-gd-moteur]").isVisible()) && boite.x >= carte.x + carte.width - 2, JSON.stringify({ carte, boite }));
     const sortieSources = npmApi("geodata:import-reference", ["--registre-sources"]);
+    registrePrixEssai();
     check("chaîne administrative : registre universel des sources chargé en base, ou inchangé", /Registre universel des sources : (chargé|inchangé)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Registre universel/.test(l)).join(" | "));
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await ongletPage("source", /\/geodata\/source$/);
