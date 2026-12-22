@@ -35,6 +35,9 @@ function consigner(projectId: string, nature: NatureVerrou, commandes: number, a
     .catch(() => undefined);
 }
 
+/** Attente au plus du verrou de la base, ensuite refusée (`55P03`) : moins que l'attente d'une connexion, que les autres comptes partagent. S'ajoute à celle de la file (`ATTENTE_MAX_MS`). */
+const ATTENTE_VERROU_MS = 8_000;
+
 /**
  * Transaction sous le verrou du projet, mesurée. Même comportement que `db.transaction` + `lockProject` : le verrou est
  * pris en premier, la fonction s'exécute, la transaction est validée (ou annulée si la fonction lève).
@@ -45,7 +48,7 @@ export async function sousVerrouProjet<T>(projectId: string, nature: NatureVerro
   let t1 = t0;
   try {
     const r = await aTourDeRole(projectId, () => db.transaction(async (tx) => {
-      await lockProject(tx, projectId);
+      await lockProject(tx, projectId, ATTENTE_VERROU_MS);
       t1 = performance.now();
       return f(tx);
     }));

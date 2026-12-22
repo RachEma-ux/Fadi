@@ -28,7 +28,7 @@ import {
   type LotEnAttente,
   type ModeleAtelier,
 } from "@parcours/atelier-model";
-import { ApiError, api, type AtelierJournalEntry } from "../../../lib/api";
+import { ApiError, api, estEtudeOccupee, type AtelierJournalEntry } from "../../../lib/api";
 import { localStore, queuePersistenceStore, type LotEntry } from "../../../lib/local-store";
 import { reachability } from "../../../lib/reachability";
 
@@ -50,7 +50,15 @@ export interface InstantaneClient {
   readOnly: boolean;
   /** Ouvert depuis le cache local faute de serveur joignable. */
   horsLigne: boolean;
+  /** Une autre écriture occupe le projet : la modification est gardée, et ce message le dit ; null sinon. */
+  occupee: string | null;
 }
+
+/** Projet occupé par une autre écriture : nouvel envoi après cette pause, et ce nombre de fois de suite au plus. */
+const PAUSE_OCCUPEE_MS = 10_000;
+const REPRISES_OCCUPEE = 30;
+export const MESSAGE_OCCUPEE = "Une autre écriture est en cours sur ce projet. Vos modifications sont gardées et repartent d'elles-mêmes dans quelques secondes.";
+export const MESSAGE_OCCUPEE_LONG = "Ce projet reste occupé par une autre écriture. Vos modifications sont gardées : elles repartiront à la prochaine modification ou à la réouverture.";
 
 type Ecouteur = () => void;
 
@@ -79,12 +87,14 @@ export class AtelierClient {
   /** Une reprise échouée retrouve son conflit et sa saisie, sans reprise automatique implicite. */
   private readonly conflitsEnReprise = new Map<string, LotEnAttente>();
   private repriseEnCours = false;
+  private reprisesOccupee = 0;
+  private minuterieOccupee: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     public readonly projectId: string,
     options: { readOnly?: boolean } = {},
   ) {
-    this.instantane = { etat: modeleVide(), revision: 0, revisionServeur: 0, nativeId: "", chargement: "initial", erreur: null, lots: [], journal: [], dernierEffets: null, envoiEnCours: false, readOnly: options.readOnly ?? false, horsLigne: false };
+    this.instantane = { etat: modeleVide(), revision: 0, revisionServeur: 0, nativeId: "", chargement: "initial", erreur: null, lots: [], journal: [], dernierEffets: null, envoiEnCours: false, readOnly: options.readOnly ?? false, horsLigne: false, occupee: null };
   }
 
   // --- Abonnement (useSyncExternalStore) ---
@@ -142,6 +152,8 @@ export class AtelierClient {
   arreter(): void {
     if (this.minuterie) clearInterval(this.minuterie);
     this.minuterie = null;
+    if (this.minuterieOccupee) clearTimeout(this.minuterieOccupee);
+    this.minuterieOccupee = null;
     this.desabonnerJoignabilite?.();
     this.desabonnerJoignabilite = null;
   }
@@ -387,6 +399,7 @@ export class AtelierClient {
           // Charge utile : une commande `solideExact.creer` part sans sa géométrie (le serveur la recalcule et n'en lit
           // que l'empreinte) ; le lot local, lui, reste complet (réducteur, cache serveur).
           const reponse = await api.postAtelierCommands(this.projectId, { ...enveloppe, commands: enveloppe.commands.map(allegerCommandeExacte) });
+          this.projetLibre();
           await this.retirerLotLocal(lot.enveloppe.requestId);
           this.conflitsEnReprise.delete(lot.enveloppe.requestId);
           // L'état serveur local avance du lot validé : on l'applique au cache serveur.
@@ -401,6 +414,7 @@ export class AtelierClient {
           this.emettre({ revisionServeur: reponse.revision, revision: reponse.revision + restants.filter((l) => l.etat === "local").length, lots: restants, dernierEffets: reponse.effets });
           valides += 1;
         } catch (err) {
+          if (err instanceof ApiError && !estEtudeOccupee(err)) this.projetLibre();
           if (err instanceof ApiError && err.status === 409) {
             const corps = err.body as { motif?: string } | null;
             if (corps?.motif === "revision") {
@@ -421,7 +435,8 @@ export class AtelierClient {
             await this.relireServeur();
             continue;
           }
-          // Réseau : le lot repasse « local » et attend la joignabilité.
+          if (estEtudeOccupee(err)) this.reprendrePlusTard();
+          // Réseau ou projet occupé : le lot repasse « local » et attend la joignabilité.
           if (!this.restaurerReprise(lot.enveloppe.requestId)) this.majLot(lot.enveloppe.requestId, { etat: "local" });
           break;
         }
@@ -432,6 +447,20 @@ export class AtelierClient {
       if (valides > 0) await this.chargerJournal();
       this.emettre({ envoiEnCours: this.repriseEnCours });
     }
+  }
+
+  private projetLibre(): void {
+    this.reprisesOccupee = 0;
+    if (this.instantane.occupee) this.emettre({ occupee: null });
+  }
+
+  /** Projet occupé : le serveur répond, rien n'est en pause ; la file repart après une courte attente. */
+  private reprendrePlusTard(): void {
+    const encore = this.reprisesOccupee < REPRISES_OCCUPEE;
+    this.reprisesOccupee = encore ? this.reprisesOccupee + 1 : 0;
+    this.emettre({ occupee: encore ? MESSAGE_OCCUPEE : MESSAGE_OCCUPEE_LONG });
+    if (this.minuterieOccupee) clearTimeout(this.minuterieOccupee);
+    this.minuterieOccupee = encore ? setTimeout(() => { this.minuterieOccupee = null; void this.envoyer(); }, PAUSE_OCCUPEE_MS) : null;
   }
 
   private majLot(requestId: string, patch: Partial<LotEnAttente>): void {

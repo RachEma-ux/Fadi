@@ -24,10 +24,9 @@ export type StepRows = Map<number, { status: ParcoursStepStatus; content: Parcou
  * Les contrôles par champ / par version (409) s'appliquent ensuite sur
  * l'état réellement courant.
  */
-/** Attente au plus d'un verrou, ensuite refusée (`55P03`) : moins que l'attente d'une connexion, que les autres comptes partagent. */
-export const ATTENTE_VERROU_MS = 8_000;
-export async function lockProject(tx: Tx, projectId: string): Promise<void> {
-  await tx.execute(sql`SELECT set_config('lock_timeout', ${String(ATTENTE_VERROU_MS)}, true)`);
+/** `attenteMs` borne l'attente du verrou (écritures de l'Atelier, `sousVerrouProjet`) ; sans elle, l'écriture attend son tour. */
+export async function lockProject(tx: Tx, projectId: string, attenteMs?: number): Promise<void> {
+  if (attenteMs !== undefined) await tx.execute(sql`SELECT set_config('lock_timeout', ${String(attenteMs)}, true)`);
   await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
 }
 

@@ -36,10 +36,10 @@ import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, creerModeleVide, tailleModeleMo } from "../lib/atelier-modele.js";
 import { loadDesignContext } from "../lib/design-context.js";
 import { documentCatalogue } from "../lib/documents.js";
-import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
+import { loadProjectAccess, projectAccessRefusal, projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
-import { EchecLot, RevisionDepassee, appliquerCommandesInternes, ecrireLotsPrets, preparerLots, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
+import { EchecLot, RevisionDepassee, appliquerCommandesInternes, ecrireLotsPrets, preparerLots, validerDansTransaction, type ResultatValidation, type Tx } from "../lib/atelier-validation.js";
 import { poidsLectureIfc, poidsLectureStep, refusEtudeLourde } from "../lib/lectures-poids.js";
 import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
 import { avecPlaceDeLecture, type TourDeLecture } from "../lib/lecture-a-part.js";
@@ -301,9 +301,10 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
 
 const LIMITE_IFC = 64 * 1024 * 1024;
 const LOTS_IMPORT_MAX = 60;
-/** Calcul d'un import, en tout ; et reprises quand le projet a été modifié pendant ce calcul. */
+/** Calcul d'un import, à chaque essai. */
 const CALCUL_IMPORT_MAX_MS = 60_000;
-const ESSAIS_IMPORT = 4;
+/** Essais calculés sans verrou ; s'ils sont tous dépassés par d'autres écritures, le suivant se calcule sous le verrou. */
+const ESSAIS_SANS_VERROU = 2;
 /** Le client est parti pendant le calcul : rien n'est posé, personne n'attend de réponse. */
 class ClientParti extends Error {}
 /** Au-delà (Mo, `lectures-poids.ts`), une lecture garde son tour jusqu'à la fin de sa pose : une seule de ce poids en mémoire. */
@@ -311,8 +312,8 @@ const LECTURE_LOURDE_MO = 40;
 const LIMITE_STEP = 64 * 1024 * 1024;
 
 /** Refuse un import que l'étude ne peut plus recevoir, avant de la charger. */
-async function controlerEtude(projectId: string, importMo: number): Promise<void> {
-  const message = refusEtudeLourde(await tailleModeleMo(db, projectId), importMo);
+async function controlerEtude(projectId: string, importMo: number, q: typeof db | Tx = db): Promise<void> {
+  const message = refusEtudeLourde(await tailleModeleMo(q, projectId), importMo);
   if (message) throw new EchecLot({ status: 413, revision: -1, reponse: { erreur: "etude-trop-lourde", message } });
 }
 
@@ -417,29 +418,47 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
   const lecture = lu.lecture;
   try {
     // Le calcul se fait sans verrou, sur la révision lue ; le verrou n'est pris que pour écrire. Une écriture survenue
-    // entre les deux fait recalculer sur la nouvelle révision.
-    const limite = Date.now() + CALCUL_IMPORT_MAX_MS;
+    // entre les deux fait recalculer sur la nouvelle révision. Après deux essais perdus, le calcul se fait sous le verrou :
+    // les autres écritures attendent, et l'import aboutit quel que soit leur rythme.
+    let limite = 0;
     const verifier = () => {
       if (signal.aborted) throw new ClientParti();
       if (Date.now() > limite) throw new EchecLot({ status: 413, revision: project.modelRevision, reponse: { erreur: "trop-volumineux", message: "Cet import demande trop de calcul dans ce projet. Rien n'a été posé : importez le fichier en plusieurs parties." } });
     };
-    const poser = async (essai: number): Promise<{ rapport: unknown; lots: number; revision: number } | null> => {
-      const revision = (await db.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, project.id)).limit(1))[0]?.r ?? project.modelRevision;
-      await controlerEtude(project.id, poidsLectureIfc(lecture));
-      const etat = (await chargerModele(db, project.id))?.etat ?? modeleVide();
+    const preparer = async (q: typeof db | Tx) => {
+      limite = Date.now() + CALCUL_IMPORT_MAX_MS;
+      const revision = (await q.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, project.id)).limit(1))[0]?.r ?? project.modelRevision;
+      await controlerEtude(project.id, poidsLectureIfc(lecture), q);
+      const etat = (await chargerModele(q, project.id))?.etat ?? modeleVide();
       const { lots, rapport } = await parEtapes(etapesImportIfc(etat, lecture, { source }), undefined, verifier);
       if (lots.length > LOTS_IMPORT_MAX) throw new EchecLot({ status: 413, revision, reponse: { erreur: "trop-volumineux", message: `Import trop volumineux (${lots.length} lots de 500 commandes ; ${LOTS_IMPORT_MAX} au plus).` } });
-      const prets = await preparerLots(etat, revision, lots, verifier);
-      if (!(await toujoursAdmis(req, res, recu))) return null;
-      try {
-        const derniere = await sousVerrouProjet(project.id, "import-ifc", 0, (tx) => ecrireLotsPrets(tx, project.id, req.user!.id, prets), (e) => e instanceof EchecLot);
-        return { rapport, lots: lots.length, revision: derniere?.revision ?? revision };
-      } catch (err) {
-        if (err instanceof RevisionDepassee && essai < ESSAIS_IMPORT) return poser(essai + 1);
-        throw err;
-      }
+      return { revision, rapport, prets: await preparerLots(etat, revision, lots, verifier) };
     };
-    const sortie = await poser(1);
+    type Prepare = Awaited<ReturnType<typeof preparer>>;
+    const ecrire = async (tx: Tx, p: Prepare) => {
+      const derniere = await ecrireLotsPrets(tx, project.id, req.user!.id, p.prets);
+      return { rapport: p.rapport, lots: p.prets.length, revision: derniere?.revision ?? p.revision };
+    };
+    const sousVerrou = (f: (tx: Tx) => ReturnType<typeof ecrire>) => sousVerrouProjet(project.id, "import-ifc", 0, f, (e) => e instanceof EchecLot);
+    const poser = async (): Promise<Awaited<ReturnType<typeof ecrire>> | null> => {
+      for (let essai = 1; essai <= ESSAIS_SANS_VERROU; essai++) {
+        const p = await preparer(db);
+        if (!(await toujoursAdmis(req, res, recu))) return null;
+        try {
+          return await sousVerrou((tx) => ecrire(tx, p));
+        } catch (err) {
+          if (!(err instanceof RevisionDepassee)) throw err;
+        }
+      }
+      return sousVerrou(async (tx) => {
+        // Les droits se relisent par la même connexion : celles qui restent peuvent toutes attendre ce verrou.
+        const refus = projectAccessRefusal(await loadProjectAccess(project.id, req.user!.id, tx), req.user!.id, "modify");
+        if (refus) throw new EchecLot({ status: refus.status, revision: -1, reponse: refus.body });
+        if (signal.aborted) throw new ClientParti();
+        return ecrire(tx, await preparer(tx));
+      });
+    };
+    const sortie = await poser();
     if (!sortie) return;
     if (sortie.lots) void traiterEvenements(project.id).catch(() => undefined);
     res.json({ source, revision: sortie.revision, lots: sortie.lots, rapport: sortie.rapport });
