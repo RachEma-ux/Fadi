@@ -9,6 +9,7 @@ import { basculerAncienMoteur } from "./db/bascule.js";
 import { applyRolePasswords } from "./db/role-passwords.js";
 import { chargerCatalogues, ligneBilanCatalogues } from "./db/catalogues-chargement.js";
 import { mailRuntime } from "./lib/mailer/index.js";
+import { ENVOI_MAX_MS } from "./lib/reception-fichier.js";
 import { initialiserStockageFichiers } from "./lib/stockage-objet/index.js";
 import { startAccountWorkers } from "./lib/account-jobs.js";
 import { startSurveillance } from "./lib/studio-surveillance-db.js";
@@ -122,8 +123,9 @@ Promise.resolve()
     // réutilise une connexion au moment où le serveur la ferme recevrait sinon un ECONNRESET.
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
-    // Un gros fichier envoyé par un réseau faible dépasse les 5 minutes par défaut de Node ; 15 minutes au plus.
-    server.requestTimeout = 900_000;
+    // Un gros fichier envoyé par un réseau faible dépasse les 5 minutes par défaut de Node. Son envoi s'arrête avant, avec
+    // une phrase, dans `recevoirFichier` ; ce délai-ci coupe sans explication.
+    server.requestTimeout = ENVOI_MAX_MS + 60_000;
     // Temps réel (Issue #283) : canal WebSocket sur le même serveur, drapeau FADI_TEMPS_REEL ; mêmes origines que la garde CSRF.
     const arreterTempsReel = attacherTempsReel(server, { origines: (process.env["WEB_ORIGIN"] ?? "http://localhost:5173").split(",") });
     // Arrêt (déploiement) : les clients du temps réel sont prévenus (1001), le serveur cesse d'accepter des requêtes et

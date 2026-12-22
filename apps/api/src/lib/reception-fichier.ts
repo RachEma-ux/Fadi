@@ -3,19 +3,29 @@ import express, { type Request, type Response } from "express";
 import { LecturesOccupees, type CompterOctets } from "./lecture-a-part.js";
 
 /**
- * Un envoi n'est jamais arrêté pour sa durée : un téléphone sur un réseau faible peut y mettre des minutes. Il l'est
- * quand il n'avance plus, moins de `PROGRES_MIN` octets reçus pendant toute une période.
+ * Un téléphone sur un réseau faible peut mettre de longues minutes à envoyer un fichier : l'envoi s'arrête quand il
+ * n'avance plus, moins de `PROGRES_MIN` octets reçus pendant toute une période. Il ne dépasse pas une heure (64 Mo à
+ * 18 Ko/s) : la mémoire qu'il occupe est commune à tous les comptes.
  */
 const PERIODE_MS = 30_000, PROGRES_MIN = 60_000;
+export const ENVOI_MAX_MS = 3_600_000;
+/** Une réponse faite avant la fin de l'envoi : le reste est reçu sans être gardé pendant ce délai, puis la connexion se ferme. */
+const FIN_ENVOI_MS = 2_000;
 
 /** `null` : la réponse est déjà faite (trop gros, arrêté en route, illisible), ou le client est parti. */
-export async function recevoirFichier(req: Request, res: Response, limite: number, o: { readonly inflate?: boolean; readonly type?: string[]; readonly periode?: number; readonly compter?: CompterOctets } = {}): Promise<Buffer | null> {
+export async function recevoirFichier(req: Request, res: Response, limite: number, o: { readonly inflate?: boolean; readonly type?: string[]; readonly periode?: number; readonly dureeMax?: number; readonly compter?: CompterOctets } = {}): Promise<Buffer | null> {
   const annonce = req.get("Content-Length");
   const taille = annonce === undefined ? limite : Number(annonce);
-  /** Le reste de l'envoi n'est pas attendu : la connexion se ferme avec la réponse. */
+  /** Fermer la connexion en plein envoi ferait perdre la réponse au client : le reste arrive encore un instant, pour rien. */
   const abandonner = () => {
-    res.setHeader("Connection", "close");
-    res.once("finish", () => req.destroy());
+    req.removeAllListeners("data");
+    req.resume();
+    res.once("finish", () => {
+      if (req.complete) return;
+      const fermer = setTimeout(() => req.destroy(), FIN_ENVOI_MS);
+      req.once("close", () => clearTimeout(fermer));
+      req.once("end", () => clearTimeout(fermer));
+    });
   };
   const refuser = (statut: number, erreur: string, message: string): null => {
     if (res.headersSent || res.destroyed) return null;
@@ -29,7 +39,7 @@ export async function recevoirFichier(req: Request, res: Response, limite: numbe
   const compresse = !/^(?:identity)?$/i.test(req.get("Content-Encoding") ?? "");
   if (compresse && o.compter?.(limite) === false) throw new LecturesOccupees();
   const recevoir = express.raw({ type: o.type ?? (() => true), limit: limite, inflate: o.inflate ?? true });
-  let avance: NodeJS.Timeout | undefined;
+  let avance: NodeJS.Timeout | undefined, fin: NodeJS.Timeout | undefined;
   const periode = o.periode ?? PERIODE_MS;
   const lent = new Promise<"lent">((r) => {
     let vus = 0;
@@ -38,6 +48,7 @@ export async function recevoirFichier(req: Request, res: Response, limite: numbe
       vus = octets;
     }, periode);
   });
+  const long = new Promise<"long">((r) => { fin = setTimeout(() => r("long"), o.dureeMax ?? ENVOI_MAX_MS); });
   const recu = new Promise<unknown>((r) => recevoir(req, res, (err?: unknown) => r(err ?? null)));
   // Sans taille annoncée, l'envoi s'arrête dès que la limite est passée, sans attendre sa fin.
   let octets = 0;
@@ -50,8 +61,9 @@ export async function recevoirFichier(req: Request, res: Response, limite: numbe
     req.on("data", suivre);
   });
   // La réponse faite, ce qui arrive encore n'est plus gardé : il ne se compte plus.
-  const issue = await Promise.race([recu, lent, depasse]).finally(() => {
+  const issue = await Promise.race([recu, lent, long, depasse]).finally(() => {
     clearInterval(avance);
+    clearTimeout(fin);
     if (suivre) req.off("data", suivre);
   });
   if (issue === "occupe") {
@@ -59,6 +71,7 @@ export async function recevoirFichier(req: Request, res: Response, limite: numbe
     throw new LecturesOccupees();
   }
   if (issue === "lent") return refuser(408, "envoi-trop-long", "L'envoi du fichier s'est arrêté en route. Votre dessin est inchangé : réessayez avec une meilleure connexion.");
+  if (issue === "long") return refuser(408, "envoi-trop-long", "L'envoi du fichier a dépassé une heure. Votre dessin est inchangé : réessayez avec une meilleure connexion, ou envoyez-le en plusieurs parties.");
   if (issue === "gros") return tropGros();
   if (issue !== null) {
     const { type, status } = issue as { type?: string; status?: number };
