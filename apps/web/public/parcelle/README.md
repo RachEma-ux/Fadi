@@ -1,7 +1,7 @@
 # Outil Parcelle — extrait tel quel du prototype
 
 Source : `EMB.parcel` de `Parcours_V8_19_Escalier_B_Mezzanine.html` (SHA-256 `e91492a0b382dd4ca11c20abe70f11ebe44d3bb48d2951b0b9eba9451171f0b9`),
-document « Parcelle — Atelier satellite » (977893 octets après adaptation). Généré par
+document « Parcelle — Atelier satellite » (978002 octets après adaptation). Généré par
 `apps/web/scripts/extract-parcelle.mjs` — ne pas modifier `index.html` à la main.
 
 Modules du document (attribut `data-source`) : vendor/leaflet.js, vendor/proj4.js, geometry.js,
@@ -23,8 +23,11 @@ Adaptation 5 (`scripts/parcelle-affichage.mjs`) : la carte garde son centre quan
 de « Informations du site » sont sous leur libellé.
 
 Adaptation 6 (`scripts/parcelle-depart-vide.mjs`) : un projet sans parcelle s'ouvre vide et l'ouverture n'écrit rien ;
-l'exemple « Lot 118 · El Mansouria » (source `s01`) s'affiche à la demande, marqué, et n'entre dans le projet que par
-« Enregistrer dans le projet ».
+l'exemple s'affiche à la demande, marqué, et n'entre dans le projet que par « Enregistrer dans le projet ».
+
+Adaptation 7 (`scripts/parcelle-exemple-fictif.mjs`) : l'exemple est « Parcelle d’exemple (fictive) », quatre bornes rondes en
+mer. Le document ne porte plus la position de la parcelle 118 ; ses anciens contours se reconnaissent à leur forme. Les
+parcelles déjà enregistrées avec la source `s01` s'ouvrent comme avant.
 
 Contrat serveur attendu par `project-files.js`, servi par `apps/api/src/routes/parcels.ts` :
 `GET /projects/:id/parcels`, `GET|PUT|DELETE /projects/:id/parcels/:parcelId` (révision par fichier, 409 en cas d'écriture périmée).

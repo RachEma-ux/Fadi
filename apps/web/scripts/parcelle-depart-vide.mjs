@@ -6,7 +6,7 @@
  *
  * - l'ouverture n'écrit rien : « Aucune parcelle », avec « Importer » et « Ouvrir l'exemple » ;
  * - l'exemple s'affiche hors du projet, marqué comme tel ; seul « Enregistrer dans le projet » l'y fait entrer ;
- * - sans parcelle ouverte, un simple réglage d'affichage ne crée pas de parcelle : il faut une saisie ;
+ * - sans parcelle ouverte, un réglage d'affichage ou un choix de référentiel ne crée pas de parcelle : il faut une saisie ;
  * - la localisation lue à l'ouverture est affichée, jamais enregistrée ; celle d'une autre parcelle est écartée ;
  * - une parcelle déjà enregistrée, l'exemple compris, s'ouvre comme avant.
  */
@@ -34,8 +34,9 @@ export const REMPLACEMENTS_DEPART_VIDE = [
   // Gestionnaire de fichiers : aucune parcelle créée à l'ouverture, exemple tenu hors du projet.
   [
     "    const status=(text,error=false)=>options.onStatus(text,error);",
-    "    // Saisie de la parcelle, sans les réglages d'affichage ; `depart` est celle de l'outil vide.\n" +
-      "    const saisie=()=>{const {display,...reste}=options.capture();return JSON.stringify(reste);};\n" +
+    "    // Saisie de la parcelle, sans les réglages d'affichage ni, tant qu'aucune borne n'est saisie, le référentiel choisi ;\n" +
+      "    // `depart` est celle de l'outil vide.\n" +
+      "    const saisie=()=>{const {display,crs,...reste}=options.capture();return JSON.stringify(reste.points.some(p=>String(p.x).trim()!==''||String(p.y).trim()!=='')?{crs,...reste}:reste);};\n" +
       "    let exemple=false,depart=saisie();\n" +
       "    const status=(text,error=false)=>options.onStatus(text,error);",
   ],
@@ -103,7 +104,7 @@ export const REMPLACEMENTS_DEPART_VIDE = [
   [
     "  $('retry-save').addEventListener('click',",
     "  $('depart-importer').addEventListener('click',()=>$('import-open').click());\n" +
-      "  $('depart-exemple').addEventListener('click',()=>fileManager.ouvrirExemple({...G.EXAMPLE,points:structuredClone(G.EXAMPLE.points),source:'s01'}).catch(e=>toast(e.message)));\n" +
+      "  $('depart-exemple').addEventListener('click',()=>fileManager.ouvrirExemple({...G.EXAMPLE,points:structuredClone(G.EXAMPLE.points),source:'manual',provenance:{kind:'fictif'}}).catch(e=>toast(e.message)));\n" +
       "  $('exemple-fermer').addEventListener('click',()=>fileManager.fermerExemple().catch(e=>toast(e.message)));\n" +
       "  $('exemple-enregistrer').addEventListener('click',()=>fileManager.newFile(captureFile()).then(file=>{if(file)toast('Exemple enregistré dans le projet.');}).catch(e=>toast(e.message)));\n" +
       "  $('retry-save').addEventListener('click',",

@@ -175,7 +175,7 @@ try {
     for (const id of ["open-file-panel", "site-info-panel"]) await resumeDe(id).filter({ hasText: /^Non évalué$/ }).waitFor({ state: "attached" });
     assert.deepEqual([...new Set((await resumes()).filter(r => r.id !== "fold-my-parcels").map(r => r.texte))], ["Non évalué"], `${moment} : résumés.`);
     assert.equal(await resumeDe("fold-my-parcels").textContent(), "Aucune parcelle enregistrée");
-    assert.ok(!(await outil.locator("body").innerText()).includes("El Mansouria"), `${moment} : l'exemple n'apparaît nulle part.`);
+    assert.ok(!(await outil.locator("body").innerText()).includes("Parcelle d’exemple"), `${moment} : l'exemple n'apparaît nulle part.`);
     await vider(page);
     assert.deepEqual(ecritures, [], `${moment} : aucune écriture.`);
     assert.deepEqual(await enregistre(projet.json.id), RIEN, `${moment} : rien en base.`);
@@ -187,17 +187,21 @@ try {
   await photo("0-vide-colonne", true);
   await outil.locator("#labels").evaluate(e => e.click());
   await vide("Après un réglage d'affichage");
+  // Un référentiel choisi avant toute borne reste à l'écran, sans créer de parcelle.
+  await outil.locator("#crs").evaluate(e => { e.value = "EPSG:2154"; e.dispatchEvent(new Event("change", { bubbles: true })); });
+  await vide("Après un choix de référentiel");
+  assert.equal(await outil.locator("#crs").inputValue(), "EPSG:2154");
 
   // L'exemple s'affiche marqué, hors du projet ; le modifier ne l'enregistre pas ; le fermer rend l'état vide.
   retenirGeocodage = true;
   const localisation = new Promise(fin => { signalerRetenue = fin; });
   await outil.locator("#depart-exemple").click();
   await outil.locator("#exemple-bandeau").waitFor();
-  await resumeDe("open-file-panel").filter({ hasText: /^Exemple · Lot 118 · El Mansouria$/ }).waitFor();
+  await resumeDe("open-file-panel").filter({ hasText: /^Exemple · Parcelle d’exemple \(fictive\)$/ }).waitFor();
   assert.equal(await resumeDe("fold-my-parcels").textContent(), "Aucune parcelle enregistrée");
   assert.ok(await outil.locator("#export-open").isEnabled(), "Exporter suit la parcelle affichée.");
   await photo("0-exemple");
-  await outil.locator('#points-body [data-field="x"]').first().evaluate(e => { e.value = "321946.90"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); });
+  await outil.locator('#points-body [data-field="x"]').first().evaluate(e => { e.value = "300000.10"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); });
   await vider(page);
   assert.deepEqual(ecritures, [], "Exemple ouvert puis modifié : aucune écriture.");
   assert.deepEqual(await enregistre(projet.json.id), RIEN);
@@ -217,7 +221,7 @@ try {
   await vide("Exemple localisé puis fermé");
 
   // Une parcelle déjà enregistrée ne change pas à l'ouverture, qu'elle vienne de l'exemple ou d'un fichier.
-  const bornes = [["B.266", 321946.82, 347183.88], ["B.267", 321954.11, 347215.38], ["B.268", 321995.84, 347186.25], ["B.265", 321978.68, 347161.67]].map(([id, x, y]) => ({ id, x, y }));
+  const bornes = [["B.266", 300000, 400000], ["B.267", 300007.29, 400031.5], ["B.268", 300049.02, 400002.37], ["B.265", 300031.86, 399977.79]].map(([id, x, y]) => ({ id, x, y }));
   for (const [code, data, source] of [
     ["P.EX", { name: "Lot 118 · El Mansouria", source: "s01", provenance: { kind: "example" } }, "Source : exemple du dossier S01"],
     ["P.118", { name: "118", source: "google-earth", provenance: { kind: "file", filename: "118_officiel.kmz" } }, "Source : fichier importé « 118_officiel.kmz »"],
@@ -243,6 +247,7 @@ try {
   await resumeDe("fold-my-parcels").filter({ hasText: /^1 parcelle enregistrée$/ }).waitFor();
   await outil.locator("#exemple-bandeau").waitFor({ state: "hidden" });
   assert.equal((await enregistre(projet.json.id)).parcelles, 1);
+  await outil.locator("#map-source").filter({ hasText: /^Source : exemple fictif$/ }).waitFor();
   console.log("Parcelle : projet sans parcelle ouvert vide, sans écriture ; exemple marqué, enregistré sur un geste ; parcelles existantes inchangées.");
   const plies = await resumes();
   assert.deepEqual(plies.filter(r => !r.texte), [], "Chaque section a son résumé.");
