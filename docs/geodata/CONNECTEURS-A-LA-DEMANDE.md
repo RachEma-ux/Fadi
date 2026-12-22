@@ -25,6 +25,17 @@ la fiche (« Contenu OpenStreetMap, non vérifié ») avec la date de la base de
   objets posés dans la Planche ou Studio 05 gardent la référence de l'empreinte en vigueur à la lecture. Si la fiche
   change, les imports passés gardent l'ancienne.
 
+**Hôte : ce qui est contrôlé, et ce qui ne l'est pas.** Le serveur compare le nom d'hôte de l'adresse réglée (https,
+sans port ni identifiants, casse et point final normalisés, adresse IP refusée) à la liste fermée de la fiche, et ne suit
+aucune redirection. Il ne contrôle **pas** l'adresse IP vers laquelle ce nom se résout : un DNS compromis ou un
+« rebinding » (le nom résout ensuite vers une adresse interne) est **hors champ** de ce contrôle, déclaré ici. Le
+certificat TLS doit rester valide pour le nom demandé, ce qui empêche de servir une réponse sous ce nom sans le
+certificat ; la sortie du serveur vers des adresses internes relève du pare-feu de l'hébergement, pas de la fiche.
+
+**Cache par espace (22.12.2026, coordinateur).** Ce qu'un connecteur lit pour un espace est gardé pour cet espace seul :
+aucun autre compte n'en voit l'état « en cache », la date de lecture, l'emprise ni le compte de requêtes ; pour lui la
+zone est une zone jamais lue. Seul le quota du fournisseur est commun.
+
 Elle vaut pour tout connecteur à la demande.
 
 | Fiche | Connecteur |
