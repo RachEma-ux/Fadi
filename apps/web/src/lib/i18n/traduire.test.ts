@@ -47,6 +47,39 @@ describe("traduction de l'interface (D-163)", () => {
     expect(t.traduire("Cuisine (12)")).toBe("Cuisine (12)");
   });
 
+  it("milliers : le format suit la langue (« 1 000 » en français, « 1,000 » en anglais), codes jamais regroupés", () => {
+    expect(t.traduire("Aucun texte connu 1\u202f000 et 12\u00a0345,5")).toBe("Aucun texte connu 1,000 et 12,345.5");
+    expect(t.traduire("Valeur 1\u202f234\u202f567")).toBe("Valeur 1,234,567");
+    expect(t.traduire("Parcelle B265 268")).toBe("Parcelle B265 268");
+    expect(t.traduire("Année 2026 · lot 12")).toBe("Année 2026 · lot 12");
+    // Valeur déjà traduite dans un motif composé (résumé du jeu « Mixte ») : jamais repassée, « 1,000 » reste « 1,000 ».
+    expect(t.traduire("1 couche prête · 1 refusée · 1 non évaluée · Carré de 1\u202f000 m centré sur la vue")).not.toContain("1.000");
+    expect(t.traduire("Carré de 1\u202f000 m centré sur la vue · 1 couche prête · 1 refusée · 1 non évaluée")).not.toContain("1.000");
+  });
+
+  it("relecture T12, P3-1 : l'espace ordinaire ne groupe jamais (données, téléphones, profilés)", () => {
+    expect(t.traduire("Tél. 022 123 456")).toBe("Tél. 022 123 456");
+    expect(t.traduire("HEA 200 300")).toBe("HEA 200 300");
+    expect(t.traduire("rue 5 100 Casablanca")).toBe("rue 5 100 Casablanca");
+    expect(t.traduire("Valeur 1 234 567")).toBe("Valeur 1 234 567");
+    // Écrit par NOMBRES (fr-FR : espace fine), le nombre passe à l'anglaise.
+    expect(t.traduire(`Valeur ${(1234567).toLocaleString("fr-FR")}`)).toBe("Valeur 1,234,567");
+  });
+
+  it("relecture T12, P3-2 : un morceau inconnu à côté d'un morceau traduit passe ses nombres à l'anglaise", () => {
+    const d = new Traducteur({ "Voirie": "Roads", "Mur": "Wall" });
+    expect(d.traduire("Bâti · 12,5 m² · Voirie")).toBe("Bâti · 12.5 m² · Roads");
+    expect(d.traduire("Mur · 1\u202f000")).toBe("Wall · 1,000");
+  });
+
+  it("relecture T12, P3-3 : idempotente, un texte produit relu ressort tel quel", () => {
+    for (const fr of ["Aucun texte connu 1\u202f000 et 12\u00a0345,5", "x 4,81 · y 7,46 m", "Valeur 1\u202f234,5"]) {
+      const une = t.traduire(fr);
+      expect(t.traduire(une)).toBe(une);
+      expect(t.traduire(t.traduire(une))).toBe(une);
+    }
+  });
+
   it("nombres décimaux d'un texte inconnu passés au point", () => {
     expect(t.traduire("x 4,81 · y 7,46 m")).toBe("x 4.81 · y 7.46 m");
   });

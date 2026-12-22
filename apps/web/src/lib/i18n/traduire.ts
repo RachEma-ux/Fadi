@@ -4,7 +4,11 @@
  * - Correspondance exacte (espaces normalisés, espaces de bord conservés).
  * - Motifs : une clé contenant `{0}`, `{1}`… (gabarit du code) devient une expression ; les valeurs capturées sont
  *   traduites à leur tour quand elles sont elles-mêmes au dictionnaire, et leurs décimales passent au point.
- * - Nombres décimaux français (virgule) écrits avec un point en anglais.
+ * - Nombres écrits en français (`NOMBRES`, `index.ts`) : virgule décimale en point ; séparateur de milliers français
+ *   (espace fine ou insécable entre chiffres, jamais l'espace ordinaire) en virgule : « 1 000 » devient « 1,000 ». Un
+ *   nombre déjà écrit à l'anglaise par le code serait relu comme français : « 1,234 » deviendrait « 1.234 ».
+ * - Idempotent : un texte que le traducteur vient de produire, relu (titre de l'onglet, avertissement affiché après
+ *   traduction), ressort tel quel.
  */
 export type Dictionnaire = Record<string, string>;
 
@@ -21,12 +25,24 @@ interface Motif {
 const SEPARATEURS = [" · ", " — ", " : ", " ; ", " – "];
 
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const decimales = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2");
+/**
+ * Nombres français écrits à l'anglaise : virgule décimale en point, puis groupes de milliers (espace fine ou insécable
+ * entre groupes de trois chiffres) séparés par une virgule. L'espace ordinaire ne groupe jamais (« Tél. 022 123 456 »,
+ * « HEA 200 300 » restent tels quels) ; un nombre collé à une lettre (code « B265 268 ») non plus.
+ */
+const decimales = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2")
+  .replace(/(?<![\p{L}\d.,])(\d{1,3})((?:[\u202f\u00a0]\d{3})+)(?![\d\p{L}])/gu, (_x, tete: string, groupes: string) => tete + groupes.replace(/[\u202f\u00a0]/g, ","));
+
+/** Espaces ramenés à une espace ordinaire, sauf l'espace fine ou insécable entre deux chiffres (séparateur de milliers). */
+const normaliser = (s: string) => s.replace(/\s+/g, (w: string, i: number, tout: string) =>
+  /^[\u202f\u00a0]$/.test(w) && /\d/.test(tout[i - 1] ?? "") && /\d/.test(tout[i + 1] ?? "") ? w : " ");
 
 export class Traducteur {
   private exact = new Map<string, string>();
   private motifs: Motif[] = [];
   private cache = new Map<string, string | null>();
+  /** Textes produits (différents de leur source) : relus, ils ressortent tels quels. */
+  private sorties = new Set<string>();
 
   constructor(dico: Dictionnaire) {
     for (const [fr, en] of Object.entries(dico)) {
@@ -44,7 +60,7 @@ export class Traducteur {
             // Une valeur répétée dans le gabarit : la seconde occurrence reprend la première.
             src += vus.has(n) ? `\\k<v${n}>` : `(?<v${n}>[\\s\\S]*?)`;
             vus.add(n);
-          } else src += echapper(p.replace(/\s+/g, " "));
+          } else src += echapper(normaliser(p));
         });
         src += "$";
         try {
@@ -52,10 +68,11 @@ export class Traducteur {
         } catch {
           /* motif illisible : ignoré */
         }
-      } else this.exact.set(fr.replace(/\s+/g, " ").trim(), en);
+      } else this.exact.set(normaliser(fr).trim(), en);
     }
-    // Les motifs les plus longs (les plus précis) d'abord.
-    this.motifs.sort((a, b) => b.indice.length - a.indice.length);
+    // Les motifs les plus longs (les plus précis) d'abord ; à indice égal, celui qui a le plus de lettres littérales
+    // (« Disponibles : plus de {0} · plafond {1} » passe avant « Disponibles : plus de {0} », qui capturerait la suite).
+    this.motifs.sort((a, b) => b.indice.length - a.indice.length || b.lettres - a.lettres);
   }
 
   /** Traduction du cœur d'un texte (sans ses espaces de bord), ou null si inconnu. */
@@ -77,7 +94,8 @@ export class Traducteur {
         const vt = v.trim();
         if (!vt) return v;
         const tr = this.exact.get(vt) ?? (/[A-Za-zÀ-ÿ]/.test(vt) && vt.length > 2 ? (this.coeur(vt, profondeur + 1) ?? this.morceaux(vt, 0, profondeur + 1)) : null);
-        return decimales(tr !== null && tr !== undefined ? v.replace(vt, tr) : v);
+        // Une valeur déjà traduite a déjà ses nombres à l'anglaise : la repasser changerait « 1,000 » en « 1.000 ».
+        return tr !== null && tr !== undefined ? v.replace(vt, tr) : decimales(v);
       });
     }
     return null;
@@ -92,7 +110,8 @@ export class Traducteur {
       const out = t.split(sep).map((p) => {
         const r = this.morceau(p, k + 1, profondeur);
         if (r !== null) change = true;
-        return r ?? p;
+        // Un morceau inconnu à côté d'un morceau traduit garde ses nombres à l'anglaise (« Bâti · 12,5 m² »).
+        return r ?? decimales(p);
       });
       if (change) return out.join(sep);
     }
@@ -110,15 +129,17 @@ export class Traducteur {
 
   /** Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. */
   traduire(texte: string): string {
-    if (!/[A-Za-zÀ-ÿ0-9]/.test(texte)) return texte;
+    if (!/[A-Za-zÀ-ÿ0-9]/.test(texte) || this.sorties.has(texte)) return texte;
     const c = this.cache.get(texte);
     if (c !== undefined) return c ?? decimales(texte);
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(texte)!;
-    const coeur = m[2]!.replace(/\s+/g, " ");
+    const coeur = normaliser(m[2]!);
     const tr = /[A-Za-zÀ-ÿ]/.test(coeur) ? (this.coeur(coeur) ?? this.morceau(coeur, 0, 0)) : null;
     const res = tr === null ? null : `${m[1]}${tr}${m[3]}`;
-    if (this.cache.size > 20000) this.cache.clear();
+    if (this.cache.size > 20000) { this.cache.clear(); this.sorties.clear(); }
     this.cache.set(texte, res);
-    return res ?? decimales(texte);
+    const sortie = res ?? decimales(texte);
+    if (sortie !== texte) this.sorties.add(sortie);
+    return sortie;
   }
 }
