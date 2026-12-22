@@ -6,6 +6,7 @@
  *   table × 2, totaux 103,20 m / 182,32 m² / 121,92 m³, volume de la terrasse « non évalué » avec son motif, total
  *   partiel annoncé, encombrement 12,50 × 5,00 × 3,00 m ;
  * - « Tout le modèle » donne les mêmes totaux ; cliquer une ligne choisit ses objets sans réduire l'ensemble mesuré ;
+ * - nomenclatures des matières et des composants en HTML et en Markdown : mêmes nombres que le CSV, noms et non codes ;
  * - CSV au format français ; copie des valeurs ; au téléphone, totaux et cartes ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-metres node apps/web/e2e/planche-metres.mjs
@@ -150,12 +151,48 @@ const [csvMat] = await Promise.all([page.waitForEvent("download"), matieres.loca
 const texteMat = readFileSync(await csvMat.path(), "utf8");
 check("F11.2 : CSV des matières et total", csvMat.suggestedFilename() === "matieres.csv"
   && texteMat.includes("Surface nette (m²)") && texteMat.includes("Béton") && texteMat.includes("Total"));
+
+// --- F11 : les mêmes nomenclatures en HTML et en Markdown ------------------------------------------------------------
+/** Télécharge un format et rend son nom et son texte. */
+const exporter = async (section, format) => {
+  const [f] = await Promise.all([page.waitForEvent("download"), section.locator(`[data-planche-f11-${format}]`).click()]);
+  return { nom: f.suggestedFilename(), texte: readFileSync(await f.path(), "utf8") };
+};
+/** Cellules d'un document HTML exporté, lues sans l'ouvrir dans la page. */
+const cellulesHtml = (texte) => page.evaluate((h) => {
+  const d = new DOMParser().parseFromString(h, "text/html");
+  return { langue: d.documentElement.lang, actif: d.querySelectorAll("script,link,img,iframe").length,
+    lignes: [...d.querySelectorAll("tr")].map((r) => [...r.cells].map((c) => c.textContent)) };
+}, texte);
+const cellulesMarkdown = (texte) => texte.split("\n").filter((x) => x.startsWith("| ")).map((x) => x.slice(2, -2).split(" | "));
+const cellulesCsv = (texte) => texte.replace(/^\uFEFF/, "").trim().split(/\r?\n/).map((x) => x.slice(1, -1).split('";"'));
+const memes = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const htmlMat = await exporter(matieres, "html");
+const mdMat = await exporter(matieres, "markdown");
+const luMat = await cellulesHtml(htmlMat.texte);
+const attenduMat = cellulesCsv(texteMat);
+check("F11 : matières en HTML, mêmes lignes et mêmes nombres que le CSV", htmlMat.nom === "matieres.html" && luMat.langue === "fr"
+  && luMat.actif === 0 && memes(luMat.lignes, attenduMat), JSON.stringify(luMat.lignes));
+check("F11 : matières en Markdown, mêmes lignes et mêmes nombres que le CSV", mdMat.nom === "matieres.md"
+  && memes(cellulesMarkdown(mdMat.texte), attenduMat), mdMat.texte);
 await page.locator("[data-planche-f11-onglet='composants']").click();
 const composants = page.locator("[data-planche-f11-nomenclature='composants']");
 const tableLot = composants.locator("[data-planche-f11-composant]").filter({ hasText: "Table" });
 check("F11.2 : la même définition de Table a deux occurrences", (await tableLot.locator("td").first().textContent()).trim() === "2");
 await tableLot.locator("summary").click();
 check("F11.2 : deux occurrences identifiables dans la ligne", await tableLot.locator("details li button").count() === 2);
+const nomsEcran = [...new Set(await tableLot.locator("details li button").allTextContents())];
+const csvComp = await exporter(composants, "csv");
+const htmlComp = await exporter(composants, "html");
+const mdComp = await exporter(composants, "markdown");
+const ligneTable = (lignes) => lignes.find((x) => x[0] === "Table");
+const occurrencesHtml = ligneTable((await cellulesHtml(htmlComp.texte)).lignes)?.[3];
+const occurrencesMd = ligneTable(cellulesMarkdown(mdComp.texte))?.[3];
+check("F11 : composants en HTML et en Markdown, les noms affichés à l'écran", nomsEcran.length > 0
+  && occurrencesHtml === (nomsEcran.length === 1 ? `${nomsEcran[0]} × 2` : nomsEcran.join(", ")) && occurrencesMd === occurrencesHtml,
+  JSON.stringify({ nomsEcran, occurrencesHtml, occurrencesMd }));
+check("F11 : aucun code interne dans les documents lus", ![htmlComp.texte, mdComp.texte].some((x) => /\bo(28|39|67|68)\b/.test(x)));
+check("F11 : le CSV des composants garde ses clés", csvComp.nom === "composants.csv" && csvComp.texte.includes("o67") && csvComp.texte.includes("o68"), csvComp.texte);
 await composants.locator("[data-planche-f11-grouper]").selectOption("description");
 check("F11.2 : description non renseignée explicitement", (await composants.innerText()).includes("Non renseigné"));
 
