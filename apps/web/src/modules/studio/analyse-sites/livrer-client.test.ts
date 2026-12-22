@@ -3,7 +3,7 @@ import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } f
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  lireApercuPublication, messageRefus, texteZoneEtude, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
+  lireApercuPublication, messageRefus, surfaceZoneEtude, texteZoneEtude, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
 import { MESSAGES_RECIT } from "./messages-recit";
 import { MESSAGES_LIVRER } from "./messages";
@@ -144,6 +144,9 @@ describe("aperçu de publication (zone d'étude)", () => {
       .toEqual({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } });
     expect(lireApercuPublication({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1.5 } })).toBeNull();
     expect(texteZoneEtude({ nom: "Zone nord", surfaceM2: 1235 }, "fr-FR")).toBe("Zone d’étude : Zone nord, 1\u202f235 m²");
+    // À l'écran, la surface s'écrit à la française, quelle que soit la langue : le traducteur la convertit.
+    expect(surfaceZoneEtude({ nom: "Zone nord", surfaceM2: 1235 })).toBe("1\u202f235 m²");
+    expect(surfaceZoneEtude({ nom: "Zone nord", surfaceM2: null })).toBe(MESSAGES_LIVRER.surfaceNonEvaluee);
     expect(texteZoneEtude({ nom: "Zone nord", surfaceM2: null }, "fr-FR")).toBe(MESSAGES_LIVRER.zoneEtudeNonEvaluee.replace("{0}", "Zone nord"));
     expect(lireApercuPublication({ publiable: false, motif: "zone_non_publiable", message: "x" })).toEqual({ publiable: false, motif: "zone_non_publiable" });
     expect(lireApercuPublication({ publiable: false })).toBeNull();

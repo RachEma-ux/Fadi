@@ -86,8 +86,10 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
     const html = lecture([{ ...publication, diagrammes: [{ reserve: "auteur" }], zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } }]);
     expect(html).toContain(`<li data-portfolio-diagramme-reserve="true"><span>${M.diagrammeReserve}</span></li>`);
     expect(html).not.toMatch(/portfolio-lien-diagramme|d-1|z-1/);
-    expect(html).toMatch(/data-portfolio-zone-etude="true">.*Zone d’étude : Zone nord, 1\u202f235 m²/);
-    expect(lecture([{ ...publication, zoneEtude: { nom: "Zone nord", surfaceM2: null } }])).toContain("Zone d’étude : Zone nord, surface non évaluée");
+    // Nom saisi jamais traduit ; libellé et surface (écrite à la française) passent par le traducteur.
+    expect(html).toMatch(/data-portfolio-zone-etude="true">.*<span>Zone d’étude :<\/span> <span translate="no">Zone nord<\/span>, <span>1\u202f235 m²<\/span>/);
+    expect(lecture([{ ...publication, zoneEtude: { nom: "Zone nord", surfaceM2: null } }]))
+      .toMatch(/<span translate="no">Zone nord<\/span>, <span>surface non évaluée<\/span>/);
     expect(lecture([publication])).not.toContain("portfolio-zone-etude");
   });
 

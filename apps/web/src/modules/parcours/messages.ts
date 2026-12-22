@@ -45,6 +45,7 @@ export const MESSAGES_PORTFOLIO = {
   diagrammesLecture: "Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.",
   // Zone d'étude d'une publication Studio 05 et diagramme réservé (visa du coordinateur, 22.12.2026).
   diagrammeReserve: "Un diagramme réservé à l’auteur",
-  zoneEtude: "Zone d’étude : {0}, {1} m²",
-  zoneEtudeNonEvaluee: "Zone d’étude : {0}, surface non évaluée",
+  zoneEtudeLibelle: "Zone d’étude :",
+  surfaceM2: "{0} m²",
+  surfaceNonEvaluee: "surface non évaluée",
 } as const;

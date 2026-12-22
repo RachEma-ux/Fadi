@@ -51,6 +51,10 @@ const lireZoneEtude = (v: unknown): ZoneEtudeLue | null | undefined => v === und
     ? { nom: v.nom, surfaceM2: v.surfaceM2 as number | null } : undefined;
 
 /** Ligne affichée de la zone d'étude : nom et surface (nombre en LOCALE), jamais sa forme ni sa position. */
+/** Surface d'interface, écrite à la française (le traducteur la convertit) : règle du coordinateur, 22.12.2026. */
+export const surfaceZoneEtude = (z: ZoneEtudeLue) => z.surfaceM2 === null
+  ? M.surfaceNonEvaluee : M.surfaceM2.replace("{0}", z.surfaceM2.toLocaleString("fr-FR"));
+/** Texte du document exporté (non traduit) : nom et surface dans la langue du document. */
 export const texteZoneEtude = (z: ZoneEtudeLue, locale: string) => (z.surfaceM2 === null
   ? M.zoneEtudeNonEvaluee.replace("{0}", z.nom) : M.zoneEtude.replace("{0}", z.nom).replace("{1}", z.surfaceM2.toLocaleString(locale)));
 
