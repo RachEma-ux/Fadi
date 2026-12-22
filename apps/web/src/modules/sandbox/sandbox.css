@@ -5403,11 +5403,18 @@
   background: var(--flottant-fond, #ffffff);
 }
 .sandbox-planche .planche-panneau > .canevas-panneau-tete h3 {
+  min-width: 0;
   margin: 0;
 }
+/* Cible de 44 px ; la croix elle-même s'aligne sur la marge droite du contenu. */
 .sandbox-planche .planche-panneau > .canevas-panneau-tete .canevas-fermer {
-  min-width: 44px;
-  min-height: 44px;
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  margin-right: -9px;
+  padding: 0;
 }
 /* Libellés et champs des panneaux à gauche : case ou bouton rond devant son texte, curseur et champ sous le leur. */
 .sandbox-planche .planche-panneau .planche-options label {
@@ -5447,7 +5454,8 @@
 }
 /* Écran étroit : le raccourci couperait le titre en trois lignes ; il reste dans les menus. */
 @media (max-width: 760px) {
-  .sandbox-planche .planche-panneau-raccourci {
+  .sandbox-planche .planche-panneau-raccourci,
+  .sandbox-planche .planche-versions-raccourci {
     display: none;
   }
 }
@@ -7203,6 +7211,7 @@
 .sandbox-planche .planche-versions-raccourci {
   color: #6b7672;
   font-weight: 400;
+  white-space: nowrap;
 }
 .sandbox-planche .planche-versions-origine {
   margin: 0 0 8px;
@@ -8655,24 +8664,6 @@
   background: var(--atelier-encre, #183d32);
   color: #fff;
   filter: brightness(1.15);
-}
-.sandbox-planche .planche-agents .canevas-panneau-tete {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
-}
-.sandbox-planche .planche-agents .canevas-panneau-tete h3 {
-  margin: 0;
-  font-size: 1.05rem;
-  color: var(--atelier-encre);
-}
-.sandbox-planche .planche-agents .canevas-fermer {
-  min-width: 36px;
-  min-height: 36px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
 }
 .sandbox-planche .planche-agents-formulaire label {
   display: inline-flex;

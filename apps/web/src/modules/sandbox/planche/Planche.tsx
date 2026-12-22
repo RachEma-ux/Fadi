@@ -1096,7 +1096,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE, NOMBRES, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
@@ -1904,6 +1904,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Racine de la Planche pour la traduction de l'affichage : ses textes déjà écrits par le catalogue anglais restent
     // tels quels (`ZONE_CATALOGUE_ANGLAIS`) ; toute la Planche, dialogues compris, est rendue dans cette porte.
     d.setAttribute(ZONE_CATALOGUE_ANGLAIS, "");
+    suivreTraduction(d);
     return d;
   });
   const stylesObserveur = useRef<MutationObserver | null>(null);
