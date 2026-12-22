@@ -132,7 +132,7 @@ describe("T12-5 · textes de l'écran traduits en anglais (traduire.ts sur en.js
       "Bâti cadastral · 12 objets importés · source de la version : non renseignée · licence de la version : CC BY 4.0", IMPORT_DE_SESSION,
       "Contextes GeoData", "Jeux de contexte préparés dans GeoData (onglet Cartes). Seules les couches prêtes sont importées, avec leur provenance.",
       "Jeux de contexte illisibles.", "Aucun jeu de contexte : préparez-en un dans GeoData, onglet Cartes, rubrique « Mettre à disposition ».",
-      "Recompte des couches…", "État du jeu illisible.", "Recompter", "Réessayer", "Couches importées", "Importé le 22.12.2026 07:00:00 · révision 3",
+      "Recompte des couches…", "État du jeu illisible.", "Recompter", "Réessayer", "Couches importées", ops.titreImport("2026-12-22T06:00:00Z", 3),
       "Import en cours : le serveur recompte chaque couche…", "Import terminé : 2 couches, 1 596 objets, avec leur provenance.",
       "Import terminé : 1 couche, 1 objet, avec leur provenance.", "Ce jeu n'existe plus dans GeoData : rien n'a été importé.",
       "Import impossible pour le moment : rien n'a été importé.", "Jeu de contexte « Voirie »",
@@ -224,5 +224,22 @@ describe("T12-5b · textes traduits en anglais", () => {
     ];
     const restes = textes.filter((s) => { const r = t.traduire(s); return r === s || /[éèàùôê]|\b(de|le|la|les|du|des|une?|sur|couches?|objets?|prêtes?|jeu|étude|révision)\b/.test(r); });
     expect(restes.map((s) => `${s} ⇒ ${t.traduire(s)}`)).toEqual([]);
+  });
+});
+
+describe("T12-5 · revue E-27 (P2-a, P2-b)", () => {
+  it("titre de l'import : un seul gabarit, en heure suisse quel que soit le fuseau du navigateur", () => {
+    expect(ops.heureSuisse("2026-12-22T23:30:00Z")).toBe("23.12.2026 00:30");
+    expect(ops.heureSuisse("2026-07-01T10:05:00Z")).toBe("01.07.2026 12:05");
+    expect(ops.heureSuisse("illisible")).toBe("illisible");
+    expect(ops.titreImport("2026-12-22T06:00:00Z", 3)).toBe("Importé le 22.12.2026 07:00 (heure suisse) · révision 3");
+    const t = new Traducteur(en as Record<string, string>);
+    expect(t.traduire(ops.titreImport("2026-12-22T06:00:00Z", 3))).toBe("Imported on 22.12.2026 07:00 (Swiss time) · revision 3");
+  });
+  it("aucun symbole Unicode dans le texte du gabarit absent (« menu GeoData », jamais ☰ ›)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../../geodata/panneaux/MiseADisposition.tsx", import.meta.url), "utf8");
+    expect(source).toContain("les crée dans le menu GeoData, rubrique Administration GeoData.");
+    expect(source).not.toMatch(/[☰›]/);
   });
 });

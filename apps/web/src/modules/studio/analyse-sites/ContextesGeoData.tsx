@@ -11,7 +11,7 @@ import { ApiError, apiRequest } from "../../../lib/api";
 import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import {
   API_JEUX_CONTEXTE, couchesPretes, couchesRevisionActuelle, etatRetenu, ligneCouche, lireEtatJeu, lireImport, lireJeux, provenance,
-  referenceDeImport, retenir, sommaireJeu, texteAttribution, texteImporter, texteRefusImport, texteRetenu, titreRetenu,
+  referenceDeImport, retenir, sommaireJeu, texteAttribution, titreImport, texteImporter, texteRefusImport, texteRetenu, titreRetenu,
   type CoucheEtat, type EtatJeu, type ImportJeu, type JeuListe,
 } from "./contextes-geodata";
 
@@ -70,7 +70,7 @@ export function CarteJeu({ jeu, etat, ouvert, enCours, annonce, importe, bascule
         <p role="status" aria-live="polite">{annonce ?? ""}</p>
         {importe && (
           <section aria-label="Couches importées">
-            <h4>Importé le {new Date(importe.lueLe).toLocaleString()} · révision {importe.jeu.revision}</h4>
+            <h4>{titreImport(importe.lueLe, importe.jeu.revision)}</h4>
             <p className="as-contexte-session"><IconeAnalyse nom="info-circle" taille={18} />{IMPORT_DE_SESSION}</p>
             <ul>
               {importe.couches.map((c) => (

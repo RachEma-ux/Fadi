@@ -7,6 +7,21 @@
 import { coucheOsmDeId, LIMITES_LECTURE_EMPRISE, type EtatCoucheJeu } from "@parcours/geodata-model";
 import { CONTEXTES_GEODATA_MAX_STUDIO05, FORMAT_CONTEXTE_GEODATA_STUDIO05, type ContexteGeoDataStudio05 } from "@parcours/domain-model";
 
+/**
+ * Instant ISO en heure suisse (Europe/Zurich, CET / CEST), « 22.12.2026 07:00 » ; illisible : rendu tel quel, jamais
+ * deviné. Format fixe, indépendant de la langue et du fuseau du navigateur (revue E-27 de T12-5, P2-b).
+ */
+export function heureSuisse(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return iso;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return `${p["day"]}.${p["month"]}.${p["year"]} ${p["hour"]}:${p["minute"]}`;
+}
+
+/** Titre des couches importées, en un seul gabarit traduisible. */
+export const titreImport = (lueLe: string, revision: number): string => `Importé le ${heureSuisse(lueLe)} (heure suisse) · révision ${revision}`;
+
 /** Chemins de l'API GeoData lus par Studio 05 (client API partagé). */
 export const API_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";
 
