@@ -8,10 +8,10 @@
 .studio-ouvrages li button.studio-local-nom{display:inline;min-height:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
 @media(max-width:700px){.studio-ouvrages li button.studio-local-nom{min-height:44px}}
 /* Plan : contour léger, sous les autres formes ; seuls le trait et le nom se cliquent, l'intérieur reste au dessin. */
-.studio-shape.studio-local-plan>path{fill:none;stroke:#7c969c;stroke-width:1px;stroke-dasharray:4 3;pointer-events:visibleStroke}
-.studio-shape.studio-local-plan>text{fill:#3f5a61;stroke:none;text-anchor:middle;font-family:system-ui,sans-serif;user-select:none;pointer-events:all}
+.studio-shape.studio-local-plan>path{fill:none;stroke:#7f9196;stroke-width:1px;stroke-dasharray:4 3;pointer-events:visibleStroke}
+.studio-shape.studio-local-plan>text{fill:#40585e;stroke:none;text-anchor:middle;font-family:system-ui,sans-serif;user-select:none;pointer-events:all}
 .studio-shape.studio-local-plan.selected>path{stroke:#c3722f;stroke-width:2.5px;stroke-dasharray:none}
-.studio-shape.studio-local-plan.selected>text{fill:#a3541a;font-weight:600}
+.studio-shape.studio-local-plan.selected>text{fill:#a5560c;font-weight:600}
 .studio-shape.studio-local-plan.verrouille>text{fill:#7f9196}
 .studio-moteur-canvas .studio-local-plan:not(.selected)>text{fill:transparent}
 /* Un contour CSS se mesure en mètres du plan : le focus se dit par le trait. */

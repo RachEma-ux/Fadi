@@ -34,7 +34,7 @@ export const REQUETE_TELEPHONE = "(max-width: 540px)";
  * Barre de l'espace, une seule rangée : elle se replie quand la place manque, avant que les domaines ne soient écrasés.
  * Domaines en menu (tablette, petite fenêtre), puis actions secondaires sous « ⋯ », puis Double vue retirée.
  */
-export const REQUETE_BARRE_DOMAINES = "(max-width: 1000px)";
+export const REQUETE_BARRE_DOMAINES = "(max-width: 1050px)";
 export const REQUETE_BARRE_ACTIONS = "(max-width: 860px)";
 export const REQUETE_BARRE_PLANCHES = "(max-width: 700px)";
 

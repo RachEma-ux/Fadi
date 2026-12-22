@@ -1,7 +1,7 @@
 /*
  * Espace de travail d'une variante : écran de travail plein espace (barre de l'espace, palette | canevas | panneaux,
  * barre d'état). Bureau : la hauteur de l'écran est celle de la fenêtre sous l'en-tête de Fadi (calculée par l'espace).
- * Barre repliée dès 1000 px (domaines en menu), 860 px (actions sous « ⋯ »). Téléphone (≤ 540 px) : canevas maximal,
+ * Barre repliée dès 1050 px (domaines en menu), 860 px (actions sous « ⋯ »). Téléphone (≤ 540 px) : canevas maximal,
  * palette en barre inférieure défilante, barre d'état, puis les panneaux sous l'écran de travail. Ordre du document = ordre visuel (aucun `order`).
  */
 .studio-masque{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
@@ -112,7 +112,7 @@
   :is(.studio-shell,.studio-workspace) .studio-barre-espace .studio-actions-espace button{padding:0;justify-content:center}
 }
 /* Barre de l'espace repliée : seuils de `DomainesStudio.tsx`, avant que la rangée n'écrase les domaines. */
-@media(max-width:1000px){
+@media(max-width:1050px){
   /* Une seule rangée, cibles de 44 px dans les deux sens ; le domaine prend la place qui reste. */
   .studio-barre-espace{position:relative;padding:4px;gap:4px}
   .studio-barre-espace .studio-domaines{flex:1 1 0;min-width:50px}
@@ -134,7 +134,7 @@
   .studio-espace-plus-menu .tr-direct{margin:0 5px 0 4px}
   .studio-espace-plus-menu .tr-flottant{box-shadow:none;position:static;width:auto}
 }
-@media(max-width:350px){
+@media(max-width:359px){
   /* Deux cibles de 44 px ne tiennent plus : seule reste la planche vers laquelle basculer. */
   .studio-barre-espace .studio-planches button[aria-pressed=true]{display:none}
 }
