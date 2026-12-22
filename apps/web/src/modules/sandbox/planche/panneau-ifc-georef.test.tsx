@@ -29,8 +29,8 @@ describe("Panneau IFC : ce qui manque se voit", () => {
     const html = panneau([{ cle: "escaliers-modifies", niveau: "attention", nombre: 1, pieces: [{ motif: "piece-deplacee", nom: "Volée 2" }, { motif: "piece-absente", nom: "Palier 5" }] }]);
     expect(html).toMatch(/<details(?![^>]* open)[^>]*data-section-pliable="escaliers-modifies"/);
     expect(resume(html)).toBe("Escaliers importés puis modifiés 1");
-    expect(html).toContain("Escalier modifié après import : pièce « Volée 2 » déplacée seule");
-    expect(html).toContain("Escalier modifié après import : pièce « Palier 5 » absente de l&#x27;export");
+    expect(html).toContain("Escalier modifié après import : pièce « Volée 2 » déplacée seule");
+    expect(html).toContain("Escalier modifié après import : pièce « Palier 5 » absente de l&#x27;export");
   });
 
   it("un export non géoréférencé, une estimation et un statut absent ont chacun leur ligne d'avertissement", () => {
