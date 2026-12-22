@@ -154,6 +154,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   const cle3D = demander3D ? cleLecture : undefined;
   useEffect(() => {
     if (!cle3D || !chargerAxonometrie || !diagrammeId || !revision3D) return;
+    // Même révision, même tentative, déjà lue : le retour en 3D reprend cette lecture, sans nouvel appel (GDE-L13).
+    if (lectureServeur?.cle === cle3D && lectureServeur.resultat.etat === "disponible") return;
     const controle = new AbortController();
     chargerAxonometrie(diagrammeId, revision3D, controle.signal).then(
       resultat => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat }); },
@@ -264,7 +266,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   }
   const changerApercu = (mode: typeof modeApercu) => {
     signalerEchec(undefined);
-    if (mode === "axonometrie" && (modeApercu !== mode || !scene3D)) retenter3D(n => n + 1);
+    if (mode === "axonometrie" && !scene3D) retenter3D(n => n + 1);
     choisirApercu(mode);
   };
   return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onKeyDown={surClavier}

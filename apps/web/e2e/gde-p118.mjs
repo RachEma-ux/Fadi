@@ -633,6 +633,57 @@ try {
     return { note: "mesures écrites dans le rapport" };
   });
 
+  // GDE-L13 (D2) : lecture annulée, résultat périmé, panne dite puis reprise, retour en 3D sans nouvel appel.
+  await lot("L13 robustesse", async () => {
+    const rev = await revisionAnalytique();
+    const d = await rouvrir(NOM_ANALYTIQUE);
+    const mode = (nom) => d.locator("[data-gd-modes-apercu]").getByRole("button", { name: nom, exact: true });
+    const canvas = d.locator("canvas.gd-diagramme-canevas"), plan = d.locator("svg[role=img]").first();
+    await plan.waitFor();
+    const adresse = new RegExp(`/geodata/api/diagrammes/${rev.id}/${rev.revision}/axonometrie$`);
+    let demandes = 0, traiter;
+    const prochaine = () => { let recue; const attente = new Promise((r) => { recue = r; }); traiter = (route) => recue(route); return attente; };
+    await page.route(adresse, (route) => { demandes++; return traiter ? traiter(route) : route.continue(); });
+    try {
+      // Lecture annulée : retour au Plan pendant la lecture, la demande est abandonnée par le navigateur.
+      const premiere = prochaine();
+      await mode("Axonométrie").click();
+      const retenue = await premiere;
+      const abandon = page.waitForEvent("requestfailed", (q) => adresse.test(q.url()));
+      await mode("Plan").click();
+      await abandon;
+      assert.equal(await canvas.count(), 0, "lecture annulée : aucune vue 3D");
+      assert.ok(await plan.isVisible(), "lecture annulée : le plan reste affiché");
+      // Résultat périmé : la réponse retenue arrive après une nouvelle demande ; elle n'est jamais montrée.
+      const seconde = prochaine();
+      await mode("Axonométrie").click();
+      const courante = await seconde;
+      await retenue.fulfill({ status: 500, json: { error: "perime", message: "Réponse périmée" } }).catch(() => {});
+      assert.equal(await d.locator("[data-gd-echec-3d]").count(), 0, "réponse périmée jamais affichée");
+      await d.getByRole("status").filter({ hasText: "Ouverture de la vue 3D" }).waitFor();
+      // Panne du calcul : dite, avec une reprise ; aucun ancien dessin 3D.
+      await courante.fulfill({ status: 500, json: { error: "internal_error", message: "Erreur interne" } });
+      const panne = d.locator("[data-gd-echec-3d]");
+      await panne.waitFor();
+      assert.equal(await canvas.count(), 0, "panne : aucune vue 3D");
+      assert.ok(await plan.isVisible(), "panne : le plan reste affiché");
+      traiter = undefined;
+      await panne.getByRole("button", { name: "Réessayer", exact: true }).click();
+      await canvas.waitFor();
+      // Même révision : Plan puis Axonométrie reprennent la lecture reçue.
+      const avant = demandes;
+      await mode("Plan").click();
+      await canvas.waitFor({ state: "detached" });
+      await mode("Axonométrie").click();
+      await canvas.waitFor();
+      await page.waitForFunction(() => window.fadiMesuresDiagramme?.rendus.length > 0);
+      assert.equal(demandes, avant, "même révision : aucun nouvel appel");
+      return { demandes, note: "annulation, réponse périmée, panne puis reprise, retour en 3D sans nouvel appel" };
+    } finally {
+      await page.unroute(adresse);
+    }
+  });
+
   // L07 : éclaté 0 → espacement → 0, par le modèle pur et par l'export GLB du serveur (géométrie inchangée).
   await lot("L07 éclaté", async () => {
     const rev = await revisionAnalytique();
