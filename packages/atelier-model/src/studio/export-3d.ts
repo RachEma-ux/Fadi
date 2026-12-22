@@ -9,6 +9,7 @@ import { lireArchitecture } from "./architecture/validation.js";
 import { morceauxVolume } from "./architecture/geometrie.js";
 import { volumesEchelle } from "./architecture/echelle.js";
 import { cotesStructurelles, empriseStructurelle } from "./architecture/structure.js";
+import { studioTrapezesPerces } from "./exporteurs/maillage.js";
 import { studioPointOccurrence } from "./batiment/composants.js";
 
 /**
@@ -290,7 +291,9 @@ export function studioPiecesStep(document: StudioDocument): { pieces: StudioPiec
         poser({ nom: studioNomEchange3d(a.id), categorie: "echelle", solides: volumesEchelle(a).map((g) => { const n = g.vertices.length / 2; return { extrusion: { profil: plan(g.vertices.slice(0, n)), z0: g.vertices[0]!.z, hauteur: g.vertices[n]!.z - g.vertices[0]!.z } }; }) }, a.layerId);
       } else if (a.type === "column" || a.type === "beam" || a.type === "slab") {
         const { zMin, zMax } = cotesStructurelles(a);
-        poser({ nom: studioNomEchange3d(a.id), categorie: "structure", solides: [{ extrusion: { profil: empriseStructurelle(a).map((p) => ({ x: p.x, y: p.y })), z0: zMin, hauteur: zMax - zMin } }] }, a.layerId);
+        // Dalle percée (LOD-S2) : réunion de prismes sur la décomposition en trapèzes de sa surface nette (vides exclus).
+        const profils = a.type === "slab" && a.holes?.length ? studioTrapezesPerces(a.contour, a.holes) : [empriseStructurelle(a)];
+        poser({ nom: studioNomEchange3d(a.id), categorie: "structure", solides: profils.map((profil) => ({ extrusion: { profil: profil.map((p) => ({ x: p.x, y: p.y })), z0: zMin, hauteur: zMax - zMin } })) }, a.layerId);
       }
     }
   }

@@ -37,6 +37,8 @@ export interface ExportMaillage {
    * exportés comme surfaces, sans volume ; jamais présentés comme étanches (déclaré à l'utilisateur).
    */
   readonly nonEtanches: number;
+  /** Parmi eux, ceux dont une face n'a pas de triangulation exacte (trémies qui se touchent, contour croisé) : non mesurables. */
+  readonly nonMesurables?: number;
 }
 
 /**
@@ -66,6 +68,9 @@ export function maillageFerme(positions: readonly number[], triangles: readonly 
 /** Non étanches : les maillages qui ne sont ni des solides reconnus, ni fermés par leur topologie (géométrie libre de la racine comprise), ou dont une face n'a pas de triangulation exacte. */
 export const nonEtanchesDe = (maillages: readonly MaillagePlanche[]): number => maillages.filter((x) => x.triangles.length > 0 && !x.solide && (!!x.facesNonTriangulees || !maillageFerme(x.positions, x.triangles))).length;
 
+/** Objets dont une face n'a pas de triangulation exacte : déclarés « non mesurables », distincts des surfaces ouvertes. */
+export const nonMesurablesDe = (maillages: readonly MaillagePlanche[]): number => maillages.filter((x) => x.triangles.length > 0 && !!x.facesNonTriangulees).length;
+
 /** Wavefront OBJ : sommets `v` (m), faces triangulaires `f` indexées à partir de 1, un `o` par maillage. */
 /**
  * `coordonnees` (chantier Axes, AX-5) : description écrite dans l'en-tête — unité et repère réellement utilisés (défaut :
@@ -85,7 +90,7 @@ export function exporterObj(m: Modele, nom = "Planche", coordonnees = "unités :
     }
     base += mesh.positions.length / 3;
   }
-  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages) };
+  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages) };
 }
 
 function normaleTriangle(p: readonly number[], a: number, b: number, c: number): [number, number, number] {
@@ -122,25 +127,39 @@ function stlDesMaillages(nom: string, maillages: readonly MaillagePlanche[], fac
   };
   for (const mesh of maillages) ecrire(mesh);
   lignes.push(`endsolid ${nomObj(nom)}`);
-  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis, nonEtanches: nonEtanchesDe(maillages) };
+  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis, nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages) };
 }
 
 /** Même diagnostic des enveloppes pour le bilan et l'export orientés impression. */
 export function defautsMaillagesImpression(maillages: readonly MaillageImpression[]) {
   const ouverts: MaillageImpression[] = [];
+  const nonMesurables: MaillageImpression[] = [];
   const volumesNuls: MaillageImpression[] = [];
   for (const mesh of maillages) {
     if (!mesh.triangles.length) continue;
     if (mesh.volumeNul || (mesh.solide && mesh.volume === 0)) volumesNuls.push(mesh);
     else if (!mesh.solide) {
-      if (mesh.facesNonTriangulees || !maillageFerme(mesh.positions, mesh.triangles)) ouverts.push(mesh);
+      if (mesh.facesNonTriangulees) nonMesurables.push(mesh);
+      else if (!maillageFerme(mesh.positions, mesh.triangles)) ouverts.push(mesh);
       else if ((mesh.volume ?? volumePourImpression(mesh)) === 0) volumesNuls.push(mesh);
     }
   }
-  return { ouverts, volumesNuls };
+  return { ouverts, nonMesurables, volumesNuls };
 }
 
-/** Vérifie les facettes sur la grille décimale réellement écrite, sans erreur de colinéarité binaire. */
+/** Triangle plat dans le modèle lui-même (2 × l'aire ≤ 1e-12 m², plus l'arrondi binaire loin de l'origine) : `a`, `b`, `c` sont des indices dans `p`. */
+function dejaPlat(p: readonly number[], a: number, b: number, c: number): boolean {
+  const u = [0, 1, 2].map((i) => p[b + i]! - p[a + i]!) as [number, number, number];
+  const v = [0, 1, 2].map((i) => p[c + i]! - p[a + i]!) as [number, number, number];
+  const portee = Math.max(...[a, b, c].flatMap((k) => [Math.abs(p[k]!), Math.abs(p[k + 1]!), Math.abs(p[k + 2]!)]));
+  const bruit = 8 * Number.EPSILON * portee * (Math.hypot(...u) + Math.hypot(...v));
+  return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) <= 1e-12 + bruit;
+}
+
+/**
+ * Un objet non mesurable garde des triangles de secours déjà plats : l'échelle n'y est pour rien, ils ne comptent pas ici.
+ * Vérifie les facettes sur la grille décimale réellement écrite, sans erreur de colinéarité binaire.
+ */
 function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boolean {
   const positions = mesh.positions.map(p => {
     const [entier, fraction = ""] = reel(p * facteur).split(".");
@@ -154,7 +173,7 @@ function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boole
     const vx = positions[c]! - positions[a]!;
     const vy = positions[c + 1]! - positions[a + 1]!;
     const vz = positions[c + 2]! - positions[a + 2]!;
-    if (uy * vz === uz * vy && uz * vx === ux * vz && ux * vy === uy * vx) return true;
+    if (uy * vz === uz * vy && uz * vx === ux * vz && ux * vy === uy * vx && !(mesh.facesNonTriangulees && dejaPlat(mesh.positions, a, b, c))) return true;
   }
   return false;
 }
@@ -162,14 +181,16 @@ function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boole
 /** STL ne porte pas d'unité normalisée ; le suffixe mm rappelle la convention des coordonnées. */
 export function exporterStlImpression({ maillages, omis }: DonneesImpression, echelle: number, forcer = false):
   | { readonly ok: true; readonly export: ExportMaillage }
-  | { readonly ok: false; readonly raison: "echelle" | "vide" | "ouvert" | "coordonnees" | "volume-nul" | "degenerescence"; readonly objets?: readonly MaillageImpression[] } {
+  | { readonly ok: false; readonly raison: "echelle" | "vide" | "ouvert" | "non-mesurable" | "coordonnees" | "volume-nul" | "degenerescence"; readonly objets?: readonly MaillageImpression[] } {
   const facteur = 1000 / echelle;
   if (!(facteur > 0) || !Number.isFinite(facteur)) return { ok: false, raison: "echelle" };
   const retenus = maillages.filter((x) => x.triangles.length);
   if (!retenus.length) return { ok: false, raison: "vide" };
   if (retenus.some((x) => x.positions.some((p) => !Number.isFinite(p * facteur) || Math.abs(p * facteur) >= 1e21))) return { ok: false, raison: "coordonnees" };
-  const { ouverts, volumesNuls } = defautsMaillagesImpression(retenus);
+  const { ouverts, nonMesurables, volumesNuls } = defautsMaillagesImpression(retenus);
   if (volumesNuls.length) return { ok: false, raison: "volume-nul", objets: volumesNuls };
+  // Avant la dégénérescence : ses triangles de secours peuvent être plats, l'échelle n'y est pour rien.
+  if (nonMesurables.length && !forcer) return { ok: false, raison: "non-mesurable", objets: [...nonMesurables, ...ouverts] };
   if (retenus.some(mesh => trianglesStlDegeneres(mesh, facteur))) return { ok: false, raison: "degenerescence" };
   if (ouverts.length && !forcer) return { ok: false, raison: "ouvert", objets: ouverts };
   return { ok: true, export: stlDesMaillages("Planche_mm", retenus, facteur, omis) };

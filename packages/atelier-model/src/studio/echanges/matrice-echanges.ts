@@ -36,9 +36,9 @@ import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEcha
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 15 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 17 as const;
 /** Date de l'audit qui a établi la révision courante. */
-export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-19" as const;
+export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-22" as const;
 
 /**
  * Décisions **Studio** admises pour un statut « renoncé » : vide aujourd'hui (aucune décision du maître d'ouvrage ne
@@ -131,6 +131,7 @@ export const STUDIO_STATUT_DE_RAISON: Readonly<Record<StudioRaisonFidelite, Stud
   "extrusion-exacte": "exact", "profil-exact": "exact", "ouverture-evidee": "exact", "propriete-en-pset": "exact", "surface-exacte": "exact",
   "extrusion-non-portee": "approche", "arcs-discretises": "approche", "cote-eclatee": "approche", "texte-police-generique": "approche",
   "texte-ascii-echappe": "approche", "texte-remplace": "approche", "texte-tronque": "approche", "ouverture-en-lacune": "approche",
+  "poteau-source-hors-export": "non-couvert",
   "non-extrude": "non-couvert", "cote-hors-ifc": "non-couvert", "annotation-hors-ifc": "non-couvert", "solide-hors-2d": "non-couvert",
   "visualisation-hors-export": "non-couvert", "type-sans-capacite": "non-couvert", "propriete-non-exportee": "non-couvert",
   "propriete-non-evaluee": "non-couvert", "non-natif-hors-export": "non-couvert", "solide-exact-hors-ifc": "non-couvert",
@@ -148,6 +149,7 @@ type ParType = { readonly [C in Categorie]: { readonly [T in keyof (typeof STUDI
 const TRACE_2D = ["trace-exact", "extrusion-non-portee"] as const;
 const VISU = ["visualisation-hors-export"] as const;
 const NN = ["non-natif-hors-export"] as const;
+const POTEAU_SOURCE = ["poteau-source-hors-export"] as const;
 /**
  * Couverture par type et par format des exports SVG, DXF et IFC : raisons que le juge de `STUDIO_CAPACITES_EXPORT`
  * peut rendre pour ce type. Recoupée par test avec la table des capacités (aucune raison de plus, aucune de moins).
@@ -166,6 +168,7 @@ export const STUDIO_COUVERTURE_EXPORT: { readonly [F in StudioFormatEchange]: Pa
     proprietes: { propriete: ["propriete-non-exportee"] },
     scenes: { scene: VISU, appearance: VISU },
     nonNatifs: { "non-native": NN },
+    poteauxSource: { "poteau-source": POTEAU_SOURCE },
     graphismes: { spline: ["trace-exact"], hachure: ["trace-exact"], symbole: ["trace-exact"] },
     sources: { source: ["provenance-hors-dessin"] },
     niveaux: { niveau: ["niveau-hors-2d"] }, composants: { composant: ["solide-hors-2d"] }, occurrences: { occurrence: ["solide-hors-2d"] },
@@ -186,6 +189,7 @@ export const STUDIO_COUVERTURE_EXPORT: { readonly [F in StudioFormatEchange]: Pa
     proprietes: { propriete: ["propriete-non-exportee"] },
     scenes: { scene: VISU, appearance: VISU },
     nonNatifs: { "non-native": NN },
+    poteauxSource: { "poteau-source": POTEAU_SOURCE },
     graphismes: { spline: ["spline-decoupee"], hachure: ["trace-exact", "transparence-non-portee"], symbole: ["trace-exact", "transparence-non-portee"] },
     sources: { source: ["provenance-hors-dessin"] },
     niveaux: { niveau: ["niveau-hors-2d"] }, composants: { composant: ["solide-hors-2d"] }, occurrences: { occurrence: ["solide-hors-2d"] },
@@ -209,6 +213,7 @@ export const STUDIO_COUVERTURE_EXPORT: { readonly [F in StudioFormatEchange]: Pa
     proprietes: { propriete: ["propriete-en-pset", "propriete-non-evaluee"] },
     scenes: { scene: VISU, appearance: VISU },
     nonNatifs: { "non-native": NN },
+    poteauxSource: { "poteau-source": POTEAU_SOURCE },
     graphismes: { spline: ["graphisme-hors-ifc"], hachure: ["graphisme-hors-ifc"], symbole: ["graphisme-hors-ifc"] },
     sources: { source: ["provenance-hors-dessin"] },
     niveaux: { niveau: ["niveau-en-etage"] }, composants: { composant: ["type-partage"] }, occurrences: { occurrence: ["occurrence-partagee"] },
@@ -257,7 +262,7 @@ const ECRITURE_IFC: NonNullable<StudioEntreeEchange["ecritureIfc"]> = {
     { nom: "Fadi_StudioLadder", detail: "Échelle d’accès : identifiant, entre-axe, hauteur, base, nombre et pas des échelons, section des montants." },
     { nom: "Fadi_StudioColumn", detail: "Poteau : identifiant, section saisie (largeur, profondeur), hauteur, base, orientation, volume dérivé." },
     { nom: "Fadi_StudioBeam", detail: "Poutre : identifiant, section saisie (largeur, hauteur), base, longueur d’axe, volume dérivé." },
-    { nom: "Fadi_StudioSlab", detail: "Dalle : identifiant, épaisseur, base, sommets du contour, aire et volume dérivés." },
+    { nom: "Fadi_StudioSlab", detail: "Dalle : identifiant, épaisseur (ou épaisseur de représentation et son statut, sans volume), base, sommets du contour, nombre de vides (profil percé), aire nette et volume dérivés." },
     { nom: "Fadi_StudioComponent", detail: "Définition de composant (portée par le type) : identifiant, nom, nombre de solides." },
     { nom: "Fadi_StudioComponentOccurrence", detail: "Occurrence : identifiant, définition désignée, origine et rotation." },
     { nom: "Fadi_StudioExport", detail: "Projet : document, révision, repère et effectifs (éléments écrits, objets non extrudés, cotes et annotations non exportées)." },
@@ -558,7 +563,7 @@ const LIVREES: readonly StudioEntreeEchange[] = [
       { entite: "IfcWall, IfcWallStandardCase", couverture: "partielle", detail: "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire ; sinon prisme libre, perte comptée." },
       { entite: "IfcOpeningElement, IfcRelVoidsElement", couverture: "portee", detail: "Ouverture du mur importé : position, largeur, hauteur et allège lues de son corps." },
       { entite: "IfcDoor, IfcWindow, IfcRelFillsElement", couverture: "partielle", detail: "Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée)." },
-      { entite: "IfcSlab", couverture: "partielle", detail: "Prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée)." },
+      { entite: "IfcSlab", couverture: "partielle", detail: "Dalle écrite par Studio (jeu Fadi_StudioSlab attesté et concordant avec le corps) : même identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante, non native avec son motif. Dalle d’un autre logiciel : prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée)." },
       { entite: "IfcBuildingStorey", couverture: "partielle", detail: "Calque nommé d’après le niveau ; ses éléments y sont rangés ; l’élévation est portée par les placements." },
       { entite: "IfcSpace, IfcColumn, IfcBeam, IfcBuildingElementProxy…", couverture: "absente", detail: "Conservés comme éléments non natifs : type, GlobalId, nom, raison, empreinte lue ; non éditables, exclus des métrés." },
       { entite: "IfcPropertySet, IfcRelAssociatesMaterial, IfcRelDefinesByType, IfcMapConversion, IfcSite, IfcBuilding…", couverture: "absente", detail: "Comptés par type dans le rapport de pertes." },

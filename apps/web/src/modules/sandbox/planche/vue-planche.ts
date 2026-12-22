@@ -12,7 +12,7 @@ import type { HoteVisitePlanche } from "./visite-immersive";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
@@ -606,6 +606,8 @@ export class VuePlanche {
   /** Contour en plan (enveloppe convexe) et altitudes de chaque groupe affiché, sans les ouvrages en voile. */
   private boitesEclate = new Map<string, EnveloppeEtage>();
   private glisseEclate: ReadonlyMap<string, Vec3> = new Map();
+  /** Place de chaque groupe dans le modèle affiché, hors glisser en cours. */
+  private decalagesEclate: ReadonlyMap<string, Vec3> = new Map();
   /** Réglages à remettre après un export rassemblé. */
   private eclatSuspendu: { vue: VueEtagesEclates | null } | null = null;
   private readonly groupeTraceEclate = new THREE.Group();
@@ -1497,7 +1499,9 @@ export class VuePlanche {
     this.modeleSource = recu;
     const eclate = this.visiteActive ? null : this.eclate;
     const analyse = eclate ? this.analyserEclate(recu) : null;
-    const modele = eclate && analyse ? modeleEtagesEclates(recu, analyse, eclate.etat).modele : recu;
+    const ecarte = eclate && analyse ? modeleEtagesEclates(recu, analyse, eclate.etat) : null;
+    const modele = ecarte?.modele ?? recu;
+    this.decalagesEclate = ecarte?.decalages ?? new Map();
     this.glisseEclate = new Map();
     this.modele = modele;
     // Objets O-2 (D-203) : contexte d'édition ouvert → le reste du modèle est délavé, l'objet ouvert entouré de pointillés.
@@ -1914,13 +1918,17 @@ export class VuePlanche {
     for (const f of this.geometrie.faces) {
       const o = f.cheminOccurrence?.[0];
       if (o !== undefined && v.etat.traversants === "avec" && a.traversants.has(o)) continue;
+      const g = o !== undefined ? groupeDeLObjet(a, v.etat, o) : (a.sommets.get(this.modeleSource.racine.faces[f.id]?.exterieur[0] ?? "") ?? null);
+      // Pendant un glisser (étage ou écart), l'étage est visé là où il est dessiné.
+      const glisse = this.glisseEclate.get(g ?? "");
+      const vise = glisse ? new THREE.Ray(rayon.origin.clone().sub(v3(glisse)), rayon.direction) : rayon;
       const tri = trianglesFace(f);
       for (let i = 0; i + 2 < tri.length; i += 3) {
-        if (!rayon.intersectTriangle(v3(tri[i]!), v3(tri[i + 1]!), v3(tri[i + 2]!), false, p)) continue;
-        const d = p.distanceTo(rayon.origin);
+        if (!vise.intersectTriangle(v3(tri[i]!), v3(tri[i + 1]!), v3(tri[i + 2]!), false, p)) continue;
+        const d = p.distanceTo(vise.origin);
         if (d >= proche) continue;
         proche = d;
-        groupe = o !== undefined ? groupeDeLObjet(a, v.etat, o) : (a.sommets.get(this.modeleSource.racine.faces[f.id]?.exterieur[0] ?? "") ?? null);
+        groupe = g;
       }
     }
     return groupe;
@@ -2706,24 +2714,26 @@ export class VuePlanche {
     // Cas 4, lot C1, étape 2 (D4-F5-038) : battants (traits pleins) et arcs d'ouverture (tirets) des baies, au niveau fini ;
     // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
     const etageVu = this.visiteActive ? null : this.rappels.etage?.() ?? null;
-    for (const w of mursDuModele(modele)) {
-      const o = modele.racine.occurrences[w.occurrence];
+    const reel = eclate && this.modeleSource ? this.modeleSource : modele;
+    for (const w of mursDuModele(reel)) {
+      const o = reel.racine.occurrences[w.occurrence];
       if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
+      if (eclate?.etat.traversants === "masques" && etages?.traversants.has(w.occurrence)) continue;
+      const groupe = etages ? groupeDeLObjet(etages, eclate!.etat, w.occurrence) : null;
       const c = cs(w.occurrence, "#222222");
       const debut = this.groupeAnnotations.children.length;
       for (const b of w.baies) {
-        const tr = traceBaie(modele, w, b);
+        const tr = traceBaieEclatee(reel, w, b, this.decalagesEclate.get(groupe ?? ""));
         if (!tr) continue;
         for (const [p, q] of tr.battants) this.groupeAnnotations.add(plein(c, [p, q]));
         for (const arc of tr.arcs) this.groupeAnnotations.add(tirets(c, [...arc], 4));
       }
-      if (etages) suivre(debut, groupeDeLObjet(etages, eclate!.etat, w.occurrence));
+      suivre(debut, groupe);
     }
     // Cas 2, lot 1 (cotation) : géométrie des cotes calculée par le modèle (style, extrémités, format, cote trop courte,
     // orpheline) ; le total d'une chaîne dont la somme affichée diffère est marqué en rouge.
     this.pasAnnotations = pas;
     // Étages éclatés : valeurs et contrôles se lisent sur le modèle reçu ; seule la place du dessin vient du dérivé.
-    const reel = eclate && this.modeleSource ? this.modeleSource : modele;
     const controle = Object.keys(a.cotes).length ? controlerCotes(reel, this.precisionCotes) : null;
     const alertes = new Set(controle?.chaines.map((x) => x.total) ?? []);
     for (const c of Object.values(a.cotes)) {

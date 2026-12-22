@@ -7,8 +7,9 @@
  * annotations. Une cote posée entre deux étages n'est pas montrée : la distance dessinée serait celle de l'éclatement.
  */
 import { pointsCote } from "./cotes.js";
+import { type TraceBaie, traceBaie } from "./baies.js";
 import { type Contexte, type Id, type Modele, type Sommet, composer, translation } from "./geometrie-libre.js";
-import type { Annotations, Cote, TexteAnnotation } from "./annotations.js";
+import type { Annotations, BaieMur, Cote, Mur, TexteAnnotation } from "./annotations.js";
 import { tableauLocaux } from "./locaux.js";
 import { ErreurL8, boiteMonde } from "./modelisation-l8.js";
 import { niveauxTries } from "./niveaux.js";
@@ -264,4 +265,12 @@ export function modeleEtagesEclates(m: Modele, a: AnalyseEtages, etat: EtatEtage
     }) } : {}),
   };
   return { modele: { ...m, racine: { ...m.racine, occurrences, sommets, courbes }, ...(annotations ? { annotations } : {}) }, decalages };
+}
+
+/** Battants et arcs d'une baie, lus sur le modèle réel puis décalés avec leur mur : mis à part, il quitte l'altitude de son étage. */
+export function traceBaieEclatee(m: Modele, mur: Mur, baie: BaieMur, decalage: Vec3 | undefined): TraceBaie | null {
+  const tr = traceBaie(m, mur, baie);
+  if (!tr || nul(decalage)) return tr;
+  const poser = (p: Vec3): Vec3 => plus(p, decalage!);
+  return { trou: tr.trou.map(poser), battants: tr.battants.map(([p, q]) => [poser(p), poser(q)] as const), arcs: tr.arcs.map((arc) => arc.map(poser)) };
 }

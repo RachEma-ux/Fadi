@@ -5,6 +5,7 @@ import { rangerFichier } from "../lib/stockage-objet/index.js";
 import { atelierCommands, parcels, programmeCases, programmeRepartitions, projects, projectSteps, stepFiles } from "../db/schema.js";
 import { hashOf, parcelSnapshotFromNative, summarize, type NativeParcelDomain } from "../lib/parcel-transmission.js";
 import { repartitionFromCase, type ProgrammeCase } from "@parcours/domain-model";
+import { polygonArea } from "@parcours/core-geometry";
 import { randomUUID } from "node:crypto";
 import { CONTRAT_COMMANDES, TYPE_RESTAURER, importerModeleNatif } from "@parcours/atelier-model";
 import { remplacerModele } from "../lib/atelier-modele.js";
@@ -128,7 +129,9 @@ examplesRouter.post("/:exampleId/import", async (req, res) => {
       const np = d["nativeParcel"] as NativeParcelDomain | undefined;
       const footprint = (d["buildingFootprint"] as { vertices?: [number, number][] } | undefined)?.vertices ?? null;
       if (np) {
-        const snapshot = parcelSnapshotFromNative(np, registry.name, { footprint, workingFootprintArea: "673" });
+        // Emprise de travail : celle du modèle (DALLES-P118, 671,908 m² ; 673 m² avant le recalage), au millimètre carré.
+        const workingFootprintArea = footprint && footprint.length >= 3 ? String(Math.round(polygonArea(footprint) * 1000) / 1000) : "";
+        const snapshot = parcelSnapshotFromNative(np, registry.name, { footprint, workingFootprintArea });
         const parcelId = randomUUID();
         await tx.insert(parcels).values({ projectId: id, id: parcelId, number: 1, name: snapshot.name, crs: snapshot.crs, parcelNumber: snapshot.parcelNumber ?? "", data: snapshot as Record<string, unknown>, revision: 1 });
         await tx

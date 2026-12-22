@@ -97,8 +97,10 @@ const resume = (page) => page.locator("[data-etages-resume]").innerText();
 const valeurs = async (page) => ((await page.locator("[data-etage-valeurs]").getAttribute("data-etage-valeurs")) ?? "").split(";").map(Number);
 
 /** Vise le sol du local de R+2, 6 m au-dessus de sa vraie place avec un écart de 3 m. */
-const viserHaut = async (page) => {
-  const p = await page.evaluate(() => window.fadiPlanche.versEcran({ x: 3, y: 3, z: 12 }));
+const viserHaut = (page) => viserEtage(page, 12);
+/** Point de la page où se dessine le sol d'un local à l'altitude `z`, déplacé à plat de (`dx`, `dy`). */
+const viserEtage = async (page, z, dx = 0, dy = 0) => {
+  const p = await page.evaluate((q) => window.fadiPlanche.versEcran(q), { x: 3 + dx, y: 3 + dy, z });
   const b = await page.locator("[data-planche-vue]").boundingBox();
   return { x: b.x + p.x, y: b.y + p.y };
 };
@@ -183,6 +185,16 @@ async function souris() {
   await page.locator("[data-etages-deplier]").click();
   check(`${l} : réglages repliés, un résumé par ligne`, (await page.locator("[data-etages-section=etages]").innerText()).includes("3, dont 1 déplacé") && (await page.locator("[data-etage-ligne]").count()) === 0);
   check(`${l} : la cote entre deux étages est masquée et comptée`, (await page.locator("[data-etages-cotes]").innerText()).startsWith("1 cote entre deux étages, masquée"));
+  // Curseur d'écart en cours (valeur vue, pas encore posée) : R+1, déjà déplacé, se vise là où il est dessiné.
+  await pastilles.filter({ hasText: "R+1" }).click();
+  const [dx, dy, dz] = await valeurs(page);
+  await pastilles.filter({ hasText: "R+2" }).click();
+  const curseur = page.locator("[data-etages-curseur]");
+  await curseur.evaluate((e) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, "5"); e.dispatchEvent(new Event("input", { bubbles: true })); });
+  const vise = await viserEtage(page, 3 + 5 + dz, dx, dy);
+  await page.mouse.click(vise.x, vise.y);
+  check(`${l} : pendant le réglage de l'écart, l'étage se prend là où il est dessiné`, (await pris(page)) === "R+1", await pris(page));
+  await curseur.evaluate((e) => { e.focus(); e.blur(); });
   await page.locator("[data-etages-section=ouvrages]").click();
   await page.locator("[data-etages-ouvrages=a-part]").click();
   check(`${l} : le mur haut de deux étages se met à part`, (await pastilles.count()) === 4);

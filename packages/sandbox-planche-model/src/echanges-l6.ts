@@ -35,6 +35,7 @@ export type CleLigneRapport =
   | "aretes-libres"
   | "annotations"
   | "surfaces-ouvertes"
+  | "non-mesurables"
   | "traces"
   | "sommets"
   | "remplissages"
@@ -77,6 +78,7 @@ const LIBELLES_LIGNES: Readonly<Record<CleLigneRapport, string>> = {
   "aretes-libres": "Arêtes libres",
   annotations: "Annotations",
   "surfaces-ouvertes": "Surfaces ouvertes",
+  "non-mesurables": "Objets non mesurables",
   traces: "Tracés",
   sommets: "Sommets",
   remplissages: "Couleurs de remplissage",
@@ -334,7 +336,7 @@ export function preparerExport(m: Modele, choix: ChoixExport): { readonly modele
 export function rapportExport(
   format: string,
   fichier: string,
-  r: Pick<ExportMaillage, "objets" | "omis" | "nonEtanches"> & { readonly matieres?: number; readonly matieresOmises?: number; readonly composants?: number },
+  r: Pick<ExportMaillage, "objets" | "omis" | "nonEtanches" | "nonMesurables"> & { readonly matieres?: number; readonly matieresOmises?: number; readonly composants?: number },
   omisObjets: number,
   date: string,
   ecrit: { readonly unite: string; readonly repere: string },
@@ -353,7 +355,9 @@ export function rapportExport(
       // F15, lot 4b (glTF) : matières et composants écrits, matières des seuls versos omises.
       ...(r.matieres !== undefined ? [ligne("matieres", r.matieres, r.matieresOmises ?? 0)] : []),
       ...(r.composants !== undefined ? [ligne("composants", r.composants)] : []),
-      ligne("aretes-libres", null, r.omis.aretesLibres), ligne("annotations", null, r.omis.annotations), ligne("surfaces-ouvertes", null, null, r.nonEtanches)],
+      ligne("aretes-libres", null, r.omis.aretesLibres), ligne("annotations", null, r.omis.annotations), ligne("surfaces-ouvertes", null, null, r.nonEtanches - (r.nonMesurables ?? 0)),
+      // Une face sans triangulation exacte : écrite seulement s'il y en a, jamais confondue avec une surface ouverte.
+      ...(r.nonMesurables ? [ligne("non-mesurables", null, null, r.nonMesurables)] : [])],
     nonLues: [],
   };
 }

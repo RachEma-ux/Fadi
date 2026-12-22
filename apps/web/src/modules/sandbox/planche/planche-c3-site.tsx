@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
+import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, type CoucheContexte } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
 import { LOCALE } from "../../../lib/i18n";
@@ -217,7 +217,7 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
       const [p,v] = await Promise.all([lirePlancheServeur(id),lireVersionsServeur(id)]);
       const r = p?.modele.annotations?.reglages;
       if (!p || !r?.emplacement) return setEtat("refus");
-      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v?.infos?.altitudeRef ?? null,systemeVertical:r.pointDeBase?.systemeVertical ?? "" }});
+      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v?.infos?.altitudeRef ?? null,systemeVertical:systemeVerticalPlanche(v?.infos?.altitudeQualite,r.pointDeBase) }});
     } finally { setOccupe(false); }
   }
   async function valider() {

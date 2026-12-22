@@ -4,28 +4,34 @@
  * l'origine du dessin, systèmes déclarés, rotation du projet ; H est le niveau de référence (étape 1), jamais saisi deux
  * fois. Contrôle d'aller-retour sur un point de contrôle. Aucune projection n'est calculée ni supposée.
  */
-import { type ChampPointDeBase, type PointDeBase, controleAllerRetour, lireNombreSaisi, lirePointDeBase, texteCoordonnee } from "@parcours/sandbox-planche-model";
+import { type ChampPointDeBase, type PointDeBase, type StatutValeur, controleAllerRetour, lireNombreSaisi, lirePointDeBase, texteCoordonnee } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_EMPLACEMENT } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { ChoixStatut, type DesaccordVertical } from "./panneaux-l5";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
 const coord = (v: number | undefined): string => (v === undefined ? "" : texteCoordonnee(v, separateur()));
-const saisieDe = (p: PointDeBase | null) => ({ e: coord(p?.e), n: coord(p?.n), systeme: p?.systeme ?? "", systemeVertical: p?.systemeVertical ?? "", rotation: p ? String(p.rotation).replace(".", separateur()) : "0" });
-const CHAMPS = ["e", "n", "systeme", "systemeVertical", "rotation"] as const;
+const saisieDe = (p: PointDeBase | null) => ({ e: coord(p?.e), n: coord(p?.n), systeme: p?.systeme ?? "", rotation: p ? String(p.rotation).replace(".", separateur()) : "0", rotationStatut: (p?.rotationStatut ?? "") as StatutValeur | "" });
+const CHAMPS = ["e", "n", "systeme", "rotation"] as const;
 const COMMANDE = COMMANDES_EMPLACEMENT.find((c) => c.id === "point-de-base")!;
 
 export function SectionPointDeBase({
   point,
+  systemeVertical,
+  desaccord = null,
   reference,
   lecture,
   onEnregistrer,
   note,
 }: {
   point: PointDeBase | null;
+  /** Système vertical du ±0,00, seule valeur de la Planche ; « » = non déclaré. */
+  systemeVertical: string;
+  desaccord?: DesaccordVertical;
   /** Niveau de référence de la Planche (NGF du ±0,00) ; `null` = non déclaré. */
   reference: number | null;
   lecture: boolean;
@@ -41,7 +47,8 @@ export function SectionPointDeBase({
     setErreur(null);
   }, [point]);
   const enregistrer = () => {
-    const r = lirePointDeBase(saisie);
+    // En désaccord, enregistrer le point ne tranche pas : il garde le système qu'il porte.
+    const r = lirePointDeBase({ ...saisie, systemeVertical: desaccord ? desaccord.point : systemeVertical });
     if ("erreur" in r) {
       setErreur(r.erreur);
       return;
@@ -67,7 +74,16 @@ export function SectionPointDeBase({
           <span>{t("planche.point-de-base.h")}</span>
           <span className="planche-point-de-base-h" data-planche-point-de-base-h={reference === null ? "non-evaluee" : reference}>{reference === null ? t("planche.point-de-base.h.absent") : `${reference.toFixed(2).replace(".", separateur())} m`}</span>
         </label>
-        {CHAMPS.slice(2).map(champ)}
+        {champ("systeme")}
+        <div className="planche-debit-champ">
+          <span>{t("planche.point-de-base.systemeVertical")}</span>
+          <span className="planche-point-de-base-h" data-planche-point-de-base-vertical={systemeVertical}>{systemeVertical ? <span translate="no">{systemeVertical}</span> : desaccord ? t("planche.point-de-base.vertical.desaccord", desaccord) : t("planche.point-de-base.vertical.absent")}</span>
+        </div>
+        {champ("rotation")}
+        <label className="planche-debit-champ">
+          <span>{t("planche.point-de-base.rotation-statut")}</span>
+          <ChoixStatut statut={saisie.rotationStatut || null} disabled={lecture} onStatut={(s) => setSaisie({ ...saisie, rotationStatut: s ?? "" })} data-planche-point-de-base-statut="" />
+        </label>
       </div>
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-point-de-base-erreur={erreur}>{t(`planche.point-de-base.erreur.${erreur}`)}</p>}
       <div className="planche-debit-barre">
@@ -101,11 +117,11 @@ export function SectionPointDeBase({
 
   // Fonction de rendu (pas un composant) : les champs gardent le focus pendant la frappe.
   function champ(c: (typeof CHAMPS)[number]) {
-    const exemple = c === "systeme" || c === "systemeVertical" ? t(`planche.point-de-base.exemple.${c}`) : undefined;
+    const exemple = c === "systeme" ? t("planche.point-de-base.exemple.systeme") : undefined;
     return (
       <label key={c} className="planche-debit-champ">
         <span>{t(`planche.point-de-base.${c}`)}</span>
-        <input value={saisie[c]} disabled={lecture} placeholder={exemple} inputMode={c === "systeme" || c === "systemeVertical" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrer(); }} onChange={(ev) => setSaisie({ ...saisie, [c]: ev.target.value })} data-planche-point-de-base-champ={c} />
+        <input value={saisie[c]} disabled={lecture} placeholder={exemple} inputMode={c === "systeme" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrer(); }} onChange={(ev) => setSaisie({ ...saisie, [c]: ev.target.value, ...(c === "rotation" ? { rotationStatut: "" } : {}) })} data-planche-point-de-base-champ={c} />
       </label>
     );
   }

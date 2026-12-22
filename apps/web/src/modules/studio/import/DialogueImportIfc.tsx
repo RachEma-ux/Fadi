@@ -74,7 +74,7 @@ export function DialogueImportIfc({ doc, modifiable, surAjouter, surFermer }: Di
   return (
     <Dialogue titre="Importer IFC" id="studio-import-ifc-titre" classe="studio-import-dxf" surFermer={surFermer}>
       <div data-studio-import-ifc aria-busy={enCours || undefined}>
-        <p className="studio-dialogue-aide">IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».</p>
+        <p className="studio-dialogue-aide">IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles Studio reconnues aussi, les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».</p>
         <label>Fichier IFC<input type="file" accept=".ifc,application/x-step,model/ifc" disabled={!modifiable} onChange={choisir} data-studio-import-ifc-fichier /></label>
         {erreurFichier && <p role="alert" data-studio-import-ifc-erreur>{erreurFichier}</p>}
         {enCours && <div className="studio-import-en-cours" role="status" data-studio-import-ifc-en-cours data-studio-import-etape={etape}>
@@ -126,7 +126,7 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
       {r.unite.origine === "fichier"
         ? <p data-studio-import-ifc-unite>{`Unité du fichier : ${r.unite.nom} · 1 unité = ${metres(r.unite.facteur ?? 0, LOCALE)} m`}</p>
         : <p role="status" data-studio-import-ifc-unite-inconnue>Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.</p>}
-      <p data-studio-import-ifc-decompte>{`${r.entites.total} objet(s) natif(s) à ajouter : ${r.entites.murs} mur(s), ${r.entites.ouvertures} ouverture(s) dont ${r.entites.portes} porte(s) et ${r.entites.fenetres} fenêtre(s), ${r.entites.prismes} prisme(s) libre(s).`}</p>
+      <p data-studio-import-ifc-decompte>{`${r.entites.total} objet(s) natif(s) à ajouter : ${r.entites.murs} mur(s), ${r.entites.ouvertures} ouverture(s) dont ${r.entites.portes} porte(s) et ${r.entites.fenetres} fenêtre(s), ${r.entites.dalles} dalle(s), ${r.entites.prismes} prisme(s) libre(s).`}</p>
       <p>{`${r.niveaux} niveau(x) lu(s).`}</p>
       {r.transformation && <p data-studio-import-ifc-transformation>{`Transformation déclarée appliquée : translation (${metres(r.transformation.dx, LOCALE)} ; ${metres(r.transformation.dy, LOCALE)} ; ${metres(r.transformation.dz, LOCALE)}) m, rotation ${metres((r.transformation.rotation * 180) / Math.PI, LOCALE)}°.`}</p>}
       {r.bornes && <p>{`Étendue : X de ${metres(r.bornes.min.x, LOCALE)} à ${metres(r.bornes.max.x, LOCALE)} m, Y de ${metres(r.bornes.min.y, LOCALE)} à ${metres(r.bornes.max.y, LOCALE)} m (repère local).`}</p>}

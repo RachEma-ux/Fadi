@@ -14,12 +14,12 @@ export const MESURES_ALTITUDE: readonly MesureAltitude[] = ["distance", "relativ
 export const mesureSuivante = (m: MesureAltitude | undefined): MesureAltitude => MESURES_ALTITUDE[(MESURES_ALTITUDE.indexOf(m ?? "distance") + 1) % MESURES_ALTITUDE.length]!;
 
 /** Libellés du champ Mesures (traduits par la couche DOM, comme les autres textes des outils). */
-export const LIBELLE_MESURE_ALTITUDE: Readonly<Record<Exclude<MesureAltitude, "distance">, string>> = { relative: "Altitude ±0,00", ngf: "Altitude NGF" };
-export const ERREUR_ALTITUDE_NGF = "Altitude NGF non évaluée : déclarez d'abord l'altitude NGF du ±0,00 (Emplacement ou Niveaux).";
+export const LIBELLE_MESURE_ALTITUDE: Readonly<Record<Exclude<MesureAltitude, "distance">, string>> = { relative: "Altitude ±0,00", ngf: "Altitude absolue" };
+export const ERREUR_ALTITUDE_NGF = "Altitude absolue non évaluée : déclarez d'abord l'altitude du ±0,00 (Emplacement ou Niveaux).";
 export const ERREUR_ALTITUDE_GROUPE = "Les altitudes se posent à la racine de la Planche : fermez d'abord le groupe ouvert.";
 export const ERREUR_ALTITUDE_FACE = "Une altitude ne se donne qu'à une face horizontale.";
 export const ERREUR_ALTITUDE_SAISIE = "Tapez une altitude en mètres (par exemple 3,10 ou −1,20).";
-export const CONSIGNE_TAB_ALTITUDE = "Tab : distance, altitude ±0,00 ou altitude NGF.";
+export const CONSIGNE_TAB_ALTITUDE = "Tab : distance, altitude ±0,00 ou altitude absolue.";
 
 /** Altitude NGF d'une altitude du dessin ; `null` = non évaluée. */
 export const versNGF = (z: number, reference: number | null): number | null => (reference === null ? null : reference + z);

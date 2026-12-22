@@ -613,6 +613,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-exemple-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des dalles P.118 dans Studio — dalles natives, trémies, épaisseur non évaluée, inspecteur, FR/EN, 1 280 et 390 px (apps/web/e2e/studio-exemple-p118-dalles.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio-exemple-p118-dalles.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio P.118 Q11 (apps/web/e2e/studio-p118-q11.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |

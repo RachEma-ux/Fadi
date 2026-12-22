@@ -1,8 +1,8 @@
 # Matrice d’échanges de Studio
 
-<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 15) : ne pas éditer à la main. -->
+<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 17) : ne pas éditer à la main. -->
 
-Établie le 2026-12-19 (révision 15, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
+Établie le 2026-12-22 (révision 17, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
 
 **Aucune entrée n’est une déclaration de conformité** : « livré » dit ce que le code écrit ou lit et le contrôle qui le vérifie ; la conformité d’un format reste non évaluée. Un format reporté est inscrit « non livré » avec sa raison et sa source ; « renoncé » exige une décision Studio admise (aucune aujourd’hui).
 
@@ -221,7 +221,7 @@ Entrées : 49 — livrées : 35, non livrées : 14, renoncées : 0.
 - Jeu de propriétés `Fadi_StudioLadder` : Échelle d’accès : identifiant, entre-axe, hauteur, base, nombre et pas des échelons, section des montants.
 - Jeu de propriétés `Fadi_StudioColumn` : Poteau : identifiant, section saisie (largeur, profondeur), hauteur, base, orientation, volume dérivé.
 - Jeu de propriétés `Fadi_StudioBeam` : Poutre : identifiant, section saisie (largeur, hauteur), base, longueur d’axe, volume dérivé.
-- Jeu de propriétés `Fadi_StudioSlab` : Dalle : identifiant, épaisseur, base, sommets du contour, aire et volume dérivés.
+- Jeu de propriétés `Fadi_StudioSlab` : Dalle : identifiant, épaisseur (ou épaisseur de représentation et son statut, sans volume), base, sommets du contour, nombre de vides (profil percé), aire nette et volume dérivés.
 - Jeu de propriétés `Fadi_StudioComponent` : Définition de composant (portée par le type) : identifiant, nom, nombre de solides.
 - Jeu de propriétés `Fadi_StudioComponentOccurrence` : Occurrence : identifiant, définition désignée, origine et rotation.
 - Jeu de propriétés `Fadi_StudioExport` : Projet : document, révision, repère et effectifs (éléments écrits, objets non extrudés, cotes et annotations non exportées).
@@ -358,7 +358,7 @@ Entrées : 49 — livrées : 35, non livrées : 14, renoncées : 0.
 - Entité IfcWall, IfcWallStandardCase : partielle — Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire ; sinon prisme libre, perte comptée.
 - Entité IfcOpeningElement, IfcRelVoidsElement : portée — Ouverture du mur importé : position, largeur, hauteur et allège lues de son corps.
 - Entité IfcDoor, IfcWindow, IfcRelFillsElement : partielle — Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée).
-- Entité IfcSlab : partielle — Prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée).
+- Entité IfcSlab : partielle — Dalle écrite par Studio (jeu Fadi_StudioSlab attesté et concordant avec le corps) : même identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante, non native avec son motif. Dalle d’un autre logiciel : prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée).
 - Entité IfcBuildingStorey : partielle — Calque nommé d’après le niveau ; ses éléments y sont rangés ; l’élévation est portée par les placements.
 - Entité IfcSpace, IfcColumn, IfcBeam, IfcBuildingElementProxy… : absente — Conservés comme éléments non natifs : type, GlobalId, nom, raison, empreinte lue ; non éditables, exclus des métrés.
 - Entité IfcPropertySet, IfcRelAssociatesMaterial, IfcRelDefinesByType, IfcMapConversion, IfcSite, IfcBuilding… : absente — Comptés par type dans le rapport de pertes.
@@ -631,6 +631,7 @@ Raisons possibles du rapport de fidélité (`studioRapportFidelite`) pour chaque
 | scenes | scene | `visualisation-hors-export` (non-couvert) | `visualisation-hors-export` (non-couvert) | `visualisation-hors-export` (non-couvert) |
 | scenes | appearance | `visualisation-hors-export` (non-couvert) | `visualisation-hors-export` (non-couvert) | `visualisation-hors-export` (non-couvert) |
 | nonNatifs | non-native | `non-natif-hors-export` (non-couvert) | `non-natif-hors-export` (non-couvert) | `non-natif-hors-export` (non-couvert) |
+| poteauxSource | poteau-source | `poteau-source-hors-export` (non-couvert) | `poteau-source-hors-export` (non-couvert) | `poteau-source-hors-export` (non-couvert) |
 | graphismes | spline | `trace-exact` (exact) | `spline-decoupee` (approche) | `graphisme-hors-ifc` (non-couvert) |
 | graphismes | hachure | `trace-exact` (exact) | `trace-exact` (exact), `transparence-non-portee` (approche) | `graphisme-hors-ifc` (non-couvert) |
 | graphismes | symbole | `trace-exact` (exact) | `trace-exact` (exact), `transparence-non-portee` (approche) | `graphisme-hors-ifc` (non-couvert) |

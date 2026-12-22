@@ -46,6 +46,10 @@ export function Architecture2D({ doc, selection, surSelection, versPlanche }: Pr
       <>{[...e.montants, e.echelons].map((q, i) => <polygon key={i} points={points(q)} />)}</>))}
     {/* Lot W3-B : poteaux, poutres et dalles, par leur emprise (une dalle sous les autres, translucide). */}
     {(plan.structure ?? []).filter((e) => estVisible(doc, e.element.layerId)).map((e) => element(e.element.id, e.element.layerId, LIBELLES_STRUCTURE[e.element.type], e.element.type,
-      <polygon className={e.element.type === "slab" ? "studio-architecture-dalle" : undefined} points={points(e.emprise)} />))}
+      e.vides?.length
+        // Dalle percée (LOD-S2) : surface nette en pair-impair (les vides restent vides), bord de chaque vide tireté.
+        ? <><path className="studio-architecture-dalle" fillRule="evenodd" d={[e.emprise, ...e.vides].map((r) => `M${points(r)}Z`).join(" ")} />
+          {e.vides.map((v, i) => <polygon key={i} className="studio-architecture-dalle-vide" points={points(v)} data-studio-dalle-vide={i} />)}</>
+        : <polygon className={e.element.type === "slab" ? "studio-architecture-dalle" : undefined} points={points(e.emprise)} />))}
   </g>;
 }

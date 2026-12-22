@@ -1,11 +1,14 @@
 /** Étages éclatés : chaque étage suit avec ses sols, ses locaux et ses cotes ; le modèle enregistré ne bouge pas. */
 import { describe, expect, it } from "vitest";
-import { GROUPE_TRAVERSANTS, type EtatEtagesEclates, analyserEtages, decalagesEtages, groupeDeLObjet, groupeDeLaCote, modeleEtagesEclates, placeDuGroupe } from "./etages-eclates.js";
+import { GROUPE_TRAVERSANTS, type EtatEtagesEclates, analyserEtages, decalagesEtages, groupeDeLObjet, groupeDeLaCote, modeleEtagesEclates, placeDuGroupe, traceBaieEclatee } from "./etages-eclates.js";
 import { type Modele, ajouterRectangle, grouper, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
+import { poserBaie, traceBaie } from "./baies.js";
 import { pointsCote } from "./cotes.js";
 import { geometrieVisible } from "./inference.js";
 import { creerLocal, tableauLocaux } from "./locaux.js";
 import { ErreurL8, boiteMonde } from "./modelisation-l8.js";
+import { mursDuModele, poserMurs } from "./murs.js";
+import { rattacherAuNiveau } from "./niveaux.js";
 
 const v3 = (x: number, y: number, z: number) => ({ x, y, z });
 const ETAT: EtatEtagesEclates = { ecart: 3, deplacements: {}, traversants: "avec" };
@@ -101,6 +104,30 @@ describe("étages éclatés", () => {
     expect(groupeDeLObjet(a, etat, o[1]!)).toBe("n1");
     expect(decalagesEtages(a, etat).get(GROUPE_TRAVERSANTS)).toEqual(v3(a.largeur + 3, 0, 0));
     expect(placeDuGroupe(a, 3, "n2")).toEqual(v3(0, 0, 6));
+  });
+
+  it("la baie d'un mur suit ce mur, avec son étage comme mis à part", () => {
+    const pose = poserMurs(immeuble().m, [[v3(0, 20, 3), v3(10, 20, 3)]], { epaisseur: 0.2, hauteur: 5.8, reference: "axe" });
+    if (!pose.ok) throw new Error(pose.erreur);
+    const baie = poserBaie(pose.modele, pose.ids[0]!, { genre: "porte", distance: 2, largeur: 0.9, hauteur: 2.1, allege: 0, main: "gauche", cote: "gauche", vantaux: 1 });
+    if (!baie.ok) throw new Error(baie.erreur);
+    const rattache = rattacherAuNiveau(baie.modele, mursDuModele(baie.modele).map((x) => x.occurrence), "n1");
+    if (!("modele" in rattache)) throw new Error(rattache.erreur);
+    const lie = rattache.modele;
+    const mur = mursDuModele(lie)[0]!;
+    const reel = traceBaie(lie, mur, mur.baies![0]!)!;
+    const a = analyserEtages(lie);
+    for (const traversants of ["avec", "a-part"] as const) {
+      const etat: EtatEtagesEclates = { ...ETAT, traversants };
+      const g = groupeDeLObjet(a, etat, mur.occurrence)!;
+      expect(g).toBe(traversants === "avec" ? "n1" : GROUPE_TRAVERSANTS);
+      const { decalages, modele } = modeleEtagesEclates(lie, a, etat);
+      const vu = traceBaieEclatee(lie, mur, mur.baies![0]!, decalages.get(g))!;
+      const d = decalages.get(g)!;
+      expect(vu.battants[0]![0]).toEqual(v3(reel.battants[0]![0].x + d.x, reel.battants[0]![0].y, reel.battants[0]![0].z + d.z));
+      // Le seuil dessiné reste au pied du mur dessiné.
+      expect(vu.trou[0]!.z).toBeCloseTo(boiteMonde(modele, mur.occurrence)!.min.z, 9);
+    }
   });
 
   it("une rampe ou une volée d'un seul étage suit le sien ; plus haute qu'un étage entier de plus, elle est sur plusieurs étages", () => {

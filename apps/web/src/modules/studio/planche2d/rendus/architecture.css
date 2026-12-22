@@ -3,7 +3,7 @@
 .studio-architecture-wall polygon{fill:#d8d2c4;stroke:#3e3a33}
 .studio-architecture-opening line{stroke:#3e3a33}
 .studio-architecture-opening .studio-architecture-vide{fill:#fff;fill-opacity:.01;stroke:#8a6a3a;stroke-dasharray:.08 .06;stroke-width:1px}
-.studio-architecture.selected polygon,.studio-architecture.selected line{stroke:#c3722f;stroke-width:3.5px}
+.studio-architecture.selected polygon,.studio-architecture.selected line,.studio-architecture.selected path{stroke:#c3722f;stroke-width:3.5px}
 .studio-architecture.verrouille>*{stroke:#9fb0b5}
 .studio-architecture:focus-visible{outline:2px solid #c3722f}
 .studio-architecture-panneau fieldset{display:grid;gap:.4rem;border:0;padding:0;margin:0 0 .6rem}
@@ -16,3 +16,8 @@
 .studio-architecture-column polygon{fill:#a9a396;stroke:#3e3a33}
 .studio-architecture-beam polygon{fill:#cfc6b4;fill-opacity:.7;stroke:#3e3a33;stroke-dasharray:.12 .06}
 .studio-architecture-slab polygon{fill:#e8e2d4;fill-opacity:.35;stroke:#6e675a;stroke-width:1px}
+/* LOD-S2 : dalle percée (surface nette, pair-impair) et bord tireté de ses vides. */
+.studio-architecture-slab path{fill:#e8e2d4;fill-opacity:.35;stroke:#6e675a;stroke-width:1px}
+.studio-architecture-slab .studio-architecture-dalle-vide{fill:none;stroke:#a33a22;stroke-dasharray:.4 .25;stroke-width:1px}
+/* LOD-S2 : rattachement porté par la feuille quand le document ne définit aucun niveau. */
+[data-studio-rattachement-feuille]{margin:4px 0 8px;font-size:.92em;color:#577079}

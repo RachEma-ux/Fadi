@@ -26,12 +26,12 @@ describe("Cas 2, lot 5 — Déplacer à une altitude (n° 55)", () => {
     expect(emprise(p.modele).min.x).toBeCloseTo(0, 9);
     expect(p.operations).toEqual(["Déplacer"]);
     p.jouer(touche("Tab"));
-    expect(p.vue().mesures?.libelle).toBe("Altitude NGF");
+    expect(p.vue().mesures?.libelle).toBe("Altitude absolue");
     expect(p.vue().mesures?.valeur).toBe("435.60 m");
     p.jouer(saisie("436"));
     expect(emprise(p.modele).min.z).toBeCloseTo(3.5, 9);
     p.jouer(touche("Tab"));
-    expect(p.vue().mesures?.libelle).not.toBe("Altitude NGF");
+    expect(p.vue().mesures?.libelle).not.toBe("Altitude absolue");
   });
 
   it("altitude NGF sans ±0,00 déclaré : refusée, rien ne bouge", () => {

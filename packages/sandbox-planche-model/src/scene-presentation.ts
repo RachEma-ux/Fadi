@@ -84,6 +84,8 @@ export interface RapportScene {
   readonly omis: number;
   /** Faces dont la matière du verso est omise (seul le recto est écrit, comme l'export glTF). */
   readonly versoOmis: number;
+  /** Objets dont une face n'a pas de triangulation exacte : écrits tels quels, déclarés. */
+  readonly nonMesurables: number;
 }
 
 export interface ScenePresentation {
@@ -408,6 +410,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
       budgetAtteint: r.triangles <= budget,
       omis: e.omis.aretesLibres + e.omis.annotations,
       versoOmis: e.versoOmis,
+      nonMesurables: e.nonMesurables,
     },
   };
 }
