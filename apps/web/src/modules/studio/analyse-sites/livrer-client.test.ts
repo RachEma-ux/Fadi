@@ -3,7 +3,7 @@ import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } f
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
-  messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
+  lireApercuPublication, messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
 import { MESSAGES_RECIT } from "./messages-recit";
 import { MESSAGES_LIVRER } from "./messages";
@@ -90,6 +90,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
 
   it("traduit chaque refus du serveur en message, et liste les cartes du récit non relues", () => {
     expect(messageRefus("recit_reference_unavailable")).toBe(MESSAGES_LIVRER.refusRecit);
+    expect(messageRefus("zone_non_publiable")).toBe(MESSAGES_LIVRER.refusZone);
     expect(messageRefus("transmission_pending")).toBe(MESSAGES_LIVRER.refusRemiseVivante);
     expect(messageRefus("inconnu")).toBe(MESSAGES_LIVRER.refusGenerique);
     expect(cartesRefusees({ cartes: [{ carte: "c2", genre: "resultat", motif: "resultat_non_enregistre" }, { carte: 3 }] }))
@@ -124,5 +125,15 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     const textes = [...Object.values(MESSAGES_LIVRER), LIMITE_RECIT_ABSENT.texte, LIMITE_CARTES_IMPORTEES.texte, LIMITE_RESULTATS_SITE.texte]
       .filter((t) => /[a-zà-ÿ]{2}/i.test(t));
     expect(textes.filter((t) => !en[t])).toEqual([]);
+  });
+});
+
+describe("aperçu de publication (zone d'étude)", () => {
+  it("lit un motif avant l'envoi, et ignore une réponse mal formée", () => {
+    expect(lireApercuPublication({ publiable: true })).toEqual({ publiable: true });
+    expect(lireApercuPublication({ publiable: false, motif: "zone_non_publiable", message: "x" })).toEqual({ publiable: false, motif: "zone_non_publiable" });
+    expect(lireApercuPublication({ publiable: false })).toBeNull();
+    expect(lireApercuPublication(null)).toBeNull();
+    expect(lireApercuPublication({ publiable: "oui" })).toBeNull();
   });
 });

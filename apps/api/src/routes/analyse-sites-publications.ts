@@ -54,7 +54,7 @@ import { z } from "zod";
 import {
   cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireConfigurationStudio05, lireContenuK5, PREFIXE_STUDIO05,
   publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
-  type RevisionEtude,
+  type RevisionEtude, type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { pool } from "../db/client.js";
 import * as schemaDb from "../db/schema.js";
@@ -200,7 +200,34 @@ const MESSAGES_PUBLICATION = {
   source_reference_unavailable: "Une référence de source n’est pas qualifiée pour cet usage.",
   invalid_stored_configuration: "Configuration d’étude enregistrée invalide.",
   recit_reference_unavailable: "Une carte du récit cite une référence qui ne se relit plus : retirez-la ou actualisez-la dans une nouvelle révision.",
+  zone_non_publiable: "Publication impossible pour l’instant : une étude avec une zone d’étude ne se publie pas encore.",
 } as const;
+
+/**
+ * Ce que la publication d'une révision donnerait, lu avant l'envoi (aucune écriture) : publiable ou non, et pourquoi.
+ * Une étude qui retient une zone GeoData n'est pas encore publiable : le motif le dit, au lieu d'un refus de source.
+ */
+export function motifZonesNonPubliables(selection: SelectionContexteStudio05 | null): "zone_non_publiable" | null {
+  return selection && selection.zones.length > 0 ? "zone_non_publiable" : null;
+}
+
+studio05PublicationsRouter.get("/:id/apercu-publication/:revision", async (req, res) => {
+  const { id } = req.params;
+  const revision = Number(req.params.revision);
+  if (!idValide(id) || !/^[1-9]\d{0,9}$/.test(req.params.revision) || revision > 2147483647) return introuvable(res);
+  const [v] = await requete<{ configuration: unknown }>(`
+    SELECT v.configuration FROM studio05_etudes e JOIN studio05_etudes_versions v ON v.etude_id = e.id
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee AND v.revision = $3`, [id, req.user!.id, revision]);
+  if (!v) return introuvable(res);
+  let selection: SelectionContexteStudio05 | null;
+  try {
+    selection = selectionDeConfiguration(lireConfigurationStudio05(v.configuration));
+  } catch {
+    return erreur(res, 422, "invalid_stored_configuration", MESSAGES_PUBLICATION.invalid_stored_configuration);
+  }
+  const motif = motifZonesNonPubliables(selection);
+  res.json(motif ? { publiable: false, motif, message: MESSAGES_PUBLICATION[motif] } : { publiable: true });
+});
 
 studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
   const { id } = req.params;
@@ -253,6 +280,8 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
     const selection = selectionDeConfiguration(configuration);
+    const zones = motifZonesNonPubliables(selection);
+    if (zones) return { statut: 422 as const, code: zones };
     if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, "export")) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }

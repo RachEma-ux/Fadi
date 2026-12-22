@@ -10,9 +10,9 @@ import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, ty
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
-  cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
+  cartesRefusees, corpsPublication, htmlPublication, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
   messageRefus, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
-  type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
+  type ApercuPublication, type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
 } from "./livrer-client";
 import { MESSAGES_LIVRER as M } from "./messages";
 import "./livrer-etude.css";
@@ -24,6 +24,8 @@ interface Etat {
   revisionCourante: number | null;
   publications: PublicationListee[];
   transmissions: Transmission[];
+  /** Ce que la publication de la révision donnerait, lu avant l'envoi ; `null` si l'aperçu n'a pas pu être lu. */
+  apercu: ApercuPublication | null;
 }
 
 type Lecture = { etat: "chargement" | "erreur" } | ({ etat: "pret" } & Etat);
@@ -69,6 +71,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [impression, setImpression] = useState(false);
   const controleur = useRef<AbortController | null>(null);
   const chemin = etude ? API_ETUDES + "/" + encodeURIComponent(etude.id) : null;
+  const revisionEtude = etude?.revision ?? null;
 
   useEffect(() => {
     if (!chemin) return;
@@ -90,13 +93,23 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               chemin + "/publications/" + cible.id + "/transmissions", { cache: "no-store", signal: c.signal }));
           }
         }
-        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions });
+        // Aperçu de la publication : un motif connu avant l'envoi. Sa lecture manquée n'empêche rien (le serveur
+        // refuse de toute façon à l'envoi, avec le même motif).
+        let apercu: ApercuPublication | null = null;
+        if (revisionEtude !== null) {
+          try {
+            apercu = lireApercuPublication(await apiRequest<unknown>(chemin + "/apercu-publication/" + revisionEtude, { cache: "no-store", signal: c.signal }));
+          } catch {
+            apercu = null;
+          }
+        }
+        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions, apercu });
       } catch {
         if (!c.signal.aborted) setLecture({ etat: "erreur" });
       }
     })();
     return () => c.abort();
-  }, [chemin, generation]);
+  }, [chemin, revisionEtude, generation]);
 
   // Autre étude : la liste des projets lue pour la précédente est abandonnée.
   useEffect(() => {
@@ -165,7 +178,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     );
   }
 
-  const { rattachement: r, publications, transmissions } = lecture;
+  const { rattachement: r, publications, transmissions, apercu: apercuPublication } = lecture;
+  const motifPublication = apercuPublication && !apercuPublication.publiable ? messageRefus(apercuPublication.motif) : null;
   // Retour d'un geste, affiché dans le panneau où il a été fait.
   const retour = (zone: Zone) => (
     <>
@@ -258,7 +272,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           </label>
           <Bouton icone="plus" disabled={!limite.trim() || limites.length >= 20} onClick={() => { setLimites([...limites, limite.trim()]); setLimite(""); }}>{M.ajouter}</Bouton>
           <div className="as-livrer-actions">
-            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours} onClick={() => void geste("publier", async () => {
+            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours || motifPublication !== null} onClick={() => void geste("publier", async () => {
               const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID());
               if (!corps) {
                 setRefus({ zone: "publier", message: M.refusRedaction, cartes: [] });
@@ -269,6 +283,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               recharger();
             })}>{M.publier}</Bouton>
           </div>
+          {motifPublication && <p className="as-refus" role="status" data-livrer-motif-publication>{motifPublication}</p>}
           {retour("publier")}
         </section>
 

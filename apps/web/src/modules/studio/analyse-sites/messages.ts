@@ -262,6 +262,7 @@ export const MESSAGES_LIVRER = {
   refusRattachementFige: "Une étude rattachée à un projet le reste.",
   refusSource: "Une référence de source n’est pas qualifiée pour cet usage.",
   refusRecit: "Une carte du récit cite une référence qui ne se relit plus : retirez-la ou actualisez-la dans une nouvelle révision.",
+  refusZone: "Publication impossible pour l’instant : une étude avec une zone d’étude ne se publie pas encore.",
   refusConfiguration: "Configuration d’étude enregistrée invalide.",
   refusDiffusion: "Ce compte ne peut pas diffuser les études de ce projet.",
   refusRemiseVivante: "Une remise de cette publication est déjà proposée ou approuvée.",

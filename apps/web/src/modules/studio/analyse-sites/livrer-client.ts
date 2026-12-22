@@ -157,6 +157,7 @@ export function messageRefus(code: string): string {
     attachment_immutable: M.refusRattachementFige,
     source_reference_unavailable: M.refusSource,
     recit_reference_unavailable: M.refusRecit,
+    zone_non_publiable: M.refusZone,
     invalid_stored_configuration: M.refusConfiguration,
     publish_not_allowed: M.refusDiffusion,
     transmission_pending: M.refusRemiseVivante,
@@ -165,6 +166,14 @@ export function messageRefus(code: string): string {
     request_conflict: M.refusDemande,
   };
   return messages[code] ?? M.refusGenerique;
+}
+
+/** Aperçu de publication d'une révision (lu avant l'envoi) ; `null` si la réponse est mal formée. */
+export type ApercuPublication = { readonly publiable: true } | { readonly publiable: false; readonly motif: string };
+export function lireApercuPublication(v: unknown): ApercuPublication | null {
+  if (!objet(v) || typeof v.publiable !== "boolean") return null;
+  if (v.publiable) return { publiable: true };
+  return texte(v.motif) ? { publiable: false, motif: v.motif } : null;
 }
 
 /** Motifs des cartes du récit qui ne se relisent pas (422 recit_reference_unavailable). */
