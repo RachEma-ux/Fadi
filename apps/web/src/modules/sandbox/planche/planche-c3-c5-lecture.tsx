@@ -136,7 +136,7 @@ export function useLectureC5(jeton:string){
     {etat.position?<p>Ce dessin porte une position que Fadi ne sait pas retirer. Aucune copie n’est proposée sur cet appareil.</p>:
       etat.limite===null?<p>Fin de validité non évaluée. Aucune durée valide déclarée.</p>:
       <p>Fin de validité · <time>{dateHeure(etat.limite)}</time></p>}
-    <p>La copie garde le dessin et les surfaces du dossier, sans la position du site ni les autres rubriques.</p>
+    <p>La copie gardée sur cet appareil contient le dessin et les surfaces du dossier. La position du site et les autres rubriques n’y sont pas écrites.</p>
     <p>Hors réseau, la révocation ne peut pas être vérifiée. Au retour du réseau, une révocation reçue efface la copie.</p>
     <p>Les textures servies par le lien ne sont pas conservées.</p>
     <button disabled={occupe||etat.presente||etat.limite===null} onClick={changer}>Conserver une copie sur cet appareil</button>

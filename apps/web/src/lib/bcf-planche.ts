@@ -4,6 +4,8 @@ import {deplierZip,ecrireZip,lireZip,type SujetBcfC5} from "@parcours/sandbox-pl
 import type {AdresseBcf,EchangeBcf} from "../modules/sandbox/planche-c3-c5-bcf-hote";
 
 const limite=4*1024*1024;
+/** Un texte reçu est écrit dans le dessin : au-delà, le fichier est refusé plutôt que coupé. */
+const texteMax=10_000,commentairesMax=500;
 const enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true});
 function exiger(ok:unknown):asserts ok {if(!ok)throw Error("BCF");}
 function xml(s:string,nom:string){
@@ -19,7 +21,7 @@ function unique(e:Element,nom:string){
 }
 function texte(e:Element,nom:string){
   const n=unique(e,nom);
-  exiger(!n.childElementCount&&n.textContent?.trim());
+  exiger(!n.childElementCount&&n.textContent?.trim()&&n.textContent.length<=texteMax);
   return n.textContent;
 }
 function identite(e:Element){
@@ -94,7 +96,9 @@ function lire(a:AdresseBcf,f:Map<string,string>):SujetBcfC5{
   const d=lu.camera.direction,p=lu.camera.position,t=lien.cible;
   const produit=d.x*(t.x-p.x)+d.y*(t.y-p.y)+d.z*(t.z-p.z);
   exiger(produit>0&&produit>=Math.hypot(d.x,d.y,d.z)*Math.hypot(t.x-p.x,t.y-p.y,t.z-p.z)*(1-1e-8));
-  const commentaires=[...m.children].filter(c=>c.nodeName==="Comment").map(c=>{
+  const recus=[...m.children].filter(c=>c.nodeName==="Comment");
+  exiger(recus.length<=commentairesMax);
+  const commentaires=recus.map(c=>{
     exiger(identite(unique(c,"Viewpoint"))===vue);
     return {texte:texte(c,"Comment"),auteur:texte(c,"Author"),date:date(texte(c,"Date"))};
   });

@@ -4,6 +4,9 @@ import type { Id, Modele } from "./geometrie-libre.js";
 import { figerDossierConsultation, lireDossierConsultation } from "./planche-c3-consultation.js";
 import { lireSurfaces, saisirSurface } from "./planche-c3-surfaces.js";
 
+/** Durée la plus longue d'une copie gardée hors réseau : 30 jours. Hors réseau, une révocation ne peut pas l'atteindre. */
+export const COPIE_HEURES_MAX = 30 * 24;
+
 /**
  * Copie d'une consultation gardée sur l'appareil d'un lecteur : la copie sans position (`copieSansPosition`, champs nommés
  * un à un), plus les locaux et les parts de surfaces que le dossier montre. Rien d'autre n'est repris, donc ni enveloppe,

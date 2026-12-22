@@ -27,7 +27,7 @@
  */
 import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
-import { lireModelePlanche, sansRetoursC5 } from "@parcours/sandbox-planche-model";
+import { COPIE_HEURES_MAX, lireModelePlanche, sansRetoursC5 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
@@ -95,6 +95,7 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   const duree = typeof heures === "number" ? Math.floor(heures * 3600000) : null;
   if (heures !== null && (duree === null || !Number.isSafeInteger(duree) || duree <= 0 || !Number.isFinite(new Date(Date.now()+duree).getTime())))
     return invalide("dureeHeures", "Durée hors réseau invalide.");
+  if (typeof heures === "number" && heures > COPIE_HEURES_MAX) return invalide("dureeHeures", `Durée hors réseau : ${COPIE_HEURES_MAX / 24} jours au plus.`);
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !jourValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
   const dessin = lireModelePlanche(b["modele"]);

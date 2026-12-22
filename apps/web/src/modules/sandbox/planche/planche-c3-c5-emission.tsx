@@ -2,6 +2,7 @@ import { useEffect,useId,useRef,useState } from "react";
 import { entreeCommande, preparerEmissionC5, type Jalon, type JeuJalonC5 } from "@parcours/sandbox-planche-model";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ApiSessionsDessin, type ProjetDessin } from "./session-dessin";
+import { Signature } from "./signatures-emission";
 import { chargerJalon } from "./versions-stockage";
 import { apiEmissionC5, type DepotC5, type EtapeC5, type ListeC5, type PieceC5 } from "./planche-c3-c5-emission-client";
 
@@ -11,7 +12,9 @@ const motifs:Record<string,string>={
   choixRepere:"Choisir un repère",
   base:"Le jalon ne contient aucun point de base. Choisissez le repère local.",
   perimee:"Une vue de feuille est périmée. Le jeu entier est refusé.",
-  verification:"Capacité de vérification non attestée.",
+  verification:"La vérification est réservée au propriétaire du projet et à ses approbateurs.",
+  revoquee:"Votre accès à ce paquet a été révoqué.",
+  diffusion:"Ce paquet ne vous a pas été diffusé.",
   taille:"Cette archive dépasse la limite de 5 Mio. Préparez un jeu plus léger.",
   jeu:"Nommez le jeu et choisissez ses fichiers.",
   jalon:"Le contenu du jalon manque ou ne correspond pas à son empreinte et à son indice.",
@@ -182,7 +185,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       const statut=etape==="verifier"&&sansVerification ? attente
         : piece?.valides?.[etape]!==true ? (etape==="approuver"?"Prérequis non valides":attente)
         : d?.accord ? "Confirmée" : null;
-      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{statut} <span translate="no">{d.auteur} ({new Date(d.date).toLocaleString()})</span></>:attente}</dd></div>;
+      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{statut} <Signature d={d}/></>:attente}</dd></div>;
     })}</dl>
     <p>Les décisions restent dans l’historique. Les prérequis sont contrôlés à chaque actualisation.</p>
     {sansVerification&&<p id={motifPublication} role="status">{motifs.verification}</p>}
@@ -195,6 +198,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
     <button type="button" data-publier-jalon data-planche-commande="publier-jalon" aria-describedby={sansVerification?motifPublication:undefined} disabled={!publiable} onClick={()=>void agir(()=>decider(true))}>
       {suivante==="publier"&&liste?.droits.publier?picto("publier-jalon"):<IconeSandbox nom="verrou"/>}Publier le jalon<kbd>{toucheDe("publier-jalon")}</kbd></button>
     <p>La vérification et l'approbation doivent viser le même jalon et le même manifeste.</p>
+    <p>Vérifier, approuver et publier sont trois gestes distincts. Un paquet modifié est une nouvelle pièce, à vérifier de nouveau.</p>
     <details><summary>Pourquoi le visa de feuille ne suffit pas</summary><p>Le visa porte sur le PDF d'une feuille. Il ne valide ni l'ensemble des fichiers du lot ni les droits de publication du projet.</p></details>
     {erreur&&<p role="alert">{erreur}</p>}
   </section>;

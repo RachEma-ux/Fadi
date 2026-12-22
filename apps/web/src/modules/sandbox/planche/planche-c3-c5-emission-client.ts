@@ -2,10 +2,12 @@ import { sha256Hex, tailleArchiveC5Valide, type JeuJalonC5 } from "@parcours/san
 import { requeteEmission } from "./planches-client";
 
 export type EtapeC5="verifier"|"approuver"|"publier";
+/** `deposant` : la signature vient de la personne qui a déposé le paquet. `nom` : absent si le compte n'en porte pas. */
+export interface DecisionC5 {etape:EtapeC5;accord:boolean;auteur:string;nom?:string|null;deposant?:boolean;date:string}
 export interface PieceC5 {
   id:string;planche:string;jalon:string;nom:string;indice:string;empreinte:string;sha256:string;manifeste:string;partage:string;
   valides:Record<EtapeC5,boolean>;
-  decisions:{etape:EtapeC5;accord:boolean;auteur:string;date:string}[];
+  decisions:DecisionC5[];
 }
 export interface ListeC5 {
   droits:Record<EtapeC5|"exporter"|"deposer",boolean>;

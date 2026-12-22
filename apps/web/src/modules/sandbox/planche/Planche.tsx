@@ -963,7 +963,7 @@ import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-
 import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
-import { figerDossierConsultation } from "@parcours/sandbox-planche-model";
+import { COPIE_HEURES_MAX, figerDossierConsultation } from "@parcours/sandbox-planche-model";
 import type { ChoixDossier } from "./planche-c3-consultation";
 import { PanneauConsultations } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
@@ -9459,6 +9459,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (saisie && (!/^\d+(?:[.,]\d+)?$/.test(saisie) || !Number.isFinite(dureeHeures) || !dureeHeures || dureeHeures <= 0)) {
         setEnvoiLien(false);
         return setErreurLien("Durée hors réseau invalide.");
+      }
+      if (dureeHeures !== null && dureeHeures > COPIE_HEURES_MAX) {
+        setEnvoiLien(false);
+        return setErreurLien(t("planche.consultation.erreur.duree", { jours: String(COPIE_HEURES_MAX / 24) }));
       }
       void creerLien({ dureeHeures, nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
         .then((l) => {

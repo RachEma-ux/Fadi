@@ -15,3 +15,10 @@
 .consultation:has([data-c5-copie] > details[open]) .c3-public { max-height:32dvh; }
 /* Le choix de fichier passe par un bouton traduit : le champ natif, dans la langue du navigateur, reste caché. */
 .c3-dossier input[hidden] { display:none; }
+/* Même rythme partout : un intervalle entre deux sections, deux boutons ou un titre et ce qui le précède. */
+.c3-dossier .planche-section-pliable { margin:10px 0 0; }
+.c3-dossier button + button { margin-top:10px; }
+.c3-dossier h3, .c3-dossier h4 { margin:18px 0 6px; }
+.c3-dossier > h3:first-child { margin-top:0; }
+.c3-dossier .c5-revoque { font-weight:600; }
+.c3-dossier [data-verifie-par-deposant] { display:block; }

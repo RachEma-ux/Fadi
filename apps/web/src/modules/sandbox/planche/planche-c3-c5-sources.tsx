@@ -6,29 +6,31 @@ import {LOCALE} from "../../../lib/i18n";
 import {t} from "../messages";
 import {Pictogramme} from "../pictogrammes/Pictogramme";
 import {libelleObjet} from "./libelle-objet";
+import {SectionPliable} from "./section-pliable";
 import {ReferencesTechniques,distinguer} from "./references-techniques";
 
 const absent="Non évaluée";
 const valeur=(n:number|null,u:string)=>n===null?absent:n.toLocaleString(LOCALE,{maximumSignificantDigits:15})+" "+u;
-type Ligne={nom:string;valeur:string;source:string;ids:string[]};
+/** `taux` : pourcentage de prise en compte déclaré pour la surface, absent quand la ligne n'en porte pas. */
+type Ligne={nom:string;valeur:string;source:string;taux?:string;ids:string[]};
 export function sourcesC5(m:Modele):Ligne[]{
   const d=lireDossierConsultation(m);
   const lignes:Ligne[]=[];
   if(!d)return lignes;
-  const ajouter=(nom:string,v:string,source:string,ids:string[])=>{
+  const ajouter=(nom:string,v:string,source:string,ids:string[],taux?:string)=>{
     const trouve=ids.length>0&&ids.every(id=>Object.hasOwn(m.racine.faces,id)||Object.hasOwn(m.racine.occurrences,id));
     const valide=trouve&&source.trim()&&v!==absent;
-    lignes.push({nom,valeur:valide?v:absent,source:source.trim()||absent,ids:valide?[...new Set(ids)]:[]});
+    lignes.push({nom,valeur:valide?v:absent,source:source.trim()||absent,ids:valide?[...new Set(ids)]:[],...(valide&&taux?{taux}:{})});
   };
   if(d.rubriques.includes("surfaces")){
     const r=releverSurfaces(m);
     const face=(id:string)=>m.annotations?.locaux?.[id]?.face??"";
     for(const c of r?.categories??[]){
       const parts=r!.parts.filter(p=>p.categorie===c.categorie);
-      ajouter(c.categorie,valeur(c.total,"m²"),parts.map(p=>p.source).join(", "),parts.map(p=>face(p.local)));
+      ajouter(c.categorie,valeur(c.total,"m²"),[...new Set(parts.map(p=>p.source))].join(", "),parts.map(p=>face(p.local)),[...new Set(parts.map(p=>valeur(p.pourcentage,"%")))].join(", "));
       for(const p of parts){
         const nom=[c.categorie,p.numero,p.nom].join(" · ");
-        ajouter(nom,p.retenue===null?absent:[valeur(p.surface,"m²"),valeur(p.pourcentage,"%"),valeur(p.retenue,"m²")].join(" · "),p.source,[face(p.local)]);
+        ajouter(nom,p.retenue===null?absent:valeur(p.retenue,"m²"),p.source,[face(p.local)],valeur(p.pourcentage,"%"));
       }
       for(const v of r!.comparaisons.filter(v=>v.categorie===c.categorie))
         ajouter(c.categorie+" · "+v.document,valeur(v.ecart,"m²"),v.source,parts.map(p=>face(p.local)));
@@ -72,19 +74,20 @@ export function SourcesC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])
   const noms=distinguer(lignes.map(x=>x.nom));
   return <>
     <QuestionsC5 modele={modele} reperer={reperer}/>
-    <section data-c5-sources>
-    <h3><Pictogramme picto={entreeOutil("metre").pictogramme}/> Retrouver les objets sources</h3>
+    <div data-c5-sources><SectionPliable nom="objets-sources" titre={<><Pictogramme picto={entreeOutil("metre").pictogramme}/><span>Retrouver les objets sources</span></>}
+      resume={t(lignes.length===1?"planche.c5.chiffres.un":"planche.c5.chiffres.plusieurs",{n:String(lignes.length)})}>
     <label>Chiffre du dossier<select value={choix} disabled={!lignes.length} onChange={e=>{choisir(e.target.value);reperer([]);}}>
       <option value="">Aucun chiffre sélectionné</option>
       {lignes.map((_,i)=><option key={i} value={i} translate="no">{noms[i]}</option>)}
     </select></label>
     <p>Valeur · <span>{l?.valeur??absent}</span></p>
     <p>Source · <span translate={l&&l.source!==absent?"no":undefined}>{l?.source??absent}</span></p>
+    {l?.taux&&<p>{t("planche.c5.taux")} · <span translate="no">{l.taux}</span></p>}
     {!l?.ids.length&&<p>Aucun objet source identifié dans cette copie. La localisation reste indisponible.</p>}
     <button disabled={!l?.ids.length} onClick={()=>l&&reperer(l.ids)}>Repérer les objets sources</button>
     <button onClick={()=>reperer([])}>Revenir à la vue initiale</button>
     <ReferencesTechniques lignes={[[t("planche.c5.revision"),lireDossierConsultation(modele)?.revision??""],...(l?.ids??[]).map(id=>[libelleObjet(designerObjets(modele)(id)),id] as const)]}/>
-  </section></>;
+  </SectionPliable></div></>;
 }
 
 export function surfacesK2C5(brut:unknown,ref:ReferenceModele,droits:DroitsReferencesContrat<ReferenceModele>|null){
@@ -144,7 +147,7 @@ export function questionsC5(m:Modele){
   const surfaces=(releverSurfaces(m)?.parts??[]).flatMap(p=>{
     const id=m.annotations?.locaux?.[p.local]?.face;
     if(!id||!faces.has(id)||!p.source.trim()||p.retenue===null)return [];
-    return [{id,libelle:"Surface retenue",detail:[p.categorie,p.numero,p.nom,p.source,valeur(p.retenue,"m²")].join(" · ")}];
+    return [{id,libelle:"Surface retenue",detail:[p.categorie,p.numero,p.nom,p.source,valeur(p.pourcentage,"%"),valeur(p.retenue,"m²")].join(" · ")}];
   });
   return {revision:d.revision,locaux:incoherent?[]:locaux,surfaces:incoherent?[]:surfaces,
     matieres:inconnu?[]:matieres,nombre:inconnu?null:references.size,incoherent,inconnu};
@@ -159,8 +162,9 @@ function QuestionsC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])=>voi
   const designer=designerObjets(modele);
   const motif=choix==="matieres"?(q.inconnu?"Référence de matière incomplète.":"Aucune matière affectée à la racine."):
     q.incoherent?"Référence de local absente ou ambiguë.":choix==="locaux"?"Aucun local documenté.":"Aucune surface retenue avec source.";
-  return <section data-c5-questions>
-    <h3><Pictogramme picto={{...entreeOutil("metre").pictogramme,source:"tabler",nom:"eye"}}/>Questions sur la copie</h3>
+  const decrits=q.locaux.length;
+  return <div data-c5-questions><SectionPliable nom="questions-copie" titre={<><Pictogramme picto={{...entreeOutil("metre").pictogramme,source:"tabler",nom:"eye"}}/><span>Questions sur la copie</span></>}
+    resume={decrits?<>{decrits} <span>{decrits===1?"local documenté":"locaux documentés"}</span></>:"Non évaluée"}>
     <label>Question<select style={{minHeight:44}} value={choix} onChange={e=>{
       choisir(e.target.value as typeof choix);reperer([]);
     }}>
@@ -177,5 +181,5 @@ function QuestionsC5({modele,reperer}:{modele:Modele;reperer:(ids:string[])=>voi
     {choix==="locaux"&&<><p>Nombre de pièces habitables non évalué.</p>
       <p>Le nombre de locaux décrits ne permet pas de déduire le nombre de pièces habitables.</p></>}
     <ReferencesTechniques lignes={[[t("planche.c5.revision"),q.revision],...ids.map(id=>[libelleObjet(designer(id)),id] as const)]}/>
-  </section>;
+  </SectionPliable></div>;
 }

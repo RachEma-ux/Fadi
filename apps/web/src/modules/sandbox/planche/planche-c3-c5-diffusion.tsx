@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState} from "react";
 import {entreeCommande} from "@parcours/sandbox-planche-model";
-import {Pictogramme} from "../pictogrammes/Pictogramme";
+import {IconeSandbox,Pictogramme} from "../pictogrammes/Pictogramme";
 import {ApiSessionsDessin,type ProjetDessin} from "./session-dessin";
 import {apiEmissionC5,type PieceC5} from "./planche-c3-c5-emission-client";
 import {t} from "../messages";
 import {dateHeure} from "./date-heure";
 import {ReferencesTechniques,distinguer} from "./references-techniques";
 import {SectionPliable} from "./section-pliable";
+import {motifSansPublication,Signature} from "./signatures-emission";
 import "./planche-c3-consultation.css";
 import {diffusion,type DestinataireC5,type SuiviC5} from "./planche-c3-c5-diffusion-client";
 
@@ -90,10 +91,15 @@ function Gestion({projet,p,telecharger}:{projet:string;p:PieceC5;telecharger:Tel
   },[]);
   const permis=suivi?.gerer&&suivi.publicationValide;
   const nommer=nommerComptes(suivi?.comptes??[]);
+  const decisions=suivi?.decisions??p.decisions;
+  const manque=motifSansPublication(decisions,suivi?.valides??p.valides);
+  const verification=decisions.find(d=>d.etape==="verifier"&&d.accord);
   return <>
     {echec&&<p role="alert">{erreur}</p>}
     <button disabled={occupe} onClick={()=>void agir(relire)}>Actualiser les accès</button>
-    {!suivi?.publicationValide&&<p role="status">Publication non vérifiée. Diffusion bloquée.</p>}
+    {verification&&<p data-c5-verification><span>{t("planche.c5.verifie")}</span> · <Signature d={verification}/></p>}
+    {!suivi?.publicationValide&&<div role="status"><p>Publication non vérifiée. Diffusion bloquée.</p>
+      {suivi&&manque&&<p data-c5-manque>{t(manque)}</p>}</div>}
     {suivi&&!suivi.gerer&&<p>Droits de diffusion indisponibles.</p>}
     <label>Destinataires nommés<select multiple disabled={!permis||occupe} value={ids} onChange={e=>{
       selectionner(Array.from(e.currentTarget.selectedOptions,o=>o.value));montrer([]);
@@ -113,10 +119,12 @@ function Gestion({projet,p,telecharger}:{projet:string;p:PieceC5;telecharger:Tel
     {suivi&&!suivi.acces.length&&<p>Aucun accès accordé.</p>}
     {suivi?.acces.map(a=><article key={a.id}>
       <strong translate="no">{a.mien?t("planche.c5.destinataire.moi"):nommer(a.destinataire)}</strong>
+      {a.revoque&&<p className="c5-revoque"><IconeSandbox nom="verrou"/><span>{t("planche.c5.revoque")}</span> <time dateTime={a.revoque}>{dateHeure(a.revoque)}</time></p>}
       <p>Accès accordé le <time dateTime={a.date}>{dateHeure(a.date)}</time></p>
-      <p>Demandes de téléchargement autorisées · <span>{a.lectures}</span></p>
+      <p data-c5-telechargements={a.lectures}>{a.lectures===0?t("planche.c5.telechargements.aucun"):
+        a.lectures===1?t("planche.c5.telechargements.un"):t("planche.c5.telechargements.plusieurs",{n:String(a.lectures)})}</p>
       {a.dernier&&<p>Dernière demande · <time dateTime={a.dernier}>{dateHeure(a.dernier)}</time></p>}
-      {a.revoque?<p>Accès révoqué le <time dateTime={a.revoque}>{dateHeure(a.revoque)}</time></p>:<>
+      {!a.revoque&&<>
         {a.mien&&<button disabled={occupe||!suivi.publicationValide} onClick={()=>void agir(async()=>{
           const blob=await diffusion.lire(projet,p,a.id);
           if(actif.current){telecharger(blob,p.nom);await relire();}
@@ -126,7 +134,7 @@ function Gestion({projet,p,telecharger}:{projet:string;p:PieceC5;telecharger:Tel
         })}>Révoquer cet accès</button>}
       </>}
     </article>)}
-    <p>La révocation de cet accès ne supprime ni les téléchargements passés ni les autres droits du projet.</p>
+    <p>Révoquer ferme ce paquet à la personne. Ce qu’elle a déjà téléchargé ne se reprend pas. Un membre qui a le droit d’export garde la Planche elle-même.</p>
     <ReferencesTechniques lignes={[["SHA-256",p.sha256],[t("planche.c5.emission"),p.id],...[...new Set([...(suivi?.comptes??[]).map(x=>x.id),...(suivi?.acces??[]).map(a=>a.destinataire)])].map(id=>[nommer(id),id] as const)]}/>
   </>;
 }

@@ -1,11 +1,13 @@
 import {lireZip,sha256Hex,tailleArchiveC5Valide} from "@parcours/sandbox-planche-model";
 import {requeteEmission} from "./planches-client";
-import type {PieceC5} from "./planche-c3-c5-emission-client";
+import type {DecisionC5,EtapeC5,PieceC5} from "./planche-c3-c5-emission-client";
 
 export interface DestinataireC5 {id:string;nom:string|null}
 export interface SuiviC5 {
   gerer:boolean;
   publicationValide:boolean;
+  decisions?:DecisionC5[];
+  valides?:Record<EtapeC5,boolean>;
   comptes:DestinataireC5[];
   acces:{id:string;destinataire:string;date:string;revoque:string|null;lectures:number;dernier:string|null;mien:boolean}[];
 }

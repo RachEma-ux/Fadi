@@ -38,11 +38,13 @@ try{
       if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles.find(f=>f.path.endsWith(".js")).text});
       if(path==="/test.css")return route.fulfill({contentType:"text/css",body:outputFiles.find(f=>f.path.endsWith(".css")).text});
       if(path==="/projects")return route.fulfill({json:[{id:"projet",code:"A",name:"Essai",role:"proprietaire"}]});
-      if(path===projet)return route.fulfill({json:{pieces:[piece]}});
+      if(path===projet)return route.fulfill({json:{pieces:[{decisions:[],...piece}]}});
       if(path!==projet+"/piece/diffusion")return route.fulfill({status:404,json:{}});
       const {operation:o,manifeste,sha256}=req.postDataJSON();
       assert.equal(manifeste,piece.manifeste);assert.equal(sha256,piece.sha256);
       if(o.action==="suivi")return route.fulfill({json:{gerer:!mien,publicationValide:publie,comptes,
+        decisions:publie?["verifier","approuver","publier"].map(etape=>({etape,accord:true,auteur:"compte-a",nom:"Essai",deposant:true,date:"2026-12-22T08:00:00.000Z"})):[],
+        valides:{verifier:publie,approuver:publie,publier:publie},
         acces:mien?acces.filter(x=>x.destinataire==="compte-c").map(x=>({...x,mien:true})):acces}});
       assert(publie);
       if(o.action==="verifier")return route.fulfill({json:{comptes:comptes.filter(x=>o.comptes.includes(x.id))}});
@@ -67,8 +69,11 @@ try{
     assert(await envoyer.isDisabled());
     const cache=/piece\b|compte-[bc]|[a-f0-9]{64}/;
     assert.doesNotMatch(await panel.innerText(),cache,"Aucun identifiant ni empreinte hors des références techniques");
+    assert.match(await panel.locator("[data-c5-manque]").innerText(),langue==="fr"?/Il manque la vérification.*approbateur/:/Verification is missing.*approver/);
     publie=true;
     await actualiser.click();
+    await panel.locator("[data-c5-verification] [data-verifie-par-deposant]").waitFor();
+    assert.equal(await panel.locator("[data-c5-manque]").count(),0);
     await select.nth(2).selectOption(["compte-b","compte-c"]);
     const verifier=bouton("Vérifier les accès","Check access");
     assert.deepEqual((await select.nth(2).locator("option").allInnerTexts()).map(x=>x.trim()),["Destinataire (1)","Destinataire (2)"],"Deux homonymes restent distincts");
@@ -81,7 +86,11 @@ try{
     await verifier.click();await envoyer.click();
     const retirer=bouton("Révoquer cet accès","Revoke this access");
     await retirer.nth(1).waitFor();await retirer.first().click();
-    await panel.getByText(langue==="fr"?"Accès révoqué le":"Access revoked on").waitFor();
+    const revoque=panel.locator("article",{has:page.locator(".c5-revoque")});
+    await revoque.waitFor();
+    assert.match(await revoque.innerText(),langue==="fr"?/Révoqué le/:/Revoked on/);
+    assert.equal(await revoque.locator("button").count(),0,"Un accès révoqué n'a plus de bouton");
+    assert.equal(await panel.locator('[data-c5-telechargements="0"]').first().innerText(),langue==="fr"?"Aucun téléchargement":"No downloads");
     assert.equal(await retirer.count(),1);
     assert.doesNotMatch(await panel.innerText(),cache);
     const references=panel.locator('[data-section-pliable="references-techniques"]');

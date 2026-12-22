@@ -29,7 +29,7 @@ const dessin = (l = 4) => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(
 
 describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
 
-  it("C5 conserve le jeu du jalon A et bloque la vérification sans capacité attestée", async () => {
+  it("C5 conserve le jeu du jalon A et fait suivre trois signatures par qui peut approuver", async () => {
     const a=await compte("c5-emission@example.com");
     const b=await compte("c5-exterieur@example.com");
     const projet=(await a.post("/projects").send({code:"P.G4",name:"Émission"})).body.id;
@@ -67,36 +67,43 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     const publier={...preuves,etape:"publier",accord:true};
     const decisions=piece+"/decisions";
     await a.post(decisions).send(publier).expect(409);
-    await a.post(decisions).send(verifier).expect(403,{error:"verification"});
-    await a.post(decisions).send({...verifier,accord:false}).expect(403);
     await a.post(decisions).send({...verifier,etape:"approuver"}).expect(409);
     const liste=(await a.get(url).expect(200)).body;
-    expect(liste.droits).toMatchObject({deposer:true,verifier:false});
+    expect(liste.droits).toMatchObject({deposer:true,verifier:true});
     expect(liste.pieces).toHaveLength(1);
     expect(liste.pieces[0].decisions).toEqual([]);
-    // Historique antérieur à la fermeture de la vérification.
     const auteur=(await pool.query("SELECT proprietaire_id FROM sandbox_emissions WHERE id=$1",[x.body.id])).rows[0].proprietaire_id;
-    await pool.query("INSERT INTO sandbox_emissions_decisions VALUES ($1,'verifier',true,$2,now()),($1,'approuver',true,$2,now())",[x.body.id,auteur]);
+    // Le déposant peut vérifier son paquet : le serveur le dit, un droit de dépôt seul ne suffit pas.
+    await a.post(decisions).send({...verifier,sha256:"0".repeat(64)}).expect(409,{error:"empreinte"});
+    await a.post(decisions).send(verifier).expect(200);
     const relue=(await a.get(url).expect(200)).body.pieces[0];
-    expect(relue.valides).toEqual({verifier:false,approuver:false,publier:false});
-    expect(relue.decisions).toHaveLength(2);
-    await a.post(decisions).send(publier).expect(403,{error:"verification"});
+    expect(relue.valides).toEqual({verifier:true,approuver:false,publier:false});
+    expect(relue.decisions).toMatchObject([{etape:"verifier",accord:true,auteur,deposant:true}]);
+    await a.post(decisions).send(publier).expect(409,{error:"decision"});
+    await a.post(decisions).send({...verifier,etape:"approuver"}).expect(200);
     await a.post(decisions).send({...publier,sha256:"0".repeat(64)}).expect(409);
     await b.get(piece+"/archive").expect(404);
     expect((await partager(a,projet,"c5-exterieur@example.com","editeur")).status).toBe(201);
     const editor=(await b.get(url).expect(200)).body;
     expect(editor.droits).toMatchObject({deposer:true,verifier:false});
-    await b.post(decisions).send(verifier).expect(403,{error:"verification"});
-    // Même une émission historique ne devient pas publiable par le canal nominatif.
+    await b.post(decisions).send(verifier).expect(403,{error:"droits"});
+    // Sans publication, rien ne se diffuse ; le suivi dit quelle signature manque.
     const suivi=piece+"/diffusion";
     await request(app).post(suivi).send({...preuves,operation:{action:"suivi"}}).expect(401);
     const listeAcces=await a.post(suivi).send({...preuves,operation:{action:"suivi"}}).expect(200);
-    expect(listeAcces.body).toMatchObject({publicationValide:false,comptes:[],acces:[]});
+    expect(listeAcces.body).toMatchObject({publicationValide:false,comptes:[],acces:[],valides:{verifier:true,approuver:true,publier:false}});
     await a.post(suivi).send({...preuves,operation:{action:"diffuser",comptes:["b"]}}).expect(403);
     await a.post(suivi).send({...preuves,operation:{action:"suivi",publicationValide:true}}).expect(400);
     await a.post(suivi).send({...preuves,sha256:"0".repeat(64),operation:{action:"suivi"}}).expect(409);
 
-    // Banc de la fonction sous transaction, publication admissible simulée uniquement ici.
+    // Un paquet modifié est une autre pièce, sans aucune signature.
+    const autreJeu=preparer("Autre jeu");
+    const autrePiece=(await depot(a,autreJeu.demande,autreJeu.archive).expect(200)).body.id;
+    expect(autrePiece).not.toBe(x.body.id);
+    expect((await a.get(url).expect(200)).body.pieces.find((p:{id:string})=>p.id===autrePiece).decisions).toEqual([]);
+    await a.post(decisions).send(publier).expect(200);
+
+    // Le banc direct de la fonction, puis la route réelle : révoquer ferme aussi l'adresse de l'archive.
     const tiers=await compte("c5-tiers@example.com");
     expect((await partager(a,projet,"c5-tiers@example.com","editeur")).status).toBe(201);
     const membres=(await pool.query("SELECT user_id FROM project_effective_access WHERE project_id=$1 AND user_id<>$2 ORDER BY user_id",[projet,auteur])).rows;
@@ -112,6 +119,7 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
         });
       }finally{c.release();}
     };
+    await b.get(piece+"/archive").expect(403,{error:"diffusion"});
     await expect(executer(auteur,{action:"diffuser",comptes:[...comptes,"absent"]})).rejects.toThrow("droits");
     await expect(executer(auteur,{action:"verifier",comptes})).resolves.toHaveProperty("comptes.length",2);
     const envois=await Promise.allSettled(comptes.map(()=>executer(auteur,{action:"diffuser",comptes})));
@@ -131,6 +139,19 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     await executer(auteur,{action:"revoquer",acces});
     await expect(executer(premier,{action:"lire",acces})).rejects.toThrow("absent");
     await expect(executer(second,{action:"lire",acces:(await consulter(second)).id})).resolves.toEqual(archive);
+    const clients=new Map<string,typeof a>();
+    for(const client of [b,tiers])clients.set((await client.get("/auth/me").expect(200)).body.id,client);
+    await clients.get(premier)!.get(piece+"/archive").expect(410,{error:"revoquee"});
+    await clients.get(second)!.get(piece+"/archive").expect(200);
+    expect((await consulter(second)).lectures).toBe(2);
+    await a.post(suivi).send({...preuves,operation:{action:"revoquer",acces:(await consulter(second)).id}}).expect(200);
+    await clients.get(second)!.get(piece+"/archive").expect(410,{error:"revoquee"});
+    // Retiré du projet puis invité de nouveau : l'ancienne diffusion ne revient pas.
+    await a.post(suivi).send({...preuves,operation:{action:"diffuser",comptes:[second]}}).expect(200);
+    await a.delete("/projects/"+projet+"/members/"+second).expect(204);
+    await clients.get(second)!.get(piece+"/archive").expect(404);
+    expect((await partager(a,projet,clients.get(second)===b?"c5-exterieur@example.com":"c5-tiers@example.com","editeur")).status).toBe(201);
+    await clients.get(second)!.get(piece+"/archive").expect(410,{error:"revoquee"});
     await tiers.post(suivi).send({...preuves,operation:{action:"diffuser",comptes}}).expect(403);
     await a.put("/projects/"+projet+"/lock").expect(200);
     expect((await b.get(url).expect(200)).body.droits.deposer).toBe(false);

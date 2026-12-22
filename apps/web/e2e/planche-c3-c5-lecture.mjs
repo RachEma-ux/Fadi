@@ -99,7 +99,9 @@ try{
     await panneau.locator("summary").click();
     await page.locator(".c3-public summary").first().click();
     const questions=page.locator("[data-c5-questions]");
-    await questions.getByText(langue==="fr"?"local documenté":"documented room",{exact:true}).waitFor();
+    // Les questions sur la copie sont pliées au départ.
+    if(!await questions.locator("output").first().isVisible())await questions.locator("summary").first().click();
+    await questions.locator("output").getByText(langue==="fr"?"local documenté":"documented room",{exact:true}).waitFor();
     assert.doesNotMatch(await page.locator(".c3-public").innerText(),/\brev\b|\b[afl]\d+\b/,"Aucun identifiant hors des références techniques");
     await questions.locator('[data-section-pliable="references-techniques"] summary').click();
     assert.match(await questions.innerText(),/rev[\s\S]*(Face) 1 : f\d+/);
@@ -108,11 +110,12 @@ try{
     assert(await questions.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await questions.locator("button").click();
     await questions.locator("select").selectOption("surfaces");
-    assert.match(await questions.innerText(),/Convention · 15 m²/);
+    assert.match(await questions.innerText(),/Convention · 75\s?% · 15 m²/);
     await questions.locator("select").selectOption("matieres");
     await questions.getByText(langue==="fr"?"Aucune matière affectée":"No material assigned").waitFor();
     assert(await questions.locator("button").isDisabled());
     const sources=page.locator("[data-c5-sources]");
+    if(!await sources.locator("select").isVisible())await sources.locator("summary").first().click();
     const choisir=sources.locator("select");
     await choisir.selectOption({index:3});
     await sources.getByText(langue==="fr"?"Aucun objet source identifié":"No source object identified").waitFor();
@@ -193,6 +196,7 @@ try{
     }));
     assert(gardee.includes("Convention")&&!/emplacement|TEMOIN-LIEU|1\.234567|2\.345678/.test(gardee),"Copie de l’appareil sans position");
     await page.locator(".c3-public summary").first().click();
+    if(!await page.locator(".c3-public article").first().isVisible())await page.locator('.c3-public [data-section-pliable="rubrique-surfaces"] > summary').click();
     await page.locator(".c3-public article").first().waitFor();
     assert.match(await page.locator(".c3-public").innerText(),/15 m²/);
     assert.doesNotMatch(await page.locator(".c3-public").innerText(),/Gabarit et capacité|Envelope and capacity/i,"Rubrique non gardée : absente, jamais « non évaluée »");

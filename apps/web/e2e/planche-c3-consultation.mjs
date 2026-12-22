@@ -126,10 +126,12 @@ try {
     await page.goto("http://localhost/public");
     await page.locator(".c3-public summary").click();
     const dossier=page.locator(".c3-public");
+    // Chaque rubrique du dossier est pliée au départ.
+    for(const nom of ["rubrique-surfaces","decision-surfaces"])await dossier.locator(`[data-section-pliable="${nom}"] > summary`).click();
     await dossier.locator("article").first().waitFor();
     assert.doesNotMatch(await dossier.innerText(),/revision1/,"La révision est dans les références techniques");
     assert.match(await dossier.innerText(),/15 m²/);
-    const decision=dossier.locator("section").last();
+    const decision=dossier.locator('[data-section-pliable="decision-surfaces"]');
     assert.ok(await decision.locator("button").isDisabled());
     await decision.locator("input").nth(0).fill("Essai MO");
     await decision.locator("input").nth(1).fill("2026-01-03");

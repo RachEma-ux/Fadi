@@ -67,15 +67,20 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(p.headers["cache-control"]).toContain("no-store");
     expect(p.body).toMatchObject({ nom: "Maison Rivaz", mesure: true, copieJusqua: null });
     const entree = { nom: "Copie", modele: m, mesure: false };
-    for (const dureeHeures of [0, -1, "1", 1e100]) {
+    for (const dureeHeures of [0, -1, "1", 1e100, 721]) {
       expect((await a.post("/sandbox/consultations").send({ ...entree, dureeHeures })).body.champs).toEqual(["dureeHeures"]);
     }
     const copie = await a.post("/sandbox/consultations").send({ ...entree, dureeHeures: 0.5 });
     const hors = (await request(app).get("/consultation/api/" + copie.body.lien.jeton)).body;
     expect(Date.parse(hors.copieJusqua) - Date.parse(hors.creeLe)).toBe(1800000);
-    const fin = await a.post("/sandbox/consultations").send({ ...entree, dureeHeures: 1000000, echeance: "2100-03-28" });
+    const fin = await a.post("/sandbox/consultations").send({ ...entree, dureeHeures: 720, echeance: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) });
     const plafonnee = (await request(app).get("/consultation/api/" + fin.body.lien.jeton)).body;
-    expect(plafonnee.copieJusqua).toBe("2100-03-28T22:00:00.000Z");
+    // L'échéance du lien passe avant la durée : la copie finit à minuit, heure de Zurich, quelques jours plus tard.
+    expect(new Date(plafonnee.copieJusqua).toLocaleTimeString("fr-CH", { timeZone: "Europe/Zurich" })).toBe("00:00:00");
+    expect(Date.parse(plafonnee.copieJusqua) - Date.parse(plafonnee.creeLe)).toBeLessThan(5 * 86_400_000);
+    const longue = await a.post("/sandbox/consultations").send({ ...entree, dureeHeures: 720 });
+    const trente = (await request(app).get("/consultation/api/" + longue.body.lien.jeton)).body;
+    expect(Date.parse(trente.copieJusqua) - Date.parse(trente.creeLe)).toBe(30 * 86_400_000);
     expect(Object.keys(p.body.modele.racine.faces)).toHaveLength(1);
     // Révoqué : indisponible, sans dire pourquoi.
     const r = await a.post(`/sandbox/consultations/${jeton}/revoquer`).send({});

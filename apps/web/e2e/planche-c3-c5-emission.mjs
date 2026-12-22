@@ -44,9 +44,9 @@ try{
     const erreurs=[],appels=[];
     page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
-    let contenu,piece,archive,droit=true,substitution=false;
+    let contenu,piece,archive,droit=true,verifie=false,substitution=false;
     const projet="/sandbox/planches/emissions/projets/projet";
-    const droits=()=>({deposer:true,verifier:false,approuver:true,publier:droit,exporter:true});
+    const droits=()=>({deposer:true,verifier:verifie,approuver:true,publier:droit,exporter:true});
     const actions=[];
     await page.route("**/*",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
@@ -64,7 +64,8 @@ try{
         const d=req.postDataJSON();
         actions.push(d);
         if(!droits()[d.etape])return route.fulfill({status:403,json:{error:"droits"}});
-        piece.decisions.push({...d,auteur:"auteur",date:new Date().toISOString()});
+        piece.decisions.push({...d,auteur:"auteur",nom:"Essai",deposant:true,date:new Date().toISOString()});
+        piece.valides={...piece.valides,[d.etape]:true};
         return route.fulfill({json:{id:"piece"}});
       }
       if(path===projet+"/piece/archive")return route.fulfill({contentType:"application/zip",body:substitution?Buffer.from("autre"):archive});
@@ -102,14 +103,30 @@ try{
     await page.locator("[data-projet-emission]").selectOption("projet");
     await page.locator("[data-partager-jalon]").click();
     const commande=(fr,en)=>page.getByRole("button",{name:langue==="fr"?fr:en,exact:true});
-    await page.getByRole("status").filter({hasText:langue==="fr"?/Capacité de vérification/:/Verification capability/}).waitFor();
+    await page.getByRole("status").filter({hasText:langue==="fr"?/réservée au propriétaire du projet et à ses approbateurs/:/reserved for the project owner and/}).waitFor();
     const verifier=commande("Confirmer la vérification","Confirm verification");
     await verifier.waitFor();
     assert(await verifier.isDisabled());
     assert(await publier.isDisabled());
     assert.equal(piece.georef,false);
     assert.equal(createHash("sha256").update(archive).digest("hex"),r.sha256);
-    // Historique antérieur à la fermeture de la vérification.
+    // Trois gestes distincts, même pour qui a tous les droits ; le déposant qui vérifie est dit en clair.
+    verifie=true;
+    await commande("Actualiser les pièces","Refresh files").click();
+    await page.locator("[data-publier-jalon]:disabled").waitFor();
+    for(const [etape,fr,en] of [["verifier","Confirmer la vérification","Confirm verification"],["approuver","Approuver la pièce","Approve file"]]){
+      await commande(fr,en).click();
+      await page.locator(`[data-etape="${etape}"]`).filter({hasText:langue==="fr"?/Confirmée/:/Confirmed/}).waitFor();
+      assert.deepEqual(actions.at(-1),{etape,accord:true,sha256:piece.sha256,manifeste:piece.manifeste});
+    }
+    const deposant=page.locator("[data-verifie-par-deposant]");
+    assert.equal(await deposant.count(),1);
+    assert.equal(await deposant.innerText(),langue==="fr"?"Vérifié par la personne qui a déposé le paquet.":"Verified by the person who submitted the package.");
+    await publier.click();
+    await page.locator('[data-etape="publier"]').filter({hasText:langue==="fr"?/Confirmée/:/Confirmed/}).waitFor();
+    assert.deepEqual(actions.map(x=>x.etape),["verifier","approuver","publier"]);
+    actions.length=0;verifie=false;
+    // Signatures dont les auteurs ont perdu leur droit, vues par qui ne peut pas vérifier.
     piece.decisions=["verifier","approuver"].map(etape=>({etape,accord:true,auteur:etape,date:new Date().toISOString()}));
     piece.valides={verifier:false,approuver:false,publier:false};
     await commande("Actualiser les pièces","Refresh files").click();
@@ -120,7 +137,7 @@ try{
     assert.doesNotMatch(await historique.innerText(),/Prérequis non valides|Invalid prerequisites/);
     assert.equal(await historique.locator("span[translate=no]").count(),1);
     const motif=await publier.evaluate(b=>document.getElementById(b.getAttribute("aria-describedby"))?.textContent);
-    assert.equal(motif,langue==="fr"?"Capacité de vérification non attestée.":"Verification capability not established.");
+    assert.equal(motif,langue==="fr"?"La vérification est réservée au propriétaire du projet et à ses approbateurs.":"Verification is reserved for the project owner and approvers.");
     assert.doesNotMatch(await approbation.innerText(),/Confirmée|Confirmed/);
     assert(await publier.isDisabled());
     piece.decisions[1].accord=false;
@@ -134,7 +151,7 @@ try{
     substitution=true;
     await figer.click();
     await page.getByRole("alert").filter({hasText:langue==="fr"?/empreintes/:/hashes/}).waitFor();
-    console.log(width,langue,"Vérification fermée, approbation historique invalidée, relecture exacte et substitution refusée");
+    console.log(width,langue,"Trois signatures distinctes, déposant dit en clair, approbation historique invalidée, relecture exacte et substitution refusée");
     await page.evaluate(()=>window.formats(["pdf"]));
     await bouton.waitFor({state:"detached"});
     await page.evaluate(()=>window.formats(["ifc"]));
