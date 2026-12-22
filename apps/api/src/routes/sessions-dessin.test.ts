@@ -173,7 +173,7 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect((await d.editeur.client.post(`${url}/clore`).send({})).status).toBe(403);
     const c = await d.hote.client.post(`${url}/clore`).send({});
     expect(c.body.session.statut).toBe("close");
-    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 4, delta: a, libelle: "x", requestId: "op-5" })).status).toBe(403);
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 4, delta: a, libelle: "x", requestId: "op-5" })).status).toBe(409);
     expect((await d.editeur.client.get(`/projects/${d.projet}/sessions-dessin`)).body.sessions).toEqual([]);
   });
   it("F19, lot 4 : réserver un objet ; l'opération d'un autre qui le touche est refusée ; l'auteur change librement ; libérer, retirer (hôte), départ", async () => {
@@ -252,6 +252,13 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect([a.status, b.status]).toEqual([200, 200]);
     expect(a.body.session.cloture.par).toBe("Marie Dupont");
     expect(b.body.session.cloture).toEqual(a.body.session.cloture);
+    // Non invité : ni Planche, ni hôte, ni nombre d'opérations dans la réponse.
+    expect(Object.keys(a.body.session).sort()).toEqual(["cloture", "id", "nom", "statut"]);
+    // Une clôture de plus ne réécrit pas l'heure, à la microseconde de la base.
+    const heure = async () => (await pool.query("SELECT close_le::text AS le FROM sandbox_sessions_dessin WHERE id = $1", [d.id])).rows[0].le as string;
+    const fixee = await heure();
+    expect((await d.hote.client.post(d.clore).send({})).status).toBe(200);
+    expect(await heure()).toBe(fixee);
     expect(await d.traits()).toEqual(avantCloture);
     const apres = await d.lecteur.client.get(d.liste);
     expect(apres.body.sessions).toEqual([]);
@@ -294,7 +301,13 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
       d.hote.client.post(d.clore).send({}),
     ]);
     expect(c.body.session.cloture.par).toBe("Marie Dupont");
-    expect([201, 403, 409]).toContain(op.status);
+    expect([201, 409]).toContain(op.status);
+    const tard = await d.hote.client.post(`${d.liste}/${d.id}/operations`).send({ baseSeq: 0, delta: suite, libelle: "Rectangle", requestId: "op-n" });
+    expect([tard.status, tard.body.error]).toEqual([409, "session_close"]);
+    // Invité, le propriétaire garde la fiche entière ; l'hôte revenu, clore encore est sans effet et sans refus.
+    expect(typeof c.body.session.plancheId).toBe("string");
+    expect((await partager(d.hote.client, d.projet, "dessin-editeur@example.com", "editeur")).status).toBe(201);
+    expect((await d.hote.client.post(d.clore).send({})).body.session.cloture).toEqual(c.body.session.cloture);
     expect(await d.traits()).toHaveLength(op.status === 201 ? 2 : 1);
     // L'heure et l'auteur ne changent plus ; le nom suit la fiche du compte.
     await pool.query("UPDATE users SET display_name = 'Compte supprimé' WHERE id = $1", [d.hote.id]);

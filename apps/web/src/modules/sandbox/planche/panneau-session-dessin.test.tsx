@@ -25,8 +25,10 @@ const close = (id: string) => ({ projet: partage, session: { id, nom: "Esquisse 
 describe("panneau « Session de dessin »", () => {
   it("hors session : listes pliées par défaut, résumé visible ; « Sessions sans hôte » au propriétaire seulement", () => {
     const html = rendu(hors({ sansHote: [orpheline] }));
-    expect(html.match(/<details/g)).toHaveLength(3);
+    expect(html.match(/<details/g)).toHaveLength(4);
     expect(html).not.toMatch(/<details[^>]*\sopen/);
+    // L'explication est la dernière section, repliée ; elle est aussi là pendant une session.
+    for (const h of [html, rendu(enSession(mien, false))]) expect(h).toMatch(/data-planche-session-liste="regles"><summary>.*?Règles d’une session.*?<\/summary><p[^>]*>La session s’ouvre sur la Planche/);
     expect(texte(html)).toContain("Sessions sans hôte 1 session à clore");
     expect(texte(html)).toContain("Sessions où vous êtes invité aucune");
     expect(texte(html)).toContain("Hôte : Compte supprimé · ouverte le 04.12.2026 à 09:12");
