@@ -226,7 +226,7 @@ function sectionPoteau({ sommets }: Maillage): { position: StudioPoint; rotation
  */
 const DONNEES_ADMISES: ReadonlySet<string> = new Set([
   CLE_DONNEES_IFC, CLE_ORIGINE_OBJETS, CLE_GRILLE_NIVEAUX_FACES, CLE_FACES_COUPE,
-  "bois", "bois-percages", "controles", "coordination-structure", "escaliers", "fabrication", "parois", "plans", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes",
+  "bois", "bois-assemblages", "bois-percages", "controles", "coordination-structure", "escaliers", "fabrication", "parois", "plans", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes",
 ]);
 /** Champs connus d'un objet et de sa définition : un champ ajouté au modèle de la Planche se décide ici (typage exhaustif). */
 const CHAMPS_OBJET: Record<keyof Occurrence, true> = {

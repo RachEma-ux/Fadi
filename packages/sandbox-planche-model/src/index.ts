@@ -276,6 +276,8 @@ export * from "./charpente-bois.js";
 export { apercuCharpenteCourant, MOTIFS_CHARPENTE, type EtatCharpente } from "./outils/charpente-bois.js";
 export * from "./quincaillerie-percages-bois.js";
 export * from "./quincaillerie-percages-natif.js";
+export * from "./assemblages-bois-calcul.js";
+export * from "./assemblages-bois.js";
 export * from "./commande-bois.js";
 export type { ParametresOutilPercagesBois } from "./outils/percages-bois.js";
 
