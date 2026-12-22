@@ -39,22 +39,21 @@ describe("lecture isolée d'un contenu montré", () => {
   }, 30_000);
 
   it("un membre qui demande sans cesse n'empêche pas un autre d'être servi", async () => {
-    // Les deux postes démarrés d'abord : l'ordre mesuré ensuite est celui des tours.
-    await Promise.all(["a", "b"].map((c) => lireIsole(c, () => Promise.resolve(planche()), false)));
-    const ordre: string[] = [];
-    let charges = 0;
+    // L'ordre des tours, et non la vitesse des travailleurs : un contenu est chargé à l'instant où son tour vient.
+    const journal: string[] = [];
     const demander = async (compte: string, nom: string) => {
-      const i = await lireIsole(compte, () => { charges += 1; return Promise.resolve(planche()); }, true);
-      if (i?.etat === "lu") ordre.push(nom);
+      const i = await lireIsole(compte, () => { journal.push(`tour ${nom}`); return Promise.resolve(planche()); }, true);
+      if (i?.etat === "lu") journal.push(`lu ${nom}`);
       return i?.etat;
     };
     const a = Array.from({ length: ATTENTE_MAX + 30 }, (_, k) => demander("a", `a${k}`));
     const b = [demander("b", "b0"), demander("b", "b1")];
     // Un contenu en attente n'est pas chargé.
-    expect(charges).toBe(2);
+    expect(journal).toEqual(["tour a0", "tour b0"]);
     expect(await Promise.all(b)).toEqual(["lu", "lu"]);
     // Une en lecture et le reste dans la limite d'attente ; les autres sont rendues tout de suite, à redemander.
     expect((await Promise.all(a)).filter((e) => e === "lu")).toHaveLength(ATTENTE_MAX + 1);
-    expect(ordre.indexOf("b1")).toBeLessThan(ordre.indexOf("a10"));
+    // Le tour de b1 vient dès que b0 est lu, sans attendre la file de l'autre membre.
+    expect(journal.indexOf("tour b1")).toBeLessThan(journal.indexOf("lu b0"));
   }, 30_000);
 });
