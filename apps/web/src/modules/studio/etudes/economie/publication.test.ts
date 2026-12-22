@@ -98,10 +98,10 @@ describe("L08c : logique de l'onglet Publier", () => {
   });
 
   it("construit le corps de publication et ignore une comparaison hors des scénarios retenus", () => {
-    expect(corpsPublication({ scenarios: [], comparaison: null, conclusion: "", limites: [] }, 1, "r")).toBeNull();
-    expect(corpsPublication({ scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "  Retenu  ", limites: [" L1 ", "", "  "] }, 3, "r"))
-      .toEqual({ requestId: "r", revision: 3, scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "Retenu", limites: ["L1"] });
-    expect(corpsPublication({ scenarios: ["A"], comparaison: { reference: "A", compare: "B" }, conclusion: " ", limites: [] }, 1, "r"))
+    expect(corpsPublication({ scenarios: [], comparaison: null, conclusion: "", limites: [] }, 1)).toBeNull();
+    expect(corpsPublication({ scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "  Retenu  ", limites: [" L1 ", "", "  "] }, 3))
+      .toEqual({ revision: 3, scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: "Retenu", limites: ["L1"] });
+    expect(corpsPublication({ scenarios: ["A"], comparaison: { reference: "A", compare: "B" }, conclusion: " ", limites: [] }, 1))
       .toMatchObject({ comparaison: null, conclusion: null });
   });
 

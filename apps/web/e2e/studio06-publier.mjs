@@ -131,9 +131,12 @@ async function intercepter(context, appels, etat) {
     }
     if (m && methode === "POST") {
       if (etat.verrouPublication) await etat.verrouPublication.promesse;
-      const id = String(etat.publications.length + 10);
-      etat.publications.push({ id, etude: m[1], revision: corps.revision, corps, situation: { etat: "a-jour" } });
-      return json({ id, revision: corps.revision }, 201);
+      // Comme le serveur : une même demande n'est publiée qu'une fois, son rejeu rend la même publication.
+      const rejeu = etat.publications.find((p) => p.etude === m[1] && p.corps?.requestId === corps.requestId);
+      const id = rejeu?.id ?? String(etat.publications.length + 10);
+      if (!rejeu) etat.publications.push({ id, etude: m[1], revision: corps.revision, corps, situation: { etat: "a-jour" } });
+      if (etat.reponsePerdue) { etat.reponsePerdue = false; return route.abort("connectionreset"); }
+      return json({ id, revision: corps.revision }, rejeu ? 200 : 201);
     }
     m = /^\/studio06\/api\/etudes\/(\d+)\/publications\/(\d+)$/.exec(pathname);
     if (m && methode === "GET") {
@@ -383,6 +386,29 @@ async function verifier(page, appels, etat, langue) {
   await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))));
   assert.equal(await texte.inputValue(), "Conclusion de l’autre étude");
   assert.deepEqual([publiees("3"), publiees("2")], [2, 1]);
+
+  // Réponse perdue après l'écriture, puis réessai : une seule publication. Le même texte publié de nouveau, une fois la
+  // publication confirmée, et un texte changé sont des demandes nouvelles.
+  const demandes = () => appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/etudes/2/publications").map((a) => a.corps.requestId);
+  const ecrites = () => etat.publications.filter((p) => p.etude === "2").length;
+  const [avant, dejaEcrites] = [demandes().length, ecrites()];
+  const pret = transition.locator("[data-studio-publier-envoyer]:not([disabled])");
+  const issue = (ton) => transition.locator(`[data-studio-publier-avis][data-ton="${ton}"]`);
+  etat.reponsePerdue = true;
+  await pret.click();
+  await issue("erreur").waitFor();
+  await pret.click();
+  await issue("info").waitFor();
+  await pret.waitFor();
+  const [perdue, reessai] = demandes().slice(avant);
+  assert.deepEqual([reessai === perdue, ecrites() - dejaEcrites], [true, 1], "Réponse perdue, puis réessai : une seule publication.");
+  await texte.fill("Conclusion changée");
+  await pret.click();
+  await pret.waitFor();
+  await pret.click();
+  await pret.waitFor();
+  assert.deepEqual([new Set(demandes().slice(avant)).size, ecrites() - dejaEcrites], [3, 3]);
+  await texte.fill("Conclusion de l’autre étude");
 
   // Une ouverture qui échoue ne perd pas la conclusion.
   etat.ouvertureRefusee = "1";

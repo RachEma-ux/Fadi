@@ -122,14 +122,14 @@ export const champRedaction = (r: RedactionPublication | null): string => {
   return i < 0 ? "[data-studio-publier-redaction]" : `[data-studio-publier-limite="${i}"]`;
 };
 
-/** Corps de `POST /publications` ; `null` sans scénario retenu. Une comparaison hors des scénarios retenus est ignorée. */
-export function corpsPublication(s: SaisiePublication, revision: number, requestId: string) {
+/** Contenu de `POST /publications`, sans son identifiant de demande (`publications-en-cours.ts`) ; `null` sans scénario retenu. Une comparaison hors des scénarios retenus est ignorée. */
+export function corpsPublication(s: SaisiePublication, revision: number) {
   if (s.scenarios.length === 0) return null;
   const comparaison = s.comparaison && s.scenarios.includes(s.comparaison.reference) && s.scenarios.includes(s.comparaison.compare)
     && s.comparaison.reference !== s.comparaison.compare ? s.comparaison : null;
   const conclusion = s.conclusion.trim();
   return {
-    requestId, revision, scenarios: [...s.scenarios], comparaison,
+    revision, scenarios: [...s.scenarios], comparaison,
     conclusion: conclusion === "" ? null : conclusion,
     limites: s.limites.map((l) => l.trim()).filter((l) => l !== ""),
   };

@@ -61,7 +61,7 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, redac
   const publier = async () => {
     const choisie = possibles.find((c) => cleComparaison(c) === comparaison) ?? null;
     const corps = corpsPublication({ scenarios: scenarios.filter((s) => retenus.has(s.id)).map((s) => s.id), comparaison: choisie, conclusion, limites },
-      ouverte.revision, crypto.randomUUID());
+      ouverte.revision);
     if (!corps) { envois.dire(ouverte, { ton: "erreur", texte: M.choisirScenario }); return; }
     await envois.publier(ouverte, corps, () => publiee(redaction));
   };
