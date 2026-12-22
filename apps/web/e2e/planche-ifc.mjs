@@ -224,7 +224,20 @@ await page.locator("[data-planche-annuler]").click();
 await verticalDuPoint("LN02");
 const datumAnnule = await exporterDatum();
 check("saisie du système annulée : l'IFC reste géoréférencé en LN02, sans désaccord", datumAnnule === "LN02|false", datumAnnule);
-await page.locator("[data-planche-retablir]").click();
+// Le rétablissement n'est pas encore écrit : quitter à cet instant avertit, et l'écran ne dit jamais « enregistré ».
+const quitter = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"]').waitFor({ state: "attached" });
+const avertiAvant = await quitter();
+const surLeChamp = await page.evaluate(async () => {
+  const etat = document.querySelector("[data-planche-brouillon]"), vus = [];
+  new MutationObserver(() => vus.push(etat.dataset.sauvegarde)).observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true });
+  document.querySelector("[data-planche-retablir]").click();
+  const e = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(e);
+  await new Promise((r) => setTimeout(r, 0));
+  return { averti: e.defaultPrevented, premier: vus[0] };
+});
+check("rétablissement pas encore écrit : « en attente » dès son affichage, et quitter la page avertit", !avertiAvant && surLeChamp.averti && surLeChamp.premier === "attente", JSON.stringify({ avertiAvant, ...surLeChamp }));
 await verticalDuPoint("EGM2008");
 await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
 await page.reload({ waitUntil: "load" });

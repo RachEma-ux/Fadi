@@ -18,7 +18,7 @@ export function temoinArchitectureQ11() {
     { toolId: "studio.architecture.ouverture", params: { id: "baie-p118", type: "opening", hostId: "mur-p118", position: 4, width: 1.2, height: 1.1, sill: 0.9, kind: "baie" } },
   ]);
 }
-const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCOPENINGELEMENT", "IFCDOOR", "IFCWINDOW"].includes(e.type))
+const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCSLAB", "IFCOPENINGELEMENT", "IFCDOOR", "IFCWINDOW"].includes(e.type))
   .map(e => [e.type, e.attrs[0]]);
 
 it("reprend les StudioId et les trois classes de GlobalId à clé d’export inchangée, jamais par Name ou Tag", () => {
@@ -523,13 +523,16 @@ describe("dalle Studio : son identité survit à l'aller-retour IFC (PR 902, ré
     expect(d.architecture?.[0]).toMatchObject({ id: "d2", base: 4, contour: carre(10, 20, 6) });
   });
 
-  it.each([
+  // Altérations hors de l'appel it.each : le relevé des titres de tests (sources-tracabilite) lit les parenthèses et
+  // ne sait pas lire une expression régulière qui en contient.
+  const preuvesDiscordantes = [
     ["épaisseur", (l: string) => l.replace(/('RepresentationThickness',\$,IFCLENGTHMEASURE\()0\.25/, "$10.3"), /RepresentationThickness/],
     ["vide retiré", (l: string) => l.replace(/(IFCARBITRARYPROFILEDEFWITHVOIDS\(.*,\(#\d+),#\d+\)/, "$1)"), /contour ou les vides/],
     ["statut inconnu", (l: string) => l.replace("IFCLABEL('representation')", "IFCLABEL('structure')"), /Statut de l’épaisseur/],
     ["aire", (l: string) => l.replace(/('Area',\$,IFCAREAMEASURE\()31/, "$130"), /aire nette/],
     ["marqueur d'export perdu", (l: string) => l.replace("'Fadi_StudioExport'", "'Autre'"), /Preuve de l’export natif/],
-  ] as const)("preuve discordante (%s) : conservée non native avec son motif, jamais un prisme", (_nom, alterer, motif) => {
+  ] as const;
+  it.each(preuvesDiscordantes)("preuve discordante (%s) : conservée non native avec son motif, jamais un prisme", (_nom, alterer, motif) => {
     const ifc = ifcDe(percee), altere = alterer(ifc);
     expect(altere).not.toBe(ifc);
     const { r, d } = relire(altere);
