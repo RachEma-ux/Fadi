@@ -2303,6 +2303,16 @@ td .avis-champ {
 .h7-fold-body p {
   margin: 0;
 }
+/* Harmonie en section pliable (components/SectionPliable) : le corps garde ses marges d'origine. */
+.h7-panel.est-pliable {
+  margin: 0;
+}
+.h7-panel.est-pliable > .section-pliable-corps {
+  padding: 0;
+}
+.h7-sous > .section-pliable-corps > .h7-fold-body {
+  padding: 0;
+}
 .h7-tabs {
   display: flex;
   gap: 8px;

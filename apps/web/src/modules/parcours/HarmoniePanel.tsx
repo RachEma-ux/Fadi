@@ -15,6 +15,19 @@ import { api, type HarmonieDecisionInput, type HarmonieProposal, type ParcoursSt
 import { SiteDataFold, SiteHero, type EnregistrerSite } from "./SiteHarmonie";
 import { LOCALE, NOMBRES } from "../../lib/i18n";
 import { ouNonEvalue } from "../../lib/non-evalue";
+import { SectionPliable } from "../../components/SectionPliable";
+
+/** « 1 proposition », « 3 propositions » : nombre et nom accordés (0 et 1 au singulier). */
+const accorder = (n: number, un: string, plusieurs: string) => `${n.toLocaleString(NOMBRES)} ${n > 1 ? plusieurs : un}`;
+
+/**
+ * Pli du panneau : section pliable commune, sauf à l'étape 01 où le panneau vit dans la colonne de l'outil Parcelle
+ * (document à part, styles du prototype) et garde ses plis d'origine.
+ */
+function Pli({ outil, nom, titre, resume, classe, children }: { outil: boolean; nom: string; titre: string; resume: string; classe: string; children: ReactNode }) {
+  if (outil) return <details className={`h7-fold ${classe}`.trim()}><summary>{titre}</summary><div className="h7-fold-body">{children}</div></details>;
+  return <SectionPliable nom={nom} titre={titre} resume={resume} sous classe={`h7-sous ${classe}`.trim()}><div className="h7-fold-body">{children}</div></SectionPliable>;
+}
 
 const fmt = (v: number) => v.toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
 
@@ -247,8 +260,10 @@ export function HarmoniePanel({
   focus?: { tab: HarmonieTab; nonce: number } | null;
 }) {
   const [tab, setTab] = useState<HarmonieTab>("proposals");
-  const [open, setOpen] = useState(initialOpen ?? (step.retainedCount === 0 && step.proposals.length > 0));
-  const panelRef = useRef<HTMLDetailsElement>(null);
+  // Étape 01 : panneau dans l'outil Parcelle, ouvert quand il reste à arbitrer (inchangé). Ailleurs : plié par défaut.
+  const outil = step.number === 1;
+  const [open, setOpen] = useState(initialOpen ?? (outil && step.retainedCount === 0 && step.proposals.length > 0));
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focus) return;
     setOpen(true);
@@ -287,13 +302,16 @@ export function HarmoniePanel({
   const decision19 = allSteps.find((s) => s.number === 19)?.content.fields["decision"];
   const missionsPreparatory = step.number === 20 && !["GO", "GO sous conditions"].includes(String(decision19 ?? ""));
 
-  return (
-    <details className="h7-panel" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} ref={panelRef}>
-      <summary>
-        Harmonie · {step.scope ?? step.title} · {step.retainedCount} choix retenu(s)
-        {step.stale ? " · à réexaminer" : ""}
-      </summary>
-      <div className="h7-content">
+  // Résumé plié : ce qui reste à faire, le nombre de propositions, la péremption et un refus du serveur, sans rien inventer.
+  const refus = Object.values(errors).filter(Boolean);
+  const resume = [
+    refus.length > 0 && `Erreur · ${refus.length === 1 ? refus[0] : accorder(refus.length, "choix non enregistré", "choix non enregistrés")}`,
+    step.retainedCount === 0 ? "À arbitrer" : accorder(step.retainedCount, "choix retenu", "choix retenus"),
+    accorder(step.proposals.length, "proposition", "propositions"),
+    step.stale && "À réexaminer",
+  ].filter(Boolean).join(" · ");
+  const contenu = (
+      <div className="h7-content" ref={panelRef}>
         <header className="h7-head">
           <div>
             <span className="eyebrow">
@@ -321,9 +339,8 @@ export function HarmoniePanel({
         {site && onSaveSite ? (
           <SiteDataFold projectId={projectId} step={step} active={activeSite} onSave={onSaveSite} pending={pending} error={siteError} open={siteFoldOpen} onToggle={setSiteFoldOpen} />
         ) : (
-          <details className="h7-fold">
-            <summary>Données mobilisées et intentions reçues ({step.incoming.length})</summary>
-            <div className="h7-fold-body">
+          <Pli outil={outil} nom="harmonie-donnees" classe="" titre={outil ? `Données mobilisées et intentions reçues (${step.incoming.length})` : "Données mobilisées et intentions reçues"}
+            resume={step.incoming.length === 0 ? "Aucune intention reçue" : accorder(step.incoming.length, "intention reçue", "intentions reçues")}>
               <p>
                 <b>Objet :</b> {step.scope}. {step.inputs}
               </p>
@@ -342,8 +359,7 @@ export function HarmoniePanel({
               )}
               <ReceivedTable incoming={step.incoming} onGoto={onGoto} />
               <p className="h7-muted">Les propositions utilisent seulement les données pertinentes à cette décision. Un changement de caméra ne modifie pas l’orientation du bâtiment.</p>
-            </div>
-          </details>
+          </Pli>
         )}
 
         <nav className="h7-tabs" aria-label="Harmonie">
@@ -372,14 +388,14 @@ export function HarmoniePanel({
               ))}
             </div>
             {locals.length > 0 && (
-              <details className="h7-fold h7-locals">
-                <summary>{locals.length} propositions localisées sur les usages du modèle</summary>
-                <div className="h7-fold-body h7-grid">
+              <Pli outil={outil} nom="harmonie-locales" classe="h7-locals" titre={outil ? `${locals.length} propositions localisées sur les usages du modèle` : "Propositions localisées sur les usages du modèle"}
+                resume={accorder(locals.length, "proposition", "propositions")}>
+                <div className="h7-grid">
                   {locals.map((q) => (
                     <ProposalCard key={q.id} q={q} stepNumber={step.number} onDecide={onDecide} onView={null} pending={pending} error={errors[q.id] ?? null} />
                   ))}
                 </div>
-              </details>
+              </Pli>
             )}
             {afterProposals}
           </>
@@ -463,9 +479,7 @@ export function HarmoniePanel({
           </div>
         )}
 
-        <details className="h7-fold">
-          <summary>Cadre de lecture et éléments antérieurs conservés</summary>
-          <div className="h7-fold-body">
+        <Pli outil={outil} nom="harmonie-cadre" classe="" titre="Cadre de lecture et éléments antérieurs conservés" resume={`Révision ${step.content.harmonie.revision}`}>
             {step.method && <p>{step.method}</p>}
             {step.deliverable && (
               <p>
@@ -475,14 +489,29 @@ export function HarmoniePanel({
             <p className="h7-muted">
               Les archives générales Harmony sont conservées dans le dossier, hors navigation. Les interprétations traditionnelles ne certifient ni sécurité, ni santé, ni prospérité.
             </p>
-          </div>
-        </details>
+        </Pli>
         <footer className="h7-footer">
           Révision {step.content.harmonie.revision}
           {step.content.harmonie.generatedAt ? ` · ${new Date(step.content.harmonie.generatedAt).toLocaleString(LOCALE)}` : ""}
           {step.deliverable ? ` · ${step.deliverable}` : ""}
         </footer>
       </div>
-    </details>
+  );
+  if (outil) {
+    return (
+      <details className="h7-panel" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+        <summary>
+          Harmonie · {step.scope ?? step.title} · {step.retainedCount} choix retenu(s)
+          {step.stale ? " · à réexaminer" : ""}
+        </summary>
+        {contenu}
+      </details>
+    );
+  }
+  return (
+    <SectionPliable nom="harmonie" classe="h7-panel est-pliable" titre={`Harmonie · ${step.scope ?? step.title}`} resume={resume}
+      aRemplir={step.retainedCount === 0} alerte={refus.length > 0} ouverte={initialOpen ?? false} resultat={focus?.nonce}>
+      {contenu}
+    </SectionPliable>
   );
 }

@@ -21232,5 +21232,17 @@
 "{0} niveaux lus.": "{0} storeys read.",
 "Courbes :": "Curves:",
 "{0} connecté · hôte : {1}": "{0} connected · host: {1}",
-"{0} connectés · hôte : {1}": "{0} connected · host: {1}"
+"{0} connectés · hôte : {1}": "{0} connected · host: {1}",
+"Aucune intention reçue": "No intention received",
+"{0} intention reçue": "{0} intention received",
+"{0} intentions reçues": "{0} intentions received",
+"{0} choix retenu": "{0} choice kept",
+"{0} choix retenus": "{0} choices kept",
+"{0} proposition": "{0} proposal",
+"{0} propositions": "{0} proposals",
+"{0} choix non enregistré": "{0} choice not saved",
+"{0} choix non enregistrés": "{0} choices not saved",
+"À arbitrer": "To decide",
+"Données mobilisées et intentions reçues": "Data used and intentions received",
+"Propositions localisées sur les usages du modèle": "Localised proposals on the model's uses"
 }
