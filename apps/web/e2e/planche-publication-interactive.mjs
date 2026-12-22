@@ -9,7 +9,7 @@
  *   « Mes scènes » » ; Publier : la publication porte « Moi seul » ;
  * - B, membre de l'organisation : « Présentation indisponible » ; A ouvre le lien aux organisations (Maj+M, 6) : B lit
  *   le lecteur, plan 2 au nom de la scène ; A restreint (bouton de la ligne) : B voit de nouveau « indisponible » ;
- * - en anglais sur téléphone (390 × 844) : choix traduits, actions de ligne en pictogrammes seuls, panneau dans l'écran ;
+ * - en anglais sur téléphone (390 × 844) : choix traduits, actions de ligne avec leur libellé, panneau dans l'écran ;
  * - aucune erreur JavaScript ; les deux comptes jetables sont supprimés à la fin. Captures dans OUT.
  *
  * Hors de la recette de préproduction (E2E_HORS, motif écrit dans `deploy/preprod/fadi-preprod`) : l'invitation dans
@@ -172,6 +172,17 @@ try {
   check("B : plan 2 au nom de la scène conçue", ((await lecteurB.locator(".planche-lecteur-scene h2").textContent()) ?? "") === "Vue jardin", (await lecteurB.locator(".planche-lecteur-scene h2").textContent()) ?? "");
   await pageB.screenshot({ path: `${OUT}/2-lecteur-membre.png` });
 
+  // --- Position : A garde sa copie, B lit la copie sans position (ni direction du soleil) --------------------------------
+  const lue = async (p, j) => (await appel(p, "GET", `/presentation/api/${j}`)).body?.publication;
+  const soleil = { x: 0.3, y: -0.5, z: 0.8 };
+  const avecSoleil = await appel(page, "POST", "/sandbox/presentations", { publication: { ...(await lue(page, jetonPub)), soleil }, echeance: null, audience: "organisations" });
+  const jetonSoleil = avecSoleil.body?.presentation?.jeton;
+  const [chezA, chezB] = [await lue(page, jetonSoleil), await lue(pageB, jetonSoleil)];
+  check("le propriétaire relit la direction du soleil, un membre non ; la scène lui est servie", JSON.stringify(chezA?.soleil) === JSON.stringify(soleil) && chezB?.soleil === null && chezB?.scenes?.complete?.length > 0, `${avecSoleil.status}`);
+  const illisible = await appel(page, "POST", "/sandbox/presentations", { publication: { ...chezA, scenes: { complete: "AAAA", allegee: "AAAA" } }, echeance: null, audience: "organisations" });
+  check("copie sans position impossible : non ouverte aux organisations", illisible.status === 409 && illisible.body?.error === "non_montrable", `${illisible.status} ${illisible.body?.error}`);
+  await appel(page, "POST", `/sandbox/presentations/${jetonSoleil}/revoquer`, {});
+
   // --- A restreint (bouton de la ligne) : B ne lit plus ------------------------------------------------------------------
   await ligne.locator("[data-planche-commande='restreindre-presentation']").click();
   await page.waitForFunction((j) => document.querySelector(`[data-planche-publication-item='${j}'] [data-planche-publication-audience-ligne]`)?.getAttribute("data-planche-publication-audience-ligne") === "moi", jetonPub);
@@ -199,7 +210,7 @@ try {
   const audienceEn = (await panneauEn.locator("[data-planche-publication-audience]").textContent()) ?? "";
   check("anglais : « Who can open the link », « Only me », « Members of my organisations »", audienceEn.includes("Who can open the link") && audienceEn.includes("Only me") && audienceEn.includes("Members of my organisations"), audienceEn);
   const boutonOuvrir = panneauEn.locator(`[data-planche-publication-item='${jetonPub}'] [data-planche-commande='ouvrir-presentation-organisations']`);
-  check("téléphone : action de ligne en pictogramme seul, libellé dans le titre", !(await boutonOuvrir.locator(".planche-publication-libelle").isVisible()) && ((await boutonOuvrir.getAttribute("title")) ?? "").startsWith("Open to my organisations"), (await boutonOuvrir.getAttribute("title")) ?? "");
+  check("téléphone : action de ligne sous le texte, avec son libellé", (await boutonOuvrir.locator(".planche-publication-libelle").isVisible()) && ((await boutonOuvrir.textContent()) ?? "").includes("Open to my organisations"), (await boutonOuvrir.textContent()) ?? "");
   const cadre = await panneauEn.boundingBox();
   check("téléphone : le panneau tient dans l'écran", !!cadre && cadre.x >= 0 && cadre.x + cadre.width <= 391, JSON.stringify(cadre));
   await tel.screenshot({ path: `${OUT}/3-telephone-en.png` });

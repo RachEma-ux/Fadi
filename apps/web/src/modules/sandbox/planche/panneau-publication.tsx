@@ -15,6 +15,7 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PUBLICATION, type Disponibilite, type IdCommandePublication } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { tailleLisible } from "./panneau-scene-presentation";
+import { ConfirmationPanneau } from "./confirmation-panneau";
 import { SectionPliable } from "./section-pliable";
 import type { AudiencePublication } from "@parcours/sandbox-planche-model";
 import type { PresentationPubliee } from "./presentations-client";
@@ -49,7 +50,6 @@ function Bouton({ id, executer, disponibilite, principal, libre, ligne }: { id: 
       data-planche-commande={id}
     >
       <Pictogramme picto={c.picto} /> {ligne ? <span className="planche-publication-libelle">{t(c.libelle)}</span> : t(c.libelle)}
-      {principal && <kbd>{afficherRaccourci(c.raccourci.split(",").slice(1).join(",").trim())}</kbd>}
     </button>
   );
 }
@@ -73,6 +73,7 @@ export function PanneauPublication({
   publiees,
   aujourdhui,
   choisie,
+  revocation,
   onChoisir,
   calcul,
   erreur,
@@ -100,6 +101,8 @@ export function PanneauPublication({
   publiees: readonly PresentationPubliee[];
   aujourdhui: string;
   choisie: string | null;
+  /** Révocation demandée, en attente de confirmation. */
+  revocation: { readonly nom: string; readonly onConfirmer: () => void; readonly onAnnuler: () => void } | null;
   onChoisir: (jeton: string) => void;
   calcul: boolean;
   erreur: string | null;
@@ -264,6 +267,7 @@ export function PanneauPublication({
           ))}
         </ul>
       </SectionPliable>
+      {revocation && <ConfirmationPanneau nom="revocation" texte={t("planche.publication.revoquer.confirmer", { nom: revocation.nom })} confirmer={t("planche.publication.revoquer-presentation")} onConfirmer={revocation.onConfirmer} onAnnuler={revocation.onAnnuler} />}
       <p className="inspecteur-aide" role="status" data-planche-publication-note>
         {erreur ?? t(calcul ? "planche.publication.calcul" : "planche.publication.note")}
       </p>

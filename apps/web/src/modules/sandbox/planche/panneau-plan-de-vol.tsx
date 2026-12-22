@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { t } from "../messages";
+import { ConfirmationPanneau } from "./confirmation-panneau";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PLAN_DE_VOL, type Disponibilite, type IdCommandePlanDeVol } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -208,15 +209,7 @@ export function PanneauPlanDeVol({
       {avertissement && <p className="inspecteur-aide planche-plan-de-vol-avertissement" role="status" data-planche-vol-avertissement>{avertissement}</p>}
       {!lecture && <p className="inspecteur-aide" data-planche-vol-sautes>{sautes}</p>}
       {!lecture && confirmationRecalcul && (
-        <div className="planche-menu-volet" role="group" aria-label={confirmationRecalcul.texte} data-planche-vol-recalcul-confirmation>
-          <p>{confirmationRecalcul.texte}</p>
-          <button type="button" className="est-danger" onClick={confirmationRecalcul.onConfirmer} data-planche-vol-recalcul-confirmer>
-            {t("planche.vol.recalculer.confirmer.oui")}
-          </button>{" "}
-          <button type="button" onClick={confirmationRecalcul.onAnnuler} data-planche-vol-recalcul-annuler>
-            {t("planche.vol.recalculer.confirmer.non")}
-          </button>
-        </div>
+        <ConfirmationPanneau nom="vol-recalcul" texte={confirmationRecalcul.texte} confirmer={t("planche.vol.recalculer.confirmer.oui")} onConfirmer={confirmationRecalcul.onConfirmer} onAnnuler={confirmationRecalcul.onAnnuler} />
       )}
       <div className="planche-debit-barre planche-plan-de-vol-barre" role="toolbar" aria-label={t("planche.vol.barre")}>
         {lecture ? (
@@ -243,6 +236,10 @@ export function PanneauPlanDeVol({
     </div>
   );
 }
+
+/** Plage d'un plan, en pourcentage entier de la présentation : « 0 à 33 % ». */
+export const plageEnPourcent = (p: { readonly debut: number; readonly fin: number }) =>
+  t("planche.vol.plage", { debut: String(Math.round(p.debut * 100)), fin: String(Math.round(p.fin * 100)) });
 
 /**
  * Frise de la progression 0 → 1, en bas de la vue : un segment par plan (largeur = sa plage), une séparation glissable
@@ -274,7 +271,6 @@ export function FrisePlanDeVol({
     const r = barre.current?.getBoundingClientRect();
     return r && r.width > 0 ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) : 0;
   };
-  const fmt = (x: number) => x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <div className="planche-frise-vol" data-planche-frise-vol>
       <div className="planche-frise-vol-barre" ref={barre}>
@@ -284,7 +280,7 @@ export function FrisePlanDeVol({
             type="button"
             className={`planche-frise-vol-plan${i === courant ? " est-courant" : ""}`}
             style={{ left: pc(p.debut), width: pc(p.fin - p.debut) }}
-            title={t("planche.vol.frise.plan", { n: String(i + 1), titre: titres[i] ?? "", debut: fmt(p.debut), fin: fmt(p.fin) })}
+            title={t("planche.vol.frise.plan", { n: String(i + 1), titre: titres[i] ?? "", plage: plageEnPourcent(p) })}
             onClick={() => onChoisir(i)}
             data-planche-frise-plan={i + 1}
           >
@@ -323,9 +319,9 @@ export function FrisePlanDeVol({
         {progression !== null && <span className="planche-frise-vol-curseur" style={{ left: pc(progression) }} data-planche-frise-curseur aria-hidden="true" />}
       </div>
       <div className="planche-frise-vol-legende">
-        <span>0</span>
+        <span>{t("planche.vol.pourcent", { n: "0" })}</span>
         <span>{t("planche.vol.frise")}</span>
-        <span>1</span>
+        <span>{t("planche.vol.pourcent", { n: "100" })}</span>
       </div>
     </div>
   );

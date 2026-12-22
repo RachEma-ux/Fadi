@@ -62,15 +62,19 @@ export function SelecteurProfilsRendu({ ouvert, profil, planDeVol, onOuvrir, onF
             <h3 id={id}>{t("commande.profils-rendu")}</h3>
             <button type="button" translate="no" onClick={() => fermer()}>{t("planche.profils.fermer")}</button>
           </header>
+          <p data-planche-profils-note>{t("planche.profils.note")}</p>
           <div role="radiogroup" aria-labelledby={id}>
             {PROFILS_RENDU.map((choix) => {
               const indisponible = choix === "cinematique" && !planDeVol;
               return (
                 <label key={choix} className="planche-profils-rendu-choix">
                   <input type="radio" name={id} checked={profil === choix} disabled={indisponible}
-                    aria-describedby={indisponible ? `${id}-vol` : undefined}
+                    aria-label={t(`planche.profils.${choix}`)} aria-describedby={indisponible ? `${id}-${choix} ${id}-vol` : `${id}-${choix}`}
                     onChange={() => onChoisir(choix)} />
-                  {t(`planche.profils.${choix}`)}
+                  <span>
+                    {t(`planche.profils.${choix}`)}
+                    <small id={`${id}-${choix}`}>{t(`planche.profils.${choix}.detail`)}</small>
+                  </span>
                 </label>
               );
             })}

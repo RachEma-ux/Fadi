@@ -975,7 +975,7 @@ import { PanneauFabricant, type ResumeFabricant } from "./panneau-fabricant";
 import { PanneauKml, type ResumeKml } from "./panneau-kml";
 import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from "./panneau-redressement";
 import { PanneauVisionneuse } from "./panneau-visionneuse";
-import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./panneau-plan-de-vol";
+import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol, plageEnPourcent } from "./panneau-plan-de-vol";
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
@@ -13808,7 +13808,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const deux = (x: number) => x.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const plages = plagesDuPlan(planVol);
     return planVol.plans.map((p, i) => {
-      const plage = `${deux(plages[i]!.debut)}–${deux(plages[i]!.fin)}`;
+      const plage = plageEnPourcent(plages[i]!);
       if (p.nature === "local") {
         const l = p.ref ? a?.locaux?.[p.ref] : undefined;
         if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), plage };
@@ -14255,8 +14255,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     void navigator.clipboard?.writeText(adresse).catch(() => undefined);
     return adresse;
   };
+  /** Révoquer coupe le lien pour tous, sans retour : la publication visée attend une confirmation dans le panneau. */
+  const [revocationPub, setRevocationPub] = useState<string | null>(null);
+  useEffect(() => {
+    if (panneau !== "publication") setRevocationPub(null);
+  }, [panneau]);
+  const revoquerPub = (jeton: string) => {
+    setRevocationPub(null);
+    setCalculPub(true);
+    void revoquerPresentation(jeton)
+      .then(() => {
+        setMessage(t("planche.publication.message.revoquee"));
+        return rafraichirPubliees();
+      })
+      .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
+      .finally(() => setCalculPub(false));
+  };
   const executerPub = (id: IdCommandePublication, jeton?: string) => {
     setPanneau("publication");
+    setRevocationPub(null);
     if (id === "publier-presentation") return;
     const d = disponibiliteCommandePub(id);
     const cible = jeton ?? choisiePub;
@@ -14273,7 +14290,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         })
         .catch((e: unknown) => {
           const code = e instanceof ErreurPresentation ? e.code : "?";
-          setErreurPub(code === "sans_organisation" ? t("planche.publication.erreur.sans_organisation") : t("planche.publication.erreur.autre", { code }));
+          setErreurPub(code === "sans_organisation" || code === "non_montrable" || code === "occupe" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
         })
         .finally(() => setCalculPub(false));
       return;
@@ -14283,17 +14300,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       copierLienPub(cible);
       return setMessage(t(publicationCible?.audience === "organisations" ? "planche.publication.message.copie" : "planche.publication.message.copie.moi"));
     }
-    if (id === "revoquer-presentation" && cible) {
-      setCalculPub(true);
-      void revoquerPresentation(cible)
-        .then(() => {
-          setMessage(t("planche.publication.message.revoquee"));
-          return rafraichirPubliees();
-        })
-        .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
-        .finally(() => setCalculPub(false));
-      return;
-    }
+    if (id === "revoquer-presentation" && cible) return setRevocationPub(cible);
     if (id !== "envoyer-publication") return;
     setCalculPub(true);
     setErreurPub(null);
@@ -14317,7 +14324,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         await rafraichirPubliees();
       } catch (e) {
         const code = e instanceof ErreurPresentation ? e.code : "autre";
-        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "sans_organisation" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
+        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "sans_organisation" || code === "non_montrable" || code === "occupe" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
       } finally {
         setCalculPub(false);
       }
@@ -19711,7 +19718,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {panneau && PANNEAUX_COMMUNS.has(panneau) && (
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
-            <h3>
+            <h3 title={panneau === "publication" ? `${t("panneau.publication")} (${afficherRaccourci(entreePanneauTete(panneau)?.raccourci ?? "")})` : undefined}>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
               {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
@@ -19720,7 +19727,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               {RACCOURCI_PANNEAU_L7[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!)}</small>}
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
-            {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
+            {/* Publier : raccourci en infobulle du titre, qui garde ainsi toute la largeur au téléphone. */}
+            {panneau !== "publication" && PANNEAUX_EN_TETE_COMPLETE.has(panneau) && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
             <button type="button" className="canevas-fermer" onClick={() => {
               setPanneau(null);
               if (panneau === "affichage") racineRef.current?.querySelector<HTMLButtonElement>('[data-planche-panneau-icone="affichage"]')?.focus({ preventScroll: true });
@@ -20384,6 +20392,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 aujourdhui={aujourdhuiPub}
                 choisie={choisiePub}
                 onChoisir={setChoisiePub}
+                revocation={revocationPub === null ? null : { nom: publiees.find((p) => p.jeton === revocationPub)?.nom ?? "", onConfirmer: () => revoquerPub(revocationPub), onAnnuler: () => setRevocationPub(null) }}
                 calcul={calculPub}
                 erreur={erreurPub}
                 apercu={{ picto: COMMANDES_LECTEUR[0]!.picto, raccourci: COMMANDES_LECTEUR[0]!.raccourci, motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}

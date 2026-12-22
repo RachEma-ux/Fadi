@@ -5370,6 +5370,11 @@
   align-items: center;
   gap: 0.4rem;
 }
+.sandbox-planche .planche-panneau[data-planche-panneau="publication"] .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .sandbox-planche .planche-panneau .canevas-panneau-tete:has(.planche-panneau-raccourci) {
   display: flex;
   align-items: center;
@@ -8975,6 +8980,36 @@
     grid-column: 3;
   }
 }
+.sandbox-planche .planche-confirmation {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+}
+.sandbox-planche .planche-confirmation p {
+  margin: 0;
+}
+.sandbox-planche .planche-confirmation > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-confirmation button {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--atelier-encre);
+  font: inherit;
+}
+.sandbox-planche .planche-confirmation button.est-principal {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-encre);
+  color: var(--surface);
+}
 .sandbox-planche .planche-plan-de-vol-ajout {
   margin: 8px 0;
   padding: 10px;
@@ -10117,6 +10152,11 @@
 .sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix {
   flex-direction: row;
 }
+.sandbox-planche .planche-profils-rendu-choix small {
+  display: block;
+  color: var(--atelier-doux);
+  line-height: 1.35;
+}
 .sandbox-planche .planche-profils-rendu-choix input {
   flex: none;
   width: 20px;
@@ -10244,9 +10284,6 @@
   color: var(--atelier-doux);
   line-height: 1.35;
 }
-.sandbox-planche .planche-publication .planche-debit-barre kbd {
-  margin-left: 6px;
-}
 .sandbox-planche .planche-publication-ligne kbd {
   font-size: 0.8em;
   color: var(--atelier-doux);
@@ -10362,9 +10399,16 @@
 .sandbox-planche .planche-publication-actions button:disabled {
   opacity: 0.5;
 }
-@media (max-width: 600px) {
-  .sandbox-planche .planche-publication-actions .planche-publication-libelle {
-    display: none;
+/* Au téléphone, les commandes d'une publication passent sous son texte et gardent leur libellé. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-publication-liste li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sandbox-planche .planche-publication-actions button {
+    flex: 1 1 100%;
+    min-height: 44px;
+    text-align: left;
   }
 }
 .sandbox-planche .planche-reduire-saisie input.planche-volume-nom {

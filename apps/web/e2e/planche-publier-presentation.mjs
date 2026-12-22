@@ -132,6 +132,14 @@ await pb.screenshot({ path: `${OUT}/3-telephone-indisponible.png` });
 // --- Révoquer -------------------------------------------------------------------------------------------------------------
 await page.bringToFront();
 await item.locator("[data-planche-commande='revoquer-presentation']").click();
+const revocation = panneau.locator("[data-planche-revocation-confirmation]");
+await revocation.waitFor();
+check("Révoquer demande une confirmation, « Annuler » prend le focus", await revocation.locator("[data-planche-revocation-annuler]").evaluate((b) => b === b.ownerDocument.activeElement));
+await page.keyboard.press("Escape");
+await revocation.waitFor({ state: "detached" });
+check("Échap annule : la publication reste active", (await item.getAttribute("data-actif")) === "oui");
+await item.locator("[data-planche-commande='revoquer-presentation']").click();
+await revocation.locator("[data-planche-revocation-confirmer]").click();
 await panneau.locator(`[data-planche-publication-item='${jeton}'][data-actif='non']`).waitFor();
 await proprio.reload();
 await proprio.locator("[data-presentation-page='indisponible']").waitFor();
