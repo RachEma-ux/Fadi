@@ -75,6 +75,18 @@ $$;
 CREATE TRIGGER geodata_osm_requetes_no_update BEFORE UPDATE OR DELETE ON geodata_osm_requetes
   FOR EACH ROW EXECUTE FUNCTION geodata_osm_requetes_immuable();
 
+-- L'heure d'une requête est celle de la base, jamais celle fournie à l'écriture : une ligne ne peut pas être antidatée
+-- pour sortir du budget du jour ou de la garde des 30 jours.
+CREATE FUNCTION geodata_osm_requetes_heure() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  NEW.faite_le := now();
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER geodata_osm_requetes_heure BEFORE INSERT ON geodata_osm_requetes
+  FOR EACH ROW EXECUTE FUNCTION geodata_osm_requetes_heure();
+
 -- Fiches de connecteur à la demande (`connecteurs/*.json` du dossier des sources, règle du 22.12.2026) : archivées telles
 -- quelles comme tout fichier livré (D-GD-29), sous le rôle `connecteur`. Les rôles existants (jusqu'à `champ`, 0033) sont
 -- repris ; NOT VALID comme les migrations précédentes du rôle (aucun parcours de la table).

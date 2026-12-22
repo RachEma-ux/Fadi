@@ -22,6 +22,12 @@ describe("GEO-OSM · migration 0126 et purge", () => {
     expect(MIGRATION).toMatch(/OLD\.faite_le < now\(\) - interval '30 days'/);
   });
 
+  it("l'heure d'une requête est posée par la base, jamais antidatée ; aucun REVOKE (revue P3-5)", () => {
+    expect(MIGRATION).toMatch(/CREATE TRIGGER geodata_osm_requetes_heure BEFORE INSERT ON geodata_osm_requetes/);
+    expect(MIGRATION).toMatch(/NEW\.faite_le := now\(\);/);
+    expect(MIGRATION.replace(/--.*$/gm, "")).not.toMatch(/\bREVOKE\b/i);
+  });
+
   it("durées écrites : journal 30 jours (égale au déclencheur), cache 90 jours", () => {
     expect(RETENTION_OSM_REQUETES_JOURS).toBe(30);
     expect(RETENTION_OSM_MAILLES_JOURS).toBe(90);
