@@ -117,6 +117,15 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
   const valide = !etat.feuille || (!!plan.actif && !!dessin);
   const legendes = lu && legendesEffectives(carte, lu.colorations, lu.categories, lu.couches);
   const lignes = [...carte.couches].reverse();
+  // Noms déjà lus, par couche et version : une couche masquée n'est pas relue (seules les visibles le sont) et garde le
+  // nom lu quand elle était visible ; jamais lue, elle est dite « Couche masquée ».
+  const nomsLus = useRef(new Map<string, string>());
+  for (const [id, c] of lu?.couches ?? []) if (c.version?.id && c.titre) nomsLus.current.set(id + "@" + c.version.id, c.titre);
+  const nomDe = (k: (typeof lignes)[number]) => {
+    const lue = lu?.couches.get(k.coucheId)?.titre;
+    if (lue !== undefined || k.visible) return nomCouche(lue, k.coucheId, !!lu);
+    return nomCouche(nomsLus.current.get(k.coucheId + "@" + k.versionId), k.coucheId, !!lu, true);
+  };
   // GDE-L05 : le panneau d'export prend la place de la colonne Couches, tant que la révision reste exportable.
   const enExport = vue === "export" && exportable(r, !!lu);
   const boutonPlan = useRef<HTMLButtonElement>(null);
@@ -405,7 +414,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
           })}
           {lignes.map((k, i) => {
             const source = lu?.couches.get(k.coucheId);
-            return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={nomCouche(source?.titre, k.coucheId, !!lu)} {...k}
+            return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={nomDe(k)} {...k}
               indice={i} total={lignes.length} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
               opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>

@@ -10,9 +10,14 @@ const lisible = (texte: string | null | undefined, identifiant: string) => {
   return t && t !== identifiant ? t : null;
 };
 
-/** Nom d'une couche : son titre, « Lecture de la couche » tant qu'elle n'est pas lue, sinon « Nom indisponible ». */
-export function nomCouche(titre: string | null | undefined, coucheId: string, lue: boolean): string {
-  return lisible(titre, coucheId) ?? (lue ? NOM_INDISPONIBLE : COUCHE_EN_LECTURE);
+export const COUCHE_MASQUEE = "Couche masquée";
+
+/**
+ * Nom d'une couche : son titre, « Lecture de la couche » tant qu'elle n'est pas lue, sinon « Nom indisponible ». Une
+ * couche masquée n'est pas relue : sans nom déjà lu, elle est dite « Couche masquée » (`masquee`), jamais indisponible.
+ */
+export function nomCouche(titre: string | null | undefined, coucheId: string, lue: boolean, masquee = false): string {
+  return lisible(titre, coucheId) ?? (masquee ? COUCHE_MASQUEE : lue ? NOM_INDISPONIBLE : COUCHE_EN_LECTURE);
 }
 
 /** Libellé d'une version : son libellé, sinon « Libellé de version indisponible ». */
