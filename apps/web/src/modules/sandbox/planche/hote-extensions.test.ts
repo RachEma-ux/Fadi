@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { ajouterRectangle, creerExecutantExtension, enregistrerSchemaParametrique, executerScript, modifierAnnotations, REGLAGES_DEFAUT, type SchemaParametrique, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, creerExecutantExtension, demandeProtocole, enregistrerSchemaParametrique, executerScript, modifierAnnotations, REGLAGES_DEFAUT, type SchemaParametrique, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 import type { ExecutionScript, IssueScript } from "./scripts-execution";
 import type { DemandeScript } from "./scripts-planche.worker";
@@ -131,6 +131,63 @@ describe("hôte d'une extension — l'extension d'essai du socle", () => {
     const debut = Date.now();
     expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai" });
     expect(Date.now() - debut).toBeLessThan(1000);
+  });
+
+  it("le temps où la Planche est occupée ne compte pas dans le délai d'une extension qui a répondu", async () => {
+    const occuper = (ms: number) => {
+      for (const fin = Date.now() + ms; Date.now() < fin; );
+    };
+    let muet = false;
+    const creer = (): WorkerExtension => {
+      const w: WorkerExtension = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => {},
+        postMessage: (m) => {
+          const recu = m as { demarrer?: unknown; id?: number };
+          if (recu.demarrer) return void setTimeout(() => w.onmessage?.({ data: { demarre: true, erreur: null } }), 0);
+          // Le dessin occupe le fil plus longtemps que le délai ; la réponse n'est lue que quelques millisecondes après.
+          setTimeout(() => occuper(250), 0);
+          if (!muet) setTimeout(() => setTimeout(() => w.onmessage?.({ data: { protocole: VERSION_PROTOCOLE, sorte: "reponse", id: recu.id, ok: true, resultat: null } }), 5), 0);
+        },
+      };
+      return w;
+    };
+    const h = creerHoteExtension(ESSAI, { creer, delaiEvenementMs: 200 });
+    expect(await h.appeler("evenement", "selection.change", [])).toMatchObject({ genre: "fini" });
+    // Une extension qui ne répond jamais est toujours arrêtée, même si la Planche a été occupée entre-temps.
+    muet = true;
+    const debut = Date.now();
+    expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai" });
+    expect(Date.now() - debut).toBeLessThan(1500);
+  });
+
+  it("une extension qui occupe elle-même la Planche par ses demandes est arrêtée à dix fois le délai", async () => {
+    let servies = 0, termine = false, id = 0;
+    const creer = (): WorkerExtension => {
+      const w: WorkerExtension = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => void (termine = true),
+        postMessage: (m) => {
+          if ("demarrer" in m) return void setTimeout(() => w.onmessage?.({ data: { demarre: true, erreur: null } }), 0);
+          if (!termine) setImmediate(() => w.onmessage?.({ data: demandeProtocole(++id, "modele.lire", null) }));
+        },
+      };
+      return w;
+    };
+    const acces: AccesPlanche = { ...plancheFausse().acces, modele: () => {
+      servies++;
+      for (const fin = Date.now() + 5; Date.now() < fin; );
+      return modeleVide();
+    } };
+    const h = creerHoteExtension(ESSAI_MODELE, { creer, acces, delaiEvenementMs: 30 });
+    const debut = Date.now();
+    expect(await h.appeler("evenement", "selection.change", [])).toEqual({ genre: "delai", plafond: true });
+    const duree = Date.now() - debut;
+    expect(duree).toBeGreaterThanOrEqual(100);
+    expect(duree).toBeLessThan(2000);
+    expect([termine, servies > 5]).toEqual([true, true]);
   });
 
   it("demande sans traitement : erreur nommée du protocole, l'extension reste en marche", async () => {

@@ -29,6 +29,11 @@ export const BORNES_EXTENSION = {
   paquet: 1_000_000,
   delaiCommandeMs: 5000,
   delaiEvenementMs: 1000,
+  /**
+   * Plafond en temps réel d'un appel, en nombre de délais : 10 s pour un événement, 50 s pour une commande. Le délai ne
+   * compte que l'extension ; le plafond arrête celle qui occupe la Planche par ses demandes. `docs/planche/extensions-limites.md`.
+   */
+  plafondDelais: 10,
   commandes: 40,
   outils: 20,
   panneaux: 10,

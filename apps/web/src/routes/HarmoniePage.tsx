@@ -52,7 +52,7 @@ export function HarmoniePage() {
           <h2>Aucun projet pour l’instant</h2>
           <p>Créez un projet ou importez l’exemple P.118 : Harmonie apparaît dès l’étape 01, dans le panneau de chaque étape.</p>
           <div className="resume-card-actions">
-            <Link to="/projets" className="button-primary">
+            <Link to="/projets#new-project-heading" className="button-primary">
               Créer mon premier projet
             </Link>
             <Link to="/projets#examples-heading" className="button-secondary">

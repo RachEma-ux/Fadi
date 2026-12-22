@@ -57,7 +57,7 @@ export function DialogueEnregistrerConsole({ commandes, surFermer, surEnregistre
         <p>Crée une nouvelle étude dans le projet choisi avec ce que vous avez dessiné. Aucune étude existante n’est modifiée ; la Console n’est pas liée à ce projet.</p>
         {projets.isPending && <p role="status">Chargement des projets…</p>}
         {projets.isError && <p role="alert">Impossible de charger vos projets. <button type="button" onClick={() => void projets.refetch()}>Réessayer</button></p>}
-        {projets.data && liste.length === 0 && <p role="status" data-studio-console-aucun-projet>Aucun projet où vous pouvez créer une étude. <Link to="/projets">Créez un projet dans Projets.</Link></p>}
+        {projets.data && liste.length === 0 && <p role="status" data-studio-console-aucun-projet>Aucun projet où vous pouvez créer une étude. <Link to="/projets#new-project-heading">Créez un projet dans Projets.</Link></p>}
         {liste.length > 0 && <>
           <label htmlFor="studio-console-projet">Projet</label>
           <select id="studio-console-projet" value={projet?.id ?? ""} disabled={enCours || commence} onChange={(e) => setChoix(e.target.value)} data-studio-console-projet translate="no">

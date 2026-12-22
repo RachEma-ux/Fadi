@@ -84,7 +84,7 @@ export function StudioAccueil({ domaine }: { domaine: DomaineStudio | null }) {
         <h2 id="studio-projets-titre">Projets</h2>
         {projets.isPending && <p role="status">{projets.fetchStatus === "paused" ? "En attente de connexion" : "Chargement des projets…"}</p>}
         {projets.isError && <p role="alert">Impossible de charger vos projets. <button type="button" onClick={() => void projets.refetch()}>Réessayer</button></p>}
-        {projets.data?.length === 0 && <p data-studio-aucun-projet>Aucun projet disponible. <Link to="/projets">Créez un projet dans Projets.</Link></p>}
+        {projets.data?.length === 0 && <p data-studio-aucun-projet>Aucun projet disponible. <Link to="/projets#new-project-heading">Créez un projet dans Projets.</Link></p>}
         {liste.length > 0 && <div className="studio-lanceur-projets" role="group" aria-label="Projets" data-studio-projets>
           {liste.map((p) => <button key={p.id} type="button" aria-pressed={p.id === projet?.id} onClick={() => setChoix(p.id)} data-studio-choix-projet-id={p.id}>
             <strong translate="no">{p.code}</strong> <span translate="no">{p.name}</span> <small>{ROLE_LABEL[p.role ?? "proprietaire"]}</small>

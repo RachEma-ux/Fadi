@@ -44,8 +44,8 @@ export type IssueAppelExtension =
   | { readonly genre: "erreur"; readonly nom: ErreurProtocole; readonly detail: string }
   /** Le code de l'extension n'a pas pu démarrer (mot « import », syntaxe, erreur au chargement). */
   | { readonly genre: "demarrage"; readonly erreur: ErreurDemarrageExtension }
-  /** Arrêtée d'office après le délai. */
-  | { readonly genre: "delai" }
+  /** Arrêtée d'office après le délai ; `plafond` : elle demandait encore au-delà du plafond en temps réel. */
+  | { readonly genre: "delai"; readonly plafond?: true }
   /** L'espace isolé n'a pas pu être créé, ou a rendu une réponse illisible. */
   | { readonly genre: "panne" }
   /** Arrêtée à la demande pendant l'appel (désinstallation, fermeture de la Planche). */
@@ -122,6 +122,9 @@ export interface OptionsHoteExtension {
   readonly lancerScript?: typeof lancerScriptPlanche;
 }
 
+/** Le délai d'un appel est décompté en autant de parts : même occupée sans cesse, la Planche ne le prolonge pas au-delà du plafond. */
+const PARTS_DELAI = BORNES_EXTENSION.plafondDelais;
+
 const creerWorkerExtension = (): WorkerExtension => new Worker(new URL("./extension-planche.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-extension" }) as unknown as WorkerExtension;
 
 const lireDemarrage = (v: unknown): DemarrageRendu | null => {
@@ -146,7 +149,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
   let numeroMinuterie = 0;
   /** Marque de l'appel en cours (rang dans une chaîne de réactions) : une minuterie armée pendant cet appel la garde. */
   let marqueEnCours: unknown;
-  let enCours: { readonly id: number | "demarrage"; readonly sorte: "demande" | "evenement" | "demarrage"; readonly clore: (i: IssueAppelExtension | DemarrageRendu) => void; readonly suspendre: () => void; readonly reprendre: () => void } | null = null;
+  let enCours: { readonly id: number | "demarrage"; readonly sorte: "demande" | "evenement" | "demarrage"; readonly clore: (i: IssueAppelExtension | DemarrageRendu) => void; readonly suspendre: (attente?: boolean) => void; readonly epuise: () => boolean; readonly depasser: (plafond?: boolean) => void; readonly reprendre: () => void } | null = null;
   let avis = 0;
   /** Fenêtre de saisie ouverte pour l'appel en cours : au plus une. */
   let saisie: { readonly fermer: () => void } | null = null;
@@ -193,7 +196,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     if (saisie) return void w?.postMessage(refusProtocole(m.id, "argument_invalide", "saisie : une fenêtre est déjà ouverte"));
     const lu = lireDemandeSaisie(m.donnees);
     if (!lu.ok) return void w?.postMessage(refusProtocole(m.id, "argument_invalide", lu.detail));
-    appel.suspendre();
+    appel.suspendre(true);
     const ouverte = o.saisir(lu.demande);
     saisie = ouverte;
     void ouverte.reponse.then(
@@ -241,13 +244,13 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
         const retenu = reserve.retenir(fichier.fichier);
         return retenu ? reponseProtocole(m.id, retenu) : refusProtocole(m.id, "argument_invalide", `${BORNES_FICHIER.jetons} fichiers en flux au plus pendant une commande`);
       };
-      appel.suspendre();
+      appel.suspendre(true);
       ouverte = o.fichiers.ouvrir(lu.demande);
     } else {
       const lu = lireDemandeEnregistrement(m.donnees, reserve.texteDe);
       if (!lu.ok) return void w?.postMessage(refusProtocole(m.id, "argument_invalide", lu.detail));
       rendre = (valeur) => reponseProtocole(m.id, valeur === true);
-      appel.suspendre();
+      appel.suspendre(true);
       ouverte = o.fichiers.enregistrer(lu.demande);
     }
     saisie = ouverte;
@@ -309,7 +312,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     const p = services.preparerSchema(m.donnees);
     if (!p.ok) return void w?.postMessage(refusProtocole(m.id, p.erreur, p.detail));
     const { preparation } = p;
-    appel.suspendre();
+    appel.suspendre(true);
     const lancement = (o.lancerScript ?? lancerScriptPlanche)({
       modele: preparation.scratch, code: preparation.code, selection: [],
       ...(preparation.schema.version === 2 ? { lectureSchema: { modele: preparation.lecture, selection: p.selection, nomGroupe: preparation.schema.nom } } : {}),
@@ -340,7 +343,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
       // Le temps que la Planche passe à servir (un plan de milliers de segments) n'est pas celui de l'extension : le
       // délai de l'appel est suspendu pendant ce temps.
       const appel = enCours;
-      appel.suspendre();
+      appel.suspendre(m.nom.startsWith("geometrie."));
       if (m.nom.startsWith("geometrie.") && o.chargerGeometrie) {
         const sv = services;
         void o
@@ -382,7 +385,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     }
     const m = lireMessageProtocole(brut);
     if (!m) return;
-    if (m.sorte === "demande") return servir(m);
+    if (m.sorte === "demande") return enCours?.epuise() ? enCours.depasser(true) : servir(m);
     if (m.sorte !== "reponse" || !enCours || enCours.id !== m.id) return;
     enCours.clore(m.ok ? { genre: "fini", resultat: m.resultat } : { genre: "erreur", nom: m.erreur!.nom, detail: m.erreur!.detail });
   };
@@ -400,27 +403,51 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
         reserve.vider();
         resolve(i);
       };
-      const depasser = () => {
+      const depasser = (plafond = false) => {
         eteindre();
-        clore({ genre: "delai" });
+        clore(plafond ? { genre: "delai", plafond } : { genre: "delai" });
       };
-      // Le délai ne court que pendant que l'extension travaille : une fenêtre de saisie ouverte le suspend.
+      // Le délai ne court que pendant que l'extension travaille : une fenêtre de saisie ouverte le suspend, et le temps où
+      // la Planche est occupée (dessin, appareil lent) ne compte pas, car une réponse déjà reçue attend alors d'être lue.
+      // Il est donc décompté par parts : une part qui se termine en retard ne compte que pour sa durée prévue.
+      const part = delai / PARTS_DELAI;
       let reste = delai;
       let depuis = Date.now();
-      let minuterie = setTimeout(depasser, reste);
+      let prevu = 0;
+      const decompter = () => {
+        reste = Math.max(0, reste - Math.min(prevu, Math.max(0, Date.now() - depuis)));
+      };
+      const armer = () => {
+        depuis = Date.now();
+        prevu = Math.min(part, reste);
+        return setTimeout(() => {
+          // Échéance atteinte : `prevu` fait foi, l'horloge peut avoir quelques fractions de milliseconde de moins.
+          reste -= prevu;
+          if (reste > 0) minuterie = armer();
+          else depasser();
+        }, prevu);
+      };
+      let minuterie = armer();
       // Suspensions emboîtées (une fenêtre ouverte, et la Planche qui sert une demande) : le délai reprend à la dernière.
       let suspensions = 0;
-      const suspendre = () => {
+      // Temps réel, sans les attentes qui ne viennent pas de l'extension (fenêtre ouverte, module à charger, schéma).
+      const debut = Date.now();
+      let attendu = 0;
+      let attenteDepuis: number | null = null;
+      const epuise = () => attenteDepuis === null && Date.now() - debut - attendu > delai * BORNES_EXTENSION.plafondDelais;
+      const suspendre = (attente = false) => {
+        if (attente) attenteDepuis ??= Date.now();
         if (suspensions++ > 0) return;
         clearTimeout(minuterie);
-        reste = Math.max(0, reste - (Date.now() - depuis));
+        decompter();
       };
       const reprendre = () => {
         if (fini || suspensions === 0 || --suspensions > 0) return;
-        depuis = Date.now();
-        minuterie = setTimeout(depasser, reste);
+        if (attenteDepuis !== null) attendu += Date.now() - attenteDepuis;
+        attenteDepuis = null;
+        minuterie = armer();
       };
-      enCours = { id, sorte, clore: clore as (i: IssueAppelExtension | DemarrageRendu) => void, suspendre, reprendre };
+      enCours = { id, sorte, clore: clore as (i: IssueAppelExtension | DemarrageRendu) => void, suspendre, reprendre, epuise, depasser };
       try {
         envoyer();
       } catch {
