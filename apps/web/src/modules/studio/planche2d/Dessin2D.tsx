@@ -24,6 +24,7 @@ import { Apercu } from "./rendus/apercu";
 import { Cote } from "./rendus/cote";
 import { Forme } from "./rendus/formes";
 import { estLocal, Locaux } from "./rendus/local";
+import { locauxSuperposes } from "../locaux/locaux-ui";
 import { Graphisme } from "./rendus/graphismes";
 import { Insertion, MarquesContraintes } from "./rendus/blocs";
 import { insertionsPosees } from "./selection";
@@ -87,7 +88,7 @@ export function Dessin2D({ svgRef, doc, cadre, pas, outil, selection, trace, sur
       <defs><pattern id="studio-grid" width={pas} height={pas} patternUnits="userSpaceOnUse"><path d={`M ${pas} 0 L 0 0 0 ${pas}`} fill="none" stroke="#dbe5eb" strokeWidth={pas * 0.025} /></pattern></defs>
       <rect x={cadre.x} y={cadre.y} width={cadre.w} height={cadre.h} fill="url(#studio-grid)" data-studio-grille={pas} />
       {architecture && <Architecture2D doc={doc} noms={noms} selection={architecture.selection} surSelection={architecture.surSelection} versPlanche={architecture.versPlanche} />}
-      {doc.objects.some(estLocal) && <Locaux locaux={doc.objects.filter(estLocal).filter((o) => visible(o.layerId))} architecture={doc.architecture} cadre={cadre}
+      {doc.objects.some(estLocal) && <Locaux locaux={doc.objects.filter(estLocal).filter((o) => visible(o.layerId))} architecture={doc.architecture} cadre={cadre} sansNoms={locauxSuperposes(doc)}
         proprietes={(o) => ({ noms, choisie: selection.has(o.id), selectionnable: estSelectionnable(doc, o.layerId), surSelection, versPlanche: clicsVersPlanche(o) })} />}
       {doc.objects.filter((o) => visible(o.layerId) && !estLocal(o)).map((o) => (
         <Forme key={o.id} o={o} noms={noms} choisie={selection.has(o.id)} selectionnable={estSelectionnable(doc, o.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(o)} />

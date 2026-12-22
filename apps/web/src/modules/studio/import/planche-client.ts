@@ -169,7 +169,7 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "hauteurs-locaux", "volumes-a-verifier", "elements-a-verifier", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
-      ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["baie", "baies"]),
+      ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["ouverture", "ouvertures"]),
       ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("ouvrages", ["ouvrage", "ouvrages"]), ...r("locaux", ["local", "locaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x === "ouvrages-dalles", ["dalle devient un ouvrage", "dalles deviennent des ouvrages"]), ...c((x) => x.startsWith("formes-"), ["objet devient une forme visible en 3D, sans quantités", "objets deviennent des formes visibles en 3D, sans quantités"]),
       ...c((x) => x === "locaux-surface", ["local à la surface changée", "locaux à la surface changée"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],

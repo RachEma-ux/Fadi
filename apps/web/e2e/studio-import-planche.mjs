@@ -322,6 +322,15 @@ try {
   await planL.filter({ hasText: "02 Bureau" }).waitFor();
   check("9b. le plan ne montre que les locaux de son niveau, avec leur surface", (await planL.count()) === 2 && /01 Séjour\s*23,00 m²/.test((await planL.filter({ hasText: "Séjour" }).textContent()).replace(/\u00a0|\u202f/g, " ")), (await planL.allTextContents()).join(" | "));
   await photo(page, "locaux-plan-390");
+  // Les deux vues : un étage écrit ses noms ; tous les étages à la fois n'en écrivent aucun, et le disent.
+  const nomsL = planL.locator("text"), avisL = page.locator("[data-studio-noms-caches]");
+  check("9b bis. un étage : chaque local a son nom, aucun avis", (await nomsL.count()) === 2 && (await avisL.count()) === 0);
+  await etageL.selectOption("");
+  await avisL.waitFor();
+  check("9b ter. « Tous les étages » : trois contours, aucun nom l’un sur l’autre, et une phrase le dit", (await planL.count()) === 3 && (await nomsL.count()) === 0 && /Choisissez un étage pour lire les noms des locaux/.test(await avisL.innerText()));
+  await photo(page, "locaux-tous-etages-390");
+  await etageL.selectOption({ label: "Rez" });
+  await planL.filter({ hasText: "02 Bureau" }).waitFor();
   await planL.filter({ hasText: "Séjour" }).locator("text").click();
   await ficheL.waitFor();
   const ficheSejour = await texteDe(ficheL);

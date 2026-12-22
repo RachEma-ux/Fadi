@@ -90,6 +90,7 @@ import { PanneauCommentaires } from "./commentaires/PanneauCommentaires";
 import { PanneauObservations } from "./observations/PanneauObservations";
 import { PanneauQuantites } from "./quantites/PanneauQuantites";
 import { EtageDuPlan } from "./batiment/EtageDuPlan";
+import { locauxSuperposes } from "./locaux/locaux-ui";
 import { PanneauExigences } from "./exigences/PanneauExigences";
 import { cibleSelection } from "./exigences/exigences-ui";
 import { PanneauOuvrage } from "./ouvrages/PanneauOuvrage";
@@ -132,7 +133,7 @@ import { ActionsEspace, BarreEtat, PanneauLateral } from "./espace/EspaceStudio"
 import { memoriserContexte } from "./accueil/dernier-contexte";
 import "./studio.css";
 import "./planche2d/planche2d.css";
-import { NomRevision, NomsRevisions, useNomsRevisions } from "./variante/NomRevision";
+import { NomRevision, NomsRevisions, rangRevision, useNomsRevisions } from "./variante/NomRevision";
 import { useNomVariante } from "./variante/nom-variante";
 
 /** Clé de version de la projection du plan 2D du brouillon (lot C.2) : révision de session et empreinte du contenu lu (les aperçus de geste, transitoires, ne sont pas versionnés). */
@@ -454,6 +455,11 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
   // ——— Session en direct (Issue #283, RTC-2) : présence, vue du présentateur, pointeurs et sélections partagés ———
   const navigate = useNavigate();
   const tr = useSessionTempsReel(projectId, studyId, variantId, !autonome && !!context);
+  // Une révision faite ailleurs est annoncée par la session : l'historique est relu une fois, pour la dire par son numéro.
+  const annoncee = tr.etat.revisionDisponible ?? tr.etat.session?.revisionId ?? null;
+  useEffect(() => {
+    if (annoncee && revisionsFeuille.data && !revisionsFeuille.data.revisions.some((r) => r.id === annoncee)) void client.invalidateQueries({ queryKey: ["studio-revisions", projectId, studyId, variantId] });
+  }, [annoncee]);
   const enDirect = tr.etat.connexion === "connecte";
   const presenteEnDirect = enDirect && estPresentateur(tr.etat);
   const [cameraPartagee, setCameraPartagee] = useState<{ camera: StudioCameraScene; n: number } | null>(null);
@@ -1002,7 +1008,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${toResolve} cote(s) à résoudre : un objet coté a été supprimé.`}</p>}
       {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${angulairesAResoudre} cote(s) angulaire(s) à résoudre : un segment lié a été supprimé.`}</p>}
       {info && <p className="studio-info" role="status">{info}</p>}
-      {plan2d && <EtageDuPlan niveaux={drawing.niveaux ?? []} choix={choixNiveau} surChoix={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(true); }} />}
+      {plan2d && <EtageDuPlan niveaux={drawing.niveaux ?? []} nomsCaches={locauxSuperposes(docVue ?? drawing)} choix={choixNiveau} surChoix={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(true); }} />}
       {actif && !actif.visible && OUTILS_TRACE.has(tool) && <p className="studio-info">Le calque actif est masqué : ce que vous dessinez n’apparaîtra pas.</p>}
     </div>
   </div> : null;
@@ -1016,7 +1022,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
           <PanneauProprietes titre={toolEntry?.libelleFR} drawing={drawing} selectionIds={selectionIds} selected={selected} writable={writable} formesChoisies={formesChoisies} extrusion={extrusion}
             surExtrusion={setExtrusion} surExtruder={extrude} surAplatir={() => runTool("studio.objet.aplatir")} surSupprimer={() => runTool("studio.dessin.supprimer")}
             architecture={<>{ouvrage3d ? <PanneauOuvrage doc={drawing} id={ouvrage3d} affiche={domaineActif === "dessin"} modifiable={writable} surCommandes={apply} surMontrer={montrerOuvrage} /> : <PanneauArchitecture doc={drawing} outil={tool} selection={panneauArchi} modifiable={writable} parametres={parametresArchi} surParametres={setParametresArchi}
-              contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })} surCommandes={apply} surErreur={setError} surSelection={(id) => (id ? choisirArchitecture(id, false) : select([]))} feuille={context?.variant.name} />}
+              contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })} surCommandes={apply} surErreur={setError} surSelection={(id) => (id ? choisirArchitecture(id, false) : select([]))} surOuvrage={montrerOuvrage} feuille={context?.variant.name} />}
               {OUTILS_BATIMENT.has(tool) && <PanneauBatiment doc={drawing} outil={tool} modifiable={writable} contexte={() => ({ nouvelId: () => crypto.randomUUID(), layerId: layerId() })}
                 surCommandes={apply} surErreur={setError} vueNiveau={choixNiveau} surVueNiveau={(v) => { setVueNiveau(v); setNiveauDuPlanSeul(false); }} masquerLibres={masquerLibres} surMasquerLibres={setMasquerLibres} />}</>}
             formulaire={tool !== "studio.dessin.selection" && !OUTILS_VOLUME_LIBRE.has(tool) && !OUTILS_BATIMENT.has(tool) && !tool.startsWith("studio.architecture.") && <FormulaireValeurs tool={tool} selected={selected} desactive={!writable || formulaireInactif(tool, selectionIds, selected) || (tool === "studio.dessin.modifier" && (selected?.type === "dimension" || selected?.type === "angular-dimension") && selected.toResolve)}
@@ -1112,7 +1118,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       majPlanche={{ planches: plusRecentes, id: plancheMaj, surEcrite: relireApresMaj }}
       ecritureServeur={!historical && context.canWrite}
       revision={context.revision.document} brouillonNonEnregistre={commands.length > 0}
-      cartouche={() => cartoucheInitial({ projet: projet.data, etude: context.study, variante: context.variant, revision: { id: context.revision.id, ...revisionAffichee }, utilisateur: user })}
+      cartouche={() => cartoucheInitial({ projet: projet.data, etude: context.study, variante: context.variant, revision: { id: context.revision.id, rang: rangRevision(revisionsFeuille.data?.revisions ?? [], context.revision.id), ...revisionAffichee }, utilisateur: user })}
       portee={{ projectId, studyId, variantId, revisionId: context.revision.id }}
       captureIllustration={captureIllustration}
       enregistrementConsole={autonome ? { commandes: commands, surEnregistre: (c) => { dirty.current = false; surEnregistreVersProjet?.(c, { domaine: domaineActif, planche: domaineActif === "dessin" ? modePlanche : null }); } } : undefined}

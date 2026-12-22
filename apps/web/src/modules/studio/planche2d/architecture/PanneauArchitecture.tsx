@@ -32,6 +32,8 @@ export interface PropsPanneauArchitecture {
   surCommandes: (cs: StudioCommand[]) => boolean;
   surErreur: (message: string) => void;
   surSelection: (id: string | null) => void;
+  /** Montre un ouvrage en 3D, avec sa fiche. */
+  surOuvrage: (id: string) => void;
   /** Nom de la feuille (variante) affichée : porte le rattachement quand le document ne définit aucun niveau. */
   feuille?: string;
 }
@@ -56,7 +58,7 @@ function TypeOuverture({ valeur, surValeur }: { valeur: StudioOpeningKind | ""; 
   </select></label>;
 }
 
-export function PanneauArchitecture({ doc, outil, selection, modifiable, parametres, surParametres, contexte, surCommandes, surErreur, surSelection, feuille }: PropsPanneauArchitecture) {
+export function PanneauArchitecture({ doc, outil, selection, modifiable, parametres, surParametres, contexte, surCommandes, surErreur, surSelection, surOuvrage, feuille }: PropsPanneauArchitecture) {
   const choisi = elementArchitectural(doc, selection);
   const murs = mursDu(doc);
   const noms = nomsObjets(doc);
@@ -156,7 +158,7 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
       </fieldset>
     </form>}
 
-    <ListeArchitecture doc={doc} noms={noms} selection={selection} surSelection={surSelection} />
+    <ListeArchitecture doc={doc} noms={noms} selection={selection} surSelection={surSelection} surOuvrage={surOuvrage} />
 
     {choisi && edition && <form onSubmit={modifier} data-studio-architecture-choisi={choisi.id} data-studio-type={choisi.type} aria-label="Objet architectural sélectionné">
       <h3><Icon name="studio-architecture-edit" size={18} /> {choisi.type === "wall" ? "Mur sélectionné" : choisi.type === "ladder" ? "Échelle d’accès sélectionnée" : choisi.type === "opening" ? "Ouverture sélectionnée" : `${LIBELLES_STRUCTURE[choisi.type]} ${choisi.type === "column" ? "sélectionné" : "sélectionnée"}`}</h3>

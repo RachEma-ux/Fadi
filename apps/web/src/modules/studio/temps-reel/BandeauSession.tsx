@@ -203,7 +203,7 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
       {!fin && revisionDifferente && s && <p className="studio-info" role="status" data-tr-revision-differente>
         {`La session montre la révision ${nommer(s.revisionId)} ; cet écran montre la révision ${nommer(revisionAffichee)}.`} {bouton("afficher-revision-session")}
       </p>}
-      {!fin && nouvelleRevision && <p className="studio-info" role="status" data-tr-revision-disponible={nouvelleRevision}>
+      {!fin && nouvelleRevision && <p className="studio-info" role="status" title={nouvelleRevision} data-tr-revision-disponible={nouvelleRevision}>
         {`Une révision plus récente existe (${nommer(nouvelleRevision)}) : la session reste sur sa révision tant que l’hôte ne la change pas.`}
       </p>}
       {vueAilleurs && <p className="studio-info" role="status" data-tr-vue-ailleurs>{etat.vue!.affichage === "3d" ? "Le présentateur montre la vue 3D." : "Le présentateur montre la planche 2D."}</p>}

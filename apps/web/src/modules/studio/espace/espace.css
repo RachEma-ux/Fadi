@@ -78,6 +78,9 @@
 .studio-panneaux .studio-domaine[hidden]{display:none}
 .studio-panneau{background:#fff;border:1px solid #d5e1e4;border-radius:10px;min-width:0}
 :is(.studio-shell,.studio-workspace) .studio-panneau-tete{display:flex;align-items:center;gap:6px;width:100%;min-height:36px;padding:6px 40px 6px 10px;border:0;border-radius:10px;background:transparent;font-weight:600;font-size:13px;justify-content:flex-start;text-align:left}
+/* Le bouton de repli flotte en haut à droite : l'en-tête du panneau reste dessous, jamais une commande de son contenu. */
+:is(.studio-shell,.studio-workspace) .studio-panneaux-repli~.studio-panneaux-corps{scroll-padding-top:42px}
+:is(.studio-shell,.studio-workspace) .studio-panneaux-repli~.studio-panneaux-corps .studio-panneau-tete{position:sticky;top:0;z-index:1;background:#fff}
 .studio-panneau-tete svg{transition:transform .15s}
 .studio-panneau-tete[aria-expanded=false] svg{transform:rotate(-90deg)}
 .studio-panneau-corps{padding:0 10px 10px;min-width:0}

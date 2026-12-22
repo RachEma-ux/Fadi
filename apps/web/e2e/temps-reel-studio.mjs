@@ -149,6 +149,8 @@ try {
     { toolId: "studio.dessin.ligne", params: { id: "ligne-c", type: "line", start: { x: 0, y: 6 }, end: { x: 6, y: 6 } } },
   ] })).body;
   await B.page.locator(`[data-tr-revision-disponible="${r2.revision.id}"]`).waitFor();
+  const annonces = await Promise.all([A, B].map((x) => nommeRevision(x.page.locator(`[data-tr-revision-disponible="${r2.revision.id}"]`), r2.revision.id, "Une révision plus récente existe (")));
+  check("révision d'un autre appareil : annoncée par son numéro et sa date, chez l'hôte et le lecteur", annonces.every(Boolean), annonces.join(" "));
   check("nouvelle révision annoncée au lecteur, sans bascule", (await B.page.locator('svg [data-studio-objet="ligne-c"]').count()) === 0);
   await A.page.getByRole("button", { name: /Passer la session à la nouvelle révision/ }).click();
   await B.page.locator("[data-tr-revision-differente]").waitFor();

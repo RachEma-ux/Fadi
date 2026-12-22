@@ -12,6 +12,9 @@ describe("liste d'architecture", () => {
     expect(g.map((x) => [x.titre, x.objets.map((o) => o.id)])).toEqual([["Murs", ["a", "b"]], ["Ouvertures", ["o"]], ["Dalles", ["d"]]]);
     expect(g.map(decompteGroupe)).toEqual(["2 murs", "1 ouverture", "1 dalle"]);
     expect(groupesArchitecture({})).toEqual([]);
+    // Un ouvrage se range avec les autres ; une forme sans fiche n'en est pas un.
+    const o = groupesArchitecture({ subdivisions: [{ id: "v", ouvrage: { nom: "Volée" } }, { id: "f" }] } as never);
+    expect(o.map((x) => [x.titre, x.objets.map((y) => y.id), decompteGroupe(x)])).toEqual([["Ouvrages", ["v"], "1 ouvrage"]]);
   });
 
   it("une échelle d'accès n'est jamais dite « escalier », en français comme en anglais", () => {

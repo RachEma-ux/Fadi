@@ -20,7 +20,7 @@ export function rangRevision(revisions: readonly Pick<StudioRevisionSummary, "id
 }
 
 type RevisionLue = Pick<StudioRevisionSummary, "id" | "createdAt">;
-/** « 12 · 22 déc. 2026, 16:50 » si l'un des historiques connaît la révision ; « … » tant qu'on les lit ; sinon la fin de son identifiant. */
+/** « 12 · 22 déc. 2026, 16:50 » si l'un des historiques connaît la révision ; « … » tant qu'on les lit ou relit ; sinon la fin de son identifiant. */
 export function nommerRevision(historiques: readonly (readonly RevisionLue[])[], id: string, enLecture = false): string {
   for (const h of historiques) { const rang = rangRevision(h, id); if (rang !== null) return `${rang} · ${dateRevision(h[h.length - rang]!.createdAt)}`; }
   return enLecture ? "…" : id.slice(-8);
@@ -31,7 +31,7 @@ const demande = (projectId: string, studyId: string, variantId: string) => ({ qu
 /** Nomme les révisions de plusieurs variantes d'une étude dans un texte ; l'identifiant entier va en infobulle. */
 export function useNomsRevisions(projectId: string, studyId: string, variantIds: readonly (string | null | undefined)[]): NommeRevision {
   const lues = useQueries({ queries: [...new Set(variantIds.filter((v): v is string => !!v))].map((v) => demande(projectId, studyId, v)) });
-  const enLecture = lues.some((l) => l.isLoading), version = `${lues.map((l) => l.dataUpdatedAt).join(" ")} ${enLecture}`;
+  const enLecture = lues.some((l) => l.isFetching), version = `${lues.map((l) => l.dataUpdatedAt).join(" ")} ${enLecture}`;
   return useMemo(() => { const historiques = lues.flatMap((l) => (l.data ? [l.data.revisions] : [])); return (id: string) => nommerRevision(historiques, id, enLecture); }, [version]);
 }
 

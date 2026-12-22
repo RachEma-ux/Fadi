@@ -17,7 +17,7 @@ type OLocal = StudioPolyline & { local: NonNullable<StudioPolyline["local"]> };
 export const estLocal = (o: { type: string }): o is OLocal => o.type === "polyline" && !!(o as StudioPolyline).local && !(o as StudioPolyline).extrusion;
 
 /** Locaux visibles ; l'échelle affichée (px par mètre) suit le cadre et la taille de la planche. */
-export function Locaux({ locaux, architecture, cadre, proprietes }: { locaux: readonly OLocal[]; architecture: StudioDocument["architecture"]; cadre: Cadre; proprietes: (o: OLocal) => Omit<PropsElement, "o"> }) {
+export function Locaux({ locaux, architecture, cadre, sansNoms, proprietes }: { locaux: readonly OLocal[]; architecture: StudioDocument["architecture"]; cadre: Cadre; sansNoms: boolean; proprietes: (o: OLocal) => Omit<PropsElement, "o"> }) {
   const g = useRef<SVGGElement>(null), [taille, setTaille] = useState({ l: 0, h: 0 });
   useLayoutEffect(() => {
     const svg = g.current?.ownerSVGElement;
@@ -33,15 +33,15 @@ export function Locaux({ locaux, architecture, cadre, proprietes }: { locaux: re
     try { const p = studioPlanArchitecture(architecture); return segmentsDe([...p.murs.flatMap((m) => m.morceaux), ...(p.structure ?? []).filter((e) => e.element.type === "column").map((e) => e.emprise)]); } catch { return []; }
   }, [architecture]);
   const px = Math.min(taille.l / cadre.w, taille.h / cadre.h);
-  return <g ref={g}>{locaux.map((o) => <Local key={o.id} o={o} px={px} obstacles={obstacles} {...proprietes(o)} />)}</g>;
+  return <g ref={g}>{locaux.map((o) => <Local key={o.id} o={o} px={px} obstacles={obstacles} sansNom={sansNoms} {...proprietes(o)} />)}</g>;
 }
 
-function Local({ o, px, obstacles, noms, choisie, selectionnable, surSelection, versPlanche }: Omit<PropsElement, "o"> & { o: OLocal; px: number; obstacles: readonly Segment[] }) {
+function Local({ o, px, obstacles, sansNom, noms, choisie, selectionnable, surSelection, versPlanche }: Omit<PropsElement, "o"> & { o: OLocal; px: number; obstacles: readonly Segment[]; sansNom: boolean }) {
   const { centre, contour, d, surface } = useMemo(() => ({
     centre: studioPlaceNomLocal(o).position, contour: segmentsDe([studioPolylinePath(o), ...o.local.vides]), surface: studioSurfaceLocal(o),
     d: [studioSvgPath(o, false, nano), ...o.local.vides.map((points) => studioSvgPath({ id: o.id, type: "polyline", points, closed: true }, false, nano))].join(" "),
   }), [o]);
-  const ecrit = useMemo(() => ecrireLocal({ numero: o.local.numero, nom: o.local.nom, surface: surface === null ? null : m2(surface) }, { contour, obstacles, centre }, px), [o, surface, contour, obstacles, centre, px]);
+  const ecrit = useMemo(() => sansNom ? null : ecrireLocal({ numero: o.local.numero, nom: o.local.nom, surface: surface === null ? null : m2(surface) }, { contour, obstacles, centre }, px), [o, surface, contour, obstacles, centre, px, sansNom]);
   const h = TAILLE_NOM_PLAN / (px || 1);
   return (
     <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} {...proprietesNom(noms, o.id)} aria-pressed={choisie}

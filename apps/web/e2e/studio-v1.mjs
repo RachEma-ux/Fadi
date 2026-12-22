@@ -92,7 +92,7 @@ async function reopen(s) {
   await page.evaluate(() => localStorage.setItem('fadi.langue', 'en'));
   await page.reload();
   await page.getByRole('toolbar', { name: 'Drawing tools', exact: true }).waitFor();
-  await page.getByRole('group', { name: '2D drawing board', exact: true }).waitFor();
+  await page.getByRole('group', { name: '2D drawing Planche', exact: true }).waitFor();
   await page.getByRole('heading', { name: s.studyName, exact: true }).waitFor();
   check('English mobile interface and unmodified study data are available', () => assert(s.studyName));
   const afterPresentation = await getState(c, s);

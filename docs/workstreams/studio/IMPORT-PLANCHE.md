@@ -105,7 +105,7 @@ Un local de la Planche arrive dans Studio comme **local** : contour et vides, nu
 - La surface est calculée par Studio sur le contour, vides déduits. Celle de la Planche est gardée à côté ; un écart se dit, il n'est jamais corrigé.
 - La hauteur est « saisie » ou « mesurée » dans la Planche. Absente, elle est « Non évalué » et comptée dans le bilan de l'import. Un usage absent est « Non déclaré ».
 - Les locaux sont comptés à part, dans une section pliée des quantités, avec un total par niveau. Ils ne s'ajoutent jamais aux murs, dalles, poteaux ni ouvrages.
-- Dans le plan, seuls le contour et le nom se cliquent. Le nom garde 11 px à l'écran : numéro, nom et surface s'ils tiennent dans la pièce, sinon le numéro, sinon rien. Il revient en zoomant.
+- Dans le plan, seuls le contour et le nom se cliquent. Le nom garde 11 px à l'écran : numéro, nom et surface s'ils tiennent dans la pièce, sinon le numéro, sinon rien. Il revient en zoomant. Quand le plan montre des locaux de plusieurs étages, il n'écrit aucun nom et propose de choisir un étage.
 - Un local se modifie dans la Planche, puis par « Mettre à jour », champ par champ.
 - SVG et DXF portent le contour, les vides et le nom du local.
 - Classe d'un ouvrage lue dans un fichier IFC : dite « lue dans l'IFC ». Une classe posée à la main l'emporte. Jamais déduite du nom.
@@ -115,6 +115,7 @@ Un local de la Planche arrive dans Studio comme **local** : contour et vides, nu
 
 - Le DXF et le SVG écrivent le nom à une taille fixe du dessin (0,25 m au plus), réduite à la largeur de la pièce.
 - Un fichier IFC importé en entier forme un seul groupe : Studio en fait un seul ouvrage sans classe, tant que ses objets ne sont pas dégroupés.
+- Décaler le contour d'un local (commande Décaler) crée un contour libre, compté dans la surface de son calque comme tout tracé.
 - Avec le rendu accéléré, le plan écrit le nom à la taille des exports.
 
 ### Preuves

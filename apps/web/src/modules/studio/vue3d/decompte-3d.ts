@@ -15,7 +15,7 @@ const naturesCommunes = (architecture: readonly { type: string }[] | undefined, 
   const type = (t: string) => architecture?.filter((a) => a.type === t).length ?? 0;
   return [
     [type("wall"), "mur", "murs"],
-    [type("opening"), "baie", "baies"],
+    [type("opening"), "ouverture", "ouvertures"],
     [type("slab"), "dalle", "dalles"],
     [type("column"), "poteau", "poteaux"],
     [type("beam"), "poutre", "poutres"],

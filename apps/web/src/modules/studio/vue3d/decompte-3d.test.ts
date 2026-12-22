@@ -15,11 +15,11 @@ describe("décompte de la vue 3D", () => {
     expect(decompte3d(mesh)).toEqual(["1 volume extrudé", "2 murs", "1 objet dessiné à plat"]);
   });
 
-  it("compte formes, dalles, poteaux et baies du maillage", () => {
+  it("compte formes, dalles, poteaux et ouvertures du maillage", () => {
     const vide = studioMesh3d(newStudioDocument("d"));
     const a = (type: "slab" | "column" | "opening", id: string) => ({ id, type, vertices: [], triangles: [], edges: [] });
     const mesh = { ...vide, architecture: [a("slab", "d1"), a("column", "p1"), a("column", "p2"), a("opening", "b1")], subdivisions: [{}, {}] as never };
-    expect(decompte3d(mesh)).toEqual(["1 baie", "1 dalle", "2 poteaux", "2 formes"]);
+    expect(decompte3d(mesh)).toEqual(["1 ouverture", "1 dalle", "2 poteaux", "2 formes"]);
   });
 
   it("dit qu’il n’y a rien plutôt que des zéros", () => {
