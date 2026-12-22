@@ -91,19 +91,21 @@ describe.each(SCHEMAS_IFC)("Escalier décomposé réimporté puis réexporté, %
   });
 
   it("valeurs de foulée d'un fichier tiers : gardées telles que lues, jamais ajoutées", () => {
-    const base = exporterIfcStructure(natif().modele, options(schema)).contenu;
     const fin = schema === "IFC2X3" ? "" : ",.STRAIGHT.";
     let n = 0;
-    const tiers = base.replace(/(=IFCSTAIRFLIGHT\(.*),\$,\$,\$,\$(?:,\.NOTDEFINED\.)?\);/g, (l, tete) => (n++ === 0 ? `${tete},5,4,0.175,0.28${fin});` : l));
-    expect(tiers).not.toBe(base);
+    // Première volée : valeurs et type d'un autre logiciel ; seconde : aucune valeur.
+    const tiers = exporterIfcStructure(natif().modele, options(schema)).contenu
+      .replace(/(=IFCSTAIRFLIGHT\(.*),5,4,0\.3,0\.3(,\.NOTDEFINED\.)?\);/g, (_l, tete, type = "") => (n++ === 0 ? `${tete},5,4,0.175,0.28${fin});` : `${tete},$,$,$,$${type});`));
+    expect(n).toBe(2);
     const lu = importer(tiers).modele;
     const x = exporterIfcStructure(lu, options(schema));
     const volees = (c: string) => [...lireStep(c).entites.values()].filter((e) => e.type === "IFCSTAIRFLIGHT").map((e) => [texteDe(e.args[0]), ...e.args.slice(8)]).sort();
     expect(volees(x.contenu)).toEqual(volees(tiers));
+    expect(volees(tiers).map((v) => v[1]).sort()).toEqual([5, null]);
     // Volée déformée : ses valeurs ne sont plus écrites, celles de l'autre ne sont pas inventées.
     const cible = Object.values(lu.racine.occurrences).find((o) => o.ifc?.escalier?.foulee)!.id;
     const deforme = exporterIfcStructure(transformer(lu, [cible], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 1]).modele, options(schema)).contenu;
-    expect(volees(deforme)).toEqual(volees(base));
+    expect(volees(deforme).flatMap((v) => v.slice(1, 5))).toEqual(Array(8).fill(null));
   });
 });
 

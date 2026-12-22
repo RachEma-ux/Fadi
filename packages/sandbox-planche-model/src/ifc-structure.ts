@@ -13,9 +13,10 @@
  * - Relecture : le fichier émis est relu et comparé (étages, objets, triangles, GlobalId, géoréférencement).
  * - Contrôle avant émission : constats, jamais de correction.
  */
-import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
+import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
 import { estIfcRoot } from "./ifc-root.js";
 import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
+import type { MotifFouleeIfc } from "./escaliers-foulee-ifc.js";
 import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier } from "./escaliers-ifc.js";
 import type { Maillage } from "./maillage.js";
 import { ajouterNiveau } from "./niveaux.js";
@@ -675,6 +676,12 @@ export interface OptionsExportIfcStructure {
   readonly qualificationPoteaux?: OptionsQualificationPoteaux;
 }
 
+export interface FouleeIncompleteIfc {
+  readonly volee: string;
+  readonly nom: string;
+  readonly motifs: readonly MotifFouleeIfc[];
+}
+
 export interface ExportIfcStructure {
   readonly pertesToitures?: readonly PerteToitureIfc[];
   /** (LOD-P8) Liens d'ouverture ou dimensions lus à l'import, mais plus attestés : non réécrits, avec leur motif. */
@@ -685,6 +692,8 @@ export interface ExportIfcStructure {
   readonly pertesEscaliers?: readonly PerteEscalierIfc[];
   /** Escaliers importés réécrits avec leur agrégation. */
   readonly escaliersReemis?: number;
+  /** Volées des escaliers de la Planche dont une valeur au moins n'est pas écrite, avec leurs motifs. */
+  readonly fouleesIncompletes?: readonly FouleeIncompleteIfc[];
   readonly contenu: string;
   readonly nomFichier: string;
   readonly etages: number;
@@ -1003,11 +1012,17 @@ const FINS: Readonly<Record<string, { readonly ifc2x3: string; readonly ifc4: st
 /** Attributs propres d'une pièce d'escalier importée encore intacte : tels que lus, absents s'ils l'étaient. */
 function finPieceEscalier(classe: string, ifc2x3: boolean, p: PieceEscalierPosee): string | null {
   if (classe === "IfcSlab") return p.type === "LANDING" ? ",.LANDING." : null;
-  if (classe !== "IfcStairFlight") return null;
-  const f = p.foulee;
+  return classe === "IfcStairFlight" ? finVolee(ifc2x3, p.foulee, p.type) : null;
+}
+
+/**
+ * Attributs propres d'IfcStairFlight, dans l'ordre du schéma : NumberOfRiser (IFC2X3) ou NumberOfRisers, NumberOfTreads,
+ * RiserHeight, TreadLength, puis PredefinedType depuis IFC4. Longueurs en mètres, l'unité du projet écrit.
+ */
+function finVolee(ifc2x3: boolean, f: FouleeLueIfc | null, type: string | null): string {
   const compte = (x: number | null | undefined) => (typeof x === "number" ? String(x) : "$");
   const longueur = (x: number | null | undefined) => (typeof x === "number" && x >= 0.000001 && x < 1e21 ? reel(x) : "$");
-  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,.${p.type ?? "NOTDEFINED"}.`}`;
+  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,.${type ?? "NOTDEFINED"}.`}`;
 }
 
 /** (F16, lot 5) Classes que l'écrivain sait écrire (objets et baies) : seules admises dans un fichier d'exigences. */
@@ -1189,6 +1204,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const mursParType = new Map<Id, number[]>();
   const toitures = preparerToitures(m, maillages);
   const escaliersImportes = preparerEscaliersImportes(m, new Set(maillages.map((x) => x.id)));
+  const fouleesIncompletes: FouleeIncompleteIfc[] = [];
   const pertesEscaliers: PerteEscalierIfc[] = [...escaliersImportes.pertes];
   const pansEmis = new Map<number, { id: Id; index: number; ligne: (guid: string) => string }>();
   const { baies: importees, pertes: pertesBaies } = baiesAReemettre(m, classeDe);
@@ -1231,7 +1247,8 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       const enfant = e(`IFCLOCALPLACEMENT(#${pl},#${axes})`);
       // Tag puis attributs propres : palier (IfcSlab .LANDING.), volée, support (IfcMember, type en IFC4 seulement).
       const fin = p.classe === "IfcSlab" ? ",.LANDING." : p.classe === "IfcMember" ? (ifc2x3 ? "" : ",.NOTDEFINED.")
-        : ifc2x3 ? ",$,$,$,$" : ",$,$,$,$,.NOTDEFINED.";
+        : finVolee(ifc2x3, p.mesure?.foulee ?? null, null);
+      if (p.mesure?.motifs.length) fouleesIncompletes.push({ volee: p.globalId, nom: p.nom, motifs: p.mesure.motifs });
       globalIds.push(p.globalId);
       vus.add(p.globalId);
       classes[p.classe] = (classes[p.classe] ?? 0) + 1;
@@ -1542,6 +1559,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     ...(toitures.pertes.length ? { pertesToitures: toitures.pertes } : {}),
     ...(pertesBaies.length ? { pertesBaies } : {}), ...(liensBaies ? { liensBaies } : {}),
     ...(pertesEscaliers.length ? { pertesEscaliers } : {}), ...(escaliersReemis ? { escaliersReemis } : {}),
+    ...(fouleesIncompletes.length ? { fouleesIncompletes } : {}),
     contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: locaux.length,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,

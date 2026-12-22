@@ -60,6 +60,8 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
   le lien lu. À l'export, l'IfcStair et son agrégation reviennent avec leurs GlobalId si toutes les pièces sont là, de même
   forme, au même étage et déplacées d'un même mouvement. Sinon ils ne sont pas écrits : la pièce et le motif sont dits au
   contrôle avant export. Les valeurs de foulée ne sont gardées que si le fichier les porte et que la volée n'a pas changé.
+- Nos escaliers décomposés : contremarches et marches déclarées, contrôlées sur le corps ; hauteur de marche et giron sur la
+  foulée mesurés, écrits seulement s'ils sont les mêmes sur toute la volée (à un micromètre), sinon vides avec leur motif.
 
 ## Raccourcis
 En deux temps après Ctrl+Maj+Espace : U (IFC structuré), Maj+U (exporter), Maj+K (contrôler), O (import IFC structuré),
