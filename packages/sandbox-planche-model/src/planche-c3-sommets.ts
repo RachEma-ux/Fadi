@@ -27,7 +27,7 @@ function decouper(t: string, separateur: string): string[] {
   const c = [];
   let reste = t;
   for (;;) {
-    const cite = /^\s*"((?:[^"]|"")*)"\s*/.exec(reste);
+    const cite = /^[^\S\t]*"((?:[^"]|"")*)"[^\S\t]*/.exec(reste);
     if (cite && (cite[0].length === reste.length || reste[cite[0].length] === separateur)) {
       c.push(cite[1]!.replace(/""/g, '"').trim());
       if (cite[0].length === reste.length) return c;

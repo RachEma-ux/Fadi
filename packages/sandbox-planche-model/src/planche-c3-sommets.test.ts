@@ -47,6 +47,7 @@ it("le CSV exporté se recolle à l'identique et n'écrit jamais une formule", (
   expect(lu(csv)).toEqual(s);
   const vides = [{ ...s[0]!, matricule: '"a";b' }, { ...s[1]!, matricule: null }, { ...s[2]!, matricule: "2" }, { matricule: "-4", e: "0", n: "0" }];
   expect(lu(csvSommets(vides, "EPSG:2154", "système non précisé"))).toEqual(vides);
+  expect(lu('"A"\t"10"\t"20"\n"B ; 2"\t18\t20\n\t18\t23').map((v) => v.matricule)).toEqual(["A", "B ; 2", null]);
   expect(csvSommets([{ matricule: "=1+1", e: "-1,5", n: "abc" }], "EPSG:2154", "système non précisé")).toContain("\r\n'=1+1;-1,5;\r\n");
 });
 it("un système inconnu est écrit « non précisé », jamais supposé", () => {
