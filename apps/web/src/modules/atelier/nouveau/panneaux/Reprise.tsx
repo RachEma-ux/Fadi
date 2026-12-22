@@ -60,8 +60,8 @@ export function Reprise({ projectId, client, readOnly }: { projectId: string; cl
         <select value={sourceId} onChange={(e) => { setSourceId(e.target.value); setVersionId(""); setApercu(null); }} data-reprise="source">
           <option value="">—</option>
           {(projets.data ?? []).filter((p) => p.id !== projectId).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.code} — {p.name}
+            <option key={p.id} value={p.id} disabled={p.positionMasquee === true}>
+              {p.code} — {p.name}{p.positionMasquee ? " : droit d’export requis" : ""}
             </option>
           ))}
         </select>

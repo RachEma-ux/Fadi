@@ -273,9 +273,8 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       etudeArchivee: false, propre: false, publication: null,
     });
     expect(JSON.stringify(detail.body)).not.toMatch(/totaux|XTS/);
-    // P1 de la revue #881 : le texte de la conclusion n'est pas servi sans lecture du projet, seulement sa référence et son empreinte.
-    expect(detail.body.conclusions).toEqual([{ id: expect.any(String), source: expect.objectContaining({ projet: pa }),
-      empreinte: expect.stringMatching(/^[a-f0-9]{64}$/) }]);
+    // P1 de la revue #881 : le texte de la conclusion n'est pas servi sans lecture du projet, seulement sa référence.
+    expect(detail.body.conclusions).toEqual([{ id: expect.any(String), source: expect.objectContaining({ projet: pa }) }]);
     expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette");
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "perimee", motif: null })).status).toBe(400);
     const approuve = await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" });
@@ -413,7 +412,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     const archivee = (await session.get(`${decisions}/${t2.body.id}`)).body;
     expect(archivee).toMatchObject({ etudeArchivee: true, publication: null, sourceIndisponible: false });
     expect(archivee.conclusions).toHaveLength(1);
-    expect(Object.keys(archivee.conclusions[0]).sort()).toEqual(["empreinte", "id", "source"]);
+    expect(Object.keys(archivee.conclusions[0]).sort()).toEqual(["id", "source"]);
     const tardive = await session.post(`${decisions}/${t2.body.id}`).send({ etat: "approuvee", motif: null });
     expect([tardive.status, tardive.body.error]).toEqual([422, "study_archived"]);
   });

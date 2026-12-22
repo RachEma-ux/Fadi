@@ -4431,3 +4431,19 @@ fieldset.access-fieldset:disabled {
 .settings-sous-titre { font-size: 15px; margin: 4px 0 6px; }
 .settings-fournisseurs-groupe { font-size: 15px; margin: 12px 0 8px; }
 .settings-erreurs { margin: 0; padding-left: 18px; color: #9a3412; }
+
+/* Collaboration, Membres : comptes qui voient la position du terrain (propriétaire seulement). */
+.members-position { margin-bottom: 12px; overflow-wrap: anywhere; }
+.members-position ul { margin: 0; padding: 2px 14px 6px 32px; }
+.members-position p { margin: 0; padding: 0 14px 12px; }
+.members-telephone { display: none; }
+@media (hover: none) and (pointer: coarse) { .members-table .collab-raccourci { display: none; } }
+/* Au téléphone, une fiche par membre : adresse, rôle, export et position, actions. */
+@media (max-width: 640px) {
+  .members-table, .members-table tbody { display: block; min-width: 0; }
+  .members-table thead, .members-table .members-ordinateur, .members-table .collab-raccourci { display: none; }
+  .members-table tr { display: grid; gap: 10px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--line, #d4e0e2); border-radius: 10px; }
+  .members-table td { display: block; width: auto; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .members-table td:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
+  .members-table .members-telephone { display: inline; }
+}
