@@ -451,6 +451,8 @@ const AJOUTS = {
     "empreinteAvecSousSections",
     // Écart dalle / emprise et réserve mur / emprise (DALLES-P118, `dalles-emprise.ts`), extension additive.
     "PART_PLATEAU", "TOLERANCE_RIVE_EMPRISE", "ecartsDallesEmprise", "ecartsMursEmprise",
+    // IP-1a : libellé à l'écran du format d'une source (« Planche »).
+    "STUDIO_LIBELLES_FORMAT_SOURCE",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
