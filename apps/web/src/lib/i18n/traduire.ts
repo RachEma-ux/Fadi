@@ -111,14 +111,16 @@ export class Traducteur {
 
   constructor(dico: Dictionnaire, anglais: ReadonlySet<string> = new Set()) {
     this.anglais = anglais;
-    for (const [fr, brut] of Object.entries(dico)) {
+    for (const [cle, brut] of Object.entries(dico)) {
       if (!brut) continue;
-      const en = milliers(brut);
-      if (en !== brut) {
+      // Les espaces de bord d'une clé viennent du code (« · historique depuis le {0} » suit un nom) : ceux du texte affiché sont
+      // conservés à part, la comparaison se fait sans eux.
+      const fr = cle.trim(), propre = brut.trim(), en = milliers(propre);
+      if (en !== propre) {
         for (const p of en.split(/\{\d+\}/)) if (/\d,\d{3}/.test(p) && p.replace(/[^A-Za-z]/g, "").length >= 5) this.dejaEcrits.push(p.trim());
       }
       if (/\{\d+\}/.test(fr)) {
-        this.gabarits.set(normaliser(fr).trim(), en);
+        this.gabarits.set(normaliser(fr).trim(), milliers(brut));
         const parts = fr.split(/\{\d+\}/);
         const lettres = parts.join("").replace(/[^A-Za-zÀ-ÿ]/g, "");
         // Un motif sans au moins quelques lettres littérales reconnaîtrait n'importe quoi.

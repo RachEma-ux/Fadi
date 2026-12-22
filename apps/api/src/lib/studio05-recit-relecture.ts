@@ -16,7 +16,7 @@
  * changée et une preuve altérée gardent le motif de la relecture.
  * Une carte indisponible refuse la publication : rien n'est cité sans avoir été relu, rien n'est retiré en silence.
  */
-import type { CarteRecit, ResultatReluSite, RevisionEtude } from "@parcours/domain-model";
+import type { CarteRecit, ResultatReluSite, RevisionEtude, SelectionContexteStudio05 } from "@parcours/domain-model";
 import { lireDefinitionDiagramme, lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { droitsCouchePlan } from "./geodata/controle-couche-plan.js";
 import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
@@ -81,6 +81,24 @@ export async function relireRecit05(auteur: string, etude: string, cartes: reado
     if (motif) refus.push({ carte: carte.id, genre: r.genre, motif });
   }
   return refus;
+}
+
+/**
+ * Complète les refus de la relecture : un diagramme cité doit porter sur la zone d'étude retenue par l'étude.
+ * Autre zone : « zone_divergente ». Seul l'identifiant est comparé : une zone renommée change de révision et reste la
+ * même zone. Sans zone d'étude retenue (aucune, ou contour estimé du site), rien n'est comparé. Un refus déjà motivé
+ * garde son motif, et les cartes restent dans l'ordre du récit.
+ */
+export function refusAvecZoneEtude(refus: readonly CarteIndisponible[], cartes: readonly CarteRecit[],
+  selection: SelectionContexteStudio05 | null): CarteIndisponible[] {
+  const zone = selection?.zones.find((z) => z.role === "zone-etude")?.zone;
+  return cartes.flatMap((carte): CarteIndisponible[] => {
+    const lu = refus.find((c) => c.carte === carte.id);
+    if (lu) return [lu];
+    const r = carte.reference;
+    if (!zone || r.genre !== "diagramme" || r.diagramme.zone.id === zone.id) return [];
+    return [{ carte: carte.id, genre: r.genre, motif: "zone_divergente" }];
+  });
 }
 
 const cleResultat = (r: ReferenceResultat) =>

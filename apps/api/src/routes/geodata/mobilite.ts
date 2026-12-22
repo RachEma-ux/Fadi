@@ -3,6 +3,7 @@ import { z } from "zod";
 import { lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, requete } from "../../lib/geodata/acces.js";
 import { calculerTrajet, champsEquipement, champsReseau, limiteArcs, SQL_ARCS, SQL_EQUIPEMENT, SQL_NOEUD_DEPART } from "../../lib/geodata/trajets-acces.js";
+import { texteDocumente } from "../../lib/geodata/texte-documente.js";
 import { lireSite } from "../../lib/sites/depot.js";
 import { coucheConsultable } from "./consultation.js";
 
@@ -21,7 +22,7 @@ function qualifiee(c: Record<string, unknown>, champs: readonly string[], type: 
     typeof c.periode === "string" && !!c.periode.trim() && Array.isArray(exposes) && champs.every(k => exposes.includes(k));
 }
 function trace(c: Record<string, unknown>) {
-  return { source: c.source_titre, producteur: c.producteur, version: c.version_id, periode: c.periode, empreinte: c.empreinte };
+  return { source: c.source_titre, producteur: texteDocumente(c.producteur), version: c.version_id, periode: c.periode, empreinte: c.empreinte };
 }
 
 mobiliteRouter.post("/studio05/mobilite", async (req, res) => {
@@ -41,8 +42,8 @@ mobiliteRouter.post("/studio05/mobilite", async (req, res) => {
   if (![props.categorie, props.portee_service].every(v => typeof v === "string" && v.trim())) {
     res.json({ motif: "offre-non-documentee" }); return;
   }
-  const expose = (k: string) => (equip.proprietes_exposees as string[]).includes(k) && typeof props[k] === "string" ? props[k] : null;
-  const offre = { nom: e.nom ?? p.code, categorie: props.categorie, portee: props.portee_service, horaires: expose("horaires"), accessibilite: expose("accessibilite") };
+  const expose = (k: string) => (equip.proprietes_exposees as string[]).includes(k) ? texteDocumente(props[k]) : null;
+  const offre = { nom: texteDocumente(e.nom) ?? p.code, categorie: props.categorie, portee: props.portee_service, horaires: expose("horaires"), accessibilite: expose("accessibilite") };
   const sources = [trace(equip)];
   const base = { methode: p.methode, versionMethode: 1, offre, sources };
   if (p.methode === "offre") { res.json(base); return; }

@@ -93,3 +93,22 @@ describe("relecture (P2) : nœud de départ contrôlé côté serveur", () => {
     expect(db.query).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("champ fait seulement d'espaces : non documenté, jamais rendu tel quel", () => {
+  const exposes = [...equip.proprietes_exposees, "horaires", "accessibilite"];
+  const lire = async (blanc: string) => {
+    db.couche.mockResolvedValue({ ...equip, producteur: blanc, proprietes_exposees: exposes });
+    db.query.mockResolvedValue([{ nom: blanc, proprietes: { categorie: "école", portee_service: "primaire", horaires: blanc, accessibilite: blanc } }]);
+    return (await route(offre).expect(200)).body;
+  };
+  it.each(["", "   ", "\t\n", "\u00a0\u202f"])("horaires, accessibilité, nom et producteur blancs (%j)", async (blanc) => {
+    const r = await lire(blanc);
+    expect(r.offre).toMatchObject({ nom: "01", horaires: null, accessibilite: null });
+    expect(r.sources[0].producteur).toBeNull();
+  });
+  it("rend un texte documenté tel quel", async () => {
+    const r = await lire("Lun-ven 8 h-18 h");
+    expect(r.offre).toMatchObject({ nom: "Lun-ven 8 h-18 h", horaires: "Lun-ven 8 h-18 h", accessibilite: "Lun-ven 8 h-18 h" });
+    expect(r.sources[0].producteur).toBe("Lun-ven 8 h-18 h");
+  });
+});

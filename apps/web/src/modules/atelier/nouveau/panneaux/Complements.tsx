@@ -338,7 +338,7 @@ export function Contraintes({ sel, etat, readOnly, onCommandes }: { sel: Occurre
             const p = r.params as ParamsContrainte;
             return (
               <li key={r.id} className={p.etat === "a-reparer" ? "a-reparer" : undefined}>
-                <span>{LIBELLES_CONTRAINTE[p.type]} · {p.a}{p.b ? ` ↔ ${p.b}` : ""}{p.c ? ` et ${p.c}` : ""}{p.valeur ? ` = ${p.valeur.value.toString().replace(".", ",")} m` : ""}{p.angle ? ` = ${p.angle.value.toString().replace(".", ",")}°` : ""}{p.position ? ` en (${p.position.x.toFixed(3).replace(".", ",")} ; ${p.position.y.toFixed(3).replace(".", ",")})` : ""}{!p.pilotante ? " (contrôle)" : ""}{p.etat === "a-reparer" ? " · à réparer" : ""}</span>
+                <span>{LIBELLES_CONTRAINTE[p.type]} · {p.a}{p.b ? ` ↔ ${p.b}` : ""}{p.c ? <> et <span translate="no">{p.c}</span></> : ""}{p.valeur ? ` = ${p.valeur.value.toString().replace(".", ",")} m` : ""}{p.angle ? ` = ${p.angle.value.toString().replace(".", ",")}°` : ""}{p.position ? <> en ({p.position.x.toFixed(3).replace(".", ",")} ; {p.position.y.toFixed(3).replace(".", ",")})</> : ""}{!p.pilotante ? " (contrôle)" : ""}{p.etat === "a-reparer" ? " · à réparer" : ""}</span>
                 {(p.type === "distance" || p.type === "rayon" || p.type === "diametre") && p.etat === "ok" && !readOnly && (
                   <input aria-label="Nouvelle valeur (m)" inputMode="decimal" defaultValue={p.valeur?.value.toString().replace(".", ",")} onKeyDown={(e) => {
                     e.stopPropagation();

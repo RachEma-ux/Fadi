@@ -298,6 +298,7 @@ export const MESSAGES_LIVRER = {
   statutsTexte: "Non examiné · non diffusé. Seule une remise approuvée par l’administrateur de Fadi vaut validation.",
   publicationRevision: "Publication, révision",
   carteRefusee: "Carte du récit non relue",
+  diagrammeAutreZone: "Ce diagramme couvre une autre zone que l’étude.",
   refusNonRattachee: "L’étude doit être rattachée à un projet pour être publiée.",
   refusProjet: "Le projet de rattachement n’est pas modifiable par ce compte.",
   refusRattachementFige: "Une étude rattachée à un projet le reste.",

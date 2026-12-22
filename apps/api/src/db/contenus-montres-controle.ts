@@ -1,5 +1,5 @@
-import { accord } from "@parcours/core-geometry/accord";
 import "dotenv/config";
+import { accord } from "@parcours/geodata-model";
 import { copieSansPosition, MAILLES_MIN, reliefsPossibles } from "@parcours/sandbox-planche-model";
 import { Pool } from "pg";
 
@@ -47,7 +47,7 @@ async function main(): Promise<void> {
     const lues = n["sans-relief"] + n["a-relire"] + n["deja-refusee"] + n.illisible;
     // eslint-disable-next-line no-console
     console.log(`Planches montrées : ${lues}, dont ${n["a-relire"]} à relire, ${n["deja-refusee"]} déjà refusées aux membres, ${n.illisible} illisibles. Rien n'a été modifié.`);
-    if (rows.length > lues) console.log(`${accord(rows.length - lues, "autre Planche rattachée n'existe", "autres Planches rattachées n'existent")} plus.`); // eslint-disable-line no-console
+    if (rows.length > lues) console.log(`${accord(rows.length - lues, "autre Planche rattachée n'existe plus", "autres Planches rattachées n'existent plus")}.`); // eslint-disable-line no-console
     // eslint-disable-next-line no-console
     console.log(`Ce compte signale des formes, il ne prouve rien : un terrain plat ou de moins de ${MAILLES_MIN} mailles inclinées lui échappe.`);
     process.exitCode = n.illisible ? 2 : n["a-relire"] ? 1 : 0;

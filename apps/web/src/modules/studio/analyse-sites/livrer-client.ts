@@ -6,7 +6,7 @@
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
 import { MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
-import { MESSAGES_RECIT } from "./messages-recit";
+import { MESSAGES_RECIT, MOTIFS_RECIT, type MotifRecit } from "./messages-recit";
 
 export interface Rattachement {
   /** Projet nommé seulement si le compte le lit encore ; une étude peut être rattachée à un projet masqué. */
@@ -257,15 +257,26 @@ export function lireApercuPublication(v: unknown): ApercuPublication | null {
   return texte(v.motif) ? { publiable: false, motif: v.motif } : null;
 }
 
-/** Carte du récit refusée (422 recit_reference_unavailable) ; `phrase` dit pourquoi une mesure ne se publie pas, `couche` nomme la couche mesurée. */
+/** Carte du récit refusée (422 recit_reference_unavailable) ; `phrase` dit pourquoi elle ne se publie pas, `couche` nomme la couche mesurée. */
 export interface CarteRefusee { readonly carte: string; readonly motif: string; readonly phrase?: string; readonly couche?: string }
 export function cartesRefusees(corps: unknown): CarteRefusee[] {
   const liste = objet(corps) && Array.isArray(corps.cartes) ? corps.cartes : [];
-  return liste.flatMap((c: unknown) => objet(c) && texte(c.carte) && texte(c.motif) ? [{
-    carte: c.carte, motif: c.motif,
-    ...(c.genre === "resultat" && Object.hasOwn(P.refus, c.motif) ? { phrase: P.refus[c.motif as keyof typeof P.refus] } : {}),
-    ...(texte(c.couche) ? { couche: c.couche } : {}),
-  }] : []);
+  return liste.flatMap((c: unknown) => {
+    if (!objet(c) || !texte(c.carte) || !texte(c.motif)) return [];
+    const phrase = phraseRefus(texte(c.genre) ? c.genre : "", c.motif);
+    return [{ carte: c.carte, motif: c.motif, ...(phrase ? { phrase } : {}), ...(texte(c.couche) ? { couche: c.couche } : {}) }];
+  });
+}
+
+/**
+ * Motif en clair d'une carte refusée ; `null` si aucun message ne lui convient (l'écran garde alors le code). Les
+ * messages du récit parlent du diagramme : pour un autre genre, seule la zone changée est dite.
+ */
+function phraseRefus(genre: string, motif: string): string | null {
+  if (genre === "resultat" && Object.hasOwn(P.refus, motif)) return P.refus[motif as keyof typeof P.refus];
+  if (genre !== "diagramme") return motif === "zone_divergente" ? MOTIFS_RECIT.zone_divergente : null;
+  if (motif === "zone_divergente") return M.diagrammeAutreZone;
+  return Object.hasOwn(MOTIFS_RECIT, motif) ? MOTIFS_RECIT[motif as MotifRecit] : null;
 }
 
 const ECHAPPEMENTS: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
