@@ -119,6 +119,44 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(d.versions()).toEqual({ p: 3 });
   });
 
+  it("conflit résolu en adoptant la version du serveur : le dessin rechargé ne repart pas, le premier vrai trait part sur la version adoptée", async () => {
+    const serveur = { id: "p", nom: "P", version: 6, modifieLe: "t6" };
+    const duServeur: Modele = { ...m, prochainId: 7 };
+    const etat: EtatServeur = { genre: "enregistre", version: 6, modifieLe: "t6" };
+    const b = banc([{ genre: "conflit", serveur }, { genre: "enregistre", version: 8, modifieLe: "t8" }]);
+    await b.s.enregistre("p", "P", m);
+    expect(b.annonces.at(-1)?.[1].genre).toBe("conflit");
+    await b.s.resoudre("p", { genre: "adopter", version: 6, repris: { nom: "P", modele: duServeur, etat } });
+    // Rechargement : l'enregistrement automatique réécrit le dessin du serveur tel quel ; rien ne part (une écriture
+    // d'ailleurs arrivée entre-temps le ferait tomber en conflit), la version adoptée est annoncée.
+    await b.s.enregistre("p", "P", duServeur);
+    expect(b.envois.map((e) => e.base)).toEqual([0]);
+    expect(b.annonces.at(-1)).toEqual(["p", etat]);
+    // Premier vrai trait : il part, sur la version adoptée.
+    await b.s.enregistre("p", "P", { ...duServeur, prochainId: 8 });
+    expect(b.envois.map((e) => e.base)).toEqual([0, 6]);
+    expect(b.versions()).toEqual({ p: 8 });
+    // Sans « repris » (avant ce correctif), le dessin rechargé repartait aussitôt sur la version adoptée.
+    const c = banc([{ genre: "conflit", serveur }, { genre: "enregistre", version: 6, modifieLe: "t6" }]);
+    await c.s.enregistre("p", "P", m);
+    await c.s.resoudre("p", { genre: "adopter", version: 6 });
+    await c.s.enregistre("p", "P", duServeur);
+    expect(c.envois.map((e) => e.base)).toEqual([0, 6]);
+  });
+
+  it("adoption suivie d'un trait déjà différent du dessin adopté : il part, rien n'est étouffé", async () => {
+    const b = banc([{ genre: "enregistre", version: 4, modifieLe: "t4" }]);
+    const duServeur: Modele = { ...m, prochainId: 3 };
+    await b.s.resoudre("p", { genre: "adopter", version: 3, repris: { nom: "P", modele: duServeur, etat: { genre: "enregistre", version: 3, modifieLe: "t3" } } });
+    await b.s.enregistre("p", "P", { ...duServeur, prochainId: 4 });
+    expect(b.envois.map((e) => e.base)).toEqual([3]);
+    // Renommée seulement : le nom compte aussi, elle part.
+    const c = banc([{ genre: "enregistre", version: 4, modifieLe: "t4" }]);
+    await c.s.resoudre("p", { genre: "adopter", version: 3, repris: { nom: "P", modele: duServeur, etat: { genre: "enregistre", version: 3, modifieLe: "t3" } } });
+    await c.s.enregistre("p", "Autre nom", duServeur);
+    expect(c.envois.map((e) => e.base)).toEqual([3]);
+  });
+
   it("refus d'une opération : arrêté jusqu'au prochain dessin ; l'opération annulée n'est plus déclarée", async () => {
     const op = { extension: "x", nom: "Escalier" };
     const b = banc([{ genre: "refus", champ: null, operation: { ...op, motif: "extension-non-installee" } }, { genre: "enregistre", version: 1, modifieLe: "t" }]);
