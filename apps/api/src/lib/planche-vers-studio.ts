@@ -31,6 +31,7 @@ import {
   choixClasseIfc, donneesIfcDe, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
   type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
+import { degrouperImportsIfc } from "./planche-groupes-ifc.js";
 
 export const CONVERTISSEUR_PLANCHE = "planche-studio/1" as const;
 /** Au-delà, le dessin est posé en coordonnées géographiques (borne technique, pas une valeur métier) : import refusé. */
@@ -334,7 +335,17 @@ const FAMILLES_UNIQUES = new Set(["repere", "enveloppe", "planDeVol", "parcoursV
  * la Planche (leur début, seul montré par les panneaux de Studio, distingue les ouvrages) ; deux conversions de la même Planche rendent les mêmes identifiants (mise à jour, lot IP-2).
  */
 export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche {
-  const { modele: m, site, ifc, anciens, inconnus } = sansSite(lue);
+  const r = convertir(lue, marque, true);
+  if (r.statut !== "refuse" || r.motif !== "limites") return r;
+  // Trop d'objets pour une étude : le reste du dessin passe, l'import IFC reste groupé, et le bilan le dit.
+  const groupee = convertir(lue, marque, false);
+  return groupee.statut === "pret" ? groupee : r;
+}
+
+function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): ConversionPlanche {
+  const { modele: purge, site, ifc, anciens, inconnus } = sansSite(lue);
+  // Après le retrait du site, jamais avant : un groupe ne s'ouvre que sur ce qui a le droit de passer.
+  const ouverts = degrouperImportsIfc(purge), m = ouvrirGroupes ? ouverts.modele : purge;
   const an = m.annotations;
   const maillages = maillagesPlanche(m);
   const objetsMailles = maillages.filter((g) => g.id !== "racine" && g.triangles.length);
@@ -369,7 +380,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   const occurrences = m.racine.occurrences;
   const parOccurrence = new Map(objetsMailles.map((g) => [g.id as Id, g]));
   const poses = new Map<Id, string>();
-  const fiches = objetsDesFiches(m), prouve = (o: Occurrence | undefined) => !!o && prouveOuvrage(m, o, fiches);
+  const fiches = objetsDesFiches(m), prouve = (o: Occurrence | undefined) => !!o && prouveOuvrage(m, ouverts.origines.get(o.id) ?? o, fiches);
   const nomDe = (o: Occurrence | undefined) => (o?.nom ?? m.definitions[o?.definition ?? ""]?.nom ?? "").trim();
   /** Objet typé : retenu s'il est accepté ; « repris » si Studio le reconstruit à l'identique, sinon « converti ». */
   const typer = (occ: Id, cible: string, l: StudioCommand[], code: string, o: { biais?: boolean; reference?: Mesure; lignes?: Element["lignes"] } = {}): boolean => {
@@ -454,6 +465,8 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   absent.ajouter("objets-ifc", ifc);
   absent.ajouter("objets-ifc-anciens", anciens);
   absent.ajouter("objets-inconnus", inconnus);
+  if (ouvrirGroupes) absent.ajouter("etages-ifc", ouverts.etages);
+  else absent.ajouter("imports-ifc-groupes", ouverts.groupes);
 
   // Identifiant tiré de l'objet Studio, pas de l'occurrence : poser une baie dans un mur renouvelle son occurrence.
   // Couleurs : la matière de l'objet, sinon celle qui couvre la plus grande aire. Seule la couleur passe.

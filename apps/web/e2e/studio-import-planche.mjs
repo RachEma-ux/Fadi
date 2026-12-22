@@ -29,6 +29,7 @@ const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, ""
 if (OUT) mkdirSync(OUT, { recursive: true });
 const MAISON = JSON.parse(readFileSync(new URL("./fixtures/planche-maison-studio.json", import.meta.url), "utf8"));
 const LOCAUX = JSON.parse(readFileSync(new URL("./fixtures/planche-locaux-studio.json", import.meta.url), "utf8"));
+const IFC = JSON.parse(readFileSync(new URL("./fixtures/planche-ifc-studio.json", import.meta.url), "utf8"));
 const VIDE = { ...MAISON, racine: { ...MAISON.racine, sommets: {}, aretes: {}, faces: {}, occurrences: {} }, definitions: {}, annotations: undefined };
 const erreurs = [];
 let echecs = 0;
@@ -410,6 +411,30 @@ try {
   const vu2 = await debutVu();
   check("8c. « Montrer l’autre ouvrage » : sa fiche remplace la première, par son début", vu2.vu, JSON.stringify(vu2));
   await photo(page, "ouvrage-fiche-1280");
+  // 10. Fichier IFC importé en entier dans la Planche : ses objets arrivent un par un, chacun avec sa classe.
+  await api("put", "/sandbox/planches/ifc", { nom: "Immeuble fictif", modele: IFC, versionBase: 0, operations: [] });
+  const avantIfc = JSON.stringify((await api("get", "/sandbox/planches/ifc")).body);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/studio`);
+  await page.locator("[data-studio-importer-planche]").click();
+  await boite.locator('[data-studio-planche="ifc"]').check();
+  await boite.locator('[data-studio-bilan="repris"]').waitFor();
+  const reprisIfc = await texteDe(boite.locator('[data-studio-bilan="repris"]'));
+  check("10a. quatre objets repris, le groupe d’import n’en est pas un", /4 (ouvrages|objets)/.test(reprisIfc), reprisIfc);
+  await boite.locator('[data-studio-bilan="absent"]').evaluate((e) => { const d = e.closest("details") ?? e.querySelector("details"); if (d) d.open = true; });
+  check("10b. les étages sans niveau sont comptés", /2 étages IFC sans niveau[\s\S]*2 étages nommés dans l’IFC sans niveau/.test(await boite.locator('[data-studio-bilan="absent"]').innerText()), await texteDe(boite.locator('[data-studio-bilan="absent"]')));
+  await photo(page, "ifc-boite-390");
+  await boite.locator("[data-studio-import-planche-ajouter]").click();
+  await page.waitForURL(/\/variantes\//);
+  await page.goto(`${BASE}${new URL(page.url()).pathname}?domaine=documentation`);
+  const ouvragesIfc = page.locator("[data-studio-ouvrages]");
+  await ouvragesIfc.waitFor();
+  const classesIfc = await ouvragesIfc.locator("[data-studio-ouvrages-classe]").evaluateAll((l) => l.map((e) => e.getAttribute("data-studio-ouvrages-classe")).sort());
+  check("10c. chaque objet garde sa classe", JSON.stringify(classesIfc) === JSON.stringify(["IfcBeam", "IfcRailing", "IfcSlab", "IfcStairFlight"]), JSON.stringify(classesIfc));
+  await ouvragesIfc.locator("summary").first().click();
+  await ouvragesIfc.scrollIntoViewIfNeeded();
+  await photo(page, "ifc-metre-390");
+  check("10d. la Planche est inchangée, son groupe d’import reste groupé", JSON.stringify((await api("get", "/sandbox/planches/ifc")).body) === avantIfc);
   check("6b. la Planche est inchangée", JSON.stringify((await api("get", "/sandbox/planches/maison")).body) === avant);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {

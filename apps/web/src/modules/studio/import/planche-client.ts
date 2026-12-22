@@ -125,6 +125,8 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "objets-site": ["n objet du site (terrain, limite, voisinage) : jamais copié dans Studio", "n objets du site (terrain, limite, voisinage) : jamais copiés dans Studio"],
   "objets-ifc": ["n objet d’un fichier IFC, hors bâtiment ou d’origine non prouvée : jamais copié dans Studio", "n objets d’un fichier IFC, hors bâtiment ou d’origine non prouvée : jamais copiés dans Studio"],
   "objets-ifc-anciens": ["n objet d’un ancien import IFC, d’origine inconnue : réimportez le fichier IFC dans la Planche", "n objets d’un ancien import IFC, d’origine inconnue : réimportez le fichier IFC dans la Planche"],
+  "etages-ifc": ["n étage nommé dans l’IFC sans niveau dans la Planche : ses objets arrivent sans niveau", "n étages nommés dans l’IFC sans niveau dans la Planche : leurs objets arrivent sans niveau"],
+  "imports-ifc-groupes": ["n import IFC trop grand pour être lu objet par objet : laissé groupé", "n imports IFC trop grands pour être lus objet par objet : laissés groupés"],
   "objets-inconnus": ["n objet à donnée non reconnue, qui peut porter une position : jamais copié dans Studio", "n objets à donnée non reconnue, qui peut porter une position : jamais copiés dans Studio"],
   "point-de-base": ["Point de base : jamais copié dans Studio", "Point de base : jamais copié dans Studio"],
   "objets-traits": ["n objet sans surface, fait de traits seulement", "n objets sans surface, faits de traits seulement"],
@@ -134,6 +136,7 @@ const LIBELLES: Readonly<Record<string, Libelle>> = {
   "famille:balises": ["n balise", "n balises"],
   "famille:plansDeCoupe": ["n plan de coupe", "n plans de coupe"],
   "famille:feuilles": ["n feuille de mise en page", "n feuilles de mise en page"],
+  "famille:correspondances": ["n repère d’unités d’un fichier importé", "n repères d’unités de fichiers importés"],
   "famille:typesMurs": ["n type de mur", "n types de murs"],
   "objets-masques": ["n objet masqué dans la Planche", "n objets masqués dans la Planche"],
   "couleurs-refusees": ["Couleur de n objet", "Couleur de n objets"],
@@ -166,14 +169,14 @@ export function resumes({ repris, converti, absent }: BilanImport): { repris: st
   const r = (c: string, l: Libelle) => quantite(compter(repris, (x) => x === c), l);
   const c = (test: (x: string) => boolean, l: Libelle) => quantite(compter(converti, test), l);
   const a = (test: (x: string) => boolean, l: Libelle) => quantite(compter(absent, test), l);
-  const reste = compter(absent, (x) => !["sens-ouverture", "surfaces-libres", "hauteurs-locaux", "volumes-a-verifier", "elements-a-verifier", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
+  const reste = compter(absent, (x) => !["etages-ifc", "imports-ifc-groupes", "sens-ouverture", "surfaces-libres", "hauteurs-locaux", "volumes-a-verifier", "elements-a-verifier", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus", "formes-refusees", "emplacement"].includes(x));
   return {
     repris: [...r("niveaux", ["niveau", "niveaux"]), ...r("murs", ["mur", "murs"]),
       ...quantite(compter(repris, (x) => x === "portes" || x === "fenetres" || x === "baies"), ["ouverture", "ouvertures"]),
       ...r("dalles", ["dalle", "dalles"]), ...r("poteaux", ["poteau", "poteaux"]), ...r("ouvrages", ["ouvrage", "ouvrages"]), ...r("locaux", ["local", "locaux"]), ...r("scenes", ["scène", "scènes"])],
     converti: [...c((x) => x.endsWith("-ecart"), ["ouvrage au volume changé", "ouvrages au volume changé"]), ...c((x) => x === "ouvrages-dalles", ["dalle devient un ouvrage", "dalles deviennent des ouvrages"]), ...c((x) => x.startsWith("formes-"), ["objet devient une forme visible en 3D, sans quantités", "objets deviennent des formes visibles en 3D, sans quantités"]),
       ...c((x) => x === "locaux-surface", ["local à la surface changée", "locaux à la surface changée"]), ...c((x) => x === "angles-murs", ["mur d’angle garde son volume, bout coupé droit", "murs d’angle gardent leur volume, bouts coupés droit"])],
-    absent: [...a((x) => x === "volumes-a-verifier", ["volume sans classe", "volumes sans classe"]), ...a((x) => x === "elements-a-verifier", ["élément sans classe", "éléments sans classe"]), ...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "formes-refusees", ["forme refusée", "formes refusées"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "hauteurs-locaux", ["hauteur de local non évaluée", "hauteurs de locaux non évaluées"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
+    absent: [...a((x) => x === "etages-ifc", ["étage IFC sans niveau", "étages IFC sans niveau"]), ...a((x) => x === "imports-ifc-groupes", ["import IFC laissé groupé", "imports IFC laissés groupés"]), ...a((x) => x === "volumes-a-verifier", ["volume sans classe", "volumes sans classe"]), ...a((x) => x === "elements-a-verifier", ["élément sans classe", "éléments sans classe"]), ...a((x) => x === "objets-site", ["objet du site", "objets du site"]), ...a((x) => x === "formes-refusees", ["forme refusée", "formes refusées"]), ...a((x) => x === "objets-ifc" || x === "objets-ifc-anciens", ["objet IFC d’origine non prouvée", "objets IFC d’origine non prouvée"]), ...a((x) => x === "objets-inconnus", ["objet à donnée non reconnue", "objets à donnée non reconnue"]), ...a((x) => x === "sens-ouverture", ["sens d’ouverture", "sens d’ouverture"]), ...a((x) => x === "hauteurs-locaux", ["hauteur de local non évaluée", "hauteurs de locaux non évaluées"]), ...a((x) => x === "surfaces-libres", ["surface libre", "surfaces libres"]),
       ...(reste ? ["autres détails listés"] : []), ...a((x) => x === "emplacement", ["emplacement", "emplacements"]).map(() => "emplacement")],
   };
 }

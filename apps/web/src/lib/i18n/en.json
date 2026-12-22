@@ -21828,5 +21828,15 @@
   "Poutres": "Beams",
   "Dalles": "Slabs",
   "(ses locaux : hors du total)": "(its rooms: not in the total)",
-  "Choisissez un étage pour lire les noms des locaux.": "Choose a floor to read the room names."
+  "Choisissez un étage pour lire les noms des locaux.": "Choose a floor to read the room names.",
+  "{0} étage nommé dans l’IFC sans niveau dans la Planche : ses objets arrivent sans niveau": "{0} storey named in the IFC with no level in the Planche: its objects arrive without a level",
+  "{0} étages nommés dans l’IFC sans niveau dans la Planche : leurs objets arrivent sans niveau": "{0} storeys named in the IFC with no level in the Planche: their objects arrive without a level",
+  "{0} import IFC trop grand pour être lu objet par objet : laissé groupé": "{0} IFC import too large to be read object by object: left grouped",
+  "{0} imports IFC trop grands pour être lus objet par objet : laissés groupés": "{0} IFC imports too large to be read object by object: left grouped",
+  "{0} repère d’unités d’un fichier importé": "{0} unit reference of an imported file",
+  "{0} repères d’unités de fichiers importés": "{0} unit references of imported files",
+  "{0} étage IFC sans niveau": "{0} IFC storey with no level",
+  "{0} étages IFC sans niveau": "{0} IFC storeys with no level",
+  "{0} import IFC laissé groupé": "{0} IFC import left grouped",
+  "{0} imports IFC laissés groupés": "{0} IFC imports left grouped"
 }

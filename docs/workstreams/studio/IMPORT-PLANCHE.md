@@ -114,10 +114,31 @@ Un local de la Planche arrive dans Studio comme **local** : contour et vides, nu
 ### Limites
 
 - Le DXF et le SVG écrivent le nom à une taille fixe du dessin (0,25 m au plus), réduite à la largeur de la pièce.
-- Un fichier IFC importé en entier forme un seul groupe : Studio en fait un seul ouvrage sans classe, tant que ses objets ne sont pas dégroupés.
 - Décaler le contour d'un local (commande Décaler) crée un contour libre, compté dans la surface de son calque comme tout tracé.
 - Avec le rendu accéléré, le plan écrit le nom à la taille des exports.
 
 ### Preuves
 
 `packages/atelier-model/src/studio/locaux.test.ts`, `apps/api/src/lib/planche-vers-studio.test.ts`, `apps/web/src/modules/studio/locaux/locaux-ui.test.ts`, étapes 9a à 9j de la recette.
+
+## Import IFC complet : un ouvrage par objet
+
+La Planche range un fichier IFC importé en entier dans un seul groupe (fichier, étage, classe). Studio lit les objets à l'intérieur, chacun avec son nom, sa place et sa classe. Personne n'a à dégrouper, et la Planche n'est pas modifiée.
+
+### Règles
+
+- Seul un groupe de rangement s'ouvre : visible, sans surface ni trait à lui, sans donnée IFC, et qui contient au moins un objet IFC.
+- L'ouverture vient après le retrait du site : elle ne fait passer aucun objet que la règle d'origine écarte.
+- L'objet hérite de la matière, de la balise et du niveau de ses groupes quand il n'en a pas.
+- Son identifiant est le chemin de ses groupes : « Mettre à jour » retrouve le même ouvrage.
+- Le nom d'un étage lu dans l'IFC, sans cote dans la Planche, ne crée pas de niveau. Le bilan le compte.
+- Au-delà de ce qu'une étude porte (20 000 objets), le reste du dessin passe et l'import reste groupé ; le bilan le dit. Un dessin fait de ce seul import est refusé pour sa taille.
+
+### Limites
+
+- Un trait tracé à la main dans un groupe d'import écarte le groupe entier (règle d'IP-1b, inchangée) ; il est compté.
+- Une étude importée avant ce lot garde l'ancien volume unique jusqu'à « Mettre à jour », proposé quand la Planche change : il est alors remplacé par ses objets. S'il a été modifié dans Studio, il reste à côté d'eux et la mise à jour le montre comme désaccord.
+
+### Preuves
+
+`apps/api/src/lib/planche-vers-studio.test.ts`, étapes 10a à 10d de la recette.
