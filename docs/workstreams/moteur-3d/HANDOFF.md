@@ -17,6 +17,12 @@ Mis à jour : 2026-12-21 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint Compute Engine · stock B8, B9, B3-b et B5-b (22.12.2026, heure suisse 16:50)
+
+- Branche `claude/project-thread-md3w9j`, au-dessus du groupe B (#914), un commit par lot : B9, B8.0, B8.1, B8.2c à B8.2e, B8.3, B3-b, B8.4, B8.2f, B5-b (0101, 0102), index 0105. PR ouverte par le fil d'intégration.
+- Abandonné : mémoire de mesures B8.4b, remplacée par `lectureDalles` du lot « la vue ne refait que les objets changés » ; rejouer `scripts/bench/planche-visite-bench.mts` après sa fusion.
+- Prochaine action : B8.2b (émission C5) et la borne de corps STEP (B8.3b), à poser sur les lectures en processus séparés (`executerAPart`). [Fiche B8](ce-08/B8-CADRAGE.md), [fiche B5-b](ce-05/B5B-FILES-STUDIO-COURRIELS.md), [fiche B3-b](ce-03/B3B-SCAN-ENVELOPPE.md)
+
 ## Checkpoint GDE-L13a · démonstrateur P.118 (21.12.2026)
 
 - Rejouer depuis la racine, sur base jetable migrée avec l'API locale : `FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=/tmp/gde-p118 node apps/web/e2e/gde-p118.mjs`. Rapport dans `OUT`.

@@ -1,5 +1,11 @@
 # État — Studio
 
+## B5-b — Essais Studio sous bail · 2026-12-22 (heure suisse 16:50)
+
+- **Implémenté.** Prise courte, calcul hors transaction, issue écrite par le seul détenteur du jeton, reprise des baux échus. `REVUE-G1-03.md` régénérée.
+- **Vérifié localement.** Types, essais purs, migrations sur base neuve, recette `studio-cmd.mjs`.
+- **Non vérifié.** Suites DB-3 (CI seulement).
+
 ## IP-1b — Importer une Planche dans Studio 01 à 04 · 2026-12-22 (heure suisse 13:45)
 
 PR #911 (`claude/project-thread-1sgn9b-ip1b-saisie`) : saisie gardée, aiguillage et IP-1b, sur #910. Détail : `IMPORT-PLANCHE.md`.

@@ -1,5 +1,11 @@
 # Reprise — Studio
 
+## Reprise B5-b — 2026-12-22 (heure suisse 16:50)
+
+Branche `claude/project-thread-md3w9j` : essais Studio pris sous bail avec jeton (0101), rejeu unique par `requestId` (index 0105), courriels sous jeton (0102). Un essai interrompu passe en échec « interrompu », sans relance. Fiche : `../moteur-3d/ce-05/B5B-FILES-STUDIO-COURRIELS.md`.
+
+- Prochaine action : constater les suites DB-3 en CI, puis fusion.
+
 ## Reprise IP-1b — 2026-12-22 (heure suisse 13:45)
 
 PR #911 porte la saisie gardée, l'aiguillage et IP-1b (import de la Planche dans les cartes 01 à 04). Détail et limites : `IMPORT-PLANCHE.md`.
