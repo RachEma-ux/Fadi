@@ -20,11 +20,11 @@
  * Un plan privé n'est visible que de l'espace qui l'a créé (404 pour les autres, GEO 08).
  */
 import { Router, type Request, type Response } from "express";
-import { LIBELLES_MOTIFS_ACTIVATION, LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, type Capacite, type MotifPlan } from "@parcours/geodata-model";
+import { LIBELLES_MOTIFS_ACTIVATION, LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, raisonEchecPlan, type Capacite, type MotifPlan } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, requete, transaction } from "../../lib/geodata/acces.js";
 import { resoudreFiche } from "../../lib/geodata/acquisitions/fiches.js";
 import {
-  ErreurPlan, SQL_ACTIVATION_COURANTE, activerSource, agirSurPlan, creerPlan, lirePlan, listerPlans, revoquerActivation, type ActionApi, type LignePlan,
+  ErreurPlan, SQL_ACTIVATION_COURANTE, activerSource, agirSurPlan, creerPlan, lirePlan, listerPlans, messagesEchec, revoquerActivation, type ActionApi, type LignePlan,
 } from "../../lib/geodata/acquisitions/plans.js";
 
 export const acquisitionsRouter = Router();
@@ -42,11 +42,11 @@ async function exiger(req: Request, res: Response, ...une: Capacite[]): Promise<
 }
 
 /** Réponse d'un plan : motifs en code et en clair (libellés du modèle). */
-const vuePlan = (p: LignePlan) => ({
+const vuePlan = (p: LignePlan, messageEchec?: string | null) => ({
   id: p.id, source: p.source_id, cible: { type: p.cible_type, fiche: p.cible_fiche }, versionVisee: p.version_visee, activation: p.activation_id,
   modalite: p.modalite, aLaDemande: p.a_la_demande, portee: p.portee, usage: p.usage,
   budget: { octets: Number(p.budget_octets), requetes: p.budget_requetes }, dureeCacheSecondes: p.duree_cache_s,
-  etat: p.etat, motifs: p.motifs, libelles: p.motifs.map((m) => libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)),
+  etat: p.etat, raisonEchec: p.etat === "echoue" ? raisonEchecPlan(messageEchec) : null, motifs: p.motifs, libelles: p.motifs.map((m) => libelleMotifPlan(m as MotifPlan, LIBELLES_USAGES)),
   evalueLe: p.evalue_le, creePar: p.cree_par, creeLe: p.cree_le, autorisePar: p.autorise_par, autoriseLe: p.autorise_le, annulePar: p.annule_par, annuleLe: p.annule_le,
 });
 
@@ -100,8 +100,12 @@ acquisitionsRouter.get("/acquisitions", async (req, res) => {
   if (typeof source !== "string" || !ID_SOURCE.test(source)) { erreur(res, 400, "invalid_input", "Paramètre « source » requis.", { champs: ["source"] }); return; }
   const espace = await espacePersonnel(req.user!.id);
   const c = await capacites(req.user!.id);
+  const { plans, messages } = await transaction(async (x) => {
+    const lus = await listerPlans(x, source, espace.id);
+    return { plans: lus, messages: await messagesEchec(x, lus) };
+  });
   res.json({
-    plans: (await transaction((x) => listerPlans(x, source, espace.id))).map(vuePlan),
+    plans: plans.map((p) => vuePlan(p, messages.get(p.id))),
     // Ce que ce compte peut faire (l'interface s'en sert pour ses boutons ; le serveur contrôle chaque action).
     capacites: { preparer: c.has("preparer-acquisition"), autoriser: c.has("autoriser-acquisition") },
   });
@@ -112,7 +116,9 @@ acquisitionsRouter.get("/acquisitions/:id", async (req, res) => {
   const espace = await espacePersonnel(req.user!.id);
   const r = await transaction((c) => lirePlan(c, req.params.id, espace.id));
   if (!r) { erreur(res, 404, "not_found", "Plan introuvable."); return; }
-  res.json({ plan: vuePlan(r.plan), executions: r.executions, provenance: r.provenance });
+  // Le message brut d'une exécution peut porter une adresse ou un chemin interne : seule sa raison sort.
+  const executions = r.executions.map(({ erreur: message, ...e }) => ({ ...e, raisonEchec: e.etat === "echouee" ? raisonEchecPlan(message) : null }));
+  res.json({ plan: vuePlan(r.plan, r.executions.filter((e) => e.etat === "echouee").at(-1)?.erreur), executions, provenance: r.provenance.map(({ details: { erreur: _message, ...details }, ...l }) => ({ ...l, details })) });
 });
 
 acquisitionsRouter.post("/acquisitions", async (req, res) => {
