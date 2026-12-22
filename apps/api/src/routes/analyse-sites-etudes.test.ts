@@ -628,4 +628,30 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     expect(tete.body.configuration).not.toHaveProperty("contexteSite");
     expect((await client.get(chemin + "/versions/2")).status).toBe(404);
   }, 15_000);
+
+  it("T12-5b · nom d'un jeu de contexte privé : rendu au propriétaire du jeu, retiré pour un autre lecteur, absent de l'export", async () => {
+    const a = await compte("t12-5b-a");
+    const b = await compte("t12-5b-b");
+    const jeu = await a.post("/geodata/api/contexte/jeux").send({ nom: "Voirie privée", gabaritId: null,
+      centre: { repere: "geographic", longitude: 6.632, latitude: 46.519 }, origineCentre: "vue", coteM: 600,
+      couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", plafond: 500, filtre: null }] });
+    expect(jeu.status).toBe(201);
+    const reference = { format: "studio05.contexte-geodata/1", jeuId: jeu.body.id, revision: 1, nom: "Voirie privée",
+      couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", objets: 12 }], importeLe: "2026-12-22T06:00:00.000Z" };
+    const avecJeu = { ...configuration("Avec jeu"), contextesGeoData: [reference] };
+    for (const [client, attendu] of [[a, reference], [b, (({ nom: _n, ...r }) => r)(reference)]] as const) {
+      const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: avecJeu });
+      expect(cree.status).toBe(201);
+      const chemin = etudes + "/" + cree.body.id;
+      expect((await client.get(chemin)).body.configuration.contextesGeoData).toEqual([attendu]);
+      const exporte = await client.get(chemin + "/versions/1/export");
+      expect(exporte.status).toBe(200);
+      expect(exporte.body.configuration).not.toHaveProperty("contextesGeoData");
+      expect(JSON.stringify(exporte.body)).not.toContain("Voirie privée");
+    }
+    // Sans jeu, aucun champ ajouté : la configuration stockée et relue est identique (même empreinte).
+    const sans = await a.post(etudes).send({ creationId: randomUUID(), configuration: configuration("Sans jeu") });
+    expect((await a.get(etudes + "/" + sans.body.id)).body.configuration).toEqual(configuration("Sans jeu"));
+    expect((await a.post(etudes).send({ creationId: randomUUID(), configuration: { ...avecJeu, contextesGeoData: [{ ...reference, objets: [] }] } })).status).toBe(400);
+  });
 });

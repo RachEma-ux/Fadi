@@ -1,6 +1,38 @@
 import { familles, modes, vues } from "./studio05-choix.js";
 import { SiteContextSchema, type ContexteSiteStudio05 } from "./studio-etude.js";
 import { lireRecit, type EntreeRecit } from "./studio05-recit.js";
+import { z } from "zod";
+
+/**
+ * T12-5b · référence d'un jeu de contexte GeoData retenue par l'étude : identifiant, révision, couches importées et date,
+ * jamais une copie des objets, ni géométrie, centre ou emprise (objets stricts : tout autre champ est refusé). L'étude
+ * relit le jeu dans GeoData à chaque retour.
+ */
+export const FORMAT_CONTEXTE_GEODATA_STUDIO05 = "studio05.contexte-geodata/1";
+export const CONTEXTES_GEODATA_MAX_STUDIO05 = 10;
+const identifiantGeoData = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
+export const ContexteGeoDataStudio05Schema = z.strictObject({
+  format: z.literal(FORMAT_CONTEXTE_GEODATA_STUDIO05),
+  jeuId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+  revision: z.int().positive().max(2147483647),
+  /** Nom du jeu à l'import, privé à son propriétaire : absent d'un export, retiré par le serveur pour un autre lecteur. */
+  nom: z.string().trim().min(1).max(120).optional(),
+  couches: z.array(z.strictObject({ coucheId: identifiantGeoData, versionId: identifiantGeoData, objets: z.int().min(0).max(1_000_000) }))
+    .min(1).max(50).refine((c) => new Set(c.map((x) => x.coucheId)).size === c.length),
+  importeLe: z.iso.datetime(),
+});
+export type ContexteGeoDataStudio05 = z.infer<typeof ContexteGeoDataStudio05Schema>;
+
+/**
+ * Configuration avec ses jeux retenus : sans jeu, le champ est absent (jamais une liste vide), pour que l'empreinte
+ * d'une étude scellée ou comparée sans jeu ne change pas.
+ */
+export function avecContextesGeoData<T extends { contextesGeoData?: ContexteGeoDataStudio05[] }>(configuration: T, jeux: readonly ContexteGeoDataStudio05[]): T {
+  const { contextesGeoData: _avant, ...reste } = configuration;
+  return (jeux.length ? { ...reste, contextesGeoData: [...jeux] } : reste) as T;
+}
+export const ContextesGeoDataStudio05Schema = z.array(ContexteGeoDataStudio05Schema).max(CONTEXTES_GEODATA_MAX_STUDIO05)
+  .refine((l) => new Set(l.map((x) => x.jeuId)).size === l.length);
 
 interface ReferenceBrouillonStudio05 {
   id: string;
@@ -44,6 +76,8 @@ export interface ConfigurationStudio05 {
   famille?: number;
   formulaire?: CadreBrouillonStudio05;
   onglet?: string;
+  /** T12-5b : jeux de contexte GeoData retenus (références seulement). */
+  contextesGeoData?: ContexteGeoDataStudio05[];
 }
 
 const objet = (v: unknown): v is Record<string, unknown> =>
@@ -156,6 +190,9 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
     !contient(["globe-map", "cadrer", "donnees", "analyser", "comparer", "presenter", "livrer"], raw.onglet)
   ) {
     throw new Error("Onglet invalide.");
+  }
+  if (raw.contextesGeoData !== undefined && !ContextesGeoDataStudio05Schema.safeParse(raw.contextesGeoData).success) {
+    throw new Error("Contextes GeoData invalides.");
   }
   return raw as unknown as ConfigurationStudio05;
 }

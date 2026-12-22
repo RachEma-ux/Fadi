@@ -19,7 +19,10 @@ export * from "./documents.js";
 export * from "./example-report.js";
 export * from "./portees.js";
 export * from "./studio-etude.js";
-export { lireConfigurationStudio05, type ConfigurationStudio05 } from "./studio05-configuration.js";
+export {
+  CONTEXTES_GEODATA_MAX_STUDIO05, ContexteGeoDataStudio05Schema, ContextesGeoDataStudio05Schema, avecContextesGeoData, FORMAT_CONTEXTE_GEODATA_STUDIO05, lireConfigurationStudio05,
+  type ConfigurationStudio05, type ContexteGeoDataStudio05,
+} from "./studio05-configuration.js";
 export * from "./studio06-etude.js";
 export * from "./studio06-metres.js";
 export * from "./studio06-publication.js";

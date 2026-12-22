@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import {
+  avecContextesGeoData,
   lireConfigurationStudio05,
   RevisionEtudeSchema,
   selectionDuContexteStudio05,
@@ -265,6 +266,27 @@ studio05Router.post("/", async (req, res) => {
   repondreEcriture(res, resultat);
 });
 
+/**
+ * T12-5b · jeux de contexte GeoData retenus par l'étude : le nom d'un jeu est privé à son propriétaire. À l'export, le
+ * champ part entier (le fichier peut être transmis) ; en consultation, le nom d'un jeu absent de l'espace du lecteur est
+ * retiré par le serveur (l'écran dit alors « Jeu de contexte non accessible »). Pur, testé sans base.
+ */
+export function occulterContextesGeoData(configuration: ConfigurationStudio05, lisibles: ReadonlySet<string> | null): ConfigurationStudio05 {
+  if (!configuration.contextesGeoData) return configuration;
+  if (lisibles === null) return avecContextesGeoData(configuration, []);
+  return avecContextesGeoData(configuration, configuration.contextesGeoData.map(({ nom, ...j }) => (lisibles.has(j.jeuId) && nom !== undefined ? { ...j, nom } : j)));
+}
+
+/** Jeux retenus qui sont dans l'espace personnel du lecteur (sans créer d'espace). */
+async function jeuxLisibles(ex: Executeur, utilisateur: string, configuration: ConfigurationStudio05): Promise<Set<string>> {
+  const ids = (configuration.contextesGeoData ?? []).map(j => j.jeuId);
+  if (!ids.length) return new Set();
+  const lignes = await requete<{ id: string }>(`
+    SELECT j.id FROM geodata_jeux_contexte j JOIN geodata_espaces e ON e.id = j.espace_id
+     WHERE j.id = ANY($1::uuid[]) AND e.proprietaire_id = $2 AND e.type = 'personnel'`, [ids, utilisateur], ex);
+  return new Set(lignes.map(l => l.id));
+}
+
 async function lireEtude(
   res: Response,
   utilisateur: string,
@@ -296,6 +318,8 @@ async function lireEtude(
     if (!declarationsResolues(ligne) || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
+    ligne.configuration = occulterContextesGeoData(ligne.configuration,
+      usage === "export" ? null : await jeuxLisibles(ex, utilisateur, ligne.configuration));
     const selection = selectionDeConfiguration(ligne.configuration);
     if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
       if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
