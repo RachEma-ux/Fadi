@@ -20,6 +20,7 @@ import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
+import { sourcesScenariosStudio05 } from "./routes/studio05-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
 import { studio06DecisionsRouter, studio06TransmissionsRouter } from "./routes/analyse-economique-transmissions.js";
@@ -165,6 +166,7 @@ export function createApp() {
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
   app.use("/studio05/api/studies", apiLimiter, studio05Router);
+  app.use("/studio05/api/scenarios", apiLimiter, sourcesScenariosStudio05);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);
   // ECO-L08b : publications figées des études économiques (migration 0113).
   app.use("/studio06/api/etudes", apiLimiter, studio06PublicationsRouter);
