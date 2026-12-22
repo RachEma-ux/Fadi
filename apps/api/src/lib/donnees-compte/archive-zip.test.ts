@@ -69,6 +69,7 @@ describe("noms et colonnes de l'export", () => {
   it("un nom de fichier ne sort jamais de son dossier", () => {
     expect(nomDansArchive("sites/fichiers", 3, "../../etc/passwd")).toBe("fichiers/sites/fichiers/0003-_.._etc_passwd");
     expect(nomDansArchive("sites/fichiers", 4, "plan\u0000.pdf")).toBe("fichiers/sites/fichiers/0004-plan_.pdf");
+    expect(nomDansArchive("sites/fichiers", 6, " plan.pdf.\u3000")).toBe("fichiers/sites/fichiers/0006-plan.pdf");
     expect(nomDansArchive("sites/fichiers", 5, null)).toBe("fichiers/sites/fichiers/0005-fichier");
     expect(nomDansArchive("sites/fichiers", 6, `${"é".repeat(300)}.dxf`)).toMatch(/\/0006-é{90}\.dxf$/);
     expect(Buffer.byteLength(nomDansArchive("a/b", 7, `${"😀".repeat(80)}.${"é".repeat(40)}`).split("/").at(-1)!)).toBeLessThan(255);

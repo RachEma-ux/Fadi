@@ -26,7 +26,7 @@
  */
 import { representedOrganizationOfMandate } from "../lib/mandate-invitations-db.js";
 import { Router, type Request, type Response } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { MemoryStore } from "express-rate-limit";
 import QRCode from "qrcode";
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -47,7 +47,7 @@ import {
   activateInvitation, createOrRenewInvitation, findInvitationByToken, INVITATION_REFUSAL_MESSAGE, invitationRefusal, invitationView, inviterAccountActive, inviterStillAuthorized, projectParticipationRefusal,
 } from "../lib/invitations.js";
 import { pendingWorkFor } from "../lib/project-invitations-db.js";
-import { ATTENTE_S, envoyerExport, oublierExport, prendreExport, preparerExport } from "../lib/donnees-compte/preparation.js";
+import { ATTENTE_S, envoyerExport, oublierExport, prendreExport, preparerExport, reseau } from "../lib/donnees-compte/preparation.js";
 import { organizationNameOf } from "../lib/organizations.js";
 import { newId } from "../lib/ids.js";
 import { userHistory } from "../lib/journal.js";
@@ -836,12 +836,15 @@ authRouter.get("/me/export", async (req, res) => {
 });
 
 /** Mot de passe redemandé avant l'export : 10 essais par 15 min et par compte, comme à la connexion. */
+const essaisExport = new MemoryStore();
+const cleExport = (req: Request) => `export:${req.user?.id ?? sha256Hex(req.ip ?? "")}`;
 const exportLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env["AUTH_IDENTIFIER_RATE_LIMIT"] ?? 10),
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => `export:${req.user?.id ?? sha256Hex(req.ip ?? "")}`,
+  store: essaisExport,
+  keyGenerator: cleExport,
   message: { error: "too_many_attempts", message: "Trop de tentatives : réessayez dans quelques minutes." },
 });
 const exportSchema = z.object({ password: passwordInput });
@@ -871,13 +874,15 @@ authRouter.post("/me/export/complet", exportLimiter, async (req, res) => {
   if (user.failedLoginCount && !user.totpEnabledAt) await db.update(users).set({ failedLoginCount: 0, lockedUntil: null }).where(eq(users.id, user.id));
   let fait;
   try {
-    fait = await preparerExport(user.id, req.user.sessionId, date, () => res.destroyed);
+    fait = await preparerExport(user.id, req.user.sessionId, reseau(clientIp(req)), date, () => res.destroyed);
   } catch (e) {
     // Le navigateur a fermé la connexion pendant la préparation : il n'y a plus personne à qui répondre.
     if (res.destroyed) return;
     throw e;
   }
   if ("refus" in fait) {
+    // Le serveur plein n'est pas un essai de mot de passe : ce refus ne compte pas.
+    if (fait.refus === "serveur") await essaisExport.decrement(cleExport(req));
     res.setHeader("Retry-After", String(ATTENTE_S));
     res.status(429).json({
       error: "export_busy",
@@ -908,7 +913,7 @@ authRouter.get("/me/export/complet", async (req, res) => {
       await audit(db, { actorId: uid, action: "account.export", target: { type: "user", id: uid }, metadata: { format: "complet" }, ip: clientIp(req) });
       res.setHeader("Content-Type", "application/zip");
       res.setHeader("Content-Length", String(archive.taille));
-      res.setHeader("Content-Disposition", `attachment; filename="fadi-mes-donnees-${archive.date.toISOString().slice(0, 10)}.zip"`);
+      res.setHeader("Content-Disposition", `attachment; filename="fadi-mes-donnees-${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(archive.date)}.zip"`);
       res.setHeader("Cache-Control", "private, no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
     });
