@@ -8,6 +8,7 @@ import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees
 import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
 import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
 import type { DescriptionRaster } from "@parcours/geodata-model";
+import { texteDocumente } from "../../lib/geodata/texte-documente.js";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
 import { entreesCatalogueOsm } from "./osm-emprise.js";
@@ -46,8 +47,8 @@ const DERNIERE_VERSION = (alias: string, parametreEspace: string) =>
 
 export function lireVersion(r: Record<string, unknown>) {
   return {
-    id: r["version_id"], libelle: r["libelle"], empreinte: r["empreinte"], urlSource: r["url_source"], recupereLe: r["recupere_le"], periode: r["periode"],
-    licence: r["licence"], attribution: r["attribution"], droits: lireDroits(r["droits"]), crsSource: r["crs_source"], precision: r["precision_donnees"],
+    id: r["version_id"], libelle: r["libelle"], empreinte: r["empreinte"], urlSource: r["url_source"], recupereLe: r["recupere_le"], periode: texteDocumente(r["periode"]),
+    licence: r["licence"], attribution: r["attribution"], droits: lireDroits(r["droits"]), crsSource: r["crs_source"], precision: texteDocumente(r["precision_donnees"]),
     transformations: r["transformations"], controles: r["controles"], synthetique: r["synthetique"], etat: r["etat"], publieeLe: r["publiee_le"],
     motifRetrait: r["motif_retrait"], privee: r["privee"],
     qualification: lireQualification(r["qualification"], r["qualification_motif"], r["qualification_decision"]),
@@ -398,7 +399,7 @@ consultationRouter.get("/couches/:id/table", async (req, res) => {
   res.json({
     page, taille, total: Number(lignes[0]?.["total"] ?? 0),
     lignes: lignes.map((l) => ({
-      code: l["code"], nom: l["nom"], niveau: l["niveau"], geometrieReparee: l["geometrie_reparee"],
+      code: l["code"], nom: texteDocumente(l["nom"]), niveau: l["niveau"], geometrieReparee: l["geometrie_reparee"],
       proprietes: Object.fromEntries(exposees.filter((p) => Object.hasOwn(l["proprietes"] as object, p)).map((p) => [p, (l["proprietes"] as Record<string, unknown>)[p]])),
       valeurs: Object.fromEntries(valeurs.filter((v) => v["code"] === l["code"]).map((v) => [v["indicateur_id"], { valeur: v["valeur"], motifAbsence: v["motif_absence"] }])),
     })),
@@ -486,7 +487,7 @@ consultationRouter.get("/proximite", async (req, res) => {
     );
     resultats.push({
       coucheId: id, accessible: true, titre: c["couche_titre"], nombre: Number(r?.nombre ?? 0),
-      plusProche: r?.code ? { code: r.code, nom: r.nom ?? r.code, distanceM: Math.round(Number(r.distance)) } : null,
+      plusProche: r?.code ? { code: r.code, nom: texteDocumente(r.nom) ?? r.code, distanceM: Math.round(Number(r.distance)) } : null,
       version: lireVersion(c), couverture: { etat: "non-evaluee", declaree: c["couverture"] ?? null },
     });
   }
@@ -522,7 +523,7 @@ consultationRouter.get("/couches/:id/objets/:code/proximite", async (req, res) =
     );
     resultats.push({
       coucheId: id, accessible: true, titre: c["couche_titre"], nombre: Number(r?.nombre ?? 0),
-      plusProche: r?.code ? { code: r.code, nom: r.nom ?? r.code, distanceM: Math.round(Number(r.distance)) } : null,
+      plusProche: r?.code ? { code: r.code, nom: texteDocumente(r.nom) ?? r.code, distanceM: Math.round(Number(r.distance)) } : null,
       // P8 (champs additifs) : version comptée, et couverture du rayon par la couche jamais déduite — « non évaluée »,
       // avec la couverture déclarée par la fiche de source (texte publié, ou null).
       version: lireVersion(c), couverture: { etat: "non-evaluee", declaree: c["couverture"] ?? null },
@@ -558,7 +559,7 @@ consultationRouter.get("/couches/:id/objets/:code", async (req, res) => {
   );
   const prixPublies = await prixPubliesDeLObjet(String(couche["version_id"]), req.params.code);
   res.json({
-    code: o["code"], nom: o["nom"], niveau: o["niveau"], geometrieReparee: o["geometrie_reparee"],
+    code: o["code"], nom: texteDocumente(o["nom"]), niveau: o["niveau"], geometrieReparee: o["geometrie_reparee"],
     emprise: JSON.parse(o["emprise"] as string), centre: JSON.parse(o["centre"] as string),
     proprietes: Object.fromEntries(exposees.filter((p) => Object.hasOwn(o["proprietes"] as object, p)).map((p) => [p, (o["proprietes"] as Record<string, unknown>)[p]])),
     indicateurs: valeurs.map((v) => ({

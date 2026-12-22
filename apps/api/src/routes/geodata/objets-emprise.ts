@@ -29,6 +29,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { LIMITES_LECTURE_EMPRISE, MARGE_DEGRES_CONTEXTE, coucheOsmDeId, lireDroits, lireFiltreClasse, verifierUsage, type FiltreClasse } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, rolesDe } from "../../lib/geodata/acces.js";
+import { texteDocumente } from "../../lib/geodata/texte-documente.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { coucheConsultable } from "./consultation.js";
 import { objetsEmpriseOsm } from "./osm-emprise.js";
@@ -155,13 +156,13 @@ export async function objetsPublies(c: Record<string, unknown>, coucheId: string
     coucheId,
     versionId: version,
     titre: (c["couche_titre"] ?? null) as string | null,
-    source: (c["source_titre"] ?? null) as string | null,
-    producteur: (c["producteur"] ?? null) as string | null,
+    source: texteDocumente(c["source_titre"]),
+    producteur: texteDocumente(c["producteur"]),
     libelle: (c["libelle"] ?? null) as string | null,
-    licence: (c["licence"] ?? null) as string | null,
-    attribution: (c["attribution"] ?? null) as string | null,
+    licence: texteDocumente(c["licence"]),
+    attribution: texteDocumente(c["attribution"]),
     emprise,
-    objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), nom: o.nom ?? null, geometrie: JSON.parse(o.g) as unknown,
+    objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), nom: texteDocumente(o.nom), geometrie: JSON.parse(o.g) as unknown,
       proprietes: proprietesExposees(o.proprietes, c["proprietes_exposees"]) }] : [])),
   };
 }

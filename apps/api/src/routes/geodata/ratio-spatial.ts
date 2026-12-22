@@ -5,6 +5,7 @@ import { erreur, introuvable, requete, transaction, type Executeur } from "../..
 import {
   definitionRatioSpatial, qualifierRatio, sqlRatioSpatial, type AiresRatio,
 } from "../../lib/geodata/ratio-spatial.js";
+import { texteDocumente } from "../../lib/geodata/texte-documente.js";
 import { coucheConsultable } from "./consultation.js";
 
 const identifiant = z.string().min(1).max(200);
@@ -95,8 +96,8 @@ export async function calculerRatioSpatial(
       provenance: {
         ...demande,
         sourceId: couche["source_id"] as string,
-        periode: typeof couche["periode"] === "string" ? couche["periode"] : null,
-        attribution: typeof couche["attribution"] === "string" ? couche["attribution"] : null,
+        periode: texteDocumente(couche["periode"]),
+        attribution: texteDocumente(couche["attribution"]),
       },
     },
   };

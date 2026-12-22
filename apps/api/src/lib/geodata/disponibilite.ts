@@ -19,6 +19,7 @@ import {
   calculerMatriceDisponibilite, lireCorrespondancesDisponibilite, lireDroits, type InterpretationTerritoire, type MatriceDisponibilite,
   type PorteeTerritoireDeclare, type PublicationPourMatrice,
 } from "@parcours/geodata-model";
+import { texteDocumente } from "./texte-documente.js";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
 
 export const CHEMIN_CORRESPONDANCES_DISPONIBILITE = "registre/disponibilite-correspondances.json";
@@ -204,7 +205,7 @@ export async function lireDisponibilite(ex: Executeur, demande: TerritoireDemand
   const pubs = corresp ? await lignes<LignePublication & Record<string, unknown>>(SQL_PUBLICATIONS, [demande.pays, demande.code, demande.code ? rang : null, provisoires]) : [];
   const publications: PublicationPourMatrice[] = pubs.map((p) => ({
     fiche: p.fiche, versionId: p.version_id, coucheId: p.couche_id, titre: p.titre, producteur: p.producteur, libelleVersion: p.libelle,
-    millesime: p.periode, licence: p.licence, attribution: p.attribution, droits: lireDroits(p.droits), qualification: p.qualification,
+    millesime: texteDocumente(p.periode), licence: p.licence, attribution: p.attribution, droits: lireDroits(p.droits), qualification: p.qualification,
     raster: p.raster === true, objetsDansTerritoire: p.objets_dans_territoire, empriseIntersecte: p.emprise_intersecte,
   }));
   const matrice = calculerMatriceDisponibilite({
