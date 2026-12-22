@@ -29,7 +29,8 @@ const L = {
     conflitCadre: "Sections modifiées : cadre de l’étude",
     versionReprise: "Version enregistrée entre-temps reprise ; vos changements non enregistrés sont abandonnés.",
     echec: "Enregistrement impossible. Votre saisie est gardée.",
-    rattacher: "Rattacher à un projet",
+    rattacher: "Rattacher à un projet", projet: "Projet de rattachement",
+    avisProjet: "À l’enregistrement, l’étude sera rattachée au projet R-01, Maison de recette. Ce rattachement ne pourra plus changer.",
   },
   en: {
     ouvrir: "Open", revision: "Save a revision", perimetre: "Study scope", donnees: "Data", analyser: "Analyse",
@@ -47,7 +48,8 @@ const L = {
     conflitCadre: "Changed sections: study framework",
     versionReprise: "Version saved in the meantime taken; your unsaved changes are discarded.",
     echec: "Saving not possible. Your input is kept.",
-    rattacher: "Attach to a project",
+    rattacher: "Attach to a project", projet: "Project to attach to",
+    avisProjet: "On saving, the study will be attached to project R-01, Maison de recette. This attachment can no longer change.",
   },
 };
 
@@ -82,6 +84,9 @@ const sourceLue = (s) => {
     disponible: true, motif: null, usage: null };
 };
 
+// Projet fictif du compte de recette, modifiable.
+const PROJETS = [{ id: "r01", code: "R-01", name: "Maison de recette", role: "proprietaire" }];
+
 /**
  * Serveur d'études en mémoire. Quand `etat.retenir` est vrai, l'écriture suivante attend `etat.liberer()` avant de
  * répondre : c'est la réponse lente pendant laquelle la personne continue de saisir.
@@ -105,9 +110,11 @@ async function intercepter(context, appels, etat) {
     if (pathname === "/notifications/invitations") return json({ invitations: [], emailVerified: true });
     if (pathname === "/health") return json({ ok: true });
     if (pathname === "/studio06/api/etudes/donnees-retenues" && methode === "GET") return json({ donnees: RETENUES });
+    if (pathname === "/projects" && methode === "GET") return json(PROJETS);
     const v = etat.versions;
+    const projetLu = (e) => e.rattachement.type === "projet" ? { id: "r01", code: "R-01", nom: "Maison de recette" } : null;
     const lecture = (r) => ({
-      id: "1", revision: r, tete: v.length, enregistreLe: v[r - 1].le, etude: v[r - 1].etude, sources: v[r - 1].etude.sources.map(sourceLue), projet: null,
+      id: "1", revision: r, tete: v.length, enregistreLe: v[r - 1].le, etude: v[r - 1].etude, sources: v[r - 1].etude.sources.map(sourceLue), projet: projetLu(v.at(-1).etude),
       revisions: v.map((x, i) => ({ revision: i + 1, enregistre_le: x.le, reprise_de: x.repriseDe ?? null })).reverse(),
     });
     if (pathname === "/studio06/api/etudes" && methode === "GET") {
@@ -343,6 +350,28 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(ecritures().length, ecritsAvantReprise, "Reprendre l’autre version n'écrit rien.");
   assert.equal(etat.versions.length, autre2);
   assert.equal(await enregistrer.isDisabled(), false);
+
+  // Rattachement choisi pendant l'enregistrement : à la réponse, l'écran montre toujours le projet choisi (jamais
+  // « Étude autonome »), puisque l'enregistrement suivant l'envoie et que le rattachement est définitif.
+  const choix = cadrer.getByLabel(T.projet, { exact: true });
+  await perimetre.fill("Hors foncier, projet choisi pendant l'envoi");
+  etat.retenir = true;
+  await enregistrer.click();
+  await attendreRetenue(etat);
+  await cadrer.getByRole("button", { name: T.rattacher, exact: true }).click();
+  await choix.selectOption("r01");
+  liberer(etat);
+  await avis.filter({ hasText: T.changements }).waitFor();
+  assert.deepEqual(ecritures().at(-1).corps.etude.rattachement, { type: "autonome" }, "L'envoi en cours part sans le projet.");
+  assert.equal(await cadrer.locator('[data-studio-rattachement="autonome"]').count(), 0, "L'écran ne dit pas « autonome » alors qu'un projet partira.");
+  assert.equal(await choix.inputValue(), "r01", "Le projet choisi reste affiché.");
+  await cadrer.locator("[data-studio-rattachement-avis]").filter({ hasText: T.avisProjet }).waitFor();
+  await capturer(page, `saisie-rattachement-${langue}-${largeur}`);
+  await enregistrer.click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  assert.deepEqual(ecritures().at(-1).corps.etude.rattachement, { type: "projet", projectId: "r01" }, "L'envoi suivant porte le projet affiché.");
+  await cadrer.locator('[data-studio-rattachement="rattachee"]').waitFor();
+
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
@@ -370,7 +399,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }

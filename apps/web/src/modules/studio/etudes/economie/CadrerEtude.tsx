@@ -390,7 +390,8 @@ export function useEtudeEconomique() {
     teteLue.current = o;
     setOuverte(o);
     setProjetEnregistre(projet);
-    setChoix({ etat: "ferme" });
+    // Le choix de projet en cours n'est pas refermé ici : un enregistrement fini pendant le choix laisse la saisie
+    // porter le projet choisi, qui partira au prochain envoi ; l'écran doit continuer à le montrer.
     setRefusProjet(false);
   }, []);
   /** Repart de ce que porte le serveur, sans rien garder (ouvrir une étude). */
@@ -424,6 +425,7 @@ export function useEtudeEconomique() {
       const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
       identifier(o, projet);
+      setChoix({ etat: "ferme" });
       repartirDe(cleEtude(o.id), editeurDe(etude, lues));
       setAvis(null);
     } catch {
@@ -678,6 +680,7 @@ export function useEtudeEconomique() {
   const reprendreAutre = useCallback(() => {
     if (!conflit) return;
     identifier(conflit.o, conflit.projet);
+    setChoix({ etat: "ferme" });
     repartirDe(relue.cle, conflit.editeur);
     setConflit(null);
     setAvis({ ton: "info", texte: M.versionReprise });
@@ -709,6 +712,12 @@ export function useEtudeEconomique() {
     if (s.projet !== saisie.projet) setRefusProjet(false);
     setSaisie(s);
   }, [saisie.projet, setSaisie]);
+  // L'écran montre toujours ce qui sera envoyé : une saisie gardée qui porte un projet non enregistré
+  // (retour sur l'étude, enregistrement fini pendant le choix) rouvre le choix sur ce projet.
+  const projetAEnvoyer = !projetEnregistre && saisie.projet !== "";
+  useEffect(() => {
+    if (projetAEnvoyer && choix.etat === "ferme") void proposer();
+  }, [projetAEnvoyer, choix.etat, proposer]);
   const rattachement: Rattachement = { choix, enregistre: projetEnregistre, refus: refusProjet, proposer: () => void proposer(), rester };
 
   return {
