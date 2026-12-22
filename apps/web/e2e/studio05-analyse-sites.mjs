@@ -1032,7 +1032,7 @@ try {
     const carteEst = cartes.locator("article").filter({ hasText: "Implantation d’exemple est" });
     assert.deepEqual((await carteEst.locator("p").allTextContents()).map(t => t.replace(/\s/g, " ")), ["Admissibilité : Non évaluée", "Score : 75 %", "Rang sur les critères : 1"]);
     await preuves.locator("summary").first().click();
-    await preuves.getByText("± 0,04 %, précision de la mesure", { exact: true }).first().waitFor();
+    await preuves.getByText("± 0,04 point, précision de la mesure", { exact: true }).first().waitFor();
     assert.equal(await preuves.locator(".as-comparaison-table-scroll").evaluate(e => e.scrollWidth > e.clientWidth), false);
     await sansDebord();
     await photos("12-mesures-classees");
@@ -1061,6 +1061,11 @@ try {
     zones[1] = zoneGeoData("z-ouest", 2, "Implantation d’exemple ouest");
     await relire();
     await exact(resumeDe(variantes), "À corriger : 2");
+    // La comparaison scellée reste telle quelle, et dit la révision qui a servi.
+    const carteOuest = cartes.locator("article").filter({ hasText: "Implantation d’exemple ouest" });
+    await carteOuest.getByText("Zone révisée depuis. Comparaison enregistrée avec sa révision 1.", { exact: true }).waitFor();
+    await carteOuest.getByText("Rang sur les critères : 1, à égalité", { exact: true }).waitFor();
+    assert.equal(await cartes.getByText(/^Zone révisée depuis/).count(), 1);
     await deplier(variantes);
     await variantes.getByText("Cette zone est maintenant à la révision 2.", { exact: true }).waitFor();
     await sansDebord();

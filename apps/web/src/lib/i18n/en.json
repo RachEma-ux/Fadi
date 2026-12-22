@@ -19514,7 +19514,7 @@
 "La mesure n’a pas pu être lancée.": "The measurement could not be run.",
 "Choisissez une couche, ou retirez la mesure.": "Choose a layer, or remove the measurement.",
 "± {0}, précision de la mesure": "± {0}, measurement precision",
-"Deux variantes sont à égalité quand l’écart de leurs scores reste dans la précision de leurs mesures.": "Two variants are tied when the difference between their scores stays within the precision of their measurements.",
+"Le rang compte les variantes nettement meilleures, au-delà de la précision des mesures. Deux rangs voisins peuvent rester non départagés.": "The rank counts the variants that are clearly better, beyond the precision of the measurements. Two neighbouring ranks may still be undecided.",
 "{0} variantes choisies, non enregistrées": "{0} variants chosen, not saved",
 "1 variante choisie, non enregistrée": "1 variant chosen, not saved",
 "Rang sur les critères : {0}": "Rank on the criteria: {0}",
@@ -19525,5 +19525,10 @@
 "La variante a changé depuis sa sélection.": "The variant has changed since it was chosen.",
 "Cette variante n’est plus disponible.": "This variant is no longer available.",
 "La couche contient une géométrie invalide sur cette variante.": "The layer contains an invalid geometry on this variant.",
-"La mesure n’est pas disponible pour ces entrées.": "The measurement is not available for these inputs."
+"La mesure n’est pas disponible pour ces entrées.": "The measurement is not available for these inputs.",
+"± {0} point, précision de la mesure": "± {0} point, measurement precision",
+"± {0} points, précision de la mesure": "± {0} points, measurement precision",
+"Zone révisée depuis. Comparaison enregistrée avec sa révision {0}.": "Area revised since. Comparison saved with its revision {0}.",
+"Zone indisponible depuis. Comparaison enregistrée avec sa révision {0}.": "Area unavailable since. Comparison saved with its revision {0}.",
+"Zone d’étude révisée depuis. Comparaison enregistrée avec sa révision {0}.": "Study area revised since. Comparison saved with its revision {0}."
 }

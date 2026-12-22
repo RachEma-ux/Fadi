@@ -6,7 +6,7 @@ import type { EtatLectureComparaison } from "./comparaison-client";
 import { CriteresEtPoids, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
 import { ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
-import { controlerVariantes, type LectureSources, type MesureRefusee, type ZoneEtude } from "./variantes-client";
+import { controlerVariantes, type LectureSources, type MesureRefusee, type ZoneChoisissable, type ZoneEtude } from "./variantes-client";
 import { PiedEnregistrement, VariantesEtude } from "./VariantesEtude";
 import { SectionPliee } from "./SectionPliee";
 import "./comparer-etude.css";
@@ -49,7 +49,10 @@ function Valeur({ mesure }: { mesure: { valeur: number; unite: string; precision
   const arrondie = Math.ceil(precision * 10 ** decimales) / 10 ** decimales;
   return <>
     <span translate="no">{format.format(valeur)} {unite}</span>
-    <div>{texte(M.preuves.precision, `${format.format(arrondie)} ${unite}`)}</div>
+    {/* L'écart d'un pourcentage se dit en points : « ± 0,04 % » se lirait comme une part de la valeur. */}
+    <div>{unite === "%"
+      ? texte(arrondie < 2 ? M.preuves.point : M.preuves.points, format.format(arrondie))
+      : texte(M.preuves.precision, `${format.format(arrondie)} ${unite}`)}</div>
   </>;
 }
 
@@ -207,11 +210,21 @@ function Matrice({ colonnes, criteres }: { colonnes: Colonne[]; criteres: readon
   </>;
 }
 
-function Cartes({ colonnes, profil, choisies }: {
+/** Une comparaison scellée ne se recalcule pas : l'écran dit seulement que sa zone a changé depuis. */
+function changementDepuis(zone: RevisionEtude, zones: readonly ZoneChoisissable[] | null): "revisee" | "retiree" | null {
+  if (!zones || !/^\d+$/.test(zone.revision)) return null;
+  const courante = zones.find(({ id }) => id === zone.id);
+  if (!courante) return "retiree";
+  return String(courante.revision) === zone.revision ? null : "revisee";
+}
+
+function Cartes({ colonnes, profil, choisies, zones }: {
   colonnes: Colonne[];
   profil: ProfilEvalue | undefined;
   /** Variantes choisies et pas encore enregistrées, ou `null`. */
   choisies: number | null;
+  /** Zones courantes du compte, ou `null` tant qu'elles ne sont pas lues. */
+  zones: readonly ZoneChoisissable[] | null;
 }) {
   const enAttente = choisies === null ? null
     : choisies === 1 ? M.varianteNonEnregistree : texte(M.variantesNonEnregistrees, entier.format(choisies));
@@ -225,6 +238,8 @@ function Cartes({ colonnes, profil, choisies }: {
       const score = profil?.scores.find(ligne => memesReferences(ligne.scenario, scenario));
       const position = profil?.classement.find(ligne => ligne.scenarios.some(s => memesReferences(s, scenario)));
       const motif = analyse && analyse.etat !== "admissible" ? analyse.motif : undefined;
+      // Une variante déjà refusée pour sa révision à l'enregistrement porte son propre motif.
+      const changement = motif === "revision_incompatible" ? null : changementDepuis(scenario, zones);
       return (
         <article className="as-comparaison-carte" key={cleReference(scenario)}>
           <div className="as-comparaison-figure"><Icon name="cube" size={24} /><span>{M.apercuIndisponible}</span></div>
@@ -238,6 +253,7 @@ function Cartes({ colonnes, profil, choisies }: {
             {score?.etat === "evaluee" && <p>{texte(M.score, pourcentage.format(score.score))}</p>}
             {score?.etat === "non_evaluee" && score.motif !== motif && <p>{raison(score.motif)}</p>}
             {position && <p>{texte(position.scenarios.length > 1 ? M.rangEgalite : M.rang, entier.format(position.rang))}</p>}
+            {changement && <p>{texte(changement === "revisee" ? M.zoneReviseeDepuis : M.zoneRetiree, scenario.revision)}</p>}
           </div>
         </article>
       );
@@ -370,6 +386,9 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
       pret={(modifiee ? variantesValides && criteresValides : mesuresManquantes) && !enregistrement.bloque}
       revenir={() => modifierCriteres(null)} enregistrer={() => { setEnregistre(section); enregistrer(); }} />;
   };
+  // La zone d'étude d'une comparaison est celle que ses preuves citent.
+  const perimetreLu = colonnes.flatMap(colonne => colonne.analyse?.criteres ?? []).find(c => "base" in c)?.base.perimetre;
+  const perimetreRevise = perimetreLu && changementDepuis(perimetreLu, zones) === "revisee" ? perimetreLu : null;
   const visible = lecture.etat === "absente" || lecture.etat === "scellee";
 
   return (
@@ -392,7 +411,8 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
       {lecture.etat === "erreur" && <p role="alert">{M.erreurLecture}</p>}
       {visible && <>
         <Cartes colonnes={colonnes} profil={evaluation?.profils.find(p => p.id === profilPrincipal?.id)}
-          choisies={variantesModifiees ? choisies.length || null : null} />
+          zones={zones} choisies={variantesModifiees ? choisies.length || null : null} />
+        {perimetreRevise && <p>{texte(M.zoneEtudeRevisee, perimetreRevise.revision)}</p>}
         <div className="as-sections-pliees">
           <VariantesEtude variantes={courante.variantes} erreurs={erreursVariantes} zoneEtude={zoneEtude}
             lecture={sources} relire={relireSources} lectureSeule={historique} ouverte={enregistre === "variantes"}

@@ -367,7 +367,9 @@ export const MComparaison = {
     critereSansTitre: "Critère sans intitulé ({0})",
     normalisee: "Valeur normalisée : {0}",
     precision: "± {0}, précision de la mesure",
-    egalite: "Deux variantes sont à égalité quand l’écart de leurs scores reste dans la précision de leurs mesures."
+    point: "± {0} point, précision de la mesure",
+    points: "± {0} points, précision de la mesure",
+    egalite: "Le rang compte les variantes nettement meilleures, au-delà de la précision des mesures. Deux rangs voisins peuvent rester non départagés."
   },
   contraintes: {
     titre: "Contraintes dures",
@@ -410,6 +412,9 @@ export const MComparaison = {
   aucunScenario: "Aucune variante définie.",
   variantesNonEnregistrees: "{0} variantes choisies, non enregistrées",
   varianteNonEnregistree: "1 variante choisie, non enregistrée",
+  zoneReviseeDepuis: "Zone révisée depuis. Comparaison enregistrée avec sa révision {0}.",
+  zoneRetiree: "Zone indisponible depuis. Comparaison enregistrée avec sa révision {0}.",
+  zoneEtudeRevisee: "Zone d’étude révisée depuis. Comparaison enregistrée avec sa révision {0}.",
   zoneRevisee: "La zone a changé depuis sa sélection. Reprenez sa révision courante.",
   aucunCritere: "Aucun critère de comparaison déclaré.",
   droitsIndisponibles: "Comparaison non évaluée : droits indisponibles.",

@@ -574,4 +574,21 @@ describe("précision des mesures", () => {
     // b est mesurée grossièrement : elle rejoint c au premier rang, a en reste séparée.
     expect(rangs([[50, 0.01], [49.95, 1], [50.1, 0.01]])).toEqual([[1, ["c", "b"]], [2, ["a"]]]);
   });
+  it("tient cette règle sur tous les triplets d'une grille de valeurs et de précisions", () => {
+    const mesures = [50, 50.03, 50.06, 50.12].flatMap(v => [0.01, 0.03, 0.08].map(p => [v, p] as const));
+    let chaines = 0;
+    for (const a of mesures) for (const b of mesures) for (const c of mesures) {
+      const trois = [a, b, c];
+      const lus = rangs(trois) as [number, string[]][];
+      const rang = (i: number) => lus.find(([, ids]) => ids.includes("abc"[i]!))![0];
+      let nets = 0;
+      for (const [i, j] of [[0, 1], [1, 2], [0, 2]] as const) {
+        const ecart = Math.round(1e6 * (trois[i]![0] - trois[j]![0]));
+        const nette = Math.abs(ecart) > Math.round(1e6 * (trois[i]![1] + trois[j]![1]));
+        if (nette) { nets++; expect(ecart > 0 ? rang(i) < rang(j) : rang(j) < rang(i)).toBe(true); }
+      }
+      if (nets === 1) chaines++;
+    }
+    expect(chaines).toBeGreaterThan(100);
+  });
 });
