@@ -159,6 +159,8 @@ export class SaisieGardee<T> {
   affichee(): boolean { return this.ecouteurs.size > 0; }
   /** Repart de la valeur donnée, sans rien garder. */
   reprendre(valeur: T) { this.vue = valeur; this.poser(ouvrirSaisie(valeur)); }
+  /** Oublie le texte pas encore envoyé ; un envoi en cours va jusqu'au bout. */
+  abandonnerTexte() { this.taper(this.courant.envois.at(-1)?.saisie ?? this.courant.base); }
   /** Déconnexion ou changement de compte : les envois encore en attente derrière un autre ne partent pas sous le compte suivant. */
   fermer() { this.epoque++; }
 
@@ -221,11 +223,11 @@ export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGar
   gardees.set(cle, s as SaisieGardee<unknown>);
   return s;
 }
-/** Marque d'une clé à usage unique (étude pas encore créée) : quitté, cet écran ne retrouve plus sa saisie. */
-export const CLE_USAGE_UNIQUE = ":session-";
-/** Une saisie que l'application retrouverait encore serait perdue par un rechargement. */
-export const saisieEnDanger = (): boolean =>
-  [...gardees].some(([cle, s]) => s.enDanger() && (s.affichee() || !cle.includes(CLE_USAGE_UNIQUE)));
+/**
+ * Une saisie que l'application retrouverait encore serait perdue par un rechargement. Un écran qui ne la retrouve pas à
+ * son retour l'abandonne en se fermant (`abandonnerTexte`) : la question ne porte que sur ce qui peut encore être sauvé.
+ */
+export const saisieEnDanger = (): boolean => [...gardees.values()].some((s) => s.enDanger());
 /**
  * Recharger, fermer l'onglet, quitter le site ou changer de langue : le navigateur demande confirmation tant qu'une saisie
  * serait perdue. Une fois pour toute l'application (`main.tsx`) ; changer d'écran dans Fadi garde la saisie et ne demande rien.

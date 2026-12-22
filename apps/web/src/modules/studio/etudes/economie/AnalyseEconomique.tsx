@@ -82,8 +82,15 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
   // Étude demandée par l'adresse (page du projet) : ouverte à l'arrivée, comme depuis la liste.
-  const { ouvrir } = etude;
-  useEffect(() => { if (etudeInitiale) void ouvrir(etudeInitiale); }, [etudeInitiale, ouvrir]);
+  // Une étude commencée et pas encore créée est gardée quand on quitte la page : là aussi, l'écran demande avant de l'effacer.
+  const { ouvrir, aPerdre } = etude;
+  const demandee = useRef<string | null>(null);
+  useEffect(() => {
+    // Une seule fois par adresse : « Nouvelle étude » ensuite ne la rouvre pas.
+    if (!etudeInitiale || demandee.current === etudeInitiale) return;
+    demandee.current = etudeInitiale;
+    if (aPerdre()) setDepart({ vers: "ouvrir", id: etudeInitiale }); else void ouvrir(etudeInitiale);
+  }, [etudeInitiale, ouvrir, aPerdre]);
   // « Nouvelle étude » et « Ouvrir » : rien de saisi ne disparaît sans un choix (relecture du 22.12.2026, P2).
   const brouillons = useBrouillons();
   const [depart, setDepart] = useState<{ vers: "nouvelle" } | { vers: "ouvrir"; id: string } | null>(null);

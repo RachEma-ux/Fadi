@@ -4,7 +4,7 @@ import {
   type Sensibilite,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
-import { CLE_USAGE_UNIQUE, EcartServeur, memeContenu, saisiePour } from "../../../../lib/saisie-gardee";
+import { demandePour, EcartServeur, memeContenu, saisiePour } from "../../../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../../../lib/use-saisie-gardee";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -318,7 +318,17 @@ const editeurDe = (etude: EtudeEconomique, lues: SourceVue[]): Editeur => ({
 });
 const empreinteDe = (e: Editeur) => empreinteEditeur(e.saisie, e.sources, e.scenarios, e.sensibilites, e.diagnostic);
 /** Clé de la saisie gardée : l'étude ouverte, ou une session neuve tant qu'elle n'a pas été rouverte. */
-const cleEtude = (id: string | null) => (id === null ? `studio06:etude${CLE_USAGE_UNIQUE}${crypto.randomUUID()}:contenu` : `studio06:etude:${id}:contenu`);
+const cleEtude = (id: string | null) => `studio06:etude:${id ?? `session-${crypto.randomUUID()}`}:contenu`;
+/**
+ * Clé de l'étude pas encore créée : la même tant qu'elle ne l'est pas, pour que sa saisie revienne quand on quitte la page
+ * puis qu'on y retourne. Elle change dès que l'étude est créée, abandonnée ou remplacée par une autre : le retour suivant
+ * trouve alors une étude vide, jamais le contenu d'une étude déjà créée.
+ */
+let cleNonCreee = cleEtude(null);
+const oublierNonCreee = () => { demandePour(cleNonCreee).demande = null; cleNonCreee = cleEtude(null); };
+type Demande = { cle: string; id: string; creation: boolean };
+/** Création restée sans réponse avant de quitter la page : le même identifiant repart au retour (jamais une seconde étude). */
+const demandeGardee = (): Demande | null => { const d = demandePour(cleNonCreee).demande; return d && { cle: d.contenu, id: d.cle, creation: true }; };
 type Maj<T> = T | ((courant: T) => T);
 /** Issue d'un envoi, lue une fois la saisie gardée à jour (l'envoi part dans sa file, après le précédent). */
 type Issue =
@@ -359,8 +369,10 @@ const partiesChangees = (lue: Editeur, tete: Editeur): PartieEditeur[] => PARTIE
  * Ouvrir une étude, ou en commencer une nouvelle, repart de ce que porte le serveur.
  */
 export function useEtudeEconomique() {
-  const [relue, setRelue] = useState<{ cle: string; editeur: Editeur }>(() => ({ cle: cleEtude(null), editeur: editeurVide() }));
+  const [relue, setRelue] = useState<{ cle: string; editeur: Editeur }>(() => ({ cle: cleNonCreee, editeur: editeurVide() }));
   const { etat, controle } = useSaisieGardee(relue.editeur, { cle: relue.cle, egal: memeContenu });
+  // Seule l'étude pas encore créée retrouve sa saisie au retour sur la page ; quittée, une autre ne la montrerait plus.
+  useEffect(() => () => { if (relue.cle !== cleNonCreee) controle.abandonnerTexte(); }, [controle, relue.cle]);
   const { saisie, sources, scenarios, sensibilites, diagnostic } = etat.saisie;
   /**
    * Change quand l'éditeur repart du serveur (étude ouverte, nouvelle étude) : les formulaires en cours (poste,
@@ -408,7 +420,13 @@ export function useEtudeEconomique() {
   const conflitEnAttente = useRef(false);
   const setConflit = useCallback((c: typeof conflit) => { conflitEnAttente.current = c !== null; setConflitEtat(c); }, []);
   /** Identifiant de l'écriture en cours, gardé pour un nouvel essai du même contenu sur la même révision (réponse perdue). */
-  const demandeEcriture = useRef<{ cle: string; id: string; creation: boolean } | null>(null);
+  const [demandeAuRetour] = useState(demandeGardee);
+  const demandeEcriture = useRef<Demande | null>(demandeAuRetour);
+  const poserDemande = useCallback((d: Demande | null) => {
+    if (d?.creation) demandePour(cleNonCreee).demande = { contenu: d.cle, cle: d.id };
+    else if (demandeEcriture.current?.creation) demandePour(cleNonCreee).demande = null;
+    demandeEcriture.current = d;
+  }, []);
   /** Un envoi part encore, ou le dernier est resté sans réponse : quitter l'étude ne dit pas s'il a abouti. */
   const envoiNonConfirme = () => controle.etat().envois.length > 0 || demandeEcriture.current !== null;
   /** Studio 06 · révisions : révision passée en lecture seule ; ne touche jamais l'éditeur. */
@@ -460,7 +478,9 @@ export function useEtudeEconomique() {
       const projet = await lireProjetEnregistre(o, c.signal);
       if (c.signal.aborted) return;
       identifier(o, projet);
-      demandeEcriture.current = null;
+      poserDemande(null);
+      controle.reprendre(controle.etat().base);
+      oublierNonCreee();
       setChoix({ etat: "ferme" });
       setARelire(false);
       repartirDe(cleEtude(o.id), editeurDe(etude, lues));
@@ -478,7 +498,10 @@ export function useEtudeEconomique() {
     fermerConsultation();
     controleur.current?.abort();
     setConflit(null);
-    setRelue({ cle: cleEtude(null), editeur: editeurVide() });
+    // La saisie abandonnée n'est plus gardée.
+    controle.reprendre(controle.etat().base);
+    oublierNonCreee();
+    setRelue({ cle: cleNonCreee, editeur: editeurVide() });
     setGeneration((g) => g + 1);
     setChoix({ etat: "ferme" });
     setProjetEnregistre(null);
@@ -486,7 +509,7 @@ export function useEtudeEconomique() {
     setOuverte(null);
     teteLue.current = null;
     // Une création restée sans réponse appartient à l'étude quittée : la suivante est une autre étude, jamais sa révision.
-    demandeEcriture.current = null;
+    poserDemande(null);
     setARelire(false);
     // L'étude quittée a pu être écrite sans que l'écran l'ait su : la liste est relue, et l'écran le dit.
     setAvis(nonConfirme ? { ton: "avertissement", texte: M.envoiNonConfirme } : null);
@@ -631,9 +654,9 @@ export function useEtudeEconomique() {
         // Création restée sans réponse : le même identifiant repart, même saisie changée. Si l'étude a été créée, le
         // serveur la rend dans son conflit (montré ici) ; jamais une seconde étude en silence.
         const creationEnAttente = !tete && demandeEcriture.current?.creation ? demandeEcriture.current.id : null;
-        demandeEcriture.current = { cle, id: creationEnAttente ?? crypto.randomUUID(), creation: !tete };
+        poserDemande({ cle, id: creationEnAttente ?? crypto.randomUUID(), creation: !tete });
       }
-      const { id } = demandeEcriture.current;
+      const { id } = demandeEcriture.current!;
       const corps = tete ? { requestId: id, expectedRevision: tete.revision, etude: doc.etude } : { creationId: id, etude: doc.etude };
       let r: { id: string; revision?: number };
       try {
@@ -645,10 +668,11 @@ export function useEtudeEconomique() {
         // l'écriture aurait eu lieu. Sans réponse (réseau coupé), elle reste à rejouer telle quelle.
         // Création déjà faite : l'identifiant reste jusqu'à ce que l'étude créée soit montrée ; si sa relecture échoue, l'essai
         // suivant la retrouve au lieu d'en créer une seconde.
-        if (e instanceof ApiError && (tete || etudeDuConflit(e.body) === null)) demandeEcriture.current = null;
+        if (e instanceof ApiError && (tete || etudeDuConflit(e.body) === null)) poserDemande(null);
         throw e;
       }
-      demandeEcriture.current = null;
+      poserDemande(null);
+      if (!tete) oublierNonCreee();
       // La révision rendue est la sienne ; seule la relecture peut manquer.
       const ecrite = typeof r.revision === "number" ? r.revision : (tete?.revision ?? 0) + 1;
       let relu: Awaited<ReturnType<typeof lireTete>>;
@@ -819,6 +843,7 @@ export function useEtudeEconomique() {
   const reprendreAutre = useCallback(() => {
     if (!conflit) return;
     identifier(conflit.o, conflit.projet);
+    oublierNonCreee();
     setChoix({ etat: "ferme" });
     repartirDe(relue.cle, conflit.editeur);
     setConflit(null);
@@ -829,6 +854,7 @@ export function useEtudeEconomique() {
   const remplacer = useCallback(() => {
     if (!conflit) return;
     identifier(conflit.o, conflit.projet);
+    oublierNonCreee();
     setConflit(null);
     void enregistrer();
   }, [conflit, identifier, setConflit, enregistrer]);

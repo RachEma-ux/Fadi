@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CLE_USAGE_UNIQUE, EcartServeur, SaisieGardee, UnSeulEnvoi, demandePour, exigerValeurLue, memeContenu, oublierSaisies, prevenirAvantDePerdre, reprendreSiInchange, saisieEnDanger, saisiePour, viderSiInchange } from "./saisie-gardee";
+import { EcartServeur, SaisieGardee, UnSeulEnvoi, demandePour, exigerValeurLue, memeContenu, oublierSaisies, prevenirAvantDePerdre, reprendreSiInchange, saisieEnDanger, saisiePour, viderSiInchange } from "./saisie-gardee";
 
 /** Réponse commandée par l'essai : aucune attente fixe. */
 function reponse<T>() {
@@ -391,11 +391,17 @@ describe("prévenir avant de recharger ou de fermer la page", () => {
     await c.soumettre("b", async () => { throw new Error("panne"); }, { file: true });
     expect(saisieEnDanger()).toBe(true);
     oublierSaisies();
-    const neuve = saisiePour(`etude${CLE_USAGE_UNIQUE}1`, "");
-    const quitterEcran = neuve.abonner(() => undefined);
-    neuve.taper("x");
-    expect(saisieEnDanger()).toBe(true);
-    quitterEcran();
+    // Un écran qui ne retrouvera pas son texte l'abandonne en se fermant ; son envoi en cours compte encore.
+    const etude = saisiePour("etude", "");
+    etude.taper("x");
+    let finir = (_: string) => {};
+    const envoi = etude.soumettre("x", () => new Promise<string>((ok) => { finir = ok; }));
+    await Promise.resolve();
+    etude.taper("xy");
+    etude.abandonnerTexte();
+    expect([etude.etat().saisie, saisieEnDanger()]).toEqual(["x", true]);
+    finir("x");
+    await envoi;
     expect(saisieEnDanger()).toBe(false);
   });
 });

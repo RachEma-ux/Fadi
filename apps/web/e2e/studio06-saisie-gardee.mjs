@@ -889,6 +889,50 @@ async function quitter(page, appels, etat, langue, largeur) {
   await choisir(Q.abandonner);
   await fermee();
   assert.equal(await libelle.count(), 0, "Le formulaire abandonné ne reste pas dans la nouvelle étude.");
+
+  // Étude pas encore créée : la saisie revient quand on quitte la page puis qu'on y retourne ; « Nouvelle étude » l'oublie
+  // après confirmation, et une étude créée n'est jamais resservie comme une étude neuve.
+  const allerRetour = async () => {
+    await page.locator('.studio-shell a[href="/studio/console"]').first().click();
+    await perimetre.waitFor({ state: "detached" });
+    await page.goBack();
+    await perimetre.waitFor();
+  };
+  await repartir();
+  await question.fill("Étude commencée");
+  await perimetre.fill("Avant l'aller-retour");
+  await allerRetour();
+  assert.deepEqual([await question.inputValue(), await perimetre.inputValue()], ["Étude commencée", "Avant l'aller-retour"], "La saisie revient.");
+  // Création sans réponse, puis aller-retour : le même identifiant repart, jamais une seconde étude.
+  etat.perdre = true;
+  await enregistrer.click();
+  await avis.filter({ hasText: T.echec }).waitFor();
+  await allerRetour();
+  assert.equal(await question.inputValue(), "Étude commencée");
+  await enregistrer.click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  const [perdueCreation, rejoueeCreation] = ecritures().slice(-2);
+  assert.equal(rejoueeCreation.corps.creationId, perdueCreation.corps.creationId, "La même création est rejouée.");
+  await allerRetour();
+  assert.equal(await question.inputValue(), "", "Une étude créée ne revient pas comme une étude neuve.");
+  await question.fill("Étude abandonnée");
+  await nouvelle.click();
+  await choisir(Q.abandonner);
+  await fermee();
+  await allerRetour();
+  assert.equal(await question.inputValue(), "", "La saisie abandonnée ne revient pas.");
+
+  // Adresse d'une étude : une saisie gardée est demandée avant d'être remplacée ; « Nouvelle étude » ne rouvre pas l'adresse.
+  await question.fill("Gardée avant l'adresse");
+  await page.evaluate(() => { history.pushState(null, "", "/studio/analyse-economique?etude=1"); dispatchEvent(new PopStateEvent("popstate")); });
+  assert.equal((await fenetre.locator("h2").innerText()).trim(), Q.autre);
+  await choisir(Q.abandonner);
+  await fermee();
+  await page.locator('[data-studio-revision="1"]').waitFor();
+  await nouvelle.click();
+  await page.waitForFunction(() => document.querySelector("[data-studio-cadre-question]").value === "");
+  await page.waitForTimeout(400);
+  assert.equal(await question.inputValue(), "", "L'étude de l'adresse ne se rouvre pas d'elle-même.");
 }
 
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
