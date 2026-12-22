@@ -7,6 +7,7 @@ import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
 import { compter, resumeDiagnostic } from "./resumes-sections";
 import { useRefus, useSection } from "./sections-etude";
+import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   agregationDeSaisie, agregationVide, indicateurDeSaisie, indicateurVide, METHODES, motifAgregation, NATURES, ROLES, sansElement,
@@ -93,6 +94,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
 }) {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [motif, setMotif] = useState<string | null>(null);
+  useBrouillon(useModifieeDepuis(edition?.type ?? null, edition));
   const d = diagnostic;
   const sectionDiagnostic = useSection("donnees-diagnostic");
   const sectionTerritoires = useSection("donnees-territoires");

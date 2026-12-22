@@ -17,10 +17,12 @@ import { BarreScenarios, EstimationEtude } from "./EstimationEtude";
 import { nouveauScenario } from "./estimation";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
+import { FournisseurBrouillons, useBrouillons } from "./brouillons";
+import { QuitterSaisie } from "./QuitterSaisie";
 import { RepartirDeRevision, RevisionConsultee } from "./RevisionConsultee";
 import { FournisseurSections, useSection, useSectionsEtude } from "./sections-etude";
 import { ID_AVIS_ETUDE, pointerChamp, type ChampErreur } from "./champ-erreur";
-import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
+import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, MESSAGES_QUITTER as MQ, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
 /**
@@ -82,6 +84,25 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
   // Étude demandée par l'adresse (page du projet) : ouverte à l'arrivée, comme depuis la liste.
   const { ouvrir } = etude;
   useEffect(() => { if (etudeInitiale) void ouvrir(etudeInitiale); }, [etudeInitiale, ouvrir]);
+  // « Nouvelle étude » et « Ouvrir » : rien de saisi ne disparaît sans un choix (relecture du 22.12.2026, P2).
+  const brouillons = useBrouillons();
+  const [depart, setDepart] = useState<{ vers: "nouvelle" } | { vers: "ouvrir"; id: string } | null>(null);
+  const [rappel, setRappel] = useState<{ raison: "brouillon" | "page" } | null>(null);
+  const partir = (d: NonNullable<typeof depart>) => {
+    setDepart(null);
+    setRappel(null);
+    if (d.vers === "nouvelle") { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }
+    else { reinitialiser(); void ouvrir(d.id); }
+  };
+  const demander = (d: NonNullable<typeof depart>) => { if (etude.aPerdre() || !brouillons.aucun()) setDepart(d); else partir(d); };
+  // Fenêtre refermée sur un refus : elle rendait la page inerte, le champ ou l'avis reçoit la vue maintenant.
+  useEffect(() => {
+    if (!rappel) return;
+    const c = avisRefus?.champ;
+    const panneau = c ? document.getElementById(`studio-economie-panneau-${c.onglet}`) : null;
+    if (rappel.raison === "page" && c && panneau && pointerChamp(panneau, c)) return;
+    document.getElementById(rappel.raison === "brouillon" ? "studio-economie-rappel" : ID_AVIS_ETUDE)?.scrollIntoView({ block: "center" });
+  }, [rappel, avisRefus]);
   // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
   const { scenarios, setSensibilites, setDiagnostic } = etude;
   useEffect(() => {
@@ -110,13 +131,20 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
         </span>
       </header>
       <div className="studio-economie-actions">
-        <button type="button" className="studio-bouton-principal" disabled={etude.occupe || etude.reprise || etude.aRelire || etude.conflit !== null} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
+        <button type="button" className="studio-bouton-principal" disabled={etude.occupe || etude.reprise || etude.aRelire || etude.conflit !== null} onClick={() => { setRappel(null); void etude.enregistrer(); }} data-studio-etude-enregistrer>
           <IconeAnalyse nom="device-floppy" taille={18} />{etude.ouverte ? MC.enregistrerRevision : MC.enregistrer}
         </button>
-        <button type="button" onClick={() => { etude.nouvelle(); reinitialiser(["cadrer-etude"]); }} data-studio-etude-nouvelle>
+        <button type="button" onClick={() => demander({ vers: "nouvelle" })} data-studio-etude-nouvelle>
           <IconeAnalyse nom="file-plus" taille={18} />{MC.nouvelle}
         </button>
       </div>
+      {depart && (
+        <QuitterSaisie vers={depart.vers} etat={etude.etatSaisie} brouillon={!brouillons.aucun()} enregistrer={etude.enregistrerDabord}
+          continuer={() => partir(depart)} annuler={() => setDepart(null)} corriger={(raison) => { setDepart(null); setRappel({ raison }); }} />
+      )}
+      {rappel?.raison === "brouillon" && (
+        <p className="studio-economie-message" id="studio-economie-rappel" role="alert" data-ton="avertissement" data-studio-etude-rappel>{MQ.rappelBrouillon}</p>
+      )}
       {etude.avis && (
         <p className="studio-economie-message" id={ID_AVIS_ETUDE} role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>
           {etude.avis.texte}
@@ -142,18 +170,19 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
         ))}
       </div>
       <FournisseurSections valeur={sections.valeur}>
+      <FournisseurBrouillons valeur={brouillons}>
       <SourcesIndisponibles.Provider value={indisponibles}>
       {/* Reprise d'une révision en cours : tous les champs de l'étude sont bloqués jusqu'à la fin (relecture, P1). */}
       <fieldset className="studio-economie-verrou" disabled={etude.reprise || etude.aRelire} data-studio-etude-reprise={etude.reprise ? "en-cours" : etude.aRelire ? "a-relire" : undefined}>
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
-          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => { reinitialiser(); void etude.ouvrir(id); }}
+          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => demander({ vers: "ouvrir", id })}
             consulter={etude.consulter} consultee={etude.consultation.etat === "fermee" ? null : etude.consultation.etat === "ouverte" ? etude.consultation.lue.revision : etude.consultation.revision} />
         </div>
       </div>
       <div role="tabpanel" id="studio-economie-panneau-donnees" aria-labelledby="studio-economie-onglet-donnees" hidden={onglet !== "donnees"}>
-        <DonneesEtude sources={etude.sources} modifier={etude.setSources} actif={onglet === "donnees"}
+        <DonneesEtude version={version} sources={etude.sources} modifier={etude.setSources} actif={onglet === "donnees"}
           diagnostic={etude.diagnostic} modifierDiagnostic={etude.setDiagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
@@ -175,6 +204,7 @@ export default function PageAnalyseEconomique({ etudeInitiale = null }: { etudeI
       </div>
       </fieldset>
       </SourcesIndisponibles.Provider>
+      </FournisseurBrouillons>
       </FournisseurSections>
     </section>
   );

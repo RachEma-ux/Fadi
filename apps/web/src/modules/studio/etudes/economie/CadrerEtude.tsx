@@ -24,6 +24,7 @@ import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG
 } from "./messages";
 import { lireProjet, type ProjetRattache } from "./publication";
 import type { Consultation } from "./RevisionConsultee";
+import type { EtatSaisieQuittee } from "./QuitterSaisie";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", () => String(valeur));
@@ -327,6 +328,11 @@ type Issue =
   | { type: "nonRelue"; o: EtudeOuverte; editeur: Editeur }
   | { type: "refus"; erreur: unknown }
   | { type: "abandon" };
+/**
+ * Fin d'un enregistrement : fait ; refusé, et la page montre ce qu'il faut corriger ou choisir (champ, conflit, projet) ;
+ * ou sans réponse utile du serveur, à réessayer.
+ */
+export type IssueEnregistrement = "enregistree" | "page" | "echec";
 /** Levée dans un envoi pour une issue qui n'écrit rien : la saisie est gardée, l'écran dit pourquoi. */
 class EnvoiRefuse extends Error {}
 /** Identifiant de l'étude rendu par le conflit d'une création déjà faite (serveur), ou `null`. */
@@ -403,6 +409,8 @@ export function useEtudeEconomique() {
   const setConflit = useCallback((c: typeof conflit) => { conflitEnAttente.current = c !== null; setConflitEtat(c); }, []);
   /** Identifiant de l'écriture en cours, gardé pour un nouvel essai du même contenu sur la même révision (réponse perdue). */
   const demandeEcriture = useRef<{ cle: string; id: string; creation: boolean } | null>(null);
+  /** Un envoi part encore, ou le dernier est resté sans réponse : quitter l'étude ne dit pas s'il a abouti. */
+  const envoiNonConfirme = () => controle.etat().envois.length > 0 || demandeEcriture.current !== null;
   /** Studio 06 · révisions : révision passée en lecture seule ; ne touche jamais l'éditeur. */
   const [consultation, setConsultation] = useState<Consultation>({ etat: "fermee" });
   const lecteur = useRef<AbortController | null>(null);
@@ -438,6 +446,7 @@ export function useEtudeEconomique() {
   useEffect(() => { void charger(); return () => controleur.current?.abort(); }, [charger]);
 
   const ouvrir = useCallback(async (id: string) => {
+    const nonConfirme = envoiNonConfirme();
     fermerConsultation();
     setConflit(null);
     controleur.current?.abort();
@@ -455,15 +464,17 @@ export function useEtudeEconomique() {
       setChoix({ etat: "ferme" });
       setARelire(false);
       repartirDe(cleEtude(o.id), editeurDe(etude, lues));
-      setAvis(null);
+      setAvis(nonConfirme ? { ton: "avertissement", texte: M.envoiNonConfirme } : null);
+      if (nonConfirme) void charger();
     } catch {
       if (!c.signal.aborted) setAvis({ ton: "erreur", texte: M.ouvertureImpossible });
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [fermerConsultation, identifier, repartirDe, setConflit, setARelire]);
+  }, [controle, charger, fermerConsultation, identifier, repartirDe, setConflit, setARelire]);
 
   const nouvelle = useCallback(() => {
+    const nonConfirme = envoiNonConfirme();
     fermerConsultation();
     controleur.current?.abort();
     setConflit(null);
@@ -477,9 +488,11 @@ export function useEtudeEconomique() {
     // Une création restée sans réponse appartient à l'étude quittée : la suivante est une autre étude, jamais sa révision.
     demandeEcriture.current = null;
     setARelire(false);
-    setAvis(null);
+    // L'étude quittée a pu être écrite sans que l'écran l'ait su : la liste est relue, et l'écran le dit.
+    setAvis(nonConfirme ? { ton: "avertissement", texte: M.envoiNonConfirme } : null);
+    if (nonConfirme) void charger();
     setOccupe(false);
-  }, [fermerConsultation, setConflit, setARelire]);
+  }, [controle, charger, fermerConsultation, setConflit, setARelire]);
 
   /**
    * Lit la révision `revision` et, au même moment, la révision actuelle enregistrée (pas la saisie en cours) :
@@ -590,22 +603,22 @@ export function useEtudeEconomique() {
   /** Rien de saisi depuis la dernière réponse : sinon l'écran dit que des changements ne sont pas enregistrés. */
   const intacte = () => controle.etat().envois.length === 0 && empreinteDe(controle.etat().saisie) === empreinteDe(controle.etat().base);
 
-  const enregistrer = useCallback(async () => {
+  const ecrireEtude = useCallback(async (): Promise<IssueEnregistrement> => {
     // Conflit en attente : la personne choisit d'abord (« Reprendre l’autre version » ou « Garder ma saisie »).
-    if (conflitEnAttente.current || enReprise.current || repriseARelire.current) return;
+    if (conflitEnAttente.current || enReprise.current || repriseARelire.current) return "page";
     const e0 = controle.etat().saisie;
     // Rattachement de la tête lue (à jour dès « Garder ma saisie », avant le rendu suivant) : une étude rattachée le reste.
     const lu = teteLue.current ?? ouverte;
     const doc = documentDeSaisie(e0.saisie, LANGUE, sourcesDuDocument(e0.sources), e0.scenarios, e0.sensibilites, e0.diagnostic,
       lu?.projet ? { type: "projet", projectId: lu.projet.id } : { type: "autonome" });
-    if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif, champ: champDuCadre(e0.saisie, LANGUE) }); return; }
-    if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree, champ: CHAMPS_ERREUR.sources }); return; }
+    if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif, champ: champDuCadre(e0.saisie, LANGUE) }); return "page"; }
+    if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree, champ: CHAMPS_ERREUR.sources }); return "page"; }
     const plages = controlerSensibilites(doc.etude);
-    if (plages.length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: champPlage(doc.etude, plages[0]!.index) }); return; }
-    if (postesLiesMetre(doc.etude.scenarios).length > 0) { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: champMetre(doc.etude) }); return; }
+    if (plages.length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: champPlage(doc.etude, plages[0]!.index) }); return "page"; }
+    if (postesLiesMetre(doc.etude.scenarios).length > 0) { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: champMetre(doc.etude) }); return "page"; }
     if (doc.etude.diagnostic && controlerDiagnostic(doc.etude.diagnostic, doc.etude.scenarios.map((x) => x.id), doc.etude.sources.map((x) => x.id)).length > 0) {
       setAvis({ ton: "erreur", texte: MG.diagnosticIncoherent, champ: CHAMPS_ERREUR.diagnostic });
-      return;
+      return "page";
     }
     setOccupe(true);
     setAvis({ ton: "info", texte: M.enregistrement });
@@ -654,36 +667,61 @@ export function useEtudeEconomique() {
       }
       return { type: "enregistree", ...relu };
     });
-    if (issue.type === "abandon") return;
+    if (issue.type === "abandon") return "echec";
     setOccupe(false);
     if (issue.type === "enregistree") {
       setAvis(intacte() ? { ton: "info", texte: M.enregistre } : { ton: "avertissement", texte: M.enregistreChangements });
       // La révision actuelle a changé : une comparaison ouverte ne vaudrait plus.
       fermerConsultation();
       void charger();
-      return;
+      return "enregistree";
     }
     if (issue.type === "nonRelue") {
       setAvis({ ton: "avertissement", texte: M.enregistreNonRelu, relire: true });
       fermerConsultation();
       void charger();
-      return;
+      return "enregistree";
     }
-    if (issue.type === "conflit") { setAvis({ ton: "erreur", texte: issue.editeur ? M.conflitChoix : M.conflit }); return; }
+    if (issue.type === "conflit") { setAvis({ ton: "erreur", texte: issue.editeur ? M.conflitChoix : M.conflit }); return "page"; }
     const e = issue.erreur;
     if (e instanceof ApiError && e.status === 422 && e.code === "source_reference_unavailable") {
       setSources((courantes) => appliquerRefus(courantes, e.body));
       setAvis({ ton: "erreur", texte: MD.refusEnregistrement, champ: CHAMPS_ERREUR.sources });
-      return;
+      return "page";
     }
     if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") {
       setAvis({ ton: "erreur", texte: MK.plageRefusee, champ: champPlage(doc.etude, indexRefus(e.body)) });
-      return;
+      return "page";
     }
-    if (e instanceof ApiError && e.status === 422 && e.code === "project_not_accessible") { setRefusProjet(true); setAvis(null); return; }
-    if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: champMetre(doc.etude) }); return; }
+    if (e instanceof ApiError && e.status === 422 && e.code === "project_not_accessible") { setRefusProjet(true); setAvis(null); return "page"; }
+    if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre, champ: champMetre(doc.etude) }); return "page"; }
+    // Création rejouée dont l'étude a été archivée entre-temps (ailleurs) : la demande est close, un nouvel appui en crée une autre.
+    if (e instanceof ApiError && e.status === 409 && teteLue.current === null && etudeDuConflit(e.body) === null) { setAvis({ ton: "erreur", texte: M.creationArchivee }); return "page"; }
     setAvis({ ton: "erreur", texte: e instanceof ApiError && e.serverMessage ? e.serverMessage : M.echecGarde });
+    return e instanceof ApiError && e.status > 0 && e.status < 500 ? "page" : "echec";
   }, [controle, ouverte, envoyer, charger, fermerConsultation, setSources]);
+  /** Enregistrement ou reprise en cours, jusqu'à ce que l'écran en ait tenu compte. */
+  const enVol = useRef<Promise<unknown> | null>(null);
+  const suivre = useCallback(<T,>(p: Promise<T>): Promise<T> => {
+    enVol.current = p;
+    const finir = () => { if (enVol.current === p) enVol.current = null; };
+    p.then(finir, finir);
+    return p;
+  }, []);
+  const enregistrer = useCallback(() => suivre(ecrireEtude()), [suivre, ecrireEtude]);
+
+  /** Quelque chose de saisi disparaîtrait en quittant l'étude : non enregistré, encore en route, ou en conflit. */
+  const aPerdre = useCallback(() => {
+    const e = controle.etat();
+    return e.envois.length > 0 || conflitEnAttente.current || empreinteDe(e.saisie) !== empreinteDe(e.base);
+  }, [controle]);
+  /** « Enregistrer d'abord » : attend l'envoi en cours, puis enregistre ce qui ne l'est pas encore. */
+  const enregistrerDabord = useCallback(async (): Promise<IssueEnregistrement> => {
+    if (enVol.current) await enVol.current.catch(() => undefined);
+    if (!aPerdre()) return "enregistree";
+    const issue = await enregistrer();
+    return issue === "enregistree" && aPerdre() ? "echec" : issue;
+  }, [aPerdre, enregistrer]);
 
   /** Modifications non enregistrées : l'éditeur diffère de ce qui a été lu ou enregistré en dernier, ou part encore. */
   const modifiee = ouverte !== null && (etat.envois.length > 0 || empreinteDe(etat.saisie) !== empreinteDe(etat.base));
@@ -698,7 +736,7 @@ export function useEtudeEconomique() {
    * réponse perdue rejoue la même demande (même réponse, aucune seconde révision) au lieu de finir en conflit.
    */
   const demandeReprise = useRef<{ cle: string; requestId: string } | null>(null);
-  const repartir = useCallback(async (revision: number): Promise<IssueReprise> => {
+  const reprendreRevision = useCallback(async (revision: number): Promise<IssueReprise> => {
     if (!ouverte) return { ok: false, texte: MV.echecReprise };
     if (modifiee) return { ok: false, texte: MV.modifications };
     if (conflitEnAttente.current) return { ok: false, texte: M.conflitChoix };
@@ -775,6 +813,7 @@ export function useEtudeEconomique() {
     if (issue.type === "refus") return issue.erreur instanceof EnvoiRefuse ? resultat : { ok: false, texte: MV.resultatInconnu };
     return resultat;
   }, [ouverte, modifiee, controle, envoyer, lireTete, fermerConsultation, charger, setARelire]);
+  const repartir = useCallback((revision: number) => suivre(reprendreRevision(revision)), [suivre, reprendreRevision]);
 
   /** Conflit : la version enregistrée entre-temps remplace la saisie, rien n'est envoyé. */
   const reprendreAutre = useCallback(() => {
@@ -863,6 +902,8 @@ export function useEtudeEconomique() {
   return {
     saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic,
     ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
+    aPerdre, enregistrerDabord,
+    etatSaisie: (etat.envois.length > 0 ? "envoi" : !aPerdre() ? "enregistree" : etat.echec ? "echec" : "non-enregistree") as EtatSaisieQuittee,
     modifiee, repartir, relire: () => void relire(), version: `${relue.cle}#${generation}`, reprise, aRelire,
     conflit: conflit && { revision: conflit.revision, enregistreLe: conflit.enregistreLe, parties: conflit.parties, ...(conflit.rattacheA ? { rattacheA: conflit.rattacheA } : {}) }, reprendreAutre, remplacer,
   };

@@ -2757,7 +2757,7 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-sections.mjs 2>&1 | tee -a e2e.log
-      - name: Recette Studio 06 saisie gardée — réponse du serveur retenue pendant l'enregistrement (cadre, source retirée et poste ajouté pendant l'envoi restent à l'écran), avis des changements non enregistrés, envoi suivant complet, échec qui garde la saisie, même demande rejouée après une réponse perdue, édition bloquée pendant la reprise d'une révision puis contenu repris envoyé, deux conflits (Remplacer par la mienne, Reprendre sa version) sans écriture avant le choix, icône du bouton « Rattacher à un projet » alignée, FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-saisie-gardee.mjs)
+      - name: Recette Studio 06 saisie gardée — réponse du serveur retenue pendant l'enregistrement (cadre, source retirée et poste ajouté pendant l'envoi restent à l'écran), avis des changements non enregistrés, envoi suivant complet, échec qui garde la saisie, même demande rejouée après une réponse perdue, édition bloquée pendant la reprise d'une révision puis contenu repris envoyé, deux conflits (Remplacer par la mienne, Reprendre sa version) sans écriture avant le choix, icône du bouton « Rattacher à un projet » alignée, confirmation avant « Nouvelle étude » et « Ouvrir » (enregistrer d'abord, abandonner, annuler), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-saisie-gardee.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail

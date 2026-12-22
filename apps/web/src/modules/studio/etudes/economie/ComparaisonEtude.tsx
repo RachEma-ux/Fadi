@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useBrouillon } from "./brouillons";
 import {
   CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, comparerScenarios, controlerSensibilite, evaluerSensibilite, type CategoriePoste,
   type EtudeEconomique, type LignePoste, type PosteEconomique, type ScenarioEconomique, type Sensibilite, type SourceEconomique,
@@ -50,6 +51,7 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
   const [saisie, setSaisie] = useState<SaisiePlage>(() => saisieDePlage(initiale && stockee(initiale.cle)));
   const cible = valeurs.find((v) => v.cle === cle) ?? valeurs[0];
   const noms = new Map(document.scenarios.map((s) => [s.id, s.nom]));
+  useBrouillon(cible !== undefined && cible.cle === cle && plageDeSaisie(saisie, cible).etat === "incomplete");
   const section = useSection("comparer-sensibilite");
   // Plage refusée à l'enregistrement : sa valeur est affichée, même si une autre l'était, pour que le champ pointé soit le sien.
   const refusee = useChampRefuse("comparer-sensibilite");

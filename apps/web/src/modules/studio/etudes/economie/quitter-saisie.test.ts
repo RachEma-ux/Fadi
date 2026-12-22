@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import en from "../../../../lib/i18n/en.json";
+import { Brouillons } from "./brouillons";
+import { MESSAGES_CADRE, MESSAGES_QUITTER } from "./messages";
+
+describe("Studio 06 · quitter une étude dont la saisie n'est pas enregistrée", () => {
+  it("un formulaire commencé compte jusqu'à sa fermeture, chacun pour soi", () => {
+    const b = new Brouillons();
+    expect(b.aucun()).toBe(true);
+    const fermerPoste = b.ajouter({}), fermerTaux = b.ajouter({});
+    fermerPoste();
+    expect(b.aucun()).toBe(false);
+    fermerTaux();
+    expect(b.aucun()).toBe(true);
+  });
+
+  it("chaque texte de la fenêtre et de ses suites a sa traduction", () => {
+    const dictionnaire = en as Record<string, string>;
+    for (const t of [...Object.values(MESSAGES_QUITTER), MESSAGES_CADRE.envoiNonConfirme, MESSAGES_CADRE.creationArchivee]) expect(dictionnaire[t], t).toBeTruthy();
+  });
+});

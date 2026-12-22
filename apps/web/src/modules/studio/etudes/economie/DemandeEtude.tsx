@@ -4,6 +4,7 @@ import {
   type SourceEconomique,
 } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { basesPossibles, etapeDeSaisie, etapeVide, motifDemande, NATURES_ETAPE, type SaisieEtape } from "./diagnostic";
 import { StatutValeur } from "./DiagnosticEtude";
@@ -43,6 +44,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources, actif: 
   // Un autre scénario affiché ferme l'étape en cours de saisie sur le précédent.
   const [vu, setVu] = useState(scenario?.id ?? null);
   if ((scenario?.id ?? null) !== vu) { setVu(scenario?.id ?? null); setSaisie(null); setMotif(null); }
+  useBrouillon(useModifieeDepuis(saisie ? scenario?.id ?? "" : null, saisie));
   const section = useSection("analyser-demande");
   const bases = basesPossibles(diagnostic);
   const demande = scenario ? diagnostic.demandes.find((x) => x.scenario === scenario.id) ?? null : null;

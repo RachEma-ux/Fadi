@@ -130,6 +130,15 @@ async function intercepter(context, appels, etat) {
     if (pathname === "/studio06/api/etudes" && methode === "GET") {
       return json({ etudes: [{ id: "1", revision: v.length, question: v.at(-1).etude.question, enregistre_le: v.at(-1).le }] });
     }
+    if (pathname === "/studio06/api/etudes" && methode === "POST") {
+      const corps = requete.postDataJSON();
+      if (etat.echouer) { etat.echouer = false; return json({ error: "internal" }, 500); }
+      // Création rejouée dont l'étude a été archivée entre-temps : conflit sans étude à montrer, comme le serveur réel.
+      if (etat.archivee) { etat.archivee = false; return json({ error: "revision_conflict", message: "Cette création a déjà été utilisée." }, 409); }
+      v.splice(0, v.length, { etude: { ...corps.etude, responsable: "compte-recette-saisie" }, le: "2026-12-22T11:00:00Z" });
+      if (etat.perdre) { etat.perdre = false; return route.abort("connectionreset"); }
+      return json({ id: "1", revision: 1 }, 201);
+    }
     if (pathname === "/studio06/api/etudes/1" && methode === "GET") {
       // Relecture coupée juste après une écriture réussie.
       if (etat.couperGet) { etat.couperGet = false; return route.abort("connectionreset"); }
@@ -650,6 +659,236 @@ async function verifier(page, appels, etat, langue, largeur) {
   assert.equal(etat.versions.at(-1).etude.perimetre, "Après le refus persistant");
 }
 
+/**
+ * « Nouvelle étude » et « Ouvrir » ne font disparaître aucune saisie sans un choix : confirmation dès que la saisie n'est
+ * pas enregistrée ou qu'un envoi est en cours (« Enregistrer d'abord », « Abandonner la saisie », « Annuler »), rappel
+ * visible quand l'envoi n'aboutit pas, « Mes études » relue après l'abandon d'un envoi sans réponse.
+ */
+async function quitter(page, appels, etat, langue, largeur) {
+  const T = L[langue];
+  const Q = {
+    fr: { nouvelle: "Commencer une nouvelle étude ?", autre: "Ouvrir une autre étude ?", dabord: "Enregistrer d’abord", abandonner: "Abandonner la saisie", annuler: "Annuler", continuer: "Continuer",
+      non: "Votre saisie n’est pas enregistrée.", envoi: "Un enregistrement est en cours. Si vous abandonnez maintenant, il peut ne pas aboutir.",
+      echec: "Le dernier enregistrement n’a pas abouti : votre saisie n’est gardée que sur cette page.", enregistree: "Votre étude est enregistrée.",
+      brouillon: "Un formulaire est commencé : appliquez-le ou annulez-le pour l’enregistrer avec l’étude.",
+      rappel: "Rien n’est effacé. Appliquez ou annulez d’abord le formulaire commencé, puis enregistrez l’étude.",
+      nonConfirme: "L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».",
+      archivee: "Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.",
+    },
+    en: { nouvelle: "Start a new study?", autre: "Open another study?", dabord: "Save first", abandonner: "Discard entry", annuler: "Cancel", continuer: "Continue",
+      non: "Your input is not saved.", envoi: "A save is in progress. If you discard now, it may not complete.",
+      echec: "The last save did not complete: your input is kept on this page only.", enregistree: "Your study is saved.",
+      brouillon: "A form is in progress: apply or cancel it to save it with the study.",
+      rappel: "Nothing is erased. Apply or cancel the form in progress first, then save the study.",
+      nonConfirme: "The previous save was not confirmed. If it completed, the study is listed under “My studies”.",
+      archivee: "This study was archived in the meantime. Your input is kept: save again to create a new study.",
+    },
+  }[langue];
+  const ecritures = () => appels.filter((a) => a.methode !== "GET");
+  const listes = () => appels.filter((a) => a.methode === "GET" && a.pathname === "/studio06/api/etudes").length;
+  const avis = page.locator("[data-studio-etude-avis]");
+  const fenetre = page.locator("dialog.confirm-dialog");
+  const nouvelle = page.locator("[data-studio-etude-nouvelle]");
+  const ouvrir = page.getByRole("button", { name: T.ouvrir, exact: true });
+  const cadrer = page.locator("#studio-economie-panneau-cadrer");
+  const perimetre = cadrer.getByLabel(T.perimetre, { exact: true });
+  const question = cadrer.locator("[data-studio-cadre-question]");
+  const enregistrer = page.locator("[data-studio-etude-enregistrer]");
+  const choisir = (nom) => fenetre.getByRole("button", { name: nom, exact: true }).click();
+  const texte = (attendu) => fenetre.locator("[data-studio-quitter-saisie] p", { hasText: attendu }).first().waitFor();
+  const fermee = () => fenetre.waitFor({ state: "detached" });
+  const vue = async (nom) => {
+    if (!captures) return;
+    await mkdir(captures, { recursive: true });
+    await page.screenshot({ path: join(captures, `quitter-${nom}-${langue}-${largeur}.png`) });
+  };
+  const repartir = async () => {
+    etat.versions.splice(0, etat.versions.length, { etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" });
+    etat.demandes.clear();
+    await page.goto(new URL(url, base).href);
+    await ouvrir.waitFor();
+  };
+  const ouvrirEtude = async () => { await ouvrir.click(); await page.locator('[data-studio-revision="1"]').waitFor(); };
+
+  // Rien à perdre : aucune question.
+  await repartir();
+  await nouvelle.click();
+  assert.equal(await fenetre.count(), 0, "Étude vide : « Nouvelle étude » agit sans question.");
+  await ouvrirEtude();
+  assert.equal(await fenetre.count(), 0, "Rien de saisi : « Ouvrir » agit sans question.");
+
+  // Saisie non enregistrée : trois choix ; « Annuler » et Échap gardent tout et n'envoient rien.
+  await perimetre.fill("Saisie à garder");
+  const avant = ecritures().length;
+  await nouvelle.click();
+  await fenetre.waitFor();
+  assert.equal((await fenetre.locator("h2").innerText()).trim(), Q.nouvelle);
+  await texte(Q.non);
+  for (const nom of [Q.dabord, Q.abandonner, Q.annuler]) {
+    const b = fenetre.getByRole("button", { name: nom, exact: true });
+    assert.equal(await b.count(), 1, nom);
+    assert.ok((await b.boundingBox()).height >= 44, `Cible de 44 px au moins : ${nom}`);
+  }
+  const principal = await fenetre.locator("[data-confirm]").evaluate((b) => { const s = getComputedStyle(b); return { texte: s.color, fond: s.backgroundColor }; });
+  assert.notEqual(principal.fond, "rgba(0, 0, 0, 0)", "« Enregistrer d'abord » est le bouton principal.");
+  assert.notEqual(principal.texte, principal.fond, "Son texte se lit.");
+  assert.equal(await fenetre.locator("[data-alternative]").evaluate((b) => getComputedStyle(b).color), "rgb(255, 255, 255)", "« Abandonner la saisie » se lit sur le rouge.");
+  await vue("non-enregistree");
+  await choisir(Q.annuler);
+  await fermee();
+  await ouvrir.click();
+  assert.equal((await fenetre.locator("h2").innerText()).trim(), Q.autre);
+  await page.keyboard.press("Escape");
+  await fermee();
+  assert.equal(await perimetre.inputValue(), "Saisie à garder", "« Annuler » et Échap gardent la saisie.");
+  assert.equal(ecritures().length, avant, "Rien n'est parti.");
+
+  // « Abandonner la saisie » : l'étude est rouverte telle qu'enregistrée.
+  await ouvrir.click();
+  await choisir(Q.abandonner);
+  await fermee();
+  await page.waitForFunction(() => document.querySelector("[data-studio-cadre-perimetre]").value === "Hors foncier");
+  assert.equal(ecritures().length, avant, "Abandonner n'écrit rien.");
+
+  // « Enregistrer d'abord » : la révision est écrite, puis l'étude vide paraît.
+  await perimetre.fill("Enregistrée avant de partir");
+  await nouvelle.click();
+  await choisir(Q.dabord);
+  await fermee();
+  assert.equal(etat.versions.at(-1).etude.perimetre, "Enregistrée avant de partir");
+  assert.equal(etat.versions.length, 2);
+  assert.equal(await perimetre.inputValue(), "", "La nouvelle étude est vide.");
+
+  // Envoi en cours : la fenêtre le dit ; « Enregistrer d'abord » attend sa réponse et n'envoie pas deux fois.
+  await repartir();
+  await ouvrirEtude();
+  await perimetre.fill("Envoi en cours");
+  etat.retenir = true;
+  await enregistrer.click();
+  await attendreRetenue(etat);
+  await nouvelle.click();
+  await texte(Q.envoi);
+  await vue("envoi");
+  const unSeul = ecritures().length;
+  await choisir(Q.dabord);
+  assert.equal(await perimetre.inputValue(), "Envoi en cours", "Rien n'est effacé pendant l'attente.");
+  liberer(etat);
+  await fermee();
+  assert.equal(await perimetre.inputValue(), "");
+  assert.equal(ecritures().length, unSeul, "L'envoi en cours suffit : aucun second enregistrement.");
+  assert.equal(etat.versions.at(-1).etude.perimetre, "Envoi en cours");
+
+  // Envoi fini pendant que la fenêtre est ouverte : elle le dit et ne parle plus d'abandon.
+  await repartir();
+  await ouvrirEtude();
+  await perimetre.fill("Envoi fini fenêtre ouverte");
+  etat.retenir = true;
+  await enregistrer.click();
+  await attendreRetenue(etat);
+  await nouvelle.click();
+  await texte(Q.envoi);
+  liberer(etat);
+  await texte(Q.enregistree);
+  assert.equal(await fenetre.getByRole("button", { name: Q.abandonner, exact: true }).count(), 0);
+  await choisir(Q.continuer);
+  await fermee();
+  assert.equal(await perimetre.inputValue(), "");
+
+  // Enregistrement qui n'aboutit pas : la fenêtre reste, le dit, rien n'est effacé ; un nouvel appui aboutit.
+  await repartir();
+  await ouvrirEtude();
+  await perimetre.fill("Envoi sans suite");
+  etat.echouer = true;
+  await nouvelle.click();
+  await choisir(Q.dabord);
+  await fenetre.locator("[data-studio-quitter-echec]", { hasText: T.echec }).waitFor();
+  await vue("echec");
+  assert.equal(await perimetre.inputValue(), "Envoi sans suite", "La saisie reste.");
+  await choisir(Q.annuler);
+  await fermee();
+  await avis.filter({ hasText: T.echec }).waitFor();
+  await nouvelle.click();
+  await texte(Q.echec);
+  await choisir(Q.dabord);
+  await fermee();
+  assert.equal(etat.versions.at(-1).etude.perimetre, "Envoi sans suite");
+
+  // Conflit : « Enregistrer d'abord » ne choisit pas à la place de la personne ; la page montre les deux versions.
+  await repartir();
+  await ouvrirEtude();
+  etat.versions.push({ etude: { ...structuredClone(etat.versions[0].etude), perimetre: "Modifié ailleurs" }, le: "2026-12-22T11:45:00Z" });
+  await perimetre.fill("Ma version avant de partir");
+  await nouvelle.click();
+  await choisir(Q.dabord);
+  await fermee();
+  await page.locator('[data-studio-etude-conflit="2"]').waitFor();
+  assert.equal(await perimetre.inputValue(), "Ma version avant de partir");
+  await nouvelle.click();
+  await texte(Q.non);
+  await choisir(Q.annuler);
+  await fermee();
+
+  // Étude jamais enregistrée, champ manquant : la fenêtre se referme et la page montre le champ.
+  await repartir();
+  await question.fill("Question sans périmètre");
+  const sansEnvoi = ecritures().length;
+  await ouvrir.click();
+  await choisir(Q.dabord);
+  await fermee();
+  await page.waitForFunction(() => document.activeElement?.matches("[data-studio-cadre-perimetre]"));
+  assert.equal(await question.inputValue(), "Question sans périmètre");
+  assert.equal(ecritures().length, sansEnvoi);
+
+  // Création sans réponse, puis abandon : l'étude a peut-être été créée ; « Mes études » est relue et l'écran le dit.
+  await perimetre.fill("Création sans réponse");
+  etat.perdre = true;
+  await enregistrer.click();
+  await avis.filter({ hasText: T.echec }).waitFor();
+  const lues = listes();
+  await nouvelle.click();
+  await texte(Q.echec);
+  await choisir(Q.abandonner);
+  await fermee();
+  await avis.filter({ hasText: Q.nonConfirme }).waitFor();
+  assert.equal(await avis.getAttribute("data-ton"), "avertissement");
+  await page.locator("[data-studio-etudes-economiques] strong", { hasText: "Question sans périmètre" }).waitFor();
+  assert.equal(listes(), lues + 1, "La liste est relue une fois.");
+  await capturer(page, `quitter-non-confirme-${langue}-${largeur}`);
+
+  // Création dont l'étude a été archivée ailleurs : l'écran dit qu'un nouvel enregistrement en crée une autre, et c'est vrai.
+  await question.fill("Création archivée ailleurs");
+  await perimetre.fill("Hors foncier");
+  etat.archivee = true;
+  await enregistrer.click();
+  await avis.filter({ hasText: Q.archivee }).waitFor();
+  await enregistrer.click();
+  await avis.filter({ hasText: new RegExp(`^${T.enregistre.replace(".", "\\.")}$`) }).waitFor();
+  const [refusee, acceptee] = ecritures().slice(-2);
+  assert.notEqual(acceptee.corps.creationId, refusee.corps.creationId, "Une autre création.");
+
+  // Formulaire de poste commencé : il n'est pas dans l'étude ; « Enregistrer d'abord » le dit et n'envoie rien.
+  await repartir();
+  await ouvrirEtude();
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  const analyser = page.locator("#studio-economie-panneau-analyser");
+  await analyser.getByRole("button", { name: T.ajouterPoste, exact: true }).click();
+  const libelle = analyser.getByLabel(T.libelle, { exact: true });
+  await libelle.fill("Honoraires");
+  const sansBrouillon = ecritures().length;
+  await nouvelle.click();
+  await texte(Q.brouillon);
+  await vue("formulaire");
+  await choisir(Q.dabord);
+  await fermee();
+  await page.locator("[data-studio-etude-rappel]", { hasText: Q.rappel }).waitFor();
+  assert.equal(await libelle.inputValue(), "Honoraires", "Le formulaire commencé reste.");
+  assert.equal(ecritures().length, sansBrouillon);
+  await nouvelle.click();
+  await choisir(Q.abandonner);
+  await fermee();
+  assert.equal(await libelle.count(), 0, "Le formulaire abandonné ne reste pas dans la nouvelle étude.");
+}
+
 for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 1280]]) {
   const locale = langue === "fr" ? "fr-CH" : "en-GB";
   const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -668,6 +907,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       const etat = { retenir: false, liberer: null, echouer: false, perdre: false, autreApres: false, echecPersistant: false, refusees: new Set(), demandes: new Map(), versions: [{ etude: etude("Hors foncier"), le: "2026-12-20T09:00:00Z" }] };
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue, largeur);
+      await quitter(page, appels, etat, langue, largeur);
     } catch (cause) {
       if (incidents.length) console.error("Erreurs de navigateur :", incidents);
       throw cause;
@@ -675,7 +915,7 @@ for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 390], ["en", 
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, relecture coupée, « Relire » face à un autre onglet avec et sans frappe, écriture suivie d'un autre onglet, réponse perdue puis saisie changée, reprise non relue relue en entier, refus 500 puis « Rester autonome », refus persistant, bouton de rattachement vérifiés (${langue}, ${largeur} px).`);
+    console.log(`Studio 06 · saisie gardée pendant l'enregistrement : cadre, sources, postes, échec, réponse perdue, reprise, conflits, rattachement choisi pendant l'envoi, double appui sur « Retirer », étude rattachée depuis un autre onglet, relecture coupée, « Relire » face à un autre onglet avec et sans frappe, écriture suivie d'un autre onglet, réponse perdue puis saisie changée, reprise non relue relue en entier, refus 500 puis « Rester autonome », refus persistant, bouton de rattachement, « Nouvelle étude » et « Ouvrir » avec confirmation vérifiés (${langue}, ${largeur} px).`);
   } finally {
     await navigateur.close();
   }

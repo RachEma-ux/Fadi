@@ -299,6 +299,8 @@ async function verifier(page, appels, etat, langue) {
   etat.verrouVersions = verrou();
   etat.verrouListe = { 3: verrou() };
   await page.locator('[data-studio-etude-economique="3"]').getByRole("button", { name: T.ouvrir, exact: true }).click();
+  // Le scénario renommé n'est pas enregistré : l'écran demande avant de l'effacer.
+  await page.locator("dialog.confirm-dialog [data-alternative]").click();
   await page.getByRole("tab", { name: T.publier, exact: true }).click();
   const transition = panneau.locator("[data-studio-publier-formulaire]");
   await transition.locator("[data-studio-publier-envoyer][disabled]").waitFor();

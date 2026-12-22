@@ -101,13 +101,15 @@ function TableSources({ sources, retirer }: { sources: readonly SourceVue[]; ret
  * Onglet Données (ECO-L02) : sources de l'étude, rubriques non évaluées et données retenues dans GeoData.
  * Les données retenues sont lues une fois à l'ouverture de l'onglet ; aucune n'est retenue ni publiée ici.
  */
-export function DonneesEtude({ sources, modifier, actif, diagnostic, modifierDiagnostic }: {
+export function DonneesEtude({ version, sources, modifier, actif, diagnostic, modifierDiagnostic }: {
   sources: readonly SourceVue[];
   modifier: (f: (courantes: SourceVue[]) => SourceVue[]) => void;
   /** ECO-L05 : diagnostic territorial déclaré dans l'étude. */
   diagnostic: DiagnosticTerritorial;
   modifierDiagnostic: (f: (d: DiagnosticTerritorial) => DiagnosticTerritorial) => void;
   actif: boolean;
+  /** Change avec l'étude affichée : un formulaire du diagnostic commencé dans l'étude quittée ne reste pas dans la suivante. */
+  version?: string;
 }) {
   const [retenues, setRetenues] = useState<Retenues>({ etat: "chargement" });
   // Lues à la première ouverture de l'onglet ; une lecture abandonnée (onglet quitté) reprend au retour.
@@ -152,7 +154,7 @@ export function DonneesEtude({ sources, modifier, actif, diagnostic, modifierDia
             <ListeRubriques diagnostic={diagnostic} />
           </SectionPliee>
         </section>
-        <DiagnosticEtude diagnostic={diagnostic} modifier={modifierDiagnostic} sources={sourcesDuDocument(sources)} />
+        <DiagnosticEtude key={version} diagnostic={diagnostic} modifier={modifierDiagnostic} sources={sourcesDuDocument(sources)} />
       </div>
       <aside className="studio-economie-colonne">
         <section className="studio-economie-bloc studio-economie-pliable" data-studio-donnees-retenues>

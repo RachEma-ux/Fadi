@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { useBrouillon } from "./brouillons";
 import { fluxScenario, type EtudeEconomique, type ScenarioEconomique } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { cadreFlux, indicateursFlux, motifsFlux, saisieDeTaux, tauxDeSaisie, type SaisieTaux } from "./flux";
@@ -34,6 +35,7 @@ export function FluxEtude({ document, scenario, changer, date }: {
   const f = fluxScenario(document, scenario.id);
   const devise = document.conventions.devise;
   const lecture = tauxDeSaisie(saisie);
+  useBrouillon(lecture.etat === "incomplet");
   const ind = indicateursFlux(f, devise, scenario.actualisation, scenario.postes);
   const motifs = f.ok ? motifsFlux(f, scenario.postes) : [];
   const modifierTaux = (s: SaisieTaux) => {

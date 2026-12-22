@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { Dialog } from "../../modules/accueil/Dialog";
 import { ApiError } from "../../lib/api";
+import { LANGUE } from "../../lib/i18n";
 import { passwordStrength, PASSWORD_MAX, STRENGTH_LABEL } from "../../lib/password-strength";
 import "./comptes.css";
 
@@ -28,16 +29,22 @@ export function PasswordField({ id, label, value, onChange, autoComplete = "new-
   );
 }
 
-export function ConfirmDialog({ title, children, confirmLabel, danger = false, busy = false, confirmDisabled = false, onConfirm, onClose }: {
+/** Le dictionnaire rend « Annuler » par « Undo » (dernière action) : ici, c'est renoncer. Libellé posé hors traduction. */
+const ANNULER = { fr: "Annuler", en: "Cancel" } as const;
+
+export function ConfirmDialog({ title, children, confirmLabel, danger = false, busy = false, confirmDisabled = false, alternative, onConfirm, onClose }: {
   title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean;
   /** Confirmation incomplète (ex. adresse à ressaisir) : le bouton reste inactif. */
-  confirmDisabled?: boolean; onConfirm: () => void; onClose: () => void;
+  confirmDisabled?: boolean;
+  /** Troisième choix, qui efface quelque chose (« Abandonner… »), entre « Annuler » et la confirmation. */
+  alternative?: { label: string; onClick: () => void }; onConfirm: () => void; onClose: () => void;
 }) {
   return (
     <Dialog title={title} onClose={onClose} className="confirm-dialog">
       <div>{children}</div>
       <div className="h7-actions">
-        <button type="button" className="button-secondary" onClick={onClose}>Annuler</button>
+        <button type="button" className="button-secondary" onClick={onClose} translate="no" data-annuler>{ANNULER[LANGUE]}</button>
+        {alternative && <button type="button" className="danger-button" onClick={alternative.onClick} data-alternative>{alternative.label}</button>}
         <button type="button" className={danger ? "danger-button" : "button-primary"} disabled={busy || confirmDisabled} onClick={onConfirm} data-confirm>
           {busy ? "En cours…" : confirmLabel}
         </button>

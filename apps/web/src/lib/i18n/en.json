@@ -22973,5 +22973,17 @@
 "1 îlot non porté ; 1 arête elliptique ou spline ignorée": "1 island not carried ; 1 elliptical or spline edge ignored",
 "1 îlot non porté ; {0} arêtes elliptiques ou splines ignorées": "1 island not carried ; {0} elliptical or spline edges ignored",
 "{0} îlots non portés ; 1 arête elliptique ou spline ignorée": "{0} islands not carried ; 1 elliptical or spline edge ignored",
-"{0} îlots non portés ; {1} arêtes elliptiques ou splines ignorées": "{0} islands not carried ; {1} elliptical or spline edges ignored"
+"{0} îlots non portés ; {1} arêtes elliptiques ou splines ignorées": "{0} islands not carried ; {1} elliptical or spline edges ignored",
+"Commencer une nouvelle étude ?": "Start a new study?",
+"Ouvrir une autre étude ?": "Open another study?",
+"Un enregistrement est en cours. Si vous abandonnez maintenant, il peut ne pas aboutir.": "A save is in progress. If you discard now, it may not complete.",
+"Le dernier enregistrement n’a pas abouti : votre saisie n’est gardée que sur cette page.": "The last save did not complete: your input is kept on this page only.",
+"Votre saisie n’est pas enregistrée.": "Your input is not saved.",
+"Votre étude est enregistrée.": "Your study is saved.",
+"Un formulaire est commencé : appliquez-le ou annulez-le pour l’enregistrer avec l’étude.": "A form is in progress: apply or cancel it to save it with the study.",
+"Rien n’est effacé. Appliquez ou annulez d’abord le formulaire commencé, puis enregistrez l’étude.": "Nothing is erased. Apply or cancel the form in progress first, then save the study.",
+"Enregistrer d’abord": "Save first",
+"L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».": "The previous save was not confirmed. If it completed, the study is listed under “My studies”.",
+"Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.": "This study was archived in the meantime. Your input is kept: save again to create a new study.",
+"Continuer": "Continue"
 }

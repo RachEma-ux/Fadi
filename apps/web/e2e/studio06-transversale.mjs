@@ -242,6 +242,8 @@ async function verifier(contexte, page, appels, etat, langue) {
   await capturer(page, `eco-l09-conflit-${langue}-${page.viewportSize().width}`);
   await second.close();
   await ouvrir(page, T);
+  // Conflit sans choix : l'écran demande avant d'abandonner la saisie.
+  await page.locator("dialog.confirm-dialog [data-alternative]").click();
   await page.getByText(T.enregistree(4), { exact: true }).waitFor();
   await page.getByRole("tab", { name: T.analyser, exact: true }).click();
   assert.equal(await analyser.locator("[data-studio-scenario-nom]").inputValue(), "Variante modifiée ailleurs");

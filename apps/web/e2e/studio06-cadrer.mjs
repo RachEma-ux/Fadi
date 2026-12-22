@@ -557,6 +557,8 @@ async function verifier(page, appels, etat, langue) {
   // Création sans réponse, puis « Nouvelle étude » : la suivante est une autre étude, jamais une révision de la première.
   for (const [perimetre, perdre] of [["Étude quittée", true], ["Autre étude", false]]) {
     await page.getByRole("button", { name: T.nouvelle, exact: true }).click();
+    // La création précédente est restée sans réponse : l'écran demande avant de quitter sa saisie.
+    if (!perdre) await page.locator("dialog.confirm-dialog [data-alternative]").click();
     await page.getByText(T.session, { exact: true }).waitFor();
     await panneau.getByLabel(T.question, { exact: true }).fill(perimetre);
     await panneau.getByLabel(T.perimetre, { exact: true }).fill(perimetre);

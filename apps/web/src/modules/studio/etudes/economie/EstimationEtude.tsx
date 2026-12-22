@@ -5,6 +5,7 @@ import {
 } from "@parcours/domain-model";
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { accorder, gabarit } from "./gabarit";
+import { useBrouillon, useModifieeDepuis } from "./brouillons";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   avecPoste, avertissementsAffiches, changementPoste, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, origineAffichee,
@@ -192,6 +193,7 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
 }) {
   const [s, modifier] = useState(initiale);
   const [motif, setMotif] = useState<string | null>(null);
+  useBrouillon(useModifieeDepuis(s.id, s));
   const valider = () => {
     const r = posteDeSaisie(s, sources);
     if (!r.ok) { setMotif(r.motif); return; }

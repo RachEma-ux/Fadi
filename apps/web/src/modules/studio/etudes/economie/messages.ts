@@ -93,6 +93,8 @@ export const MESSAGES_CADRE = {
   repriseEnCours: "Reprise en cours… La saisie est bloquée jusqu’à la fin de la reprise.",
   echecGarde: "Enregistrement impossible. Votre saisie est gardée.",
   enregistreNonRelu: "Étude enregistrée, relecture impossible. Votre saisie est gardée.",
+  envoiNonConfirme: "L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».",
+  creationArchivee: "Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.",
   relectureImpossible: "Relecture impossible. Votre saisie est gardée.",
   enregistreSaisieEnCours: "Étude enregistrée. Votre saisie a des changements non enregistrés.",
   repriseARelire: "Relisez d’abord l’étude : la reprise créée n’est pas encore relue.",
@@ -105,6 +107,21 @@ export const MESSAGES_CADRE = {
   motifDate: "La date de référence doit s’écrire JJ.MM.AAAA, ou rester vide.",
   formatDate: "JJ.MM.AAAA",
   analyseSession: "Les flux de l’onglet Analyser restent dans cette session et ne sont pas enregistrés avec l’étude.",
+} as const;
+
+/** « Nouvelle étude » et « Ouvrir » pendant qu'une saisie n'est pas enregistrée. */
+export const MESSAGES_QUITTER = {
+  titreNouvelle: "Commencer une nouvelle étude ?",
+  titreOuvrir: "Ouvrir une autre étude ?",
+  envoi: "Un enregistrement est en cours. Si vous abandonnez maintenant, il peut ne pas aboutir.",
+  echec: "Le dernier enregistrement n’a pas abouti : votre saisie n’est gardée que sur cette page.",
+  nonEnregistree: "Votre saisie n’est pas enregistrée.",
+  enregistree: "Votre étude est enregistrée.",
+  brouillon: "Un formulaire est commencé : appliquez-le ou annulez-le pour l’enregistrer avec l’étude.",
+  rappelBrouillon: "Rien n’est effacé. Appliquez ou annulez d’abord le formulaire commencé, puis enregistrez l’étude.",
+  enregistrer: "Enregistrer d’abord",
+  abandonner: "Abandonner la saisie",
+  continuer: "Continuer",
 } as const;
 
 /** ECO-L02 : onglet Données (sources de l'étude, données retenues dans GeoData, rubriques non évaluées). */
