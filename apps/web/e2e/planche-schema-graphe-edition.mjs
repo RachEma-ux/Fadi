@@ -109,8 +109,11 @@ try {
   await glisser(await sortie("n-1"), await entree("n-2:a"));
   await p.mouse.up();
   await lien("n-2:a").waitFor();
+  // Quatre colonnes ne tiennent pas dans le panneau : « Cadrer » les montre toutes avant de glisser de la dernière à la troisième.
+  await panneau.locator("[data-planche-schema-cadrer]").click();
   await glisser(await sortie("n-2"), await entree("n-1:b"));
   await p.mouse.up();
+  await panneau.locator("[data-planche-schema-cadrer]").click();
   await panneau.locator('[data-planche-schema-motif-lien="cycle"]').filter({ hasText: "Ces connexions forment une boucle." }).waitFor();
   assert.equal(await lien("n-1:b").count(), 0);
 
@@ -123,6 +126,18 @@ try {
   await graphe.locator("[data-vise]").waitFor();
   await p.keyboard.press("Escape");
   await panneau.locator("[data-planche-schema-lien-en-cours]").waitFor({ state: "detached" });
+
+  // Suppr et une lettre après un bouton du panneau restent au panneau : l'objet choisi et l'outil de la Planche ne changent pas.
+  const planche = () => p.evaluate(() => [window.fadiPlanche.outil(), Object.keys(window.fadiPlanche.modele().racine.occurrences).length].join());
+  await p.locator("[data-planche-vue]").focus();
+  await p.keyboard.press("Control+a");
+  await panneau.locator("[data-planche-schema-ajouter]").click();
+  const pose = await planche();
+  for (const touche of ["Delete", "r"]) await p.keyboard.press(touche);
+  assert.equal(await planche(), pose, "touches après « Ajouter un nœud »");
+  await panneau.locator("[data-planche-schema-retirer]").click();
+  for (const touche of ["Delete", "r"]) await p.keyboard.press(touche);
+  assert.equal(await planche(), pose, "touches après « Retirer »");
 
   // Cadrer : le graphe tient dans la largeur du panneau.
   await panneau.locator("[data-planche-schema-cadrer]").click();

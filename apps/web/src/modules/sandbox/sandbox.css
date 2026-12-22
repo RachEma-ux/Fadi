@@ -11056,6 +11056,7 @@
 .sandbox-planche .planche-schema-graphe .planche-schema-actif-cadre { fill: none; stroke: var(--atelier-accent, currentColor); stroke-width: 1.5; pointer-events: none; }
 /* Repère de focus tracé dans le dessin (le contour CSS se dilaterait avec le graphe cadré). */
 .sandbox-planche .planche-schema-graphe g:focus,
+.sandbox-planche .planche-schemas:focus { outline: none; }
 .sandbox-planche .planche-schema-graphe:focus { outline: none; }
 .sandbox-planche .planche-schema-graphe .planche-schema-noeud:focus-visible rect { stroke: var(--atelier-accent, currentColor); stroke-width: 3; }
 .sandbox-planche .planche-schema-graphe .planche-schema-port:focus-visible circle { stroke: var(--atelier-accent, currentColor); stroke-width: 3; vector-effect: non-scaling-stroke; }
