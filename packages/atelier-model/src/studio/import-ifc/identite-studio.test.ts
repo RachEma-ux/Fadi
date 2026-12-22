@@ -107,7 +107,7 @@ it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet 
     const meta = { studyName: "P.118 Q11", variantName: niveau.nom, timestamp: "2026-12-20T00:00:00Z" };
     const original = exportStudioIfc(d, meta);
     if (niveau.niveauId === "rdc") expect(createHash("sha256").update(original).digest("hex"))
-      .toBe("411b12272a895daf401a5c56e112c97d6cf87f8ed5da20e4c19ce002c6f4d932");
+      .toBe("5d37f90e2b9dcaf02f79e2fc1a7c1c81fb07e8bb90463ab77901d09fddfc8bb2");
     const quantites = new Map(studioQuantitesArchitecture(ref).map(x => [x.id, x]));
     let donnees = original;
     const idIfc = (data: string) => idsIfc(data).map(x => JSON.stringify(x)).sort();
@@ -171,7 +171,21 @@ function temoinRdcQ11() {
   let doc = newStudioDocument("q11-p118-rdc");
   for (const lot of lotsDeCommandes(rdc.commandes)) doc = applyStudioCommands(doc, lot);
   const ifc = exportStudioIfc(doc, meta);
-  expect(createHash("sha256").update(ifc).digest("hex")).toBe("411b12272a895daf401a5c56e112c97d6cf87f8ed5da20e4c19ce002c6f4d932");
+  // LOD-S2 : la dalle percée EX118-rdc-SLAB-0 (IfcSlab, profil à vides, pset Fadi_StudioSlab, propriété « Nom ») remplace
+  // ses cinq polylignes non extrudées d'avant (contour et quatre vides). Sans elle, l'export d'avant LOD-S2 se retrouve
+  // octet pour octet, au seul compte NonExtrudedObjects près (moins ces cinq polylignes) : murs et baies inchangés.
+  const dallesRdc = (doc.architecture ?? []).filter((x) => x.type === "slab");
+  const dalles = new Set(dallesRdc.map((x) => x.id));
+  expect([...dalles]).toEqual(["EX118-rdc-SLAB-0"]);
+  const polylignesAvant = dallesRdc.reduce((n, d) => n + 1 + (d.type === "slab" ? d.holes?.length ?? 0 : 0), 0);
+  expect(polylignesAvant).toBe(5);
+  let sansDalle = newStudioDocument("q11-p118-rdc");
+  const commandesSansDalle = rdc.commandes.filter((c) => !(c.toolId === "studio.structure.element" && dalles.has((c.params as { id: string }).id))
+    && !(c.toolId === "studio.propriete.definir" && dalles.has((c.params as { cibleId: string }).cibleId)));
+  for (const lot of lotsDeCommandes(commandesSansDalle)) sansDalle = applyStudioCommands(sansDalle, lot);
+  const avant = exportStudioIfc(sansDalle, meta).replace(/('NonExtrudedObjects',\$,IFCINTEGER\()(\d+)/, (_, t: string, n: string) => t + String(Number(n) + polylignesAvant));
+  expect(createHash("sha256").update(avant).digest("hex")).toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
+  expect(createHash("sha256").update(ifc).digest("hex")).toBe("5d37f90e2b9dcaf02f79e2fc1a7c1c81fb07e8bb90463ab77901d09fddfc8bb2");
   return { ifc, doc, meta };
 }
 
