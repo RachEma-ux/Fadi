@@ -51,7 +51,6 @@ const FR_TOITURE_V8 = {
   "planche.info.toiture.egout": "Égout",
   "planche.toiture.note": "Égout, faîtage et surface rampante sont calculés. Débords et quatre pans sur rectangle. Aucune pente minimale de couverture n’est contrôlée.",
 };
-
 const FR = {
   ...FR_TOITURE_V8,
   "planche.percages-bois.titre": "Quincaillerie et perçages",
@@ -9710,7 +9709,6 @@ const FR = {
 } as const;
 
 export type CleMessage = keyof typeof FR;
-
 
 /**
  * Catalogue par langue. L'anglais (`messages-en.ts`) n'est chargé que par une page en anglais ; s'il manque (chargement

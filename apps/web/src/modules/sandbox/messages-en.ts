@@ -1,7 +1,8 @@
 /**
  * Messages de la couche d'ergonomie en anglais (D-163), séparés du français : une page en français ne les charge
  * jamais (première ouverture au téléphone, remède 2). Chargés au démarrage d'une page en anglais, avant le premier
- * rendu (`lib/i18n/demarrer.ts`), et inscrits dans `messages-en-acces.ts`. Pur.
+ * rendu (`lib/i18n/demarrer.ts`), et inscrits dans `messages-en-acces.ts`. Généré par
+ * scripts/i18n/messages-anglais.mjs ; un message s'ajoute ici comme dans messages.ts. Pur.
  */
 import type { CleMessage } from "./messages";
 
