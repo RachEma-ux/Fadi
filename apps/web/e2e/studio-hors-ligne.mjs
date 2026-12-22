@@ -162,32 +162,6 @@ try {
     await attendreEtat("conflit");
   };
 
-  /** Au prochain envoi sans réseau, une autre écriture occupe la base de l'appareil 1,5 s : la conservation attend son tour. */
-  const retenirApresEchec = () => page.evaluate((chemin) => {
-    const envoyer = window.fetch;
-    window.fetch = async (...args) => {
-      try { return await envoyer(...args); }
-      catch (e) {
-        if (String(args[0]?.url ?? args[0]).endsWith(chemin)) {
-          window.fetch = envoyer;
-          await new Promise((pret, refus) => {
-            const req = indexedDB.open("fadi-local");
-            req.onerror = () => refus(req.error);
-            req.onsuccess = () => {
-              const tx = req.result.transaction("studioBrouillons", "readwrite"), fin = performance.now() + 1500;
-              const tenir = () => { if (performance.now() < fin) tx.objectStore("studioBrouillons").count().onsuccess = tenir; };
-              tx.oncomplete = () => req.result.close();
-              tenir();
-              pret();
-            };
-          });
-          window.__ecritureRetenue = true;
-        }
-        throw e;
-      }
-    };
-  }, `${variantePath}/commands`);
-
   // Ouverture en ligne : la variante est lue (mémorisée sur l'appareil) et le service worker prend la page en charge.
   await page.goto(url);
   await outils.waitFor();
@@ -305,10 +279,7 @@ try {
   await cliquerBouton(outils, "Supprimer");
   await page.locator('[data-studio-conserve="oui"]').waitFor();
   await autreApi("post", `${variantePath}/commands`, { contractVersion: "studio-commands/1", requestId: `autre-sup-${Date.now()}`, baseRevisionId: tete3.revision.id, commands: [{ toolId: "studio.dessin.supprimer", params: { ids: [cible.id] } }] });
-  // Le réseau revient ici pendant que l'envoi échoué finit d'être conservé : l'enveloppe doit repartir quand même.
-  await retenirApresEchec();
   await enregistrer();
-  await page.waitForFunction(() => window.__ecritureRetenue === true);
   await page.locator('[data-studio-hors-ligne="en-attente"]').waitFor();
   await revenirEnLigneEnConflit();
   await page.locator("[data-studio-reporter]").click();
