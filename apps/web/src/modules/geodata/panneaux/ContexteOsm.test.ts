@@ -39,7 +39,7 @@ describe("GEO-OSM, carte d'une couche", () => {
 
   it("détail déplié : base, dates, écartés, confidentialité exacte, budget", () => {
     const html = rendre({ couche: "voirie", etat: etat({ lecture: lecture(MAILLES.map((m) => maille(m))) }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, detailOuvert: true });
-    expect(html).toContain("Base OpenStreetMap : 2026-12-22T03:00:00Z.");
+    expect(html).toContain("Base OpenStreetMap : 22.12.2026 04:00 (heure suisse).");
     expect(html).toContain("Requêtes de votre espace aujourd&#x27;hui : 12 (quota commun du fournisseur : 50 par jour).");
     expect(html).toContain(TEXTE_CONFIDENTIALITE_OSM);
   });
@@ -104,7 +104,8 @@ describe("GEO-OSM, fiche de source (règle du 22.12.2026)", () => {
     // Mention et base séparées par un point (captures du 22.12 : « non vérifié Base … » collés).
     expect(html).toMatch(/non vérifié\.<\/span> <span>Base OpenStreetMap du /);
     expect(html).toContain("Contenu OpenStreetMap, non vérifié");
-    expect(html).toContain("Base OpenStreetMap du 2026-12-22T03:00:00Z.");
+    // Instant de la base en heure suisse (03:00 UTC = 04:00 CET), jamais en UTC brut.
+    expect(html).toContain("Base OpenStreetMap du 22.12.2026 04:00 (heure suisse).");
     expect(html).toContain(`Fiche de source : osm-contexte-emprise (empreinte ${"a".repeat(12)}).`);
     expect(html).not.toContain("data-gd-osm-fiche-inactive");
   });
