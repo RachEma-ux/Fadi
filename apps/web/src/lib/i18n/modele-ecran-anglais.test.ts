@@ -20,6 +20,8 @@ const FAMILLES: Readonly<Record<string, readonly string[]>> = {
   "D · imports (IFC, STEP, OBJ, STL, glTF, GLB, PLY, 3MF, COLLADA, 3DS, KML)": ["formats-3d.ts", "echanges-coordonnees.ts", "echanges-ifc-lecture.ts", "echanges-import.ts", "ifc-step.ts", "ifc-structure.ts", "gltf-lot.ts", "kml.ts"],
   "D · nuages de points": ["nuage-points.ts"],
   "D · ombres capturées": ["ombres-capturees.ts"],
+  "E · bibliothèques et fichiers lus (CSV, XML, courbes)": ["bibliotheque-elements.ts", "bibliotheque-matieres.ts", "classification.ts", "exigences-bim.ts", "nuanciers.ts", "xml-mini.ts", "courbes-libres.ts"],
+  "E · avis d'écran": ["etude-solaire.ts", "lisibilite.ts", "objet-escalier-v2.ts", "panneaux-bois.ts", "points-dispersion.ts", "scenes-liste.ts", "versions-l7.ts", "personnalisation-sandbox.ts"],
 };
 
 /**
@@ -52,6 +54,12 @@ const HORS: Readonly<Record<string, string>> = {
   "Masques : objets de la Planche seulement, silhouette par tranches d'azimut de {0}° vue de chaque point.": "hypothèse du rapport produit ; l'écran montre celle du catalogue",
   "Soleil pris au milieu de chaque pas de temps ; un jour calculé représente les jours jusqu'au suivant.": "hypothèse du rapport produit ; l'écran montre celle du catalogue",
   "Part à l'ombre = temps où le soleil est levé mais derrière la face ou masqué, rapporté au temps où le soleil est levé ; la nuit n'est pas comptée.": "hypothèse du rapport produit ; l'écran montre celle du catalogue",
+  "Travée introuvable.": "erreur de programmation (indice hors des travées), jamais montrée à la personne",
+  "Étude solaire": "nom de la balise fournie par Fadi, enregistrée dans le modèle",
+  "Maître d'ouvrage": "rôle écrit dans le document de version produit (D-163)",
+  "Auteur du projet": "rôle écrit dans le document de version produit (D-163)",
+  "Bois et menuiserie": "libellé de profil ; l'écran montre celui du catalogue (personnaliser.profil.bois)",
+  "Volumes et solides": "libellé de profil ; l'écran montre celui du catalogue (personnaliser.profil.volumes)",
 };
 
 /** Littéraux français d'un fichier du modèle, la valeur `${…}` ou `{nom}` remplacée par `{n}`. */
@@ -93,6 +101,10 @@ describe("Planche en anglais : textes du modèle montrés à l'écran", () => {
     expect(t.traduire("LAS tronqué : 1\u202f200 points annoncés, 1\u202f150 présents.")).toBe("Truncated LAS: 1,200 points announced, 1,150 present.");
     expect(t.traduire("Face OBJ hors des sommets : « f 1 2 9 »")).toBe("OBJ face outside the vertices: “f 1 2 9”");
     expect(t.traduire("glTF à maillages compressés Draco (KHR_draco_mesh_compression) : non lu sans bibliothèque. Exportez le fichier sans compression.")).toBe("glTF with Draco-compressed meshes (KHR_draco_mesh_compression): not read without a library. Export the file without compression.");
+  });
+  it("lot E : un nom de colonne cité reste tel quel (en-têtes CSV en français)", () => {
+    expect(t.traduire("colonne inconnue ou répétée : « couleur » (attendues : nom, teinte)")).toBe("unknown or repeated column: “couleur” (expected: nom, teinte)");
+    expect(t.traduire("Distance projetée : 12,5 m")).toBe("Projected distance: 12.5 m");
   });
   it("phrases assemblées : traduites entières, nom saisi gardé", () => {
     expect(t.traduire("L'objet « Mur nord » est verrouillé : déverrouillez-le (Info entité ou menu contextuel) pour le modifier.")).toBe("Object “Mur nord” is locked: unlock it (Entity info or context menu) to change it.");

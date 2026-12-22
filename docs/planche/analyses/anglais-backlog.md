@@ -43,6 +43,27 @@ produits) reste en français. Ordre accordé : A outils, C refus et avis de sais
 - Atelier : titres de tableaux et de vues des feuilles (« « {titre} » dépasse le cadre… ») et libellés de paramètres de
   scripts, entre guillemets. L'application ne distingue pas un titre saisi d'un titre fourni : ils ne se traduisent pas.
 
+## Lots C, D et E : tri des textes du modèle (22.12.2026)
+
+Essai : `apps/web/src/lib/i18n/modele-ecran-anglais.test.ts` (une famille par lot, motifs des exceptions dans `HORS`).
+
+- C : composants, scripts, variation, géométrie libre, escaliers (161 textes).
+- D : refus de lecture des imports (IFC, STEP, OBJ, STL, glTF, GLB, PLY, 3MF, COLLADA, 3DS, KML), nuages de points, refus
+  de la capture d'ombre (100 textes).
+- E : bibliothèques et fichiers lus (CSV, XML, courbes) et avis d'écran restants (46 textes).
+
+Restent en français, par décision (D-163) ou parce qu'ils ne sont pas montrés :
+- Feuilles (`feuilles.ts`, `reperage-feuille.ts`, `cotes-feuille.ts`, `chantier-feuille-rendu.ts`) : texte dessiné dans la
+  feuille, document produit ; aucun message d'écran dans ces fichiers.
+- Fichiers produits : en-têtes et propriétés IFC, rapports d'échange et de sortie, hypothèses des rapports d'ombre et
+  d'irradiation, CSV (débit, météo), fiche de calage, gabarit SVG, zones thermiques, nomenclature électrique, visionneuse
+  hors ligne.
+- Noms d'objets et de balises posés par Fadi (« Fixation de poignée », « Volume composé », « Étude solaire »…) : affichés
+  tels quels.
+- Erreurs de programmation (`RangeError`, symboles internes, registre) et motifs jamais lus par l'interface
+  (`qualification-escaliers-ifc.ts`, libellés de profil remplacés par le catalogue).
+- Agents (non affichés) et pile des extensions (après sa fusion).
+
 ## Clés de `en.json` sans usage, à retirer plus tard
 
 Après le retrait des traces du relevé et des numéros de lot (Planche du module Sandbox et Planche de l'Atelier), ces
