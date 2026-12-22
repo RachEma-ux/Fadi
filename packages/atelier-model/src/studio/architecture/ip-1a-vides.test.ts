@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { accord } from "../../accord.js";
 import { applyStudioCommands, newStudioDocument, validateStudioDocument, type StudioCommand, type StudioDocument } from "../document-2d.js";
 import { exportStudioSvg } from "../export.js";
 import { exportStudioObj, exportStudioStl, studioPiecesStep } from "../export-3d.js";
@@ -112,7 +113,7 @@ describe("IP-1a · dalle à 0, 1 et 2 vides : volume et maillage fermé (fiche �
       // Rapport d'export STEP : une dalle percée est annoncée comme une seule dalle, au volume net exact.
       const bilan = studioPiecesStep(d).bilan;
       if (n === 0) expect(bilan).not.toHaveProperty("remarques");
-      else expect(bilan.remarques).toEqual([`dalle d1 : une seule dalle, ecrite en ${piece.solides.length} prismes juxtaposes de sa surface nette (${n} vide(s) deduit(s)), volume net exact`]);
+      else expect(bilan.remarques).toEqual([`dalle d1 : une seule dalle, ecrite en ${piece.solides.length} prismes juxtaposes de sa surface nette (${accord(n, "vide deduit", "vides deduits")}), volume net exact`]);
     });
   }
 });

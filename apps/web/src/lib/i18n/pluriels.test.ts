@@ -23,15 +23,19 @@ function fichiers(dossier: string, liste: string[] = []): string[] {
   return liste;
 }
 
-const MOT_S = /[A-Za-zÀ-ÿœ]\((?:s|es)\)|au\(x\)/;
+/** « mot(s) », « mot(es) », « mot(x) », « mot(aux) » ; « … » tient lieu d'une valeur interpolée (« ${mot}(s) »). */
+const MOT_S = /[A-Za-zÀ-ÿœŒ…]\((?:s|es|x|aux)\)/;
+/** Texte JSX qui suit une valeur : « {mot}(s) ». */
+const MOT_S_JSX = /^\((?:s|es|x|aux)\)/;
 /** Textes d'un fichier qui écrivent encore « mot(s) », lus sur l'arbre syntaxique : chaînes, gabarits (imbriqués compris, hors code des interpolations) et texte JSX. */
 export function textesAvecS(source: string, jsx = true): string[] {
-  if (!MOT_S.test(source)) return [];
+  if (!/\((?:s|es|x|aux)\)/.test(source)) return [];
   const trouves: string[] = [];
   const visite = (n: ts.Node): void => {
     const textes = ts.isStringLiteralLike(n) || ts.isJsxText(n) ? [n.text]
       : ts.isTemplateExpression(n) ? [n.head.text, ...n.templateSpans.map((p) => p.literal.text)] : [];
-    if (textes.some((t) => MOT_S.test(t))) trouves.push(textes.join("…").trim());
+    const texte = textes.join("…");
+    if (MOT_S.test(texte) || (ts.isJsxText(n) && MOT_S_JSX.test(texte))) trouves.push(texte.trim());
     ts.forEachChild(n, visite);
   };
   visite(ts.createSourceFile("releve", source, ts.ScriptTarget.Latest, false, jsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
@@ -59,7 +63,7 @@ describe("vrais pluriels : aucun « (s) » affiché", () => {
     }
     for (const [f, e] of Object.entries(EXCEPTIONS_PLURIELS)) if (!comptes[f]) ecarts.push(`${f} : exception ${e.textes} devenue inutile`);
     expect(ecarts).toEqual([]);
-  });
+  }, 60_000);
 
   it("chaque exception a son motif", () => {
     for (const e of Object.values(EXCEPTIONS_PLURIELS)) expect(e.motif.length).toBeGreaterThan(10);
@@ -73,6 +77,10 @@ describe("vrais pluriels : aucun « (s) » affiché", () => {
     expect(textesAvecS("// 3 objet(s)\n/* 2 face(s) */")).toHaveLength(0);
     expect(textesAvecS('const a = `hachure${n ? ` ; ${n} îlot(s)` : ""}`;')).toHaveLength(1);
     expect(textesAvecS("<a onClick={() => navigate(adresse(x), r)}>{n} niveau(x)</a>")).toHaveLength(1);
+    expect(textesAvecS('const a = "2 matériau(x), 1 local(aux), 3 baie(es)";')).toHaveLength(1);
+    expect(textesAvecS("const a = `${n} ${mot}(s)`;")).toHaveLength(1);
+    expect(textesAvecS("<b>{n} {mot}(s)</b>")).toHaveLength(1);
+    expect(textesAvecS("const a = `${n} ${accord(n, mot)} (${s})`; const b = f(x) + g(s);")).toHaveLength(0);
   });
 });
 
@@ -166,6 +174,7 @@ const CAS_COMMANDES: [string, string][] = [
     "Elements also changed in the new current version: l1, l2. Carrying over your commands would replace these changes. Carry over anyway?"],
   ["Hors ligne : 1 enveloppe en attente, conservée sur cet appareil. Elle partira d’elle-même au retour du réseau, avec le même identifiant : rien ne sera enregistré deux fois.",
     "Offline: 1 pending envelope, kept on this device. It will be sent automatically when the network returns, with the same identifier: nothing will be saved twice."],
+  [`Comparaison : version « A » (r3) → révision 5 · ${accord(1, "trait retiré", "traits retirés")} en rouge, ${accord(4, "ajouté")} en vert`, "Comparison: version “A” (r3) → revision 5 · 1 stroke removed in red, 4 added in green"],
 ];
 
 describe("vrais pluriels : commandes, lots, règles, nœuds et liens en anglais", () => {

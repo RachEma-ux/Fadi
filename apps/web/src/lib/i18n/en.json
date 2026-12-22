@@ -22906,5 +22906,15 @@
 "Graphe : 1 nœud, {0} liens": "Graph: 1 node, {0} links",
 "Graphe : {0} nœuds, 0 lien": "Graph: {0} nodes, 0 links",
 "Graphe : {0} nœuds, 1 lien": "Graph: {0} nodes, 1 link",
-"Graphe : {0} nœuds, {1} liens": "Graph: {0} nodes, {1} links"
+"Graphe : {0} nœuds, {1} liens": "Graph: {0} nodes, {1} links",
+"Comparaison : {0} → révision {1}": "Comparison: {0} → revision {1}",
+"0 trait retiré en rouge, 0 ajouté en vert": "0 strokes removed in red, 0 added in green",
+"0 trait retiré en rouge, 1 ajouté en vert": "0 strokes removed in red, 1 added in green",
+"0 trait retiré en rouge, {0} ajoutés en vert": "0 strokes removed in red, {0} added in green",
+"1 trait retiré en rouge, 0 ajouté en vert": "1 stroke removed in red, 0 added in green",
+"1 trait retiré en rouge, 1 ajouté en vert": "1 stroke removed in red, 1 added in green",
+"1 trait retiré en rouge, {0} ajoutés en vert": "1 stroke removed in red, {0} added in green",
+"{0} traits retirés en rouge, 0 ajouté en vert": "{0} strokes removed in red, 0 added in green",
+"{0} traits retirés en rouge, 1 ajouté en vert": "{0} strokes removed in red, 1 added in green",
+"{0} traits retirés en rouge, {1} ajoutés en vert": "{0} strokes removed in red, {1} added in green"
 }

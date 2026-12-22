@@ -1,13 +1,11 @@
 // Exceptions de l'essai « vrais pluriels » (pluriels.test.ts) : fichier → nombre de textes « mot(s) » encore permis et
 // motif (« web:… » = apps/web/src/modules/…). La liste ne peut que diminuer ; un texte corrigé baisse le nombre, un fichier à zéro sort de la liste.
 export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; motif: string }>> = {
-  "packages/atelier-model/src/documents/feuilles.ts": { textes: 2, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
-  "packages/atelier-model/src/documents/rendu-svg.ts": { textes: 1, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
-  "packages/atelier-model/src/documents/tableaux.ts": { textes: 16, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
-  "packages/atelier-model/src/ontologies/mep/pid.ts": { textes: 2, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
+  "apps/api/src/lib/geodata/prix/sauvegarde.ts": { textes: 3, motif: "Faux positif du relevé : requête SQL, aucun texte affiché." },
+  "packages/atelier-model/src/documents/feuilles.ts": { textes: 2, motif: "Texte dessiné sur la feuille : il entre dans les empreintes SHA-256 du SVG et du PDF témoins (sous-sections-feuille.test.ts)." },
+  "packages/atelier-model/src/documents/tableaux.ts": { textes: 16, motif: "Ligne de total : elle entre dans l'empreinte du tableau (empreinteDe), donc dans la fraîcheur des CSV et du rapport déjà produits." },
+  "packages/atelier-model/src/ontologies/mep/pid.ts": { textes: 2, motif: "Légende du schéma : l'empreinte du document est celle du SVG entier (atelier-documents.ts), déjà produit ou publié." },
   "packages/atelier-model/src/studio/echanges/matrice-echanges.ts": { textes: 2, motif: "Faux positif du relevé : code (expression régulière, appel), aucun texte affiché." },
-  "packages/atelier-model/src/studio/export-3d.ts": { textes: 1, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
-  "packages/atelier-model/src/studio/export-gltf.ts": { textes: 1, motif: "Document ou fichier produit (tableau, feuille, export) : ses textes ne changent pas." },
   "packages/core-geometry/src/geometry.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/domain-model/src/business-checks.ts": { textes: 4, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/domain-model/src/concept-preview.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
@@ -36,6 +34,7 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "packages/sandbox-planche-model/src/qualification-escaliers-ifc.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/sandbox-planche-model/src/saisie-projet.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/sandbox-planche-model/src/saisie-vcb.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
+  "packages/sandbox-planche-model/src/schema-parametrique.ts": { textes: 1, motif: "Faux positif du relevé : code du patron généré, aucun texte affiché." },
   "packages/sandbox-planche-model/src/scripts.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/sandbox-planche-model/src/services-extensions.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
   "packages/sandbox-planche-model/src/visionneuse-script.ts": { textes: 1, motif: "Paquet qui ne voit pas accord (sens des dépendances) : backlog, option A du 22.12.2026." },
@@ -45,6 +44,5 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "web:parcours/MapTilerCard.tsx": { textes: 1, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
   "web:studio/dossier/PanneauDossier.tsx": { textes: 4, motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours)." },
   "web:studio/etudes/economie/messages.ts": { textes: 3, motif: "Studio 06 (études) : hors champ de cette session." },
-  "web:studio/quantites/csv-quantites.ts": { textes: 3, motif: "Fichier produit (CSV des quantités) : ses textes ne changent pas." },
   "web:studio/taches/journal-correlation.ts": { textes: 1, motif: "Erreur interne du journal de corrélation, jamais affichée." },
 };

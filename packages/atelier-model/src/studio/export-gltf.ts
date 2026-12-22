@@ -365,7 +365,7 @@ export function exportStudioBlender(document: StudioDocument, nom = "fadi-studio
     "    preparer(objets)",
     "    if a[\"blend\"]:",
     "        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a[\"blend\"]))",
-    "    print(\"Fadi Studio : %d objet(s) importe(s)\" % len(objets))",
+    "    print((\"Fadi Studio : %d objets importes\" if len(objets) > 1 else \"Fadi Studio : %d objet importe\") % len(objets))",
     "",
     "principal()",
     "",
