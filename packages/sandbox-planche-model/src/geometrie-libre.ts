@@ -4409,6 +4409,39 @@ export function rendreUnique(m: Modele, occurrence: Id): Resultat {
 }
 
 /**
+ * (DC-1) Sépare une seule copie, désignée par son chemin depuis la racine : elle reçoit sa propre définition si une autre
+ * occurrence emploie la sienne. Un groupe partagé traversé est rendu unique, comme pour toute édition ; un composant qui la
+ * porte garde ses copies, qui changent donc avec elle. Les identifiants du chemin ne changent pas.
+ */
+export function separerCopie(m: Modele, chemin: readonly Id[]): Modele {
+  const t = new Travail(m);
+  const map = new Map<Id, Id>();
+  chemin.forEach((id, k) => {
+    const def = t.definitions.get(t.occurrence(id).occ.definition);
+    const derniere = k === chemin.length - 1;
+    if (def && t.nombreOccurrences(def.id) > 1 && (derniere || def.genre === "groupe")) t.rendreUnique(id, !derniere, derniere ? map : undefined);
+  });
+  const modele = t.fermer();
+  return map.size && modele.annotations ? { ...modele, annotations: suivreCopie(modele.annotations, chemin, map) } : modele;
+}
+/** Cotes, textes et classement du métré rattachés à l'intérieur de la copie séparée : ils suivent ses nouveaux identifiants. */
+function suivreCopie<T>(x: T, chemin: readonly Id[], map: ReadonlyMap<Id, Id>, dedans = false): T {
+  if (typeof x === "string") return ((dedans && map.get(x)) || x) as T;
+  if (x === null || typeof x !== "object") return x;
+  const c = (x as { chemin?: unknown }).chemin;
+  const ici = dedans || (Array.isArray(c) && c.length >= chemin.length && chemin.every((id, k) => c[k] === id));
+  let change = false;
+  const suivi = (cle: string, v: unknown): unknown => {
+    if (cle === "texte" || cle === "texteForce") return v;
+    const r = suivreCopie(v, chemin, map, ici);
+    if (r !== v) change = true;
+    return r;
+  };
+  const r = Array.isArray(x) ? x.map((v) => suivi("", v)) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, suivi(k, v)]));
+  return change ? (r as T) : x;
+}
+
+/**
  * (DC-0) Copie d'une définition sous un nouvel identifiant, sans toucher aux occurrences : l'appelant y rattache les
  * siennes dans le même pas (une définition sans occurrence est purgée à l'opération suivante).
  */

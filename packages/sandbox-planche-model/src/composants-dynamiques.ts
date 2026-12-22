@@ -18,7 +18,7 @@
  */
 import { annotationsDe } from "./annotations.js";
 import { formaterLongueurUnite, saisieDuProjet } from "./saisie-projet.js";
-import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence, type ParametreDynamique, type PlageOptionDynamique, type RegleDynamique, appliquer, dupliquerDefinition } from "./geometrie-libre.js";
+import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence, type ParametreDynamique, type PlageOptionDynamique, type RegleDynamique, appliquer, dupliquerDefinition, nombreInstances, separerCopie } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 
 export type ValeurDynamique = number | string;
@@ -1265,6 +1265,43 @@ export function definirParametre(m: Modele, definition: Id, nom: string, valeur:
 }
 
 /**
+ * (DC-1) Applique un changement à une seule copie : elle est d'abord séparée des autres. Un changement refusé ne sépare
+ * rien. Pur, donc un seul pas d'annulation pour les deux.
+ */
+function pourUneCopie(m: Modele, chemin: readonly Id[], changer: (m: Modele, definition: Id) => ResultatDynamique): ResultatDynamique {
+  const modele = separerCopie(m, chemin);
+  const definition = occurrenceDuChemin(modele, chemin)?.definition;
+  if (!definition) return { modele: m, erreurs: [erreur(chemin.join("/"), "composant")] };
+  const r = changer(modele, definition);
+  return r.modele === modele ? { modele: m, erreurs: r.erreurs } : r;
+}
+function occurrenceDuChemin(m: Modele, chemin: readonly Id[]): Occurrence | null {
+  let c: Contexte | undefined = m.racine;
+  let o: Occurrence | undefined;
+  for (const id of chemin) {
+    o = c?.occurrences[id];
+    c = o ? m.definitions[o.definition]?.contenu : undefined;
+  }
+  return o ?? null;
+}
+/** (DC-1) Change une option sur la seule copie désignée par son chemin. */
+export const definirParametreCopie = (m: Modele, chemin: readonly Id[], nom: string, valeur: string): ResultatDynamique =>
+  pourUneCopie(m, chemin, (x, d) => definirParametre(x, d, nom, valeur));
+/** (DC-1) Clic sur la seule copie désignée par son chemin. */
+export const cliquerCopie = (m: Modele, chemin: readonly Id[]): ResultatDynamique => pourUneCopie(m, chemin, cliquerDynamique);
+/**
+ * (DC-1) Copies qui changent : toutes, ou avec « Celle-ci seulement ». Une copie placée dans un composant répété change dans
+ * chacune des copies de celui-ci, dont le nom est alors donné.
+ */
+export function porteeCopies(m: Modele, chemin: readonly Id[]): { readonly toutes: number; readonly seule: number; readonly dans: string | null } {
+  const o = occurrenceDuChemin(m, chemin);
+  const porteurs = chemin.slice(0, -1).map((_, k) => m.definitions[occurrenceDuChemin(m, chemin.slice(0, k + 1))?.definition ?? ""]).filter((d): d is Definition => d?.genre === "composant");
+  const porteur = porteurs.at(-1);
+  const seule = porteur ? nombreInstances(m, porteur.id) : 1;
+  return { toutes: o ? nombreInstances(m, o.definition) : 0, seule, dans: seule > 1 && porteur ? porteur.nom : null };
+}
+
+/**
  * Les listes contraignent la valeur, jamais leurs libellés. Un champ libre n’impose pas de restriction.
  * Renvoie undefined sans aucune liste, ou une liste vide si aucun choix n’est commun. L’ordre et les libellés
  * sont ceux de la première liste.
@@ -1423,6 +1460,11 @@ export function cliquerDynamique(m: Modele, definition: Id): ResultatDynamique {
  * porte une action au clic, sinon `null`.
  */
 export function definitionInteractive(m: Modele, chemin: readonly Id[]): Id | null {
+  const o = occurrenceDuChemin(m, cheminInteractif(m, chemin) ?? []);
+  return o?.definition ?? null;
+}
+/** (DC-1) Chemin de la copie qui répond au clic, sinon `null`. */
+export function cheminInteractif(m: Modele, chemin: readonly Id[]): readonly Id[] | null {
   const defs: Id[] = [];
   let c: Contexte = m.racine;
   for (const id of chemin) {
@@ -1432,7 +1474,7 @@ export function definitionInteractive(m: Modele, chemin: readonly Id[]): Id | nu
     defs.push(d.id);
     c = d.contenu;
   }
-  for (let k = defs.length - 1; k >= 0; k--) if (m.definitions[defs[k] as Id]?.dynamique?.surClic?.trim()) return defs[k] as Id;
+  for (let k = defs.length - 1; k >= 0; k--) if (m.definitions[defs[k] as Id]?.dynamique?.surClic?.trim()) return chemin.slice(0, k + 1);
   return null;
 }
 

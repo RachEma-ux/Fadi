@@ -3,7 +3,8 @@
  * - l'hôte ouvre une session sur un dessin de deux étagères dynamiques de 2 m ; Léa la rejoint ;
  * - Léa agrandit une étagère × 3, puis l'hôte agrandit l'autre × 2, par l'outil Échelle : chacune est recalculée, à
  *   l'échelle 1, et l'autre ne bouge pas ; les deux navigateurs portent le même dessin ;
- * - chacun n'annule que la sienne ; aucune erreur JavaScript.
+ * - chacun n'annule que la sienne ; Léa change ensuite une option pour « Celle-ci seulement » (DC-1) : la copie se sépare chez
+ *   les deux, celle de l'hôte garde sa valeur, et son annulation les réunit ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-dynamique-session node apps/web/e2e/planche-dynamique-session.mjs
  */
@@ -144,6 +145,42 @@ check("Annuler chez Léa rend ses 2 m à la sienne, partout", r.every((x) => x =
 r = await chezLesDeux(g.id, "4 m");
 check("celle de l'hôte garde ses 4 m", r.every((x) => x === QUATRE), r.join(" | "));
 check("même dessin chez les deux après l'annulation", await memeDessin());
+// --- DC-1 : une option pour une seule copie -----------------------------------------------------------------------------
+await hote.vue.focus();
+await hote.page.keyboard.press("Escape");
+await hote.page.keyboard.press("Control+z");
+await chezLesDeux(g.id, "2 m");
+await lea.page.locator("[data-planche-menu-ouvrir]").click();
+await lea.page.locator('[data-planche-menu-item="extensions"]').click();
+await lea.page.locator('[data-planche-extension-interrupteur="dynamiques"]').click();
+await lea.page.keyboard.press("Escape");
+await lea.page.keyboard.press("Escape");
+await lea.page.evaluate(() => window.fadiPlanche.choisir(["o901"]));
+await lea.page.locator('[data-planche-panneau-icone="dynamique"]').click();
+await lea.page.locator('[data-planche-dynamique-portee="seule"]').check();
+await lea.page.locator('details[data-section-pliable="dynamique-options"] > summary').click();
+const repere = lea.page.locator('[data-planche-dynamique-option="Repere"]');
+await repere.fill("B");
+await repere.press("Enter");
+const reperes = (q) => q.page.evaluate((ids) => {
+  const m = window.fadiPlanche.modele();
+  return ids.map((i) => m.definitions[m.racine.occurrences[i].definition].dynamique.parametres[1].valeur).join(" ");
+}, [g.id, "o901"]);
+const attendreReperes = async (v) => {
+  for (const q of [hote, lea]) await q.page.waitForFunction(([ids, attendu]) => {
+    const m = window.fadiPlanche.modele();
+    return ids.map((i) => m.definitions[m.racine.occurrences[i].definition].dynamique.parametres[1].valeur).join(" ") === attendu;
+  }, [[g.id, "o901"], v], { timeout: 15000 }).catch(() => {});
+  return [await reperes(hote), await reperes(lea)];
+};
+r = await attendreReperes("A B");
+check("« Celle-ci seulement » chez Léa : la copie se sépare chez les deux, celle de l'hôte garde A", r.every((x) => x === "A B"), r.join(" | "));
+check("même dessin chez les deux après la séparation", await memeDessin());
+await lea.vue.focus();
+await lea.page.keyboard.press("Control+z");
+r = await attendreReperes("A A");
+check("Annuler chez Léa réunit les deux copies, partout", r.every((x) => x === "A A") && (await hote.page.evaluate((i) => { const o = window.fadiPlanche.modele().racine.occurrences; return o[i].definition === o.o901.definition; }, g.id)), r.join(" | "));
+check("même dessin chez les deux après la réunion", await memeDessin());
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 console.log(echecs ? `${echecs} échec(s)` : "Recette DC-0 en session partagée : tout est conforme.");

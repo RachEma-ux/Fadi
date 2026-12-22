@@ -302,7 +302,7 @@ import {
   type ErreurDynamique,
   type ResultatDynamique,
   definirDynamique,
-  definirParametre,
+  definirParametre, definirParametreCopie, porteeCopies,
   definirParametreGroupe,
   redessinerDynamique,
   redessinerLecteursDuProjet,
@@ -2243,6 +2243,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setPresqueMmEtat(v);
   }, []);
 
+  /** (DC-1) Composants dynamiques : « Celle-ci seulement » ; au départ, un changement vaut pour toutes les copies. */
+  const [copieSeuleDynamique, setCopieSeuleEtat] = useState(false);
+  const copieSeuleRef = useRef(false);
+  const choisirCopieSeule = useCallback((v: boolean) => {
+    copieSeuleRef.current = v;
+    setCopieSeuleEtat(v);
+  }, []);
   const contexte = useCallback(
     (): ContexteOutil => ({
       modele: histRef.current.present.modele,
@@ -2252,6 +2259,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       ...(etageRef.current ? { etage: etageRef.current } : {}),
       selection: selectionRef.current,
       ...(reservationsRef.current.enSession ? { enSession: true } : {}),
+      ...(copieSeuleRef.current ? { copieSeule: true } : {}),
       separateurDecimal: SEPARATEUR_DECIMAL,
       entitesDansCadre: (de, a, genre) => vueRef.current?.entitesDansCadre(de, a, genre) ?? [],
       // (F02, lot 2) Étirer par fenêtre : un sommet est pris si sa projection tombe dans la fenêtre tracée.
@@ -13062,9 +13070,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const d = composantSelectionne();
     if (d) operer(nomOperation("planche.dynamique.ouvrir"), (m) => avecNoteDynamique(definirDynamique(m, d, dyn)));
   };
+  const occurrenceDe = (m: Modele) => contexteDe(m, dansRef.current).occurrences[(vue.selection ?? selectionRef.current)[0] ?? ""];
+  const cheminDynamique = definitionDynamique ? [...cheminRef.current, (vue.selection ?? selectionRef.current)[0]!] : null;
+  const porteeDynamique = cheminDynamique ? { ...porteeCopies(hist.present.modele, cheminDynamique), copieSeule: copieSeuleDynamique, choisir: choisirCopieSeule } : null;
+  /** (DC-1) Une option changée pour toutes les copies, ou pour celle qui est choisie. */
+  const changerOption = (m: Modele, d: string, nom: string, valeur: string) =>
+    copieSeuleDynamique && cheminDynamique && porteeDynamique && porteeDynamique.toutes > porteeDynamique.seule ? definirParametreCopie(m, cheminDynamique, nom, valeur) : definirParametre(m, d, nom, valeur);
   const choisirOptionDynamique = (nom: string, valeur: string) => {
     const d = composantSelectionne();
-    if (d) operer(nomOperation("planche.dynamique.options"), (m) => avecNoteDynamique(definirParametre(m, d, nom, valeur)));
+    if (d) operer(nomOperation("planche.dynamique.options"), (m) => {
+      const r = changerOption(m, d, nom, valeur);
+      const separee = r.modele === m ? undefined : occurrenceDe(r.modele)?.definition;
+      const note = avecNoteDynamique(r);
+      return separee && separee !== d ? { ...note, message: [t("planche.dynamique.portee.separee", { nom: r.modele.definitions[separee]!.nom }), note.message].filter(Boolean).join(" ") } : note;
+    });
   };
   const ajustementActif=!!ajustement&&!readOnly&&ajustement.modele===hist.present.modele&&panneau==="dynamique"
     &&dans===undefined&&selectionRef.current.length===1&&selectionRef.current[0]===ajustement.source;
@@ -13113,7 +13132,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const prevoirOptionVue=(nom:string,v:number|null)=>{
     if(!definitionVueOption||histRef.current.present.modele!==modeleVueOption)return;
     if(v===null){vueRef.current?.majModele(modeleVueOption);return;}
-    const r=definirParametre(modeleVueOption,definitionVueOption,nom,String(v));
+    const r=changerOption(modeleVueOption,definitionVueOption,nom,String(v));
     vueRef.current?.majModele(r.erreurs.length?modeleVueOption:r.modele);
   };
   const erreurAjuste=ajustement?.erreur??(apercuAjuste&&!apercuAjuste.ok?apercuAjuste.raison:null);
@@ -21161,7 +21180,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               appliquerResultat={(a) => operer(nomOperation(modeVariation === "disperser" ? "planche.varier.disperser" : "planche.varier.varier"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
             />}
             {panneau === "dynamique" && !modeVariation && (
-              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
+              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} portee={porteeDynamique} />
             )}
             {panneau === "echange-import" && <PanneauImportEchange rapport={rapportImport?.rapport ?? null} arbre={rapportImport?.arbre ?? []} objet={objetIfcChoisi} separateur={SEPARATEUR_DECIMAL} archive={archiveImport} />}
             {panneau === "echange-export" && exportPrepare && (

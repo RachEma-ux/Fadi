@@ -2891,6 +2891,12 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-dynamique-longueur node apps/web/e2e/planche-dynamique-longueur.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-dynamique-longueur/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-dynamique-longueur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette DC-1, une copie à la fois — panneau en sections pliées, « Celle-ci seulement », outil Interagir, listes de choix en lignes, téléphone et anglais (apps/web/e2e/planche-dynamique-copie.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dynamique-copie node apps/web/e2e/planche-dynamique-copie.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-dynamique-copie/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-dynamique-copie.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

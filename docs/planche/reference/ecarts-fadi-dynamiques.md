@@ -75,3 +75,19 @@ comme choix Fadi déclarés (statut « fadi » à l'Instructeur), révisables pa
 - Non repris : « Remettre à l'échelle un import » garde l'échelle brute ; une échelle oblique aux axes de l'objet l'étire,
   avec un avis.
 - Recette : `apps/web/e2e/planche-dynamique-longueur.mjs`, tranche `p2` ; session à deux navigateurs : `planche-dynamique-session.mjs`, tranche `organisations`.
+
+## 7. Une copie à la fois (DC-1, 22 décembre 2026)
+
+- Le panneau dit ce qu'une option ou un clic change : « Les N copies », comme toujours et au départ, ou « Celle-ci
+  seulement ». Le choix vaut aussi pour les curseurs de la vue et pour l'outil Interagir, dont la consigne le dit.
+- « Celle-ci seulement » sépare la copie au premier changement, en un pas : elle prend sa propre définition et son propre nom,
+  le message la nomme, Annuler la réunit. Un changement refusé ne sépare rien.
+- Les groupes traversés sont détachés avec elle. Un composant répété qui la contient ne l'est pas : la copie change alors dans
+  chacune de ses copies, et le panneau le dit (« Celle-ci, dans les 2 copies de Bloc »).
+- Métré, débit et session partagée suivent : les quantités comptent toutes les copies ; un classement du métré, une cote ou un
+  texte posés dans la copie la suivent.
+- Le panneau est en sections pliées (Options, Formules, Autres commandes). Erreurs et avis restent hors des sections. Au
+  téléphone, un résumé passe à la ligne.
+- Les listes de choix se saisissent en lignes « libellé, valeur » ; une valeur vide vaut son libellé. 50 choix au plus.
+- Un ancien dessin ne change pas à l'ouverture.
+- Recettes : `apps/web/e2e/planche-dynamique-copie.mjs`, tranche `p2`, et `planche-dynamique-session.mjs`.
