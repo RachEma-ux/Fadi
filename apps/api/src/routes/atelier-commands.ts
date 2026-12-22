@@ -499,7 +499,9 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
   try {
     // Un `solide-exact` par solide du fichier (assemblage ou corps disjoints) : chaque commande désigne son rang ; un
     // fichier sans solide est refusé nommément.
-    const lu = await tour(() => lireAPart<"step">(octets, { genre: "step" }, { signal }), (r) => r.statut === 200 && poidsLectureStep(r.lecture, octets.length) > LECTURE_LOURDE_MO);
+    // Lecture par le noyau exact, dans un processus à part : mesurée ici, avec les autres appels du noyau.
+    const lire = () => surveillanceStudio.mesurerAsync("exact", "import-step", () => lireAPart<"step">(octets, { genre: "step" }, { signal }), (r) => (r.statut === 200 ? null : r.message));
+    const lu = await tour(lire, (r) => r.statut === 200 && poidsLectureStep(r.lecture, octets.length) > LECTURE_LOURDE_MO);
     if (lu.statut !== 200) return lectureRefusee(res, lu);
     if (!(await toujoursAdmis(req, res, recu))) return;
     const nombre = lu.lecture.length;
