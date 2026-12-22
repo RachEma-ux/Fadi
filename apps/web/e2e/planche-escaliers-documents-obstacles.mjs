@@ -37,8 +37,12 @@ const CONTACT = occ("murs", murs.ids[0]), ECART = occ("murs", murs.ids[1]), TRAV
 
 const TEXTES = {
   fr: { traversee: "Traversée", contact: "Contact", separation: "Séparation", non: "Non évaluée", vide: "coupe vide", foulee: "distance de foulée non déclarée",
+    plan: "Ligne de foulée tracée", choix: "Aucun plan de coupe choisi", aucun: "Aucun objet contrôlé", mesuree: /^Dalle, échappée locale 2,4 m$/, traverse: /, Traversée$/,
+    forme: "hélicoïdal, 16 contremarches", planVis: "Ligne de foulée non évaluée",
     radiale: "coupe des formes courbe et hélicoïdale non qualifiée", couper: "Calculer la coupe", controler: "Contrôler l’obstacle" },
   en: { traversee: "Crossing", contact: "Contact", separation: "Clear", non: "Not evaluated", vide: "empty section", foulee: "walking-line offset not declared",
+    plan: "Walking line drawn", choix: "No section plane chosen", aucun: "No object checked", mesuree: /^Dalle, local headroom 2\.4 m$/, traverse: /, Crossing$/,
+    forme: "helical, 16 risers", planVis: "Walking line not evaluated",
     radiale: "section of curved and helical shapes not qualified", couper: "Compute section", controler: "Check obstacle" },
 };
 
@@ -90,26 +94,54 @@ try {
         };
         const sansDebord = async () => assert(await carte.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "la carte ne déborde pas");
 
+        // Sections pliables : état ouvert, résumé sur une ligne, bascule au clavier (Entrée sur l'en-tête).
+        const section = (nom, dans = carte) => dans.locator(`[data-section-pliable="${nom}"]`);
+        const verifier = async (nom, ouverte, resume, dans = carte) => {
+          const s = section(nom, dans), ligne = s.locator(".planche-section-resume");
+          await s.and(page.locator(ouverte ? "[open]" : ":not([open])")).waitFor();
+          await ligne.filter({ hasText: resume }).waitFor();
+          const m = await ligne.evaluate((e) => ({ contenu: e.scrollWidth, cadre: e.clientWidth, hauteur: e.getBoundingClientRect().height, police: parseFloat(getComputedStyle(e).fontSize) }));
+          assert(m.contenu <= m.cadre + 1 && m.hauteur < 2 * m.police, `résumé « ${nom} » entier sur une ligne : ${JSON.stringify(m)}`);
+        };
+        const basculer = async (nom, dans = carte) => { await section(nom, dans).locator("summary").focus(); await page.keyboard.press("Enter"); };
+
         // Plans et coupes : plan, foulée et repères ; la coupe attend un plan choisi.
         await carte.locator('[data-commande-bim="plans-coupes"]').click();
         const f10 = carte.locator("[data-escalier-bim-f10]");
         await f10.locator("[data-escalier-bim-foulee]").waitFor();
         assert.equal(await f10.locator("[data-escalier-bim-repere]").count(), 2);
+        await verifier("plan", true, T.plan);
+        await verifier("coupe", false, T.choix);
+        await basculer("coupe");
+        await verifier("coupe", true, T.choix);
         const couper = f10.locator("[data-escalier-bim-couper]");
         assert.equal((await couper.textContent()).trim(), T.couper);
         assert.equal(await couper.isDisabled(), true, "aucun plan de coupe choisi d'avance");
         await f10.locator("[data-escalier-bim-choix-coupe]").selectOption("c2");
         await couper.click();
         await f10.locator('[data-escalier-bim-coupe="non-evaluee"]').getByText(T.vide, { exact: true }).waitFor();
+        await verifier("coupe", true, T.non);
+        await basculer("plan"); // une section repliée le reste quand une autre est calculée
         await f10.locator("[data-escalier-bim-choix-coupe]").selectOption("c1");
         await couper.click();
         await f10.locator('[data-escalier-bim-coupe="c1"] svg').waitFor();
+        await verifier("plan", false, T.plan);
+        await verifier("coupe", true, "Coupe AA");
+        await basculer("plan");
+        await verifier("plan", true, T.plan);
         await sansDebord();
         await capture("plans-coupes");
+        await basculer("plan");
+        await basculer("coupe");
+        await verifier("coupe", false, "Coupe AA");
+        await sansDebord();
+        await capture("plans-coupes-pliees");
 
         // Contrôles : trois rapports distincts, échappée locale sur la foulée.
         await carte.locator('[data-commande-bim="controles"]').click();
         const bloc = carte.locator("[data-escalier-bim-obstacle]");
+        await verifier("obstacle", false, T.aucun);
+        await basculer("obstacle");
         const controler = bloc.locator("[data-escalier-bim-controler-obstacle]");
         assert.equal((await controler.textContent()).trim(), T.controler);
         assert.equal(await controler.isDisabled(), true, "aucun objet choisi d'avance");
@@ -123,16 +155,30 @@ try {
         assert.equal(await (await essai(ECART, "", "separes", T.separation)).getAttribute("data-escalier-bim-echappee"), "non-demandee");
         await essai(CONTACT, "", "contact", T.contact);
         await essai(TRAVERSE, "", "collision", T.traversee);
+        await verifier("obstacle", true, T.traverse);
         const mesure = await essai(DALLE, "2", "separes", T.separation);
         assert.equal(await mesure.getAttribute("data-escalier-bim-echappee"), "mesuree");
         assert.match(await mesure.textContent(), /^2[.,]4 m$/, "sous-face 2,80 m, marche 2 à 0,40 m");
+        await verifier("obstacle", true, T.mesuree);
         await sansDebord();
         await capture("controles");
+        await basculer("obstacle");
+        await verifier("obstacle", false, T.mesuree);
+        await sansDebord();
+        await capture("controles-pliees");
 
         // Hélicoïdal : plan dessiné, coupe non évaluée avec son motif.
         await page.evaluate((id) => window.fadiPlanche.choisir([id]), vis.occurrence);
         const radiale = page.locator(`[data-carte-escalier-bim-natif="${vis.occurrence}"][data-escalier-bim-moteur-plan="ok"]`);
+        await verifier("forme", false, T.forme, radiale);
         await radiale.locator('[data-commande-bim="plans-coupes"]').click();
+        await verifier("plan", true, T.planVis, radiale);
+        await verifier("coupe", false, T.non, radiale);
+        await basculer("plan", radiale);
+        await verifier("plan", false, T.planVis, radiale);
+        await capture("helicoidal-pliees", radiale);
+        for (const nom of ["forme", "plan", "coupe"]) await basculer(nom, radiale);
+        await verifier("coupe", true, T.non, radiale);
         await radiale.locator('[data-escalier-bim-coupe="non-evaluee"]').getByText(T.radiale, { exact: true }).waitFor();
         await radiale.getByText(T.foulee, { exact: true }).waitFor();
         assert.equal(await radiale.locator("[data-escalier-bim-foulee]").count(), 0, "aucune foulée tracée sans distance déclarée");
@@ -147,7 +193,7 @@ try {
         await capture("helicoidal", radiale);
       }
       assert.deepEqual(await etat(), avant, "plans, coupes et contrôles ne changent ni le modèle ni l'historique");
-      console.log(`✓ F07.4-suite ${langue} : plan, coupe choisie, coupe vide et radiale non évaluées, trois rapports d'obstacle, échappée sur la foulée.`);
+      console.log(`✓ F07.4-suite ${langue} : plan, coupe choisie, coupe vide et radiale non évaluées, trois rapports d'obstacle, échappée sur la foulée, sections pliables au clavier.`);
     }
   });
   const fin = await serveur();

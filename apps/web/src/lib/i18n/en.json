@@ -18886,8 +18886,8 @@
 "Modifier la forme": "Edit shape",
 "Planche en lecture seule.": "Board is read-only.",
 "Réédition indisponible.": "Editing unavailable.",
-"Forme : hélicoïdal": "Shape: helical",
-"Forme : courbe sur tracé": "Shape: curved along a path",
+"hélicoïdal, {0} contremarches": "helical, {0} risers",
+"courbe sur tracé, {0} contremarches": "curved along a path, {0} risers",
 "Tracé": "Path",
 "Côté intérieur": "Inner side",
 "Hauteur déclarée": "Declared height",
@@ -19094,7 +19094,7 @@
 "Échappée locale": "Local headroom",
 "aucune marche choisie": "no tread chosen",
 "Point de mesure": "Measuring point",
-"Mesure en un point, contre ce seul objet. Elle ne vaut pas pour toute la volée et ne juge aucune règle.": "Measured at one point, against this object only. It does not hold for the whole flight and checks no rule.",
+"Mesure verticale depuis le dessus de la marche, en un point, contre ce seul objet. Elle ne vaut pas pour toute la volée et ne juge aucune règle.": "Vertical measurement from the top of the tread, at one point, against this object only. It does not hold for the whole flight and checks no rule.",
 "aucune face au-dessus du point": "no face above the point",
 "aucune pièce solide": "no solid part",
 "balise du plan absente ou masquée": "section plane tag missing or hidden",
@@ -19128,5 +19128,11 @@
 "volée droite ou niveaux finis incohérents": "straight flight or finished levels inconsistent",
 "D : départ. A : arrivée.": "D: start. A: arrival.",
 "distance de foulée non déclarée": "walking-line offset not declared",
-"Giron déclaré": "Declared going"
+"Giron déclaré": "Declared going",
+"Ligne de foulée tracée": "Walking line drawn",
+"Aucun plan de coupe choisi": "No section plane chosen",
+"échappée locale": "local headroom",
+"Aucun objet contrôlé": "No object checked",
+"Aucun autre objet visible": "No other visible object",
+"une donnée du dessin vise une pièce que la réédition remplace": "drawing data refers to a part that re-editing replaces"
 }
