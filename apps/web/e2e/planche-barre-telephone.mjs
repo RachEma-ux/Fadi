@@ -93,6 +93,7 @@ async function verifierClavier(page, racine, { la, largeur, hauteur, visible, la
     v = await visibles(page);
     assert.ok(v.message && /abc.*\[x, y, z\]/.test(v.texte), `${la}, ${nom} : refus lisible en entier ${JSON.stringify(v)}`);
     assert.deepEqual([v.champ, v.ok], [true, true], `${la}, ${nom} : champ et OK visibles avec le refus`);
+    assert.equal(/^Saisie /.test(v.texte), langue === "fr", `${la}, ${nom} : refus dans la langue de l'interface ${v.texte}`);
     if (nom === "fenêtre visible réduite" && process.env.OUT) await page.waitForTimeout(300), await page.screenshot({ path: `${process.env.OUT}/refus-clavier-${largeur}-${langue}.png` });
     await fermer();
     await page.waitForFunction(() => document.querySelector(".planche-pied").dataset.clavier === undefined);
@@ -100,8 +101,15 @@ async function verifierClavier(page, racine, { la, largeur, hauteur, visible, la
     v = await visibles(page);
     assert.ok(v.message, `${la}, ${nom} : refus lisible en entier, clavier fermé ${JSON.stringify(v)}`);
     if (nom === "fenêtre visible réduite" && process.env.OUT) await page.waitForTimeout(300), await page.screenshot({ path: `${process.env.OUT}/refus-${largeur}-${langue}.png` });
+    // Champ vidé après un refus : il reste vide, champ quitté et dessin survolé compris.
     await champ.fill("");
+    assert.equal(await champ.inputValue(), "", `${la}, ${nom} : champ vidé, il reste vide`);
     await champ.blur();
+    const vue = await racine.locator("[data-planche-vue] canvas").first().boundingBox();
+    await page.mouse.move(vue.x + vue.width / 2, vue.y + 200);
+    await page.mouse.move(vue.x + vue.width / 2 + 9, vue.y + 205);
+    await page.waitForTimeout(50);
+    assert.equal(await champ.inputValue(), "", `${la}, ${nom} : la saisie refusée ne revient pas`);
   }
   // Sans clavier, Maj, Ctrl et Alt ne déplacent pas la rangée.
   for (const mod of ["Maj", "Ctrl", "Alt"]) {
