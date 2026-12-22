@@ -706,6 +706,24 @@
   min-width: 44px;
   min-height: 44px;
 }
+/* « Terminer » le tracé en cours, au doigt : au-dessus de la bande de saisie. */
+.sandbox-planche .planche-suite {
+  display: flex;
+  justify-content: flex-end;
+}
+.sandbox-planche .planche-suite button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  background: var(--atelier-encre);
+  border: 1px solid var(--atelier-encre);
+  border-radius: 8px;
+  color: #fff;
+  line-height: 1;
+  box-shadow: var(--flottant-ombre);
+}
 .sandbox-planche .planche-recherche-fond {
   z-index: 20;
   display: grid;

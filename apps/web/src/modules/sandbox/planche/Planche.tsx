@@ -98,6 +98,8 @@ import {
   inverserFaces,
   machineParId,
   champsInfosChanges,
+  sansVisee,
+  suiteEnCours,
   masquerEntites,
   matriceChemin,
   modeleVide,
@@ -2364,6 +2366,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     [readOnly],
   );
 
+  /** Tracé en plusieurs points mis en attente par un outil de vue (orbite, main, zoom). */
+  const suiteEnPauseRef = useRef<{ readonly id: string; readonly etat: unknown; readonly lieu: string } | null>(null);
   /** Recalcule la vue de l'outil actif (machine, sinon catalogue) et met les surcouches à jour. */
   const rafraichir = useCallback(() => {
     const m = machineParId(outilRef.current);
@@ -2373,8 +2377,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     } catch (err) {
       v = { ...vueParDefaut(outilRef.current, 35, hauteurOeilRef.current), erreur: `Erreur de l'outil : ${err instanceof Error ? err.message : String(err)}` };
     }
+    // Tracé en attente pendant un outil de vue : ses points restent dessinés, la consigne dit comment le reprendre.
+    const attente = estOutilCamera(outilRef.current) ? suiteEnPauseRef.current : null;
+    let surcouche = m ? v : null;
+    if (attente) {
+      v = { ...v, consigne: `${t("planche.suite.attente", { outil: libelleOutil(attente.id) })} ${v.consigne}`.trim() };
+      try {
+        surcouche = machineParId(attente.id)?.vue(attente.etat, contexte()) ?? null;
+      } catch {
+        surcouche = null;
+      }
+    }
     setVue(v);
-    vueRef.current?.majSurcouche(m ? v : null, selectionRef.current);
+    vueRef.current?.majSurcouche(surcouche, selectionRef.current);
     // F08, lot 0 (maquette f08-lot0b) : panneau sélectionné seul, sens du fil en tirets et chants posés marqués.
     try {
       const sel = selectionRef.current;
@@ -2710,10 +2725,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    */
   const abandonnerOperation = useCallback((): boolean => {
     const m = machineParId(outilRef.current);
+    const attente = suiteEnPauseRef.current !== null;
+    suiteEnPauseRef.current = null;
     const avant = etatMachineRef.current as { etape?: unknown } | null;
     const initial = m?.initial() as { etape?: unknown } | undefined;
     etatMachineRef.current = initial ?? null;
-    return typeof avant?.etape === "number" && avant.etape !== initial?.etape;
+    return attente || (typeof avant?.etape === "number" && avant.etape !== initial?.etape);
   }, []);
   /**
    * Lot 9 (EX-CMD-04) : touche de modification frappée seule — même chemin que les boutons d'options pour les outils qui
@@ -2768,6 +2785,48 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const transmettreOutilRef = useRef<(cle: string, nom: EvenementOutilExtension, donnees: Readonly<Record<string, unknown>>) => void>(() => undefined);
   /** Outil d'extension mis en pause par un outil de caméra : son état est gardé pour la reprise. */
   const outilEnPauseRef = useRef<{ readonly cle: string; readonly etat: unknown } | null>(null);
+  /** Planche, contexte ouvert et consultation où un tracé a commencé : il ne se reprend ni ne se termine ailleurs. */
+  const lieuSuite = () => JSON.stringify([indexRef.current.courante, dansRef.current ?? null, consultationRef.current !== null]);
+  /**
+   * Termine, comme Entrée, le tracé `etat` de l'outil `id` que l'on quitte : ses segments restent, en un pas d'historique.
+   * Rend le message à afficher si des points n'ont pas pu être gardés.
+   */
+  const terminerSuite = (id: string, etat: unknown): string | null => {
+    const suite = suiteEnCours(id, etat);
+    if (!suite || readOnly) return null;
+    let tr: Transition<unknown> | undefined;
+    try {
+      tr = suite.terminable ? machineParId(id)?.traiter(etat, { genre: "touche", touche: "Entree", etat: "enfoncee" }, contexte()) : undefined;
+    } catch {
+      tr = undefined;
+    }
+    if (tr?.modele && tr.modele !== histRef.current.present.modele) {
+      poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(id), false, tr.operationRejouable ?? null), { sourceGeste: "local" });
+      if (tr.selection) setSelection(tr.selection);
+      return null;
+    }
+    if (!suite.terminable) return null;
+    const motif = (tr?.etat as { erreur?: string | null } | undefined)?.erreur;
+    return t(motif ? "planche.suite.perdue.motif" : "planche.suite.perdue", { outil: libelleOutil(id), motif: motif ?? "" });
+  };
+  /**
+   * Changement d'outil : un outil de vue met le tracé en cours en attente, le même outil le reprend, un autre le termine.
+   * Rend l'état à reprendre et le message éventuel.
+   */
+  const passerSuite = (id: string): { reprise: unknown; avis: string | null } => {
+    const quitte = outilRef.current;
+    const attente = suiteEnPauseRef.current?.lieu === lieuSuite() ? suiteEnPauseRef.current : null;
+    if (estOutilCamera(id)) {
+      if (!estOutilCamera(quitte)) suiteEnPauseRef.current = suiteEnCours(quitte, etatMachineRef.current) ? { id: quitte, etat: sansVisee(etatMachineRef.current), lieu: lieuSuite() } : null;
+      return { reprise: null, avis: null };
+    }
+    suiteEnPauseRef.current = null;
+    if (!estOutilCamera(quitte)) return { reprise: null, avis: terminerSuite(quitte, etatMachineRef.current) };
+    if (attente?.id === id) return { reprise: attente.etat, avis: null };
+    return { reprise: null, avis: attente ? terminerSuite(attente.id, attente.etat) : null };
+  };
+  const passerSuiteRef = useRef(passerSuite);
+  passerSuiteRef.current = passerSuite;
   const demandeOutilRef = useRef<(id: string, options?: { garderPrecedent?: boolean }) => void>(() => undefined);
   const retourOutilRef = useRef<() => void>(() => undefined);
   const choisirOutil = useCallback(
@@ -2787,11 +2846,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (id !== avant && !options.garderPrecedent) precedentRef.current = avant;
         const reprise = outilEnPauseRef.current?.cle === id ? outilEnPauseRef.current.etat : null;
         if (attenteFabRef.current) setAttenteFab(null);
+        const { avis } = passerSuiteRef.current(id);
         outilRef.current = id;
         etatMachineRef.current = reprise ?? machineParId(id)?.initial() ?? null;
         setOutilId(id);
         setTexte(null);
-        setMessage(null);
+        setMessage(avis);
         passerOutilExtensionRef.current(avant, id);
         rafraichir();
         return;
@@ -2803,11 +2863,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setEdition(null);
         if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
         if (attenteFabRef.current) setAttenteFab(null);
+        const { avis } = passerSuiteRef.current(id);
         outilRef.current = id;
         etatMachineRef.current = machineParId(id)?.initial() ?? null;
         setOutilId(id);
         setTexte(null);
-        setMessage(null);
+        setMessage(avis);
         rafraichir();
         return;
       }
@@ -2855,8 +2916,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const etatQuitte = etatMachineRef.current;
       const quitte = outilRef.current;
       if (attenteFabRef.current) setAttenteFab(null);
+      const { reprise, avis } = passerSuiteRef.current(id);
       outilRef.current = id;
-      etatMachineRef.current = machineParId(id)?.initial() ?? null;
+      etatMachineRef.current = reprise ?? machineParId(id)?.initial() ?? null;
       passerOutilExtensionRef.current(quitte, id, etatQuitte);
       // Revue de #129 : l'alignement du Texte 3D survit à la réactivation (préférence d'interface, pas d'état d'outil).
       if (id === "texte-3d") {
@@ -2872,7 +2934,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
       setOutilId(id);
       setTexte(null);
-      setMessage(null);
+      setMessage(avis);
       // Chantier Axes (AX-2) : Placer les axes montre la barre « Axes et repères » (repère courant et aperçu distincts).
       if (id === "axes" && !etatUi.get().barreReperes.visible) etatUi.set((u) => ({ barreReperes: { ...u.barreReperes, visible: true } }));
       if (id !== "selection") noterRecenteRef.current(`outil:${id}`);
@@ -22877,6 +22939,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               })}
             </span>
           ))}
+        </div>
+      )}
+      {/* Au doigt, rien ne disait comment finir un tracé : Entrée a son bouton (les courbes libres ont déjà le leur). */}
+      {pointeurGrossier && !readOnly && !outilId.startsWith("courbe-") && suiteEnCours(outilId, etatMachineRef.current)?.terminable && (
+        <div className="planche-suite">
+          <button type="button" onClick={() => envoyer({ genre: "touche", touche: "Entree", etat: "enfoncee" })} data-planche-terminer>
+            <IconeSandbox nom="coche" />
+            {t("planche.suite.terminer")}
+          </button>
         </div>
       )}
       <div className="planche-saisie">

@@ -196,6 +196,11 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   `historique` (20 entrées) et refuse d'écraser un contenu illisible (409). Lecture en échec : dite à l'écran, puis
   reprise. Emplacement, nord et point de base sont dans le dessin, protégés par sa version. Recette
   `apps/web/e2e/planche-zero-compte.mjs`.
+- **Tracé en cours gardé quand on change d'outil** (22 décembre 2026) : `suiteEnCours` (`outils/suite.ts`) lit l'état des
+  outils en plusieurs points. Un outil de vue (orbite, main, zoom) met le tracé en attente, ses points restent dessinés et
+  le même outil le reprend au même point. Un autre outil le termine comme Entrée (mur, garde-corps, rampe dès deux points ;
+  dalle, toiture dès trois ; courbes libres), en un pas d'historique. Échap et Annuler abandonnent, comme avant. Au doigt,
+  bouton « Terminer ». Recette `apps/web/e2e/planche-trace-en-cours.mjs`.
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;
   aucune classe, propriété ni quantité inventée. OBJ et STL : inchangés.

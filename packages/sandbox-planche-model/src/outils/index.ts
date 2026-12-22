@@ -14,6 +14,7 @@ import { MACHINE_ALTITUDE_TERRAIN } from "./pointage-terrain.js";
 import { MACHINES_F02 } from "./registre-f02.js";
 import { machinePinceauProprietes } from "./pinceau-proprietes.js";
 
+export * from "./suite.js";
 export * from "./machine.js";
 export { poignees, type Poignee } from "./echelle.js";
 export { distanceAuContour } from "./decalage.js";
