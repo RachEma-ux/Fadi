@@ -79,9 +79,10 @@ try{
     await source.selectOption("j1");
     contenu=await page.evaluate(()=>window.temoin.contenu);
     assert(await preparer.isDisabled());
-    // Règle d'or (revue Codex de #838) : commande du registre, pictogramme propre et raccourci affiché.
+    // Règle d'or (revue Codex de #838) : commande du registre, pictogramme propre et raccourci en info-bulle.
     assert.equal(await preparer.getAttribute("data-planche-commande"),"preparer-jalon");
-    assert.equal(await preparer.locator("kbd").textContent(),"Y");
+    assert.match(await preparer.getAttribute("title"),langue==="fr"?/^Ctrl\+Maj\+Espace, Maj\+I, Y$/:/^Ctrl\+Shift\+Space, Shift\+I, Y$/);
+    assert.equal(await preparer.locator("kbd").count(),0);
     assert.equal(await preparer.locator("svg").count(),1);
     await page.getByRole("status").filter({hasText:langue==="fr"?/Sans vue/:/An image requires/}).waitFor();
     await page.evaluate(()=>window.formats(["pdf","dxf"]));

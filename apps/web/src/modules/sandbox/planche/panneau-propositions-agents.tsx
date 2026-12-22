@@ -190,11 +190,10 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   return <section className="planche-agents-propositions" data-planche-agents-propositions>
     <h3>{t("planche.agents.proposition.titre")}</h3>
     {!liste.length&&<p>{t("planche.agents.proposition.vide")}</p>}
-    {liste.map(x=><button key={x.id} type="button" aria-pressed={choisie===x.id} data-planche-agent-proposition={x.id} onClick={()=>{
+    {liste.map(x=><button key={x.id} id={"proposition-"+x.id} type="button" aria-pressed={choisie===x.id} data-planche-agent-proposition={x.id} onClick={()=>{
       memoriser(x.id);selectionner("");setChoisie(x.id);
     }}><span translate="no">{x.demande.proposition.nom}</span></button>)}
-    {p&&<article data-planche-agent-proposition-choisie={p.id}>
-      <h4 translate="no">{p.demande.proposition.nom}</h4>
+    {p&&<article data-planche-agent-proposition-choisie={p.id} aria-labelledby={"proposition-"+p.id}>
       <section className="c3-dossier" data-c5-couche>
         <button type="button" disabled={!couche} aria-pressed={visible} onClick={()=>masquer(visible?p.empreinte:null)}>
           <Pictogramme picto={entreeOutil("intersection").pictogramme}/>{visible?"Masquer la couche proposée":"Afficher la couche proposée"}
