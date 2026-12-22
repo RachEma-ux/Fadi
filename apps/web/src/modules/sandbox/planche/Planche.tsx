@@ -6,7 +6,7 @@
  * cette interface ne fait que traduire pointeur et clavier en `EvenementOutil`, appeler `traiter`, puis afficher
  * `vue()`. Brouillon LOCAL (C6) : aucun envoi au serveur, aucune commande ; annuler / rétablir local.
  */
-import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   EXTRUSION_TEXTE_3D,
@@ -823,6 +823,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { contexteMemorise, memoriserContexte } from "./contexte-travail";
 import { BarreReperes, libellePlan } from "./BarreReperes";
+import { suivreClavier } from "./clavier-virtuel";
 import { PanneauReperes } from "./PanneauReperes";
 import { SectionPliable } from "./section-pliable";
 import { PanneauOrigineComposant } from "./PanneauOrigineComposant";
@@ -4291,7 +4292,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.saisie.inactive"));
       return;
     }
-    envoyer({ genre: "saisie", texte: saisie });
+    // Une étape sans valeur attendue ignore la saisie : le dire, plutôt que de laisser OK sans effet visible.
+    if (!envoyer({ genre: "saisie", texte: saisie }) && vue.mesures.saisie?.attendu === "aucune") setMessage(t("planche.saisie.inactive"));
     setTexte({ texte: saisie, statut: "valide" });
   }, [envoyer, envoyerTouche, rafraichir, setHauteurOeil, setTexte, setAttenteNomJalon, vue.mesures]);
   const validerRef = useRef(valider);
@@ -4316,6 +4318,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (volet) o.observe(volet);
     return () => o.disconnect();
   }, []);
+
+  // Téléphone : le champ Mesures et OK restent au-dessus du clavier pendant la saisie.
+  useEffect(() => (piedRef.current ? suivreClavier(piedRef.current) : undefined), [detache]);
+
+  // Réponse à une saisie validée (refus surtout) : montrée en entier au toucher, jusqu'à la frappe ou l'étape
+  // suivante.
+  const [saisieRepondue, setSaisieRepondue] = useState(false);
+  const saisieRefuseeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (texte?.statut === "valide") saisieRefuseeRef.current = vue.erreur ? texte.texte : null;
+  }, [texte, vue.erreur]);
+  useEffect(() => setSaisieRepondue(false), [outilId, vue.consigne]);
 
   useEffect(() => {
     // Largeur de la fenêtre qui porte la Planche (page, ou fenêtre détachée redimensionnée) : barre d'actions du bandeau
@@ -4360,7 +4374,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }
             return; // Aucun appui, survol, relâchement ni clic de capture n'atteint l'outil actif.
           }
-          if (ev.genre === "survol" && texteRef.current?.statut === "valide") setTexte(null);
+          // Saisie validée ou champ vidé : au survol suivant, le champ montre de nouveau la mesure en cours.
+          if (ev.genre === "survol" && (texteRef.current?.statut === "valide" || texteRef.current?.texte === "")) setTexte(null);
           // Saisie de texte ouverte (§4.31) : un clic dans le dessin valide le texte tapé et ferme la zone ; ce clic ne va pas
           // à l'outil (il « termine », il ne commence pas une autre annotation).
           if (editionRef.current && (ev.genre === "clic" || ev.genre === "appui")) {
@@ -5177,12 +5192,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Lot 5 (objets) : G composant, K arêtes arrière, Ctrl + A tout, Ctrl + Maj + I inverser, Ctrl + C / X / V presse-papiers.
-      if (!mod && !e.altKey && !e.shiftKey && cle === "g" && !dansMesures && !texteRef.current) {
+      if (!mod && !e.altKey && !e.shiftKey && cle === "g" && !dansMesures && !texteRef.current?.texte) {
         e.preventDefault();
         ouvrirDialogueComposant();
         return;
       }
-      if (!mod && !e.altKey && !e.shiftKey && cle === "k" && !dansMesures && !texteRef.current) {
+      if (!mod && !e.altKey && !e.shiftKey && cle === "k" && !dansMesures && !texteRef.current?.texte) {
         e.preventDefault();
         majOptions({ aretesArriere: !(vueRef.current?.lireOptions().aretesArriere ?? false) });
         return;
@@ -5262,7 +5277,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Entrée ou Espace sur un bouton, un lien ou une liste : l'élément garde son action (clavier, D-161).
-      if ((e.key === "Enter" || e.key === " ") && commeElement(cible)?.closest("button, a[href], summary, select") && !texteRef.current) return;
+      if ((e.key === "Enter" || e.key === " ") && commeElement(cible)?.closest("button, a[href], summary, select") && !texteRef.current?.texte) return;
       if (e.key === "Enter") {
         e.preventDefault();
         validerRef.current();
@@ -12971,7 +12986,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
-  const valeurMesures = texte?.texte ?? (attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
+  // Une saisie refusée reste dans le champ pour être corrigée ; une fois remplacée ou vidée, elle ne revient plus.
+  const valeurMesures = texte?.texte ?? (vue.mesures && vue.mesures.valeur === saisieRefuseeRef.current ? "" : attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
 
   const boutonOutil = (o: Outil, dansGrille = false) => {
     const raison = raisonDe(o);
@@ -13004,7 +13020,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   })();
 
   /** Touches d'état à l'écran (tactile) : un appui = enfoncée puis relâchée. */
-  const boutonsTouches = (touches: [Touche, string, string][]) =>
+  const boutonsTouches = (touches: [Touche, ReactNode, string][]) =>
     touches.map(([touche, libelle, aide]) => (
       <button
         key={touche}
@@ -13056,10 +13072,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const flechesAuToucher = outilId === "pousser-tirer" && etatTirage?.etape === 2 && (etatTirage.aretes?.length ?? 0) > 0;
   const boutonsFleches = () =>
     boutonsTouches([
-      ["FlecheGauche", "←", t("planche.mod.gauche")],
-      ["FlecheHaut", "↑", t("planche.mod.haut")],
-      ["FlecheDroite", "→", t("planche.mod.droite")],
-      ["FlecheBas", "↓", t("planche.mod.bas")],
+      ["FlecheGauche", <IconeSandbox nom="toucheGauche" />, t("planche.mod.gauche")],
+      ["FlecheHaut", <IconeSandbox nom="toucheHaut" />, t("planche.mod.haut")],
+      ["FlecheDroite", <IconeSandbox nom="toucheDroite" />, t("planche.mod.droite")],
+      ["FlecheBas", <IconeSandbox nom="toucheBas" />, t("planche.mod.bas")],
     ]);
   const fleches = (
     <span className="planche-fleches" role="group" aria-label={t("planche.mod.fleches")}>
@@ -21811,7 +21827,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </button>
         </div>
       )}
-      <footer className="planche-bas">
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
@@ -21845,7 +21861,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             const d = separerDiagnostic(etatBarre);
             return (
               <span className="planche-message" data-planche-message {...(d.code ? { "data-diagnostic": d.code } : {})}>
-                {refusVolume && !dans ? "" : " | "}
+                {refusVolume && !dans ? "" : <span className="planche-message-separateur"> | </span>}
                 <span>{d.message}</span>
                 {d.code && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)} ({d.code})</span>}
               </span>
@@ -22159,6 +22175,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           className="planche-mesures"
           onSubmit={(e) => {
             e.preventDefault();
+            setSaisieRepondue(true);
             valider();
           }}
         >
@@ -22196,7 +22213,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 setMessage(t("planche.references.planche.extraire.abandon"));
               }
             }}
-            onChange={(e) => setTexte(e.target.value ? { texte: e.target.value, statut: "frappe" } : null)}
+            onChange={(e) => {
+              setSaisieRepondue(false);
+              // Vidé, le champ reste vide : l'outil garde sa dernière saisie, qui ne doit pas revenir sous le doigt.
+              setTexte({ texte: e.target.value, statut: "frappe" });
+            }}
           />
           {tirTelemetreRef.current && texte?.texte === tirTelemetreRef.current.texte && texte.statut === "frappe" && <small className="planche-mesures-source" data-planche-mesures-telemetre>{t("planche.telemetre.source")}</small>}
           {vue.mesures?.aide && <small className="planche-mesures-aide-tab" data-planche-mesures-aide-tab>{vue.mesures.aide}</small>}
