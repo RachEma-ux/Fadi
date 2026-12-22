@@ -12,6 +12,8 @@ export type NomsObjets = ReadonlyMap<string, NomObjet>;
 
 const FORMES = { line: "Ligne", rectangle: "Rectangle", circle: "Cercle", arc: "Arc", polyline: "Polyligne" } as const;
 
+const GRAPHISMES = { spline: "Spline", hachure: "Hachure", symbole: "Symbole" } as const;
+
 export function nomsObjets(doc: StudioDocument): NomsObjets {
   const noms = new Map<string, NomObjet>(), rangs = new Map<string, number>();
   const ranger = (id: string, nature: string, nom?: string | null) => {
@@ -30,6 +32,8 @@ export function nomsObjets(doc: StudioDocument): NomsObjets {
   for (const a of doc.annotations ?? []) ranger(a.id, a.type === "text" ? "Texte" : "Cote angulaire");
   for (const s of doc.solides ?? []) ranger(s.id, "Volume");
   for (const s of doc.subdivisions ?? []) ranger(s.id, "Volume", s.ouvrage?.nom);
+  for (const g of doc.graphismes ?? []) ranger(g.id, GRAPHISMES[g.type]);
+  for (const i of doc.insertions ?? []) ranger(i.id, "Insertion");
   const composants = new Map((doc.composants ?? []).map((c) => [c.id, c.nom]));
   for (const o of doc.occurrences ?? []) ranger(o.id, "Composant", composants.get(o.composantId));
   return noms;
@@ -37,3 +41,9 @@ export function nomsObjets(doc: StudioDocument): NomsObjets {
 
 /** Nom d'un objet ; un objet absent de cette révision garde son identifiant, seule trace qui reste de lui. */
 export const nomObjet = (noms: NomsObjets, id: string): NomObjet => noms.get(id) ?? { texte: id, donnee: true };
+
+/** Nom d'un objet dessiné, pour un lecteur d'écran ; un nom saisi dans le projet n'est jamais traduit. */
+export const proprietesNom = (noms: NomsObjets, id: string): { "aria-label": string; translate?: "no" } => {
+  const n = nomObjet(noms, id);
+  return n.donnee ? { "aria-label": n.texte, translate: "no" } : { "aria-label": n.texte };
+};

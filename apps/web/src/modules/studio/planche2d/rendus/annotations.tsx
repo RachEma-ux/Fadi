@@ -5,6 +5,7 @@
  */
 import { dessinerCoteAngulaire, studioSvgPath, studioTextRotationDegrees, type StudioAngularDimension, type StudioAnnotation, type StudioText } from "@parcours/atelier-model";
 import { LOCALE } from "../../../../lib/i18n";
+import { proprietesNom } from "../../noms-objets";
 import type { PropsElement } from "./formes";
 import "./annotations.css";
 
@@ -31,7 +32,7 @@ function proprietes({ choisie, selectionnable, surSelection, versPlanche }: Prop
 export function CoteAngulaire({ d, ...p }: PropsElement & { d: StudioAngularDimension }) {
   const g = dessinerCoteAngulaire(d, LOCALE, LIBELLE);
   return (
-    <g {...proprietes(p, d.id)} aria-label={`Cote angulaire ${d.id}`}
+    <g {...proprietes(p, d.id)} {...proprietesNom(p.noms, d.id)}
       className={`studio-cote-angulaire${p.choisie ? " selected" : ""}${d.toResolve ? " a-resoudre" : ""}${p.selectionnable ? "" : " verrouille"}`}
       data-studio-type={d.type} data-studio-calque={d.layerId ?? "default"}
       data-studio-cote-angulaire={d.id} data-studio-cote-etat={d.toResolve ? "a-resoudre" : "resolue"} data-studio-angle={g.value === null ? undefined : g.value.toFixed(3)}>
@@ -47,7 +48,7 @@ export function CoteAngulaire({ d, ...p }: PropsElement & { d: StudioAngularDime
 export function TexteAnnotation({ t, ...p }: PropsElement & { t: StudioText }) {
   const deg = studioTextRotationDegrees(t);
   return (
-    <g {...proprietes(p, t.id)} aria-label={`Texte ${t.id}`} className={`studio-texte${p.choisie ? " selected" : ""}${p.selectionnable ? "" : " verrouille"}`}
+    <g {...proprietes(p, t.id)} {...proprietesNom(p.noms, t.id)} className={`studio-texte${p.choisie ? " selected" : ""}${p.selectionnable ? "" : " verrouille"}`}
       data-studio-type={t.type} data-studio-calque={t.layerId ?? "default"} data-studio-texte={t.id}>
       <text x={t.position.x} y={t.position.y} fontSize={t.height} textAnchor={ANCRE[t.justification]} transform={deg ? `rotate(${deg} ${t.position.x} ${t.position.y})` : undefined}
         {...SANS_TRADUCTION} data-studio-texte-contenu>{t.content}</text>
