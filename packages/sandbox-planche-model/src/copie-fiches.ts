@@ -5,8 +5,8 @@
  * Tout doit être prouvé, sinon la copie reste une forme sans fiche (« à vérifier » dans un dessin qui a contenu un site) :
  * - elle utilise la définition même de l'original, et ses pièces ont encore la forme que la fiche a signée ;
  * - elle n'est que déplacée ou tournée dans le plan, au même niveau (ni échelle, ni miroir, ni changement de hauteur) ;
- * - une fois reconstruite d'après sa fiche, elle a les mêmes faces à la même place. Un mur fait exception : comme un mur
- *   déplacé, il se raccorde aux murs qu'il rencontre.
+ * - la fiche dit vrai : reconstruit d'après elle, l'ouvrage a les mêmes faces à la même place, qu'il soit peint ou non.
+ *   Un mur se prouve à la place de l'original, avec ses voisins : sa copie se raccorde aux murs qu'elle rencontre.
  * Rien n'est recopié de ce qui lie l'original à d'autres objets : trémie d'un escalier, étage lié, identité IFC, repère.
  */
 import { ANNOTATIONS_VIDES, type BaieMur, type Mur } from "./annotations.js";
@@ -16,9 +16,9 @@ import { poserDalle, type Dalle } from "./dalles.js";
 import { niveauFini, poserEscalier, type Escalier } from "./escaliers.js";
 import { attributsCopiables } from "./etages-repetes.js";
 import { poserGardeCorps, type GardeCorps } from "./garde-corps.js";
-import { IDENTITE, appliquer, composer, effacerEntites, inverserMatrice, modifierAnnotations, positionsFace, rotation, translation, type Definition, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
+import { IDENTITE, appliquer, composer, effacerEntites, inverserMatrice, modifierAnnotations, positionsFace, rendreUnique, rotation, transformer, translation, type Definition, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { menuiserieIntacte, poserMenuiserie, type MenuiserieGeneree } from "./menuiseries-generees.js";
-import { deplacementPlan, empreinteMur, formeSignee, murIntact, mursDuModele, reconstruireMur, regenerer, reprendreAttributs, sansTransformation, signatureGroupe, suivreMursDeplacesAvecOccurrences } from "./murs.js";
+import { deplacementPlan, empreinteMur, formeSignee, geometrieSeule, murIntact, mursDuModele, reconstruireMur, regenerer, reprendreAttributs, sansTransformation, signatureGroupe, suivreMursDeplacesAvecOccurrences } from "./murs.js";
 import { piecesEscalierV2Conservees, poserObjetEscalierV2, type ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import { poserRampe, type Rampe } from "./rampes.js";
 import { poserToitureAvec, type Toiture } from "./toitures.js";
@@ -36,7 +36,7 @@ export interface SuiviCopies {
   /** Copies laissées sans fiche, toutes ensemble, parce que le dessin serait devenu trop lourd. */
   readonly tropLourd?: CopiesTropLourdes;
 }
-/** `copies` ouvrages copiés d'un coup ; `possibles` : combien de copies pareilles garderaient leur fiche. */
+/** `copies` demandées d'un coup (« x3 » : trois, quel que soit le nombre d'ouvrages copiés) ; `possibles` : combien garderaient leur fiche. */
 export interface CopiesTropLourdes { readonly copies: number; readonly possibles: number }
 
 const table = (m: Modele, f: Famille): Fiche[] => Object.values((m.annotations?.[f] ?? {}) as Readonly<Record<Id, Fiche>>);
@@ -174,9 +174,6 @@ export function memesFaces(m: Modele, a: readonly Id[], n: Modele, b: readonly I
   });
 }
 
-/** Signature de l'original à la place de la copie : un ouvrage peint ou repris à la main le reste. */
-const signatureDeplacee = (posee: string, copie: string): string => posee.replace(TRANSFORMATION, () => TRANSFORMATION.exec(copie)?.[0] ?? "|T|");
-
 interface Copie { readonly o: Occurrence; readonly origine: Origine; readonly lucarnes: readonly Id[]; readonly peinte: boolean; readonly cotes: object }
 
 /** Les copies prouvées parmi les objets nouveaux. */
@@ -233,14 +230,16 @@ function peser(apres: Modele, coupe: Modele | null, nouveaux: readonly Occurrenc
     return p;
   };
   const menuiseries = new Set(Object.values(apres.annotations?.menuiseriesGenerees ?? {}).flatMap((g) => occurrence(apres, g.occurrence)?.definition ?? []));
-  let copies = 0, ajout = 0;
+  // Un même objet revient une fois par copie.
+  const fois = new Map<Id, number>();
+  let ajout = 0;
   for (const o of nouveaux) {
-    if (definitions.has(o.definition)) copies++;
+    if (definitions.has(o.definition)) fois.set(o.definition, (fois.get(o.definition) ?? 0) + 1);
     else if (!menuiseries.has(o.definition)) continue;
     ajout += pese(o.definition) * PLACE;
   }
   if (ajout <= POIDS_NEGLIGEABLE) return null;
-  const reste = POIDS_MAX_COPIES - JSON.stringify(apres).length;
+  const reste = POIDS_MAX_COPIES - JSON.stringify(apres).length, copies = Math.max(0, ...fois.values());
   return ajout <= reste ? null : { copies, possibles: Math.max(0, Math.floor((reste / ajout) * copies)) };
 }
 
@@ -309,6 +308,8 @@ class Etabli {
   private readonly retires = new Set<Id>();
   private readonly occurrences: Record<Id, Occurrence> = {};
   private readonly definitions: Record<Id, Definition> = {};
+  /** Définitions quittées par un objet peint : effacées si plus rien ne les montre. */
+  private readonly quittees = new Set<Id>();
   private readonly fiches: [Famille | "menuiseriesGenerees", Id, object | null][] = [];
   constructor(private readonly m: Modele) { this.prochain = m.prochainId; }
 
@@ -316,7 +317,21 @@ class Etabli {
   nouvelId(prefixe: string): Id { return `${prefixe}${this.prochain++}`; }
   fiche(famille: Famille | "menuiseriesGenerees", id: Id, x: object | null): void { this.fiches.push([famille, id, x]); }
   avancer(r: Modele): void { this.prochain = Math.max(this.prochain, r.prochainId); }
-  garder(o: Occurrence): void { this.occurrences[o.id] = o; }
+
+  /**
+   * Un ouvrage peint garde ses faces : son groupe reçoit sa propre définition, écrite à sa place, sans déplacement. Rend la
+   * signature qu'il aura une fois dépeint, comme s'il venait d'être posé là (la pose ne peint aucune face).
+   */
+  fixer(o: Occurrence): string {
+    const { verrouille, ...libre } = o, double = "o-double";
+    // Un second exemplaire dans le dessin réduit : la définition de l'original n'est jamais touchée.
+    const seul = rendreUnique(this.reduit([libre, { ...libre, id: double }]), o.id).modele, c = seul.definitions[occurrence(seul, o.id)!.definition]!.contenu;
+    const m = transformer(seul, [...Object.keys(c.faces), ...Object.keys(c.aretes), ...Object.keys(c.occurrences)], o.transformation, { dans: o.id }).modele;
+    const pose = { ...m, racine: { ...m.racine, occurrences: { [o.id]: { ...occurrence(m, o.id)!, transformation: IDENTITE, ...(verrouille ? { verrouille } : {}) } } } };
+    this.quittees.add(o.definition);
+    this.reprendre(pose, [], [o.id]);
+    return geometrieSeule(signatureGroupe(pose, o.id)!);
+  }
 
   /** Dessin réduit aux objets donnés, avec les niveaux et matières du projet. D'un mur voisin, seule la fiche est lue : son groupe est vide. */
   reduit(objets: readonly Occurrence[], murs: readonly Mur[] = [], voisins: readonly Mur[] = []): Modele {
@@ -364,7 +379,10 @@ class Etabli {
       racine: { ...ecrit.racine, occurrences: { ...ecrit.racine.occurrences, ...this.occurrences } },
       definitions: { ...ecrit.definitions, ...this.definitions },
     };
-    return retires.length ? effacerEntites(pose, retires).modele : pose;
+    const net = retires.length ? effacerEntites(pose, retires).modele : pose;
+    if (!this.quittees.size) return net;
+    const montrees = new Set([net.racine, ...Object.values(net.definitions).map((d) => d.contenu)].flatMap((c) => Object.values(c.occurrences).map((o) => o.definition)));
+    return { ...net, definitions: Object.fromEntries(Object.entries(net.definitions).filter(([id]) => montrees.has(id) || !this.quittees.has(id))) };
   }
 }
 
@@ -406,45 +424,68 @@ export function suivreCopiesEtMurs(avant: Modele, apres: Modele, coupe: Modele |
   const copies = nouveaux.length ? copiesProuvees(apres, coupe, nouveaux) : [];
   if (!copies.length) return suivreMursDeplacesAvecOccurrences(apres);
   const occurrences: Record<Id, Id> = {};
-  const etabli = new Etabli(apres), neuve = numeroteurDeBaies(apres);
-  const aRefaire: MurCopie[] = [];
-  for (const copie of copies) {
+  const etabli = new Etabli(apres), neuve = numeroteurDeBaies(apres), murVrai = preuveDesMurs(apres, coupe);
+  const aRefaire: MurCopie[] = [], peints: Mur[] = [];
+  // Dans l'ordre des fiches d'origine : au croisement de deux murs, le plus ancien passe, dans la copie aussi.
+  const rang = (c: Copie) => c.origine.fiche.id;
+  for (const copie of [...copies].sort((a, b) => rang(a).localeCompare(rang(b), "fr", { numeric: true }))) {
     const { o, origine, lucarnes, peinte, cotes } = copie, { famille, fiche } = origine, objets = [o, ...lucarnes.map((l) => occurrence(apres, l)!)];
-    if (!peinte && famille !== "murs") {
+    if (famille === "murs") {
+      if (!murVrai(fiche as Mur)) continue;
+    } else {
       const reduit = etabli.reduit(objets.map(identiteNeuve)), r = refaire(reduit, copie);
       if (!r) continue;
-      const vers = r.occurrences.map(([, y]) => y), f = Object.values((r.modele.annotations![famille] ?? {}) as unknown as Record<Id, Fiche>)[0]!;
-      etabli.reprendre(r.modele, objets.map((x) => x.id), vers);
-      etabli.fiche(famille, f.id, f);
-      for (const [x, y] of r.occurrences) occurrences[x] = y;
-      continue;
+      if (!peinte) {
+        const vers = r.occurrences.map(([, y]) => y), f = Object.values((r.modele.annotations![famille] ?? {}) as unknown as Record<Id, Fiche>)[0]!;
+        etabli.reprendre(r.modele, objets.map((x) => x.id), vers);
+        etabli.fiche(famille, f.id, f);
+        for (const [x, y] of r.occurrences) occurrences[x] = y;
+        continue;
+      }
     }
     // Un mur se reconstruit plus bas, avec ses raccords ; un ouvrage peint garde ses faces et reste « repris à la main ».
-    const signer = (posee: string, id: Id) => signatureDeplacee(posee, signatureGroupe(apres, id)!);
+    const murAFaire = famille === "murs" && !peinte;
+    const signer = (id: Id): string => (murAFaire ? "" : etabli.fixer(identiteNeuve(occurrence(apres, id)!)));
     const { escaliersTremies: _t, type, ...commun } = { ...fiche, ...cotes } as Fiche & Partial<Dalle> & Partial<Mur> & Partial<Toiture>;
     const baies = new Map<Id, Id>(), id = etabli.nouvelId(LETTRES[famille]);
     const neuf = {
-      ...commun, id, occurrence: o.id, signature: signer(fiche.signature, o.id),
+      ...commun, id, occurrence: o.id, signature: signer(o.id),
       ...(type && (famille !== "murs" || apres.annotations?.typesMurs?.[type as Id]) ? { type } : {}),
-      ...(commun.lucarnes ? { lucarnes: commun.lucarnes.map((l, i) => ({ ...l, occurrence: lucarnes[i]!, signature: signer(l.signature, lucarnes[i]!) })) } : {}),
+      ...(commun.lucarnes ? { lucarnes: commun.lucarnes.map((l, i) => ({ ...l, occurrence: lucarnes[i]!, signature: signer(lucarnes[i]!) })) } : {}),
       ...(commun.baies ? { baies: commun.baies.map((b) => { const n = neuve(b); baies.set(b.id, n.id); return n; }) } : {}),
     };
-    if (famille === "murs" && !peinte) aRefaire.push({ copie, mur: neuf as unknown as Mur, baies });
+    if (murAFaire) aRefaire.push({ copie, mur: neuf as unknown as Mur, baies });
     else {
-      objets.forEach((x) => etabli.garder(identiteNeuve(x)));
       etabli.fiche(famille, id, neuf);
+      if (famille === "murs") peints.push(neuf as unknown as Mur);
     }
   }
-  const sousToiture = aRefaire.length ? refaireMurs(apres, etabli, aRefaire, coupe, nouveaux, occurrences) : [];
+  const sousToiture = aRefaire.length + peints.length ? refaireMurs(apres, etabli, aRefaire, peints, coupe, nouveaux, occurrences) : [];
   const suivi = suivreMursDeplacesAvecOccurrences(sousToiture.reduce(regenerer, etabli.rendre()));
   for (const [x, y] of Object.entries(occurrences)) if (suivi.occurrences[y]) occurrences[x] = suivi.occurrences[y]!;
   return { modele: suivi.modele, occurrences: { ...suivi.occurrences, ...occurrences } };
 }
 
+/** La fiche d'un mur dit-elle vrai ? Il est reconstruit à sa place, avec ses voisins, aux niveaux d'aujourd'hui, et ses faces comparées. */
+function preuveDesMurs(apres: Modele, coupe: Modele | null): (w: Mur) => boolean {
+  const faits = new Map<string, boolean>(), lieux = new Map<Modele, { readonly etabli: Etabli; readonly murs: Voisinage }>();
+  return (w) => {
+    const vu = faits.get(w.occurrence);
+    if (vu !== undefined) return vu;
+    const m = occurrence(apres, w.occurrence) || !coupe ? apres : coupe, o = identiteNeuve(occurrence(m, w.occurrence)!);
+    let lieu = lieux.get(m);
+    if (!lieu) lieux.set(m, lieu = { etabli: new Etabli({ ...m, annotations: { ...ANNOTATIONS_VIDES, ...apres.annotations } }), murs: new Voisinage(mursDuModele(m)) });
+    const r = reconstruireMur(lieu.etabli.reduit([o], [w], lieu.murs.de(w)), w.id);
+    const vrai = !!r && memesFaces(m, [w.occurrence], r, [r.annotations!.murs![w.id]!.occurrence]);
+    faits.set(w.occurrence, vrai);
+    return vrai;
+  };
+}
+
 interface MurCopie { readonly copie: Copie; readonly mur: Mur; readonly baies: ReadonlyMap<Id, Id> }
 
-/** Reconstruit les murs copiés avec leurs raccords, leurs menuiseries, puis les murs du dessin qu'ils touchent. Rend les murs sous toiture à relire. */
-function refaireMurs(apres: Modele, etabli: Etabli, demandes: readonly MurCopie[], coupe: Modele | null, nouveaux: readonly Occurrence[], occurrences: Record<Id, Id>): Id[] {
+/** Les murs `peints` ne se reconstruisent pas, mais les autres se raccordent à eux. Reconstruit les murs copiés avec leurs raccords, leurs menuiseries, puis les murs du dessin qu'ils touchent. Rend les murs sous toiture à relire. */
+function refaireMurs(apres: Modele, etabli: Etabli, demandes: readonly MurCopie[], peints: readonly Mur[], coupe: Modele | null, nouveaux: readonly Occurrence[], occurrences: Record<Id, Id>): Id[] {
   const mursAvant = mursDuModele(apres);
   const construire = (w: Mur, voisins: readonly Mur[], o: Occurrence): Modele | null => {
     const r = reconstruireMur(etabli.reduit([o], [w], voisins), w.id);
@@ -455,7 +496,7 @@ function refaireMurs(apres: Modele, etabli: Etabli, demandes: readonly MurCopie[
   const faits = new Map<Id, { readonly cle: string; readonly r: Modele | null }>();
   let gardes = demandes, tous: Voisinage;
   for (;;) {
-    tous = new Voisinage([...mursAvant, ...gardes.map((x) => x.mur)]);
+    tous = new Voisinage([...mursAvant, ...peints, ...gardes.map((x) => x.mur)]);
     for (const { copie, mur } of gardes) {
       const voisins = tous.de(mur), cle = cleEmpreinte(mur, voisins);
       if (faits.get(mur.id)?.cle !== cle) faits.set(mur.id, { cle, r: construire(mur, voisins, identiteNeuve(copie.o)) });
@@ -470,7 +511,7 @@ function refaireMurs(apres: Modele, etabli: Etabli, demandes: readonly MurCopie[
     occurrences[x.copie.o.id] = mur.occurrence;
     etabli.fiche("murs", mur.id, refaireMenuiseries(apres, etabli, { ...x, mur }, coupe, nouveaux, occurrences));
   }
-  const sousToiture: Id[] = [], copies = new Voisinage(gardes.map((x) => x.mur)), anciens = new Voisinage(mursAvant);
+  const sousToiture: Id[] = [], copies = new Voisinage([...peints, ...gardes.map((x) => x.mur)]), anciens = new Voisinage(mursAvant);
   for (const w of mursAvant) {
     if (!copies.de(w).length) continue;
     const voisins = tous.de(w);

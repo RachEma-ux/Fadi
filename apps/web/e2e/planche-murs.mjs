@@ -151,15 +151,39 @@ await page.screenshot({ path: `${OUT}/4-copies.png` });
 const avantGrande = JSON.stringify(await modele());
 await page.keyboard.type("x2500");
 await page.keyboard.press("Enter");
-await page.waitForFunction(() => document.querySelector("[data-planche-message]")?.textContent.replace(/\s/g, " ").includes("Rien n'est copié : avec 2 500 ouvrages"));
-const annonce = await page.locator("[data-planche-etat]").evaluate((e) => ({ coupe: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, haut: e.getBoundingClientRect().height, texte: e.textContent }));
-check("l'annonce se lit en entier dans la barre, milliers espacés", !annonce.coupe && /copiez-en \d\s\d{3} au plus/.test(annonce.texte), JSON.stringify(annonce));
+const avis = page.locator("[data-planche-avis-copies]");
+/** L'avis se lit en entier, dans l'écran, sans rien par-dessus. */
+const avisLisible = async (largeur) => {
+  await avis.waitFor();
+  const lu = await avis.evaluate((e) => {
+    const r = e.getBoundingClientRect(), dedans = (x, y) => e.contains(document.elementFromPoint(x, y));
+    return { texte: e.textContent.replace(/\s/g, " "), entier: e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1, ecran: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, devant: [[r.left + 14, r.top + 12], [r.right - 14, r.top + 12], [r.left + r.width / 2, r.top + r.height / 2], [r.left + 14, r.bottom - 12], [r.right - 14, r.bottom - 12]].every(([x, y]) => dedans(x, y)) };
+  });
+  check(`${largeur} px : l'avis se lit en entier, milliers espacés`, lu.entier && lu.ecran && lu.devant && /Copies demandées : 2 500\. Copies possibles avec leur fiche : \d \d{3}\./.test(lu.texte), JSON.stringify(lu));
+};
+await avisLisible(1440);
 check("réseau trop lourd : annoncé avant, rien n'est copié", JSON.stringify(await modele()) === avantGrande && (await pas()) === pas2 + 1);
 await page.screenshot({ path: `${OUT}/5-reseau-trop-lourd.png` });
+await vue.focus();
 await page.keyboard.type("x2500");
 await page.keyboard.press("Enter");
+await page.waitForTimeout(400);
+check("la même demande refaite : toujours rien de copié, l'avis reste", JSON.stringify(await modele()) === avantGrande && (await avis.count()) === 1);
+for (const [largeur, hauteur] of [[1280, 800], [390, 844]]) {
+  await page.setViewportSize({ width: largeur, height: hauteur });
+  await page.waitForTimeout(300);
+  await avisLisible(largeur);
+  await page.screenshot({ path: `${OUT}/5-reseau-trop-lourd-${largeur}.png` });
+}
+await page.locator("[data-planche-copies-fermer]").click();
+check("« Ne rien copier » : l'avis se ferme, le dessin n'a pas changé", (await avis.count()) === 0 && JSON.stringify(await modele()) === avantGrande);
+await page.setViewportSize({ width: 1440, height: 900 });
+await vue.focus();
+await page.keyboard.type("x2500");
+await page.keyboard.press("Enter");
+await page.locator("[data-planche-copies-formes]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2501);
-check("la même demande refaite : 2500 formes, aucune copiée à moitié, toujours un seul pas", (await murs()).length === 1 && (await pas()) === pas2 + 1);
+check("« Copier les formes seules » : 2500 formes, aucune copiée à moitié, toujours un seul pas, avis fermé", (await murs()).length === 1 && (await pas()) === pas2 + 1 && (await avis.count()) === 0);
 await vue.focus();
 await page.keyboard.press("Control+z");
 await nombreDeMurs(1);

@@ -1401,6 +1401,10 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
 
 const messageCopies = (quand: "avant" | "faite", { copies, possibles }: CopiesTropLourdes): string => t(`planche.copies.${quand}`, { copies: copies.toLocaleString(NOMBRES), possibles: possibles.toLocaleString(NOMBRES) });
 
+type OperationObjets = (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null;
+/** Avis montré sur la vue tant que le dessin, l'outil et la sélection restent ceux de la demande. */
+interface AvisCopies { readonly message: string; readonly modele: Modele; readonly outil: string; readonly selection: readonly string[]; readonly formes?: () => void }
+
 /** La dernière opération de l'outil (`derniere.apres`) reste celle du dessin quand ses suites y ont été ajoutées. */
 function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {
   const derniere = etat && typeof etat === "object" ? (etat as { derniere?: { apres?: unknown } | null }).derniere : null;
@@ -2093,8 +2097,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const signalerSelectionRef = useRef<() => void>(() => {});
   /** Lot C1, étape 7 : occurrences des murs reconstruits par le dernier suivi (ancienne → nouvelle). */
   const mursRemplacesRef = useRef<Readonly<Record<string, string>>>({});
-  /** Grande copie annoncée sans fiche et pas encore refaite : la même demande, une seconde fois, vaut accord. */
-  const copieAnnonceeRef = useRef<{ readonly demande: string; readonly message: string } | null>(null);
+  /** Copie trop lourde pour garder les fiches : `formes` la reprend en simples formes, sur choix explicite ; absent, elle est déjà faite. */
+  const [avisCopies, setAvisCopies] = useState<AvisCopies | null>(null);
+  const formesSeulesRef = useRef(false);
+  const envoyerRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const opererRef = useRef<(nom: string, fn: OperationObjets) => boolean>(() => false);
   const setSelection = useCallback((s0: readonly string[]) => {
     const r = mursRemplacesRef.current;
     const s = s0.some((id) => r[id]) ? s0.map((id) => r[id] ?? id) : s0;
@@ -2260,7 +2267,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
-    let h = h0;
+    let h = h0, copiesFaites: string | null = null;
     // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
     if (!_options.distant) {
     const niveau = niveauTravailRef.current;
@@ -2277,7 +2284,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // La sélection et les cibles retenues par l'outil suivent les occurrences des ouvrages reconstruits.
         const r = suivi.occurrences;
         mursRemplacesRef.current = r;
-        if (suivi.tropLourd) setMessage(messageCopies("faite", suivi.tropLourd));
+        if (suivi.tropLourd && !formesSeulesRef.current) copiesFaites = messageCopies("faite", suivi.tropLourd);
         if (suivi.modele !== h.present.modele) {
           h = { ...h, present: { ...h.present, modele: suivi.modele } };
           if (Object.keys(r).length) {
@@ -2368,6 +2375,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Le champ Mesures corrige encore l'opération qui vient d'être faite (« x3 » après une copie), même complétée ci-dessus.
     if (!_options.distant) etatMachineRef.current = suivreDerniere(etatMachineRef.current, h0.present.modele, h.present.modele);
     histRef.current = h;
+    if (copiesFaites) setAvisCopies({ message: copiesFaites, modele: h.present.modele, outil: outilRef.current, selection: selectionRef.current });
     revisionEscaliersRef.current++;
     setHist(h);
     if (changeModele) {
@@ -2382,16 +2390,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
   }, [setSelection]);
 
-  /** Des copies qui ne garderaient pas leur fiche s'annoncent avant : `true`, rien ne change tant que la demande n'est pas refaite. */
-  const annoncerCopies = useCallback((avant: Modele, apres: Modele, operation: string): boolean => {
-    const lourdes = avant === apres || dansRef.current !== undefined ? null : copiesTropLourdes(avant, apres, pressePapiers.current?.source ?? null);
-    const demande = lourdes && `${operation} ${lourdes.copies}`;
-    if (!lourdes || !demande || copieAnnonceeRef.current?.demande === demande) {
-      copieAnnonceeRef.current = null;
-      return false;
-    }
-    copieAnnonceeRef.current = { demande, message: messageCopies("avant", lourdes) };
-    setMessage(copieAnnonceeRef.current.message);
+  /** Des copies qui ne garderaient pas leur fiche s'annoncent avant : `true`, rien ne change. Seul `formes`, choisi sur l'avis, les pose. */
+  const annoncerCopies = useCallback((avant: Modele, apres: Modele, refaire: () => unknown): boolean => {
+    const lourdes = formesSeulesRef.current || avant === apres || dansRef.current !== undefined ? null : copiesTropLourdes(avant, apres, pressePapiers.current?.source ?? null);
+    if (!lourdes) return false;
+    const formes = () => {
+      setAvisCopies(null);
+      formesSeulesRef.current = true;
+      try { refaire(); } finally { formesSeulesRef.current = false; }
+    };
+    setMessage(null);
+    setAvisCopies({ message: messageCopies("avant", lourdes), modele: histRef.current.present.modele, outil: outilRef.current, selection: selectionRef.current, formes });
     return true;
   }, []);
 
@@ -2411,7 +2420,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setMessage(`Erreur de l'outil : ${err instanceof Error ? err.message : String(err)}`);
         return false;
       }
-      if (tr.modele && tr.operation && !readOnly && annoncerCopies((tr.remplaceDernier ? histRef.current.passe.at(-1) : undefined)?.modele ?? ctx.modele, tr.modele, tr.operation)) return false;
+      if (tr.modele && tr.operation && !readOnly && annoncerCopies((tr.remplaceDernier ? histRef.current.passe.at(-1) : undefined)?.modele ?? ctx.modele, tr.modele, () => { etatMachineRef.current = avant; envoyerRef.current(ev); })) return false;
       etatMachineRef.current = tr.etat;
       // Cas 2, lot 2 (n° 111) : le genre forcé ne vaut que pour le prochain point.
       if (ev.genre === "clic" && forceAccrochageRef.current) setForceAccrochage(null);
@@ -2506,6 +2515,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     },
     [contexte, poserHistorique, poserDans, rafraichir, readOnly, setSelection, setMateriau, setBalise, changerContexte, setForceAccrochage],
   );
+  envoyerRef.current = envoyer;
 
   /**
    * Lot Planche 8 : choix d'une option de l'outil actif (bouton de la barre d'options, au doigt comme à la souris) — le
@@ -2778,13 +2788,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
 
   /** Opération sur les objets hors machine (menu contextuel, panneaux) : un pas d'historique, machine réinitialisée. */
   const operer = useCallback(
-    (nom: string, fn: (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null) => {
+    (nom: string, fn: OperationObjets) => {
       if (readOnly) return false;
       try {
         const r = fn(histRef.current.present.modele, dansRef.current);
         if (!r) return false;
         const change = r.modele !== histRef.current.present.modele;
-        if (change && annoncerCopies(histRef.current.present.modele, r.modele, nom)) return false;
+        if (change && annoncerCopies(histRef.current.present.modele, r.modele, () => opererRef.current(nom, fn))) return false;
         if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" });
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
@@ -2798,6 +2808,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     },
     [annoncerCopies, poserHistorique, rafraichir, readOnly, setSelection],
   );
+  opererRef.current = operer;
   // F05.5 : le dialogue prépare des chemins physiques ; la confirmation revérifie le document et la sélection.
   const cheminsRemplacementSelection = (m: Modele) => {
     const c = contexteDe(m, dansRef.current);
@@ -12794,8 +12805,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       : t("planche.f20.operation-decrite");
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
-  // Une grande copie annoncée occupe seule la barre, en entier : elle demande une réponse.
-  const copieAnnoncee = etatBarre !== null && etatBarre === copieAnnonceeRef.current?.message;
+  const avisCopiesVu = avisCopies && avisCopies.modele === hist.present.modele && avisCopies.outil === outilId && (!avisCopies.formes || avisCopies.selection === selectionRef.current) ? avisCopies : null;
+  const avisCopiesOuvert = avisCopiesVu !== null;
+  useEffect(() => {
+    if (!avisCopiesOuvert) return;
+    const fermer = (e: KeyboardEvent) => { if (e.key === "Escape") setAvisCopies(null); };
+    window.addEventListener("keydown", fermer, true);
+    return () => window.removeEventListener("keydown", fermer, true);
+  }, [avisCopiesOuvert]);
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
@@ -21591,7 +21608,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
-        <p className={copieAnnoncee ? "planche-etat planche-etat-entier" : "planche-etat"} aria-live="polite" aria-label={t("planche.etat")} data-planche-etat>
+        <p className="planche-etat" aria-live="polite" aria-label={t("planche.etat")} data-planche-etat>
           {priseGestes && <span data-planche-capture-gestes={priseGestes.dernier ?? "actif"}>
             {t("planche.scripts.prise.temoin")} |{" "}
             {priseGestes.dernier === "non-enregistrable" && <>{t("planche.scripts.prise.non-enregistrable")} |{" "}</>}
@@ -21599,7 +21616,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </span>}
           {dans && <span className="planche-contexte" data-planche-contexte>{volumeOuvertIci ? t("planche.volume.etat-ouvert") : t("planche.edition", { nom: nomOccurrence(hist.present.modele, dans) })} | </span>}
           {/* F04, lot 1 (maquette f04-lot1c) : un refus de retouche d'un volume composé occupe seul la barre, avec ses recours. */}
-          {!refusVolume && !copieAnnoncee && <span className="planche-consigne">
+          {!refusVolume && <span className="planche-consigne">
             {outilExtensionActif && <strong className="planche-consigne-outil-extension" data-planche-outil-extension={outilId}>{outilExtensionActif.nom}</strong>}
             {outilExtensionActif && vue.consigne ? " — " : ""}
             {/* F21, lot 1 (maquette f21-lot1b) : en mode trame, la barre d'état donne la consigne de la trame. */}
@@ -21621,7 +21638,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             const d = separerDiagnostic(etatBarre);
             return (
               <span className="planche-message" data-planche-message {...(d.code ? { "data-diagnostic": d.code } : {})}>
-                {(refusVolume && !dans) || copieAnnoncee ? "" : " | "}
+                {refusVolume && !dans ? "" : " | "}
                 <span>{d.message}</span>
                 {d.code && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)} ({d.code})</span>}
               </span>
@@ -21984,6 +22001,27 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       </div>
       </div>
 
+      {avisCopiesVu && (
+        <div className="planche-import-cours" role="alertdialog" aria-modal="false" aria-labelledby="planche-avis-copies-titre" aria-describedby="planche-avis-copies-texte" data-planche-avis-copies>
+          <h3 id="planche-avis-copies-titre">
+            <IconeSandbox nom="dupliquer" />
+            {t("planche.copies.titre")}
+          </h3>
+          <p id="planche-avis-copies-texte" role="alert">{avisCopiesVu.message}</p>
+          <div className="planche-avis-copies-choix">
+            {avisCopiesVu.formes && (
+              <button type="button" className="planche-import-annuler" onClick={avisCopiesVu.formes} data-planche-copies-formes>
+                <IconeSandbox nom="dupliquer" />
+                {t("planche.copies.formes")}
+              </button>
+            )}
+            <button type="button" className="planche-import-annuler" onClick={() => setAvisCopies(null)} data-planche-copies-fermer>
+              <IconeSandbox nom="fermer" />
+              {t(avisCopiesVu.formes ? "planche.copies.renoncer" : "planche.copies.fermer")}
+            </button>
+          </div>
+        </div>
+      )}
       {importCours && (
         <div className="planche-import-cours" role="dialog" aria-modal="false" aria-label={t("planche.import.titre")} data-planche-import-cours data-phase={importCours.phase}>
           <h3>
