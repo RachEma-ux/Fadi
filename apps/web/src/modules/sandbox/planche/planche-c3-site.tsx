@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, type CoucheContexte } from "./contexte-geodata";
 import { ErreurTerrainGeoData } from "./terrain-geodata";
+import { ContexteJeu } from "./planche-c3-jeu";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -255,7 +256,27 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
  * lecture ; pose en un seul pas d'annulation. Bâti : lu depuis une couche surfacique qualifiée si l'emprise en a une
  * (hauteur depuis `height` seulement, sinon non évaluée) ; sans couche bâtie, non évalué (non lu par cette commande).
  */
-function Contexte({ cible, modele, lecture, appliquer }: Props) {
+function Contexte(p: Props) {
+  const jeuPose = contexteSiteDe(p.modele)?.info.origine;
+  const [mode, setMode] = useState<"cote" | "jeu">(jeuPose ? "jeu" : "cote");
+  const titre = t("planche.terrain.commande.contexte-emplacement");
+  const e = p.cible?.origine ?? null;
+  return <section data-c3-mode={mode}>
+    <h4>{titre}</h4>
+    <div className="planche-c3-bascule" role="group" aria-label="Origine du contexte">
+      <button type="button" aria-pressed={mode === "cote"} onClick={() => setMode("cote")}><IconeSandbox nom="contexteCoteLibre" />Côté libre</button>
+      <button type="button" aria-pressed={mode === "jeu"} onClick={() => setMode("jeu")}><IconeSandbox nom="contexteJeu" />Jeu de contexte</button>
+    </div>
+    {mode === "cote" ? <ContexteCote {...p} /> : <>
+      {!e && <p>Déclarez l’emplacement et le nord du dessin avant de charger le contexte.</p>}
+      <div>Emplacement<span>{e ? nombre(e.latitude) + " / " + nombre(e.longitude) : "Non évalué"}</span></div>
+      <ContexteJeu e={e} modele={p.modele} lecture={p.lecture} titre={titre} appliquer={p.appliquer} />
+    </>}
+  </section>;
+}
+
+/** Côté libre (F09.9), inchangé : rectangle autour de l'Emplacement et couches choisies dans le catalogue. */
+function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
   const e = cible?.origine ?? null;
   const [cote, setCote] = useState("300");
   const valeur = lireNombreSaisi(cote);
@@ -309,8 +330,7 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
   const pts = [...(axes?.segments ?? []), ...(bati?.segments.filter(([a, b]) => a.z === 0 && b.z === 0) ?? [])];
   const xs = pts.flatMap(([a, b]) => [a.x, b.x]), ys = pts.flatMap(([a, b]) => [a.y, b.y]);
   const demi = valeur !== null ? valeur / 2 : 1;
-  return <section data-c3-contexte={etat ?? ""}>
-    <h4>{titre}</h4>
+  return <div className="planche-c3-cote" data-c3-contexte={etat ?? ""}>
     {!e && <p>Déclarez l’emplacement et le nord du dessin avant de charger le contexte.</p>}
     <div>Emplacement<span>{e ? nombre(e.latitude) + " / " + nombre(e.longitude) : "Non évalué"}</span></div>
     <label>Côté de l’emprise (m)
@@ -371,5 +391,5 @@ function Contexte({ cible, modele, lecture, appliquer }: Props) {
     {etat === "vide" && <p role="alert">Aucun axe de voirie dans l’emprise.</p>}
     {etat === "pose" && <p role="status">{luBati ? "Voirie et bâti posés." : "Voirie posée."}</p>}
     <button type="button" className="est-principal" disabled={lecture || !lu || etat === "pose"} onClick={poser}>Poser dans la Planche</button>
-  </section>;
+  </div>;
 }

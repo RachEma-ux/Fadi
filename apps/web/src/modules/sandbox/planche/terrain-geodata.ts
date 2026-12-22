@@ -8,10 +8,13 @@ import type { PointTerrainLu, ProduitTerrainSite, SourceTerrainLue } from "@parc
 
 export const ADRESSE_TERRAIN_GEODATA = "/geodata/api/terrain";
 
-/** Erreur d'un appel : `code` lisible par l'interface (réseau, compte, fermé, trop grand, demande, serveur). */
-export type CodeErreurTerrain = "reseau" | "compte" | "ferme" | "trop-grand" | "demande" | "serveur";
+/**
+ * Erreur d'un appel : `code` lisible par l'interface (réseau, compte, fermé, trop grand, demande, conflit, serveur). Un
+ * 409 garde son corps (`corps`) : motif et état recompté par GeoData (jeu de contexte, T12-6).
+ */
+export type CodeErreurTerrain = "reseau" | "compte" | "ferme" | "trop-grand" | "demande" | "conflit" | "serveur";
 export class ErreurTerrainGeoData extends Error {
-  constructor(readonly code: CodeErreurTerrain) {
+  constructor(readonly code: CodeErreurTerrain, readonly corps: unknown = null) {
     super(`Terrain GeoData : ${code}`);
   }
 }
@@ -27,6 +30,7 @@ export async function appel(adresse: string, init?: RequestInit): Promise<unknow
   if (r.status === 404 || r.status === 503) throw new ErreurTerrainGeoData("ferme");
   if (r.status === 413) throw new ErreurTerrainGeoData("trop-grand");
   if (r.status === 400) throw new ErreurTerrainGeoData("demande");
+  if (r.status === 409) throw new ErreurTerrainGeoData("conflit", await r.json().catch(() => null));
   if (!r.ok) throw new ErreurTerrainGeoData("serveur");
   return r.json();
 }

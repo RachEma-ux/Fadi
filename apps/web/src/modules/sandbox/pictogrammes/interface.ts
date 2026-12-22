@@ -85,6 +85,14 @@ export const ICONES_INTERFACE = {
   couleurAjouter: "plus",
   // F18 (revue F2 #877) : bouton « Transformation neutre » du panneau Disperser / Varier.
   transformationNeutre: "zoom-reset",
+  // T12-6 : contexte du site depuis un jeu de contexte GeoData (bascule, lecture, état des couches).
+  contexteCoteLibre: "ruler-measure",
+  contexteJeu: "stack-2",
+  contexteLireJeu: "file-import",
+  contexteRelireJeu: "refresh",
+  couchePrete: "circle-check",
+  coucheDepassement: "alert-triangle",
+  coucheNonEvaluee: "circle-dashed",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;
