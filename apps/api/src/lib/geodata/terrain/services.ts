@@ -22,6 +22,7 @@ import {
 import { encoderPng, pngTransparent } from "../raster.js";
 import { stat } from "node:fs/promises";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
+import { empreinteDerive } from "./empreinte-derive.js";
 import {
   avecDelai, courbesDistantes, ErreurDistante, oublierDistants, plageDistante, plageDistanteEmprise, statistiquesDistantes, tuileDistante, valeursDistantes,
 } from "./fond-mondial.js";
@@ -427,7 +428,8 @@ export async function lireProfilVerifie(stockage: StockageTerrain | null, s: Sou
   try {
     const chemin = stockage.chemin(s.altitude);
     const avant = await stat(chemin, { bigint: true });
-    if ((await empreinteFichier(chemin)).empreinte !== empreinte) {
+    // Le hachage complet n'est refait que si le fichier a changé depuis le dernier contrôle (revue K1, P3-3).
+    if (await empreinteDerive(chemin, avant, empreinteFichier) !== empreinte) {
       throw new ServiceRefuse(409, "empreinte_divergente", "Le fichier d’altitude diffère de son empreinte enregistrée.");
     }
     const tiff = await fromFile(chemin);
