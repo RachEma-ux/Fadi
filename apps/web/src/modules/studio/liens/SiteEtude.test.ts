@@ -28,7 +28,7 @@ const site = (reference: unknown): NonNullable<StudioEtudeSite["site"]> => ({
 
 describe("Site de l'étude (V02)", () => {
   it("résume la référence réelle : repère, système, versions, périmètres ; refuse une empreinte altérée", () => {
-    expect(resumerReference(lecture)).toEqual({ repere: "Latitude 30,0000°, longitude -12,0000°", crs: "EPSG:4326", versions: 0, rubriques: [], perimetres: [] });
+    expect(resumerReference(lecture)).toEqual({ repere: "Latitude 30,000000°, longitude -12,000000°", crs: "EPSG:4326", versions: 0, rubriques: [], perimetres: [] });
     expect(resumerReference(v2)?.perimetres).toEqual(["Zone d’étude"]);
     expect(resumerReference({ ...lecture, empreinte: "0".repeat(64) })).toBeNull();
     expect(dateReprise(date.toISOString())).toBe("21.12.2026 13:40");
@@ -38,7 +38,7 @@ describe("Site de l'étude (V02)", () => {
     const html = rendre({ revision: 1, site: site(v2), canWrite: true, choices: [{ id: "41", nom: "Étude témoin", revision: 3 }] });
     expect(html).toContain("Site de l’étude");
     expect(html).toContain("Étude témoin");
-    expect(html).toContain("Latitude 30,0000°, longitude -12,0000°");
+    expect(html).toContain("Latitude 30,000000°, longitude -12,000000°");
     expect(html).toContain("Zone d’étude");
     expect(html).toContain("par <span translate=\"no\">Compte témoin</span>");
     // Identifiants et empreinte seulement dans la section pliée « Références techniques ».

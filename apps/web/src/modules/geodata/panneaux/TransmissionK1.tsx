@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { constituerEnveloppeSite, constituerReferenceSite, type LectureSite, type ProduitTerrain } from "@parcours/geodata-model";
 import { api, type JeuTerrainRecu } from "../client";
 import { IconeTabler } from "./IconeTabler";
+import { SommairePliable } from "./SommairePliable";
 
 export function TransmissionK1({ lecture, capacites }: { lecture: LectureSite; capacites: readonly string[] }) {
   const [nord, setNord] = useState("");
@@ -56,7 +57,7 @@ export function TransmissionK1({ lecture, capacites }: { lecture: LectureSite; c
   }
 
   return <details className="gd-k1">
-    <summary>Transmettre le site</summary>
+    <SommairePliable titre="Transmettre le site" resume="Un fichier avec le site, le nord et le relief choisi" />
     <form className="gd-formulaire" data-k1-transmission onSubmit={e => { e.preventDefault(); void transmettre(); }}>
       <p className="gd-discret">Le point du site fixe l’origine du dessin.</p>
       <label className="gd-champ"><span>Nord vrai depuis +Y (degrés)</span>
@@ -83,7 +84,7 @@ export function TransmissionK1({ lecture, capacites }: { lecture: LectureSite; c
       </label>
       <p className="gd-discret">{systeme ? <span translate="no">{systeme}</span> : "Système vertical non renseigné."}</p>
       {erreur && <p role="alert" className="gd-alerte">Transmission non évaluée. Site ou version non attesté.</p>}
-      <button type="submit" disabled={!valide || charge}><IconeTabler nom="download" /><span>Télécharger le document K1</span></button>
+      <button type="submit" title="Télécharger le document K1 du site" disabled={!valide || charge}><IconeTabler nom="download" /><span>Télécharger le relief</span></button>
     </form>
   </details>;
 }

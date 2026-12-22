@@ -7,6 +7,7 @@ import ligne from "@tabler/icons/outline/line.svg";
 import contour from "@tabler/icons/outline/polygon.svg";
 import nuage from "@tabler/icons/outline/cloud.svg";
 import { api, type AltitudeRecue } from "../client";
+import { SommairePliable } from "./SommairePliable";
 
 type Point = Extract<AltitudeRecue, { disponible: true }>;
 const motifs: Record<string, string> = {
@@ -23,11 +24,19 @@ const motifs: Record<string, string> = {
 };
 const icone = (src: string) => <img alt="" width="19" height="19" src={src} />;
 // Nombre d'interface écrit à la française ; le traducteur le convertit en anglais.
-const nombre = (v: number) => new Intl.NumberFormat("fr-FR", { maximumSignificantDigits: 7 }).format(v);
-const pourcent = (v: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(100 * v);
+const arrondi = (v: number, decimales: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: decimales }).format(v);
+/** Valeur brute, réservée aux références techniques. */
+const brut = (v: number) => new Intl.NumberFormat("fr-FR", { maximumSignificantDigits: 7 }).format(v);
+const pourcent = (v: number) => arrondi(100 * v, 1);
+
+/** Deux décimales ; une valeur non nulle trop petite n'est jamais écrite « 0 ». */
+function DeuxDecimales({ v, unite = "" }: { v: number; unite?: string }) {
+  if (v !== 0 && Math.abs(v) < 0.005) return <><span>moins de</span> <span>{`0,01${unite}`}</span></>;
+  return <span>{`${arrondi(v, 2)}${unite}`}</span>;
+}
 
 function Portee({ metres }: { metres: number }) {
-  return <span data-gd-portee><span>Portée horizontale</span> <b>{`${nombre(metres)} m`}</b></span>;
+  return <span data-gd-portee><span>Portée horizontale</span> <b>{`${arrondi(metres, 2)} m`}</b></span>;
 }
 
 /** Ne jamais engager une réponse d'une autre sélection ou d'une autre révision. */
@@ -61,7 +70,7 @@ function Plan({ v }: { v: LectureVisibilite }) {
 /** Une ligne lisible carte pliée : ce qui est évalué, et ce qui ne l'est pas. */
 function Resume({ lecture }: { lecture: ReponseVisibilite | null }) {
   const vue = lecture?.valeur?.visee.valeur, ciel = lecture?.valeur?.ciel.valeur;
-  return <span className="gd-discret" data-gd-visibilite-resume>
+  return <span data-gd-visibilite-resume>
     {!lecture ? <span>Vérification des preuves de visibilité</span> : !vue && !ciel ? <span>Non évaluée</span> : <>
       <span>{!vue ? "Visée non évaluée" : vue.libre ? "Visée libre" : "Visée masquée"}</span>{", "}
       <span>{ciel ? `ciel visible ${pourcent(ciel.fraction)} %` : "ciel non évalué"}</span>
@@ -97,46 +106,51 @@ export function Visibilite({ point, ouvert, onOuvert }: { point: Point; ouvert: 
   const absence = <strong>Non évaluée</strong>;
   return <details className="gd-terrain-resultat gd-visibilite" aria-label="Visibilité" data-gd-visibilite
     open={ouvert} onToggle={(e) => { if (e.target === e.currentTarget) onOuvert(e.currentTarget.open); }}>
-    <summary data-gd-visibilite-plier><h3>{icone(oeil)}<span>Visibilité</span></h3><Resume lecture={lecture} /></summary>
+    <SommairePliable titre={<h3>{icone(oeil)}<span>Visibilité</span></h3>} resume={<Resume lecture={lecture} />} />
     {!lecture ? <p role="status">Vérification des preuves de visibilité</p> : <>
       {motif && <p role="status" className="gd-alerte">{icone(alerte)} {absence} <span>{motif}</span></p>}
       {iso?.aireM2 === 0 && <p>Aire nulle. Aucun polygone à afficher.</p>}
       <div data-gd-preuves>
         <h4>{icone(fichier)}<span>Provenance</span></h4>
-        <p translate="no">{point.source.titre} ({point.source.versionId})</p>
+        <p translate="no">{point.source.titre}</p>
         {p && v ? <>
           <p translate="no">{p.attribution} ({p.licence})</p>
           <Portee metres={p.porteeM} />
-          <details className="gd-terrain-details"><summary>Consulter les preuves</summary>
-            <p><span>Couverture du relevé</span> <span translate="no">{p.couverture}</span> <span>{`(${nombre(p.rayonM)} m)`}</span></p>
+          <details className="gd-terrain-details" data-gd-preuves-detail>
+            <SommairePliable titre="Consulter les preuves" resume="Couverture, référence verticale et altitude" />
+            <p><span>Couverture du relevé</span> <span translate="no">{p.couverture}</span> <span>{`(${arrondi(p.rayonM, 2)} m)`}</span></p>
             <p><span>Référence verticale</span> <span translate="no">{p.verticale}</span></p>
             <p>{p.interpolee ? "Altitude interpolée" : "Altitude de la cellule"}</p>
-            <p translate="no">{p.algorithme} ({p.divisions})</p>
-            <code translate="no">{v.revision}</code>
-            {v.visee.valeur && <p><span>Tolérance de visée</span> <span>{`${nombre(v.visee.provenance.epsilonM)} m`}</span></p>}
-            {v.ciel.valeur && <p><span>Tolérance du disque</span> <span>{`${nombre(v.ciel.provenance.epsilonM)} m`}</span></p>}
-            <p><span>Relevé indépendant</span> <span translate="no">{p.version} {p.chemin} {p.empreinte} {p.fiche.chemin} {p.fiche.empreinte}</span></p>
-            <p><span>Objet</span> <span translate="no">{p.objet} {p.empreinteObjet} {p.ficheObjet}</span></p>
-            <p><span>Terrain</span> <span translate="no">{p.fichierTerrain.chemin} {p.fichierTerrain.empreinte} {p.derive}</span></p>
+            <details className="gd-terrain-details" data-gd-references-techniques>
+              <SommairePliable titre="Références techniques" resume="Versions, empreintes et tolérances de calcul" />
+              <p><span>Version du terrain</span> <span translate="no">{point.source.versionId}</span></p>
+              <p translate="no">{p.algorithme} ({p.divisions})</p>
+              <code translate="no">{v.revision}</code>
+              {v.visee.valeur && <p><span>Tolérance de visée</span> <span>{`${brut(v.visee.provenance.epsilonM)} m`}</span></p>}
+              {v.ciel.valeur && <p><span>Tolérance du disque</span> <span>{`${brut(v.ciel.provenance.epsilonM)} m`}</span></p>}
+              <p><span>Relevé indépendant</span> <span translate="no">{p.version} {p.chemin} {p.empreinte} {p.fiche.chemin} {p.fiche.empreinte}</span></p>
+              <p><span>Objet</span> <span translate="no">{p.objet} {p.empreinteObjet} {p.ficheObjet}</span></p>
+              <p><span>Terrain</span> <span translate="no">{p.fichierTerrain.chemin} {p.fichierTerrain.empreinte} {p.derive}</span></p>
+            </details>
           </details>
         </> : <p>Provenance des obstacles non vérifiée.</p>}
       </div>
       {v && <><Plan v={v} /><p><span>A Observateur</span> <span>B Cible</span></p></>}
       <h4>{icone(ligne)}<span>Ligne de visée</span></h4>
       {!vue ? absence : vue.libre ? <span>Visée libre</span> :
-        <p><span>Premier obstacle</span> <b><span translate="no">{vue.obstacle}</span> <span>{`(${nombre(vue.distanceM!)} m)`}</span></b></p>}
+        <p><span>Premier obstacle</span> <b><span translate="no">{vue.obstacle}</span> <span>{`(${arrondi(vue.distanceM!, 2)} m)`}</span></b></p>}
       <h4>{icone(contour)}<span>Isoviste horizontale</span></h4>
       {!iso ? absence : <>
-        <p><span>Aire approchée</span> <b><span>{nombre(iso.aireM2)}</span> <span translate="no">m²</span></b></p>
+        <p><span>Aire approchée</span> <b><span>{arrondi(iso.aireM2, iso.aireM2 < 10 ? 2 : 0)}</span> <span translate="no">m²</span></b></p>
         <Portee metres={iso.porteeM} />
-        <p><span>Cote locale</span> <span>{`${nombre(v!.observateur.z)} m`}</span></p>
-        <p><span>Pas maximal en degrés</span> <span>{nombre(iso.pasMaxDeg)}</span></p>
+        <p><span>Cote locale</span> <span>{`${arrondi(v!.observateur.z, 2)} m`}</span></p>
+        <p><span>Pas maximal en degrés</span> <DeuxDecimales v={iso.pasMaxDeg} /></p>
       </>}
       <h4>{icone(nuage)}<span>Fraction de ciel visible</span></h4>
       {!ciel ? absence : <>
-        <p data-gd-ciel><b>{`${nombre(100 * ciel.fraction)} %`}</b> <Portee metres={ciel.porteeM} /></p>
-        <p><span>Angle solide</span> <span>{`${nombre(ciel.steradians)} sr`}</span></p>
-        <p><span>Écart de convergence indicatif</span> <span>{nombre(ciel.ecartConvergence)}</span></p>
+        <p data-gd-ciel><b>{`${pourcent(ciel.fraction)} %`}</b> <Portee metres={ciel.porteeM} /></p>
+        <p><span>Angle solide</span> <DeuxDecimales v={ciel.steradians} unite=" sr" /></p>
+        <p><span>Écart de convergence indicatif</span> <DeuxDecimales v={ciel.ecartConvergence} /></p>
       </>}
     </>}
   </details>;

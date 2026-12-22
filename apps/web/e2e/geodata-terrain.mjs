@@ -98,7 +98,7 @@ function visibiliteTest(reference) {
 async function deplierVisibilite(page) {
   const carte = page.locator("details[data-gd-visibilite]");
   await carte.waitFor();
-  if (!await carte.evaluate(d => d.open)) await carte.locator("[data-gd-visibilite-plier]").click();
+  if (!await carte.evaluate(d => d.open)) await carte.locator(":scope > summary").click();
 }
 
 // Compter à l'entrée de fetch, avant qu'une annulation immédiate puisse masquer le POST au routage Playwright.
@@ -246,7 +246,7 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
           && await page.locator("[data-gd-terrain-altitude='512.3456']").isVisible()
           && lectures() === initial + (refuse ? 0 : 1)
           && (refuse ? !await page.locator("[data-gd-visibilite]").count()
-            : await page.locator("[data-gd-visibilite] [data-gd-preuves]").getByText(/ter-test-a/).isVisible()));
+            : /ter-test-a/.test(await page.locator("[data-gd-visibilite] [data-gd-references-techniques]").textContent())));
       }
       return;
     }
@@ -276,7 +276,7 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
     check("G14 " + langue + " catalogue initial A après le point A", await fond.isChecked()
       && await point.isVisible() && await ciel.isVisible() && await point.textContent() === altitude
       && lectures() === initial + 1
-      && await page.locator("[data-gd-visibilite] [data-gd-preuves]").getByText(/ter-test-a/).isVisible());
+      && /ter-test-a/.test(await page.locator("[data-gd-visibilite] [data-gd-references-techniques]").textContent()));
   } finally {
     liberer([]);
     rendrePoint?.();
@@ -302,16 +302,16 @@ async function verifierG14(page, libelle, canevas) {
     const valeur = await ciel.innerText();
     const preuve = await panneau.locator("[data-gd-preuves] [data-gd-portee]").innerText();
     check("G14 " + libelle + " " + portee + " m dans le ciel et la provenance", preuve.includes(libelle)
-      && preuve.includes(portee + " m") && (portee === 10 ? valeur.includes("100 %") : /98[,.]12974/.test(valeur)), valeur);
+      && preuve.includes(portee + " m") && (portee === 10 ? valeur.includes("100 %") : /98[,.]1 %/.test(valeur)), valeur);
     const taille = page.viewportSize();
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await panneau.locator("[data-gd-preuves] summary").click();
+      await panneau.locator("[data-gd-preuves] summary").first().click();
       check("G14 " + libelle + " " + portee + " m, largeur " + width,
         await panneau.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= innerWidth));
       const prefixe = ["g14", libelle, portee, width].join("-");
       await panneau.locator("[data-gd-preuves]").screenshot({ path: join(OUT, prefixe + "-preuves.png") });
-      await panneau.locator("[data-gd-preuves] summary").click();
+      await panneau.locator("[data-gd-preuves] summary").first().click();
       await ciel.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: join(OUT, prefixe + "-ciel.png") });
     }
@@ -460,7 +460,7 @@ const commandes = await page.locator("[data-gd-terrain-outil]").evaluateAll((bs)
 check("règle d'or : Altitude au point (Alt+O) et Profil du terrain (Alt+U), commandes du panneau, chacune son icône (distincte des autres)", commandes.map((c) => `${c.cle}:${c.touche}`).join(",") === "altitude:Alt+O,profil:Alt+U" && new Set([...commandes.map((c) => c.icone), boutonTerrain.icone, ...iconesBarre]).size === new Set(iconesBarre).size + 3, JSON.stringify(commandes.map((c) => c.touche)));
 // Panneau resserré (TER-09) : couches et outils en haut ; jeux et sources repliés par défaut sous « Sources et précision ».
 check("panneau : résumé d'une ligne, couches en haut, « Sources et précision » repliée par défaut", (await page.locator("[data-gd-terrain-resume-jeu]").count()) === 1 && (await page.locator("[data-gd-terrain-couche='altitude']").isVisible()) && !(await page.locator("details[data-gd-terrain-details]").evaluate((d) => d.open)) && !(await page.locator("[data-gd-terrain-jeu='ter-test-a'] input").isVisible()));
-await page.locator("[data-gd-terrain-details-ouvrir]").click();
+await page.locator("[data-gd-terrain-details] > summary").click();
 const ordre = await page.locator("[data-gd-terrain-jeu]").evaluateAll((ls) => ls.map((l) => l.dataset.gdTerrainJeu));
 check("jeux publiés : le plus fin d'abord, choisi par défaut", ordre.join(",") === "ter-test-a,ter-test-b" && (await page.locator("[data-gd-terrain-jeu='ter-test-a'] input").isChecked()), ordre.join(","));
 const etiquettes = await page.locator("[data-gd-terrain-etiquette]").allTextContents();
@@ -547,7 +547,7 @@ check("G09 : bilan d'échantillonnage distinct de la précision du profil", (awa
 await page.screenshot({ path: join(OUT, "03-profil.png") });
 // La version locale impose le couple choisi. Changer de version retire immédiatement le profil.
 // Les essais de visibilité à 390 px ont recréé le panneau : la liste des jeux est de nouveau pliée.
-if (!await page.locator("[data-gd-terrain-details]").evaluate(d => d.open)) await page.locator("[data-gd-terrain-details-ouvrir]").click();
+if (!await page.locator("[data-gd-terrain-details]").evaluate(d => d.open)) await page.locator("[data-gd-terrain-details] > summary").click();
 await page.locator("[data-gd-terrain-jeu='ter-test-b'] input").check();
 await page.locator("[data-gd-terrain-profil]").waitFor({ state: "detached" });
 await page.evaluate(() => document.activeElement?.blur());

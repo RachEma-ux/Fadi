@@ -51,9 +51,13 @@
 
 /* Site de l'étude (lot V02) : maquette visée V02-site-etude-ordinateur / -telephone. */
 .studio-site{max-width:760px;margin-top:30px;border-top:1px solid #e3e8eb;padding-top:20px}
-.studio-site>summary{min-height:44px;cursor:pointer}
-.studio-site>summary h3{display:inline;font-size:17px;margin:0 12px 0 0}
-.studio-site-references>summary{min-height:44px;cursor:pointer;font-weight:600}
+.studio-site summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none}
+.studio-site summary::-webkit-details-marker{display:none}
+.studio-site summary>svg{flex:none;color:var(--studio-accent)}
+.studio-site[open]>summary>svg,.studio-site-references[open]>summary>svg{transform:rotate(90deg)}
+.studio-site>summary h3{font-size:17px;margin:0 4px 0 0}
+.studio-site>summary .studio-site-aide{margin:0}
+.studio-site-references>summary{font-weight:600}
 .studio-site-aide{font-size:13px;color:#4f666d;margin:4px 0 12px}
 .studio-site-fiche,.studio-site-vide{background:#fff;border:1px solid #dde6e8;border-radius:12px;padding:18px;margin:0 0 18px}
 .studio-site-vide p{font-size:13px;color:#4f666d;margin:6px 0 0}
@@ -62,11 +66,11 @@
 .studio-site-ligne dd{margin:0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
 .studio-site-ligne small{font-size:13px;color:#4f666d}
 .studio-site-ligne dd span{overflow-wrap:anywhere}
-.studio-site-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:0 0 12px}
+.studio-site-actions{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin:0 0 12px}
 .studio-site-vide .studio-site-actions{margin:14px 0 0}
-.studio-site-choix{display:flex;flex-direction:row;align-items:center;gap:14px;margin:0}
+.studio-site .studio-site-choix{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0}
 .studio-site-libelle{font-size:13px;color:#4f666d;white-space:nowrap}
-.studio-site-choix select{width:290px;min-height:36px}
+.studio-site-choix select{width:290px;min-height:44px}
 .studio-site-retirer{margin-left:auto;color:#9b2c1f}
 .studio-site-erreur{color:#9b2c1f}
 .studio-site-conflit{color:#8a5a00}
@@ -74,8 +78,7 @@
   .studio-site-ligne{grid-template-columns:1fr}
   .studio-site-ligne dd{flex-direction:column;gap:2px}
   .studio-site-actions{flex-direction:column;align-items:stretch}
-  .studio-site-choix{flex-direction:column;align-items:stretch;gap:6px}
   .studio-site-choix select{width:100%}
   .studio-site-retirer{margin-left:0}
 }
-.studio-site button.primary{background:var(--studio-accent);border-color:var(--studio-accent);color:#fff;font-weight:700}
+.studio-site button.primary,.studio-site button.primary:hover:not(:disabled){background:var(--studio-accent);border-color:var(--studio-accent);color:#fff;font-weight:700}

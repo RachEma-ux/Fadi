@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lireReferenceSiteCompatible } from "@parcours/geodata-model";
 import { api, ApiError, type StudioEtudeSite } from "../../../lib/api";
 import { POSITION_MASQUEE } from "../../../lib/access";
+import { Icon } from "../../../components/Icon";
 
 const RUBRIQUES: Record<string, string> = {
   unites: "Unités", indicateurs: "Indicateurs", services: "Services", prix: "Prix", grilles: "Grilles", terrain: "Terrain (MNT)",
@@ -25,7 +26,7 @@ export interface ResumeSite {
 }
 
 // Écrit en français : le traducteur convertit les nombres d'interface.
-const degres = (v: number) => v.toLocaleString("fr-FR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+const degres = (v: number) => v.toLocaleString("fr-FR", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
 
 /** Résumé lu dans la référence reprise ; null si elle est illisible (forme ou empreinte). */
 export function resumerReference(brut: unknown): ResumeSite | null {
@@ -84,7 +85,13 @@ export function SiteEtude({ projectId, studyId }: { projectId: string; studyId: 
     finally { setEnvoi(false); }
   }
   const reprendre = () => choisi && void agir(() => api.reprendreStudioEtudeSite(projectId, studyId, { etudeAnalyseId: choisi.id, revisionAnalyse: choisi.revision, expectedRevision: vue.revision }));
-  const retirer = () => void agir(() => api.retirerStudioEtudeSite(projectId, studyId, vue.revision));
+  // La copie est figée et n'a pas d'historique : la remplacer ou la retirer la perd, d'où la confirmation.
+  const remplacer = () => {
+    if (window.confirm("Remplacer la référence de site ? La copie actuelle sera perdue, même si l’analyse d’origine a changé depuis.")) reprendre();
+  };
+  const retirer = () => {
+    if (window.confirm("Retirer le site de l’étude ? La copie actuelle sera perdue.")) void agir(() => api.retirerStudioEtudeSite(projectId, studyId, vue.revision));
+  };
   const relire = () => { setErreur(null); void query.refetch(); };
 
   const selection = (
@@ -96,6 +103,7 @@ export function SiteEtude({ projectId, studyId }: { projectId: string; studyId: 
   return (
     <details className="studio-site" data-studio-site-etude>
       <summary data-studio-site-plier>
+        <Icon name="chevron-right" size={18} />
         <h3>Site de l’étude</h3>
         <span className="studio-site-aide" data-studio-site-resume>{site ? "Site repris de GeoData" : "Aucun site repris"}</span>
       </summary>
@@ -121,7 +129,7 @@ export function SiteEtude({ projectId, studyId }: { projectId: string; studyId: 
         <div className="studio-site-actions">
           {choices.length > 0 && <>
             <label className="studio-site-choix"><span className="studio-site-libelle">Remplacer depuis</span>{selection}</label>
-            <button type="button" className="primary" disabled={envoi} onClick={reprendre} data-studio-site-remplacer>Remplacer la référence</button>
+            <button type="button" className="primary" disabled={envoi} onClick={remplacer} data-studio-site-remplacer>Remplacer la référence</button>
           </>}
           <button type="button" className="studio-site-retirer" disabled={envoi} onClick={retirer} data-studio-site-retirer>Retirer le site</button>
         </div>
@@ -165,7 +173,7 @@ function FicheSite({ site, choices }: { site: NonNullable<StudioEtudeSite["site"
       </Ligne>
     </dl>
     <details className="studio-site-references">
-      <summary>Références techniques</summary>
+      <summary><Icon name="chevron-right" size={16} /><span>Références techniques</span></summary>
       <dl className="studio-site-fiche">
         <Ligne libelle="Étude d’analyse" attribut="etude"><span translate="no">{site.origine.etudeId}</span></Ligne>
         <Ligne libelle="Révision" attribut="revision"><span>{site.origine.revision.toLocaleString("fr-FR")}</span></Ligne>

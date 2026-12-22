@@ -5,6 +5,7 @@
  * lues, aucune valeur) se copie pour être transmise.
  */
 import { TransmissionK1 } from "./TransmissionK1";
+import { heureSuisse } from "../contexte-osm-ops";
 import { useState, type ReactNode } from "react";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
 
@@ -12,7 +13,6 @@ export type EtatSite =
   | { etat: "chargement"; lieu: { lon: number; lat: number; libelle: string } }
   | { etat: "ok"; lieu: { lon: number; lat: number; libelle: string }; lecture: LectureSite };
 
-const heureSuisse = (iso: string) => new Date(iso).toLocaleString("fr-CH", { timeZone: "Europe/Zurich", dateStyle: "short", timeStyle: "short" });
 
 function LigneProvenance({ p }: { p: readonly Provenance[] }) {
   if (!p.length) return null;
@@ -66,7 +66,7 @@ export function VoletSite(p: {
     <div className="gd-site" data-gd-site={s?.etat ?? "vide"}>
       {s && (
         <p className="gd-discret" data-gd-site-lieu>
-          <span>Lieu lu :</span> <span translate="no">{`${s.lieu.libelle} (${s.lieu.lat.toFixed(5)}, ${s.lieu.lon.toFixed(5)}, WGS 84)`}</span>
+          <span>Lieu lu :</span> <span translate="no">{`${s.lieu.libelle} (${s.lieu.lat.toFixed(6)}, ${s.lieu.lon.toFixed(6)}, WGS 84)`}</span>
           {s.etat === "ok" && <>{" · "}<span>lu le</span> <span translate="no">{heureSuisse(s.lecture.lueLe)}</span> <span>(heure suisse)</span></>}
         </p>
       )}

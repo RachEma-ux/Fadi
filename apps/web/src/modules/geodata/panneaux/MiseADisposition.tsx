@@ -5,7 +5,7 @@
  * changement de bornage ou de filtre ; un compte inconnu est « Non évalué », jamais zéro. Aucune donnée ici : gabarits,
  * jeux et comptes sont lus par l'API.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   coteMaxAuCentre, coucheCandidate, coucheOsmDeId, etatCoucheJeu, gabaritsProposes, JEU_CONTEXTE_PAR_DEFAUT, LIMITES_LECTURE_EMPRISE, preremplirJeu, resumeJeu,
   validerJeu, type CentreContexte, type CompteObjets, type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GesteDepassement,
@@ -20,21 +20,9 @@ import {
   texteResumeJeu, texteZones,
 } from "../jeu-contexte-ops";
 import { IconeTabler } from "./IconeTabler";
+import { SommairePliable } from "./SommairePliable";
 
 const ICONES_GEOMETRIE = { ligne: "road", polygone: "building", point: "world" } as const;
-
-function Sommaire(p: { icone?: Parameters<typeof IconeTabler>[0]["nom"]; titre: string; resume: string; avant?: ReactNode }) {
-  return (
-    <summary className="gd-jeu-sommaire">
-      <span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span>
-      {p.avant}
-      <span className="gd-jeu-texte">
-        <span className="gd-jeu-titre">{p.icone && <IconeTabler nom={p.icone} />}{p.titre}</span>
-        <span className="gd-discret">{p.resume}</span>
-      </span>
-    </summary>
-  );
-}
 
 /** Légende de la carte pendant la préparation d'un jeu (maquette v2) : bornage, zones non lues, couche OSM retenue. */
 export interface LegendeBornage { readonly zonesNonLues: boolean; readonly osm: boolean }
@@ -66,7 +54,7 @@ export function CarteCoucheJeu(p: {
   return (
     <li className={`gd-carte-couche${classe}`} data-gd-jeu-couche={p.coucheId} data-gd-jeu-etat={!k ? "hors-catalogue" : c ? e?.etat ?? "non-demande" : "non-retenue"}>
       <details>
-        <Sommaire icone={k ? ICONES_GEOMETRIE[k.geometrie] : "alert-triangle"} titre={titre}
+        <SommairePliable icone={k ? ICONES_GEOMETRIE[k.geometrie] : "alert-triangle"} titre={titre}
           resume={!k ? "Plus proposée : non importée" : c ? `${r.chiffres} · ${r.etat}` : "Non retenue"}
           avant={<input type="checkbox" checked={!!c} onChange={p.onBasculer} onClick={(ev) => ev.stopPropagation()} aria-label={`Retenir la couche « ${titre} »`} />} />
         {!k && c && (
@@ -367,7 +355,7 @@ export function MiseADisposition(p: {
       </div>
 
       <details className="gd-rubrique" data-gd-jeu-gabarit>
-        <Sommaire icone="template" titre="Gabarit" resume={gabarit ? `${gabarit.nom} · côté ${nombreFr(gabarit.coteDefautM)} m` : "Aucun gabarit (jeu libre)"} />
+        <SommairePliable icone="template" titre="Gabarit" resume={gabarit ? `${gabarit.nom} · côté ${nombreFr(gabarit.coteDefautM)} m` : "Aucun gabarit (jeu libre)"} />
         <label className="gd-champ">Gabarit de l'administrateur
           <select value={gabaritId ?? ""} onChange={(e) => (e.target.value ? choisirGabarit(e.target.value) : setGabaritId(null))}>
             <option value="">Aucun gabarit (jeu libre)</option>
@@ -380,7 +368,7 @@ export function MiseADisposition(p: {
       </details>
 
       <details className="gd-rubrique" open={bornageOuvert} onToggle={(e) => setBornageOuvert(e.currentTarget.open)} data-gd-jeu-bornage>
-        <Sommaire icone="border-outer" titre="Bornage" resume={"emprise" in bornage ? resumeBornage(origine, coteM) : libelleBornage(bornage.motif)} />
+        <SommairePliable icone="border-outer" titre="Bornage" resume={"emprise" in bornage ? resumeBornage(origine, coteM) : libelleBornage(bornage.motif)} />
         <div className="gd-jeu-rangee">
           <label className="gd-champ">Centre
             <select value={origine} onChange={(e) => recentrer(e.target.value as OrigineCentre)}>
@@ -398,7 +386,7 @@ export function MiseADisposition(p: {
       </details>
 
       <details className="gd-rubrique" data-gd-jeu-couches>
-        <Sommaire icone="stack-2" titre="Couches" resume={resumeCouches} />
+        <SommairePliable icone="stack-2" titre="Couches" resume={resumeCouches} />
         {entrees === null && <p className="gd-discret">Lecture du catalogue…</p>}
         {entrees !== null && !candidates.length && <p className="gd-discret">{"Aucune couche ne peut sortir de GeoData : il faut une couche d'objets qualifiée, consultable et exportable."}</p>}
         <ul className="gd-liste">

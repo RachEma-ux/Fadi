@@ -55,6 +55,8 @@ try {
           print() { window.sorties.push(document.body.innerHTML); } };
       };
     }, { langue, fiche });
+    // Les styles de l'application, police comprise, comme sur la vraie page.
+    await page.addStyleTag({ path: racine + "../../style.css" });
     await page.addStyleTag({ path: racine + "geodata.css" });
     await page.addScriptTag({ content: outputFiles[0].text });
     const bouton = page.locator("button");
@@ -67,6 +69,7 @@ try {
     assert.equal(await page.locator("dt").first().innerText(), "Mesure A");
     assert.match(await page.locator("dt").last().innerText(), /2021/);
     assert.match(await page.locator("article").innerText(), /2025/);
+    assert.match(await page.locator("article time").innerText(), /^20\.12\.2026 09:00$/);
     assert.match(await page.locator("dd").first().innerText(), /0 m/);
     assert.match(await page.locator("dd").nth(1).innerText(), langue === "fr" ? /Non évaluée/ : /Not evaluated/);
     // Nombre d'interface écrit en français, converti par le traducteur ; l'unité reste celle de la source.

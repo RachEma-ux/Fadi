@@ -16,6 +16,7 @@ import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/m
 import type { TraceSaisi } from "../etat/outils-ops";
 import { Visibilite } from "./Visibilite";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
+import { SommairePliable } from "./SommairePliable";
 import {
   bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, resumeSource,
   pasProfil, porteeLegende, traceProfil, type ModeLegende,
@@ -546,17 +547,20 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
       {t.jeux && t.jeux.length > 0 && (
         // Rigueur en un geste, repliée par défaut (TER-09) : jeux publiés et leur couverture, source détaillée.
         <details className="gd-terrain-details" data-gd-terrain-details>
-          <summary data-gd-terrain-details-ouvrir><span>Sources et précision</span>{j && <> <span className="gd-discret" translate="no">{resumeSource(j)}</span></>}</summary>
+          <SommairePliable titre="Sources et précision" resume={j ? <span translate="no">{resumeSource(j)}</span> : "Aucun jeu affiché"} />
           {j && (
             <section aria-label="Sources et précision" data-gd-terrain-rubrique-sources>
               <h3>Sources et précision</h3>
               <Etiquette s={j} />
               <dl className="gd-terrain-sources" data-gd-terrain-controle-source>
-                <div className="gd-terrain-ligne-source"><dt>Version publiée</dt><dd data-gd-terrain-controle-version translate="no">{j.versionId}</dd></div>
                 <div className="gd-terrain-ligne-source"><dt>Unité verticale</dt><dd data-gd-terrain-controle-unite translate="no">{j.unite}</dd></div>
                 <div className="gd-terrain-ligne-source"><dt>Preuve de couverture</dt><dd data-gd-terrain-controle-couverture>{j.fondMondial?.couverture === "declaree" ? "Déclarée, non mesurée" : "Non évaluée pour la zone"}</dd></div>
               </dl>
               <SourcesEtPrecision s={j} />
+              <details className="gd-terrain-details" data-gd-references-techniques>
+                <SommairePliable titre="Références techniques" resume="Identifiant de la version" />
+                <p><span>Version publiée</span> <span data-gd-terrain-controle-version translate="no">{j.versionId}</span></p>
+              </details>
             </section>
           )}
           <fieldset>

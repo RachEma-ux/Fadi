@@ -2,7 +2,9 @@ import { useId, useRef, useState } from "react";
 import { libelleAbsence } from "@parcours/geodata-model";
 import { api, type FicheRecue } from "../client";
 import { periodeIndicateur, refusRelecture, controlerRelecture, refusRapport, valeurRapport, type RefusRapport } from "../etat/rapport";
+import { heureSuisse } from "../contexte-osm-ops";
 import { IconeTabler } from "./IconeTabler";
+import { SommairePliable } from "./SommairePliable";
 
 const motifs: Record<RefusRapport, string> = {
   perime: "La zone ou sa version a changé. Relisez la fiche avant de préparer le rapport.",
@@ -11,9 +13,8 @@ const motifs: Record<RefusRapport, string> = {
   source: "La source, sa version ou ses conditions de réutilisation sont incomplètes.",
   vide: "Aucun indicateur pour cette couche.",
 };
-// Écrits en français : le traducteur convertit les nombres et les dates d'interface.
+// Écrit en français : le traducteur convertit les nombres d'interface.
 const nombre = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 20 });
-const dateLecture = new Intl.DateTimeFormat("fr-CH", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Zurich" });
 const style = `
 body{font:11pt/1.45 sans-serif;overflow-wrap:anywhere}
 h3,h4{break-after:avoid}
@@ -22,6 +23,8 @@ dl div{break-inside:avoid;border-bottom:1px solid currentColor;padding:5pt 0}
 dd{margin:0;font-weight:bold}
 small{font-weight:normal}
 svg{vertical-align:middle}
+summary{list-style:none;font-weight:bold}
+.gd-jeu-chevron,summary .gd-discret{display:none}
 `;
 
 function Feuille({ fiche: f, lecture }: { fiche: FicheRecue; lecture: string }) {
@@ -30,7 +33,7 @@ function Feuille({ fiche: f, lecture }: { fiche: FicheRecue; lecture: string }) 
     <strong><IconeTabler nom="lock" /> Rapport privé</strong>
     <h3 translate="no">{f.nom || f.code}</h3>
     <p translate="no">{[f.niveau, f.code].filter(Boolean).join(", ")}</p>
-    <p><span>Lecture du</span>{" "}<time dateTime={lecture}>{dateLecture.format(new Date(lecture))}</time></p>
+    <p><span>Lecture du</span>{" "}<time dateTime={lecture}>{heureSuisse(lecture)}</time></p>
     {v.synthetique && <p>Données synthétiques</p>}
     <h4>Indicateurs du territoire</h4>
     <dl>{f.indicateurs.map(i => {
@@ -54,7 +57,7 @@ function Feuille({ fiche: f, lecture }: { fiche: FicheRecue; lecture: string }) 
     {f.geometrieReparee && <p>Géométrie réparée à l’import.</p>}
     {v.transformations.map((t, i) => <p key={i} translate="no">{t}</p>)}
     <details className="gd-rapport-references">
-      <summary>Références techniques</summary>
+      <SommairePliable titre="Références techniques" resume="Identifiant de la version" />
       <p translate="no">{v.id}</p>
     </details>
   </>;
@@ -110,8 +113,7 @@ export function RapportTerritorial({ fiche, lecture, courante }: {
     }
   }
   return <details className="gd-rapport gd-ecran-seulement">
-    <summary><IconeTabler nom="file-description" /> Rapport territorial</summary>
-    <p><IconeTabler nom="lock" /> Privé, sans publication automatique</p>
+    <SommairePliable icone="file-description" titre="Rapport territorial" resume="Privé, sans publication automatique" />
     <p>Le rapport reprend les indicateurs autorisés de cette fiche et leurs sources.</p>
     <p className={motif || partiel ? "gd-alerte" : "gd-discret"} id={statut} role="status">
       <IconeTabler nom={motif || partiel ? "alert-circle" : "check"} />{" "}

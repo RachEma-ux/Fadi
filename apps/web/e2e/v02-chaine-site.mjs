@@ -54,7 +54,8 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
   page.on("pageerror", (e) => erreurs.push(e.message));
-  page.on("dialog", (d) => void d.dismiss());
+  let repondre = (d) => d.dismiss();
+  page.on("dialog", (d) => void repondre(d));
   await inscrireDansLaPage(page, `v02-chaine-${Date.now()}@example.test`, "v02-chaine-recette-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   const api = async (method, path, data) => {
@@ -158,7 +159,7 @@ try {
     && siteLu?.empreinteGeoData === empreinteReference && canonique(siteLu?.referenceGeoData) === canonique(reference),
   `${repriseStatut} ${lu.status} r${lu.body?.revision} ${siteLu?.origine?.etudeId}/${siteLu?.origine?.revision}`);
   const lieu = (await blocSite.locator("[data-studio-site-ligne='repere']").innerText()) ?? "";
-  check("lieu lu dans la référence reprise", lieu.includes("Latitude 30,0000°, longitude -12,0000°"), lieu);
+  check("lieu lu dans la référence reprise", lieu.includes("Latitude 30,000000°, longitude -12,000000°"), lieu);
   const visible = await blocSite.innerText();
   check("identifiants et empreinte seulement sous « Références techniques », plié", !visible.includes(empreinteReference) && !visible.includes("EPSG"));
   const perime = await api("put", cheminSite, { etudeAnalyseId: String(etudeSite), revisionAnalyse: relueApres.body?.revision, expectedRevision: 0 });
@@ -173,14 +174,21 @@ try {
     await page.waitForFunction((l) => document.documentElement.lang === l, langue);
     const texte = await blocSite.innerText();
     check(`bloc ${langue} ${largeur} px : ${langue === "en" ? "traduit, nombres anglais" : "français"}, sans débordement`, (langue === "en"
-      ? /Study site/.test(texte) && /Latitude 30\.0000°, longitude -12\.0000°/.test(texte) && !/[éèàç]/.test(texte.replaceAll(NOM, "")) : /Site de l’étude/.test(texte))
+      ? /Study site/.test(texte) && /Latitude 30\.000000°, longitude -12\.000000°/.test(texte) && !/[éèàç]/.test(texte.replaceAll(NOM, "")) : /Site de l’étude/.test(texte))
       && await blocSite.evaluate((d) => d.scrollWidth <= d.clientWidth + 1), texte.slice(0, 300));
     await blocSite.scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(OUT, `2b-studio-site-${largeur}-${langue}.png`) });
   }
   await page.setViewportSize({ width: 1366, height: 900 });
+  const questions = [];
+  repondre = (d) => { questions.push(d.message()); return d.dismiss(); };
+  await blocSite.locator("[data-studio-site-remplacer]").click();
+  check("remplacement : confirmation demandée, refus sans effet", /copie actuelle sera perdue/.test(questions[0] ?? "") && (await api("get", cheminSite)).body?.revision === 1, questions[0]);
+  repondre = (d) => { questions.push(d.message()); return d.accept(); };
   await blocSite.locator("[data-studio-site-retirer]").click();
   await blocSite.locator("[data-studio-site-vide]").waitFor();
+  repondre = (d) => d.dismiss();
+  check("retrait : confirmation demandée", questions.length === 2);
   check("retrait : le bloc est de nouveau vide", (await api("get", cheminSite)).body?.site === null);
   segment(2, "Studio Analyse de sites → projet → étude Studio du projet", segment2 && repriseConforme ? "prouve" : "echec", {
     projet: pid, empreinte: empreinteReference, etudeStudio: sid, siteRevision: lu.body?.revision,
