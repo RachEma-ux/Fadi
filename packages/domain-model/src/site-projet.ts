@@ -24,10 +24,14 @@ export interface FicheSite {
   readonly lieu: string;
 }
 
-/** Valeur déclarée avec sa source (nord vrai, altitude de référence). */
+/** Valeur du site avec sa source (nord vrai, altitude de référence). */
 export interface ValeurDeclaree {
   readonly valeur: number;
   readonly source: string;
+  /** Statut choisi par la personne ; absent = non précisé. */
+  readonly statut?: "declaree" | "estimee";
+  /** Altitude seulement : système vertical (EGM2008, NGM…) ; absent = non déclaré. */
+  readonly systemeVertical?: string;
 }
 
 /** Données du site déclarées : celles de l'étape 01 (sans l'altimétrie, rangée à part) + nord vrai et altitude de référence. */
@@ -75,6 +79,7 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 const texte = (v: unknown, max: number): string | null => (v === undefined || v === null ? "" : typeof v === "string" && v.trim().length <= max ? v.trim() : null);
 const NOM_MAX = 120;
 const SOURCE_MAX = 300;
+const SYSTEME_VERTICAL_MAX = 40;
 
 export function validerFiche(v: unknown): Validation<FicheSite> {
   if (!estObjet(v)) return { ok: false, champ: "nom" };
@@ -95,7 +100,11 @@ function valeurDeclaree(v: unknown, normaliser: (x: number) => number = (x) => x
   if (!estObjet(v) || !fini(v["valeur"])) return undefined;
   const source = texte(v["source"], SOURCE_MAX);
   if (source === null) return undefined;
-  return { valeur: normaliser(v["valeur"]), source };
+  const statut = v["statut"];
+  if (statut !== undefined && statut !== "declaree" && statut !== "estimee") return undefined;
+  const systemeVertical = v["systemeVertical"] === undefined ? "" : texte(v["systemeVertical"], SYSTEME_VERTICAL_MAX);
+  if (systemeVertical === null) return undefined;
+  return { valeur: normaliser(v["valeur"]), source, ...(statut ? { statut } : {}), ...(systemeVertical ? { systemeVertical } : {}) };
 }
 
 /** Données du site déclarées (même contrôle que le formulaire « Données du site » de l'étape 01). */
@@ -266,7 +275,7 @@ export function lireFichierSite(v: unknown): Validation<ContenuSite> | { readonl
  * Emplacement de la Planche tiré d'un site : position calculée, altitude de référence déclarée, nord vrai, lieu (ou nom).
  * `nordEvalue` faux quand le site n'a pas de nord : la Planche garde alors 0° et doit le dire.
  */
-export function emplacementDepuisSite(c: ContenuSite, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly altitude?: number; readonly lieu: string; readonly nordEvalue: boolean } | null {
+export function emplacementDepuisSite(c: ContenuSite, position: PositionSite | null): { readonly latitude: number; readonly longitude: number; readonly nord: number; readonly nordStatut?: "declaree" | "estimee"; readonly altitude?: number; readonly lieu: string; readonly nordEvalue: boolean } | null {
   if (!position) return null;
   const nord = c.observations.nord;
   const alt = c.observations.altitudeReference;
@@ -274,6 +283,7 @@ export function emplacementDepuisSite(c: ContenuSite, position: PositionSite | n
     latitude: position.latitude,
     longitude: position.longitude,
     nord: nord ? normaliserAngle(nord.valeur) : 0,
+    ...(nord?.statut ? { nordStatut: nord.statut } : {}),
     ...(alt ? { altitude: alt.valeur } : {}),
     lieu: (c.fiche.lieu || c.fiche.nom).slice(0, NOM_MAX),
     nordEvalue: nord !== null,

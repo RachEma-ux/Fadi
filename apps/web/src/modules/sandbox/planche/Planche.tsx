@@ -1055,7 +1055,7 @@ import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportabl
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
-import { georefDuSite, texteGeorefIfc, type GeorefSite } from "./georef-ifc";
+import { empechementDuSite, georefDuSite, nordEstEvalue, texteGeorefIfc, type GeorefSite } from "./georef-ifc";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
@@ -4362,7 +4362,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // La vôtre devient une Planche de ce navigateur (nouvel identifiant, envoyée comme nouvelle) ; celle du serveur s'ouvre.
         const info = plancheDe(idx, id);
         const maintenant = new Date().toISOString();
-        const copie = { id: nouvelId(idx), nom: nomCopieNavigateur(nomAffiche(info)).slice(0, BORNES_PLANCHE_SERVEUR.nom), altitudeRef: info.altitudeRef, creeA: maintenant, modifieA: maintenant };
+        const copie = { id: nouvelId(idx), nom: nomCopieNavigateur(nomAffiche(info)).slice(0, BORNES_PLANCHE_SERVEUR.nom), altitudeRef: info.altitudeRef, ...(info.altitudeQualite ? { altitudeQualite: info.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant };
         const local = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
         idx = avecCourante(avecNouvelle(idx, copie), id);
         await enregistrerBrouillon(local, copie.id);
@@ -4496,7 +4496,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // F19, jalons sur le compte : niveau de référence, origine de variante et jalons reviennent avec le dessin.
           const v = await versionsCompteRef.current?.tirer(id).catch(() => null);
           const infos = v?.infos ?? null;
-          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}) });
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, ...(infos?.altitudeQualite ? { altitudeQualite: infos.altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}) });
           await adopterServeur(id, s);
           await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
           await basculerVers(idx);
@@ -4535,7 +4535,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         try {
           await ecrireCourante();
           const maintenant = new Date().toISOString();
-          const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: courante().altitudeRef, creeA: maintenant, modifieA: maintenant });
+          const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: courante().altitudeRef, ...(courante().altitudeQualite ? { altitudeQualite: courante().altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant });
           await enregistrerBrouillon(histRef.current.present.modele, idx.courante);
           // Chantier Axes (revue Codex de #298) : la copie garde le contexte de travail affiché — il est personnel et
           // hors du document, donc mémorisé sous l'identifiant de la nouvelle Planche.
@@ -6161,7 +6161,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poserNord = (nord: number) => {
     if (!emplacement) return;
     nordSaisiRef.current = true;
-    poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.enregistre"));
+    // Un autre nord n'hérite pas du statut de l'ancien.
+    const { nordStatut: _ancien, ...reste } = emplacement;
+    poserEmplacement({ ...reste, nord }, t("planche.emplacement.note.enregistre"));
   };
   // Cas 2, lot 5 (n° 110) : course solaire depuis le point cliqué, masques formés par les objets de la Planche.
   // Famille F17, lots 1 et 2 (point 34, 29 novembre 2026) : étude solaire, série d'images, diagramme solaire 3D.
@@ -7139,19 +7141,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // déclaration. Tant que la personne n'a pas enregistré l'Emplacement elle-même, Sauvegarder n'écrit pas un nord de 0°
   // dans un site qui n'en a pas : il y reste « non évalué » (réouverture de la Planche comprise).
   const nordSaisiRef = useRef(false);
-  const nordSuppose = (nord: number) => !nordSaisiRef.current && nord === 0 && (sitesProjetRef.current?.site?.observations.nord ?? null) === null;
+  const nordSuppose = (nord: number) => !nordSaisiRef.current && nord === 0 && !emplacement?.nordStatut && (sitesProjetRef.current?.site?.observations.nord ?? null) === null;
   const sitesProjetRef = useRef<{ site: { observations: { nord: unknown } } | null } | null>(null);
   const sitesProjet = useSitesProjet({
     lien: readOnly ? null : { genre: "planche", cible: indexPlanches.courante },
     etatModule: () => {
       if (!emplacement) return {};
       // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique d'abord ; à défaut, l'altitude reçue avec l'emplacement.
-      const altitudeZero = plancheDe(indexRef.current).altitudeRef ?? emplacement.altitude;
+      const { altitudeRef, altitudeQualite } = plancheDe(indexRef.current);
+      const altitudeZero = altitudeRef ?? emplacement.altitude;
+      const qualite = altitudeRef !== null ? altitudeQualite : undefined;
       return {
         observations: {
           geographic: { longitude: emplacement.longitude, latitude: emplacement.latitude, source: SOURCE_EMPLACEMENT },
-          ...(nordSuppose(emplacement.nord) ? {} : { nord: { valeur: emplacement.nord, source: SOURCE_EMPLACEMENT } }),
-          ...(altitudeZero != null ? { altitudeReference: { valeur: altitudeZero, source: SOURCE_EMPLACEMENT } } : {}),
+          ...(nordSuppose(emplacement.nord) ? {} : { nord: { valeur: emplacement.nord, source: SOURCE_EMPLACEMENT, ...(emplacement.nordStatut ? { statut: emplacement.nordStatut } : {}) } }),
+          ...(altitudeZero != null ? { altitudeReference: { valeur: altitudeZero, source: SOURCE_EMPLACEMENT, ...(qualite?.statut ? { statut: qualite.statut } : {}), ...(qualite?.systemeVertical ? { systemeVertical: qualite.systemeVertical } : {}) } } : {}),
         },
         ...(emplacement.lieu ? { lieu: emplacement.lieu } : {}),
       };
@@ -7374,7 +7378,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSelection([]);
     operationVariante(t("planche.variantes.operation.activer"), activerVariante(histRef.current.present.modele, id));
   };
-  const referenceNiveaux = plancheDe(indexPlanches).altitudeRef;
+  const { altitudeRef: referenceNiveaux, altitudeQualite: qualiteReference = null } = plancheDe(indexPlanches);
+  const systemeVerticalZero = qualiteReference?.systemeVertical || undefined;
   const nomNiveau = (id: string): string => niveaux.find((n) => n.id === id)?.nom ?? "";
   const ajouterUnNiveau = (saisie: SaisieNiveau | null) => {
     const v = saisie ? lireSaisieNiveau(saisie) : null;
@@ -7416,7 +7421,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const valeur = brut === "" ? null : Number(brut);
     if (valeur !== null && !Number.isFinite(valeur)) return setErreurNiveau("reference");
     setErreurNiveau(null);
-    const idx = avecInfo(indexRef.current, indexRef.current.courante, { altitudeRef: valeur, modifieA: new Date().toISOString() });
+    enregistrerAltitudeRef({ altitudeRef: valeur });
+  };
+  const enregistrerAltitudeRef = (changes: Partial<Pick<InfoPlanche, "altitudeRef" | "altitudeQualite">>) => {
+    const idx = avecInfo(indexRef.current, indexRef.current.courante, { ...changes, modifieA: new Date().toISOString() });
     indexRef.current = idx;
     setIndexPlanches(idx);
     void enregistrerIndex(idx).catch(() => undefined);
@@ -10896,7 +10904,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const nouvelle = async (nom: string, modele: Modele, extra: Partial<Pick<InfoPlanche, "origine" | "brouillonDe">>) => {
       await ecrire();
       const maintenant = new Date().toISOString();
-      const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: plancheDe(indexRef.current).altitudeRef, creeA: maintenant, modifieA: maintenant, ...extra });
+      const idx = avecNouvelle(indexRef.current, { id: nouvelId(indexRef.current), nom, altitudeRef: plancheDe(indexRef.current).altitudeRef, ...(plancheDe(indexRef.current).altitudeQualite ? { altitudeQualite: plancheDe(indexRef.current).altitudeQualite } : {}), creeA: maintenant, modifieA: maintenant, ...extra });
       await enregistrerBrouillon(modele, idx.courante);
       memoriserContexte(idx.courante, histContexteRef.current.courant);
       await enregistrerJournal(idx.courante, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.creee") })).catch(() => undefined);
@@ -12789,12 +12797,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const pointDeBaseIfc = hist.present.modele.annotations?.reglages?.pointDeBase ?? null;
   // IFC-GEO : sans point de base déclaré, le géoréférencement est tiré du site rattaché (système de sa parcelle, origine
   // du dessin à l'emplacement, projetée par Fadi). Le ±0,00 vient de la Planche, sinon du site ; sinon H non évaluée.
-  const altitudeIfc = altitudeZeroIfc(plancheDe(indexPlanches).altitudeRef, siteRattache?.observations.altitudeReference?.valeur);
-  const referenceIfc = pointDeBaseIfc ? plancheDe(indexPlanches).altitudeRef : altitudeIfc.h;
+  const altitudeIfc = altitudeZeroIfc({ altitude: referenceNiveaux, qualite: qualiteReference }, pointDeBaseIfc ? null : siteRattache?.observations.altitudeReference);
+  const referenceIfc = altitudeIfc.h;
   const crsSiteIfc = (!pointDeBaseIfc && siteRattache?.parcelle?.crs.trim()) || "";
   const nomSiteIfc = siteRattache?.fiche.nom ?? "";
   // Un nord de 0° laissé par défaut n'est pas une déclaration : rien n'est alors tiré du site (« Non évalué »).
-  const nordEvalueIfc = emplacement !== null && !nordSuppose(emplacement.nord);
+  const nordEvalueIfc = nordEstEvalue(emplacement, siteRattache?.observations.nord);
   const [georefSiteIfc, setGeorefSiteIfc] = useState<GeorefSite>({ etat: "sans-site" });
   useEffect(() => {
     let annule = false;
@@ -12808,9 +12816,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // L'emplacement est relu par ses valeurs : un nouvel objet identique ne relance pas la projection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [crsSiteIfc, nordEvalueIfc, emplacement?.latitude, emplacement?.longitude, emplacement?.nord]);
-  const georefIfcTexte = texteGeorefIfc(pointDeBaseIfc, referenceIfc, { nom: nomSiteIfc, systeme: crsSiteIfc, georef: georefSiteIfc, altitudeDuSite: altitudeIfc.source === "site" }, SEPARATEUR_DECIMAL);
-  const pointDeBaseSiteExport = !pointDeBaseIfc && georefSiteIfc.etat === "pret" ? { point: georefSiteIfc.point, echelle: georefSiteIfc.echelle, site: nomSiteIfc } : undefined;
-  const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, reference: referenceIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+  const georefIfcTexte = texteGeorefIfc(pointDeBaseIfc, altitudeIfc, { nom: nomSiteIfc, systeme: crsSiteIfc, georef: georefSiteIfc, statutNord: emplacement?.nordStatut ?? null }, SEPARATEUR_DECIMAL);
+  const pointDeBaseSiteExport = !pointDeBaseIfc && georefSiteIfc.etat === "pret" ? { point: georefSiteIfc.point, echelle: georefSiteIfc.echelle, site: nomSiteIfc, statutNord: emplacement?.nordStatut ?? null } : undefined;
+  const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc, reference: referenceIfc, qualiteReference: altitudeIfc, ...empechementDuSite(georefSiteIfc), ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
   const disponibiliteCommandeIfc = (id: IdCommandeIfc) => disponibiliteIfc(id, { bloquant: id === "exporter-ifc" && controlerIfc().some((c) => c.niveau === "bloquant"), lu: luIfc !== null, lecture: readOnly, objets: objetsSelectionnes.length });
   const executerIfc = async (id: IdCommandeIfc) => {
     // (F16, lot 1) Classer l'objet : Info entité s'ouvre sur la rubrique BIM (liste des classes, ou classe fixe montrée).
@@ -12840,7 +12848,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const maintenant = new Date();
     let x: ReturnType<typeof exporterIfcStructure>;
     try {
-      x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+      x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
     } catch (erreur) {
       const doublon = erreur instanceof Error && /^GlobalId IFC dupliqué : ([0-9A-Za-z_$]{22})$/.exec(erreur.message);
       if (!doublon) throw erreur;
@@ -14030,7 +14038,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x.sortie === "ifc") {
         const bloquant = controlerIfc().find((c) => c.niveau === "bloquant");
         if (bloquant) return refuser(t("planche.lot.erreur.ifc", { motif: t(`planche.ifc.controle.${bloquant.cle}` as CleMessage, { nombre: String(bloquant.nombre ?? 0), noms: bloquant.noms ?? "" }) }));
-        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
         if (!relireIfcStructure(ifc, schemaIfc, ifc.contenu).identique) return refuser(t("planche.lot.erreur.ifc-relecture"));
         fichiers.push({ sortie: "ifc", nom: x.nom, donnees: texte(ifc.contenu), details: `${schemaIfc}, ${ifc.georef ? "géoréférencé" : "non géoréférencé"}, ${ifc.objets} objets` });
       } else if (x.sortie === "dxf") {
@@ -18115,7 +18123,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           prevoir={prevoirJeuVoisin} confirmer={confirmerJeuVoisin} fermer={()=>setDemandeJeu(null)} />}
         <AvisExtensions avis={avisExtensions} onFermer={(cle) => setAvisExtensions((liste) => liste.filter((a) => a.cle !== cle))} />
         {/* Cas 2, lot 5 (n° 18 et 110) : altitude du point visé ; course solaire depuis le point cliqué. */}
-        {vue.inference && <EtiquetteVise z={vue.inference.point.z} reference={referenceNiveaux} />}
+        {vue.inference && <EtiquetteVise z={vue.inference.point.z} reference={referenceNiveaux} systemeVertical={systemeVerticalZero} />}
         {outilId === ID_ALTITUDE_TERRAIN && vue.inference && (() => {
           // Cas 4, lot C3, étape 1 : altitude du terrain chargé sous le curseur, avec sa source.
           const a = altitudeTerrainSite(hist.present.modele, vue.inference.point.x, vue.inference.point.y);
@@ -18157,7 +18165,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {panneau === "locaux" && sectionZones === "constructions" && constructionsZT.length > 0 && (
           <CoupeConstruction construction={constructionsZT[Math.min(constructionChoisie, constructionsZT.length - 1)]!.construction} local={localChoisi ? numeroLocal(localChoisi) : ""} />
         )}
-        {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} onFermer={() => setCourseSolaireCalc(null)} />}
+        {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} systemeVertical={systemeVerticalZero} onFermer={() => setCourseSolaireCalc(null)} />}
         {consultation ? (
           <div className="planche-bandeau-version planche-bandeau-consultation" role="status" data-planche-consultation={consultation.jalon?.id ?? "courante"}>
             {t("planche.lecture.bandeau", { quoi: consultation.jalon ? t("planche.lecture.jalon", { nom: consultation.jalon.nom, indice: consultation.jalon.indice ? ` (${consultation.jalon.indice})` : "" }) : `« ${nomCourant} »` })} · {afficherRaccourci(raccourciConsultation)}
@@ -19203,7 +19211,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
                 geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
-                zero={<SectionZeroProjet reference={referenceNiveaux} lecture={readOnly} erreur={erreurZero} onReference={poserZero} />}
+                zero={<SectionZeroProjet reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly} erreur={erreurZero} onReference={poserZero} onQualite={(q) => enregistrerAltitudeRef({ altitudeQualite: q })} />}
                 systemes={<SectionSystemes point={pointDeBase} systemes={systemesConnus} lecture={readOnly} onSysteme={poserSysteme} />} />
             )}
             {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} reference={referenceNiveaux} lecture={readOnly} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
@@ -19214,6 +19222,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 choisi={niveauChoisi}
                 travail={niveauTravailValide}
                 reference={referenceNiveaux}
+                systemeVertical={systemeVerticalZero}
                 lecture={readOnly}
                 onChoisir={(id) => { setNiveauChoisi(id); setErreurNiveau(null); }}
                 onModifier={modifierUnNiveau}
@@ -20575,7 +20584,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
               </>
             )}
-            {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={plancheDe(indexPlanches).altitudeRef}
+            {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={referenceNiveaux} systemeVertical={systemeVerticalZero}
               decoupe={(occ) => {
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
@@ -20987,7 +20996,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onAppliquerStyle={appliquerStyleCotes}
                 unites={<SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} />}
                 parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} avis={avisParametre} />}
-                rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} />}
+                rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} qualite={qualiteReference} />}
                 textures={<SectionTexturesModele modele={hist.present.modele} lecture={readOnly} onReduire={reduireCopieTexture} onRevenir={(e) => void revenirOriginal(e)} onSelectionnerMatieres={selectionnerMatieresTexture} />}
               />
             )}

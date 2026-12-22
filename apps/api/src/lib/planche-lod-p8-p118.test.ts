@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
 import {
-  deplacer, exporterIfcStructure, mettreAEchelle, relireIfcStructure, tourner, guidIfc as guidPlanche, importerIfcStructure, lireIfcStructure, modeleVide,
+  deplacer, exporterIfcStructure, mettreAEchelle, relireIfcStructure, controlerAvantEmissionIfc, tourner, guidIfc as guidPlanche, importerIfcStructure, lireIfcStructure, modeleVide,
   lireStep, qualifierBaiesIfc, releverBaiesIfc, SCHEMAS_IFC, type BaieLueIfc, type Modele, type SchemaIfc,
 } from "@parcours/sandbox-planche-model";
 
@@ -112,7 +112,11 @@ it("LOD-P8-R · une porte déplacée seule perd son ouverture et garde ses cotes
 it("LOD-P8-R · le mur déplacé seul perd ses baies ; l'ensemble déplacé et tourné garde tout ; l'ensemble agrandi perd ses cotes", () => {
   const m = initiale();
   const { porte, mur, surMur } = porteEtMur(m);
-  const murSeul = reexporter(deplacer(m, [mur.id], { x: 0, y: 1, z: 0 }).modele);
+  const murDeplace = deplacer(m, [mur.id], { x: 0, y: 1, z: 0 }).modele;
+  const murSeul = reexporter(murDeplace);
+  const constat = (x: Modele) => controlerAvantEmissionIfc(x, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "baies-modifiees");
+  expect(constat(m)).toBeUndefined();
+  expect(constat(murDeplace)).toMatchObject({ niveau: "attention", nombre: surMur, motifs: [{ motif: "position-modifiee", nombre: surMur }] });
   expect(murSeul.lies).toBe(liees() - surMur);
   expect(murSeul.x.pertesBaies).toHaveLength(surMur);
   const tout = Object.keys(m.racine.occurrences);

@@ -7,6 +7,7 @@
 import type { ConstatIfc, SchemaIfc } from "@parcours/sandbox-planche-model";
 import { SCHEMAS_IFC } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
+import { SectionPliable } from "./SectionPliable";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_IFC, type Disponibilite, type IdCommandeIfc } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -125,7 +126,14 @@ export function PanneauIfcStructure({
         <ul className="planche-ifc-constats" data-planche-ifc-constats={constats.map((c) => c.cle).join(" ")}>
           {constats.map((c) => (
             <li key={c.cle} className={`est-${c.niveau}`} data-planche-ifc-constat={c.cle}>
-              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? "", objets: String(c.objets ?? 0) })}
+              {c.motifs ? (
+                <SectionPliable titre={<><IconeSandbox nom="constatAttention" /> {t("planche.ifc.controle.baies-modifiees", { nombre: String(c.nombre ?? 0) })}</>} data-planche-ifc-baies-modifiees={c.nombre}>
+                  <p>{t("planche.ifc.controle.baies-modifiees.texte")}</p>
+                  <ul>{c.motifs.map(({ motif, nombre }) => <li key={motif} data-planche-ifc-baie-motif={motif}>{t(`planche.ifc.baie-modifiee.${motif}`, { nombre: String(nombre) })}</li>)}</ul>
+                </SectionPliable>
+              ) : (<>
+              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? c.champs?.map((x) => t(`planche.ifc.controle.champ.${x}`)).join(", ") ?? "", objets: String(c.objets ?? 0) })}
+              </>)}
             </li>
           ))}
         </ul>

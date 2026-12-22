@@ -9,6 +9,7 @@
  * Aucune projection n'est calculée ni supposée : Fadi ne convertit pas entre systèmes, il ajoute le décalage déclaré.
  * Sans point de base, les coordonnées projetées sont « non évaluées » (`null`) ; sans niveau de référence, H l'est.
  */
+import { estStatutValeur, type StatutValeur } from "./altitude-zero.js";
 import type { Repere } from "./annotations.js";
 import { lireNombreSaisi } from "./saisies-extensions.js";
 import type { Vec3 } from "./vecteur.js";
@@ -27,6 +28,8 @@ export interface PointDeBase {
   readonly systemeVertical?: string;
   /** Nord du quadrillage : angle en degrés depuis +y, sens horaire vu de dessus, dans [0, 360). */
   readonly rotation: number;
+  /** Statut de la rotation repris d'un IFC lu ; absent = saisie ici, donc déclarée. */
+  readonly rotationStatut?: StatutValeur;
 }
 
 export type ChampPointDeBase = "e" | "n" | "systeme" | "systemeVertical" | "rotation";
@@ -70,7 +73,7 @@ export function estPointDeBase(v: unknown): v is PointDeBase {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const p = v as Record<string, unknown>;
   const texte = (x: unknown, vide: boolean): boolean => typeof x === "string" && x.length <= SYSTEME_MAX && (vide || x.trim() !== "");
-  return fini(p["e"]) && fini(p["n"]) && texte(p["systeme"], false) && (p["systemeVertical"] === undefined || texte(p["systemeVertical"], false)) && fini(p["rotation"]) && p["rotation"] >= 0 && p["rotation"] < 360;
+  return fini(p["e"]) && fini(p["n"]) && texte(p["systeme"], false) && (p["systemeVertical"] === undefined || texte(p["systemeVertical"], false)) && fini(p["rotation"]) && p["rotation"] >= 0 && p["rotation"] < 360 && (p["rotationStatut"] === undefined || estStatutValeur(p["rotationStatut"]));
 }
 
 /** Directions du quadrillage (est, nord) dans le repère du dessin, unitaires et horizontales. */

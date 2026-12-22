@@ -2,13 +2,27 @@
  * IFC-GEO : géoréférencement de l'export IFC, tel que le panneau le dit. Le point de base déclaré dans la Planche prime ;
  * à défaut, il est tiré du site rattaché, et chaque empêchement a son motif (nord non évalué, projection impossible).
  */
-import { pointDeBaseDepuisSite, pointsAProjeterSite, texteCoordonnee, type Emplacement, type PointDeBase } from "@parcours/sandbox-planche-model";
+import { pointDeBaseDepuisSite, pointsAProjeterSite, texteAltitudeZero, texteCoordonnee, type AltitudeZero, type EmpechementSiteIfc, type Emplacement, type PointDeBase, type StatutValeur } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import type { projeterVersSysteme } from "./projections-client";
 
 export type GeorefSite =
   | { readonly etat: "sans-site" | "calcul" | "nord-non-evalue" | "projection-impossible" }
   | { readonly etat: "pret"; readonly point: PointDeBase; readonly echelle: number };
+
+/**
+ * Nord réellement évalué : différent du 0° par défaut, ou accompagné d'un statut, ou déclaré à 0° par le site rattaché.
+ * Un 0° sans statut ne se distingue pas du défaut : il reste « non évalué ».
+ */
+export const nordEstEvalue = (e: Emplacement | null, nordDuSite: { readonly valeur: number } | null | undefined): boolean =>
+  e !== null && (e.nord !== 0 || e.nordStatut !== undefined || nordDuSite?.valeur === 0);
+
+const EMPECHEMENTS: Partial<Record<GeorefSite["etat"], EmpechementSiteIfc>> = { calcul: "georef-calcul", "nord-non-evalue": "nord-non-evalue", "projection-impossible": "projection-impossible" };
+/** Option du contrôle avant émission : ce qui empêche de tirer la position du site. */
+export const empechementDuSite = (g: GeorefSite): { readonly empechementSite?: EmpechementSiteIfc } => {
+  const empechementSite = EMPECHEMENTS[g.etat];
+  return empechementSite ? { empechementSite } : {};
+};
 
 /** Géoréférencement tiré du site ; aucune erreur n'est tue, elle devient un état que l'interface montre. */
 export async function georefDuSite(e: Emplacement | null, nordEvalue: boolean, systeme: string, projeter: typeof projeterVersSysteme): Promise<GeorefSite> {
@@ -27,24 +41,28 @@ export interface SiteGeoref {
   readonly nom: string;
   readonly systeme: string;
   readonly georef: GeorefSite;
-  /** Le ±0,00 vient de l'altitude du site, pas de la Planche. */
-  readonly altitudeDuSite: boolean;
+  /** Statut du nord de l'emplacement ; `null` = non précisé. */
+  readonly statutNord: StatutValeur | null;
 }
 
 /** Valeurs du géoréférencement, ou motif s'il est impossible. */
-export function texteGeorefIfc(declare: PointDeBase | null, reference: number | null, site: SiteGeoref, separateur: "," | "."): { readonly possible: boolean; readonly texte: string } {
+export function texteGeorefIfc(declare: PointDeBase | null, altitude: AltitudeZero, site: SiteGeoref, separateur: "," | "."): { readonly possible: boolean; readonly texte: string } {
+  const non = (texte: string) => ({ possible: false, texte });
   const nombre = (x: number) => texteCoordonnee(x, separateur);
-  if (declare) {
-    if (reference === null) return { possible: false, texte: t("planche.ifc.georef.sans-reference") };
-    return { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: declare.systeme, e: nombre(declare.e), n: nombre(declare.n), h: nombre(reference), rotation: String(declare.rotation).replace(".", separateur) }) };
-  }
   const { nom, systeme, georef } = site;
-  if (georef.etat === "sans-site") return { possible: false, texte: t("planche.ifc.georef.sans-point") };
-  if (georef.etat === "calcul") return { possible: false, texte: t("planche.ifc.georef.site-calcul", { site: nom }) };
-  if (georef.etat === "nord-non-evalue") return { possible: false, texte: t("planche.ifc.georef.site-sans-nord", { site: nom }) };
-  if (georef.etat !== "pret") return { possible: false, texte: t("planche.ifc.georef.site-projection", { site: nom, systeme }) };
-  if (reference === null) return { possible: false, texte: t("planche.ifc.georef.site-sans-altitude", { site: nom }) };
-  const { point } = georef;
-  const texte = t("planche.ifc.georef.site", { site: nom, systeme: point.systeme, e: nombre(point.e), n: nombre(point.n), h: nombre(reference), rotation: nombre(point.rotation) });
-  return { possible: true, texte: site.altitudeDuSite ? `${texte} ${t("planche.ifc.georef.site-altitude")}` : texte };
+  if (!declare) {
+    if (georef.etat === "sans-site") return non(t("planche.ifc.georef.sans-point"));
+    if (georef.etat === "calcul") return non(t("planche.ifc.georef.site-calcul", { site: nom }));
+    if (georef.etat === "nord-non-evalue") return non(t("planche.ifc.georef.site-sans-nord", { site: nom }));
+    if (georef.etat !== "pret") return non(t("planche.ifc.georef.site-projection", { site: nom, systeme }));
+  }
+  const vertical = altitude.systemeVertical || declare?.systemeVertical?.trim();
+  if (altitude.h === null) return non(declare ? t("planche.ifc.georef.sans-reference") : t("planche.ifc.georef.site-sans-altitude", { site: nom }));
+  if (!vertical) return non(t("planche.ifc.georef.sans-vertical"));
+  const h = `${texteAltitudeZero(altitude.h, separateur)} (${vertical}, ${t(`planche.statut-valeur.altitude.${altitude.statut ?? "non-precise"}`)})`;
+  const angle = (x: number, statut: StatutValeur | null) => `${String(Math.round(x * 1000) / 1000).replace(".", separateur)}° (${t(`planche.statut-valeur.nord.${statut ?? "non-precise"}`)})`;
+  if (declare) return { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: declare.systeme, e: nombre(declare.e), n: nombre(declare.n), h, rotation: angle(declare.rotation, declare.rotationStatut ?? "declaree") }) };
+  const { point } = georef as Extract<GeorefSite, { etat: "pret" }>;
+  const texte = t("planche.ifc.georef.site", { site: nom, systeme: point.systeme, e: nombre(point.e), n: nombre(point.n), h, rotation: angle(point.rotation, site.statutNord) });
+  return { possible: true, texte: altitude.source === "site" ? `${texte} ${t("planche.ifc.georef.site-altitude")}` : texte };
 }

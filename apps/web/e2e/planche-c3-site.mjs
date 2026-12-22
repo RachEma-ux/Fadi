@@ -97,6 +97,8 @@ try {
     await lieu.locator("[data-planche-lieu-enregistrer]").click();
     await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.emplacement?.latitude===46.5191);
     const zero = racine.locator("[data-planche-zero]");
+    // Section pliée par défaut : on l'ouvre pour saisir.
+    await zero.locator("summary").click();
     await zero.locator("[data-planche-zero-valeur]").click();
     await zero.locator("[data-planche-zero-saisie]").fill("410,00");
     await zero.locator("[data-planche-zero-saisie]").press("Enter");

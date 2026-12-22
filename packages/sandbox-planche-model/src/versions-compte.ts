@@ -8,12 +8,15 @@
  *   part, contrôlés par leur empreinte (`lireContenuJalon`).
  * Deux appareils peuvent poser chacun des jalons : les registres se réunissent, rien n'est perdu (`fusionnerRegistres`).
  */
+import { lireQualiteAltitude, type QualiteAltitude } from "./altitude-zero.js";
 import { FORMAT_VERSIONS, lireRegistreVersions, serialiserRegistreVersions, type OrigineVariante, type RegistreVersions } from "./versions-l7.js";
 
 /** Informations d'une Planche qui la suivent sur le compte. */
 export interface InfosPlancheCompte {
   /** Niveau de référence déclaré (m) ; `null` = aucun. */
   readonly altitudeRef: number | null;
+  /** Système vertical et statut de ce niveau ; absent = non déclarés. */
+  readonly altitudeQualite?: QualiteAltitude;
   readonly origine?: OrigineVariante;
   readonly brouillonDe?: string;
 }
@@ -37,7 +40,9 @@ export function lireInfosPlancheCompte(v: unknown): InfosPlancheCompte | null {
   }
   const b = v["brouillonDe"];
   if (b !== undefined && (typeof b !== "string" || !IDENTIFIANT.test(b))) return null;
-  return { altitudeRef: a as number | null, ...(origine ? { origine } : {}), ...(b !== undefined ? { brouillonDe: b as string } : {}) };
+  if (v["altitudeQualite"] !== undefined && lireQualiteAltitude(v["altitudeQualite"]) === null) return null;
+  const altitudeQualite = lireQualiteAltitude(v["altitudeQualite"]);
+  return { altitudeRef: a as number | null, ...(altitudeQualite ? { altitudeQualite } : {}), ...(origine ? { origine } : {}), ...(b !== undefined ? { brouillonDe: b as string } : {}) };
 }
 
 /** Registre envoyé tel quel (objet JSON, format compris) ; `null` s'il est mal formé. */

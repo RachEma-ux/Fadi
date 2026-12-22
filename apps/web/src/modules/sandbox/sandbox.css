@@ -6695,6 +6695,58 @@
 .sandbox-planche .planche-ifc-constats .est-bloquant svg {
   color: rgba(178, 106, 0, 1);
 }
+.sandbox-planche .planche-section-pliable > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-height: 24px;
+  cursor: pointer;
+}
+.sandbox-planche .planche-section-pliable > summary::before {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.sandbox-planche .planche-section-pliable[open] > summary::before {
+  transform: rotate(45deg);
+}
+.sandbox-planche .planche-section-titre {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.sandbox-planche .planche-section-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-section-resume.est-alerte svg {
+  flex: none;
+  color: rgba(178, 106, 0, 1);
+}
+.sandbox-planche .planche-section-corps {
+  padding: 4px 0 4px 14px;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-pliable li {
+  display: list-item;
+  padding: 1px 0;
+  border: 0;
+}
+.sandbox-planche .planche-ifc-constats .planche-section-titre {
+  font-weight: inherit;
+}
 .sandbox-planche .planche-ifc-relu {
   margin: 6px 0 0;
   padding: 6px 10px;

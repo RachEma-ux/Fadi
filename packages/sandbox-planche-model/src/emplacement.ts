@@ -7,6 +7,7 @@
  * qualifiée et le serveur). La longitude est conservée mais ne déplace pas le soleil : l'heure des ombres est l'heure
  * solaire du lieu (formule de déclinaison simplifiée, déjà celle de la Planche).
  */
+import { estStatutValeur, type StatutValeur } from "./altitude-zero.js";
 import type { Vec3 } from "./vecteur.js";
 
 export interface Emplacement {
@@ -18,6 +19,8 @@ export interface Emplacement {
   readonly altitude?: number;
   /** Nord vrai : angle en degrés depuis l'axe vert (+y), dans le sens horaire vu de dessus (0 à 360 exclu). */
   readonly nord: number;
+  /** Statut du nord, choisi par la personne ; absent = non précisé. */
+  readonly nordStatut?: StatutValeur;
   /** Nom du lieu, libre. */
   readonly lieu?: string;
   /**
@@ -42,7 +45,7 @@ const lireNombre = (s: string): number | null => {
 };
 
 /** Emplacement lu d'une saisie (virgule ou point) ; le premier champ refusé est nommé, rien n'est corrigé en silence. */
-export function lireEmplacement(s: { readonly latitude: string; readonly longitude: string; readonly altitude: string; readonly nord: string; readonly lieu: string }): { readonly emplacement: Emplacement } | { readonly erreur: ChampEmplacement } {
+export function lireEmplacement(s: { readonly latitude: string; readonly longitude: string; readonly altitude: string; readonly nord: string; readonly lieu: string; readonly nordStatut?: string }): { readonly emplacement: Emplacement } | { readonly erreur: ChampEmplacement } {
   const latitude = lireNombre(s.latitude);
   if (latitude === null || latitude < -90 || latitude > 90) return { erreur: "latitude" };
   const longitude = lireNombre(s.longitude);
@@ -52,14 +55,14 @@ export function lireEmplacement(s: { readonly latitude: string; readonly longitu
   const nord = s.nord.trim() === "" ? 0 : lireNombre(s.nord);
   if (nord === null) return { erreur: "nord" };
   const lieu = s.lieu.trim().slice(0, 120);
-  return { emplacement: { latitude, longitude, nord: normaliserNord(nord), ...(altitude !== undefined ? { altitude } : {}), ...(lieu ? { lieu } : {}) } };
+  return { emplacement: { latitude, longitude, nord: normaliserNord(nord), ...(estStatutValeur(s.nordStatut) ? { nordStatut: s.nordStatut } : {}), ...(altitude !== undefined ? { altitude } : {}), ...(lieu ? { lieu } : {}) } };
 }
 
 export function estEmplacement(v: unknown): v is Emplacement {
   if (typeof v !== "object" || v === null) return false;
   const e = v as Record<string, unknown>;
   const fini = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-  return fini(e["latitude"]) && Math.abs(e["latitude"]) <= 90 && fini(e["longitude"]) && Math.abs(e["longitude"]) <= 180 && fini(e["nord"]) && e["nord"] >= 0 && e["nord"] < 360 && (e["altitude"] === undefined || fini(e["altitude"])) && (e["lieu"] === undefined || (typeof e["lieu"] === "string" && e["lieu"].length <= 120)) && (e["fuseau"] === undefined || estNomFuseau(e["fuseau"]));
+  return fini(e["latitude"]) && Math.abs(e["latitude"]) <= 90 && fini(e["longitude"]) && Math.abs(e["longitude"]) <= 180 && fini(e["nord"]) && e["nord"] >= 0 && e["nord"] < 360 && (e["nordStatut"] === undefined || estStatutValeur(e["nordStatut"])) && (e["altitude"] === undefined || fini(e["altitude"])) && (e["lieu"] === undefined || (typeof e["lieu"] === "string" && e["lieu"].length <= 120)) && (e["fuseau"] === undefined || estNomFuseau(e["fuseau"]));
 }
 
 /** Direction horizontale du nord vrai dans le repère du dessin (unitaire). */

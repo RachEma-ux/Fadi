@@ -53,10 +53,3 @@ export function pointDeBaseDepuisSite(e: Emplacement, nordEvalue: boolean, syste
   const echelle = Math.hypot(de, dn) / Math.hypot(visee.x, visee.y);
   return { point: { e: o[0]!, n: o[1]!, systeme: code, rotation }, echelle };
 }
-
-/** Altitude du ±0,00 : celle de la Planche, sinon celle déclarée sur le site ; `null` = non évaluée. */
-export function altitudeZeroIfc(planche: number | null | undefined, site: number | null | undefined): { readonly h: number | null; readonly source: "planche" | "site" | null } {
-  if (typeof planche === "number" && Number.isFinite(planche)) return { h: planche, source: "planche" };
-  if (typeof site === "number" && Number.isFinite(site)) return { h: site, source: "site" };
-  return { h: null, source: null };
-}
