@@ -7,12 +7,13 @@ import { describe, expect, it } from "vitest";
 import { poserBaie, repererBaie, type SaisieBaie } from "./baies.js";
 import { poserDalle } from "./dalles.js";
 import { poserEscalier } from "./escaliers.js";
-import { type Id, type Matrice4, type Modele, ajouterRectangle, echelle, grouper, modeleVide, pousserTirer, renommerOccurrence, rattacherOccurrencesNiveau, transformer } from "./geometrie-libre.js";
-import { lireStep, texteDe } from "./ifc-step.js";
-import { CLASSES_IFC_CHOISIES, SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, classerObjetIfc, classeModifiable, rubriqueBim, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
+import { type Id, type Matrice4, type Modele, ajouterRectangle, copier, echelle, grouper, modeleVide, pousserTirer, renommerOccurrence, rattacherOccurrencesNiveau, transformer } from "./geometrie-libre.js";
+import { enumDe, lireStep, texteDe } from "./ifc-step.js";
+import { CLASSES_IFC_CHOISIES, SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, choixClasseIfc, classerObjetIfc, classerObjetsIfc, classeModifiable, importerIfcStructure, rubriqueBim, selectionAClasser, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
 import { mursDuModele, poserMurs } from "./murs.js";
 import { typeDepuisMur } from "./types-murs.js";
 import { lireModelePlanche } from "./delta.js";
+import { peindreProprietesIfc } from "./pinceau-proprietes.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserToiture } from "./toitures.js";
 import { v3 } from "./vecteur.js";
@@ -253,5 +254,86 @@ describe("F16 lot 1 : classe choisie, type et types de murs", () => {
     const a = rubriqueBim(m, armoire)!;
     expect([a.classe, a.origine, a.modifiable, a.occurrences, a.proprietes, a.donnees, a.baies]).toEqual(["IfcBuildingElementProxy", "generique", true, 1, [], [], []]);
     expect(rubriqueBim(m, "inconnue")).toBeNull();
+  });
+});
+
+describe("IP-4c : volée, palier et rampe déclarés à la main", () => {
+  const exporter = (m: Modele, schema: (typeof SCHEMAS_IFC)[number]) => exporterIfcStructure(m, { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null });
+  const PIECES = [["IfcStairFlight", "IFCSTAIRFLIGHT", null], ["IfcSlab.LANDING", "IFCSLAB", "LANDING"], ["IfcRamp", "IFCRAMP", null], ["IfcRampFlight", "IFCRAMPFLIGHT", null]] as const;
+
+  it.each(SCHEMAS_IFC.flatMap((schema) => PIECES.map((x) => [schema, ...x] as const)))("%s, %s : écrit, relu à l'import et réécrit, sans escalier ni valeur inventés", (schema, choix, entite, predefini) => {
+    const { m, armoire } = maison();
+    for (const type of ["", "Type A"]) {
+      const r = ok(classerObjetIfc(m, armoire, choix, type)).modele;
+      expect(choixClasseIfc(classeurIfc(r)(armoire))).toBe(choix);
+      const relireObjet = (contenu: string) => {
+        const tous = [...lireStep(contenu).entites.values()], e = tous.find((x) => x.type === entite && texteDe(x.args[2]) === "Armoire")!;
+        // L'escalier posé avec l'outil reste le seul IfcStair ; la pièce déclarée n'est agrégée à rien.
+        expect(tous.filter((x) => x.type === "IFCSTAIR")).toHaveLength(1);
+        expect(e.args[6]).not.toBeNull();
+        if (entite === "IFCSLAB") expect(enumDe(e.args[8])).toBe(predefini);
+        if (entite === "IFCSTAIRFLIGHT") expect(e.args.slice(8, 12)).toEqual([null, null, null, null]);
+        return texteDe(e.args[0]);
+      };
+      const x = exporter(r, schema);
+      const guid = relireObjet(x.contenu);
+      expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
+      if (type) expect(x.contenu).toContain("'Type A'");
+      const lu = importerIfcStructure(modeleVide(), lireIfcStructure(x.contenu), { niveaux: true, trame: false, georef: false }, "essai.ifc").modele;
+      const objet = Object.values(lu.racine.occurrences).find((o) => o.ifc?.globalId === guid)!;
+      expect(rubriqueBim(lu, objet.id)).toMatchObject({ classe: choix.split(".")[0], origine: "importee", modifiable: false, ...(predefini ? { predefini } : {}) });
+      const encore = exporter(lu, schema);
+      expect(relireObjet(encore.contenu)).toBe(guid);
+      expect([encore.ramenees, encore.pertesEscaliers]).toEqual([0, undefined]);
+    }
+  });
+
+  it("la liste des points porte le nombre d'attributs du schéma : un en IFC4, deux en IFC4X3 (TagList vide)", () => {
+    const { m } = maison();
+    for (const [schema, n] of [["IFC4", 1], ["IFC4X3_ADD2", 2]] as const) {
+      const listes = [...lireStep(exporter(m, schema).contenu).entites.values()].filter((x) => x.type === "IFCCARTESIANPOINTLIST3D");
+      expect(listes.length).toBeGreaterThan(0);
+      for (const l of listes) expect(l.args).toHaveLength(n);
+    }
+  });
+
+  it("le palier est relu d'un document ; une autre valeur prédéfinie est refusée", () => {
+    const { m, armoire } = maison();
+    const r = ok(classerObjetIfc(m, armoire, "IfcSlab.LANDING", "")).modele;
+    const def = r.racine.occurrences[armoire]!.definition;
+    const brut = JSON.parse(JSON.stringify(r));
+    expect(lireModelePlanche(brut)?.definitions[def]?.classeIfc).toEqual({ classe: "IfcSlab", predefini: "LANDING" });
+    for (const faux of [{ classe: "IfcSlab", predefini: "ROOF" }, { classe: "IfcRamp", predefini: "LANDING" }]) {
+      brut.definitions[def].classeIfc = faux;
+      expect(lireModelePlanche(brut)).toBeNull();
+    }
+    expect(classerObjetIfc(m, armoire, "IfcSlab", "")).toEqual({ ok: false, erreur: "classe" });
+  });
+
+  it("plusieurs objets se classent en un seul état ; les classes fixes et les noms de type restent", () => {
+    const { m, armoire, mur } = maison();
+    const type = ok(classerObjetIfc(m, armoire, "IfcColumn", "Type A")).modele;
+    const avant = new Set(Object.keys(type.racine.occurrences));
+    const deux = copier(type, [armoire], v3(5, 0, 0)).modele;
+    const copie = Object.keys(deux.racine.occurrences).find((id) => !avant.has(id))! as Id;
+    const ids = [armoire, copie, mur];
+    expect(selectionAClasser(deux, ids)).toMatchObject({ modifiables: [armoire, copie], fixes: 1, choix: "IfcColumn", liees: 0 });
+    const r = ok(classerObjetsIfc(deux, ids, "IfcRampFlight"));
+    expect(r.classes).toBe(2);
+    expect([armoire, copie].map((id) => classeurIfc(r.modele)(id))).toEqual(Array(2).fill({ classe: "IfcRampFlight", origine: "choisie", ramenee: false, type: "Type A" }));
+    expect(classeurIfc(r.modele)(mur).classe).toBe("IfcWall");
+    expect(classerObjetsIfc(deux, [mur], "IfcRampFlight")).toEqual({ ok: false, erreur: "fixe" });
+    expect(classerObjetsIfc(deux, ids, "IfcWall")).toEqual({ ok: false, erreur: "classe" });
+    // Une occurrence d'un composant classée seule : l'autre est annoncée.
+    if (deux.racine.occurrences[copie]!.definition === deux.racine.occurrences[armoire]!.definition) expect(selectionAClasser(deux, [armoire]).liees).toBe(1);
+  });
+
+  it("le pinceau recopie un palier déclaré", () => {
+    const { m, armoire } = maison();
+    const sol = ajouterRectangle(m, v3(20, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    const g = grouper(sol, [...Object.keys(sol.racine.faces), ...Object.keys(sol.racine.aretes)] as Id[]);
+    const r = ok(classerObjetIfc(g.modele, armoire, "IfcSlab.LANDING", "")).modele;
+    const p = ok(peindreProprietesIfc(r, armoire, g.occurrence, { classe: true, jeux: false, classification: false, balise: false }));
+    expect(choixClasseIfc(classeurIfc(p.modele)(g.occurrence))).toBe("IfcSlab.LANDING");
   });
 });
