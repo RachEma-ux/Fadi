@@ -20,8 +20,8 @@ function formulaire() {
     el: (id: string) => (id === "formulaire" ? { elements: Object.values(champs) } : champs[id.replace(/^champ-/, "")] ?? null),
     lireValeurs: () => Object.fromEntries(Object.values(champs).map((c) => [c.name, c.value])),
   };
-  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {}; this.relireProvenance = relireProvenance;`, contexte);
-  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean>; relireProvenance(e: unknown): void }) };
+  runInNewContext(`${panneau.slice(debut, fin)}\nthis.appliquerExemple = appliquerExemple; this.valeursPose = typeof valeursPose === "function" ? valeursPose : lireValeurs; this.touches = typeof exemplesNonTouches === "object" ? exemplesNonTouches : {}; this.relireProvenance = relireProvenance; this.dimensionsExemplePose = dimensionsExemplePose;`, contexte);
+  return { champs, ...(contexte as unknown as { appliquerExemple(): void; valeursPose(): Record<string, string>; touches: Record<string, boolean>; relireProvenance(e: unknown): void; dimensionsExemplePose(v: Record<string, string>): string[] }) };
 }
 
 describe("Escaliers P6 — témoins", () => {
@@ -79,10 +79,28 @@ describe("Escaliers P6 — témoins", () => {
     expect(panneau).toContain("if(!exemplesNonTouches.hauteurCible)delete exemplesNonTouches.nombre;");
   });
 
+  it("1 quater. contre-revue de A : « Poser un droit » refuse largeur, nombre et giron venus de l'exemple, et le nombre déduit d'une hauteur cible d'exemple", () => {
+    const f = formulaire();
+    f.appliquerExemple();
+    expect(f.dimensionsExemplePose({ modeHauteur: "fixe" }).sort()).toEqual(["giron", "largeur", "nombre"]);
+    for (const id of ["largeur", "giron"]) delete f.touches[id];
+    expect(f.dimensionsExemplePose({ modeHauteur: "fixe" })).toEqual(["nombre"]);
+    delete f.touches["nombre"];
+    expect(f.dimensionsExemplePose({ modeHauteur: "fixe" })).toEqual([]);
+    // Hauteur cible : un nombre saisi puis recalculé depuis une hauteur cible d'exemple reste une valeur d'exemple.
+    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual(["hauteurCible"]);
+    delete f.touches["hauteurCible"];
+    expect(f.dimensionsExemplePose({ modeHauteur: "cible" })).toEqual([]);
+    // La pose s'arrête avant tout calcul ni appel à l'hôte.
+    const pose = panneau.slice(panneau.indexOf("var poserDroitCourant"), panneau.indexOf('fadi.action("poser-droit-natif"'));
+    expect(pose.indexOf("if (dimensionsExemplePose(valeurs).length)")).toBeGreaterThan(0);
+    expect(pose.indexOf("if (dimensionsExemplePose(valeurs).length)")).toBeLessThan(pose.indexOf('fadi.action("etat"'));
+  });
+
   it("2. la notice IFC dit ce qui existe : volées écrites à l'export général, d'un seul tenant si la décomposition est refusée", () => {
     for (const [m, ancien, attendus, decomposes] of [
-      [CATALOGUE.fr, "n'exporte que son JSON", ["non vérifiée", "d'un seul tenant", "{nombre}"], ["volées et paliers", "{escaliers}", "{nombre}"]],
-      [CATALOGUE.en, "only exports its JSON", ["not verified", "single piece", "{nombre}"], ["flights and landings", "{escaliers}", "{nombre}"]],
+      [CATALOGUE.fr, "n'exporte que son JSON", ["non vérifiée", "d'un seul tenant", "{nombre}"], ["volées, paliers et supports", "{escaliers}", "{nombre}"]],
+      [CATALOGUE.en, "only exports its JSON", ["not verified", "single piece", "{nombre}"], ["flights, landings and declared supports", "{escaliers}", "{nombre}"]],
     ] as const) {
       const texte = (m as Record<string, string>)["planche.ifc.escaliers.decomposables"]!;
       expect(texte).not.toContain(ancien);

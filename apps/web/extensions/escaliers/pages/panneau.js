@@ -218,6 +218,12 @@
     provenanceRelue = true;
     e.exemples.forEach(function (id) { if (DECLARATIONS_EXEMPLE.indexOf(id) >= 0) exemplesNonTouches[id] = true; });
   };
+  /** Dimensions de pose encore tirées de l'exemple (aucune saisie ni réglage). */
+  var dimensionsExemplePose = function (valeurs) {
+    var r = ["largeur", "nombre", "giron"].filter(function (id) { return exemplesNonTouches[id]; });
+    if (valeurs.modeHauteur === "cible" && exemplesNonTouches.hauteurCible && r.indexOf("nombre") < 0) r.push("hauteurCible");
+    return r;
+  };
   var exempleInitialise = false;
   var regulateurs = null;
   var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0){n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));if(!exemplesNonTouches.hauteurCible)delete exemplesNonTouches.nombre;}};
@@ -504,6 +510,12 @@
     clearTimeout(minuterie);
     var valeurs = lireValeurs();
     if (valeurs.type !== "droit") return;
+    // Revue de A sur #890 (P6) : la pose prend largeur, nombre et giron du calcul ; ils ne peuvent pas venir de l'exemple.
+    // En mode « hauteur cible », un nombre déduit d'une hauteur cible d'exemple reste une valeur d'exemple.
+    if (dimensionsExemplePose(valeurs).length) {
+      etatPoseDroit(t("Dimensions de l’exemple non retouchées : saisissez ou réglez la largeur, le nombre de marches et le giron avant de poser.", "Example dimensions not changed: enter or adjust the width, the number of steps and the going before placing."));
+      return;
+    }
     var id = ++requete;
     poseEnCours = true;
     etatPoseDroit(t("Vérification des paramètres…", "Checking the parameters…"));

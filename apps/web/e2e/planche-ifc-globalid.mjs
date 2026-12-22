@@ -86,9 +86,11 @@ try {
       assert.ok(texte.includes(`IFCSTAIR('${guidIfc("objet|" + angle.occurrence)}'`));
       assert.equal(lu.objets.filter(o => o.globalId === guidIfc("objet|" + angle.occurrence) && o.classe !== "IfcStair").length, 0);
       assert.equal(lu.objets.filter(o => o.classe === "IfcStairFlight").length, 2);
+      // Contre-revue de A : les supports déclarés restent écrits (IfcMember agrégés), aucun triangle perdu.
+      assert.equal(lu.objets.filter(o => o.classe === "IfcMember").length, angle.liaison.pieces.length);
       const noteDecomposes = langue === "fr"
-        ? "Escaliers natifs écrits avec leurs volées et paliers : 1 (2 volées)."
-        : "Native stairs written with their flights and landings: 1 (2 flights).";
+        ? "Escaliers natifs écrits avec leurs volées, paliers et supports déclarés : 1 (2 volées)."
+        : "Native stairs written with their flights, landings and declared supports: 1 (2 flights).";
       assert.equal((await panneau.locator("[data-planche-ifc-escaliers-decomposes]").textContent())?.trim(), noteDecomposes);
       // Aucun escalier natif V2 n'est plus écrit d'un seul tenant ici : la note « sans volées » n'apparaît pas.
       assert.equal(await panneau.locator("[data-planche-ifc-escaliers-note]").count(), 0);

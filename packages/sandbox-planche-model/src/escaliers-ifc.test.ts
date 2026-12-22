@@ -102,6 +102,7 @@ import { appliquerTremiesEscalier, previsualiserTremiesEscalier } from "./escali
 import { contexte, identifierOccurrencesIfc, inverserFace } from "./geometrie-libre.js";
 import { classesAExporter, exporterIfcStructure } from "./ifc-structure.js";
 import { lireStep, refDe } from "./ifc-step.js";
+import { maillagesPlanche } from "./representation.js";
 
 function temoinVide() {
   const { m,pose } = jeu();
@@ -175,6 +176,19 @@ describe.each(["IFC2X3","IFC4"] as const)("Export général d'un escalier natif 
     expect(x.contenu).toContain(`IFCSTAIR('${guidIfc("objet|" + a.occurrence)}'`);
     expect(classesAExporter(a.modele)).toMatchObject({ escaliersSansVolees: 0, escaliersDecomposes: 1, voleesDecomposees: 2 });
     expect(classesAExporter(m).escaliersSansVolees).toBe(0);
+    // Contre-revue de A (P2) : l'appui déclaré reste écrit (IfcMember agrégé) ; les pièces gardent tous les triangles
+    // du corps d'un seul tenant.
+    expect(lu.objets.filter(o => o.classe === "IfcMember")).toHaveLength(1);
+    const corps = maillagesPlanche(a.modele).find(x => x.id === a.occurrence)!;
+    const paliers = new Set(luDedie.objets.filter(o => o.classe === "IfcSlab").map(o => o.globalId));
+    const pieces = lu.objets.filter(o => o.classe === "IfcStairFlight" || o.classe === "IfcMember" || paliers.has(o.globalId));
+    expect(pieces.reduce((s, o) => s + o.triangles.length, 0)).toBe(corps.triangles.length);
+    // Contre-revue de A (P3) : le tableau compte les produits du fichier (parent, 2 volées, palier, support).
+    const c = classesAExporter(a.modele);
+    const ecrits = (classe: string) => entites.filter(e => e.type === classe.toUpperCase()).length;
+    for (const classe of ["IfcStair","IfcStairFlight","IfcSlab","IfcMember"]) expect(c.classes[classe]).toBe(ecrits(classe));
+    expect(c.classes["IfcStairFlight"]).toBe(2);
+    expect(c.total).toBe(Object.values(c.classes).reduce((s, n) => s + n, 0));
   });
 
   it("sans volées déclarées : IfcStair d'un seul tenant, signalé ; décomposables = déclarés seulement (revue F2, P3 IFC)", () => {

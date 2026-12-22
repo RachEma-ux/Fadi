@@ -719,7 +719,9 @@ function decompositionsGenerales(m: Modele): Map<Id, DecompositionEscalier> {
   for (const x of Object.values(m.annotations?.escaliersV2 ?? {})) {
     if (!x.liaison || !m.racine.occurrences[x.occurrence] || m.racine.occurrences[x.occurrence]!.ifc) continue;
     try {
-      const d = decomposerEscalier(m, x.occurrence);
+      // Contre-revue de A (P2) : l'export général garde aussi les supports déclarés (appuis, limons), en IfcMember
+      // agrégés à l'escalier ; aucune pièce déclarée ne disparaît.
+      const d = decomposerEscalier(m, x.occurrence, { supports: true });
       if (d.ok) r.set(x.occurrence, d.escalier);
     } catch { /* décomposition indisponible : IfcStair d'un seul tenant */ }
   }
@@ -739,7 +741,7 @@ function escaliersV2SansVolees(m: Modele, ecrits: ReadonlySet<Id>): { escaliersS
   return { escaliersSansVolees: sans.length, escaliersDecomposables: lies.length,
     voleesDeclarees: lies.reduce((s, id) => s + volees.get(id)!, 0),
     escaliersDecomposes: avec.length,
-    voleesDecomposees: avec.reduce((s, id) => s + decomposes.get(id)!.parties.filter((p) => p.classe !== "IfcSlab").length, 0) };
+    voleesDecomposees: avec.reduce((s, id) => s + decomposes.get(id)!.parties.filter((p) => p.classe === "IfcStairFlight").length, 0) };
 }
 
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
@@ -1124,10 +1126,12 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const enfants = escalier.parties.map(p => {
       const forme = formeDe(p.maillages);
       const enfant = e(`IFCLOCALPLACEMENT(#${pl},#${axes})`);
-      const fin = p.classe === "IfcSlab" ? ".LANDING." : ifc2x3 ? "$,$,$,$" : "$,$,$,$,.NOTDEFINED.";
+      // Tag puis attributs propres : palier (IfcSlab .LANDING.), volée, support (IfcMember, type en IFC4 seulement).
+      const fin = p.classe === "IfcSlab" ? ",.LANDING." : p.classe === "IfcMember" ? (ifc2x3 ? "" : ",.NOTDEFINED.")
+        : ifc2x3 ? ",$,$,$,$" : ",$,$,$,$,.NOTDEFINED.";
       globalIds.push(p.globalId);
       classes[p.classe] = (classes[p.classe] ?? 0) + 1;
-      return e(`${p.classe.toUpperCase()}('${p.globalId}',${hist},${chaineIfc(p.nom)},$,$,#${enfant},#${forme},$,${fin})`);
+      return e(`${p.classe.toUpperCase()}('${p.globalId}',${hist},${chaineIfc(p.nom)},$,$,#${enfant},#${forme},$${fin})`);
     });
     e(`IFCRELAGGREGATES('${guidIfc("parties|" + escalier.globalId)}',${hist},$,$,#${parent},(${enfants.map(id => "#" + id).join(",")}))`);
     const s = etage.get(escalier.depart) ?? batiment;
@@ -1489,6 +1493,12 @@ export function classesAExporter(m: Modele): {
     classes[c.classe] = (classes[c.classe] ?? 0) + 1;
   }
   for (const b of baiesIfc(m, ecrits)) classes[b.classe] = (classes[b.classe] ?? 0) + 1;
+  // Contre-revue de A (P3) : un escalier décomposé écrit aussi ses volées (IfcStairFlight) et paliers (IfcSlab) ; le
+  // tableau compte les mêmes produits que le fichier.
+  for (const [id, d] of decompositionsGenerales(m)) {
+    if (!ecrits.has(id)) continue;
+    for (const p of d.parties) classes[p.classe] = (classes[p.classe] ?? 0) + 1;
+  }
   const total = Object.values(classes).reduce((a, b) => a + b, 0);
   const rp = releveProprietesIfc(m, porteurs);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));

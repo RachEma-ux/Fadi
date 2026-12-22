@@ -7,7 +7,7 @@ import type { LectureIfcStructure } from "./ifc-structure.js";
 import { maillageDuSolide, type Maillage } from "./maillage.js";
 
 interface Partie {
-  readonly classe: "IfcStairFlight" | "IfcSlab";
+  readonly classe: "IfcStairFlight" | "IfcSlab" | "IfcMember";
   readonly globalId: string;
   readonly nom: string;
   readonly occurrences: readonly Id[];
@@ -23,7 +23,11 @@ export interface DecompositionEscalier {
   readonly limites: readonly string[];
 }
 
-export function decomposerEscalier(m: Modele, occurrence: Id):
+/**
+ * `supports` : l'export général écrit aussi les supports déclarés (appuis, limons) en IfcMember agrégés (contre-revue de
+ * A sur #890) ; l'export dédié, vérifié volées et paliers seulement, les laisse hors décomposition.
+ */
+export function decomposerEscalier(m: Modele, occurrence: Id, options: { readonly supports?: boolean } = {}):
   { ok: false; motif: string } | { ok: true; escalier: DecompositionEscalier } {
   const source = isolerEscalier(m, occurrence);
   if (!source.ok) return source;
@@ -59,6 +63,10 @@ export function decomposerEscalier(m: Modele, occurrence: Id):
         return { ok: false, motif: "palier non vérifiable" };
     }
     for (const piece of lien.pieces) {
+      if (options.supports) {
+        if (!partie("IfcMember",piece.id,"Support " + piece.id,[piece.occurrence])) return { ok: false, motif: "support absent ou affecté deux fois" };
+        continue;
+      }
       if (!restants.delete(piece.occurrence)) return { ok: false, motif: "support absent ou affecté deux fois" };
       limites.push("Support " + piece.id + " hors décomposition volées et paliers, non exporté.");
     }
