@@ -119,7 +119,7 @@ export function SchemaGraphe(p: ProprietesGrapheSchema) {
   const viser = (e: { clientX: number; clientY: number; pointerType?: string }): CibleGrapheSchema | null => {
     const souris = e.pointerType !== "touch" && e.pointerType !== "pen" && !p.tactile;
     const l = lire(e, souris);
-    return l ? cibleGrapheSchema(g, l.pt, l.rayon, souris ? "souris" : "doigt") : null;
+    return l ? cibleGrapheSchema(g, l.pt, l.rayon, souris ? "souris" : "doigt", !!source) : null;
   };
   /** Après un bouton de la barre, le clavier revient au graphe (Suppr ou une lettre n'atteignent plus la Planche). */
   const rendreFocus = () => cadreRef.current?.focus({ preventScroll: true });

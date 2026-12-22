@@ -103,15 +103,17 @@ export function distanceLienSchema(l:GeometrieGrapheSchema["liens"][number],pt:{
  * Ce que vise un point du graphe (M1-r1). À la souris (`mode` « souris », rayon de 6 à 8 px ramené à l'échelle du
  * dessin) : le trait sous le pointeur d'abord, puis le port, puis le nœud. Au doigt (rayon de 22 px, zone de 44 px) :
  * le plus proche du port ou du trait l'emporte, puis le nœud. Le dessin ne grossit pas.
+ * Deux exceptions, sans quoi un port déjà relié serait caché par son propre trait : à la souris, le point d'une sortie
+ * (5 px) commence toujours un lien ; pendant un lien (`enLien`), seuls les ports puis les nœuds se visent.
  */
-export function cibleGrapheSchema(g:GeometrieGrapheSchema,pt:{x:number;y:number},rayon:number,mode:"souris"|"doigt"="doigt"):CibleGrapheSchema|null{
+export function cibleGrapheSchema(g:GeometrieGrapheSchema,pt:{x:number;y:number},rayon:number,mode:"souris"|"doigt"="doigt",enLien=false):CibleGrapheSchema|null{
   const d=(x:number,y:number)=>Math.hypot(x-pt.x,y-pt.y);
   let port:CibleGrapheSchema|null=null,dp=rayon;
   for(const s of g.sorties){const e=d(s.x,s.y);if(e<=dp){dp=e;port={genre:"sortie",id:s.id};}}
   for(const p of g.entrees){const e=d(p.x,p.y);if(e<dp){dp=e;port={genre:"entree",noeud:p.noeud,cle:p.cle};}}
   let lien:CibleGrapheSchema|null=null,dl=rayon;
-  for(const l of g.liens){const e=distanceLienSchema(l,pt);if(e<=dl){dl=e;lien={genre:"lien",cible:l.cible,cle:l.cle};}}
-  if(mode==="souris"){if(lien)return lien;if(port)return port;}
+  if(!enLien)for(const l of g.liens){const e=distanceLienSchema(l,pt);if(e<=dl){dl=e;lien={genre:"lien",cible:l.cible,cle:l.cle};}}
+  if(mode==="souris"){if(port?.genre==="sortie"&&dp<=rayon*5/7)return port;if(lien)return lien;if(port)return port;}
   else if(port||lien)return port&&(!lien||dp<=dl)?port:lien;
   const n=g.places.find(({x,y,h})=>pt.x>=x&&pt.x<=x+LARGEUR_NOEUD_SCHEMA&&pt.y>=y&&pt.y<=y+h);
   return n?{genre:"noeud",id:n.n.id}:null;
