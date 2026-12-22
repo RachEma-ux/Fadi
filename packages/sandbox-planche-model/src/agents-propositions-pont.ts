@@ -4,7 +4,8 @@ import type { DemandePropositionAgent } from "./agents-propositions.js";
 
 export const DUREE_PROPOSITION_AGENT_MS=10*60*1000;
 export const MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE=4;
-export const MAX_PROPOSITION_EN_ATTENTE_GLOBALE=64;
+/** Issues gardées par compte pour répondre à « où en est ma proposition ? » ; au-delà, la plus ancienne du même compte part. */
+export const MAX_PROPOSITION_TERMINEE_PAR_COMPTE=32;
 export interface ClePropositionAgent {
   readonly compte:string;
   readonly jeton:string;
@@ -35,13 +36,16 @@ export function creerFilePropositionsAgents<D=DemandePropositionAgent,B=BilanPro
   const demandes=new Map<string,Etat>();
   const nettoyer=()=>{
     const maintenant=o.maintenant();
-    // Une issue indéterminée n'expire pas : elle attend sa réconciliation (bornée par le plafond global).
+    // Une issue indéterminée n'expire pas : elle attend sa réconciliation (bornée par la limite du compte).
     for(const [id,e] of demandes)if(!e.reservation&&e.v!=="indeterminee"&&e.echeance<=maintenant)demandes.delete(id);
   };
   return {
     ajouter(d:Omit<PropositionEnAttente<D,B>,"id"|"expiration">):PropositionEnAttente<D,B>|null{
       nettoyer();
-      if(demandes.size>=MAX_PROPOSITION_EN_ATTENTE_GLOBALE||[...demandes.values()].filter(e=>e.d.compte===d.compte&&e.v==="attente").length>=MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE)return null;
+      // Chaque compte a sa place : ce qu'un autre dépose, refuse ou laisse expirer n'y change rien.
+      const siennes=[...demandes].filter(([,e])=>e.d.compte===d.compte),terminees=siennes.filter(([,e])=>!e.reservation&&e.v!=="attente"&&e.v!=="indeterminee");
+      if(siennes.length-terminees.length>=MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE)return null;
+      for(const [ancienne] of terminees.slice(0,Math.max(0,terminees.length-MAX_PROPOSITION_TERMINEE_PAR_COMPTE+1)))demandes.delete(ancienne);
       const id=o.id(),expiration=o.maintenant()+DUREE_PROPOSITION_AGENT_MS;
       if(demandes.has(id))return null;
       const p={...d,id,expiration};
