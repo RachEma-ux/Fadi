@@ -14,3 +14,13 @@ describe("libellés d'une couche et de sa version", () => {
     for (const libelle of [undefined, null, "", "gdver_1"]) expect(libelleVersion(libelle, "gdver_1")).toBe(LIBELLE_VERSION_INDISPONIBLE);
   });
 });
+
+describe("résumé de la section « Source et version »", () => {
+  it("donne le producteur et l'année lue, sans inventer d'année", async () => {
+    const { resumeSource } = await import("./libelles-couche");
+    expect(resumeSource("HCP", "RGPH 2024 — population légale", "RGPH 2024")).toBe("2024 · HCP");
+    expect(resumeSource("", "Copernicus DEM GLO-90", "lu le 2026-10-25")).toBe("2026 · Copernicus DEM GLO-90");
+    expect(resumeSource("OpenStreetMap", "Voirie", "extrait")).toBe("OpenStreetMap");
+    expect(resumeSource(null, null, null)).toBe(NOM_INDISPONIBLE);
+  });
+});

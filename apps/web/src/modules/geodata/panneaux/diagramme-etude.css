@@ -114,3 +114,7 @@
   .gd-diagramme [data-gd-export-diagramme=glb]>.gd-diagramme-actions{display:grid;grid-template-columns:minmax(0,1fr)}
   .gd-diagramme [data-gd-export-diagramme=glb] .gd-export-ok li small{grid-column:1}
 }
+/* Section pliée « Source et version » d'un calque : résumé d'une ligne (nom court, année), détail au dépli. */
+.gd-diagramme .gd-source-version>summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0}
+.gd-diagramme .gd-source-version .gd-resume{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.gd-diagramme .gd-source-version>:not(summary){display:block;margin-top:4px}

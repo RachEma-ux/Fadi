@@ -8,6 +8,7 @@ import { categoriesDeCouche } from "../../routes/geodata/consultation.js";
 import type { Executeur } from "./acces.js";
 import type { SourceGlbDiagramme } from "./glb-diagramme.js";
 import { BUDGET_GDE } from "./intersection-gde.js";
+import { triangulerWkb } from "./triangulation-wkb.js";
 
 export interface ResultatGeometriqueRelu {
   readonly reference: ResultatAnalytiqueDiagramme;
@@ -30,32 +31,21 @@ const objetsLocaux = z.array(z.object({
 })).max(BUDGET_GDE.objets);
 type ObjetLocal = z.infer<typeof objetsLocaux>[number];
 
-async function trianguler(db: Executeur, objets: readonly ObjetLocal[], limite: number) {
-  const { rows } = await db.query<{ ordre: number; positions: number[] }>(`
-    WITH entrees AS MATERIALIZED (
-      SELECT ordre::int, ST_GeomFromWKB(decode(wkb, 'hex')) AS g
-      FROM unnest($1::text[]) WITH ORDINALITY AS entree(wkb, ordre)
-    ), triangles AS (
-      SELECT e.ordre, p.path, ST_ExteriorRing(p.geom) AS anneau
-      FROM entrees e CROSS JOIN LATERAL ST_Dump(ST_TriangulatePolygon(CASE
-        WHEN ST_NDims(e.g)=2 AND ST_GeometryType(e.g) IN ('ST_Polygon', 'ST_MultiPolygon') AND ST_IsValid(e.g) THEN e.g END)) p
-      ORDER BY e.ordre, p.path LIMIT $2
-    )
-    SELECT ordre, ARRAY[
-      ST_X(ST_PointN(anneau,1)), ST_Y(ST_PointN(anneau,1)),
-      ST_X(ST_PointN(anneau,2)), ST_Y(ST_PointN(anneau,2)),
-      ST_X(ST_PointN(anneau,3)), ST_Y(ST_PointN(anneau,3))
-    ] AS positions FROM triangles ORDER BY ordre, path`, [objets.map(o => o.wkbLocal), limite + 1]);
-  if (rows.length > limite) return null;
-  const surfaces: { positions: number[]; triangles: number[] }[] = objets.map(() => ({ positions: [], triangles: [] }));
-  for (const r of rows) {
-    const s = surfaces[r.ordre - 1];
-    if (!s || r.positions.length !== 6 || r.positions.some(p => !Number.isFinite(p))) return null;
-    const premier = s.positions.length / 2;
-    s.positions.push(...r.positions);
-    s.triangles.push(premier, premier + 1, premier + 2);
+/**
+ * Triangulation en TypeScript (règle 7 : `ST_TriangulatePolygon` exige GEOS 3.11, absent de l'image PostGIS de la CI),
+ * dans la limite de triangles restante ; `null` si un objet échoue ou si la limite est dépassée.
+ */
+function trianguler(objets: readonly ObjetLocal[], limite: number) {
+  const surfaces: { positions: number[]; triangles: number[] }[] = [];
+  let triangles = 0;
+  for (const o of objets) {
+    const s = triangulerWkb(o.wkbLocal);
+    if (!s || !s.triangles.length) return null;
+    triangles += s.triangles.length / 3;
+    if (triangles > limite) return null;
+    surfaces.push(s);
   }
-  return surfaces.every(s => s.triangles.length) ? { surfaces, triangles: rows.length } : null;
+  return { surfaces, triangles };
 }
 
 async function couleurs(db: Executeur, k: CoucheComposee, codes: readonly string[]) {
@@ -91,9 +81,6 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
   if (!objets.success) return indisponible();
   const calques = definition.presentation.carte.couches.filter(k => k.visible && k.opacite > 0);
   if (!calques.length) return indisponible();
-  const { rows: [postgis] } = await db.query<{ compatible: boolean }>(
-    "SELECT to_regprocedure('st_triangulatepolygon(geometry)') IS NOT NULL AS compatible");
-  if (!postgis?.compatible) return indisponible();
   const { rows } = await db.query<{ couche_id: string; version_id: string; source_id: string; titre: string; titre_source: string; producteur: string }>(`
     SELECT c.id AS couche_id, v.id AS version_id, s.id AS source_id, c.titre, s.titre AS titre_source, s.producteur
     FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id JOIN geodata_sources s ON s.id=v.source_id
@@ -125,7 +112,7 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
     }
     const couleur = await couleurs(db, k, stock.map(o => o.code));
     if (!couleur) { qualifier(MOTIFS_GEOMETRIE.surface); continue; }
-    const triangulation = await trianguler(db, stock, trianglesRestants);
+    const triangulation = trianguler(stock, trianglesRestants);
     if (!triangulation) { qualifier(MOTIFS_GEOMETRIE.triangulation); continue; }
     trianglesRestants -= triangulation.triangles;
     const { id, version, empreinte } = resultat.reference;

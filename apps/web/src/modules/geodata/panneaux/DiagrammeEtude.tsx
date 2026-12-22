@@ -1,4 +1,4 @@
-import { libelleVersion, nomCouche } from "../etat/libelles-couche";
+import { libelleVersion, nomCouche, resumeSource } from "../etat/libelles-couche";
 import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
@@ -391,8 +391,10 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
               basculer={() => editer({ ...trace, visible: !trace.visible })}
               deplacer={() => ajouter({ carte, traces: [...traces].reverse() })}
               opacifier={opacite => editer({ ...trace, opacite })}>
-              <span translate="no">{lu.zone.provenanceDetail?.replaceAll("\u2192", "/") || lu.zone.provenance}</span>
-              <div><span>Révision de la zone</span> {lu.zone.revision}</div>
+              <details className="gd-source-version" data-gd-source-version={trace.type}>
+                <summary><IconeTabler nom="file-description" /> <span>Révision de la zone</span> {lu.zone.revision} <IconeTabler nom="chevron-down" /></summary>
+                <span translate="no">{lu.zone.provenanceDetail?.replaceAll("\u2192", "/") || lu.zone.provenance}</span>
+              </details>
             </Reglage>;
           })}
           {lignes.map((k, i) => {
@@ -405,11 +407,17 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, fe
                 if(etat===courant.current)ajouter({traces,carte:suivante});
               }}/>}
               {source&&lu?.filtres.get(k.coucheId)?.length===0&&<p>Aucun objet pour ce filtre</p>}
-              {source && <div translate="no">{source.version.source.titre} / {source.version.attribution} / {source.version.licence}</div>}
-              {!lu ? <span>{erreur || "Vérification des sources"}</span> : <>
-                <span>{source ? "Version figée" : "Version demandée"}</span> {source?.version.libelle?.trim() && source.version.libelle.trim() !== k.versionId
-                  ? <span translate="no">{source.version.libelle}</span> : <span>{libelleVersion(source?.version.libelle, k.versionId)}</span>}
-              </>}
+              {!lu ? <span>{erreur || "Vérification des sources"}</span> :
+                // Source, licence et version pliées par défaut (règle des cartes) : résumé d'une ligne, nom court et année.
+                <details className="gd-source-version" data-gd-source-version={k.coucheId}>
+                  <summary><IconeTabler nom="file-description" /> Source et version{" "}
+                    <span className="gd-resume" translate="no">{source
+                      ? resumeSource(source.version.source.producteur, source.version.source.titre, source.version.libelle)
+                      : ""}</span> <IconeTabler nom="chevron-down" /></summary>
+                  {source && <div translate="no">{source.version.source.titre} / {source.version.attribution} / {source.version.licence}</div>}
+                  <span>{source ? "Version figée" : "Version demandée"}</span> {source?.version.libelle?.trim() && source.version.libelle.trim() !== k.versionId
+                    ? <span translate="no">{source.version.libelle}</span> : <span>{libelleVersion(source?.version.libelle, k.versionId)}</span>}
+                </details>}
             </Reglage>;
           })}
           <div className="gd-diagramme-avis"><IconeTabler nom="alert-circle" />

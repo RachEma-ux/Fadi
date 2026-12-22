@@ -19,3 +19,14 @@ export function nomCouche(titre: string | null | undefined, coucheId: string, lu
 export function libelleVersion(libelle: string | null | undefined, versionId: string): string {
   return lisible(libelle, versionId) ?? LIBELLE_VERSION_INDISPONIBLE;
 }
+
+/**
+ * Résumé d'une ligne de la section pliée « Source et version » : année et nom court de la source (producteur, sinon titre),
+ * année lue dans le libellé de version ou le titre ; sans année lisible, le nom seul (aucune année inventée).
+ */
+export function resumeSource(producteur: string | null | undefined, titre: string | null | undefined, libelle: string | null | undefined): string {
+  const nom = producteur?.trim() || titre?.trim() || NOM_INDISPONIBLE;
+  const annee = `${libelle ?? ""} ${titre ?? ""}`.match(/\b(19|20)\d{2}\b/)?.[0];
+  // Année d'abord : un nom long est tronqué à 390 px, l'année reste lisible.
+  return annee ? `${annee} · ${nom}` : nom;
+}
