@@ -130,7 +130,7 @@ it("limite L07 à la lecture du site retenu et au calcul solaire en mémoire", (
   const soleil = lire("./SoleilSite.tsx");
   const noyau = lire("./soleil.ts");
   expect(soleil).toContain('import { lireSite, type SiteOuvert } from "../../../lib/sites/client";');
-  expect(noyau).toContain('from "@parcours/sandbox-planche-model/soleil";');
+  expect(noyau).toContain('from "@parcours/core-geometry";');
   expect(soleil + noyau).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery|listerSites)\b/);
   expect(soleil + noyau).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api/);
 });

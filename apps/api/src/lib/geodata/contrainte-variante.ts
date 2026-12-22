@@ -1,4 +1,3 @@
-import { METHODE_SEUIL_VARIANTE } from "@parcours/domain-model";
 import { requete, type Executeur } from "./acces.js";
 import { definitionRatioVariante, polygoneGeographique } from "./ratio-variante.js";
 
@@ -7,7 +6,9 @@ import { definitionRatioVariante, polygoneGeographique } from "./ratio-variante.
  * `emprise-couche-sur-variante`. La mesure et sa définition ne changent pas ; seule la façon de trancher est écrite ici.
  */
 export const definitionContrainteVariante = {
-  id: METHODE_SEUIL_VARIANTE.id, version: 1, unite: "%",
+  // Même identifiant que `METHODE_SEUIL_VARIANTE` du modèle Studio : GeoData ne l'importe pas (test d'indépendance),
+  // l'égalité est vérifiée côté Studio (`studio05-autorite-variantes.test.ts`).
+  id: "seuil-emprise-couche-sur-variante", version: 1, unite: "%",
   mesure: `${definitionRatioVariante.id}, révision ${definitionRatioVariante.version}`,
   controle: "seuil saisi par la personne, « au plus » ou « au moins » ; tout autre comparateur laisse la contrainte non évaluée ; aucun seuil n'est fourni",
   comparaison: "la contrainte est respectée ou non quand l'écart entre la part mesurée et le seuil dépasse la précision de la mesure ; sinon elle est non évaluée, sauf si la part est établie",

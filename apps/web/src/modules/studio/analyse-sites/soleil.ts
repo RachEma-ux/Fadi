@@ -1,4 +1,4 @@
-import { estMasque, positionSoleil, type PositionSoleil, type SilhouetteMasques } from "@parcours/sandbox-planche-model/soleil";
+import { estMasque, positionSoleil, type PositionSoleil, type SilhouetteMasques } from "@parcours/core-geometry";
 
 /**
  * Site de calcul : coordonnées WGS 84 ; nord du modèle seulement s'il est renseigné (sans lui, l'orientation dans le

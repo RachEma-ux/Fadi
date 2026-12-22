@@ -29,7 +29,7 @@ import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-au
 import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { scenariosEtudesStudio05 } from "./studio05-scenarios.js";
+import { scenariosEtudesStudio05 } from "./analyse-sites-scenarios.js";
 
 export const studio05Router = Router();
 studio05Router.use((_req, res, next) => {

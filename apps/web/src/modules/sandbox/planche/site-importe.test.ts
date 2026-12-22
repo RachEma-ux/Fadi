@@ -60,8 +60,12 @@ describe("mémoire d'un site importé", () => {
     expect([...planche.matchAll(/histRef\.current\s*=[^=]/g)]).toHaveLength(1);
     expect(planche).toContain("if (!_options.distant) h = suivreSiteHistorique(avantHist, h);");
     expect([...planche.matchAll(/distant:\s*true/g)]).toHaveLength(3);
-    // Serveur : l'écran enregistre son dessin (déjà suivi), l'agent enregistre le résultat de la simulation.
-    expect(compter("apps/api/src", /(INSERT INTO|UPDATE) sandbox_planches\b/g)).toEqual({ "apps/api/src/routes/sandbox-planches.ts": 1, "apps/api/src/routes/sandbox-agents.ts": 1 });
+    // Serveur : l'écran enregistre son dessin (déjà suivi), l'agent enregistre le résultat de la simulation. Le témoin
+    // DB-3 des scénarios de Studio 05 pose une Planche de départ en base jetable, sans site importé : rien à suivre.
+    expect(compter("apps/api/src", /(INSERT INTO|UPDATE) sandbox_planches\b/g)).toEqual({
+      "apps/api/src/routes/sandbox-planches.ts": 1, "apps/api/src/routes/sandbox-agents.ts": 1,
+      "apps/api/src/routes/analyse-sites-scenarios-postgres.scenarios.ts": 1,
+    });
     // Fonctions qui rendent un dessin neuf ou remplacé : chacune appelle le suivi.
     for (const [f, n] of Object.entries({ "agents-propositions.ts": 1, "geometrie-libre.ts": 1, "versions-l7.ts": 1 })) expect([...lire(`packages/sandbox-planche-model/src/${f}`).matchAll(/suivreSiteImporte\(/g)], f).toHaveLength(n);
     expect(lire("apps/web/src/modules/sandbox/planche/session-dessin.ts")).toMatch(/suivreSiteImporte\(/);
