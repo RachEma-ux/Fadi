@@ -23,7 +23,7 @@ import { applyStudioCommands, newStudioDocument, studioMettreAJourDepuisPlanche,
 import { IDENTIFIANT_PLANCHE, lireModelePlanche } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
 import { studioRevisions } from "../db/schema.js";
-import { compterObjets, CONVERTISSEUR_PLANCHE, convertirPlanche, type ElementsAVerifier } from "./planche-vers-studio.js";
+import { compterObjets, CONVERTISSEUR_PLANCHE, convertirPlanche, GENRES_COMMANDES, type ElementsAVerifier } from "./planche-vers-studio.js";
 import type { Querier } from "./step-rows.js";
 import { ecrireRevisionFusionStudio, notFound, readStudioContext, studioIdentifierSchema, StudioRequestError, type StudioFusionEcrite } from "./studio-commands.js";
 import { empreinteCorps, grapheEtude } from "./studio-fusion.js";
@@ -31,8 +31,10 @@ import { empreinteCorps, grapheEtude } from "./studio-fusion.js";
 const portee = { projectId: studioIdentifierSchema, studyId: studioIdentifierSchema, variantId: studioIdentifierSchema };
 const prendre = z.array(z.string().min(1).max(600)).max(2000).default([]);
 const porteeSchema = z.object(portee).strict();
-const apercuSchema = z.object({ ...portee, prendre }).strict();
-const appliquerSchema = z.object({ ...portee, prendre, requestId: studioIdentifierSchema, baseRevisionId: studioIdentifierSchema, empreinte: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
+/** Import interrompu : copier aussi les éléments à vérifier, case jamais cochée d'office. */
+const aVerifier = z.boolean().default(false);
+const apercuSchema = z.object({ ...portee, prendre, aVerifier }).strict();
+const appliquerSchema = z.object({ ...portee, prendre, aVerifier, requestId: studioIdentifierSchema, baseRevisionId: studioIdentifierSchema, empreinte: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 function lire<T>(schema: z.ZodType<T>, corps: unknown): T {
   const r = schema.safeParse(corps);
   if (!r.success) throw new StudioRequestError(400, { error: "invalid_input", details: r.error.flatten() });
@@ -49,15 +51,19 @@ async function lirePlanche(id: string, compte: string): Promise<PlancheLue> {
   const l = (await pool.query<PlancheLue>("SELECT id, nom, version, modifie_le, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [compte, id])).rows[0];
   return l ?? notFound();
 }
-const sourceDe = (doc: StudioDocument, plancheId: string): StudioSourceExterne | undefined => (doc.sources ?? []).filter((s) => s.format === "planche" && s.planche?.id === plancheId).at(-1);
+/** Lignes « Source » de cette Planche : une seule, sauf dans une variante écrite avant le refus de la seconde, ou après une fusion de variantes. */
+const sourcesDe = (doc: StudioDocument, plancheId: string): StudioSourceExterne[] => (doc.sources ?? []).filter((s) => s.format === "planche" && s.planche?.id === plancheId);
 
 const compresser = (l: readonly StudioCommand[]): string => gzipSync(JSON.stringify(l)).toString("base64");
 const decompresser = (copie: string): StudioCommand[] => JSON.parse(gunzipSync(Buffer.from(copie, "base64")).toString("utf8")) as StudioCommand[];
 const PAR_LECTURE = 25;
 
-/** Commandes de la copie que décrit la ligne « Source », relues dans l'histoire de la variante ; null : introuvables. */
-async function copieDOrigine(q: Querier, studyId: string, tete: string, source: StudioSourceExterne): Promise<StudioCommand[] | null> {
-  const plancheId = source.planche!.id, fin = `-${marquePlanche(plancheId)}`;
+/**
+ * Dernière copie que décrit une ligne « Source » de la Planche, relue dans l'histoire de la variante ; null : introuvable.
+ * Une ligne posée sans objet avant elle ne décrit aucune copie : la recherche continue plus haut.
+ */
+async function copieDOrigine(q: Querier, studyId: string, tete: string, sources: readonly StudioSourceExterne[]): Promise<{ source: StudioSourceExterne; copie: StudioCommand[] } | null> {
+  const plancheId = sources[0]!.planche!.id, fin = `-${marquePlanche(plancheId)}`;
   const parents = new Map((await grapheEtude(q, studyId)).noeuds.map((n) => [n.id, n.parents]));
   const file = [tete], vus = new Set(file);
   /** L'import tient sur plusieurs lots : ses commandes se reconnaissent à la fin de leur identifiant. */
@@ -79,10 +85,12 @@ async function copieDOrigine(q: Querier, studyId: string, tete: string, source: 
     const lignes = new Map((await q.select({ id: studioRevisions.id, envelope: studioRevisions.envelope, fusion: studioRevisions.fusion }).from(studioRevisions).where(inArray(studioRevisions.id, lot))).map((l) => [l.id, l]));
     for (const id of lot) {
       const l = lignes.get(id), f = l?.fusion;
-      if (f?.type === "planche" && f.plancheId === plancheId && f.empreinteSource === source.empreinteSha256) return decompresser(f.copie);
+      const deFusion = f?.type === "planche" && f.plancheId === plancheId ? sources.find((s) => s.empreinteSha256 === f.empreinteSource) : undefined;
+      if (f?.type === "planche" && deFusion) return { source: deFusion, copie: decompresser(f.copie) };
       const commandes = [...(l?.envelope?.commands ?? [])];
-      const n = commandes.findIndex((c) => { const p = c.params as Partial<StudioSourceExterne>; return c.toolId === "studio.source.declarer" && p.planche?.id === plancheId && p.empreinteSha256 === source.empreinteSha256; });
-      if (n >= 0) { const copie = await remonter(id, commandes.slice(0, n)); return copie.length ? copie : null; }
+      let source: StudioSourceExterne | undefined;
+      const n = commandes.findIndex((c) => { const p = c.params as Partial<StudioSourceExterne>; return c.toolId === "studio.source.declarer" && p.planche?.id === plancheId && !!(source = sources.find((s) => s.empreinteSha256 === p.empreinteSha256)); });
+      if (n >= 0) { const copie = await remonter(id, commandes.slice(0, n)); if (copie.length) return { source: source!, copie }; }
       for (const p of parents.get(id) ?? []) if (!vus.has(p)) { vus.add(p); file.push(p); }
     }
   }
@@ -92,21 +100,51 @@ async function copieDOrigine(q: Querier, studyId: string, tete: string, source: 
 /** Marques des Planches dont des objets sont dans le document. */
 const marquesDe = (doc: StudioDocument): Set<string> => new Set([...JSON.stringify(doc).matchAll(/-(pl-[0-9a-f]{8})"/g)].map((m) => m[1]!));
 
+const idDe = (c: StudioCommand): string => String((c.params as { id?: unknown }).id);
+const idsDuDocument = (doc: StudioDocument): Set<string> => new Set([...JSON.stringify(doc).matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]!));
+/** Références d'une commande à d'autres objets de la même copie. */
+const referencesDe = (c: StudioCommand, fin: string): string[] => {
+  const p = c.params as { layerId?: string; niveauId?: string; hostId?: string; target?: { id?: string }; visibleLayers?: string[] };
+  return [p.layerId, p.niveauId, p.hostId, p.target?.id, ...(p.visibleLayers ?? [])].filter((x): x is string => typeof x === "string" && x.endsWith(fin));
+};
+/** De la copie d'un import précédent, ce qui était encore dans la variante quand l'import a repris, avec ce dont chaque objet se sert. */
+function encoreLa(copie: readonly StudioCommand[], la: ReadonlySet<string>, fin: string): StudioCommand[] {
+  const gardes = new Set<string>();
+  return copie.filter((c) => { const id = idDe(c), garde = la.has(id) && referencesDe(c, fin).every((r) => gardes.has(r)); if (garde) gardes.add(id); return garde; });
+}
 /**
- * Début d'un import resté sans ligne « Source » : la première suite de commandes de cette Planche dans l'histoire. Un
- * identifiant qui revient est une retouche faite dans Studio, plus la copie. Vide : rien de cette Planche.
+ * Import resté sans ligne « Source » : la dernière copie de cette Planche avant la tête. Un identifiant qui revient est
+ * une retouche faite dans Studio, plus la copie ; s'il n'était plus dans la variante, il a été supprimé puis importé de
+ * nouveau : la copie recommence là, avec ce que la variante gardait de la précédente. Vide : rien de cette Planche.
  */
 async function copieInterrompue(q: Querier, studyId: string, tete: string, plancheId: string): Promise<StudioCommand[]> {
   const fin = `-${marquePlanche(plancheId)}`, parents = new Map((await grapheEtude(q, studyId)).noeuds.map((n) => [n.id, n.parents]));
   const chaine: string[] = [];
   for (let id: string | undefined = tete; id !== undefined; id = parents.get(id)?.[0]) chaine.unshift(id);
-  const copie: StudioCommand[] = [], vus = new Set<string>();
+  let copie: StudioCommand[] = [], vus = new Set<string>();
   for (let i = 0; i < chaine.length; i += PAR_LECTURE) {
     const lot = chaine.slice(i, i + PAR_LECTURE);
     const lignes = new Map((await q.select({ id: studioRevisions.id, envelope: studioRevisions.envelope }).from(studioRevisions).where(inArray(studioRevisions.id, lot))).map((l) => [l.id, l.envelope]));
-    for (const id of lot) for (const c of lignes.get(id)?.commands ?? []) {
-      const cible = String((c.params as { id?: unknown }).id), sienne = cible.endsWith(fin) && !vus.has(cible);
-      if (sienne) { vus.add(cible); copie.push(c); } else if (copie.length) return copie;
+    for (const id of lot) {
+      const commandes = lignes.get(id)?.commands ?? [];
+      // Variante juste avant une commande, refaite seulement si un identifiant déjà copié revient dans ce lot.
+      let etat: StudioDocument | undefined, ids = new Set<string>(), fait = 0;
+      for (const [k, c] of commandes.entries()) {
+        const cible = idDe(c);
+        if (!cible.endsWith(fin) || !(c.toolId in GENRES_COMMANDES)) continue;
+        if (vus.has(cible)) {
+          const suite = commandes.slice(fait, k);
+          if (!etat || suite.some((x) => !(x.toolId in GENRES_COMMANDES))) {
+            etat ??= (await q.select({ document: studioRevisions.document }).from(studioRevisions).where(eq(studioRevisions.id, parents.get(id)![0]!)).limit(1))[0]!.document;
+            if (suite.length) etat = applyStudioCommands(etat, suite);
+            fait = k; ids = idsDuDocument(etat);
+          } else for (const x of suite) ids.add(idDe(x));
+          if (ids.has(cible)) continue;
+          copie = encoreLa(copie, ids, fin);
+          vus = new Set(copie.map(idDe));
+        }
+        vus.add(cible); copie.push(c);
+      }
     }
   }
   return copie;
@@ -128,9 +166,10 @@ export async function planchesAMettreAJour(compte: string, requete: unknown): Pr
   const { rows } = await pool.query<Omit<PlancheLue, "modele">>("SELECT id, nom, version, modifie_le FROM sandbox_planches WHERE proprietaire_id = $1", [compte]);
   const out: PlancheAMettreAJour[] = [];
   for (const l of rows) {
-    const s = sourceDe(doc, l.id), fiche = { id: l.id, nom: l.nom, version: l.version, enregistreeLe: l.modifie_le.toISOString() };
-    if (!s) { if (marques.has(marquePlanche(l.id)) && (await copieInterrompue(db, lu.study.id, lu.revision.id, l.id)).length) out.push({ ...fiche, interrompu: true as const }); continue; }
-    if (l.version > s.planche!.version && await copieDOrigine(db, lu.study.id, lu.revision.id, s)) out.push(fiche);
+    const s = sourcesDe(doc, l.id), fiche = { id: l.id, nom: l.nom, version: l.version, enregistreeLe: l.modifie_le.toISOString() };
+    if (!s.length) { if (marques.has(marquePlanche(l.id)) && (await copieInterrompue(db, lu.study.id, lu.revision.id, l.id)).length) out.push({ ...fiche, interrompu: true as const }); continue; }
+    // Inscrite deux fois : proposée même sans version plus récente, car la mise à jour n'en garde qu'une.
+    if ((s.length > 1 || l.version > s[0]!.planche!.version) && await copieDOrigine(db, lu.study.id, lu.revision.id, s)) out.push(fiche);
   }
   return out;
 }
@@ -148,57 +187,63 @@ const parametres = (c: StudioCommand) => c.params as { id?: string; target?: { i
 /**
  * Planche d'aujourd'hui telle que cette variante la suit. Un élément à vérifier (dessin qui a contenu un site importé)
  * déjà copié reste suivi, avec le niveau ou le calque dont il se sert ; un autre reste dans la Planche, et il est compté.
+ * `tous` : la personne termine un import interrompu et a coché « Copier aussi », les autres entrent donc avec le reste.
  */
-function suivie(p: Aujourdhui, copie: readonly StudioCommand[]): { commandes: StudioCommand[]; objets: number; nonCopies: { nombre: number; volumes: number } } {
+function suivie(p: Aujourdhui, copie: readonly StudioCommand[], tous = false): { commandes: StudioCommand[]; objets: number; nonCopies: { nombre: number; volumes: number }; manquants: { nombre: number; volumes: number; noms: string[] } } {
   const copies = new Set(copie.map((c) => parametres(c).id)), a = (e: ElementAVerifier, ids: ReadonlySet<string | undefined>) => e.commandes.some((c) => ids.has(parametres(c).target?.id ?? parametres(c).id));
   const copiees = p.aVerifier.filter((e) => a(e, copies)), servis = new Set(copiees.flatMap((e) => e.commandes.flatMap((c) => [parametres(c).layerId, parametres(c).niveauId])));
-  const gardees = p.aVerifier.filter((e) => copiees.includes(e) || a(e, servis)), reste = p.aVerifier.filter((e) => e.compte && !gardees.includes(e));
+  const suivis = p.aVerifier.filter((e) => copiees.includes(e) || a(e, servis)), manquants = p.aVerifier.filter((e) => e.compte && !suivis.includes(e));
+  const gardees = tous ? p.aVerifier : suivis, reste = tous ? [] : manquants;
+  const compte = (l: readonly ElementAVerifier[]) => ({ nombre: l.length, volumes: l.filter((e) => e.commandes.some((c) => c.toolId === "studio.subdivision.creer")).length });
   const retenues = new Set(gardees.flatMap((e) => e.commandes)), commandes = [...p.commandes, ...p.ordre.filter((c) => retenues.has(c))];
   // Une scène suivie ne cite que les calques qui sont dans la variante.
   const calques = new Set(["default", ...commandes.flatMap((c) => (c.toolId === "studio.calque.creer" ? [parametres(c).id!] : []))]);
   return {
     commandes: commandes.map((c) => (c.toolId === "studio.scene.creer" ? { ...c, params: { ...c.params, visibleLayers: parametres(c).visibleLayers!.filter((x) => calques.has(x)) } } as StudioCommand : c)),
-    objets: compterObjets(commandes), nonCopies: { nombre: reste.length, volumes: reste.filter((e) => e.commandes.some((c) => c.toolId === "studio.subdivision.creer")).length },
+    objets: compterObjets(commandes), nonCopies: compte(reste), manquants: { ...compte(manquants), noms: manquants.flatMap((e) => (e.nom ? [e.nom] : [])) },
   };
 }
 
-async function comparer(q: Querier, p: Aujourdhui, studyId: string, tete: string, cible: StudioDocument, choix: readonly string[]): Promise<{ source: StudioSourceExterne | null; maj: StudioMiseAJour } & ReturnType<typeof suivie>> {
-  const source = sourceDe(cible, p.planche.id) ?? null;
-  const copie = source ? await copieDOrigine(q, studyId, tete, source) : await copieInterrompue(q, studyId, tete, p.planche.id);
-  if (!source && !copie?.length) throw new StudioRequestError(409, { error: "planche_absente" });
-  if (!copie) throw new StudioRequestError(409, { error: "copie_introuvable" });
-  try { const s = suivie(p, copie); return { ...s, source, maj: studioMettreAJourDepuisPlanche(composer(copie), composer(s.commandes), cible, choix, p.noms) }; }
+async function comparer(q: Querier, p: Aujourdhui, studyId: string, tete: string, cible: StudioDocument, choix: readonly string[], tous: boolean): Promise<{ source: StudioSourceExterne | null; sources: StudioSourceExterne[]; maj: StudioMiseAJour } & ReturnType<typeof suivie>> {
+  const sources = sourcesDe(cible, p.planche.id), origine = sources.length ? await copieDOrigine(q, studyId, tete, sources) : null, source = origine?.source ?? null;
+  if (sources.length && !origine) throw new StudioRequestError(409, { error: "copie_introuvable" });
+  const copie = origine?.copie ?? await copieInterrompue(q, studyId, tete, p.planche.id);
+  if (!copie.length) throw new StudioRequestError(409, { error: "planche_absente" });
+  try { const s = suivie(p, copie, tous && !source); return { ...s, source, sources, maj: studioMettreAJourDepuisPlanche(composer(copie), composer(s.commandes), cible, choix, p.noms) }; }
   catch { throw new StudioRequestError(422, { error: "mise_a_jour_invalide" }); }
 }
 
 /** Aperçu : ce qui suivra la Planche, ce qui reste comme dans Studio, ce qui est à trancher. Rien n'est écrit. */
 export async function apercuMajPlanche(plancheId: string, compte: string, corps: unknown) {
-  const { prendre: choix, ...scope } = lire(apercuSchema, corps), p = await plancheConvertie(plancheId, compte);
+  const { prendre: choix, aVerifier: tous, ...scope } = lire(apercuSchema, corps), p = await plancheConvertie(plancheId, compte);
   const lu = await readStudioContext(db, scope, compte);
-  const { source, nonCopies, maj: { document: _document, ...maj } } = await comparer(db, p, lu.study.id, lu.revision.id, lu.revision.document, choix);
+  const { source, sources, nonCopies, manquants, maj: { document: _document, ...maj } } = await comparer(db, p, lu.study.id, lu.revision.id, lu.revision.document, choix, tous);
   return {
     planche: { id: p.planche.id, nom: p.planche.nom, version: p.planche.version, enregistreeLe: p.planche.modifie_le.toISOString() }, copieLe: source?.recuLe ?? null,
-    baseRevisionId: lu.revision.id, canWrite: lu.canWrite, convertisseurChange: !!source && source.planche!.convertisseur !== CONVERTISSEUR_PLANCHE, nonCopies, ...maj,
+    baseRevisionId: lu.revision.id, canWrite: lu.canWrite, convertisseurChange: !!source && source.planche!.convertisseur !== CONVERTISSEUR_PLANCHE, sourceEnDouble: sources.length > 1, nonCopies,
+    ...(!source && manquants.nombre ? { aVerifier: manquants } : {}), ...maj,
   };
 }
 
 /** Application de l'aperçu accepté : une révision ; refus si la variante ou la Planche a changé depuis (409). */
 export async function appliquerMajPlanche(plancheId: string, compte: string, corps: unknown): Promise<StudioFusionEcrite> {
-  const { prendre: choix, requestId, baseRevisionId, empreinte, ...scope } = lire(appliquerSchema, corps);
+  const { prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte, ...scope } = lire(appliquerSchema, corps);
   // Convertie avant la transaction : le verrou du projet n'attend pas la conversion ; l'empreinte garde l'accord.
   const p = await plancheConvertie(plancheId, compte);
-  const payloadHash = empreinteCorps({ operation: "planche", plancheId, ...scope, prendre: choix, requestId, baseRevisionId, empreinte });
+  const payloadHash = empreinteCorps({ operation: "planche", plancheId, ...scope, prendre: choix, aVerifier: tous, requestId, baseRevisionId, empreinte });
   return ecrireRevisionFusionStudio(scope, compte, requestId, payloadHash, async (t, tete) => {
     if (baseRevisionId !== tete.revisionId) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: tete.revisionId, baseRevisionId });
-    const { source, maj, commandes, objets } = await comparer(t, p, scope.studyId, tete.revisionId, tete.document, choix);
+    const { source, sources, maj, commandes, objets } = await comparer(t, p, scope.studyId, tete.revisionId, tete.document, choix, tous);
     if (maj.empreinte !== empreinte) throw new StudioRequestError(409, { error: "apercu_perime" });
     const nouvelle: StudioSourceExterne = {
       ...(source ?? { id: randomUUID(), type: "source", format: "planche", auteur: null, uniteLue: "m", uniteRetenue: "m", facteur: 1, repereSource: null, transformation: "identite", restrictions: null }),
       nomFichier: p.planche.nom.trim() || source?.nomFichier || "Planche sans titre", versionFormat: CONVERTISSEUR_PLANCHE, empreinteSha256: p.empreinteSource, recuLe: new Date().toISOString(), objets,
       planche: { id: p.planche.id, version: p.planche.version, enregistreeLe: p.planche.modifie_le.toISOString(), convertisseur: CONVERTISSEUR_PLANCHE },
     };
+    // Une Planche inscrite deux fois ne garde que la ligne redatée.
+    const enTrop = new Set(sources.filter((s) => s.id !== source?.id).map((s) => s.id)), gardees = (maj.document.sources ?? []).filter((s) => !enTrop.has(s.id));
     return {
-      document: validateStudioDocument({ ...maj.document, sources: source ? (maj.document.sources ?? []).map((s) => (s.id === source.id ? nouvelle : s)) : [...(maj.document.sources ?? []), nouvelle] }), source: "variant-merge",
+      document: validateStudioDocument({ ...maj.document, sources: source ? gardees.map((s) => (s.id === source.id ? nouvelle : s)) : [...gardees, nouvelle] }), source: "variant-merge",
       fusion: { type: "planche", plancheId: p.planche.id, version: p.planche.version, empreinteSource: p.empreinteSource, convertisseur: CONVERTISSEUR_PLANCHE, prendre: choix, desaccords: maj.desaccords.length, empreinte: maj.empreinte, copie: compresser(commandes) },
     };
   });

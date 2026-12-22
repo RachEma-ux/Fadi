@@ -61,12 +61,12 @@ export const CONTRAT_PLANCHES_MISES_A_JOUR = contratRoute({
 });
 export const CONTRAT_PLANCHE_MAJ_APERCU = contratRoute({
   id: "studio-api-planche-mise-a-jour-apercu/1", routes: ["POST /studio/api/planches/:id/mise-a-jour/apercu"], objet: "Ce que la mise à jour changerait dans la variante ; rien n'est écrit.",
-  entree: `Corps : ${portee}, \`prendre\` (désaccords tranchés pour la Planche).`, statuts: [200], corps: "json",
-  reponse: z.looseObject({ planche: z.strictObject(ficheReponse), copieLe: z.string().nullable(), baseRevisionId: z.string(), canWrite: z.boolean(), convertisseurChange: z.boolean(), empreinte: z.string() }),
+  entree: `Corps : ${portee}, \`prendre\` (désaccords tranchés pour la Planche), \`aVerifier\` (import interrompu : copier aussi les éléments à vérifier).`, statuts: [200], corps: "json",
+  reponse: z.looseObject({ planche: z.strictObject(ficheReponse), copieLe: z.string().nullable(), baseRevisionId: z.string(), canWrite: z.boolean(), convertisseurChange: z.boolean(), sourceEnDouble: z.boolean(), empreinte: z.string() }),
 });
 export const CONTRAT_PLANCHE_MAJ = contratRoute({
   id: "studio-api-planche-mise-a-jour/1", routes: ["POST /studio/api/planches/:id/mise-a-jour"], objet: "Mise à jour acceptée de la variante : une révision, sous les droits d'écriture du projet.",
-  entree: `Corps : ${portee}, \`prendre\`, \`requestId\`, \`baseRevisionId\`, \`empreinte\` de l'aperçu accepté.`, statuts: [200], corps: "json", reponse: z.looseObject({ revision: z.looseObject({ id: z.string() }) }),
+  entree: `Corps : ${portee}, \`prendre\`, \`aVerifier\`, \`requestId\`, \`baseRevisionId\`, \`empreinte\` de l'aperçu accepté.`, statuts: [200], corps: "json", reponse: z.looseObject({ revision: z.looseObject({ id: z.string() }) }),
 });
 
 export const planchesStudioRouter = Router();

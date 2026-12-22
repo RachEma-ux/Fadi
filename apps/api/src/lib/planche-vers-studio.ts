@@ -45,7 +45,7 @@ export interface BilanPlanche { repris: LigneBilanPlanche[]; converti: LigneBila
  * que si la personne les coche. `volumes` : combien sont des volumes ; `objets` et `bilan` : ce que la case ajoute.
  * `elements` : les mêmes commandes, élément par élément, pour la mise à jour (IP-2) ; elles ne sortent pas de l'API.
  */
-export interface ElementsAVerifier { nombre: number; volumes: number; objets: number; noms: string[]; commandes: StudioCommand[]; bilan: BilanPlanche; elements: { commandes: StudioCommand[]; compte: boolean }[] }
+export interface ElementsAVerifier { nombre: number; volumes: number; objets: number; noms: string[]; commandes: StudioCommand[]; bilan: BilanPlanche; elements: { commandes: StudioCommand[]; compte: boolean; nom?: string }[] }
 export type RefusPlanche = "vide" | "position" | "limites";
 export type ConversionPlanche =
   | { statut: "pret"; noms: Record<string, string>; commandes: StudioCommand[]; objets: number; bilan: BilanPlanche; aVerifier?: ElementsAVerifier }
@@ -516,7 +516,7 @@ export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche
   enPlus.repris.ajouter("couleurs", matieres(elements).size - matieres(office).size);
   return { statut: "pret", noms, commandes: toutes, objets: compterObjets(toutes), bilan: listes(comptes), aVerifier: {
     nombre: compris.length, volumes: compris.filter((e) => e.commandes.some((c) => c.toolId === "studio.subdivision.creer")).length, objets: compterObjets(reste),
-    noms: compris.flatMap((e) => (e.nom ? [e.nom] : [])), commandes: reste, bilan: listes(enPlus), elements: aVerifier.map((e) => ({ commandes: e.commandes, compte: e.nom !== undefined })),
+    noms: compris.flatMap((e) => (e.nom ? [e.nom] : [])), commandes: reste, bilan: listes(enPlus), elements: aVerifier.map((e) => ({ commandes: e.commandes, compte: e.nom !== undefined, ...(e.nom ? { nom: e.nom } : {}) })),
   } };
 }
 

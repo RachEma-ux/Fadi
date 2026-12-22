@@ -63,9 +63,13 @@ async function envoyer(commands: StudioCommand[], variant = "v") {
   const r = await appel("post", `${S}/variants/${variant}/commands`, { contractVersion: STUDIO_CONTRACT, requestId: `q-${++n}`, baseRevisionId: (await lire(variant)).revision.id, commands });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
 }
-async function importer(lots = 2, envoyes = lots, coches = false) {
+async function lireImport(sourceId = "source-1") {
   const r = (await appel("get", `${P}/maison/import`)).body;
-  const source = { toolId: "studio.source.declarer", params: { id: "source-1", type: "source", format: "planche", versionFormat: r.convertisseur, nomFichier: "Maison", empreinteSha256: r.empreinteSha256, recuLe: "2026-12-22T06:30:00.000Z", auteur: null, uniteLue: "m", uniteRetenue: "m", facteur: 1, repereSource: null, transformation: "identite", restrictions: null, objets: r.objets, planche: { id: "maison", version: r.planche.version, enregistreeLe: r.planche.enregistreeLe, convertisseur: r.convertisseur } } };
+  const source = { toolId: "studio.source.declarer", params: { id: sourceId, type: "source", format: "planche", versionFormat: r.convertisseur, nomFichier: "Maison", empreinteSha256: r.empreinteSha256, recuLe: "2026-12-22T06:30:00.000Z", auteur: null, uniteLue: "m", uniteRetenue: "m", facteur: 1, repereSource: null, transformation: "identite", restrictions: null, objets: r.objets, planche: { id: "maison", version: r.planche.version, enregistreeLe: r.planche.enregistreeLe, convertisseur: r.convertisseur } } } as StudioCommand;
+  return { r, source, commandes: r.commandes as StudioCommand[] };
+}
+async function importer(lots = 2, envoyes = lots, coches = false) {
+  const { r, source } = await lireImport();
   // Un trait de Studio précède l'import dans le même lot : il ne fait pas partie de la copie.
   const l = [{ toolId: "studio.dessin.ligne", params: { id: "avant", type: "line", start: { x: 0, y: -3 }, end: { x: 1, y: -3 } } }, ...r.commandes, ...(coches ? r.aVerifier.commandes : []), source] as StudioCommand[];
   const taille = Math.ceil(l.length / lots);
@@ -73,9 +77,9 @@ async function importer(lots = 2, envoyes = lots, coches = false) {
 }
 const portee = (variantId = "v") => ({ projectId: "p", studyId: "s", variantId });
 const aVoir = async (variantId = "v", acteur: Acteur = "proprietaire") => (await appel("get", `${P}/mises-a-jour?${new URLSearchParams(portee(variantId))}`, undefined, acteur));
-const apercu = (prendre: string[] = [], variantId = "v", acteur: Acteur = "proprietaire") => appel("post", `${P}/maison/mise-a-jour/apercu`, { ...portee(variantId), prendre }, acteur);
-const appliquer = (a: { baseRevisionId: string; empreinte: string }, prendre: string[] = [], variantId = "v", acteur: Acteur = "proprietaire") =>
-  appel("post", `${P}/maison/mise-a-jour`, { ...portee(variantId), prendre, requestId: `maj-${++n}`, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte }, acteur);
+const apercu = (prendre: string[] = [], variantId = "v", acteur: Acteur = "proprietaire", aVerifier?: boolean) => appel("post", `${P}/maison/mise-a-jour/apercu`, { ...portee(variantId), prendre, aVerifier }, acteur);
+const appliquer = (a: { baseRevisionId: string; empreinte: string }, prendre: string[] = [], variantId = "v", acteur: Acteur = "proprietaire", aVerifier?: boolean) =>
+  appel("post", `${P}/maison/mise-a-jour`, { ...portee(variantId), prendre, aVerifier, requestId: `maj-${++n}`, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte }, acteur);
 const porteDe = (d: { architecture: { id: string; type: string; width?: number }[] }) => d.architecture.find((x) => x.type === "opening")!;
 async function retrecir(width: number, variant = "v") { await envoyer([{ toolId: "studio.architecture.modifier", params: { ...porteDe((await lire(variant)).revision.document), width } } as StudioCommand], variant); }
 
@@ -255,5 +259,105 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect((await lire()).revision.id).toBe(avant);
     planches.lignes = [];
     expect((await apercu()).status).toBe(404);
+  });
+
+  /** Projet neuf, même Planche. */
+  const reprendre = (m: Modele) => { initialiserProjet(); compteId = (banc.lignes.get(studioRevisions)![0] as { authorId: string }).authorId; publier(1, m); };
+  /** Refus d'une commande, sans révision écrite. */
+  const refuser = async (commands: StudioCommand[]) => {
+    const r = await appel("post", `${S}/variants/v/commands`, { contractVersion: STUDIO_CONTRACT, requestId: `q-${++n}`, baseRevisionId: (await lire()).revision.id, commands });
+    expect(r.status).toBe(400);
+    return JSON.stringify(r.body);
+  };
+
+  it("« Source » envoyée après « Terminer » : refusée ; la suite se met à jour comme d'habitude", async () => {
+    const { source, commandes } = await lireImport("source-2");
+    await envoyer(commandes);
+    expect((await appliquer((await apercu()).body)).status).toBe(200);
+    expect(await refuser([source])).toContain("déjà dans la variante");
+    expect((await lire()).revision.document.sources).toHaveLength(1);
+    publier(2, elargir(maison(0.9), 1.1));
+    expect((await aVoir()).body.planches).toMatchObject([{ id: "maison", version: 2 }]);
+    expect((await apercu()).body).toMatchObject({ sourceEnDouble: false, suivra: [{ type: "porte", etat: "modifie" }] });
+  });
+
+  /** Révision telle que l'ancien code l'écrivait : une seconde « Source » de la même Planche. */
+  async function abimer(source: StudioCommand) {
+    await envoyer([{ toolId: "studio.dessin.ligne", params: { id: "apres", type: "line", start: { x: 0, y: -5 }, end: { x: 1, y: -5 } } } as StudioCommand]);
+    const id = (await lire()).revision.id, l = banc.lignes.get(studioRevisions)!.find((x) => (x as { id: string }).id === id) as { document: { sources: unknown[] }; envelope: { commands: StudioCommand[] } };
+    l.document = { ...l.document, sources: [...l.document.sources, source.params] };
+    l.envelope = { ...l.envelope, commands: [source] };
+    expect((await lire()).revision.document.sources).toHaveLength(2);
+  }
+  it.each([["même version", false], ["Planche enregistrée entre-temps", true]])("import déjà inscrit deux fois (%s) : proposé avec un message, réparé en une mise à jour, sans perdre d'objet", async (_nom, entreTemps) => {
+    const { source, commandes } = await lireImport("source-2");
+    await envoyer(commandes);
+    if (entreTemps) publier(2, elargir(maison(0.9), 1.1));
+    expect((await appliquer((await apercu()).body)).status).toBe(200);
+    const largeur = porteDe((await lire()).revision.document).width;
+    await abimer(source);
+    expect((await aVoir()).body.planches).toMatchObject([{ id: "maison" }]);
+    const a = (await apercu()).body;
+    expect(a).toMatchObject({ sourceEnDouble: true, suivra: [], desaccords: [] });
+    const murs = (await lire()).revision.document.architecture;
+    expect((await appliquer(a)).status).toBe(200);
+    const doc = (await lire()).revision.document;
+    expect(doc.sources).toMatchObject([{ planche: { id: "maison", version: entreTemps ? 2 : 1 } }]);
+    expect(doc.architecture).toEqual(murs);
+    expect(porteDe(doc).width).toBe(largeur);
+    expect((await aVoir()).body).toEqual({ planches: [] });
+    publier(3, elargir(maison(0.9), 1.3));
+    expect((await apercu()).body).toMatchObject({ sourceEnDouble: false, suivra: [{ type: "porte", etat: "modifie", proprietes: [{ nom: "width", planche: 1.3 }] }] });
+  });
+
+  it("deux imports coupés, le premier supprimé à la main : la copie est la dernière, « Terminer » rend tout", async () => {
+    publier(1, maison(0.9, 4));
+    const { commandes } = await lireImport(), murs = commandes.filter((c) => c.toolId.startsWith("studio.architecture."));
+    const supprimer = (ids: string[]) => ({ toolId: "studio.architecture.supprimer", params: { ids, cascade: true } }) as StudioCommand;
+    const idDe = (c: StudioCommand) => (c.params as { id: string }).id;
+    const premiers = commandes.slice(0, -2), poses = premiers.filter((c) => murs.includes(c));
+    for (const memeLot of [false, true]) {
+      reprendre(maison(0.9, 4));
+      await envoyer(premiers);
+      const effacer = [...poses].reverse().filter((c) => c.toolId !== "studio.architecture.ouverture").map((c) => supprimer([idDe(c)]));
+      const suite = [...poses, ...commandes.slice(-2)].slice(0, 2);
+      if (memeLot) await envoyer([...effacer, ...suite]); else { await envoyer(effacer); await envoyer(suite); }
+      expect((await lire()).revision.document.architecture).toHaveLength(2);
+      const a = (await apercu()).body;
+      expect(a).toMatchObject({ copieLe: null, desaccords: [] });
+      expect(a.suivra).toHaveLength(murs.length - 2);
+      expect((await appliquer(a)).status).toBe(200);
+      expect((await lire()).revision.document.architecture.map((x: { id: string }) => x.id).sort()).toEqual(murs.map(idDe).sort());
+      expect((await aVoir()).body).toEqual({ planches: [] });
+    }
+    // Un seul import coupé, un mur supprimé ensuite : c'est un choix fait dans Studio, il ne revient pas.
+    reprendre(maison(0.9, 4));
+    await envoyer(premiers);
+    await envoyer([supprimer([idDe(poses.at(-1)!)])]);
+    expect((await appliquer((await apercu()).body)).status).toBe(200);
+    expect((await lire()).revision.document.architecture).toHaveLength(murs.length - 1);
+  });
+
+  it("import interrompu, éléments à vérifier manquants : comptés et nommés, ils n'entrent que cochés", async () => {
+    const avec = marquerSiteImporte(["Banc", "Bassin"].reduce((m, nom, i) => creerGroupeDepuisFaces(m, [[[v3(1 + 3 * i, 1, 0), v3(2 + 3 * i, 1, 0), v3(2 + 3 * i, 2, 0)]]], { nom, tolerance: 1e-6 }).modele, maison(0.9)));
+    publier(1, avec);
+    const { r, commandes } = await lireImport();
+    // Coché à l'import, coupé après le premier volume.
+    const n1 = r.aVerifier.commandes.findIndex((c: StudioCommand) => c.toolId === "studio.subdivision.creer") + 1;
+    const formes = async () => ((await lire()).revision.document.subdivisions ?? []).length;
+    for (const coche of [false, true]) {
+      reprendre(avec);
+      await envoyer([...commandes, ...r.aVerifier.commandes.slice(0, n1)]);
+      const sans = (await apercu()).body;
+      expect(sans).toMatchObject({ nonCopies: { nombre: 1, volumes: 1 }, aVerifier: { nombre: 1, volumes: 1, noms: ["Bassin"] } });
+      const a = (await apercu([], "v", "proprietaire", coche)).body;
+      expect(a.aVerifier).toEqual(sans.aVerifier);
+      if (coche) expect((await appliquer(a)).body).toEqual({ error: "apercu_perime" });
+      expect((await appliquer(a, [], "v", "proprietaire", coche)).status).toBe(200);
+      expect(await formes()).toBe(coche ? 2 : 1);
+      expect((await aVoir()).body).toEqual({ planches: [] });
+      expect((await apercu()).body).not.toHaveProperty("aVerifier");
+      expect((await apercu()).body.nonCopies.nombre).toBe(coche ? 0 : 1);
+    }
   });
 });

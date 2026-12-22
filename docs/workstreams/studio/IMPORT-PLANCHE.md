@@ -53,6 +53,9 @@ Le bouton « Mettre à jour » de la ligne « Source » ne paraît que si la Pla
 - Une propriété changée d'un seul côté suit ce côté. Changée des deux côtés, elle est « À trancher » ; Studio est gardé si l'utilisateur ne choisit rien. Sans désaccord, cette section n'apparaît pas.
 - La copie de référence suivante est la Planche convertie ce jour-là, jamais le résultat de la fusion : un désaccord gardé ne revient pas tant que la Planche ne change pas.
 - Éléments à vérifier d'un dessin qui a contenu un site importé (volumes sans classe, locaux, scènes, niveaux inutilisés) : ceux déjà copiés dans la variante restent suivis, avec le niveau dont ils se servent ; les autres restent dans la Planche, et l'aperçu les compte.
+- Une Planche n'est inscrite qu'une fois dans les sources d'une variante : Studio refuse la seconde ligne. Une variante qui en porte déjà deux (ou qui en reçoit deux par une fusion de variantes) se répare par « Mettre à jour », proposé avec un message même sans version plus récente : la ligne redatée reste seule, aucun objet n'est retiré.
+- Import interrompu : la copie de référence est la dernière avant la tête. Si des objets importés ont été supprimés puis importés de nouveau, elle recommence là, avec ce que la variante gardait de la précédente ; les objets supprimés avant cette reprise reviennent donc avec « Terminer l'import », et l'aperçu les annonce.
+- Import interrompu d'un dessin qui a contenu un site importé : les éléments à vérifier qui manquent sont comptés et nommés dans « Copier aussi », case jamais cochée d'office, même si elle l'avait été à l'import, car l'histoire n'en garde pas la preuve.
 - Ce qui est dessiné dans Studio, les exigences, commentaires, scènes, cotes et feuilles sont conservés.
 - L'accord porte sur l'aperçu montré : si la variante ou la Planche a changé entre-temps, l'écriture est refusée et l'aperçu refait.
 

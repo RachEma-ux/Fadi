@@ -16,15 +16,19 @@ export interface ApercuMaj {
   copieLe: string | null; baseRevisionId: string; empreinte: string; canWrite: boolean; convertisseurChange: boolean; plancheChangee: boolean;
   /** Éléments à vérifier d'une Planche qui a contenu un site importé, jamais copiés ici : ils restent dans la Planche. */
   nonCopies: { nombre: number; volumes: number };
+  /** Import interrompu : éléments à vérifier qui manquent, cochés ou non ; absent s'il n'en manque aucun. */
+  aVerifier?: { nombre: number; volumes: number; noms: string[] };
+  /** La Planche est inscrite deux fois dans les sources ; la mise à jour n'en garde qu'une. */
+  sourceEnDouble: boolean;
   suivra: StudioChangementMaj[]; reste: StudioChangementMaj[]; desaccords: StudioDesaccordMaj[];
 }
 const RACINE = "/studio/api/planches";
 const portee = ({ projectId, studyId, variantId }: PorteeVariante): PorteeVariante => ({ projectId, studyId, variantId });
 const poster = <T,>(chemin: string, corps: unknown): Promise<T> => apiRequest(`${RACINE}/${chemin}`, { method: "POST", body: JSON.stringify(corps) });
 export const lirePlanchesAMettreAJour = (p: PorteeVariante): Promise<{ planches: PlancheAMettreAJour[] }> => apiRequest(`${RACINE}/mises-a-jour?${new URLSearchParams({ ...portee(p) })}`);
-export const lireApercuMaj = (p: PorteeVariante, id: string, prendre: readonly string[]): Promise<ApercuMaj> => poster(`${encodeURIComponent(id)}/mise-a-jour/apercu`, { ...portee(p), prendre });
-export const appliquerMaj = (p: PorteeVariante, a: ApercuMaj, prendre: readonly string[], requestId: string): Promise<unknown> =>
-  poster(`${encodeURIComponent(a.planche.id)}/mise-a-jour`, { ...portee(p), prendre, requestId, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte });
+export const lireApercuMaj = (p: PorteeVariante, id: string, prendre: readonly string[], aVerifier = false): Promise<ApercuMaj> => poster(`${encodeURIComponent(id)}/mise-a-jour/apercu`, { ...portee(p), prendre, aVerifier });
+export const appliquerMaj = (p: PorteeVariante, a: ApercuMaj, prendre: readonly string[], requestId: string, aVerifier = false): Promise<unknown> =>
+  poster(`${encodeURIComponent(a.planche.id)}/mise-a-jour`, { ...portee(p), prendre, aVerifier, requestId, baseRevisionId: a.baseRevisionId, empreinte: a.empreinte });
 
 export const dateEtHeure = (iso: string): string => {
   const d = new Date(iso), jour = d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });

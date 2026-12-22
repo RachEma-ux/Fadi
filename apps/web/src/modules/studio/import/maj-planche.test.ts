@@ -16,7 +16,7 @@ const FENETRE = ch("architecture:f", "fenetre", "ajoute", { hote: { type: "wall"
 const LARGEUR: StudioDesaccordMaj = { ids: ["m1"], genre: "propriete", objet: objet("architecture:p", "porte", { nom: "P12" }), lies: [], propriete: { nom: "width", studio: 3.55, planche: 3.7 }, prendre: false };
 const RETRAIT: StudioDesaccordMaj = { ids: ["r1", "r2"], genre: "retire-planche", objet: objet("architecture:m", "wall", { nom: "Refend" }), lies: [objet("dimensions:c", "dimensions"), objet("dimensions:d", "dimensions")], propriete: null, prendre: false };
 const apercu = (over: Partial<ApercuMaj> = {}): ApercuMaj => ({
-  planche: { id: "p1", nom: "Maison", version: 2, enregistreeLe: "2026-12-22T08:05:00.000Z" }, copieLe: "2026-12-22T06:27:00.000Z", baseRevisionId: "r", empreinte: "a".repeat(64), canWrite: true, convertisseurChange: false, plancheChangee: true, nonCopies: { nombre: 0, volumes: 0 },
+  planche: { id: "p1", nom: "Maison", version: 2, enregistreeLe: "2026-12-22T08:05:00.000Z" }, copieLe: "2026-12-22T06:27:00.000Z", baseRevisionId: "r", empreinte: "a".repeat(64), canWrite: true, convertisseurChange: false, plancheChangee: true, nonCopies: { nombre: 0, volumes: 0 }, sourceEnDouble: false,
   suivra: [FENETRE], reste: [], desaccords: [], ...over,
 });
 const rendu = (a: ApercuMaj, prendre: string[] = []) => renderToStaticMarkup(createElement(ApercuMajPlanche, { a, prendre, surChoix: () => undefined }));
@@ -41,6 +41,23 @@ describe("Mettre à jour depuis la Planche", () => {
     expect(html).toContain("data-studio-maj-interrompu");
     expect(html).not.toContain("data-studio-maj-rien");
     expect(html).not.toContain("copie du");
+  });
+
+  it("import interrompu avec des éléments à vérifier : case décochée, comptée et nommée, à la place de la phrase", () => {
+    const html = rendu(apercu({ copieLe: null, nonCopies: { nombre: 2, volumes: 1 }, aVerifier: { nombre: 2, volumes: 1, noms: ["Banc", "Entrée"] } }));
+    expect(html).toMatch(/data-studio-maj-verifier="2"><input type="checkbox"\/>/);
+    expect(texte(html)).toContain("Copier aussi 2 éléments sans classe");
+    expect(texte(html)).toContain("Banc, Entrée");
+    expect(html).not.toContain("data-studio-maj-non-copies");
+  });
+
+  it("Planche inscrite deux fois : l'aperçu le dit, un seul bouton « Mettre à jour »", () => {
+    expect(rendu(apercu())).not.toContain("data-studio-maj-source-double");
+    expect(texte(rendu(apercu({ sourceEnDouble: true })))).toContain("La mise à jour n’en garde qu’une");
+    const source = { type: "source" as const, format: "planche" as const, nomFichier: "Maison", recuLe: "2026-12-22T06:30:00.000Z", planche: { id: "p1" } };
+    const doc = { ...newStudioDocument("d"), sources: [{ ...source, id: "s1" }, { ...source, id: "s2" }] } as unknown as Parameters<typeof SourcePlanche>[0]["doc"];
+    const html = renderToStaticMarkup(createElement(SourcePlanche, { doc, misesAJour: [{ id: "p1", nom: "Maison", version: 1, enregistreeLe: "2026-12-22T08:05:00.000Z" }], surMettreAJour: () => undefined }));
+    expect(html.match(/data-studio-source-maj/g)).toHaveLength(1);
   });
 
   it("tout suit la Planche : « À trancher » n'est pas montré, les sections sont pliées", () => {

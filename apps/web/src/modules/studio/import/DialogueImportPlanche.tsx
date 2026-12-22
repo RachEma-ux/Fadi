@@ -11,9 +11,10 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { LOCALE } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
 import {
-  avecElementsCoches, dateCourte, importInterrompu, libelleCopierAussi, libelleLigne, libelleOrigine, lireImportPlanche, lirePlanches, MESSAGES_REFUS_PLANCHE, nomsAVerifier, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
-  type BilanImport, type ImportPret, type LigneBilan, type PlancheDuCompte, type ElementsAVerifier,
+  avecElementsCoches, dateCourte, importInterrompu, libelleLigne, lireImportPlanche, lirePlanches, MESSAGES_REFUS_PLANCHE, NOM_PLANCHE_VIDE, resumes, sourcePlanche, sourcesPlanche,
+  type BilanImport, type ImportPret, type LigneBilan, type PlancheDuCompte,
 } from "./planche-client";
+import { ElementsSansClasse } from "./ElementsSansClasse";
 import type { PlancheAMettreAJour } from "./maj-planche-client";
 import "./import-dxf.css";
 import "../planche2d/planche2d.css";
@@ -75,7 +76,7 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
         {r?.statut === "refuse" && <Message alerte={r.motif}><b>Rien à importer.</b> <span>{MESSAGES_REFUS_PLANCHE[r.motif]}</span>{doc && <> <span>La variante reste inchangée.</span></>}</Message>}
         {maj && <><h3 className="studio-import-titre">{interrompu ? "Terminer l’import" : "Mettre à jour depuis la Planche"}</h3>{maj}</>}
         {deja && !maj && <Message alerte="deja"><b>Déjà dans cette variante.</b> <span>{`Copie du ${dateCourte(deja.recuLe)}.`}</span> <span>L’importer de nouveau mettrait ses ouvrages en double.</span></Message>}
-        {interrompu && !maj && <Message alerte="interrompu"><b>Import interrompu.</b> <span>Une partie de cette Planche est déjà dans la variante. Revenez à la révision précédente ou créez une étude.</span></Message>}
+        {interrompu && !maj && <Message alerte="interrompu"><b>Import interrompu.</b> <span>Une partie de cette Planche est déjà dans la variante. Créez une étude pour l’importer en entier.</span></Message>}
         {r?.statut === "pret" && !deja && !interrompu && <><h3 className="studio-import-titre">Ce qui entrera dans Studio</h3><BilanPlanche bilan={retenu!.bilan} />
           {r.aVerifier && <label className="studio-import-verifier" data-studio-import-planche-verifier={r.aVerifier.nombre}>
             <input type="checkbox" checked={coche === choisie?.id} disabled={enCours || !modifiable} onChange={(e) => setCoche(e.target.checked ? choisie!.id : null)} />
@@ -90,12 +91,6 @@ export function DialogueImportPlanche({ doc, modifiable, aide, action, surAjoute
       </div>
     </Dialogue>
   );
-}
-
-function ElementsSansClasse({ v }: { v: ElementsAVerifier }) {
-  const { noms, autres } = nomsAVerifier(v);
-  return <span><b>{libelleCopierAussi(v)}</b><small>{libelleOrigine(v.nombre)}</small>
-    {noms && <small className="studio-import-verifier-noms"><span translate="no">{noms}</span>{autres > 0 && <> <span>{autres > 1 ? `et ${autres.toLocaleString(LOCALE)} autres` : "et 1 autre"}</span></>}</small>}</span>;
 }
 
 const details = (p: PlancheDuCompte): ReactNode => <><span>{`Enregistrée le ${dateCourte(p.enregistreeLe)}`}</span>{(p.vide || p.niveaux > 0) && <>, <span>{p.vide ? "vide" : `${p.niveaux} ${p.niveaux > 1 ? "niveaux" : "niveau"}`}</span></>}</>;
@@ -122,8 +117,8 @@ export function SourcePlanche({ doc, misesAJour = [], surMettreAJour }: { doc: S
   return <>{misesAJour.filter((p) => p.interrompu && !sources.some((s) => s.planche?.id === p.id)).map((p) => <p key={p.id} className="studio-source-planche" data-studio-source-interrompue={p.id}>
     <Icon name="info" size={16} /><span><b>Import interrompu :</b> <span translate="no">{p.nom.trim() || NOM_PLANCHE_VIDE}</span></span><span>une partie manque</span>
     {surMettreAJour && <button type="button" onClick={() => surMettreAJour(p.id)} data-studio-source-maj><Icon name="studio-planche-maj" size={16} />Terminer l’import</button>}
-  </p>)}{sources.map((s) => <p key={s.id} className="studio-source-planche" data-studio-source-planche={s.planche?.id}>
+  </p>)}{sources.map((s, i) => <p key={s.id} className="studio-source-planche" data-studio-source-planche={s.planche?.id}>
     <Icon name="studio-import-planche" size={16} /><span><b>Source : Planche</b> <span translate="no">{s.nomFichier}</span></span><span><span>copie du</span> <span translate="no">{dateCourte(s.recuLe)}</span></span>
-    {surMettreAJour && misesAJour.some((p) => p.id === s.planche?.id) && <button type="button" onClick={() => surMettreAJour(s.planche!.id)} data-studio-source-maj><Icon name="studio-planche-maj" size={16} />Mettre à jour</button>}
+    {surMettreAJour && misesAJour.some((p) => p.id === s.planche?.id) && sources.findIndex((x) => x.planche?.id === s.planche?.id) === i && <button type="button" onClick={() => surMettreAJour(s.planche!.id)} data-studio-source-maj><Icon name="studio-planche-maj" size={16} />Mettre à jour</button>}
   </p>)}</>;
 }

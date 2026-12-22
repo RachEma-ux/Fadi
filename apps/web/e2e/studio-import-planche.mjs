@@ -11,7 +11,8 @@
  *      un fichier .planche importé dans ce compte y apparaît sans autre geste ;
  *   7. la Planche change (porte élargie, mur retiré) et l'étude aussi (porte rétrécie) : « Mettre à jour » apparaît, un
  *      désaccord garde Studio, le bouton reste atteignable à 390 px, l'écriture se fait une fois, le désaccord ne revient
- *      pas, un autre compte est refusé, « Annuler la dernière fusion » rend la version d'avant ;
+ *      pas, un autre compte est refusé, « Annuler la dernière fusion » rend la version d'avant ; un import coupé se termine depuis sa ligne, sans
+ *      doublon, ses éléments à vérifier n'entrent que cochés, et une seconde ligne « Source » est refusée ;
  *   6. la Planche n'est pas modifiée, et aucune position ne figure dans la réponse.
  *
  * BASE_URL=http://localhost:3001 node apps/web/e2e/studio-import-planche.mjs
@@ -217,6 +218,34 @@ try {
   check("7j. plus de bouton, et le désaccord ne revient pas", (await majs()).length === 0 && suite.body.desaccords.length === 0 && suite.body.plancheChangee === false);
   const annule = await api("post", `${V}/fusion/annulation`, { requestId: `annule-${Date.now()}`, revisionId: r2.id });
   check("7k. « Annuler la dernière fusion » rend la version d’avant", annule.status === 200 && JSON.stringify((await tete()).document) === JSON.stringify(change.body.revision.document) && (await majs()).length === 1);
+  // Import coupé : seuls les premiers lots sont écrits, comme après la fermeture de l'onglet.
+  const coupee = (await api("post", `/projects/${projet.id}/studio/studies`, { name: "Import coupé" })).body, W = `/projects/${projet.id}/studio/studies/${coupee.study.id}/variants/${coupee.variant.id}`;
+  const lot = (await api("get", "/studio/api/planches/jardin/import")).body, teteW = async () => (await api("get", W)).body.revision;
+  const envoyerW = async (commands) => api("post", `${W}/commands`, { contractVersion: "studio-commands/1", requestId: `coupe-${Date.now()}`, baseRevisionId: (await teteW()).id, commands });
+  const partiel = await envoyerW(lot.commandes.slice(0, -1));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${coupee.study.id}/variantes/${coupee.variant.id}?domaine=dessin`);
+  const ligneCoupee = page.locator('[data-studio-source-interrompue="jardin"]');
+  await ligneCoupee.waitFor();
+  await photo(page, "coupe-ligne-390");
+  await ligneCoupee.locator("button").click();
+  const caseCoupee = maj.locator('[data-studio-maj-verifier="3"]');
+  await caseCoupee.waitFor();
+  check("7o. import coupé : annoncé, les éléments à vérifier comptés, nommés et décochés", partiel.status === 200 && (await maj.locator("[data-studio-maj-interrompu]").count()) === 1 && !(await caseCoupee.locator("input").isChecked()) && /Étage, Groupe, Entrée/.test(await caseCoupee.innerText()));
+  await photo(page, "coupe-boite-390");
+  await caseCoupee.click();
+  await page.locator("[data-studio-maj-appliquer]:not([disabled])").waitFor();
+  await page.waitForFunction(() => document.querySelector("[data-studio-maj-planche]")?.getAttribute("aria-busy") !== "true");
+  const placeCoupee = await appliquer.evaluate((e) => { const d = e.closest("[role=dialog]"), r = e.getBoundingClientRect(); return { h: r.height, vu: r.top >= 0 && r.bottom <= innerHeight, debord: d.scrollWidth - d.clientWidth, texte: e.textContent }; });
+  await appliquer.click();
+  await maj.waitFor({ state: "detached" });
+  await page.locator('[data-studio-source-planche="jardin"]').waitFor();
+  const finie = (await teteW()).document, ouvrages = (l) => [...l].sort().join();
+  const attendus = lot.commandes.filter((c) => /^studio\.(architecture|structure)\./.test(c.toolId)).map((c) => c.params.id);
+  check("7p. « Terminer l’import » : tout y est une fois, avec la ligne « Source »", placeCoupee.h >= 44 && placeCoupee.vu && placeCoupee.debord <= 0 && placeCoupee.texte === "Terminer l’import" && ouvrages(finie.architecture.map((x) => x.id)) === ouvrages(attendus) && [finie.subdivisions, finie.scenes, finie.niveaux, finie.sources].map((l) => l?.length ?? 0).join() === "1,1,2,1" && (await ligneCoupee.count()) === 0, JSON.stringify({ ...placeCoupee, architecture: finie.architecture.length, attendue: attendus.length, reste: [finie.subdivisions, finie.scenes, finie.niveaux, finie.sources].map((l) => l?.length ?? 0), ligne: await ligneCoupee.count() }));
+  const seconde = await envoyerW([{ toolId: "studio.source.declarer", params: { ...finie.sources[0], id: "seconde" } }]);
+  check("7q. seconde ligne « Source » de la même Planche refusée", seconde.status === 400 && (await teteW()).document.sources.length === 1, `${seconde.status}`);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await a.context.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
   await ouvrir();
   await page.keyboard.press("Insert");
