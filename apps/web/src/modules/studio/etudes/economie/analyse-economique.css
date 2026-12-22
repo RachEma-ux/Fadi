@@ -269,3 +269,7 @@
 
 /* « Retirer » d'une source : icône et mot sur une ligne, jamais coupé (« Retire / r » à 1 280 px). */
 .studio-shell [data-studio-source-retirer] { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* Rattachement : icône centrée sur le mot, à côté de lui (« Rattacher à un projet », « Rester autonome »). */
+.studio-shell [data-studio-rattachement-proposer],
+.studio-shell [data-studio-rattachement-rester] { display: inline-flex; align-items: center; gap: 6px; }
