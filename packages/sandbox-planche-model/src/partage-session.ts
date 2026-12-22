@@ -4,6 +4,7 @@ import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from ".
 import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
 import { CLE_ORIGINE_OBJETS } from "./origine-objets.js";
+import { empreinteFaces } from "./preuve-ouvrage.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import type { ChampFiche, FicheProjet } from "./versions-l7.js";
 
@@ -133,12 +134,25 @@ const JEUX_LUS = new Set(["proprietes", "types"]);
 /**
  * Origine d'un objet importé (`origine-ifc.ts`, `origine-objets.ts`) : elle dit seulement si l'objet vient du site ou d'un
  * bâtiment, et suit le dessin chez l'invité, sans quoi une copie perdrait cette mise en garde. Rien d'autre que des noms
- * de classe et des empreintes n'y part.
+ * de classe n'y part, et l'empreinte des faces quand elle est à jour (`empreinteAJour`).
  */
-const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment", "faces"]);
-const estOrigine = (v: unknown, champ = "", profondeur = 0): boolean =>
-  v === true || v === false || (typeof v === "string" && (champ === "faces" ? /^\d+(?:-[0-9a-f]{1,8}){2}$/ : /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/).test(v))
-  || (typeof v === "object" && v !== null && profondeur < 5 && (Array.isArray(v) ? v.every((x) => estOrigine(x, champ, profondeur + 1)) : Object.entries(v).every(([k, x]) => CHAMPS_ORIGINE.has(k) && estOrigine(x, k, profondeur + 1))));
+const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment"]);
+const estOrigine = (v: unknown, profondeur = 0): boolean =>
+  v === true || v === false || (typeof v === "string" && /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/.test(v))
+  || (typeof v === "object" && v !== null && profondeur < 5 && (Array.isArray(v) ? v.every((x) => estOrigine(x, profondeur + 1)) : Object.entries(v).every(([k, x]) => CHAMPS_ORIGINE.has(k) && estOrigine(x, profondeur + 1))));
+const empreintes = new WeakMap<Contexte, string>();
+/**
+ * L'empreinte des faces au moment d'un import ou d'un classement (`preuve-ouvrage.ts`) dépend de leur place. Égale à celle
+ * des faces transmises, elle n'apprend rien ; périmée, elle permettrait de vérifier où l'objet se trouvait avant que
+ * l'hôte ne le déplace : elle reste chez lui. L'invité lit le même résultat, « à vérifier », sans elle.
+ */
+function empreinteAJour(faces: unknown, c: Contexte | undefined): boolean {
+  if (!c) return false;
+  let e = empreintes.get(c);
+  if (e === undefined) empreintes.set(c, (e = empreinteFaces(c)));
+  return faces === e;
+}
+const estObjet = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === "object" && v !== null && !Array.isArray(v);
 type JeuxLus = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((j) => typeof j === "object" && j !== null && !Array.isArray(j));
 
@@ -187,7 +201,7 @@ export function proprietesNonPartagees(m: Modele): number {
 }
 
 /** Sépare des données d'extension : ce qui part (`partage`) et ce qui reste chez l'hôte (`reserve`), clé par clé. */
-function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionAnnoncee): { partage?: DonneesExtensions; reserve?: DonneesExtensions } {
+function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionAnnoncee, contenu?: Contexte): { partage?: DonneesExtensions; reserve?: DonneesExtensions } {
   const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
   const declarees = projet ? DONNEES_PROJET : DONNEES_OBJET;
   for (const [extension, entrees] of Object.entries(d ?? {})) for (const [cle, valeur] of Object.entries(entrees)) {
@@ -197,12 +211,20 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
         const s = separerJeux(classeSure(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
         ranger(partage, extension, cle, retenues ? s.partage : valeur);
         if (retenues) ranger(reserve, extension, cle, s.reserve);
-      } else if (cle === "origine") ranger(estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
+      } else if (cle === "origine") {
+        const { faces, ...reste } = estObjet(valeur) ? valeur : { faces: undefined };
+        if (!estObjet(valeur) || !estOrigine(reste)) ranger(reserve, extension, cle, valeur);
+        else if (faces === undefined || empreinteAJour(faces, contenu)) ranger(partage, extension, cle, valeur);
+        else {
+          ranger(partage, extension, cle, reste);
+          ranger(reserve, extension, cle, { faces });
+        }
+      }
       else ranger(CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve, extension, cle, valeur);
       continue;
     }
     if (extension === CLE_ORIGINE_OBJETS) {
-      ranger(CHAMPS_ORIGINE.has(cle) && estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
+      ranger(CHAMPS_ORIGINE.has(cle) && estOrigine(valeur) ? partage : reserve, extension, cle, valeur);
       continue;
     }
     const part = (!projet && avecEmplacement(p) && DONNEES_EMPLACEMENT.has(extension)) || (declarees.has(extension) && !situe({ [cle]: valeur }));
@@ -215,12 +237,13 @@ const joindre = (partage: DonneesExtensions | undefined, reserve: DonneesExtensi
   Object.fromEntries([...new Set([...Object.keys(partage ?? {}), ...Object.keys(reserve)])].map((x) => {
     const p = partage?.[x], q = reserve[x], r: Record<string, unknown> = { ...p, ...q };
     if (x === "ifc") for (const cle of JEUX_LUS) if (estJeuxLus(p?.[cle]) && estJeuxLus(q?.[cle])) r[cle] = joindreJeux(p[cle], q[cle]);
+    if (x === "ifc" && estObjet(p?.["origine"]) && estObjet(q?.["origine"])) r["origine"] = { ...p["origine"], ...q["origine"] };
     return [x, r];
   }));
 
 type Porteur = { readonly donnees?: DonneesExtensions };
-const alleger = (p: PositionAnnoncee) => <T extends Porteur>(x: T): T => {
-  const s = separer(x.donnees, false, p);
+const alleger = (p: PositionAnnoncee) => <T extends Porteur>(x: T, contenu?: Contexte): T => {
+  const s = separer(x.donnees, false, p, contenu);
   if (!s.reserve) return x;
   const { donnees: _d, ...reste } = x;
   return { ...reste, ...(s.partage ? { donnees: s.partage } : {}) } as T;
@@ -231,11 +254,17 @@ const table = <T>(t: Readonly<Record<Id, T>>, f: (x: T) => T): Readonly<Record<I
   return change ? r : t;
 };
 const contextePartage = (c: Contexte, p: PositionAnnoncee): Contexte => {
-  const occurrences = table<Occurrence>(c.occurrences, alleger(p));
+  const occurrences = table<Occurrence>(c.occurrences, (o) => alleger(p)(o));
   return occurrences === c.occurrences ? c : { ...c, occurrences };
 };
+const classePerimee = (d: Definition): boolean => d.classeIfc?.faces !== undefined && !empreinteAJour(d.classeIfc.faces, d.contenu);
+const sansEmpreintePerimee = (d: Definition): Definition => {
+  if (!d.classeIfc || !classePerimee(d)) return d;
+  const { faces: _f, ...classeIfc } = d.classeIfc;
+  return { ...d, classeIfc };
+};
 const definitionPartagee = (p: PositionAnnoncee) => (d: Definition): Definition => {
-  const a = alleger(p)(d), contenu = contextePartage(a.contenu, p), jeux = a.proprietesIfc && jeuxPartages(classeLue(d), a.proprietesIfc);
+  const a = alleger(p)(sansEmpreintePerimee(d), d.contenu), contenu = contextePartage(a.contenu, p), jeux = a.proprietesIfc && jeuxPartages(classeLue(d), a.proprietesIfc);
   return contenu === a.contenu && jeux === a.proprietesIfc ? a : { ...a, contenu, ...(jeux ? { proprietesIfc: jeux } : {}) };
 };
 /** Entrées gardées d'un objet ; le même objet si tout passe. */
@@ -284,7 +313,7 @@ export function deltaPartage(d: DeltaPlanche, p: PositionAnnoncee): DeltaPlanche
   if (annotations?.reglages) annotations = { ...annotations, reglages: reglagesPartages(annotations.reglages, p) };
   return {
     ...d,
-    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou<Occurrence>(alleger(p))) } } : {}),
+    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou<Occurrence>((o) => alleger(p)(o))) } } : {}),
     ...(d.definitions ? { definitions: table(d.definitions, ou(definitionPartagee(p))) } : {}),
     ...(annotations ? { annotations } : {}),
   };
@@ -298,8 +327,8 @@ export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
 
 /** Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. */
 export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
-  const rendre = <T extends Porteur>(x: T, y: T | undefined): T => {
-    const s = y && separer(y.donnees, false, p);
+  const rendre = <T extends Porteur>(x: T, y: T | undefined, contenu?: Contexte): T => {
+    const s = y && separer(y.donnees, false, p, contenu);
     return s?.reserve ? { ...x, donnees: joindre(x.donnees, s.reserve) } : x;
   };
   const contexte = (c: Contexte, l: Contexte | undefined): Contexte => {
@@ -308,7 +337,10 @@ export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee):
   };
   const racine = contexte(recu.racine, local.racine);
   const definitions = table(recu.definitions, (d) => {
-    const l = local.definitions[d.id], a = rendre(d, l), contenu = contexte(a.contenu, l?.contenu);
+    const l = local.definitions[d.id], rendue = rendre(d, l, l?.contenu);
+    // L'empreinte gardée ne vaut que pour la classe que l'hôte avait posée.
+    const memeClasse = l?.classeIfc && classePerimee(l) && d.classeIfc?.faces === undefined && d.classeIfc?.classe === l.classeIfc.classe && d.classeIfc.type === l.classeIfc.type;
+    const a = memeClasse ? { ...rendue, classeIfc: l.classeIfc! } : rendue, contenu = contexte(a.contenu, l?.contenu);
     // Un invité qui modifie une propriété pose les jeux sans celles qu'il ne voit pas : l'hôte les garde.
     const locaux = l && a.proprietesIfc ? jeuxProprietesDe(local, d.id) : [];
     const jeux = locaux.some((j) => j.proprietes.some((x) => !proprietePart(classeLue(l), j.nom, x.nom, x.valeur))) ? rendreJeux(classeLue(l), a.proprietesIfc!, locaux) : a.proprietesIfc;

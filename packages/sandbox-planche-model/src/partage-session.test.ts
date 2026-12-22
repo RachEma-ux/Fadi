@@ -5,6 +5,7 @@ import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, type Donnee
 import type { Fond } from "./fonds.js";
 import { aContenuSite, marquerSiteImporte } from "./origine-objets.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
+import { empreinteFaces } from "./preuve-ouvrage.js";
 import { avecPositionDe, deltaPartage, lirePositionAnnoncee, memePositionPartagee, modelePartage, poseHorsAnnonce, positionPartagee, proprietesNonPartagees, rendreReserve } from "./partage-session.js";
 import { jeuxProprietesDe, poserProprieteIfc } from "./proprietes-ifc.js";
 import { v3 } from "./vecteur.js";
@@ -162,10 +163,10 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     });
   });
 
-  it("origine d'un import : elle suit le dessin chez l'invité, sans rien d'autre que des classes et des empreintes", () => {
+  it("origine d'un import : elle suit le dessin chez l'invité, sans rien d'autre que des classes", () => {
     const m = dessinHote(), [id, d] = Object.entries(m.definitions)[0]!;
     const poser = (origine: unknown, objets: Record<string, unknown>): Modele => ({ ...m, definitions: { ...m.definitions, [id]: { ...d, donnees: { ifc: { classe: "IfcSlab", origine }, "origine-objets": objets } } } });
-    const origine = { classe: "IFCSLAB", parents: ["IFCSITE"], batiment: false, faces: "6-1a2b-3c4d" }, objets = { objet: [{ site: true, classes: ["IfcSlab", "IFCSLAB"], parents: ["IFCSITE"] }] };
+    const origine = { classe: "IFCSLAB", parents: ["IFCSITE"], batiment: false, faces: empreinteFaces(d.contenu) }, objets = { objet: [{ site: true, classes: ["IfcSlab", "IFCSLAB"], parents: ["IFCSITE"] }] };
     const sain = marquerSiteImporte(poser(origine, objets)), recu = modelePartage(sain, null);
     expect(recu.definitions[id]!.donnees).toEqual(sain.definitions[id]!.donnees);
     expect(aContenuSite(recu)).toBe(true);
@@ -176,6 +177,31 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
       expect(JSON.stringify(modelePartage(h, null))).not.toContain(texte);
       expect(rendreReserve(modelePartage(h, null), h, null)).toEqual(h);
     }
+  });
+
+  it("empreinte des faces : à jour, elle part ; périmée, elle reste chez l'hôte et lui revient", () => {
+    const m = dessinHote(), [id, d] = Object.entries(m.definitions)[0]!, sommets = Object.keys(d.contenu.sommets);
+    const deplacer = (x: Modele, dx: number): Modele => {
+      const y = x.definitions[id]!;
+      return { ...x, definitions: { ...x.definitions, [id]: { ...y, contenu: { ...y.contenu, sommets: Object.fromEntries(Object.entries(y.contenu.sommets).map(([k, v]) => [k, { ...v, position: { ...v.position, x: v.position.x + dx } }])) } } } } as Modele;
+    };
+    expect(sommets.length).toBeGreaterThan(0);
+    const faces = empreinteFaces(d.contenu), origine = { classe: "IFCWALL", parents: [], batiment: true, faces };
+    const pose = { ...m, definitions: { ...m.definitions, [id]: { ...d, classeIfc: { classe: "IfcWall", faces }, donnees: { ifc: { classe: "IfcWall", origine } } } } } as Modele;
+    expect(modelePartage(pose, null).definitions[id]!.classeIfc).toEqual({ classe: "IfcWall", faces });
+    expect(JSON.stringify(modelePartage(pose, null).definitions[id]!.donnees)).toContain(faces);
+
+    const recentre = deplacer(pose, -1000), recu = modelePartage(recentre, "les-deux");
+    expect(JSON.stringify(recu)).not.toContain(faces);
+    expect(recu.definitions[id]!.classeIfc).toEqual({ classe: "IfcWall" });
+    expect(recu.definitions[id]!.donnees).toEqual({ ifc: { classe: "IfcWall", origine: { classe: "IFCWALL", parents: [], batiment: true } } });
+    expect(rendreReserve(recu, recentre, "les-deux")).toEqual(recentre);
+    expect(JSON.stringify(deltaPartage(differencePlanche(m, recentre)!, "les-deux"))).not.toContain(faces);
+    // Les opérations de l'hôte et de l'invité rendent le même dessin transmis.
+    expect(differencePlanche(modelePartage(rendreReserve(recu, recentre, null), null), modelePartage(recentre, null))).toBeNull();
+    // Reclassé par l'invité : l'empreinte de l'ancienne classe ne prouve pas la nouvelle.
+    const reclasse = { ...recu, definitions: { ...recu.definitions, [id]: { ...recu.definitions[id]!, classeIfc: { classe: "IfcSlab" } } } } as Modele;
+    expect(rendreReserve(reclasse, recentre, "les-deux").definitions[id]!.classeIfc).toEqual({ classe: "IfcSlab" });
   });
 
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {
