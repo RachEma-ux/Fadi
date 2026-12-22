@@ -248,7 +248,7 @@ describe("publication Studio 05 reçue par le Portfolio", () => {
       format: "studio05.publication-site/1", etude: "12", etudeRevision: 3, projet: "A", empreinte: h("1"),
       rapport: {
         cadre: { nom: "Étude de recette", question: "Q", territoire: "Lieu-Fictif", phase: "", scenario: "" },
-        referenceSite: { entree: { point: [-20.1234567, 30.7654321] } }, contexteSite: { perimetres: [{ anneau: [[-20.1234567, 30.7654321]] }] },
+        recit: [], referenceSite: { entree: { point: [-20.1234567, 30.7654321] } }, contexteSite: { perimetres: [{ anneau: [[-20.1234567, 30.7654321]] }] },
         conclusion: "Conclusion de recette.",
       },
     } as unknown as PublicationSite;
