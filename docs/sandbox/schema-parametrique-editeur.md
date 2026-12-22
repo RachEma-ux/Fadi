@@ -49,6 +49,10 @@ géométrie d'exemple, pas une lecture des dimensions du projet.
   `identifiant@version`) et la version d'algorithme de la clé de calcul qui les
   associe (`versionAlgorithme`, `identifiant@version+schema-vN`,
   `versionAlgorithmeSchema`), sans changer le format du schéma.
+- L'import JSON place le schéma lu dans le brouillon, aperçu éteint. Si le
+  brouillon ouvert a des nœuds et diffère du schéma appliqué, le panneau
+  demande d'abord : garder le schéma ou le remplacer. Un fichier refusé ne
+  touche jamais au brouillon.
 - L'export JSON contient le schéma et ses réglages, pas la sélection, le
   modèle, le script de la personne ni un fichier exécutable.
 
