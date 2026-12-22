@@ -21,7 +21,7 @@ export type EtatServeur =
   | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
   | { readonly genre: "attente" }
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null; readonly versionBase: number }
-  | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
+  | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null; readonly poids?: { readonly octets: number; readonly limite: number } }
   | { readonly genre: "limite" };
 
 /** Issue de la reprise d'une Planche vierge : `absente` du serveur, dessinée entre-temps (`modifiee`) ou serveur injoignable. */
@@ -120,6 +120,11 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         bloquees.set(id, "refus");
         enAttente.delete(id);
         d.annoncer(id, { genre: "refus", champ: issue.champ, operation: issue.operation });
+        break;
+      case "trop-lourd":
+        bloquees.set(id, "refus");
+        enAttente.delete(id);
+        d.annoncer(id, { genre: "refus", champ: null, operation: null, poids: { octets: issue.octets, limite: issue.limite } });
         break;
       case "limite":
         enAttente.delete(id);
