@@ -19107,5 +19107,21 @@
 "Hauteur lue de l’attribut height en mètres seulement ; les niveaux ne sont jamais convertis en hauteur.": "Height read from the height attribute in metres only; levels are never converted into a height.",
 "Voirie et bâti seront posés en un groupe, annulable en une étape.": "Streets and buildings will be placed as one group, undoable in one step.",
 "Voirie et bâti posés.": "Streets and buildings placed.",
-"{0} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)": "{0} line layer(s) set aside: not qualified as streets (highway tag)"
+"{0} couche(s) linéaire(s) écartée(s) : non qualifiées comme voirie (balise highway)": "{0} line layer(s) set aside: not qualified as streets (highway tag)",
+"Consulter la révision {0}": "View revision {0}",
+"Repartir de cette révision": "Start again from this revision",
+"Renoncer": "Cancel",
+"Cadre de l’étude": "Study framework",
+"Scénarios et postes": "Scenarios and items",
+"Comparaison avec la révision actuelle": "Comparison with the current revision",
+"Conventions identiques.": "Same conventions.",
+"Sources identiques.": "Same sources.",
+"Aucune source déclarée.": "No source declared.",
+"Aucun scénario.": "No scenario.",
+"Lecture de la révision…": "Reading the revision…",
+"Révision indisponible.": "Revision unavailable.",
+"Enregistrez ou abandonnez vos modifications avant de repartir d’une révision.": "Save or discard your changes before starting again from a revision.",
+"Cette révision ne respecte plus les règles d’enregistrement actuelles. Elle reste consultable ; aucune révision n’a été créée.": "This revision no longer meets the current saving rules. It can still be viewed; no revision was created.",
+"Une source de cette révision n’est plus disponible. Elle reste consultable ; aucune révision n’a été créée.": "A source of this revision is no longer available. It can still be viewed; no revision was created.",
+"Vous pouvez lire le projet de cette étude, mais pas le modifier : aucune révision n’a été créée.": "You can read this study’s project but not modify it: no revision was created."
 }

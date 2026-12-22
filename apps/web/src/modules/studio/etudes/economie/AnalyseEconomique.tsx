@@ -14,6 +14,7 @@ import { ComparaisonEtude } from "./ComparaisonEtude";
 import { EstimationEtude } from "./EstimationEtude";
 import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
+import { RevisionConsultee } from "./RevisionConsultee";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
@@ -87,6 +88,7 @@ export default function PageAnalyseEconomique() {
           {etude.avis.texte}
         </p>
       )}
+      <RevisionConsultee consultation={etude.consultation} fermer={etude.fermerConsultation} />
       <div className="studio-economie-onglets" role="tablist" aria-label={MC.onglets} onKeyDown={clavier}>
         {ONGLETS.map((id) => (
           <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}
@@ -99,7 +101,8 @@ export default function PageAnalyseEconomique() {
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
-          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)} />
+          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)}
+            consulter={etude.consulter} consultee={etude.consultation.etat === "fermee" ? null : etude.consultation.etat === "ouverte" ? etude.consultation.lue.revision : etude.consultation.revision} />
         </div>
       </div>
       <div role="tabpanel" id="studio-economie-panneau-donnees" aria-labelledby="studio-economie-onglet-donnees" hidden={onglet !== "donnees"}>

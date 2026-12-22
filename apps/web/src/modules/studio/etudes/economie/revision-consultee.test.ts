@@ -1,0 +1,130 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import {
+  comparerRevisions, FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique, type PosteEconomique, type ScenarioEconomique, type ValeurEconomique,
+} from "@parcours/domain-model";
+import dico from "../../../../lib/i18n/en.json";
+import { Traducteur } from "../../../../lib/i18n/traduire";
+import type { SourceVue } from "./donnees-etude";
+import { MESSAGES_REVISION, TEXTES_REVISION_STUDIO06 } from "./messages";
+import { RevisionConsultee, type RevisionLue } from "./RevisionConsultee";
+import {
+  ecartAffiche, formatsNombres, origineRevision, resumeCadre, resumeComparaison, resumeScenarios, resumeSources, valeurConvention,
+} from "./revision-consultee";
+
+// Valeurs artificielles de test (devise de test ISO XTS) : aucune n'est un prix réel.
+const hyp = (valeur: number, unite: string): ValeurEconomique => ({ etat: "hypothese", valeur, unite, justification: "Valeur de test", auteur: "recette" });
+const unitaire = (id: string, q: number, pu: number): PosteEconomique => ({
+  id, libelle: `Poste ${id}`, categorie: "investissement",
+  valorisation: { mode: "unitaire", quantite: hyp(q, "m3"), prixUnitaire: hyp(pu, "XTS/m3") }, couverture: { relation: "autonome" },
+});
+const forfait = (id: string, montant: number): PosteEconomique => ({
+  id, libelle: `Poste ${id}`, categorie: "investissement", valorisation: { mode: "forfait", montant: hyp(montant, "XTS") }, couverture: { relation: "autonome" },
+});
+const scenario = (id: string, postes: PosteEconomique[]): ScenarioEconomique => ({ id, nom: `Variante ${id}`, revision: 1, programme: null, postes, hypotheses: [] });
+const etude = (scenarios: ScenarioEconomique[], devise: string | null = "XTS"): EtudeEconomique => ({
+  format: FORMAT_ETUDE_ECONOMIQUE, question: "Comparer deux variantes", responsable: "recette", perimetre: "Test", usage: null,
+  rattachement: { type: "autonome" },
+  conventions: { devise, dateReference: "2027-01-01", taxes: "hors-taxes", montants: "courants", definitionSurface: null, pas: "annee", horizon: 25 },
+  sources: [], scenarios,
+});
+const ancienne = etude([scenario("A", [unitaire("p1", 1200, 420), forfait("p2", 310000), unitaire("p3", 10, 5)])]);
+const actuelle = etude([scenario("A", [unitaire("p1", 1200, 465), forfait("p2", 295000), unitaire("p3", 10, 5), forfait("p4", 400)])]);
+const source = (id: string, disponible: boolean): SourceVue => ({
+  id, revision: "v1", titre: `Source ${id}`, fournisseur: null, version: null, periode: null, licence: null, attribution: null, droits: null,
+  disponible, motif: disponible ? null : "introuvable", usage: null,
+});
+
+describe("Studio 06 · révisions : textes de la révision consultée", () => {
+  it("écart signé, sans couleur, dans le format de la langue ; non évalué sans devise", () => {
+    expect(ecartAffiche(54000, "XTS", "fr")).toBe("+54\u202f000 XTS");
+    expect(ecartAffiche(-15000, "XTS", "fr")).toBe("\u221215\u202f000 XTS");
+    expect(ecartAffiche(54000, "XTS", "en")).toBe("+54,000 XTS");
+    expect(ecartAffiche(-400.5, "XTS", "en")).toBe("\u2212400.5 XTS");
+    expect(ecartAffiche(0, "XTS", "fr")).toBe("0 XTS");
+    expect(ecartAffiche(null, "XTS", "fr")).toBe("Non évalué");
+    expect(ecartAffiche(12, null, "en")).toBe("Not evaluated");
+  });
+
+  it("résumés pliés : cadre, sources, scénarios, comparaison avec l'écart total", () => {
+    expect(resumeCadre(ancienne, null, "fr")).toBe("XTS · 01.01.2027 · autonome");
+    expect(resumeCadre(etude([], null), null, "en")).toBe("currency not declared · 01/01/2027 · standalone");
+    expect(resumeCadre({ ...ancienne, rattachement: { type: "projet", projectId: "p-9" } }, "P118", "fr")).toBe("XTS · 01.01.2027 · projet P118");
+    expect(resumeSources([source("a", true), source("b", false), source("c", true)], "fr")).toBe("3 sources · 1 indisponible(s) aujourd’hui");
+    expect(resumeSources([], "en")).toBe("no source");
+    expect(resumeScenarios(ancienne, "fr")).toBe("1 scénario(s) · 3 poste(s)");
+    const c = comparerRevisions(ancienne, actuelle);
+    expect(resumeComparaison(c, "fr")).toBe("3 poste(s) changent · 1 inchangé(s) · écart +39\u202f400 XTS");
+    expect(resumeComparaison(c, "en")).toBe("3 item(s) change · 1 unchanged · difference +39,400 XTS");
+    expect(resumeComparaison(comparerRevisions(ancienne, ancienne), "fr")).toBe("Identique à la révision actuelle");
+    // Devise différente : l'écart n'est pas évalué, jamais converti.
+    expect(resumeComparaison(comparerRevisions(ancienne, etude(actuelle.scenarios, "XXX")), "fr")).toMatch(/· écart Non évalué$/);
+  });
+
+  it("plusieurs scénarios qui changent : l'écart de chacun, nommé", () => {
+    const deux = (e: EtudeEconomique, pu: number) => ({ ...e, scenarios: [...e.scenarios, scenario("B", [unitaire("q1", 2, pu)])] });
+    expect(resumeComparaison(comparerRevisions(deux(ancienne, 3), deux(actuelle, 4)), "fr"))
+      .toBe("4 poste(s) changent · 1 inchangé(s) · écart Variante A +39\u202f400 XTS, Variante B +2 XTS");
+  });
+
+  it("origines d'écart dites pour deux révisions, valeurs de-à sans flèche", () => {
+    const c = comparerRevisions(ancienne, actuelle);
+    const a = c.scenarios[0]!;
+    if (a.etat !== "compare") throw new Error("A comparé");
+    const textes = a.comparaison.postes.map((p) => p.origines.map((o) => origineRevision(o, 4, "fr").texte));
+    expect(textes).toEqual([["Prix unitaire : de 420 à 465 XTS/m3"], ["Montant : de 310\u202f000 à 295\u202f000 XTS"], ["présent seulement dans la révision actuelle"]]);
+    expect(origineRevision({ code: "present-reference-seulement" }, 4, "en")).toEqual({ texte: "present only in revision 4", traduire: false });
+    expect(origineRevision({ code: "calendrier" }, 4, "en")).toEqual({ texte: "Calendrier différent", traduire: true });
+    expect(textes.flat().join(" ")).not.toMatch(/[→←]/);
+  });
+
+  it("conventions : date dans le format de la langue, valeur absente dite « non déclaré »", () => {
+    expect(valeurConvention("dateReference", "2027-01-01", "en")).toBe("01/01/2027");
+    expect(valeurConvention("horizon", null, "fr")).toBe("non déclaré");
+    expect(valeurConvention("horizon", 1200, "fr")).toBe("1\u202f200 périodes");
+    expect(valeurConvention("taxes", "hors-taxes", "en")).toBe("excluding taxes");
+    expect(valeurConvention("pas", "annee", "fr")).toBe("année");
+    expect(valeurConvention("devise", "XTS", "fr")).toBe("XTS");
+    expect(formatsNombres("en").nombre(1200.5)).toBe("1,200.5");
+  });
+});
+
+describe("Studio 06 · révisions : panneau de lecture", () => {
+  const lue: RevisionLue = {
+    revision: 4, enregistreLe: "2026-12-12T09:30:00Z", etude: { ...ancienne, sources: [{ id: "a", revision: "v1" }, { id: "b", revision: "v1" }] },
+    sources: [source("a", true), source("b", false)], projet: null, actuelle: { revision: 7, etude: actuelle },
+  };
+  const rendre = (consultation: Parameters<typeof RevisionConsultee>[0]["consultation"]) =>
+    renderToStaticMarkup(createElement(RevisionConsultee, { consultation, fermer: vi.fn() }));
+
+  it("texte seul : aucun champ de saisie, sections pliées par défaut, écart neutre", () => {
+    const html = rendre({ etat: "ouverte", lue });
+    expect(html).not.toMatch(/<(input|select|textarea)\b/);
+    expect(html.match(/<details class="as-section-pliee">/g)).toHaveLength(4);
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toContain("Révision 4 du 12.12.2026 à 10 h 30 · lecture seule");
+    expect(html).toContain("Révision actuelle : 7. Rien ici ne modifie l’étude.");
+    expect(html).toContain("3 poste(s) changent · 1 inchangé(s) · écart +39\u202f400 XTS");
+    expect(html).toContain('data-studio-revision-ecart-poste="p1"');
+    expect(html).toContain('<span translate="no" class="studio-economie-revision-ecart">+54\u202f000 XTS</span>');
+    expect(html).toContain('data-disponible="non"');
+    // Le panneau ne connaît que « Fermer » ; la reprise est une action passée par le parent.
+    expect(html.match(/<button\b/g)).toHaveLength(1);
+  });
+
+  it("lecture en cours et révision illisible : un message, et Fermer", () => {
+    expect(rendre({ etat: "lecture", revision: 4 })).toContain("Lecture de la révision…");
+    const erreur = rendre({ etat: "erreur", revision: 4 });
+    expect(erreur).toContain('role="alert"');
+    expect(erreur).toContain("Révision indisponible.");
+    expect(rendre({ etat: "fermee" })).toBe("");
+  });
+
+  it("chaque texte fixe a sa traduction anglaise ; les textes chiffrés ont leur version anglaise", () => {
+    const t = new Traducteur(dico as Record<string, string>);
+    for (const texte of [...Object.values(MESSAGES_REVISION), "Consulter la révision 4"]) expect(t.traduire(texte), texte).not.toBeNull();
+    const cles = (o: object) => Object.keys(o).sort();
+    expect(cles(TEXTES_REVISION_STUDIO06.en)).toEqual(cles(TEXTES_REVISION_STUDIO06.fr));
+  });
+});

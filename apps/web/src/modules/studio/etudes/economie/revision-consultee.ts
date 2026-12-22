@@ -1,0 +1,118 @@
+/**
+ * Studio 06 · révisions : textes du panneau de lecture d'une révision passée et de sa comparaison avec la
+ * révision actuelle. Pur : ni React, ni DOM. Les nombres et les dates suivent la langue de l'interface ; ils sont
+ * posés hors traduction (voir TEXTES_REVISION_STUDIO06). Rien n'est déduit : un écart non évalué est dit tel.
+ */
+import type {
+  ComparaisonRevisions, ConventionsEconomiques, EtudeEconomique, OrigineEcart, ValeurNumerique,
+} from "@parcours/domain-model";
+import { dateAffichee, type LangueDate } from "./cadre-etude";
+import type { SourceVue } from "./donnees-etude";
+import { gabarit } from "./gabarit";
+import { MESSAGES_COMPARER as MK, TEXTES_CHIFFRES_STUDIO06, TEXTES_REVISION_STUDIO06 } from "./messages";
+
+export type Langue = LangueDate;
+
+/** Formats des nombres de la langue : `nombre` pour une valeur, `signe` pour un écart (« +12 600 », « −400 »). */
+export function formatsNombres(langue: Langue): { nombre: (n: number) => string; signe: (n: number) => string } {
+  const locale = langue === "en" ? "en-GB" : "fr-FR";
+  const nombre = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
+  const signe = new Intl.NumberFormat(locale, { maximumFractionDigits: 4, signDisplay: "exceptZero" });
+  // Le signe moins typographique, dans les deux langues : « −400 » se lit mieux qu'un trait d'union.
+  return { nombre: (n) => nombre.format(n), signe: (n) => signe.format(n).replace("-", "\u2212") };
+}
+
+/** Écart de montant signé avec sa devise ; « Non évalué » si l'écart ou la devise manque. */
+export function ecartAffiche(ecart: number | null, devise: string | null, langue: Langue): string {
+  if (ecart === null || devise === null) return TEXTES_REVISION_STUDIO06[langue].nonEvalue;
+  return `${formatsNombres(langue).signe(ecart)} ${devise}`;
+}
+
+export function resumeCadre(etude: EtudeEconomique, projet: string | null, langue: Langue): string {
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  const c = etude.conventions;
+  return [
+    c.devise ?? T.deviseNonDeclaree,
+    c.dateReference === null ? T.dateNonDeclaree : dateAffichee(c.dateReference, langue),
+    etude.rattachement.type === "autonome" ? T.autonome : gabarit(T.projet, projet ?? etude.rattachement.projectId),
+  ].join(" · ");
+}
+
+export function resumeSources(sources: readonly Pick<SourceVue, "disponible">[], langue: Langue): string {
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  const n = sources.length;
+  const total = n === 0 ? T.sourcesZero : n === 1 ? T.sourcesUne : gabarit(T.sourcesN, n);
+  const indisponibles = sources.filter((s) => !s.disponible).length;
+  return indisponibles === 0 ? total : `${total} · ${gabarit(T.indisponibles, indisponibles)}`;
+}
+
+export function resumeScenarios(etude: EtudeEconomique, langue: Langue): string {
+  const postes = etude.scenarios.reduce((t, s) => t + s.postes.length, 0);
+  return gabarit(TEXTES_REVISION_STUDIO06[langue].scenarios, etude.scenarios.length, postes);
+}
+
+/** Vrai si les deux révisions ne diffèrent en rien de ce que la comparaison regarde. */
+export function revisionsIdentiques(c: ComparaisonRevisions): boolean {
+  return c.postesChanges === 0 && c.conventions.length === 0 && c.sources.ajoutees.length === 0 && c.sources.retirees.length === 0
+    && c.sources.changees.length === 0 && c.scenarios.every((s) => s.etat === "compare");
+}
+
+/**
+ * Résumé plié de la comparaison : postes qui changent, inchangés, puis l'écart total de chaque scénario comparé qui
+ * change (« Non évalué » s'il ne l'est pas). Un seul scénario : son écart sans son nom.
+ */
+export function resumeComparaison(c: ComparaisonRevisions, langue: Langue): string {
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  if (revisionsIdentiques(c)) return T.identique;
+  const parties = [gabarit(T.changes, c.postesChanges, c.postesInchanges)];
+  const compares = c.scenarios.filter((s) => s.etat === "compare");
+  const changes = compares.filter((s) => s.comparaison.postes.length > 0);
+  if (compares.length === 1 && changes.length === 1) parties.push(gabarit(T.ecart, ecartAffiche(changes[0]!.ecartTotal, c.devise, langue)));
+  else if (changes.length > 0) {
+    parties.push(gabarit(T.ecart, changes.map((s) => gabarit(T.ecartScenario, s.nom, ecartAffiche(s.ecartTotal, c.devise, langue))).join(", ")));
+  }
+  return parties.join(" · ");
+}
+
+/** Valeur d'une convention affichée : date au format de la langue, « non déclaré » si absente. */
+export function valeurConvention(cle: keyof ConventionsEconomiques, v: ConventionsEconomiques[keyof ConventionsEconomiques], langue: Langue): string {
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  if (v === null) return T.nonDeclaree;
+  if (cle === "dateReference" && typeof v === "string") return dateAffichee(v, langue);
+  if (cle === "horizon" && typeof v === "number") return gabarit(T.horizon, formatsNombres(langue).nombre(v));
+  // Valeurs codées (taxes, montants, pas) : leur libellé ; une saisie libre (devise, surfaces) telle quelle.
+  return (T.valeurs as Record<string, string>)[String(v)] ?? String(v);
+}
+
+/**
+ * Origine d'un écart dite pour deux révisions : la révision `r` (consultée) et la révision actuelle. `traduire` :
+ * texte français du dictionnaire ; sinon texte déjà dans la langue, posé hors traduction.
+ */
+export function origineRevision(o: OrigineEcart, r: number, langue: Langue): { texte: string; traduire: boolean } {
+  const t = origineTexte(o, r, langue);
+  return { texte: t, traduire: o.code === "categorie-differente" || o.code === "couverture-differente" || o.code === "mode-different" || o.code === "calendrier" };
+}
+
+function origineTexte(o: OrigineEcart, r: number, langue: Langue): string {
+  const T = TEXTES_REVISION_STUDIO06[langue];
+  const C = TEXTES_CHIFFRES_STUDIO06[langue];
+  const { nombre } = formatsNombres(langue);
+  const valeur = (v: ValeurNumerique) => `${nombre(v.valeur)} ${v.unite}`;
+  // Même unité des deux côtés : elle n'est écrite qu'une fois (« de 420 à 465 CHF/m3 »).
+  const de = (x: ValeurNumerique, y: ValeurNumerique) => (x.unite === y.unite ? nombre(x.valeur) : valeur(x));
+  switch (o.code) {
+    case "quantite": return gabarit(C.quantite, de(o.de, o.a), valeur(o.a));
+    case "prix-unitaire": return gabarit(C.prixUnitaire, de(o.de, o.a), valeur(o.a));
+    case "montant": return gabarit(C.montant, de(o.de, o.a), valeur(o.a));
+    case "present-reference-seulement": return gabarit(T.presentAncienne, r);
+    case "present-compare-seulement": return T.presentActuelle;
+    case "non-evalue-des-deux-cotes": return T.nonEvalueDeux;
+    case "non-evalue-reference": return gabarit(T.nonEvalueAncienne, r);
+    case "non-evalue-compare": return T.nonEvalueActuelle;
+    // Textes sans nombre : traduits par le dictionnaire, comme dans l'onglet Comparer.
+    case "categorie-differente": return MK.categorieDifferente;
+    case "couverture-differente": return MK.couvertureDifferente;
+    case "mode-different": return MK.modeDifferent;
+    case "calendrier": return MK.calendrierDifferent;
+  }
+}

@@ -238,3 +238,35 @@
 .studio-economie-citation { margin: 0 0 8px 30px; }
 .studio-economie-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .studio-economie-pastille[data-etat="neutre"] { border-color: #b9cbd0; background: #eef3f3; }
+
+/* Studio 06 · révisions : révision passée en lecture seule, au-dessus des onglets (maquette visée le 22.12.2026). */
+.studio-economie-revision { border-color: #1a6268; }
+.studio-economie-revision > h2 { margin-bottom: 4px; }
+.studio-economie-revision-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin: 10px 0; }
+/* Règles de SectionPliee (analyse-sites/section-pliee.css, portée .analyse-sites) reprises pour ce panneau. */
+.studio-economie-revision .as-section-pliee { border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-revision .as-section-pliee > summary {
+  display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; align-items: baseline;
+  padding: .6rem .75rem; cursor: pointer; list-style: none;
+}
+.studio-economie-revision .as-section-pliee > summary::-webkit-details-marker { display: none; }
+.studio-economie-revision .as-section-pliee > summary > svg { grid-row: span 2; align-self: center; color: #1a6268; }
+.studio-economie-revision .as-section-pliee[open] > summary > svg { transform: rotate(90deg); }
+.studio-economie-revision .as-section-titre { font-weight: 600; }
+/* Le résumé passe à la ligne plutôt que d'être tronqué : l'écart total doit rester lisible plié. */
+.studio-economie-revision .as-section-ligne { grid-column: 2; opacity: .8; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.studio-economie-revision .as-section-corps { padding: 0 .75rem .75rem; }
+.studio-economie-revision-dl { display: grid; gap: 4px; margin: 0; }
+.studio-economie-revision-dl > div { display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); gap: 12px; }
+.studio-economie-revision-dl dt { opacity: .8; }
+.studio-economie-revision-dl dd { margin: 0; overflow-wrap: anywhere; }
+.studio-economie-revision-lignes { margin: 6px 0; padding: 0; list-style: none; }
+.studio-economie-revision-lignes > li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid #d5e1e4; }
+.studio-economie-revision-lignes > li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+/* Écart de montant en couleur neutre : le signe dit le sens, une couleur ferait lire une hausse de coût comme un gain. */
+.studio-economie-revision-ecart { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.studio-economie-revision-scenario > h3 { margin: 12px 0 2px; font-size: .95rem; }
+.studio-economie-revisions button { margin-left: auto; }
+@media (max-width: 720px) {
+  .studio-economie-revision-dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

@@ -1,0 +1,182 @@
+import { useMemo, type ReactNode } from "react";
+import { comparerRevisions, valoriserScenario, type EtudeEconomique, type PosteEconomique, type ValeurEconomique } from "@parcours/domain-model";
+import { LANGUE } from "../../../../lib/i18n";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { IconeAnalyse } from "../IconeAnalyse";
+import { dateEnregistrement } from "./CadrerEtude";
+import { motifSource, type SourceVue } from "./donnees-etude";
+import { ligneAffichee } from "./estimation";
+import { gabarit } from "./gabarit";
+import { MESSAGES_REVISION as M, TEXTES_REVISION_STUDIO06 } from "./messages";
+import {
+  ecartAffiche, formatsNombres, origineRevision, resumeCadre, resumeComparaison, resumeScenarios, resumeSources, valeurConvention,
+} from "./revision-consultee";
+
+const T = TEXTES_REVISION_STUDIO06[LANGUE];
+const { nombre } = formatsNombres(LANGUE);
+
+/** Révision passée lue pour consultation, avec la révision actuelle relue au même moment pour la comparaison. */
+export interface RevisionLue {
+  revision: number;
+  enregistreLe: string;
+  etude: EtudeEconomique;
+  sources: SourceVue[];
+  /** Code du projet de rattachement relu par le serveur, s'il y en a un. */
+  projet: string | null;
+  actuelle: { revision: number; etude: EtudeEconomique };
+}
+
+export type Consultation =
+  | { etat: "fermee" }
+  | { etat: "lecture"; revision: number }
+  | { etat: "erreur"; revision: number }
+  | { etat: "ouverte"; lue: RevisionLue };
+
+/** Montant d'un poste tel qu'il est enregistré : quantité × prix, ou forfait ; rien n'est calculé ici. */
+function valeurPoste(p: PosteEconomique): string {
+  const v = p.valorisation;
+  const n = (x: ValeurEconomique) => ("valeur" in x ? `${nombre(x.valeur)} ${x.unite}` : T.nonEvalue);
+  return v.mode === "unitaire" ? gabarit(T.posteMontant, p.libelle, n(v.quantite), n(v.prixUnitaire)) : gabarit(T.posteForfait, p.libelle);
+}
+
+function ScenariosDeLaRevision({ etude }: { etude: EtudeEconomique }) {
+  if (etude.scenarios.length === 0) return <p>{M.aucunScenario}</p>;
+  const devise = etude.conventions.devise;
+  return (
+    <>
+      {etude.scenarios.map((s) => {
+        const v = valoriserScenario(etude, s.id);
+        const lignes = new Map((v?.lignes ?? []).map((l) => [l.poste, l]));
+        return (
+          <div key={s.id} className="studio-economie-revision-scenario" data-studio-revision-scenario={s.id}>
+            <h3 translate="no">{s.nom}</h3>
+            <ul className="studio-economie-revision-lignes">
+              {s.postes.map((p) => {
+                const l = lignes.get(p.id);
+                const a = l ? ligneAffichee(l, p.couverture.relation) : null;
+                return (
+                  <li key={p.id}>
+                    <span translate="no">{valeurPoste(p)}</span>
+                    {a?.etat === "valorise" && devise !== null
+                      ? <span translate="no">{nombre(a.montant)} {devise}</span>
+                      : a?.etat === "hors-total" ? <span className="studio-economie-motif">{a.texte}</span>
+                      : <span translate="no" className="studio-economie-motif">{T.nonEvalue}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function Comparaison({ lue }: { lue: RevisionLue }) {
+  const c = useMemo(() => comparerRevisions(lue.etude, lue.actuelle.etude), [lue]);
+  const r = lue.revision;
+  return (
+    <>
+      <ul className="studio-economie-revision-lignes" data-studio-revision-conventions>
+        {c.conventions.length === 0 ? <li>{M.conventionsIdentiques}</li> : c.conventions.map((e) => (
+          <li key={e.cle} translate="no">{gabarit(T.convention, T.conventions[e.cle], valeurConvention(e.cle, e.de, LANGUE), valeurConvention(e.cle, e.a, LANGUE))}</li>
+        ))}
+      </ul>
+      <ul className="studio-economie-revision-lignes" data-studio-revision-sources-ecarts>
+        {c.sources.ajoutees.length + c.sources.retirees.length + c.sources.changees.length === 0 ? <li>{M.sourcesIdentiques}</li> : (
+          <>
+            {c.sources.ajoutees.map((s) => <li key={`a-${s.id}`} translate="no">{gabarit(T.sourceAjoutee, s.titre ?? s.id)}</li>)}
+            {c.sources.retirees.map((s) => <li key={`r-${s.id}`} translate="no">{gabarit(T.sourceRetiree, s.titre ?? s.id)}</li>)}
+            {c.sources.changees.map((s) => <li key={`c-${s.id}`} translate="no">{gabarit(T.sourceVersion, s.id, s.de, s.a)}</li>)}
+          </>
+        )}
+      </ul>
+      <p className="studio-economie-motif" translate="no">{gabarit(T.sensEcarts, r)}</p>
+      {c.scenarios.map((s) => {
+        if (s.etat === "ancienne-seulement") return <p key={s.id} translate="no" data-studio-revision-ecart-scenario={s.id}>{gabarit(T.scenarioAncien, s.nom, r)}</p>;
+        if (s.etat === "actuelle-seulement") return <p key={s.id} translate="no" data-studio-revision-ecart-scenario={s.id}>{gabarit(T.scenarioActuel, s.nom)}</p>;
+        return (
+          <div key={s.id} className="studio-economie-revision-scenario" data-studio-revision-ecart-scenario={s.id}>
+            <h3 translate="no">{s.nom}</h3>
+            <ul className="studio-economie-revision-lignes">
+              {s.comparaison.postes.map((p) => (
+                <li key={p.poste} data-studio-revision-ecart-poste={p.poste}>
+                  <span>
+                    <span translate="no">{p.libelle}</span>
+                    {p.origines.map((o, i) => {
+                      const t = origineRevision(o, r, LANGUE);
+                      return <span key={i}>{" · "}<span translate={t.traduire ? undefined : "no"}>{t.texte}</span></span>;
+                    })}
+                  </span>
+                  <span translate="no" className="studio-economie-revision-ecart">{ecartAffiche(p.ecart, c.devise, LANGUE)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="studio-economie-motif" translate="no">{gabarit(T.inchanges, s.inchanges)}</p>
+            <p translate="no" data-studio-revision-total={s.id}>{gabarit(T.totalScenario, s.nom, ecartAffiche(s.ecartTotal, c.devise, LANGUE))}</p>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Studio 06 · révisions : une révision passée en lecture seule, au-dessus des onglets. Texte seul : aucun champ,
+ * aucun chemin vers l'enregistrement ; l'éditeur reste sur la révision actuelle.
+ */
+export function RevisionConsultee({ consultation, fermer, actions }: {
+  consultation: Consultation; fermer: () => void; actions?: ReactNode;
+}) {
+  if (consultation.etat === "fermee") return null;
+  if (consultation.etat !== "ouverte") {
+    return (
+      <section className="studio-economie-bloc studio-economie-revision" data-studio-revision-consultee={consultation.revision} data-etat={consultation.etat}>
+        <p role={consultation.etat === "erreur" ? "alert" : "status"}>{consultation.etat === "erreur" ? M.indisponible : M.lecture}</p>
+        <div className="studio-economie-actions"><button type="button" onClick={fermer} data-studio-revision-fermer>{M.fermer}</button></div>
+      </section>
+    );
+  }
+  const { lue } = consultation;
+  const e = lue.etude;
+  const conventions = Object.keys(T.conventions) as (keyof typeof T.conventions)[];
+  return (
+    <section className="studio-economie-bloc studio-economie-revision" aria-labelledby="studio-revision-titre" data-studio-revision-consultee={lue.revision} data-etat="ouverte">
+      <h2 id="studio-revision-titre" translate="no">{gabarit(T.titre, lue.revision, dateEnregistrement(lue.enregistreLe))}</h2>
+      <p className="studio-economie-motif" translate="no">{gabarit(T.sousTitre, lue.actuelle.revision)}</p>
+      <div className="studio-economie-revision-sections">
+        <SectionPliee titre={M.sectionCadre} resume={resumeCadre(e, lue.projet, LANGUE)}>
+          <dl className="studio-economie-revision-dl" data-studio-revision-cadre>
+            <div><dt>{M.question}</dt><dd translate="no">{e.question}</dd></div>
+            <div><dt>{M.perimetre}</dt><dd translate="no">{e.perimetre}</dd></div>
+            {conventions.map((k) => (
+              <div key={k}><dt translate="no">{T.conventions[k]}</dt><dd translate="no">{valeurConvention(k, e.conventions[k], LANGUE)}</dd></div>
+            ))}
+          </dl>
+        </SectionPliee>
+        <SectionPliee titre={M.sectionSources} resume={resumeSources(lue.sources, LANGUE)}>
+          {lue.sources.length === 0 ? <p>{M.aucuneSource}</p> : (
+            <ul className="studio-economie-revision-lignes" data-studio-revision-sources>
+              {lue.sources.map((s) => (
+                <li key={s.id} data-disponible={s.disponible ? "oui" : "non"}>
+                  <span translate="no">{s.titre ?? s.id} · {s.revision}</span>
+                  {!s.disponible && <span className="studio-economie-motif">{motifSource(s)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionPliee>
+        <SectionPliee titre={M.sectionScenarios} resume={resumeScenarios(e, LANGUE)}>
+          <ScenariosDeLaRevision etude={e} />
+        </SectionPliee>
+        <SectionPliee titre={M.sectionComparaison} resume={resumeComparaison(comparerRevisions(e, lue.actuelle.etude), LANGUE)}>
+          <Comparaison lue={lue} />
+        </SectionPliee>
+      </div>
+      <div className="studio-economie-actions">
+        {actions}
+        <button type="button" onClick={fermer} data-studio-revision-fermer><IconeAnalyse nom="x" taille={18} />{M.fermer}</button>
+      </div>
+    </section>
+  );
+}

@@ -13,9 +13,10 @@ import {
 import { appliquerRefus, lireSourcesVues, sourcesDuDocument, type SourceVue } from "./donnees-etude";
 import { postesLiesMetre, sourcesOrphelines } from "./estimation";
 import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME, MESSAGES_POSTES as MP,
-  MESSAGES_RATTACHEMENT as MR, TEXTES_RATTACHEMENT_STUDIO06,
+  MESSAGES_RATTACHEMENT as MR, MESSAGES_REVISION as MV, TEXTES_RATTACHEMENT_STUDIO06,
 } from "./messages";
 import { lireProjet, type ProjetRattache } from "./publication";
+import type { Consultation } from "./RevisionConsultee";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", () => String(valeur));
@@ -241,6 +242,13 @@ export function useEtudeEconomique() {
   const [projetEnregistre, setProjetEnregistre] = useState<ProjetEnregistre>(null);
   const [refusProjet, setRefusProjet] = useState(false);
   const controleur = useRef<AbortController | null>(null);
+  /** Studio 06 · révisions : révision passée en lecture seule ; ne touche jamais l'éditeur. */
+  const [consultation, setConsultation] = useState<Consultation>({ etat: "fermee" });
+  const lecteur = useRef<AbortController | null>(null);
+  const fermerConsultation = useCallback(() => {
+    lecteur.current?.abort();
+    setConsultation({ etat: "fermee" });
+  }, []);
 
   const charger = useCallback(async () => {
     try {
@@ -253,6 +261,7 @@ export function useEtudeEconomique() {
   useEffect(() => { void charger(); return () => controleur.current?.abort(); }, [charger]);
 
   const ouvrir = useCallback(async (id: string) => {
+    fermerConsultation();
     controleur.current?.abort();
     const c = new AbortController();
     controleur.current = c;
@@ -279,9 +288,10 @@ export function useEtudeEconomique() {
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, []);
+  }, [fermerConsultation]);
 
   const nouvelle = useCallback(() => {
+    fermerConsultation();
     controleur.current?.abort();
     setSaisie(nouvelleSaisieCadre());
     setSources([]);
@@ -295,7 +305,37 @@ export function useEtudeEconomique() {
     setOuverte(null);
     setAvis(null);
     setOccupe(false);
-  }, []);
+  }, [fermerConsultation]);
+
+  /**
+   * Lit la révision `revision` et, au même moment, la révision actuelle enregistrée (pas la saisie en cours) :
+   * la comparaison porte sur deux révisions enregistrées.
+   */
+  const consulter = useCallback(async (revision: number) => {
+    if (!ouverte) return;
+    lecteur.current?.abort();
+    const c = new AbortController();
+    lecteur.current = c;
+    setConsultation({ etat: "lecture", revision });
+    try {
+      const base = `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}`;
+      const [brute, tete] = await Promise.all([
+        apiRequest<unknown>(`${base}/versions/${revision}`, { cache: "no-store", signal: c.signal }),
+        apiRequest<unknown>(base, { cache: "no-store", signal: c.signal }),
+      ]);
+      const passee = lireOuverte(brute);
+      const actuelle = lireOuverte(tete);
+      const enregistreLe = (brute as { enregistreLe?: unknown }).enregistreLe;
+      if (typeof enregistreLe !== "string") throw new Error(M.ouvertureImpossible);
+      if (c.signal.aborted) return;
+      setConsultation({ etat: "ouverte", lue: {
+        revision, enregistreLe, etude: passee.etude, sources: passee.sources, projet: passee.ouverte.projet?.code ?? null,
+        actuelle: { revision: actuelle.ouverte.revision, etude: actuelle.etude },
+      } });
+    } catch {
+      if (!c.signal.aborted) setConsultation({ etat: "erreur", revision });
+    }
+  }, [ouverte]);
 
   const enregistrer = useCallback(async () => {
     const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites, diagnostic,
@@ -334,6 +374,8 @@ export function useEtudeEconomique() {
       setChoix({ etat: "ferme" });
       setRefusProjet(false);
       setAvis({ ton: "info", texte: M.enregistre });
+      // La révision actuelle a changé : une comparaison ouverte ne vaudrait plus.
+      fermerConsultation();
       void charger();
     } catch (e) {
       if (c.signal.aborted) return;
@@ -349,7 +391,7 @@ export function useEtudeEconomique() {
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger]);
+  }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger, fermerConsultation]);
 
   const proposer = useCallback(async () => {
     setChoix({ etat: "chargement" });
@@ -371,11 +413,16 @@ export function useEtudeEconomique() {
   }, [saisie.projet]);
   const rattachement: Rattachement = { choix, enregistre: projetEnregistre, refus: refusProjet, proposer: () => void proposer(), rester };
 
-  return { saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
+  return {
+    saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic,
+    ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
+  };
 }
 
-export function ColonneEtudes({ liste, ouverte, occupe, ouvrir }: {
+export function ColonneEtudes({ liste, ouverte, occupe, ouvrir, consulter, consultee }: {
   liste: Liste; ouverte: EtudeOuverte | null; occupe: boolean; ouvrir: (id: string) => void;
+  /** Studio 06 · révisions : consulter une révision passée ; `consultee` : révision affichée en lecture seule. */
+  consulter?: (revision: number) => void; consultee?: number | null;
 }) {
   return (
     <aside className="studio-economie-colonne">
@@ -403,9 +450,15 @@ export function ColonneEtudes({ liste, ouverte, occupe, ouvrir }: {
           <h2>{M.revisions}</h2>
           <ul className="studio-economie-revisions">
             {ouverte.revisions.map((r) => (
-              <li key={r.revision}>
+              <li key={r.revision} data-studio-revision={r.revision} data-consultee={consultee === r.revision ? "oui" : undefined}>
                 <IconeAnalyse nom="history" taille={18} />
                 <span><span>{gabarit(M.revision, r.revision)}</span>{" "}<small>{gabarit(M.enregistreeLe, dateEnregistrement(r.enregistre_le))}</small></span>
+                {consulter && r.revision !== ouverte.revision && (
+                  <button type="button" disabled={occupe} aria-pressed={consultee === r.revision} onClick={() => consulter(r.revision)}
+                    aria-label={gabarit(MV.consulterRevision, r.revision)} data-studio-revision-consulter={r.revision}>
+                    <IconeAnalyse nom="folder-open" taille={18} />{MV.consulter}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
