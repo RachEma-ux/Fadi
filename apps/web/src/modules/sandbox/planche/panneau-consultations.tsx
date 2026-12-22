@@ -60,9 +60,11 @@ export function PanneauConsultations({
   const bouton = (id: IdCommandeConsultation, classe = "", ligne?: LienConsultation) => {
     const c = COMMANDES_CONSULTATION.find((x) => x.id === id)!;
     const d = disponibilite(id, ligne?.jeton);
+    // Le raccourci agit sur le lien choisi : une autre ligne ne l'annonce pas.
+    const vise = !ligne || ligne.jeton === choisi?.jeton;
     return (
-      <button key={id} type="button" className={classe} disabled={!d.disponible} {...attributsRaccourci(c.raccourci)}
-        title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`}
+      <button key={id} type="button" className={classe} disabled={!d.disponible} {...(vise ? attributsRaccourci(c.raccourci) : {})}
+        title={`${t(c.libelle)}${vise ? ` (${afficherRaccourci(c.raccourci)})` : ""}${d.motif ? ` — ${t(d.motif)}` : ""}`}
         aria-label={ligne ? `${t(c.court)} · ${versionFigee(ligne.creeLe)}` : t(c.libelle)}
         onClick={(e) => { if (ligne) e.stopPropagation(); executer(id, ligne?.jeton); }} data-planche-commande={id}>
         <Pictogramme picto={c.picto} /> {t(c.court)}

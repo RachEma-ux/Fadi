@@ -19,7 +19,7 @@
  */
 import { and, eq, ne, sql } from "drizzle-orm";
 import { people, projectParticipations, projectRoleAssignments, projects, type ParticipationStatus, type ProjectBusinessRole } from "../db/schema.js";
-import { fermerDiffusions } from "./fin-participation.js";
+import { fermerDiffusions, fermerDiffusionsSansDroit } from "./fin-participation.js";
 import { newId } from "./ids.js";
 import { mergedShareRole, shareBusinessRole, shareExportFlag, shareRoleFromRoles, type ShareRole } from "./project-access.js";
 import type { Tx } from "./step-rows.js";
@@ -103,7 +103,8 @@ export interface GrantShareInput {
  * Pose ou change le partage d'un compte (non propriétaire), dans la transaction de l'appelant — même effet que l'ancien
  * miroir sur une ligne `project_members` insérée ou modifiée : personne créée au besoin ; participation en cours
  * réutilisée (un contact devient actif, une participation suspendue LE RESTE), sinon nouvelle participation active
- * commencée aujourd'hui ; rôle `acces` unique (Lecteur ou Concepteur) ; export accordé seulement à un lecteur.
+ * commencée aujourd'hui ; rôle `acces` unique (Lecteur ou Concepteur) ; export accordé seulement à un lecteur. Un export
+ * perdu referme les paquets diffusés à ce compte.
  */
 export async function grantShare(tx: Tx, input: GrantShareInput): Promise<{ before: ShareRow | null; after: ShareRow }> {
   const owner = await ownerOf(tx, input.projectId);
@@ -132,6 +133,8 @@ export async function grantShare(tx: Tx, input: GrantShareInput): Promise<{ befo
   await tx.insert(projectRoleAssignments).values({ id: newId("pra"), participationId: partId, role: wanted, scopeType: "projet", origin: "acces", grantedBy: input.grantedBy ?? null })
     .onConflictDoNothing();
   const after = await shareOf(tx, input.projectId, input.userId);
+  const exporte = (p: ShareRow) => p.role === "editeur" || p.canExport;
+  if (before && exporte(before) && !exporte(after!)) await fermerDiffusionsSansDroit(tx, input.projectId, input.userId, input.grantedBy ?? null);
   return { before, after: after! };
 }
 

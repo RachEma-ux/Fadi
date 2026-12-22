@@ -35,14 +35,14 @@ import { canTransition, roleAssignmentProblems, TEAM_RESPONSIBILITIES, BUSINESS_
 import {
   CONTACT_LIMITS, contactProblems, normalizeEmail, normalizeName, roleAssignmentRefusal, STATUS_TARGET, statusChangeRefusal, type StatusChange,
 } from "../lib/participants.js";
-import { fermerDiffusions } from "../lib/fin-participation.js";
+import { fermerDiffusionsSansDroit } from "../lib/fin-participation.js";
 import {
   applyStatusChange, eraseContactIn, impactOf, listParticipants, lockedParticipation, visibleOrganizationsCondition, visiblePeopleCondition,
 } from "../lib/participants-db.js";
 import { lockProject, type Tx } from "../lib/step-rows.js";
 import { isProjectResponsible } from "../lib/project-responsables.js";
 import { projectOrganizations } from "../lib/project-organizations.js";
-import { loadProjectAccess, projectAccessRefusal, projectOr404, type AccessibleProject } from "../lib/owned-project.js";
+import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { porteeInconnue } from "../lib/portees-db.js";
 import { capacitesDePortee, type RoleMetier, type TypePortee } from "@parcours/domain-model";
@@ -373,11 +373,7 @@ participantsRouter.delete("/:participationId/roles/:roleId", (req, res) => write
     if (!role) fail(404, "not_found", "Rôle introuvable.");
     if (role!.origin === "acces") fail(422, "role_rule", "Ce rôle vient du partage du projet : changez-le ou retirez l'accès depuis « Membres du projet ».");
     await tx.delete(projectRoleAssignments).where(eq(projectRoleAssignments.id, role!.id));
-    // Sans ce rôle, le compte ne peut plus recevoir de paquet : ses diffusions se referment, comme à une suspension.
-    if (r.userId) {
-      const reste = await loadProjectAccess(project.id, r.userId, tx);
-      if (!reste || projectAccessRefusal(reste, r.userId, "export")) await fermerDiffusions(tx, project.id, r.userId, req.user!.id);
-    }
+    if (r.userId) await fermerDiffusionsSansDroit(tx, project.id, r.userId, req.user!.id);
     await audit(tx, { actorId: req.user!.id, action: "participation.role_removed", target: { type: "project", id: project.id }, metadata: { participationId: r.p.id, memberId: r.userId, roleId: role!.id, role: role!.role, scopeType: role!.scopeType, scopeId: role!.scopeId }, ip: clientIp(req) });
     return { body: { removed: role!.id } };
   });

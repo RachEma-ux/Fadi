@@ -185,7 +185,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger,demande,trai
       </select></label>
     </>}
     <dl><div><dt>Jalon</dt><dd>{!piece?"Non évalué":nomJalon?<span translate="no">{nomJalon}</span>:"Nom non disponible"}</dd></div>
-      <div><dt>Indice</dt><dd>{piece?.indice?<span translate="no">{piece.indice}</span>:"Non évalué"}</dd></div></dl>
+      <div><dt>Indice</dt><dd>{piece?.indice?<span translate="no">{piece.indice}</span>:piece?.indice===null?"Indice non montré":"Non évalué"}</dd></div></dl>
     {piece&&<ReferencesTechniques lignes={[[t("planche.c5.empreinte.archive"),piece.sha256],[t("planche.c5.empreinte.manifeste"),piece.manifeste],
       [t("planche.c5.jalon"),piece.jalon]]}/>}
     {piece&&<button type="button" disabled={occupe||!liste?.droits.exporter} onClick={()=>void agir(async()=>{

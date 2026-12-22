@@ -5,7 +5,7 @@ export type EtapeC5="verifier"|"approuver"|"publier";
 /** `deposant` : la signature vient de la personne qui a déposé le paquet. `nom` : absent si le compte n'en porte pas. */
 export interface DecisionC5 {etape:EtapeC5;accord:boolean;auteur:string;nom?:string|null;deposant?:boolean;date:string}
 export interface PieceC5 {
-  id:string;planche:string;jalon:string;nom:string;indice:string;empreinte:string;sha256:string;manifeste:string;partage:string;
+  id:string;planche:string;jalon:string;nom:string;/** Nul : tu faute de droit d'export. */indice:string|null;empreinte:string;sha256:string;manifeste:string;partage:string;
   valides:Record<EtapeC5,boolean>;
   decisions:DecisionC5[];
 }
@@ -15,7 +15,7 @@ export interface ListeC5 {
 }
 /** `nom` ou `contenu` absent : le texte peut porter une position, il ne se montre pas sans le droit d'export. */
 export interface FichierPaquetC5 {nom:string|null;type:string;contenu:string|null;taille:number;sha256:string}
-export type DepotC5=JeuJalonC5 & Pick<PieceC5,"planche"|"jalon"|"empreinte"|"indice"|"sha256"|"manifeste">;
+export type DepotC5=JeuJalonC5 & Pick<PieceC5,"planche"|"jalon"|"empreinte"|"sha256"|"manifeste"> & {indice:string};
 async function lire(projet:string,cible:Parameters<typeof requeteEmission>[1],corps?:unknown,archive?:Blob){
   const r=await requeteEmission(projet,cible,{...(archive?{
     method:"POST",headers:{"Content-Type":"application/zip","X-Fadi-Emission":encodeURIComponent(JSON.stringify(corps))},body:archive

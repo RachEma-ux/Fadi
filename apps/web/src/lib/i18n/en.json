@@ -21065,5 +21065,6 @@
 "Zone d’étude renseignée par la source": "Study area covered by the source",
 "Projection à surfaces égales": "Equal-area projection",
 "Contraintes dures : aucune saisie": "Hard constraints: none entered",
-"Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}"
+"Couches qui ne sont plus disponibles : {0}": "Layers that are no longer available: {0}",
+  "Indice non montré": "Revision index not shown"
 }

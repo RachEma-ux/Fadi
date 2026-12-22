@@ -7,13 +7,14 @@
  * historique n'est jamais réécrit.
  *
  * Les paquets diffusés au membre se referment par la même occasion (`fermerDiffusions`) : après une fin, une
- * suspension ou un rôle retiré, seul un nouveau geste de diffusion les rouvre.
+ * suspension ou un droit retiré, seul un nouveau geste de diffusion les rouvre.
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { libelleCleReservation } from "@parcours/atelier-model";
 import { atelierLockEvents, atelierLocks } from "../db/schema.js";
 import { chargerModele } from "./atelier-modele.js";
+import { loadProjectAccess, projectAccessRefusal } from "./owned-project.js";
 import type { Querier, Tx } from "./step-rows.js";
 
 const rows = <T>(r: unknown): T[] => ((r as { rows?: T[] }).rows ?? []);
@@ -47,6 +48,15 @@ export async function fermerDiffusions(tx: Tx, projectId: string | null, userId:
     FROM sandbox_emissions e WHERE e.id = d.emission AND (${projectId}::text IS NULL OR e.projet_id = ${projectId})
       AND d.destinataire = ${userId} AND d.revoque_le IS NULL RETURNING d.id`);
   return rows(r).length;
+}
+
+/**
+ * Un rôle ou un export vient d'être retiré à ce compte : s'il ne peut plus recevoir de paquet, ses diffusions se
+ * referment, comme à une suspension. Un autre rôle qui porte encore ce droit les garde ouvertes.
+ */
+export async function fermerDiffusionsSansDroit(tx: Tx, projectId: string, userId: string, actorId: string | null): Promise<number> {
+  const reste = await loadProjectAccess(projectId, userId, tx);
+  return !reste || projectAccessRefusal(reste, userId, "export") ? fermerDiffusions(tx, projectId, userId, actorId) : 0;
 }
 
 /** Observation ou tâche Studio ouverte dont le responsable n'a plus accès au projet : à réattribuer explicitement. */

@@ -56,6 +56,8 @@ export function nomDouteux(nom:string){
 /** Nom d'archive montré sans droit d'export : sa date, écrite par le serveur, n'est pas un doute. */
 const nomArchiveMontre=(nom:string)=>nomDouteux(nom.replace(/(?:-\d{4}-\d{2}-\d{2})?\.zip$/i,""))?NOM_MASQUE:nom;
 /** Fichiers du paquet, sans les rapports ni le manifeste : ce que chacun contient, sa taille, son empreinte. */
+/** Indice saisi au cartouche : même doute que les noms ; nul quand il est tu. */
+export const indiceMontre=(indice:string,exporter:boolean)=>exporter||!nomDouteux(indice)?indice:null;
 export function compositionPaquet(archive:Buffer,exporter:boolean){
   const entrees=lireZip(archive)??[];
   return entrees.filter(f=>f.nom!=="manifeste.txt"&&!f.nom.startsWith("rapports/")).map(f=>{
@@ -133,7 +135,8 @@ async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"list
     const liste=await c.query<Piece>(`SELECT ${colonnes} FROM sandbox_emissions e WHERE projet_id=$1
       ORDER BY partage_le DESC`,[projet]);
     const pieces=[];
-    for(const p of liste.rows)pieces.push({...p,nom:droits.exporter?p.nom:nomArchiveMontre(p.nom),valides:await validite(db,projet,p,false)});
+    for(const p of liste.rows)pieces.push({...p,nom:droits.exporter?p.nom:nomArchiveMontre(p.nom),
+      indice:indiceMontre(p.indice,droits.exporter),valides:await validite(db,projet,p,false)});
     return {droits,pieces};
   }
   if(action==="partage"){

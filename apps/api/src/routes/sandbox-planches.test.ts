@@ -204,11 +204,21 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
       await pool.query("DELETE FROM project_role_assignments WHERE participation_id=$1 AND origin='acces'",[participation]);
       await retirer();await attribuer(x,"concepteur");
     }],
+    ["export retiré puis rendu",false,async({a,projet,membre})=>{
+      const fiche=(corps:object)=>a.patch(`/projects/${projet}/members/${membre}`).send(corps).expect(200);
+      await fiche({role:"lecteur",canExport:true});await fiche({canExport:false});await fiche({canExport:true});
+    }],
+    ["éditeur, lecteur, puis éditeur",false,async({a,projet,membre})=>{
+      for(const role of ["lecteur","editeur"])await a.patch(`/projects/${projet}/members/${membre}`).send({role}).expect(200);
+    }],
+    ["lecteur qui garde l'export",false,async({a,projet,membre})=>{
+      await a.patch(`/projects/${projet}/members/${membre}`).send({role:"lecteur",canExport:true}).expect(200);
+    }],
     ["rôle de plus retiré à un membre actif",false,async x=>{await (await attribuer(x,"relecteur")).retirer();}],
     ["suspension puis réactivation",false,async x=>{await statut(x,"suspendre");await statut(x,"reactiver");}],
     ["suspension du compte",false,({auteur,membre})=>db.transaction(tx=>fermerDiffusions(tx,null,membre,auteur))],
   ];
-  const GARDEES=["invitation de plus acceptée par un membre actif","rôle de plus retiré à un membre actif"];
+  const GARDEES=["invitation de plus acceptée par un membre actif","rôle de plus retiré à un membre actif","lecteur qui garde l'export"];
   it.each(FINS)("C5, accès aux paquets : %s",async(_nom,inviter,finir)=>{
     const a=await compte("c5-fin-a@example.com"),b=await compte("c5-fin-b@example.com");
     const id=async(client:typeof a)=>(await client.get("/auth/me").expect(200)).body.id as string;

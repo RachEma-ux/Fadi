@@ -27,16 +27,18 @@ ce que les trois personnes signent, les modifier après la vérification annuler
 - Le déposant et le propriétaire du projet gardent toujours l'accès à leur paquet.
 - Une personne qui peut approuver ou publier lit le paquet qu'elle doit signer. Sans droit d'export, elle en lit la
   composition à l'écran (fichiers, contenu, taille, empreinte) et ne télécharge ni l'archive ni ses fichiers ; l'écran le
-  lui dit. Un nom qui peut porter une position est remplacé par un nom neutre (« Fichier 2 (DXF) »).
+  lui dit. Un nom ou un indice qui peut porter une position n'est pas montré (« Fichier 2 (DXF) »).
 - Tout autre membre ne le reçoit que par une **diffusion active à son nom**. Chaque remise est comptée.
 - Révoquer une diffusion ferme aussi l'adresse de l'archive : le serveur répond 410. **Toute fin de participation**
   referme les diffusions du membre, dans la même transaction et par une seule fonction (`fermerDiffusions`) : retrait ou
   départ, fin par statut, retrait du partage. Invité de nouveau, il lui faut une nouvelle diffusion. Accepter une
   invitation de plus, en restant membre, ne ferme rien.
-- **Une suspension** (du membre dans le projet, ou de son compte) et **un rôle retiré** qui portait son droit de recevoir les
-  referment aussi. Une réactivation ou un rôle rendu ne les rouvre pas : une personne qui peut publier diffuse de nouveau.
-- **Une échéance d'accès est la seule interruption** : passée, elle ferme l'accès sans refermer la diffusion ; la prolonger
-  est un geste du propriétaire, et la diffusion reprend.
+- **Une suspension** (du membre dans le projet, ou de son compte) et **un droit de recevoir retiré** les referment
+  aussi : rôle d'attribution retiré, export retiré, éditeur devenu lecteur. Une réactivation ou un droit rendu ne les
+  rouvre pas : une personne qui peut publier diffuse de nouveau.
+- **Une échéance d'accès interrompt sans refermer** : passée, elle ferme l'accès ; la prolonger est un geste du
+  propriétaire, et la diffusion reprend. De même, une diffusion est interrompue tant que son auteur n'a plus le droit de
+  publier.
 - **Révoquer demande seulement le droit de publier**, sans le droit d'export : fermer un accès doit rester possible à qui
   répond de la publication, même s'il ne peut pas diffuser lui-même.
 - Ce qui est déjà téléchargé ne se reprend pas, et un membre qui a le droit d'export garde la Planche elle-même. L'écran le
