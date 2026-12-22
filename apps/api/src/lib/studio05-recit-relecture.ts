@@ -16,7 +16,7 @@
  * changée et une preuve altérée gardent le motif de la relecture.
  * Une carte indisponible refuse la publication : rien n'est cité sans avoir été relu, rien n'est retiré en silence.
  */
-import type { CarteRecit } from "@parcours/domain-model";
+import type { CarteRecit, ResultatReluSite } from "@parcours/domain-model";
 import { lireDefinitionDiagramme, lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { droitsCouchePlan } from "./geodata/controle-couche-plan.js";
 import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
@@ -134,6 +134,16 @@ export async function confirmerRecit05(ex: Executeur, auteur: string, etude: str
     if (motif) refus.push({ carte: carte.id, genre: r.genre, motif });
   }
   return refus;
+}
+
+/**
+ * Résultats cités, par identifiant, pour les figer avec le rapport (ASP-L16-7). À lire dans la transaction qui fige, après
+ * `confirmerRecit05`, qui a déjà posé le verrou partagé sur ces lignes.
+ */
+export async function resultatsCites05(ex: Executeur, auteur: string, etude: string, cartes: readonly CarteRecit[]):
+  Promise<Map<string, ResultatReluSite>> {
+  const lignes = await lignesResultats05(ex, etude, auteur, cartes.map((c) => c.reference).filter(estResultat).map((r) => r.resultat.id));
+  return new Map(lignes.map((l) => [l.id, { resultat: l.resultat, mesureLe: new Date(l.enregistre_le).toISOString() }]));
 }
 
 type ReferenceDiagrammeCitee = Extract<CarteRecit["reference"], { genre: "diagramme" }>["diagramme"];

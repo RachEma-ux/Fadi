@@ -737,6 +737,12 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(rapport.recit).toEqual([carte]);
     // Le récit cite un résultat : la limite « aucun résultat cité » ne s'applique plus.
     expect(rapport.limites.obligatoires).toEqual([]);
+    // ASP-L16-7 : la publication fige les valeurs du résultat cité, avec sa méthode, sa date et ses limites.
+    const mesure = cree.body.resultat;
+    expect(rapport.resultats).toEqual([{
+      carte: "c-resultat", resultat: mesure.resultat, methode: mesure.methode, projection: "EPSG:6933",
+      mesureLe: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), sources: mesure.sources, valeurs: mesure.valeurs, limites: mesure.limites,
+    }]);
 
     // Une carte citant un résultat d'une autre étude n'est pas relue : elle n'est pas enregistrée pour celle-ci.
     const autreEtude = await auteur.client.post("/studio05/api/studies")

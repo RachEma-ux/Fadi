@@ -36,7 +36,8 @@
  * peut demander un calcul), puis confirmation sous verrou partagé dans la transaction qui fige. Une carte qui ne se
  * relit pas refuse la publication (422 recit_reference_unavailable, avec chaque carte et son motif) : l'auteur la
  * retire ou l'actualise dans une nouvelle révision. Rien d'autre n'est cité. L14b3 : une carte « résultat » (ASP-L15)
- * est relue en mode fort (recalcul PostGIS) hors transaction, puis confirmée sous verrou partagé.
+ * est relue en mode fort (recalcul PostGIS) hors transaction, puis confirmée sous verrou partagé. ASP-L16-7 : ses valeurs,
+ * leur unité, la méthode, la date et les limites sont figées avec le rapport.
  *
  * L14c, remise K5 (migration 0118), décision de Roch reprise de Studio 06 à l'identique. Proposer la remise d'une
  * publication au Parcours est une diffusion : droit `publish` du projet, relu dans la transaction ; une seule
@@ -61,7 +62,7 @@ import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
-import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
+import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, resultatsCites05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -303,6 +304,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
       { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources, ...(zoneEtude ? { zoneEtude } : {}) },
       { conclusion: saisie.conclusion, limites: saisie.limites },
       new Set(cartes.map((c) => cleReferenceRecit(c.reference))),
+      await resultatsCites05(ex, utilisateur, id, cartes),
     );
     if (!compose.ok) return { statut: 422 as const, code: compose.refus };
     const empreinte = empreinteSha256(contenuCanoniqueSite(compose.rapport));

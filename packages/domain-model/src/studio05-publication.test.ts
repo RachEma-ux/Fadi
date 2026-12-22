@@ -6,6 +6,7 @@ import {
   LIMITE_RESULTATS_SITE, limitesObligatoiresSite, memePublicationSite, publierRapportSite, referenceK5PublicationSite,
   type RevisionScelleeSite,
 } from "./studio05-publication.js";
+import { resultatDepuisRatio } from "./studio05-resultat.js";
 import { cleReferenceRecit, type CarteRecit } from "./studio05-recit.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -176,9 +177,40 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     };
     const avecResultat = { ...revision, configuration: { ...configuration, recit: [carte] } };
     expect(composerRapportSite(avecResultat, redaction)).toEqual({ ok: false, refus: "recit-non-relu" });
-    const r = composerRapportSite(avecResultat, redaction, new Set([cleReferenceRecit(carte.reference)]));
+    const relues = new Set([cleReferenceRecit(carte.reference)]);
+    // Relu mais sans ses valeurs : rien n'est publié.
+    expect(composerRapportSite(avecResultat, redaction, relues)).toEqual({ ok: false, refus: "recit-non-relu" });
+    const resultat = resultatDepuisRatio({
+      resultatId: "00000000-0000-4000-8000-000000000001", etude: { id: "7", revision: "2" }, executionId: "e-1", empreinteEntrees: "a".repeat(64),
+      entrees: { zone: { id: "zone-privee", revision: 1 }, couche: { id: "couche-1", version: "gdver_1", empreinte: "b".repeat(64) } },
+      mesure: { etat: "mesure", numerateurM2: 25, denominateurM2: 100, nonClasseM2: 75, pourcentage: 25 }, limites: ["Limite de la méthode."],
+    });
+    const resultats = new Map([[resultat.resultat.id, { resultat, mesureLe: "2026-12-22T15:00:00.000Z" }]]);
+    const r = composerRapportSite(avecResultat, redaction, relues, resultats);
     if (!r.ok) throw new Error(r.refus);
     expect(r.rapport.recit).toEqual([carte]);
+    // ASP-L16-7 : valeurs, unités, méthode, date et limites figées ; ni la zone ni une position.
+    expect(r.rapport.resultats).toEqual([{
+      carte: "c-res", resultat: { id: "00000000-0000-4000-8000-000000000001", revision: "1" },
+      methode: { id: "emprise-couche-sur-perimetre", revision: "1" }, projection: "EPSG:6933", mesureLe: "2026-12-22T15:00:00.000Z",
+      sources: [{ id: "gdver_1", revision: "b".repeat(64) }],
+      valeurs: [{ grandeur: "pourcentage", unite: "%", valeur: 25 }, { grandeur: "numerateur", unite: "m2", valeur: 25 },
+        { grandeur: "denominateur", unite: "m2", valeur: 100 }, { grandeur: "non-classe", unite: "m2", valeur: 75 }],
+      limites: ["Limite de la méthode."],
+    }]);
+    expect(JSON.stringify(r.rapport)).not.toContain("zone-privee");
+    const relit = (rapport: unknown) => publierRapportSite(rapport, sha(canoniqueSite(rapport)), sha);
+    // Une mesure illisible reste absente ; une publication d'avant, sans résultats figés, reste lisible.
+    const illisible = composerRapportSite(avecResultat, redaction, relues,
+      new Map([[resultat.resultat.id, { resultat: { ...resultat, valeurs: resultat.valeurs.slice(1) }, mesureLe: "2026-12-22T15:00:00.000Z" }]]));
+    expect(illisible.ok && illisible.rapport.resultats?.[0]?.valeurs).toBeNull();
+    expect(illisible.ok && relit(illisible.rapport).ok).toBe(true);
+    const { resultats: figes, ...ancien } = r.rapport;
+    expect(relit(ancien).ok).toBe(true);
+    // Un résultat figé suit sa carte : retiré, d'une autre carte ou complété d'un champ, il refuse la publication.
+    for (const altere of [[], [{ ...figes![0], carte: "autre" }], [{ ...figes![0], zone: "zone-privee" }], [{ ...figes![0], valeurs: [] }]]) {
+      expect(relit({ ...ancien, resultats: altere })).toEqual({ ok: false, refus: "rapport-invalide" });
+    }
     expect(r.rapport.limites.obligatoires).toEqual([]);
     expect(publierRapportSite(JSON.parse(JSON.stringify(r.rapport)), sha(contenuCanoniqueSite(r.rapport)), sha).ok).toBe(true);
     // La limite sur les résultats ne peut pas être ajoutée ni retirée à tort une fois figée.

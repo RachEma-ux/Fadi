@@ -6,9 +6,10 @@
  *
  * - Le rapport est composé depuis UNE révision scellée de l'étude : cadre (nom, question, territoire, phase, scénario),
  *   référence du site et contexte L04 tels qu'enregistrés, manifeste des sources (identifiant, titre déclaré,
- *   empreinte de version), limites obligatoires et limites déclarées, conclusion de l'auteur. Aucun nombre analytique
- *   n'y entre : aucun résultat de calcul Studio 05 n'est encore enregistré avec l'étude (QA-26 exige que chaque valeur
- *   renvoie à la même révision).
+ *   empreinte de version), limites obligatoires et limites déclarées, conclusion de l'auteur.
+ * - ASP-L16-7 (QA-26) : chaque carte « résultat » apporte les valeurs du résultat qu'elle cite, avec leur unité, la
+ *   méthode, la date de la mesure et ses limites, lues par le serveur et figées avec le rapport. Aucune coordonnée, ni
+ *   identifiant de zone, n'y entre. Une valeur illisible est absente (`null`) et l'écran la dit « Non évalué ».
  * - ASP-L14b2 : le récit (L13a) entre dans le rapport par ses seules cartes à référence enregistrée (`recitCitable`),
  *   dans l'ordre de l'auteur, chacune relue par le serveur avant le gel ; le modèle refuse une carte dont la
  *   référence n'a pas été relue. Sans carte citable, une limite obligatoire le dit ; les cartes du prototype, sans
@@ -23,9 +24,10 @@
 import type { ContenuK5, PorteeK5 } from "./contrat-etudes-studio-k5.js";
 import type { ReferenceEtudeStudio } from "./reference-etude-studio.js";
 import { texteContrat } from "./reference-modele.js";
-import type { ContexteSiteStudio05, RevisionEtude } from "./studio-etude.js";
+import type { ContexteSiteStudio05, ResultatEtude, RevisionEtude } from "./studio-etude.js";
 import { lireConfigurationStudio05 } from "./studio05-configuration.js";
 import { CarteRecitSchema, cleReferenceRecit, lireRecit, recitCitable, type CarteRecit } from "./studio05-recit.js";
+import { mesureDuResultat, PROJECTION_RATIO_SPATIAL } from "./studio05-resultat.js";
 import { empreinteContratValide } from "./validation-contrat.js";
 
 export const FORMAT_RAPPORT_SITE = "studio05.rapport-site/1" as const;
@@ -102,9 +104,73 @@ export interface RapportSite {
   readonly sources: readonly SourceRapportSite[];
   /** Cartes de récit citées, dans l'ordre de l'auteur, chacune relue avant le gel (ASP-L14b2). */
   readonly recit: readonly CarteRecit[];
+  /**
+   * Un résultat figé par carte « résultat », dans l'ordre du récit (ASP-L16-7). Absent des publications antérieures,
+   * qui restent lisibles telles quelles.
+   */
+  readonly resultats?: readonly ResultatRapportSite[];
   readonly limites: { readonly obligatoires: readonly LimiteObligatoireSite[]; readonly declarees: readonly string[] };
   readonly conclusion: string | null;
   readonly statuts: { readonly examen: "non-examine"; readonly diffusion: "non-diffuse" };
+}
+
+/** Valeurs publiées d'un ratio spatial, dans cet ordre. */
+export const GRANDEURS_RATIO = [
+  { grandeur: "pourcentage", unite: "%" }, { grandeur: "numerateur", unite: "m2" },
+  { grandeur: "denominateur", unite: "m2" }, { grandeur: "non-classe", unite: "m2" },
+] as const;
+
+export interface ResultatRapportSite {
+  /** Carte du récit qui cite ce résultat. */
+  readonly carte: string;
+  readonly resultat: RevisionEtude;
+  readonly methode: RevisionEtude;
+  /** Projection où la méthode mesure les aires : elle appartient à la méthode, ce n'est pas une position. */
+  readonly projection: string | null;
+  /** Date d'enregistrement de la mesure (ISO 8601, UTC). */
+  readonly mesureLe: string;
+  /** Version et empreinte de la couche mesurée ; affichées dans « Références techniques ». */
+  readonly sources: readonly RevisionEtude[];
+  /** `null` : la mesure enregistrée ne se lit pas ; elle est dite « Non évalué », jamais complétée. */
+  readonly valeurs: readonly { readonly grandeur: string; readonly valeur: number; readonly unite: string }[] | null;
+  readonly limites: readonly string[];
+}
+
+/** Résultat enregistré, tel que le serveur l'a relu pour la carte qui le cite. */
+export interface ResultatReluSite { readonly resultat: ResultatEtude; readonly mesureLe: string }
+
+function resultatPublie(carte: string, { resultat: r, mesureLe }: ResultatReluSite): ResultatRapportSite {
+  const mesure = mesureDuResultat(r);
+  return {
+    carte, resultat: { ...r.resultat }, methode: { ...r.methode }, projection: mesure ? PROJECTION_RATIO_SPATIAL : null, mesureLe,
+    sources: r.sources.map((s) => ({ ...s })),
+    valeurs: mesure ? GRANDEURS_RATIO.map(({ grandeur, unite }) => ({
+      grandeur, unite, valeur: r.valeurs.find((v) => v.grandeur === grandeur)!.valeur,
+    })) : null,
+    limites: [...r.limites],
+  };
+}
+
+const revisionPubliee = (v: unknown) => objetSimple(v) && Object.keys(v).length === 2 && texteContrat(v.id, 256) && texteContrat(v.revision, 256);
+
+function resultatPublieValide(v: unknown): v is ResultatRapportSite {
+  if (!objetSimple(v) || Object.keys(v).sort().join() !== "carte,limites,mesureLe,methode,projection,resultat,sources,valeurs") return false;
+  return texteContrat(v.carte) && revisionPubliee(v.resultat) && revisionPubliee(v.methode)
+    && (v.projection === null || texteContrat(v.projection, 120))
+    && typeof v.mesureLe === "string" && !Number.isNaN(Date.parse(v.mesureLe))
+    && Array.isArray(v.sources) && v.sources.every(revisionPubliee)
+    && Array.isArray(v.limites) && v.limites.every((l) => texteContrat(l, LIMITE_TEXTE))
+    && (v.valeurs === null || (Array.isArray(v.valeurs) && v.valeurs.length > 0 && v.valeurs.every((x: unknown) =>
+      objetSimple(x) && Object.keys(x).length === 3 && texteContrat(x.grandeur) && texteContrat(x.unite)
+      && typeof x.valeur === "number" && Number.isFinite(x.valeur))));
+}
+
+/** Un résultat figé par carte « résultat », dans le même ordre et de la même référence ; absents avant ASP-L16-7. */
+function resultatsBienFormes(resultats: unknown, recit: readonly CarteRecit[]): boolean {
+  if (resultats === undefined) return true;
+  const cites = recit.flatMap((c) => c.reference.genre === "resultat" ? [{ carte: c.id, ...c.reference.resultat }] : []);
+  return Array.isArray(resultats) && cites.length > 0 && resultats.length === cites.length && resultats.every((r, i) =>
+    resultatPublieValide(r) && r.carte === cites[i]!.carte && r.resultat.id === cites[i]!.id && r.resultat.revision === cites[i]!.revision);
 }
 
 export interface ZoneEtudeRapportSite {
@@ -215,10 +281,11 @@ function geler<T>(v: T): T {
  * Compose le rapport d'une révision scellée. Reproductible : mêmes entrées, même rapport et même contenu canonique.
  * Les sources sont celles de la révision, dans leur ordre ; le titre vient de la déclaration de l'étude.
  * `relues` porte les clés (`cleReferenceRecit`) des références que le serveur vient de relire : une carte citable
- * dont la référence n'y est pas refuse le rapport (`recit-non-relu`) ; rien d'autre n'est cité.
+ * dont la référence n'y est pas refuse le rapport (`recit-non-relu`) ; rien d'autre n'est cité. `resultats` porte, par
+ * identifiant, chaque résultat cité tel que le serveur l'a relu : un résultat cité qui manque refuse aussi le rapport.
  */
 export function composerRapportSite(revision: RevisionScelleeSite, redaction: RedactionRapportSite,
-  relues: ReadonlySet<string> = new Set()):
+  relues: ReadonlySet<string> = new Set(), resultats: ReadonlyMap<string, ResultatReluSite> = new Map()):
   { ok: true; rapport: RapportSite } | { ok: false; refus: RefusRapportSite } {
   if (!texteContrat(revision.etude) || !texteContrat(revision.projet) || !Number.isSafeInteger(revision.etudeRevision) || revision.etudeRevision < 1)
     return { ok: false, refus: "reference-invalide" };
@@ -236,6 +303,13 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
   const recit = recitCitable(configuration);
   if (recit.some((c) => !relues.has(cleReferenceRecit(c.reference)))) return { ok: false, refus: "recit-non-relu" };
   const importees = lireRecit(configuration.recit).length - recit.length;
+  const figes: ResultatRapportSite[] = [];
+  for (const c of recit) {
+    if (c.reference.genre !== "resultat") continue;
+    const relu = resultats.get(c.reference.resultat.id);
+    if (!relu || relu.resultat.resultat.revision !== c.reference.resultat.revision) return { ok: false, refus: "recit-non-relu" };
+    figes.push(resultatPublie(c.id, relu));
+  }
 
   const titres = new Map(configuration.references.map((r) => [r.id, r.titre]));
   const { nom, question, territoire, phase, scenario } = configuration.cadre;
@@ -250,6 +324,7 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
     ...(revision.zoneEtude ? { zoneEtude: { nom: revision.zoneEtude.nom, surfaceM2: revision.zoneEtude.surfaceM2 } } : {}),
     sources: revision.sources.map((s) => ({ id: s.id, empreinte: s.revision, titre: titres.get(s.id) ?? null })),
     recit,
+    ...(figes.length > 0 ? { resultats: figes } : {}),
     limites: { obligatoires: limitesObligatoiresSite(recit.length, importees, resultatsCites(recit)), declarees: [...redaction.limites] },
     conclusion: redaction.conclusion,
     statuts: { examen: "non-examine", diffusion: "non-diffuse" },
@@ -299,7 +374,7 @@ function rapportBienForme(r: unknown): r is RapportSite {
     && x.statuts?.examen === "non-examine" && x.statuts?.diffusion === "non-diffuse"
     && Array.isArray(x.sources) && Array.isArray(x.limites?.obligatoires) && Array.isArray(x.limites?.declarees)
     && recitEnregistreValide(x.recit) && obligatoiresValides(x.limites.obligatoires, x.recit)
-    && (x.zoneEtude === undefined || zoneEtudeValide(x.zoneEtude));
+    && (x.zoneEtude === undefined || zoneEtudeValide(x.zoneEtude)) && resultatsBienFormes(x.resultats, x.recit);
 }
 
 /**
