@@ -107,7 +107,7 @@ describe("Cotes de niveau, de pente, angulaire (n° 3, 30, 107)", () => {
     m = avecReglages(m, { emplacement: { latitude: 46, longitude: 7, nord: 0, altitude: 152.25 } });
     expect(texteCote(m, cotes(m)[2]!, 2, ",").texte).toBe("+152,25 (système non évalué)");
     m = avecReglages(m, { pointDeBase: { e: 0, n: 0, systeme: "EPSG:26191", systemeVertical: "EGM2008", rotation: 0 } });
-    expect(texteCote(m, cotes(m)[2]!, 2, ",").texte).toBe("+152,25 EGM2008");
+    expect(texteCote(m, cotes(m)[2]!, 2, ",").texte).toBe("+152,25 (système non évalué)"); // l'altitude de l'Emplacement n'est pas le ±0,00 déclaré
   });
   it("pente en % ; flèche vers le point bas", () => {
     const m = avecCotes(modeleVide(), [{ genre: "pente", a: v3(0, 0, 4.2), b: v3(10, 0, 0), position: v3(5, 1, 2) }]);

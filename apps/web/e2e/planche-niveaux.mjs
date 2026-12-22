@@ -2,7 +2,7 @@
  * Recette « Niveaux d'étage » de la Planche (cas 4 du catalogue des extensions, étape 1 : D4-F5-001, D4-F5-054 ;
  * maquette validée le 27 novembre 2026) :
  * - panneau « Niveaux » dans la colonne de droite ; premier niveau saisi, « Ajouter un niveau » propose l'étage suivant ;
- * - altitude NGF « non évaluée » sans niveau de référence, calculée dès qu'il est saisi ;
+ * - altitude absolue « non évaluée » sans niveau de référence, calculée dès qu'il est saisi ;
  * - « Travailler sur ce niveau » pose le plan de travail à l'altitude du niveau ; un objet créé ensuite lui est rattaché ;
  * - changer l'altitude du niveau déplace ses objets en un seul pas d'annulation, Annuler les remet ;
  * - Info entité montre le niveau de l'objet et son altitude ; aucune erreur JavaScript. Captures dans OUT.
@@ -57,14 +57,14 @@ check("« Ajouter un niveau » propose l'étage suivant : R+1 au-dessus du RDC",
 const niveaux = Object.values((await modele()).annotations?.niveaux ?? {});
 const r1 = niveaux.find((n) => n.nom === "R+1");
 check("R+1 enregistré à +2,85 m, hauteur 2,85 m", r1 && Math.abs(r1.altitude - 2.85) < 1e-9 && Math.abs(r1.hauteur - 2.85) < 1e-9, JSON.stringify(niveaux));
-check("altitude NGF non évaluée sans niveau de référence", (await lignes.first().locator("[data-planche-niveau-ngf]").getAttribute("data-planche-niveau-ngf")) === "non-evaluee");
+check("altitude absolue non évaluée sans niveau de référence", (await lignes.first().locator("[data-planche-niveau-ngf]").getAttribute("data-planche-niveau-ngf")) === "non-evaluee");
 
-// --- Niveau de référence → altitude NGF -----------------------------------------------------------------------------
+// --- Niveau de référence → altitude absolue -----------------------------------------------------------------------------
 await panneau.locator("[data-planche-niveaux-reference]").fill("375,20");
 await panneau.locator("[data-planche-niveaux-reference]").press("Enter");
 await page.waitForFunction(() => document.querySelector("[data-planche-niveau] [data-planche-niveau-ngf]")?.getAttribute("data-planche-niveau-ngf") !== "non-evaluee");
 const ngf = await lignes.first().locator("[data-planche-niveau-ngf]").textContent();
-check("altitude NGF de R+1 = 375,20 + 2,85", ngf?.trim() === "378,05 m", ngf ?? "");
+check("altitude absolue de R+1 = 375,20 + 2,85", ngf?.trim() === "378,05 m", ngf ?? "");
 
 // --- Niveau de travail : plan de travail et rattachement des objets créés ------------------------------------------
 await lignes.first().click();
@@ -126,7 +126,7 @@ const info = page.locator("[data-planche-info-niveau]");
 await info.waitFor();
 check("Info entité : l'objet porte R+1", (await info.inputValue()) === r1.id);
 const altitudeInfo = await page.locator("[data-planche-info-niveau-altitude]").textContent();
-check("Info entité : altitude du niveau et altitude NGF", altitudeInfo?.trim() === "+2,85 m · 378,05 m (système non évalué)", altitudeInfo ?? "");
+check("Info entité : altitude du niveau et altitude absolue", altitudeInfo?.trim() === "+2,85 m · 378,05 m (système non évalué)", altitudeInfo ?? "");
 await page.screenshot({ path: `${OUT}/3-info-entite.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

@@ -61,3 +61,11 @@ export function desaccordVertical(qualite: PorteSystemeVertical, point: PorteSys
 export function systemeVerticalPlanche(qualite: PorteSystemeVertical, point: PorteSystemeVertical): string {
   return desaccordVertical(qualite, point) ? "" : qualite?.systemeVertical?.trim() || point?.systemeVertical?.trim() || "";
 }
+
+/**
+ * Qualité du ±0,00 choisie dans son panneau. En désaccord, le champ du système est vide : choisir un statut ne tranche
+ * pas, les deux systèmes restent tels quels. Sinon le point de base s'aligne sur le système du ±0,00.
+ */
+export function qualiteChoisie(q: QualiteAltitude, desaccord: { readonly zero: string } | null): { readonly qualite: QualiteAltitude; readonly aligner: boolean } {
+  return desaccord && q.systemeVertical === "" ? { qualite: { ...q, systemeVertical: desaccord.zero }, aligner: false } : { qualite: q, aligner: true };
+}

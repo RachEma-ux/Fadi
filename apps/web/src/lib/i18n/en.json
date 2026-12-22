@@ -17098,6 +17098,7 @@
 "Saisissez une longueur positive.": "Type a positive length.",
 "Seule une cote linéaire peut piloter la géométrie.": "Only a linear dimension can drive the geometry.",
 "Sélectionnez des groupes ou des composants à numéroter.": "Select groups or components to number.",
+"{0} (système non évalué)": "{0} (system not evaluated)",
 "altitude non évaluée": "elevation not evaluated",
 "altitude du ±0,00 non déclarée (Emplacement)": "elevation of ±0.00 not declared (Location)",
 "non évaluable": "not assessable",

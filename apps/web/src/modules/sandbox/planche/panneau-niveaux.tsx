@@ -87,6 +87,7 @@ export function PanneauNiveaux({
   travail,
   reference,
   systemeVertical,
+  referenceFigee = null,
   lecture,
   onChoisir,
   onModifier,
@@ -120,6 +121,8 @@ export function PanneauNiveaux({
   reference: number | null;
   /** Système vertical déclaré de cette altitude ; absent = libellé historique. */
   systemeVertical?: string;
+  /** Motif qui empêche de changer le ±0,00 (session partagée) ; `null` = modifiable. */
+  referenceFigee?: string | null;
   lecture: boolean;
   onChoisir: (id: Id) => void;
   onModifier: (id: Id, s: SaisieNiveau) => void;
@@ -170,10 +173,10 @@ export function PanneauNiveaux({
       <div className="planche-niveaux-reference">
         <label>
           <span>{t("planche.niveaux.reference")}</span>
-          <input value={ref} disabled={lecture} inputMode="decimal" aria-invalid={erreur === "reference"} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerRef(); }} onBlur={enregistrerRef} onChange={(e) => setRef(e.target.value)} data-planche-niveaux-reference />
+          <input value={ref} disabled={lecture || referenceFigee !== null} inputMode="decimal" aria-invalid={erreur === "reference"} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerRef(); }} onBlur={enregistrerRef} onChange={(e) => setRef(e.target.value)} data-planche-niveaux-reference />
           <span>{systemeVertical ? `m ${systemeVertical}` : t("planche.niveaux.reference.unite")}</span>
         </label>
-        <span className="planche-niveaux-reference-aide">{!systemeVertical && reference !== null ? `${t("planche.niveaux.reference.sans-systeme")} ` : ""}{t("planche.niveaux.reference.aide")}</span>
+        <span className="planche-niveaux-reference-aide">{!systemeVertical && reference !== null ? `${t("planche.niveaux.reference.sans-systeme")} ` : ""}{referenceFigee ?? t("planche.niveaux.reference.aide")}</span>
       </div>
       {niveaux.length === 0 ? (
         <p className="inspecteur-aide" data-planche-niveaux-vide>{t("planche.niveaux.vide")}</p>
