@@ -3850,6 +3850,44 @@
     overflow-y: auto;
   }
 }
+/* Tablette : les touches Maj, Ctrl, Alt et les flèches prennent leur propre rangée, sous la consigne. Sur une seule, elles
+   recouvraient la consigne, la langue et le périphérique. */
+@media (min-width: 761px) and (max-width: 1200px) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche-pied > .planche-bas {
+    grid-column: 1 / -1;
+  }
+  .sandbox-planche .planche-pied > .planche-saisie {
+    grid-column: 1 / -1;
+    order: 2;
+    justify-content: space-between;
+    margin-top: -0.4rem;
+    padding-left: 0.4rem;
+  }
+  .sandbox-planche .planche-pied .planche-modificateurs {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 1200px) {
+  .sandbox-planche .planche.planche-tactile .planche-pied > .planche-bas {
+    grid-column: 1 / -1;
+  }
+  .sandbox-planche .planche.planche-tactile .planche-pied > .planche-saisie {
+    grid-column: 1 / -1;
+    order: 2;
+    justify-content: space-between;
+    margin-top: -0.4rem;
+    padding-left: 0.4rem;
+  }
+  .sandbox-planche .planche.planche-tactile .planche-pied .planche-modificateurs {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+}
 /* Au toucher, la réponse à une saisie (refus surtout) se lit en entier : elle remplace la consigne et grandit vers le haut,
    par-dessus le dessin, sans déplacer la rangée. */
 @media (max-width: 760px), (hover: none) and (pointer: coarse) {

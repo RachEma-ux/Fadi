@@ -2377,11 +2377,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     } catch (err) {
       v = { ...vueParDefaut(outilRef.current, 35, hauteurOeilRef.current), erreur: `Erreur de l'outil : ${err instanceof Error ? err.message : String(err)}` };
     }
-    // Tracé en attente pendant un outil de vue : ses points restent dessinés, la consigne dit comment le reprendre.
+    // Tracé en attente pendant un outil de vue : ses points restent dessinés, la consigne dit comment le reprendre (seule au
+    // téléphone, où une ligne suffit à peine).
     const attente = estOutilCamera(outilRef.current) ? suiteEnPauseRef.current : null;
     let surcouche = m ? v : null;
     if (attente) {
-      v = { ...v, consigne: `${t("planche.suite.attente", { outil: libelleOutil(attente.id) })} ${v.consigne}`.trim() };
+      v = { ...v, consigne: `${t("planche.suite.attente", { outil: libelleOutil(attente.id) })} ${etroitRef.current ? "" : v.consigne}`.trim() };
       try {
         surcouche = machineParId(attente.id)?.vue(attente.etat, contexte()) ?? null;
       } catch {

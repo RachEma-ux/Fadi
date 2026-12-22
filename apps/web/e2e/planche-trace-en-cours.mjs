@@ -159,7 +159,7 @@ try {
   await page.context().close();
 
   // --- Au doigt
-  for (const [nom, largeur, hauteur] of [["tablette", 820, 1180], ["telephone", 390, 844]]) {
+  for (const [nom, largeur, hauteur] of [["tablette", 820, 1180], ["tablette-couchee", 1180, 820], ["telephone", 390, 844]]) {
     const q = await ouvrir(nom, { viewport: { width: largeur, height: hauteur }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     const bouton = q.page.locator("[data-planche-terminer]");
     await q.outil(MUR, "mur");
@@ -178,6 +178,14 @@ try {
     check(`${nom} : « Terminer » entier, 44 px, non recouvert`, vu.h >= 44 && vu.l >= 44 && vu.dedans && vu.libre, JSON.stringify(vu));
     await q.page.screenshot({ path: `${OUT}/${nom}-terminer.png` });
     await q.outil("o", "orbite");
+    const pied = await q.page.locator("[data-planche-pied]").evaluate((e) => {
+      const visible = (x) => x.getClientRects().length > 0;
+      const dessus = (x) => { const r = x.getBoundingClientRect(); return [0.1, 0.5, 0.9].every((k) => x.contains(document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2))); };
+      const etat = e.querySelector("[data-planche-etat]");
+      const gestes = [...e.querySelectorAll(".planche-bas .planche-choix-icone, .planche-bas .lien, .planche-saisie button, .planche-saisie input")].filter(visible);
+      return { texte: etat.textContent.trim(), entier: etat.scrollWidth <= etat.clientWidth + 1 && etat.scrollHeight <= etat.clientHeight + 1, lisible: dessus(etat), nombre: gestes.length, caches: gestes.filter((x) => !dessus(x)).map((x) => x.className || x.textContent) };
+    });
+    check(`${nom} : « Tracé en attente » se lit en entier, aucune touche ne recouvre le pied`, pied.texte.startsWith("Tracé en attente : reprenez l'outil Mur.") && pied.entier && pied.lisible && pied.nombre >= 5 && pied.caches.length === 0, JSON.stringify(pied));
     await q.page.screenshot({ path: `${OUT}/${nom}-orbite.png` });
     await q.outil(MUR, "mur");
     await bouton.tap();
