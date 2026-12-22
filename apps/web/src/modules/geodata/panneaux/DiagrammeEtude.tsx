@@ -14,6 +14,8 @@ import { useAnnotations, PanneauAnnotations, LegendeAnnotations } from "./Annota
 import { CatalogueThematique } from "./CatalogueThematique";
 import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, usePlan } from "./MiseEnPage";
 import { DessinDiagramme } from "./DessinDiagramme";
+import { DecoupageZone } from "./diagramme/DecoupageZone";
+import { appliquerDecoupage, type CarteOrigine } from "./diagramme/decoupage-ops";
 import { LIBELLES as cadres } from "./PlanZone";
 import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EXPORT_GLB as texteGlb } from "./diagramme/messages";
 import { MenuCommandesDiagramme } from "./diagramme/MenuCommandesDiagramme";
@@ -21,7 +23,9 @@ import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "..
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import "./diagramme-etude.css";
 
-type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
+type Props = { zone: ZoneRecue; composition: Composition;
+  /** B8 : carte enregistrée dont vient la composition ; sans elle, le découpage dit pourquoi il attend. */
+  carteOrigine?: CarteOrigine | undefined; lectureAxonometrie?: LectureAxonometrie | undefined;
   /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
   revisionInitiale?: { id: string; revision: number } | undefined;
   /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
@@ -33,7 +37,7 @@ import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour }: Props) {
+export function DiagrammeEtude({ zone, composition, carteOrigine, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
   // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -45,12 +49,12 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
-      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={revisionInitiale} retour={retour}
+      zone={zone} composition={composition} carteOrigine={carteOrigine} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={revisionInitiale} retour={retour}
       fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser }: Props & {
+function Editeur({ zone, composition, carteOrigine, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser }: Props & {
   fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
@@ -441,6 +445,13 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
                 </details>}
             </Reglage>;
           })}
+          <DecoupageZone zone={zone} carte={carte} origine={carteOrigine} definition={etat.definition}
+            couches={lu?.couches} nom={nomDe} gabarit={plan.resoudre("superposition", false, "1")}
+            changeGabarit={!!etat.feuille && etat.feuille.gabarit !== "superposition"}
+            enregistre={!!r.lecture && !r.modifie} reserver={r.reserverCatalogue} garder={definition => {
+              r.modifier(appliquerDecoupage(etat, definition));
+              relire(t => t + 1);
+            }} />
           <div className="gd-diagramme-avis"><IconeTabler nom="alert-circle" />
             <div><strong>Irradiation non évaluée</strong><br /><span>Aucune source radiométrique qualifiée pour ce diagramme.</span></div>
           </div>

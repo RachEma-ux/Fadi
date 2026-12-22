@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { erreur, espacePersonnel, transaction } from "../../lib/geodata/acces.js";
 import { decouperGDE } from "../../lib/geodata/decoupage-gde.js";
+import { compterCoupes } from "../../lib/geodata/intersection-gde.js";
 import { enregistrerZone, RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
 import { newId } from "../../lib/ids.js";
 
@@ -19,7 +20,9 @@ async function executer(req: Request, res: Response, operation: "zone" | "calcul
         const etats = await etatsDeVersions(espaceId,ids,db);
         return ids.every(id => etats.get(id)?.etat === "publiee");
       };
-      return decouperGDE(db,{ espaceId, cloisonId: auteur, versionsPubliees },req.body,operation === "lecture",() => res.destroyed);
+      const calcul = await decouperGDE(db,{ espaceId, cloisonId: auteur, versionsPubliees },req.body,operation === "lecture",() => res.destroyed);
+      // Dit à l'écran quels objets ne sont gardés qu'en partie ; le résultat enregistré n'est pas modifié.
+      return { ...calcul, coupes: await compterCoupes(db,calcul.resultat.projection,calcul.resultat.objets) };
     });
     res.status(operation === "zone" ? 201 : 200).json(sortie);
   } catch (e) {

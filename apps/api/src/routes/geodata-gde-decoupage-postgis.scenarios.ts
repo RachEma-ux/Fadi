@@ -4,7 +4,7 @@ import type { ResultatAnalytiqueDiagramme } from "@parcours/geodata-model";
 import { etatsDeVersions } from "./geodata/cartes.js";
 import assert from "node:assert/strict";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
-import { intersecter } from "../lib/geodata/intersection-gde.js";
+import { compterCoupes, intersecter } from "../lib/geodata/intersection-gde.js";
 import { projectionLocale } from "../lib/geodata/perimetre-gde.js";
 import { decouperGDE, spatialGDE, METHODE_GDE } from "../lib/geodata/decoupage-gde.js";
 
@@ -112,6 +112,23 @@ temoin("mixte sans polygone, y compris à la relecture", async (db,calcul) => {
 temoin("surface réellement hors zone, aire évaluée nulle", async (db,calcul) => {
   await charger(db,[mixte[0],"POLYGON((1 45,1 46,2 46,2 45,1 45))"]);
   assert.equal((await calcul()).resultat.aireCouverteM2,0);
+});
+// B8 : compte à part les objets gardés en partie, sans toucher au résultat ni à sa preuve.
+temoin("objets coupés comptés, entiers et contacts exclus", async (db,calcul) => {
+  await charger(db,[
+    "POLYGON((-0.0002 44.9998,0.0002 44.9998,0.0002 45.0002,-0.0002 45.0002,-0.0002 44.9998))",
+    "POLYGON((0 45,0.001 45,0.001 45.0001,0 45.0001,0 45))",
+    "LINESTRING(-0.0001 45,0.0001 45)", "LINESTRING(0 45,0.002 45)",
+    "POINT(0 45)", "MULTIPOINT((0 45),(0.002 45))",
+    "POLYGON((0.0005 44.9995,0.001 44.9995,0.001 45.0005,0.0005 45.0005,0.0005 44.9995))",
+  ]);
+  const premier = await calcul();
+  for (const { resultat } of [premier,await calcul(premier.reference)]) {
+    assert.equal(resultat.objets.length,7);
+    assert.deepEqual(resultat.objets.filter((o: { contact: boolean }) => o.contact).map((o: { code: string }) => o.code),["7"]);
+    assert.deepEqual(await compterCoupes(db,resultat.projection,resultat.objets),{ t02sol: 3 });
+  }
+  assert.deepEqual(await compterCoupes(db,premier.resultat.projection,[]),{});
 });
 // Présélection (recette P.118, couche nationale) : un objet hors de la fenêtre (zone élargie de 5°), même non conforme
 // au domaine de la projection, n'est pas lu ; l'objet proche est découpé comme s'il était seul.

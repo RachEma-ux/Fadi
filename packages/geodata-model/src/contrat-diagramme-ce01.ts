@@ -12,8 +12,9 @@ export interface MethodeDiagramme {
   /** Version opaque, sans fallback sur la méthode courante. */
   readonly version: string;
 }
+export const FORMAT_DEMANDE_DIAGRAMME = "geospatial-diagram-reference/1" as const;
 export interface DemandeDiagrammeCE01 {
-  readonly format: "geospatial-diagram-reference/1";
+  readonly format: typeof FORMAT_DEMANDE_DIAGRAMME;
   readonly zone: RefZoneDiagramme;
   readonly composition: RefCompositionDiagramme;
   readonly methode: MethodeDiagramme;
@@ -53,7 +54,7 @@ function versionNumerique(v: unknown): v is number {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 1;
 }
 export function lireDemandeDiagrammeCE01(v: unknown): DemandeDiagrammeCE01 | null {
-  if (!objet(v) || v["format"] !== "geospatial-diagram-reference/1") return null;
+  if (!objet(v) || v["format"] !== FORMAT_DEMANDE_DIAGRAMME) return null;
   const z = v["zone"], c = v["composition"], m = v["methode"];
   if (!objet(z) || !objet(c) || !objet(m)) return null;
   const zone = lireDefinitionPlanZone({ format: FORMAT_PLAN_ZONE, projection: "mercator",
@@ -62,7 +63,7 @@ export function lireDemandeDiagrammeCE01(v: unknown): DemandeDiagrammeCE01 | nul
   if (!zone || typeof carteId !== "string" || !id.test(carteId) || !versionNumerique(revision) ||
       typeof methode !== "string" || !id.test(methode) || typeof version !== "string" || !id.test(version)) return null;
   // Ne copie pas les extensions inconnues : ni URL, données, paramètres de droits ni géométries ne sont portés par la définition.
-  return { format: "geospatial-diagram-reference/1", zone: { zoneId: zone.zoneId, revision: zone.revision, crsSource: zone.crsSource },
+  return { format: FORMAT_DEMANDE_DIAGRAMME, zone: { zoneId: zone.zoneId, revision: zone.revision, crsSource: zone.crsSource },
     composition: { carteId, revision }, methode: { id: methode, version } };
 }
 

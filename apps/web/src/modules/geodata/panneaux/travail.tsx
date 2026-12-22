@@ -10,6 +10,7 @@ import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type C
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
+import type { CarteOrigine } from "./diagramme/decoupage-ops";
 import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
@@ -167,6 +168,8 @@ export function mesureDuTrace(t: TraceEnCours | null): string | null {
 
 export function Etudes(p: {
   composition: Composition;
+  /** Carte enregistrée ouverte, dont le découpage d'un diagramme a besoin (B8). */
+  carte?: CarteOrigine | null;
   outil: OutilCarte; trace: TraceEnCours | null; tracePret: TraceEnCours | null; couchesPolygones: CoucheRecue[];
   onOutil(o: OutilCarte): void; onTerminer(): void; onAnnulerTrace(): void; onZonesChangees(): void; onCentrer(geometrie: { type: string; coordinates: unknown }): void; zones: ZoneRecue[];
   /** Zone qui filtre la carte, la table et la synthèse (D-GD-41) ; `onFiltrerZone(null)` retire le filtre. */
@@ -257,7 +260,7 @@ export function Etudes(p: {
             {z.texte && <p translate="no">{z.texte}</p>}
             {z.nature === "zone" && <>
               <PlanZone zone={z} />
-              <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
+              <DiagrammeEtude zone={z} composition={p.composition} carteOrigine={p.carte ?? undefined} chargerAxonometrie={lireAxonometrieDiagramme}
                 revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                   ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
                 retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id

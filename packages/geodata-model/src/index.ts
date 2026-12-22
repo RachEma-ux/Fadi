@@ -58,6 +58,7 @@ export * from "./export-zone-svg.js";
 
 export type * from "./analytique-vent.js";
 export * from "./contrats-diagramme.js";
+export * from "./decoupage-zone.js";
 export * from "./gabarits-plan.js";
 export * from "./crs-diagramme.js";
 export * from "./export-diagramme.js";

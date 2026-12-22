@@ -21,6 +21,7 @@
 .gd-diagramme figure{max-width:450px;margin:12px auto}
 .gd-diagramme-plan{position:relative;aspect-ratio:1;background-color:var(--gd-fond);background-image:linear-gradient(color-mix(in srgb,var(--gd-ligne) 40%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--gd-ligne) 40%,transparent) 1px,transparent 1px);background-size:28px 28px}
 .gd-diagramme-plan>svg,.gd-diagramme-plan>.gd-diagramme-fond{position:absolute;inset:0;width:100%;height:100%}
+.gd-fond-decoupe,.gd-fond-decoupe>.gd-diagramme-fond{position:absolute;inset:0;width:100%;height:100%}
 .gd-diagramme-plan .maplibregl-control-container{display:none}
 .gd-diagramme figcaption{font-size:13px}
 .gd-diagramme figcaption i{height:6px;border:solid currentColor;border-width:0 2px 2px}

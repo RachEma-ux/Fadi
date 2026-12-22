@@ -83,3 +83,23 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
     ...(stock.surface ? {} : { motifAire: "non évaluée", raison: "Aucune géométrie surfacique." }),
     objets: vide ? [] : r.objets as unknown[] };
 }
+
+/** B8. Par couche, nombre d'objets gardés en partie seulement : l'original dépasse de la zone. Simple lecture, à part du
+ * résultat immuable (sa méthode et son empreinte ne changent pas). Les contacts ne sont pas des parties gardées. La marge
+ * absorbe l'arrondi de l'intersection : 0,01 m ou m², ou un milliardième de la mesure si c'est plus. */
+export async function compterCoupes(db: Executeur, projection: string, objets: unknown): Promise<Record<string, number>> {
+  const { rows } = await db.query(`WITH parties AS (
+      SELECT p."coucheId" AS couche_id, p.code, p."aireM2" AS aire, p."longueurM" AS longueur, p."wkbLocal" AS wkb
+      FROM jsonb_to_recordset($1::jsonb) AS p("coucheId" text, code text, contact boolean, "aireM2" float8, "longueurM" float8, "wkbLocal" text)
+      WHERE NOT p.contact
+    ), mesures AS (
+      SELECT p.*, o.geom, CASE WHEN p.aire IS NOT NULL THEN ST_Area(ST_Transform(o.geom,$2::text))
+        WHEN p.longueur IS NOT NULL THEN ST_Length(ST_Transform(o.geom,$2::text)) END AS entiere
+      FROM parties p JOIN geodata_objets o ON o.couche_id=p.couche_id AND o.code=p.code
+    )
+    SELECT couche_id, count(*)::int AS nombre FROM mesures
+    WHERE CASE WHEN entiere IS NULL THEN ST_NPoints(ST_UnaryUnion(geom)) > ST_NPoints(ST_GeomFromWKB(decode(wkb,'hex')))
+      ELSE entiere - coalesce(aire,longueur) > greatest(0.01, entiere * 1e-9) END
+    GROUP BY couche_id ORDER BY couche_id COLLATE "C"`, [JSON.stringify(objets), projection]);
+  return Object.fromEntries(rows.map(r => [r.couche_id as string, r.nombre as number]));
+}

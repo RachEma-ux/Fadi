@@ -8,7 +8,7 @@ import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from 
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
 import {
-  entreesCanoniquesDiagramme, lireDefinitionDiagramme, type FormatExportDiagramme,
+  entreesCanoniquesDiagramme, lireDefinitionDiagramme, type DecoupageRendu, type DefinitionDiagramme, type FormatExportDiagramme,
   type LectureAxonometrie, type LectureAxonometrieTransmise, type RefusGeometrieDiagramme,
 } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
@@ -437,6 +437,10 @@ export const api = {
   },
   reglerFournisseur: (id: string, preference: { actif: boolean; types: string[]; revision: number }) =>
     envoyer<{ preference: { actif: boolean; types: string[]; revision: number } }>(`/fournisseurs/${encodeURIComponent(id)}/preference`, "PUT", preference),
+  /** B8. Découpe les couches d'une carte enregistrée à une zone. Le calcul est conservé par le serveur, pas le diagramme. */
+  decouper: (definition: DefinitionDiagramme) => envoyer<DecoupageRendu>("/decoupages", "POST", definition),
+  /** Relit un découpage gardé, sans le recalculer. */
+  relireDecoupage: (definition: DefinitionDiagramme) => envoyer<DecoupageRendu>("/decoupages/relire", "POST", definition),
   projectionsSource: () => appeler<ProjectionsSourceRecues>("/registre/projections"),
   retenuesSource: () => appeler<RetenuesSourceRecues>("/source/retenues"),
   ecrireRetenuesSource: (revision: number, selection: readonly ReferenceRetenueSource[]) =>

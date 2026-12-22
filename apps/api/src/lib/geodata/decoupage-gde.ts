@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  canonique, lireDefinitionDiagramme, lireDroits, resoudreDiagrammeCE01, rouvrirDiagramme, verifierUsage,
+  canonique, lireDefinitionDiagramme, lireDroits, METHODE_GDE, resoudreDiagrammeCE01, rouvrirDiagramme, spatialDecoupage, verifierUsage,
   type ContexteDiagramme, type DefinitionDiagramme, type PorteeDiagramme, type ResultatAnalytiqueDiagramme,
   type SourceDiagramme,
 } from "@parcours/geodata-model";
@@ -8,18 +8,15 @@ import type { Executeur } from "./acces.js";
 import { BUDGET_GDE, intersecter } from "./intersection-gde.js";
 import { exiger, perimetre } from "./perimetre-gde.js";
 
-export const METHODE_GDE = { id: "gde-intersection-laea", version: "2" } as const;
+export { METHODE_GDE };
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-const crs84 = new Set(["OGC:CRS84", "CRS84", "WGS 84 (CRS84)", "WGS 84 (CRS84, RFC 7946)"]);
 
 /** Les données de référence 2D sont stockées en longitude/latitude. L'origine du plan local
  * vaut (0,0,0) par définition de la transformation, sans créer une altitude au sol. */
 export function spatialGDE(crs: string): SourceDiagramme["spatial"] {
-  exiger(crs84.has(crs) || crs === "EPSG:4326", "crs");
-  return { crsSource: crs === "EPSG:4326" ? crs : "OGC:CRS84", unite: "deg",
-    ...(crs === "EPSG:4326" ? { transformationZone: { id: "axes-rfc7946", version: "1" } } : {}),
-    vertical: { etat: "sans objet" }, repereLocal: { id: "laea-zone", origine: [0,0,0],
-      axes: ["E","N","Z"], unite: "m", transformation: { id: "laea-wgs84-zone", version: "1" } } };
+  const spatial = spatialDecoupage(crs);
+  exiger(spatial, "crs");
+  return spatial;
 }
 
 export function lireCalculGDE(entree: unknown, relire: boolean) {

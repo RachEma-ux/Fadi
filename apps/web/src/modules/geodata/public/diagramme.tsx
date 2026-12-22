@@ -74,6 +74,7 @@ export function ApercuDiagramme({ reference, surEtat, legende }: {
     carte: diagramme.carte, traces: diagramme.traces, mode: diagramme.mode,
     ...(diagramme.feuille ? { feuille: diagramme.feuille } : {}),
     ...(diagramme.annotations ? { annotations: diagramme.annotations } : {}),
+    ...(diagramme.definition ? { definition: diagramme.definition } : {}),
   }, [diagramme]);
   // Repères en lecture seule : ni catalogue, ni déplacement, ni modification.
   const notes = useAnnotations(dessinable, etat ?? VIDE, false, true, rien, rien);

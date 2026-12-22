@@ -35,15 +35,20 @@ export function DessinDiagramme({ notes, terrain, lu, etat, mode, refuser }: {
   const clipPath = forme.type === "cercle" ? `circle(${pct(forme.rayon)})`
     : forme.type === "polygone" ? `polygon(${forme.sommets.map(([x,y]) => pct(x) + " " + pct(y)).join(",")})`
     : `inset(${pct(forme.x)})`;
+  // B8 : un diagramme découpé ne montre rien hors de sa zone, comme sa géométrie calculée.
+  const decoupe = etat.definition?.decoupage.mode === "zone";
   return <figure>
     <div className="gd-diagramme-plan" style={{ clipPath }}>
-      {(etat.carte.couches.some(c=>c.visible) || terrain) && (sansWebgl
+      {(etat.carte.couches.some(c=>c.visible) || terrain) && <div className="gd-fond-decoupe" data-gd-decoupe={decoupe ? "zone" : undefined}
+        style={decoupe ? { clipPath: `url("#${id}-zone")` } : undefined}>{sansWebgl
         ? <RepliSvg terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} definirAvis={definirAvis} />
-        : <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />)}
+        : <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />}</div>}
       <svg viewBox="0 0 220 220" role={notes.visibles.length?"group":"img"} aria-label={lu.zone.nom}>
         <defs><marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse">
           <circle cx="5" cy="5" r="4" fill="#ffe7b6" stroke="#913e13" strokeWidth="1.5" />
-        </marker></defs>
+        </marker>{decoupe && <clipPath id={id + "-zone"} clipPathUnits="objectBoundingBox">
+          <path transform={`scale(${1 / 220})`} clipRule="evenodd" d={lu.plan.chemins.join(" ")} />
+        </clipPath>}</defs>
         {etat.traces.slice().reverse().filter(t => t.visible).map(t =>
           <g key={t.type} data-gd-trace={t.type} opacity={t.opacite}>
             {lu.plan.chemins.map((d, i) => t.type === "contour"
