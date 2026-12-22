@@ -1057,6 +1057,7 @@ import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportabl
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
+import { type OptionsControleIfc, creerControleIfcGarde } from "./controle-ifc-garde";
 import { empechementDuSite, georefDuSite, nordEstEvalue, texteGeorefIfc, type GeorefSite } from "./georef-ifc";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
@@ -13008,8 +13009,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [crsSiteIfc, nordEvalueIfc, emplacement?.latitude, emplacement?.longitude, emplacement?.nord]);
   const georefIfcTexte = texteGeorefIfc(pointDeBaseIfc, altitudeIfc, { nom: nomSiteIfc, systeme: crsSiteIfc, georef: georefSiteIfc, statutNord: emplacement?.nordStatut ?? null }, SEPARATEUR_DECIMAL);
   const pointDeBaseSiteExport = !pointDeBaseIfc && georefSiteIfc.etat === "pret" ? { point: georefSiteIfc.point, echelle: georefSiteIfc.echelle, site: nomSiteIfc, statutNord: emplacement?.nordStatut ?? null } : undefined;
-  const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc, reference: referenceIfc, qualiteReference: altitudeIfc, ...empechementDuSite(georefSiteIfc), ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
-  const disponibiliteCommandeIfc = (id: IdCommandeIfc) => disponibiliteIfc(id, { bloquant: id === "exporter-ifc" && controlerIfc().some((c) => c.niveau === "bloquant"), lu: luIfc !== null, lecture: readOnly, objets: objetsSelectionnes.length });
+  // Tout ce dont le contrôle dépend hors du dessin est ici : le ±0,00 et sa qualité, le site rattaché, son emplacement et son nord.
+  const optionsIfc: OptionsControleIfc = { schema: schemaIfc, georef: georefIfc, reference: referenceIfc, qualiteReference: altitudeIfc, ...empechementDuSite(georefSiteIfc), ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) };
+  const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, optionsIfc);
+  const [constatsIfcGardes] = useState(creerControleIfcGarde);
+  const disponibiliteCommandeIfc = (id: IdCommandeIfc) => disponibiliteIfc(id, { bloquant: id === "exporter-ifc" && constatsIfcGardes(hist.present.modele, optionsIfc).some((c) => c.niveau === "bloquant"), lu: luIfc !== null, lecture: readOnly, objets: objetsSelectionnes.length });
   const executerIfc = async (id: IdCommandeIfc) => {
     // (F16, lot 1) Classer l'objet : Info entité s'ouvre sur la rubrique BIM (liste des classes, ou classe fixe montrée).
     if (id === "classer-objet-ifc") {
