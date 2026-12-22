@@ -100,11 +100,11 @@ function fraicheur(catalogue: DocumentDescriptor[] | undefined, prefixe: string,
   return { texte: `Périmé · produit à la révision ${d.produced.modelRevision}, le dessin a changé depuis`, etat: "perime" };
 }
 
-function Telechargements({ href, formats, onProduit }: { href: (f: string) => string; formats: string[]; onProduit: () => void; readOnly?: boolean }) {
+function Telechargements({ href, formats, onProduit }: { href: (f: string) => string; formats: string[]; onProduit: (format: string) => void; readOnly?: boolean }) {
   return (
     <div className="doc-telechargements" role="group" aria-label="Produire le fichier">
       {formats.map((f) => (
-        <a key={f} className="doc-bouton" href={href(f)} download data-format={f} onClick={onProduit}>
+        <a key={f} className="doc-bouton" href={href(f)} download data-format={f} onClick={() => onProduit(f)}>
           {f.toUpperCase()}
         </a>
       ))}
@@ -142,15 +142,20 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
   const niveau = (niveauId && etat.niveaux[niveauId]) || niveaux[0] || null;
   const base = `/projects/${projectId}/documents/atelier`;
   // Un téléchargement ne dit pas quand le fichier est produit : le catalogue est relu, de plus en plus rarement, jusqu'à
-  // ce qu'il porte une production nouvelle (37 s au plus).
-  const produit = () => {
+  // ce qu'il porte la production demandée (37 s au plus). Chaque demande est suivie pour elle-même.
+  const demandees = useRef(new Map<string, number>());
+  const produit = (genre: string) => {
     const cle = ["documents", projectId];
-    const productions = () => (queryClient.getQueryData<Awaited<ReturnType<typeof api.getDocuments>>>(cle)?.documents ?? []).reduce((n, d) => n + (d.produced?.count ?? 0), 0);
-    const avant = productions();
+    const productions = () => queryClient.getQueryData<Awaited<ReturnType<typeof api.getDocuments>>>(cle)?.documents.find((d) => d.kind === genre)?.produced?.count ?? 0;
+    const voulue = Math.max(productions(), demandees.current.get(genre) ?? 0) + 1;
+    demandees.current.set(genre, voulue);
     const relire = (delai: number) =>
       window.setTimeout(async () => {
         await queryClient.invalidateQueries({ queryKey: cle });
-        if (productions() === avant && delai < 19_200) relire(delai * 2);
+        if (productions() >= voulue) return;
+        if (delai < 19_200) relire(delai * 2);
+        // Demande abandonnée : la suivante repart du nombre affiché.
+        else demandees.current.delete(genre);
       }, delai);
     relire(1200);
   };
@@ -303,7 +308,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
               </li>
             ))}
           </ul>
-          <a className="docs-lien" href={`${base}/quantites.html`} download onClick={produit} data-rapport="quantites">Rapport des quantités (HTML)</a>
+          <a className="docs-lien" href={`${base}/quantites.html`} download onClick={() => produit("atelier-quantites")} data-rapport="quantites">Rapport des quantités (HTML)</a>
         </section>
       </nav>
 
@@ -372,7 +377,7 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
   );
 }
 
-function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
+function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: (genre: string) => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = paramsDeDefinition(def);
   const empreinte = empreinteVue(etat, p);
   const { valeur: vue, enCours } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${externes ? "x" : "-"}`, () => genererVueHorsFil(etat, p, def.id, externes ? { externes } : {}));
@@ -443,7 +448,7 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
           <p className={`docs-fraicheur-texte fr-${f.etat}`} data-fraicheur={f.etat}>{f.texte}</p>
           <p className="docs-meta">Empreinte du dessin <code>{empreinte}</code> · révision du modèle {revision}{vue ? ` · ${vue.objets.length} objet(s) lus` : ""}</p>
         </div>
-        <Telechargements href={(fo) => `${base}/vues/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={onProduit} readOnly={readOnly} />
+        <Telechargements href={(fo) => `${base}/vues/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={(fo) => onProduit(`atelier-vue-${def.id}-${fo}`)} readOnly={readOnly} />
       </header>
       <div className="docs-apercu" aria-busy={enCours} aria-label={`Aperçu : ${p.titre}`}>
         {enCours && <p role="status" className="docs-generation">Génération de la vue…</p>}
@@ -537,12 +542,13 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
 
 // --- Feuille -------------------------------------------------------------------------------------------------------
 
-function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
+function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: (genre: string) => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreinteFeuille(etat, p, projet);
   // La révision ne change que le cartouche : elle est confirmée par le serveur après chaque geste, sur un dessin identique.
   const cleDessin = `${def.id}:${empreinte}:${externes ? "x" : "-"}`;
   const { valeur: feuille, cleValeur, enCours } = useGeneration<FeuilleComposee>(`${cleDessin}:${revision}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
+  const dessinChange = enCours && !cleValeur?.startsWith(`${cleDessin}:`);
   // Aperçu à l'écran : les cellules nommées par l'auteur y portent translate="no" ; les fichiers restent inchangés.
   const svg = useMemo(() => (feuille ? svgFeuille(feuille, { apercu: true }) : ""), [feuille]);
   const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinte, revision);
@@ -595,14 +601,17 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
           <p className={`docs-fraicheur-texte fr-${f.etat}`} data-fraicheur={f.etat}>{f.texte}</p>
           <p className="docs-meta">{FORMATS[p.format].largeur} × {FORMATS[p.format].hauteur} mm · empreinte <code>{empreinte}</code></p>
         </div>
-        <Telechargements href={(fo) => `${base}/feuilles/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={onProduit} readOnly={readOnly} />
+        <Telechargements href={(fo) => `${base}/feuilles/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={(fo) => onProduit(`atelier-feuille-${def.id}-${fo}`)} readOnly={readOnly} />
       </header>
+      {/* Hors de l'aperçu occupé et toujours présent : un lecteur d'écran lit le changement de texte sans attendre. */}
+      <p role="status" className="sr-only">{dessinChange ? "Composition de la feuille…" : ""}</p>
       <div className="docs-apercu docs-apercu-feuille" aria-busy={enCours} aria-label={`Aperçu de la feuille ${p.numero}`}>
-        {enCours && !cleValeur?.startsWith(`${cleDessin}:`) && <p role="status" className="docs-generation">Composition de la feuille…</p>}
+        {dessinChange && <p aria-hidden="true" className="docs-generation">Composition de la feuille…</p>}
         {/* La feuille précédente reste en place, saisissable, jusqu'à la suivante : un glissement en cours n'est pas coupé. */}
         {feuille && (
           <FeuilleInteractive
             feuille={feuille}
+            courants={p}
             svg={svg}
             readOnly={readOnly}
             onDeplacer={(c, x, y) => {
@@ -813,9 +822,10 @@ function AnnotationsVue({ defId, p, vue, readOnly, onCommandes }: { defId: strin
  */
 type Cible = { vueId: string } | { tableau: TypeTableau };
 
-function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: FeuilleComposee; svg: string; readOnly: boolean; onDeplacer: (cible: Cible, x: number, y: number) => void }) {
+function FeuilleInteractive({ feuille, courants, svg, readOnly, onDeplacer }: { feuille: FeuilleComposee; courants: ParamsFeuille; svg: string; readOnly: boolean; onDeplacer: (cible: Cible, x: number, y: number) => void }) {
   const hote = useRef<HTMLDivElement | null>(null);
-  const glisse = useRef<{ cible: Cible; depart: { x: number; y: number }; centre: { x: number; y: number }; el: SVGRectElement; bouge: boolean; dx: number; dy: number } | null>(null);
+  const glisse = useRef<{ cible: Cible; depart: { x: number; y: number }; centre: { x: number; y: number }; bouge: boolean; dx: number; dy: number; touche: boolean } | null>(null);
+  const focus = useRef<Cible | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   // Poignées : un rectangle transparent par vue placée, ajouté au SVG produit (le fichier exporté n'en a pas).
   const avecPoignees = useMemo(() => {
@@ -845,78 +855,131 @@ function FeuilleInteractive({ feuille, svg, readOnly, onDeplacer }: { feuille: F
   };
   const zone = zoneUtile(feuille.params);
   const borner = (x: number, y: number) => ({ x: Math.round(Math.min(zone.x1, Math.max(zone.x0, x))), y: Math.round(Math.min(zone.y1, Math.max(zone.y0, y))) });
-  /** Cible d'une poignée : une vue (point = centre) ou un tableau (point = coin haut gauche). */
-  const cibleDe = (el: Element | null): { cible: Cible; point: { x: number; y: number } } | null => {
-    const k = el?.getAttribute("data-poignee");
-    if (!k) return null;
-    if (k.startsWith("v")) {
-      const v = feuille.vues[Number(k.slice(1))];
-      const pl = v && feuille.params.vues.find((x) => x.vueId === v.vueId);
-      return v && pl ? { cible: { vueId: v.vueId }, point: { x: pl.x, y: pl.y } } : null;
-    }
-    const t = feuille.tableaux[Number(k.slice(1))];
-    const pl = t && (feuille.params.tableaux ?? []).find((x) => x.type === t.type);
-    return t && pl ? { cible: { tableau: t.type }, point: { x: pl.x, y: pl.y } } : null;
+  const cibleDe = (el: Element | null): Cible | null => {
+    const vueId = el?.getAttribute("data-poignee-vue");
+    const tableau = el?.getAttribute("data-tableau");
+    return vueId ? { vueId } : tableau ? { tableau: tableau as TypeTableau } : null;
   };
-  // Une composition posée pendant un glissement remplace les poignées : la nouvelle reprend le décalage en cours.
+  /** Position d'une cible (vue : centre ; tableau : coin haut gauche), `null` si elle n'est plus sur la feuille. */
+  const position = (params: ParamsFeuille, c: Cible): { x: number; y: number } | null => ("vueId" in c ? params.vues.find((v) => v.vueId === c.vueId) : (params.tableaux ?? []).find((t) => t.type === c.tableau)) ?? null;
+  const memeCible = (a: Cible, b: Cible) => JSON.stringify(a) === JSON.stringify(b);
+  /**
+   * Chaque poignée est à la position courante du modèle, en avance sur le dessin affiché tant que la feuille se
+   * recompose ; la poignée tenue porte en plus le décalage du geste.
+   */
+  const placerPoignees = () => {
+    const g = glisse.current;
+    for (const el of hote.current?.querySelectorAll<SVGRectElement>("[data-poignee]") ?? []) {
+      const c = cibleDe(el);
+      const la = c && position(courants, c);
+      const dessine = c && position(feuille.params, c);
+      if (!c || !la || !dessine) continue;
+      const tenue = g && memeCible(g.cible, c) ? g : null;
+      const dx = la.x - dessine.x + (tenue?.dx ?? 0);
+      const dy = dessine.y - la.y + (tenue?.dy ?? 0);
+      if (dx || dy || tenue?.bouge) el.setAttribute("transform", `translate(${dx} ${dy})`);
+      else el.removeAttribute("transform");
+    }
+  };
   useLayoutEffect(() => {
     const g = glisse.current;
-    if (!g) return;
-    const el = [...(hote.current?.querySelectorAll<SVGRectElement>("[data-poignee]") ?? [])].find((x) => ("vueId" in g.cible ? x.getAttribute("data-poignee-vue") === g.cible.vueId : x.getAttribute("data-tableau") === g.cible.tableau));
-    if (!el) return;
-    g.el = el;
-    // La position de départ est celle de la nouvelle composition : ce qui est vu est ce qui sera posé.
-    g.centre = cibleDe(el)?.point ?? g.centre;
-    if (g.bouge) el.setAttribute("transform", `translate(${g.dx} ${g.dy})`);
-  }, [avecPoignees]);
-  const surAppui = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const el = (e.target as Element).closest?.("[data-poignee]") as SVGRectElement | null;
-    if (!el || readOnly) return;
-    const c = cibleDe(el);
-    const p = versFeuille(e);
-    if (!c || !p) return;
-    e.preventDefault();
-    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-    glisse.current = { cible: c.cible, depart: p, centre: c.point, el, bouge: false, dx: 0, dy: 0 };
-  };
-  const surMouvement = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (g) {
+      const la = position(courants, g.cible);
+      if (la) g.centre = la;
+      else {
+        // Retiré pendant le geste : il n'y a plus rien à déplacer.
+        glisse.current = null;
+        setInfo(null);
+      }
+    }
+    placerPoignees();
+    // Le dessin remplacé emporte le focus : il revient à la même poignée, pour enchaîner les flèches.
+    const f = focus.current;
+    if (f && document.activeElement === document.body) [...(hote.current?.querySelectorAll<SVGRectElement>("[data-poignee]") ?? [])].find((el) => memeCible(cibleDe(el)!, f))?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avecPoignees, courants]);
+  const montrer = () => {
     const g = glisse.current;
-    const p = g && versFeuille(e);
-    if (!g || !p) return;
-    const dx = p.x - g.depart.x;
-    const dy = p.y - g.depart.y;
-    g.bouge = g.bouge || Math.hypot(dx, dy) > 1;
-    g.dx = dx;
-    g.dy = dy;
-    g.el.setAttribute("transform", `translate(${dx} ${dy})`);
-    const c = borner(g.centre.x + dx, g.centre.y - dy);
+    if (!g) return;
+    placerPoignees();
+    const c = borner(g.centre.x + g.dx, g.centre.y - g.dy);
     setInfo(`${"vueId" in g.cible ? "centre" : "coin haut gauche"} ${c.x} ; ${c.y} mm`);
   };
-  const surRelache = (e: ReactPointerEvent<HTMLDivElement>) => {
+  /** Fin du geste : une seule commande, et seulement si la position change. */
+  const poser = () => {
     const g = glisse.current;
     glisse.current = null;
     setInfo(null);
     if (!g) return;
-    g.el.removeAttribute("transform");
-    const p = versFeuille(e);
-    if (!p || !g.bouge) return;
-    const c = borner(g.centre.x + (p.x - g.depart.x), g.centre.y - (p.y - g.depart.y));
-    if (c.x !== Math.round(g.centre.x) || c.y !== Math.round(g.centre.y)) onDeplacer(g.cible, c.x, c.y);
+    const c = borner(g.centre.x + g.dx, g.centre.y - g.dy);
+    placerPoignees();
+    if (g.bouge && (c.x !== Math.round(g.centre.x) || c.y !== Math.round(g.centre.y))) onDeplacer(g.cible, c.x, c.y);
   };
+  const surAppui = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const cible = cibleDe((e.target as Element).closest?.("[data-poignee]") ?? null);
+    if (!cible || readOnly) return;
+    if (glisse.current?.touche) poser();
+    const centre = position(courants, cible);
+    const p = versFeuille(e);
+    if (!centre || !p) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+    glisse.current = { cible, depart: p, centre, bouge: false, dx: 0, dy: 0, touche: false };
+  };
+  const surMouvement = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = glisse.current;
+    const p = g && !g.touche && versFeuille(e);
+    if (!g || !p) return;
+    g.dx = p.x - g.depart.x;
+    g.dy = p.y - g.depart.y;
+    g.bouge = g.bouge || Math.hypot(g.dx, g.dy) > 1;
+    montrer();
+  };
+  const surRelache = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = glisse.current;
+    if (!g || g.touche) return;
+    const p = versFeuille(e);
+    if (p) {
+      g.dx = p.x - g.depart.x;
+      g.dy = p.y - g.depart.y;
+    } else g.bouge = false;
+    poser();
+  };
+  /** Une flèche tenue avance la poignée ; la commande part au relâché : un seul pas d'annulation. */
   const surTouche = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (readOnly) return;
     const pas = e.shiftKey ? 1 : 5;
     const d = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, pas], ArrowDown: [0, -pas] }[e.key];
     if (!d) return;
-    const c = cibleDe((e.target as Element).closest?.("[data-poignee]") ?? null);
-    if (!c) return;
+    const cible = cibleDe((e.target as Element).closest?.("[data-poignee]") ?? null);
+    const centre = cible && position(courants, cible);
+    if (!cible || !centre) return;
     e.preventDefault();
-    const n = borner(c.point.x + d[0]!, c.point.y + d[1]!);
-    onDeplacer(c.cible, n.x, n.y);
+    if (glisse.current && !glisse.current.touche) return;
+    const g = (glisse.current ??= { cible, depart: { x: 0, y: 0 }, centre, bouge: true, dx: 0, dy: 0, touche: true });
+    const n = borner(g.centre.x + g.dx + d[0]!, g.centre.y - g.dy + d[1]!);
+    g.dx = n.x - g.centre.x;
+    g.dy = g.centre.y - n.y;
+    montrer();
+  };
+  const surToucheRelachee = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (glisse.current?.touche && e.key.startsWith("Arrow")) poser();
+  };
+  const surFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    focus.current = cibleDe(e.target);
+  };
+  const surPerteFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    const el = e.target;
+    // Focus perdu parce que le dessin est remplacé : l'élément n'est plus dans la page, le geste continue.
+    queueMicrotask(() => {
+      if (!el.isConnected) return;
+      focus.current = cibleDe(document.activeElement);
+      if (glisse.current?.touche) poser();
+    });
   };
   return (
     <>
-      <div ref={hote} className={`docs-svg${readOnly ? "" : " feuille-editable"}`} onPointerDown={surAppui} onPointerMove={surMouvement} onPointerUp={surRelache} onPointerCancel={surRelache} onKeyDown={surTouche} dangerouslySetInnerHTML={contenu} />
+      <div ref={hote} className={`docs-svg${readOnly ? "" : " feuille-editable"}`} onPointerDown={surAppui} onPointerMove={surMouvement} onPointerUp={surRelache} onPointerCancel={surRelache} onKeyDown={surTouche} onKeyUp={surToucheRelachee} onFocus={surFocus} onBlur={surPerteFocus} dangerouslySetInnerHTML={contenu} />
       {!readOnly && <p className="docs-meta feuille-aide" role="status">{info ?? "Glissez une vue pour la déplacer (flèches : 5 mm, Maj + flèches : 1 mm)."}</p>}
     </>
   );
@@ -952,7 +1015,7 @@ const LECTURE_SOUS_SECTIONS: Record<string, { note: string; regroupement: (l: (s
   "Trous de dalle": { note: "Une ligne par dalle, puis une ligne par contour.", regroupement: (l) => l[2] === "", donnees: [0, 1, 2] },
 };
 
-function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; etat: ModeleAtelier; base: string; onProduit: () => void }) {
+function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; etat: ModeleAtelier; base: string; onProduit: (genre: string) => void }) {
   const t = useMemo(() => genererTableau(etat, type), [etat, type]);
   const lignes = csvTableau(t).split("\r\n").length - 2;
   const sousSections = t.sousSections ?? [];
@@ -970,7 +1033,7 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
           )}
         </div>
         <div className="doc-telechargements">
-          <a className="doc-bouton" href={`${base}/tableaux/${type}.csv`} download data-format="csv" onClick={onProduit}>CSV</a>
+          <a className="doc-bouton" href={`${base}/tableaux/${type}.csv`} download data-format="csv" onClick={() => onProduit(`atelier-tableau-${type}`)}>CSV</a>
         </div>
       </header>
       <div className="docs-tableau" role="region" aria-label={t.titre} tabIndex={0}>

@@ -356,6 +356,35 @@ await attendre("poignée du tableau des portes", page.waitForFunction(() => docu
   check("confirmation du serveur pendant un glissement : la feuille et la poignée restent, le glissement va au bout", vu.sansFeuille === 0 && vu.sansPoignee === 0 && !!tenue && !!suit && c1[0] === c0[0] - 5 && c2[0] < c1[0] - 5 && Math.abs(c2[1] - c1[1]) <= 1, `${JSON.stringify(vu)} ; décalage tenu ${tenue}, repris ${suit} ; coin ${c0} → ${c1} → ${c2} ; avant « ${r0} »`);
   await page.waitForFunction(() => /^Enregistré · r/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 });
 }
+// Des gestes enchaînés plus vite que la recomposition partent de la position courante du modèle, un envoi par geste.
+{
+  const coin = async () => (/(\d+) ; (\d+) mm/.exec((await page.locator('[data-tableau-place="portes"]').textContent()) ?? "") ?? []).slice(1).map(Number);
+  const p = page.locator('.feuille-poignee[data-tableau="portes"]');
+  let envois = 0;
+  const compter = (r) => { if (r.method() === "POST" && /\/atelier\/commands$/.test(r.url())) envois++; };
+  page.on("request", compter);
+  const jouer = async (geste) => {
+    await feuilleLibre();
+    const [avant, n] = [await coin(), envois];
+    await geste();
+    await attendre("gestes enchaînés enregistrés", page.waitForFunction(() => /^Enregistré · r/.test(document.querySelector(".barre-sync")?.textContent ?? ""), null, { timeout: 30000 }));
+    return { dx: (await coin())[0] - avant[0], envois: envois - n };
+  };
+  const fleches = await jouer(async () => { await p.focus(); for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowLeft"); });
+  const tenue = await jouer(async () => { await p.focus(); for (let k = 0; k < 4; k++) await page.keyboard.down("ArrowRight"); await page.keyboard.up("ArrowRight"); });
+  const glisser = async () => {
+    const b = await p.boundingBox();
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 10, y, { steps: 2 });
+    await page.mouse.up();
+  };
+  const un = await jouer(glisser);
+  const deux = await jouer(async () => { await glisser(); await glisser(); });
+  page.off("request", compter);
+  check("gestes enchaînés : trois flèches = 15 mm en trois envois, flèche tenue = un envoi, deux glissements = le double d'un", fleches.dx === -15 && fleches.envois === 3 && tenue.dx === 20 && tenue.envois === 1 && un.dx < 0 && un.envois === 1 && Math.abs(deux.dx - 2 * un.dx) <= 2 && deux.envois === 2, JSON.stringify({ fleches, tenue, un, deux }));
+}
 await page.waitForSelector('[data-detail="feuille"] .docs-svg svg', { timeout: 60000 });
 await page.locator(".docs-contenu").evaluate((e) => e.scrollTo(0, 0));
 await page.screenshot({ path: `${OUT}/5-documents-feuille.png` });
@@ -389,6 +418,28 @@ check("Atelier : la feuille affiche « À jour » après production", (await pag
   await attendre("production du DXF affichée sans rechargement", page.waitForFunction(() => /À jour · DXF/.test(document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.textContent ?? ""), null, { timeout: 30000 }));
   await page.unroute(catalogue);
   check("Atelier : un fichier produit après la première relecture du catalogue est affiché « À jour »", relectures >= 2, `${relectures} relectures`);
+}
+// Un fichier court puis un long, demandés de suite : le court paraît au catalogue bien avant le long.
+{
+  const catalogue = (u) => u.pathname === `/projects/${pid()}/documents`;
+  const genre = (f) => `atelier-feuille-${feuilleId}-${f}`;
+  const avant = await (await page.request.get(`${BASE}/projects/${pid()}/documents`)).json();
+  let longDemande = false;
+  let courtSeul = 0;
+  await page.route(catalogue, async (r) => {
+    const reponse = await r.fetch();
+    const corps = await reponse.json();
+    const caches = !longDemande ? [genre("svg"), genre("pdf")] : courtSeul++ < 2 ? [genre("pdf")] : [];
+    corps.documents = corps.documents.map((d) => (caches.includes(d.kind) ? avant.documents.find((x) => x.kind === d.kind) ?? d : d));
+    await r.fulfill({ response: reponse, json: corps });
+  });
+  for (const f of ["svg", "pdf"]) {
+    longDemande = f === "pdf";
+    await Promise.all([attendre(`${f.toUpperCase()} de la feuille reçu`, page.waitForEvent("download", { timeout: 60000 })), page.locator(`[data-detail="feuille"] [data-format="${f}"]`).click()]);
+  }
+  await attendre("production du fichier long affichée après celle du court", page.waitForFunction(() => /À jour · PDF/.test(document.querySelector('[data-detail="feuille"] [data-fraicheur]')?.textContent ?? ""), null, { timeout: 30000 }));
+  await page.unroute(catalogue);
+  check("Atelier : deux fichiers demandés de suite, le second produit plus tard, sont suivis chacun", courtSeul >= 3, `${courtSeul} relectures`);
 }
 
 // Une commande qui change le dessin : la feuille devient périmée (dessin modifié).
