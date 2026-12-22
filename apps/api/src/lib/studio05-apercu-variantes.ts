@@ -42,8 +42,9 @@ WITH etude AS MATERIALIZED (
   SELECT ${polygoneGeographique("geom")} AS g FROM geodata_zones
   WHERE id = $2 AND espace_id = $1 AND nature = 'zone' AND etat = 'active' AND revision = $3
 ), variantes AS MATERIALIZED (
-  SELECT z.id, ${polygoneGeographique("c.geom")} AS g
-  FROM unnest($4::text[], $5::integer[]) AS d(id, revision) JOIN geodata_zones z ON z.id = d.id
+  -- Une ligne par variante citée, à son rang : la même zone peut l'être à deux révisions.
+  SELECT d.rang, ${polygoneGeographique("c.geom")} AS g
+  FROM unnest($4::text[], $5::integer[]) WITH ORDINALITY AS d(id, revision, rang) JOIN geodata_zones z ON z.id = d.id
     -- Contour courant s'il est à la révision citée, sinon la copie faite avec la comparaison.
     CROSS JOIN LATERAL (SELECT CASE WHEN z.revision = d.revision THEN z.geom ELSE (SELECT k.geom FROM studio05_contours k
       WHERE k.etude_id = $6::bigint AND k.zone_id = z.id AND k.revision = d.revision) END AS geom) c
@@ -69,7 +70,7 @@ SELECT (SELECT g IS NOT NULL FROM etude) AS etude_lue,
   (SELECT greatest(ST_XMax(b) - ST_XMin(b), ST_YMax(b) - ST_YMin(b)) > ${ETENDUE_MAX_DEGRES} FROM large) AS trop_etendue,
   (SELECT largeur FROM cadre) AS largeur, (SELECT resserre FROM cadre) AS resserre,
   (SELECT ${enMetres("ST_Multi(ST_CollectionExtract(ST_Intersection(ST_Boundary(e.g), c.fenetre), 2))")} FROM etude e CROSS JOIN cadre c) AS etude,
-  (SELECT json_object_agg(v.id, ${enMetres("ST_Multi(v.g)")}) FROM variantes v CROSS JOIN cadre c WHERE v.g IS NOT NULL) AS variantes`;
+  (SELECT json_object_agg(v.rang, ${enMetres("ST_Multi(v.g)")}) FROM variantes v CROSS JOIN cadre c WHERE v.g IS NOT NULL) AS variantes`;
 
 // $7 couche. Le plafond se juge sur le seul compte des objets et des sommets ; `CASE` garantit qu'une couche trop détaillée
 // n'est ni validée, ni projetée, ni découpée. Un objet non mesurable suspend le dessin de la couche.
@@ -103,7 +104,9 @@ const aplatir = (coordonnees: Contours): Trace[] =>
 
 interface LigneZones {
   etude_lue: boolean | null; trop_etendue: boolean | null; largeur: number | null; resserre: boolean | null;
-  etude: Contours; variantes: Record<string, Contours> | null;
+  etude: Contours;
+  /** Par rang dans l'intention, à partir de 1. */
+  variantes: Record<number, Contours> | null;
 }
 interface LigneCouche { trop: boolean; refuses: boolean | null; traces: Contours; entiere: boolean | null }
 
@@ -159,8 +162,8 @@ export async function lireApercuVariantes(
   if (!zones?.etude_lue || !zones.largeur) return { etat: "indisponible" };
   if (zones.trop_etendue) return { etat: "indisponible", motif: "trop_etendue" };
 
-  const variantes = choix.map(({ scenario, ...zone }) => {
-    const traces = aplatir(zones.variantes?.[zone.id] ?? null);
+  const variantes = choix.map(({ scenario, ...zone }, i) => {
+    const traces = aplatir(zones.variantes?.[i + 1] ?? null);
     if (traces.length) return { scenario, etat: "dessinee" as const, traces };
     return { scenario, etat: revisee(zone) ? "non_conservee" as const : "indisponible" as const };
   });

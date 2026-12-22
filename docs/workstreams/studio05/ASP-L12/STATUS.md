@@ -58,7 +58,7 @@ Contrôle des types, tests unitaires du modèle, de l’API et du web, et recett
 
 ## Contours conservés (22.12, lot A, migration 0133)
 
-- **Copie.** Enregistrer une comparaison copie, dans la même transaction, le contour de chaque variante encore à la révision citée. L’aperçu redessine ainsi une variante renommée ou redessinée depuis. Une copie ne se modifie pas.
+- **Copie.** Enregistrer une comparaison copie, dans la même transaction, le contour de chaque variante encore à la révision citée. L’aperçu redessine ainsi une variante renommée ou redessinée depuis. Une copie ne se modifie pas. La même zone citée à deux révisions a deux dessins, chacun avec son tracé.
 - **Effacement.** Les copies partent avec l’étude, avec la zone, et dès l’archivage de la zone. Une zone dont l’archivage est en cours n’est pas copiée.
 - **Droits.** Seul l’aperçu, réservé à l’auteur de l’étude, lit les copies ; il rend des mètres relatifs au cadre. Rien n’en sort dans l’étude, son export ou une publication.
 - **Limites.** Les comparaisons déjà enregistrées ne sont pas reprises. Une zone d’étude révisée rend toujours indisponible tout le contexte de l’étude, comparaison comprise : son contour n’est donc pas copié. Aucune mesure ne se refait sur une ancienne révision.

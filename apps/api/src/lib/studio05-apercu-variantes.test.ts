@@ -12,7 +12,7 @@ const empreinte = "e".repeat(64);
 const droits = { consultation: "autorise", calcul: "autorise" };
 const couche = (id: string) => ({ couche_titre: `Couche ${id}`, libelle: "v1", empreinte, droits });
 const carre = [[[[0, 0], [10, 0], [10, 10], [0, 0]]]];
-const zones = { etude_lue: true, trop_etendue: false, largeur: 400, resserre: false, etude: [[[-90, 0], [90, 0]]], variantes: { va: carre } };
+const zones = { etude_lue: true, trop_etendue: false, largeur: 400, resserre: false, etude: [[[-90, 0], [90, 0]]], variantes: { 1: carre } };
 const etude = { id: "etude", revision: 2 };
 const intention = (...ids: string[]): IntentionComparaison => ({
   format: "studio.comparison-intent/2", variantes: [choixDeVariante({ id: "va", revision: 1 })], profils: [],

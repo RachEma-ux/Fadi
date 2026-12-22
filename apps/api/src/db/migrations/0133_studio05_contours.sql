@@ -11,7 +11,7 @@ CREATE TABLE studio05_contours (
   PRIMARY KEY (etude_id, zone_id, revision)
 );
 
-CREATE INDEX studio05_contours_zone_idx ON studio05_contours(zone_id);
+CREATE INDEX studio05_contours_zone_id_idx ON studio05_contours(zone_id);
 
 CREATE FUNCTION studio05_garder_contour() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN

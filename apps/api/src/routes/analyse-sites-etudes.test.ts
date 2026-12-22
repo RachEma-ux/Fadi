@@ -6,6 +6,7 @@ import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { espacePersonnel, transaction } from "../lib/geodata/acces.js";
+import { conserverContours } from "../lib/studio05-contours.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 
@@ -619,6 +620,70 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
       // Zone d'étude révisée : règle antérieure, tout le contexte est indisponible, comparaison comprise.
       await reviser(etude, { nom: "Zone d'étude renommée" });
       expect(await apercu(id)).toEqual({ etat: "indisponible" });
+    });
+
+    it("dessine la même zone citée à deux révisions avec le tracé de chacune", async () => {
+      const { client, poser, reviser, demande, apercu } = await preparer("asp-contours-revisions");
+      const etude = await poser("Zone d'étude", carre(1, 2, 0.01));
+      const premiere = await poser("Variante", carre(1.001, 2.001, 0.006));
+      expect((await client.post(etudes).send(demande(etude, [premiere]))).status).toBe(201);
+      const seconde = await reviser(premiere, { geometrie: carre(1.001, 2.001, 0.003) });
+
+      // La révision courante est dessinée ; l'ancienne n'a pas de copie dans cette étude et n'emprunte aucun autre tracé.
+      const sansCopie = await client.post(etudes).send(demande(etude, [premiere, seconde]));
+      expect(sansCopie.status).toBe(201);
+      expect((await apercu(sansCopie.body.id)).variantes.map((v: { etat: string }) => v.etat)).toEqual(["non_conservee", "dessinee"]);
+
+      // Une étude comparée avant et après le changement garde les deux.
+      const { configuration: contenu, selectionContexte, comparaison } = demande(etude, [premiere, seconde]);
+      const { rows: [{ id }] } = await pool.query("SELECT etude_id AS id FROM studio05_contours WHERE zone_id = $1 AND revision = 1", [premiere.id]);
+      const reprise = await client.put(`${etudes}/${id}`).send({
+        requestId: randomUUID(), expectedRevision: 1, configuration: contenu, selectionContexte, comparaison,
+      });
+      expect(reprise.status).toBe(200);
+      const lu = (await client.get(`${etudes}/${id}/versions/2/apercu-variantes`)).body;
+      expect(lu.variantes.map((v: { etat: string }) => v.etat)).toEqual(["dessinee", "dessinee"]);
+      const largeur = ({ traces }: { traces: number[][][] }) => {
+        const x = traces.flat().map((point) => point[0]!);
+        return Math.max(...x) - Math.min(...x);
+      };
+      expect(largeur(lu.variantes[0]) / largeur(lu.variantes[1])).toBeCloseTo(2, 1);
+    });
+
+    it("n'engage une copie qu'avec la révision qui la cite", async () => {
+      const { client, poser, demande } = await preparer("asp-contours-atomique");
+      const [etude, variante] = [await poser("Zone d'étude", carre(1, 2, 0.01)), await poser("Variante", carre(1.001, 2.001, 0.003))];
+      const cree = await client.post(etudes).send({ ...demande(etude, []), comparaison: null });
+      expect(cree.status).toBe(201);
+      const { rows: [{ utilisateur }] } = await pool.query("SELECT utilisateur_id AS utilisateur FROM studio05_etudes WHERE id = $1", [cree.body.id]);
+      const essayer = (nombreSources: number) => transaction(async (ex) => {
+        await ex.query("UPDATE studio05_etudes SET revision = 2 WHERE id = $1", [cree.body.id]);
+        await ex.query(`INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+          VALUES ($1, 2, $2, $3::jsonb, $4)`, [cree.body.id, randomUUID(), JSON.stringify(configuration("Copie")), nombreSources]);
+        await conserverContours(ex, utilisateur, cree.body.id, [variante]);
+      });
+      // Le nombre de sources annoncé est faux : la révision est refusée à la validation, après la copie.
+      await expect(essayer(1)).rejects.toThrow();
+      expect(await copies(variante)).toEqual([]);
+      await essayer(0);
+      expect(await copies(variante)).toEqual([1]);
+    });
+
+    it("efface les copies avec le projet de l'étude, et avec l'espace de la zone", async () => {
+      const { client, poser, demande } = await preparer("asp-contours-cascade");
+      const [etude, variante] = [await poser("Zone d'étude", carre(1, 2, 0.01)), await poser("Variante", carre(1.001, 2.001, 0.003))];
+      const [duProjet, autonome] = [await client.post(etudes).send(demande(etude, [variante])), await client.post(etudes).send(demande(etude, [variante]))];
+      const projet = await client.post("/projects").send({ code: "CONTOURS", name: "Contours", kind: "test" });
+      expect(projet.status).toBe(201);
+      expect((await client.put(`${etudes}/${duProjet.body.id}/rattachement`).send({ projectId: projet.body.id })).status).toBe(200);
+      expect(await copies(variante)).toEqual([1, 1]);
+      expect((await client.delete(`/projects/${projet.body.id}`)).status).toBe(204);
+      const { rows } = await pool.query("SELECT etude_id::text AS id FROM studio05_contours WHERE zone_id = $1", [variante.id]);
+      expect(rows).toEqual([{ id: String(autonome.body.id) }]);
+
+      await pool.query("DELETE FROM geodata_espaces WHERE id = (SELECT espace_id FROM geodata_zones WHERE id = $1)", [variante.id]);
+      expect(await copies(variante)).toEqual([]);
+      expect((await client.get(`${etudes}/${autonome.body.id}/versions/1`)).status).toBe(200);
     });
 
     it("dit qu'un contour n'est pas conservé pour une comparaison d'avant les copies, sans rien reprendre", async () => {
