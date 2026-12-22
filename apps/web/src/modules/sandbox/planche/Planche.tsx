@@ -7815,19 +7815,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteMetres(null);
     setPanneau(id);
   };
+  const volumePartielMetres = (evalues: number, nombre: number, exclus: readonly string[]) => t("planche.metres.motif.partiel", {
+    evalues: String(evalues), nombre: String(nombre), noms: exclus.map((nom) => nom || t("planche.metres.geometrie")).join(", "),
+  });
   const libellesCsvMetres = () => ({
     entetes: [t("planche.metres.csv.objet"), t("planche.metres.csv.genre"), t("planche.metres.csv.nombre"), t("planche.metres.csv.aretes"), t("planche.metres.csv.faces"), t("planche.metres.csv.volume")] as const,
     genre: { groupe: t("planche.metres.genre.groupe"), composant: t("planche.metres.genre.composant"), geometrie: t("planche.metres.genre.geometrie") },
     geometrie: t("planche.metres.geometrie"),
     total: t("planche.metres.total"),
     nonEvalue: t("planche.metres.non-evalue"),
+    // La note du panneau porte l'appel « ² » ; seule dans sa case, elle s'en passe.
+    volumePartiel: (...x: Parameters<typeof volumePartielMetres>) => volumePartielMetres(...x).replace(/^² /, ""),
   });
   const copierMetres = () => {
     if (!metreCourant) return;
     const texte = texteCopieMetre(metreCourant, { nombre: t("planche.metres.copie.objets"), aretes: t("planche.metres.colonne.aretes"), faces: t("planche.metres.colonne.faces"), volume: t("planche.metres.colonne.volume"), encombrement: t("planche.metres.encombrement"), nonEvalue: t("planche.metres.non-evalue"),
-      volumePartiel: (evalues, nombre, exclus) => t("planche.metres.motif.partiel", {
-        evalues: String(evalues), nombre: String(nombre), noms: exclus.map((nom) => nom || t("planche.metres.geometrie")).join(", "),
-      }),
+      volumePartiel: volumePartielMetres,
     });
     if (!navigator.clipboard) return setNoteMetres(t("planche.metres.copie-impossible"));
     void navigator.clipboard.writeText(texte).then(

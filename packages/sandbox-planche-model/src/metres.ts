@@ -453,13 +453,19 @@ function totaliser(lignes: readonly LigneMetre[]): TotalMetre {
 /** Nombre au format français : virgule décimale, deux décimales (comme le panneau). */
 export const nombreFr = (v: number, decimales = 2): string => v.toFixed(decimales).replace(".", ",");
 
+/** Ce que le total des volumes ne compte pas ; vide quand il est complet ou « non évalué ». */
+const notePartiel = ({ total: t }: Metre, dire: (evalues: number, nombre: number, exclus: readonly string[]) => string): string =>
+  t.volume !== null && t.volumesEvalues < t.nombre ? dire(t.volumesEvalues, t.nombre, t.nonEvalues).replace(/[\t\r\n]+/g, " ") : "";
+
 /**
  * CSV du métré au format français (D9-F10-037) : BOM, séparateur « ; », virgule décimale ; une ligne par objet puis le
- * total ; un volume non évalué est écrit « non évalué ». `libelles` : en-têtes et libellés (traduits par l'interface).
+ * total ; un volume non évalué est écrit « non évalué », et un total de volumes partiel le dit dans la colonne « Genre »
+ * de sa ligne (colonnes et nombres inchangés). `libelles` : en-têtes et libellés (traduits par l'interface).
  */
 export function csvMetre(
   r: Metre,
-  libelles: { readonly entetes: readonly [string, string, string, string, string, string]; readonly genre: Readonly<Record<GenreLigneMetre, string>>; readonly geometrie: string; readonly total: string; readonly nonEvalue: string },
+  libelles: { readonly entetes: readonly [string, string, string, string, string, string]; readonly genre: Readonly<Record<GenreLigneMetre, string>>; readonly geometrie: string; readonly total: string; readonly nonEvalue: string;
+    readonly volumePartiel: (evalues: number, nombre: number, exclus: readonly string[]) => string },
 ): string {
   const cellule = (s: string): string => (/[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const vol = (v: number | null): string => (v === null ? libelles.nonEvalue : nombreFr(v));
@@ -467,7 +473,7 @@ export function csvMetre(
   for (const l of r.lignes) {
     lignes.push([l.genre === "geometrie" ? libelles.geometrie : l.nom, libelles.genre[l.genre], String(l.nombre), nombreFr(l.aretes), nombreFr(l.faces), vol(l.volume)].map(cellule).join(";"));
   }
-  lignes.push([libelles.total, "", String(r.total.nombre), nombreFr(r.total.aretes), nombreFr(r.total.faces), vol(r.total.volume)].map(cellule).join(";"));
+  lignes.push([libelles.total, notePartiel(r, libelles.volumePartiel), String(r.total.nombre), nombreFr(r.total.aretes), nombreFr(r.total.faces), vol(r.total.volume)].map(cellule).join(";"));
   return `﻿${lignes.join("\r\n")}\r\n`;
 }
 
@@ -475,9 +481,8 @@ export function csvMetre(
 export function texteCopieMetre(r: Metre, libelles: { readonly nombre: string; readonly aretes: string; readonly faces: string; readonly volume: string; readonly encombrement: string; readonly nonEvalue: string; readonly volumePartiel: (evalues: number, nombre: number, exclus: readonly string[]) => string }): string {
   const t = r.total;
   const e = r.encombrement;
-  const avertissement = t.volume !== null && t.volumesEvalues < t.nombre
-    ? `\t${libelles.volumePartiel(t.volumesEvalues, t.nombre, t.nonEvalues).replace(/[\t\r\n]+/g, " ")}`
-    : "";
+  const note = notePartiel(r, libelles.volumePartiel);
+  const avertissement = note && `\t${note}`;
   return [
     `${libelles.nombre}\t${t.nombre}`,
     `${libelles.aretes}\t${nombreFr(t.aretes)} m`,

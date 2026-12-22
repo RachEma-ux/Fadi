@@ -208,12 +208,17 @@ describe("métrés", () => {
       geometrie: "Géométrie choisie",
       total: "Total",
       nonEvalue: "non évalué",
+      volumePartiel: libellesCopie.volumePartiel,
     });
     expect(csv.startsWith("﻿Objet;Genre;Nombre;Arêtes (m);Faces (m²);Volume (m³)\r\n")).toBe(true);
     expect(csv).toContain("Volume principal;groupe;1;64,00;158,00;120,00\r\n");
     expect(csv).toContain("Table;composant;2;25,20;12,32;1,92\r\n");
     expect(csv).toContain("Terrasse;groupe;1;14,00;12,00;non évalué\r\n");
-    expect(csv).toContain("Total;;4;103,20;182,32;121,92\r\n");
+    // Le tableur dit que le total des volumes est partiel ; complet, ou non évalué en entier, il ne dit rien de plus.
+    expect(csv).toContain('Total;"Volume de 3 objets sur 4 ; non compté : Terrasse.";4;103,20;182,32;121,92\r\n');
+    const total = (ids: Id[]) => csvMetre(metre(m, { portee: "selection", ids }), { entetes: ["", "", "", "", "", ""], genre: { groupe: "", composant: "", geometrie: "" }, geometrie: "", total: "Total", nonEvalue: "non évalué", volumePartiel: libellesCopie.volumePartiel }).trimEnd().split("\r\n").at(-1);
+    expect(total([vol])).toBe("Total;;1;64,00;158,00;120,00");
+    expect(total([ter])).toBe("Total;;1;14,00;12,00;non évalué");
   });
 
   it("texte copié : totaux tabulés et encombrement", () => {
