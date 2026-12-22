@@ -1,6 +1,6 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-08 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## État
 
@@ -9,6 +9,8 @@ Première paire de lots en revue de recette. J0 reste ouvert.
 ## Faits vérifiés
 
 Quarante-deux écrans Chromium contrôlés sur six formats. Origine, Fin et flèches vérifiées. Voir les bilans de L00 et L01.
+
+ASP-L11 (scénarios Sandbox et Dessin) livré sur la base 9b04bffb : migration 0125, reçus figés par révision d’étude, section pliée par défaut. Voir ASP-L11/STATUS.md.
 
 ## Points ouverts
 

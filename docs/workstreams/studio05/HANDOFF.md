@@ -1,6 +1,6 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-08 (UTC).
+Mis à jour : 2026-12-22 (UTC).
 
 ## Point de reprise
 
@@ -16,7 +16,7 @@ Exécuter le parcours sur une source autorisée après intégration de la persis
 
 ## Tests et preuves
 
-Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs.
+Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L11 : ASP-L11/STATUS.md, recette-postgres.sql et apps/web/e2e/studio05-scenarios.mjs.
 
 ## Risques et blocages
 
