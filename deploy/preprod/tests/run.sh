@@ -348,6 +348,36 @@ rm = sorted(l.split()[-1] for l in open(sys.argv[1]) if " image rm " in l)
 att = sorted(f"{d}:{t}" for d in ("fadi-preprod-app", "fadi-preprod-recette") for t in ("222222222222", "333333333333"))
 sys.exit(0 if rm == att else 1)
 PY
+grep -qE ' builder prune -f --max-used-space 3gb$' "$T/trace-net" && ! grep -qE ' (image|system|volume|container) prune' "$T/trace-net" \
+  && { ok=$((ok + 1)); echo "✓ nettoyer : cache de construction borné à 3gb, ni image ni conteneur purgé en masse"; } \
+  || { ko=$((ko + 1)); echo "✗ nettoyer : cache de construction non borné ou purge trop large"; cat "$T/trace-net"; }
+: > "$T/trace-net2"
+attendu 0 "nettoyer : ancien buildx → --keep-storage" "cache de construction borné à 3gb" -- \
+  fpe MOCK_FAIL=prune-nouveau MOCK_TRACE="$T/trace-net2" nettoyer
+grep -qE ' builder prune -f --keep-storage 3gb$' "$T/trace-net2" \
+  && { ok=$((ok + 1)); echo "✓ nettoyer : repli --keep-storage tracé"; } || { ko=$((ko + 1)); echo "✗ nettoyer : repli --keep-storage absent"; }
+attendu 0 "nettoyer : cache non borné sans échec du nettoyage" "cache de construction non borné" -- fpe MOCK_FAIL=prune nettoyer
+attendu 0 "nettoyer : place libre journalisée" "place libre après nettoyage" -- fp nettoyer
+attendu 0 "build : place libre journalisée avant construction" "Mo (seuil 2048 Mo)" -- fp build
+attendu 0 "place : suffisante, code 0" "place libre : " -- fp place
+# Codes de `place` lus par fadi-preprod-auto : 2 sous le seuil, 1 illisible ; aucune action Docker hors info.
+for c in "2 sous-le-seuil FADI_PREPROD_PLACE_MIN_MO=999999999" "1 illisible MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant"; do
+  set -- $c; : > "$T/trace-pl"
+  fpe "$3" ${4:+"$4"} MOCK_TRACE="$T/trace-pl" place > /dev/null 2>&1; rc=$?
+  if [ "$rc" = "$1" ] && ! grep -qE ' (image|builder|compose|buildx|run) ' "$T/trace-pl"; then ok=$((ok + 1)); echo "✓ place : $2, code $1, aucune action"
+  else ko=$((ko + 1)); echo "✗ place : $2 (code $rc, attendu $1)"; cat "$T/trace-pl"; fi
+done
+attendu 0 "place : repli sur le répertoire déclaré journalisé" "place mesurée sur /tmp" -- fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/tmp place
+attendu nz "nettoyer : liste d'images illisible → erreur, jamais « 0 supprimée »" "liste des images fadi-preprod-app illisible" -- \
+  fpe MOCK_FAIL=image-ls nettoyer $PREC
+attendu 0 "nettoyer : place illisible après nettoyage écrite « illisible »" "place libre après nettoyage : illisible" -- \
+  fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant nettoyer
+attendu nz "build : refusé sous le seuil de place libre" "place disque insuffisante" -- \
+  fpe FADI_PREPROD_PLACE_MIN_MO=999999999 MOCK_TRACE="$T/trace-place" build
+! grep -qE 'buildx build| compose .* build' "$T/trace-place" 2>/dev/null \
+  && { ok=$((ok + 1)); echo "✓ build refusé : aucune construction lancée (version en ligne intacte)"; } \
+  || { ko=$((ko + 1)); echo "✗ build refusé : une construction a quand même démarré"; cat "$T/trace-place"; }
+attendu nz "build : place illisible → refus motivé" "place libre illisible" -- fpe MOCK_FAIL=info FADI_PREPROD_RACINE_DOCKER=/inexistant build
 attendu nz "nettoyer : sha à garder invalide refusé" "sha complet" -- fp nettoyer 1234
 attendu 0 "nettoyer : image en usage conservée sans échec" "conservée (en usage ?)" -- fpe "MOCK_IMAGES=222222222222" MOCK_FAIL=image-rm nettoyer
 attendu 0  "check réussi" -- fp check
