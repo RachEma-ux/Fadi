@@ -15,7 +15,7 @@
 import { maillagesPlanche } from "./representation.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { estSolide, modifierAnnotations } from "./geometrie-libre.js";
-import { maillageDuSolide, motifNonSolide } from "./maillage.js";
+import { maillageDuSolideControle, motifNonSolide } from "./maillage.js";
 import { type Vec3, add, cross, dot, len, scale, sub, v3 } from "./vecteur.js";
 
 export interface RegleHauteur {
@@ -199,8 +199,10 @@ export function controlerEnveloppe(m: Modele): ResultatControleEnveloppe {
   const projet = mailles.filter((x) => x.id !== "racine" && x.id !== e.objet);
   // L'enveloppe peut être masquée : son maillage est calculé directement.
   const occEnv = e.objet ? m.racine.occurrences[e.objet] : undefined;
-  const envSolide = !!occEnv && !!m.definitions[occEnv.definition] && !motifNonSolide(m, occEnv.id) && estSolide(m, occEnv.id);
-  const env = occEnv && m.definitions[occEnv.definition] ? { nom: occEnv.nom ?? m.definitions[occEnv.definition]!.nom, solide: envSolide, ...(envSolide ? maillageDuSolide(m, occEnv.id) : { positions: [] as number[], triangles: [] as number[] }) } : undefined;
+  const mesureEnv = occEnv && m.definitions[occEnv.definition] && !motifNonSolide(m, occEnv.id) && estSolide(m, occEnv.id) ? maillageDuSolideControle(m, occEnv.id) : null;
+  // Une face sans triangulation exacte : l'enveloppe n'est pas mesurable, le contrôle reste « non évalué ».
+  const maillageEnv = mesureEnv && mesureEnv.facesNonTriangulees.length === 0 ? mesureEnv.maillage : null;
+  const env = occEnv && m.definitions[occEnv.definition] ? { nom: occEnv.nom ?? m.definitions[occEnv.definition]!.nom, solide: !!maillageEnv, ...(maillageEnv ?? { positions: [] as number[], triangles: [] as number[] }) } : undefined;
   // Sommets du projet (dédoublonnés au millimètre).
   const vus = new Map<string, Vec3>();
   for (const x of projet) for (let i = 0; i < x.positions.length / 3; i++) {
