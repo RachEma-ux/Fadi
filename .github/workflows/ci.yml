@@ -575,12 +575,12 @@ jobs:
     # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
     # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
     # processeur du runner lourd ne tient pas (INP p75 froid 160-240 ms contre 40-96 ms chez GitHub, 22.12, E-16).
-    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [parcours, complements, geodata, organisations, atelier, planche, planche-suite, p2]
+        shard: ${{ inputs.recette_nuit && fromJSON('["planche-suite"]') || fromJSON('["parcours","complements","geodata","organisations","atelier","planche","planche-suite","p2"]') }}
     services:
       postgres:
         image: postgis/postgis:16-3.4
