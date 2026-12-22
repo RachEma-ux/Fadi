@@ -3,6 +3,7 @@ export { type Vec3, EPS, TOL, v3, ORIGINE, AXE_X, AXE_Y, AXE_Z, add, sub, scale,
 export * from "./geometrie-libre.js";
 export * from "./rangement-objets.js";
 export { objetsDesFiches, prouveOuvrage } from "./preuve-ouvrage.js";
+export { POIDS_MAX_COPIES, copiesTropLourdes, suivreCopiesEtMurs, type CopiesTropLourdes, type SuiviCopies } from "./copie-fiches.js";
 export { aContenuSite, estClasseOuvrage, CLE_ORIGINE_OBJETS, estMarqueSite, marquerSiteImporte, objetsDuSiteDesignes, type MotifOrigine, type OrigineSuivie, originesLibres, originesObjet, pireMotif, suivreSiteImporte } from "./origine-objets.js";
 export * from "./faces-coupe-liees.js";
 export * from "./grille-niveaux-faces.js";

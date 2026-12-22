@@ -523,7 +523,9 @@ import {
   COUCHES_MUR_MAX,
   modifierCouchesMur,
   jonctionsNonResolues,
-  suivreMursDeplacesAvecOccurrences,
+  suivreCopiesEtMurs,
+  copiesTropLourdes,
+  type CopiesTropLourdes,
   coteInterieur,
   projeterElevation,
   verifierElevation,
@@ -1397,6 +1399,14 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
   return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
 }
 
+const messageCopies = (quand: "avant" | "faite", { copies, possibles }: CopiesTropLourdes): string => t(`planche.copies.${quand}`, { copies: String(copies), possibles: String(possibles) });
+
+/** La dernière opération de l'outil (`derniere.apres`) reste celle du dessin quand ses suites y ont été ajoutées. */
+function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {
+  const derniere = etat && typeof etat === "object" ? (etat as { derniere?: { apres?: unknown } | null }).derniere : null;
+  return de !== vers && derniere?.apres === de ? { ...(etat as object), derniere: { ...derniere, apres: vers } } : etat;
+}
+
 export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null, terrainA10 }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
@@ -2083,6 +2093,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const signalerSelectionRef = useRef<() => void>(() => {});
   /** Lot C1, étape 7 : occurrences des murs reconstruits par le dernier suivi (ancienne → nouvelle). */
   const mursRemplacesRef = useRef<Readonly<Record<string, string>>>({});
+  /** Grande copie annoncée sans fiche et pas encore refaite : la même demande, une seconde fois, vaut accord. */
+  const copieAnnonceeRef = useRef<{ readonly demande: string; readonly message: string } | null>(null);
   const setSelection = useCallback((s0: readonly string[]) => {
     const r = mursRemplacesRef.current;
     const s = s0.some((id) => r[id]) ? s0.map((id) => r[id] ?? id) : s0;
@@ -2257,15 +2269,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (rattache !== h0.present.modele) h = { ...h0, present: { ...h0.present, modele: rattache } };
     }
     // Lot C1, étape 7 (D4-F5-027) : un mur déplacé ou tourné dans le plan reprend son axe ; ses jonctions et celles de ses
-    // voisins sont recalculées, dans le même pas d'historique (avant le suivi des étages liés, qui recopie le résultat).
+    // voisins sont recalculées, dans le même pas d'historique (avant le suivi des étages liés, qui recopie le résultat). La copie
+    // d'un ouvrage reçoit sa propre fiche quand ses faces sont prouvées identiques.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
       try {
-        const suivi = suivreMursDeplacesAvecOccurrences(h.present.modele);
+        const suivi = suivreCopiesEtMurs(h.passe.at(-1)?.modele ?? avantHist.present.modele, h.present.modele, pressePapiers.current?.source ?? null);
+        // La sélection et les cibles retenues par l'outil suivent les occurrences des ouvrages reconstruits.
+        const r = suivi.occurrences;
+        mursRemplacesRef.current = r;
+        if (suivi.tropLourd) setMessage(messageCopies("faite", suivi.tropLourd));
         if (suivi.modele !== h.present.modele) {
           h = { ...h, present: { ...h.present, modele: suivi.modele } };
-          // La sélection et les cibles retenues par l'outil suivent les occurrences des murs reconstruits.
-          const r = suivi.occurrences;
-          mursRemplacesRef.current = r;
           if (Object.keys(r).length) {
             setSelection(selectionRef.current);
             etatMachineRef.current = remplacerCibles(etatMachineRef.current, r);
@@ -2351,6 +2365,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setPriseGestes(suite);
       }
     }
+    // Le champ Mesures corrige encore l'opération qui vient d'être faite (« x3 » après une copie), même complétée ci-dessus.
+    if (!_options.distant) etatMachineRef.current = suivreDerniere(etatMachineRef.current, h0.present.modele, h.present.modele);
     histRef.current = h;
     revisionEscaliersRef.current++;
     setHist(h);
@@ -2365,6 +2381,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!_options.distant && h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0]) operationSessionRef.current(avantHist.present.modele, h.present.modele, h.present.operation);
     }
   }, [setSelection]);
+
+  /** Des copies qui ne garderaient pas leur fiche s'annoncent avant : `true`, rien ne change tant que la demande n'est pas refaite. */
+  const annoncerCopies = useCallback((avant: Modele, apres: Modele, operation: string): boolean => {
+    const lourdes = avant === apres || dansRef.current !== undefined ? null : copiesTropLourdes(avant, apres, pressePapiers.current?.source ?? null);
+    const demande = lourdes && `${operation} ${lourdes.copies}`;
+    if (!lourdes || !demande || copieAnnonceeRef.current?.demande === demande) {
+      copieAnnonceeRef.current = null;
+      return false;
+    }
+    copieAnnonceeRef.current = { demande, message: messageCopies("avant", lourdes) };
+    setMessage(copieAnnonceeRef.current.message);
+    return true;
+  }, []);
 
   /** Envoie un événement à la machine de l'outil actif ; renvoie `true` si l'état, le modèle ou la sélection a changé. */
   const envoyer = useCallback(
@@ -2382,6 +2411,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setMessage(`Erreur de l'outil : ${err instanceof Error ? err.message : String(err)}`);
         return false;
       }
+      if (tr.modele && tr.operation && !readOnly && annoncerCopies((tr.remplaceDernier ? histRef.current.passe.at(-1) : undefined)?.modele ?? ctx.modele, tr.modele, tr.operation)) return false;
       etatMachineRef.current = tr.etat;
       // Cas 2, lot 2 (n° 111) : le genre forcé ne vaut que pour le prochain point.
       if (ev.genre === "clic" && forceAccrochageRef.current) setForceAccrochage(null);
@@ -2754,6 +2784,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const r = fn(histRef.current.present.modele, dansRef.current);
         if (!r) return false;
         const change = r.modele !== histRef.current.present.modele;
+        if (change && annoncerCopies(histRef.current.present.modele, r.modele, nom)) return false;
         if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" });
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
@@ -2765,7 +2796,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return false;
       }
     },
-    [poserHistorique, rafraichir, readOnly, setSelection],
+    [annoncerCopies, poserHistorique, rafraichir, readOnly, setSelection],
   );
   // F05.5 : le dialogue prépare des chemins physiques ; la confirmation revérifie le document et la sélection.
   const cheminsRemplacementSelection = (m: Modele) => {
@@ -12763,6 +12794,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       : t("planche.f20.operation-decrite");
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
+  // Une grande copie annoncée occupe seule la barre, en entier : elle demande une réponse.
+  const copieAnnoncee = etatBarre !== null && etatBarre === copieAnnonceeRef.current?.message;
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
@@ -21558,7 +21591,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
-        <p className="planche-etat" aria-live="polite" aria-label={t("planche.etat")} data-planche-etat>
+        <p className={copieAnnoncee ? "planche-etat planche-etat-entier" : "planche-etat"} aria-live="polite" aria-label={t("planche.etat")} data-planche-etat>
           {priseGestes && <span data-planche-capture-gestes={priseGestes.dernier ?? "actif"}>
             {t("planche.scripts.prise.temoin")} |{" "}
             {priseGestes.dernier === "non-enregistrable" && <>{t("planche.scripts.prise.non-enregistrable")} |{" "}</>}
@@ -21566,7 +21599,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </span>}
           {dans && <span className="planche-contexte" data-planche-contexte>{volumeOuvertIci ? t("planche.volume.etat-ouvert") : t("planche.edition", { nom: nomOccurrence(hist.present.modele, dans) })} | </span>}
           {/* F04, lot 1 (maquette f04-lot1c) : un refus de retouche d'un volume composé occupe seul la barre, avec ses recours. */}
-          {!refusVolume && <span className="planche-consigne">
+          {!refusVolume && !copieAnnoncee && <span className="planche-consigne">
             {outilExtensionActif && <strong className="planche-consigne-outil-extension" data-planche-outil-extension={outilId}>{outilExtensionActif.nom}</strong>}
             {outilExtensionActif && vue.consigne ? " — " : ""}
             {/* F21, lot 1 (maquette f21-lot1b) : en mode trame, la barre d'état donne la consigne de la trame. */}
@@ -21588,7 +21621,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             const d = separerDiagnostic(etatBarre);
             return (
               <span className="planche-message" data-planche-message {...(d.code ? { "data-diagnostic": d.code } : {})}>
-                {refusVolume && !dans ? "" : " | "}
+                {(refusVolume && !dans) || copieAnnoncee ? "" : " | "}
                 <span>{d.message}</span>
                 {d.code && <span className="planche-diagnostic"> — {t(`planche.diag.${d.code}` as CleMessage)} ({d.code})</span>}
               </span>

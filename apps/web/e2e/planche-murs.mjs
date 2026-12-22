@@ -5,6 +5,7 @@
  * - une épaisseur invalide est signalée et bloque la pose ;
  * - un tracé en L (longueurs tapées) pose un mur en un pas : épaisseur, hauteur, longueur d'axe, une jonction en L ;
  * - Murs depuis les arêtes : arêtes choisies, grisé sans arête, un mur par chaîne en un pas ;
+ * - copier un mur donne un mur, « x3 » corrige la copie, un réseau trop lourd s'annonce avant ;
  * - Annuler revient en arrière ; aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-murs node apps/web/e2e/planche-murs.mjs
@@ -122,6 +123,47 @@ await page.screenshot({ path: `${OUT}/3-murs-depuis-aretes.png` });
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 1);
 check("Annuler retire le mur posé depuis les arêtes", (await murs()).length === 1);
+
+// --- Copier garde l'ouvrage ----------------------------------------------------------------------------------------------
+const nombreDeMurs = (n) => page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === k, n);
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.keyboard.press("Space");
+await page.keyboard.press("Control+a");
+await page.keyboard.press("m");
+await page.keyboard.press("Control");
+const pas2 = await pas();
+await page.mouse.move(cx - 60, cy + 120, { steps: 4 });
+await page.mouse.click(cx - 60, cy + 120);
+await page.mouse.move(cx + 40, cy + 120, { steps: 6 });
+await page.keyboard.press("ArrowRight");
+await page.keyboard.type("10");
+await page.keyboard.press("Enter");
+await nombreDeMurs(2);
+const copie = (await murs()).find((x) => x.id !== w.id);
+check("copié : un mur à part entière, 10 m plus loin, choisi, en un pas", (await pas()) === pas2 + 1 && copie.epaisseur === 0.2 && copie.axe.every((p, i) => Math.abs(p.x - w.axe[i].x - 10) < 1e-6 && Math.abs(p.y - w.axe[i].y) < 1e-6)
+  && JSON.stringify(await page.evaluate(() => window.fadiPlanche.selection())).includes(copie.occurrence), JSON.stringify(copie.axe));
+await page.keyboard.type("x3");
+await page.keyboard.press("Enter");
+await nombreDeMurs(4);
+check("« x3 » : trois copies au lieu d'une, toujours un seul pas", (await pas()) === pas2 + 1);
+await page.screenshot({ path: `${OUT}/4-copies.png` });
+const avantGrande = JSON.stringify(await modele());
+await page.keyboard.type("x2500");
+await page.keyboard.press("Enter");
+await page.waitForFunction(() => document.querySelector("[data-planche-message]")?.textContent.includes("Rien n'est copié : avec 2500 ouvrages"));
+const annonce = await page.locator("[data-planche-etat]").evaluate((e) => ({ coupe: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, haut: e.getBoundingClientRect().height }));
+check("l'annonce se lit en entier dans la barre", !annonce.coupe, JSON.stringify(annonce));
+check("réseau trop lourd : annoncé avant, rien n'est copié", JSON.stringify(await modele()) === avantGrande && (await pas()) === pas2 + 1);
+await page.screenshot({ path: `${OUT}/5-reseau-trop-lourd.png` });
+await page.keyboard.type("x2500");
+await page.keyboard.press("Enter");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2501);
+check("la même demande refaite : 2500 formes, aucune copiée à moitié, toujours un seul pas", (await murs()).length === 1 && (await pas()) === pas2 + 1);
+await vue.focus();
+await page.keyboard.press("Control+z");
+await nombreDeMurs(1);
+check("un seul Annuler retire toutes les copies", (await pas()) === pas2 && Object.keys((await modele()).racine.occurrences).length === 1);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

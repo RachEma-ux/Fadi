@@ -613,6 +613,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sandbox-planche .planche-etat.planche-etat-entier {
+  white-space: normal;
+}
 .sandbox-planche .planche-message {
   color: #8a3a00;
 }

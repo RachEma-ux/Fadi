@@ -53,7 +53,7 @@ export function lireSaisieRepetition(s: { readonly fois: string; readonly hauteu
 }
 
 /** Champs d'une occurrence qui ne passent pas à sa copie liée (propres à l'objet ou à son étage). */
-function attributsCopiables(o: Occurrence): Omit<Occurrence, "id" | "transformation"> {
+export function attributsCopiables(o: Occurrence): Omit<Occurrence, "id" | "transformation"> {
   const { id: _i, transformation: _t, niveau: _n, verrouille: _v, ifc: _f, ouverture: _o, repere: _r, copieDe: _c, ...reste } = o;
   return reste;
 }
