@@ -13,7 +13,7 @@
 import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { cocherAutoControle } from "./lib-publication.mjs";
+import { attendreAutoControle } from "./lib-publication.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -55,10 +55,11 @@ try {
   check("préparation : publication soumise affichée « en revue »", (await carte.getAttribute("data-travail")) === "en-revue" && (await carte.getAttribute("data-statut")) === "soumis");
   const auto = carte.locator("[data-auto-controle-confirmer]");
   const confirmer = async () => {
+    if (await auto.count()) await auto.check();
     await carte.locator(".studio-publication-confirmer button", { hasText: "Confirmer" }).click();
   };
   await carte.locator('[data-studio-publication-action="approuver"]').click();
-  await cocherAutoControle(carte, auto);
+  await attendreAutoControle(carte, auto);
   await context.setOffline(true);
   await confirmer();
   const alerte = carte.locator('[role="alert"]');
@@ -74,7 +75,7 @@ try {
   await page.reload();
   await carte.waitFor();
   await carte.locator('[data-studio-publication-action="approuver"]').click();
-  await cocherAutoControle(carte, auto);
+  await attendreAutoControle(carte, auto);
   await confirmer();
   await page.locator(`li[data-studio-publication="${pub.id}"][data-travail="approuve"]`).waitFor();
   check("en ligne : approbation validée par le serveur, puis affichée « approuvée »", (await api("get", `${pubs}/${pub.id}`)).status === "approuve");
