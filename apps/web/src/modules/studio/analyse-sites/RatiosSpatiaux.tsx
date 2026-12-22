@@ -4,6 +4,9 @@ import {
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
+import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
+import { DemandeCourante } from "./demande-courante";
+import { distinguer, NomZone } from "./NomsContexte";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_RATIOS as M } from "./messages-ratios";
 import { MESSAGES_RECIT as R, remplir } from "./messages-recit";
@@ -45,7 +48,7 @@ type EtatCatalogue = { cle: string } & (
 );
 
 type EtatCalcul = { cle: string } & (
-  { etat: "chargement" } | { etat: "erreur"; message: string } | { etat: "pret"; mesure: Mesure }
+  { etat: "chargement" } | { etat: "annule" } | { etat: "erreur"; message: string } | { etat: "pret"; mesure: Mesure }
 );
 
 const roles = {
@@ -188,7 +191,7 @@ export default function RatiosSpatiaux({
   const [catalogue, definirCatalogue] = useState<EtatCatalogue | null>(null);
   const [essaiCatalogue, relireCatalogue] = useState(0);
   const [calcul, definirCalcul] = useState<EtatCalcul | null>(null);
-  const requeteCalcul = useRef<AbortController | null>(null);
+  const course = useRef(new DemandeCourante());
   const [enregistrement, definirEnregistrement] = useState<EtatEnregistrement | null>(null);
   const [refusRecit, signalerRefus] = useState<MotifRefusRecit>();
   const requeteEnregistrement = useRef<AbortController | null>(null);
@@ -232,10 +235,7 @@ export default function RatiosSpatiaux({
 
   useLayoutEffect(() => {
     definirCalcul(null);
-    return () => {
-      requeteCalcul.current?.abort();
-      requeteCalcul.current = null;
-    };
+    return () => course.current.oublier();
   }, [identiteCalcul]);
 
   // Un autre calcul, ou une autre révision de l'étude : la mesure enregistrée n'est plus la vue courante.
@@ -279,23 +279,20 @@ export default function RatiosSpatiaux({
 
   async function calculer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!choix || !identiteCalcul || requeteCalcul.current) return;
-    const controleur = new AbortController();
-    requeteCalcul.current = controleur;
+    if (!choix || !identiteCalcul || course.current.enCours) return;
     definirCalcul({ cle: identiteCalcul, etat: "chargement" });
-    try {
-      const rep = await apiRequest<Mesure>("/geodata/api/ratios-spatiaux", {
-        method: "POST", body: JSON.stringify(choix), cache: "no-store", signal: controleur.signal,
-      });
-      if (requeteCalcul.current !== controleur || controleur.signal.aborted) return;
-      definirCalcul({ cle: identiteCalcul, etat: "pret", mesure: lireMesure(rep, choix) });
-    } catch (erreur) {
-      if (requeteCalcul.current === controleur && !controleur.signal.aborted) {
-        definirCalcul({ cle: identiteCalcul, etat: "erreur", message: erreurCalcul(erreur) });
-      }
-    } finally {
-      if (requeteCalcul.current === controleur) requeteCalcul.current = null;
-    }
+    const issue = await course.current.lancer(async signal => lireMesure(await apiRequest<Mesure>("/geodata/api/ratios-spatiaux", {
+      method: "POST", body: JSON.stringify(choix), cache: "no-store", signal,
+    }), choix));
+    // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
+    if (!issue.retenue) return;
+    definirCalcul(issue.ok
+      ? { cle: identiteCalcul, etat: "pret", mesure: issue.valeur }
+      : { cle: identiteCalcul, etat: "erreur", message: erreurCalcul(issue.erreur) });
+  }
+
+  function annulerCalcul() {
+    if (identiteCalcul && course.current.annuler()) definirCalcul({ cle: identiteCalcul, etat: "annule" });
   }
 
   return (
@@ -312,7 +309,7 @@ export default function RatiosSpatiaux({
             {zones.map(item => <option key={cleZone(item)} value={cleZone(item)}>{roles[item.role]}</option>)}
           </select>
         </label>
-        {zone && <p><code translate="no">{zone.id} / {zone.revision}</code></p>}
+        {zone && <p><NomZone zone={zone} /></p>}
         <label>{M.sourceRetenue}
           <select aria-label={M.sourceRetenue} value={source ? selectionSource : ""} onChange={event => {
             choisirSource(event.target.value);
@@ -320,18 +317,14 @@ export default function RatiosSpatiaux({
             definirCatalogue(null);
           }}>
             <option value="">{M.choisirSource}</option>
-            {liaisons.sources.map(item => {
-              const declaration = liaisons.references.find(ref => ref.id === item.id && ref.empreinte === item.revision);
-              return <option key={cleSource(item)} value={cleSource(item)} translate="no">
-                {declaration ? declaration.titre + " / " + item.id : item.id}
-              </option>;
-            })}
+            {distinguer(liaisons.sources.map(item => liaisons.references.find(ref => ref.id === item.id && ref.empreinte === item.revision)?.titre ?? P.sourceSansNom))
+              .map((titre, i) => <option key={cleSource(liaisons.sources[i]!)} value={cleSource(liaisons.sources[i]!)} translate="no">{titre}</option>)}
           </select>
         </label>
         <label>{M.coucheQualifiee}
           <select aria-label={M.coucheQualifiee} value={couche?.id ?? ""} disabled={couches.length === 0} onChange={event => choisirCouche(event.target.value)}>
             <option value="">{M.choisirCouche}</option>
-            {couches.map(item => <option key={item.id} value={item.id} translate="no">{item.titre} / {item.id}</option>)}
+            {distinguer(couches.map(item => item.titre)).map((titre, i) => <option key={couches[i]!.id} value={couches[i]!.id} translate="no">{titre}</option>)}
           </select>
         </label>
         {source && (!catalogueCourant || catalogueCourant.etat === "chargement") && <p role="status">{T.chargement}</p>}
@@ -343,7 +336,8 @@ export default function RatiosSpatiaux({
         {catalogueCourant?.etat === "pret" && catalogueCourant.couches.length === 0 && <p>{M.aucuneCouche}</p>}
         <button type="submit" disabled={!choix || calculCourant?.etat === "chargement"}>{M.calculer}</button>
       </form>
-      {calculCourant?.etat === "chargement" && <p role="status">{M.calculEnCours}</p>}
+      {calculCourant?.etat === "chargement" && <CalculEnCours texte={M.calculEnCours} annuler={annulerCalcul} />}
+      {calculCourant?.etat === "annule" && <CalculAnnule />}
       {calculCourant?.etat === "erreur" && <p role="alert">{calculCourant.message}</p>}
       {calculCourant?.etat === "pret" && <ResultatRatio mesure={calculCourant.mesure} />}
       {calculCourant?.etat === "pret" && calculCourant.mesure.resultat.etat === "mesure" && enregistrerMesure && (

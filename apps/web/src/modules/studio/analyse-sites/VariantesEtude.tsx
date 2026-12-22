@@ -29,8 +29,8 @@ export function resumeVariantes(
 
 /** Une option ne porte qu'un texte : le nom de la zone n'est pas traduit, le mot « révision » suit la langue affichée. */
 const REVISION = LANGUE === "en" ? "revision" : "révision";
-const libelleZone = (zone: ZoneChoisissable | undefined, id: string, revision: string | number) =>
-  `${zone?.nom.trim() || id} · ${REVISION} ${revision}`;
+const libelleZone = (zone: ZoneChoisissable | undefined, revision: string | number) =>
+  `${zone?.nom.trim() || MESSAGES_PERSISTANCE.zoneSansNom} · ${REVISION} ${revision}`;
 
 /** Pied commun aux variantes et aux critères : un seul enregistrement les porte tous. */
 export function PiedEnregistrement({ statut, modifiee, pret, occupe, revenir, enregistrer }: {
@@ -100,9 +100,9 @@ export function VariantesEtude({ variantes, erreurs, zoneEtude, lecture, relire,
                 remplacer(index, choisie ? varianteDeZone(choisie) : null);
               }}>
               <option value="">{M.choisir}</option>
-              {retenue && <option value="retenue" translate="no">{libelleZone(zone, retenue.id, retenue.revision)}</option>}
+              {retenue && <option value="retenue" translate="no">{libelleZone(zone, retenue.revision)}</option>}
               {zones?.map(candidate => <option key={candidate.id} value={candidate.id} translate="no">
-                {libelleZone(candidate, candidate.id, candidate.revision)}
+                {libelleZone(candidate, candidate.revision)}
               </option>)}
             </select>
           </label>

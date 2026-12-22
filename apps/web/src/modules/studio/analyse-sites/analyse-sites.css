@@ -16,6 +16,10 @@
 .analyse-sites a {
   color: inherit;
 }
+/* Une référence longue (DOI, empreinte, adresse) se coupe au lieu d'élargir la page. */
+.analyse-sites :is(h2, h3, p, li, dd, code, small, summary, figcaption) {
+  overflow-wrap: anywhere;
+}
 .analyse-sites header,
 .analyse-sites nav,
 .as-context,
@@ -33,6 +37,11 @@
 }
 .analyse-sites header a:last-child {
   margin-left: auto;
+}
+/* Visa du 22.12.2026 (17 h 12) : « Studio 05 » ne se coupe jamais ; le nom de l'étude prend la place qui reste. */
+.analyse-sites header > span {
+  flex: none;
+  white-space: nowrap;
 }
 .analyse-sites .as-brand {
   font-size: 29px;
@@ -65,6 +74,13 @@
     10px/1.5 "Geist Mono",
     monospace;
   letter-spacing: 0.12em;
+  color: #aebfb8;
+}
+.analyse-sites .as-paper small {
+  color: var(--muted);
+}
+.as-calcul-en-cours > p {
+  margin-bottom: 8px;
 }
 .as-context {
   padding: 11px 28px;
@@ -131,6 +147,15 @@
   outline: 2px solid var(--acc);
   outline-offset: 4px;
 }
+/* La barre des onglets défile : un contour posé dehors y serait coupé. */
+.analyse-sites nav a:focus-visible {
+  outline-offset: -3px;
+}
+/* Le bouton du calendrier prend le focus dans le champ de date : le contour du champ reste. */
+.analyse-sites input[type="date"]:focus-within {
+  outline: 2px solid var(--acc);
+  outline-offset: 4px;
+}
 .analyse-sites label {
   display: block;
   margin: 12px 0;
@@ -169,6 +194,8 @@
 .as-globe aside {
   max-height: 560px;
   overflow: auto;
+  /* Un élément atteint au clavier s'arrête assez loin du bord pour montrer tout son contour. */
+  scroll-padding: 8px;
 }
 .analyse-sites aside button {
   display: block;
@@ -185,6 +212,13 @@
   width: 100%;
   height: 560px;
   touch-action: none;
+}
+.as-sphere [hidden] {
+  display: none;
+}
+.as-sphere > p {
+  margin: 0;
+  padding: 24px;
 }
 .as-sphere .as-tools {
   position: absolute;
@@ -203,9 +237,6 @@
 }
 .as-paper p {
   color: #333;
-}
-.analyse-sites .as-familles-bascule {
-  display: none;
 }
 .as-guide-tactile {
   display: none;
@@ -265,25 +296,12 @@
   }
 }
 @media (max-width: 850px) {
-  .analyse-sites .as-familles-bascule {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    min-height: 44px;
-    margin: 0;
-  }
   .analyse-sites aside.as-familles {
     border: 0;
     padding: 0;
     margin: 0;
   }
-  .as-familles [data-ouvert="false"] {
-    display: none;
-  }
-  .as-familles [data-ouvert="true"] {
-    padding: 12px;
-  }
-  .as-familles [data-ouvert] button {
+  .as-familles #as-liste-familles button {
     min-height: 44px;
   }
   .as-grid,

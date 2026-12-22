@@ -6,14 +6,17 @@ import {
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
+import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
 import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
+import { ouvrirEtudes, statutEtudes } from "./etats-sections";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
 import { ScenariosSite } from "./ScenariosSite";
-import { lancerMesures, type MesureDemandee, type MesureRefusee } from "./variantes-client";
+import type { RefusSignales } from "./demande-courante";
+import { lancerMesures, type MesureDemandee } from "./variantes-client";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -34,6 +37,18 @@ interface EntreeListe extends Version {
 interface EtudeReprise extends Omit<VersionLiee, "historique"> {
   configuration: BrouillonEtude;
   contexteIndisponible?: boolean;
+  /** Noms du site et des zones du contexte, servis au seul propriétaire pour l'aperçu ; jamais enregistrés. */
+  nomsContexte?: Readonly<Record<string, string>>;
+}
+
+/** Noms lus tels quels, bornés ; une valeur illisible est ignorée (l'aperçu garde alors le seul libellé du rôle). */
+function lireNomsContexte(valeur: unknown): Record<string, string> | undefined {
+  if (!objet(valeur)) return undefined;
+  const noms: Record<string, string> = {};
+  for (const [id, nom] of Object.entries(valeur).slice(0, 10)) {
+    if (typeof nom === "string" && nom.trim() && nom.length <= 500 && id.length <= 200) noms[id] = nom;
+  }
+  return noms;
 }
 
 interface RevisionExportable extends EtudeReprise {
@@ -80,6 +95,7 @@ function lireEtude(valeur: unknown): EtudeReprise {
   return {
     ...lireVersion(valeur), configuration, sources,
     ...(contexteIndisponible ? { contexteIndisponible: true } : {}),
+    ...(lireNomsContexte(valeur.nomsContexte) ? { nomsContexte: lireNomsContexte(valeur.nomsContexte) } : {}),
   };
 }
 
@@ -139,9 +155,10 @@ export function PersistanceEtude({
   criteres: CriteresAEnregistrer | null;
   /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
   mesures: readonly MesureDemandee[];
-  signalerRefus: (refus: MesureRefusee[]) => void;
+  /** Refus des mesures, rattachés à l'étude qui les a rendus (une étude quittée n'y passe jamais). */
+  signalerRefus: (signales: RefusSignales) => void;
   lier: (version: VersionLiee) => void;
-  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
+  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean, nomsContexte?: Readonly<Record<string, string>>) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
   confirmerCriteres: (enregistree: SaisieCriteres) => void;
   signaler: (etat: EnregistrementEtude) => void;
@@ -234,7 +251,7 @@ export function PersistanceEtude({
     const selectionContexte = reprise.schema === "studio05-brouillon/2" && reprise.contexteSite
       ? selectionDuContexteStudio05(reprise.contexteSite)
       : null;
-    restaurer(reprise, lecture.sources, contexteIndisponible);
+    restaurer(reprise, lecture.sources, contexteIndisponible, lecture.nomsContexte);
     setEtude(lecture);
     lier({
       id: lecture.id, revision: lecture.revision, sources: lecture.sources,
@@ -321,7 +338,7 @@ export function PersistanceEtude({
       if (cible && aLancer.length) {
         const refus = await lancerMesures(cible, aLancer, signal);
         if (signal.aborted) return;
-        signalerRefus(refus);
+        signalerRefus({ etude: cible.id, refus });
       }
       const comparaisonCopiee = lue?.etat === "scellee" ? { comparaison: lue.sceau.intention } : {};
       const precedente = demande.current;
@@ -376,9 +393,11 @@ export function PersistanceEtude({
     commande.current = () => enregistrer(false, true);
     return () => { commande.current = null; };
   });
+  const revisionEnregistree = etude?.revision ?? null;
+  const modifiee = revisionEnregistree !== null && (conflit || instantane !== empreinteBrouillon);
   useEffect(() => {
-    signaler({ message, occupe, bloque: conflit || historique });
-  }, [signaler, message, occupe, conflit, historique]);
+    signaler({ message, occupe, bloque: conflit || historique, revision: revisionEnregistree, modifiee });
+  }, [signaler, message, occupe, conflit, historique, revisionEnregistree, modifiee]);
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];
   const selectionnee = etudes.find(item => item.id === selection);
@@ -387,11 +406,16 @@ export function PersistanceEtude({
   const historiqueValide = revisionMax > 0 && /^[1-9]\d*$/.test(revisionHistorique)
     && Number.isSafeInteger(numeroLu) && numeroLu <= revisionMax;
   const statutBrouillon = conflit ? M.conflit : instantane === empreinteBrouillon ? M.enregistre : M.brouillon;
-  const statut = message ?? (occupe ? M.operation : statutBrouillon);
+  const statut = statutEtudes(message, occupe, statutBrouillon);
+  // Relecture du 22.12.2026 : un échec arrivé pendant que la section est repliée l'ouvre ; le résumé le dit aussi.
+  useEffect(() => {
+    if (ouvrirEtudes(message) && panneau.current) panneau.current.open = true;
+  }, [message]);
 
   return (
     <section hidden={!visible}>
-      <details ref={panneau} onToggle={event => {
+      {/* Même style que les autres sections pliées (22.12.2026) ; le résumé dit l'état du brouillon. */}
+      <details ref={panneau} className="as-section-pliee" data-etudes-section="" onToggle={event => {
         const ouvert = event.currentTarget.open;
         setOuvert(ouvert);
         if (!ouvert) {
@@ -399,7 +423,11 @@ export function PersistanceEtude({
           setApercu(null);
         }
       }}>
-        <summary>{M.etudes}</summary>
+        <summary>
+          <Icon name="chevron-right" size={16} />
+          <span className="as-section-titre">{M.etudes}</span>
+          <span className="as-section-ligne as-section-ligne-entiere">{statut}</span>
+        </summary>
         <fieldset disabled={occupe}>
           <label>
             {M.choisir}

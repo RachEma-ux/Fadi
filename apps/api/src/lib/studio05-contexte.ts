@@ -6,6 +6,7 @@ import {
 } from "@parcours/domain-model";
 import { requete, type Executeur } from "./geodata/acces.js";
 import { lireSite, type SiteLu } from "./sites/depot.js";
+import { memeContour } from "./geodata/zone-contour.js";
 
 type Perimetre = ContexteSiteStudio05["perimetres"][number];
 
@@ -38,7 +39,9 @@ export async function resoudreContexteStudio05(
   selection: SelectionContexteStudio05,
   usage: "consultation" | "stockage" | "export",
 ): Promise<ContexteSiteStudio05 | null> {
-  if (usage === "export" && selection.zones.length > 0) return null;
+  // Export (publication) : seule une zone d'étude se publie, par son nom et sa surface (22.12.2026) ; une zone de
+  // contexte ou de comparaison reste refusée.
+  if (usage === "export" && selection.zones.some(({ role }) => role !== "zone-etude")) return null;
 
   // Les écritures Sites verrouillent le parent avant de modifier ses détails.
   // Surface ellipsoïdale (WGS 84, PostGIS `geography`) du contour indicatif du site, lue sous le même verrou.
@@ -71,8 +74,8 @@ export async function resoudreContexteStudio05(
   }
 
   if (selection.zones.length > 0) {
-    const zones = await requete<{ id: string; revision: number; aire_m2: number | null }>(`
-      SELECT z.id, z.revision, ST_Area(z.geom::geography) AS aire_m2
+    const zones = await requete<{ id: string; revision: number; revision_contour: number | null; aire_m2: number | null }>(`
+      SELECT z.id, z.revision, z.revision_contour, ST_Area(z.geom::geography) AS aire_m2
       FROM geodata_zones z
       JOIN geodata_espaces e ON e.id = z.espace_id
       WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND e.etat = 'actif'
@@ -85,7 +88,8 @@ export async function resoudreContexteStudio05(
 
     for (const { role, zone: reference } of selection.zones) {
       const zone = parId.get(reference.id);
-      if (!zone || String(zone.revision) !== reference.revision) return null;
+      // Export : la révision enregistrée vaut tant que le contour n'a pas changé (migration 0136, un renommage ne compte pas).
+      if (!zone || (usage === "export" ? !memeContour(zone, Number(reference.revision)) : String(zone.revision) !== reference.revision)) return null;
 
       const geometrie = { id: zone.id, revision: String(zone.revision) };
       const aire = zone.aire_m2;
@@ -130,4 +134,44 @@ export async function resoudreContexteStudio05(
     transformations: [],
   });
   return contexte.success ? contexte.data : null;
+}
+
+/**
+ * Zone d'étude GeoData d'une sélection, telle que la publication la fige : nom courant et surface mesurée (WGS 84,
+ * ellipsoïdale) arrondie au m². Même portée que `resoudreContexteStudio05` (espace personnel actif de l'auteur, zone
+ * active au même contour). `undefined` sans zone d'étude GeoData ; `null` si elle ne se relit plus.
+ */
+export async function zoneEtudePubliee(ex: Executeur | undefined, utilisateur: string, selection: SelectionContexteStudio05 | null,
+  verrou: boolean): Promise<{ nom: string; surfaceM2: number | null } | null | undefined> {
+  const reference = selection?.zones.find(({ role }) => role === "zone-etude")?.zone;
+  if (!reference) return undefined;
+  const [z] = await requete<{ nom: string; revision: number; revision_contour: number | null; aire_m2: number | null }>(`
+    SELECT z.nom, z.revision, z.revision_contour, ST_Area(z.geom::geography) AS aire_m2
+      FROM geodata_zones z JOIN geodata_espaces e ON e.id = z.espace_id
+     WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND e.etat = 'actif'
+       AND z.id = $2 AND z.nature = 'zone' AND z.etat = 'active'${verrou ? " FOR SHARE OF e, z" : ""}`, [utilisateur, reference.id], ex);
+  if (!z || !memeContour(z, Number(reference.revision))) return null;
+  const aire = z.aire_m2 === null ? null : Number(z.aire_m2);
+  return { nom: z.nom, surfaceM2: aire !== null && Number.isFinite(aire) && aire >= 0 ? Math.round(aire) : null };
+}
+
+/**
+ * Noms du site et des zones GeoData d'un contexte, lus pour leur seul propriétaire à la consultation : l'aperçu du
+ * brouillon les montre à la place des identifiants techniques (visa du coordinateur, 22.12.2026). Jamais stockés,
+ * jamais publiés ni exportés ; un nom absent n'est pas remplacé.
+ */
+export async function nomsContexteStudio05(ex: Executeur | undefined, utilisateur: string, contexte: ContexteSiteStudio05): Promise<Record<string, string>> {
+  const noms: Record<string, string> = {};
+  const [site] = await requete<{ nom: string }>(`SELECT nom FROM sites_projet WHERE id = $1 AND proprietaire_id = $2`,
+    [contexte.site.id, utilisateur], ex);
+  if (site?.nom?.trim()) noms[contexte.site.id] = site.nom;
+  const ids = contexte.perimetres.filter(p => p.role !== "parcelle-juridique" && !p.estimee).map(p => p.geometrie.id);
+  if (ids.length > 0) {
+    const zones = await requete<{ id: string; nom: string }>(`
+      SELECT z.id, z.nom FROM geodata_zones z
+      JOIN geodata_espaces e ON e.id = z.espace_id
+      WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND z.id = ANY($2::text[])`, [utilisateur, ids], ex);
+    for (const z of zones) if (z.nom?.trim()) noms[z.id] = z.nom;
+  }
+  return noms;
 }

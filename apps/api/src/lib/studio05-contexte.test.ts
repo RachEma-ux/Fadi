@@ -6,11 +6,11 @@ import type { Executeur } from "./geodata/acces.js";
 
 // Le pool réel exige une base de test attestée (DB-3) : il n'est jamais ouvert ici.
 vi.mock("../db/client.js", () => ({ pool: { query: () => { throw new Error("aucune base dans ce test"); } } }));
-import { contexteSansOriginePrivee, resoudreContexteStudio05 } from "./studio05-contexte.js";
+import { contexteSansOriginePrivee, resoudreContexteStudio05, zoneEtudePubliee } from "./studio05-contexte.js";
 
 const ANNEAU = [[6.6301, 46.5201], [6.6309, 46.5201], [6.6309, 46.5206], [6.6301, 46.5206], [6.6301, 46.5201]];
 
-function executeur(o: { zone: boolean; aire: number | null; parcelle?: boolean; zonesGeoData?: { id: string; revision: number; aire_m2: number }[]; anneaux?: number[][][]; trace?: unknown }) {
+function executeur(o: { zone: boolean; aire: number | null; parcelle?: boolean; zonesGeoData?: { id: string; revision: number; aire_m2: number | null; revision_contour?: number | null; nom?: string }[]; anneaux?: number[][][]; trace?: unknown }) {
   const sql: string[] = [];
   const ex = {
     query: async (texte: string) => {
@@ -33,7 +33,7 @@ function executeur(o: { zone: boolean; aire: number | null; parcelle?: boolean; 
   return { ex, sql };
 }
 
-const selection = (zones: { role: "zone-etude" | "contexte"; zone: { id: string; revision: string } }[] = []) => ({ site: { id: "s1", revision: "3" }, zones });
+const selection = (zones: { role: "zone-etude" | "contexte" | "comparaison"; zone: { id: string; revision: string } }[] = []) => ({ site: { id: "s1", revision: "3" }, zones });
 
 describe("Studio 05 — zone d'étude estimée tirée du contour du site", () => {
   it("un site avec un contour KMZ et sans parcelle : zone d'étude estimée (surface ellipsoïdale), pas de parcelle juridique", async () => {
@@ -112,5 +112,25 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     expect(JSON.stringify(exporte)).not.toContain("gds_A");
     expect(exporte.perimetres[0]).toMatchObject({ role: "zone-etude", estimee: true, surfaceMesuree: { m2: 3712.4 } });
     expect(stocke?.perimetres[0]?.origine).toEqual({ genre: "kml", geometrie: { id: "gds_A", revision: "3" } });
+  });
+
+  it("publication : la zone d'étude se publie au même contour, renommée comprise ; contexte et comparaison restent refusés", async () => {
+    const zone = { id: "z1", revision: 4, revision_contour: 2, aire_m2: 1234.56, nom: "Zone nord" };
+    const ex = () => executeur({ zone: false, aire: null, zonesGeoData: [zone] }).ex;
+    const citee = (revision: string) => selection([{ role: "zone-etude", zone: { id: "z1", revision } }]);
+    // Renommée en 3 et 4, contour de la révision 2 : la révision 2 enregistrée se publie.
+    expect(await resoudreContexteStudio05(ex(), "u1", citee("2"), "export")).not.toBeNull();
+    expect(await zoneEtudePubliee(ex(), "u1", citee("2"), true)).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    // Révision antérieure au contour, ou postérieure à la zone : refusée.
+    expect(await resoudreContexteStudio05(ex(), "u1", citee("1"), "export")).toBeNull();
+    expect(await zoneEtudePubliee(ex(), "u1", citee("5"), true)).toBeNull();
+    // Hors export, la révision reste stricte.
+    expect(await resoudreContexteStudio05(ex(), "u1", citee("2"), "stockage")).toBeNull();
+    for (const role of ["contexte", "comparaison"] as const)
+      expect(await resoudreContexteStudio05(ex(), "u1", selection([{ role, zone: { id: "z1", revision: "4" } }]), "export")).toBeNull();
+    // Sans zone d'étude : rien ; surface illisible : non évaluée.
+    expect(await zoneEtudePubliee(ex(), "u1", selection(), true)).toBeUndefined();
+    const sansAire = executeur({ zone: false, aire: null, zonesGeoData: [{ ...zone, aire_m2: null }] }).ex;
+    expect(await zoneEtudePubliee(sansAire, "u1", citee("4"), false)).toEqual({ nom: "Zone nord", surfaceM2: null });
   });
 });

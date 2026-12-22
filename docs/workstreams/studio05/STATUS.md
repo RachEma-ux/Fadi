@@ -62,3 +62,52 @@ Correctif commun L07+L08 du 22.12.2026 : sections pliées par défaut (maquette 
 ## ASP-L12 (22.12.2026)
 
 Comparaison de scénarios portée sur la pile, sections pliées par défaut. Preuves : [ASP-L12/STATUS.md](ASP-L12/STATUS.md).
+
+## ASP-L16, lots 2 et 3 : globe (22.12.2026)
+
+- L16-2 : l'étude garde caméra, pays, lieu, catégorie, pays du catalogue, notice et version du catalogue (`globe`, format
+  inchangé). Un globe seulement regardé n'écrit rien : l'étude reste identique. « Globe indisponible » est retiré : une
+  étude qui a épinglé un catalogue relit cette version (`/studio05/api/catalogues/:id/versions/:revision`, route du lot
+  L16-1) ; si elle n'existe plus, l'écran le dit, sans modifier l'étude, et propose le catalogue actuel.
+- L16-3 : `apps/web/e2e/studio05-globe.mjs` (QA-04, 05, 07, 08, 09, 30, 31) et `etat-globe.test.ts`. Sans Canvas, un
+  message renvoie à la liste des territoires.
+- Limites : territoires et catalogue fictifs dans la recette (le vrai serveur relève de L16-6) ; la recherche ne porte que
+  sur les pays ; aucun budget de temps par appareil n'est décidé.
+
+## ASP-L16, lot 4 côté écran : accessibilité et planches (22.12.2026)
+
+- `apps/web/e2e/studio05-accessibilite.mjs` (QA-02, QA-30) : sept onglets, globe et seize familles d'Analyser, 1 280 px
+  en français et 390 px en anglais. axe-core (WCAG 2.2 A et AA, déjà au dépôt), contour de focus mesuré à chaque arrêt
+  de Tab (2 px, contraste 3, ni coupé ni recouvert), page agrandie à 200 % sans défilement en largeur, texte coupé ni
+  commande perdue.
+- Corrigé : contour coupé dans la barre des onglets et dans la colonne du globe, onglet à demi caché au clavier, petits
+  textes à 3,57 de contraste, contour perdu sur le bouton du calendrier, résumés de sections tronqués à l'étroit.
+- `planches.test.ts` (QA-03) : sept écrans, 16 familles, 10 modes et 9 vues égaux au manifeste ; 34 planches uniques,
+  même destination dans le manifeste et dans le plan, aucune pour Globe-Map. Les 36 références GDE restent à
+  `registre-gde.test.ts`.
+- Limites : le 200 % est joué par une fenêtre deux fois plus étroite (320 px au moins), sur une étude neuve, avec un
+  catalogue et des territoires fictifs. Aucun lecteur d'écran réel n'a été essayé. Ces essais ne disent pas quelles
+  planches sont réalisées : ils comptent leur nombre et leur destination.
+
+## ASP-L16-5 : calculs annulables, et finitions du globe (22.12.2026)
+
+- Ratios spatiaux, mobilité, contraintes et profil du terrain : une demande chasse la précédente, une réponse tardive est
+  ignorée, « Annuler le calcul » retire toute valeur et le dit. Relecture : une réponse illisible met fin au calcul avec son
+  motif, la palette suit la révision rouverte, le focus passe au message d'annulation.
+- `apps/web/e2e/studio05-calculs-annules.mjs` : quatre calculs, FR et EN, 1 280 et 390 px. L'interruption des requêtes y
+  est neutralisée pour que la réponse tardive arrive vraiment.
+- Globe : titre français « Données du monde entier », ligne technique retirée (repères de recette remontés de 21 px). Les
+  repères à 360, 390 et 1 920 px sont mesurés avec la police de la CI (sans Inter).
+- Contrat du catalogue (L16-1) : `globe.categorie` devient facultative dans l'étude ; sans elle, toutes les notices se lisent.
+- Retouches de la visite : « Non évalué : calcul annulé, aucune valeur n’est retenue. » partout, « Annuler le calcul » sous le
+  texte. À l'écran, la zone, le site et la couche se lisent par leur nom et leur version ; l'identifiant reste au détail d'une
+  source et dans le dossier exporté. Le champ d'environnement n'a que des identifiants dans la donnée : il les montre encore.
+- Anglais : l'étape « Cadrer » se lit « Frame » (clé « Cadrer [étape] », attribut `data-contexte`), l'autre « Cadrer » reste
+  « Fit ». Une référence longue se coupe ; une réponse de mobilité illisible donne son motif.
+
+## Zone d'étude publiée (22.12.2026, branche claude/project-thread-jhk8tw-zone-etude)
+- Une étude se publie avec sa zone d'étude GeoData : nom figé et surface arrondie au m², ni forme ni position
+  (détail : `ZONE-ETUDE/STATUS.md`). Migration 0136 (`revision_contour`) : seul un changement de contour retire une
+  référence citée. Diagrammes cités : « un diagramme réservé à l'auteur » pour tout autre lecteur.
+- Preuves locales : essai sur base locale A, B, C ; recettes `studio05-zone-etude.mjs` (application réelle, FR et EN,
+  1280 et 390, en CI) et `parcours-portfolio.mjs` (ligne de zone, diagrammes réservés) vertes. DB-3 : CI seulement.

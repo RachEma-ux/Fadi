@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { changerModeEtVue, changerPalette } from "./lib-studio05-presentation.mjs";
+import { listeFamilles, ouvrirAuPassage, ouvrirSection } from "./lib-sections-pliees.mjs";
 const OUT = process.env.OUT ?? "";
 /** Modèle Studio 05 du dépôt : les comparaisons simulées sont évaluées par lui, sans copie de ses règles. */
 const chargerModele = async () => {
@@ -40,6 +42,8 @@ try {
     return true;
   };
   const servicesDeRecette = async (p) => {
+    // Sections pliées de Cadrer et Données (règle du 22.12.2026) : la recette y agit, elle les ouvre à leur apparition.
+    await ouvrirAuPassage(p, "details[data-cadrer-section], details[data-donnees-section]");
     // ASP-L11 : le panneau Études liste aussi les sources de scénarios (Sandbox, Dessin) ; aucune ici.
     await p.route((url) => url.pathname.startsWith("/studio05/api/scenarios/sources/"), (r) => r.fulfill({ json: { sources: [] } }));
     await p.route("**/auth/me", (r) =>
@@ -66,15 +70,16 @@ try {
     await p.route((url) => url.pathname === "/geodata/api/catalogue", (r) =>
       r.fulfill({ json: { couches: [], suivant: null } }),
     );
-    await p.route("**/studio05/api/catalogues/actif", r => r.fulfill({
-      json: { catalogue: {
-        reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
-        pays: [{ id: "XX", nom: "Pays de recette" }],
-        fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
-        notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
-          anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
-      } },
-    }));
+    const catalogueRecette = {
+      reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
+      pays: [{ id: "XX", nom: "Pays de recette" }],
+      fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
+      notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
+        anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
+    };
+    await p.route("**/studio05/api/catalogues/actif", r => r.fulfill({ json: { catalogue: catalogueRecette } }));
+    // Un choix dans le catalogue l'épingle dans l'étude, qui relit ensuite cette version.
+    await p.route("**/studio05/api/catalogues/recette/versions/1", r => r.fulfill({ json: catalogueRecette }));
     await p.route((url) => url.pathname === "/studio05/api/studies", (r) => {
       if (r.request().method() !== "GET") return r.fulfill({ status: 405, json: { error: "method_not_allowed" } });
       return r.fulfill({ json: { studies: [] } });
@@ -162,7 +167,12 @@ try {
   await tabs.getByRole("link", { name: /Présenter/ }).click();
   const presenter = module.getByRole("tablist", { name: "Présenter", exact: true });
   const panneauModes = module.getByRole("tabpanel", { name: "Modes", exact: true });
-  await panneauModes.getByText("Aucun résultat disponible pour cette étude.", { exact: true }).waitFor();
+  // Représentation est pliée par défaut ; son résumé dit l'état (règle du 22.12.2026), le corps se lit une fois ouvert.
+  const representationModes = panneauModes.locator('details[data-presenter-section="representation"]');
+  assert.equal(await representationModes.locator(":scope > summary .as-section-ligne").innerText(), "Aucun résultat disponible pour cette étude.");
+  assert.equal(await representationModes.evaluate((d) => d.open), false);
+  await ouvrirSection(representationModes);
+  await representationModes.locator(".as-section-corps").getByText("Aucun résultat disponible pour cette étude.", { exact: true }).waitFor();
   const texteLegendeNonQualifiee = "Légende analytique non qualifiée";
   await panneauModes.getByText(texteLegendeNonQualifiee, { exact: true }).waitFor();
   assert.equal(await panneauModes.locator("li").count(), 10);
@@ -174,7 +184,11 @@ try {
   const panneauVues = module.getByRole("tabpanel", { name: "Vues", exact: true });
   // GDE-L12b : sans zone d'étude retenue, Vues renvoie à Cadrer ; aucune vue ni diagramme n'est proposé, et la
   // légende analytique n'est pas annoncée sans diagramme (maquette v2 visée le 22.12.2026).
-  await panneauVues.getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
+  const representationVues = panneauVues.locator('details[data-presenter-section="representation"]');
+  await representationVues.locator(":scope > summary .as-section-ligne").getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
+  assert.equal(await representationVues.evaluate((d) => d.open), false);
+  await representationVues.evaluate((d) => { d.open = true; });
+  await representationVues.locator(".as-section-corps").getByText("Retenez une zone dans Cadrer pour choisir un diagramme.", { exact: true }).waitFor();
   assert.equal(await panneauVues.getByRole("link", { name: "Aller à Cadrer", exact: true }).getAttribute("href"), "/studio/analyse-sites?onglet=cadrer");
   assert.equal(await panneauVues.getByText(texteLegendeNonQualifiee, { exact: true }).count(), 0);
   assert.equal(await panneauVues.locator("select").count(), 0);
@@ -275,8 +289,8 @@ try {
     await tabs.getByRole("link", { name: /Globe-Map/ }).click();
     const canvas = await module.locator("canvas").boundingBox();
     assert.equal(canvas.height, canvasHeight);
-    // Repères CSS de la maquette gelée (coordonnées du document).
-    const reference = { 1920: [277, 470.3, 801.5], 390: [17, 480.3, 356], 360: [17, 513.2, 326] }[width];
+    // Repères CSS de la maquette gelée (coordonnées du document), remontés de 21 px : la ligne technique du titre est retirée (ASP-L16-4).
+    const reference = { 1920: [277, 449.3, 801.5], 390: [17, 459.4, 356], 360: [17, 459.4, 326] }[width];
     if (reference) {
       const y = canvas.y + await page.evaluate(() => window.scrollY);
       for (const [i, value] of [canvas.x, y, canvas.width].entries()) {
@@ -285,15 +299,26 @@ try {
     }
     await tabs.getByRole("link", { name: /Analyser/ }).click();
     await module.locator(".as-analysis h1").waitFor();
-    const toggle = module.getByRole("button", { name: "Familles d’analyse" });
+    // Règle du 22.12.2026 : la liste des familles est une section pliée par défaut, son résumé dit la famille courante.
+    const section = module.locator('details[data-analyser-section="familles"]');
+    const toggle = section.locator(":scope > summary");
+    const resumeFamille = toggle.locator(".as-section-ligne");
     const list = module.locator("#as-liste-familles");
+    const ouverte = () => section.evaluate((d) => d.open);
+    assert.equal(await ouverte(), false);
+    assert.equal(await list.isVisible(), false);
+    assert.match(await resumeFamille.innerText(), /^\d\d · \S/);
     if (width > 850) {
-      assert.equal(await toggle.isVisible(), false);
+      await toggle.click();
+      await list.waitFor();
       assert.equal(await list.getByRole("button").count(), 16);
+      // Sur écran large, un choix laisse la liste ouverte ; le résumé suit la famille choisie.
+      await list.getByRole("button").last().click();
+      assert.equal(await module.locator("h1").innerText(), "Synthèse et rapport");
+      assert.equal(await ouverte(), true);
+      assert.equal(await resumeFamille.innerText(), "16 · Synthèse et rapport");
       continue;
     }
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-    assert.equal(await list.isVisible(), false);
     if (width <= 390) {
       for (const target of [
         module.locator("h1"),
@@ -311,9 +336,12 @@ try {
     assert.equal(await list.getByRole("button").count(), 16);
     await list.getByRole("button").last().tap();
     assert.equal(await module.locator("h1").innerText(), "Synthèse et rapport");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    // Sur écran étroit, un choix replie la liste (la scène redevient visible) et rend le focus au résumé.
+    assert.equal(await ouverte(), false);
+    assert.equal(await resumeFamille.innerText(), "16 · Synthèse et rapport");
     assert.ok(await toggle.evaluate((el) => el === document.activeElement));
     await page.keyboard.press("Space");
+    assert.equal(await ouverte(), true);
     await page.keyboard.press("Tab");
     assert.ok(
       await list
@@ -323,7 +351,9 @@ try {
     );
     await page.keyboard.press("Enter");
     assert.equal(await module.locator("h1").innerText(), "Sources et qualité");
+    assert.equal(await ouverte(), false);
     await toggle.press("Enter");
+    assert.equal(await ouverte(), true);
     await page.keyboard.press("Tab");
     await page.keyboard.press("Escape");
     assert.equal(await list.isVisible(), false);
@@ -552,7 +582,7 @@ try {
     await lectureComparaisonPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
     const studio = lectureComparaisonPage.locator(".analyse-sites");
     const onglet = nom => studio.getByRole("link", { name: new RegExp(nom) });
-    const etudes = studio.locator("summary").filter({ hasText: /^Études$/ });
+    const etudes = studio.locator("summary").filter({ hasText: /^Études/ });
     const persistance = etudes.locator("xpath=..");
     const saisirRevision = persistance.getByRole("group", { name: "Historique des révisions", exact: true });
     const panneau = studio.getByTestId("studio05-comparer");
@@ -751,7 +781,7 @@ try {
     await criteresPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
     const studio = criteresPage.locator(".analyse-sites");
     const onglet = nom => studio.getByRole("link", { name: new RegExp(nom) });
-    await studio.locator("summary").filter({ hasText: /^Études$/ }).click();
+    await studio.locator("summary").filter({ hasText: /^Études/ }).click();
     await studio.getByLabel("Choisir une étude", { exact: true }).selectOption(id);
     await studio.locator("fieldset > button").filter({ hasText: /^Ouvrir$/ }).first().click();
     await studio.getByLabel("Nom de l’étude", { exact: true }).and(criteresPage.locator('[value="Étude des critères"]')).waitFor();
@@ -980,7 +1010,7 @@ try {
     await variantesPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
     const studio = variantesPage.locator(".analyse-sites");
     const onglet = nom => studio.locator("nav").getByRole("link", { name: new RegExp(nom) });
-    const panneauEtudes = studio.locator("details").filter({ has: variantesPage.locator("summary", { hasText: /^Études$/ }) }).first();
+    const panneauEtudes = studio.locator("details").filter({ has: variantesPage.locator("summary", { hasText: /^Études/ }) }).first();
     const ouvrir = async (id, nom) => {
       await onglet("Cadrer").click();
       if (!(await panneauEtudes.evaluate(e => e.open))) await panneauEtudes.locator(":scope > summary").click();
@@ -1105,6 +1135,17 @@ try {
     await sansDebord();
     await memesParts([25, 75]);
     await photos("12-mesures-classees");
+    // L16-5.2 : changer le mode, la vue ou la palette ne lance aucune mesure de variante ni aucune révision.
+    const envoisAvantPresentation = envois.length;
+    await variantesPage.route(url => url.pathname === "/geodata/api/colorgram/palettes", r => r.fulfill({ json: { palettes: [], limite: 200 } }));
+    await onglet("Analyser").click();
+    await changerModeEtVue(studio);
+    await onglet("Présenter").click();
+    await studio.getByRole("tablist", { name: "Présenter", exact: true }).getByRole("tab", { name: "Colorgram", exact: true }).click();
+    await changerPalette(studio.getByRole("tabpanel", { name: "Colorgram", exact: true }));
+    await onglet("Comparer").click();
+    await cartes.getByText("Rang sur les critères : 1", { exact: true }).waitFor();
+    assert.equal(envois.length, envoisAvantPresentation, "changer le mode, la vue ou la palette ne lance aucune mesure de variante");
     // La base commune se lit par ses noms ; ce qui manque est dit, et aucun identifiant n'est montré.
     const base = preuves.locator("details").filter({ has: variantesPage.locator("summary", { hasText: "Détails de la base commune" }) });
     await base.locator("summary").click();
@@ -1290,7 +1331,7 @@ try {
     // Même écran en anglais, sans texte d'interface resté en français.
     await variantesPage.evaluate(() => localStorage.setItem("fadi.langue", "en"));
     await variantesPage.goto(new URL("/studio/analyse-sites?onglet=cadrer", baseComparaison).href);
-    await studio.locator("summary").filter({ hasText: /^Studies$/ }).click();
+    await studio.locator("summary").filter({ hasText: /^Studies/ }).click();
     await studio.getByLabel("Choose a study", { exact: true }).selectOption("79");
     await studio.locator("fieldset > button").filter({ hasText: /^Open$/ }).first().click();
     await onglet("Compare").click();
@@ -1324,8 +1365,12 @@ try {
     await servicesDeRecette(etudesPage);
     await etudesPage.addInitScript(() => {
       window.impressionsStudio05 = [];
+      window.referencesImprimeesStudio05 = [];
       window.print = () => {
         window.impressionsStudio05.push(document.querySelector("[data-impression-revision]")?.textContent ?? null);
+        // Contre-revue du 22.12.2026 (P2) : ce que la feuille montre vraiment, un <details> plié ne s'imprimant pas.
+        const codes = [...document.querySelectorAll("[data-impression-revision] details code")];
+        window.referencesImprimeesStudio05.push({ total: codes.length, visibles: codes.filter(code => code.checkVisibility()).length });
         window.dispatchEvent(new Event("afterprint"));
       };
     });
@@ -1349,6 +1394,7 @@ try {
     const telechargements = [];
     const appelsInattendus = [];
     const rattachements = [];
+    const apercus = [];
     // Geste « Rattacher à un projet » joué sur l'étude liée : rattachement servi après le PUT, corps du PUT relevé.
     const PROJET_LIVRER = { id: "p-livrer", code: "P.905", name: "Projet de recette Livrer", role: "proprietaire" };
     let rattacheeLiee = false;
@@ -1489,13 +1535,20 @@ try {
         await r.fulfill({ json: { projet: null, projetCode: null, projetNom: null, rattachee: false, lecture: false, ecriture: false, diffusion: false } });
         return;
       }
+      // Zone d'étude (22.12.2026) : Livrer lit l'aperçu de la publication de la révision ouverte ; ces études n'ont pas
+      // de zone d'étude GeoData, l'aperçu les dit publiables sans zone.
+      if (method === "GET" && /^\/apercu-publication\/[1-9]\d*$/.test(path.startsWith(cheminLiee + "/") ? path.slice(cheminLiee.length) : path.startsWith(chemin + "/") ? path.slice(chemin.length) : "")) {
+        apercus.push(path);
+        await r.fulfill({ json: { publiable: true } });
+        return;
+      }
       appelsInattendus.push({ method, path });
       await r.fulfill({ status: 404, json: { error: "not_found" } });
     });
 
     const cadrer = etudesPage.locator(".analyse-sites");
     const nom = cadrer.getByLabel("Nom de l’étude", { exact: true });
-    const sommaire = cadrer.locator("summary").filter({ hasText: /^Études$/ });
+    const sommaire = cadrer.locator("summary").filter({ hasText: /^Études/ });
     const panneau = sommaire.locator("xpath=..");
     const choisir = panneau.getByLabel("Choisir une étude", { exact: true });
     const enregistrer = panneau.getByRole("button", { name: "Enregistrer", exact: true });
@@ -1594,9 +1647,15 @@ try {
 
     const navigation = cadrer.getByRole("navigation");
     await navigation.getByRole("link", { name: /Livrer/ }).click();
-    // Étude non rattachée : le geste est proposé, la liste des projets n'est pas lue tant qu'il n'est pas fait.
+    // Étude non rattachée : le geste est proposé, la liste des projets n'est pas lue tant qu'il n'est pas fait. La
+    // section Projet est pliée par défaut (règle du 22.12.2026) : son résumé dit l'état, on l'ouvre pour agir.
+    const sectionProjet = cadrer.locator('details[data-livrer-section="projet"]');
+    await sectionProjet.locator("summary").filter({ hasText: "Non rattachée" }).waitFor();
+    assert.equal(await sectionProjet.evaluate((d) => d.open), false, "Section Projet pliée par défaut.");
+    await ouvrirSection(sectionProjet);
     await cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true }).waitFor();
     assert.ok(rattachements.includes(chemin + "/rattachement"));
+    assert.ok(apercus.length > 0, "Livrer lit l'aperçu de la publication de la révision ouverte.");
     assert.deepEqual(projetsEtudes, []);
     const imprimer = cadrer.getByRole("button", { name: "Imprimer le dossier", exact: true });
     const exporterRevision = cadrer.getByRole("button", { name: "Exporter la révision JSON", exact: true });
@@ -1607,6 +1666,8 @@ try {
     const impressions = await etudesPage.evaluate(() => window.impressionsStudio05);
     assert.match(impressions[0], /Étude de recette, deuxième révision/);
     assert.doesNotMatch(impressions[0], /Saisie pendant la lecture/);
+    const [referencesImprimees] = await etudesPage.evaluate(() => window.referencesImprimeesStudio05);
+    assert.equal(referencesImprimees.visibles, referencesImprimees.total, "Aucune référence pliée sur la feuille imprimée.");
     const [fichierRevision, exportRevision] = await Promise.all([
       etudesPage.waitForEvent("download"),
       action("GET", cheminExport, () => exporterRevision.click()),
@@ -1707,7 +1768,7 @@ try {
     const copiesHistoriques = [];
     for (const indice of [0, 1]) {
       await navigation.getByRole("link", { name: /Analyser/ }).click();
-      await cadrer.locator("#as-liste-familles").getByRole("button").nth(indice).click();
+      await (await listeFamilles(cadrer)).getByRole("button").nth(indice).click();
       await navigation.getByRole("link", { name: /Cadrer/ }).click();
       await choisir.selectOption(id);
       await revision.fill("1");
@@ -1781,6 +1842,7 @@ try {
       { json: [PROJET_LIVRER, { id: "p-lecteur", code: "P.906", name: "Projet en lecture", role: "lecteur" }] },
     ];
     await etudesPage.route((url) => url.pathname === "/projects", (r) => r.fulfill(reponsesProjets.shift() ?? { status: 500, json: {} }));
+    await ouvrirSection(cadrer.locator('details[data-livrer-section="projet"]'));
     const gesteRattacher = cadrer.getByRole("button", { name: "Rattacher à un projet", exact: true });
     await gesteRattacher.click();
     await cadrer.getByRole("alert").filter({ hasText: /^Lecture des projets impossible\. Réessayez\.$/ }).waitFor();
@@ -1796,7 +1858,8 @@ try {
       cadrer.getByRole("button", { name: "Rattacher au projet", exact: true }).click());
     assert.equal(pose.status(), 200);
     assert.deepEqual(rattachementsPoses, [{ projectId: PROJET_LIVRER.id }]);
-    await cadrer.getByText("P.905 · Projet de recette Livrer", { exact: true }).waitFor();
+    // Résumé de la section Projet : le nom, puis le code (consigne du 22.12.2026).
+    await cadrer.locator('details[data-livrer-section="projet"] > summary').getByText("Projet de recette Livrer (P.905)", { exact: true }).waitFor();
     // Le projet rattaché est nommé par le rattachement relu, sans nouvelle lecture de la liste des projets.
     assert.deepEqual(projetsEtudes, ["/projects", "/projects"]);
     assert.equal(reponsesProjets.length, 0);
@@ -1942,6 +2005,8 @@ try {
       const couches = version === null ? [couche(active)] : version === sourceSite.id ? [couche(sourceSite)] : [];
       return r.fulfill({ json: { couches, suivant: null } });
     });
+    await referencesPage.route(url => url.pathname.startsWith("/studio05/api/catalogues/catalogue-epingle/"), r =>
+      r.fulfill({ status: 404, json: { error: "not_found" } }));
     await referencesPage.route(url => url.pathname.startsWith(racineGeo + "/couches/"), r => {
       const path = new URL(r.request().url()).pathname;
       if (path.endsWith("couche-" + v1.id) && !escamotee) return r.fulfill({ json: couche(v1) });
@@ -1979,7 +2044,7 @@ try {
 
     await referencesPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
     const studio = referencesPage.locator(".analyse-sites");
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     const onglets = studio.getByRole("navigation");
     const nom = studio.getByLabel("Nom de l’étude", { exact: true });
     await studio.getByLabel("Importer une configuration").setInputFiles({
@@ -1989,8 +2054,9 @@ try {
     await studio.getByRole("button", { name: "Remplacer le brouillon", exact: true }).click();
     await onglets.getByRole("link", { name: /Livrer/ }).click();
     const sourcesRetenues = studio.getByRole("list", { name: "Sources retenues" });
-    await sourcesRetenues.waitFor({ state: "attached" });
-    assert.equal(await sourcesRetenues.getByRole("listitem").count(), 0);
+    // Aucune source : la rubrique le dit (« Aucune source retenue. »), sans liste vide sous son titre.
+    await studio.locator('.as-page[data-onglet="livrer"] .as-paper').getByText("Aucune source retenue.", { exact: true }).waitFor();
+    assert.equal(await sourcesRetenues.count(), 0);
     await onglets.getByRole("link", { name: /Données/ }).click();
     const aQualifier = studio.getByRole("listitem").filter({ hasText: reg.titre });
     await aQualifier.getByText("À qualifier", { exact: true }).waitFor();
@@ -2022,7 +2088,14 @@ try {
 
     await onglets.getByRole("link", { name: /Livrer/ }).click();
     const paireSite = sourceSite.id + " / " + sourceSite.revision;
-    const pairesLivrees = sourcesRetenues.locator("code");
+    // Visa du 22.12.2026 : la liste ne montre que les titres ; identifiants et révisions sont dans « Références
+    // techniques », pliée par défaut.
+    await sourcesRetenues.getByRole("listitem").last().waitFor();
+    assert.equal(await sourcesRetenues.locator("code").count(), 0, "Aucun identifiant dans la liste des sources.");
+    const referencesSources = studio.locator(".as-page[data-onglet=\"livrer\"] details[data-references-sources]");
+    assert.equal(await referencesSources.evaluate((d) => d.open), false, "Références techniques pliées par défaut.");
+    await referencesSources.locator("summary").click();
+    const pairesLivrees = referencesSources.locator("code");
     await pairesLivrees.last().waitFor();
     assert.deepEqual(await pairesLivrees.allTextContents(), [sansDeclaration.id + " / " + sansDeclaration.revision, paireSite]);
     const [refusImpression] = await Promise.all([
@@ -2036,11 +2109,16 @@ try {
     for (const [lien, idOnglet, selecteur, texte] of [
       [/Cadrer/, "cadrer", ".as-site-reference", null],
       [/Données/, "donnees", "fieldset ul li code", paireSite],
-      [/Livrer/, "livrer", 'ul[aria-label="Sources retenues"] code', paireSite],
+      // Visa du 22.12.2026 : l'identifiant d'une source n'est plus lu qu'ouvert dans « Références techniques ».
+      [/Livrer/, "livrer", "details[data-references-sources] code", paireSite],
     ]) {
       await onglets.getByRole("link", { name: lien }).click();
       const pageOnglet = studio.locator(`.as-page[data-onglet="${idOnglet}"]`);
       await pageOnglet.getByRole("heading", { level: 1 }).waitFor();
+      if (idOnglet === "livrer") {
+        const references = pageOnglet.locator("details[data-references-sources]");
+        if (!await references.evaluate((d) => d.open)) await references.locator("summary").click();
+      }
       const elements = pageOnglet.locator(selecteur);
       const cible = texte === null ? elements : elements.filter({ hasText: texte });
       await cible.waitFor();
@@ -2059,9 +2137,12 @@ try {
     }
 
     await onglets.getByRole("link", { name: /Globe/ }).click();
-    await studio.getByText("Globe indisponible.", { exact: true }).waitFor();
-    assert.equal(await studio.locator("canvas").count(), 0);
-    assert.ok(!requetes.some(p => p.startsWith("/studio05/api/catalogues") || p.startsWith("/geodata/api/territoires")));
+    // L16-2 : une étude qui a épinglé un catalogue rouvre son globe ; la version perdue est dite, sans toucher à l'étude.
+    await studio.getByText("La version du catalogue retenue par l’étude n’est plus disponible.", { exact: true }).waitFor();
+    assert.equal(await studio.locator("canvas").count(), 1);
+    assert.equal(await studio.getByRole("button", { name: "Territoire de recette", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.ok(requetes.includes("/studio05/api/catalogues/catalogue-epingle/versions/1"));
+    assert.ok(!requetes.includes("/studio05/api/catalogues/actif"));
 
     await onglets.getByRole("link", { name: /Données/ }).click();
     await studio.getByText("Fiche documentaire du registre", { exact: true }).waitFor();
@@ -2081,8 +2162,10 @@ try {
     assert.ok(!requetes.includes(racineGeo + "/couches/couche-" + v2.id));
 
     await onglets.getByRole("link", { name: /Livrer/ }).click();
-    await sourcesRetenues.getByRole("listitem").filter({ hasText: v1.id + " / " + v1.revision })
-      .getByText("Source provisoire", { exact: true }).waitFor();
+    await sourcesRetenues.getByText("Source provisoire", { exact: true }).waitFor();
+    const referencesV1 = studio.locator(".as-page[data-onglet=\"livrer\"] details[data-references-sources]");
+    if (!await referencesV1.evaluate((d) => d.open)) await referencesV1.locator("summary").click();
+    await referencesV1.locator("code").filter({ hasText: v1.id + " / " + v1.revision }).waitFor();
     await onglets.getByRole("link", { name: /Cadrer/ }).click();
     assert.equal(await nom.inputValue(), "Formulaire n2");
     const [reponse] = await Promise.all([
@@ -2190,8 +2273,11 @@ try {
     await servicesDeRecette(contextePage);
     await contextePage.addInitScript(() => {
       window.dossiersStudio05 = [];
+      window.referencesDossiersStudio05 = [];
       window.print = () => {
         window.dossiersStudio05.push(document.querySelector("[data-impression-revision]")?.textContent ?? "");
+        window.referencesDossiersStudio05.push([...document.querySelectorAll("[data-impression-revision] details code")]
+          .filter(code => code.checkVisibility()).map(code => code.textContent));
         window.dispatchEvent(new Event("afterprint"));
       };
     });
@@ -2212,7 +2298,7 @@ try {
       json: { sites: [{ id: site.id, revision: 4, nom: "Site du contexte" }] },
     }));
     await contextePage.route("**/sites/api/sites/site-contexte", r => r.fulfill({
-      json: { id: site.id, revision: 4, parcelle, position: { longitude: 1, latitude: 2, source: "Recette", hypothese: false } },
+      json: { id: site.id, revision: 4, fiche: { nom: "Site du contexte" }, parcelle, position: { longitude: 1, latitude: 2, source: "Recette", hypothese: false } },
     }));
     await contextePage.route("**/geodata/api/zones", r => r.fulfill({
       json: { zones: [{
@@ -2289,7 +2375,7 @@ try {
     const parr = studio.getByRole("article", { name: "Parcelle juridique", exact: true });
     const zoneEtude = studio.getByRole("article", { name: "Zone d’étude", exact: true });
     const retenu = studio.getByRole("region", { name: "Contexte", exact: true });
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     const sommaire = panneau.locator("summary");
     const nom = studio.getByLabel("Nom de l’étude", { exact: true });
     const etat = panneau.getByRole("status");
@@ -2300,7 +2386,7 @@ try {
     ]).then(([r]) => r);
     async function parcelles() {
       await onglet(/Analyser/);
-      await studio.locator("#as-liste-familles").getByRole("button", { name: /Parcelles et repères/ }).click();
+      await (await listeFamilles(studio)).getByRole("button", { name: /Parcelles et repères/ }).click();
       await parr.getByRole("combobox", { name: "Site", exact: true }).selectOption({ label: "Site du contexte / 4" });
       await parr.getByRole("button", { name: "Retenir la référence", exact: true }).waitFor();
     }
@@ -2320,7 +2406,7 @@ try {
     await parr.getByRole("button", { name: "Retenir la référence", exact: true }).click();
     await zoneEtude.getByRole("combobox").selectOption({ label: "Zone du contexte / 8" });
     await zoneEtude.getByRole("button", { name: "Retenir la référence", exact: true }).click();
-    await retenu.getByText(zone.id + " / 8", { exact: true }).waitFor();
+    await retenu.getByRole("listitem").filter({ hasText: "Zone du contexte, version 8" }).waitFor();
     await onglet(/Cadrer/);
     const enregistree = await sauvegarde("PUT");
     assert.equal(enregistree.status(), 200);
@@ -2348,7 +2434,7 @@ try {
     assert.deepEqual(await contextePage.evaluate(() => window.dossiersStudio05), []);
 
     await onglet(/Analyser/);
-    await retenu.getByText(zone.id + " / 8", { exact: true }).waitFor();
+    await retenu.getByRole("listitem").filter({ hasText: "Zone du contexte, version 8" }).waitFor();
     await contextePage.emulateMedia({ media: "print" });
     await contextePage.waitForFunction(() => {
       const contexte = document.querySelector('.as-page[data-onglet="analyser"] section[aria-label="Contexte"]');
@@ -2356,7 +2442,6 @@ try {
     });
     await contextePage.emulateMedia({ media: null });
 
-    const famillesSituation = studio.locator("#as-liste-familles");
     const situation = studio.getByRole("region", { name: "Situation", exact: true });
     const etatSituation = situation.getByRole("status");
     const vueSituation = studio.locator('.as-page[data-onglet="analyser"] .as-controls label')
@@ -2367,7 +2452,7 @@ try {
     const tracesSituation = () => contoursSituation.locator("path").evaluateAll(traces =>
       traces.map(trace => trace.getAttribute("d")),
     );
-    await famillesSituation.getByRole("button", { name: /^01\b/ }).click();
+    await (await listeFamilles(studio)).getByRole("button", { name: /^01\b/ }).click();
     await imageSituation.waitFor({ state: "visible" });
     assert.equal(await vueSituation.inputValue(), "Plan 2D");
     assert.equal(await contoursSituation.getAttribute("data-zone"), zone.id);
@@ -2416,7 +2501,7 @@ try {
     await etatSituation.filter({ hasText: /^Référence indisponible\.$/ }).waitFor();
     assert.equal(await imageSituation.count(), 0);
     assert.equal(await legendeSituation.count(), 0);
-    await famillesSituation.getByRole("button", { name: /Parcelles et repères/ }).click();
+    await (await listeFamilles(studio)).getByRole("button", { name: /Parcelles et repères/ }).click();
     await onglet(/Cadrer/);
     await nom.fill("Saisie locale conservée");
     assert.equal((await sauvegarde("PUT")).status(), 422);
@@ -2446,6 +2531,12 @@ try {
     const [dossierImprime] = await contextePage.evaluate(() => window.dossiersStudio05);
     assert.ok(dossierImprime.includes(site.id + " / 4"));
     assert.ok(!dossierImprime.includes(zone.id));
+    // Contre-revue du 22.12.2026 : le papier dit de quel site il parle (références ouvertes), sans nom (« Nom non
+    // imprimé », jamais un libellé seul), et une liste de sources vide se lit « Aucune source retenue. ».
+    const [referencesDossier] = await contextePage.evaluate(() => window.referencesDossiersStudio05);
+    assert.ok(referencesDossier.includes(site.id + " / 4"), "Référence du site visible sur la feuille imprimée.");
+    assert.ok(dossierImprime.includes("Nom non imprimé"));
+    assert.ok(dossierImprime.includes("Aucune source retenue."));
   } finally {
     await contextePage.close();
   }
@@ -2536,7 +2627,7 @@ try {
 
     await ratiosPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
     const studio = ratiosPage.locator(".analyse-sites");
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     await panneau.locator("summary").click();
     await panneau.getByRole("combobox", { name: "Choisir une étude", exact: true }).selectOption("82");
     await panneau.locator(":scope > fieldset > button").filter({ hasText: /^Ouvrir$/ }).click();
@@ -2547,7 +2638,7 @@ try {
     const perimetre = panneauRatio.getByLabel("Périmètre de mesure", { exact: true });
     await perimetre.selectOption({ label: "Zone d’étude" });
     await panneauRatio.getByLabel("Source retenue", { exact: true }).selectOption({
-      label: "Source polygonale épinglée / " + source.id,
+      label: "Source polygonale épinglée",
     });
     await panneauRatio.getByLabel("Couche polygonale qualifiée", { exact: true }).selectOption(couche);
     assert.deepEqual(lectures, [source.id]);

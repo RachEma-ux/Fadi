@@ -1,8 +1,8 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { arreterImportAuto, bilanImport, etatImportAuto, IMPORT_DEJA_EN_COURS, lancerImportAuto } from "./import-auto.js";
+import { describe, expect, it, vi } from "vitest";
+import { arreterImportAuto, bilanImport, chargementsRefuses, etatImportAuto, IMPORT_DEJA_EN_COURS, lancerImportAuto } from "./import-auto.js";
 
 const attendreFin = async () => {
   for (let i = 0; i < 100 && etatImportAuto().etat === "en-cours"; i++) await new Promise((r) => setTimeout(r, 50));
@@ -68,6 +68,35 @@ console.log("Archive des fichiers : 0 ajouté, 0 modifié, 121 inchangés, 0 ret
   });
   it("bilan : compte les lignes du journal de la chaîne d'import", () => {
     expect(bilanImport("")).toBe("0 version préparée, 0 publiée, 0 retirée, 0 fiche déjà en base.");
+  });
+  it("un chargement refusé rend l'import « incomplet » : nommé dans l'état, avec son motif au journal seulement (ASP-L16-1)", async () => {
+    const dossier = mkdtempSync(join(tmpdir(), "gd-refus-"));
+    const script = join(dossier, "refus.mjs");
+    // Le refus est écrit tôt, puis noyé sous d'autres lignes : il ne se perd pas avec le début des erreurs.
+    writeFileSync(script, `console.error("Catalogue du globe non chargé : la révision 1 est déjà rangée avec un autre contenu");
+for (let i = 0; i < 300; i++) console.error("Avertissement sans refus, ligne " + i + ".".repeat(40));
+console.log("Version préparée : gdver_1");`);
+    const journal = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      lancerImportAuto({}, script);
+      const fin = await attendreFin();
+      expect(fin.etat).toBe("incomplet");
+      expect(fin.message).toContain("1 version(s) préparée(s)");
+      expect(fin.message).toContain("Refusé : Catalogue du globe non chargé ; motif au journal du serveur.");
+      expect(fin.message).not.toContain("autre contenu");
+      expect(JSON.parse(String(journal.mock.calls.at(-1)?.[0]))).toMatchObject({
+        level: "error", etat: "incomplet", refus: ["Catalogue du globe non chargé : la révision 1 est déjà rangée avec un autre contenu"],
+      });
+    } finally {
+      journal.mockRestore();
+    }
+  });
+  it("reconnaît chaque refus écrit par la chaîne d'import", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../../db/geodata-reference.ts", import.meta.url), "utf8");
+    const lignes = [...source.matchAll(/console\.error\(`([^`]*(?:non chargée?s?|Retrait refusé)[^`]*)`\)/g)].map((m) => m[1]!.replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, "x"));
+    expect(lignes.length).toBeGreaterThanOrEqual(9);
+    for (const ligne of lignes) expect(chargementsRefuses(ligne), ligne).toHaveLength(1);
   });
   it("BD-8.1 : une autre instance tient le verrou de l'import automatique — rien n'est importé, l'état le dit", async () => {
     expect(bilanImport(`${IMPORT_DEJA_EN_COURS}\n`)).toBe(IMPORT_DEJA_EN_COURS);
