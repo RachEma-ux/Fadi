@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADRESSE_CLE_MAPTILER_FADI, cleMaptiler, cleMaptilerFadi, oublierCleMaptilerFadi } from "./maptiler";
+import { ADRESSE_CLE_MAPTILER_FADI, cleMaptiler, cleMaptilerFadi, collectElevationPoints, generationCleMaptiler, operationLieeSession, oublierCleMaptilerFadi } from "./maptiler";
+import { CLE_DERNIER_COMPTE, ecouterCompteAutreOnglet } from "./session-onglets";
 // @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
 import { adapterCleFournie, REMPLACEMENTS_CLE_FOURNIE } from "../../scripts/parcelle-cle-fournie.mjs";
 
@@ -114,7 +115,11 @@ describe("appelants de la clé (témoins de source)", () => {
   it("altimétrie, satellite et revue de conception passent par cleMaptiler(usage)", () => {
     const carte = lire("../modules/parcours/MapTilerCard.tsx");
     expect(carte.match(/await cleMaptiler\("fond"\)/g)).toHaveLength(1);
-    expect(carte.match(/await cleMaptiler\("altimetrie"\)/g)).toHaveLength(2);
+    // contre-revue de A (P2) : les deux collectes passent par l'opération liée à la session (clé, requête, écriture)
+    expect(carte.match(/operationLieeSession\(\s*"altimetrie"/g)).toHaveLength(2);
+    expect(carte).not.toMatch(/await cleMaptiler\("altimetrie"\)/);
+    expect(carte).toMatch(/collectElevationPoints\(center, points, key, signal\)/);
+    expect(carte).toMatch(/collectCenterElevation\(center, key, signal\)/);
     expect(carte).not.toMatch(/maptilerKey\(\)/);
     const revue = lire("../modules/atelier/DesignReview.tsx");
     expect(revue).toMatch(/await cleMaptiler\("fond"\)/);
@@ -164,5 +169,158 @@ describe("outil Parcelle : adaptation 3 (clé fournie)", () => {
 
   it("un point d'ancrage absent fait échouer l'extraction", () => {
     expect(() => adapterCleFournie("<html></html>")).toThrow(/point d'ancrage/);
+  });
+});
+
+describe("contre-revue de A (P2) : changement de compte dans un autre onglet pendant une collecte", () => {
+  const compte = (id: string) => JSON.stringify({ id });
+  const changement = (avant: string | null, apres: string | null) => Object.assign(new Event("storage"), { key: CLE_DERNIER_COMPTE, oldValue: avant, newValue: apres });
+  let retirer: () => void = () => undefined;
+  let onglet: EventTarget;
+  beforeEach(() => {
+    oublierCleMaptilerFadi();
+    vi.stubGlobal("sessionStorage", stockage().store);
+    vi.stubGlobal("localStorage", stockage().store);
+    // même branchement que `AuthProvider` (témoin de source ci-dessous)
+    onglet = new EventTarget();
+    retirer = ecouterCompteAutreOnglet(onglet, () => oublierCleMaptilerFadi());
+  });
+  afterEach(() => {
+    retirer();
+    vi.unstubAllGlobals();
+    oublierCleMaptilerFadi();
+  });
+
+  /** Clé fournie au premier appel ; requête altimétrique suspendue jusqu'à `repondre`, signal relevé. */
+  function fetchSuspendu() {
+    const etat = { signaux: [] as AbortSignal[], repondre: (_r: Response) => undefined as void, appels: [] as string[] };
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      etat.appels.push(url);
+      if (url.startsWith(ADRESSE_CLE_MAPTILER_FADI)) return Promise.resolve(new Response(JSON.stringify({ cle: "cleDuCompteA" }), { status: 200 }));
+      etat.signaux.push(init!.signal!);
+      return new Promise<Response>((ok, ko) => {
+        etat.repondre = ok;
+        init!.signal!.addEventListener("abort", () => ko(new DOMException("annulé", "AbortError")), { once: true });
+      });
+    }));
+    return etat;
+  }
+
+  it("la requête en vol est annulée et rien n'est enregistré", async () => {
+    const f = fetchSuspendu();
+    const enregistrer = vi.fn();
+    const gen = generationCleMaptiler();
+    const enCours = operationLieeSession("altimetrie", (cle, signal) => collectElevationPoints([6.6, 46.5], null, cle, signal), enregistrer);
+    await vi.waitFor(() => expect(f.signaux).toHaveLength(1));
+    expect(f.appels[1]).toContain("key=cleDuCompteA");
+    onglet.dispatchEvent(changement(compte("A"), compte("B")));
+    expect(generationCleMaptiler()).not.toBe(gen);
+    expect(f.signaux[0]!.aborted).toBe(true);
+    expect(await enCours).toEqual({ statut: "session-changee" });
+    expect(enregistrer).not.toHaveBeenCalled();
+  });
+
+  it("une réponse arrivée malgré tout après la bascule n'est jamais enregistrée", async () => {
+    const f = fetchSuspendu();
+    const enregistrer = vi.fn();
+    const enCours = operationLieeSession("altimetrie", async (cle, signal) => {
+      const r = await collectElevationPoints([6.6, 46.5], null, cle).catch(() => null); // sans signal : la réponse arrive
+      void signal;
+      return r;
+    }, enregistrer);
+    await vi.waitFor(() => expect(f.signaux).toHaveLength(1));
+    onglet.dispatchEvent(changement(compte("A"), null));
+    f.repondre(new Response(JSON.stringify([[6.6, 46.5, 372]]), { status: 200 }));
+    expect(await enCours).toEqual({ statut: "session-changee" });
+    expect(enregistrer).not.toHaveBeenCalled();
+  });
+
+  it("même compte relu dans l'autre onglet : la collecte aboutit et s'enregistre une fois", async () => {
+    const f = fetchSuspendu();
+    const enregistrer = vi.fn(() => "enregistré");
+    const enCours = operationLieeSession("altimetrie", (cle, signal) => collectElevationPoints([6.6, 46.5], null, cle, signal), enregistrer);
+    await vi.waitFor(() => expect(f.signaux).toHaveLength(1));
+    onglet.dispatchEvent(changement(compte("A"), compte("A")));
+    f.repondre(new Response(JSON.stringify([[6.6, 46.5, 372]]), { status: 200 }));
+    expect(await enCours).toEqual({ statut: "fait", resultat: "enregistré" });
+    expect(enregistrer).toHaveBeenCalledWith([[6.6, 46.5, 372]]);
+  });
+
+  it("l'application branche l'écoute entre onglets sur l'oubli des clés et relaie le signal d'oubli", () => {
+    const auth = lire("auth-context.tsx");
+    expect(auth).toMatch(/ecouterCompteAutreOnglet\(window, \(\) => \{\s*oublierCleMaptilerFadi\(\);\s*window\.dispatchEvent\(new Event\(EVENEMENT_OUBLI_COMPTE\)\);/);
+  });
+});
+
+/**
+ * Contre-revue de A (P2) : géocodage et collecte de Parcelle, exécutés tels qu'ils sont dans `public/parcelle/index.html`
+ * (code extrait du document, DOM réduit à des champs) ; l'oubli du compte est la fonction réelle de Parcelle.
+ */
+describe("Parcelle : géocodage et collecte liés au compte de départ", () => {
+  const parcelle = lire("../../public/parcelle/index.html");
+  const entre = (debut: string, fin: string) => {
+    const i = parcelle.indexOf(debut);
+    const j = parcelle.indexOf(fin, i);
+    expect(i, debut).toBeGreaterThan(0);
+    expect(j, fin).toBeGreaterThan(i);
+    return parcelle.slice(i, j);
+  };
+  function harnais() {
+    const champs = new Map<string, Record<string, unknown>>();
+    const evenements: string[] = [];
+    const $ = (id: string) => {
+      if (!champs.has(id)) champs.set(id, { id, value: "", textContent: "", hidden: false, disabled: false, checked: false, style: {}, classList: { add() {}, remove() {} }, click() {}, dispatchEvent: () => void evenements.push(id) });
+      return champs.get(id)!;
+    };
+    const sauvegardes: string[] = [];
+    const ctx = {
+      $, map: { removeLayer() {} }, syncRoads() {}, setSatelliteStatus() {}, maptilerProps: (f: { commune?: string } | undefined) => ({ address: "Rue 1", commune: f?.commune ?? "", region: "", country: "" }),
+      parcelCenterWgs84: () => ({ lng: 6.6, lat: 46.5 }), siteInfoSet() {}, designView: { refresh: () => void sauvegardes.push("dossier") },
+      window: { ParcelProjectManager: { changed: () => void sauvegardes.push("projet") }, __parcelSiteInfo: { commune: "Lausanne" } },
+    };
+    const code = [
+      entre("  let oubliCompte=0", "\n  try{if(parent!==window)"),
+      entre("    async function refreshSiteInfo(){", "\n    let siteCollectController=null"),
+      entre("    let siteCollectController=null", "\n    $('site-info-collect').addEventListener"),
+    ].join("\n");
+    const fabrique = new Function("ctx", `let {$,map,syncRoads,setSatelliteStatus,maptilerProps,parcelCenterWgs84,siteInfoSet,designView,window}=ctx;let activeTile=null,activeKey='cleDuCompteA1',cleFournie=false,roadsView=null,connectionSeq=0;\n${code}\nreturn {refreshSiteInfo,collectSiteData,oublierConnexionCompte,cle:()=>activeKey};`);
+    return { ...(fabrique(ctx) as { refreshSiteInfo: () => Promise<void>; collectSiteData: () => Promise<void>; oublierConnexionCompte: () => void; cle: () => string }), $, evenements, sauvegardes };
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("géocodage en vol : la requête est annulée à l'oubli et la réponse tardive ne touche aucun champ du projet", async () => {
+    const h = harnais();
+    let repondre: (r: Response) => void = () => undefined;
+    const signaux: AbortSignal[] = [];
+    vi.stubGlobal("fetch", vi.fn((_u: string, init?: RequestInit) => { signaux.push(init!.signal!); return new Promise<Response>((ok) => { repondre = ok; }); }));
+    const enCours = h.refreshSiteInfo();
+    h.oublierConnexionCompte();
+    expect(signaux[0]?.aborted).toBe(true);
+    repondre(new Response(JSON.stringify({ features: [{ commune: "Lausanne" }] }), { status: 200 }));
+    await enCours;
+    expect(h.$("design-commune")["value"]).toBe("");
+    expect(h.evenements).toEqual([]);
+    expect(h.$("site-info-status")["textContent"]).toBe("Recherche abandonnée : le compte a changé. Rien n’est appliqué.");
+  });
+
+  it("sans oubli, le géocodage remplit la commune (témoin du harnais)", async () => {
+    const h = harnais();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ features: [{ commune: "Lausanne" }] }), { status: 200 })));
+    await h.refreshSiteInfo();
+    expect(h.$("design-commune")["value"]).toBe("Lausanne");
+    expect(h.evenements).toEqual(["design-commune"]);
+  });
+
+  it("collecte en cours : l'oubli l'interrompt avant toute écriture du dossier et toute sauvegarde", async () => {
+    const h = harnais();
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    const enCours = h.collectSiteData();
+    await Promise.resolve();
+    h.oublierConnexionCompte();
+    await enCours;
+    expect(h.sauvegardes).toEqual([]);
+    expect(h.$("design-commune")["value"]).toBe("");
+    expect(h.$("site-info-status")["textContent"]).toBe("Collecte abandonnée : le compte a changé. Rien n’est enregistré.");
+    expect(h.$("site-info-collect")["disabled"]).toBe(false);
   });
 });

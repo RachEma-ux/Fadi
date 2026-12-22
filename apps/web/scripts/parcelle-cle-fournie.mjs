@@ -11,6 +11,10 @@
  *   dans le stockage depuis un autre onglet), la connexion satellite est coupée sans écrire ni effacer de clé, et une
  *   lecture en vol ne se rebranche jamais ; le repli relit la clé mémorisée au moment même, jamais une copie ancienne.
  *
+ * - contre-revue de A (P2) : le géocodage et la collecte du site partis sous un compte sont liés à ce compte : l'oubli
+ *   (dans cet onglet ou un autre) annule leurs requêtes, et une réponse tardive n'est jamais appliquée aux champs du
+ *   projet ni ne déclenche sa sauvegarde.
+ *
  * Chaque remplacement doit trouver son point d'ancrage exactement une fois, sinon l'extraction échoue.
  */
 export const REMPLACEMENTS_CLE_FOURNIE = [
@@ -39,8 +43,9 @@ export const REMPLACEMENTS_CLE_FOURNIE = [
     "  // Revue de A (P2) : déconnexion du compte (signal de l'application dans cet onglet, ou changement de compte vu dans\n" +
       "  // le stockage depuis un autre onglet) : la connexion satellite est coupée sans écrire ni effacer de clé, et une\n" +
       "  // lecture en vol ne se rebranche jamais.\n" +
-      "  let oubliCompte=0;\n" +
-      "  function oublierConnexionCompte(){oubliCompte++;connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';cleFournie=false;roadsView?.forget();syncRoads();$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');}\n" +
+      "  // Contre-revue de A (P2) : l'oubli du compte annule aussi le géocodage et la collecte en cours (signal partagé).\n" +
+      "  let oubliCompte=0,compteAnnulation=new AbortController();\n" +
+      "  function oublierConnexionCompte(){oubliCompte++;compteAnnulation.abort();compteAnnulation=new AbortController();connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';cleFournie=false;roadsView?.forget();syncRoads();$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');}\n" +
       "  try{if(parent!==window)parent.addEventListener('fadi-oubli-compte',oublierConnexionCompte);}catch{}\n" +
       "  const compteDe=v=>{try{return JSON.parse(v||'null')?.id??null;}catch{return null;}};\n" +
       "  window.addEventListener('storage',e=>{if(e.key===null||(e.key==='fadi.lastUser'&&compteDe(e.oldValue)!==compteDe(e.newValue)))oublierConnexionCompte();});\n" +
@@ -55,6 +60,32 @@ export const REMPLACEMENTS_CLE_FOURNIE = [
       "    const connecterMemorisee=()=>{if(oubliDepart!==oubliCompte||activeKey)return;let memorisee='';try{memorisee=localStorage.getItem(KEY_STORAGE)||'';}catch{}if(!memorisee)return;$('remember-key').checked=true;$('api-key').value=memorisee;connectSatellite(memorisee,true,false,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});};\n" +
       "    fetch(CLE_FOURNIE_URL+'?usage=parcelle',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')\n" +
       "      .then(cle=>cle&&oubliDepart===oubliCompte&&!activeKey?connectSatellite(cle,false,true).catch(()=>{$('key-message').textContent='';}):null).then(()=>{if(!cleFournie)connecterMemorisee();});",
+  ],
+  // Contre-revue de A (P2) : géocodage lié au compte de départ ; une réponse tardive n'est jamais appliquée.
+  [
+    "      $('site-info-status').textContent='Recherche MapTiler…';",
+    "      $('site-info-status').textContent='Recherche MapTiler…';const oubliGeo=oubliCompte,signalGeo=compteAnnulation.signal;",
+  ],
+  [
+    "const r=await fetch(u,{referrerPolicy:'strict-origin-when-cross-origin'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();const info=maptilerProps",
+    "const r=await fetch(u,{referrerPolicy:'strict-origin-when-cross-origin',signal:signalGeo});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(oubliGeo!==oubliCompte)throw new DOMException('Compte changé','AbortError');const info=maptilerProps",
+  ],
+  [
+    "}catch(e){$('site-info-status').textContent='Centre calculé ; informations MapTiler indisponibles : '+e.message;}",
+    "}catch(e){if(oubliGeo!==oubliCompte){$('site-info-status').textContent='Recherche abandonnée : le compte a changé. Rien n’est appliqué.';return;}$('site-info-status').textContent='Centre calculé ; informations MapTiler indisponibles : '+e.message;}",
+  ],
+  // Contre-revue de A (P2) : collecte liée au compte de départ ; l'oubli l'annule avant toute écriture ou sauvegarde.
+  [
+    "if(siteCollectController)siteCollectController.abort();const serial=++siteCollectSerial,controller=new AbortController();siteCollectController=controller;",
+    "if(siteCollectController)siteCollectController.abort();const serial=++siteCollectSerial,controller=new AbortController();siteCollectController=controller;const oubliCollecte=oubliCompte;compteAnnulation.signal.addEventListener('abort',()=>controller.abort(),{once:true});",
+  ],
+  [
+    "const run=async(label,fn)=>{if(controller.signal.aborted||serial!==siteCollectSerial)throw",
+    "const run=async(label,fn)=>{if(controller.signal.aborted||serial!==siteCollectSerial||oubliCollecte!==oubliCompte)throw",
+  ],
+  [
+    "}catch(e){$('site-info-status').textContent=e.name==='AbortError'?'Collecte annulée. Les résultats déjà reçus sont conservés.':'Collecte interrompue : '+e.message;}",
+    "}catch(e){$('site-info-status').textContent=oubliCollecte!==oubliCompte?'Collecte abandonnée : le compte a changé. Rien n’est enregistré.':e.name==='AbortError'?'Collecte annulée. Les résultats déjà reçus sont conservés.':'Collecte interrompue : '+e.message;}",
   ],
 ];
 

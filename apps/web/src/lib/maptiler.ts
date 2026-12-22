@@ -88,6 +88,46 @@ export function cleMaptilerFadi(usage: UsageCleMaptiler): Promise<string> {
  */
 export const generationCleMaptiler = (): number => generation;
 
+/**
+ * Signal de la session des clés (contre-revue de A, P2) : annulé par `oublierCleMaptilerFadi` (déconnexion, compte
+ * changé dans cet onglet ou dans un autre). Une requête MapTiler partie avec ce signal est interrompue à l'oubli.
+ */
+export const signalSessionCleMaptiler = (): AbortSignal => annulation.signal;
+
+/** Erreur d'une opération interrompue parce que la session a changé (jamais un résultat, jamais une écriture). */
+export class SessionChangee extends Error {
+  constructor() {
+    super("la session a changé");
+    this.name = "SessionChangee";
+  }
+}
+
+/**
+ * Opération MapTiler liée à la session de départ (contre-revue de A, P2) : la clé, les requêtes et l'enregistrement
+ * restent attachés à la génération relevée au départ. Un oubli du compte (dans cet onglet ou un autre) annule les
+ * requêtes en vol ; `enregistrer` n'est appelé que si la session est toujours la même.
+ */
+export async function operationLieeSession<T, R>(
+  usage: UsageCleMaptiler,
+  operation: (cle: string, signal: AbortSignal) => Promise<T>,
+  enregistrer: (valeur: T) => R | Promise<R>,
+): Promise<{ statut: "fait"; resultat: R } | { statut: "sans-cle" } | { statut: "session-changee" }> {
+  const gen = generation;
+  const signal = annulation.signal;
+  const cle = await cleMaptiler(usage);
+  if (gen !== generation) return { statut: "session-changee" };
+  if (!cle) return { statut: "sans-cle" };
+  let valeur: T;
+  try {
+    valeur = await operation(cle, signal);
+  } catch (err) {
+    if (gen !== generation || signal.aborted || err instanceof SessionChangee) return { statut: "session-changee" };
+    throw err;
+  }
+  if (gen !== generation) return { statut: "session-changee" };
+  return { statut: "fait", resultat: await enregistrer(valeur) };
+}
+
 /** (T11-5) Oublie la clé fournie gardée en mémoire (déconnexion) ; annule les lectures en vol (revue de A, P2). */
 export function oublierCleMaptilerFadi(): void {
   generation++;
@@ -119,19 +159,27 @@ function allowed(url: string): URL {
   return u;
 }
 
-export async function fetchMaptilerJson(url: string, timeoutMs = 15000): Promise<unknown> {
+export async function fetchMaptilerJson(url: string, timeoutMs = 15000, session?: AbortSignal): Promise<unknown> {
   const u = allowed(url);
+  if (session?.aborted) throw new SessionChangee();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // Contre-revue de A (P2) : l'oubli du compte interrompt la requête en vol.
+  const couper = () => controller.abort();
+  session?.addEventListener("abort", couper, { once: true });
   try {
     const res = await fetch(u.href, { signal: controller.signal, credentials: "omit", referrerPolicy: "no-referrer" });
     if (!res.ok) throw new Error(`Service HTTP ${res.status}`);
-    return (await res.json()) as unknown;
+    const json = (await res.json()) as unknown;
+    if (session?.aborted) throw new SessionChangee();
+    return json;
   } catch (err) {
+    if (session?.aborted) throw new SessionChangee();
     if (err instanceof Error && err.name === "AbortError") throw new Error("délai dépassé");
     throw err;
   } finally {
     clearTimeout(timer);
+    session?.removeEventListener("abort", couper);
   }
 }
 
@@ -145,12 +193,12 @@ const inRange = (p: LonLat) => p[0] > -180 && p[0] < 180 && p[1] >= -85 && p[1] 
  * plus, échantillonnées comme le prototype), en une requête ; la réponse doit
  * concorder position par position, sinon rien n'est conservé.
  */
-export async function collectElevationPoints(center: LonLat, vertices: LonLat[] | null, key: string): Promise<LonLatZ[]> {
+export async function collectElevationPoints(center: LonLat, vertices: LonLat[] | null, key: string, session?: AbortSignal): Promise<LonLatZ[]> {
   let points: LonLat[] = [center, ...(vertices ?? [])];
   if (points.length > 50 && vertices) points = [center, ...vertices.filter((_, i) => i % Math.ceil(vertices.length / 49) === 0).slice(0, 49)];
   if (!points.every(inRange)) throw new Error("Coordonnées hors plage du service.");
   const list = points.map((p) => p.join(",")).join(";");
-  const res = await fetchMaptilerJson(`https://${HOST}/elevation/${list}.json?key=${encodeURIComponent(key)}`);
+  const res = await fetchMaptilerJson(`https://${HOST}/elevation/${list}.json?key=${encodeURIComponent(key)}`, 15000, session);
   if (!Array.isArray(res) || res.length !== points.length) throw new Error("Réponse altimétrique non concordante");
   const out: LonLatZ[] = [];
   res.forEach((q, i) => {
@@ -163,8 +211,8 @@ export async function collectElevationPoints(center: LonLat, vertices: LonLat[] 
 }
 
 /** `collectElevation` de flow-v62 : le centre seulement (1 position). */
-export async function collectCenterElevation(center: LonLat, key: string): Promise<LonLatZ> {
-  const [point] = await collectElevationPoints(center, null, key);
+export async function collectCenterElevation(center: LonLat, key: string, session?: AbortSignal): Promise<LonLatZ> {
+  const [point] = await collectElevationPoints(center, null, key, session);
   return point!;
 }
 

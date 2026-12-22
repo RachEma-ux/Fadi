@@ -6,7 +6,8 @@ import { localStore } from "./local-store";
 import { QUERY_CACHE_VERSION } from "./query-persister";
 import { conflictsStore } from "./mutations";
 import { oublierBrouillons } from "./com-brouillons";
-import { oublierStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
+import { EVENEMENT_OUBLI_COMPTE, oublierStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
+import { ecouterCompteAutreOnglet } from "./session-onglets";
 
 interface AuthState {
   user: CurrentUser | null;
@@ -110,6 +111,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return ecouterSessionPerdue(() => { void garde(); });
   }, [queryClient]);
+
+  // Contre-revue de A (P2) : un changement de compte fait dans un autre onglet (déconnexion, autre compte, stockage vidé)
+  // change la génération des clés et annule les lectures et collectes MapTiler en vol de cet onglet ; le signal d'oubli
+  // est relayé aux modules déjà chargés (Parcelle, Atelier). Le stockage n'est pas réécrit ici : l'autre onglet l'a fait,
+  // et une écriture d'ici serait relue là-bas comme un nouveau changement.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    return ecouterCompteAutreOnglet(window, () => {
+      oublierCleMaptilerFadi();
+      window.dispatchEvent(new Event(EVENEMENT_OUBLI_COMPTE));
+    });
+  }, []);
 
   /** Un autre utilisateur sur le même appareil ne doit pas relire le cache du précédent : cache vidé (mémoire et IndexedDB). */
   async function adopt(fromLogin: CurrentUser) {

@@ -3314,8 +3314,9 @@ root.AtelierExport={build,filename,roads};
   // Revue de A (P2) : déconnexion du compte (signal de l'application dans cet onglet, ou changement de compte vu dans
   // le stockage depuis un autre onglet) : la connexion satellite est coupée sans écrire ni effacer de clé, et une
   // lecture en vol ne se rebranche jamais.
-  let oubliCompte=0;
-  function oublierConnexionCompte(){oubliCompte++;connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';cleFournie=false;roadsView?.forget();syncRoads();$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');}
+  // Contre-revue de A (P2) : l'oubli du compte annule aussi le géocodage et la collecte en cours (signal partagé).
+  let oubliCompte=0,compteAnnulation=new AbortController();
+  function oublierConnexionCompte(){oubliCompte++;compteAnnulation.abort();compteAnnulation=new AbortController();connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';cleFournie=false;roadsView?.forget();syncRoads();$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');}
   try{if(parent!==window)parent.addEventListener('fadi-oubli-compte',oublierConnexionCompte);}catch{}
   const compteDe=v=>{try{return JSON.parse(v||'null')?.id??null;}catch{return null;}};
   window.addEventListener('storage',e=>{if(e.key===null||(e.key==='fadi.lastUser'&&compteDe(e.oldValue)!==compteDe(e.newValue)))oublierConnexionCompte();});
@@ -3344,8 +3345,8 @@ root.AtelierExport={build,filename,roads};
       const c=parcelCenterWgs84();if(!c){$('site-info-status').textContent='Parcelle insuffisante pour calculer la localisation.';siteInfoSet();return;}
       siteInfoSet();
       if(!activeKey){$('site-info-status').textContent='Centre calculé. Connectez MapTiler pour compléter adresse, commune, région et pays.';return;}
-      $('site-info-status').textContent='Recherche MapTiler…';
-      try{const u='https://api.maptiler.com/geocoding/'+encodeURIComponent(c.lng+','+c.lat)+'.json?key='+encodeURIComponent(activeKey)+'&language=fr';const r=await fetch(u,{referrerPolicy:'strict-origin-when-cross-origin'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();const info=maptilerProps(j.features?.[0]);siteInfoSet(info);$('site-info-status').textContent=info.address?'Informations MapTiler chargées.':'Centre calculé ; aucune adresse MapTiler trouvée.';if(info.commune&&!$('design-commune').value){$('design-commune').value=info.commune;$('design-commune').dispatchEvent(new Event('change',{bubbles:true}));}}catch(e){$('site-info-status').textContent='Centre calculé ; informations MapTiler indisponibles : '+e.message;}
+      $('site-info-status').textContent='Recherche MapTiler…';const oubliGeo=oubliCompte,signalGeo=compteAnnulation.signal;
+      try{const u='https://api.maptiler.com/geocoding/'+encodeURIComponent(c.lng+','+c.lat)+'.json?key='+encodeURIComponent(activeKey)+'&language=fr';const r=await fetch(u,{referrerPolicy:'strict-origin-when-cross-origin',signal:signalGeo});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(oubliGeo!==oubliCompte)throw new DOMException('Compte changé','AbortError');const info=maptilerProps(j.features?.[0]);siteInfoSet(info);$('site-info-status').textContent=info.address?'Informations MapTiler chargées.':'Centre calculé ; aucune adresse MapTiler trouvée.';if(info.commune&&!$('design-commune').value){$('design-commune').value=info.commune;$('design-commune').dispatchEvent(new Event('change',{bubbles:true}));}}catch(e){if(oubliGeo!==oubliCompte){$('site-info-status').textContent='Recherche abandonnée : le compte a changé. Rien n’est appliqué.';return;}$('site-info-status').textContent='Centre calculé ; informations MapTiler indisponibles : '+e.message;}
     }
     let siteCollectController=null,siteCollectSerial=0;
     function siteCollectProgress(step,total,label){const box=$('site-collect-progress'),bar=$('site-collect-bar'),txt=$('site-collect-step');box.hidden=false;bar.style.width=Math.round(step/total*100)+'%';txt.textContent=label;}
@@ -3354,10 +3355,10 @@ root.AtelierExport={build,filename,roads};
     async function collectSiteData(){
       const c=parcelCenterWgs84();if(!c){$('site-info-status').textContent='Importez ou tracez une parcelle valide avant la collecte.';return;}
       const key=siteCollectKey();if(!/^[a-zA-Z0-9_-]{8,256}$/.test(key)){$('site-info-status').textContent='Renseignez d’abord une clé MapTiler valide dans Configurer / Fond satellite.';return;}
-      if(siteCollectController)siteCollectController.abort();const serial=++siteCollectSerial,controller=new AbortController();siteCollectController=controller;
+      if(siteCollectController)siteCollectController.abort();const serial=++siteCollectSerial,controller=new AbortController();siteCollectController=controller;const oubliCollecte=oubliCompte;compteAnnulation.signal.addEventListener('abort',()=>controller.abort(),{once:true});
       $('site-info-collect').disabled=true;$('site-info-cancel').disabled=false;$('site-info-status').textContent='Collecte MapTiler en cours…';
       const errors=[];let completed=0;const total=5;
-      const run=async(label,fn)=>{if(controller.signal.aborted||serial!==siteCollectSerial)throw new DOMException('Annulé','AbortError');siteCollectProgress(completed,total,label);try{await fn()}catch(e){if(e.name==='AbortError')throw e;errors.push(label+' : '+e.message)}completed++;siteCollectProgress(completed,total,label+' terminé');};
+      const run=async(label,fn)=>{if(controller.signal.aborted||serial!==siteCollectSerial||oubliCollecte!==oubliCompte)throw new DOMException('Annulé','AbortError');siteCollectProgress(completed,total,label);try{await fn()}catch(e){if(e.name==='AbortError')throw e;errors.push(label+' : '+e.message)}completed++;siteCollectProgress(completed,total,label+' terminé');};
       try{
         await run('1/5 · Fond satellite',async()=>{if(!activeKey&&$('api-key')){$('api-key').value=key;}$('connect-button')?.click();await siteCollectWait(900,controller.signal)});
         await run('2/5 · Routes et chemins proches',async()=>{const roads=$('roads');if(roads&&!roads.checked){roads.checked=true;roads.dispatchEvent(new Event('change',{bubbles:true}));}await siteCollectWait(1300,controller.signal)});
@@ -3365,7 +3366,7 @@ root.AtelierExport={build,filename,roads};
         await run('4/5 · Adresse et unités administratives',async()=>{await refreshSiteInfo()});
         await run('5/5 · Mise à jour du dossier et de l’export',async()=>{const info=window.__parcelSiteInfo||{};if(info.commune&&!$('design-commune').value){$('design-commune').value=info.commune;$('design-commune').dispatchEvent(new Event('change',{bubbles:true}));}designView.refresh();window.ParcelProjectManager?.changed?.()});
         $('site-info-status').textContent=errors.length?'Collecte terminée avec réserves : '+errors.join(' · '):'Collecte terminée. Fond, voies, localisation et dossier ont été actualisés.';
-      }catch(e){$('site-info-status').textContent=e.name==='AbortError'?'Collecte annulée. Les résultats déjà reçus sont conservés.':'Collecte interrompue : '+e.message;}
+      }catch(e){$('site-info-status').textContent=oubliCollecte!==oubliCompte?'Collecte abandonnée : le compte a changé. Rien n’est enregistré.':e.name==='AbortError'?'Collecte annulée. Les résultats déjà reçus sont conservés.':'Collecte interrompue : '+e.message;}
       finally{if(serial===siteCollectSerial){siteCollectController=null;$('site-info-collect').disabled=false;$('site-info-cancel').disabled=true;}}
     }
     $('site-info-collect').addEventListener('click',collectSiteData);
