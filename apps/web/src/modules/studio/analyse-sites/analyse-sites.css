@@ -407,3 +407,63 @@
 .as-dossier-recit li { margin: 0 0 12px; }
 .as-dossier-recit li p { margin: 4px 0 0; }
 .as-dossier-recit .as-dossier-fait { font-size: 0.9em; }
+/* T12-5 · Contextes GeoData (onglet Données) : jeux pliés, une ligne par couche, icônes Tabler alignées. */
+.as-contextes-geodata h2 svg,
+.as-contextes-geodata button svg {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.analyse-sites .as-contexte-jeu {
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+/* Retenus dans l'étude (visa du 22.12.2026) : nom sur toute la largeur, état dessous, boutons sur une ligne qui passe à
+   la suivante si besoin. */
+.as-contexte-retenus {
+  list-style: none;
+  padding: 0;
+}
+.as-contexte-retenu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 12px 0;
+}
+.as-contextes-geodata .as-primary:disabled {
+  border-color: var(--line);
+  color: inherit;
+}
+.as-contexte-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.as-contexte-couches {
+  list-style: none;
+  padding: 0;
+}
+.as-contexte-couches li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+}
+.as-contexte-couches li svg {
+  flex: none;
+  margin-top: 2px;
+}
+.as-contexte-couches li[data-etat="depassement"] svg {
+  color: var(--acc);
+}
+.as-contexte-session {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.as-contexte-session svg {
+  flex: none;
+  margin-top: 2px;
+}

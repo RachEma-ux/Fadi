@@ -65,7 +65,7 @@ try {
   const sid = (await api("get", `${studio(pid)}/studies`)).body.studies[0].id;
   const installe = await api("post", `${studio(pid)}/exemple`);
   const rapport = installe.body?.rapport;
-  check("rapport de conversion version 5", rapport?.version === 5, String(rapport?.version));
+  check("rapport de conversion version 6", rapport?.version === 6, String(rapport?.version));
   check(`corpus : ${totalDalles} dalles et ${totalVides} vides attendus (dérivés)`, totalDalles > 0, `${totalDalles} / ${totalVides}`);
   let dallesLues = 0, videsLus = 0;
   for (const n of rapport.niveaux) {

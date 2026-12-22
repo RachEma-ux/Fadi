@@ -9,6 +9,10 @@
  *      un volume sans classe d'un dessin qui a contenu un site importé est décoché, et n'entre que coché ;
  *   5. un autre compte ne voit ni ne lit la Planche ; la boîte et son bilan sont traduits en anglais ;
  *      un fichier .planche importé dans ce compte y apparaît sans autre geste ;
+ *   7. la Planche change (porte élargie, mur retiré) et l'étude aussi (porte rétrécie) : « Mettre à jour » apparaît, un
+ *      désaccord garde Studio, le bouton reste atteignable à 390 px, l'écriture se fait une fois, le désaccord ne revient
+ *      pas, un autre compte est refusé, « Annuler la dernière fusion » rend la version d'avant ; un import coupé se termine depuis sa ligne, sans
+ *      doublon, ses éléments à vérifier n'entrent que cochés, et une seconde ligne « Source » est refusée ;
  *   6. la Planche n'est pas modifiée, et aucune position ne figure dans la réponse.
  *
  * BASE_URL=http://localhost:3001 node apps/web/e2e/studio-import-planche.mjs
@@ -47,7 +51,7 @@ try {
   const { page, api } = a;
   check("1. Planches enregistrées", (await api("put", "/sandbox/planches/maison", { nom: "Maison", modele: MAISON, versionBase: 0, operations: [] })).status === 200
     && (await api("put", "/sandbox/planches/vide", { nom: "Esquisse neuve", modele: VIDE, versionBase: 0, operations: [] })).status === 200);
-  const avant = JSON.stringify((await api("get", "/sandbox/planches/maison")).body);
+  let avant = JSON.stringify((await api("get", "/sandbox/planches/maison")).body);
   const projet = (await api("post", "/projects", { code: `P.IP.${Date.now() % 1e6}`, name: "Import de la Planche (recette)" })).body;
   const reponse = JSON.stringify((await api("get", "/studio/api/planches/maison/import")).body);
   check("6a. aucune position dans la réponse", !/latitude|longitude|epsg|"terrain"|"parcelle"/i.test(reponse));
@@ -152,8 +156,125 @@ try {
   check("5b. boîte et bilan en anglais", reste.length === 0 && anglais.includes("Carried over as is"), reste.join(" | "));
   await photo(page, "boite-en-1280");
 
+  // 7. Mettre à jour depuis la Planche (IP-2), dans l'étude créée à l'accueil.
+  await a.context.addInitScript(() => localStorage.setItem("fadi.langue", "fr"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [, , , projetId, , studyId, , variantId] = adresse.split("/"), V = `/projects/${projetId}/studio/studies/${studyId}/variants/${variantId}`, portee = { projectId: projetId, studyId, variantId };
+  const tete = async () => (await api("get", V)).body.revision, porteDe = (r) => r.document.architecture.find((x) => x.kind === "porte");
+  const majs = async () => (await api("get", `/studio/api/planches/mises-a-jour?${new URLSearchParams(portee)}`)).body.planches;
+  const bouton = page.locator("[data-studio-source-maj]"), ouvrir = async () => { await page.goto(`${BASE}${adresse}?domaine=dessin`); await page.locator('[data-studio-source-planche="maison"]').waitFor(); };
+  await ouvrir();
+  check("7a. copie à jour : rien à proposer, pas de bouton", (await majs()).length === 0 && (await bouton.count()) === 0);
+  const murs = Object.fromEntries(Object.entries(MAISON.annotations.murs).filter(([, w]) => w.baies?.length).map(([k, w]) => [k, { ...w, baies: w.baies.map((x) => (x.genre === "porte" ? { ...x, largeur: 1.1 } : x)) }]));
+  const refend = Object.values(MAISON.annotations.murs).find((w) => !w.baies?.length).occurrence;
+  const DEUX = { ...MAISON, annotations: { ...MAISON.annotations, murs }, racine: { ...MAISON.racine, occurrences: Object.fromEntries(Object.entries(MAISON.racine.occurrences).filter(([k]) => k !== refend)) } };
+  const v1 = (await api("get", "/sandbox/planches/maison")).body;
+  const ecrite = await api("put", "/sandbox/planches/maison", { nom: "Maison", modele: DEUX, versionBase: v1.version ?? v1.planche?.version ?? 1, operations: [] });
+  avant = JSON.stringify((await api("get", "/sandbox/planches/maison")).body);
+  const r1 = await tete();
+  const change = await api("post", `${V}/commands`, { contractVersion: "studio-commands/1", requestId: `recette-${Date.now()}`, baseRevisionId: r1.id, commands: [
+    { toolId: "studio.architecture.modifier", params: { ...porteDe(r1), width: 0.8 } },
+    { toolId: "studio.architecture.mur", params: { id: "mur-studio", type: "wall", axis: [{ x: 0, y: -4 }, { x: 4, y: -4 }], thickness: 0.2, height: 3, base: 0, justification: "center" } }] });
+  check("7b. la Planche et l’étude ont changé", ecrite.status === 200 && change.status === 200, `${ecrite.status} ${change.status} ${JSON.stringify(change.body?.error ?? ecrite.body?.error ?? "")}`);
+  await ouvrir();
+  await bouton.waitFor();
+  check("7c. « Mettre à jour » sur la ligne « Source », au doigt", ((await bouton.boundingBox())?.height ?? 0) >= 44);
+  const ligne = await page.locator("[data-studio-source-planche]").first().evaluate((p) => { const [nom, date] = [...p.children].filter((x) => x.tagName === "SPAN").map((x) => x.getBoundingClientRect()); const b = p.querySelector("button").getBoundingClientRect(); return { dessous: date.top >= nom.bottom - 1, uneLigne: date.height < 24, droite: b.left >= Math.max(nom.right, date.right) }; });
+  check("7c bis. nom puis date l’un sous l’autre, bouton à droite", ligne.dessous && ligne.uneLigne && ligne.droite, JSON.stringify(ligne));
+  await photo(page, "maj-ligne-390");
+  await bouton.click();
+  const maj = page.locator("[data-studio-maj-planche]");
+  await maj.locator('[data-studio-maj="trancher"]').waitFor();
+  const lisible = async () => (await maj.innerText()).replace(/\s+/g, " ");
+  check("7d. trois sections pliées", (await maj.locator("details").count()) === 3 && (await maj.locator("details[open]").count()) === 0);
+  check("7e. résumés", /1 mur retiré/.test(await lisible()) && /1 mur dessiné dans Studio/.test(await lisible()) && /1 désaccord : Studio est gardé/.test(await lisible()), await lisible());
+  await photo(page, "maj-boite-390");
+  await maj.locator("summary").evaluateAll((l) => l.forEach((x) => x.click()));
+  const appliquer = maj.locator("[data-studio-maj-appliquer]");
+  const place = await appliquer.evaluate((e) => { const r = e.getBoundingClientRect(), d = e.closest("[role=dialog]"), vu = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { h: r.height, dans: r.bottom <= innerHeight && r.top >= 0, vu: e.contains(vu), debord: d.scrollWidth - d.clientWidth }; });
+  check("7f. 390 px, tout déplié : bouton visible, atteignable, sans débordement", place.h >= 44 && place.dans && place.vu && place.debord <= 0, JSON.stringify(place));
+  const derniere = maj.locator('[data-studio-maj-choix="planche"]').last();
+  await derniere.scrollIntoViewIfNeeded();
+  await maj.evaluate((e) => { const d = e.closest("[role=dialog]"); d.scrollTop = d.scrollHeight; });
+  check("7g. le bouton ne masque pas le dernier choix", await derniere.evaluate((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; }));
+  await photo(page, "maj-deplie-390");
+  check("7h. valeurs des deux côtés", /Garder Studio : 0,80 m/.test(await lisible()) && /Prendre la Planche : 1,10 m/.test(await lisible()));
+  await derniere.check();
+  await maj.locator('[data-studio-maj-choix="studio"]').check();
+  await page.locator("[data-studio-maj-appliquer]:not([disabled])").waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await photo(page, "maj-deplie-1280");
+  await appliquer.click();
+  await maj.waitFor({ state: "detached" });
+  const r2 = await tete();
+  check("7i. mise à jour écrite : refend retiré, mur de Studio et porte de Studio gardés", porteDe(r2).width === 0.8 && r2.document.architecture.some((x) => x.id === "mur-studio") && r2.document.architecture.filter((x) => x.type === "wall").length === r1.document.architecture.filter((x) => x.type === "wall").length);
+  await bouton.waitFor({ state: "detached" });
+  // La mesure se prend aussi à l'instant du redimensionnement, avant que l'écran ne passe à sa forme de téléphone.
+  await page.evaluate(() => {
+    window.__debords = [];
+    window.__nommerDebord = () => {
+      const largeur = document.documentElement.scrollWidth;
+      if (largeur <= innerWidth) return null;
+      const coupe = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true; return false; };
+      const fautifs = [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !coupe(e));
+      return { ecran: innerWidth, page: largeur, elements: fautifs.slice(0, 4).map((e) => `${e.tagName.toLowerCase()} de ${e.closest("[class]")?.getAttribute("class")} : ${(e.textContent ?? "").trim().slice(0, 40)}`) };
+    };
+    addEventListener("resize", () => { const d = window.__nommerDebord(); if (d) window.__debords.push(d); });
+  });
+  for (const width of [360, 1280]) { await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(300); }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > .studio-info")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth, fautifs: window.__nommerDebord() }; });
+  check("7i bis. les deux messages empilés, en entier", avis.n === 2 && avis.empiles && avis.entiers && avis.debord <= 0, JSON.stringify(avis));
+  const debords = await page.evaluate(() => window.__debords);
+  check("7i ter. aucun débordement au passage à 360 ou 390 px", debords.length === 0, JSON.stringify(debords));
+  await photo(page, "maj-messages-390");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const suite = await api("post", "/studio/api/planches/maison/mise-a-jour/apercu", { ...portee, prendre: [] });
+  check("7j. plus de bouton, et le désaccord ne revient pas", (await majs()).length === 0 && suite.body.desaccords.length === 0 && suite.body.plancheChangee === false);
+  const annule = await api("post", `${V}/fusion/annulation`, { requestId: `annule-${Date.now()}`, revisionId: r2.id });
+  check("7k. « Annuler la dernière fusion » rend la version d’avant", annule.status === 200 && JSON.stringify((await tete()).document) === JSON.stringify(change.body.revision.document) && (await majs()).length === 1);
+  // Import coupé : seuls les premiers lots sont écrits, comme après la fermeture de l'onglet.
+  const coupee = (await api("post", `/projects/${projet.id}/studio/studies`, { name: "Import coupé" })).body, W = `/projects/${projet.id}/studio/studies/${coupee.study.id}/variants/${coupee.variant.id}`;
+  const lot = (await api("get", "/studio/api/planches/jardin/import")).body, teteW = async () => (await api("get", W)).body.revision;
+  const envoyerW = async (commands) => api("post", `${W}/commands`, { contractVersion: "studio-commands/1", requestId: `coupe-${Date.now()}`, baseRevisionId: (await teteW()).id, commands });
+  const partiel = await envoyerW(lot.commandes.slice(0, -1));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${coupee.study.id}/variantes/${coupee.variant.id}?domaine=dessin`);
+  const ligneCoupee = page.locator('[data-studio-source-interrompue="jardin"]');
+  await ligneCoupee.waitFor();
+  await photo(page, "coupe-ligne-390");
+  await ligneCoupee.locator("button").click();
+  const caseCoupee = maj.locator('[data-studio-maj-verifier="3"]');
+  await caseCoupee.waitFor();
+  check("7o. import coupé : annoncé, les éléments à vérifier comptés, nommés et décochés", partiel.status === 200 && (await maj.locator("[data-studio-maj-interrompu]").count()) === 1 && !(await caseCoupee.locator("input").isChecked()) && /Étage, Groupe, Entrée/.test(await caseCoupee.innerText()));
+  await photo(page, "coupe-boite-390");
+  await caseCoupee.click();
+  await page.locator("[data-studio-maj-appliquer]:not([disabled])").waitFor();
+  await page.waitForFunction(() => document.querySelector("[data-studio-maj-planche]")?.getAttribute("aria-busy") !== "true");
+  const placeCoupee = await appliquer.evaluate((e) => { const d = e.closest("[role=dialog]"), r = e.getBoundingClientRect(); return { h: r.height, vu: r.top >= 0 && r.bottom <= innerHeight, debord: d.scrollWidth - d.clientWidth, texte: e.textContent }; });
+  await appliquer.click();
+  await maj.waitFor({ state: "detached" });
+  await page.locator('[data-studio-source-planche="jardin"]').waitFor();
+  const finie = (await teteW()).document, ouvrages = (l) => [...l].sort().join();
+  const attendus = lot.commandes.filter((c) => /^studio\.(architecture|structure)\./.test(c.toolId)).map((c) => c.params.id);
+  check("7p. « Terminer l’import » : tout y est une fois, avec la ligne « Source »", placeCoupee.h >= 44 && placeCoupee.vu && placeCoupee.debord <= 0 && placeCoupee.texte === "Terminer l’import" && ouvrages(finie.architecture.map((x) => x.id)) === ouvrages(attendus) && [finie.subdivisions, finie.scenes, finie.niveaux, finie.sources].map((l) => l?.length ?? 0).join() === "1,1,2,1" && (await ligneCoupee.count()) === 0, JSON.stringify({ ...placeCoupee, architecture: finie.architecture.length, attendue: attendus.length, reste: [finie.subdivisions, finie.scenes, finie.niveaux, finie.sources].map((l) => l?.length ?? 0), ligne: await ligneCoupee.count() }));
+  const seconde = await envoyerW([{ toolId: "studio.source.declarer", params: { ...finie.sources[0], id: "seconde" } }]);
+  check("7q. seconde ligne « Source » de la même Planche refusée", seconde.status === 400 && (await teteW()).document.sources.length === 1, `${seconde.status}`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await a.context.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
+  await ouvrir();
+  await page.keyboard.press("Insert");
+  await boite.locator('[data-studio-planche="maison"]').check();
+  await maj.locator('[data-studio-maj="trancher"]').waitFor();
+  check("7l. Inser sur une Planche déjà copiée : la même boîte, à la place du refus", (await boite.locator('[data-studio-import-planche-message="deja"], [data-studio-import-planche-ajouter]').count()) === 0);
+  await maj.locator("summary").evaluateAll((l) => l.forEach((x) => x.click()));
+  const majAnglais = await maj.innerText(), resteFr = majAnglais.match(/[^\n]*\b(mur|murs|porte|largeur|retiré|dessiné|Garder|Prendre|désaccord|dans|une|les|copie)\b[^\n]*/g) ?? [];
+  check("7m. mise à jour en anglais", resteFr.length === 0 && majAnglais.includes("Will follow the Planche") && /copied on/.test(await page.locator("[data-studio-source-planche]").innerText()), resteFr.join(" | "));
+  await photo(page, "maj-en-1280");
+
   const b = await compte("Autre", { viewport: { width: 1280, height: 900 } });
   check("5a. un autre compte ne voit ni ne lit la Planche", (await b.api("get", "/studio/api/planches")).body.planches.length === 0 && (await b.api("get", "/studio/api/planches/maison/import")).status === 404);
+  check("7n. un autre compte ne met rien à jour", (await b.api("get", `/studio/api/planches/mises-a-jour?${new URLSearchParams(portee)}`)).status === 404 && (await b.api("post", "/studio/api/planches/maison/mise-a-jour/apercu", { ...portee, prendre: [] })).status === 404);
   // Le cas du propriétaire d'une copie : fichier .planche reçu, importé dans la Planche de son propre compte.
   const texteModele = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: new Date().toISOString(), modele: MAISON });
   const fichier = { format: "fadi-planche/1", nom: "Maison reçue", exporteLe: new Date().toISOString(), empreinte: createHash("sha256").update(texteModele).digest("hex"), modele: texteModele };

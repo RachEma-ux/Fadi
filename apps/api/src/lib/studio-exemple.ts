@@ -29,10 +29,10 @@
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { STUDIO_CONTRACT } from "@parcours/atelier-model";
-import { convertirExempleP118, lotsDeCommandes, type ConversionExempleP118, type ConversionNiveauP118 } from "@parcours/atelier-model/studio-exemples";
+import { convertirExempleP118, lireFacadeRetenueP118, lotsDeCommandes, type ConversionExempleP118, type ConversionNiveauP118 } from "@parcours/atelier-model/studio-exemples";
 import { db } from "../db/client.js";
 import { studioStudies, studioVariants, type StudioExampleInstall } from "../db/schema.js";
-import { exampleNativeModel } from "../data/parcours.js";
+import { exampleFacadeRetenue, exampleNativeModel } from "../data/parcours.js";
 import { loadProjectAccess } from "./owned-project.js";
 import { assertAccess, createStudioStudy, createStudioVariant, readStudioStudy, STUDIO_PREFIXE_EXEMPLE, StudioRequestError, submitStudioCommands, type StudioStudyRead } from "./studio-commands.js";
 
@@ -69,7 +69,10 @@ export function conversionExempleP118(): ConversionSignee {
   if (!memo) {
     const modele = exampleNativeModel(STUDIO_EXEMPLE_P118.exampleId);
     if (!modele) throw new Error("exemple P.118 sans modèle natif");
-    const conversion = convertirExempleP118({ levels: modele.domains["levels"], floorDesign: modele.domains["floorDesign"] });
+    const conversion = convertirExempleP118(
+      { levels: modele.domains["levels"], floorDesign: modele.domains["floorDesign"] },
+      { facadeRetenue: lireFacadeRetenueP118(exampleFacadeRetenue(STUDIO_EXEMPLE_P118.exampleId)) },
+    );
     const empreinte = empreinteConversionP118(conversion);
     memo = { conversion, version: conversion.version, empreinte, prefixe: `${STUDIO_EXEMPLE_P118.requete}.v${conversion.version}.${empreinte}` };
   }

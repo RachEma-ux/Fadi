@@ -145,7 +145,10 @@ export function SurcoucheEtages({ vue, analyse, etat, pris, marges, onPrendre, o
       poignees.style.visibility = e ? "visible" : "hidden";
       if (e) {
         const x = Math.min(L - droite - 34, Math.max(gauche + 130, e.x));
-        const yy = Math.max(haut + 88, Math.min(H - bas - 80, e.y));
+        let yy = Math.max(haut + 88, Math.min(H - bas - 80, e.y));
+        // Les deux ronds (rayon 24, le second 64 px plus haut) passent sous la triade d'orientation, jamais dessus.
+        const t = v.boiteTriade();
+        if (t && x + 28 > t.x && x - 28 < t.x + t.taille && yy + 28 > t.y && yy - 92 < t.y + t.taille) yy = t.y + t.taille + 92;
         poignees.style.transform = `translate(${x}px, ${yy}px)`;
         poignees.dataset["bord"] = x > L - droite - 150 ? "droite" : "centre";
       }

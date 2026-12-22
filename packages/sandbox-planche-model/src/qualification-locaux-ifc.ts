@@ -214,10 +214,26 @@ function relirePlanche({ modele, version, emission }: EtatLocauxIfc) {
 
 // Le constat de perte vise un import direct dans une Planche vierge. Une autre Planche,
 // même sans locaux, ne démontre ni cette perte, ni la conservation d'un identifiant.
+// L'import de référence ne dépend que de (contenu, choix, fichier) : son empreinte est gardée pour la dernière source
+// relue (un import de P.118 coûte plusieurs secondes et chaque qualification le refaisait). null = import refusé.
+let dernierImport: { cle: string; empreinte: string | null } | null = null;
+function empreinteImport(contenu: string, choix: ChoixImportIfc, fichier: string): string | null {
+  const cle = sha256Hex(texteCanonique({ contenu: sha256Hex(contenu), choix, fichier }));
+  if (dernierImport?.cle === cle) return dernierImport.empreinte;
+  let empreinte: string | null;
+  try {
+    empreinte = empreinteModele(importerIfcStructure(modeleVide(), lireIfcStructure(contenu), choix, fichier).modele);
+  } catch {
+    empreinte = null;
+  }
+  dernierImport = { cle, empreinte };
+  return empreinte;
+}
+
 function importConcordant(contenu: string, modele: Modele, { choix, fichier }: ImportLocauxIfc) {
   try {
-    const importe = importerIfcStructure(modeleVide(), lireIfcStructure(contenu), choix, fichier);
-    return empreinteModele(importe.modele) === empreinteModele(modele);
+    const attendue = empreinteImport(contenu, choix, fichier);
+    return attendue !== null && attendue === empreinteModele(modele);
   } catch {
     return false;
   }

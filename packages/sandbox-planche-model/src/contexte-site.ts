@@ -94,6 +94,17 @@ export interface InfoContexteSite {
   readonly largeur: "non-evaluee";
   /** Bâti : non lu (aucune couche bâtie choisie), ou lu depuis une couche qualifiée. */
   readonly bati: BatiNonLu | BatiLu;
+  /** Jeu de contexte GeoData d'où viennent bornage et couches (T12-6) ; absent pour un côté libre. */
+  readonly origine?: OrigineJeuContexte;
+}
+
+/** Jeu de contexte lu par la Planche : révision posée et origine du rôle de chaque couche. */
+export interface OrigineJeuContexte {
+  readonly type: "jeu";
+  readonly jeuId: string;
+  readonly revision: number;
+  readonly nom: string | null;
+  readonly roles: { readonly voirie: RoleCouche; readonly bati: RoleCouche | null };
 }
 
 export interface BatiNonLu { readonly etat: "non-evalue"; readonly motif: "non-lu" }
@@ -186,6 +197,14 @@ const CONFONDUS = 1e-6;
 const distincts = (a: Vec3, b: Vec3) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > CONFONDUS;
 
 /**
+/**
+ * Origine du rôle d'une couche (T12-6) : `declare`, la couche se déclare voirie ou bâti et chaque objet doit porter sa
+ * balise (`highway`, `building`) ; `choisi`, la couche ne déclare rien et l'utilisateur lui a donné ce rôle parmi ceux
+ * que sa géométrie permet : la balise n'est plus exigée objet par objet, la géométrie l'est toujours. La hauteur reste
+ * lue du seul attribut `height`.
+ */
+export type RoleCouche = "declare" | "choisi";
+
 /** Balise OSM `highway` présente : l'objet se déclare voie. Pur, testé. */
 export function estVoie(proprietes: ObjetContexteLu["proprietes"]): boolean {
   const h = proprietes?.["highway"];
@@ -197,12 +216,12 @@ export function estVoie(proprietes: ObjetContexteLu["proprietes"]): boolean {
  * voie (`highway`), qui n'est pas une ligne (ou une ligne illisible, ou dégénérée : tous ses sommets confondus) est
  * compté dans `ignores`, jamais converti ni deviné. Un segment de longueur nulle n'est pas posé.
  */
-export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[]): { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly axes: number; readonly ignores: number } {
+export function axesDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[], role: RoleCouche = "declare"): { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly axes: number; readonly ignores: number } {
   const segments: [Vec3, Vec3][] = [];
   let axes = 0;
   let ignores = 0;
   for (const o of objets) {
-    const lignes = estVoie(o.proprietes) ? lignesDe(o.geometrie) : null;
+    const lignes = role === "choisi" || estVoie(o.proprietes) ? lignesDe(o.geometrie) : null;
     const propres: [Vec3, Vec3][] = [];
     for (const l of lignes ?? []) {
       const p = l.map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }));
@@ -260,13 +279,13 @@ function anneauPropre(a: readonly Vec3[]): readonly Vec3[] | null {
  * distincts, aire nulle) ou qui ne se déclare pas bâtiment (`building`) est compté dans `ignores`, jamais converti ni
  * deviné.
  */
-export function batiDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[]):
+export function batiDuContexte(e: Emplacement, objets: readonly ObjetContexteLu[], role: RoleCouche = "declare"):
   { readonly segments: readonly (readonly [Vec3, Vec3])[]; readonly batiments: readonly BatimentContexte[]; readonly ignores: number } {
   const segments: [Vec3, Vec3][] = [];
   const batiments: BatimentContexte[] = [];
   let ignores = 0;
   for (const o of objets) {
-    const anneaux = estBatiment(o.proprietes) ? anneauxDe(o.geometrie) : null;
+    const anneaux = role === "choisi" || estBatiment(o.proprietes) ? anneauxDe(o.geometrie) : null;
     const propres = (anneaux ?? []).map((a) => anneauPropre(a.map(([lon, lat]): Vec3 => ({ ...versDessin(e, lon, lat), z: 0 }))));
     if (!anneaux || propres.some((a) => a === null)) { ignores++; continue; }
     const hauteur = hauteurBati(o.proprietes);
@@ -297,10 +316,10 @@ export type ErreurContexteSite = "vide";
  * `nom`, arêtes sans face, avec la provenance de chaque couche. Un contexte déjà chargé depuis l'emplacement est
  * remplacé ; rien d'autre n'est touché. Ni axe ni emprise bâtie : refus `vide`, le modèle reste tel quel.
  */
-export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, nom: string, bati: ContexteLu | null = null):
+export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, nom: string, bati: ContexteLu | null = null, origine: OrigineJeuContexte | null = null):
   { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly info: InfoContexteSite; readonly remplace: boolean } | { readonly ok: false; readonly erreur: ErreurContexteSite } {
-  const { segments: voies, axes, ignores } = axesDuContexte(e, lu.objets);
-  const b = bati ? batiDuContexte(e, bati.objets) : null;
+  const { segments: voies, axes, ignores } = axesDuContexte(e, lu.objets, origine?.roles.voirie);
+  const b = bati ? batiDuContexte(e, bati.objets, origine?.roles.bati ?? undefined) : null;
   if (axes === 0 && !b?.batiments.length) return { ok: false, erreur: "vide" };
   const segments = [...voies, ...(b?.segments ?? [])];
   let modele = m;
@@ -319,8 +338,29 @@ export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cot
       licence: bati.licence, attribution: bati.attribution, ...(bati.ficheConnecteur ? { ficheConnecteur: bati.ficheConnecteur } : {}), emprises: b.batiments.length, ignores: b.ignores,
       hauteursEvaluees: b.batiments.filter((x) => x.hauteur.etat === "evaluee").length, batiments: b.batiments,
     } : { etat: "non-evalue", motif: "non-lu" },
+    ...(origine ? { origine } : {}),
   };
   modele = definirDonneesOccurrence(modele, g.occurrence, { [CLE_CONTEXTE_SITE]: info as unknown as Readonly<Record<string, unknown>> }).modele;
   modele = verrouillerOccurrences(modele, [g.occurrence], true).modele;
   return { ok: true, modele, occurrence: g.occurrence, info, remplace: avant !== null };
+}
+
+// ——— Bornage d'un jeu de contexte (T12-6) ———
+
+const METRES_PAR_DEGRE = (Math.PI * 6_371_008.8) / 180;
+
+/** L'Emplacement est dans l'emprise WGS 84 (bords compris). Pur, testé. */
+export const emplacementDansEmprise = (e: Emplacement, b: EmpriseWgs84): boolean =>
+  e.longitude >= b[0] && e.longitude <= b[2] && e.latitude >= b[1] && e.latitude <= b[3];
+
+/** Distance (m) de l'Emplacement au centre de l'emprise, plan tangent local (écart affiché, jamais une règle). Pur, testé. */
+export function ecartAuCentre(e: Emplacement, b: EmpriseWgs84): number {
+  const lon = (b[0] + b[2]) / 2, lat = (b[1] + b[3]) / 2;
+  const dx = (lon - e.longitude) * METRES_PAR_DEGRE * Math.cos((e.latitude * Math.PI) / 180);
+  return Math.hypot(dx, (lat - e.latitude) * METRES_PAR_DEGRE);
+}
+
+/** Les quatre coins de l'emprise dans le repère du dessin (tournés si le nord du dessin l'est). Pur, testé. */
+export function cadreDansDessin(e: Emplacement, b: EmpriseWgs84): readonly { readonly x: number; readonly y: number }[] {
+  return [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([lon, lat]) => versDessin(e, lon!, lat!));
 }

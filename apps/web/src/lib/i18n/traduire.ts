@@ -4,7 +4,8 @@
  * - Correspondance exacte (espaces normalisés, espaces de bord conservés).
  * - Motifs : une clé contenant `{0}`, `{1}`… (gabarit du code) devient une expression ; les valeurs capturées sont
  *   traduites à leur tour quand elles sont elles-mêmes au dictionnaire, et leurs décimales passent au point.
- * - Nombres décimaux français (virgule) écrits avec un point en anglais.
+ * - Nombres décimaux français (virgule) écrits avec un point en anglais ; séparateur de milliers français (espace
+ *   fine ou insécable entre chiffres) écrit avec une virgule : « 1 000 » devient « 1,000 » (le format suit la langue).
  */
 export type Dictionnaire = Record<string, string>;
 
@@ -21,7 +22,13 @@ interface Motif {
 const SEPARATEURS = [" · ", " — ", " : ", " ; ", " – "];
 
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const decimales = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2");
+/**
+ * Nombres français écrits à l'anglaise : virgule décimale en point, puis groupes de milliers (espace fine, insécable ou
+ * normalisée entre groupes de trois chiffres) séparés par une virgule. Un nombre collé à une lettre (code « B265 268 »)
+ * n'est jamais regroupé.
+ */
+const decimales = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2")
+  .replace(/(?<![\p{L}\d.,])(\d{1,3})((?:[ \u202f\u00a0]\d{3})+)(?![\d\p{L}])/gu, (_x, tete: string, groupes: string) => tete + groupes.replace(/[ \u202f\u00a0]/g, ","));
 
 export class Traducteur {
   private exact = new Map<string, string>();
@@ -81,7 +88,8 @@ export class Traducteur {
         const vt = v.trim();
         if (!vt) return v;
         const tr = this.exact.get(vt) ?? (/[A-Za-zÀ-ÿ]/.test(vt) && vt.length > 2 ? (this.coeur(vt, profondeur + 1) ?? this.morceaux(vt, 0, profondeur + 1)) : null);
-        return decimales(tr !== null && tr !== undefined ? v.replace(vt, tr) : v);
+        // Une valeur déjà traduite a déjà ses nombres à l'anglaise : la repasser changerait « 1,000 » en « 1.000 ».
+        return tr !== null && tr !== undefined ? v.replace(vt, tr) : decimales(v);
       });
     }
     return null;

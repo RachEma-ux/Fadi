@@ -72,3 +72,47 @@ describe("Portfolio du projet — motif d’un refus source_indisponible (relect
     expect(new Set([M.refusFamille, M.refusSource, M.refusSourceNonRelu]).size).toBe(3);
   });
 });
+
+describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", () => {
+  const publication: ElementPortfolio = {
+    ref: { famille: "k5", decision: "s05-7", sha256: "b".repeat(64) },
+    titre: "Étude de recette", revision: "3", chemin: null, conclusions: [],
+    diagrammes: [{ id: "d-1", zoneId: "z-1", revision: 3, zoneRevision: 2 }, { id: "d-2", zoneId: "z-1", revision: 1, zoneRevision: 2 }],
+  };
+  const lecture = (elements: ElementPortfolio[]) => rendu({ version, elements, familles: { k4: qualifiee, k5: qualifiee } });
+
+  it("les range dans une section pliée par défaut, avec leur nombre en résumé, sans image", () => {
+    const html = lecture([publication]);
+    expect(html).toMatch(/<details class="portfolio-diagrammes" data-portfolio-diagrammes="2"><summary>/);
+    expect(html).not.toMatch(/<details class="portfolio-diagrammes"[^>]* open/);
+    expect(html).toContain("Diagrammes GeoData cités</strong><span>2 diagrammes</span>");
+    expect(html).toContain("<li><span>Diagramme GeoData publié, révision 3, zone révision 2</span>");
+    expect(html).toContain("<li><span>Diagramme GeoData publié, révision 1, zone révision 2</span>");
+    expect(html).toContain(M.diagrammesLecture);
+    expect(html).not.toMatch(/<img|<canvas|portfolio-lien-source/);
+  });
+
+  it("n'ajoute rien à une publication sans diagramme cité", () => {
+    const { diagrammes: _d, ...sans } = publication;
+    expect(lecture([sans])).not.toContain("portfolio-diagrammes");
+  });
+
+  it("accorde le singulier", () => {
+    expect(lecture([{ ...publication, diagrammes: [{ id: "d-1", zoneId: "z-1", revision: 3, zoneRevision: 2 }] }])).toContain("<span>1 diagramme</span>");
+  });
+
+  it("GDE-L12d · chaque ligne ouvre le diagramme dans GeoData par son adresse directe, retour au Portfolio", () => {
+    const html = lecture([publication]);
+    const liens = [...html.matchAll(/<a [^>]*>/g)].map((m) => m[0]).filter((a) => a.includes('class="portfolio-lien-diagramme"'))
+      .map((a) => /href="([^"]+)"/.exec(a)![1]!.replace(/&amp;/g, "&"));
+    expect(liens).toEqual(["/geodata#z=z-1&d=d-1%7E3%7E2&retour=portfolio", "/geodata#z=z-1&d=d-2%7E1%7E2&retour=portfolio"]);
+    expect(html).toContain(`<span>${M.ouvrirDiagramme}</span>`);
+    // Aucune position dans l'adresse : ni caméra, ni centre, ni zoom.
+    for (const l of liens) expect(l).not.toMatch(/[#&](c|i|carte|v)=/);
+  });
+
+  it("GDE-L12d · une citation sans identifiant (relue d'avant L12d) reste une ligne sans lien", () => {
+    const ancienne = { revision: 3, zoneRevision: 2 } as unknown as NonNullable<ElementPortfolio["diagrammes"]>[number];
+    expect(lecture([{ ...publication, diagrammes: [ancienne] }])).not.toContain("portfolio-lien-diagramme");
+  });
+});

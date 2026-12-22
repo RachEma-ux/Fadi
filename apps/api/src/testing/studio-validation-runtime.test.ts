@@ -44,7 +44,7 @@ vi.mock("../db/client.js", async () => {
   };
   return { db: { transaction: async (fn: (t: unknown) => unknown) => { espion.transaction++; tx.lectures = 0; return fn(tx); } } };
 });
-vi.mock("../lib/owned-project.js", () => ({ loadProjectAccess: vi.fn(async () => ({ role: "owner" })), projectAccessRefusal: vi.fn(() => null) }));
+vi.mock("../lib/owned-project.js", () => ({ loadProjectAccess: vi.fn(async () => ({ role: "owner" })), projectAccessRefusal: vi.fn(() => null), accessAllows: vi.fn(() => true) }));
 vi.mock("../lib/step-rows.js", () => ({ lockProject: vi.fn(async () => undefined) }));
 vi.mock("../lib/atelier-exact.js", () => ({ TYPE_CREER_EXACT: "solideExact.creer", revaliderSolidesExacts: vi.fn() }));
 vi.mock("../lib/atelier-events.js", () => ({ EVENEMENT_COMMANDE_VALIDEE: "atelier.commande.validee", enregistrerEvenement: vi.fn() }));

@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata-model";
+import { avecContextesGeoData, FORMAT_CONTEXTE_GEODATA_STUDIO05, type ContexteGeoDataStudio05 } from "@parcours/domain-model";
 import {
+  configurationAEnregistrer,
   couplesSite,
   lireBrouillonEtude,
   lireImportEtude,
@@ -8,6 +10,7 @@ import {
   referenceSitePourBrouillon,
   retenirReference,
   siteCouvert,
+  type BrouillonEtude,
   type CoucheSource,
   type ReferencesEtude,
 } from "./references-etude";
@@ -135,4 +138,24 @@ it("met à jour le titre natif d'une déclaration déjà liée et conserve sa pl
   expect(retenirReference({ references: [deja], sources: [version] }, qualifiee!)).toEqual({
     references: [qualifiee!.declaration], sources: [version],
   });
+});
+
+it("T12-5b · revue E-27 P1 : retirer le dernier jeu GeoData retenu s'enregistre, il ne revient pas de la précédente", async () => {
+  const jeu = { format: FORMAT_CONTEXTE_GEODATA_STUDIO05, jeuId: "0193f3a0-0000-7000-8000-000000000001", revision: 2,
+    couches: [{ coucheId: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", objets: 54 }], importeLe: "2026-12-22T06:00:00.000Z" } as ContexteGeoDataStudio05;
+  const base = { references: [] } as unknown as BrouillonEtude;
+  const precedente = { ...base, contextesGeoData: [jeu] } as BrouillonEtude;
+  // Brouillon sans jeu (le dernier a été retiré) : la clé est absente du brouillon comme de ce qui part au serveur.
+  const sansJeu = avecContextesGeoData({ ...base, contextesGeoData: [jeu] } as BrouillonEtude, []);
+  expect("contextesGeoData" in sansJeu).toBe(false);
+  expect("contextesGeoData" in configurationAEnregistrer(precedente, sansJeu)).toBe(false);
+  // Avec un jeu retenu, c'est celui du brouillon qui part ; sans étude précédente, le brouillon seul.
+  const autre = { ...jeu, jeuId: "0193f3a0-0000-7000-8000-000000000002", revision: 5 };
+  expect(configurationAEnregistrer(precedente, { ...base, contextesGeoData: [autre] } as BrouillonEtude).contextesGeoData).toEqual([autre]);
+  expect(configurationAEnregistrer(null, sansJeu)).toEqual(sansJeu);
+  // L'ancienne fusion ({ ...precedente, ...brouillon }) remettait le jeu retiré : PersistanceEtude ne l'emploie plus.
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("./PersistanceEtude.tsx", import.meta.url), "utf8");
+  expect(source).not.toMatch(/\{\s*\.\.\.precedente,\s*\.\.\.configuration\s*\}/);
+  expect(source).toContain("configurationAEnregistrer(precedente, configuration)");
 });

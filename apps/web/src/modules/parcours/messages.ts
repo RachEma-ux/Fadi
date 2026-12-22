@@ -37,4 +37,11 @@ export const MESSAGES_PORTFOLIO = {
   erreurEnregistrement: "Impossible d’enregistrer le Portfolio.",
   selectionIndisponible: "Une validation sélectionnée n’est plus disponible. Revoyez votre sélection.",
   tropDeValidations: "Choisissez au plus 60 validations par version.",
+  // GDE-L12c : diagrammes GeoData cités par une publication Studio 05 (maquette visée le 22.12.2026).
+  diagrammes: "Diagrammes GeoData cités",
+  diagrammesUn: "{0} diagramme",
+  diagrammesPlusieurs: "{0} diagrammes",
+  diagramme: "Diagramme GeoData publié, révision {0}, zone révision {1}",
+  ouvrirDiagramme: "Ouvrir dans GeoData",
+  diagrammesLecture: "Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.",
 } as const;

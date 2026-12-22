@@ -14,12 +14,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
-import { CenterElevationButton } from "../parcours/MapTilerCard";
+import { CenterElevationButton, IDENTITE_NON_VERIFIEE } from "../parcours/MapTilerCard";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api, type CompassInput, type DesignReviewView } from "../../lib/api";
-import { maptilerKey, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
+import { accesMaptiler, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
 import { HarmonieToast } from "../parcours/HarmoniePanel";
 import { TextConflictsTable } from "../programmation/TextConflicts";
+import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { LOCALE } from "../../lib/i18n";
 
 type Tab = "synthesis" | "levels" | "rooms" | "assumptions" | "flow";
@@ -45,15 +46,16 @@ function SatelliteButton({ center, onStatus, onPreview }: { center: [number, num
   const [busy, setBusy] = useState(false);
   async function run() {
     if (!center) return;
-    const key = maptilerKey();
-    if (!key) {
-      onStatus("Clé MapTiler absente : utilisez Connexion / Parcelle 00. Aucun fond satellite préchargé.");
+    const acces = await accesMaptiler("fond");
+    if (acces.statut !== "prete") {
+      onStatus(acces.statut === "sans-cle" ? "Clé MapTiler absente : utilisez Connexion / Parcelle 00. Aucun fond satellite préchargé."
+        : acces.statut === "session-changee" ? "Fond abandonné : la session a changé pendant la demande." : IDENTITE_NON_VERIFIEE);
       return;
     }
     setBusy(true);
     onStatus("Lecture du descripteur MapTiler…");
     try {
-      onPreview(await satellitePreview(center, key));
+      onPreview(await satellitePreview(center, acces.cle));
     } catch (err) {
       onPreview(null);
       onStatus(`Satellite indisponible : ${err instanceof Error ? err.message : String(err)}. Aucune observation de contexte déduite.`);
@@ -310,6 +312,7 @@ function InlineReport({
   onSaved: (next: DesignReviewView, text: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const masquee = useProjectAccess(projectId).positionMasquee === true;
   const r = view.analysis;
   const [level, setLevel] = useState<string>(r.floors.some((f) => f.id === "rdc") ? "rdc" : (r.floors[0]?.id ?? ""));
   const [roomLevel, setRoomLevel] = useState<string>("");
@@ -432,7 +435,9 @@ function InlineReport({
               </section>
               <section className="v62-card">
                 <h2>MapTiler — repérage et collecte</h2>
-                {view.georeference ? (
+                {masquee ? (
+                  <p data-position-masquee>{POSITION_MASQUEE}</p>
+                ) : view.georeference ? (
                   <p>
                     Centre calculé : latitude <b>{fmt(view.georeference.latitude, 7)}</b>, longitude <b>{fmt(view.georeference.longitude, 7)}</b>
                     {view.georeference.projectNorth !== null ? <> · nord géographique à {fmt(view.georeference.projectNorth, 3)}° du +Y de la grille</> : null}. Référence source sous hypothèse. Une
@@ -441,8 +446,8 @@ function InlineReport({
                 ) : (
                   <p>Géoréférencement à documenter dans Parcelle ou l’étude solaire.</p>
                 )}
-                <MapCollect projectId={projectId} view={view} onSaved={onSaved} />
-                <SiteObservationForm projectId={projectId} view={view} onSaved={onSaved} />
+                {!masquee && <MapCollect projectId={projectId} view={view} onSaved={onSaved} />}
+                {!masquee && <SiteObservationForm projectId={projectId} view={view} onSaved={onSaved} />}
               </section>
               <div dangerouslySetInnerHTML={{ __html: view.html.sources }} />
             </>

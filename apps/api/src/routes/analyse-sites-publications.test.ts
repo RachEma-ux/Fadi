@@ -4,7 +4,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { ConfigurationStudio05 } from "@parcours/domain-model";
+import { ReferenceDiagrammeEtudeSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { db, pool } from "../db/client.js";
 import { anonymiseAccount } from "../lib/account-jobs.js";
@@ -14,7 +15,7 @@ import { validationsPortfolio } from "../lib/portfolio-projet.js";
 import { composerAutoritesPortfolio, possedeStudio05, possedeStudio06, type AutoritePortfolio } from "../lib/transmission-studio-parcours.js";
 import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
+import { exportAccordeEnBase, partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 
 const app = createApp();
@@ -228,6 +229,28 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte } }]);
   });
 
+  it("publie une révision scellée par une comparaison (ASP-L12), et celle qui en hérite l'intention", async () => {
+    const a = await compte("asp-l12-publication");
+    const pa = await projet(a.client, "P.149");
+    const id = await etude(a.client, "Étude comparée");
+    const base = `${etudes}/${id}/publications`;
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const comparaison = { format: "studio.comparison-intent/1", variantes: [], criteres: [], contraintes: [], profils: [] };
+    // Révision 2 : comparaison demandée ; révision 3 : intention reprise de la révision précédente.
+    for (const [expectedRevision, demandee] of [[1, { comparaison }], [2, {}]] as const) {
+      const r = await a.client.put(`${etudes}/${id}`).send({
+        requestId: randomUUID(), expectedRevision, configuration: configuration("Étude comparée"), sources: [], ...demandee });
+      expect(r.status).toBe(200);
+      const revision = expectedRevision + 1;
+      const { rows: [v] } = await pool.query("SELECT configuration->>'schema' AS schema FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2", [id, revision]);
+      expect(v.schema).toBe("studio05-revision-comparaison/1");
+      const pub = await a.client.post(base).send(demande(revision));
+      expect([pub.status, pub.body.error]).toEqual([201, undefined]);
+      const lu = await a.client.get(`${base}/${pub.body.id}`);
+      expect(lu.body.publication).toMatchObject({ etudeRevision: revision, rapport: { cadre: { nom: "Étude comparée" } } });
+    }
+  });
+
   it("relit les droits courants : une source retirée de l'export n'est plus servie, sans modifier la publication (QA-28)", async () => {
     const a = await compte("asp-l14b-droits");
     const pa = await projet(a.client, "P.147");
@@ -436,10 +459,19 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
     expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
     expect(detail.body.etudes).toHaveLength(1);
-    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence et empreinte seules.
+    // Revue P1 (7920224172) : le texte de la conclusion (rapport de l'auteur) n'est pas servi ; référence seule.
     expect(detail.body.conclusions).toHaveLength(1);
-    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["empreinte", "id", "source"]);
+    expect(Object.keys(detail.body.conclusions[0]).sort()).toEqual(["id", "source"]);
     expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette.");
+
+    // Membre du projet sans droit d'export : le rapport sans le site, l'empreinte contrôlée par le serveur ; avec ce droit, l'original.
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
+    const sansSite = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee;
+    expect(sansSite).toMatchObject({ positionRetiree: true, empreinteControlee: true, rapport: { referenceSite: null, contexteSite: null, conclusion: "Conclusion de recette." } });
+    await exportAccordeEnBase(pa, admin.id, true);
+    const entiere = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee;
+    expect(entiere.positionRetiree).toBeUndefined();
+    expect(entiere.empreinte).toBe(sansSite.empreinte);
 
     // Une source retirée de l'export bloque l'approbation (QA-28).
     const droits = (exportable: boolean) => sourceSuspendue(source.id, !exportable);
@@ -529,6 +561,106 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     // Retrait : plus rien n'est reçu.
     expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." })).status).toBe(200);
     expect(await recevoir(pa, a.id)).toEqual([]);
+  });
+
+  /**
+   * GDE-L12c-r1 : diagramme GeoData publié par l'auteur, sur une couche d'une source commune, dans sa zone
+   * (même montage que les scénarios GeoData des diagrammes).
+   */
+  async function diagrammePublie(a: { client: Client; id: string }) {
+    const espace = await espacePersonnel(a.id);
+    const zoneId = randomUUID(), source = "gde-l12c-" + randomUUID(), versionId = source + "-v1", coucheId = randomUUID();
+    sourcesDeRecette.add(source);
+    await pool.query(`INSERT INTO geodata_zones(id, espace_id, nature, nom, provenance, geom)
+      VALUES ($1, $2, 'zone', 'Zone de recette', 'dessin', ST_MakeEnvelope(0, 0, 0.01, 0.01, 4326))`, [zoneId, espace.id]);
+    await pool.query(`INSERT INTO geodata_sources(id, cle, titre, producteur, theme, couverture)
+      VALUES ($1, $1, 'Essai', 'Essai', 'Essai', 'Essai')`, [source]);
+    await pool.query(`INSERT INTO geodata_versions(id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+      VALUES ($1, $2, 'Essai', $3, 'Essai', 'Essai', $4, 'CRS84', 'preparation', 'qualifiee')`,
+    [versionId, source, "e".repeat(64), DROITS_IMPORT_PERSONNEL]);
+    await pool.query(`INSERT INTO geodata_couches(id, version_id, titre, type_geometrie, nombre_objets)
+      VALUES ($1, $2, 'Essai', 'point', 1)`, [coucheId, versionId]);
+    await pool.query("INSERT INTO geodata_objets(couche_id, code, geom) VALUES ($1, 'L12C', ST_GeomFromText('POINT(0 0)', 4326))", [coucheId]);
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = now() WHERE id = $1", [versionId]);
+    const carte = { ...COMPOSITION_INITIALE, couches: [{ coucheId, versionId, style: { mode: "categories" }, visible: false, opacite: 1, filtre: null }] };
+    const brouillon = await a.client.post("/geodata/api/diagrammes").send({
+      zoneId, revisionZone: 1, nom: "Diagramme de recette", mode: "cercle", carte,
+      traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })),
+    });
+    expect(brouillon.status).toBe(200);
+    expect((await a.client.post(`/geodata/api/diagrammes/${brouillon.body.id}/publier`).send({ attendue: 1 })).status).toBe(200);
+    const publies = await a.client.get(`/geodata/api/diagrammes/publies?zoneId=${zoneId}`);
+    return { zoneId, versionId, reference: ReferenceDiagrammeEtudeSchema.parse(publies.body.publies[0].reference) };
+  }
+
+  it("contrôle le diagramme cité à la proposition, à l'approbation et à chaque lecture de la décision (GDE-L12c-r1)", async () => {
+    const a = await compte("gde-l12c-auteur");
+    const { zoneId, versionId, reference } = await diagrammePublie(a);
+    const pa = await projet(a.client, "P.156");
+    const recit = [{ format: "studio05-recit/2", id: "c-diagramme", titre: "Plan", legende: "Texte de l'auteur.",
+      mode: "Territorial / SIG", vue: "Plan 2D", reference: { genre: "diagramme", diagramme: reference } }];
+    const cree = await a.client.post(etudes).send({ creationId: randomUUID(), configuration: { ...configuration("Étude P.156"), recit }, sources: [] });
+    expect(cree.status).toBe(201);
+    const id = String(cree.body.id);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const base = `${etudes}/${id}/publications/${pub.body.id}/transmissions`;
+    const zone = (pas: number) => pool.query("UPDATE geodata_zones SET revision = revision + $2 WHERE id = $1", [zoneId, pas]);
+    const prix = (fiche: boolean) => fiche
+      ? sourceSuspendue(versionId, true)
+      : pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [versionId.replace(/-v1$/, "")]);
+
+    // Lecture de la publication par l'auteur (relecture E-27 de L12c-r1, P2) : 200, puis 422 quand la zone du diagramme
+    // cité a changé, puis 200 quand elle est revenue. Rouge sans droitsCourantsPublication05 sur cette route.
+    const lirePublication = () => a.client.get(`${etudes}/${id}/publications/${pub.body.id}`);
+    expect((await lirePublication()).status).toBe(200);
+
+    // Proposition : zone changée depuis la publication, refus ; zone revenue, proposition acceptée.
+    await zone(1);
+    const illisible = await lirePublication();
+    expect([illisible.status, illisible.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    const refusee = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect([refusee.status, refusee.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    await zone(-1);
+    expect((await lirePublication()).status).toBe(200);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect(t.status).toBe(201);
+
+    // Lecture de la décision par l'administrateur, puis approbation, sous le même contrôle.
+    const admin = await administrateur("gde-l12c-admin");
+    const detail = () => admin.session.get(`/studio05/api/decisions/${t.body.id}`);
+    expect((await detail()).body.referencesCourantes).toBe("lisibles");
+    await prix(true);
+    expect((await detail()).body.referencesCourantes).toBe("recit_reference_unavailable");
+    const bloquee = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([bloquee.status, bloquee.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    await prix(false);
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+
+    // Après approbation : K5 et Portfolio relisent le diagramme (droitsK5Studio05) à chaque lecture.
+    const k5 = () => a.client.get(`${base}/${t.body.id}/k5`);
+    expect((await k5()).status).toBe(200);
+    const recus = await recevoir(pa, a.id);
+    expect(recus).toMatchObject([{ titre: "Étude P.156", diagrammes: [{ id: reference.id, zoneId: reference.zone.id, revision: reference.revision, zoneRevision: 1 }] }]);
+    const refuse = async () => {
+      expect((await k5()).status).toBe(409);
+      expect(await recevoir(pa, a.id)).toEqual([]);
+      expect((await detail()).body.referencesCourantes).toBe("recit_reference_unavailable");
+    };
+    // Zone changée.
+    await zone(1);
+    await refuse();
+    await zone(-1);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    // Couche d'une source suspendue.
+    await prix(true);
+    await refuse();
+    await prix(false);
+    expect((await k5()).status).toBe(200);
+    // Révision de la couche retirée : définitif.
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'GDE-L12c-r1' WHERE id = $1", [versionId]);
+    await refuse();
   });
 
   it("refuse qu'un administrateur tranche sa propre proposition", async () => {

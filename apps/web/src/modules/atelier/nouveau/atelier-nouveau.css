@@ -1302,6 +1302,16 @@
   margin: 1rem;
   color: var(--atelier-doux);
 }
+/* Feuille précédente affichée : le message se pose dessus, sans la décaler sous un glissement. */
+.docs-apercu-feuille:has(.docs-svg) > .docs-generation {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  background: #fff;
+  pointer-events: none;
+}
 .docs-avertissements {
   margin: 0 0 0.6rem;
   padding-left: 1.1rem;

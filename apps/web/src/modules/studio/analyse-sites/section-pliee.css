@@ -1,0 +1,52 @@
+/* Sections pliables des cartes d’Analyser (maquette validée le 22.12.2026). */
+.analyse-sites .as-sections-pliees {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+}
+
+.analyse-sites .as-section-pliee {
+  border: 1px solid var(--line);
+}
+
+.analyse-sites .as-section-pliee > summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .15rem .75rem;
+  align-items: baseline;
+  padding: .6rem .75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.analyse-sites .as-section-pliee > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analyse-sites .as-section-pliee > summary > svg {
+  grid-row: span 2;
+  align-self: center;
+  color: var(--acc);
+}
+
+.analyse-sites .as-section-pliee[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+.analyse-sites .as-section-titre {
+  font-weight: 600;
+}
+
+.analyse-sites .as-section-ligne {
+  grid-column: 2;
+  opacity: .75;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.analyse-sites .as-section-corps {
+  padding: 0 .75rem .75rem;
+}

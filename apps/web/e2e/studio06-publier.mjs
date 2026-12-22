@@ -201,8 +201,8 @@ async function intercepter(context, appels, etat) {
         creeLe: "2026-12-21T09:30:00Z", decideLe: d.decideLe, motif: d.motif,
         etudes: [{ ref: { projet: PROJET.id, etude: d.etude, variante: d.publication, revision: String(d.revision) }, empreinte: EMPREINTE }],
         // Comme le serveur réel pour un administrateur qui ne lit pas le projet (revue D #881, P1) : conclusions réduites à
-        // leurs références et empreintes, sans texte, et aucun rapport.
-        conclusions: d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte })),
+        // leurs références, sans texte ni empreinte, et aucun rapport.
+        conclusions: d.conclusions.map(({ id, source }) => ({ id, source })),
         publication: null, sourceIndisponible: etat.sourceIndisponible === true });
     }
     return json({ error: "not_found" }, 404);
@@ -387,7 +387,7 @@ async function verifier(page, appels, etat, langue) {
   await detail.locator("[data-admin-t06-approuver]:not([disabled])").waitFor();
   await detail.getByText(T.reference(11), { exact: true }).waitFor();
   await detail.getByText(EMPREINTE, { exact: true }).waitFor();
-  await detail.getByText("c".repeat(64), { exact: true }).waitFor();
+  await detail.getByText("conclusion-11", { exact: true }).waitFor(); // référence de la conclusion, sans son empreinte
   assert.ok(!(await detail.innerText()).includes(CONCLUSION), "Le texte de la conclusion n'est pas servi à l'administration.");
   assert.ok(!(await detail.innerText()).includes(MONTANT), "Aucun montant affiché côté administration.");
   assert.ok(!(await page.locator("body").innerText()).includes(MONTANT));

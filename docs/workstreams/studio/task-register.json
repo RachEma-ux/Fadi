@@ -7308,12 +7308,12 @@
           "type": "recette_e2e",
           "fichier": "apps/web/e2e/studio-navigation.mjs",
           "controles": [
-            "NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier"
+            "NAV-002 : seules lectures admises, le programme et le site du projet ; aucune écriture, ni Parcours ni Atelier"
           ],
           "url": "https://github.com/RachEma-ux/Fadi/actions/runs/40192137528/job/121165189052",
           "rapport": "docs/workstreams/studio/recettes/RECETTE-PILOTE-2026-10-25.md",
           "commit": "3e992b66a0e7b03d4bcdd4d7e49b4af65b333a30",
-          "limite": "Recette automatisée Chromium (bureau et gabarit téléphone, rendu logiciel) sur base jetable ; appareils physiques et GPU réel non évalués ; pas une recette utilisateur.",
+          "limite": "Recette automatisée Chromium (bureau et gabarit téléphone, rendu logiciel) sur base jetable ; appareils physiques et GPU réel non évalués ; pas une recette utilisateur. Libellé changé le 22 décembre 2026 : l'exécution citée portait « NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier » ; depuis S02/S03 (63537658b, 20 décembre 2026), la page du projet lit exprès le programme et le site du projet, en lecture seule.",
           "date": "2026-10-25T13:26:24+01:00",
           "environnement": "GitHub Actions, workflow .github/workflows/ci.yml (push sur main), job « e2e (parcours) » (ubuntu-latest) : success ; exécution 40192137528, tentative 1",
           "methode": "Exécution déjà citée par la preuve, relue par l'API GitHub (conclusion, commit, job).",
@@ -18596,7 +18596,7 @@
           "fichier": "apps/web/e2e/studio-navigation.mjs",
           "controles": [
             "NAV-001 : entrée Studio dans la navigation principale",
-            "NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier",
+            "NAV-002 : seules lectures admises, le programme et le site du projet ; aucune écriture, ni Parcours ni Atelier",
             "NAV-003 : les projets autorisés sont proposés, sans projet d'autrui",
             "NAV-004 : précédent / suivant conservent le contexte",
             "NAV-006 : titre de page « Studio »",
@@ -18606,7 +18606,7 @@
           "url": "https://github.com/RachEma-ux/Fadi/actions/runs/40192137528/job/121165189052",
           "rapport": "docs/workstreams/studio/recettes/RECETTE-PILOTE-2026-10-25.md",
           "commit": "3e992b66a0e7b03d4bcdd4d7e49b4af65b333a30",
-          "limite": "Preuve partielle seulement (correction du 25 octobre, revue Codex PR #306) : Recette automatisée Chromium (bureau et gabarit téléphone, rendu logiciel) sur base jetable ; appareils physiques et GPU réel non évalués ; pas une recette utilisateur. — Revue G1 : renvoi groupé remplacé par le premier contrôle cité par chacune des NAV de studio-navigation.mjs.",
+          "limite": "Preuve partielle seulement (correction du 25 octobre, revue Codex PR #306) : Recette automatisée Chromium (bureau et gabarit téléphone, rendu logiciel) sur base jetable ; appareils physiques et GPU réel non évalués ; pas une recette utilisateur. — Revue G1 : renvoi groupé remplacé par le premier contrôle cité par chacune des NAV de studio-navigation.mjs. Libellé changé le 22 décembre 2026 : l'exécution citée portait « NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier » ; depuis S02/S03 (63537658b, 20 décembre 2026), la page du projet lit exprès le programme et le site du projet, en lecture seule.",
           "date": "2026-10-25T13:26:24+01:00",
           "environnement": "GitHub Actions, workflow .github/workflows/ci.yml (push sur main), job « e2e (parcours) » (ubuntu-latest) : success ; exécution 40192137528, tentative 1",
           "methode": "Exécution déjà citée par la preuve, relue par l'API GitHub (conclusion, commit, job).",
@@ -54644,8 +54644,8 @@
           "type": "recette_e2e",
           "fichier": "apps/web/e2e/studio-navigation.mjs",
           "ligne": 141,
-          "controle": "NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier",
-          "limite": "Contrôle automatisé exécuté en CI ; rapproché puis contre-vérifié indépendamment le 25 octobre 2026. Lignes citées au commit 4e026ac (avant les tests ajoutés par cette branche). Pas une recette utilisateur.",
+          "controle": "NAV-002 : seules lectures admises, le programme et le site du projet ; aucune écriture, ni Parcours ni Atelier",
+          "limite": "Contrôle automatisé exécuté en CI ; rapproché puis contre-vérifié indépendamment le 25 octobre 2026. Lignes citées au commit 4e026ac (avant les tests ajoutés par cette branche). Pas une recette utilisateur. Libellé changé le 22 décembre 2026 : l'exécution citée portait « NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier » ; depuis S02/S03 (63537658b, 20 décembre 2026), la page du projet lit exprès le programme et le site du projet, en lecture seule.",
           "commit": "779e082a6680631fbcb290d159138f0b356d005d",
           "url_execution": "https://github.com/RachEma-ux/Fadi/actions/runs/39165297189/job/117787319169",
           "date": "2026-10-18T23:02:01+02:00",
@@ -81844,12 +81844,12 @@
           "type": "recette_e2e",
           "fichier": "apps/web/e2e/studio-navigation.mjs",
           "controles": [
-            "NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier",
+            "NAV-002 : seules lectures admises, le programme et le site du projet ; aucune écriture, ni Parcours ni Atelier",
             "étude : aucune lecture du Parcours ni de l'Atelier",
             "NAV-004 : projet d'autrui refusé sans divulguer son code ni son nom"
           ],
           "rapport": "docs/workstreams/studio/recettes/PREUVES-POINT2-2026-10-25.md",
-          "limite": "Test ajouté ou relu le 25 octobre 2026 ; libellés relus mot pour mot dans leur fichier ou dans le journal de la recette ; recettes rejouées sur base neuve puis en CI.",
+          "limite": "Test ajouté ou relu le 25 octobre 2026 ; libellés relus mot pour mot dans leur fichier ou dans le journal de la recette ; recettes rejouées sur base neuve puis en CI. Libellé changé le 22 décembre 2026 : l'exécution citée portait « NAV-002 : aucune lecture du Parcours, du programme ni de l'Atelier » ; depuis S02/S03 (63537658b, 20 décembre 2026), la page du projet lit exprès le programme et le site du projet, en lecture seule.",
           "commit": "779e082a6680631fbcb290d159138f0b356d005d",
           "url_execution": "https://github.com/RachEma-ux/Fadi/actions/runs/39165297189/job/117787319169",
           "date": "2026-10-18T23:02:01+02:00",

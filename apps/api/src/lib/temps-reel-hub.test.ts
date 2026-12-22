@@ -34,6 +34,7 @@ function monde() {
     verifierCompte: async (jeton) => comptes.get(jeton) ?? null,
     verifierAcces: async (_p, userId) => roles.get(userId) ?? null,
     chargerSession: async (id) => (id === session.id ? { ...session } : null),
+    titrePour: async (_p, userId, titre) => (userId === "lecteur" ? "Nom non montré" : titre),
     chargerObjets: async () => new Set(["mur-1", "baie-2"]),
     noms: async (ids) => new Map(ids.map((i) => [i, `Nom ${i}`])),
     journaliserPresence: async (_s, userId, action) => { presence.push(`${action}:${userId}`); },
@@ -57,6 +58,8 @@ describe("Temps réel — répartiteur", () => {
     const h = m.connecter("hote"), l = m.connecter("lecteur"), t = m.connecter("tiers"), s = m.connecter("support");
     await h.envoyer({ type: "rejoindre", sessionId: "rtses_1" });
     await l.envoyer({ type: "rejoindre", sessionId: "rtses_1" });
+    expect(h.prise.de("etat")[0]!.session.titre).toBe("Revue");
+    expect(l.prise.de("etat")[0]!.session.titre).toBe("Nom non montré");
     await t.envoyer({ type: "rejoindre", sessionId: "rtses_1" });
     await s.envoyer({ type: "rejoindre", sessionId: "rtses_1" });
     const inexistante = m.connecter("tiers");

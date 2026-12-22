@@ -20,6 +20,7 @@
  */
 import type { Id, Modele } from "./geometrie-libre.js";
 import { exporterGltf } from "./echanges-gltf.js";
+import { MARQUE_SITUES } from "./copie-sans-position.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
@@ -388,7 +389,8 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const base = decomposerGlb(e.octets);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
   const tableaux = lireAccesseurs(base);
-  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
+  // Relue par le serveur : la scène dit jusqu'où ses objets situés ont été reconnus.
+  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: MARQUE_SITUES, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");
   const complete = ecrireAccesseurs(jsonComplet, tableaux);

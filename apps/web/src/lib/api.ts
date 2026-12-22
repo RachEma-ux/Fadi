@@ -1,7 +1,7 @@
 import type {
   StudioDifferenceDocuments, StudioDocument, StudioDossierConception, StudioEnvelope, StudioFeuilleComposeeDefinition, StudioPhaseWorkflow, StudioSheetTitleBlock, StudioVueDocumentaire,
 } from "@parcours/atelier-model";
-import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
 /**
  * Client HTTP minimal vers `apps/api`. Toujours `credentials: "include"`
  * (cookie de session httpOnly) ; jamais de jeton stocké en `localStorage`
@@ -125,6 +125,8 @@ export interface ConceptPreview {
 }
 
 export interface Project {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   id: string;
   ownerId: string;
   code: string;
@@ -274,6 +276,8 @@ export interface MembersView {
   members: ProjectMember[];
   /** Invitations en attente — propriétaire seulement ; `awaiting` : acceptation par un compte existant, ou création du compte. */
   invitations?: (InvitationView & { awaiting?: "acceptation" | "creation-compte" })[];
+  /** Comptes qui voient la position du terrain, et par quel droit — propriétaire seulement. */
+  voientPosition?: { email: string; par: "concepteur" | "export" | "documents" }[];
   /** Responsabilités d'anciens participants à réattribuer (E6) — propriétaire seulement. */
   aReattribuer?: ResponsabiliteOrpheline[];
 }
@@ -638,6 +642,8 @@ export interface HarmonieProposal {
 
 /** Étape 01 — le bloc « site » servi avec l'étape : parcelle, géolocalisation, observations déclarées, proposition de départ. */
 export interface SiteView {
+  /** Position du terrain retirée par le serveur : compte sans droit d’export. */
+  positionMasquee?: true;
   parcel: {
     parcelNumber: string;
     commune: string;
@@ -1145,6 +1151,8 @@ export interface StudioExempleRapport {
       poteaux?: RapportPoteauxP118;
       /** Conversion 4 (LOD-S2) : dalles reprises, vides, aires en plan dérivées. */
       dalles?: RapportDallesP118;
+      /** Conversion 6 : baies du projet retenu, motifs écrits, croisements signalés, éléments non représentés. */
+      facade?: RapportFacadeP118;
     };
   }[];
 }

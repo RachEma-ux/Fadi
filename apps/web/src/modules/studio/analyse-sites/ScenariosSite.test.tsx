@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { resumeScenarios, ScenariosSite, textePoint, type Recu } from "./ScenariosSite";
+
+const recu = (revisionEtude: number): Recu => ({
+  id: String(revisionEtude), revisionEtude, producteur: "00", sourceId: "p", revisionSource: "3", objetId: "e1", auteurDisponible: true,
+  segment: { repere: "local-3d", unite: "m", debut: { x: 1, y: 2, z: 0 }, fin: { x: 4, y: 6, z: 0 } },
+});
+
+describe("ScenariosSite", () => {
+  it("résume la section pliée pour la révision ouverte", () => {
+    expect(resumeScenarios({ etat: "chargement" }, 2)).toBe("Chargement…");
+    expect(resumeScenarios({ etat: "erreur" }, 2)).toBe("Lecture des scénarios indisponible.");
+    expect(resumeScenarios({ etat: "prete", valeur: [recu(1)] }, 2)).toBe("Aucun segment rattaché à la révision 2");
+    expect(resumeScenarios({ etat: "prete", valeur: [recu(2)] }, 2)).toBe("1 segment rattaché à la révision 2");
+    expect(resumeScenarios({ etat: "prete", valeur: [recu(2), { ...recu(2), id: "x" }] }, 2)).toBe("2 segments rattachés à la révision 2");
+  });
+
+  it("écrit les points dans le repère natif, sans troisième coordonnée inventée", () => {
+    expect(textePoint({ x: 1, y: 2 })).toBe("(1 ; 2)");
+    expect(textePoint({ x: 1, y: 2, z: 3 })).toBe("(1 ; 2 ; 3)");
+    expect(textePoint({ x: 4.5, y: 0 })).toBe("(4,5 ; 0)");
+  });
+
+  it("est pliée par défaut et refuse le rattachement d’un brouillon modifié", () => {
+    const html = renderToStaticMarkup(<ScenariosSite etude={{ id: "1", revision: 2 }} enregistree={false} />);
+    expect(html).toMatch(/^<details class="as-scenarios">/);
+    expect(html).not.toContain("open");
+    expect(html).toContain("Enregistrez le brouillon avant de rattacher un scénario.");
+    expect(html).toContain("Repère du site : non évalué.");
+    expect(html).toMatch(/<fieldset disabled/);
+  });
+});

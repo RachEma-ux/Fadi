@@ -3,7 +3,8 @@
  * pures du panneau Données (onglets), du volet de droite et de la touche Échap. Le téléphone est un paramètre (un seul
  * panneau ouvert à la fois, GEO 12), jamais lu ici.
  */
-export type OngletPanneau = "catalogue" | "couches" | "legende";
+/** `disposition` : « Mettre à disposition » (T12-3, jeu de contexte pour Studio 05). */
+export type OngletPanneau = "catalogue" | "couches" | "legende" | "disposition";
 export type VoletPage = "fiche" | "valeur" | "donnees" | "cartes" | "collection" | "etudes" | "import" | "export" | "terrain" | "emplacements" | "site" | "site-prive" | "champs";
 
 export interface EtatPanneaux {

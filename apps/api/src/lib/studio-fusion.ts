@@ -24,12 +24,12 @@
  * réglementaire n'est lue ni produite ici.
  */
 import { and, eq, inArray } from "drizzle-orm";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { studioAncetreCommun, studioFusionnerVariantes, validateStudioDocument, type StudioApercuFusion, type StudioCoteFusion, type StudioDocument, type StudioNoeudRevision } from "@parcours/atelier-model";
 import { db } from "../db/client.js";
 import { studioRevisions, studioVariants, type StudioFusionRevision } from "../db/schema.js";
-import { loadProjectAccess, projectAccessRefusal } from "./owned-project.js";
+import { accessAllows, loadProjectAccess, projectAccessRefusal } from "./owned-project.js";
 import type { Querier } from "./step-rows.js";
 import { assertAccess, ecrireRevisionFusionStudio, notFound, readStudioContext, studioIdentifierSchema, StudioRequestError, type StudioFusionEcrite, type StudioScope } from "./studio-commands.js";
 
@@ -69,7 +69,7 @@ const sansDocument = ({ document: _d, ...reste }: StudioApercuFusion): StudioApe
  * source ; fusion → aussi la révision source fusionnée ; annulation → révision rendue (la fusion annulée sort de
  * l'histoire suivie). Une copie indépendante n'a pas de parent : ses identités sont nouvelles.
  */
-async function grapheEtude(q: Querier, studyId: string): Promise<{ noeuds: StudioNoeudRevision[]; variantes: Map<string, string> }> {
+export async function grapheEtude(q: Querier, studyId: string): Promise<{ noeuds: StudioNoeudRevision[]; variantes: Map<string, string> }> {
   const variantes = await q.select({ id: studioVariants.id, derivedFromRevisionId: studioVariants.derivedFromRevisionId, derivationMode: studioVariants.derivationMode })
     .from(studioVariants).where(eq(studioVariants.studyId, studyId));
   const parVariante = new Map(variantes.map((v) => [v.id, v]));
@@ -125,13 +125,23 @@ function fusionner(p: Preparation, resolutions: Record<string, StudioCoteFusion>
   return studioFusionnerVariantes(p.ancetre.document, p.source.document, p.cible.document, resolutions);
 }
 
+/**
+ * Jeton d'aperçu d'un compte sans droit d'export, à la place de l'empreinte du document. Il ne vaut que pour ce compte et
+ * ces deux révisions : une variante qui avance le périme. La clé ne vit que dans ce processus ; après un redémarrage,
+ * l'aperçu est à relancer (`apercu_perime`).
+ */
+const CLE_APERCU = randomBytes(32);
+const jetonApercu = (compte: string, p: Preparation, empreinte: string): string =>
+  createHmac("sha256", CLE_APERCU).update(JSON.stringify([compte, p.cible.variantId, p.cible.revisionId, p.source.variantId, p.source.revisionId, empreinte])).digest("hex");
+
 /** Aperçu (lecture seule) : rien n'est écrit, aucun quota consommé. */
 export async function apercuFusionStudio(scope: StudioScope, actorId: string, input: unknown): Promise<StudioFusionLue> {
   const parsed = studioFusionApercuSchema.safeParse(input);
   if (!parsed.success) invalide(parsed.error);
   const access = assertAccess(await loadProjectAccess(scope.projectId, actorId), actorId, "read");
   const p = await preparer(db, scope, actorId, parsed.data.sourceVariantId);
-  const apercu = fusionner(p, parsed.data.resolutions ?? {});
+  const complet = fusionner(p, parsed.data.resolutions ?? {});
+  const apercu = complet.empreinte && !accessAllows(access, "export") ? { ...complet, empreinte: jetonApercu(actorId, p, complet.empreinte) } : complet;
   return {
     cible: { variantId: p.cible.variantId, revisionId: p.cible.revisionId },
     source: { variantId: p.source.variantId, revisionId: p.source.revisionId },
@@ -141,7 +151,7 @@ export async function apercuFusionStudio(scope: StudioScope, actorId: string, in
   };
 }
 
-const empreinteCorps = (o: unknown): string => {
+export const empreinteCorps = (o: unknown): string => {
   const canon = (v: unknown): string => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v && typeof v === "object"
     ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`).join(",")}}` : JSON.stringify(v) ?? "null");
   return createHash("sha256").update(canon(o)).digest("hex");
@@ -154,6 +164,7 @@ export async function appliquerFusionStudio(scope: StudioScope, actorId: string,
   const corps = parsed.data;
   const resolutions = corps.resolutions ?? {};
   const payloadHash = empreinteCorps({ operation: "fusion", ...corps, resolutions });
+  const acces = await loadProjectAccess(scope.projectId, actorId), exporte = !!acces && accessAllows(acces, "export");
   return ecrireRevisionFusionStudio(scope, actorId, corps.requestId, payloadHash, async (t, tete) => {
     if (corps.baseRevisionId !== tete.revisionId) throw new StudioRequestError(409, { error: "stale_revision", headRevisionId: tete.revisionId, baseRevisionId: corps.baseRevisionId });
     const p = await preparer(t, scope, actorId, corps.sourceVariantId);
@@ -165,7 +176,8 @@ export async function appliquerFusionStudio(scope: StudioScope, actorId: string,
     if (a.nonResolus.length) throw new StudioRequestError(409, { error: "conflits_non_resolus", nonResolus: a.nonResolus.slice(0, 100), total: a.nonResolus.length, message: "Chaque conflit doit être résolu explicitement (garder la source ou la cible) avant la fusion." });
     if (!a.valide || !a.document) throw new StudioRequestError(422, { error: "fusion_invalide", path: a.erreur?.path ?? null, message: a.erreur?.message ?? "Document fusionné invalide." });
     if (!a.aFusionner) throw new StudioRequestError(409, { error: "rien_a_fusionner", message: "La fusion ne changerait rien à la variante cible." });
-    if (a.empreinte !== corps.empreinte) throw new StudioRequestError(409, { error: "apercu_perime", empreinte: a.empreinte, message: "Le résultat de la fusion n’est plus celui de l’aperçu accepté : relancez l’aperçu." });
+    // Sans l'export, seul le jeton de son propre aperçu vaut accord ; un droit accordé entre-temps ne le périme pas.
+    if (!a.empreinte || !(corps.empreinte === jetonApercu(actorId, p, a.empreinte) || (exporte && corps.empreinte === a.empreinte))) throw new StudioRequestError(409, { error: "apercu_perime", message: "Le résultat de la fusion n’est plus celui de l’aperçu accepté : relancez l’aperçu." });
     return {
       document: a.document, source: "variant-merge",
       fusion: { type: "fusion", sourceVariantId: p.source.variantId, sourceRevisionId: p.source.revisionId, ancetreRevisionId: p.ancetre.revisionId, resolutions, conflits: a.conflits.length, empreinte: a.empreinte! },

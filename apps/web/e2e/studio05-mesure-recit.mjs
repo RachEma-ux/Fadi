@@ -62,6 +62,8 @@ async function servicesDeRecette(page, journal) {
   await page.route("**/geodata/api/registre-sources", (r) => r.fulfill({ json: { registre: null } }));
   await page.route("**/studio05/api/catalogues/actif", (r) => r.fulfill({ json: { catalogue: null } }));
   await page.route((url) => url.pathname === "/sites/api/sites", (r) => r.fulfill({ json: { sites: [] } }));
+  // Scénarios de site (L11), lus à l'ouverture d'une étude : servis vides, sinon le 401 du vrai serveur ferme la session.
+  await page.route((url) => /^\/studio05\/api\/scenarios\/sources\/0[01]$/.test(url.pathname), (r) => r.fulfill({ json: { sources: [] } }));
   await page.route((url) => url.pathname === "/geodata/api/zones", (r) => r.fulfill({ json: { zones: [] } }));
   await page.route((url) => url.pathname === "/geodata/api/colorgram/palettes", (r) => r.fulfill({ json: { palettes: [], limite: 200 } }));
   await page.route((url) => url.pathname === "/geodata/api/catalogue", (r) => {
@@ -108,6 +110,9 @@ async function servicesDeRecette(page, journal) {
     }
     return r.fulfill({ status: 404, json: { error: "not_found" } });
   });
+  // ASP-L11 : le panneau Études lit les sources et les reçus de scénarios ; aucun ici (`studio05-scenarios.mjs` les couvre).
+  await page.route((url) => url.pathname.startsWith("/studio05/api/scenarios/sources/"), (r) => r.fulfill({ json: { sources: [] } }));
+  await page.route((url) => /^\/studio05\/api\/studies\/[^/]+\/scenarios$/.test(url.pathname), (r) => r.fulfill({ json: { scenarios: [] } }));
 }
 
 // Brouillon courant, tel que Livrer l'exporte : base de l'étude enregistrée de recette.

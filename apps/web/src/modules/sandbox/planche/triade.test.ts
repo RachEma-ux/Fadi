@@ -1,7 +1,7 @@
 /** Chantier Axes (AX-3) : triade d'orientation — géométrie pure, préférences relues, placement dans un coin. */
 import { describe, expect, it } from "vitest";
 import { REPERE_DU_MODELE } from "@parcours/sandbox-planche-model";
-import { ECART_TRIADE_COLONNE, MARGE_TRIADE, TAILLE_TRIADE, TRIADE_DEFAUT, lireTriade, placerTriade, placerTriadeAncree, segmentsTriade } from "./triade";
+import { ECART_TRIADE_COLONNE, MARGE_TRIADE, TAILLE_TRIADE, TRIADE_DEFAUT, lireTriade, placerTriade, placerTriadeAncree, placerTriadeSansColonne, segmentsTriade } from "./triade";
 
 describe("triade d'orientation", () => {
   it("vue de dessus (identité) : X à droite, Y en haut de l'écran, Z vers l'observateur, tracé en dernier", () => {
@@ -46,5 +46,14 @@ describe("triade ancrée sur la colonne de droite", () => {
   });
   it("ne monte jamais au-dessus de la marge haute", () => {
     expect(placerTriadeAncree({ x: 800, bas: 40 }, 960).y).toBe(MARGE_TRIADE);
+  });
+
+  it("téléphone, colonne retirée : réduite dans le coin haut droit, entière à 360 comme à 390", () => {
+    for (const largeur of [332, 362]) {
+      const p = placerTriadeSansColonne(largeur);
+      expect(p.y).toBe(MARGE_TRIADE);
+      expect(p.x + p.taille).toBeLessThan(largeur);
+      expect(p.x + p.taille).toBeGreaterThan(largeur - MARGE_TRIADE);
+    }
   });
 });

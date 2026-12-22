@@ -413,11 +413,15 @@ export const localStore = {
    * rejoué ni montré sous un autre compte. Les files en mémoire sont vidées aussi.
    */
   oublierTout: async () => {
-    queueMemory.clear(); dirtyLots.clear(); removedLots.clear(); queueStates.clear();
-    for (const listener of queueListeners) listener();
+    localStore.oublierMemoire();
     await safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
       await d.lots.clear(); await d.modelCache.clear(); await d.keyValue.clear(); await d.studioBrouillons.clear(); await d.studioContextes.clear(); await d.comPhotos.clear();
     }), undefined);
+  },
+  /** Files en mémoire de cet onglet seulement (compte changé dans un autre onglet) : la base partagée n'est pas touchée. */
+  oublierMemoire: () => {
+    queueMemory.clear(); dirtyLots.clear(); removedLots.clear(); queueStates.clear();
+    for (const listener of queueListeners) listener();
   },
   /**
    * Accès à un projet perdu (écart E7, CR-D5 (a)) : ce que l'appareil garde de CE projet est oublié — lots de l'Atelier
@@ -458,6 +462,11 @@ export const localStore = {
   removeValue: (key: string) => safe((d) => d.keyValue.delete(key), undefined),
   /** Modèle typé mis en cache (ouverture de l'Atelier sans réseau). */
   cacheModel: (entry: ModelCacheEntry) => safe((d) => d.modelCache.put(entry).then(() => undefined), undefined),
+  /** Modèle mis en cache oublié (position du terrain retirée au compte) ; les saisies en attente ne sont pas touchées. */
+  oublierModele: (projectId: string) => safe((d) => d.transaction("rw", [d.modelCache, d.studioContextes], async () => {
+    await d.modelCache.delete(projectId);
+    await d.studioContextes.bulkDelete(await d.studioContextes.where("projectId").equals(projectId).primaryKeys());
+  }), undefined, "oublierModele"),
   readModelCache: (projectId: string) => safe((d) => d.modelCache.get(projectId).then((v) => v ?? null), null as ModelCacheEntry | null, "readModelCache"),
   /** Page Paramètres : ce que ce navigateur conserve (lots de l'Atelier en attente, tous projets ; modèles mis en cache). */
   summary: async () => {

@@ -33,6 +33,23 @@ chargement par fichier (extension Contexte, #534) reste inchangé.
   Un seul pas d'annulation, revérifié à la confirmation ; un nouveau chargement remplace ce seul groupe. Aperçu : axes
   et emprise tracés en `currentColor` (thème clair ou sombre), emprise affichée « 300 par 300 m, repère local ».
 
+## § 1 bis — Modes de la commande (T12-6)
+
+Décision du coordinateur du 22 décembre 2026 (revue E-27 de T12-6, #884) : la commande a **deux modes**, choisis dans
+sa boîte par deux boutons (groupe « Origine du contexte », `aria-pressed`, atteignables au clavier par Tab puis Entrée
+ou Espace) :
+
+- **Côté libre** (F09.9) : le carré de côté saisi autour de l'Emplacement, décrit au § 1.
+- **Jeu de contexte** (T12-6) : un jeu préparé dans GeoData (« Mettre à disposition ») est relu avec son bornage et
+  l'état recompté de chaque couche ; une couche au rôle déclaré est posée selon ce rôle, une couche au rôle non déclaré
+  attend un choix (« Rôle non déclaré ») et n'est pas posée sans lui. Un jeu dont le côté n'est pas entier reste listé
+  avec son côté exact (750,5 m). L'attribution OpenStreetMap de la fiche de source accompagne tout comptage tiré d'OSM,
+  refus d'import compris.
+
+Un mode n'est pas une commande : il n'a ni entrée au registre (`registre-sandbox.ts`, commentaire et témoin de
+`registre-sandbox.test.ts`), ni raccourci, ni entrée de menu propre ; on l'atteint par la commande existante
+(Ctrl+Maj+Espace, Maj+T, Maj+W).
+
 ## § 2 — Écarts déclarés
 
 - **Route GeoData ajoutée** (écart à la règle initiale « aucun code GeoData modifié », accepté au visa) : aucune route

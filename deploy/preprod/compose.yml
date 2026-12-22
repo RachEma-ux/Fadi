@@ -153,6 +153,10 @@ services:
       # Dérogation TER-D26 (une version distante n'est pas archivée telle quelle, D-GD-29) : « accordee » seulement après
       # la décision écrite du maître d'ouvrage ; sinon la publication d'une version distante est refusée.
       GEODATA_TERRAIN_DEROGATION_TER_D26: ${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}
+      # Contexte OpenStreetMap lu à l'emprise (GEO-OSM) : vides par défaut, aucune requête ne part (« Aucun fournisseur
+      # Overpass configuré »). L'API contrôle l'hôte contre la fiche de connecteur et refuse overpass-api.de.
+      OSM_OVERPASS_URL: ${PREPROD_OSM_OVERPASS_URL:-}
+      OSM_OVERPASS_BUDGET_JOUR: ${PREPROD_OSM_OVERPASS_BUDGET_JOUR:-}
     volumes:
       - fadi-preprod-terrain:/data/terrain:ro
       - fadi-preprod-courriels:/data/courriels

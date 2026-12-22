@@ -1,7 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { libelleVersion, nomCouche, resumeSource } from "../etat/libelles-couche";
+import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
-import type { ZoneRecue } from "../client";
+import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
@@ -13,19 +15,28 @@ import { CatalogueThematique } from "./CatalogueThematique";
 import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, usePlan } from "./MiseEnPage";
 import { DessinDiagramme } from "./DessinDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
-import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
+import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EXPORT_GLB as texteGlb } from "./diagramme/messages";
+import { MenuCommandesDiagramme } from "./diagramme/MenuCommandesDiagramme";
+import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "../raccourcis";
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import "./diagramme-etude.css";
 
-type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
+type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
+  /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
+  revisionInitiale?: { id: string; revision: number } | undefined;
+  /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
+  chargerAxonometrie?: ((id: string, revision: number, signal: AbortSignal) => Promise<LectureAxonometrieRecue>) | undefined;
+  retour?: { libelle: string; cle: string; revenir(): void } | undefined };
 import { editerDiagramme, sourcesDiagramme, useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
 import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
 import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props) {
-  const [ouvert, ouvrir] = useState(false);
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour }: Props) {
+  const [ouvert, ouvrir] = useState(!!revisionInitiale);
+  // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
+  useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
@@ -34,19 +45,24 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props)
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
-      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={revisionInitiale} retour={retour}
       fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoriser }: Props & {
+function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser }: Props & {
   fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
   const r=useRevisions(zone,composition,motif);
-  const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export"|"catalogue">("calques");
+  // GDE-L12d : la révision de l'adresse est relue une fois, comme « Rouvrir » ; refusée, le dialogue le dit.
+  const premiere=useRef(revisionInitiale);
+  useEffect(()=>{ if(premiere.current) void r.relire(premiere.current); premiere.current=undefined; },[]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export"|"export-glb"|"catalogue">("calques");
+  const [menuDiagramme, modifierMenuDiagramme] = useState<EtapeMenuDiagramme>("ferme");
+  const boutonGlb = useRef<HTMLButtonElement>(null);
   const etat=r.h.present;
   const analytique=!!(etat.definition || etat.preuveInvalidee);
   useLayoutEffect(()=>{
@@ -105,11 +121,22 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
   const valide = !etat.feuille || (!!plan.actif && !!dessin);
   const legendes = lu && legendesEffectives(carte, lu.colorations, lu.categories, lu.couches);
   const lignes = [...carte.couches].reverse();
+  // Noms déjà lus, par couche et version : une couche masquée n'est pas relue (seules les visibles le sont) et garde le
+  // nom lu quand elle était visible ; jamais lue, elle est dite « Couche masquée ».
+  const nomsLus = useRef(new Map<string, string>());
+  for (const [id, c] of lu?.couches ?? []) if (c.version?.id && c.titre) nomsLus.current.set(id + "@" + c.version.id, c.titre);
+  const nomDe = (k: (typeof lignes)[number]) => {
+    const lue = lu?.couches.get(k.coucheId)?.titre;
+    if (lue !== undefined || k.visible) return nomCouche(lue, k.coucheId, !!lu);
+    return nomCouche(nomsLus.current.get(k.coucheId + "@" + k.versionId), k.coucheId, !!lu, true);
+  };
   // GDE-L05 : le panneau d'export prend la place de la colonne Couches, tant que la révision reste exportable.
   const enExport = vue === "export" && exportable(r, !!lu);
   const boutonPlan = useRef<HTMLButtonElement>(null);
   const etaitEn3D = useRef(false);
   const [modeApercu, choisirApercu] = useState<"plan" | "axonometrie">("plan");
+  const [tentative3D, retenter3D] = useState(0);
+  const [lectureServeur, recevoirServeur] = useState<{ cle: string; resultat: LectureAxonometrieRecue | EchecAxonometrie }>();
   const [preparer3D, installerAdaptateur] = useState<typeof import("../etat/adaptateur-axonometrie")["preparerAxonometrie"]>();
   const [Vue3D, installerVue3D] = useState<typeof import("./DiagrammeAxonometrie")["DiagrammeAxonometrie"]>();
   const [echec3D, signalerEchec] = useState<keyof typeof axono.rendu>();
@@ -117,9 +144,32 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
   const [eclatement, reglerEclatement] = useState<{
     diagrammeId: string; revision: number; presentation: PresentationCalquesEclates;
   }>();
+  const demander3D = modeApercu === "axonometrie";
+  const diagrammeId = r.lecture?.id;
+  const revision3D = r.lecture?.revision;
+  // Relecture de L13b-r1 (L06) : la lecture 3D reçue reste valable en Plan (même révision, même tentative), pour que
+  // l'objet sélectionné en 3D reste montré en Plan ; seule la demande au serveur dépend du mode d'aperçu.
+  const cleLecture = lu && chargerAxonometrie && !lectureAxonometrie && diagrammeId && revision3D
+    ? JSON.stringify([diagrammeId, revision3D, cle, tentative3D]) : undefined;
+  const cle3D = demander3D ? cleLecture : undefined;
+  useEffect(() => {
+    if (!cle3D || !chargerAxonometrie || !diagrammeId || !revision3D) return;
+    const controle = new AbortController();
+    chargerAxonometrie(diagrammeId, revision3D, controle.signal).then(
+      resultat => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat }); },
+      erreur => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat: echecAxonometrie(erreur) }); },
+    );
+    return () => controle.abort();
+  }, [cle3D, chargerAxonometrie, diagrammeId, revision3D]);
+  const resultat3D = cleLecture && lectureServeur?.cle === cleLecture ? lectureServeur.resultat : undefined;
+  const refus3D = resultat3D?.etat === "indisponible" ? resultat3D.refus[0] : undefined;
+  // Une panne ou une actualisation requise dit son vrai motif (relecture P2-2), jamais « géométrie indisponible ».
+  const echecLecture3D = resultat3D?.etat === "echec" ? resultat3D : undefined;
+  const motif3D = echecLecture3D?.motif ?? refus3D?.motif;
+  const lecture3D = lectureAxonometrie ?? (resultat3D?.etat === "disponible" ? resultat3D.lecture : undefined);
   const axonometrie = useMemo(() => {
-    if (!lu || !lectureAxonometrie || !preparer3D) return undefined;
-    const { definition, contexte, geometries } = lectureAxonometrie;
+    if (!lu || !lecture3D || !preparer3D) return undefined;
+    const { definition, contexte, geometries } = lecture3D;
     const divergente = contexte.couches.some(couche => {
       const courante = lu.couches.get(couche.coucheId)?.version;
       return courante && (courante.id !== couche.versionId || courante.empreinte !== couche.source.empreinte);
@@ -127,12 +177,39 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
     if (contexte.demande.zone.zoneId !== lu.zone.id || contexte.demande.zone.revision !== lu.zone.revision || divergente)
       return { etat: "indisponible", motif: "preuve-incoherente", actualisationVolontaire: false } as const;
     return preparer3D(definition, contexte, geometries, carte);
-  }, [lu, lectureAxonometrie, preparer3D, carte]);
+  }, [lu, lecture3D, preparer3D, carte]);
   const scene3D = axonometrie?.etat === "disponible" ? axonometrie : undefined;
   const presentation = scene3D && (eclatement?.diagrammeId === scene3D.diagrammeId && eclatement.revision === scene3D.revision
     ? eclatement.presentation : { espacementM: scene3D.espacementM, actif: scene3D.espacementM > 0 });
-  const demander3D = modeApercu === "axonometrie";
   const afficher3D = demander3D && !echec3D && Vue3D && scene3D;
+  const motifGlb = !r.lecture || r.modifie ? texteGlb.enregistrer : !demander3D ? texteGlb.ouvrirAxonometrie
+    : !exportable(r, !!lu) || !afficher3D || !scene3D || scene3D.diagrammeId !== diagrammeId || scene3D.revision !== revision3D
+      ? motif3D ?? texteGlb.indisponible : undefined;
+  const enExportGlb = vue === "export-glb" && !motifGlb;
+  function ouvrirGlb() {
+    if (motifGlb) return;
+    modifierMenuDiagramme("ferme");
+    afficher("export-glb");
+  }
+  function fermerGlb() {
+    afficher("apercu");
+    if (boutonGlb.current && !boutonGlb.current.disabled) boutonGlb.current.focus();
+    else boutonPlan.current?.focus();
+  }
+  function echapper() {
+    if (menuDiagramme !== "ferme") modifierMenuDiagramme("ferme");
+    else if (vue === "export-glb") fermerGlb();
+    else quitter();
+  }
+  function surClavier(e: KeyboardEvent<HTMLDialogElement>) {
+    const saisie = e.target instanceof HTMLElement && (e.target.isContentEditable || !!e.target.closest("input, textarea, select"));
+    const action = actionMenuDiagramme(e.nativeEvent, menuDiagramme, saisie);
+    if (action === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (action === "exporter-glb") ouvrirGlb();
+    else modifierMenuDiagramme(action);
+  }
   const selection = useMemo(() => {
     if (!scene3D || selection3D === null) return undefined;
     for (const calque of scene3D.calques) {
@@ -142,15 +219,18 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
     return undefined;
   }, [scene3D, selection3D]);
   useLayoutEffect(() => {
-    const lectureRefusee = !lectureAxonometrie || erreur || axonometrie?.etat === "indisponible";
+    // Une lecture en cours (retour en 3D, nouvelle tentative) ne retire pas la sélection ; un refus, une panne ou une
+    // scène sans l'objet la retirent.
+    const lectureRefusee = (!lectureAxonometrie && !cleLecture) || erreur || axonometrie?.etat === "indisponible"
+      || resultat3D?.etat === "indisponible" || resultat3D?.etat === "echec";
     if (selection3D !== null && (lectureRefusee || (scene3D && !selection))) selectionner3D(null);
-  }, [axonometrie, erreur, lectureAxonometrie, scene3D, selection, selection3D]);
+  }, [axonometrie, erreur, lectureAxonometrie, cleLecture, resultat3D, scene3D, selection, selection3D]);
   useLayoutEffect(() => {
     if (echec3D || (etaitEn3D.current && !afficher3D && demander3D)) boutonPlan.current?.focus();
     etaitEn3D.current = !!afficher3D;
   }, [afficher3D, demander3D, echec3D]);
   useEffect(() => {
-    if (!demander3D || !lu || !lectureAxonometrie || preparer3D) return;
+    if (!demander3D || !lu || !lecture3D || preparer3D) return;
     let courant = true;
     void import("../etat/adaptateur-axonometrie").then(({ preparerAxonometrie }) => {
       if (courant) installerAdaptateur(() => preparerAxonometrie);
@@ -161,7 +241,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
       }
     });
     return () => { courant = false; };
-  }, [demander3D, lu, lectureAxonometrie, preparer3D]);
+  }, [demander3D, lu, lecture3D, preparer3D]);
   useEffect(() => {
     if (!demander3D || !scene3D || Vue3D) return;
     let courant = true;
@@ -179,17 +259,21 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
   if (echec3D) etat3D = axono.rendu[echec3D];
   else if (demander3D && !afficher3D) {
     if (axonometrie?.etat === "indisponible") etat3D = axono.refus[axonometrie.motif];
-    else if (scene3D || (lectureAxonometrie && !preparer3D)) etat3D = axono.chargement;
-    else etat3D = axono.refus["geometrie-indisponible"];
+    else if (scene3D || (lecture3D && !preparer3D) || (cle3D && lectureServeur?.cle !== cle3D)) etat3D = axono.chargement;
+    else etat3D = motif3D ?? axono.refus["geometrie-indisponible"];
   }
   const changerApercu = (mode: typeof modeApercu) => {
     signalerEchec(undefined);
+    if (mode === "axonometrie" && (modeApercu !== mode || !scene3D)) retenter3D(n => n + 1);
     choisirApercu(mode);
   };
-  return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onCancel={e=>{e.preventDefault();quitter();}}>
+  return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onKeyDown={surClavier}
+    onCancel={e=>{e.preventDefault();echapper();}}>
     <div className="geodata-page">
       <header><h2 id={titre}><IconeTabler nom="stack-2" /> Diagramme multicouche</h2>
         <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
+      {retourAdresse && <p className="gd-diagramme-retour"><button type="button" onClick={retourAdresse.revenir} data-gd-retour={retourAdresse.cle}>
+        <IconeTabler nom="arrow-left" /> {retourAdresse.libelle}</button></p>}
       <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
       {r.message&&<p role="status">{r.message}</p>}
       <AvisActualisationDiagramme actualisation={r.actualisation} dansEditeur />
@@ -213,10 +297,15 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
         <button type="button" aria-pressed={vue==="catalogue"} onClick={()=>{changerApercu("plan");afficher("catalogue");}}>
           <IconeTabler nom="stack-2"/> Catalogue thématique</button>
         <button type="button" aria-pressed={vue==="revisions"} onClick={()=>afficher("revisions")}><IconeTabler nom="bookmarks"/> Révisions</button>
+        <button ref={boutonGlb} type="button" aria-pressed={vue==="export-glb"} disabled={!!motifGlb}
+          title={motifGlb} onClick={ouvrirGlb} data-gd-commande-glb>
+          <img src={MENU_DIAGRAMME.glb.pictogramme} alt="" width="18" height="18" /> {texteGlb.commande}
+        </button>
         {vue==="annotations"&&<button type="button" aria-pressed={!!notes.visible}
           disabled={notes.lectureSeule||notes.visible===undefined} onClick={notes.basculer}>
           <IconeTabler nom={notes.visible?"eye":"eye-off"}/><span>{notes.visible?"Calque visible":"Calque masqué"}</span></button>}
       </nav>
+      <MenuCommandesDiagramme etape={menuDiagramme} modifier={modifierMenuDiagramme} exporterGlb={ouvrirGlb} motifGlb={motifGlb}/>
       {vue==="catalogue" && erreur && <p role="alert">{erreur}</p>}
       {vue==="catalogue" && !r.conflit && <fieldset className="gd-edition">
         <CatalogueThematique definition={etat.definition ?? null} selection={selectionCatalogue}
@@ -245,7 +334,12 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
               <button type="button" aria-pressed={!!afficher3D}
                 onClick={() => changerApercu("axonometrie")}><IconeTabler nom="stack-2" /> {axono.axonometrie}</button>
             </div>
-            {etat3D && <p role="status" className="gd-diagramme-avis">{etat3D}</p>}
+            {etat3D && <p role="status" className="gd-diagramme-avis" data-gd-echec-3d={echecLecture3D ? "" : undefined}>
+              {refus3D?.coucheId && motif3D === etat3D && <span translate="no">{refus3D.titre}</span>}
+              {etat3D}
+              {echecLecture3D?.reessayer && motif3D === etat3D && <button type="button" onClick={() => retenter3D(n => n + 1)}>
+                <IconeTabler nom="loader-2" /> Réessayer</button>}
+            </p>}
             {plan.actif && !afficher3D && <h3><IconeTabler nom={plan.actif.icone}/>{plan.actif.titre}</h3>}
             <div className="gd-feuille" data-orientation={!afficher3D && valide ? etat.feuille?.orientation:undefined}
               data-position={!afficher3D && valide ? etat.feuille?.legende:undefined}>
@@ -296,6 +390,10 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
             reference={{id:r.lecture.id,revision:r.lecture.revision}}
             calques={lignes.filter(k=>k.visible).map(k=>({coucheId:k.coucheId,titre:lu.couches.get(k.coucheId)?.titre??k.coucheId}))}
             fermer={()=>afficher("calques")} actualiser={()=>afficher("revisions")}/>}
+          {enExportGlb&&r.lecture&&presentation&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision+":glb"}
+            reference={{id:r.lecture.id,revision:r.lecture.revision}} calques={[]}
+            espacementGlb={presentation.actif?presentation.espacementM:0}
+            fermer={fermerGlb} actualiser={()=>afficher("revisions")}/>}
           {vue==="annotations"&&!r.conflit&&<fieldset className="gd-edition" disabled={notes.lectureSeule||!lu}>
             <PanneauAnnotations outils={notes}/>
             <div className="gd-diagramme-actions">
@@ -303,7 +401,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
               <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}><IconeTabler nom="arrow-forward-up"/> Rétablir</button>
             </div>
           </fieldset>}
-          {vue!=="annotations"&&vue!=="feuille"&&vue!=="revisions"&&!r.conflit&&!enExport&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
+          {vue!=="annotations"&&vue!=="feuille"&&vue!=="revisions"&&vue!=="export-glb"&&!r.conflit&&!enExport&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
           <header><h3>Couches</h3><button type="button" disabled={!r.h.passe.length}
             onClick={() => r.modifier("annuler")}><IconeTabler nom="arrow-back-up" /> Annuler</button>
             <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}>
@@ -314,13 +412,15 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
               basculer={() => editer({ ...trace, visible: !trace.visible })}
               deplacer={() => ajouter({ carte, traces: [...traces].reverse() })}
               opacifier={opacite => editer({ ...trace, opacite })}>
-              <span translate="no">{lu.zone.provenanceDetail?.replaceAll("\u2192", "/") || lu.zone.provenance}</span>
-              <div><span>Révision de la zone</span> {lu.zone.revision}</div>
+              <details className="gd-source-version" data-gd-source-version={trace.type}>
+                <summary><IconeTabler nom="file-description" /> <span>Révision de la zone</span> {lu.zone.revision} <IconeTabler nom="chevron-down" /></summary>
+                <span translate="no">{lu.zone.provenanceDetail?.replaceAll("\u2192", "/") || lu.zone.provenance}</span>
+              </details>
             </Reglage>;
           })}
           {lignes.map((k, i) => {
             const source = lu?.couches.get(k.coucheId);
-            return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={source?.titre ?? k.coucheId} {...k}
+            return <Reglage key={k.coucheId} bloque={!lu} id={titre + k.coucheId} nom={nomDe(k)} {...k}
               indice={i} total={lignes.length} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
               opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>
@@ -328,10 +428,17 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
                 if(etat===courant.current)ajouter({traces,carte:suivante});
               }}/>}
               {source&&lu?.filtres.get(k.coucheId)?.length===0&&<p>Aucun objet pour ce filtre</p>}
-              {source && <div translate="no">{source.version.source.titre} / {source.version.attribution} / {source.version.licence}</div>}
-              {!lu ? <span>{erreur || "Vérification des sources"}</span> : <>
-                <span>{source ? "Version figée" : "Version demandée"}</span> <span translate="no">{source?.version.libelle && source.version.libelle !== k.versionId ? source.version.libelle + " / " : ""}{k.versionId}</span>
-              </>}
+              {!lu ? <span>{erreur || "Vérification des sources"}</span> :
+                // Source, licence et version pliées par défaut (règle des cartes) : résumé d'une ligne, nom court et année.
+                <details className="gd-source-version" data-gd-source-version={k.coucheId}>
+                  <summary><IconeTabler nom="file-description" /> Source et version{" "}
+                    <span className="gd-resume" translate="no">{source
+                      ? resumeSource(source.version.source.producteur, source.version.source.titre, source.version.libelle)
+                      : ""}</span> <IconeTabler nom="chevron-down" /></summary>
+                  {source && <div translate="no">{source.version.source.titre} / {source.version.attribution} / {source.version.licence}</div>}
+                  <span>{source ? "Version figée" : "Version demandée"}</span> {source?.version.libelle?.trim() && source.version.libelle.trim() !== k.versionId
+                    ? <span translate="no">{source.version.libelle}</span> : <span>{libelleVersion(source?.version.libelle, k.versionId)}</span>}
+                </details>}
             </Reglage>;
           })}
           <div className="gd-diagramme-avis"><IconeTabler nom="alert-circle" />
