@@ -120,6 +120,19 @@ jobs:
           # Seules les sources Ubuntu servent aux dépendances de Chromium : les dépôts tiers de l'image du runner
           # (packages.microsoft.com, refusé en 403 le 27.11.2026) font échouer `apt-get update`, donc l'installation.
           sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          # Navigateur d'abord, sans apt (CDN de Playwright). Les paquets système ne s'installent que s'il manque une
+          # bibliothèque au navigateur : l'image ubuntu-24.04 et le modèle des runners auto-hébergés les ont déjà, et
+          # « --with-deps » ne faisait qu'ajouter des polices et mettre à jour dbus depuis le miroir Azure, à 20 ko/s
+          # certains jours (22.12 : 19 min, verrou dpkg, e2e annulée au délai de 40 min).
+          manque() { find ~/.cache/ms-playwright -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x -exec ldd {} + 2>/dev/null | grep -q "not found"; }
+          for essai in 1 2 3; do
+            if timeout 300 npx playwright install chromium; then
+              manque || { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
+              echo "::warning::Bibliothèques manquantes pour Chromium : installation des paquets système."
+              break
+            fi
+            echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
+          done
           for essai in 1 2 3; do
             timeout 600 npx playwright install --with-deps chromium && exit 0
             echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
@@ -512,6 +525,19 @@ jobs:
           # Seules les sources Ubuntu servent aux dépendances de Chromium : les dépôts tiers de l'image du runner
           # (packages.microsoft.com, refusé en 403 le 27.11.2026) font échouer `apt-get update`, donc l'installation.
           sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          # Navigateur d'abord, sans apt (CDN de Playwright). Les paquets système ne s'installent que s'il manque une
+          # bibliothèque au navigateur : l'image ubuntu-24.04 et le modèle des runners auto-hébergés les ont déjà, et
+          # « --with-deps » ne faisait qu'ajouter des polices et mettre à jour dbus depuis le miroir Azure, à 20 ko/s
+          # certains jours (22.12 : 19 min, verrou dpkg, e2e annulée au délai de 40 min).
+          manque() { find ~/.cache/ms-playwright -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -perm -u+x -exec ldd {} + 2>/dev/null | grep -q "not found"; }
+          for essai in 1 2 3; do
+            if timeout 300 npx playwright install chromium; then
+              manque || { echo "Chromium installé, bibliothèques système présentes : aucun paquet apt."; exit 0; }
+              echo "::warning::Bibliothèques manquantes pour Chromium : installation des paquets système."
+              break
+            fi
+            echo "::warning::Téléchargement de Chromium en échec (essai $essai sur 3) : nouvel essai."
+          done
           for essai in 1 2 3; do
             timeout 600 npx playwright install --with-deps chromium && exit 0
             echo "::warning::Installation de Chromium interrompue ou en échec (essai $essai sur 3) : nouvel essai."
