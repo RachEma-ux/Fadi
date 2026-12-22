@@ -16,7 +16,7 @@ export class ErreurTerrainGeoData extends Error {
   }
 }
 
-async function appel(adresse: string, init?: RequestInit): Promise<unknown> {
+export async function appel(adresse: string, init?: RequestInit): Promise<unknown> {
   let r: Response;
   try {
     r = await fetch(adresse, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) } });
