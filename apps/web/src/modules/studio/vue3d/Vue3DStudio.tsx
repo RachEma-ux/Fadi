@@ -55,6 +55,7 @@ import {
   type StudioCacheMaillage, type StudioCameraScene, type StudioCommand, type StudioCoupe, type StudioDocument, type StudioFinitionAffichage, type StudioInvalidation, type StudioMesh3d,
   type StudioModeAffichage, type StudioMorceauMaillage, type StudioScene,
 } from "@parcours/atelier-model";
+import { decompte3d } from "./decompte-3d";
 import { empreinteDe } from "../taches/empreinte";
 import { useTache } from "../taches/useTache";
 import { MESSAGES_TACHE } from "../taches/messages";
@@ -1169,7 +1170,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         {etatProjection.domainesPerimes.length > 0 && <>{" · "}<span data-studio-perimes><span>Données périmées</span>{" : "}{etatProjection.domainesPerimes.map((d, i) => <span key={d}>{i > 0 ? ", " : ""}<span>{LIBELLES_DOMAINES[d]}</span></span>)}</span></>}
       </p>
       <div className="studio-vue3d-bandeau">
-        <span role="status" data-studio-vue3d-decompte><span>{`${mesh.solids.length} volume(s)`}</span>{" · "}<span>{`${mesh.nonExtruded} objet(s) non extrudé(s), dessinés à plat`}</span>{libres > 0 && <>{" · "}<span>{`${libres} solide(s) libre(s)`}</span></>}</span>
+        <span role="status" data-studio-vue3d-decompte>{decompte3d(mesh).map((t, i) => <span key={t}>{i > 0 ? " · " : ""}<span>{t}</span></span>)}</span>
         <button type="button" onClick={() => { const m = moteur.current; if (m) cadrer(m, mesh); }} disabled={indisponible}>Recadrer la vue 3D</button>
         <label className="studio-vue3d-case"><input type="checkbox" checked={webgpuDemande} onChange={(e) => setWebgpuDemande(e.target.checked)} data-studio-webgpu-demande /> WebGPU (essai)</label>
         <span role="status" data-studio-moteur-3d={choix3d.moteur} data-studio-moteur-3d-repli={choix3d.repli?.raison ?? ""}>{texteMoteur3d(choix3d)}</span>

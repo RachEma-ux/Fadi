@@ -2,6 +2,7 @@ import { lireScriptProposeAgent } from "./agents-script-propose.js";
 import { executerAblanc,MAX_PORTEE,validerProposition,type BilanProposition,type PropositionAgent,type RefusAblanc } from "./agents-planche.js";
 import { empreintePlanche } from "./delta.js";
 import { contexte,type Modele } from "./geometrie-libre.js";
+import { suivreSiteImporte } from "./origine-objets.js";
 
 export type PorteePropositionAgent=
   | {readonly genre:"selection";readonly ids:readonly string[]}
@@ -64,5 +65,6 @@ export function simulerPropositionAgent(m:Modele,version:number,brut:unknown):Ap
   const r=executerAblanc(demande.proposition,m,{portee,selection:portee,controlerChaqueEtape:true,budget:true});
   if(!r.ok)return {ok:false,raison:r.refus.genre==="hors_portee"?"portee":"refusee",refus:r.refus};
   if(!r.bilan.crees.length&&!r.bilan.effaces.length&&!r.bilan.modifies.length)return {ok:false,raison:"vide"};
-  return {ok:true,modele:r.modele,base:empreintePlanche(m),bilan:r.bilan,demande};
+  // Serveur et écran passent tous deux par ici : la mémoire d'un site suit la proposition acceptée, sans changer d'empreinte entre eux.
+  return {ok:true,modele:suivreSiteImporte(m,r.modele),base:empreintePlanche(m),bilan:r.bilan,demande};
 }

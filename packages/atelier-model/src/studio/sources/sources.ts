@@ -15,13 +15,21 @@ import { id } from "../registre/schemas-base.js";
  */
 
 export const STUDIO_PROVENANCE_SCHEMA = "studio-provenance/1" as const;
-export const STUDIO_FORMATS_SOURCE = Object.freeze(["dxf", "ifc"] as const);
+export const STUDIO_FORMATS_SOURCE = Object.freeze(["dxf", "ifc", "planche"] as const);
+/** Libellé à l'écran du format d'une source (« Planche » : dessin de la Planche importé dans Studio, IP-1a). */
+export const STUDIO_LIBELLES_FORMAT_SOURCE: Readonly<Record<StudioFormatSource, string>> = Object.freeze({ dxf: "DXF", ifc: "IFC", planche: "Planche" });
 export type StudioFormatSource = (typeof STUDIO_FORMATS_SOURCE)[number];
 
 /** Bornes techniques des textes déclarés (pas des valeurs métier). */
 export const STUDIO_LIMITES_SOURCES = Object.freeze({ sources: 1000, texte: 200, restrictions: 2000, nomFichier: 255 } as const);
 
 export interface StudioTransformationSource { dx: number; dy: number; dz: number; rotation: number }
+
+/**
+ * Planche d'origine d'une source au format « planche » (IP-1a) : identifiant, version enregistrée (entier ≥ 1),
+ * date d'enregistrement (ISO 8601) et convertisseur (IP-1b écrit `planche-studio/1`). Aucun champ de position.
+ */
+export interface StudioSourcePlanche { id: string; version: number; enregistreeLe: string; convertisseur: string }
 
 export interface StudioSourceExterne {
   id: string;
@@ -53,6 +61,8 @@ export interface StudioSourceExterne {
   restrictions: string | null;
   /** Objets natifs créés par l'import. */
   objets: number;
+  /** Planche d'origine : obligatoire pour le format « planche », interdite sinon (IP-1a). */
+  planche?: StudioSourcePlanche;
 }
 
 const texteOuNull = (v: unknown, max: number, path: string): string | null => {
@@ -63,9 +73,11 @@ const texteOuNull = (v: unknown, max: number, path: string): string | null => {
 };
 
 export function validerSource(value: unknown, path: string): StudioSourceExterne {
-  const o = record(value, ["id", "type", "format", "versionFormat", "nomFichier", "empreinteSha256", "recuLe", "auteur", "uniteLue", "uniteRetenue", "facteur", "repereSource", "transformation", "restrictions", "objets"], path);
+  const o = record(value, ["id", "type", "format", "versionFormat", "nomFichier", "empreinteSha256", "recuLe", "auteur", "uniteLue", "uniteRetenue", "facteur", "repereSource", "transformation", "restrictions", "objets"], path, ["planche"]);
   if (o.type !== "source") fail(`${path}.type`, "source attendu");
-  if (!(STUDIO_FORMATS_SOURCE as readonly unknown[]).includes(o.format)) fail(`${path}.format`, "format dxf ou ifc attendu");
+  if (!(STUDIO_FORMATS_SOURCE as readonly unknown[]).includes(o.format)) fail(`${path}.format`, "format dxf, ifc ou planche attendu");
+  const planche = o.format === "planche" ? validerPlanche(o, path) : undefined;
+  if (o.format !== "planche" && Object.hasOwn(o, "planche")) fail(`${path}.planche`, "réservé au format planche");
   if (typeof o.empreinteSha256 !== "string" || !/^[0-9a-f]{64}$/.test(o.empreinteSha256)) fail(`${path}.empreinteSha256`, "empreinte SHA-256 (64 caractères hexadécimaux) attendue");
   if (typeof o.recuLe !== "string" || Number.isNaN(Date.parse(o.recuLe))) fail(`${path}.recuLe`, "horodatage ISO 8601 attendu");
   const uniteRetenue = texteOuNull(o.uniteRetenue, 16, `${path}.uniteRetenue`);
@@ -91,7 +103,26 @@ export function validerSource(value: unknown, path: string): StudioSourceExterne
     transformation,
     restrictions: texteOuNull(o.restrictions, STUDIO_LIMITES_SOURCES.restrictions, `${path}.restrictions`),
     objets,
+    ...(planche ? { planche } : {}),
   };
+}
+
+/**
+ * Format « planche » : la Planche d'origine est obligatoire et le dessin est repris tel quel, en mètres (transformation
+ * identité, unités lue et retenue « m », facteur 1) ; le nom de fichier est le nom de la Planche.
+ */
+function validerPlanche(o: Record<string, unknown>, path: string): StudioSourcePlanche {
+  if (!Object.hasOwn(o, "planche")) fail(`${path}.planche`, "Planche d’origine attendue pour le format planche");
+  const p = record(o.planche, ["id", "version", "enregistreeLe", "convertisseur"], `${path}.planche`);
+  const version = finite(p.version, `${path}.planche.version`);
+  if (!Number.isInteger(version) || version < 1) fail(`${path}.planche.version`, "entier supérieur ou égal à 1 attendu");
+  if (typeof p.enregistreeLe !== "string" || !/^\d{4}-\d\d-\d\dT/.test(p.enregistreeLe) || Number.isNaN(Date.parse(p.enregistreeLe))) fail(`${path}.planche.enregistreeLe`, "horodatage ISO 8601 attendu");
+  if (typeof p.convertisseur !== "string" || !p.convertisseur.trim() || p.convertisseur.length > 64 || p.convertisseur.includes("\0")) fail(`${path}.planche.convertisseur`, "1 à 64 caractères attendus");
+  if (o.transformation !== "identite") fail(`${path}.transformation`, "identite attendue (le dessin de la Planche est repris tel quel)");
+  if (o.uniteLue !== "m") fail(`${path}.uniteLue`, "m attendu pour une Planche");
+  if (o.uniteRetenue !== "m") fail(`${path}.uniteRetenue`, "m attendu pour une Planche");
+  if (o.facteur !== 1) fail(`${path}.facteur`, "1 attendu pour une Planche");
+  return { id: identifier(p.id, `${path}.planche.id`), version, enregistreeLe: p.enregistreeLe, convertisseur: p.convertisseur };
 }
 
 export function validerSources(value: unknown, path: string): StudioSourceExterne[] {
@@ -178,5 +209,14 @@ export const SCHEMA_SOURCE = {
     facteur: { type: "number", exclusiveMinimum: 0 }, repereSource: texteNullable(STUDIO_LIMITES_SOURCES.texte),
     transformation: { anyOf: [{ const: "identite" }, { type: "object", additionalProperties: false, required: ["dx", "dy", "dz", "rotation"], properties: { dx: { type: "number" }, dy: { type: "number" }, dz: { type: "number" }, rotation: { type: "number" } } }] },
     restrictions: texteNullable(STUDIO_LIMITES_SOURCES.restrictions), objets: { type: "integer", minimum: 0 },
+    planche: {
+      type: "object", additionalProperties: false, required: ["id", "version", "enregistreeLe", "convertisseur"],
+      properties: { id, version: { type: "integer", minimum: 1 }, enregistreeLe: { type: "string", minLength: 1 }, convertisseur: { type: "string", minLength: 1, maxLength: 64, pattern: "\\S" } },
+    },
   },
+  // La Planche d'origine est obligatoire pour le format « planche » et interdite sinon (IP-1a). Condition
+  // (if/then/else) et non oneOf : un oneOf au niveau d'un élément de liste y déclare des types distincts.
+  if: { properties: { format: { const: "planche" } } },
+  then: { required: ["planche"], properties: { transformation: { const: "identite" }, uniteLue: { const: "m" }, uniteRetenue: { const: "m" }, facteur: { const: 1 } } },
+  else: { not: { required: ["planche"] } },
 } as const;

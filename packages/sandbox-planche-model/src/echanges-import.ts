@@ -195,7 +195,7 @@ export function construireImport(maillages: readonly MaillageLu[], echelle: numb
 }
 
 /** Pose des contenus construits (un groupe chacun), correspondance d'unité consignée dans la même opération. */
-export function poserImport(m: Modele, contenus: readonly ContenuImporte[], ignores: number, echelle: number, consigner?: { readonly format: "obj" | "stl" | "ifc"; readonly fichier: string }): ResultatImport {
+export function poserImport(m: Modele, contenus: readonly ContenuImporte[], ignores: number, echelle: number, consigner?: { readonly format: "obj" | "stl" | "ifc"; readonly fichier: string; readonly origines?: true }): ResultatImport {
   const r = poserMaillagesImportes(m, contenus);
   let courant = r.modele;
   const objets = r.occurrences.length;
@@ -203,7 +203,7 @@ export function poserImport(m: Modele, contenus: readonly ContenuImporte[], igno
   if (consigner && objets > 0) {
     courant = modifierAnnotations(courant, (a, id) => {
       const k = id("i");
-      a.correspondances[k] = { id: k, format: consigner.format, fichier: consigner.fichier, metresParUnite: echelle };
+      a.correspondances[k] = { id: k, format: consigner.format, fichier: consigner.fichier, metresParUnite: echelle, ...(consigner.origines ? { origines: true as const } : {}) };
     }).modele;
   }
   return { modele: courant, objets, triangles: contenus.reduce((n, x) => n + x.triangles, 0), ignores, occurrences: r.occurrences };

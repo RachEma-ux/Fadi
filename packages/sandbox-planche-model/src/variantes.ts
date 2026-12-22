@@ -18,7 +18,7 @@
 import type { Annotations } from "./annotations.js";
 import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations } from "./geometrie-libre.js";
 import { tableauLocaux } from "./locaux.js";
-import { longueurAxe, mursDuModele, signatureGroupe } from "./murs.js";
+import { longueurAxe, mursDuModele } from "./murs.js";
 
 export interface Variante {
   readonly id: Id;
@@ -114,17 +114,8 @@ function copierObjets(m: Modele, occurrences: readonly Id[]): { modele: Modele; 
           const copie = copieDe.get(e.occurrence);
           if (!copie) continue;
           const id = nouvelId(e.id.charAt(0));
+          // Même contenu, même place : la signature de l'original vaut pour la copie, et un ouvrage modifié à la main le reste.
           table[id] = { ...e, id, occurrence: copie };
-        }
-      }
-    }).modele;
-    // Signature recalculée sur la copie (même contenu, autre groupe).
-    modele = modifierAnnotations(modele, (a) => {
-      for (const k of TABLES_OBJETS) {
-        const table = a[k] as Record<Id, { occurrence: Id; signature?: string }>;
-        for (const [id, e] of Object.entries(table)) {
-          if (![...copieDe.values()].includes(e.occurrence) || e.signature === undefined) continue;
-          table[id] = { ...e, signature: signatureGroupe(modele, e.occurrence) ?? "" };
         }
       }
     }).modele;

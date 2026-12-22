@@ -227,9 +227,11 @@ function useFocusDialogue() {
 /** Boîte de dialogue modale de la planche (Échap ou clic sur le fond la ferme). */
 export function Dialogue({ titre, id, classe, surFermer, children }: { titre: string; id: string; classe: string; surFermer: () => void; children: ReactNode }) {
   const touche = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); surFermer(); } };
+  // tabIndex -1 : un appui sur un texte garde le focus dans la boîte. Sinon le piège du focus le rend à « Fermer », la
+  // boîte défilée remonte pendant l'appui et le clic manque sa cible.
   return (
     <div className="studio-dialogue-fond" onMouseDown={(e) => { if (e.target === e.currentTarget) surFermer(); }}>
-      <div className={`studio-dialogue ${classe}`} role="dialog" aria-modal="true" aria-labelledby={id} onKeyDown={touche}>
+      <div className={`studio-dialogue ${classe}`} role="dialog" aria-modal="true" tabIndex={-1} aria-labelledby={id} onKeyDown={touche}>
         <header className="studio-dialogue-tete">
           <h2 id={id}>{titre}</h2>
           <button type="button" onClick={surFermer} data-studio-fermer-dialogue>Fermer</button>
