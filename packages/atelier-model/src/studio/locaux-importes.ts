@@ -69,3 +69,9 @@ export function studioLocauxMesures(doc: Pick<StudioDocument, "objects" | "nivea
   const place = (l: StudioLocalMesure) => (l.niveauId === null ? Infinity : rang.get(l.niveauId) ?? Infinity);
   return sortie.sort((a, b) => (place(a) === place(b) ? a.numero.localeCompare(b.numero, "fr", { numeric: true }) || (a.objetId < b.objetId ? -1 : 1) : place(a) < place(b) ? -1 : 1));
 }
+
+/** Étages dont les locaux se voient (calques visibles) : au-delà d'un, leurs noms se superposeraient en plan. */
+export function studioEtagesDesLocaux(doc: Pick<StudioDocument, "objects" | "layers">): Set<string> {
+  const masques = new Set((doc.layers ?? []).filter((l) => !l.visible).map((l) => l.id));
+  return new Set(doc.objects.flatMap((o) => (o.type === "polyline" && o.local && o.niveauId && !masques.has(o.layerId ?? STUDIO_DEFAULT_LAYER_ID) ? [o.niveauId] : [])));
+}

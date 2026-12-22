@@ -57,6 +57,8 @@ export interface PropsDialoguesStudio {
   brouillonNonEnregistre: boolean;
   /** Cartouche prérempli, calculé à l'ouverture de la feuille. */
   cartouche: () => StudioSheetTitleBlock;
+  /** Étage montré par le plan : la boîte « Feuille » s'ouvre dessus. */
+  etageDuPlan?: string | null;
   /** Feuilles composées et dossier (E.3) : étude, variante et révision affichée. */
   portee: { projectId: string; studyId: string; variantId: string; revisionId: string };
   /** Console (aucun projet) : « Enregistrer dans un projet » crée une étude avec ces commandes, puis `surEnregistre`. */
@@ -72,7 +74,7 @@ export interface PropsDialoguesStudio {
   surFusionEcrite?: () => void;
 }
 
-export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surExecuter, drawing, modifiable, surImporter, surImporterIfc, surImporterPlanche, majPlanche, ecritureServeur = false, revision, brouillonNonEnregistre, cartouche, portee, enregistrementConsole, captureIllustration = null, surAppliquer, calqueActif, selection = [], surFusionEcrite }: PropsDialoguesStudio) {
+export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surExecuter, drawing, etageDuPlan, modifiable, surImporter, surImporterIfc, surImporterPlanche, majPlanche, ecritureServeur = false, revision, brouillonNonEnregistre, cartouche, portee, enregistrementConsole, captureIllustration = null, surAppliquer, calqueActif, selection = [], surFusionEcrite }: PropsDialoguesStudio) {
   const { zone, tabulation } = usePiegeFocus(dialogue, surFermer);
   return <div ref={zone} onKeyDown={tabulation} data-studio-dialogues={dialogue ?? undefined}>
     {dialogue === "outils" && <GestionnaireOutils disponible={disponible} raison={raison} surExecuter={surExecuter} surFermer={surFermer} />}
@@ -85,7 +87,7 @@ export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surEx
     {dialogue === "maj-planche" && majPlanche?.id && <DialogueMajPlanche portee={portee} plancheId={majPlanche.id} interrompu={majPlanche.planches.some((p) => p.id === majPlanche.id && p.interrompu)} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} surFermer={surFermer} />}
     {dialogue === "modeles-externes" && <PanneauModelesExternes {...portee} brouillon={drawing} modifiable={modifiable} ecriture={ecritureServeur} brouillonNonEnregistre={brouillonNonEnregistre}
       surFermer={surFermer} surAjouter={surImporterIfc ?? (() => false)} />}
-    {dialogue === "feuille" && <PanneauFeuille doc={revision} revisionId={portee.revisionId} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} cartouche={cartouche()} />}
+    {dialogue === "feuille" && <PanneauFeuille doc={revision} etageDuPlan={etageDuPlan} revisionId={portee.revisionId} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} cartouche={cartouche()} />}
     {dialogue === "dossier" && <PanneauDossier {...portee} revision={revision} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} />}
     {dialogue === "echanges" && <PanneauEchanges surFermer={surFermer} />}
     {dialogue === "approbation" && <DialogueApprobation projectId={portee.projectId} studyId={portee.studyId} surFermer={surFermer} />}

@@ -461,7 +461,7 @@ const AJOUTS = {
     // Locaux comptés à part.
     "additionnesDuCalque", "horsLocaux", "studioLocalImporte", "studioNomLocalImporte", "totaliserLocaux",
     // IP-4b : locaux déclarés (`objets/local.ts`, `locaux-importes.ts`), extension additive.
-    "nomLocal", "STUDIO_ECART_SURFACE_LOCAL", "studioLocauxMesures", "studioSurfaceLocal", "studioHauteurNomLocal", "studioPlaceNomLocal",
+    "nomLocal", "STUDIO_ECART_SURFACE_LOCAL", "studioLocauxMesures", "studioSurfaceLocal", "studioHauteurNomLocal", "studioPlaceNomLocal", "studioEtagesDesLocaux",
   ]),
 };
 function sansAjouts(value: unknown): unknown {

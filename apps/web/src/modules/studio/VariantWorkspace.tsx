@@ -1117,7 +1117,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       surImporterPlanche={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); montrerImportPlanche(cs, r.planche.nom); return true; }}
       majPlanche={{ planches: plusRecentes, id: plancheMaj, surEcrite: relireApresMaj }}
       ecritureServeur={!historical && context.canWrite}
-      revision={context.revision.document} brouillonNonEnregistre={commands.length > 0}
+      etageDuPlan={choixNiveau} revision={context.revision.document} brouillonNonEnregistre={commands.length > 0}
       cartouche={() => cartoucheInitial({ projet: projet.data, etude: context.study, variante: context.variant, revision: { id: context.revision.id, rang: rangRevision(revisionsFeuille.data?.revisions ?? [], context.revision.id), ...revisionAffichee }, utilisateur: user })}
       portee={{ projectId, studyId, variantId, revisionId: context.revision.id }}
       captureIllustration={captureIllustration}

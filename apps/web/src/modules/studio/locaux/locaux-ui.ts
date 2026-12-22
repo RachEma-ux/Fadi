@@ -2,7 +2,7 @@
  * Locaux venus de la Planche (IP-4b) : textes partagés par le plan, la fiche, les quantités et le CSV. La surface est
  * celle que Studio calcule ; la Planche garde la sienne, et l'écart se dit. Une hauteur absente reste « Non évalué ». Pur.
  */
-import type { StudioDocument, StudioLocalMesure, StudioPoint } from "@parcours/atelier-model";
+import { studioEtagesDesLocaux, type StudioDocument, type StudioLocalMesure, type StudioPoint } from "@parcours/atelier-model";
 import { nombreEcran, NOMBRES } from "../../../lib/i18n";
 
 const nombre = (v: number, d = 2): string => nombreEcran(v.toLocaleString(NOMBRES, { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -31,8 +31,7 @@ export function parNiveau(l: readonly StudioLocalMesure[]): GroupeLocaux[] {
  * Un local sans niveau n'en ajoute pas un, un calque masqué ne compte pas.
  */
 export function locauxSuperposes(doc: Pick<StudioDocument, "objects" | "layers">): boolean {
-  const masques = new Set((doc.layers ?? []).filter((l) => !l.visible).map((l) => l.id));
-  return new Set(doc.objects.flatMap((o) => (o.type === "polyline" && o.local && o.niveauId && !masques.has(o.layerId ?? "default") ? [o.niveauId] : []))).size > 1;
+  return studioEtagesDesLocaux(doc).size > 1;
 }
 
 /** Taille du nom d'un local à l'écran (px), interligne, et place gardée autour du texte. */

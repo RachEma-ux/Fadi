@@ -6,7 +6,9 @@ import { STUDIO_DEFAULT_LAYER_ID, StudioValidationError, validateStudioDocument,
 import { formatStudioLength, STUDIO_EXPORT_TO_RESOLVE } from "./export.js";
 import { coteAngulairePoints, dessinerCoteAngulaire } from "./objets/cote-angulaire.js";
 import { studioTextBox, studioTextRotationDegrees } from "./objets/texte.js";
-import { studioPlanArchitecture } from "./architecture/plan.js";
+import { nomLocal, studioEtagesDesLocaux } from "./locaux-importes.js";
+import { studioHauteurNomLocal, studioPlaceNomLocal } from "./objets/local-dessin.js";
+import { contoursMursReunis, studioPlanArchitecture } from "./architecture/plan.js";
 
 /**
  * Feuille de présentation d'un document Studio (`studio-sheet/1`) : format ISO 216 (A4 à A1, portrait ou paysage, aux
@@ -67,6 +69,11 @@ export interface StudioSheetOptions {
    * Facultatif et absent par défaut : la feuille de présentation historique (paquets de publication) n'en change pas.
    */
   architecture?: boolean;
+  /**
+   * Plan à lire, comme `StudioExportOptions.lisible` : murs réunis aux angles (avec `architecture`) et noms des locaux,
+   * sauf quand plusieurs étages se superposent. Absent par défaut, pour la même raison.
+   */
+  lisible?: boolean;
   /**
    * Ligne de provenance (E.3-01) imprimée sous le cadre : vue source, révision, variante, empreinte des données.
    * Absente par défaut ; fournie par la feuille composée d'un dossier de conception.
@@ -168,6 +175,7 @@ function validateOptions(o: StudioSheetOptions): void {
   if (o.scale !== "ajuster" && !(STUDIO_SHEET_SCALES as readonly number[]).includes(o.scale)) throw new StudioValidationError("sheet.scale", "échelle 1:20, 1:50, 1:100, 1:200, 1:500 ou « ajuster » attendue");
   if (o.north != null && !Number.isFinite(o.north.angle)) throw new StudioValidationError("sheet.north.angle", "angle fini attendu (degrés)");
   if (o.architecture !== undefined && typeof o.architecture !== "boolean") throw new StudioValidationError("sheet.architecture", "booléen attendu");
+  if (o.lisible !== undefined && typeof o.lisible !== "boolean") throw new StudioValidationError("sheet.lisible", "booléen attendu");
   if (o.provenance !== undefined && typeof o.provenance !== "string") throw new StudioValidationError("sheet.provenance", "texte attendu");
   for (const k of FIELD_KEYS) {
     const v = o.titleBlock?.[k];
@@ -252,6 +260,8 @@ export function composerFeuilleStudio(input: StudioDocument, options: StudioShee
   // Architecture (option) : murs et ouvertures des calques visibles ; une ouverture suit le calque de son mur.
   const plan = options.architecture && doc.architecture?.length ? studioPlanArchitecture(doc.architecture) : null;
   const murs = plan ? plan.murs.filter((m) => shown.has(layerOf(m.mur))) : [];
+  const nommer = options.lisible === true && studioEtagesDesLocaux(doc).size <= 1;
+  const reunis = options.lisible ? contoursMursReunis(murs) : null;
   const ouvertures = plan ? plan.ouvertures.filter((o) => shown.has(layerOf(o))) : [];
   const echelles = plan ? (plan.echelles ?? []).filter((e) => shown.has(layerOf(e.echelle))) : [];
 
@@ -299,6 +309,11 @@ export function composerFeuilleStudio(input: StudioDocument, options: StudioShee
           // Cercles, arcs, polylignes : contour discrétisé (déterministe), découpé comme tout polygone.
           const { points, closed } = studioShapeOutline(o);
           raw.push({ type: "poly", points: points.map(map), ferme: closed, trait: "vue", remplissage: null, objetId: o.id });
+          if (nommer && o.type === "polyline" && o.local && !o.extrusion) {
+            for (const v of o.local.vides) raw.push({ type: "poly", points: v.map(map), ferme: true, trait: "vue", remplissage: null, objetId: o.id });
+            const texte = nomLocal(o.local), { position, largeur } = studioPlaceNomLocal(o);
+            raw.push({ type: "texte", position: map(position), texte, hauteurMm: studioHauteurNomLocal(largeur, [...texte].length) * k, ancre: "milieu", angle: 0, trait: "annotation", objetId: o.id });
+          }
         } else {
           const { x, y } = o.origin;
           raw.push({ type: "poly", points: [{ x, y }, { x: x + o.width, y }, { x: x + o.width, y: y + o.height }, { x, y: y + o.height }].map(map), ferme: true, trait: "vue", remplissage: null, objetId: o.id });
@@ -332,7 +347,8 @@ export function composerFeuilleStudio(input: StudioDocument, options: StudioShee
       }
       for (const m of murs) {
         if (layerOf(m.mur) !== layer.id) continue;
-        for (const q of m.morceaux) raw.push({ type: "poly", points: q.map(map), ferme: true, trait: "coupe", remplissage: null, objetId: m.mur.id });
+        if (reunis) for (const [a, b] of reunis.get(m.mur.id) ?? []) raw.push({ type: "ligne", a: map(a), b: map(b), trait: "coupe", objetId: m.mur.id });
+        else for (const q of m.morceaux) raw.push({ type: "poly", points: q.map(map), ferme: true, trait: "coupe", remplissage: null, objetId: m.mur.id });
       }
       for (const o of ouvertures) {
         if (layerOf(o) !== layer.id) continue;

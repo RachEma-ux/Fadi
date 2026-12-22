@@ -381,8 +381,8 @@ function EditerDossier({ projectId, studyId, variantId, revisionId, feuilles, vu
           {ordre.map((id, i) => (
             <li key={id} data-studio-dossier-ligne={id}>
               <span translate="no">{nom(id)}</span>
-              <button type="button" disabled={i === 0} onClick={() => setOrdre(deplacer(ordre, i, -1))} aria-label={`Monter ${nom(id)}`} data-studio-dossier-monter={id}>↑</button>
-              <button type="button" disabled={i === ordre.length - 1} onClick={() => setOrdre(deplacer(ordre, i, 1))} aria-label={`Descendre ${nom(id)}`} data-studio-dossier-descendre={id}>↓</button>
+              <button type="button" disabled={i === 0} onClick={() => setOrdre(deplacer(ordre, i, -1))} aria-label={`Monter ${nom(id)}`} className="studio-dossier-monter" data-studio-dossier-monter={id}><Icon name="chevron-down" size={16} /></button>
+              <button type="button" disabled={i === ordre.length - 1} onClick={() => setOrdre(deplacer(ordre, i, 1))} aria-label={`Descendre ${nom(id)}`} data-studio-dossier-descendre={id}><Icon name="chevron-down" size={16} /></button>
               <button type="button" onClick={() => setOrdre(ordre.filter((x) => x !== id))} data-studio-dossier-retirer={id}>Retirer</button>
             </li>
           ))}

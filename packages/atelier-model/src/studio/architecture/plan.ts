@@ -1,3 +1,4 @@
+import { contoursUnion } from "../../documents/visibilite.js";
 import type { DxfWriter } from "../exporteurs/dxf.js";
 import { nb, svgY, xml } from "../exporteurs/texte.js";
 import type { StudioPoint } from "../noyau/types.js";
@@ -49,13 +50,30 @@ export function studioPlanArchitecture(items: readonly StudioArchitectureItem[] 
 
 const points = (pts: readonly StudioPoint[]) => pts.map((p) => `${nb(p.x)},${svgY(p.y)}`).join(" ");
 
-/** Éléments SVG du calque `layer` (`layerKey` : calque d'un mur). */
-export function architectureSvg(plan: PlanArchitectural, layer: string, layerKey: (o: { layerId?: string }) => string): string[] {
+/**
+ * Contour des murs réunis : aux angles et aux croisements, les traits intérieurs à un autre mur disparaissent. Seuls des
+ * murs d'un même calque et d'un même niveau se réunissent ; chaque trait garde l'identifiant de son mur.
+ */
+export function contoursMursReunis(murs: PlanArchitectural["murs"]): Map<string, [StudioPoint, StudioPoint][]> {
+  const groupes = new Map<string, { points: StudioPoint[]; objetId: string }[]>();
+  for (const m of murs) {
+    const cle = JSON.stringify([m.mur.layerId ?? null, m.mur.niveauId ?? null]), g = groupes.get(cle) ?? [];
+    groupes.set(cle, g);
+    for (const points of m.morceaux) g.push({ points: [...points], objetId: m.mur.id });
+  }
+  const out = new Map<string, [StudioPoint, StudioPoint][]>(murs.map((m) => [m.mur.id, []]));
+  for (const g of groupes.values()) for (const t of contoursUnion(g)) out.get(t.objetId)!.push([t.a, t.b]);
+  return out;
+}
+
+/** Éléments SVG du calque `layer` (`layerKey` : calque d'un mur) ; `reunis` : contours de `contoursMursReunis`. */
+export function architectureSvg(plan: PlanArchitectural, layer: string, layerKey: (o: { layerId?: string }) => string, reunis?: ReadonlyMap<string, readonly [StudioPoint, StudioPoint][]>): string[] {
   const out: string[] = [];
   for (const m of plan.murs) {
     if (layerKey(m.mur) !== layer) continue;
     out.push(`<g data-architecture="wall" data-id="${xml(m.mur.id)}">`);
-    for (const q of m.morceaux) out.push(`<polygon points="${points(q)}" vector-effect="non-scaling-stroke"/>`);
+    if (reunis) out.push(`<path d="${(reunis.get(m.mur.id) ?? []).map(([a, b]) => `M ${nb(a.x)} ${svgY(a.y)} L ${nb(b.x)} ${svgY(b.y)}`).join(" ")}" stroke-linecap="square" vector-effect="non-scaling-stroke"/>`);
+    else for (const q of m.morceaux) out.push(`<polygon points="${points(q)}" vector-effect="non-scaling-stroke"/>`);
     out.push("</g>");
   }
   for (const o of plan.ouvertures) {

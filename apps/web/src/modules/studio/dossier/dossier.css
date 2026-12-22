@@ -23,4 +23,9 @@
 .studio-dossier-ordre{margin:0;padding-left:20px;display:grid;gap:4px}
 .studio-dossier-ordre li{overflow-wrap:anywhere}
 .studio-dossier-ordre li button{margin-left:4px}
+.studio-dossier-editer>button{justify-self:start}
+.studio-dossier-monter svg{transform:rotate(180deg)}
+/* Case ou bouton rond sur la ligne de son texte : la largeur des champs de Studio ne s'y applique pas. */
+.studio-dossier label:has(>input:is([type=checkbox],[type=radio])),.studio-feuille-reglages label.studio-feuille-case{flex-direction:row;display:flex;align-items:center;gap:8px;margin:0;min-height:44px}
+.studio-dossier label>input:is([type=checkbox],[type=radio]),.studio-feuille-case>input{width:auto!important;flex:none;margin:0}
 @media (max-width:760px){.studio-dossier-corps{grid-template-columns:1fr}}

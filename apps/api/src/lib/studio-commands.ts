@@ -623,7 +623,7 @@ export async function exportStudioVariant(q: Querier, scope: StudioScope, actorI
   const context = await readStudioContext(q, scope, actorId, revisionId);
   const doc = context.revision.document;
   let body: string;
-  if (format === "svg") body = exportStudioSvg(doc);
+  if (format === "svg") body = exportStudioSvg(doc, { lisible: true });
   else if (format === "dxf") body = exportStudioDxf(doc);
   else if (format === "obj") body = exportStudioObj(doc);
   else if (format === "stl") body = exportStudioStl(doc);

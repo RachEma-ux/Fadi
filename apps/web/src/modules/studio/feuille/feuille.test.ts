@@ -48,4 +48,16 @@ describe("Boîte « Feuille »", () => {
     expect(html).toContain("Télécharger la feuille SVG");
     expect(html).toContain("les modifications non enregistrées n’y figurent pas");
   });
+
+  it("part de l’étage du plan : murs, porte et nom de cet étage seulement ; un étage inconnu montre tout", () => {
+    const mur = (id: string, niveauId: string, y: number) => ({ id, type: "wall", niveauId, axis: [{ x: 0, y }, { x: 5, y }], thickness: 0.2, height: 3, base: 0, justification: "center" });
+    const immeuble = { ...doc, objects: [], niveaux: [{ id: "n1", nom: "Rez", cote: 0 }, { id: "n2", nom: "Étage 1", cote: 3 }],
+      architecture: [mur("m1", "n1", 0), { id: "p1", type: "opening", hostId: "m1", position: 1, width: 0.9, height: 2.1, sill: 0, kind: "porte" }, mur("m2", "n2", 4)] } as unknown as StudioDocument;
+    const html = (etageDuPlan: string | null) => renderToStaticMarkup(createElement(PanneauFeuille, { doc: immeuble, etageDuPlan, cartouche: cartoucheInitial({}), revisionId: "r", brouillonNonEnregistre: false, surFermer: () => {} }));
+    const ids = (h: string) => ["m1", "p1", "m2"].filter((id) => h.includes(`data-id="${id}"`));
+    expect(ids(html("n1"))).toEqual(["m1", "p1"]);
+    expect(ids(html("n2"))).toEqual(["m2"]);
+    expect(ids(html("absent"))).toEqual(["m1", "p1", "m2"]);
+    expect(html("n1")).toContain("data-studio-feuille-etage");
+  });
 });

@@ -422,7 +422,7 @@ function ChargerExempleP118({ projectId, etat }: { projectId: string; etat: "abs
     <div className="studio-create" data-studio-exemple-p118 data-studio-exemple-etat={resultat ? "complete" : etat} aria-busy={enCours}>
       <h3>Exemple Studio</h3>
       {!resultat && (
-        <button type="button" disabled={enCours} aria-busy={enCours} onClick={() => void charger()} data-studio-charger-exemple>
+        <button type="button" className="studio-bouton-principal" disabled={enCours} aria-busy={enCours} onClick={() => void charger()} data-studio-charger-exemple>
           {enCours ? "Chargement de l’exemple…" : etat === "partielle" ? "Reprendre l’installation de l’exemple" : "Charger l’exemple Studio P.118"}
         </button>
       )}

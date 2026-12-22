@@ -5,7 +5,8 @@ import { dxfText, nb, xml } from "./exporteurs/texte.js";
 import { coteDxf, coteSvg, dessinerCote } from "./objets/cote.js";
 import { typeObjet } from "./objets/index.js";
 import { annotationDxf, annotationPoints, annotationSvg, dessinerAnnotation } from "./objets/annotation.js";
-import { architectureDxf, architecturePoints, architectureSvg, studioPlanArchitecture } from "./architecture/plan.js";
+import { architectureDxf, architecturePoints, architectureSvg, contoursMursReunis, studioPlanArchitecture } from "./architecture/plan.js";
+import { studioEtagesDesLocaux } from "./locaux-importes.js";
 import { graphismeDxf, graphismeSvg, studioPointsGraphisme } from "./graphismes/graphismes.js";
 import { blocsDxf, insertionDxf, insertionSvg, studioNomsDxfBlocs, studioPointsInsertion } from "./blocs/blocs.js";
 
@@ -28,6 +29,11 @@ export interface StudioExportOptions {
   textHeight?: number;
   /** Marge autour des bornes (SVG), en mètres ; par défaut max(0,5 m ; 5 % de la plus grande étendue). */
   margin?: number;
+  /**
+   * Plan à lire (SVG) : murs réunis aux angles, et noms des locaux masqués (gardés sous `display="none"`) quand plusieurs
+   * étages visibles se superposent. Absent par défaut : les fichiers d'un dossier publié se régénèrent à l'identique.
+   */
+  lisible?: boolean;
 }
 
 const DEFAULT_TEXT_HEIGHT = 0.25;
@@ -122,6 +128,9 @@ export function exportStudioSvg(input: StudioDocument, exportOptions?: StudioExp
   // Objets architecturaux (A.4) : parties pleines des murs et montants des ouvertures, sur le calque du mur.
   const plan = doc.architecture?.length ? studioPlanArchitecture(doc.architecture) : null;
 
+  const reunis = plan && exportOptions?.lisible ? contoursMursReunis(plan.murs) : undefined;
+  const nomsCaches = exportOptions?.lisible === true && studioEtagesDesLocaux(doc).size > 1;
+
   const all: StudioPoint[] = [], shown: StudioPoint[] = [];
   const add = (layer: string, pts: StudioPoint[]) => {
     all.push(...pts);
@@ -156,7 +165,8 @@ export function exportStudioSvg(input: StudioDocument, exportOptions?: StudioExp
     lines.push(`<g data-layer="${xml(layer.id)}" data-name="${xml(layer.name)}"${layer.visible ? "" : ' display="none"'} fill="none" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke">`);
     for (const o of doc.objects) {
       if (layerKey(o) !== layer.id) continue;
-      lines.push(typeObjet(o).svg(o));
+      const svg = typeObjet(o).svg(o);
+      lines.push(nomsCaches ? svg.replaceAll("<text data-local=", '<text display="none" data-local=') : svg);
     }
     for (const g of dims) {
       if (layerKey(g.dimension) !== layer.id) continue;
@@ -166,7 +176,7 @@ export function exportStudioSvg(input: StudioDocument, exportOptions?: StudioExp
       if (layerKey(n.annotation) !== layer.id) continue;
       lines.push(...annotationSvg(n, opts.textHeight));
     }
-    if (plan) lines.push(...architectureSvg(plan, layer.id, layerKey));
+    if (plan) lines.push(...architectureSvg(plan, layer.id, layerKey, reunis));
     // Graphismes (EX-055) : un `<g data-graphisme>` chacun, `opacity` s'il est transparent.
     for (const g of doc.graphismes ?? []) if (layerKey(g) === layer.id) lines.push(...graphismeSvg(g));
     // Insertions de blocs (X.1-01) : un `<g data-insertion data-bloc>` chacune, formes de la définition posées

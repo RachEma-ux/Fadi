@@ -10,6 +10,7 @@
 .studio-publication-faits dd { margin: 0; overflow-wrap: anywhere; }
 .studio-publication-paquet ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .studio-publication-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio-create .studio-publication-actions button:not([type=button]) { width: auto; }
 .studio-publication-confirmer { display: grid; gap: 6px; }
 .studio-publication-confirmer textarea { min-height: 3em; width: 100%; box-sizing: border-box; }
 .studio-publication-journal { margin: 0; padding-left: 18px; display: grid; gap: 4px; }

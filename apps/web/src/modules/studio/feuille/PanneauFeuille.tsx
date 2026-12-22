@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  STUDIO_SHEET_FORMATS, STUDIO_SHEET_SCALES,
+  STUDIO_SHEET_FORMATS, STUDIO_SHEET_SCALES, studioNiveauxParCote, studioVueNiveau,
   type StudioDocument, type StudioSheetFormat, type StudioSheetOptions, type StudioSheetScaleChoice, type StudioSheetTitleBlock,
 } from "@parcours/atelier-model";
 import { Icon } from "../../../components/Icon";
@@ -36,6 +36,8 @@ export interface PanneauFeuilleProps {
   cartouche: StudioSheetTitleBlock;
   /** Des modifications non enregistrées existent : elles ne figurent pas sur la feuille. */
   brouillonNonEnregistre: boolean;
+  /** Étage montré par le plan à l'ouverture : la feuille part du même. */
+  etageDuPlan?: string | null;
   surFermer: () => void;
 }
 
@@ -53,7 +55,12 @@ function useAdresseBlob(contenu: string | Uint8Array | null, type: string): stri
   return url;
 }
 
-export function PanneauFeuille({ doc, revisionId, cartouche, brouillonNonEnregistre, surFermer }: PanneauFeuilleProps) {
+export function PanneauFeuille({ doc: revision, revisionId, cartouche, brouillonNonEnregistre, etageDuPlan = null, surFermer }: PanneauFeuilleProps) {
+  // Du plus haut au plus bas, comme « Étage du plan » ; un étage absent de la révision revient à tous les étages.
+  const etages = useMemo(() => studioNiveauxParCote(revision.niveaux).reverse(), [revision]);
+  const [etageChoisi, setEtage] = useState(etageDuPlan);
+  const etage = etages.some((n) => n.id === etageChoisi) ? etageChoisi : null;
+  const doc = useMemo(() => { try { return etage === null ? revision : studioVueNiveau(revision, etage); } catch { return revision; } }, [revision, etage]);
   const [reglages, setReglages] = useState<ReglagesFeuille>(REGLAGES_INITIAUX);
   const [saisies, setSaisies] = useState<Partial<StudioSheetTitleBlock>>({});
   const nommer = useNommeRevision();
@@ -64,7 +71,7 @@ export function PanneauFeuille({ doc, revisionId, cartouche, brouillonNonEnregis
 
   // `champs` est recalculé à chaque rendu : sa clé JSON tient lieu de dépendance.
   const options = useMemo<StudioSheetOptions>(
-    () => ({ format: reglages.format, orientation: reglages.orientation, scale: reglages.scale, titleBlock: champs, scaleBar: reglages.scaleBar, north: angle === null ? null : { angle } }),
+    () => ({ format: reglages.format, orientation: reglages.orientation, scale: reglages.scale, titleBlock: champs, scaleBar: reglages.scaleBar, architecture: true, lisible: true, north: angle === null ? null : { angle } }),
     [reglages.format, reglages.orientation, reglages.scale, reglages.scaleBar, angle, cleChamps],
   );
   // Composition (SVG et PDF) hors du fil principal ; sans Worker (rendu serveur, tests), directement au premier rendu.
@@ -111,6 +118,10 @@ export function PanneauFeuille({ doc, revisionId, cartouche, brouillonNonEnregis
         <form className="studio-feuille-reglages" onSubmit={(e) => e.preventDefault()}>
           <fieldset>
             <legend>Mise en page</legend>
+            {etages.length > 1 && <label>Étage<select value={etage ?? ""} onChange={(e) => setEtage(e.target.value || null)} data-studio-feuille-etage>
+              <option value="">Tous les étages</option>
+              {etages.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
+            </select></label>}
             <label>Format<select value={reglages.format} onChange={(e) => regler({ format: e.target.value as StudioSheetFormat })} data-studio-feuille-format>
               {(Object.keys(STUDIO_SHEET_FORMATS) as StudioSheetFormat[]).map((k) => <option key={k} value={k}>{k}</option>)}
             </select></label>

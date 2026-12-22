@@ -21971,5 +21971,6 @@
   "Hors ligne : 0 enveloppe en attente, conservée sur cet appareil. Elle partira d’elle-même au retour du réseau, avec le même identifiant : rien ne sera enregistré deux fois.": "Offline: 0 pending envelopes, kept on this device. It will be sent automatically when the network returns, with the same identifier: nothing will be saved twice.",
   "Hors ligne : 1 enveloppe en attente, conservée sur cet appareil. Elle partira d’elle-même au retour du réseau, avec le même identifiant : rien ne sera enregistré deux fois.": "Offline: 1 pending envelope, kept on this device. It will be sent automatically when the network returns, with the same identifier: nothing will be saved twice.",
   "Hors ligne : {0} enveloppes en attente, conservées sur cet appareil. Elles partiront d’elles-mêmes au retour du réseau, avec les mêmes identifiants : rien ne sera enregistré deux fois.": "Offline: {0} pending envelopes, kept on this device. They will be sent automatically when the network returns, with the same identifiers: nothing will be saved twice.",
-  "Une donnée non affichée est refusée.": "A value not shown here was refused."
+  "Une donnée non affichée est refusée.": "A value not shown here was refused.",
+  "Étage": "Floor"
 }
