@@ -296,7 +296,7 @@ export function BarreCalepinage({
             {t("planche.calepinage.decompte", { entiers: String(etat.entiers), coupes: String(etat.coupes), total: String(etat.entiers + etat.coupes) })}
           </span>
         ) : (
-          <span className={etat.genre === "refus" ? "planche-calepinage-refus" : "planche-calepinage-invite"} role={etat.genre === "refus" ? "alert" : undefined} data-planche-calepinage-etat={etat.genre}>
+          <span className={etat.genre === "refus" ? "planche-calepinage-refus" : "planche-calepinage-invite"} role={etat.genre === "refus" ? "alert" : undefined} data-options-refus={etat.genre === "refus" ? "" : undefined} data-planche-calepinage-etat={etat.genre}>
             {etat.texte}
           </span>
         )}
