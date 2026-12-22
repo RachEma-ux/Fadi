@@ -152,7 +152,12 @@
 .studio-shell .studio-economie-onglets button { flex: 0 0 auto; white-space: nowrap; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
 .studio-shell .studio-economie-onglets button[aria-selected="true"] { border-bottom-color: currentColor; font-weight: 600; }
 @media (max-width: 640px) { .studio-shell .studio-economie-onglets button { padding: 0 10px; } }
-@media (max-width: 480px) { .studio-shell .studio-economie-onglets { gap: 2px; } .studio-shell .studio-economie-onglets button { padding: 0 4px; font-size: 14px; } }
+/* E-16 : à 390 px en français, les cinq onglets dépassaient la barre de 21 px et elle défilait. Sur un écran étroit,
+   la barre passe à la ligne plutôt que de défiler ou de couper un onglet, quelle que soit la langue. */
+@media (max-width: 480px) {
+  .studio-shell .studio-economie-onglets { flex-wrap: wrap; gap: 2px; overflow-x: visible; }
+  .studio-shell .studio-economie-onglets button { padding: 0 4px; font-size: 14px; }
+}
 .studio-economie-grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .studio-economie-bloc { min-width: 0; margin: 0 0 14px; padding: 16px; border: 1px solid #d5e1e4; border-radius: 10px; }
 .studio-economie-bloc > legend, .studio-economie-bloc > h2 { margin: 0 0 10px; padding-inline: 5px; font-size: 1rem; font-weight: 600; }
