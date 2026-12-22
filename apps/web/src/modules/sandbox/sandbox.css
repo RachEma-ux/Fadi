@@ -10422,8 +10422,18 @@
 .sandbox-planche .planche-parcours footer,
 .sandbox-planche .planche-parcours-motif {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  gap: 6px;
+}
+.sandbox-planche .planche-parcours-motif svg {
+  flex: none;
+}
+.sandbox-planche .planche-parcours footer[hidden] {
+  display: none;
+}
+.sandbox-planche .planche-parcours-conflit {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .sandbox-planche .planche-parcours-actions-etape {

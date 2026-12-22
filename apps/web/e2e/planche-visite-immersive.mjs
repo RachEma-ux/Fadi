@@ -61,7 +61,8 @@ const LANGUES = [
     monter: "Monter cette étape", descendre: "Descendre cette étape", retirer: "Retirer cette étape",
     previsualiser: "Prévisualiser", revenir: "Retour à la préparation", suivant: "Étape suivante du parcours",
     precedent: "Étape précédente du parcours", enregistrer: "Enregistrer", enregistre: "Parcours enregistré.",
-    revision: "La géométrie a changé. Revérifiez les passages.", reverifier: "Revérifier les passages",
+    conflit: "Ce parcours a été modifié par une autre personne.", garder: "Garder ma version", prendre: "Prendre la sienne",
+    revision: "Le dessin a changé. Revérifiez les passages.", reverifier: "Revérifier les passages",
   },
   {
     langue: "en", titre: "Virtual tour", guidee: "Guided", avancer: "Move forward",
@@ -70,7 +71,8 @@ const LANGUES = [
     monter: "Move this stop up", descendre: "Move this stop down", retirer: "Remove this stop",
     previsualiser: "Preview", revenir: "Back to editing", suivant: "Next stop",
     precedent: "Previous stop", enregistrer: "Save", enregistre: "Route saved.",
-    revision: "The geometry changed. Check the connections again.", reverifier: "Check connections again",
+    conflit: "This route was changed by someone else.", garder: "Keep my version", prendre: "Take theirs",
+    revision: "The drawing changed. Check the connections again.", reverifier: "Check connections again",
   },
 ];
 const ECRANS = [
@@ -340,15 +342,59 @@ async function recette(browser, profil) {
         assert((await ecriture).ok());
       };
       await actionHistorique("annuler");
-      await designer.getByText(profil.revision, { exact: true }).waitFor();
+      const conflit = designer.getByText(profil.conflit, { exact: true });
+      await conflit.waitFor();
       assert(await bouton(profil.previsualiser).isDisabled(), "La révision invalide l’aperçu");
       assert.deepEqual((await etat(page)).camera, avant.camera, "La révision restitue la caméra initiale");
       await actionHistorique("retablir");
+      await designer.getByText(profil.revision, { exact: true }).waitFor();
       assert(await bouton(profil.previsualiser).isDisabled(), "Le rétablissement exige encore une revérification");
       await bouton(profil.reverifier).click();
       assert.equal(await bouton(profil.previsualiser).isEnabled(), true);
+
+      // Le parcours enregistré change pendant la préparation : rien n'est remplacé sans choix.
+      const enregistrePar = () => page.evaluate(() => window.fadiPlanche.modele().annotations.parcoursVisite.nom);
+      const secondeEcriture = page.waitForResponse((reponse) => reponse.url() === urlPlanche && reponse.request().method() === "PUT");
+      await nom.fill("Tour 2");
+      await bouton(profil.enregistrer).click();
+      assert((await secondeEcriture).ok());
+      await nom.fill("Ma version");
+      await actionHistorique("annuler");
+      await conflit.waitFor();
+      assert(await bouton(profil.enregistrer).isDisabled(), "Aucun enregistrement avant le choix");
+      await page.screenshot({ path: OUT + "/" + profil.nom + "-parcours-modifie.png" });
+      await bouton(profil.garder).click();
+      await conflit.waitFor({ state: "detached" });
+      assert.equal(await nom.inputValue(), "Ma version");
+      assert(await bouton(profil.enregistrer).isEnabled());
+      assert.equal(await enregistrePar(), "Parcours témoin A16b", "Garder sa version n'écrit rien");
+      await actionHistorique("retablir");
+      await conflit.waitFor();
+      await bouton(profil.prendre).click();
+      await conflit.waitFor({ state: "detached" });
+      assert.equal(await nom.inputValue(), "Tour 2", "La version enregistrée remplace la préparation");
+      await actionHistorique("annuler");
+      await conflit.waitFor();
+      await bouton(profil.prendre).click();
+      assert.equal(await nom.inputValue(), "Parcours témoin A16b");
     }
+
+    // Échap ferme d'abord l'aperçu, puis demande avant de perdre une préparation non enregistrée.
+    const sortie = visite.locator("[data-planche-parcours-sortie-confirmation]");
+    await nom.fill("Non enregistré");
+    await bouton(profil.previsualiser).click();
+    await designer.locator('[data-planche-parcours-arret="0"]').waitFor();
+    await page.keyboard.press("Escape");
+    await visite.locator('[data-planche-parcours="preparation"]').waitFor({ timeout: 5000 });
+    assert.equal(await nom.inputValue(), "Non enregistré", "L'aperçu fermé rend la préparation");
+    await page.keyboard.press("Escape");
+    await sortie.waitFor();
+    await page.screenshot({ path: OUT + "/" + profil.nom + "-parcours-sortie.png" });
+    await page.keyboard.press("Escape");
+    await sortie.waitFor({ state: "detached" });
+    assert.equal(await nom.inputValue(), "Non enregistré", "Échap sur la question garde la préparation");
     await quitter.click();
+    await visite.locator("[data-planche-parcours-sortie-confirmer]").click();
     await visite.waitFor({ state: "detached" });
     // Reconnexion avec les cookies de session uniquement, dans un contexte sans copie du dessin.
     const relecture = await browser.newContext({

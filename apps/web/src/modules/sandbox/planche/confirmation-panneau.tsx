@@ -25,6 +25,8 @@ export function ConfirmationPanneau({ texte, confirmer, onConfirmer, onAnnuler, 
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.stopPropagation();
+        // Dans une fenêtre modale, la touche fermerait aussi la fenêtre.
+        e.preventDefault();
         onAnnuler();
       }}
       {...{ [`data-planche-${nom}-confirmation`]: "" }}

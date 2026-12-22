@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   estParcoursVisite, TEXTE_PLAN_MAX, type GrapheVisite, type Modele, type ParcoursVisite,
 } from "@parcours/sandbox-planche-model";
 import { avancerLecture, directionLecture, norme, pointsGuide, type CurseurLecture } from "../../../lib/moteur-3d/lecture-immersive";
 import { preparerParcoursVisite, type MotifImmersif, type ParcoursImmersif, type PointImmersif } from "../../../lib/moteur-3d/navigation-immersive";
 import { t, type CleMessage } from "../messages";
+import { ConfirmationPanneau } from "./confirmation-panneau";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionPliable } from "./section-pliable";
 import type { HoteVisitePlanche } from "./visite-immersive";
@@ -19,6 +20,10 @@ interface Props {
   readonly motifs: Readonly<Record<MotifImmersif, CleMessage>>;
   readonly onAnnuler: () => void;
   readonly onApercu: (actif: boolean) => void;
+  /** Ferme la visite. */
+  readonly onQuitter: () => void;
+  /** Échap ou « Quitter la visite » pendant la préparation : l'aperçu se ferme d'abord, une saisie n'est jamais perdue sans accord. */
+  readonly sortie: RefObject<((geste: "echap" | "quitter") => void) | null>;
   readonly onEnregistrer?: (revision: Modele, parcours: ParcoursVisite) => Modele | null;
 }
 
@@ -35,7 +40,10 @@ const ICONES = {
 
 const picto = (nom: keyof typeof ICONES) => <Pictogramme picto={{ nom: ICONES[nom], source: "tabler", teinte: "camera" }} />;
 
-export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motifs, onAnnuler, onApercu, onEnregistrer }: Props) {
+/** Contenu comparable d'un parcours ; `null` = aucun parcours enregistré. */
+const contenu = (p: ParcoursVisite | undefined) => (p ? JSON.stringify([p.nom, p.locaux]) : null);
+
+export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motifs, onAnnuler, onApercu, onQuitter, sortie, onEnregistrer }: Props) {
   const sauve = modele.annotations?.parcoursVisite;
   const [nom, setNom] = useState(sauve?.nom ?? "");
   const [etapes, setEtapes] = useState<readonly Etape[]>(() => sauve?.locaux.map((id, cle) => ({ id, cle })) ?? []);
@@ -51,6 +59,9 @@ export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motif
   const [apercu, setApercu] = useState<ParcoursImmersif | null>(null);
   const [arret, setArret] = useState(0);
   const [pause, setPause] = useState(false);
+  /** Parcours enregistré dont part cette préparation : un autre enregistré depuis n'est jamais remplacé sans choix. */
+  const [lu, setLu] = useState(sauve);
+  const [depart, setDepart] = useState<"quitter" | "annuler" | null>(null);
   const modeleCourant = useRef(modele);
   modeleCourant.current = modele;
   const lecture = useRef<CurseurLecture | null>(null);
@@ -68,11 +79,15 @@ export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motif
   const locaux = useMemo(() => etapes.map((e) => e.id), [etapes]);
   const parcours = { nom: nom.trim(), locaux };
   const resultat = useMemo(() => preparerParcoursVisite(graphe, locaux, hote.hauteurOeil), [graphe, locaux, hote.hauteurOeil]);
-  const perime = revisionInvalidee || modele !== revision;
-  const erreur: CleMessage | null = perime ? "planche.visite.designer.revision"
-    : resultat.ok ? null
+  const brouillon = contenu(etapes.length || parcours.nom ? parcours : undefined);
+  const conflit = contenu(sauve) !== contenu(lu) && contenu(sauve) !== brouillon;
+  const modifie = brouillon !== contenu(lu) && brouillon !== contenu(sauve);
+  const perime = conflit || revisionInvalidee || modele !== revision;
+  const erreur: CleMessage | null = conflit ? "planche.visite.designer.conflit"
+    : perime ? "planche.visite.designer.revision"
+    : motifVide ?? (resultat.ok ? null
     : resultat.motif === "parcours-incomplet" ? "planche.visite.designer.incomplet"
-    : motifs[resultat.motif];
+    : motifs[resultat.motif]);
 
   const etapeRefusee = !perime && !resultat.ok && resultat.motif !== "parcours-incomplet" ? resultat.etape : null;
 
@@ -80,7 +95,7 @@ export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motif
   const niveau = niveauxChoisis.find((n) => n.id === niveauChoisi)?.id ?? niveauxChoisis[0]?.id ?? "";
   const candidats = graphe.locaux.filter((l) => l.niveau === niveau);
   const local = candidats.find((l) => l.id === localChoisi)?.id ?? candidats[0]?.id ?? "";
-  const nomLocal = (id: string) => modele.annotations?.locaux?.[id]?.nom ?? t("planche.visite.motif.local");
+  const nomLocal = (id: string) => modele.annotations?.locaux?.[id]?.nom ?? t("planche.visite.designer.local-absent");
 
   const placerArret = useCallback((valeur: ParcoursImmersif, indice: number, directionArrivee?: PointImmersif) => {
     const etat = indice === 0 ? valeur.depart : valeur.etapes[indice - 1]!.arrivee;
@@ -101,6 +116,19 @@ export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motif
     setApercu(null);
     onApercu(false);
   }, [hote, onApercu]);
+
+  const partir = (geste: "quitter" | "annuler") => {
+    if (modifie) setDepart(geste);
+    else if (geste === "quitter") onQuitter();
+    else onAnnuler();
+  };
+  useLayoutEffect(() => {
+    sortie.current = (geste) => {
+      if (apercu && (geste === "echap" || modifie)) fermerApercu();
+      if (!apercu || geste === "quitter") partir("quitter");
+    };
+    return () => { sortie.current = null; };
+  });
 
   useLayoutEffect(() => {
     if (modele !== revision) setRevisionInvalidee(true);
@@ -179,8 +207,24 @@ export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motif
   const enregistrer = () => {
     if (erreur || !estParcoursVisite(parcours) || !onEnregistrer) return;
     const suivante = onEnregistrer(revision, parcours);
-    if (suivante) setRevision(suivante);
+    if (suivante) {
+      setRevision(suivante);
+      setLu(suivante.annotations?.parcoursVisite);
+    }
     setResultatSauvegarde(suivante ? "planche.visite.designer.enregistre" : "planche.visite.designer.echec");
+  };
+
+  const reverifier = () => {
+    setRevision(modele);
+    setRevisionInvalidee(false);
+    setResultatSauvegarde(null);
+    setLu(sauve);
+    retourApercu.current = true;
+  };
+  const prendreEnregistre = () => {
+    setNom(sauve?.nom ?? "");
+    setEtapes(sauve?.locaux.map((id) => ({ id, cle: prochaineCle.current++ })) ?? []);
+    reverifier();
   };
 
   const liste = (
@@ -285,15 +329,18 @@ export function DesignerVisite({ modele, graphe, niveaux, hote, motifVide, motif
         {etapes.length ? liste : <p>{t("planche.visite.designer.incomplet")}</p>}
       </SectionPliable>
       {erreur && <p ref={motifFocus} tabIndex={-1} className="planche-parcours-motif" role="status">{picto("refus")}{t(erreur)}</p>}
-      {perime && <button ref={reverifierBouton} type="button" onClick={() => {
-        setRevision(modele);
-        setRevisionInvalidee(false);
-        setResultatSauvegarde(null);
-        retourApercu.current = true;
-      }}>{picto("ok")}{t("planche.visite.designer.reverifier")}</button>}
+      {conflit && <div className="planche-parcours-conflit" data-planche-parcours-conflit>
+        <button ref={reverifierBouton} type="button" onClick={reverifier}>{t("planche.visite.designer.garder")}</button>
+        <button type="button" onClick={prendreEnregistre}>{t("planche.visite.designer.prendre")}</button>
+      </div>}
+      {perime && !conflit && <button ref={reverifierBouton} type="button" onClick={reverifier}>{picto("ok")}{t("planche.visite.designer.reverifier")}</button>}
       {!perime && resultatSauvegarde && <p role="status">{picto(resultatSauvegarde === "planche.visite.designer.enregistre" ? "ok" : "refus")}{t(resultatSauvegarde)}</p>}
-      <footer>
-        <button type="button" onClick={onAnnuler}>{picto("retour")}{t("planche.visite.designer.annuler")}</button>
+      {!onEnregistrer && <p role="status" data-planche-parcours-lecture-seule>{t("planche.visite.designer.lecture-seule")}</p>}
+      {depart && <ConfirmationPanneau nom="parcours-sortie" texte={t("planche.visite.designer.non-enregistre")} confirmer={t("planche.visite.designer.sans-enregistrer")}
+        onConfirmer={depart === "quitter" ? onQuitter : onAnnuler}
+        onAnnuler={() => { setDepart(null); nomChamp.current?.focus({ preventScroll: true }); }} />}
+      <footer hidden={!!depart}>
+        <button type="button" onClick={() => partir("annuler")}>{picto("retour")}{t("planche.visite.designer.annuler")}</button>
         <button ref={apercuBouton} type="button" onClick={ouvrirApercu} disabled={!!erreur}>{picto("lire")}{t("planche.visite.designer.apercu")}</button>
         {onEnregistrer && <button type="button" className="planche-parcours-principal" onClick={enregistrer}
           disabled={!!erreur || !estParcoursVisite(parcours)}>{picto("enregistrer")}{t("planche.visite.designer.enregistrer")}</button>}

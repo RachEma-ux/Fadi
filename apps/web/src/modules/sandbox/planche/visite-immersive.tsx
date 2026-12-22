@@ -83,6 +83,8 @@ export function VisiteImmersive({ modele, hote, onQuitter, onEnregistrerParcours
       preparer.current?.focus({ preventScroll: true });
     }
   }, [designer]);
+  const sortieDesigner = useRef<((geste: "echap" | "quitter") => void) | null>(null);
+  const quitter = (geste: "echap" | "quitter") => (sortieDesigner.current ?? onQuitter)(geste);
   const geste = useRef<{ id: number; x: number; y: number } | null>(null);
   const graphe = useMemo(() => construireGrapheVisite(modele, { etat: hote.etatTravaux }), [modele, hote.etatTravaux]);
   const niveaux = useMemo(() => niveauxTries(modele), [modele]);
@@ -245,6 +247,12 @@ export function VisiteImmersive({ modele, hote, onQuitter, onEnregistrerParcours
 
   const clavier = (e: KeyboardEvent<HTMLDialogElement>) => {
     e.stopPropagation();
+    if (e.key === "Escape" && !e.defaultPrevented) {
+      // Prise ici : un second Échap sans autre geste ferme la fenêtre du navigateur sans passer par `cancel`.
+      e.preventDefault();
+      quitter("echap");
+      return;
+    }
     if (session !== "libre" || interrompue || !(e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     if ((e.target as Element | null)?.closest?.("select")) return;
     const hauteur = commande.current?.getBoundingClientRect().height;
@@ -267,7 +275,7 @@ export function VisiteImmersive({ modele, hote, onQuitter, onEnregistrerParcours
 
   return (
     <dialog ref={dialog} className="planche-visite-immersive" aria-labelledby={titre} data-planche-visite={designer ? "parcours" : session ?? "preparation"}
-      onCancel={(e) => { e.preventDefault(); onQuitter(); }} onKeyDown={clavier}>
+      onCancel={(e) => { e.preventDefault(); quitter("echap"); }} onKeyDown={clavier}>
       {session === "libre" && (
         <div className="planche-visite-rotation" aria-hidden="true"
           onPointerDown={(e) => {
@@ -280,12 +288,12 @@ export function VisiteImmersive({ modele, hote, onQuitter, onEnregistrerParcours
       <section className="planche-visite-panneau">
         <header>
           <h3 id={titre}>{t(apercu ? "planche.visite.designer.titre-apercu" : designer ? "planche.visite.designer.preparer" : "commande.visite-virtuelle")}</h3>
-          <button ref={fermer} type="button" onClick={onQuitter} data-planche-visite-quitter>{picto("quitter")}{t("planche.visite.quitter")}</button>
+          <button ref={fermer} type="button" onClick={() => quitter("quitter")} data-planche-visite-quitter>{picto("quitter")}{t("planche.visite.quitter")}</button>
         </header>
         {designer ? (
           <DesignerVisite modele={modele} graphe={graphe} niveaux={niveaux} hote={hote} motifs={MOTIFS_VISITE}
             motifVide={graphe.locaux.length ? null : Object.keys(modele.annotations?.locaux ?? {}).length ? motifInitial : "planche.visite.designer.sans-local"}
-            onApercu={setApercu} onEnregistrer={onEnregistrerParcours} onAnnuler={() => {
+            onApercu={setApercu} onQuitter={onQuitter} sortie={sortieDesigner} onEnregistrer={onEnregistrerParcours} onAnnuler={() => {
               retourDesigner.current = true;
               setDesigner(false);
             }} />
