@@ -93,7 +93,7 @@ interface EcritsPlanche {
 }
 
 export function creerSynchroServeur(d: DependancesSynchro) {
-  let versions: Record<string, number> | null = null;
+  let versions: Promise<Record<string, number>> | null = null;
   /** Planches arrêtées : en conflit (jusqu'au choix) ou refusées (jusqu'au prochain dessin). */
   const bloquees = new Map<string, "conflit" | "refus">();
   /** Planches supprimées de ce navigateur : plus rien ne part pour elles (jusqu'à un nouvel enregistrement du même identifiant). */
@@ -106,7 +106,8 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   /** Planches dont le premier envoi de la page a déjà été comparé au dessin du serveur. */
   const verifiees = new Set<string>();
   let file = Promise.resolve();
-  const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
+  /** Lues une seule fois : deux demandes parties avant la fin de la lecture partagent les mêmes versions. */
+  const lesVersions = () => (versions ??= d.lireVersions().then((v) => ({ ...v }), (): Record<string, number> => ({})));
 
   const ecrits = new Map<string, EcritsPlanche>();
   const ecritsDe = (id: string): EcritsPlanche => {
@@ -302,6 +303,10 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       await d.ecrireVersions(v).catch(() => undefined);
       return avant;
     },
+    /** Fin des envois déjà demandés : la version et l'empreinte acceptées sont alors celles du dernier dessin parti. */
+    repos() {
+      return file;
+    },
     /** Version du serveur connue pour `id` (0 = jamais envoyée). */
     async version(id: string) {
       return (await lesVersions())[id] ?? 0;
@@ -337,6 +342,11 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       bloquees.delete(id);
       if (choix.genre === "oublier") delete v[id];
       else v[id] = choix.version;
+      // La version du serveur est prise : un dessin d'avant encore en attente ne part plus, il la remplacerait.
+      if (choix.genre === "adopter") {
+        enAttente.delete(id);
+        derniers.delete(id);
+      }
       if (choix.genre === "adopter" && choix.repris) repris.set(id, { texte: texteDe(choix.repris.nom, choix.repris.modele), etat: choix.repris.etat });
       oublierEcrits(id);
       await d.ecrireVersions(v).catch(() => undefined);
