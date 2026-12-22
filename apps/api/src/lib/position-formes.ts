@@ -255,7 +255,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     champs: mots(`
       absents actorEmail actorRole aireContour aireNette ajoute apparences approche assignable assignedToMe
       assigneeEmail assigneeId available axe axisEnd axisStart baieId baseRevisionId bcfRefs blocs calques canManage
-      cascade changedKeys cle cles commands comments comptes conditionCloture conflitsRampe contrainte contrat
+      cascade changedKeys classe cle cles commands comments comptes conditionCloture conflitsRampe contrainte contrat
       conventions conversion converties convertis convertisseur copies cotes cotesFaces created creerTache croisements
       dalles decider decisions declaration deletedAt deplace deplacement derive3d derivedFrom difference dimensions
       distance distanceBord distanceCentre domainesInvalides effects elementsSurCalquesMasques enregistreeLe
@@ -263,8 +263,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       exemple facade face factor fenetres fichierSha256 flux from fromRevisionId fromStatut fromVariantId graphismes
       guid haut hauteursDeclarees hauteursNonEvaluees identique identiques identites ids includeVolumes inconnus
       initialVariantId insertion insertions jobId journalDecisions keepSource layers liaison lier masques
-      materiauxNonEvalues me modifie modifier murHoteId murs newId niveauDepart nomExporte nomsLocaux nonCouvert
-      nonLus nonNatifs nonRepresentes noteId number occurrences par parcelles parentRevisionId phase planSeul planche
+      materiauxNonEvalues me modifie modifier murHoteId murs newId niveauDepart nomExporte nomsLocaux nonCouvert nonLus
+      nonNatifs nonRepresentes noteId number occurrences ouvrage par parcelles parentRevisionId phase planSeul planche
       polylignes portes possibles poteaux prefix prochesFosse proposer proposition rampe rampeId recontroles redefinir
       referencesBcf refus refusees refuses renommes reperes resoudre responsableEmail responsableId resume retirees
       reviewPackageId revisionSortie revisions revisionsExaminees rubrique schemaVersion sectionsNonEvaluees sourceId
@@ -439,11 +439,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/studio/extensions/evaluer",
     ],
     champs: mots(`
-      apercu axe axisEnd axisStart baseRevisionId canal cascade chargement cleId commandes confiance contact
+      apercu axe axisEnd axisStart baseRevisionId canal cascade chargement classe cleId commandes confiance contact
       convertisseur copies decideLe declaration dependances distance echec editeur enregistreeLe evaluation evenements
       expireLe extensions face factor ids includeVolumes insertion jeton jetonId jetons joursValidite keepSource
-      mecanisme misesAJour modifier motDePasse motifs newId outil permissions planche politique prefix proposition
-      propositionId propositions redefinir resoudre revoque revoqueLe signature toolId
+      mecanisme misesAJour modifier motDePasse motifs newId outil ouvrage permissions planche politique prefix
+      proposition propositionId propositions redefinir resoudre revoque revoqueLe signature toolId
     `),
     libres: mots("apercu"),
   },
@@ -468,12 +468,13 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/studio/bascule/retour-arriere",
     ],
     champs: mots(`
-      acces accord allerRetourExact appliqueeLe associations autorite bascule baseRevisionId blocs compares comptes
-      conserves contrainte convertisseur cotes cotesFaces derivedFrom dimensions documentsMigres domainesInvalides
-      ecarts ecriture effects element enregistreeLe etape evenements eventId exacts finishedAt graphismes historique
-      identifiants identites insertions jobId layers lecture migrations migree nonNatifs occurrences par parcelles
-      parentRevisionId planche pointRetour retirees retourArriereLe revisionSortie revisions schemaVersion
-      sourceRevisionId subdivisions surfaces systemeProjet transactionId valideLe validePar verdict xactId
+      acces accord allerRetourExact appliqueeLe associations autorite bascule baseRevisionId blocs classe compares
+      comptes conserves contrainte convertisseur cotes cotesFaces derivedFrom dimensions documentsMigres
+      domainesInvalides ecarts ecriture effects element enregistreeLe etape evenements eventId exacts finishedAt
+      graphismes historique identifiants identites insertions jobId layers lecture migrations migree nonNatifs
+      occurrences ouvrage par parcelles parentRevisionId planche pointRetour retirees retourArriereLe revisionSortie
+      revisions schemaVersion sourceRevisionId subdivisions surfaces systemeProjet transactionId valideLe validePar
+      verdict xactId
     `),
     dictionnaires: mots("identites"),
     libres: mots("document pointRetour result"),
@@ -485,12 +486,12 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/studio/studies/:studyId/variants/:variantId/fusion/annulation",
     ],
     champs: mots(`
-      aFusionner ancetre ancetreRevisionId apercu appliques blocs changementsCible changementsSource cle cles
+      aFusionner ancetre ancetreRevisionId apercu appliques blocs changementsCible changementsSource classe cle cles
       contrainte convertisseur cotesFaces derivedFrom desaccords dimensions domainesInvalides effects empreinteSource
-      enregistreeLe etats eventId exacts fusion graphismes identites insertions layers nonNatifs nonResolus
-      occurrences parentRevisionId path planche plancheId prendre propriete provisoire resolutions
-      resolutionsInconnues retirees revisionAnnulee revisionRendue revisionSortie schemaVersion sourceRevisionId
-      sourceVariantId subdivisions supprimeDans surfaces systemeProjet valeurs valide
+      enregistreeLe etats eventId exacts fusion graphismes identites insertions layers nonNatifs nonResolus occurrences
+      ouvrage parentRevisionId path planche plancheId prendre propriete provisoire resolutions resolutionsInconnues
+      retirees revisionAnnulee revisionRendue revisionSortie schemaVersion sourceRevisionId sourceVariantId
+      subdivisions supprimeDans surfaces systemeProjet valeurs valide
     `),
     dictionnaires: mots("identites resolutions"),
     libres: mots("base cible source"),
@@ -526,7 +527,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     champs: mots(`
       bordereau calcul classement coefficient devise empreinteApercu empreinteBordereau estimatifs estimation evalues
       genre grandeurs horsQuantite lot lots montant motifsQuantite partageLe peutRetirer postes prixUnitaire quantite
-      refus sourcePrix sousTotal
+      refus regleSurface sourcePrix sousTotal
     `),
   },
   "temps-reel.ts": {
