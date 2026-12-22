@@ -133,7 +133,7 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
     expect((await b.client.put(chemin).send({ projectId: pb })).status).toBe(404);
     expect((await b.client.get(chemin)).status).toBe(404);
 
-    const trace = await pool.query("SELECT actor_id, target_type, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.study.attached' AND actor_id = $1", [a.id]);
+    const trace = await pool.query("SELECT actor_id, target_type, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.study.attached' AND metadata->>'etude' = $1", [String(id)]);
     expect(trace.rows).toEqual([{ actor_id: a.id, target_type: "project", target_id: pa, metadata: { etude: id, revision: 1 } }]);
   });
 

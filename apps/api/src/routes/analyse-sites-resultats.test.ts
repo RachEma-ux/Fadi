@@ -158,6 +158,30 @@ describe("POST /:id/versions/:revision/resultats", () => {
     expect(sqls().filter(sql => sql.includes("INSERT INTO studio05_resultats"))).toHaveLength(2);
   });
 
+  it("code SQL masqué (pool DB-3) : rejoue seulement si la même requête a été enregistrée entre-temps", async () => {
+    const ligne = { id: "r", revision: 3, requete_id: requeteId, empreinte_entrees: cle, resultat: { format: "m" }, representation: null };
+    app.use(((_e, _req, res, _next) => void res.sendStatus(500)) as express.ErrorRequestHandler);
+    const masquee = () => Object.assign(new Error("Test database refused: QUERY_FAILED"), { code: "QUERY_FAILED" });
+    for (const enregistreeAilleurs of [false, true]) {
+      pilote.query.mockReset();
+      let essais = 0;
+      pilote.query.mockImplementation(async (sql: string) => {
+        if (sql.includes("JOIN studio05_etudes_versions")) return { rows: [etudeRetenue] };
+        if (sql.includes("SELECT 1 FROM studio05_resultats")) return { rows: enregistreeAilleurs ? [{ "?column?": 1 }] : [] };
+        if (sql.includes("r.requete_id = $2")) return { rows: essais > 0 ? [ligne] : [] };
+        if (sql.includes("INSERT INTO studio05_resultats")) { essais++; throw masquee(); }
+        return { rows: [] };
+      });
+      const reponse = await request(app).post("/7/versions/3/resultats").set("x-test-user", "a").send(corps);
+      const inserts = sqls().filter(sql => sql.includes("INSERT INTO studio05_resultats")).length;
+      if (enregistreeAilleurs) {
+        expect([reponse.status, reponse.body.resultat, inserts]).toEqual([200, { format: "m" }, 1]);
+      } else {
+        expect([reponse.status, inserts]).toEqual([500, 1]);
+      }
+    }
+  });
+
   it("n'écrit rien quand la mesure est refusée ou indisponible", async () => {
     for (const [calcul, statut, code] of [
       [{ statut: 404 }, 404, "not_found"],

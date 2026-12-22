@@ -156,7 +156,7 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
   }, "ecriture-repetable");
   // Deux envois concurrents (double clic, nouvel essai) : en REPEATABLE READ, le second INSERT lève 40001 sur la
   // ligne en conflit. Un seul nouvel essai suffit : il voit la ligne et rend le même résultat (revue L15, P2-1).
-  // Le code SQL peut être masqué par la couche d'accès (la garde DB-3 rend toute erreur sous un code neutre) : le
+  // Le code SQL peut être masqué par le pool de test (la garde DB-3 rend toute erreur sous un code neutre) : le
   // nouvel essai est aussi tenté quand la requête a été enregistrée entre-temps par l'envoi concurrent, et seulement alors.
   let sortie: Enregistrement;
   try {
