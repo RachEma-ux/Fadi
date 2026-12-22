@@ -43,7 +43,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon } from "../../components/Icon";
-import { STUDIO_DEFAULT_LAYER_ID, STUDIO_RAPPORTS_ACCELERATION, STUDIO_TOOLS, studioVersionProjection, studioVueNiveau, type StudioCameraScene, type StudioCommand, type StudioDocument, type StudioLayer, type StudioPoint, type StudioRapportAcceleration, type StudioLadder, type StudioWall } from "@parcours/atelier-model";
+import { STUDIO_DEFAULT_LAYER_ID, STUDIO_RAPPORTS_ACCELERATION, STUDIO_TOOLS, studioVersionProjection, studioVueNiveau, type StudioCameraScene, type StudioCommand, type StudioDocument, type StudioLayer, type StudioPoint, type StudioRapportAcceleration, type StudioLadder, type StudioWall, accord } from "@parcours/atelier-model";
 import { moteurPlanche, texteMoteurPlanche } from "./planche2d/rendus/moteur-canvas";
 import { useNavigate } from "react-router-dom";
 import { BandeauSession } from "./temps-reel/BandeauSession";
@@ -970,8 +970,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       {plan2d && trace && pointsActifs && <ChampMesures base={suite[suite.length - 1] ?? trace.point} survol={survol?.point ?? null} direction={gestes.directionCourante()} verrou={gestes.verrouAngle}
         pasPolaire={gestes.bascules.pasPolaire} surPasPolaire={gestes.poserPasPolaire} desactive={!writable}
         surSaisie={(texte) => { const r = gestes.saisir(texte); if (r.type === "erreur") return r.message; if (r.type === "point") poser({ point: r.point, accroche: null }); return null; }} />}
-      {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${toResolve} cote(s) à résoudre : un objet coté a été supprimé.`}</p>}
-      {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${angulairesAResoudre} cote(s) angulaire(s) à résoudre : un segment lié a été supprimé.`}</p>}
+      {toResolve > 0 && <p className="studio-alert" role="status" data-studio-cotes-a-resoudre={toResolve}>{`${accord(toResolve, "cote à résoudre", "cotes à résoudre")} : un objet coté a été supprimé.`}</p>}
+      {angulairesAResoudre > 0 && <p className="studio-alert" role="status" data-studio-cotes-angulaires-a-resoudre={angulairesAResoudre}>{`${accord(angulairesAResoudre, "cote angulaire à résoudre", "cotes angulaires à résoudre")} : un segment lié a été supprimé.`}</p>}
       {info && <p className="studio-info" role="status">{info}</p>}
       {niveauSeul !== undefined && <p className="studio-info" role="status" data-studio-plan-un-niveau>{`Le plan montre un seul niveau : « ${niveauSeul} » ; l’outil Niveau permet d’en changer.`}</p>}
       {actif && !actif.visible && OUTILS_TRACE.has(tool) && <p className="studio-info">Le calque actif est masqué : ce que vous dessinez n’apparaîtra pas.</p>}
@@ -1074,8 +1074,8 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
     {telephone && panneaux}
     {context && drawing && <>
     <DialoguesStudio dialogue={dialogue} surFermer={() => setDialogue(null)} disponible={entreeDisponible} raison={raisonDe} surExecuter={executerEntree} drawing={drawing} modifiable={writable}
-      surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${r.rapport.entites.total} objet(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
-      surImporterIfc={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import IFC ajouté au brouillon : ${r.rapport.entites.total} objet(s) natif(s), ${r.rapport.nonNatifsTotal} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.`); return true; }}
+      surImporter={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import DXF ajouté au brouillon : ${accord(r.rapport.entites.total, "objet")}. Enregistrez pour l’envoyer au serveur.`); return true; }}
+      surImporterIfc={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); setInfo(`Import IFC ajouté au brouillon : ${accord(r.rapport.entites.total, "objet natif", "objets natifs")}, ${accord(r.rapport.nonNatifsTotal, "élément non natif", "éléments non natifs")}. Enregistrez pour l’envoyer au serveur.`); return true; }}
       surImporterPlanche={(cs, r) => { if (!apply(cs)) return false; setDialogue(null); montrerImportPlanche(cs, r.planche.nom); return true; }}
       majPlanche={{ planches: plusRecentes, id: plancheMaj, surEcrite: relireApresMaj }}
       ecritureServeur={!historical && context.canWrite}

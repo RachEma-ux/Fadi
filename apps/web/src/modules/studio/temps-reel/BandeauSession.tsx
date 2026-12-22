@@ -13,6 +13,7 @@ import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/
 import { estHote, estPresentateur, nomPresentateur, type EtatConnexion, type Participant } from "./etat-session";
 import type { AnnotationSession, PointDeVue } from "./api-temps-reel";
 import type { SessionTempsReel } from "./useSessionTempsReel";
+import { accord } from "@parcours/atelier-model";
 
 const LIBELLE_CONNEXION: Record<EtatConnexion, string> = {
   "hors-session": "Hors session",
@@ -151,7 +152,7 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
             ? sessions.slice(0, 3).map((x) => (
               <span key={x.id} className="tr-session-dispo" data-tr-session={x.id}>
                 <span translate="no">{x.titre}</span>
-                <span className="tr-detail">{`${x.connectes.length} connecté(s) · hôte : ${x.hote.nom}`}</span>
+                <span className="tr-detail">{`${accord(x.connectes.length, "connecté")} · hôte : ${x.hote.nom}`}</span>
                 <BoutonSession commande="rejoindre-session" onClick={() => actions.rejoindre(x.id)} disabled={enCours} primaire />
               </span>
             ))
@@ -229,7 +230,7 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
         </label>
         {selectionIds.length > 0 && <label className="tr-case" {...propsRaccourci("citer-selection")}>
           <input type="checkbox" checked={saisie.citer} disabled={!!saisie.figee} onChange={(e) => { const citer = e.target.checked; setSaisie((b) => b && { ...b, citer }); }} data-tr-annotation-citer />
-          <IconeCollaboration commande="citer-selection" />{`Citer la sélection (${selectionIds.length} objet(s))`}<RaccourciCollaboration commande="citer-selection" />
+          <IconeCollaboration commande="citer-selection" />{`Citer la sélection (${accord(selectionIds.length, "objet")})`}<RaccourciCollaboration commande="citer-selection" />
         </label>}
         <p className="tr-detail" data-tr-annotation-vue>{POINT_DE_VUE_ENREGISTRE[vueCourante().affichage].replace("{0}", s ? court(s.revisionId) : "")}</p>
         {!saisie.lecteurs && <p className="tr-detail">Sans case cochée, l’annotation est réservée à l’équipe ; un lecteur écrit toujours pour tout le projet.</p>}
@@ -241,7 +242,7 @@ export function BandeauSession({ tr, revisionAffichee, teteVariante, nomVariante
         {tr.annotations.map((a) => <li key={a.commentId} data-tr-annotation={a.commentId}>
           <span translate="no">{a.auteur}</span>
           {a.body === null ? <span className="tr-detail">Annotation supprimée par son auteur.</span> : <span translate="no">{a.body}</span>}
-          <span className="tr-detail">{[a.audience === "projet" ? "Visible par les lecteurs" : "Réservée à l’équipe", `révision ${court(a.sourceRevisionId)}`, AFFICHAGE[a.pointDeVue.affichage], ...(a.objectIds.length ? [`${a.objectIds.length} objet(s) cité(s)`] : []), ...(a.observation ? ["observation"] : [])].join(" · ")}</span>
+          <span className="tr-detail">{[a.audience === "projet" ? "Visible par les lecteurs" : "Réservée à l’équipe", `révision ${court(a.sourceRevisionId)}`, AFFICHAGE[a.pointDeVue.affichage], ...(a.objectIds.length ? [accord(a.objectIds.length, "objet cité", "objets cités")] : []), ...(a.observation ? ["observation"] : [])].join(" · ")}</span>
           <BoutonSession commande="voir-point-de-vue" onClick={() => surVoirPointDeVue(a)} disabled={false} />
         </li>)}
       </ul>}
