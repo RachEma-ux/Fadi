@@ -53,3 +53,10 @@ Témoins : `fuseau-solaire-periode.test.ts` (modèle) et `planche-etude-solaire.
 - Studio 05 : durée d'exposition et visibilité non évaluées à un pôle.
 - Essais : `soleil-pole.test.ts`, `fuseau-solaire.test.ts`, `analyse-sites/soleil.test.ts` ; recettes
   `planche-heure-legale.mjs` (FR et EN, 1 280 et 390 px) et `studio05-soleil.mjs`.
+
+### Lecture manquée (22.12.2026, relecture de F17)
+
+`useFuseauSolaire` distingue la lecture en cours, la lecture manquée (réseau, refus, 20 s sans réponse) et la table lue. Une
+lecture manquée est dite hors des sections pliées (« Heure légale non lue ») avec « Réessayer », et refaite au retour du réseau et à
+l'ouverture du panneau Ombres. Un fuseau ambigu n'est pas demandé au serveur. Témoin : `planche-heure-legale.mjs` (coupure, puis
+les trois reprises).

@@ -4,7 +4,8 @@
  *   d'autre du changement marocain ; l'heure solaire suit la table du serveur, une heure plus tard après le changement ;
  * - fuseau de Zurich : 2:30 le 25 octobre existe deux fois, 2:30 le 29 mars n'existe pas ; le motif reste lisible section
  *   pliée et aucune valeur du soleil n'est donnée ;
- * - serveur muet : heure « non évaluée », jamais remplacée par l'heure solaire ni par la base du navigateur ;
+ * - serveur muet : heure « non évaluée », jamais remplacée par l'heure solaire ni par la base du navigateur ; la lecture manquée est
+ *   dite, et refaite par « Réessayer », au retour du réseau et à la réouverture du panneau ;
  * - fuseau ambigu d'un ancien dessin (« CST ») : dit, jamais interprété ; la liste ne propose que des lieux ;
  * - lieu au pôle : azimut « non évalué », hauteur donnée ;
  * - aucune erreur JavaScript.
@@ -125,14 +126,48 @@ for (const [motif, date, mots] of [
 }
 
 // --- Serveur muet ------------------------------------------------------------------------------------------------------
-await page.route("**/sandbox/preferences/fuseau-solaire*", (r) => r.abort());
+let lectures = 0;
+let muetServeur = true;
+await page.route("**/sandbox/preferences/fuseau-solaire*", (r) => { lectures++; return muetServeur ? r.abort() : r.continue(); });
+const muet = page.locator('[data-planche-f17-fuseau="non-lue"]');
+const parti = () => page.waitForFunction(() => !document.querySelector("[data-planche-f17-fuseau]"), undefined, { timeout: 10_000 }).then(() => true, () => false);
 await regler({ date: "2028-06-21", heure: 12 });
+await muet.waitFor();
 check("serveur muet : heure non évaluée, pas de repli", await etat("non-evaluee"));
-const muet = page.locator('[data-planche-f17-fuseau="non-evalue"]');
-check("serveur muet : le motif est dit", (await muet.innerText()).includes(EN ? "Legal time not assessed" : "Heure légale non évaluée"));
-await page.unroute("**/sandbox/preferences/fuseau-solaire*");
+check("serveur muet : lecture manquée dite, avec « Réessayer »", (await muet.innerText()).includes(EN ? "Legal time not read" : "Heure légale non lue") && (await muet.locator("button").innerText()) === (EN ? "Try again" : "Réessayer"), await muet.innerText());
+await muet.scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/non-lue-${LARGEUR}-${EN ? "en" : "fr"}.png` });
+const tenue = await muet.evaluate((e) => ({ deborde: e.scrollWidth - e.clientWidth, haut: e.querySelector("button").getBoundingClientRect().height }));
+check("serveur muet : l'avis tient dans le panneau, bouton assez haut au doigt", tenue.deborde <= 1 && tenue.haut >= (TELEPHONE ? 44 : 32), JSON.stringify(tenue));
+let vues = lectures;
+await muet.locator("button").focus();
+await page.keyboard.press("Enter");
+await page.waitForFunction(() => document.querySelector("[data-planche-f17-reessayer]")?.getAttribute("aria-disabled") === "false");
+check("toujours muet : un seul nouvel essai, le motif et le focus restent", lectures === vues + 1 && (await page.evaluate(() => document.activeElement?.hasAttribute("data-planche-f17-reessayer"))), String(lectures - vues));
+muetServeur = false;
+await muet.locator("button").click();
+check("« Réessayer » : l'heure légale revient", (await etat("legale")) && (await parti()));
+// Retour du réseau, sans aucun geste.
+muetServeur = true;
 await regler({ date: "2027-06-21", heure: 12 });
-check("serveur revenu : l'heure légale aussi", (await etat("legale")) && (await page.locator("[data-planche-f17-fuseau]").count()) === 0);
+await muet.waitFor();
+muetServeur = false;
+await page.evaluate(() => window.dispatchEvent(new Event("online")));
+check("retour du réseau : l'heure légale revient seule", (await etat("legale")) && (await parti()));
+// Panneau fermé puis rouvert.
+muetServeur = true;
+await regler({ date: "2025-06-21", heure: 12 });
+await muet.waitFor();
+await icone("ombres");
+await ombres.waitFor({ state: "detached" });
+muetServeur = false;
+await icone("ombres");
+await ombres.waitFor();
+check("panneau rouvert : l'heure légale revient", (await etat("legale")) && (await parti()));
+vues = lectures;
+await regler({ date: "2027-06-21", heure: 13 });
+check("une année déjà lue n'est pas relue", (await etat("legale")) && lectures === vues, String(lectures - vues));
+await page.unroute("**/sandbox/preferences/fuseau-solaire*");
 // --- Fuseau ambigu, puis pôle ------------------------------------------------------------------------------------------
 const choix = await ombres.locator("[data-planche-ombres-fuseau] option").evaluateAll((l) => l.map((o) => o.value).filter(Boolean));
 check("la liste ne propose que des fuseaux de lieux", choix.length > 100 && choix.every((z) => z === "UTC" || (z.includes("/") && !z.startsWith("Etc/"))), String(choix.length));

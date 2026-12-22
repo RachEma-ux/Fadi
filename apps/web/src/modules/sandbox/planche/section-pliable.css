@@ -160,10 +160,30 @@
   color: rgba(138, 80, 0, 1);
 }
 
+.planche-f17-avis.est-neutre {
+  color: inherit;
+}
+
+.planche-f17-avis > button {
+  flex: none;
+  min-height: 2rem;
+  margin-left: auto;
+}
+
+.planche-f17-avis > button[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
 .planche-f17-avis > svg {
   flex: none;
   margin-top: 0.1rem;
   color: rgba(178, 106, 0, 1);
+}
+
+@media (max-width: 760px) {
+  .planche-f17-avis > button {
+    min-height: 2.75rem;
+  }
 }
 
 /* Écran étroit : un résumé en alerte passe à la ligne, à côté de son icône, au lieu d'être coupé. */

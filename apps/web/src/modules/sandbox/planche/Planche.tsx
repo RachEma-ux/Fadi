@@ -6550,7 +6550,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // (heure d'été comprise) ; sans fuseau ou sans Emplacement, les ombres restent à l'heure solaire.
   const fuseaux = useMemo(() => fuseauxDuNavigateur(), []);
   const fuseauActif = emplacementActif?.fuseau ?? null;
-  const tableHoraireSolaire = useFuseauSolaire(fuseauActif, options.annee);
+  // Un ancien dessin peut porter une abréviation ou un décalage signé : le fuseau reste écrit, l'heure n'est pas évaluée.
+  const fuseauAmbigu = !!fuseauActif && !estFuseauLieu(fuseauActif);
+  const fuseauSolaire = useFuseauSolaire(fuseauAmbigu ? null : fuseauActif, options.annee, panneau === "ombres");
+  const tableHoraireSolaire = fuseauSolaire.table;
   const instantCivil = (annee: number, mois: number, jour: number, heure: number) =>
     tableHoraireSolaire ? instantSolaireCivil(tableHoraireSolaire, annee, mois, jour, heure) : null;
   const { mois: moisHoraire, jour: jourHoraire } = dateDuRang(options.annee, options.jour);
@@ -6558,9 +6561,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const heureLegaleIndisponible = !!fuseauActif && !instantHoraireSolaire;
   // À un pôle, l'azimut n'existe pas : ni ombres, ni course, ni diagramme ; seule la hauteur est donnée.
   const poleActif = !!emplacementActif && auPole(emplacementActif.latitude);
-  // Un ancien dessin peut porter une abréviation ou un décalage signé : le fuseau reste écrit, l'heure n'est pas évaluée.
-  const fuseauAmbigu = !!fuseauActif && !estFuseauLieu(fuseauActif);
-  const texteFuseauAbsent = t(fuseauAmbigu ? "planche.f17.fuseau.ambigu" : "planche.f17.fuseau.non-evalue");
+  /** Pourquoi l'heure légale manque : fuseau à préciser, lecture en cours, lecture manquée, ou date hors de la table lue. */
+  const motifFuseau = fuseauAmbigu ? "ambigu" : fuseauSolaire.lecture === "echec" ? "non-lue" : fuseauSolaire.lecture === "lecture" ? "lecture" : "non-evalue";
+  const texteFuseauAbsent = t(`planche.f17.fuseau.${motifFuseau}`);
   // Heure des Ombres sautée ou répétée au changement d'heure : dite avec son motif, pas comme une source absente.
   const motifMoment = fuseauActif && tableHoraireSolaire ? motifHeureCivile(instantsSolairesCivils(tableHoraireSolaire, options.annee, moisHoraire, jourHoraire, options.heure) ?? [null]) : null;
   /** Heure sautée ou répétée : l'avis se lit juste sous « Date et heure ». */
@@ -11313,7 +11316,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Une image d'ombres à une heure légale qui ne désigne pas un instant unique serait fausse : elle n'est pas produite.
       if(poleActif&&(x.scene.ombres??v.lireOptions().ombres))throw Error(`${x.scene.nom} : ${t("planche.f17.pole")}`);
       if(typeof decalage==="string"&&(x.scene.ombres??v.lireOptions().ombres))
-        throw Error(`${x.scene.nom} : ${decalage==="non-evalue"?texteFuseauAbsent:t(`planche.f17.ombre.refus.heure-${decalage}`)}`);
+        throw Error(`${x.scene.nom} : ${decalage==="non-evalue"?t("planche.f17.fuseau.non-lue"):t(`planche.f17.ombre.refus.heure-${decalage}`)}`);
       const transparent=config.format==="png"&&config.transparent;
       const brute=await v.capturerImageScene(x.scene,m,d.largeur,d.hauteur,transparent,decalage);
       const image=brute?await encoderImageScene(brute,config.format,transparent,lignes):null;
@@ -21468,7 +21471,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 courseSolaire={
                   <>
                     {/* Un fuseau à préciser, un serveur muet ou un pôle ne se plient pas avec leur section. */}
-                    {!avisHeure && (poleActif || heureLegaleIndisponible || (diagrammeAffiche && !diagramme)) && <AvisHoraire motif={poleActif ? "pole" : fuseauAmbigu ? "ambigu" : "non-evalue"}>{poleActif ? t("planche.f17.pole") : texteFuseauAbsent}</AvisHoraire>}
+                    {!avisHeure && (poleActif || heureLegaleIndisponible || (diagrammeAffiche && !diagramme)) && <AvisHoraire motif={poleActif ? "pole" : motifFuseau} {...(motifFuseau === "non-lue" ? { reessayer: fuseauSolaire.reessayer, relecture: fuseauSolaire.relecture } : {})}>{poleActif ? t("planche.f17.pole") : texteFuseauAbsent}</AvisHoraire>}
                     <SectionPliable nom="course-solaire" titre={t("planche.section.course-solaire")} resultat={courseSolaireCalc ?? undefined}
                       resume={t(!emplacementActif ? "planche.section.position-requise" : courseJournee ? "planche.section.course.avec-date" : "planche.section.course.sans-date")}>
                     <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>

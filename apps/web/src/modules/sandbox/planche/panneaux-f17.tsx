@@ -34,9 +34,18 @@ export function nomDateCompleteF17(annee: number, mois: number, jour: number, fo
   return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: forme, year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
 }
 
-/** Avertissement du panneau Ombres, toujours visible hors des sections pliées ; `motif` : ce qui empêche l'évaluation. */
-export function AvisHoraire({ motif, children }: { motif: string; children: ReactNode }) {
-  return <p className="planche-f17-avis" role="status" data-planche-f17-fuseau={motif}><IconeSandbox nom="constatAttention" /><span>{children}</span></p>;
+/**
+ * Avertissement du panneau Ombres, toujours visible hors des sections pliées ; `motif` : ce qui empêche l'évaluation. Une lecture
+ * en cours n'est pas un avertissement. `reessayer` : ce que la personne peut refaire ; le bouton reste en place pendant l'essai.
+ */
+export function AvisHoraire({ motif, reessayer, relecture = false, children }: { motif: string; reessayer?: () => void; relecture?: boolean; children: ReactNode }) {
+  return (
+    <div className={`planche-f17-avis${motif === "lecture" ? " est-neutre" : ""}`} role="status" data-planche-f17-fuseau={motif}>
+      {motif !== "lecture" && <IconeSandbox nom="constatAttention" />}
+      <span>{children}</span>
+      {reessayer && <button type="button" aria-disabled={relecture} onClick={() => { if (!relecture) reessayer(); }} data-planche-f17-reessayer>{t(relecture ? "planche.f17.fuseau.relecture" : "planche.f17.fuseau.reessayer")}</button>}
+    </div>
+  );
 }
 
 /**
