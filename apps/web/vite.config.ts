@@ -193,7 +193,9 @@ export default defineConfig({
   // TR-AC-002 (22.12) : les morceaux de moins de 8 Ko (charpente, contrôles, étapes liées, ordonnanceur, protocole des
   // Workers…) sont fusionnés là où Rollup le permet sans changer aucun effet de bord ; Studio en exécute 10 au lieu de
   // 14. Le garde du découpage (B.3-06) vérifie ensuite qu'aucune famille interdite n'entre où elle ne doit pas.
-  build: { rollupOptions: { output: { experimentalMinChunkSize: 8_000 } } },
+  // Les petits modules d'adresse des décodeurs glTF (Draco) gardent leur propre morceau : fusionnés, ils donnaient leur
+  // nom à un morceau chargé à l'ouverture de la Planche (planche-fabricants-gltf-compresse : aucun décodeur avant import).
+  build: { rollupOptions: { output: { experimentalMinChunkSize: 8_000, manualChunks: (id) => (/[\\/]three[\\/]examples[\\/]jsm[\\/]libs[\\/]draco[\\/].*\?url$/.test(id) ? "decodeurs-gltf-adresses" : undefined) } } },
   // Le même identifiant de build, lisible par l'application (page Paramètres : « Version »).
   define: { __FADI_BUILD__: JSON.stringify(buildId()) },
   server: {
